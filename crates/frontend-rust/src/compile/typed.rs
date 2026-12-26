@@ -89,7 +89,7 @@ pub(super) fn compile(
     let mut retained = None;
     let mut unmet = Vec::new();
     if view == View::Loans || view.is_program() {
-        match regions::check_retained(k, &typed, view.is_program()) {
+        match regions::check_retained(k, &typed, view.is_program(), request.threads) {
             Ok((mut facts, failing)) => {
                 // A published signature states its hidden types' lifetimes.
                 if request.wants.metadata && failing.is_empty() {

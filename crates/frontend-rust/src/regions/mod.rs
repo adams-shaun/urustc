@@ -22,6 +22,7 @@
 
 mod bindings;
 mod contract;
+mod crew;
 mod dynobj;
 pub mod facts;
 mod generated;
@@ -49,6 +50,7 @@ use crate::types::{
 use graph::{CheckScratch, Graph, Rg, STATIC};
 use relate::Variance;
 use rty::{RTy, RTypes};
+use urc_common::compat::threads::Threads;
 
 pub const REQUIRED: &str = "required lifetime does not outlive its target";
 /// A borrow of a closure's own body in a part of its signature that only
@@ -98,7 +100,7 @@ pub struct AdtDecl {
 }
 
 /// The crate's item contracts.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Decls {
     pub items: FxMap<u32, ItemDecl>,
     pub early: Vec<bool>,
@@ -306,7 +308,7 @@ pub fn opaque_bounds(typed: &Typed) -> Vec<Vec<Option<u32>>> {
 }
 
 pub fn check_crate(k: &Crate, typed: &Typed) -> TResult<Regions> {
-    check(k, typed, false, false).map(|(regions, ..)| regions)
+    check(k, typed, (false, false), Threads::ONE).map(|(regions, ..)| regions)
 }
 
 /// A body whose lifetimes fail, by its file and node, its error, and
@@ -325,8 +327,9 @@ pub fn check_retained(
     k: &Crate,
     typed: &Typed,
     checked: bool,
+    threads: Threads,
 ) -> TResult<(facts::Retained, Vec<Unmet>)> {
-    let (_, retained, unmet) = check(k, typed, true, checked)?;
+    let (_, retained, unmet) = check(k, typed, (true, checked), threads)?;
     Ok((retained.expect("retained facts"), unmet))
 }
 
@@ -343,12 +346,12 @@ pub fn check_contracts(k: &Crate, typed: &Typed) -> TResult<()> {
 fn check(
     k: &Crate,
     typed: &Typed,
-    retain: bool,
-    checked: bool,
+    (retain, checked): (bool, bool),
+    threads: Threads,
 ) -> TResult<(Regions, Option<facts::Retained>, Vec<Unmet>)> {
     let mut rx = Rx::new(k, typed, retain);
     rx.view = retain && !checked;
-    let out = match check_bodies(&mut rx) {
+    let out = match check_bodies(&mut rx, threads) {
         // The bodies before the one that fails are checked further.
         Err(_) if rx.unmet.last().is_some_and(|u| !u.in_closure) => Regions::default(),
         checked => checked?,
@@ -363,47 +366,72 @@ fn check(
     Ok((out, retained, rx.unmet))
 }
 
+/// A body to check.
+#[derive(Clone, Copy)]
+enum Checked<'a> {
+    Function(&'a FnRecord),
+    Initializer(&'a InitRecord),
+    Anonymous(crate::types::AnonBody),
+    /// A tuple variant's constructor, with the variant's node.
+    Constructor(u32, (u32, u32)),
+}
+
+impl<'a> Checked<'a> {
+    /// The crate's bodies in the order of their checks.
+    fn all(k: &Crate, typed: &'a Typed) -> Vec<Checked<'a>> {
+        let mut out: Vec<Checked<'a>> = Vec::new();
+        out.extend(typed.functions.iter().map(Checked::Function));
+        out.extend(typed.initializers.iter().map(Checked::Initializer));
+        out.extend(typed.anon_bodies(k).into_iter().map(Checked::Anonymous));
+        for (at, v) in typed.adts.variants.iter().enumerate() {
+            if v.shape != crate::syntax::Shape::Tuple || v.ctor == NONE {
+                continue;
+            }
+            // A generic aggregate's constructor is one body, its instances'
+            // records none.
+            let adt = &typed.adts.adts[v.adt as usize];
+            if let TyKind::Adt { def, .. } = typed.types.kind(adt.ty)
+                && typed.adts.of_def.get(&def) != Some(&v.adt)
+            {
+                continue;
+            }
+            out.push(Checked::Constructor(at as u32, (adt.file, v.node)));
+        }
+        out
+    }
+
+    /// Its file and node.
+    fn source(&self) -> (u32, u32) {
+        match self {
+            Checked::Function(f) => f.body,
+            Checked::Initializer(i) => i.value,
+            Checked::Anonymous(d) => (d.file, d.node),
+            Checked::Constructor(_, source) => *source,
+        }
+    }
+}
+
 /// Checks the crate's contracts, then each body.
-fn check_bodies(rx: &mut Rx<'_>) -> TResult<Regions> {
+fn check_bodies(rx: &mut Rx<'_>, threads: Threads) -> TResult<Regions> {
     let (k, typed) = (rx.k, rx.typed);
     rx.declare_items();
     let mut out = Regions::default();
     let mut scratch = CheckScratch::default();
     rx.contracts(&mut scratch)?;
-    for f in &typed.functions {
-        rx.function_body(f)?;
-        rx.finish(f.body, &mut scratch, &mut out)?;
-    }
-    for i in &typed.initializers {
-        rx.initializer_body(i)?;
-        rx.finish(i.value, &mut scratch, &mut out)?;
+    let bodies = Checked::all(k, typed);
+    if crew::check(rx, &bodies, threads) {
+        return Ok(out);
     }
     // An anonymous constant is a constant body, listed only when its
     // types name regions (the reference's views).
     let mut unlisted = Regions::default();
-    for d in typed.anon_bodies(k) {
-        rx.anon_body(d);
-        let listed = if d.listed(k, typed) {
-            &mut out
-        } else {
-            &mut unlisted
+    for body in &bodies {
+        rx.build(body)?;
+        let listed = match body {
+            Checked::Anonymous(d) if !d.listed(k, typed) => &mut unlisted,
+            _ => &mut out,
         };
-        rx.finish((d.file, d.node), &mut scratch, listed)?;
-    }
-    for (at, v) in typed.adts.variants.iter().enumerate() {
-        if v.shape != crate::syntax::Shape::Tuple || v.ctor == NONE {
-            continue;
-        }
-        // A generic aggregate's constructor is one body, its instances'
-        // records none.
-        if let TyKind::Adt { def, .. } = typed.types.kind(typed.adts.adts[v.adt as usize].ty)
-            && typed.adts.of_def.get(&def) != Some(&v.adt)
-        {
-            continue;
-        }
-        let file = typed.adts.adts[v.adt as usize].file;
-        rx.constructor_body(at as u32);
-        rx.finish((file, v.node), &mut scratch, &mut out)?;
+        rx.finish(body.source(), &mut scratch, listed)?;
     }
     Ok(out)
 }
@@ -411,13 +439,38 @@ fn check_bodies(rx: &mut Rx<'_>) -> TResult<Regions> {
 impl<'a> Rx<'a> {
     /// A region checker over `typed` (retaining body facts with `retain`).
     fn new(k: &'a Crate, typed: &'a Typed, retain: bool) -> Self {
+        let mut rt = RTypes::new();
+        rt.opaque_bounds = opaque_bounds(typed);
+        rt.t.fn_traits = k.library.fn_traits;
+        for (id, rec) in typed.closures.recs.iter().enumerate() {
+            if rec.is_imported() {
+                rt.imported_closures.insert(id as u32, ());
+            } else if typed.types.closures[id].is_call_future() {
+                let origins = rty::future_origins(&typed.types, id as u32);
+                rt.futures.insert(id as u32, origins);
+            }
+        }
+        for a in &typed.adts.adts {
+            if let crate::types::ty::TyKind::Adt { def, .. } = typed.types.kind(a.ty) {
+                let count = typed.generics_of(def).0.len() as u32;
+                if count > 0 {
+                    rt.adt_lifetimes.insert(def, count);
+                }
+            }
+        }
+        Rx::with(k, typed, (rt, Decls::default()), retain)
+    }
+
+    /// A checker that goes on from the region types and contracts of
+    /// another.
+    fn with(k: &'a Crate, typed: &'a Typed, (rt, decls): (RTypes, Decls), retain: bool) -> Self {
         let mut rx = Rx {
             k,
             typed,
-            rt: RTypes::new(),
+            rt,
             g: Graph::default(),
             universe: 0,
-            decls: Decls::default(),
+            decls,
             pairs: Vec::new(),
             param_scratch: Vec::new(),
             proj_env: Vec::new(),
@@ -453,24 +506,6 @@ impl<'a> Rx<'a> {
             deferred: false,
         };
         rx.g.hosted = k.hosted;
-        rx.rt.opaque_bounds = opaque_bounds(typed);
-        rx.rt.t.fn_traits = k.library.fn_traits;
-        for (id, rec) in typed.closures.recs.iter().enumerate() {
-            if rec.is_imported() {
-                rx.rt.imported_closures.insert(id as u32, ());
-            } else if typed.types.closures[id].is_call_future() {
-                let origins = rty::future_origins(&typed.types, id as u32);
-                rx.rt.futures.insert(id as u32, origins);
-            }
-        }
-        for a in &typed.adts.adts {
-            if let crate::types::ty::TyKind::Adt { def, .. } = typed.types.kind(a.ty) {
-                let count = typed.generics_of(def).0.len() as u32;
-                if count > 0 {
-                    rx.rt.adt_lifetimes.insert(def, count);
-                }
-            }
-        }
         rx
     }
 }
@@ -891,6 +926,17 @@ impl Rx<'_> {
                 found
             }
         }
+    }
+
+    /// Walks `body`, whose graph [`Rx::finish`] then checks.
+    fn build(&mut self, body: &Checked<'_>) -> TResult<()> {
+        match body {
+            Checked::Function(f) => self.function_body(f)?,
+            Checked::Initializer(i) => self.initializer_body(i)?,
+            Checked::Anonymous(d) => self.anon_body(*d),
+            Checked::Constructor(variant, _) => self.constructor_body(*variant),
+        }
+        Ok(())
     }
 
     fn function_body(&mut self, f: &FnRecord) -> TResult<()> {
