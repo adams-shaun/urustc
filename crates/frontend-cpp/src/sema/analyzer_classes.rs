@@ -1182,7 +1182,7 @@ impl<'a> Analyzer<'a> {
                 .get()
                 .wrapping_add(u32::from(unnamed)),
         );
-        let members = if !self.class_instantiations_.is_empty()
+        let mut members = if !self.class_instantiations_.is_empty()
             && self
                 .class_instantiations_
                 .last_map(|e| e.copy.as_ptr())
@@ -1200,14 +1200,12 @@ impl<'a> Analyzer<'a> {
         } else {
             self.declarations(&s_ref.members, scope)
         };
-        let members = if self.member_usings_.len() != first_using {
-            let result =
-                members.and_then(|()| self.check_member_usings(scope.as_ref(), first_using));
+        if self.member_usings_.len() != first_using {
+            if members.is_ok() {
+                members = self.check_member_usings(scope.as_ref(), first_using);
+            }
             self.member_usings_.truncate(first_using);
-            result
-        } else {
-            members
-        };
+        }
         self.class_depth_
             .set(self.class_depth_.get().wrapping_sub(1));
         self.unnamed_class_depth_.set(
