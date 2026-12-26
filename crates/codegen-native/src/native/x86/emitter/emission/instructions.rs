@@ -1599,6 +1599,24 @@ impl<'q> Emitting<'q> {
         b: &Operand,
     ) -> Result<(), Error> {
         let mut address = crate::compat::cpp_try!(self.rm(b));
+        // A two-register sum can use a shorter ADD when one input is
+        // already the destination and the current flags are disposable.
+        if address.scale == 1
+            && address.disp == 0
+            && is_gpr(address.index)
+            && is_gpr(address.base)
+            && (a.reg == address.base || a.reg == address.index)
+            && !self.i386()
+            && !self.flags_read_after(function, index)
+        {
+            let src = if a.reg == address.base {
+                address.index
+            } else {
+                address.base
+            };
+            let bytes = if inst.r#type == TypeKind::I32 { 4 } else { 8 };
+            return self.asm_.alu_rr(0, a.reg, &RM::r(src), bytes);
+        }
         if (address.base == RBP || address.base == R13)
             && address.disp == 0
             && address.scale == 1

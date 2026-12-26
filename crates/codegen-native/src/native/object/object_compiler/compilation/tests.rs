@@ -2906,3 +2906,44 @@ function @first() -> void {
     let call = resume.offset as usize - 1;
     assert_eq!(&code.bytes[next..call], &[0x48, 0x8b, 0x3c, 0x24]);
 }
+
+#[test]
+fn a_pointer_sum_can_overwrite_either_input_when_flags_are_dead() {
+    let out = optimized_host_object(
+        r#"
+declare function @consume(%p : ptr) -> i64
+function @base(%p : ptr, %n : i64) -> i64 {
+  block ^entry:
+    %q = index i8 %p, %n
+    %v = call i64 @consume(%q)
+    return i64 %v
+}
+function @index(%n : i64, %p : ptr) -> i64 {
+  block ^entry:
+    %q = index i8 %p, %n
+    %v = call i64 @consume(%q)
+    return i64 %v
+}
+function @scaled(%p : ptr, %n : i64) -> i64 {
+  block ^entry:
+    %q = index i32 %p, %n
+    %v = call i64 @consume(%q)
+    return i64 %v
+}
+"#,
+    );
+    let code = out
+        .sections
+        .iter()
+        .find(|s| s.kind == SectionKind::Text)
+        .unwrap();
+    // Both argument orders can use add rdi, rsi. The scale of four needs LEA.
+    assert_eq!(
+        code.bytes
+            .windows(3)
+            .filter(|w| *w == [0x48, 0x01, 0xf7])
+            .count(),
+        2
+    );
+    assert!(code.bytes.windows(4).any(|w| w == [0x48, 0x8d, 0x3c, 0xb7]));
+}
