@@ -11,7 +11,7 @@
 mod asm;
 mod body;
 mod pending;
-pub(crate) use pending::Bodies;
+pub(crate) use pending::{Bodies, Piece};
 mod values;
 
 use crate::configuration::Platform;

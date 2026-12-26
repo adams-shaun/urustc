@@ -175,7 +175,7 @@ impl Lower<'_> {
         let template = record.source.0.checked_sub(crate::bodies::IMPORTED_FILE);
         let provider = template
             .zip(self.sites)
-            .and_then(|(n, sites)| sites.imported.get(n as usize));
+            .and_then(|(n, sites)| sites.get(n as usize));
         // The unit's own body, or one the compiler makes.
         let Some(&(provider, _)) = provider else {
             return self.unchecked;

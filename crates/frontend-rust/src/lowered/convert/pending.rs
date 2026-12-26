@@ -5,7 +5,7 @@ use super::Encoder;
 use super::body::Scratch;
 use super::values::{self, Ctx};
 use crate::lowered::refs::Ref;
-use crate::lowered::{CallAbi, CallSite, FnAbi, Program, Sym, Ty};
+use crate::lowered::{CallAbi, CallSite, FnAbi, Function, ObjAbi, ParamFact, Program, Sym, Ty};
 use std::ops::Range;
 use urc_lowir::lowir_assembly_builder_h::asm_model_h::FunctionUnwind;
 use urc_lowir::lowir_assembly_functions_cpp::retain_assembly_function;
@@ -59,6 +59,21 @@ struct Ready {
     blocks: u32,
     parts: BodyParts,
     patches: Range<usize>,
+}
+
+/// A procedure lowered apart from its unit: its header, the tables that
+/// outlive its body and the finished body, all counted from its own first.
+#[derive(Default)]
+pub(crate) struct Piece {
+    functions: Vec<Function>,
+    types: Vec<Ty>,
+    abi_objs: Vec<ObjAbi>,
+    fn_abis: Vec<FnAbi>,
+    param_facts: Vec<(u32, ParamFact)>,
+    nonnull_results: Vec<Sym>,
+    bodies: Vec<Ready>,
+    patches: Vec<Patch>,
+    signatures: Vec<Signature>,
 }
 
 /// One set of temporary numbering tables for the whole lowering pass.
@@ -170,6 +185,102 @@ impl Program {
         self.atomics.clear();
         self.call_abis.clear();
         self.tails.clear();
+    }
+}
+
+impl Program {
+    /// Takes the one procedure this program holds, finished, and leaves the
+    /// program empty for the next.
+    pub(crate) fn take_piece(&mut self) -> Piece {
+        self.finish_bodies();
+        let mut piece = Piece {
+            functions: std::mem::take(&mut self.functions),
+            types: self.types.clone(),
+            abi_objs: std::mem::take(&mut self.abi_objs),
+            fn_abis: std::mem::take(&mut self.fn_abis),
+            param_facts: std::mem::take(&mut self.param_facts),
+            nonnull_results: self.nonnull_results.drain().map(|(sym, ())| sym).collect(),
+            ..Piece::default()
+        };
+        self.types.clear();
+        if let Some(native) = &mut self.native {
+            native.first = 0;
+            piece.bodies = std::mem::take(&mut native.functions);
+            piece.patches = std::mem::take(&mut native.patches);
+            piece.signatures = std::mem::take(&mut native.signatures);
+        }
+        piece
+    }
+
+    /// Adds `piece` as if its procedure had been lowered here. `name` gives
+    /// what each name in its body stands for.
+    pub(crate) fn add_piece(&mut self, piece: Piece, name: impl Fn(Ref) -> Ref) {
+        let Some(native) = &mut self.native else {
+            unreachable!("only finished bodies are lowered apart");
+        };
+        let types = self.types.len() as u32;
+        let objs = self.abi_objs.len() as u32;
+        let abis = self.fn_abis.len() as u32;
+        let first = self.functions.len();
+        self.types.extend(piece.types);
+        self.abi_objs.extend(piece.abi_objs);
+        let moved = |abi: FnAbi| FnAbi {
+            objs: abi.objs + objs,
+            ..abi
+        };
+        self.fn_abis.extend(piece.fn_abis.into_iter().map(moved));
+        let facts = piece.param_facts.into_iter();
+        self.param_facts
+            .extend(facts.map(|(at, fact)| (at + types, fact)));
+        let results = piece.nonnull_results.into_iter();
+        self.nonnull_results.extend(results.map(|sym| (sym, ())));
+        self.functions
+            .extend(piece.functions.into_iter().map(|f| Function {
+                params: f.params + types,
+                slots: f.slots + types,
+                abi: match f.abi {
+                    u32::MAX => u32::MAX,
+                    abi => abi + abis,
+                },
+                ..f
+            }));
+        let (patches, signatures) = (native.patches.len(), native.signatures.len() as u32);
+        let bound = piece.patches.into_iter().map(|patch| match patch {
+            Patch::Field(at, lane, of) => Patch::Field(at, lane, name(of)),
+            Patch::Pool(at, of) => Patch::Pool(at, name(of)),
+            Patch::Call(at, callee) => match name(Ref::Sym(callee)) {
+                Ref::Sym(callee) => Patch::Call(at, callee),
+                Ref::Data(_) => unreachable!("a call of a procedure"),
+            },
+            Patch::Signature(at, id) => Patch::Signature(at, id + signatures),
+        });
+        native.patches.extend(bound);
+        let bodies = piece.signatures.into_iter().map(|s| Signature {
+            params: s.params.start + types..s.params.end + types,
+            abi: moved(s.abi),
+            ..s
+        });
+        native.signatures.extend(bodies);
+        native
+            .functions
+            .extend(piece.bodies.into_iter().map(|ready| Ready {
+                index: ready.index + first,
+                patches: ready.patches.start + patches..ready.patches.end + patches,
+                ..ready
+            }));
+        native.first = self.functions.len();
+    }
+
+    /// Forgets the unfinished procedure of a program that holds no other.
+    pub(crate) fn drop_piece(&mut self) {
+        let native = self.native.is_some().then(Box::default);
+        *self = Program {
+            platform: self.platform,
+            symbols: std::mem::take(&mut self.symbols),
+            object_view: self.object_view,
+            native,
+            ..Program::default()
+        };
     }
 }
 

@@ -27,6 +27,7 @@
 //! `min` and `max` (const since Rust 1.85), the rounding methods (1.90)
 //! and `mul_add` (1.94).
 
+use super::ahead::Want;
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
 use crate::bodies::Rvalue;
@@ -152,6 +153,9 @@ impl Lower<'_> {
     /// Demands float kernel `sym`: a C function is declared unless a
     /// compatible declaration already took its name.
     pub(super) fn demand_float(&mut self, sym: Sym) {
+        if self.wants(Want::Procedure(sym)) {
+            return;
+        }
         let bit = 1u64 << (sym - SYM_FLOAT);
         if self.demand.floats & bit != 0 {
             return;

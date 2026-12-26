@@ -496,10 +496,12 @@ impl Lower<'_> {
         let (file, root) = self.b.bodies[budget.body].source;
         let root = Some((file, NodeId::from_index(root)));
         let at = (at.0, NodeId::from_index(at.1));
-        if let Some(sites) = self.sites {
+        if let Some(expansion) = self.expansion {
             let turns = budget.turns;
-            budget.allowance = longeval::allowance(self.k, sites.expansion, root, at, turns)
-                .map_err(Stop::Fault)?;
+            budget.allowance =
+                longeval::allowance(self.k, expansion, root, at, turns).map_err(Stop::Fault)?;
+        } else if self.ahead.is_some() {
+            return Err(Stop::Unsupported);
         }
         Ok(())
     }

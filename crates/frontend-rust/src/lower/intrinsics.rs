@@ -113,6 +113,9 @@ impl Lower<'_> {
                 (ATOMIC_METHODS[k], Proc::Atomic(k))
             }
         };
+        if self.refuse() {
+            return None;
+        }
         let k = match self.helpers.items.get(&ty) {
             Some(&k) => k,
             None => {

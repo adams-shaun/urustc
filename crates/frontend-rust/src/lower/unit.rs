@@ -20,6 +20,7 @@ use crate::lowered::{Function, Ty};
 use crate::metadata::export::Unnumbered;
 use crate::names::{Crate, DefKind, NONE, PUBLIC, ScopeKind};
 use crate::types::ty::{self, TyKind};
+use urc_common::compat::threads::Threads;
 
 /// What a LowIR unit roots and how it spells its symbols.
 pub struct Unit<'a> {
@@ -38,6 +39,8 @@ pub struct Unit<'a> {
     pub source_core: bool,
     /// What a source core's unit compiles for its clients.
     pub provided: Provided,
+    /// The threads that may lower its bodies, which leave no trace in it.
+    pub threads: Threads,
     /// What locates the call sites of caller locations.
     pub sites: Option<&'a super::Sites<'a>>,
     pub platform: crate::configuration::Platform,

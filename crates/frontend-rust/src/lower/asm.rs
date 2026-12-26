@@ -57,7 +57,7 @@ use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
 use crate::configuration::Platform;
 use crate::lowered::{
-    AsmDialect, AsmOperand, AsmPiece, AsmRegs, Assembly, InlineAsm, Inst, Operand, Ty, XMM,
+    AsmDialect, AsmOperand, AsmPiece, AsmRegs, InlineAsm, Inst, Operand, Ty, XMM,
 };
 use crate::names::NONE;
 use crate::syntax::{AsmDir, asm_option};
@@ -216,7 +216,7 @@ impl Lower<'_> {
         let flags = has(asm_option::PRESERVES_FLAGS);
         // A module block has an effect and no machine state.
         let global = has(asm_option::GLOBAL);
-        self.p.inline_asms.push(InlineAsm {
+        let asm = self.inline_assembly(InlineAsm {
             dialect: match has(asm_option::ATT_SYNTAX) {
                 true => AsmDialect::Att,
                 false => AsmDialect::of(self.platform),
@@ -245,10 +245,6 @@ impl Lower<'_> {
             clobbers,
             pieces,
         });
-        let asm = self.p.assemblies.len() as u32;
-        self.p
-            .assemblies
-            .push(Assembly::Inline(self.p.inline_asms.len() as u32 - 1));
         self.emit(Inst::AsmCall {
             asm,
             args: a.start as u32,
@@ -278,7 +274,7 @@ impl Lower<'_> {
     /// that keeps the upper half, and a processor stalls at each of them
     /// while one of the halves is in use.
     pub(super) fn zero_upper_halves(&mut self) {
-        self.p.inline_asms.push(InlineAsm {
+        let asm = self.inline_assembly(InlineAsm {
             dialect: AsmDialect::Intel,
             memory: "none",
             properties: 1,
@@ -289,10 +285,6 @@ impl Lower<'_> {
             clobbers: 0,
             pieces: vec![AsmPiece::Text("vzeroupper".into())],
         });
-        let asm = self.p.assemblies.len() as u32;
-        self.p
-            .assemblies
-            .push(Assembly::Inline(self.p.inline_asms.len() as u32 - 1));
         self.emit(Inst::AsmCall {
             asm,
             args: self.p.args.len() as u32,

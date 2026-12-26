@@ -16,6 +16,7 @@
 //! the expansion state (the cause of a macro's syntax, a method call's
 //! name, [`crate::expand::location`]).
 
+use super::ahead::Want;
 use super::data::{Permit, Target, Write};
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
@@ -29,8 +30,10 @@ pub struct Sites<'a> {
     pub expansion: &'a crate::expand::State,
     /// Per imported template file (`IMPORTED_FILE + n`): its provider's
     /// graph crate and its sites by node.
-    pub imported: Vec<(u32, Vec<crate::bodies::Site>)>,
+    pub imported: ImportedSites,
 }
+
+pub type ImportedSites = Vec<(u32, Vec<crate::bodies::Site>)>;
 
 impl<'a> Sites<'a> {
     /// The sites of the crate's files and of imported `templates`, in
@@ -163,7 +166,7 @@ impl Lower<'_> {
     /// `ReifyShim` and the reference's. `None` outside a whole graph or
     /// for an untracked target.
     pub(super) fn reified_shim(&mut self, target: u32, item: ty::TyId) -> Option<u32> {
-        if !self.k.hosted || !self.tracks(target) {
+        if !self.k.hosted || !self.tracks(target) || self.refuse() {
             return None;
         }
         if let Some(&sym) = self.objects.reified.get(&target) {
@@ -248,6 +251,17 @@ impl Lower<'_> {
     /// The address of definition `def`'s location global (its item's
     /// site), shared with calls located there.
     pub(super) fn definition_location(&mut self, def: u32) -> LResult<Operand> {
+        let global = match self.ask(|| Want::DefinitionSite(def)) {
+            Some(global) => global,
+            None => self.definition_site(def)?,
+        };
+        let dst = self.temp();
+        self.emit(Inst::DataAddr { dst, data: global });
+        Ok(Operand::Temp(dst))
+    }
+
+    /// The location global of definition `def`.
+    pub(super) fn definition_site(&mut self, def: u32) -> LResult<u32> {
         // An imported one's is its provider's, by its definition.
         let d = &self.k.defs[def as usize];
         let imported = self.k.imported.contains(def);
@@ -255,25 +269,20 @@ impl Lower<'_> {
             true => (NONE, def),
             false => (d.file, d.node),
         };
-        let global = match self.data.site_globals.get(&key) {
-            Some(&global) => global,
-            None => {
-                let at = match imported {
-                    true => self.k.imported.definition_site(def),
-                    false => self.locate(key.0, key.1, true),
-                };
-                let writes = self
-                    .located_value(at)
-                    .map_err(|m| super::LowerError::new(0, 0, m))?;
-                let value = super::consteval::Value::new(writes);
-                let global = self.shared_global(value, self.typed.callers.location);
-                self.data.site_globals.insert(key, global);
-                global
-            }
+        if let Some(&global) = self.data.site_globals.get(&key) {
+            return Ok(global);
+        }
+        let at = match imported {
+            true => self.k.imported.definition_site(def),
+            false => self.locate(key.0, key.1, true),
         };
-        let dst = self.temp();
-        self.emit(Inst::DataAddr { dst, data: global });
-        Ok(Operand::Temp(dst))
+        let writes = self
+            .located_value(at)
+            .map_err(|m| super::LowerError::new(0, 0, m))?;
+        let value = super::consteval::Value::new(writes);
+        let global = self.shared_global(value, self.typed.callers.location);
+        self.data.site_globals.insert(key, global);
+        Ok(global)
     }
 
     /// Whether function item type `item` is the `caller_location`
@@ -305,7 +314,7 @@ impl Lower<'_> {
         let bound = if frame.file >= crate::bodies::IMPORTED_FILE {
             // Its provider places every other call that may track.
             let (_, sites) =
-                (self.sites?.imported).get((frame.file - crate::bodies::IMPORTED_FILE) as usize)?;
+                (self.sites?).get((frame.file - crate::bodies::IMPORTED_FILE) as usize)?;
             sites.binary_search_by_key(&node, |s| s.node).is_err()
         } else {
             let record = &self.b.bodies[self.f.body];
@@ -363,21 +372,27 @@ impl Lower<'_> {
             return Ok(Operand::Param(param));
         }
         let key = (frame.file, node);
-        let global = match self.data.site_globals.get(&key) {
-            Some(&global) => global,
-            None => {
-                let writes = self
-                    .location_value(frame.file, node, call)
-                    .map_err(|m| self.error(frame, node, m))?;
-                let value = super::consteval::Value::new(writes);
-                let global = self.shared_global(value, self.typed.callers.location);
-                self.data.site_globals.insert(key, global);
-                global
-            }
+        let global = match self.ask(|| Want::Site(key, call)) {
+            Some(global) => global,
+            None => self
+                .site_global(key, call)
+                .map_err(|m| self.error(frame, node, m))?,
         };
         let dst = self.temp();
         self.emit(Inst::DataAddr { dst, data: global });
         Ok(Operand::Temp(dst))
+    }
+
+    /// The location global of the call, or else the check, at site `key`.
+    pub(super) fn site_global(&mut self, key: (u32, u32), call: bool) -> Result<u32, &'static str> {
+        if let Some(&global) = self.data.site_globals.get(&key) {
+            return Ok(global);
+        }
+        let writes = self.location_value(key.0, key.1, call)?;
+        let value = super::consteval::Value::new(writes);
+        let global = self.shared_global(value, self.typed.callers.location);
+        self.data.site_globals.insert(key, global);
+        Ok(global)
     }
 
     /// The constant machine's location of the call at `node` of `file`:
@@ -387,6 +402,9 @@ impl Lower<'_> {
         file: u32,
         node: u32,
     ) -> Result<Vec<Write>, &'static str> {
+        if self.refuse() {
+            return Err(UNSUPPORTED);
+        }
         let target = match self.data.site_objects.get(&(file, node)) {
             Some(&target) => target,
             None => {
@@ -476,11 +494,12 @@ impl Lower<'_> {
     /// The path, line and column of the call (else the check) at `node`
     /// of `file`.
     fn locate(&mut self, file: u32, node: u32, call: bool) -> Option<(String, u32, u32)> {
-        let sites = self.sites?;
+        if self.refuse() {
+            return None;
+        }
         if file >= crate::bodies::IMPORTED_FILE {
-            let (krate, list) = sites
-                .imported
-                .get((file - crate::bodies::IMPORTED_FILE) as usize)?;
+            let (krate, list) =
+                (self.sites?).get((file - crate::bodies::IMPORTED_FILE) as usize)?;
             let site = list[list.binary_search_by_key(&node, |s| s.node).ok()?];
             let path = self
                 .k
@@ -493,8 +512,7 @@ impl Lower<'_> {
         self.k.files.get(file as usize)?;
         let node = crate::syntax::NodeId::from_index(node);
         let (path, line, column) =
-            sites
-                .expansion
+            self.expansion?
                 .caller_location(self.k, (file, node), call, &mut self.lines);
         Some((path.to_owned(), line, column))
     }

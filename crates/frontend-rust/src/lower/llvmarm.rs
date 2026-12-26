@@ -12,7 +12,7 @@ use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
 use crate::isa::llvmarm::{self, Piece, Value};
 use crate::lowered::{
-    AsmDialect, AsmOperand, AsmPiece, AsmRegs, Assembly, InlineAsm, Inst, Operand, Ty, XMM,
+    AsmDialect, AsmOperand, AsmPiece, AsmRegs, InlineAsm, Inst, Operand, Ty, XMM,
 };
 use crate::names::NONE;
 use crate::types::ty::{self, TyId, TyKind};
@@ -126,7 +126,7 @@ impl Lower<'_> {
         (memory, effect): (&'static str, bool),
     ) {
         let count = (self.p.args.len() - start) as u32;
-        self.p.inline_asms.push(InlineAsm {
+        let asm = self.inline_assembly(InlineAsm {
             dialect: AsmDialect::AArch64,
             memory,
             properties: if effect { 1 } else { 2 },
@@ -137,10 +137,6 @@ impl Lower<'_> {
             clobbers: 0,
             pieces,
         });
-        let asm = self.p.assemblies.len() as u32;
-        self.p
-            .assemblies
-            .push(Assembly::Inline(self.p.inline_asms.len() as u32 - 1));
         self.emit(Inst::AsmCall {
             asm,
             args: start as u32,

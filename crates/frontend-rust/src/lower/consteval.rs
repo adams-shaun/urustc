@@ -167,7 +167,7 @@ impl Eval {
 }
 
 /// The tables of a finished activation, emptied for the next one.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Tables {
     vals: Table<Value>,
     places: Table<CPlace>,

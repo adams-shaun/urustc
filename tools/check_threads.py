@@ -2,7 +2,7 @@
 """Check that the number of threads shows in nothing that urustc writes.
 
 The hosted programs of the Rust lessons, valid and faulty ones, are compiled with one
-thread and with several. Files, exit codes and messages must agree. So must those of
+thread and with several. Files, LowIR, exit codes and messages must agree. So must those of
 generated crates whose errors are far apart, which one thread meets in another order
 than several do. A build with a job server gets every token back, after an error too.
 """
@@ -21,6 +21,8 @@ sys.path.append(str(SUITE / 'rust-course'))
 import installed
 
 LEVELS = (0, 3)
+# The generated crates without errors.
+ACCEPTED = ('sound', 'clashing', 'nested')
 TOKENS = 7
 
 SOUND = """pub fn sound_{n}(list: &mut Vec<String>, more: &[String]) -> usize {{
@@ -35,6 +37,35 @@ SOUND = """pub fn sound_{n}(list: &mut Vec<String>, more: &[String]) -> usize {{
     total
 }}
 """
+# Another function has the name of the one that resumes unwinding, which changes how that is
+# called. A body finds out in its turn, after it asked for its constant.
+CLASHING = """unsafe extern "C" {
+    #[link_name = "_Unwind_Resume"]
+    fn other(v: i32) -> i32;
+}
+pub fn first() -> i32 { unsafe { other(1) } }
+"""
+CLEANUP = """pub fn cleanup_{n}(v: &str, call: fn(&'static &'static u32)) -> String {{
+    let kept = v.to_string();
+    call(&&{n});
+    kept
+}}
+"""
+# Whether a unique reference has aliases depends on what its type holds, however deep. The
+# first function asks that of a type which holds all that the others ask about: one thread
+# has met those by then, and another has not.
+LEVEL = 'pub struct L{n}(L{below}, u64);\n'
+NESTED = """pub fn nested_{n}(at: &mut L{level}, list: &mut Vec<String>, more: &[String]) -> u64 {{
+    for text in more {{
+        let copy = text.clone();
+        list.push(copy);
+        at.1 += list.iter().map(|kept| kept.len() as u64).sum::<u64>();
+    }}
+    let mut add = |by: u64| at.1 += by;
+    add(more.len() as u64);
+    at.1
+}}
+"""
 # Errors that the checks of bodies find, each check in a pass of its own.
 ERRORS = {
     'loan': 'pub fn e{n}(v: &mut Vec<u32>) {{ let first = &v[0]; v.push(1); let _kept = *first; }}\n',
@@ -47,23 +78,31 @@ ERRORS = {
 
 def crates():
     """Crates of 300 functions, by name: one without errors, and some with several, of one
-    kind and of all."""
+    kind and of all. The bodies of one differ from what they are alone, and the types of
+    another are nested."""
     places = (290, 40, 160)
     kinds = list(ERRORS)
     plans = {'sound': {}, 'mixed': {30 + 50 * i: kind for i, kind in enumerate(kinds[:-1])}}
     plans |= {f'{kind}s': dict.fromkeys(places, kind) for kind in kinds}
     plans['reversed'] = {280 - 50 * i: kind for i, kind in enumerate(kinds[:-1])}
-    return {name: ''.join(ERRORS[plan[n]].format(n=n) if n in plan else SOUND.format(n=n)
+    made = {name: ''.join(ERRORS[plan[n]].format(n=n) if n in plan else SOUND.format(n=n)
                           for n in range(300)) for name, plan in plans.items()}
+    made['clashing'] = CLASHING + ''.join(CLEANUP.format(n=n) for n in range(300))
+    levels = ''.join(LEVEL.format(n=n, below=n - 1) for n in range(1, 41))
+    made['nested'] = 'pub struct L0(u64, u64);\n' + levels + ''.join(
+        NESTED.format(n=n, level=n % 31 if n else 40) for n in range(300))
+    return made
 
 
 def result(driver, folder, commands, env):
-    """What the commands leave: their codes and messages, and the files."""
+    """What the commands leave: their codes and messages, the files and the LowIR."""
     out = folder / 'out'
     out.mkdir()
     runs = []
-    for command in commands:
-        run = installed.execute([driver, *command], folder, env, timeout=600)
+    for index, command in enumerate(commands):
+        # What the lowering states does not always show in the code that is made of it.
+        kept = env | {'URUSTC_LOWIR_PROGRAM': str(out / f'{index}.lowir')}
+        run = installed.execute([driver, *command], folder, kept, timeout=600)
         runs.append((run.returncode, run.stdout, run.stderr))
     files = {str(path.relative_to(out)): path.read_bytes() for path in out.rglob('*') if path.is_file()}
     shutil.rmtree(out)
@@ -111,7 +150,7 @@ def generated(driver, work, name, source, counts):
     path.write_text(source)
     command = ['--crate-type=lib', '--edition=2024', '--emit=link,metadata', '--out-dir', 'out', path]
     sound = check(driver, work, name, [command], counts, installed.clean_environment())
-    if sound != (name == 'sound'):
+    if sound != (name in ACCEPTED):
         raise installed.Failure(f'{name}: the crate {"compiles" if sound else "does not compile"}')
     tokens(driver, work, name, command)
 

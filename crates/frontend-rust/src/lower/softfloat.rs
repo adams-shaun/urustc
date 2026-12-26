@@ -17,6 +17,7 @@
 //! - A sign change, `fabs` and `copysign` work on the bits.
 
 use super::aggr::Repr;
+use super::ahead::Want;
 use super::arith::Real;
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
@@ -448,6 +449,9 @@ impl Lower<'_> {
     /// Demands runtime function `sym`, which is declared unless a
     /// compatible declaration already took its name.
     pub(super) fn demand_soft(&mut self, sym: Sym) {
+        if self.wants(Want::Procedure(sym)) {
+            return;
+        }
         let bit = 1u64 << (sym - SYM_SOFT);
         if self.demand.soft & bit != 0 {
             return;

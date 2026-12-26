@@ -301,6 +301,9 @@ impl Lower<'_> {
     /// as the crate's own foreign one (two of core's extern blocks declare
     /// `panic_impl`, which the client's panic handler defines).
     pub(super) fn link_foreign_fn(&mut self, def: u32) -> LResult<Result<(), &'static str>> {
+        if self.refuse() {
+            return Ok(Err(super::UNSUPPORTED));
+        }
         if self.linked.insert(def, ()).is_some() {
             return Ok(Ok(()));
         }
@@ -344,6 +347,9 @@ impl Lower<'_> {
     /// of its layout; its own storage is an unnamed holder of the
     /// address. A taken name is its owner's ([`super::data`]).
     pub(super) fn link_foreign_static(&mut self, def: u32) -> Result<(), &'static str> {
+        if self.refuse() {
+            return Err(super::UNSUPPORTED);
+        }
         if self.linked.insert(def, ()).is_some() {
             return Ok(());
         }

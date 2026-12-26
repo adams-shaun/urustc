@@ -8,10 +8,10 @@
 //! that is the base of many others (`CARD { name, ..BLANK }`) is passed over
 //! once, not for each field each of them takes.
 
-use std::cell::OnceCell;
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
-use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::OnceLock;
 
 use super::data::Write;
 
@@ -25,13 +25,13 @@ enum Repr {
     #[default]
     Empty,
     One(Write),
-    Many(Rc<Held>),
+    Many(Arc<Held>),
 }
 
 struct Held {
     writes: Vec<Write>,
     /// How the parts of the value are found, once one is read.
-    order: OnceCell<Order>,
+    order: OnceLock<Order>,
 }
 
 impl Clone for Held {
@@ -45,7 +45,7 @@ impl Held {
     fn new(writes: Vec<Write>) -> Held {
         Held {
             writes,
-            order: OnceCell::new(),
+            order: OnceLock::new(),
         }
     }
 }
@@ -62,7 +62,7 @@ impl Value {
         Value(match writes[..] {
             [] => Repr::Empty,
             [write] => Repr::One(write),
-            _ => Repr::Many(Rc::new(Held::new(writes))),
+            _ => Repr::Many(Arc::new(Held::new(writes))),
         })
     }
 
@@ -97,7 +97,7 @@ impl Value {
             debug_assert!(disjoint(&writes));
             let sorted = Held::new(writes);
             let _ = sorted.order.set(Order::Kept);
-            Order::Sorted(Value(Repr::Many(Rc::new(sorted))))
+            Order::Sorted(Value(Repr::Many(Arc::new(sorted))))
         });
         match order {
             Order::Kept => self,
@@ -114,13 +114,13 @@ impl Value {
     /// The writes to change, this value's own from then on.
     pub(super) fn writes_mut(&mut self) -> &mut Vec<Write> {
         if !matches!(self.0, Repr::Many(_)) {
-            self.0 = Repr::Many(Rc::new(Held::new(self.to_vec())));
+            self.0 = Repr::Many(Arc::new(Held::new(self.to_vec())));
         }
         let Repr::Many(held) = &mut self.0 else {
             unreachable!("the value was made shared")
         };
-        let held = Rc::make_mut(held);
-        held.order = OnceCell::new();
+        let held = Arc::make_mut(held);
+        held.order = OnceLock::new();
         &mut held.writes
     }
 
@@ -128,7 +128,7 @@ impl Value {
         match self.0 {
             Repr::Empty => Vec::new(),
             Repr::One(write) => vec![write],
-            Repr::Many(held) => match Rc::try_unwrap(held) {
+            Repr::Many(held) => match Arc::try_unwrap(held) {
                 Ok(held) => held.writes,
                 Err(held) => held.writes.clone(),
             },
@@ -141,7 +141,7 @@ impl Value {
         match (&self.0, &other.0) {
             (Repr::Empty, Repr::Empty) => true,
             (Repr::One(a), Repr::One(b)) => a == b,
-            (Repr::Many(a), Repr::Many(b)) => Rc::ptr_eq(a, b),
+            (Repr::Many(a), Repr::Many(b)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }

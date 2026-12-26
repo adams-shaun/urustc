@@ -2,6 +2,7 @@ use crate::configuration::Config;
 use crate::expand::expand_crate;
 use crate::expand::tests::Memory;
 use crate::names::RootSource;
+use urc_common::compat::threads::Threads;
 
 /// Lowers `source` through expansion, attribute checking and body
 /// construction and returns the LowIR text, or `OFFSET: MESSAGE` of the
@@ -90,6 +91,7 @@ fn lowered(
         linkage: &linter.linkage,
         source_core: false,
         provided: Default::default(),
+        threads: Threads::ONE,
         sites: None,
         unwind: false,
         platform: Default::default(),

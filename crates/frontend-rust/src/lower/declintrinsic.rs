@@ -53,7 +53,7 @@
 use super::aggr::Repr;
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
-use crate::lowered::{Assembly, BinOp, ConvOp, Inst, Operand, Pred, Ty, UnOp};
+use crate::lowered::{Assembly, BinOp, ConvOp, InlineAsm, Inst, Operand, Pred, Ty, UnOp};
 use crate::names::{Crate, NONE};
 use crate::types::ty::{TyId, TyKind};
 
@@ -919,8 +919,18 @@ impl Lower<'_> {
         })
     }
 
+    /// A new assembly block of template `asm`.
+    pub(super) fn inline_assembly(&mut self, asm: InlineAsm) -> u32 {
+        self.refuse();
+        self.p.inline_asms.push(asm);
+        let template = self.p.inline_asms.len() as u32 - 1;
+        self.p.assemblies.push(Assembly::Inline(template));
+        self.p.assemblies.len() as u32 - 1
+    }
+
     /// The module's assembly block `asm`, added on its first use.
     pub(super) fn assembly(&mut self, asm: Assembly) -> u32 {
+        self.refuse();
         match self.p.assemblies.iter().position(|&a| a == asm) {
             Some(at) => at as u32,
             None => {

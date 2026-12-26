@@ -76,7 +76,7 @@ impl Lower<'_> {
                 None => return Ok(None),
             }
         };
-        Ok(Some(self.shared_global(value, ty)))
+        Ok(Some(self.promoted_global(value, ty)))
     }
 
     /// The temporaries at the root of a promoted borrow's field and index

@@ -11,6 +11,7 @@ use std::ops::Index;
 
 use crate::names::NONE;
 
+#[derive(Clone)]
 pub(super) struct Table<T> {
     /// Per number, the position of its entry in `entries`, or [`NONE`].
     index: Vec<u32>,

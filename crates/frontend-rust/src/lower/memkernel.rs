@@ -15,6 +15,7 @@
 //! the very copy being lowered. The caller then writes its loop.
 
 use super::Lower;
+use super::ahead::Want;
 use crate::lowered::{Function, Inst, MEMORY_KERNELS, Operand, SYM_MEMORY, Sym, memory_signature};
 
 /// A memory function's state in [`super::Demand::memory`]: not yet
@@ -50,6 +51,10 @@ impl Lower<'_> {
     /// is declared unless a compatible declaration already took its
     /// name.
     pub(super) fn demand_memory(&mut self, sym: Sym) -> bool {
+        // Hardly a unit may not. Its turn finds out.
+        if self.wants(Want::Memory(sym)) {
+            return true;
+        }
         let k = (sym - SYM_MEMORY) as usize;
         if self.demand.memory[k] == UNASKED {
             self.demand.memory[k] = match self.link_memory(sym) {

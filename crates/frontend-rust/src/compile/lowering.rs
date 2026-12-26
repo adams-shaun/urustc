@@ -104,6 +104,7 @@ pub(super) fn lower_program(
         linkage,
         source_core: request.source.provides() && request.source.profile().is_some(),
         provided: Default::default(),
+        threads: request.threads,
         sites: None,
         platform: request.platform,
         unwind: expanded.state.config.unwind,

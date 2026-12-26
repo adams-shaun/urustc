@@ -28,7 +28,7 @@ impl Lower<'_> {
     /// `None` when `def` is no allocator entry point of a program with
     /// the default allocator.
     fn default_allocator_target(&self, def: u32) -> Option<&'static str> {
-        let state = self.sites?.expansion;
+        let state = self.expansion?;
         if !state.allocators.is_empty() || state.allocator_roots & 2 == 0 {
             return None;
         }

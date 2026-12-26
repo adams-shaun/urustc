@@ -31,6 +31,7 @@
 //! scalars is refused before it is built.
 
 use super::aggr::Repr;
+use super::ahead::Want;
 use super::consteval::{Stop, Value, byte_writes};
 use super::func::Frame;
 use super::machine::{Halt, Run};
@@ -93,6 +94,19 @@ impl Write {
     /// A relocation's target and addend.
     pub(super) fn target(&self) -> Option<(u32, u64)> {
         (self.bytes == 0).then_some((self.bits as u32, (self.bits >> 64) as u64))
+    }
+
+    /// The target of the pointer that `self` is or has a part of.
+    pub(super) fn pointer(&self) -> Option<u32> {
+        matches!(self.bytes, 0 | FRAGMENT).then_some(self.bits as u32)
+    }
+
+    /// `self`, a pointer or a part of one, with another target.
+    pub(super) fn pointing_to(self, target: u32) -> Write {
+        Write {
+            bits: self.bits >> 32 << 32 | u128::from(target),
+            ..self
+        }
     }
 
     /// The relocation as a pointer that may write what `permit` says.
@@ -246,6 +260,7 @@ pub(super) fn meta_table(meta: u64) -> Option<u32> {
 }
 
 /// What a relocation addresses.
+#[derive(Clone)]
 pub(super) enum Target {
     Static(u32),
     Text(Box<[u8]>),
@@ -258,7 +273,7 @@ pub(super) enum Target {
 }
 
 /// The data materialized so far.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Data {
     /// Per constant or static definition, its data global.
     of_def: FxMap<u32, u32>,
@@ -466,6 +481,9 @@ impl Lower<'_> {
     /// The data global of constant or static `def`, materialized on
     /// first demand.
     pub(super) fn def_global(&mut self, def: u32) -> LResult<u32> {
+        if let Some(global) = self.ask(|| Want::Global(def)) {
+            return Ok(global);
+        }
         if let Some(&id) = self.data.of_def.get(&def) {
             return Ok(id);
         }
@@ -893,6 +911,9 @@ impl Lower<'_> {
 
     /// The data global holding text `bytes`, shared by equal contents.
     pub(super) fn text_global(&mut self, bytes: &[u8]) -> u32 {
+        if let Some(global) = self.ask(|| Want::Text(bytes.into())) {
+            return global;
+        }
         if let Some(&id) = self.data.texts.get(bytes) {
             return id;
         }
@@ -1284,6 +1305,9 @@ impl Lower<'_> {
         if let Some(value) = self.primitive_value(root) {
             self.data.values.insert(root, value);
             return Ok(());
+        }
+        if self.refuse() {
+            return Err(self.def_error(root, UNSUPPORTED));
         }
         let mut open: FxMap<u32, ()> = FxMap::default();
         open.insert(root, ());

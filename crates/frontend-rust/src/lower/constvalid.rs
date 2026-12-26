@@ -68,7 +68,7 @@ impl Forged {
 }
 
 /// The forged runs, and what of their values is checked.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Validity {
     /// The running body's run so far.
     pub(super) run: Forged,

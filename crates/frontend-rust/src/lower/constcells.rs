@@ -46,7 +46,7 @@ pub(super) struct View {
 }
 
 /// The views recorded, each once.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Views {
     list: Vec<View>,
     ids: FxMap<View, u32>,

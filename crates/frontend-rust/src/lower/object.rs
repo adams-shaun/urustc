@@ -38,6 +38,7 @@
 use std::collections::VecDeque;
 
 use super::aggr::{Addr, At};
+use super::ahead::Want;
 use super::consteval::{EResult, Eval, Stop};
 use super::data::{Target, meta_table};
 use super::func::Frame;
@@ -83,7 +84,7 @@ const REQUESTED: u8 = 1;
 const UPCAST: u8 = 2;
 
 /// The lowering's vtables and shims.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Objects {
     tables: Vec<Table>,
     ids: FxMap<(TyId, TyId), u32>,
@@ -222,6 +223,9 @@ impl Lower<'_> {
     /// The upcast table for `to` that vtable `table` of object `from`
     /// holds.
     fn upcast_table(&mut self, table: Operand, (from, to): (TyId, TyId)) -> Operand {
+        if self.refuse() {
+            return table;
+        }
         if self.k.separate() {
             return self.view_upcast(table, (from, to));
         }
@@ -464,6 +468,9 @@ impl Lower<'_> {
     /// for `object`, reserved (to be built) and placed among the globals
     /// here if new.
     pub(super) fn materialize_table(&mut self, source: u32, object: TyId) -> u32 {
+        if let Some(global) = self.ask(|| Want::Table(source, object)) {
+            return global;
+        }
         let concrete = self.mono.tables[source as usize].concrete;
         let id = match self.k.separate() {
             true => self.view_table(source, self.view_for(source, object)),
@@ -657,8 +664,21 @@ impl Lower<'_> {
         else {
             return None;
         };
+        Some(self.virtual_shim((object, slot), signature))
+    }
+
+    /// The shim of calls of `signature` through slot `slot` of an object.
+    pub(super) fn virtual_shim(&mut self, (object, slot): (TyId, u32), signature: TyId) -> Sym {
+        let method = self.mono.layouts[&object][slot as usize].method;
+        let tracked = self.typed.callers.tracked.contains_key(&method);
+        if tracked && self.refuse() {
+            return NONE;
+        }
+        if let Some(sym) = self.ask_shim(|| Want::Virtual((object, slot), signature)) {
+            return sym;
+        }
         if let Some(&sym) = self.objects.shims.get(&(object, slot)) {
-            return Some(sym);
+            return sym;
         }
         let next = self.objects.shapes.len() as u32;
         let shape = *self.objects.shapes.entry(object).or_insert(next);
@@ -673,8 +693,7 @@ impl Lower<'_> {
             let n = self.objects.signatures.len() as u32;
             self.objects.receivers.insert(n, receiver);
         }
-        let method = self.mono.layouts[&object][slot as usize].method;
-        if self.typed.callers.tracked.contains_key(&method) {
+        if tracked {
             let n = self.objects.signatures.len() as u32;
             self.objects.tracked.insert(n, method);
         }
@@ -682,7 +701,7 @@ impl Lower<'_> {
         self.objects.depths.push(NONE);
         self.objects.shims.insert((object, slot), sym);
         self.demand.queue.push_back(sym);
-        Some(sym)
+        sym
     }
 
     /// The shim of a call of callable object `object` whose receiver is
@@ -697,6 +716,9 @@ impl Lower<'_> {
         borrows: u32,
         (signature, kind): (TyId, u8),
     ) -> Sym {
+        if let Some(sym) = self.ask_shim(|| Want::Callable(object, borrows, (signature, kind))) {
+            return sym;
+        }
         let depth = borrows.saturating_sub(2);
         let TyKind::Dynamic { shape, targs, .. } = self.typed.types.kind(object) else {
             unreachable!("a callable object");

@@ -377,7 +377,7 @@ pub struct Scratch {
     /// Per static, its storage type, built at the first destruction of a
     /// static place (a store into a `static mut` whose type has drop
     /// glue).
-    statics: std::cell::OnceCell<FxMap<u32, TyId>>,
+    statics: std::sync::OnceLock<FxMap<u32, TyId>>,
     /// The variant tests the flow follows, by block.
     tests: Vec<variants::Test>,
 }

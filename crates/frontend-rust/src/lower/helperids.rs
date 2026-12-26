@@ -76,6 +76,9 @@ impl Lower<'_> {
         elem: TyId,
         (dst, src): (Operand, Operand),
     ) {
+        if self.refuse() {
+            return;
+        }
         let x = erased(&mut self.helpers.keys, &self.typed.types, elem);
         let known = x.and_then(|x| self.helpers.reads.get(&x).copied());
         let k = match known {

@@ -21,6 +21,7 @@
 
 mod adapter;
 mod aggr;
+mod ahead;
 mod allocshim;
 mod apart;
 mod arith;
@@ -121,6 +122,7 @@ use crate::names::{Crate, DefKind, FxMap, NONE, Ns};
 use crate::syntax::{Kind, ListId, NodeId};
 use crate::types::Typed;
 use crate::types::ty::{self, TyKind};
+use ahead::Want;
 
 /// A lowering error at a unit offset.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -320,9 +322,10 @@ pub(crate) struct Lower<'a> {
     /// The types whose impls pin them, once asked for ([`facts`]).
     pinned: std::cell::OnceCell<facts::Pinned>,
     c_checked: FxMap<u32, Result<(), &'static str>>,
-    /// What locates call sites for caller locations, and the line
-    /// starts located so far.
-    sites: Option<&'a Sites<'a>>,
+    /// What locates call sites for caller locations ([`Sites`]), and the
+    /// line starts located so far.
+    sites: Option<&'a caller::ImportedSites>,
+    expansion: Option<&'a crate::expand::State>,
     lines: crate::expand::location::Lines,
     platform: Platform,
     /// The integer of a pointer's size: `usize`, a wide pointer's length,
@@ -349,6 +352,13 @@ pub(crate) struct Lower<'a> {
     external: FxMap<(u32, u64), ()>,
     failed: Vec<Sym>,
     broken: Vec<u32>,
+    /// What the body being lowered ahead of its turn asks for ([`ahead`]),
+    /// and the bodies that were.
+    ahead: Option<Box<ahead::Ahead>>,
+    early: Option<Box<ahead::Early>>,
+    /// The globals of promoted values that the body being lowered got when
+    /// what it wanted ahead was given in vain, in the order asked for.
+    given: std::collections::VecDeque<u32>,
 }
 
 /// The selected Rust entry: the root `main` and whether it returns `!`.
@@ -577,7 +587,8 @@ pub fn lower_crate(
         unpinned: Default::default(),
         pinned: Default::default(),
         c_checked: FxMap::default(),
-        sites: unit.sites,
+        sites: unit.sites.map(|sites| &sites.imported),
+        expansion: unit.sites.map(|sites| sites.expansion),
         lines: Default::default(),
         platform: unit.platform,
         word: Ty::word(unit.platform),
@@ -592,6 +603,9 @@ pub fn lower_crate(
         external: FxMap::default(),
         failed: Vec::new(),
         broken: Vec::new(),
+        ahead: None,
+        early: None,
+        given: Default::default(),
     };
     lower.p.symbols.instances = mono.instances.iter().map(|i| (i.def, i.index)).collect();
     // An imported function's instance takes its provider's symbol.
@@ -729,6 +743,7 @@ pub fn lower_crate(
         lower.global_asm(def)?;
     }
     lower.p.finish_bodies();
+    lower.lower_ahead(unit.threads);
     lower.drain(mono)?;
     lower.provide(unit, mono)?;
     lower.renumber();
@@ -826,7 +841,7 @@ impl Lower<'_> {
             }
             closure if crate::lowered::is_closure(closure) => {
                 let at = self.closure_body[(closure - crate::lowered::SYM_CLOSURE) as usize];
-                self.body(at as usize)?;
+                self.body_in_turn(at as usize)?;
             }
             inst if let Some(external) =
                 (mono.external).get(&inst.wrapping_sub(crate::lowered::SYM_INST)) =>
@@ -846,7 +861,7 @@ impl Lower<'_> {
                         self.library_instance(inst - crate::lowered::SYM_INST)?;
                     }
                     NONE => self.constructor_instance(inst - crate::lowered::SYM_INST)?,
-                    at => self.body(at as usize)?,
+                    at => self.body_in_turn(at as usize)?,
                 }
             }
             def => match self.body_of[def as usize] {
@@ -857,7 +872,7 @@ impl Lower<'_> {
                 }
                 NONE if k.imported.contains(def) => self.declare_imported(def)?,
                 NONE => self.constructor(def)?,
-                at => self.body(at as usize)?,
+                at => self.body_in_turn(at as usize)?,
             },
         }
         Ok(())
@@ -887,6 +902,9 @@ impl Lower<'_> {
     }
 
     fn demand_proc(&mut self, def: u32) {
+        if self.wants(Want::Procedure(def)) {
+            return;
+        }
         // A foreign declaration takes its linker name first (a call's,
         // reification's or constant's was taken at its node): a
         // static's relocation names it, and a conflict is the first
@@ -952,6 +970,9 @@ impl Lower<'_> {
 
     /// Demands a custom destructor a glue procedure calls.
     fn demand_destructor(&mut self, def: u32) {
+        if self.wants(Want::Destructor(def)) {
+            return;
+        }
         let seen = match def {
             inst if crate::lowered::is_instance(inst) => {
                 &mut self.demand.instances[(inst - crate::lowered::SYM_INST) as usize]
@@ -969,6 +990,9 @@ impl Lower<'_> {
 
     /// Demands glue; `deferred` from another glue procedure.
     fn demand_glue(&mut self, recipe: u32, deferred: bool) {
+        if self.wants(Want::Glue(recipe, deferred)) {
+            return;
+        }
         let seen = &mut self.demand.glue[recipe as usize];
         if !*seen {
             *seen = true;
@@ -982,6 +1006,9 @@ impl Lower<'_> {
     }
 
     fn demand_special(&mut self, sym: Sym) {
+        if self.wants(Want::Special(sym)) {
+            return;
+        }
         let seen = match sym {
             SYM_ABORT => &mut self.demand.abort,
             crate::lowered::SYM_UNWIND_RESUME => &mut self.demand.unwind_resume,
