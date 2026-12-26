@@ -388,6 +388,17 @@ impl<'q> Emitting<'q> {
                 continue;
             }
             let last_in_block = after.is_empty();
+            // A final host resume falls through to the unwind stub when
+            // no shared return epilogue sits between the two.
+            if inst.opcode() == Op::Resume
+                && is_last_block
+                && last_in_block
+                && !shared_epilogue
+                && self.eh_model_ == EhModel::Host
+            {
+                self.emitter_.terminal_used_ = true;
+                break;
+            }
             if (inst.opcode() == Op::Ret && (inst.flags & MF_FRAMELESS.0) == 0)
                 || inst.opcode() == Op::FRet
             {

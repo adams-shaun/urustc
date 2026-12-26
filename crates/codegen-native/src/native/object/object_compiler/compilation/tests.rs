@@ -2828,21 +2828,8 @@ fn a_loaded_library_asks_for_the_address_by_its_descriptor() {
     assert!(matches!(code[0], 0x50..=0x57), "{:x?}", &code[..4]);
 }
 
-#[test]
-fn a_stack_address_copies_rsp_only_for_the_slot_at_zero() {
-    let mut program = frame_pair_program(
-        r#"
-declare function @consume(%a : ptr, %b : ptr) -> void
-function @frame() -> void {
-  slot $x : obj<16x1>
-  block ^entry:
-    %base = addr $x
-    %other = index i8 %base, 8
-    call void @consume(%base, %other)
-    return void
-}
-"#,
-    );
+fn optimized_host_object(source: &str) -> ObjectFile {
+    let mut program = frame_pair_program(source);
     let mut out = ObjectFile::new().unwrap();
     let mut error = ByteString::new();
     let ok = compile_object(
@@ -2856,6 +2843,24 @@ function @frame() -> void {
     )
     .unwrap();
     assert!(ok, "{}", String::from_utf8_lossy(error.as_bytes()));
+    out
+}
+
+#[test]
+fn a_stack_address_copies_rsp_only_for_the_slot_at_zero() {
+    let out = optimized_host_object(
+        r#"
+declare function @consume(%a : ptr, %b : ptr) -> void
+function @frame() -> void {
+  slot $x : obj<16x1>
+  block ^entry:
+    %base = addr $x
+    %other = index i8 %base, 8
+    call void @consume(%base, %other)
+    return void
+}
+"#,
+    );
     let text = out
         .sections
         .iter()
@@ -2868,4 +2873,36 @@ function @frame() -> void {
             .windows(5)
             .any(|w| w == [0x48, 0x8d, 0x74, 0x24, 8])
     );
+}
+
+#[test]
+fn final_cleanup_falls_through_to_the_host_unwind_stub() {
+    let out = optimized_host_object(
+        r#"
+declare function @may_throw(%id : i32) -> void
+declare function @cleanup(%id : i32) -> void [unwind=no]
+function @first() -> void {
+  block ^entry:
+    eh_cleanup ^release
+    call void @may_throw(1)
+    eh_end
+    return void
+  block ^release:
+    call void @cleanup(1)
+    resume
+}
+"#,
+    );
+    let code = out
+        .sections
+        .iter()
+        .find(|s| s.kind == SectionKind::Text)
+        .unwrap();
+    // The cleanup call returns directly to the exception pointer reload.
+    let [_, cleanup, resume] = &code.relocations[..] else {
+        panic!("expected the protected call, cleanup and unwind calls");
+    };
+    let next = cleanup.offset as usize + 4;
+    let call = resume.offset as usize - 1;
+    assert_eq!(&code.bytes[next..call], &[0x48, 0x8b, 0x3c, 0x24]);
 }
