@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-transparent-dst-and-transmute/main.rs",
+  "source_sha256": "3774206aa7b95f9e8aa35666ab9431741d5502cc42717d4b78793f4cf3371386",
+  "opponents": [
+    {
+      "cfg": "bad_transmute",
+      "oracle": "cannot transmute between types of different sizes, or dependently-sized types"
+    },
+    {
+      "cfg": "bad_thin_inst",
+      "oracle": "cannot transmute between types of different sizes, or dependently-sized types"
+    },
+    {
+      "cfg": "bad_uncalled_size",
+      "oracle": "cannot transmute between types of different sizes, or dependently-sized types"
+    }
+  ],
+  "stdout": "hello 3 99 4 10 40\n"
+}

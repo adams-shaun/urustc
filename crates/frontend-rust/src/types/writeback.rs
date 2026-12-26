@@ -306,6 +306,19 @@ impl Body<'_, '_> {
             self.list_use_equalities(ty);
             self.list_built_storage(node, ty);
         }
+        if self.cx.transmute_name.is_some()
+            && let TyKind::FnItem { def, targs, .. } = self.cx.out.types.kind(ty)
+            && self.cx.is_transmute_intrinsic(def)
+            && let &[src, dst] = self.cx.out.types.list(targs)
+        {
+            self.cx.transmute_uses.push(super::transmute::TransmuteUse {
+                owner: self.def,
+                file: self.file,
+                node: node.index(),
+                src,
+                dst,
+            });
+        }
         self.cx.set_node_type(self.file, node, ty);
         Ok(())
     }

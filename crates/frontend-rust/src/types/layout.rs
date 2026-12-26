@@ -901,7 +901,7 @@ fn generic(types: &Types, ty: TyId) -> Layout {
     }
 }
 
-fn prim_size(ty: TyId, on: Platform) -> u64 {
+pub(super) fn prim_size(ty: TyId, on: Platform) -> u64 {
     match ty {
         ty::ISIZE | ty::USIZE => on.word(),
         ty::BOOL | 5 | 11 => 1,

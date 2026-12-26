@@ -1245,6 +1245,7 @@
     "pa26/tests/hosted-try-iteration.json",
     "pa41/tests/hosted-private-bounds-and-doc-hidden.json",
     "pa42/tests/hosted-vector-mask-asm.json",
-    "pa24/tests/hosted-nested-constant-captures.json"
+    "pa24/tests/hosted-nested-constant-captures.json",
+    "pa27/tests/hosted-transparent-dst-and-transmute.json"
   ]
 }
