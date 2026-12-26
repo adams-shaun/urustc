@@ -87,6 +87,12 @@ establish a new baseline.
 
 `make quality` checks the Cargo dependency graph, unsafe sites, formatting and code size, then runs Clippy on all targets and features with warnings denied. `make check` checks the entire workspace. The checks cover the Rust files under `crates/`, including examples, build scripts and test support.
 
+The number of threads may not show in a file or a message. After a change to a stage of `urustc` that several threads share, compile the lessons’ programs and crates with errors with 1, 2, 8 and 32 threads:
+
+```sh
+python3 tools/check_threads.py target/release/urustc
+```
+
 | Code being checked | Maximum code lines |
 | --- | ---: |
 | Implementation | 3,000 |
