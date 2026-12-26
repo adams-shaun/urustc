@@ -567,6 +567,7 @@ impl ClosureShape {
 }
 
 /// The canonical type table.
+#[derive(Clone)]
 pub struct Types {
     /// What the program is compiled for, which decides the widths of
     /// `usize`, `isize` and pointers.

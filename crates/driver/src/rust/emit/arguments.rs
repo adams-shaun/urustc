@@ -133,6 +133,7 @@ pub fn parse(args: &[OsString]) -> Parsed<Invocation> {
             symbols: inspect::symbol_map().is_some(),
             ..Wants::default()
         },
+        threads: inspect::threads(),
         session: None,
     };
     let mut reading = Reading {

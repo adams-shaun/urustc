@@ -6,12 +6,15 @@ use super::expansion::expand_crate;
 use super::{Compiled, Host, Products, Request, Source, Stopped, Until, View, lowering, report};
 use crate::bodies;
 use crate::configuration::Platform;
+use crate::drops::Plan;
 use crate::expand::Expanded;
 use crate::lints::Linter;
 use crate::loans;
+use crate::lower::LResult;
 use crate::metadata::asked::Asked;
 use crate::names::Crate;
 use crate::ownership;
+use crate::regions::facts::Retained;
 use crate::regions::{self, Regions};
 use crate::types::{self, SemanticLevel, Typed};
 use std::io::{self, Write};
@@ -125,7 +128,8 @@ pub(super) fn compile(
         );
         let checked = match unmet.first() {
             None => {
-                checking::check_bodies(view, linter, &typed, &built, &lints, inspection.as_mut())
+                let on = (view, request.threads);
+                checking::check_bodies(on, linter, &typed, &built, &lints, inspection.as_mut())
             }
             Some(unmet) => Err(CheckError::Borrow(unmet.error.clone())),
         };
@@ -157,16 +161,14 @@ pub(super) fn compile(
     // drop liveness.
     let mut plan = None;
     if view.is_program() {
-        // Concrete phases see opaque types' hidden types.
-        let revealed = crate::monomorphization::reveal_crate(k, &mut typed, &mut built);
-        revealed.map_err(|e| located(e.file, e.offset, e.message))?;
-        let planned = crate::drops::plan_crate(k, &mut typed, &built, retained.as_mut());
+        let planned = plan_program(k, &mut typed, &mut built, retained.as_mut());
         plan = Some(planned.map_err(|e| located(e.file, e.offset, e.message))?);
     }
     let mut checked_loans = None;
     if let Some(retained) = &mut retained {
         let render = view == View::Loans;
-        let checked = loans::check_crate(k, &typed, &built, retained, render, plan.as_ref());
+        let on = (plan.as_ref(), request.threads);
+        let checked = loans::check_crate((k, &typed, &built), retained, render, on);
         // The reference's async input errors and C string storage follow
         // the loan checks.
         match checked.and_then(|c| types::check_late(k, &typed, &built).map(|()| c)) {
@@ -329,4 +331,16 @@ fn write_bodies(
         _ => return bodies::write_view(typed, built, &mut out),
     };
     types::write_semantics(k, typed, level, &mut out)
+}
+
+/// Plans what the bodies destroy. Concrete phases see opaque types' hidden
+/// types.
+fn plan_program(
+    k: &Crate,
+    typed: &mut Typed,
+    built: &mut bodies::Bodies,
+    retained: Option<&mut Retained>,
+) -> LResult<Plan> {
+    crate::monomorphization::reveal_crate(k, typed, built)?;
+    crate::drops::plan_crate(k, typed, built, retained)
 }

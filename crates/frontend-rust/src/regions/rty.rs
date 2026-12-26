@@ -60,6 +60,7 @@ const LIVE: u8 = 1;
 const NAMED: u8 = 2;
 const BOUND_LAST: u8 = 4;
 
+#[derive(Clone)]
 pub struct RTypes {
     pub t: Types,
     pub hole: RTy,

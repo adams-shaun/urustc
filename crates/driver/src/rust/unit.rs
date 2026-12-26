@@ -199,6 +199,7 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
             asked: unit.wants.trace,
             ..compile::Wants::default()
         },
+        threads: super::inspect::threads(),
         session: Some(Rc::new(session)),
     };
     let sources = match unit.wants.trace {
@@ -216,7 +217,7 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
         level: unit.opt_level,
         sections: true,
         placement: unit.wants.placement,
-        threads: super::inspect::threads(),
+        threads: request.threads,
     };
     let compiled = build(
         (&request, graph),

@@ -60,7 +60,7 @@ enum Asked {
 
 type Key = (u32, List, Asked);
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Settled {
     /// Whether answers are kept: once the crate's impls and predicates are
     /// recorded, and not in a view that lists what each selection interns.

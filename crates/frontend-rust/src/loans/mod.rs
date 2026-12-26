@@ -35,6 +35,11 @@ use crate::types::{TResult, TypeError, Typed};
 use flow::Body;
 pub use order::first_error;
 use places::{Root, Step};
+use urc_common::compat::threads::Threads;
+use urc_common::in_order::check_each;
+
+/// The statements whose check is worth a thread.
+const STATEMENTS: usize = 20_000;
 
 /// The rendered loan records and their totals.
 #[derive(Default)]
@@ -53,12 +58,10 @@ pub struct Loans {
 /// facts (walks them inline). They are not rendered. An error found is not
 /// yet the one to report ([`first_error`]).
 pub fn check_crate(
-    k: &Crate,
-    typed: &Typed,
-    bodies: &Bodies,
-    retained: &mut Retained,
+    (k, typed, bodies): (&Crate, &Typed, &Bodies),
+    retained: &Retained,
     render: bool,
-    drops: Option<&crate::drops::Plan>,
+    (drops, threads): (Option<&crate::drops::Plan>, Threads),
 ) -> TResult<Loans> {
     let copy = CopyTable::new(typed);
     let mut by_source: FxMap<(u32, u32), usize> = FxMap::default();
@@ -67,7 +70,6 @@ pub fn check_crate(
             by_source.insert(body.source, at);
         }
     }
-    let mut out = Loans::default();
     let cx = Context {
         k,
         typed,
@@ -75,49 +77,58 @@ pub fn check_crate(
         copy: &copy,
         drops,
     };
-    let rt = &mut retained.rt;
-    for facts in &retained.bodies {
-        let facts = facts.view(&retained.arenas);
-        let at = by_source.get(&facts.source()).copied();
-        let body = match at {
-            Some(at) => {
-                let body = cx.check_body(facts, None, rt, at, render)?;
-                crate::lower::reified_tracked(k, typed, bodies, at)?;
-                body
-            }
-            None => None,
-        };
-        // Library bodies (a library ADT's constructor) are not listed,
-        // nor is a discriminant without region variables.
-        let listed = at.is_none_or(|at| bodies.listed(at));
-        if render && facts.source().0 != crate::names::NONE && listed {
-            out.render(facts.source(), body.as_ref());
-        }
-    }
-    let mut closures = Vec::new();
-    for i in 0..retained.bodies.len() {
-        let facts = retained.bodies[i].view(&retained.arenas);
+    let count = retained.bodies.len();
+    let facts_of = |i: usize| retained.bodies[i].view(&retained.arenas);
+    // The check states types of its own, each thread in its own table.
+    let table = || retained.rt.clone();
+    let check = |rt: &mut RTypes, i: usize| -> TResult<_> {
+        let facts = facts_of(i);
         let Some(&at) = by_source.get(&facts.source()) else {
-            continue;
+            return Ok(None);
         };
-        closures.clear();
-        closures.extend(
-            (at + 1..bodies.bodies.len())
-                .take_while(|&c| bodies.bodies[c].closure != crate::names::NONE)
-                .filter(|&c| !typed.owns_closure(bodies.bodies[c].closure)),
-        );
-        if closures.is_empty() {
-            continue;
+        let body = cx.check_body(facts, None, rt, at, render)?;
+        crate::lower::reified_tracked(k, typed, bodies, at)?;
+        Ok(body)
+    };
+    let threads = threads.for_load(bodies.stmts.len(), STATEMENTS);
+    let mut out = Loans::default();
+    if render {
+        let mut rt = table();
+        for i in 0..count {
+            let body = check(&mut rt, i)?;
+            // Library bodies (a library ADT's constructor) are not listed,
+            // nor is a discriminant without region variables.
+            let source = facts_of(i).source();
+            let listed = by_source.get(&source).is_none_or(|&at| bodies.listed(at));
+            if source.0 != crate::names::NONE && listed {
+                out.render(source, body.as_ref());
+            }
+        }
+    } else {
+        check_each(threads, count, table, |rt, i| check(rt, i).map(drop))?;
+    }
+    check_each(threads, count, table, |rt, i| -> TResult<()> {
+        let facts = facts_of(i);
+        let Some(&at) = by_source.get(&facts.source()) else {
+            return Ok(());
+        };
+        let mut closures = (at + 1..bodies.bodies.len())
+            .take_while(|&c| bodies.bodies[c].closure != crate::names::NONE)
+            .filter(|&c| !typed.owns_closure(bodies.bodies[c].closure))
+            .peekable();
+        if closures.peek().is_none() {
+            return Ok(());
         }
         // Each closure's regions are valued over the owner's graph from
         // its loans' regions (linear in what they reach, not the
         // owner's graph per closure).
         let reach = live::Reach::new(facts);
-        for &c in &closures {
+        for c in closures {
             cx.check_body(facts, Some(&reach), rt, c, false)?;
             crate::lower::reified_tracked(k, typed, bodies, c)?;
         }
-    }
+        Ok(())
+    })?;
     Ok(out)
 }
 

@@ -26,7 +26,7 @@ use crate::names::{Crate, FxMap, NONE};
 use crate::regions::rty::{self, RTy, RTypes};
 use crate::types::Typed;
 use crate::types::ty::{Region, TyId, TyKind, Types};
-use std::cell::OnceCell;
+use std::sync::OnceLock;
 
 /// What destroying a value of a nominal type requires, by its
 /// declaration's parameters.
@@ -53,7 +53,7 @@ fn insert(set: &mut Vec<u32>, at: u32) {
 #[derive(Default)]
 pub struct Dropck {
     /// Each aggregate record's requirement, once asked.
-    needs: Vec<OnceCell<Box<Need>>>,
+    needs: Vec<OnceLock<Box<Need>>>,
     /// The `PhantomData` and `Box` definitions, or [`NONE`]: each owns
     /// its first argument.
     owners: [u32; 2],
@@ -92,7 +92,7 @@ impl Dropck {
     /// body decoded when an instance demanded it
     /// ([`crate::monomorphization`]).
     pub fn extend(&mut self, typed: &Typed) {
-        self.needs.resize_with(typed.adts.adts.len(), OnceCell::new);
+        self.needs.resize_with(typed.adts.adts.len(), OnceLock::new);
     }
 
     /// What destroying a value of aggregate `adt` requires.
@@ -126,8 +126,11 @@ impl Dropck {
             }
         }
         for (adt, need) in known {
-            let new = self.needs[adt as usize].set(need).is_ok();
-            debug_assert!(new, "an aggregate is decided once");
+            // Another thread may have come to the same answer first.
+            let held = &self.needs[adt as usize];
+            if let Err(need) = held.set(need) {
+                debug_assert_eq!(held.get(), Some(&need));
+            }
         }
     }
 

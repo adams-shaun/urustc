@@ -179,7 +179,7 @@ fn compile(
             loaded: true,
             ..Placement::default()
         },
-        threads: super::inspect::threads(),
+        threads: request.threads,
     };
     let mut members = Vec::new();
     let built = unit::build(
@@ -254,6 +254,7 @@ fn request(library: &Library, set: &Set) -> Result<Request, String> {
             metadata: true,
             ..Wants::default()
         },
+        threads: super::inspect::threads(),
         session: Some(Rc::new(session)),
     })
 }

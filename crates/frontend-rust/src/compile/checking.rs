@@ -12,6 +12,7 @@ use crate::regions;
 use crate::sysroot::{self, deprecation, deprecation::Deprecations};
 use crate::types::{self, TResult, TypeError, Typed};
 use std::cell::RefCell;
+use urc_common::compat::threads::Threads;
 
 /// A typed crate and the witness proofs typing held for its semantic view.
 type Checked = (Typed, Option<types::witness::Held<'static>>);
@@ -339,7 +340,7 @@ impl From<LintError> for CheckError {
 /// pass, which an earlier error skips, warnings included). The view
 /// retains each checked body's facts in `inspection`.
 pub(super) fn check_bodies(
-    view: View,
+    (view, threads): (View, Threads),
     linter: &mut Linter<'_>,
     typed: &Typed,
     built: &bodies::Bodies,
@@ -353,7 +354,8 @@ pub(super) fn check_bodies(
         View::LowIr | View::Constants | View::Ownership | View::Loans
     ) {
         let drops = sysroot::stability::const_drops(linter)?;
-        let checked = crate::ownership::check_bodies(linter.k, typed, built, inspection, &drops);
+        let checked =
+            crate::ownership::check_bodies((linter.k, typed, built), inspection, &drops, threads);
         checked.map_err(|e| CheckError::Borrow(TypeError::new(e.file, e.offset, e.message)))?;
     }
     lints::discard::check_discards(linter, typed, lints, &scoped)?;

@@ -133,7 +133,7 @@ pub(super) fn list_hash(items: &[u32]) -> u64 {
 /// `HASH:32 ID+1:32` words with linear probing. What an id names stays
 /// in its owner's table alone, and a probe compares the hash word before
 /// the owner compares the value.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct IdTable {
     slots: Vec<u64>,
     len: usize,

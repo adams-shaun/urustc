@@ -42,6 +42,8 @@ use crate::lower::{LResult, LowerError};
 use crate::names::{Crate, NONE};
 use crate::syntax::{ItemKind, Kind, NodeId, UnOp};
 use crate::types::Typed;
+use urc_common::compat::threads::Threads;
+use urc_common::in_order::check_each;
 
 /// The most 16-byte state cells (a block's two words for 64 locals) a
 /// body may use.
@@ -83,6 +85,9 @@ const PARENT: &str = "cannot assign a field of an uninitialized or wholly moved 
 const UNION_PARENT: &str = "cannot assign a union field of an uninitialized or wholly moved value";
 const IMMUTABLE_STATIC: &str = "cannot assign to immutable static storage";
 
+/// The statements whose check is worth a thread.
+const STATEMENTS: usize = 20_000;
+
 /// Reusable per-body storage.
 #[derive(Default)]
 struct Scratch {
@@ -112,21 +117,25 @@ struct Scratch {
 /// body's facts are retained there for the ownership view; `drops` says
 /// what the const-checked bodies may destroy.
 pub fn check_bodies(
-    k: &Crate,
-    typed: &Typed,
-    bodies: &Bodies,
-    mut inspect: Option<&mut Inspection>,
+    (k, typed, bodies): (&Crate, &Typed, &Bodies),
+    inspect: Option<&mut Inspection>,
     drops: &crate::sysroot::stability::ConstDrops,
+    threads: Threads,
 ) -> LResult<()> {
-    let mut scratch = Scratch::default();
     let copy = CopyTable::new(typed);
-    for at in 0..bodies.bodies.len() {
-        let mut analysis = check_body(k, typed, bodies, at, (&copy, &mut scratch), drops)?;
-        if let Some(facts) = inspect.as_deref_mut() {
-            analysis.inspect(facts);
+    let count = bodies.bodies.len();
+    if let Some(facts) = inspect {
+        let mut scratch = Scratch::default();
+        for at in 0..count {
+            let state = (&copy, &mut scratch);
+            check_body(k, typed, bodies, at, state, drops)?.inspect(facts);
         }
+        return Ok(());
     }
-    Ok(())
+    let threads = threads.for_load(bodies.stmts.len(), STATEMENTS);
+    check_each(threads, count, Scratch::default, |scratch, at| {
+        check_body(k, typed, bodies, at, (&copy, scratch), drops).map(drop)
+    })
 }
 
 /// Checks body `at` alone, as [`check_bodies`] does each.

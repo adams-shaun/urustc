@@ -150,6 +150,7 @@ fn try_library(
             text: true,
             ..Wants::default()
         },
+        threads: Default::default(),
         session: client.then(Default::default),
     };
     let (mut library, mut text) = (Library::default(), Vec::new());

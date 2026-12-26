@@ -16,42 +16,44 @@
 use crate::types::Typed;
 use crate::types::adt::{COPY, FREE_ARGS};
 use crate::types::ty::{self, TyId, TyKind};
-use std::cell::Cell;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 /// Whether each canonical type is Copy, once asked.
 #[derive(Default)]
 pub struct CopyTable {
-    states: Vec<Cell<State>>,
+    states: Vec<AtomicU8>,
     /// Whether the crate declares a union, whose fields share its move
     /// path ([`CopyTable::is_union`]).
     unions: bool,
 }
 
-/// What the table knows of a type.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum State {
-    Unknown,
-    /// Waiting for a type it owes Copy to.
-    Open,
-    Moves,
-    Copies,
-}
+/// What the table knows of a type. Another thread may ask while this one
+/// finds out, so no answer that waits for others is entered.
+const UNKNOWN: u8 = 0;
+const MOVES: u8 = 1;
+const COPIES: u8 = 2;
 
 impl CopyTable {
     pub fn new(typed: &Typed) -> CopyTable {
         CopyTable {
-            states: vec![Cell::new(State::Unknown); typed.types.len()],
+            states: (0..typed.types.len())
+                .map(|_| AtomicU8::new(UNKNOWN))
+                .collect(),
             unions: typed.adts.adts.iter().any(|a| a.is_union),
+        }
+    }
+
+    /// The table's answer for `t`; `None` also for a type interned since.
+    fn known(&self, t: TyId) -> Option<bool> {
+        match self.states.get(t as usize)?.load(Ordering::Relaxed) {
+            UNKNOWN => None,
+            state => Some(state == COPIES),
         }
     }
 
     /// Whether `t` of the table is Copy by the facts every body shares.
     fn shared(&self, typed: &Typed, t: TyId) -> bool {
-        match self.states[t as usize].get() {
-            State::Copies => true,
-            State::Moves => false,
-            State::Unknown | State::Open => self.decide(typed, t),
-        }
+        self.known(t).unwrap_or_else(|| self.decide(typed, t))
     }
 
     /// Classifies `t` and what it owes Copy to, each once.
@@ -59,18 +61,26 @@ impl CopyTable {
         // A member's own clauses are no fact of the crate's.
         let outer = typed.adts.enter_within_shared();
         let mut work = vec![t];
+        // Those that wait for a type they owe Copy to.
+        let mut open = Vec::new();
         let mut copy = false;
         while let Some(&t) = work.last() {
-            let state = &self.states[t as usize];
-            copy = state.get() == State::Copies;
-            if matches!(state.get(), State::Unknown | State::Open) {
-                let known = work.len();
-                copy = self.classify(typed, t, &mut work);
-                if work.len() > known {
-                    state.set(State::Open);
-                    continue;
+            copy = match self.known(t) {
+                Some(copy) => copy,
+                None => {
+                    let known = work.len();
+                    let copy = self.classify(typed, t, (&mut work, &open));
+                    if work.len() > known {
+                        open.push(t);
+                        continue;
+                    }
+                    let state = if copy { COPIES } else { MOVES };
+                    self.states[t as usize].store(state, Ordering::Relaxed);
+                    copy
                 }
-                state.set(if copy { State::Copies } else { State::Moves });
+            };
+            if open.last() == Some(&t) {
+                open.pop();
             }
             work.pop();
         }
@@ -80,18 +90,17 @@ impl CopyTable {
 
     /// Whether `t` is Copy, taking the types it owes Copy to as Copy when
     /// they are not known: these are added to `work`, and its answer waits
-    /// for theirs.
-    fn classify(&self, typed: &Typed, t: TyId, work: &mut Vec<TyId>) -> bool {
+    /// for theirs, as those of `open` do.
+    fn classify(&self, typed: &Typed, t: TyId, (work, open): (&mut Vec<TyId>, &[TyId])) -> bool {
         let (types, adts) = (&typed.types, &typed.adts);
-        let mut element = |e: TyId| match self.states.get(e as usize).map(Cell::get) {
-            Some(State::Copies) => true,
-            Some(State::Moves) => false,
-            Some(State::Unknown) => {
+        let mut element = |e: TyId| match self.known(e) {
+            Some(copy) => copy,
+            // One that owes itself, or was interned since.
+            None if open.contains(&e) || e as usize >= self.states.len() => adts.is_copy(types, e),
+            None => {
                 work.push(e);
                 true
             }
-            // One that owes itself, or was interned since.
-            Some(State::Open) | None => adts.is_copy(types, e),
         };
         let copy = match types.kind(t) {
             TyKind::Never

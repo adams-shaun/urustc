@@ -17,7 +17,7 @@ const UNKNOWN: TyId = TyId::MAX;
 /// work is linear in the types, not in what each says when written out
 /// (`((((A, B), C), D), E)`, or an argument named twice at each level). A
 /// rollback forgets those found since its mark: their types may be gone.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct Erased {
     /// Whether callable types keep their binders' counts
     /// ([`Types::keep_erased`]).

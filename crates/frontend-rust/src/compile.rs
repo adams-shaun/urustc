@@ -28,6 +28,7 @@ use crate::session::Session;
 use std::io::{self, Write};
 use std::path::Path;
 use std::rc::Rc;
+use urc_common::compat::threads::Threads;
 
 /// The process a compilation runs in: its sources, its environment and the
 /// files and processes the compilation asks for before it is done.
@@ -78,6 +79,8 @@ pub struct Request {
     pub level: u32,
     pub until: Until,
     pub wants: Wants,
+    /// The threads that may check it, which leave no trace in it.
+    pub threads: Threads,
     /// The unit a rustc command line compiles.
     pub session: Option<Rc<Session>>,
 }

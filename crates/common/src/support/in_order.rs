@@ -154,9 +154,39 @@ pub fn in_order<S, T: Default + Send, E>(
     })
 }
 
+/// How many items a thread checks before it asks for more. A check can take
+/// less time than the asking.
+const RUN: usize = 16;
+
+/// Checks the items `0..count` with `check` on up to `threads` threads and
+/// returns the failure of the first that fails. `state` is as for
+/// [`in_order`]: what a thread keeps may not decide what a check finds.
+pub fn check_each<S, E: Send>(
+    threads: Threads,
+    count: usize,
+    state: impl Fn() -> S + Sync,
+    check: impl Fn(&mut S, usize) -> Result<(), E> + Sync,
+) -> Result<(), E> {
+    if threads == Threads::ONE {
+        let mut state = state();
+        return (0..count).try_for_each(|index| check(&mut state, index));
+    }
+    in_order(
+        threads,
+        count.div_ceil(RUN),
+        state,
+        |state, run, failure: &mut Option<E>| {
+            let first = run * RUN;
+            let mut run = first..count.min(first + RUN);
+            *failure = run.find_map(|index| check(state, index).err());
+        },
+        |_, failure| failure.take().map_or(Ok(()), Err),
+    )
+}
+
 #[cfg(test)]
 mod tests {
-    use super::in_order;
+    use super::{check_each, in_order};
     use crate::compat::threads::Threads;
 
     #[test]
@@ -189,6 +219,27 @@ mod tests {
             };
             assert_eq!(run(1000), (Ok(()), (0..1000).collect()));
             assert_eq!(run(500), (Err(501), (0..501).collect()));
+        }
+    }
+
+    #[test]
+    fn the_first_item_that_fails_is_reported() {
+        for threads in [1, 2, 8] {
+            let run = |count: usize, fails: usize| {
+                check_each(
+                    Threads::exactly(threads),
+                    count,
+                    || (),
+                    |(), index| match index >= fails {
+                        true => Err(index),
+                        false => Ok(()),
+                    },
+                )
+            };
+            assert_eq!(run(0, 0), Ok(()));
+            assert_eq!(run(1000, 1000), Ok(()));
+            assert_eq!(run(1000, 999), Err(999));
+            assert_eq!(run(1000, 517), Err(517));
         }
     }
 }
