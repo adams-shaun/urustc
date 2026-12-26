@@ -28,21 +28,22 @@ Availability describes the supplied records; measurements from other reports may
 | Cost of compiling a Cargo workspace / Every unit against rustc 1.98.0 | declared: O0, O3; recorded: none | not measured | benchmarks/rust-cargo/README.md |
 | Build Rust's standard library / Standard library crates from rust-src against rustc 1.98.0 | declared: O3; recorded: none | not measured | benchmarks/rust-std/README.md |
 | Compile well-known Rust crates / 20 rustc-perf crates against rustc 1.98.0 | declared: O0, O3; recorded: none | not measured | benchmarks/rust-crates/README.md |
-| Run programs of well-known Rust crates / 12 rustc-perf runtime programs against rustc 1.98.0 | declared: O3; recorded: none | not measured | benchmarks/rust-runtime/README.md |
+| Compile and run programs of well-known Rust crates / 12 rustc-perf runtime programs against rustc 1.98.0 | declared: O0, O3; recorded: none | not measured | benchmarks/rust-runtime/README.md |
+| Compile and run programs of well-known Rust crates / The same programs on Linux Arm64 | declared: O3; recorded: none | not measured | benchmarks/rust-runtime/README.md |
 
 ## Correctness coverage
 
 | Workload / configuration | Oracle | CPU / environment | Opt | Passed / executed / selected | Excluded | Status | Revision |
 |---|---|---|---|---|---|---|---|
-| [godot/headless-release](godot.md) | Independent Python checksums for cppgm, GCC and Clang; full builds succeed | Intel(R) Xeon(R) 6973P-C / GitHub hosted; Ubuntu 26.04 container | O3 | 5 / 5 / 5 checked workloads per compiler | 0 | passed | 673fb43de |
+| [godot/headless-release](godot.md) | Independent Python checksums for cppgm, GCC and Clang; full builds succeed | Intel(R) Xeon(R) 6975P-C / GitHub hosted; Ubuntu 26.04 container | O3 | 5 / 5 / 5 checked workloads per compiler | 0 | passed | 2b1a413ea |
 
-## Intel(R) Xeon(R) 6973P-C — GitHub hosted; Ubuntu 26.04 container
+## Intel(R) Xeon(R) 6975P-C — GitHub hosted; Ubuntu 26.04 container
 
-Architecture: x86_64; host profile `godot-7f2fa5041c544331`.
+Architecture: x86_64; host profile `godot-e7624843ee4807fc`.
 
 | Workload / configuration / test | Opt | Phase / metric | vs GCC | vs Clang | Validation | Case set | Revision |
 |---|---|---|---:|---:|---|---|---|
-| [godot/headless-release/checked-workloads](godot.md) | O3 | runtime / cpu_seconds | 1.021× | 1.008× | clang: 5/5 cppgm, 5/5 reference; gcc: 5/5 cppgm, 5/5 reference | 5 checked workloads; set 98039760 | `673fb43de` |
-| [godot/headless-release/checked-workloads](godot.md) | O3 | runtime / elapsed_seconds | 1.022× | 1.010× | clang: 5/5 cppgm, 5/5 reference; gcc: 5/5 cppgm, 5/5 reference | 5 checked workloads; set 98039760 | `673fb43de` |
-| [godot/headless-release/full-build](godot.md) | O3 | build / cpu_seconds | 4.073× | 3.255× | clang: 1/1 cppgm, 1/1 reference; gcc: 1/1 cppgm, 1/1 reference | 1 full builds; set 68c69d14 | `673fb43de` |
-| [godot/headless-release/full-build](godot.md) | O3 | build / elapsed_seconds | 3.996× | 3.231× | clang: 1/1 cppgm, 1/1 reference; gcc: 1/1 cppgm, 1/1 reference | 1 full builds; set 68c69d14 | `673fb43de` |
+| [godot/headless-release/checked-workloads](godot.md) | O3 | runtime / cpu_seconds | 1.027× | 0.998× | clang: 5/5 cppgm, 5/5 reference; gcc: 5/5 cppgm, 5/5 reference | 5 checked workloads; set 98039760 | `2b1a413ea` |
+| [godot/headless-release/checked-workloads](godot.md) | O3 | runtime / elapsed_seconds | 1.028× | 0.999× | clang: 5/5 cppgm, 5/5 reference; gcc: 5/5 cppgm, 5/5 reference | 5 checked workloads; set 98039760 | `2b1a413ea` |
+| [godot/headless-release/full-build](godot.md) | O3 | build / cpu_seconds | 4.142× | 3.350× | clang: 1/1 cppgm, 1/1 reference; gcc: 1/1 cppgm, 1/1 reference | 1 full builds; set 68c69d14 | `2b1a413ea` |
+| [godot/headless-release/full-build](godot.md) | O3 | build / elapsed_seconds | 4.072× | 3.336× | clang: 1/1 cppgm, 1/1 reference; gcc: 1/1 cppgm, 1/1 reference | 1 full builds; set 68c69d14 | `2b1a413ea` |
