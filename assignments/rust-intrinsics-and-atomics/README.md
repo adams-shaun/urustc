@@ -122,7 +122,10 @@ the type and the calling convention. A pointer to a known-size object
 may describe its extent. A unique argument or a fresh result place may
 also describe exclusive access. Check interior mutability and pinning
 before granting either fact. Raw pointers, empty objects and dynamically
-sized pointees require separate treatment.
+sized pointees require separate treatment. A [recursive or deeply nested type](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-nested-parameter-facts/main.rs)
+is pinned only if a value inside it is. Remember that answer only when it
+is final: one that a depth limit or an unfinished search gave would make
+the output depend on which type is asked about first.
 
 An [element's address](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-element-addresses/main.rs)
 is the array's address plus the index times the element's size. For a

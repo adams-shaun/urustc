@@ -967,6 +967,7 @@
     "pa28/tests/hosted-interior-transfers.json",
     "pa28/tests/hosted-large-moves.json",
     "pa28/tests/hosted-memory-routines.json",
+    "pa28/tests/hosted-nested-parameter-facts.json",
     "pa28/tests/hosted-parameter-facts.json",
     "pa28/tests/hosted-rounding.json",
     "pa28/tests/hosted-row-sizes.json",

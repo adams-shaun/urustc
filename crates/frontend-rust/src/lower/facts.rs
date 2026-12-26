@@ -39,9 +39,6 @@ use crate::names::FxMap;
 use crate::types::traits::Lang;
 use crate::types::ty::{TyId, TyKind};
 
-/// How deep a type's parts are looked at.
-const DEPTH: u32 = 32;
-
 /// The nominal types with a negative impl of `Unpin` or `UnsafeUnpin`, or
 /// `None` when any type may have one.
 pub(super) type Pinned = Option<FxMap<u32, ()>>;
@@ -84,7 +81,7 @@ impl Lower<'_> {
                 } => {
                     let layout = *self.typed.layouts.get(referent);
                     match mutable {
-                        true if self.moves_freely(referent, 0) => ParamFact::Unaliased(layout.size),
+                        true if self.moves_freely(referent) => ParamFact::Unaliased(layout.size),
                         false if !layout.interior_mutable() => ParamFact::Readable(layout.size),
                         _ => return,
                     }
@@ -204,46 +201,84 @@ impl Lower<'_> {
         Some(pinned)
     }
 
-    /// Whether `t` is `Unpin` by its structure.
-    fn moves_freely(&self, t: TyId, depth: u32) -> bool {
+    /// Whether `t` is `Unpin` by its structure: nothing it holds by value is
+    /// pinned. A type that leads back to itself is not pinned by that. The
+    /// answer has to be the same whichever type is asked about first, since
+    /// threads ask in any order.
+    fn moves_freely(&self, t: TyId) -> bool {
         if let Some(&known) = self.unpinned.borrow().get(&t) {
             return known;
         }
-        if depth > DEPTH {
-            return false;
+        // What to look at next, or `None` where the last type of `path` ends.
+        let mut todo = vec![Some(t)];
+        let mut path = Vec::new();
+        let mut seen = FxMap::default();
+        while let Some(next) = todo.pop() {
+            let Some(t) = next else {
+                path.pop();
+                continue;
+            };
+            let known = self.unpinned.borrow().get(&t).copied();
+            if known == Some(true) || seen.insert(t, ()).is_some() {
+                continue;
+            }
+            path.push(t);
+            todo.push(None);
+            if known == Some(false) || !self.free_parts(t, &mut todo) {
+                let mut unpinned = self.unpinned.borrow_mut();
+                unpinned.extend(path.into_iter().map(|t| (t, false)));
+                return false;
+            }
         }
+        let mut unpinned = self.unpinned.borrow_mut();
+        unpinned.extend(seen.into_iter().map(|(t, ())| (t, true)));
+        true
+    }
+
+    /// Adds to `parts` what a value of type `t` holds and its being `Unpin`
+    /// depends on. Returns whether `t` itself allows it.
+    fn free_parts(&self, t: TyId, parts: &mut Vec<Option<TyId>>) -> bool {
         let types = &self.typed.types;
-        let all = |items: &[TyId]| items.iter().all(|&t| self.moves_freely(t, depth + 1));
-        let free = match types.kind(t) {
+        let mut add = |items: &[TyId]| parts.extend(items.iter().copied().map(Some));
+        match types.kind(t) {
             TyKind::Prim(_)
             | TyKind::Never
             | TyKind::Pointer { .. }
             | TyKind::Reference { .. }
             | TyKind::Function { .. }
-            | TyKind::FnItem { .. } => return true,
-            TyKind::Pattern { base, .. } => self.moves_freely(base, depth + 1),
-            TyKind::Tuple(items) => all(types.list(items)),
+            | TyKind::FnItem { .. } => {}
+            TyKind::Pattern { base, .. } => add(&[base]),
+            TyKind::Tuple(items) => add(types.list(items)),
             // (`PhantomData<[T]>` stands for a slice's elements.)
-            TyKind::Array { elem, .. } | TyKind::Slice(elem) => self.moves_freely(elem, depth + 1),
+            TyKind::Array { elem, .. } | TyKind::Slice(elem) => add(&[elem]),
             TyKind::Closure { id, targs, .. } if types.generated(t).is_none() => {
-                types.closure_env(id, targs).is_some_and(all)
+                let Some(held) = types.closure_env(id, targs) else {
+                    return false;
+                };
+                add(held);
             }
             TyKind::Adt { def, targs, .. } => {
-                let adts = &self.typed.adts;
                 let pinned = self.pinned.get_or_init(|| self.pinned());
-                (pinned.as_ref()).is_some_and(|pinned| !pinned.contains_key(&def))
-                    && match adts.of_ty(types, t).map(|adt| adts.adts[adt as usize]) {
-                        _ if def == adts.phantom_data => all(types.list(targs)),
-                        Some(a) => (a.first..a.first + a.count).all(|v| {
-                            (adts.variant_fields(v).iter())
-                                .all(|f| self.moves_freely(f.ty, depth + 1))
-                        }),
-                        None => false,
+                if pinned.as_ref().is_none_or(|p| p.contains_key(&def)) {
+                    return false;
+                }
+                let adts = &self.typed.adts;
+                if def == adts.phantom_data {
+                    add(types.list(targs));
+                    return true;
+                }
+                let Some(adt) = adts.of_ty(types, t) else {
+                    return false;
+                };
+                let a = adts.adts[adt as usize];
+                for variant in a.first..a.first + a.count {
+                    for field in adts.variant_fields(variant) {
+                        add(&[field.ty]);
                     }
+                }
             }
-            _ => false,
-        };
-        self.unpinned.borrow_mut().insert(t, free);
-        free
+            _ => return false,
+        }
+        true
     }
 }

@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-nested-parameter-facts/main.rs",
+  "source_sha256": "3b572554d80ec922d3ab16247ea58c3677dc714a300e48470e38c92034b5c2a1",
+  "stdout": "2 13\n12 Some(13)\n2\n2 Some((12, true))\n5 5 5\n2\n5\n",
+  "lowir_checks": [
+    "@list has ^function @list\\(%p0 : ptr \\[alias=noalias, object_bytes=16\\], %p1 : ptr \\[alias=noalias, object_bytes=16\\]\\)",
+    "@tree has ^function @tree\\(%p0 : ptr \\[alias=noalias, object_bytes=32\\], %p1 : ptr \\[alias=noalias, object_bytes=16\\]\\)",
+    "@outer has ^function @outer\\(%p0 : ptr \\[alias=noalias, object_bytes=392\\]\\)",
+    "@middle has ^function @middle\\(%p0 : ptr \\[alias=noalias, object_bytes=264\\]\\)",
+    "@inner has ^function @inner\\(%p0 : ptr \\[alias=noalias, object_bytes=136\\]\\)",
+    "@knotted has ^function @knotted\\(%p0 : ptr\\)",
+    "@knot has ^function @knot\\(%p0 : ptr\\)"
+  ]
+}
