@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-borrows-from-boxes/main.rs",
+  "source_sha256": "d5208b7577917bc7464aff03a6bdfb2df533cacef1c1912b4868cbc18ee265e3",
+  "stdout": "ab\n3 3\n6\n"
+}

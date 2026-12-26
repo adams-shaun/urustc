@@ -8,8 +8,8 @@
 //! type, and a read its place's type. Bindings take their walk types; a
 //! merge local the type of its construct. Places project their base
 //! types: a field under its aggregate's region arguments, an element or a
-//! subarray of its array. A value or local without a recorded region type
-//! has no regions.
+//! subarray of its array, what a box owns. A value or local without a
+//! recorded region type has no regions.
 
 use std::ops::Range;
 
@@ -51,6 +51,8 @@ pub struct Typer<'a> {
     pub own: u32,
     /// Whether the loans view reads the types.
     pub view: bool,
+    /// alloc's `Box`, or [`NONE`].
+    pub box_def: u32,
 }
 
 impl Typer<'_> {
@@ -192,6 +194,11 @@ impl Typer<'_> {
             ProjKind::Deref { .. } => match self.rt.kind(base) {
                 TyKind::Reference { referent, .. } => referent,
                 TyKind::Pointer { pointee, .. } => pointee,
+                // What a box owns moves out of it with its regions (`let
+                // r = *b;` for `b: Box<&u8>`).
+                TyKind::Adt { def, targs, .. } if def == self.box_def => {
+                    self.rt.list(targs).first().copied().unwrap_or(NONE)
+                }
                 _ => NONE,
             },
             ProjKind::Field(at) => self.field_ty(base, at),

@@ -167,6 +167,7 @@ impl<'a> Context<'a> {
             r: &ranges,
             own,
             view: render,
+            box_def: k.owned_box_def(),
         }
         .type_body();
         let fx = live::Effects {

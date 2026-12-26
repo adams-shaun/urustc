@@ -73,6 +73,12 @@ and is not promoted. Borrowing promoted storage writes no local storage, so a
 loop may pass a fresh `&mut []` where a longer-lived reference is required on
 every visit; the new reference retires loans through the previous one.
 
+A value read or moved out of a box keeps its loans alive as one read out of a
+field does. This holds for [`*boxed`](../../validation/suite/rust-borrow-checking/tests/spec/hosted-borrows-from-boxes-reject/main.rs),
+a field of it and a [pattern that takes it apart](../../validation/suite/rust-borrow-checking/tests/spec/hosted-boxed-pattern-borrow-reject/main.rs).
+The loans still end with the [last use](../../validation/suite/rust-borrow-checking/tests/spec/hosted-borrows-from-boxes/main.rs)
+of that value.
+
 Shared loans permit shared reads and exclude conflicting writes. Mutable loans
 exclude conflicting reads/writes while permitting access through their own
 checked reborrow chain. Check shallow pointer/tag/metadata access separately

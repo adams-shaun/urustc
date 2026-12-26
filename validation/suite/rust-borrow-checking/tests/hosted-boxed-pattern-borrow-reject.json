@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-boxed-pattern-borrow-reject/main.rs",
+  "source_sha256": "400b5a6f610b89ee3b1440caa055a670fe56f711c46ba12d631e94cc64fcf5d7",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "access conflicts with a live reference loan"
+  }
+}
