@@ -801,7 +801,11 @@ impl Cx<'_> {
             .collect();
         let mut fields = Vec::with_capacity(captures.len());
         for c in &captures {
-            fields.push(self.capture_field(c));
+            // With the lifetimes typing left out of an aggregate (`let s =
+            // St { n: &n }; move || s.n`): the region walk counts the
+            // environment's by these types.
+            let field = self.capture_field(c);
+            fields.push(super::quantified::fill_static(&mut self.out, field));
         }
         let fields = self.out.types.intern_list(&fields);
         // Resuming a generated body takes its whole environment.

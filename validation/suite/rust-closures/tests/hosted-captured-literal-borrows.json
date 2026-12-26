@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-captured-literal-borrows/main.rs",
+  "source_sha256": "309b0bb2f94de904b1305faf905ef7e88fd2e9d4e0e69b0bed3e2d39be304beb",
+  "stdout": "4 4\n13\n7\n"
+}

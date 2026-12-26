@@ -26,6 +26,11 @@ LowIR instances.
   Each capture has a lifetime of its own. A function can therefore return a closure
   that [borrows through two references](../../validation/suite/rust-closures/tests/spec/hosted-returned-closures-borrow-twice/main.rs)
   whose lifetimes are unrelated.
+  A captured struct has its lifetimes even when the expression that made it
+  names none, as in `let seen = Seen { count: &count };`. The closure may
+  [go wherever that borrow may](../../validation/suite/rust-closures/tests/spec/hosted-captured-literal-borrows/main.rs),
+  but not [into a thread](../../validation/suite/rust-closures/tests/spec/hosted-captured-literal-thread-reject/main.rs)
+  that can outlive it.
 - Give each closure expression a distinct anonymous identity. Infer its inputs
   and result from annotations, calls and contextual callable requirements.
   A [match assigned back to a capture](../../validation/suite/rust-closures/tests/spec/match-write/write-back.rs)
