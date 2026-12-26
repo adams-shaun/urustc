@@ -62,6 +62,10 @@ existing LowIR backend contract.
   an implementation for `Handle<dyn Value + 'static>`. This also
   applies through a wrapper. A named lifetime in the caller must
   still satisfy every constraint imposed by the implementation.
+- An implementation header can name an object over the implementation's own
+  parameter, as in [`impl<R: 'static> Name<R> for Kept<dyn Answer<R>>`](../../validation/suite/rust-trait-objects/tests/spec/hosted-object-header-lifetimes/main.rs).
+  Match the object's trait, arguments and equated types when a use selects
+  it. The use must then [meet `R: 'static`](../../validation/suite/rust-trait-objects/tests/spec/hosted-object-header-lifetimes-reject/main.rs).
 - In [a callback taking `&mut dyn Seed`](../../validation/suite/rust-trait-objects/tests/spec/lifetimes/elided-principal/factory.rs),
   the reference and the omitted lifetime argument of `Seed` introduce
   independent input lifetimes. The object lifetime defaults to that of

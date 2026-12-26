@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-object-header-lifetimes/main.rs",
+  "source_sha256": "6aa4ab5b7d091ae2d9496831238eb94375065d7c55554e79fada5a1e1db59c3a",
+  "stdout": "5\nkept\n7\n"
+}

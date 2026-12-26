@@ -860,6 +860,34 @@ fn match_erased_in(
                 );
                 pairs.push((r, q));
             }
+            // An object by its traits, their arguments and what it equates
+            // (`impl<F: Fn() -> R, R> Build<dyn Fn() -> R> for F`).
+            (
+                TyKind::Dynamic {
+                    shape: d,
+                    args: r,
+                    targs: x,
+                    region: l,
+                },
+                TyKind::Dynamic {
+                    shape: e,
+                    args: s,
+                    targs: y,
+                    region: m,
+                },
+            ) if types.list(d) == types.list(e)
+                && types.list(r) == types.list(s)
+                && l == m
+                && types.list(x).len() == types.list(y).len() =>
+            {
+                pairs.extend(
+                    types
+                        .list(x)
+                        .iter()
+                        .copied()
+                        .zip(types.list(y).iter().copied()),
+                );
+            }
             (TyKind::Projection { .. }, _) if types.has_params(a) && aside.is_some() => {
                 if let Some(list) = aside.as_mut() {
                     list.push((a, b));
