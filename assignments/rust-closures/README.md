@@ -209,6 +209,11 @@ LowIR instances.
   The lifetimes of an [input without a written type](../../validation/suite/rust-closures/tests/spec/hosted-expected-input-lifetimes/main.rs)
   are inferred too. Only a bound such as `Fn(&'static str)` makes one
   `'static`, not a literal that first gave the collection its element type.
+  An input may have the type of a struct expression that names no lifetime,
+  as in `Some(Seen { count: &count }).map(|seen| ..)`. The
+  [borrow's lifetime](../../validation/suite/rust-closures/tests/spec/hosted-inferred-input-outlives-reject/main.rs)
+  still limits what the closure keeps. This does not change when the closure
+  [writes the types of its other inputs](../../validation/suite/rust-closures/tests/spec/hosted-written-and-inferred-inputs/main.rs).
   A [returned `impl Fn`](../../validation/suite/rust-closures/tests/spec/hosted-returned-callable-lifetimes/main.rs)
   gives the closure its inputs too. A lifetime of the function in it stays
   the function's; only one that the bound binds is chosen by each call.

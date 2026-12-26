@@ -499,22 +499,11 @@ impl super::Typed {
         if !called || self.closures.recs[id as usize].is_imported() {
             return None;
         }
-        let TyKind::Function {
-            binders,
-            params,
-            result,
-            ..
-        } = self.types.kind(self.written_signature(id))
-        else {
+        let sig = self.filled_signature(self.written_signature(id));
+        let TyKind::Function { params, result, .. } = self.types.kind(sig) else {
             return None;
         };
-        // The lifetimes typing left out of an aggregate (`|data| St { data
-        // }`) count among the regions, as the region walk's do.
-        let params: Vec<TyId> = (self.types.list(params).to_vec().into_iter())
-            .map(|t| super::quantified::fill_static(self, t))
-            .collect();
-        let result = super::quantified::fill_static(self, result);
-        let sig = (self.types).function(u32::from(binders), &params, result, false);
+        let params = self.types.list(params).to_vec();
         let (count, late) = self.late_regions(id, sig);
         let mut mark = Mark {
             marks: &mut self.value_regions,
@@ -530,6 +519,26 @@ impl super::Typed {
         let result = fold_regions(&mut self.types, result, 0, &mut mark);
         let sig = self.types.function(count, &params, result, false);
         Some((id, targs, sig))
+    }
+
+    /// Signature `sig` with the lifetimes typing left out of an aggregate
+    /// (`|data| St { data }`): they count among its regions, as the region
+    /// walk's do.
+    fn filled_signature(&mut self, sig: TyId) -> TyId {
+        let TyKind::Function {
+            binders,
+            params,
+            result,
+            ..
+        } = self.types.kind(sig)
+        else {
+            return sig;
+        };
+        let params: Vec<TyId> = (self.types.list(params).to_vec().into_iter())
+            .map(|t| super::quantified::fill_static(self, t))
+            .collect();
+        let result = super::quantified::fill_static(self, result);
+        (self.types).function(u32::from(binders), &params, result, false)
     }
 
     /// Marked signature `sig` of async closure `id` ([`Self::marked_body`])
@@ -580,6 +589,7 @@ impl super::Typed {
         let stated = match expected {
             NONE => (binders, own.clone()),
             _ => {
+                let expected = self.filled_signature(expected);
                 let (binders, _, regions) = signature_regions(&mut self.types, expected);
                 (binders, regions)
             }

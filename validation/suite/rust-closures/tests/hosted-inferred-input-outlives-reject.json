@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-inferred-input-outlives-reject/main.rs",
+  "source_sha256": "39e4225f4a7ff197b0f4fbe8ed1fdd8a5f00c4e6f25c6939e02ac018f253e1f0",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "access conflicts with a live reference loan"
+  }
+}

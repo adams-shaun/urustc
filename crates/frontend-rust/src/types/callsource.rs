@@ -324,19 +324,20 @@ impl super::Cx<'_> {
             return Some(false);
         };
         let items = types.list(params).to_vec();
-        let written = types.tuple(&items);
-        let mut memo = crate::names::FxMap::default();
-        let (inputs, erased) = match self.proofs.use_site {
-            true => (
-                super::declproof::erase_deep(types, written, &mut memo),
-                super::declproof::erase_deep(types, args, &mut memo),
-            ),
-            false => (
-                super::declproof::erase_outer(types, written, 0, &mut memo),
-                super::declproof::erase_outer(types, args, 0, &mut memo),
-            ),
-        };
-        let holds = super::declproof::match_erased(types, inputs, erased, &[], &mut []);
+        let mut written = types.tuple(&items);
+        let mut args = args;
+        let use_site = self.proofs.use_site;
+        let mut holds = same_inputs(types, written, args, use_site);
+        // Typing leaves the lifetimes of a struct expression's type out
+        // (`run(State { n: &n }, |s| ..)` for `F: Fn(S)`), a use's slots
+        // do not: without them the proof would fail here and the use would
+        // need nothing of the closure's lifetimes.
+        if !holds && use_site {
+            written = super::quantified::fill_static(&mut self.out, written);
+            args = super::quantified::fill_static(&mut self.out, args);
+            holds = same_inputs(&mut self.out.types, written, args, true);
+        }
+        let types = &self.out.types;
         let named =
             |types: &Types, list: List| types.list(list).iter().any(|&t| types.has_regions(t));
         let slotted = !self.semantics
@@ -377,6 +378,24 @@ impl super::Cx<'_> {
         }
         Some(holds)
     }
+}
+
+/// Whether a callable's `inputs` are the arguments `args`, regions erased,
+/// at a use those of projections too.
+fn same_inputs(types: &mut Types, inputs: TyId, args: TyId, use_site: bool) -> bool {
+    use super::declproof::{erase_deep, erase_outer, match_erased};
+    let mut memo = crate::names::FxMap::default();
+    let (inputs, args) = match use_site {
+        true => (
+            erase_deep(types, inputs, &mut memo),
+            erase_deep(types, args, &mut memo),
+        ),
+        false => (
+            erase_outer(types, inputs, 0, &mut memo),
+            erase_outer(types, args, 0, &mut memo),
+        ),
+    };
+    match_erased(types, inputs, args, &[], &mut [])
 }
 
 /// `<S as FnOnce<A>>::Output` of canonical built-in callable `S` (a

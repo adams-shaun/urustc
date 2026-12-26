@@ -1163,7 +1163,14 @@ impl Walk<'_, '_> {
                 .filter(|&rg| rg != crate::regions::graph::STATIC && w.inferred.contains_key(&rg))
         };
         if rec.expected != crate::names::NONE {
-            let expected = self.rx.rt.import_same(&typed.types, rec.expected);
+            // The signature's own import gives lifetimes to a type that has
+            // none yet (`run(State { n: &n }, |_s, _m: u32| {})`): only an
+            // expectation with the same ones has the same positions.
+            let rt = &mut self.rx.rt;
+            let filled = std::mem::replace(&mut rt.fill_adts, true);
+            rt.keep_unbound = true;
+            let expected = rt.import_same(&typed.types, rec.expected);
+            (rt.fill_adts, rt.keep_unbound) = (filled, false);
             let TyKind::Function {
                 binders,
                 params: p2,
