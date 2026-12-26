@@ -1,6 +1,6 @@
 use super::analyzer_h::{
     Analyzer, AnalyzerFailure, MemberTemplate, MemberTemplateHash, MemberTemplateKey,
-    MemberTemplateSet, Message, SubstitutionFailure,
+    MemberTemplateSet, MemberUsing, Message, SubstitutionFailure,
 };
 use super::entity_records_h::{Entity, EntityKind, EntityRecord};
 use super::identifier_table_h::Identifier;
@@ -875,6 +875,7 @@ impl<'a> Analyzer<'a> {
         member_paths_: slot PointerMap::new(),
         access_unreached_: slot PointerMap::new(),
         access_location_: slot 0,
+        member_usings_: slot Vec::new(),
         using_names_: slot crate::compat::bit_vector::BitVector::new(),
         access_frontier_: slot PointerMap::new(),
 

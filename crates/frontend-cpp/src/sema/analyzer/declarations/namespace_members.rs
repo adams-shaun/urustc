@@ -570,7 +570,12 @@ impl<'a> Analyzer<'a> {
                 decl.base_.location,
             ));
         }
-        self.introduce_functions(functions.as_slice(), scope, decl.base_.location)
+        self.introduce_functions(
+            functions.as_slice(),
+            scope,
+            prefix.scope.map(|s| s.get()),
+            decl.base_.location,
+        )
     }
 
     pub(super) fn using_enum(
@@ -635,6 +640,7 @@ impl<'a> Analyzer<'a> {
         &self,
         functions: &[ArenaNode<'a, Binding>],
         scope: ArenaNode<'a, Scope>,
+        qualifier: Option<&'a Scope>,
         location: u32,
     ) -> Result<(), AnalyzerFailure> {
         let where_ref = self.declaration_scope(scope.as_ref());
@@ -704,10 +710,65 @@ impl<'a> Analyzer<'a> {
                     }
                 }
             }
+            if self.cxx17_.get()
+                && where_ref.kind == ScopeKind::Class
+                && let Some(qualifier) = qualifier
+            {
+                let overlap = self.names_.imported_function(where_ref, binding.as_ref());
+                self.member_usings_.push(MemberUsing {
+                    qualifier,
+                    target: binding,
+                    overlap: overlap.then_some(location),
+                })?;
+                // Keep one lookup entry so a later derived declaration hides it once.
+                if overlap {
+                    continue;
+                }
+            }
             crate::compat::cpp_try!(self.introduce(binding, scope, location));
         }
         Ok(())
     }
+    // [namespace.udecl] excludes functions hidden by derived members, even
+    // when those members occur after both using-declarations. Only overlapping
+    // imports need a second lookup, after all the members have been declared.
+    pub(in super::super) fn check_member_usings(
+        &self,
+        scope: &'a Scope,
+        first: usize,
+    ) -> Result<(), AnalyzerFailure> {
+        use super::super::flat_map_h::FlatMap;
+        use crate::analyzer_keys_h::{EntityPair, EntityPairHash};
+        let imports = &self.member_usings_;
+        let range = first..imports.len();
+        if !range.clone().any(|i| imports.at(i).overlap.is_some()) {
+            return Ok(());
+        }
+        // A repeated qualifier is still an error. Index it by the named
+        // class and function only for classes with overlapping imports.
+        let mut seen = FlatMap::<EntityPair, bool, EntityPairHash>::new();
+        for i in range {
+            let import = imports.at(i);
+            let key = EntityPair {
+                first: import.qualifier.entity.ptr(),
+                second: import.target.entity.ptr(),
+            };
+            let repeated = seen.contains(&key);
+            if let Some(location) = import.overlap
+                && (repeated || self.names_.imported_function(scope, import.target.as_ref()))
+            {
+                return Err(self.error(
+                    location,
+                    Message::new(c"a using-declaration redeclares a member"),
+                ));
+            }
+            if !repeated {
+                seen.insert(&key, &true)?;
+            }
+        }
+        Ok(())
+    }
+
     #[inline(never)]
     pub(in super::super) fn index_member_template(
         &self,
@@ -845,25 +906,16 @@ impl<'a> Analyzer<'a> {
             let ty = entry.r#type.map(ArenaNode::as_ref);
             let same_value = value.is_some_and(|value| value.entity.ptr() == target.entity.ptr());
             let same_type = ty.is_some_and(|ty| ty.entity.ptr() == target.entity.ptr());
-            if self.cxx17_.get() && where_ref.kind == ScopeKind::Class {
-                if (same_value && value.is_some_and(Binding::introduced_by_using))
-                    || (same_type && ty.is_some_and(Binding::introduced_by_using))
-                {
-                    return Err(Self::error(
-                        self,
-                        location,
-                        Message::new(c"a using-declaration redeclares a member"),
-                    ));
-                }
-                if target.kind == BindingKind::Function
-                    && self.names_.imported_function(where_ref, target)
-                {
-                    return Err(Self::error(
-                        self,
-                        location,
-                        Message::new(c"a using-declaration redeclares a member"),
-                    ));
-                }
+            if self.cxx17_.get()
+                && where_ref.kind == ScopeKind::Class
+                && target.kind != BindingKind::Function
+                && ((same_value && value.is_some_and(Binding::introduced_by_using))
+                    || (same_type && ty.is_some_and(Binding::introduced_by_using)))
+            {
+                return Err(self.error(
+                    location,
+                    Message::new(c"a using-declaration redeclares a member"),
+                ));
             }
             let type_target =
                 target.kind == BindingKind::Type || target.kind == BindingKind::TypeAlias;
