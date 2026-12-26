@@ -1621,6 +1621,13 @@ impl<'q> Emitting<'q> {
                 &address,
                 (false, 0),
             ));
+        } else if address.base == RSP
+            && address.index == kNoReg
+            && address.disp == 0
+            && !self.i386()
+        {
+            // A frame slot at [rsp] needs no address arithmetic. MOV also avoids the SIB byte.
+            self.asm_.mov_rr(a.reg, RSP)?;
         } else {
             crate::compat::cpp_try!(self.asm_.lea(a.reg, &address));
         }

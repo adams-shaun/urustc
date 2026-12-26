@@ -2827,3 +2827,45 @@ fn a_loaded_library_asks_for_the_address_by_its_descriptor() {
     // The resolver is called with an aligned stack, so behind `push`.
     assert!(matches!(code[0], 0x50..=0x57), "{:x?}", &code[..4]);
 }
+
+#[test]
+fn a_stack_address_copies_rsp_only_for_the_slot_at_zero() {
+    let mut program = frame_pair_program(
+        r#"
+declare function @consume(%a : ptr, %b : ptr) -> void
+function @frame() -> void {
+  slot $x : obj<16x1>
+  block ^entry:
+    %base = addr $x
+    %other = index i8 %base, 8
+    call void @consume(%base, %other)
+    return void
+}
+"#,
+    );
+    let mut out = ObjectFile::new().unwrap();
+    let mut error = ByteString::new();
+    let ok = compile_object(
+        &mut program,
+        &mut out,
+        &mut error,
+        None,
+        (EhModel::Host, 3, true),
+        (Target::Linux, true, false),
+        X86CodeOptions::default(),
+    )
+    .unwrap();
+    assert!(ok, "{}", String::from_utf8_lossy(error.as_bytes()));
+    let text = out
+        .sections
+        .iter()
+        .find(|s| s.kind == SectionKind::Text)
+        .unwrap();
+    // mov rdi, rsp and lea rsi, [rsp + 8]
+    assert!(text.bytes.windows(3).any(|w| w == [0x48, 0x8b, 0xfc]));
+    assert!(
+        text.bytes
+            .windows(5)
+            .any(|w| w == [0x48, 0x8d, 0x74, 0x24, 8])
+    );
+}
