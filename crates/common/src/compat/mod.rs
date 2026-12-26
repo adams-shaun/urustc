@@ -36,6 +36,7 @@ pub use urc_memory::arena_h;
 pub use urc_memory::arena_slice;
 pub use urc_memory::arena_slots;
 pub use urc_memory::ast_node;
+pub use urc_memory::exclusive;
 pub mod bit_field;
 pub use urc_memory::bit_vector;
 pub use urc_memory::byte_hash;

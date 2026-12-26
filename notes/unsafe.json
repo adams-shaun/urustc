@@ -10126,6 +10126,17 @@
       "validation": "Checked by the boundary audit and strict Clippy for all targets and features."
     },
     {
+      "file": "crates/memory/src/exclusive.rs",
+      "line": 10,
+      "kind": "impl_item",
+      "sha256": "a375746d3aa48269cbce767272f514e6107e2cf3b540cf2d64408bf2930a8f92",
+      "source": "crates/memory/src/exclusive.rs",
+      "literal_sha256": "a375746d3aa48269cbce767272f514e6107e2cf3b540cf2d64408bf2930a8f92",
+      "reason": "Let threads share data that holds a value only its owner uses.",
+      "invariants": "A shared reference to an Exclusive has no operation, not even Clone or Debug. The value is reached through a unique reference or by its owner, so never from two threads.",
+      "validation": "Checked by the boundary audit and the memory crate's test that shares such data with a thread."
+    },
+    {
       "file": "crates/memory/src/flagless_cell.rs",
       "line": 17,
       "kind": "function_modifiers",

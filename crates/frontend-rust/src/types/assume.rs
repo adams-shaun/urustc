@@ -397,7 +397,7 @@ impl Adts {
     /// in that member, or where no member was entered
     /// ([`Adts::member`]).
     fn holds_here(&self, a: &Assumption) -> bool {
-        a.member == NONE || self.member.get().is_none_or(|m| m == a.member)
+        a.member == NONE || self.member().is_none_or(|m| m == a.member)
     }
 
     /// Records `assumption` under its subject's erased key.
@@ -1731,14 +1731,14 @@ impl Cx<'_> {
                     *t = self.normalize_assuming(*t, &env);
                 }
             }
-            let outer = self.out.records.member.replace(Some(owner));
+            let outer = self.out.records.replace_member(Some(owner));
             let given = Given {
                 env: &env,
                 sized: &sized,
                 ..Given::default()
             };
             let failed = self.obligation_given(def, &targs, given);
-            self.out.records.member.set(outer);
+            self.out.records.replace_member(outer);
             match failed {
                 Some(ARGUMENT_COPY) => return Err(self.error(file, at, NOMINAL_COPY)),
                 Some(ARGUMENT_CLONE) => return Err(self.error(file, at, NOMINAL_CLONE)),
@@ -1788,9 +1788,9 @@ impl Cx<'_> {
         (node, at): (NodeId, NodeId),
         u: &super::elab::NominalUse,
     ) -> TResult<()> {
-        let outer = self.out.records.member.replace(Some(owner));
+        let outer = self.out.records.replace_member(Some(owner));
         let held = self.nominal_held(owner, file, (node, at), u);
-        self.out.records.member.set(outer);
+        self.out.records.replace_member(outer);
         held
     }
 

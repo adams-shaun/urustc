@@ -29,6 +29,7 @@ mod loans;
 mod lower;
 mod lowered;
 mod macros;
+mod memo;
 pub mod metadata;
 mod monomorphization;
 pub mod names;

@@ -24,7 +24,7 @@ use super::useneeds::{Labels, ObjectNeeds};
 use crate::names::{DefKind, FxMap, Ns, node_key};
 use crate::short::Short;
 use crate::syntax::{BinOp, Kind, NodeId, UnOp};
-use std::rc::Rc;
+use std::sync::Arc;
 
 impl Cx<'_> {
     /// Whether impl `self_def` has any declared outlives predicates (without
@@ -300,7 +300,7 @@ impl Cx<'_> {
         copy: u32,
         ty: TyId,
         at: (u32, NodeId),
-    ) -> Option<Rc<ObjectNeeds>> {
+    ) -> Option<Arc<ObjectNeeds>> {
         if !self.holds_lifetime_copy(ty) {
             return None;
         }
@@ -312,7 +312,7 @@ impl Cx<'_> {
         });
         self.forget_unnamed(mark, needs.iter().map(|n| n.0));
         let slots = next - 1;
-        (!needs.is_empty()).then(|| Rc::new(ObjectNeeds { slots, needs }))
+        (!needs.is_empty()).then(|| Arc::new(ObjectNeeds { slots, needs }))
     }
 
     /// Whether a value of type `ty` holds an aggregate whose `Copy` holds
@@ -355,7 +355,7 @@ impl Body<'_, '_> {
         if (records.conditional_copies.is_empty() && !reads) || self.nodes.is_empty() {
             return Ok(());
         }
-        let mut env: Option<Rc<Vec<TraitRef>>> = None;
+        let mut env: Option<std::rc::Rc<Vec<TraitRef>>> = None;
         let mut copied: Vec<(NodeId, TyId)> = Vec::new();
         let mut held = false;
         let mut seen: FxMap<TyId, ()> = FxMap::default();
@@ -469,7 +469,7 @@ impl Body<'_, '_> {
     fn copy_needs(&mut self, env: &[TraitRef], copy: u32, copied: Vec<(NodeId, TyId)>) {
         let kept = self.unread_places();
         // Per type, its needs.
-        let mut known: FxMap<TyId, Option<Rc<ObjectNeeds>>> = FxMap::default();
+        let mut known: FxMap<TyId, Option<Arc<ObjectNeeds>>> = FxMap::default();
         for (node, ty) in copied {
             if kept.contains_key(&node.index()) {
                 continue;

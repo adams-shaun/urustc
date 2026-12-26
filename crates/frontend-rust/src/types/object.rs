@@ -126,7 +126,7 @@ pub struct Objects {
     verdicts: crate::names::FxMap<u32, Option<(u32, Violation)>>,
     /// Per container definition, its parameters' object lifetime
     /// defaults ([`Cx::container_defaults`]).
-    containers: crate::names::FxMap<u32, Option<std::rc::Rc<[Option<Region>]>>>,
+    containers: crate::names::FxMap<u32, Option<std::sync::Arc<[Option<Region>]>>>,
     /// The traits whose object closures are being computed
     /// ([`Cx::object_closure`]), and those an object met while its own
     /// closure was: a principal whose supertrait bounds name its object.
@@ -443,7 +443,10 @@ impl Cx<'_> {
     /// or in a where-clause; `'static` included), as a placeholder
     /// ([`CONTAINER_DEPTH`]); several are ambiguous, none none (rustc's
     /// `object_lifetime_default`). `None` when no parameter has one.
-    pub(super) fn container_defaults(&mut self, def: u32) -> Option<std::rc::Rc<[Option<Region>]>> {
+    pub(super) fn container_defaults(
+        &mut self,
+        def: u32,
+    ) -> Option<std::sync::Arc<[Option<Region>]>> {
         if let Some(known) = self.out.objects.containers.get(&def) {
             return known.clone();
         }
@@ -478,7 +481,7 @@ impl Cx<'_> {
                 _ => Some(Region::bound(CONTAINER_DEPTH, AMBIGUOUS_INDEX)),
             });
         }
-        let result: Option<std::rc::Rc<[Option<Region>]>> =
+        let result: Option<std::sync::Arc<[Option<Region>]>> =
             out.iter().any(Option::is_some).then(|| out.into());
         self.out.objects.containers.insert(def, result.clone());
         result

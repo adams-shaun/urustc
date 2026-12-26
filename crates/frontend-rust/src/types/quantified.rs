@@ -1703,7 +1703,7 @@ impl Cx<'_> {
     pub(super) fn quantified_extras(
         &mut self,
         def: u32,
-    ) -> std::rc::Rc<Vec<super::traits::QuantifiedExtra>> {
+    ) -> std::sync::Arc<Vec<super::traits::QuantifiedExtra>> {
         if let Some(e) = self.out.traits.quantified_extras.get(&def) {
             return e.clone();
         }
@@ -1824,7 +1824,7 @@ impl Cx<'_> {
                 out.push((subject, bound, count, traits));
             }
         }
-        let out = std::rc::Rc::new(out);
+        let out = std::sync::Arc::new(out);
         self.out.traits.quantified_extras.insert(def, out.clone());
         out
     }

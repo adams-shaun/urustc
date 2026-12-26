@@ -8,7 +8,7 @@
 //! they decide a trait's outputs before any impl header does
 //! (`receiver-bounds`).
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::assoc::same_erased;
 use super::traits::TraitRef;
@@ -32,7 +32,7 @@ pub struct ItemBounds {
     /// The table's rollbacks, the recorded predicates and their owners
     /// they hold for.
     taken: (u32, usize, usize),
-    of: FxMap<TyId, Rc<[TraitRef]>>,
+    of: FxMap<TyId, Arc<[TraitRef]>>,
 }
 
 impl Typed {
@@ -61,7 +61,7 @@ impl Typed {
 
     /// The item bounds of projection `s` under its arguments, closed
     /// under supertraits; none where the scope's assumptions state them.
-    pub(super) fn application_bounds(&mut self, s: TyId) -> Rc<[TraitRef]> {
+    pub(super) fn application_bounds(&mut self, s: TyId) -> Arc<[TraitRef]> {
         let traits = &self.traits;
         let now = (
             self.types.rollbacks(),
@@ -76,12 +76,12 @@ impl Typed {
             return known.clone();
         }
         if !self.unassumed_bounds(s) {
-            return Rc::new([]);
+            return Arc::new([]);
         }
         // The semantic views list them as a use needs them
         // ([`Typed::list_application_bounds`]).
         let mark = self.semantic_values.then(|| self.types.listing_mark());
-        let bounds: Rc<[TraitRef]> = self.collect_bounds(s).into();
+        let bounds: Arc<[TraitRef]> = self.collect_bounds(s).into();
         if let Some(mark) = mark {
             self.types.unlist(mark);
         }

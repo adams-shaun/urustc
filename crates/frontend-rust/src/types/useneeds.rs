@@ -957,7 +957,7 @@ impl Cx<'_> {
             return None;
         }
         let refs = match plain {
-            true => std::rc::Rc::from([]),
+            true => std::sync::Arc::from([]),
             false => self.out.object_refs_in(y, true),
         };
         let mut needs = self.recorded_needs((file, node), |cx| {

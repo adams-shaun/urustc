@@ -41,11 +41,11 @@ impl Adts {
     /// an enum, a struct without fields, one whose last field names no
     /// parameter of its own, or one past 64 type and const parameters.
     pub fn unsizing(&self, types: &Types, def: u32) -> Option<Unsizing> {
-        if let Some(&known) = self.unsizings.borrow().get(&def) {
+        if let Some(known) = self.unsizings.get(&def) {
             return known;
         }
         let found = self.find_unsizing(types, def);
-        self.unsizings.borrow_mut().insert(def, found);
+        self.unsizings.insert(def, found);
         found
     }
 

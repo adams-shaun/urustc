@@ -15,7 +15,7 @@
 //! object of a supertrait in its closure with the same arguments, or with
 //! fewer auto traits (trait upcasting).
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::body::Body;
 use super::callsugar::Sugar;
@@ -156,7 +156,7 @@ impl super::Cx<'_> {
         ty: TyId,
         local: bool,
         env: &[TraitRef],
-    ) -> Rc<[TraitRef]> {
+    ) -> Arc<[TraitRef]> {
         let refs = self.out.object_refs_in(ty, local);
         if self.semantics || !names_projection(&self.out.types, &refs) {
             return refs;
@@ -310,7 +310,7 @@ impl Typed {
     /// the associated type, its owner's arguments then the value) it
     /// writes or a supertrait bound fixes. Auto traits are separate
     /// ([`Opened::autos`]).
-    pub fn object_refs(&mut self, ty: TyId) -> Rc<[TraitRef]> {
+    pub fn object_refs(&mut self, ty: TyId) -> Arc<[TraitRef]> {
         self.object_refs_in(ty, false)
     }
 
@@ -319,7 +319,7 @@ impl Typed {
     /// table keeps its rollback generation (each method call, goal and
     /// upcast on one object read them: `gen_objects.py wide` was
     /// quadratic).
-    pub fn object_refs_in(&mut self, ty: TyId, local: bool) -> Rc<[TraitRef]> {
+    pub fn object_refs_in(&mut self, ty: TyId, local: bool) -> Arc<[TraitRef]> {
         let generation = self.types.rollbacks();
         if self.object_refs.1 != generation {
             self.object_refs.0.clear();
@@ -329,12 +329,12 @@ impl Typed {
             return found.clone();
         }
         let Some(o) = open_object_in(&mut self.types, ty, local) else {
-            return Rc::from([]);
+            return Arc::from([]);
         };
         // A principal whose closure is not computed yet publishes none
         // for now (not memoized).
         let Some(c) = self.object_closures.get(&o.principal).cloned() else {
-            return Rc::from([]);
+            return Arc::from([]);
         };
         let mut targs = vec![ty];
         targs.extend_from_slice(o.trait_targs());
@@ -373,7 +373,7 @@ impl Typed {
             });
         }
         let normal = self.normal_refs(&mut out);
-        let out: Rc<[TraitRef]> = out.into();
+        let out: Arc<[TraitRef]> = out.into();
         // Interning may itself have rolled nothing back; the generation
         // is the one read above.
         if normal && self.types.rollbacks() == generation {
@@ -443,12 +443,12 @@ impl Cx<'_> {
     }
 
     /// Trait `def`'s [`ObjectClosure`], computed once.
-    pub(super) fn object_closure(&mut self, def: u32) -> Rc<ObjectClosure> {
+    pub(super) fn object_closure(&mut self, def: u32) -> Arc<ObjectClosure> {
         if let Some(c) = self.out.object_closures.get(&def) {
             return c.clone();
         }
         self.out.objects.closing.insert(def, ());
-        let c = Rc::new(self.compute_closure(def));
+        let c = Arc::new(self.compute_closure(def));
         self.out.objects.closing.remove(&def);
         self.out.object_closures.insert(def, c.clone());
         c
@@ -1281,7 +1281,7 @@ impl Body<'_, '_> {
     }
 
     /// [`Cx::object_bounds`] under the body's assumptions.
-    pub(super) fn object_bounds(&mut self, ty: TyId, local: bool) -> Rc<[TraitRef]> {
+    pub(super) fn object_bounds(&mut self, ty: TyId, local: bool) -> Arc<[TraitRef]> {
         let refs = self.cx.out.object_refs_in(ty, local);
         if self.cx.semantics || !names_projection(&self.cx.out.types, &refs) {
             return refs;

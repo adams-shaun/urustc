@@ -15,6 +15,7 @@ pub mod ast_node;
 pub mod bad_alloc;
 pub mod cpp_default;
 pub mod derived;
+pub mod exclusive;
 pub mod flagless_cell;
 #[path = "flat_map.rs"]
 pub mod flat_map_h;

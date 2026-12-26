@@ -249,10 +249,12 @@ mod writtenuse;
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::configuration::Platform;
 use crate::expand::Expanded;
 use crate::literal::FloatTy;
+use crate::memo::Memo;
 use crate::names::{Crate, DefKind, FxMap, NONE, Ns, Target, node_key};
 use crate::syntax::{BinOp, Kind, ListId, NodeId};
 use features::Feature;
@@ -280,13 +282,14 @@ pub use semantic_text::{SemanticLevel, write_semantics};
 pub(crate) use specialize::is_default;
 pub use text::{op_name, write_layouts, write_region, write_region_mapped, write_view};
 use ty::{Region, TyId, Types};
+use urc_common::compat::exclusive::Exclusive;
 pub use useneeds::{
     ObjectNeeds, STEP_AWAIT, STEP_COERCE, STEP_RESIDUAL, UseCallables, UseSig, fresh_statics,
     inferred_args, infers_path_args, step_key, writes_argument,
 };
 
 /// Object types' published bounds, each in an environment form or not.
-pub type ObjectRefs = FxMap<(TyId, bool), std::rc::Rc<[traits::TraitRef]>>;
+pub type ObjectRefs = FxMap<(TyId, bool), Arc<[traits::TraitRef]>>;
 
 /// Auto trait proofs' frontiers: the component goals and their nesting.
 pub type AutoFrontiers = FxMap<(u32, TyId), (Box<[TyId]>, u32)>;
@@ -873,7 +876,7 @@ pub struct Typed {
     pub quantified_alias: FxMap<TyId, TyId>,
     /// Per object principal trait, its supertrait closure
     /// ([`Cx::object_closure`]).
-    pub object_closures: FxMap<u32, std::rc::Rc<objcoerce::ObjectClosure>>,
+    pub object_closures: FxMap<u32, Arc<objcoerce::ObjectClosure>>,
     /// Per object type (and environment form), its published bounds
     /// ([`Typed::object_refs_in`]), valid for the type table's rollback
     /// generation `.1`: each use reads them instead of instantiating the
@@ -912,7 +915,7 @@ pub struct Typed {
     /// ([`Typed::with_host`]); none for a placeholder.
     origin: Option<Origin>,
     /// The idle importing contexts.
-    hosts: Vec<Box<Cx<'static>>>,
+    hosts: Exclusive<Vec<Box<Cx<'static>>>>,
     /// Whether the aggregate records under construction sit in
     /// [`Typed::adts`]: lent ([`Cx::with_records`]) or released
     /// ([`witness::release`]).
@@ -1132,12 +1135,12 @@ pub struct Typed {
     pub capture_needs: FxMap<(u32, u32), captureneeds::CaptureNeeds>,
     /// Per closure and capture that it copies, what the value's `Copy`
     /// needs of its regions, as [`Typed::copy_needs`].
-    pub capture_copies: FxMap<(u32, u32), std::rc::Rc<ObjectNeeds>>,
+    pub capture_copies: FxMap<(u32, u32), Arc<ObjectNeeds>>,
     /// Per place a body copies the value of (its `node_key`, lowir only),
     /// what the value's `Copy` requires of its regions, where an impl has
     /// conditions on them ([`copycond`]); the region check requires them
     /// at the read.
-    pub copy_needs: FxMap<u64, std::rc::Rc<ObjectNeeds>>,
+    pub copy_needs: FxMap<u64, Arc<ObjectNeeds>>,
     /// Per `let` (its pattern's `node_key`) or generic function path,
     /// the pairs the quantified predicates of the aggregates its local
     /// type (its type arguments) names require of their own
@@ -1210,7 +1213,7 @@ pub struct Typed {
     /// Visible inhabitedness of physically uninhabited types, keyed by the
     /// observing module: each type's fact is computed once per module, so
     /// shared uninhabited field types stay linear.
-    inhabited_memo: RefCell<FxMap<(u32, TyId), bool>>,
+    inhabited_memo: Memo<(u32, TyId), bool>,
     /// Set when a normalization stopped at the projection depth limit or
     /// its work budget (a cyclic or ever-growing associated type
     /// definition, rustc's E0275 overflow).
@@ -1496,13 +1499,11 @@ impl Typed {
         if self.layouts.get(ty).is_inhabited() {
             return true;
         }
-        if let Some(&known) = self.inhabited_memo.borrow().get(&(module, ty)) {
+        if let Some(known) = self.inhabited_memo.get(&(module, ty)) {
             return known;
         }
         let inhabited = self.visible_inhabited(k, module, ty);
-        self.inhabited_memo
-            .borrow_mut()
-            .insert((module, ty), inhabited);
+        self.inhabited_memo.insert((module, ty), inhabited);
         inhabited
     }
 
@@ -2072,7 +2073,7 @@ impl Typed {
             def_ty: Vec::new(),
             decoding: Default::default(),
             origin: None,
-            hosts: Vec::new(),
+            hosts: Exclusive::default(),
             lent: false,
             objects: object::Objects::default(),
             inherent: inherent::InherentImpls::default(),
@@ -2178,7 +2179,7 @@ impl Typed {
             on_move: FxMap::default(),
             callable_rows: Vec::new(),
             callable_objects: FxMap::default(),
-            inhabited_memo: RefCell::default(),
+            inhabited_memo: Memo::default(),
             normalize_overflow: false,
             equality_probe: false,
             selections: None,
@@ -2648,9 +2649,9 @@ impl Cx<'_> {
 
 /// The crate a [`Typed`] types, with the views its typing serves: what an
 /// importing context is made of ([`Typed::with_host`]).
-#[derive(Clone, Copy)]
 struct Origin {
-    expanded: &'static Expanded,
+    krate: &'static Crate,
+    expansion: Exclusive<&'static crate::expand::State>,
     semantics: bool,
     constants: bool,
     types_view: bool,
@@ -2668,10 +2669,12 @@ impl Typed {
     /// imports alone, and it is kept for the next demand. A demand met
     /// inside one takes another.
     pub(crate) fn with_host<R>(&mut self, f: impl FnOnce(&mut Cx<'static>) -> R) -> R {
-        let origin = self.origin.expect("a typed crate with its origin");
-        let mut host = match self.hosts.pop() {
+        let mut host = match self.hosts.get_mut().pop() {
             Some(host) => host,
-            None => Box::new(Cx::host(origin)),
+            None => {
+                let origin = self.origin.as_mut().expect("a typed crate with its origin");
+                Box::new(Cx::host(origin))
+            }
         };
         // An import states records under construction.
         let lent = self.lent;
@@ -2684,13 +2687,13 @@ impl Typed {
         if lent {
             self.swap_records();
         }
-        self.hosts.push(host);
+        self.hosts.get_mut().push(host);
         result
     }
 
     /// Whether `def` is a declaration of the crate graph.
     pub(crate) fn imports(&self, def: u32) -> bool {
-        (self.origin).is_some_and(|origin| origin.expanded.krate.imported.contains(def))
+        (self.origin.as_ref()).is_some_and(|origin| origin.krate.imported.contains(def))
     }
 
     /// Lends the aggregate records under construction to
@@ -2705,9 +2708,9 @@ impl Cx<'static> {
     /// An importing context of `origin`'s crate ([`Typed::with_host`]):
     /// typing's context without the crate's resolved paths, which no
     /// import reads.
-    fn host(origin: Origin) -> Cx<'static> {
-        let k = &origin.expanded.krate;
-        let expansion = &origin.expanded.state;
+    fn host(origin: &mut Origin) -> Cx<'static> {
+        let k = origin.krate;
+        let expansion: &'static crate::expand::State = origin.expansion.get_mut();
         let (features, _) = features::Features::of(k, expansion);
         let index = (RefIndex::default(), FxMap::default());
         let out = Typed::hollow(k, expansion.config.platform);
@@ -2764,7 +2767,8 @@ pub fn check_crate(
     cx.generic_semantics = generic;
     cx.out.semantic_values = semantics;
     cx.out.origin = Some(Origin {
-        expanded,
+        krate: k,
+        expansion: Exclusive::new(&expanded.state),
         semantics,
         constants,
         types_view: cx.types_view,

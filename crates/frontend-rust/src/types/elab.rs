@@ -301,7 +301,7 @@ pub struct Lower<'l> {
     pub object_default: Option<Region>,
     /// The object lifetime defaults of the container whose type arguments
     /// lower next ([`Cx::container_defaults`]), taken by them.
-    pub containers: Option<std::rc::Rc<[Option<Region>]>>,
+    pub containers: Option<std::sync::Arc<[Option<Region>]>>,
     /// The container lifetime parameter an object took as placeholder
     /// default ([`super::object::CONTAINER_DEPTH`]), and the type argument
     /// positions holding such objects with theirs.

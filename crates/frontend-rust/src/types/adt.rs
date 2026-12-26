@@ -18,11 +18,13 @@ use crate::attr::{AttrInput, AttrKind};
 use crate::configuration::Platform;
 use crate::lexer::{Punct, TokenKind};
 use crate::literal::IntTy;
+use crate::memo::Memo;
 use crate::names::intern::Interner;
 use crate::names::{DEF_OPEN, DefKind, FxMap, NONE, Ns, PUBLIC, node_key, walk};
 use crate::short::Short;
 use crate::syntax::{ItemKind, Kind, ListId, NodeId, Shape, Vis};
 use crate::tree::NodeKind;
+use std::cell::Cell;
 
 /// `derive(Clone)`.
 pub const CLONE: u8 = 1;
@@ -181,6 +183,33 @@ pub struct Field {
 }
 
 /// The aggregate declarations of a crate.
+/// What the check at hand may assume. Each thread checks another body, so
+/// each has its own.
+struct Scope {
+    /// The bounds every type parameter is assumed to have: a derive's
+    /// trait while its field obligations are checked (rustc's derive
+    /// bounds each parameter by the derived trait).
+    assumed: Cell<u8>,
+    /// The member whose body is being checked when it has
+    /// [`Adts::member_bounds`], else [`NONE`].
+    body: Cell<u32>,
+    /// The function whose signature or body is being checked, [`NONE`]
+    /// where no function's own clauses hold, and none where the checks
+    /// do not say: a member's composite assumptions then hold too
+    /// ([`super::assume::Assumption::member`]).
+    member: Cell<Option<u32>>,
+}
+
+thread_local! {
+    static SCOPE: Scope = const {
+        Scope {
+            assumed: Cell::new(0),
+            body: Cell::new(NONE),
+            member: Cell::new(None),
+        }
+    };
+}
+
 pub struct Adts {
     pub adts: Vec<Adt>,
     pub variants: Vec<Variant>,
@@ -215,23 +244,11 @@ pub struct Adts {
     /// The types given instance records, in order: one laid out before
     /// its record existed is laid out again ([`super::layout::extend`]).
     pub recorded: Vec<TyId>,
-    /// The bounds every type parameter is assumed to have: a derive's
-    /// trait while its field obligations are checked (rustc's derive
-    /// bounds each parameter by the derived trait).
-    assumed: std::cell::Cell<u8>,
     /// Each trait or impl member's built-in bounds on its owner's type
     /// parameters from its own bounds and where-clauses (`fn get(&self)
     /// -> T where T: Copy`): assumed only in that member's body, not by
     /// its siblings.
     pub member_bounds: FxMap<u32, Vec<(u32, u8)>>,
-    /// The member whose body is being checked when it has
-    /// [`Adts::member_bounds`], else [`NONE`].
-    body: std::cell::Cell<u32>,
-    /// The function whose signature or body is being checked, [`NONE`]
-    /// where no function's own clauses hold, and none where the checks
-    /// do not say: a member's composite assumptions then hold too
-    /// ([`super::assume::Assumption::member`]).
-    pub(super) member: std::cell::Cell<Option<u32>>,
     /// The members with composite assumptions of their own.
     pub(super) scoped_members: FxMap<u32, ()>,
     /// Per template record with a generic Drop impl, the impl's argument
@@ -309,13 +326,13 @@ pub struct Adts {
     pub(super) conditional_impls: FxMap<u32, bool>,
     /// Per struct definition queried, its unsizable tail parameter
     /// ([`Adts::tail_param`]).
-    tails: std::cell::RefCell<FxMap<u32, Option<u32>>>,
+    tails: Memo<u32, Option<u32>>,
     /// Per struct definition queried, how it unsizes
     /// ([`Adts::unsizing`]).
-    pub(super) unsizings: std::cell::RefCell<FxMap<u32, Option<super::unsize::Unsizing>>>,
+    pub(super) unsizings: Memo<u32, Option<super::unsize::Unsizing>>,
     /// Per struct definition queried, whether its fields reach an
     /// explicitly aligned struct ([`Adts::reaches_aligned`]).
-    aligned_inside: std::cell::RefCell<FxMap<u32, bool>>,
+    aligned_inside: Memo<u32, bool>,
     /// The `ManuallyDrop` struct, which never destroys its value: the
     /// library's, or a source core's `#[lang = "manually_drop"]` one
     /// ([`crate::names::Crate::manually_drop_def`]), else [`NONE`].
@@ -485,10 +502,7 @@ impl Adts {
             template_of: Vec::new(),
             scanned: 0,
             recorded: Vec::new(),
-            assumed: std::cell::Cell::new(0),
             member_bounds: FxMap::default(),
-            body: std::cell::Cell::new(NONE),
-            member: std::cell::Cell::new(None),
             scoped_members: FxMap::default(),
             drop_args: FxMap::default(),
             blind: FxMap::default(),
@@ -528,7 +542,7 @@ impl Adts {
     /// definition; an iterative post-order, a by-value cycle (rejected
     /// by layouts) contributing nothing.
     pub fn reaches_aligned(&self, types: &Types, def: u32) -> bool {
-        if let Some(&known) = self.aligned_inside.borrow().get(&def) {
+        if let Some(known) = self.aligned_inside.get(&def) {
             return known;
         }
         let structs = |d: u32| -> Vec<u32> {
@@ -557,7 +571,7 @@ impl Adts {
             if let Some(&inner) = top.1.get(top.2) {
                 top.2 += 1;
                 let aligned = self.adts[self.of_def[&inner] as usize].repr.align != 0;
-                let known = self.aligned_inside.borrow().get(&inner).copied();
+                let known = self.aligned_inside.get(&inner);
                 match known {
                     _ if aligned => top.3 = true,
                     Some(reached) => top.3 |= reached,
@@ -569,16 +583,12 @@ impl Adts {
                 continue;
             }
             let (d, _, _, reached) = stack.pop().expect("an open definition");
-            self.aligned_inside.borrow_mut().insert(d, reached);
+            self.aligned_inside.insert(d, reached);
             if let Some(parent) = stack.last_mut() {
                 parent.3 |= reached;
             }
         }
-        self.aligned_inside
-            .borrow()
-            .get(&def)
-            .copied()
-            .unwrap_or(false)
+        self.aligned_inside.get(&def).unwrap_or(false)
     }
 
     /// A record field's name (absolute field index).
@@ -617,14 +627,23 @@ impl Adts {
     /// Memoized per definition: a coercion queries it at each same-struct
     /// reborrow.
     pub fn tail_param(&self, types: &Types, def: u32) -> Option<u32> {
-        if let Some(&known) = self.tails.borrow().get(&def) {
+        self.tail_param_in(types, def, &mut Vec::new())
+    }
+
+    /// [`Self::tail_param`] asked for the tails of the structs `open`.
+    fn tail_param_in(&self, types: &Types, def: u32, open: &mut Vec<u32>) -> Option<u32> {
+        if let Some(known) = self.tails.get(&def) {
             return known;
         }
         // A cycle of tails (an infinitely sized struct its owner rejects)
         // does not unsize.
-        self.tails.borrow_mut().insert(def, None);
-        let found = self.find_tail_param(types, def);
-        self.tails.borrow_mut().insert(def, found);
+        if open.contains(&def) {
+            return None;
+        }
+        open.push(def);
+        let found = self.find_tail_param(types, def, open);
+        open.pop();
+        self.tails.insert(def, found);
         found
     }
 
@@ -632,7 +651,7 @@ impl Adts {
     /// unsize by theirs, and passes no tuple: stable Rust has no tuple
     /// unsizing, so `struct W<T: ?Sized> { a: u8, t: (u8, T) }` takes
     /// its sizedness from `T` ([`Types::tail_param`]) but never unsizes.
-    fn find_tail_param(&self, types: &Types, def: u32) -> Option<u32> {
+    fn find_tail_param(&self, types: &Types, def: u32, open: &mut Vec<u32>) -> Option<u32> {
         let index = types.tail_param(def)?;
         let a = self.adts[*self.of_def.get(&def)? as usize];
         let (last, rest) = self.variant_fields(a.first).split_last()?;
@@ -643,7 +662,7 @@ impl Adts {
                 TyKind::Adt {
                     def: inner, targs, ..
                 } => {
-                    let at = self.tail_param(types, inner)?;
+                    let at = self.tail_param_in(types, inner, open)?;
                     t = *types.list(targs).get(at as usize)?;
                 }
                 _ => return None,
@@ -787,8 +806,9 @@ impl Adts {
     /// The built-in [`CLONE`] and [`COPY`] bounds declared on a type
     /// parameter.
     pub fn param_bound(&self, def: u32) -> u8 {
-        let mut bound = self.param_bounds.get(&def).copied().unwrap_or(0) | self.assumed.get();
-        let body = self.body.get();
+        let mut bound =
+            self.param_bounds.get(&def).copied().unwrap_or(0) | SCOPE.with(|s| s.assumed.get());
+        let body = SCOPE.with(|s| s.body.get());
         if body != NONE
             && let Some(extra) = self.member_bounds.get(&body)
         {
@@ -806,14 +826,16 @@ impl Adts {
     pub fn enter_body(&self, def: u32) {
         let bounded = def != NONE
             && (self.member_bounds.contains_key(&def) || self.scoped_members.contains_key(&def));
-        self.body.set(if bounded { def } else { NONE });
-        self.member.set((def != NONE).then_some(def));
+        SCOPE.with(|scope| {
+            scope.body.set(if bounded { def } else { NONE });
+            scope.member.set((def != NONE).then_some(def));
+        });
     }
 
     /// Enters the body of `def` for one question asked while another may
     /// be entered: what [`Adts::reenter`] goes back to.
     pub fn enter_within(&self, def: u32) -> (u32, Option<u32>) {
-        let outer = (self.body.get(), self.member.get());
+        let outer = Self::entered();
         self.enter_body(def);
         outer
     }
@@ -821,7 +843,7 @@ impl Adts {
     /// [`Adts::enter_shared`] for one question asked while a body may be
     /// entered.
     pub fn enter_within_shared(&self) -> (u32, Option<u32>) {
-        let outer = (self.body.get(), self.member.get());
+        let outer = Self::entered();
         self.enter_shared();
         outer
     }
@@ -829,20 +851,35 @@ impl Adts {
     /// Goes back to the body `outer` entered before
     /// [`Adts::enter_within`].
     pub fn reenter(&self, outer: (u32, Option<u32>)) {
-        self.body.set(outer.0);
-        self.member.set(outer.1);
+        SCOPE.with(|scope| {
+            scope.body.set(outer.0);
+            scope.member.set(outer.1);
+        });
     }
 
     /// Enters facts shared by every body, which no member's own clauses
     /// decide; [`Adts::enter_body`] leaves them.
     pub fn enter_shared(&self) {
-        self.body.set(NONE);
-        self.member.set(Some(NONE));
+        self.reenter((NONE, Some(NONE)));
     }
 
     /// Whether the entered body assumes member bounds.
     pub fn in_bounded_body(&self) -> bool {
-        self.body.get() != NONE
+        SCOPE.with(|s| s.body.get()) != NONE
+    }
+
+    fn entered() -> (u32, Option<u32>) {
+        SCOPE.with(|s| (s.body.get(), s.member.get()))
+    }
+
+    /// The function whose own clauses hold ([`Scope::member`]).
+    pub(super) fn member(&self) -> Option<u32> {
+        SCOPE.with(|s| s.member.get())
+    }
+
+    /// Takes `member` for [`Self::member`], and gives the one before.
+    pub(super) fn replace_member(&self, member: Option<u32>) -> Option<u32> {
+        SCOPE.with(|s| s.member.replace(member))
     }
 
     /// Whether `ty` implements `PartialEq` (with `eq`, `Eq`): scalars and
@@ -2281,9 +2318,9 @@ impl Cx<'_> {
                 .map(|v| self.out.records.variants[v as usize].count)
                 .sum();
             let fields = &fields[..count as usize];
-            self.out.records.assumed.set(a.derives);
+            SCOPE.with(|s| s.assumed.set(a.derives));
             let checked = self.check_derive_fields(a, node, fields);
-            self.out.records.assumed.set(0);
+            SCOPE.with(|s| s.assumed.set(0));
             checked?;
         }
         Ok(())

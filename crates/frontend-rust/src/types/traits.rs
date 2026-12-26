@@ -534,7 +534,7 @@ pub struct Traits {
     /// order: `(subject template, outlives bound or None for a built-in
     /// one, binder region count, user-trait bounds written before it)`
     /// ([`super::quantified`]).
-    pub quantified_extras: FxMap<u32, std::rc::Rc<Vec<QuantifiedExtra>>>,
+    pub quantified_extras: FxMap<u32, std::sync::Arc<Vec<QuantifiedExtra>>>,
     /// How many recorded predicates equate each associated type (`T:
     /// A<Out = X>`): only a projection of one equated twice can meet two
     /// assumed values ([`super::Cx::conflicting_equality`]).
