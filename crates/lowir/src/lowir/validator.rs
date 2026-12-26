@@ -24,5 +24,6 @@ impl Default for Diagnostic {
 }
 
 pub use super::lowir_validator_cpp::{
-    apply_legacy_roles, describe, validate_constructed_program, validate_program,
+    apply_legacy_roles, describe, validate_constructed_program,
+    validate_constructed_program_on_threads, validate_program,
 };

@@ -45,7 +45,7 @@ pub fn compile_members(
     };
     super::inspect::write_program(&program)?;
     if program.target == Target::Wasi {
-        return module(program, code.level)
+        return module(program, code.level, code.threads)
             .map_err(|why| format!("cannot compile the program's object: {why}"));
     }
     compile_placed_members(
@@ -60,8 +60,8 @@ pub fn compile_members(
 }
 
 /// [`compile`] for WebAssembly, where every symbol is on its own.
-fn module(mut program: Program, level: u32) -> Result<Vec<u8>, String> {
-    match validate(&mut program) {
+fn module(mut program: Program, level: u32, threads: Threads) -> Result<Vec<u8>, String> {
+    match validate(&mut program, threads) {
         Ok(None) => command::compile(program, level),
         Ok(Some(wrong)) => Err(String::from_utf8_lossy(wrong.as_bytes()).into_owned()),
         Err(error) => Err(format!("{:?}", error.into_kind())),

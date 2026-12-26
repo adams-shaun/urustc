@@ -11,8 +11,13 @@ use super::lowir_types_h::*;
 use super::lowir_validator_h::Diagnostic;
 use super::target_model_h as target;
 use crate::compat::byte_string::{ByteString, StringError};
+use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, vector};
 use std::ffi::CStr;
+use urc_common::in_order::check_each;
+
+/// How many instructions are worth a thread.
+const INSTRUCTIONS: usize = 30_000;
 
 const kPlacedBlock: u32 = 1;
 const kHandlerBlock: u32 = 2;
@@ -459,9 +464,12 @@ const kOperandRules: [OperandRule; kOpcodeCount as usize] = [
     }, // FusedMultiplyAdd
 ];
 
-struct Validator<'a, 'd> {
+struct Validator<'a> {
     program_: &'a Program,
-    diagnostic_: &'d mut Diagnostic,
+    diagnostic_: Diagnostic,
+    threads_: Threads,
+    /// Whether to look for names given twice, as only a parsed text has them.
+    spellings_: bool,
     function_: SymbolId,
     inst_: InstId,
     body_: Option<&'a FunctionBody>,
@@ -479,11 +487,13 @@ struct Validator<'a, 'd> {
     name_epoch_: u32,
 }
 
-impl<'a, 'd> Validator<'a, 'd> {
-    fn new(program: &'a Program, diagnostic: &'d mut Diagnostic) -> Self {
+impl<'a> Validator<'a> {
+    fn new(program: &'a Program, threads: Threads) -> Self {
         Self {
             program_: program,
-            diagnostic_: diagnostic,
+            diagnostic_: Diagnostic::default(),
+            threads_: threads,
+            spellings_: false,
             function_: kNoId,
             inst_: kNoId,
             body_: None,
@@ -514,6 +524,17 @@ impl<'a, 'd> Validator<'a, 'd> {
         self.diagnostic_.function = self.function_;
         self.diagnostic_.inst = self.inst_;
         false
+    }
+    /// Passes `valid` on, and what is wrong to `diagnostic`.
+    fn report(
+        &self,
+        valid: Result<bool, StringError>,
+        diagnostic: &mut Diagnostic,
+    ) -> Result<bool, StringError> {
+        if let Ok(false) = valid {
+            *diagnostic = self.diagnostic_;
+        }
+        valid
     }
     fn run(&mut self) -> Result<bool, StringError> {
         if !self.program_.assembly.is_null() {
@@ -550,13 +571,22 @@ impl<'a, 'd> Validator<'a, 'd> {
         }
         let mut code_names = crate::compat::bit_vector::BitVector::new();
         crate::compat::cpp_try!(code_names.resize(self.program_.symbols.len(), false));
+        // The labels come after the functions, but a wrong one before the
+        // function that fails is the first error.
+        let failed = crate::compat::cpp_try!(
+            self.first_failure(|validator, symbol| validator.check_function(symbol, None))
+        );
+        let failure = self.diagnostic_;
+        self.inst_ = kNoId;
         for symbol in 0..self.program_.symbols.len() as u32 {
             if self.program_.symbols[symbol as usize].kind != SymbolKind::FunctionDefinition {
                 continue;
             }
-            if !crate::compat::cpp_try!(self.check_function(symbol, None)) {
+            if failed == Some(symbol) {
+                self.diagnostic_ = failure;
                 return Ok(false);
             }
+            self.function_ = symbol;
             let body = self.program_.functions
                 [self.program_.symbols[symbol as usize].detail as usize]
                 .body
@@ -1147,6 +1177,7 @@ impl<'a, 'd> Validator<'a, 'd> {
         true
     }
     fn check_construction(&mut self, spellings: bool) -> Result<bool, BadAlloc> {
+        self.spellings_ = spellings;
         if !self.check_links() {
             return Ok(false);
         }
@@ -1181,83 +1212,123 @@ impl<'a, 'd> Validator<'a, 'd> {
                 return Ok(false);
             }
         }
-        let mut symbol: SymbolId = 0;
-        while (symbol as usize) < self.program_.symbols.len() {
-            if self.program_.symbols[symbol as usize].kind != SymbolKind::FunctionDefinition {
-                symbol = symbol.wrapping_add(1);
-                continue;
-            }
-            self.function_ = symbol;
-            self.body_ = self.program_.functions
-                [self.program_.symbols[symbol as usize].detail as usize]
-                .body
-                .get();
-            let body = self.body_.unwrap();
-            if spellings
-                && (!self.check_spellings(
-                    body.temps.len() as u32,
-                    |i| {
-                        if body.temps[i as usize].kind == TempKind::Plain {
-                            body.temps[i as usize].name
-                        } else {
-                            0
-                        }
-                    },
-                    c"duplicate temporary name",
-                ) || !self.check_spellings(
-                    body.slots.len() as u32,
-                    |i| {
-                        if body.slots[i as usize].kind == SlotKind::Plain {
-                            body.slots[i as usize].name
-                        } else {
-                            0
-                        }
-                    },
-                    c"duplicate slot",
-                ) || !self.check_spellings(
-                    body.blocks.len() as u32,
-                    |i| {
-                        if body.blocks[i as usize].kind == BlockKind::Plain {
-                            body.blocks[i as usize].name
-                        } else {
-                            0
-                        }
-                    },
-                    c"duplicate block",
-                ))
-            {
-                return Ok(false);
-            }
-            let literals = body.literals.len() as u32;
-            let limits = [
-                1,
-                body.temps.len() as u32,
-                body.slots.len() as u32,
-                self.program_.symbols.len() as u32,
-                body.blocks.len() as u32,
-                literals,
-                literals,
-            ];
-            const _: () = assert!(7 == ValueKind::Float.0 as usize + 1);
-            self.id_limit_[..limits.len()].copy_from_slice(&limits);
-            for &block in &body.layout {
-                if block as usize >= body.blocks.len() {
-                    return Ok(self.fail(c"undefined or invalid block target", 0));
-                }
-                let mut id = body.blocks[block as usize].first;
-                while id != kNoId {
-                    self.inst_ = id;
-                    if !self.check_operands(id, &body.instructions[id as usize]) {
-                        return Ok(false);
-                    }
-                    id = body.instructions[id as usize].next;
-                }
-            }
-            self.inst_ = kNoId;
-            symbol = symbol.wrapping_add(1);
-        }
+        let failed = crate::compat::cpp_try!(
+            self.first_failure(|validator, symbol| Ok(validator.check_body_construction(symbol)))
+        );
         self.function_ = kNoId;
-        Ok(true)
+        Ok(failed.is_none())
+    }
+    /// Checks each function definition with `check`, on several threads if
+    /// there are. Returns the first that fails and keeps its diagnostic.
+    fn first_failure(
+        &mut self,
+        check: impl Fn(&mut Validator<'a>, SymbolId) -> Result<bool, BadAlloc> + Sync,
+    ) -> Result<Option<SymbolId>, BadAlloc> {
+        let program = self.program_;
+        let defined = |symbol: SymbolId| {
+            program.symbols[symbol as usize].kind == SymbolKind::FunctionDefinition
+        };
+        let count = program.symbols.len();
+        if self.threads_ == Threads::ONE {
+            for symbol in (0..count as SymbolId).filter(|&symbol| defined(symbol)) {
+                if !crate::compat::cpp_try!(check(self, symbol)) {
+                    return Ok(Some(symbol));
+                }
+            }
+            return Ok(None);
+        }
+        let (names, spellings) = (self.name_marks_.len(), self.spellings_);
+        let state = || {
+            let mut validator = Validator::new(program, Threads::ONE);
+            validator.spellings_ = spellings;
+            validator.name_marks_ = vec![0; names];
+            validator
+        };
+        let checked = check_each(self.threads_, count, state, |validator, symbol| {
+            let symbol = symbol as SymbolId;
+            match !defined(symbol) || check(validator, symbol).map_err(Err)? {
+                true => Ok(()),
+                false => Err(Ok((symbol, validator.diagnostic_))),
+            }
+        });
+        match checked {
+            Ok(()) => Ok(None),
+            Err(Ok((symbol, diagnostic))) => {
+                self.diagnostic_ = diagnostic;
+                Ok(Some(symbol))
+            }
+            Err(Err(error)) => Err(error),
+        }
+    }
+    fn check_body_construction(&mut self, symbol: SymbolId) -> bool {
+        self.function_ = symbol;
+        self.body_ = self.program_.functions
+            [self.program_.symbols[symbol as usize].detail as usize]
+            .body
+            .get();
+        let body = self.body_.unwrap();
+        if self.spellings_
+            && (!self.check_spellings(
+                body.temps.len() as u32,
+                |i| {
+                    if body.temps[i as usize].kind == TempKind::Plain {
+                        body.temps[i as usize].name
+                    } else {
+                        0
+                    }
+                },
+                c"duplicate temporary name",
+            ) || !self.check_spellings(
+                body.slots.len() as u32,
+                |i| {
+                    if body.slots[i as usize].kind == SlotKind::Plain {
+                        body.slots[i as usize].name
+                    } else {
+                        0
+                    }
+                },
+                c"duplicate slot",
+            ) || !self.check_spellings(
+                body.blocks.len() as u32,
+                |i| {
+                    if body.blocks[i as usize].kind == BlockKind::Plain {
+                        body.blocks[i as usize].name
+                    } else {
+                        0
+                    }
+                },
+                c"duplicate block",
+            ))
+        {
+            return false;
+        }
+        let literals = body.literals.len() as u32;
+        let limits = [
+            1,
+            body.temps.len() as u32,
+            body.slots.len() as u32,
+            self.program_.symbols.len() as u32,
+            body.blocks.len() as u32,
+            literals,
+            literals,
+        ];
+        const _: () = assert!(7 == ValueKind::Float.0 as usize + 1);
+        self.id_limit_[..limits.len()].copy_from_slice(&limits);
+        for &block in &body.layout {
+            if block as usize >= body.blocks.len() {
+                return self.fail(c"undefined or invalid block target", 0);
+            }
+            let mut id = body.blocks[block as usize].first;
+            while id != kNoId {
+                self.inst_ = id;
+                if !self.check_operands(id, &body.instructions[id as usize]) {
+                    return false;
+                }
+                id = body.instructions[id as usize].next;
+            }
+        }
+        self.inst_ = kNoId;
+        true
     }
     fn check_operands(&mut self, id: InstId, inst: &Instruction) -> bool {
         let body = self.body_.unwrap();
@@ -2039,7 +2110,7 @@ impl<'a, 'd> Validator<'a, 'd> {
     }
 }
 
-impl Drop for Validator<'_, '_> {
+impl Drop for Validator<'_> {
     fn drop(&mut self) {
         drop(std::mem::take(&mut self.name_marks_));
         drop(std::mem::take(&mut self.marks_));
@@ -2056,19 +2127,40 @@ pub fn validate_program(
     program: &Program,
     diagnostic: &mut Diagnostic,
 ) -> Result<bool, StringError> {
-    let mut validator = Validator::new(program, diagnostic);
-    validator.run()
+    let mut validator = Validator::new(program, Threads::ONE);
+    let valid = validator.run();
+    validator.report(valid, diagnostic)
 }
 pub fn validate_constructed_program(
     program: &Program,
     diagnostic: &mut Diagnostic,
     spellings: bool,
 ) -> Result<bool, StringError> {
-    let mut validator = Validator::new(program, diagnostic);
-    Ok(
-        crate::compat::cpp_try!(validator.check_construction(spellings))
-            && crate::compat::cpp_try!(validator.run()),
-    )
+    validate_constructed_program_on_threads(program, diagnostic, spellings, Threads::ONE)
+}
+/// [`validate_constructed_program`] on up to `threads` threads, with the same
+/// result.
+pub fn validate_constructed_program_on_threads(
+    program: &Program,
+    diagnostic: &mut Diagnostic,
+    spellings: bool,
+    threads: Threads,
+) -> Result<bool, StringError> {
+    let bodies = program.functions.iter().filter_map(|f| f.body.get());
+    let threads = match threads == Threads::ONE {
+        true => threads,
+        false => threads.for_load(
+            bodies.map(|body| body.instructions.len()).sum(),
+            INSTRUCTIONS,
+        ),
+    };
+    let mut validator = Validator::new(program, threads);
+    let valid = match validator.check_construction(spellings) {
+        Ok(true) => validator.run(),
+        Ok(false) => Ok(false),
+        Err(error) => Err(error.into()),
+    };
+    validator.report(valid, diagnostic)
 }
 pub fn describe(program: &Program, diagnostic: &Diagnostic) -> Result<ByteString, StringError> {
     let mut text = crate::compat::cpp_try!(ByteString::from_bytes(

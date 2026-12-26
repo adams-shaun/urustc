@@ -6,7 +6,7 @@ use super::lowir_interface_h::*;
 use super::lowir_program_h::*;
 use super::lowir_types_h::{DataItemKind, GlobalInit, Type, TypeKind, ValueKind};
 use super::target_model_h::{Target, data_layout, is_wasm};
-use crate::compat::{byte_string::ByteString, owned::Owned};
+use crate::compat::{byte_string::ByteString, owned::Owned, threads::Threads};
 use crate::library_program::build_library_wasm_object;
 use urc_codegen_native::native_program;
 
@@ -276,7 +276,7 @@ impl CppgmLowir {
         if !self.records.is_empty() {
             self.state_record_facts()?;
         }
-        if let Some(message) = native_program::validate(&mut self.program)? {
+        if let Some(message) = native_program::validate(&mut self.program, Threads::ONE)? {
             return Ok(Self::fail(error, message.as_bytes()));
         }
         self.validated = true;

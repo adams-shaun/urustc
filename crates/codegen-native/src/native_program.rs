@@ -100,7 +100,7 @@ pub fn compile_placed_members(
     }
     let mut output = Vec::new();
     let result = (|| {
-        if let Some(message) = validate(&mut program)? {
+        if let Some(message) = validate(&mut program, threads)? {
             return Ok(Some(message));
         }
         let _lock = lock();
@@ -134,10 +134,15 @@ pub fn lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 /// Return the validation diagnostic, if any, before handing the graph to an optimizer.
-pub fn validate(program: &mut Program) -> Result<Option<ByteString>, Error> {
+pub fn validate(program: &mut Program, threads: Threads) -> Result<Option<ByteString>, Error> {
     super::lowir_validator_cpp::apply_legacy_roles(program);
     let mut diagnostic = super::lowir_validator_h::Diagnostic::default();
-    if !super::lowir_validator_cpp::validate_constructed_program(program, &mut diagnostic, false)? {
+    if !super::lowir_validator_cpp::validate_constructed_program_on_threads(
+        program,
+        &mut diagnostic,
+        false,
+        threads,
+    )? {
         // The pinned C++ evaluates the right-hand suffix before describe;
         // keep that temporary alive through the final concatenation/fail.
         let mut suffix = if diagnostic.inst == kNoId {
