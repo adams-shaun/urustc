@@ -1246,6 +1246,14 @@
     "pa41/tests/hosted-private-bounds-and-doc-hidden.json",
     "pa42/tests/hosted-vector-mask-asm.json",
     "pa24/tests/hosted-nested-constant-captures.json",
-    "pa27/tests/hosted-transparent-dst-and-transmute.json"
+    "pa18/tests/hosted-variance-and-lifetime-freshening.json",
+    "pa20/tests/hosted-hrtb-and-projection-inference.json",
+    "pa24/tests/hosted-deferred-closure-captures.json",
+    "pa25/tests/hosted-const-projected-alignment.json",
+    "pa26/tests/hosted-generic-slice-and-hidden-drop.json",
+    "pa26/tests/hosted-dyn-alias-and-unsized-coercion.json",
+    "pa27/tests/hosted-transparent-dst-and-transmute.json",
+    "pa41/tests/hosted-macro-semicolon-and-path-forwarding.json",
+    "pa44/tests/hosted-generic-async-block-send.json"
   ]
 }
