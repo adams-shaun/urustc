@@ -57,9 +57,7 @@ use crate::lowered::{Assembly, BinOp, ConvOp, InlineAsm, Inst, Operand, Pred, Ty
 use crate::names::{Crate, NONE};
 use crate::types::ty::{TyId, TyKind};
 
-/// A `transmute` of a value to a type of another size (rustc E0512).
-const TRANSMUTE_SIZES: &str =
-    "cannot transmute between types of different sizes, or dependently-sized types";
+use crate::types::transmute::TRANSMUTE_SIZES;
 
 /// Whether function `def` is the declared intrinsic `caller_location`.
 pub fn caller_location(k: &Crate, def: u32) -> bool {

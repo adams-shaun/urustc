@@ -123,6 +123,7 @@ mod tailpremise;
 mod tails;
 mod tait;
 mod targetfeatures;
+pub(crate) mod transmute;
 pub mod typeid;
 mod valuewf;
 pub use cstr::check_late;
@@ -1688,6 +1689,11 @@ pub(crate) struct Cx<'a> {
     /// Each borrow that may address packed storage, checked against
     /// packed alignment after layout.
     pub place_borrows: Vec<layout::PlaceBorrow>,
+    /// Interned name `"transmute"` when present in the crate, for O(1)
+    /// detection of `transmute` intrinsic uses during body writeback.
+    transmute_name: Option<crate::names::intern::NameId>,
+    /// Uses of the declared `transmute` intrinsic, checked after layout.
+    transmute_uses: Vec<transmute::TransmuteUse>,
     /// Each declared aggregate's variant field lists, elaborated after
     /// the other item types.
     pub pending_fields: FxMap<u32, (u32, Vec<ListId>)>,
@@ -2278,6 +2284,8 @@ impl<'a> Cx<'a> {
             inline_dead: FxMap::default(),
             inline_roots: FxMap::default(),
             place_borrows: Vec::new(),
+            transmute_name: k.names.find("transmute"),
+            transmute_uses: Vec::new(),
             pending_fields: FxMap::default(),
             c_abi: FxMap::default(),
             unsafety: foreign::Unsafety::new(),
@@ -3286,6 +3294,7 @@ fn finish_crate(cx: &mut Cx<'_>, semantics: bool) -> TResult<Typed> {
     cx.prepare_imported_interior(&mut layouts, semantics)?;
     cx.check_packed_borrows(&layouts)?;
     let const_drops = cx.check_constant_drops(&layouts)?;
+    cx.check_transmutes(&layouts)?;
     // The semantic view's records serve only that view.
     if semantics {
         cx.collect_semantics()?;
