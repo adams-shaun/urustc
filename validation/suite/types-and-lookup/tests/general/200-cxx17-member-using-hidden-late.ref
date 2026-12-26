@@ -1,0 +1,14 @@
+1 translation units
+start translation unit 1
+translation-unit
+  scope namespace <global>
+    type A struct A
+    type B struct B
+    type C struct C
+    scope class A
+      function f function of () returning void
+    scope class B
+    scope class C
+      function f function of () returning void
+      function f function of () returning void
+end translation unit

@@ -1161,6 +1161,7 @@ impl<'a> Analyzer<'a> {
             );
             base = edge.next.get();
         }
+        let first_using = self.member_usings_.len();
         let first_deferred = self.deferred_.len();
         let first_throw = self.pending_throws_.len();
         let first_override = self.exception_overrides_.len();
@@ -1181,7 +1182,7 @@ impl<'a> Analyzer<'a> {
                 .get()
                 .wrapping_add(u32::from(unnamed)),
         );
-        if !self.class_instantiations_.is_empty()
+        let members = if !self.class_instantiations_.is_empty()
             && self
                 .class_instantiations_
                 .last_map(|e| e.copy.as_ptr())
@@ -1190,15 +1191,23 @@ impl<'a> Analyzer<'a> {
         {
             let last_idx = self.class_instantiations_.len() - 1;
             let members = s_ref.members.as_nodes();
-            for (i, member) in members.iter().enumerate() {
+            members.iter().enumerate().try_for_each(|(i, member)| {
                 self.class_instantiations_.update_at(last_idx, |entry| {
                     entry.declared = i as u32;
                 });
-                crate::compat::cpp_try!(self.declaration(member.must(), scope));
-            }
+                self.declaration(member.must(), scope)
+            })
         } else {
-            crate::compat::cpp_try!(self.declarations(&s_ref.members, scope));
-        }
+            self.declarations(&s_ref.members, scope)
+        };
+        let members = if self.member_usings_.len() != first_using {
+            let result =
+                members.and_then(|()| self.check_member_usings(scope.as_ref(), first_using));
+            self.member_usings_.truncate(first_using);
+            result
+        } else {
+            members
+        };
         self.class_depth_
             .set(self.class_depth_.get().wrapping_sub(1));
         self.unnamed_class_depth_.set(
@@ -1208,6 +1217,7 @@ impl<'a> Analyzer<'a> {
         );
         self.current_access_.set(saved_access);
         self.member_scope_.set(saved_member_scope);
+        members?;
         entity_ref.complete.set(true);
         if print.is_none() && self.c23_.get() {
             // This member list supplies only comparison facts. The original

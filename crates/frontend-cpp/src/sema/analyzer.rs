@@ -461,6 +461,13 @@ pub(super) struct DeductionDefaultHeader<'a> {
 }
 
 #[derive(Clone, Copy)]
+pub(super) struct MemberUsing<'a> {
+    pub(super) qualifier: &'a Scope,
+    pub(super) target: ArenaNode<'a, Binding>,
+    pub(super) overlap: Option<u32>,
+}
+
+#[derive(Clone, Copy)]
 pub(super) struct MemberTemplateKey {
     pub(super) scope: *const Scope,
     pub(super) name: *const Identifier,
@@ -778,6 +785,7 @@ pub struct Analyzer<'a> {
     pub(super) access_classes_: Slot<Vec<&'a ClassEntity>>,
     pub(super) access_declarations_: Slot<Vec<(&'a ClassEntity, &'a Binding)>>,
     pub(super) access_frontier_: Slot<PointerMap>,
+    pub(super) member_usings_: Slot<Vec<MemberUsing<'a>>>,
     pub(super) using_names_: Slot<crate::compat::bit_vector::BitVector>,
     pub(super) access_location_: Slot<u32>,
     pub(super) access_unreached_: Slot<PointerMap>,
