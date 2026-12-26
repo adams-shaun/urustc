@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import rust_benchmarks as rust
 import benchmark_freshness
@@ -35,6 +35,13 @@ def self_build(cpu='AMD EPYC 7763 64-Core Processor', candidate=5.0, revision=RE
                 units={'3': dict(total=dict(unit, unit='all 1 shared units'), largest=[unit], highest=[unit])},
                 paired=dict(AA=paired, comparison=paired),
                 speeds={'compile-O0': 3.0, 'compile-O3': 10.0 / candidate, 'runtime': 0.8})
+
+
+def with_units(document):
+    """The result with builds by rustc with its default units, as those after v0.17.1 have."""
+    document['builds']['3']['units'] = dict(cpu=11.0, elapsed=3.0, samples=[])
+    document['speeds'] |= {'elapsed-O0': 1.5, 'elapsed-O3': 1.2}
+    return document
 
 
 def codegen(instructions, measure='cachegrind'):
@@ -141,6 +148,37 @@ class Reports(TestCase):
         self.assertIn('| urc_lowir 0.1 lib | 2.00 | 4.00 | 0.50 | 1 | 2 |', text)
         self.assertIn('| 1 | 4.000 | 5.000 | 0.80× |', text)
         self.assertNotIn('last published', text)
+
+    def test_self_build_report_compares_the_elapsed_time_with_default_units(self):
+        self.assertNotIn('16 units', rust.markdown(self_build()))
+        text = rust.markdown(with_units(self_build()))
+        self.assertIn('| `-O3` | 11.0 | 3.0 | 2.5 | 1.20× |', text)
+        self.assertIn('| Elapsed time at `-O3`, rustc with 16 units | 1.20× |', text)
+
+    def test_only_rustc_builds_with_default_units_get_another_profile(self):
+        seen = []
+
+        def measure(command, *_, **__):
+            seen.append({name: value for name, _, value in (each.partition('=') for each in command) if value})
+            release = Path(seen[-1]['RUSTC']).parent / 'target/release'
+            release.mkdir(parents=True, exist_ok=True)
+            (release / 'urustc').write_text('')
+            return dict(code=0, timed_out=False, cpu=2.0, rss=1)
+
+        with TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / 'logs').mkdir()
+            compilers = dict(rustc=folder / 'rustc', urustc=folder / 'urustc')
+            linker = Mock(**{'cargo.return_value': {}})
+            with (patch.object(rust.public, 'measure', measure), patch.object(rust.course, 'outputs', lambda _: {}),
+                  patch.object(rust.rust_linker, 'bundled', lambda _: linker)):
+                built = rust.clean_builds(folder, compilers, '3', argparse.Namespace(output=folder, jobs=4, blocks=1),
+                                          folder / 'cargo')
+        units = [(Path(env['RUSTC']).name, env.get('CARGO_PROFILE_RELEASE_CODEGEN_UNITS'),
+                  env.get('CARGO_PROFILE_RELEASE_LTO')) for env in seen]
+        default, one, own = ('rustc', '16', 'false'), ('rustc', None, None), ('urustc', None, None)
+        self.assertEqual(units, [default, one, own, own, one, default])
+        self.assertEqual((built['units']['cpu'], len(built['units']['samples']), len(built['samples'])), (2.0, 2, 4))
 
     def test_codegen_report_has_times_counts_and_sizes(self):
         text = rust.markdown(codegen(2e6))
@@ -254,6 +292,7 @@ class Publication(TestCase):
         suite = self.target / 'rust-self-build'
         self.assertIn('0.80×', (suite / 'epyc-runtime-rustc.svg').read_text())
         self.assertIn('n/m', (suite / 'github-intel-runtime-rustc.svg').read_text())
+        self.assertIn('n/m', (suite / 'epyc-elapsed-O3-rustc.svg').read_text())
         self.assertIn('n/m', (self.target / 'rust-codegen/epyc-compile-O0-rustc.svg').read_text())
         self.assertIn('epyc/report.md', (suite / 'report.md').read_text())
         self.assertIn(RUN, (suite / 'history' / REVISION / 'epyc/report.md').read_text())
@@ -263,6 +302,8 @@ class Publication(TestCase):
         self.assertIn('0.80×*', (suite / 'epyc-runtime-rustc.svg').read_text())
         earlier = published_history(suite)
         self.assertEqual([document['metadata']['revision'] for _, document in earlier], [REVISION])
+        self.publish(with_units(self_build()))
+        self.assertIn('1.20×', (suite / 'epyc-elapsed-O3-rustc.svg').read_text())
 
     def test_rejects_incomplete_dirty_and_foreign_results(self):
         document = self_build()

@@ -12,7 +12,9 @@ import rustc_perf
 HOSTS = {'epyc': 'EPYC', 'intel': 'Intel', 'github-intel': 'CI Intel'}
 # The suites that compare urustc with rustc: their index titles and the speeds that each has.
 RUST_SPEEDS = ('compile-O0', 'compile-O3', 'runtime')
-RUST = {'rust-self-build': ('Building urustc with rustc and with urustc', RUST_SPEEDS),
+# Results up to v0.17.1 do not have these, and a host may keep one for long.
+ELAPSED_SPEEDS = ('elapsed-O0', 'elapsed-O3')
+RUST = {'rust-self-build': ('Building urustc with rustc and with urustc', RUST_SPEEDS + ELAPSED_SPEEDS),
         'rust-codegen': ('Rust code generation', RUST_SPEEDS),
         'rust-std': ('Building Rust’s standard library', ('compile-O3',)),
         'rust-crates': ('Compiling well-known crates', ('compile-O0', 'compile-O3')),
@@ -113,7 +115,7 @@ def metrics(workload, document):
         if validated is not None:
             return validated
         values = {name + '-rustc': document['speeds'][name] for name in RUST[workload][1]
-                  if name in document['speeds'] or not failing(document, name)}
+                  if name in document['speeds'] or not (failing(document, name) or name in ELAPSED_SPEEDS)}
         if any(not math.isfinite(v) or v <= 0 for v in values.values()):
             raise ValueError('invalid benchmark speedup')
         return values

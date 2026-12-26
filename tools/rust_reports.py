@@ -3,6 +3,8 @@ import public_benchmarks as public
 import rustc_perf
 
 SPEEDS = {'compile-O0': 'Compiling at `-O0`', 'compile-O3': 'Compiling at `-O3`',
+          'elapsed-O0': 'Elapsed time at `-O0`, rustc with 16 units',
+          'elapsed-O3': 'Elapsed time at `-O3`, rustc with 16 units',
           'runtime-O0': 'Generated code at `-O0`', 'runtime': 'Generated code at `-O3`'}
 # The cases that end within milliseconds, whose time is that of starting a process.
 STARTUP = ('minimal', 'table')
@@ -23,6 +25,23 @@ def unit_table(rows, measure):
                    *(f'{size / 1e6:,.0f}' for size in row['memory'])] for row in rows])
 
 
+def default_units(document):
+    """How long a build takes when rustc has the units that Cargo gives it by default. Older results do not say."""
+    rows = [[f'`-O{level}`', f'{built["units"]["cpu"]:.1f}', f'{built["units"]["elapsed"]:.1f}',
+             f'{built["elapsed"]["urustc"]:.1f}',
+             public.speed_text(built['elapsed']['urustc'] / built['units']['elapsed'])]
+            for level, built in document.get('builds', {}).items() if 'units' in built]
+    if not rows:
+        return []
+    return ['### Against rustc’s default units', '',
+            'Where a workspace says nothing, Cargo has rustc split each crate into 16 codegen units and compile them '
+            'side by side, with ThinLTO between them at `-O3`. urustc works on one unit with several threads in every '
+            f'build. Cargo runs {document["metadata"]["jobs"]} jobs for both. rustc’s times are means of a build '
+            'before and one after those above.', '',
+            *table(['Build', 'rustc, 16 units (CPU s)', 'rustc, 16 units (elapsed s)', 'urustc (elapsed s)',
+                    'Elapsed speed ↑'], rows)]
+
+
 def self_build(document):
     measure = document['metadata']['measure']
     lines = ['The workload is the clean release build of this repository’s compiler and stage tools '
@@ -38,6 +57,7 @@ def self_build(document):
                     'urustc (elapsed s)', 'Elapsed speed ↑'], rows)
     lines += ['CPU seconds are those of Cargo and every process that it starts, the linker included. The compilers '
               'alternate in ABBA/BAAB blocks, and repeated builds by urustc must be identical.', '']
+    lines += default_units(document)
     if 'sysroot' in document:
         lines += ['urustc also builds its standard library once per installation: '
                   f'{document["sysroot"]["cpu"]:.1f} CPU s, {document["sysroot"]["elapsed"]:.1f} s elapsed. '

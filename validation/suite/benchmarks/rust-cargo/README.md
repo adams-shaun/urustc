@@ -51,12 +51,16 @@ unit's instructions, cycles, seconds and memory.
 
 The `rust-self-build` suite of the [benchmark queue](../../../../.github/workflows/benchmark-queue.yml)
 measures the clean release build of this repository's compiler and stage tools
-(`cargo build --release -p urc-c-api --bins`). It has two parts:
+(`cargo build --release -p urc-c-api --bins`). It has three parts:
 
 * **Compile time.** rustc 1.98.0 and the tested urustc build the workspace in turn
   (ABBA) at `-O0` and `-O3`. The report gives the CPU seconds of all processes, the
   elapsed seconds, and what this folder's `run.py` finds per unit. Building
   urustc's standard library is reported separately.
+* **Elapsed time as users get it.** This workspace sets one codegen unit. Before and
+  after those builds, rustc also builds with Cargo's defaults: 16 units for each crate,
+  and ThinLTO between them at `-O3`. urustc has one unit and several threads in every build. Both
+  compilers get the same `--jobs`.
 * **Generated code.** urustc built by rustc and urustc built by urustc, both at
   `-O3`, rebuild the workspace in paired ABBA/BAAB blocks after an A/A calibration.
   Every rebuild must produce identical executables and libraries.

@@ -58,6 +58,9 @@ runtimes = load('rust_runtime_programs', 'benchmarks/rust-runtime/run.py')
 LEVELS = ('0', '3')
 # The package whose executables are the compiler and its stage tools.
 PACKAGE = ('-p', 'urc-c-api', '--bins')
+# What Cargo's release profile gives rustc where a workspace says nothing: 16 codegen units, and ThinLTO between
+# those of a crate when it optimizes. The profile of this workspace has one unit.
+DEFAULT_UNITS = dict(CARGO_PROFILE_RELEASE_CODEGEN_UNITS='16', CARGO_PROFILE_RELEASE_LTO='false')
 BUILD_TIMEOUT = 3600
 # The units that a report lists.
 LARGEST, FURTHEST = 12, 8
@@ -68,9 +71,10 @@ ARM, WASI = 'aarch64-unknown-linux-gnu', 'wasm32-wasip1'
 CACHE = ROOT / 'target/rustc-perf'
 
 
-def cargo_build(cargo, compiler, level, target, jobs):
-    """The command of a clean build of this workspace in its release profile."""
+def cargo_build(cargo, compiler, level, target, jobs, profile=()):
+    """The command of a clean build of this workspace in its release profile, with the changes of `profile`."""
     env = clean_environment(RUSTC=str(compiler), CARGO_INCREMENTAL='0', CARGO_PROFILE_RELEASE_OPT_LEVEL=level)
+    env |= dict(profile)
     env |= rust_linker.bundled(Path(cargo).with_name('rustc')).cargo()
     return ['env', '-i', *(f'{name}={value}' for name, value in env.items()), str(cargo), 'build', '--release',
             '--offline', '--locked', *PACKAGE, '--jobs', str(jobs), '--target-dir', str(target)]
@@ -101,13 +105,18 @@ class CargoRebuild(timing.Rebuild):
 
 
 def clean_builds(directory, compilers, level, args, cargo):
-    """Time clean builds by rustc and urustc in turn, and keep the compiler that urustc makes."""
+    """Time clean builds by rustc and urustc in turn, and keep the compiler that urustc makes.
+
+    Before and after them, rustc builds with its default units. Those builds are for the elapsed time.
+    """
     made, target = [], directory / 'target'
 
     def run(label, phase, block, position):
         shutil.rmtree(target, ignore_errors=True)
         log = args.output / 'logs' / f'O{level}-{block}{position}-{label}.log'
-        command = cargo_build(cargo, compilers[label], level, target, args.jobs)
+        units = label == 'rustc-units'
+        command = cargo_build(cargo, compilers['rustc' if units else label], level, target, args.jobs,
+                              DEFAULT_UNITS if units else ())
         started = time.monotonic()
         with log.open('wb') as output:
             row = public.measure(command, ROOT, BUILD_TIMEOUT, log.with_suffix('.stderr'), stdout=output)
@@ -124,10 +133,13 @@ def clean_builds(directory, compilers, level, args, cargo):
                 raise RuntimeError(f'two clean -O{level} builds by urustc differ: {", ".join(different)}')
         return row
 
+    units = [run('rustc-units', 'units', 0, 0)]
     rows = timing.observations(run, 'rustc', 'urustc', args.blocks)
+    units.append(run('rustc-units', 'units', 0, 1))
     shutil.rmtree(target)
     elapsed = {label: statistics.mean(row['elapsed'] for row in rows if row['label'] == label) for label in compilers}
-    return dict(timing.summarize(rows), elapsed=elapsed, samples=rows)
+    default = {name: statistics.mean(row[name] for row in units) for name in ('cpu', 'elapsed')}
+    return dict(timing.summarize(rows), elapsed=elapsed, samples=rows, units=dict(default, samples=units))
 
 
 def unit_costs(directory, compilers, level, args):
@@ -198,6 +210,7 @@ def self_build(args, document, directory, pinned):
     for level in LEVELS:
         built = document['builds'][level] = clean_builds(directory, compilers, level, args, pinned.cargo)
         document['speeds'][f'compile-O{level}'] = 1 / built['ratio']
+        document['speeds'][f'elapsed-O{level}'] = built['units']['elapsed'] / built['elapsed']['urustc']
         document['units'][level] = unit_costs(directory, [driver, pinned.rustc], level, args)
     paired = directory / 'paired'
     paired.mkdir()
