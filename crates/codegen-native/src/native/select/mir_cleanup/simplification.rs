@@ -981,6 +981,19 @@ pub fn drop_redundant_tests(function: &mut Function, signed_zero: bool) -> u32 {
                     }
                 }
                 Op::Add | Op::Sub => width = alu_width(&prior),
+                Op::Imul if function.word_bytes == 8 && prior.nops == 2 => {
+                    let factor = prior.ops[1];
+                    let bytes = alu_width(&prior);
+                    if factor.kind == OperandKind::Imm
+                        && factor.imm > 1
+                        && (factor.imm as u64).is_power_of_two()
+                        && matches!(bytes, 4 | 8)
+                        && factor.imm.trailing_zeros() < bytes * 8
+                    {
+                        width = bytes;
+                        zero_only = true;
+                    }
+                }
                 Op::Shl | Op::Shr | Op::Sar => {
                     width = if prior.r#type == TypeKind::U32 { 4 } else { 8 };
                     if prior.ops[1].kind != OperandKind::Imm
@@ -1099,6 +1112,18 @@ pub fn drop_redundant_tests(function: &mut Function, signed_zero: bool) -> u32 {
                     }
                     break;
                 }
+            }
+            if opcode(&prior) == Op::Imul {
+                // IMUL leaves ZF undefined. Make the existing strength reduction
+                // explicit in MIR before relying on the shift's zero flag.
+                let shift = &mut insts[at as usize];
+                shift.op = Op::Shl;
+                shift.r#type = if width == 4 {
+                    TypeKind::U32
+                } else {
+                    TypeKind::I64
+                };
+                shift.ops[1].imm = i64::from(prior.ops[1].imm.trailing_zeros());
             }
             let test = &mut insts[i as usize];
             test.op = Op::Nop;
