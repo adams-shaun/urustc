@@ -37,7 +37,7 @@ type NominalOutlives = (
 /// The decoding state: each crate's decoded type records, the structs
 /// reserved but not yet filled and the functions whose templates are
 /// demanded.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Decoding {
     types: FxMap<(u32, u32), TyId>,
     pending: Vec<u32>,

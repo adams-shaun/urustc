@@ -49,7 +49,6 @@ pub(crate) mod values;
 pub(crate) mod tests;
 
 use std::borrow::Cow;
-use std::cell::RefCell;
 
 use crate::configuration::{Config, Effect};
 use crate::diagnostics::SourceError;
@@ -525,7 +524,7 @@ pub struct State {
     pub expected_lints: Vec<ExpectedLint>,
     /// The constants [`crate::lints::longeval`] has warned of: the checker
     /// and the lowering may each evaluate one.
-    pub long_constants: RefCell<FxMap<(u32, u32), ()>>,
+    pub long_constants: crate::memo::Shared<FxMap<(u32, u32), ()>>,
     /// The expansion lints held until the crate resolves
     /// ([`State::finish_lints`]).
     held_lints: Vec<ExpectedLint>,
@@ -1834,7 +1833,7 @@ pub fn expand_crate(
         test_macro: NONE,
         direct_test: false,
         expected_lints: Vec::new(),
-        long_constants: RefCell::default(),
+        long_constants: crate::memo::Shared::default(),
         held_lints: Vec::new(),
         unexpected: Default::default(),
         effects: Default::default(),

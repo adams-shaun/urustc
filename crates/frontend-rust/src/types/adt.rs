@@ -210,6 +210,7 @@ thread_local! {
     };
 }
 
+#[derive(Clone)]
 pub struct Adts {
     pub adts: Vec<Adt>,
     pub variants: Vec<Variant>,
@@ -343,7 +344,7 @@ pub struct Adts {
     pub unsafe_cell: u32,
     /// A source core's `#[lang = "phantom_data"]` struct, which stands
     /// for a value of its argument in an auto trait's proof (rustc's
-    /// `constituent_types`: `Vec<Rc<u8>>` is not `Send` through its
+    /// `constituent_types`: `Vec<Arc<u8>>` is not `Send` through its
     /// `Unique`'s), else [`NONE`].
     pub phantom_data: u32,
     /// A source core's `#[lang = "dyn_metadata"]` struct, the metadata

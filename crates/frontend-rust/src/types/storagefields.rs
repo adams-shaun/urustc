@@ -86,7 +86,7 @@ pub(super) struct StorageWalk {
 
 /// The sweeps over the type table for the generic applications interned
 /// since the last one ([`Cx::sweep_applications`]).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Sweep {
     /// The table's extent at the last sweep.
     at: TyId,

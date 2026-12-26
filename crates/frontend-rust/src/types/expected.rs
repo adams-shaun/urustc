@@ -107,8 +107,8 @@ impl Body<'_, '_> {
                 self.inf.object_targs(e, &self.cx.out.types).is_some()
             };
             // So is a struct whose tail is unsized (rustc's `rvalue_hint`
-            // reads the struct tail: alloc's `Rc::new(RefCell::new(f))`
-            // for `Rc<RefCell<dyn FnMut()>>`).
+            // reads the struct tail: alloc's `Arc::new(RefCell::new(f))`
+            // for `Arc<RefCell<dyn FnMut()>>`).
             let tailed = matches!(pair, (View::Var(_), View::Adt(..))) && self.unsized_tail(e);
             let types = &self.cx.out.types;
             match pair {

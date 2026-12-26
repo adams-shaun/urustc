@@ -33,13 +33,13 @@ use super::ty::{Region, TyId};
 use super::{Cx, RegionRecord};
 use crate::names::{DefKind, FxMap, Ns, node_key, walk};
 use crate::syntax::{ItemKind, Kind, NodeId};
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// A trait impl's `(file, lo, header end, end, innermost enclosing entry)`.
 type HeaderSpan = (u32, u32, u32, u32, u32);
 
 /// An initializer's root and its reads.
-type InitReads = ((u32, u32), Rc<[Read]>);
+type InitReads = ((u32, u32), Arc<[Read]>);
 
 /// What an evaluated body reads, in source order.
 #[derive(Clone, Copy)]
@@ -50,7 +50,7 @@ enum Read {
     Free(u32),
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct EvalProofs {
     /// The bodies whose evaluation proved their uses.
     walked: FxMap<Dep, ()>,
@@ -67,7 +67,7 @@ pub struct EvalProofs {
     /// The reads of each typed free constant's initializer, by its
     /// definition: each initializer is walked once, however many bodies
     /// read it (walking it per reader was O(readers x initializer)).
-    reads: FxMap<u32, Rc<[Read]>>,
+    reads: FxMap<u32, Arc<[Read]>>,
 }
 
 impl Cx<'_> {
@@ -90,7 +90,7 @@ impl Cx<'_> {
         let saved = self.next_region;
         let outer = self.eval_proofs.all;
         self.eval_proofs.all = outer || self.in_trait_header(file, expr);
-        let reads: Rc<[Read]> = self.eval_reads(file, expr).into();
+        let reads: Arc<[Read]> = self.eval_reads(file, expr).into();
         let body = (file, expr.index());
         for read in reads.iter() {
             if let Read::Use(key) = *read {
@@ -132,7 +132,7 @@ impl Cx<'_> {
                         if node != crate::names::NONE
                             && !self.eval_proofs.walked.contains_key(&Dep::Variant(v))
                         {
-                            let reads: Rc<[Read]> =
+                            let reads: Arc<[Read]> =
                                 self.eval_reads(a.file, NodeId::from_index(node)).into();
                             self.eval_body(Dep::Variant(v), (a.file, node), reads, false);
                         }
@@ -148,12 +148,12 @@ impl Cx<'_> {
     /// constant it reads, depth first. The descent is an explicit stack
     /// (a chain of N constants is N levels: recursion overflowed the
     /// stack at 60000).
-    fn eval_body(&mut self, dep: Dep, body: (u32, u32), reads: Rc<[Read]>, early: bool) {
+    fn eval_body(&mut self, dep: Dep, body: (u32, u32), reads: Arc<[Read]>, early: bool) {
         if !self.enter_eval(dep, body, &reads, early) {
             return;
         }
         // Each level: its body, its reads, the next read to visit.
-        let mut stack: Vec<(_, Rc<[Read]>, usize)> = vec![(body, reads, 0)];
+        let mut stack: Vec<(_, Arc<[Read]>, usize)> = vec![(body, reads, 0)];
         while let Some((body, reads, from)) = stack.last().cloned() {
             let mut at = from;
             let mut inner_level = None;
@@ -245,7 +245,7 @@ impl Cx<'_> {
         if let Some(reads) = self.eval_proofs.reads.get(&def) {
             return Some((inner, reads.clone()));
         }
-        let reads: Rc<[Read]> = self.eval_reads(inner.0, NodeId::from_index(inner.1)).into();
+        let reads: Arc<[Read]> = self.eval_reads(inner.0, NodeId::from_index(inner.1)).into();
         if typed {
             self.eval_proofs.reads.insert(def, reads.clone());
         }

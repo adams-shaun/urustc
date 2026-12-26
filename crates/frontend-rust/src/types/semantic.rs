@@ -514,13 +514,13 @@ pub struct Pending {
     /// The distinct regions of the body's trait assumptions under its
     /// universal aliases, each projection proof's `r = r` rows
     /// ([`Body::projection_rows`]), once computed.
-    pub env_rows: Option<std::rc::Rc<Vec<Region>>>,
+    pub env_rows: Option<std::sync::Arc<Vec<Region>>>,
     /// The distinct function lifetimes the body's trait assumptions
     /// name, an annotation query's ([`Cx::annotation_query`]), once
     /// computed; the rigid projections the body's annotations proved
     /// ([`Body::annotation_queries`]), and those its last lowered
     /// annotation queried.
-    pub query_env: Option<std::rc::Rc<super::prepass::QueryEnv>>,
+    pub query_env: Option<std::sync::Arc<super::prepass::QueryEnv>>,
     pub queried: FxMap<TyId, ()>,
     pub last_queried: Vec<(u32, TyId)>,
     /// The rigid projections value paths' written arguments proved
@@ -759,7 +759,7 @@ pub struct Pending {
 }
 
 /// The semantic inventories and selections.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Semantic {
     /// Each recorded trait bound by `node_key(file, node)`.
     pub bound_at: FxMap<u64, TraitRef>,
@@ -1077,7 +1077,7 @@ impl super::body::Body<'_, '_> {
 
     /// The distinct regions the body's trait assumptions name under its
     /// universal aliases (neither `'static` nor bound), in order.
-    fn env_rows(&mut self) -> std::rc::Rc<Vec<Region>> {
+    fn env_rows(&mut self) -> std::sync::Arc<Vec<Region>> {
         if let Some(rows) = &self.sem.env_rows {
             return rows.clone();
         }
@@ -1104,7 +1104,7 @@ impl super::body::Body<'_, '_> {
                 }
             }
         }
-        let rows = std::rc::Rc::new(rows);
+        let rows = std::sync::Arc::new(rows);
         self.sem.env_rows = Some(rows.clone());
         rows
     }
@@ -1381,7 +1381,7 @@ impl super::body::Body<'_, '_> {
 
     /// The body's assumptions under its universal aliases, interned in
     /// order when its first goal needs them (or as it ends).
-    pub(super) fn aliased_env(&mut self) -> std::rc::Rc<Vec<Aliased>> {
+    pub(super) fn aliased_env(&mut self) -> std::sync::Arc<Vec<Aliased>> {
         if let Some(env) = &self.aliased_env {
             return env.clone();
         }
@@ -1403,7 +1403,7 @@ impl super::body::Body<'_, '_> {
             out.push((r.def, targs, args));
         }
         self.aliases = aliases;
-        let out = std::rc::Rc::new(out);
+        let out = std::sync::Arc::new(out);
         self.aliased_env = Some(out.clone());
         out
     }
@@ -1564,7 +1564,7 @@ impl super::body::Body<'_, '_> {
         // (`member-nested-default`: no `<T as A>::Out` for `impl<T: A>
         // Use<T> for u16 {}`).
         if fields.is_empty() && defaults.is_empty() {
-            self.env = Some(std::rc::Rc::new(self.cx.direct_assumptions(self.def)));
+            self.env = Some(std::sync::Arc::new(self.cx.direct_assumptions(self.def)));
             self.sem.direct_env = true;
         }
         for &f in fields {

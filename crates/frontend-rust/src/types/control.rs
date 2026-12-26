@@ -3047,7 +3047,7 @@ impl Body<'_, '_> {
             // A reference to a function item or pointer is dereferenced
             // to it (rustc's callee autoderef; `adjusted-places/
             // call-function`: `r()` for `r: &fn() -> u8`), as is an
-            // aggregate's referent (`f(1)` for `f: Rc<fn(u8) -> u8>`).
+            // aggregate's referent (`f(1)` for `f: Arc<fn(u8) -> u8>`).
             _ if let Some((sig, derefs, subject)) = self.pointer_callee(stepped, kind.stepped) => {
                 kind.callable = Some((2, derefs, subject));
                 if let View::FnItem(def, ..) = self.view(subject) {

@@ -32,6 +32,7 @@ pub(super) const PROTOCOLS: [&[&str]; 3] = [
 
 /// A closure whose body template waits: its crate, record and client
 /// closure, and the template's offset in the record.
+#[derive(Clone)]
 pub(super) struct Pending {
     c: u32,
     record: Body,

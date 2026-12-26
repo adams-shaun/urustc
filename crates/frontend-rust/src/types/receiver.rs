@@ -83,7 +83,7 @@ impl Cx<'_> {
     /// Whether typed receivers that reach no `Self` by their shape wait
     /// for a proof by the `LegacyReceiver` and `Deref` traits: in a source
     /// core that declares both, and in a crate of the hosted toolchain,
-    /// whose core does (`self: Rc<Self>`).
+    /// whose core does (`self: Arc<Self>`).
     pub(super) fn proves_receivers(&self) -> bool {
         let declared = |(lang, role)| {
             self.out.traits.lang_trait(lang).is_some()

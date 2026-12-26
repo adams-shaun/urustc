@@ -96,6 +96,7 @@ fn requested(word: &str) -> Option<Feature> {
 
 /// Each crate's requested features, a bit of [`Feature`] each: the root
 /// crate's, then the whole-graph guests'.
+#[derive(Clone)]
 pub(super) struct Features(Vec<u32>);
 
 /// Each crate's requests by name, for the library's features.

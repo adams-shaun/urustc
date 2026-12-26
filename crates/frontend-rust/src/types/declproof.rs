@@ -58,6 +58,7 @@ const MAX_WORK: u64 = 1_000_000;
 
 /// A queued nominal use: the declaring item, the use's source and the
 /// use.
+#[derive(Clone)]
 pub struct TraitUse {
     pub owner: u32,
     pub file: u32,
@@ -87,21 +88,21 @@ fn assumes_global(types: &Types, env: &[TraitRef]) -> bool {
 }
 
 /// The declaration proof state.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct DeclProofs {
     /// Uses waiting for the aggregates' predicates.
     pub queue: Vec<TraitUse>,
     /// Whether every predicate is recorded (uses are checked at once).
     pub ready: bool,
     /// Per trait, its built-in supertrait bits, once asked.
-    pub supers: std::cell::RefCell<FxMap<u32, u8>>,
+    pub supers: crate::memo::Shared<FxMap<u32, u8>>,
     /// Per trait, the source core's `copy`/`clone` language traits it is
     /// or has as supertraits, as [`super::adt::COPY`] and
     /// [`super::adt::CLONE`] bits ([`Cx::builtin_implied`]), once asked.
-    pub lang_supers: std::cell::RefCell<FxMap<u32, u8>>,
+    pub lang_supers: crate::memo::Shared<FxMap<u32, u8>>,
     /// Per trait, the user traits its `Self` bounds name, once asked
     /// ([`Cx::self_supertraits`]).
-    pub self_supers: std::cell::RefCell<FxMap<u32, std::rc::Rc<[u32]>>>,
+    pub self_supers: crate::memo::Shared<FxMap<u32, std::sync::Arc<[u32]>>>,
     /// Trait impl headers' projection uses, by impl, awaiting the impl
     /// check ([`Cx::check_header_projections`]).
     pub header_uses: FxMap<u32, Vec<TraitUse>>,
@@ -170,7 +171,7 @@ pub struct DeclProofs {
     pub env: Option<(u32, Vec<TraitRef>)>,
     /// Per aggregate, the outlives predicates its field types imply of
     /// its parameters ([`Cx::field_outlives`]).
-    pub field_outlives: FxMap<u32, std::rc::Rc<Vec<super::Predicate>>>,
+    pub field_outlives: FxMap<u32, std::sync::Arc<Vec<super::Predicate>>>,
     /// The associated constants and their written types, checked once the
     /// aggregates' fields are lowered ([`Cx::check_const_wf`]).
     pub const_types: Vec<(u32, TyId)>,
@@ -181,8 +182,8 @@ pub struct DeclProofs {
     /// requirements ([`Cx::alias_self_outlives`]) and its `Self`
     /// outlives bounds ([`Cx::self_outlives_of`]): both read only the
     /// trait's declaration, and every bound use asks for them.
-    pub alias_self: FxMap<u32, std::rc::Rc<[super::Predicate]>>,
-    pub self_outlives: FxMap<u32, std::rc::Rc<[Region]>>,
+    pub alias_self: FxMap<u32, std::sync::Arc<[super::Predicate]>>,
+    pub self_outlives: FxMap<u32, std::sync::Arc<[Region]>>,
     /// The existential regions a use's quantified obligation gave its
     /// impls' unconstrained lifetimes ([`super::quantified::EXISTENTIAL`]).
     pub existentials: u32,

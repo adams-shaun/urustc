@@ -9,6 +9,7 @@
 
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use urc_codegen_native::native_program::Placement;
 use urc_frontend_rust::compile::{self, Products, Request, Source, Stopped, Until, View};
@@ -200,7 +201,7 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
             ..compile::Wants::default()
         },
         threads: super::inspect::threads(),
-        session: Some(Rc::new(session)),
+        session: Some(Arc::new(session)),
     };
     let sources = match unit.wants.trace {
         true => Sources::traced(unit.root.clone()),

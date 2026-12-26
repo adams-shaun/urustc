@@ -127,6 +127,7 @@ pub enum Leaked {
 /// opaque application whose hidden type was not settled (its defining
 /// body unchecked, or awaiting its own such proofs): proved again once
 /// the defining bodies are ([`Cx::check_leaking`]).
+#[derive(Clone)]
 pub struct Leak {
     /// The body's function.
     pub body: u32,
@@ -148,7 +149,7 @@ pub struct Leak {
 /// defining body (ahead of definition order, as rustc's queries do) and
 /// proves the goals again. A defining body still awaiting its proofs (or
 /// the body itself) is a cycle.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Leaks {
     /// The bodies checked or awaiting their recorded proofs.
     pub active: FxMap<u32, ()>,

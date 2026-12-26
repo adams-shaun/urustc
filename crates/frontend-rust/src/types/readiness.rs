@@ -43,7 +43,7 @@ const FIELD_CYCLE: &str = "cycle in nominal field dependencies";
 /// A partly ready trait's impls not yet ready, by the head of their
 /// `Self` type, and those whose `Self` has none (a parameter or a
 /// projection), each in definition order.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Pending {
     by_head: FxMap<u64, Vec<u32>>,
     any: Vec<u32>,
@@ -86,6 +86,7 @@ impl Pending {
 
 /// The crate's inherent impls (places in `InherentImpls::impls`) by the
 /// aggregate their targets name, each list in definition order.
+#[derive(Clone)]
 struct InherentOwners {
     of: FxMap<u32, Vec<u32>>,
     /// Those whose target names none itself (an alias, a primitive or an
@@ -95,7 +96,7 @@ struct InherentOwners {
     other_done: bool,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Readiness {
     /// Whether the impl check has begun (every impl is indexed there).
     pub indexed: bool,

@@ -1,7 +1,7 @@
 //! Lookups in the sorted fact table ([`super::Typed::facts`]).
 
 use super::Fact;
-use std::cell::Cell;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 /// The first index of `facts` whose key is at least `key`, searched
 /// outward from `hint`, where an earlier search ended: a walk asks node
@@ -42,10 +42,30 @@ pub fn lower_bound_near(facts: &[(u64, Fact)], hint: usize, key: u64) -> usize {
     }
 }
 
+/// Where the last search ended. A copy starts anew.
+#[derive(Default)]
+pub struct Hint(AtomicUsize);
+
+impl Hint {
+    pub fn get(&self) -> usize {
+        self.0.load(Relaxed)
+    }
+
+    pub fn set(&self, at: usize) {
+        self.0.store(at, Relaxed);
+    }
+}
+
+impl Clone for Hint {
+    fn clone(&self) -> Self {
+        Hint::default()
+    }
+}
+
 /// The facts of `key`, found from `hint` ([`lower_bound_near`]), which
 /// moves to them.
 #[inline]
-pub fn facts_near<'f>(facts: &'f [(u64, Fact)], hint: &Cell<usize>, key: u64) -> &'f [(u64, Fact)] {
+pub fn facts_near<'f>(facts: &'f [(u64, Fact)], hint: &Hint, key: u64) -> &'f [(u64, Fact)] {
     let lo = lower_bound_near(facts, hint.get(), key);
     hint.set(lo);
     if lo == facts.len() || facts[lo].0 != key {
@@ -70,7 +90,7 @@ mod tests {
             for key in 0..=42 {
                 let whole = facts.partition_point(|&(k, _)| k < key);
                 assert_eq!(lower_bound_near(&facts, hint, key), whole, "{hint} {key}");
-                let cell = Cell::new(hint);
+                let cell = Hint(AtomicUsize::new(hint));
                 let found = facts_near(&facts, &cell, key);
                 assert!(found.iter().all(|&(k, _)| k == key));
                 assert_eq!(found.len(), keys.iter().filter(|&&k| k == key).count());

@@ -776,15 +776,15 @@ impl Cx<'_> {
     /// fields name are computed first, post-order on an explicit stack
     /// (a 100000-deep nesting costs no host stack); one reached again
     /// while open contributes nothing.
-    pub(super) fn field_outlives(&mut self, def: u32) -> std::rc::Rc<Vec<Predicate>> {
+    pub(super) fn field_outlives(&mut self, def: u32) -> std::sync::Arc<Vec<Predicate>> {
         if let Some(p) = self.proofs.field_outlives.get(&def) {
             return p.clone();
         }
-        let empty = std::rc::Rc::new(Vec::new());
+        let empty = std::sync::Arc::new(Vec::new());
         let mut stack: Vec<(u32, bool)> = vec![(def, false)];
         while let Some((d, expanded)) = stack.pop() {
             if expanded {
-                let preds = std::rc::Rc::new(self.own_field_outlives(d));
+                let preds = std::sync::Arc::new(self.own_field_outlives(d));
                 self.proofs.field_outlives.insert(d, preds);
                 continue;
             }
@@ -1641,7 +1641,7 @@ impl Cx<'_> {
     /// Trait `def`'s outlives bounds on its written `Self` (header
     /// lifetime bounds, `where Self: 'a`), over its lifetimes; a clause
     /// naming `Self` through an alias is a requirement instead.
-    pub(super) fn self_outlives_of(&mut self, def: u32) -> std::rc::Rc<[Region]> {
+    pub(super) fn self_outlives_of(&mut self, def: u32) -> std::sync::Arc<[Region]> {
         if let Some(b) = self.proofs.self_outlives.get(&def) {
             return b.clone();
         }
@@ -1658,7 +1658,7 @@ impl Cx<'_> {
                 bounds.remove(at);
             }
         }
-        let bounds: std::rc::Rc<[Region]> = bounds.into();
+        let bounds: std::sync::Arc<[Region]> = bounds.into();
         // Once the trait's frame is declared its header no longer changes.
         if self.impl_frames.contains_key(&self_def) {
             self.proofs.self_outlives.insert(def, bounds.clone());

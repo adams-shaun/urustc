@@ -12,7 +12,7 @@
 //! `header-recursive-copy`, `recursive-header-equality`). Built-in
 //! bounds and equalities are always listed.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::Cx;
 use super::elab::{Lower, Mode};
@@ -48,21 +48,21 @@ enum Child {
 /// A trait's where-clauses on associated types of its `Self`, as
 /// `(bound node, subject, bound)` templates in written order (an
 /// equality right after its bound), memoized per trait.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct AssocWheres {
-    by_trait: FxMap<u32, Rc<[AssocWhere]>>,
+    by_trait: FxMap<u32, Arc<[AssocWhere]>>,
     /// Each header's elaborated trait predicates and equalities (as
     /// equality applications), for its signatures' normalization.
     envs: FxMap<u32, Vec<TraitRef>>,
     /// Each header's environment as its signatures' projection nodes
     /// instantiate it ([`ProbeEnv`]).
-    probes: FxMap<u32, Rc<ProbeEnv>>,
+    probes: FxMap<u32, Arc<ProbeEnv>>,
     /// The normal forms of a trait impl's predicate types under its
     /// header, by `(owner, type)` ([`Cx::header_normal`]).
     pub normal: FxMap<(u32, TyId), TyId>,
     /// Each trait's written supertraits and their associated equalities
     /// ([`Cx::header_super_equalities`]).
-    supers: FxMap<u32, Rc<SuperEqs>>,
+    supers: FxMap<u32, Arc<SuperEqs>>,
     /// The traits on a cycle of written supertrait bounds, computed at
     /// the first header lowering ([`Cx::header_super_cyclic`]).
     cyclic: Option<FxMap<u32, ()>>,
@@ -72,7 +72,7 @@ pub struct AssocWheres {
     pub elaborated: FxMap<u32, Vec<TyId>>,
     /// Each trait's quantified where-clauses on its `Self`'s associated
     /// types ([`Cx::quantified_assoc_refs`]).
-    quantified: FxMap<u32, Rc<[(u32, TraitRef)]>>,
+    quantified: FxMap<u32, Arc<[(u32, TraitRef)]>>,
     /// While a record pass elaborates an owner's predicates, its hidden
     /// quantified ones with the listed count before each.
     hidden_rows: Option<Vec<(u32, Pred)>>,
@@ -82,7 +82,7 @@ pub struct AssocWheres {
     inherited: Option<(u32, TraitRows)>,
     /// Each function's listed built-in and outlives predicates on
     /// projections, in listed order (written, then implied).
-    pub listed: FxMap<u32, Rc<[(TyId, Bound)]>>,
+    pub listed: FxMap<u32, Arc<[(TyId, Bound)]>>,
 }
 
 /// A header's environment as the semantic view's signature probes
@@ -101,6 +101,7 @@ pub struct ProbeEnv {
 }
 
 /// The predicates a trait lists, for its methods' rows.
+#[derive(Clone)]
 struct TraitRows {
     /// All but its own application and its header's supertrait bounds
     /// (a quantified one stays the trait's).
@@ -468,7 +469,7 @@ impl Cx<'_> {
 
     /// Trait `def`'s where-clauses on associated types of its `Self`
     /// (see [`AssocWheres`]).
-    pub(super) fn assoc_wheres(&mut self, def: u32) -> Rc<[(u32, TyId, Bound)]> {
+    pub(super) fn assoc_wheres(&mut self, def: u32) -> Arc<[(u32, TyId, Bound)]> {
         if let Some(found) = self.assoc_wheres.by_trait.get(&def) {
             return found.clone();
         }
@@ -583,7 +584,7 @@ impl Cx<'_> {
                 }
             }
         }
-        let found: Rc<[(u32, TyId, Bound)]> = out.into();
+        let found: Arc<[(u32, TyId, Bound)]> = out.into();
         self.assoc_wheres.by_trait.insert(def, found.clone());
         found
     }
@@ -857,7 +858,7 @@ impl Cx<'_> {
         }
         let probe = self.probe_env_of(&tree);
         if probe.open {
-            self.assoc_wheres.probes.insert(owner, Rc::new(probe));
+            self.assoc_wheres.probes.insert(owner, Arc::new(probe));
         }
         preds.extend(hidden);
         let mut env: Vec<TraitRef> = Vec::new();
@@ -1099,13 +1100,13 @@ impl Cx<'_> {
 
     /// Trait `def`'s supertrait bounds and their equalities
     /// ([`SuperEqs`]), lowered (and interned) once.
-    fn super_eqs(&mut self, def: u32) -> Rc<SuperEqs> {
+    fn super_eqs(&mut self, def: u32) -> Arc<SuperEqs> {
         if let Some(found) = self.assoc_wheres.supers.get(&def) {
             return found.clone();
         }
         self.assoc_wheres
             .supers
-            .insert(def, Rc::new(SuperEqs::default()));
+            .insert(def, Arc::new(SuperEqs::default()));
         let mut out = SuperEqs::default();
         // A builtin auto trait or a library trait has no source
         // supertraits.
@@ -1202,7 +1203,7 @@ impl Cx<'_> {
                 }
             }
         }
-        let out = Rc::new(out);
+        let out = Arc::new(out);
         self.assoc_wheres.supers.insert(def, out.clone());
         out
     }
@@ -1272,7 +1273,7 @@ impl Cx<'_> {
     /// = &'a u8>` normalizes `<<T as Family>::Item as A<'x>>::Out` in a
     /// signature naming `T: Family`). Memoized; empty outside the
     /// semantic view.
-    pub(super) fn quantified_assoc_refs(&mut self, def: u32) -> Rc<[(u32, TraitRef)]> {
+    pub(super) fn quantified_assoc_refs(&mut self, def: u32) -> Arc<[(u32, TraitRef)]> {
         if let Some(found) = self.assoc_wheres.quantified.get(&def) {
             return found.clone();
         }
@@ -1355,7 +1356,7 @@ impl Cx<'_> {
                 self.close_quantifier(outer);
             }
         }
-        let found: Rc<[(u32, TraitRef)]> = out.into();
+        let found: Arc<[(u32, TraitRef)]> = out.into();
         self.assoc_wheres.quantified.insert(def, found.clone());
         found
     }
@@ -1386,7 +1387,7 @@ impl Cx<'_> {
     /// The [`ProbeEnv`]s of function `def` and its owner (trait, trait
     /// impl) that the signature probes instantiate, in
     /// [`Cx::header_env`]'s order.
-    pub(super) fn header_probes(&self, def: u32) -> Vec<Rc<ProbeEnv>> {
+    pub(super) fn header_probes(&self, def: u32) -> Vec<Arc<ProbeEnv>> {
         let mut owners = vec![def];
         if let Some(&t) = self.out.traits.member_of.get(&def) {
             owners.push(self.out.traits.decls[t as usize].def);

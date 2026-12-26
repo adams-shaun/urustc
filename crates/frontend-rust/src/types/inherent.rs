@@ -56,7 +56,7 @@ const RECEIVER_OUTLIVES: &str =
     "receiver type does not match Self: required lifetime does not outlive its target";
 
 /// The inherent impls of the crate.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct InherentImpls {
     /// Each inherent impl's `Self` definition, in definition order.
     pub impls: Vec<u32>,

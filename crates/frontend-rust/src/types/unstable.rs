@@ -24,7 +24,7 @@ use crate::expand::State;
 use crate::names::{Crate, NONE};
 use crate::syntax::NodeId;
 use crate::sysroot::stability::{Policies, Unstable};
-use std::rc::Rc;
+use std::sync::Arc;
 
 impl Typed {
     /// Whether the crate of unit `file` may not use what `policy` marks at
@@ -108,15 +108,15 @@ impl Cx<'_> {
     }
 
     /// The policies guest item `def`'s attributes state.
-    fn sourced_policies(&mut self, def: u32) -> Rc<Policies> {
+    fn sourced_policies(&mut self, def: u32) -> Arc<Policies> {
         if let Some(known) = self.policies.get(&def) {
-            return Rc::clone(known);
+            return Arc::clone(known);
         }
         let read = self.item_attributes(def).map(|(source, attrs)| {
             Policies::of(source.ast.attr_forest(), source.text.as_str(), &attrs)
         });
-        let read = Rc::new(read.unwrap_or_default());
-        self.policies.insert(def, Rc::clone(&read));
+        let read = Arc::new(read.unwrap_or_default());
+        self.policies.insert(def, Arc::clone(&read));
         read
     }
 }

@@ -114,7 +114,7 @@ impl Violation {
 
 /// The objects lowered before every trait was checked, and the traits'
 /// dyn compatibility verdicts.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Objects {
     /// Whether traits are checked: a new object's principal is checked
     /// at once.

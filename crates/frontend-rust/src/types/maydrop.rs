@@ -35,7 +35,7 @@ enum May {
 }
 
 /// The answers of one layout pass.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct MayDrop {
     definitions: FxMap<u32, Known>,
     types: FxMap<TyId, Known>,

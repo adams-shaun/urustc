@@ -4,7 +4,7 @@
 
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::census::{self, Class};
 use super::platform::HOST;
@@ -204,7 +204,7 @@ pub struct Options {
     pub cap_lints: Option<String>,
     /// `--check-cfg`, and what it lets the crate's predicates name.
     pub check_cfg: Vec<String>,
-    pub expected: Option<Rc<Expected>>,
+    pub expected: Option<Arc<Expected>>,
     pub test: bool,
     pub codegen: Codegen,
     pub rendering: Rendering,
@@ -705,7 +705,7 @@ impl Parser {
             ));
         }
         if !options.check_cfg.is_empty() {
-            options.expected = Some(Rc::new(Expected::new(&options.check_cfg)?));
+            options.expected = Some(Arc::new(Expected::new(&options.check_cfg)?));
         }
         options.emit.sort();
         options.input = self.free.pop();

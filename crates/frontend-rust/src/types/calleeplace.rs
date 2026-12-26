@@ -1,5 +1,5 @@
 //! Callees that are overloaded places: a callee behind `Deref` steps
-//! (`f(7)` for `f: Rc<dyn Fn(u32) -> u32>`), and a closure reached through
+//! (`f(7)` for `f: Arc<dyn Fn(u32) -> u32>`), and a closure reached through
 //! overloaded places, whose kind decides whether they are mutable.
 //!
 //! rustc's callee autoderef (`try_overloaded_call_step` over its

@@ -49,7 +49,7 @@ pub mod unreachable;
 pub mod unsafeops;
 
 use std::borrow::Cow;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::attr::{AttrInput, AttrKind};
 use crate::configuration::AttrEffect;
@@ -481,12 +481,12 @@ impl LintError {
 pub type LResult<V> = Result<V, LintError>;
 
 /// An attributed node's attributes in effect, shared by their readers.
-pub type Attrs = Rc<[AttrEffect]>;
+pub type Attrs = Arc<[AttrEffect]>;
 
 /// `first` then `second`: `first` itself where `second` is empty.
 fn joined(first: &Attrs, second: &Attrs) -> Attrs {
     if second.is_empty() {
-        return Rc::clone(first);
+        return Arc::clone(first);
     }
     first.iter().chain(second.iter()).copied().collect()
 }
@@ -698,7 +698,7 @@ impl<'a> Linter<'a> {
             must_use: FxMap::default(),
             linkage: linkage::Linkage::default(),
             features,
-            no_attrs: Rc::from(Vec::new()),
+            no_attrs: Arc::from(Vec::new()),
             cap: Level::Forbid,
             roles: Default::default(),
             stability: Default::default(),
@@ -816,7 +816,7 @@ impl<'a> Linter<'a> {
         }
         let attrs = match self.wrappers.get(&node_key(d.file, d.node)) {
             Some(&wrapper) => self.node_attrs(d.file, wrapper)?,
-            None => Rc::clone(&self.no_attrs),
+            None => Arc::clone(&self.no_attrs),
         };
         // A module file's own inner attributes follow its `mod` item's.
         if d.kind == DefKind::Module
@@ -841,7 +841,7 @@ impl<'a> Linter<'a> {
     pub fn wrapper_attrs(&self, file: u32, node: u32) -> LResult<Attrs> {
         match self.wrappers.get(&node_key(file, node)) {
             Some(&wrapper) => self.node_attrs(file, wrapper),
-            None => Ok(Rc::clone(&self.no_attrs)),
+            None => Ok(Arc::clone(&self.no_attrs)),
         }
     }
 

@@ -164,7 +164,7 @@ pub(crate) fn cast_raw_reborrow<'a>(
 /// every closure's captures are known ([`Cx::check_closure_obligations`]):
 /// Copy and Clone from the environment's fields, auto traits from them
 /// too (`move || p` with `p: *const u8` is not `Send`).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Owed {
     /// Auto trait walks that met an unstated closure: a proof that grew
     /// it is not cached, and its goal is recorded.
@@ -191,6 +191,7 @@ pub struct Owed {
 }
 
 /// A Copy or Clone need of a use that waited on a closure's environment.
+#[derive(Clone)]
 struct OwedCopy {
     ty: TyId,
     need: u8,

@@ -175,7 +175,7 @@ pub enum Check {
 }
 
 /// The crate's selected patterns.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Patterns {
     pub checks: Vec<Check>,
     pub roots: Vec<Root>,

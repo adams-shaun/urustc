@@ -27,7 +27,7 @@ const ASSUMED_LEVELS: u32 = 1;
 
 /// The bounds found for each projection no scope assumes, while the type
 /// table rolls nothing back and no predicate is recorded.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct ItemBounds {
     /// The table's rollbacks, the recorded predicates and their owners
     /// they hold for.

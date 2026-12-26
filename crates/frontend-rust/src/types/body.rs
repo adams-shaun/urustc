@@ -519,7 +519,7 @@ pub struct Body<'c, 'a> {
     /// shares its holes and annotation regions.
     pub prefix: Option<(NodeId, T)>,
     /// The body's trait assumptions, once needed.
-    pub env: Option<std::rc::Rc<Vec<super::traits::TraitRef>>>,
+    pub env: Option<std::sync::Arc<Vec<super::traits::TraitRef>>>,
     /// [`Cx::auto_frontiers`] of the structural proofs that normalized a
     /// projection, which hold under this body's assumptions only.
     pub(super) auto_local: super::AutoFrontiers,
@@ -536,7 +536,7 @@ pub struct Body<'c, 'a> {
     /// keeps projections ([`super::contracts`]' nested projections).
     pub signature_types: Vec<TyId>,
     /// The assumptions under [`Body::aliases`], once a goal needs them.
-    pub aliased_env: Option<std::rc::Rc<Vec<super::semantic::Aliased>>>,
+    pub aliased_env: Option<std::sync::Arc<Vec<super::semantic::Aliased>>>,
     /// The block scopes name resolution opened around the expression
     /// being checked, innermost last (trait method lookup sees their
     /// traits).

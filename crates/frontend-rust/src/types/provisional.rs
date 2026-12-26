@@ -24,7 +24,7 @@ use crate::names::FxMap;
 /// An auto trait and the type it is asked of.
 pub(super) type AutoGoal = (u32, TyId);
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Provisional {
     /// The proved goals, in the order they left the stack.
     entries: Vec<AutoGoal>,

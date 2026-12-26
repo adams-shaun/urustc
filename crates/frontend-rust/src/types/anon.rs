@@ -22,7 +22,7 @@
 //!   for one, is a cycle. Arguments nest at most [`NESTING_LIMIT`]
 //!   levels deep (a bounded diagnostic, not a stack overflow).
 
-use std::cell::Cell;
+use crate::memo::Shared;
 
 use super::body::{self, Scratch};
 use super::discr::{CYCLE, Dep, NOT_CONSTANT, Solved, Value};
@@ -43,7 +43,7 @@ use crate::names::{DefKind, FxMap, NONE, node_key};
 use crate::syntax::NodeId;
 
 /// The fact index of the evaluations before the final sort.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct EarlyFacts {
     /// A node key's facts `lo..hi` in [`super::Typed::facts`].
     pub index: FxMap<u64, (u32, u32)>,
@@ -51,7 +51,7 @@ pub struct EarlyFacts {
     indexed: usize,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct AnonState {
     /// Each evaluated argument expression's value term, with its type
     /// and bits when it is a value ([`Cx::anon_value`]).
@@ -99,19 +99,19 @@ pub struct AnonState {
     /// a `static mut` reports the unsafe access first).
     pub facts_sorted: bool,
     /// The definition whose unchecked body stopped the last solve.
-    pub missing: Cell<Option<u32>>,
+    pub missing: Shared<Option<u32>>,
     /// The imported `const fn` or constant whose undecoded body stopped
     /// the last solve ([`Cx::demand_const_body`]).
-    pub missing_import: Cell<Option<u32>>,
+    pub missing_import: Shared<Option<u32>>,
     /// The `const fn`s whose bodies the constant machine const-checked
     /// before first running them ([`super::constfn::check_on_entry`]).
-    pub const_checked: std::cell::RefCell<FxMap<u32, ()>>,
+    pub const_checked: Shared<FxMap<u32, ()>>,
     /// Per `const fn` the machine called, the unit variants its body
     /// casts directly ([`super::Cx::body_cast_variants`]).
-    pub cast_deps: std::cell::RefCell<FxMap<u32, Vec<u32>>>,
+    pub cast_deps: Shared<FxMap<u32, Vec<u32>>>,
     /// The aggregate whose unelaborated fields stopped the last solve's
     /// constant layout ([`super::constlayout`]).
-    pub missing_fields: Cell<Option<u32>>,
+    pub missing_fields: Shared<Option<u32>>,
     /// Whether the argument being typed reads a constant whose type names
     /// a lifetime.
     pub lifetimes: bool,

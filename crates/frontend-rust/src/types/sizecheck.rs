@@ -48,6 +48,7 @@ const DROP_DEPTH: u32 = 32;
 
 /// A field type's size check, recorded as its aggregate's fields are
 /// elaborated.
+#[derive(Clone)]
 pub struct FieldSize {
     /// The number of field uses recorded before it: it is checked after
     /// them, in elaboration order.
@@ -65,6 +66,7 @@ pub struct FieldSize {
 
 /// A function signature's types (its parameters, then its result) whose
 /// sizes are checked after the fields'.
+#[derive(Clone)]
 pub struct SignatureSizes {
     pub def: u32,
     pub file: u32,
@@ -83,6 +85,7 @@ pub struct SignatureSizes {
 
 /// A size check that failed before the predicates of its declaration were
 /// recorded.
+#[derive(Clone)]
 pub enum LateSize {
     Field(FieldSize),
     Signature(SignatureSizes),

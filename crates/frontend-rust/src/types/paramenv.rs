@@ -29,7 +29,7 @@ struct EnvEpoch {
 }
 
 /// The environments made, and reusable scratch buffers for supertrait closure.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct EnvCache {
     epoch: EnvEpoch,
     /// The environments' applications, one after another.
@@ -74,6 +74,7 @@ struct Entry {
 
 /// An entry made, the one it replaced and the arena before it, and the
 /// extent of the type table's lists that it and those before it name.
+#[derive(Clone)]
 struct Made {
     of: Of,
     before: Option<Entry>,
@@ -1363,7 +1364,7 @@ impl Cx<'_> {
     /// supertrait closure, as its `predicate owner=` records list them.
     /// `None` when the trait writes none (the single member goal).
     /// Templates over the trait's parameters, memoized per trait.
-    pub fn member_trait_preds(&mut self, trait_def: u32) -> Option<std::rc::Rc<[TraitRef]>> {
+    pub fn member_trait_preds(&mut self, trait_def: u32) -> Option<std::sync::Arc<[TraitRef]>> {
         if let Some(found) = self.member_preds.get(&trait_def) {
             return found.clone();
         }

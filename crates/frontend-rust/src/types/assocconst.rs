@@ -50,7 +50,7 @@ const MAX_INSTANCES: usize = 100_000;
 /// parameters) reads its selected constant, or the instance of a generic
 /// one under the selected arguments; an instance's own uses resolve in
 /// its arguments, transitively, each instance once.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct ConstEnv {
     /// Each instance: the selected constant and its closed arguments.
     pub insts: Vec<(u32, List)>,

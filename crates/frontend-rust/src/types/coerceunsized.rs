@@ -220,7 +220,7 @@ impl Body<'_, '_> {
                 (View::Array(..) | View::ArrayN(..), View::Slice(_)) => {
                     return self.pointee_unsizing(node, x, y);
                 }
-                // A smart pointer's own pointee pair (`Box<T>`, `Rc<T>`)
+                // A smart pointer's own pointee pair (`Box<T>`, `Arc<T>`)
                 // owes an object's goals once its source is known or
                 // numeric, whatever it is (a reference, a function item,
                 // a parameter, an opaque type); a pair of parameters

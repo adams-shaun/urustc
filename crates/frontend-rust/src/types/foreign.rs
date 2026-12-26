@@ -63,6 +63,7 @@ pub fn is_variadic_param(ast: &crate::syntax::Ast, param: NodeId) -> bool {
 }
 
 /// The unsafe operations typing found.
+#[derive(Clone)]
 pub struct Unsafety {
     /// What the body lints report ([`UnsafeReport`]).
     pub report: UnsafeReport,
@@ -95,7 +96,7 @@ impl Unsafety {
 /// then the initializers. (rustc agrees where it lints both bodies).
 /// Within a body they keep typing order: a call's unsafety follows its
 /// arguments', its `ffi_unwind_calls` precedes them.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct UnsafeReport {
     /// In typing order: the lint uses (`unsafe_op_in_unsafe_fn`'s each
     /// node once) and each body's first unsafe operation outside an

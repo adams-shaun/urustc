@@ -56,6 +56,7 @@ const DEFERRED: &str = "alias elaboration deferred";
 const ALIAS_DEPTH: u32 = 512;
 
 /// Alias elaboration progress.
+#[derive(Clone)]
 pub struct Aliases {
     /// The lowering recursion depth.
     depth: u32,
@@ -162,6 +163,7 @@ pub struct OpenUse {
 /// binders enclosing it. A projection `<X as Tr>::Out` in a declaration
 /// records its trait application `X: Tr` (`def` the trait) at its own node
 /// (`projection`): it must hold for the type to be well formed.
+#[derive(Clone)]
 pub struct NominalUse {
     pub def: u32,
     pub targs: Vec<TyId>,
@@ -272,7 +274,7 @@ pub struct Lower<'l> {
     /// pass lowers an annotation: each rigid projection, and each
     /// aggregate path over one, is a query opening them
     /// ([`Cx::annotation_query`]); `None` otherwise.
-    pub query_env: Option<std::rc::Rc<super::prepass::QueryEnv>>,
+    pub query_env: Option<std::sync::Arc<super::prepass::QueryEnv>>,
     /// `(node, region, original, opened)` of each region those queries
     /// opened, in creation order: equal to its original, or (`opened`, a
     /// quantified equality's binder region, [`Cx::quantified_query`]) the

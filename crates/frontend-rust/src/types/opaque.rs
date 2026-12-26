@@ -135,7 +135,7 @@ pub struct Opaque {
 }
 
 /// The opaque declarations of a crate.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Opaques {
     pub decls: Vec<Opaque>,
     /// The declaration of an `impl` type node (its key).

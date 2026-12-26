@@ -218,6 +218,7 @@ pub struct FrameOffsets {
 }
 
 /// The layouts of a crate's canonical types.
+#[derive(Clone)]
 pub struct Layouts {
     pub layouts: Vec<Layout>,
     pub offsets: Vec<u64>,
@@ -503,8 +504,8 @@ pub fn extend(
 
 /// Lays out again each earlier type whose instance record was created
 /// after its layout, which followed its template's (alloc's
-/// `RcInner<u32>`, first named behind `Rc<u32>`'s `NonNull`, was unsized
-/// until `Rc::new` stored one by value), then the types laid out from one
+/// `RcInner<u32>`, first named behind `Arc<u32>`'s `NonNull`, was unsized
+/// until `Arc::new` stored one by value), then the types laid out from one
 /// that changed (`(u8, Node<Count>)` behind a `Box`, before anything
 /// stored a `Node<Count>`). Its fields' layouts are earlier or this
 /// pass's; linear in the new records and their changed holders.

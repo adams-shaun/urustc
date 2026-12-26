@@ -149,9 +149,9 @@ pub struct Config {
     /// `--panic=unwind` (macro hosts): `cfg(panic = "unwind")`.
     pub unwind: bool,
     /// The session's procedural-macro options.
-    pub procedural: Option<std::rc::Rc<crate::expand::procedural::Options>>,
+    pub procedural: Option<std::sync::Arc<crate::expand::procedural::Options>>,
     /// The unit a rustc command line compiles.
-    pub session: Option<std::rc::Rc<crate::session::Session>>,
+    pub session: Option<std::sync::Arc<crate::session::Session>>,
     pub platform: Platform,
 }
 

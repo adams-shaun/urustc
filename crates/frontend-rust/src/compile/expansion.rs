@@ -54,7 +54,7 @@ pub(super) fn expand_crate(
     }
     let procedural = &request.procedural;
     if procedural.crate_name.is_some() || !procedural.externs.is_empty() {
-        config.procedural = Some(std::rc::Rc::new(procedural.clone()));
+        config.procedural = Some(std::sync::Arc::new(procedural.clone()));
     }
     config.session = request.session.clone();
     // Doc comments are observable in a listing, by macros and by lints.

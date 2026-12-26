@@ -58,7 +58,7 @@ fn input_error(message: &'static str) -> TypeError {
 }
 
 /// The order's work until every overlap is known.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Pending {
     /// `(child, ancestor)`: impl `child`'s header is a strict instance of
     /// `ancestor`'s and they overlap.

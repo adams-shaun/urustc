@@ -82,7 +82,7 @@ struct UseIndex {
 }
 
 /// The facts of the associated-value rows.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct AssocFacts {
     pub entries: Vec<AssocEntry>,
     /// Every typed use in typing order: its key and body `(file, root)`.

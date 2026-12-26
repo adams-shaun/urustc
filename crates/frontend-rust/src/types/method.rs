@@ -23,7 +23,7 @@
 //! and instance selection resolves it to the impl's member or the
 //! trait's default body ([`crate::monomorphization`]).
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::body::{Body, PFact};
 use super::infer::{Shape, T, VarKind, View};
@@ -141,7 +141,7 @@ impl Cx<'_> {
     /// The source traits visible from `scope`: its bindings and its
     /// enclosing scopes' up to the module, and `_` imports. Memoized per
     /// scope, so nested scopes share their parents' sets.
-    pub fn traits_in_scope(&mut self, scope: u32) -> Rc<ScopeSet> {
+    pub fn traits_in_scope(&mut self, scope: u32) -> Arc<ScopeSet> {
         if let Some(found) = self.scope_traits.get(&scope) {
             return found.clone();
         }
@@ -159,10 +159,10 @@ impl Cx<'_> {
             }
             s = k.scopes[s as usize].parent;
         }
-        let mut inherited: Rc<ScopeSet> = match s {
+        let mut inherited: Arc<ScopeSet> = match s {
             NONE => {
                 let module = chain.last().map_or(NONE, |&m| k.scopes[m as usize].module);
-                Rc::new(self.prelude_traits(module))
+                Arc::new(self.prelude_traits(module))
             }
             s => self.scope_traits.get(&s).cloned().unwrap_or_default(),
         };
@@ -176,7 +176,7 @@ impl Cx<'_> {
                 for t in own {
                     set.add(t);
                 }
-                inherited = Rc::new(set);
+                inherited = Arc::new(set);
             }
             self.scope_traits.insert(s, inherited.clone());
         }

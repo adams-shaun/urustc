@@ -181,7 +181,7 @@ pub const VIA_REFERENCE: u8 = 4;
 pub const ORDINARY: u8 = 8;
 
 /// The crate's closures.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Closures {
     pub recs: Vec<ClosureRec>,
     /// Closure expression node key to id.

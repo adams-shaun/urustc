@@ -575,6 +575,7 @@ impl Cx<'_> {
 /// reaches a slice (after the earlier bodies' types, before that body's
 /// own), so the view moves the types interned at the probe to that
 /// body's start.
+#[derive(Clone)]
 pub struct LibraryTypes {
     /// The table's extent when the body being typed started ([`NONE`]
     /// outside bodies).

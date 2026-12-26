@@ -61,7 +61,7 @@ impl Tail {
 
 /// Per struct instance, its completed (normalized, region-erased) last
 /// field type, valid while the type table sees no rollback.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct TailMemo {
     rollbacks: u32,
     of: FxMap<TyId, TyId>,
@@ -70,7 +70,7 @@ pub struct TailMemo {
 /// What the structs' last fields decide ([`Cx::settle_tails`]): the
 /// definitions whose sized-looking identity may hide an unsized tail, and
 /// which structs a later declaration can change.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct SettledTails {
     /// Whether every struct is settled and typing is over: only those
     /// filled since are open.

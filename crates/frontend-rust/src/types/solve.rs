@@ -1611,13 +1611,13 @@ impl Body<'_, '_> {
     }
 
     /// The body's assumptions, computed once.
-    pub fn env(&mut self) -> std::rc::Rc<Vec<TraitRef>> {
+    pub fn env(&mut self) -> std::sync::Arc<Vec<TraitRef>> {
         if let Some(env) = &self.env {
             return env.clone();
         }
         let direct = self.cx.direct_assumptions(self.def);
         self.cx.env_direct.insert(self.def, direct.len());
-        let env = std::rc::Rc::new(self.cx.close_results(direct));
+        let env = std::sync::Arc::new(self.cx.close_results(direct));
         self.env = Some(env.clone());
         env
     }
@@ -3659,7 +3659,7 @@ fn same_binders_canon(
 }
 
 /// Memo of the traits visible from each scope.
-pub type ScopeTraits = FxMap<u32, std::rc::Rc<ScopeSet>>;
+pub type ScopeTraits = FxMap<u32, std::sync::Arc<ScopeSet>>;
 
 /// The traits visible from a scope, in the order they become visible
 /// (its own after its parents'), with each one's position.

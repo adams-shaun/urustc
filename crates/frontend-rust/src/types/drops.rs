@@ -61,7 +61,7 @@ pub struct ImplFrame {
 }
 
 /// The Drop impls of the crate, by their `Self` definition.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct DropImpls {
     /// Each Drop impl's `Self` definition, in definition order.
     pub impls: Vec<u32>,

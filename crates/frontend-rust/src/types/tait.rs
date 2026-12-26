@@ -21,7 +21,7 @@ use crate::tree::ident_name;
 
 /// The defining function of each alias a `#[define_opaque(..)]` names,
 /// found once on the first type-alias `impl Trait`.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Taits {
     built: bool,
     owner: FxMap<u32, u32>,

@@ -248,8 +248,7 @@ mod writeback;
 mod writtennode;
 mod writtenuse;
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use crate::memo::Shared;
 use std::sync::Arc;
 
 use crate::configuration::Platform;
@@ -831,6 +830,7 @@ impl Typed {
 }
 
 /// The typed facts of a crate.
+#[derive(Clone)]
 pub struct Typed {
     pub types: Types,
     /// The crate's inline assembly blocks ([`Fact::Asm`]), and each
@@ -916,7 +916,7 @@ pub struct Typed {
     /// ([`Typed::with_host`]); none for a placeholder.
     origin: Option<Origin>,
     /// The idle importing contexts.
-    hosts: Exclusive<Vec<Box<Cx<'static>>>>,
+    hosts: Hosts,
     /// Whether the aggregate records under construction sit in
     /// [`Typed::adts`]: lent ([`Cx::with_records`]) or released
     /// ([`witness::release`]).
@@ -1303,6 +1303,7 @@ pub struct Typed {
 
 /// The functions that track their callers and the type of the locations
 /// they take.
+#[derive(Clone)]
 pub struct Callers {
     /// The `#[track_caller]` functions, the impl members of a tracked
     /// trait member (rustc's inherited `TRACK_CALLER`) and the imported
@@ -1568,6 +1569,7 @@ type DeferredUse = (u32, u32, (NodeId, NodeId), u32, Vec<TyId>);
 type DeferredUnion = (u32, u32, NodeId, TyId);
 
 /// The crate-wide checking context.
+#[derive(Clone)]
 pub(crate) struct Cx<'a> {
     pub k: &'a Crate,
     /// Expansion's expansion facts: the macro allowances of generated
@@ -1575,7 +1577,7 @@ pub(crate) struct Cx<'a> {
     expansion: &'a crate::expand::State,
     pub out: Typed,
     /// Where [`Cx::facts_at`] last found a node's facts.
-    fact_hint: std::cell::Cell<usize>,
+    fact_hint: facts::Hint,
     /// `(file, node, namespace)` to the referenced definition.
     refs: FxMap<u64, u32>,
     /// The definition whose source is `(file, node)`.
@@ -1583,7 +1585,7 @@ pub(crate) struct Cx<'a> {
     /// Each crate's requested features ([`features`]).
     features: features::Features,
     /// The guest items' stability policies read so far ([`unstable`]).
-    policies: FxMap<u32, Rc<crate::sysroot::stability::Policies>>,
+    policies: FxMap<u32, Arc<crate::sysroot::stability::Policies>>,
     /// Whether each asked local function is `#[rustc_comptime]`.
     comptime: FxMap<u32, bool>,
     /// The crate's own `range_inclusive_new`, once looked up
@@ -1703,7 +1705,7 @@ pub(crate) struct Cx<'a> {
     pub unsafety: foreign::Unsafety,
     /// Reports a use of a possibly deprecated declaration as typing
     /// reaches it, each node once ([`Cx::deprecated_use`]).
-    pub(crate) deprecated: Option<(&'a mut DeprecatedUses<'a>, FxMap<u64, ()>)>,
+    pub(crate) deprecated: Option<Reporter<'a>>,
     /// The language `Drop` impls.
     pub drops: drops::DropImpls,
     /// The evaluated const argument expressions.
@@ -1714,9 +1716,9 @@ pub(crate) struct Cx<'a> {
     pub(super) ready: readiness::Readiness,
     /// Incremental per-trait/head impl index for const-eval before
     /// `ready.indexed` seals [`traits::Traits`].
-    early_const_impls: RefCell<consttype::EarlyConstImpls>,
+    early_const_impls: Shared<consttype::EarlyConstImpls>,
     /// Each trait's member-use goals ([`Cx::member_trait_preds`]).
-    pub(super) member_preds: FxMap<u32, Option<std::rc::Rc<[traits::TraitRef]>>>,
+    pub(super) member_preds: FxMap<u32, Option<std::sync::Arc<[traits::TraitRef]>>>,
     /// Per-owner cached assumptions and supertrait-closure scratch ([`paramenv::EnvCache`]).
     env_cache: paramenv::EnvCache,
     /// Each trait's where-clauses on its associated types, for the
@@ -2079,7 +2081,7 @@ impl Typed {
             def_ty: Vec::new(),
             decoding: Default::default(),
             origin: None,
-            hosts: Exclusive::default(),
+            hosts: Hosts::default(),
             lent: false,
             objects: object::Objects::default(),
             inherent: inherent::InherentImpls::default(),
@@ -2299,7 +2301,7 @@ impl<'a> Cx<'a> {
             anon: anon::AnonState::default(),
             consts: assocconst::ConstEnv::default(),
             ready: readiness::Readiness::default(),
-            early_const_impls: RefCell::default(),
+            early_const_impls: Shared::default(),
             member_preds: FxMap::default(),
             env_cache: paramenv::EnvCache::default(),
             assoc_wheres: implied::AssocWheres::default(),
@@ -2636,6 +2638,28 @@ pub enum SiteLint {
 /// ([`foreign::UnsafeLint`]'s body, node and offset) and its lint.
 pub type DeprecatedUses<'a> = dyn FnMut(&foreign::UnsafeLint, SiteLint) -> TResult<()> + 'a;
 
+/// Who hears of the lints at their sites, each node's once.
+pub(crate) struct Reporter<'a> {
+    to: Exclusive<To<'a>>,
+    seen: FxMap<u64, ()>,
+}
+
+/// The lints' reporter, or what a thread that has none notes for its owner.
+enum To<'a> {
+    Lints(&'a mut DeprecatedUses<'a>),
+    Notes(Vec<(foreign::UnsafeLint, SiteLint)>),
+}
+
+/// A copy of the context notes what it finds.
+impl Clone for Reporter<'_> {
+    fn clone(&self) -> Self {
+        Reporter {
+            to: Exclusive::new(To::Notes(Vec::new())),
+            seen: FxMap::default(),
+        }
+    }
+}
+
 impl Cx<'_> {
     /// Reports the value path or method call at `site` naming `target`,
     /// once per node.
@@ -2645,21 +2669,42 @@ impl Cx<'_> {
 
     /// Reports `lint` at `site`, once per node.
     pub(crate) fn site_lint(&mut self, site: foreign::UnsafeLint, lint: SiteLint) -> TResult<()> {
-        let Some((report, seen)) = &mut self.deprecated else {
+        let Some(reporter) = &mut self.deprecated else {
             return Ok(());
         };
-        if seen.insert(node_key(site.file, site.node), ()).is_some() {
+        if (reporter.seen)
+            .insert(node_key(site.file, site.node), ())
+            .is_some()
+        {
             return Ok(());
         }
-        report(&site, lint)
+        match reporter.to.get_mut() {
+            To::Lints(report) => report(&site, lint),
+            To::Notes(notes) => {
+                notes.push((site, lint));
+                Ok(())
+            }
+        }
+    }
+}
+
+/// The importing contexts kept for the next demand. A copy of the typed
+/// crate makes its own.
+#[derive(Default)]
+struct Hosts(Exclusive<Vec<Box<Cx<'static>>>>);
+
+impl Clone for Hosts {
+    fn clone(&self) -> Self {
+        Hosts::default()
     }
 }
 
 /// The crate a [`Typed`] types, with the views its typing serves: what an
 /// importing context is made of ([`Typed::with_host`]).
+#[derive(Clone)]
 struct Origin {
     krate: &'static Crate,
-    expansion: Exclusive<&'static crate::expand::State>,
+    expansion: &'static crate::expand::State,
     semantics: bool,
     constants: bool,
     types_view: bool,
@@ -2677,7 +2722,7 @@ impl Typed {
     /// imports alone, and it is kept for the next demand. A demand met
     /// inside one takes another.
     pub(crate) fn with_host<R>(&mut self, f: impl FnOnce(&mut Cx<'static>) -> R) -> R {
-        let mut host = match self.hosts.get_mut().pop() {
+        let mut host = match self.hosts.0.get_mut().pop() {
             Some(host) => host,
             None => {
                 let origin = self.origin.as_mut().expect("a typed crate with its origin");
@@ -2695,7 +2740,7 @@ impl Typed {
         if lent {
             self.swap_records();
         }
-        self.hosts.get_mut().push(host);
+        self.hosts.0.get_mut().push(host);
         result
     }
 
@@ -2718,7 +2763,7 @@ impl Cx<'static> {
     /// import reads.
     fn host(origin: &mut Origin) -> Cx<'static> {
         let k = origin.krate;
-        let expansion: &'static crate::expand::State = origin.expansion.get_mut();
+        let expansion: &'static crate::expand::State = origin.expansion;
         let (features, _) = features::Features::of(k, expansion);
         let index = (RefIndex::default(), FxMap::default());
         let out = Typed::hollow(k, expansion.config.platform);
@@ -2765,7 +2810,10 @@ pub fn check_crate(
     }
     let mut cx = Cx::new(k, &expanded.state);
     if let Some(report) = deprecated {
-        cx.deprecated = Some((report, FxMap::default()));
+        cx.deprecated = Some(Reporter {
+            to: Exclusive::new(To::Lints(report)),
+            seen: FxMap::default(),
+        });
     }
     cx.semantics = semantics;
     cx.constants_view = constants;
@@ -2776,7 +2824,7 @@ pub fn check_crate(
     cx.out.semantic_values = semantics;
     cx.out.origin = Some(Origin {
         krate: k,
-        expansion: Exclusive::new(&expanded.state),
+        expansion: &expanded.state,
         semantics,
         constants,
         types_view: cx.types_view,

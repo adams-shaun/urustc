@@ -10,7 +10,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use urc_codegen_native::native_program::Placement;
 use urc_frontend_rust::compile::{Request, Until, View, Wants};
@@ -255,6 +255,6 @@ fn request(library: &Library, set: &Set) -> Result<Request, String> {
             ..Wants::default()
         },
         threads: super::inspect::threads(),
-        session: Some(Rc::new(session)),
+        session: Some(Arc::new(session)),
     })
 }

@@ -37,7 +37,7 @@ pub enum ResultKind {
 }
 
 /// The associated facts type checking retains for the trait view.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct AssocView {
     /// Each associated type declaration's result bounds in contract order.
     pub results: FxMap<u32, Vec<ResultBound>>,

@@ -50,7 +50,7 @@ pub type Callables = FxMap<u32, Vec<Callable>>;
 
 /// The traits bounded by a callable trait (`trait F: Fn(i32) -> i32`),
 /// and by function the callable bounds its assumptions of them give.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct CallableSupers {
     pub(super) traits: Vec<u32>,
     /// The associated types with callable bounds (`type F: Fn(u8) ->
@@ -58,13 +58,13 @@ pub struct CallableSupers {
     results: FxMap<u32, Vec<u32>>,
     /// What each body's owner assumes through both, at the type table's
     /// rollback count it was interned under.
-    given: FxMap<u32, (u32, std::rc::Rc<[Callable]>)>,
+    given: FxMap<u32, (u32, std::sync::Arc<[Callable]>)>,
     /// The least callable kinds among each trait's supertraits, ordinary
     /// and async ([`Cx::callable_super_kind`]).
     kinds: FxMap<u32, [Option<u8>; 2]>,
     /// What each body assumes whose signatures name projections
     /// ([`Cx::decided_callables`]), alike.
-    decided: FxMap<u32, (u32, std::rc::Rc<[Callable]>)>,
+    decided: FxMap<u32, (u32, std::sync::Arc<[Callable]>)>,
 }
 
 impl Cx<'_> {
@@ -552,7 +552,7 @@ impl Cx<'_> {
     /// supertraits (`T: F`, or `Self` in a default body of `trait F:
     /// Fn(i32) -> i32`) and give their associated types, computed once
     /// while the type table they are interned in is not rolled back.
-    fn supertrait_callables(&mut self, def: u32) -> std::rc::Rc<[Callable]> {
+    fn supertrait_callables(&mut self, def: u32) -> std::sync::Arc<[Callable]> {
         let generation = self.out.types.rollbacks();
         if let Some((at, found)) = self.callable_supers.given.get(&def)
             && *at == generation
@@ -564,7 +564,7 @@ impl Cx<'_> {
         for a in assumed {
             out.extend(self.result_callables(a));
         }
-        let out: std::rc::Rc<[Callable]> = out.into();
+        let out: std::sync::Arc<[Callable]> = out.into();
         let generation = self.out.types.rollbacks();
         (self.callable_supers.given).insert(def, (generation, out.clone()));
         out

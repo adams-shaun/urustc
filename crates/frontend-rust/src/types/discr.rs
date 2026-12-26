@@ -20,6 +20,7 @@
 //! expression is evaluated once; an evaluation that stops at a dynamic
 //! dependency resumes from its memoized subexpressions.
 
+use crate::memo::Shared;
 use std::cell::RefCell;
 
 use super::ty::{self, TyId, TyKind};
@@ -160,7 +161,7 @@ pub enum Value {
 }
 
 /// The values products and references hold.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Arena {
     pub values: Vec<Value>,
     pub bytes: Vec<u8>,
@@ -252,11 +253,12 @@ pub(super) enum Dep {
 /// A dependency on the evaluation path: its static dependencies in
 /// source order, the next one to visit, and, once a dynamic dependency
 /// stopped its evaluation, the values of its completed subexpressions.
+#[derive(Clone)]
 struct Visit {
     dep: Dep,
     deps: Vec<Dep>,
     next: usize,
-    memo: Option<RefCell<FxMap<u32, Value>>>,
+    memo: Option<Shared<FxMap<u32, Value>>>,
     /// Whether its expression runs on the constant machine
     /// ([`Cx::needs_machine`]).
     machine: bool,
@@ -286,7 +288,7 @@ enum State {
 
 /// The solved dependencies, shared by the discriminants and the constant
 /// patterns ([`super::constpat`]) so each constant is evaluated once.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Solved {
     states: FxMap<Dep, State>,
     /// The solve stack, and the dependencies failed solves left open.
@@ -295,7 +297,7 @@ pub struct Solved {
     /// while a solve stopped at an unchecked body resumes
     /// ([`Cx::resume_root`]).
     mark: usize,
-    pub arena: RefCell<Arena>,
+    pub arena: Shared<Arena>,
 }
 
 impl Solved {
@@ -561,7 +563,7 @@ impl Cx<'_> {
         &self,
         states: &mut FxMap<Dep, State>,
         (path, open): &mut (Vec<Visit>, Vec<Dep>),
-        arena: &RefCell<Arena>,
+        arena: &Shared<Arena>,
         root: Dep,
     ) -> TResult<()> {
         if states.contains_key(&root) {
@@ -588,7 +590,7 @@ impl Cx<'_> {
         states: &mut FxMap<Dep, State>,
         path: &mut Vec<Visit>,
         open: &mut Vec<Dep>,
-        arena: &RefCell<Arena>,
+        arena: &Shared<Arena>,
         mark: usize,
     ) -> TResult<()> {
         while let Some(top) = path.last_mut() {
@@ -650,7 +652,7 @@ impl Cx<'_> {
     /// value faults at the read ([`Eval::path`]). An imported constant's,
     /// or its instance's (metadata version 24), is its provider's value,
     /// else its template's: the constant machine's.
-    fn imported_static(&self, arena: &RefCell<Arena>, dep: Dep) -> TResult<Option<Value>> {
+    fn imported_static(&self, arena: &Shared<Arena>, dep: Dep) -> TResult<Option<Value>> {
         let def = match dep {
             Dep::Def(def) => def,
             Dep::Inst(i) => self.consts.insts[i as usize].0,
@@ -1261,9 +1263,9 @@ impl Cx<'_> {
     fn evaluate(
         &self,
         states: &FxMap<Dep, State>,
-        arena: &RefCell<Arena>,
+        arena: &Shared<Arena>,
         dep: Dep,
-        memo: Option<&RefCell<FxMap<u32, Value>>>,
+        memo: Option<&Shared<FxMap<u32, Value>>>,
         machine: bool,
     ) -> EResult<Value> {
         let lookup = |dep: Dep| match states.get(&dep) {
@@ -1439,8 +1441,8 @@ pub(super) struct Eval<'e, 'a> {
     pub cx: &'e Cx<'a>,
     lookup: &'e dyn Fn(Dep) -> EResult<Value>,
     /// The completed subexpressions of a resumed evaluation.
-    memo: Option<&'e RefCell<FxMap<u32, Value>>>,
-    pub arena: &'e RefCell<Arena>,
+    memo: Option<&'e Shared<FxMap<u32, Value>>>,
+    pub arena: &'e Shared<Arena>,
     /// The associated constant instance whose initializer this is, or
     /// [`NONE`].
     pub(super) env: u32,

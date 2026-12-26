@@ -1,16 +1,16 @@
 //! The attributes in effect on expanded syntax.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::State;
 use crate::configuration::{AttrEffect, Effect};
 use crate::diagnostics::SourceError;
+use crate::memo::Shared;
 use crate::names::{FxMap, node_key, walk};
 use crate::syntax::{Ast, NodeId};
 
 /// A unit's text (its address and length) and the attributes in effect.
-type Asked = ((usize, usize), Rc<[AttrEffect]>);
+type Asked = ((usize, usize), Arc<[AttrEffect]>);
 
 /// The effects of the attributed nodes asked for once the crate is
 /// expanded: its syntax and substitutions no longer change, and typing
@@ -20,7 +20,7 @@ pub(super) struct Kept {
     settled: bool,
     /// By unit and node: the unit's text asked with (its address and
     /// length) and the attributes in effect, shared with every asker.
-    by_node: RefCell<FxMap<u64, Asked>>,
+    by_node: Shared<FxMap<u64, Asked>>,
 }
 
 impl State {
@@ -44,8 +44,8 @@ impl State {
         src: &str,
         file: u32,
         node: NodeId,
-    ) -> Result<Rc<[AttrEffect]>, SourceError> {
-        let kept = |mut effects: Vec<AttrEffect>| -> Rc<[AttrEffect]> {
+    ) -> Result<Arc<[AttrEffect]>, SourceError> {
+        let kept = |mut effects: Vec<AttrEffect>| -> Arc<[AttrEffect]> {
             effects.retain(|e| e.effect == Effect::Keep);
             effects.into()
         };
@@ -57,11 +57,11 @@ impl State {
         if let Some((of, effects)) = self.effects.by_node.borrow().get(&key)
             && *of == unit
         {
-            return Ok(Rc::clone(effects));
+            return Ok(Arc::clone(effects));
         }
         let out = kept(self.compute_effects(ast, src, file, node)?);
         let mut by_node = self.effects.by_node.borrow_mut();
-        by_node.insert(key, (unit, Rc::clone(&out)));
+        by_node.insert(key, (unit, Arc::clone(&out)));
         Ok(out)
     }
 

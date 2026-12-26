@@ -248,6 +248,7 @@ const CLONE_FN_MISSING: &str = "source Clone requires its actual clone_fn declar
 const LANGS: usize = 35;
 
 /// A trait per [`Lang`] item.
+#[derive(Clone)]
 struct Langs([Option<u32>; LANGS]);
 
 impl Default for Langs {
@@ -377,7 +378,7 @@ pub(super) enum Sizing {
 }
 
 /// The crate's traits and trait impls.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Traits {
     pub decls: Vec<TraitDecl>,
     /// The library's stated impls, by index in [`Traits::impls`].

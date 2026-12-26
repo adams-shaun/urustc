@@ -23,7 +23,7 @@ const SHORTHAND_CYCLE: &str = "cycle in shorthand associated type inputs";
 
 /// The supertrait lookups of `Self::Item` being resolved, by trait and
 /// name, and whether one met itself.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct AssocLookups {
     active: Vec<(u32, u32)>,
     cyclic: bool,

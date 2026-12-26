@@ -36,7 +36,7 @@ pub struct QueryEnv {
     pub regions: Vec<Region>,
     equalities: Vec<super::traits::TraitRef>,
     /// The assumptions as written.
-    written: std::rc::Rc<[super::traits::TraitRef]>,
+    written: std::sync::Arc<[super::traits::TraitRef]>,
 }
 
 impl QueryEnv {
@@ -61,7 +61,7 @@ impl QueryEnv {
 /// each elided lifetime's region by node key; the body being typed's
 /// regions; and, while a body's annotations lower, the regions they
 /// create.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct AnnotationRegions {
     pub(super) bodies: FxMap<u32, PassBody>,
     pub(super) assigned: FxMap<u64, u32>,
@@ -100,6 +100,7 @@ pub struct AnnotationRegions {
 
 /// The types a written type interned as it was lowered ahead of its body's
 /// typing, listed as that comes to it ([`Cx::list_annotation`]).
+#[derive(Clone)]
 pub(super) struct Unlisted {
     types: std::ops::Range<usize>,
     checks: Vec<Check>,
@@ -109,6 +110,7 @@ pub(super) struct Unlisted {
 /// ([`Body::impl_may_apply`]), its where-clauses' instances: listed ahead
 /// of type `place`, the definition the written type took from it, or, it
 /// taking none, not for the check.
+#[derive(Clone)]
 struct Check {
     imp: u32,
     made: std::ops::Range<usize>,
@@ -120,7 +122,7 @@ struct Check {
 /// (region ids increase along it), so that undoing a probe's or a failed
 /// proof's regions costs what they recorded (a whole-map scan per
 /// qualified path was quadratic in the body's annotations).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Recording {
     map: FxMap<u64, u32>,
     log: Vec<(u64, u32)>,
@@ -149,6 +151,7 @@ impl Recording {
 /// The annotation pass's record of one body: its region count, each
 /// elided lifetime's region by node key, the normal forms it proved and
 /// what those proofs left for the body's end.
+#[derive(Clone)]
 pub(super) struct PassBody {
     count: u32,
     assigned: FxMap<u64, u32>,
@@ -160,7 +163,7 @@ pub(super) struct PassBody {
 /// its typing adopts ([`Body::adopt_annotation_pass`]): type-outlives
 /// rows `(node, type, shorter)` and the impls projections settled
 /// through `(node, impl, arguments)`.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Carried {
     outlives: Vec<(u32, TyId, super::ty::Region)>,
     picks: Vec<(u32, u32, Vec<TyId>)>,
@@ -1084,7 +1087,7 @@ impl Body<'_, '_> {
     }
 
     /// The assumptions written for the body.
-    pub(super) fn assumed_as_written(&mut self) -> std::rc::Rc<[super::traits::TraitRef]> {
+    pub(super) fn assumed_as_written(&mut self) -> std::sync::Arc<[super::traits::TraitRef]> {
         self.query_env().written.clone()
     }
 
@@ -1093,7 +1096,7 @@ impl Body<'_, '_> {
     /// written (a supertrait's or result's name no others), so that the
     /// pass interns none of the assumptions (`Flat<I>` before `I:
     /// It<Item: IntoIt>`'s projections).
-    fn query_env(&mut self) -> std::rc::Rc<QueryEnv> {
+    fn query_env(&mut self) -> std::sync::Arc<QueryEnv> {
         if let Some(env) = &self.sem.query_env {
             return env.clone();
         }
@@ -1120,7 +1123,7 @@ impl Body<'_, '_> {
                 }
             }
         }
-        let env = std::rc::Rc::new(QueryEnv {
+        let env = std::sync::Arc::new(QueryEnv {
             regions: out,
             equalities,
             written: env.into(),

@@ -17,12 +17,12 @@ use super::infer::T;
 use super::traits::TraitRef;
 use super::ty::{Given, List, Subst, TyId, TyKind};
 use crate::names::{DefKind, FxMap};
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// A use's instantiated types so far, by their templates.
 struct UseTypes<'a> {
     args: &'a [TyId],
-    env: Rc<Vec<TraitRef>>,
+    env: Arc<Vec<TraitRef>>,
     /// As written, families normalized.
     written: Given,
     /// In normal form.

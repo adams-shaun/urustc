@@ -3,7 +3,7 @@
 //! are the outermost levels of the one crate the command line compiles;
 //! the libraries around it stay under their own cap.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::{Level, Levels, Lint, Linter, named};
 use crate::configuration::checkcfg::Expected;
@@ -28,7 +28,7 @@ pub struct CommandLine {
     pub cap: Level,
     /// The configuration options `--check-cfg` expects; without one,
     /// `unexpected_cfgs` reports nothing.
-    pub expected: Option<Rc<Expected>>,
+    pub expected: Option<Arc<Expected>>,
 }
 
 impl Default for CommandLine {

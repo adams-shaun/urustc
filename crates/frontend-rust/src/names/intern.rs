@@ -11,6 +11,7 @@ use super::nfc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NameId(pub u32);
 
+#[derive(Clone)]
 pub struct Interner {
     /// The names' text, end to end.
     text: String,

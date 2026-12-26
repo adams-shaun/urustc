@@ -30,7 +30,7 @@ use crate::syntax::NodeId;
 
 /// Incremental per-trait and per-head impl index used by const-eval before
 /// [`super::readiness::Readiness::indexed`] seals [`Traits`].
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct EarlyConstImpls {
     cursor: usize,
     pending: Vec<u32>,
@@ -370,7 +370,7 @@ impl Eval<'_, '_> {
         }
         // Sync outside any immutable borrow so recursive `select_impl` calls
         // through `resolve` -> `select_assoc` can share `Ref` safely.
-        if let Ok(mut early) = cx.early_const_impls.try_borrow_mut() {
+        if let Some(mut early) = cx.early_const_impls.try_borrow_mut() {
             early.sync(types, traits);
         }
         let early = cx.early_const_impls.borrow();

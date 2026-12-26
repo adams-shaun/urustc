@@ -355,7 +355,7 @@ impl Body<'_, '_> {
         if (records.conditional_copies.is_empty() && !reads) || self.nodes.is_empty() {
             return Ok(());
         }
-        let mut env: Option<std::rc::Rc<Vec<TraitRef>>> = None;
+        let mut env: Option<std::sync::Arc<Vec<TraitRef>>> = None;
         let mut copied: Vec<(NodeId, TyId)> = Vec::new();
         let mut held = false;
         let mut seen: FxMap<TyId, ()> = FxMap::default();

@@ -243,7 +243,7 @@ impl Cx<'_> {
     /// where-clause each time was quadratic in a trait's clauses (4000
     /// `for<'a> Self::Item: Bk<'a>` clauses: 68% of the time in
     /// `self_bounds`).
-    pub(super) fn self_supertraits(&self, def: u32) -> std::rc::Rc<[u32]> {
+    pub(super) fn self_supertraits(&self, def: u32) -> std::sync::Arc<[u32]> {
         if let Some(found) = self.proofs.self_supers.borrow().get(&def) {
             return found.clone();
         }
@@ -252,7 +252,7 @@ impl Cx<'_> {
         // `trait Fused: Read`).
         let traits = &self.out.traits;
         let recorded = traits.supers.get(&def).copied();
-        let found: std::rc::Rc<[u32]> = match (recorded, self.k.imported.contains(def)) {
+        let found: std::sync::Arc<[u32]> = match (recorded, self.k.imported.contains(def)) {
             (Some((a, b)), true) => (a..b).map(|p| traits.preds[p as usize].tref.def).collect(),
             // One not stated yet: as its metadata names them.
             (None, true) => match self.k.imported.decl(def) {
@@ -260,7 +260,7 @@ impl Cx<'_> {
                     .iter()
                     .map(|p| self.k.imported.def_in(c, p.krate, p.ordinal))
                     .collect(),
-                _ => std::rc::Rc::from([]),
+                _ => std::sync::Arc::from([]),
             },
             (_, false) => self
                 .self_bounds(def)
@@ -1036,7 +1036,7 @@ impl Cx<'_> {
         // Free regions are erased; a function pointer's bound regions
         // keep the predicates apart (`trait-binder-different-assumptions`).
         let mut memo = FxMap::default();
-        let mut projected_env: Option<std::rc::Rc<Vec<TraitRef>>> = None;
+        let mut projected_env: Option<std::sync::Arc<Vec<TraitRef>>> = None;
         for (at, p) in own.iter().enumerate() {
             // Equalities apart in their values (lifetimes included) are
             // ambiguous only where a use demands their projection
@@ -1052,10 +1052,10 @@ impl Cx<'_> {
             // `B<'a, u8>`, `independent-assumptions/lifetime-projected`).
             if items.iter().any(|&t| self.out.types.has_projections(t)) {
                 let env = match &projected_env {
-                    Some(env) => std::rc::Rc::clone(env),
+                    Some(env) => std::sync::Arc::clone(env),
                     None => {
-                        let env = std::rc::Rc::new(self.assumptions(owner));
-                        projected_env = Some(std::rc::Rc::clone(&env));
+                        let env = std::sync::Arc::new(self.assumptions(owner));
+                        projected_env = Some(std::sync::Arc::clone(&env));
                         env
                     }
                 };
@@ -1098,7 +1098,7 @@ impl Cx<'_> {
         let of_trait = member || self.out.traits.of_def.contains_key(&owner);
         let mut env: Option<Vec<TraitRef>> = projected_env
             .filter(|_| !of_trait)
-            .map(|e| std::rc::Rc::try_unwrap(e).unwrap_or_else(|e| (*e).clone()));
+            .map(|e| std::sync::Arc::try_unwrap(e).unwrap_or_else(|e| (*e).clone()));
         for p in &own {
             let node = NodeId::from_index(p.node);
             if self.out.traits.is_equality(p.tref.def) {
@@ -1720,18 +1720,18 @@ impl Cx<'_> {
     /// lifetimes: requirements of its uses, not supertraits. Computed
     /// once per trait whose frame is declared (before that its
     /// lifetimes are unknown, so nothing is cached).
-    pub(super) fn alias_self_outlives(&mut self, def: u32) -> std::rc::Rc<[Predicate]> {
+    pub(super) fn alias_self_outlives(&mut self, def: u32) -> std::sync::Arc<[Predicate]> {
         if let Some(p) = self.proofs.alias_self.get(&def) {
             return p.clone();
         }
         let Some(&at) = self.out.traits.of_def.get(&def) else {
-            return std::rc::Rc::from([]);
+            return std::sync::Arc::from([]);
         };
         if self.stated_trait(def) {
-            return std::rc::Rc::from([]);
+            return std::sync::Arc::from([]);
         }
         let self_def = self.out.traits.decls[at as usize].self_def;
-        let out: std::rc::Rc<[Predicate]> = self.alias_self_clauses(def, at).into();
+        let out: std::sync::Arc<[Predicate]> = self.alias_self_clauses(def, at).into();
         if self.impl_frames.contains_key(&self_def) {
             self.proofs.alias_self.insert(def, out.clone());
         }

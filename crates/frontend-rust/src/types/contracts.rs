@@ -32,6 +32,7 @@ pub(super) struct Reached {
 /// lifetimes, the traits its trait bounds name, the subjects and
 /// equality values to intern under its own lifetimes, and whether they
 /// are.
+#[derive(Clone)]
 struct ContractNode {
     any: bool,
     children: Vec<u32>,
@@ -46,7 +47,7 @@ struct ContractNode {
 /// rollback's extent forgotten), so the step interns each trait's
 /// contracts once rather than per impl and body, and walks a trait's
 /// closure again only while impls' views wait for a drain.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct ContractMemo {
     nodes: FxMap<u32, ContractNode>,
     order: Vec<(usize, u32)>,

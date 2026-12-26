@@ -27,7 +27,7 @@ use crate::names::RootSource;
 use crate::session::Session;
 use std::io::{self, Write};
 use std::path::Path;
-use std::rc::Rc;
+use std::sync::Arc;
 use urc_common::compat::threads::Threads;
 
 /// The process a compilation runs in: its sources, its environment and the
@@ -82,7 +82,7 @@ pub struct Request {
     /// The threads that may check it, which leave no trace in it.
     pub threads: Threads,
     /// The unit a rustc command line compiles.
-    pub session: Option<Rc<Session>>,
+    pub session: Option<Arc<Session>>,
 }
 
 impl Request {

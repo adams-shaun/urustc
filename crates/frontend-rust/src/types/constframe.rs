@@ -41,6 +41,7 @@
 //! - Locals are a shadow stack with a slot per binding definition, so a
 //!   read is a map lookup and a scope's exit restores the shadowed slots.
 
+use crate::memo::Shared;
 use std::cell::RefCell;
 
 use super::Fact;
@@ -176,7 +177,7 @@ struct Region {
 
 impl Machine {
     /// The machine of an evaluation that begins now on `arena`.
-    pub(super) fn on(arena: &RefCell<Arena>) -> RefCell<Machine> {
+    pub(super) fn on(arena: &Shared<Arena>) -> RefCell<Machine> {
         RefCell::new(Machine {
             base: arena.borrow().values.len() as u32,
             ..Machine::default()

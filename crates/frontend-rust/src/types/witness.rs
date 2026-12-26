@@ -18,6 +18,7 @@ use super::{Cx, TResult, Typed};
 use crate::expand::Expanded;
 
 /// A goal that waits for witnesses, and what its body assumes.
+#[derive(Clone)]
 pub struct Waiting {
     pub goal: Leak,
     pub env: Vec<TraitRef>,

@@ -701,7 +701,7 @@ pub enum ValueRegion {
 }
 
 /// The value regions a crate's uses name.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct ValueRegions {
     list: Vec<ValueRegion>,
     /// The index of each body's own ones.

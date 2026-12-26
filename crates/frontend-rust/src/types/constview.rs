@@ -49,7 +49,7 @@ pub struct Decl {
 }
 
 /// The values the constants view prints.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct ConstData {
     /// The named declarations in definition order.
     pub decls: Vec<Decl>,

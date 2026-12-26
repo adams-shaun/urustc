@@ -25,6 +25,7 @@ use crate::records::Records;
 use crate::syntax::{Kind, NodeId};
 
 /// A retained proof.
+#[derive(Clone)]
 pub struct Proof {
     pub body: (u32, u32),
     pub source: (u32, u32),
@@ -38,6 +39,7 @@ pub struct Proof {
 }
 
 /// A restoration block of a proof.
+#[derive(Clone)]
 pub struct Block {
     pub scope: u32,
     pub aliases: bool,

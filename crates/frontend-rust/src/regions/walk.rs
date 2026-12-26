@@ -151,7 +151,7 @@ pub struct Walk<'r, 'a> {
     rx: &'r mut Rx<'a>,
     file: u32,
     /// Where the last search of the fact table ended ([`Walk::facts`]).
-    fact_hint: std::cell::Cell<usize>,
+    fact_hint: crate::types::facts::Hint,
     ast: &'a Ast,
     configured: &'a Configured,
     root: NodeId,

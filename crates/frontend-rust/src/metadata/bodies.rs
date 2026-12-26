@@ -63,7 +63,7 @@ pub fn hash_at(hashes: &[u8], at: u32) -> Option<u64> {
 }
 
 /// A body's bytes, and the types and files that it names.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Body {
     pub bytes: Vec<u8>,
     /// Where the template starts, or a closure's record.
