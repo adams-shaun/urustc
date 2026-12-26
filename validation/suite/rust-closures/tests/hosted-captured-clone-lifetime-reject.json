@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-captured-clone-lifetime-reject/main.rs",
+  "source_sha256": "6691833e211bd503bf463cb0e02812462329886ab75ebb0c044ba6bbeaf4a820",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

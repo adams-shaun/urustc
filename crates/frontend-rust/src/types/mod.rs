@@ -50,6 +50,7 @@ mod callvalue;
 mod callview;
 mod callwf;
 pub mod capture;
+pub mod captureneeds;
 pub mod closure;
 mod closurekinds;
 mod cmptraits;
@@ -1126,6 +1127,12 @@ pub struct Typed {
     /// only), what the object's traits require of the source's and the
     /// object's regions ([`useneeds`]).
     pub object_needs: FxMap<u64, ObjectNeeds>,
+    /// Per closure and trait that a use needs of its captures, what this
+    /// needs of their regions ([`captureneeds`]).
+    pub capture_needs: FxMap<(u32, u32), captureneeds::CaptureNeeds>,
+    /// Per closure and capture that it copies, what the value's `Copy`
+    /// needs of its regions, as [`Typed::copy_needs`].
+    pub capture_copies: FxMap<(u32, u32), std::rc::Rc<ObjectNeeds>>,
     /// Per place a body copies the value of (its `node_key`, lowir only),
     /// what the value's `Copy` requires of its regions, where an impl has
     /// conditions on them ([`copycond`]); the region check requires them
@@ -2153,6 +2160,8 @@ impl Typed {
             directives: FxMap::default(),
             use_needs: FxMap::default(),
             object_needs: FxMap::default(),
+            capture_needs: FxMap::default(),
+            capture_copies: FxMap::default(),
             copy_needs: FxMap::default(),
             local_needs: FxMap::default(),
             hidden_needs: FxMap::default(),

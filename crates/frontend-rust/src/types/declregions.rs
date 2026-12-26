@@ -37,6 +37,9 @@ pub enum RNode {
     /// A closure's or an opaque type, at a use: only the region walk of
     /// its body knows what such a type's values hold.
     Held(TyId),
+    /// What a held closure must meet instead of outliving it: this trait,
+    /// for its captures ([`super::captureneeds`]).
+    Meets(u32),
 }
 
 /// A use's requirement only an impl header's normal forms give (its
@@ -144,7 +147,7 @@ impl RegionEnv {
         let unknown = |n: RNode| match n {
             RNode::Region(r) => r.as_var().is_some(),
             RNode::Param(_) => false,
-            RNode::Held(_) => true,
+            RNode::Held(_) | RNode::Meets(_) => true,
         };
         if long == short || long == RNode::Region(Region::STATIC) || unknown(long) || unknown(short)
         {
@@ -865,6 +868,8 @@ impl Cx<'_> {
             let subject = match long {
                 RNode::Region(r) => Subject::Region(r),
                 RNode::Param(t) | RNode::Held(t) => Subject::Type(t),
+                // (What a held closure meets, no subject.)
+                RNode::Meets(_) => continue,
             };
             preds.push(Predicate { subject, bound });
         }

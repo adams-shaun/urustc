@@ -179,6 +179,9 @@ pub struct Owed {
     /// again with the goals, at each step.
     pub results: Vec<(u32, u32, u32)>,
     keys: FxMap<(u32, u32, Box<[TyId]>), ()>,
+    /// The traits that uses need of closures' captures, by closure
+    /// ([`super::captureneeds`]).
+    pub asked: Vec<(u32, u32)>,
     /// Whether a use's built-in obligations are being checked, so that a
     /// Copy or Clone need an unstated closure fails may wait.
     pub owing: bool,
@@ -476,6 +479,8 @@ impl Cx<'_> {
         if let Some(e) = self.check_closure_obligations(failed)? {
             return Err(e);
         }
+        self.copy_captures();
+        self.settle_capture_needs();
         self.out.closures.needs = needs;
         self.patch_closure_calls();
         Ok(())

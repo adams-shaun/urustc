@@ -166,7 +166,7 @@ impl Walk<'_, '_> {
         if let Some(needs) = typed.use_needs.get(&key) {
             let mut slots = full.to_vec();
             self.targ_slots(targs, &mut slots);
-            self.replay_needs(node, needs, targs, |n| slots.get(n).copied());
+            self.replay_needs(node, needs, targs, &|n| slots.get(n).copied());
         }
         self.written.vars.clear();
     }
@@ -209,7 +209,7 @@ impl Walk<'_, '_> {
             });
         }
         debug_assert_eq!(slots.len(), needs.slots as usize);
-        self.replay_needs(node, &needs.needs, ty::List::EMPTY, |n| {
+        self.replay_needs(node, &needs.needs, ty::List::EMPTY, &|n| {
             slots.get(n).copied()
         });
     }
@@ -218,9 +218,18 @@ impl Walk<'_, '_> {
     /// holds needs of its regions ([`crate::types::Typed::copy_needs`]).
     pub(super) fn copy_needs(&mut self, node: NodeId, ty: RTy) {
         let typed = self.rx.typed;
-        let Some(needs) = typed.copy_needs.get(&node_key(self.file, node.index())) else {
-            return;
-        };
+        if let Some(needs) = typed.copy_needs.get(&node_key(self.file, node.index())) {
+            self.copied_needs(node, ty, needs);
+        }
+    }
+
+    /// Requires at `node` the `needs` of copying a value of type `ty`.
+    pub(super) fn copied_needs(
+        &mut self,
+        node: NodeId,
+        ty: RTy,
+        needs: &crate::types::ObjectNeeds,
+    ) {
         let mut slots: Vec<Rg> = Vec::new();
         (self.rx.rt).visit_labeled(ty, 0, &mut |r, depth| match r.as_bound() {
             Some((d, _)) if d < depth => {}
@@ -228,7 +237,7 @@ impl Walk<'_, '_> {
         });
         debug_assert_eq!(slots.len(), needs.slots as usize);
         let first = self.rx.g.edges.len() as u32;
-        self.replay_needs(node, &needs.needs, ty::List::EMPTY, |n| {
+        self.replay_needs(node, &needs.needs, ty::List::EMPTY, &|n| {
             slots.get(n).copied()
         });
         let end = self.rx.g.edges.len() as u32;
@@ -242,7 +251,7 @@ impl Walk<'_, '_> {
         node: NodeId,
         needs: &[(crate::types::RNode, crate::types::RNode, u8)],
         targs: ty::List,
-        slots: impl Fn(usize) -> Option<Rg>,
+        slots: &dyn Fn(usize) -> Option<Rg>,
     ) {
         let typed = self.rx.typed;
         let universals = self.rx.g.universals;
@@ -252,7 +261,7 @@ impl Walk<'_, '_> {
             crate::types::RNode::Region(r) => {
                 matches!(r.as_bound(), Some((0, j)) if j < universals)
             }
-            crate::types::RNode::Param(_) => false,
+            crate::types::RNode::Param(_) | crate::types::RNode::Meets(_) => false,
             crate::types::RNode::Held(_) => universals > 0,
         };
         // An equality the caller assumes relates the universals themselves
@@ -268,7 +277,7 @@ impl Walk<'_, '_> {
         };
         // A constant's use has its own regions for the lifetimes.
         let mut renamed = match names_universal {
-            true => self.constant_aliases(node, &aliases, &slots),
+            true => self.constant_aliases(node, &aliases, slots),
             false => None,
         };
         let slot = |r: Region| -> Option<Rg> {
@@ -320,6 +329,7 @@ impl Walk<'_, '_> {
         };
         let mut pairs = Vec::new();
         let mut kinds: Vec<u8> = Vec::new();
+        let mut captured: Vec<(RTy, u32)> = Vec::new();
         for &(long, short, kind) in needs {
             let selected = kind & crate::types::NEED_DISPATCH != 0;
             let kind = kind_of(kind);
@@ -355,6 +365,10 @@ impl Walk<'_, '_> {
                         self.rx.outlives(ty, b, &mut pairs);
                     }
                 }
+                (crate::types::RNode::Held(t), crate::types::RNode::Meets(def)) => {
+                    self.declare_held(t);
+                    captured.push((self.rx.held_type(t, &mut slot), def));
+                }
                 _ => {}
             }
             if let Some(renamed) = &mut renamed {
@@ -378,6 +392,21 @@ impl Walk<'_, '_> {
         for ((long, short), kind) in pairs.into_iter().zip(kinds) {
             let quantified = placeholders.contains(&long) || placeholders.contains(&short);
             self.require_of(node, (long, short), targs, (kind, quantified));
+        }
+        for (ty, def) in captured {
+            self.captured_needs(node, ty, def);
+        }
+    }
+
+    /// Requires at `node` what trait `def` needs of the captures of closure
+    /// type `ty` ([`crate::types::captureneeds`]).
+    fn captured_needs(&mut self, node: NodeId, ty: RTy, def: u32) {
+        let kind = self.rx.rt.kind(ty);
+        if let Some(known) = self.rx.typed.needs_of_captures(kind, def) {
+            let regions = self.rx.environment(ty);
+            self.replay_needs(node, &known.needs, ty::List::EMPTY, &|n| {
+                regions.get(*known.slots.get(n)? as usize).copied()
+            });
         }
     }
 

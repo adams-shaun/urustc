@@ -7,9 +7,10 @@
 //! walk gave the closure's value, or will ([`super::walk::Walk`]).
 
 use super::Rx;
-use super::graph::Rg;
+use super::graph::{Rg, STATIC};
 use super::rty::{self, RTy};
-use crate::types::ty::{Region, TyId};
+use crate::types::RNode;
+use crate::types::ty::{Region, TyId, TyKind};
 
 impl Rx<'_> {
     /// Type `ty` of a recorded requirement, its closures with the
@@ -47,5 +48,54 @@ impl Rx<'_> {
             });
         self.rt.fill = filled;
         ty
+    }
+
+    /// The regions of closure type `ty`'s environment, in order.
+    pub(super) fn environment(&self, ty: RTy) -> Vec<Rg> {
+        let TyKind::Closure { args, .. } = self.rt.kind(ty) else {
+            return Vec::new();
+        };
+        let args = self.rt.list(args).iter();
+        args.map(|&raw| rty::rg(Region::from_raw(raw)).unwrap_or(STATIC))
+            .collect()
+    }
+
+    /// Pushes the pairs `long: short` that trait `def` needs of the captures
+    /// of closure type `ty` in the hidden type of an opaque one; `region`
+    /// gives the regions of the item's own lifetimes.
+    pub(super) fn captured_pairs(
+        &mut self,
+        ty: RTy,
+        def: u32,
+        region: &dyn Fn(Region) -> Option<Rg>,
+        pairs: &mut Vec<(Rg, Rg)>,
+    ) {
+        let Some(known) = self.typed.needs_of_captures(self.rt.kind(ty), def) else {
+            return;
+        };
+        let environment = self.environment(ty);
+        let slot = |r: Region| match r.as_var() {
+            Some(n) => (known.slots.get((n as usize).checked_sub(1)?))
+                .and_then(|&at| environment.get(at as usize).copied()),
+            None => region(r),
+        };
+        for &(long, short, _) in &known.needs {
+            match (long, short) {
+                (RNode::Region(a), RNode::Region(b)) => {
+                    pairs.extend(slot(a).zip(slot(b)));
+                }
+                (RNode::Param(t) | RNode::Held(t), RNode::Region(b)) => {
+                    if let Some(b) = slot(b) {
+                        let ty = self.held_type(t, &mut |r, _| slot(r));
+                        self.outlives(ty, b, pairs);
+                    }
+                }
+                (RNode::Held(t), RNode::Meets(def)) => {
+                    let ty = self.held_type(t, &mut |r, _| slot(r));
+                    self.captured_pairs(ty, def, region, pairs);
+                }
+                _ => {}
+            }
+        }
     }
 }

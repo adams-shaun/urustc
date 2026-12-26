@@ -1052,6 +1052,8 @@ impl Rx<'_> {
                         self.g.require(long, short, node);
                     }
                 }
+                // (Only a held closure meets a trait.)
+                crate::types::RNode::Meets(_) => {}
             }
         }
         if hidden {

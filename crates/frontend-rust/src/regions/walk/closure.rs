@@ -61,7 +61,7 @@ impl Walk<'_, '_> {
         if rec.captures.iter().any(|c| self.shares_part(c)) {
             self.rx.g.part_sharers.push(node.index());
         }
-        for c in &rec.captures {
+        for (at, c) in (0..).zip(&rec.captures) {
             let mut v = match self.locals.get(&c.root).copied() {
                 Some(ty) => Val {
                     ty,
@@ -99,7 +99,12 @@ impl Walk<'_, '_> {
                 self.captured.push((v.ty, node.index()));
             }
             let field = match c.mode {
-                CaptureMode::ByValue => v.ty,
+                CaptureMode::ByValue => {
+                    if let Some(needs) = typed.capture_copies.get(&(id, at)) {
+                        self.copied_needs(node, v.ty, needs);
+                    }
+                    v.ty
+                }
                 mode => {
                     let mutable = mode >= CaptureMode::Unique;
                     let place = self.borrowed(v.place, mutable, v.ty);

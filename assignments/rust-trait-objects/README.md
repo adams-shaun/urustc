@@ -66,6 +66,8 @@ existing LowIR backend contract.
   parameter, as in [`impl<R: 'static> Name<R> for Kept<dyn Answer<R>>`](../../validation/suite/rust-trait-objects/tests/spec/hosted-object-header-lifetimes/main.rs).
   Match the object's trait, arguments and equated types when a use selects
   it. The use must then [meet `R: 'static`](../../validation/suite/rust-trait-objects/tests/spec/hosted-object-header-lifetimes-reject/main.rs).
+  Forming `dyn Get + Send` also needs what the value's `Send`
+  [asks of its lifetimes](../../validation/suite/rust-trait-objects/tests/spec/hosted-object-send-lifetime-reject/main.rs).
 - In [a callback taking `&mut dyn Seed`](../../validation/suite/rust-trait-objects/tests/spec/lifetimes/elided-principal/factory.rs),
   the reference and the omitted lifetime argument of `Seed` introduce
   independent input lifetimes. The object lifetime defaults to that of

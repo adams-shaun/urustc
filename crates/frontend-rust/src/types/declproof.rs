@@ -1864,6 +1864,7 @@ impl Cx<'_> {
         if regions.is_empty()
             && let Some(far) = self.lifetimes_seen()
             && self.out.types.is_known(trait_def, raw, far)
+            && !raw.iter().any(|&t| self.asks_captures(t))
         {
             return Ok(true);
         }
@@ -2073,6 +2074,9 @@ impl Cx<'_> {
                 }
                 _ => None,
             };
+            if let TyKind::Closure { id, .. } = self.out.types.kind(raw[0]) {
+                self.need_captures(trait_def, raw[0], id);
+            }
             if let Some(parts) = parts {
                 for t in parts {
                     if !self.proves(env, trait_def, &[t], &[], depth + 1, file, node)? {
@@ -2083,7 +2087,11 @@ impl Cx<'_> {
             }
         }
         let auto = self.out.traits.is_auto(trait_def);
-        if auto && self.proofs.step.is_none() && self.auto_proved(trait_def, raw[0]) {
+        if auto
+            && self.proofs.step.is_none()
+            && self.auto_proved(trait_def, raw[0])
+            && !self.asks_captures(raw[0])
+        {
             return Ok(true);
         }
         if let Some(at) = self
@@ -2512,7 +2520,9 @@ impl Cx<'_> {
                 return Ok(false);
             }
             if seen.insert(t, ()).is_some()
-                || self.proofs.step.is_none() && self.proofs.auto_proved.contains(&(t, trait_def))
+                || self.proofs.step.is_none()
+                    && self.proofs.auto_proved.contains(&(t, trait_def))
+                    && !self.asks_captures(t)
             {
                 continue;
             }
@@ -2552,6 +2562,7 @@ impl Cx<'_> {
             }
             kids.clear();
             if let TyKind::Closure { id, targs, .. } = self.out.types.kind(t) {
+                self.need_captures(trait_def, t, id);
                 kids = self.closure_components(id, targs);
             }
             let types = &self.out.types;
@@ -3297,6 +3308,17 @@ impl Cx<'_> {
         named.iter().any(|&k| slots.get(k as usize) == Some(&None))
     }
 
+    /// Whether `ty` implements the built-in traits `flag`. What a use needs
+    /// is recorded before a closure's captures are known: its `Copy` and
+    /// `Clone` hold for now ([`super::captureneeds`]).
+    fn meets_builtin_yet(&self, ty: TyId, flag: u8) -> bool {
+        let types = &self.out.types;
+        let waits = self.proofs.use_site
+            && self.proofs.needs.is_some()
+            && flag & !(super::adt::COPY | super::adt::CLONE) == 0;
+        self.out.records.implements_erased(types, ty, flag) || waits && types.unstated_closure(ty)
+    }
+
     /// Whether impl `self_def`'s conditions hold under its arguments.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn impl_holds(
@@ -3334,12 +3356,7 @@ impl Cx<'_> {
                 .copied()
                 .unwrap_or(0)
                 & traits;
-            if flag != 0
-                && !self
-                    .out
-                    .records
-                    .implements_erased(&self.out.types, out[at], flag)
-            {
+            if flag != 0 && !self.meets_builtin_yet(out[at], flag) {
                 return Ok(false);
             }
         }
@@ -3355,7 +3372,7 @@ impl Cx<'_> {
             );
             let t = self.normalize_assuming(t, env);
             let flag = flag & traits;
-            if flag != 0 && !self.out.records.implements_erased(&self.out.types, t, flag) {
+            if flag != 0 && !self.meets_builtin_yet(t, flag) {
                 return Ok(false);
             }
         }
@@ -3500,7 +3517,7 @@ impl Cx<'_> {
             RNode::Region(r) => {
                 r.as_bound().is_none_or(|(depth, _)| depth != 0) || adt_regions.contains(&r)
             }
-            RNode::Param(_) | RNode::Held(_) => true,
+            RNode::Param(_) | RNode::Held(_) | RNode::Meets(_) => true,
         };
         let needs: Vec<Need> = needs
             .into_iter()

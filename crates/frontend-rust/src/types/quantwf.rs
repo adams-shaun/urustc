@@ -266,7 +266,7 @@ impl Body<'_, '_> {
                     || r.as_var().is_some_and(|v| v > EXISTENTIAL)
                     || matches!(r.as_bound(), Some((0, _)))
             }
-            RNode::Param(_) | RNode::Held(_) => false,
+            RNode::Param(_) | RNode::Held(_) | RNode::Meets(_) => false,
         };
         let named = |n: &RNode| matches!(*n, RNode::Region(r) if local_slot(r, 0).is_some() || matches!(r.as_bound(), Some((0, _))));
         let mut pairs = Vec::new();

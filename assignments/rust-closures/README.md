@@ -160,6 +160,11 @@ LowIR instances.
   [recursive structure](../../validation/suite/rust-closures/tests/spec/recursive-captures/ring.rs) into a
   callback requires proving those bounds on every reachable field unless
   an explicit implementation supplies the proof.
+  An implementation may hold [for some lifetimes only](../../validation/suite/rust-closures/tests/spec/hosted-captured-trait-lifetimes/main.rs),
+  such as `unsafe impl Send for Shared<'static>`. A use that needs `Send` or
+  `Clone` of a closure then [needs that lifetime](../../validation/suite/rust-closures/tests/spec/hosted-captured-send-lifetime-reject/main.rs)
+  of its captures, although it is checked before they are known. A `move`
+  closure that copies such a value [needs it at once](../../validation/suite/rust-closures/tests/spec/hosted-captured-copy-lifetime-reject/main.rs).
   A [job holding a returned callback](../../validation/suite/rust-closures/tests/spec/hidden-callback/send.rs)
   can require `Send` even if the function only promises `impl FnOnce`.
   Check the hidden closure's actual captures when selecting the job's

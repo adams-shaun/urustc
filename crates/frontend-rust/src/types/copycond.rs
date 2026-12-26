@@ -291,6 +291,56 @@ impl Cx<'_> {
     }
 }
 
+impl Cx<'_> {
+    /// What `Copy`, trait `copy`, needs of the regions of a value of type
+    /// `ty` read at `at`, if anything.
+    pub(super) fn copy_needs_of(
+        &mut self,
+        env: &[TraitRef],
+        copy: u32,
+        ty: TyId,
+        at: (u32, NodeId),
+    ) -> Option<Rc<ObjectNeeds>> {
+        if !self.holds_lifetime_copy(ty) {
+            return None;
+        }
+        let mark = self.out.types.mark();
+        let mut next = 1;
+        let x = self.label_with(ty, 0, &mut next, Labels::ALL);
+        let needs = self.recorded_needs(at, |cx| {
+            cx.goal_needs(env, (copy, &[x], &[]), at);
+        });
+        self.forget_unnamed(mark, needs.iter().map(|n| n.0));
+        let slots = next - 1;
+        (!needs.is_empty()).then(|| Rc::new(ObjectNeeds { slots, needs }))
+    }
+
+    /// Whether a value of type `ty` holds an aggregate whose `Copy` holds
+    /// at some lifetimes only.
+    fn holds_lifetime_copy(&self, ty: TyId) -> bool {
+        let (types, records) = (&self.out.types, &self.out.records);
+        let mut seen: FxMap<TyId, ()> = FxMap::default();
+        let mut stack = vec![ty];
+        while let Some(ty) = stack.pop() {
+            if seen.insert(ty, ()).is_some() {
+                continue;
+            }
+            match types.kind(ty) {
+                TyKind::Tuple(items) => stack.extend_from_slice(types.list(items)),
+                TyKind::Array { elem: t, .. } | TyKind::ArrayN { elem: t, .. } => stack.push(t),
+                TyKind::Adt { def, targs, .. } => {
+                    if records.lifetime_copies.contains_key(&def) {
+                        return true;
+                    }
+                    stack.extend_from_slice(types.list(targs));
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+}
+
 impl Body<'_, '_> {
     /// Proves `Copy` for each application of a conditionally `Copy`
     /// aggregate among the body's value types, and records what the
@@ -414,31 +464,6 @@ impl Body<'_, '_> {
         }
     }
 
-    /// Whether a value of type `ty` holds an aggregate whose `Copy` holds
-    /// at some lifetimes only.
-    fn holds_lifetime_copy(&self, ty: TyId) -> bool {
-        let (types, records) = (&self.cx.out.types, &self.cx.out.records);
-        let mut seen: FxMap<TyId, ()> = FxMap::default();
-        let mut stack = vec![ty];
-        while let Some(ty) = stack.pop() {
-            if seen.insert(ty, ()).is_some() {
-                continue;
-            }
-            match types.kind(ty) {
-                TyKind::Tuple(items) => stack.extend_from_slice(types.list(items)),
-                TyKind::Array { elem: t, .. } | TyKind::ArrayN { elem: t, .. } => stack.push(t),
-                TyKind::Adt { def, targs, .. } => {
-                    if records.lifetime_copies.contains_key(&def) {
-                        return true;
-                    }
-                    stack.extend_from_slice(types.list(targs));
-                }
-                _ => {}
-            }
-        }
-        false
-    }
-
     /// Records what `Copy` needs of the regions of each value of `copied`
     /// (places and their types) that is read.
     fn copy_needs(&mut self, env: &[TraitRef], copy: u32, copied: Vec<(NodeId, TyId)>) {
@@ -450,20 +475,10 @@ impl Body<'_, '_> {
                 continue;
             }
             let at = (self.file, node);
-            let holds = !known.contains_key(&ty) && self.holds_lifetime_copy(ty);
             let cx = &mut *self.cx;
-            let needs = known.entry(ty).or_insert_with(|| {
-                if !holds {
-                    return None;
-                }
-                let mark = cx.out.types.mark();
-                let mut next = 1;
-                let x = cx.label_with(ty, 0, &mut next, Labels::ALL);
-                let needs = cx.recorded_needs(at, |cx| cx.goal_needs(env, (copy, &[x], &[]), at));
-                cx.forget_unnamed(mark, needs.iter().map(|n| n.0));
-                let slots = next - 1;
-                (!needs.is_empty()).then(|| Rc::new(ObjectNeeds { slots, needs }))
-            });
+            let needs = known
+                .entry(ty)
+                .or_insert_with(|| cx.copy_needs_of(env, copy, ty, at));
             if let Some(needs) = needs {
                 let key = node_key(self.file, node.index());
                 self.cx.out.copy_needs.insert(key, needs.clone());

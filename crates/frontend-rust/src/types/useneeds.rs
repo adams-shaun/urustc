@@ -831,13 +831,13 @@ impl Cx<'_> {
     }
 
     /// Records what proving `goal` at a use needs, nothing when its proof
-    /// fails (the typer's selection reports that).
+    /// fails (the typer's selection reports that); whether it holds.
     pub(super) fn goal_needs(
         &mut self,
         env: &[TraitRef],
         (def, goal, regions): (u32, &[TyId], &[Region]),
         (file, node): (u32, NodeId),
-    ) {
+    ) -> bool {
         let before = self.proofs.needs.as_ref().map_or(0, Vec::len);
         let marker = self.proofs.site.2;
         if self.out.traits.is_auto(def) {
@@ -847,11 +847,11 @@ impl Cx<'_> {
         }
         let proof = self.proves(env, def, goal, regions, 0, file, node);
         self.proofs.site.2 = marker;
-        if !matches!(proof, Ok(true))
-            && let Some(needs) = self.proofs.needs.as_mut()
-        {
+        let holds = matches!(proof, Ok(true));
+        if !holds && let Some(needs) = self.proofs.needs.as_mut() {
             needs.truncate(before);
         }
+        holds
     }
 
     /// What the proofs `f` makes at the use `node` need of its slots.
@@ -921,10 +921,10 @@ impl Cx<'_> {
 
     /// What the unsizing of a value of type `x` to object `y` at `node`
     /// requires of their regions, through the proofs of the object's
-    /// principal and equalities on `x`: `&mut It<&'v u8>` as `&mut dyn
-    /// Tr<Item = &'static u8>` needs `'v: 'static`. A callable object's
-    /// the region walk meets by the value's signature, where the value has
-    /// one ([`Cx::has_signature`]).
+    /// principal, equalities and auto traits on `x`: `&mut It<&'v u8>` as
+    /// `&mut dyn Tr<Item = &'static u8>` needs `'v: 'static`. A callable
+    /// object's signature the region walk meets by the value's, where the
+    /// value has one ([`Cx::has_signature`]).
     fn object_needs(
         &mut self,
         env: &[TraitRef],
@@ -934,13 +934,15 @@ impl Cx<'_> {
         let TyKind::Dynamic { shape, .. } = self.out.types.kind(y) else {
             return None;
         };
-        let principal = self.out.types.dyn_shape(shape).principal;
+        let shape = self.out.types.dyn_shape(shape);
+        let (principal, autos) = (shape.principal, shape.autos.to_vec());
         let callable = self.k.callable_kind(principal).is_some()
             || (self.out.traits.lang_of(principal))
                 .is_some_and(|lang| lang.callable_kind().is_some())
                 && self.has_signature(x);
         let upcast = matches!(self.out.types.kind(x), TyKind::Dynamic { .. });
-        if principal == crate::names::NONE || callable || upcast {
+        let plain = principal == crate::names::NONE || callable;
+        if upcast || plain && autos.is_empty() {
             return None;
         }
         let (mut next, object) = (1, y);
@@ -954,8 +956,14 @@ impl Cx<'_> {
         if closed && self.object_is_proved(x, object) {
             return None;
         }
-        let refs = self.out.object_refs_in(y, true);
+        let refs = match plain {
+            true => std::rc::Rc::from([]),
+            false => self.out.object_refs_in(y, true),
+        };
         let mut needs = self.recorded_needs((file, node), |cx| {
+            for auto in autos {
+                cx.goal_needs(env, (auto, &[x], &[]), (file, node));
+            }
             for (at, r) in refs.iter().enumerate() {
                 if at > 0 && !cx.out.traits.is_equality(r.def) {
                     continue;

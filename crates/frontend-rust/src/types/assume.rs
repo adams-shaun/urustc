@@ -2103,7 +2103,7 @@ impl Cx<'_> {
         let named = |n: RNode| match n {
             RNode::Region(r) => (r.as_var().is_none()).then_some(n),
             RNode::Param(t) => (!types.has_regions(t)).then_some(n),
-            RNode::Held(_) => None,
+            RNode::Held(_) | RNode::Meets(_) => None,
         };
         let mut kept = Vec::new();
         for n in &*chained(&needs) {

@@ -387,6 +387,10 @@ impl Rx<'_> {
                             self.outlives(ty, b, &mut pairs);
                         }
                     }
+                    (RNode::Held(t), RNode::Meets(def)) => {
+                        let ty = self.held_type(t, &mut |r, _| region(r));
+                        self.captured_pairs(ty, def, &region, &mut pairs);
+                    }
                     _ => {}
                 }
                 for (long, short) in pairs.drain(..) {
