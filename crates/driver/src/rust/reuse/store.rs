@@ -44,6 +44,14 @@ const LINKED: &str = "linked-";
 /// taken for dead.
 const ABANDONED: Duration = Duration::from_secs(600);
 
+/// Whether `fs::rename` failed because another writer already took `target`.
+fn target_taken(error: &io::Error, target: &Path) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::AlreadyExists | io::ErrorKind::DirectoryNotEmpty
+    ) || cfg!(windows) && error.kind() == io::ErrorKind::PermissionDenied && target.exists()
+}
+
 /// The states of one unit.
 pub struct Store {
     /// `-C incremental`'s folder.
@@ -126,16 +134,24 @@ impl Store {
 
     /// Makes folder `new` the newest state.
     fn publish(&self, new: &Path) -> io::Result<()> {
-        // Another compiler may take a number first.
-        let mut last = Ok(());
-        for _ in 0..16 {
-            let number = self.states().first().map_or(1, |state| state.number + 1);
-            last = fs::rename(new, self.folder.join(format!("state-{number}")));
-            if last.is_ok() {
-                break;
+        // Another compiler may take a number first; advance past each taken
+        // target until one succeeds or a non-collision error occurs.
+        let mut number = 0u64;
+        loop {
+            let next = self
+                .states()
+                .first()
+                .map_or(1, |state| state.number.saturating_add(1));
+            number = next.max(number.saturating_add(1));
+            let target = self.folder.join(format!("state-{number}"));
+            match fs::rename(new, &target) {
+                Ok(()) => return Ok(()),
+                Err(error) if number < u64::MAX && target_taken(&error, &target) => {
+                    std::thread::yield_now();
+                }
+                Err(error) => return Err(error),
             }
         }
-        last
     }
 
     /// Makes `state` the newest, for the next edit removes the oldest. The
@@ -652,6 +668,34 @@ mod tests {
         let states = store.states();
         assert_eq!(states.len(), 32);
         assert!(states.iter().all(|state| state.record().is_ok()));
+    }
+
+    #[test]
+    fn many_simultaneous_publishers_all_succeed_and_missing_source_fails() {
+        let folder = Folder::new("many-writers");
+        let store = Store::new(&folder.0, "unit");
+        let record = sample(Vec::new());
+        let writers = 24;
+        let ready = std::sync::Barrier::new(writers);
+        std::thread::scope(|scope| {
+            for writer in 0..writers {
+                let (store, record, ready) = (&store, &record, &ready);
+                scope.spawn(move || {
+                    let new = store.folder.join(format!("{writer}.new"));
+                    fs::create_dir_all(&new).expect("a folder");
+                    let bytes = record.write().expect("Unicode paths");
+                    fs::write(new.join(RECORD), bytes).expect("a record");
+                    ready.wait();
+                    store.publish(&new).expect("a number of its own");
+                });
+            }
+        });
+        let states = store.states();
+        assert_eq!(states.len(), writers);
+        assert!(states.iter().all(|state| state.record().is_ok()));
+        let missing = store.folder.join("missing.new");
+        let err = store.publish(&missing).expect_err("a missing folder fails");
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]
