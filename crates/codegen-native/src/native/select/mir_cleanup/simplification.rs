@@ -961,13 +961,22 @@ pub fn drop_redundant_tests(function: &mut Function, signed_zero: bool) -> u32 {
                 at -= 1;
             }
             let prior = insts[at as usize];
-            if prior.nops < 2 || !plain_gpr(&prior.ops[0]) || prior.ops[0].reg != r {
+            if !plain_gpr(&prior.ops[0]) || prior.ops[0].reg != r {
+                continue;
+            }
+            let set = opcode(&prior) == Op::Setcc && at + 1 == i && function.word_bytes == 8;
+            if prior.nops < 2 && !set {
                 continue;
             }
             let mut width = 0;
             let mut full = false;
             let mut zero_only = false;
             match opcode(&prior) {
+                // SETcc preserves the original flags and writes only the low byte.
+                Op::Setcc if set => {
+                    width = 1;
+                    zero_only = true;
+                }
                 Op::And | Op::Or | Op::Xor => {
                     width = alu_width(&prior);
                     full = true;
@@ -1092,31 +1101,24 @@ pub fn drop_redundant_tests(function: &mut Function, signed_zero: bool) -> u32 {
             if !ok {
                 continue;
             }
-            if !full && !zero_only {
-                for k in i + 1..end {
-                    let reader = &mut insts[k as usize];
-                    if matches!(opcode(reader), Op::Jcc | Op::Setcc | Op::Cmov) {
-                        if reader.sub == CC_L.0 {
-                            reader.sub = CC_S.0;
-                        } else if reader.sub == CC_GE.0 {
-                            reader.sub = CC_NS.0;
-                        }
+            if set || (!full && !zero_only) {
+                // Only update readers reached before the next flag definition.
+                for pos in i + 1..k {
+                    let reader = &mut insts[pos as usize];
+                    if !matches!(opcode(reader), Op::Jcc | Op::Setcc | Op::Cmov) {
                         continue;
                     }
-                    if matches!(
-                        opcode(reader),
-                        Op::Mov
-                            | Op::Load
-                            | Op::Store
-                            | Op::Lea
-                            | Op::Movzx
-                            | Op::Sext
-                            | Op::Zext
-                            | Op::Nop
-                    ) {
-                        continue;
+                    if set {
+                        reader.sub = if reader.sub == CC_E.0 {
+                            invert(Cond(prior.sub)).0
+                        } else {
+                            prior.sub
+                        };
+                    } else if reader.sub == CC_L.0 {
+                        reader.sub = CC_S.0;
+                    } else if reader.sub == CC_GE.0 {
+                        reader.sub = CC_NS.0;
                     }
-                    break;
                 }
             }
             if opcode(&prior) == Op::Imul {

@@ -733,3 +733,31 @@ fn a_literal_copy_or_store_needs_a_still_live_register() {
         assert!(f.insts[at].ops[1].is_imm());
     }
 }
+
+#[test]
+fn a_byte_test_can_reuse_setcc_flags_for_each_equality_reader() {
+    let check = |ty, second: Cond| {
+        let r = Operand::make_reg(RDI);
+        let mut set = mk(Op::Setcc, TypeKind::Void, &[r]);
+        set.sub = CC_B.0;
+        let mut first = mk(Op::Setcc, TypeKind::Void, &[Operand::make_reg(RAX)]);
+        first.sub = CC_E.0;
+        let mut branch = mk(Op::Jcc, TypeKind::Void, &[Operand::make_label(0)]);
+        branch.sub = second.0;
+        let mut f = linear_block(&[
+            set,
+            mk(Op::Test, ty, &[r, r]),
+            first,
+            branch,
+            mk(Op::Cmp, TypeKind::I64, &[r, Operand::make_imm(1, 0)]),
+            branch,
+        ]);
+        drop_redundant_tests(&mut f, true);
+        assert_eq!(f.insts[0].opcode(), Op::Setcc);
+        assert_eq!(f.insts[5].sub, second.0);
+        (f.insts[1].opcode(), f.insts[2].sub, f.insts[3].sub)
+    };
+    assert_eq!(check(TypeKind::U8, CC_NE), (Op::Nop, CC_AE.0, CC_B.0));
+    assert_eq!(check(TypeKind::U32, CC_NE), (Op::Test, CC_E.0, CC_NE.0));
+    assert_eq!(check(TypeKind::U8, CC_G), (Op::Test, CC_E.0, CC_G.0));
+}
