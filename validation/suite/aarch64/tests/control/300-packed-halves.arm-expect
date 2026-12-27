@@ -1,0 +1,14 @@
+{
+  "lowir": true,
+  "hosted": true,
+  "units": [
+    "300-packed-halves.t.1"
+  ],
+  "commands": [
+    {
+      "exit": 0,
+      "stdout": ""
+    }
+  ],
+  "target": "aarch64-linux-gnu"
+}

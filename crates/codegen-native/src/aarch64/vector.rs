@@ -1139,7 +1139,7 @@ impl Selector<'_> {
                 let body = self.body_;
                 let low_half = inst.ops[0] == inst.ops[1]
                     && inst.next != kNoId
-                    && self.uses_[inst.result as usize] == 1
+                    && self.uses_.get(inst.result as usize) == Some(&1)
                     && body.instructions[inst.next as usize].op == Opcode::Vector
                     && body.instructions[inst.next as usize].sub == VectorOp::Toi64.0
                     && body.instructions[inst.next as usize].ops[0] == Value::temp(inst.result);
