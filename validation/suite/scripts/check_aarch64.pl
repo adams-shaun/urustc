@@ -178,6 +178,14 @@ for my $level (@{$expect->{levels} // [0..3]}) {
             die "$test: unexpected symbol $symbol at O$level\n" if $symbols =~ /^\s*Name: \Q$symbol\E \(\d+\)$/m;
         }
     }
+    if ($expect->{section_counts}) {
+        my $sections = run(0, $inspect, '--sections', $object);
+        for my $name (sort keys %{$expect->{section_counts}}) {
+            my $count = () = $sections =~ /^\s*Name: \Q$name\E \(\d+\)$/mg;
+            die "$test: $count sections named $name at O$level, not $expect->{section_counts}{$name}\n"
+                if $count != $expect->{section_counts}{$name};
+        }
+    }
     if ($expect->{shared_link}) {
         my $pic_object = "$directory/pic-unit.o";
         compile_unit($test, $pic_object, @flags, '-fPIC', '-x', 'c++');

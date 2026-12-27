@@ -17,7 +17,7 @@ pub use super::aarch64_encoder_cpp::{
 pub use super::aarch64_mir_writer_cpp::dump_function;
 pub use super::aarch64_pairs_cpp::{orders_memory, pair_accesses};
 pub use super::aarch64_reloads_cpp::forward_reloads;
-pub use super::aarch64_unwind_cpp::{add_section_symbol, emit_unwind, external_symbol};
+pub use super::aarch64_unwind_cpp::{FrameTable, add_section_symbol, emit_unwind, external_symbol};
 
 #[repr(u16)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

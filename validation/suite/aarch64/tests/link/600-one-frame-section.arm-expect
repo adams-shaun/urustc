@@ -1,0 +1,8 @@
+{
+  "source": true,
+  "units": ["600-one-frame-section.t.1"],
+  "llvm_interop": true,
+  "hosted": true,
+  "section_counts": {".eh_frame": 1},
+  "commands": [{"exit": 110, "stdout": ""}]
+}

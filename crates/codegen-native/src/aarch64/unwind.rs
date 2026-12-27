@@ -126,56 +126,98 @@ fn exception_table(
     add_section_symbol(object, index)
 }
 
+/// The `.eh_frame` section of an object, and the common entry (CIE) of the
+/// functions without and with a landing pad.
+///
+/// An object has one such section. When GNU ld collects unused sections, it
+/// follows a frame entry only from the function it describes, and it does so
+/// for a single `.eh_frame` section of each object. The entries of any other
+/// would keep every function they describe.
+pub struct FrameTable {
+    section: u32,
+    /// The section with the pointer to the personality routine.
+    cell: u32,
+    /// The offsets of the two common entries.
+    common: [u32; 2],
+}
+
+impl FrameTable {
+    /// The table of an object, with its section if every function has an
+    /// entry (`all`).
+    pub fn new(object: &mut ObjectFile, all: bool) -> Result<Self, BadAlloc> {
+        let mut table = Self {
+            section: kNoId,
+            cell: kNoId,
+            common: [kNoId; 2],
+        };
+        if all {
+            table.section(object)?;
+        }
+        Ok(table)
+    }
+
+    /// Whether section `index` serves the whole object, so that no
+    /// function's group may take it.
+    pub fn owns(&self, index: u32) -> bool {
+        index == self.section || index == self.cell
+    }
+
+    fn section(&mut self, object: &mut ObjectFile) -> Result<usize, BadAlloc> {
+        if self.section == kNoId {
+            self.section = object.add_section_name(c".eh_frame", SectionKind::Rodata, 8)?;
+        }
+        Ok(self.section as usize)
+    }
+
+    /// The offset of the common entry of functions with (`handler`) or
+    /// without a landing pad, which the first of them writes.
+    fn common(
+        &mut self,
+        object: &mut ObjectFile,
+        handler: bool,
+        darwin: bool,
+    ) -> Result<u32, BadAlloc> {
+        let known = self.common[usize::from(handler)];
+        if known != kNoId {
+            return Ok(known);
+        }
+        let index = self.section(object)?;
+        let mut cie = CieDescription {
+            return_column: 30,
+            initial: false,
+            personality: handler,
+            lsda_encoding: if handler { 0x1b } else { 0xff },
+            ..CieDescription::default()
+        };
+        vector::insert_copy(&mut cie.initial_rules, &[0x0c, 31, 0])?;
+        let offset = object.sections[index].bytes.len() as u32;
+        let field = encode_cie_description(&cie, &mut object.sections[index].bytes)?;
+        if handler {
+            let personality = external_symbol(object, c"__gxx_personality_v0")?;
+            if !darwin {
+                self.cell = object.sections.len() as u32;
+            }
+            let relocation = indirect_field(object, field, personality, darwin)?;
+            vector::push(&mut object.sections[index].relocations, relocation)?;
+        }
+        self.common[usize::from(handler)] = offset;
+        Ok(offset)
+    }
+}
+
 pub fn emit_unwind(
     function: &Function,
     symbol: u32,
     shared_code_symbol: u32,
-    shared_section: u32,
+    frames: &mut FrameTable,
     symbols: &[u32],
     object: &mut ObjectFile,
     darwin: bool,
 ) -> Result<(), BadAlloc> {
     let lsda = exception_table(function, symbols, object, darwin)?;
     let handler = lsda != kNoId;
-    let personality = if handler {
-        external_symbol(object, c"__gxx_personality_v0")?
-    } else {
-        kNoId
-    };
-    let cell = if handler && !darwin {
-        pointer_cell(object, personality)?
-    } else {
-        personality
-    };
-    let section_index = if handler || shared_section == kNoId {
-        object.add_section_name(c".eh_frame", SectionKind::Rodata, 8)?
-    } else {
-        shared_section
-    } as usize;
-    let section = &mut object.sections[section_index];
-    if section.bytes.is_empty() {
-        let defaults = CieDescription::default();
-        let mut cie = CieDescription {
-            return_column: 30,
-            initial: false,
-            ..defaults
-        };
-        vector::insert_copy(&mut cie.initial_rules, &[0x0c, 31, 0])?;
-        cie.personality = handler;
-        cie.lsda_encoding = if handler { 0x1b } else { 0xff };
-        let field = encode_cie_description(&cie, &mut section.bytes)?;
-        if handler {
-            vector::push(
-                &mut section.relocations,
-                Relocation {
-                    offset: u64::from(field),
-                    r#type: if darwin { DarwinPointerToGot } else { Prel32 },
-                    symbol: cell,
-                    addend: 0,
-                },
-            )?;
-        }
-    }
+    let cie = frames.common(object, handler, darwin)?;
+    let section_index = frames.section(object)?;
     let mut pc = 0;
     let mut rules = Vec::new();
     let mut bytes = DwarfBytes::new(&mut rules);
@@ -221,8 +263,10 @@ pub fn emit_unwind(
             }
         }
     }
+    let section = &mut object.sections[section_index];
     let (mut pc_field, mut lsda_field) = (0, 0);
     let description = FdeDescription {
+        cie,
         code_bytes: (function.code.len() as u32).wrapping_mul(4),
         lsda_encoding: if handler { 0x1b } else { 0xff },
         ..FdeDescription::default()

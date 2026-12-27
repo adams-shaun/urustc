@@ -141,6 +141,21 @@ A naked function has no `ret` of its own.
 through one, which takes the right `.cfi` lines. In `global_asm!`, `.word` has four bytes on
 Arm64 and two on x86-64.
 
+## Code that a program leaves out
+
+The linker drops the functions of a library that nothing refers to, if each has a
+section of its own. An unwinding program is the hard case, because the entries in
+`.eh_frame` refer to all functions. Put the entries of an object into one `.eh_frame`
+section, both for functions with cleanups and for those without. GNU `ld` looks through a
+single such section of each object. It takes a second one for ordinary data, and keeps
+whatever that refers to.
+
+The mistake is easy to miss, since the programs run. They are ten times as large, and some
+don't link. In the [workspace](../../validation/suite/rust-aarch64/tests/workspace/table/src/lib.rs),
+the crate `table` has a module `sensor` that needs symbols of a device. Nobody calls it, so
+the program must link without them. Compare the size of a small program with
+`-Cpanic=unwind` and `-Cpanic=abort`, too: the difference is about 100 KB, not megabytes.
+
 ## Libraries that a program loads
 
 A `cdylib` contains the parts of `std` that it uses, so the code of any library can end

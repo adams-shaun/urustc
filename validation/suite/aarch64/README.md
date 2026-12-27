@@ -204,6 +204,19 @@ SDK replay with the Mach-O objects.
 make -C pa39 check TEST=tests/runtime/600-inline-unwind.t
 ```
 
+Write one `.eh_frame` section for each Linux object. Give it a common entry
+(CIE) for functions with a personality routine and another for the rest. Each
+function's entry (FDE) refers to one of them by its distance. With
+`--gc-sections`, GNU `ld` treats one `.eh_frame` section of an object as unwind
+data and any other as ordinary data. Every function that ordinary data refers
+to stays in the program, along with everything that the function calls. Leave the
+section out of the group of an inline function: the linker drops the entry of
+a function whose group it discards.
+
+```sh
+make -C pa39 check TEST=tests/link/600-one-frame-section.t
+```
+
 ### Size optimization and source LTO
 
 Both Arm targets support the experimental `-Oz` size profile and full source LTO.
@@ -376,6 +389,7 @@ For example, the Apple calling-convention control uses the following fields.
 directions. Each command may also specify `args`. Use PA37’s `reference_assembly` for an independent assembly unit,
 `archive_units` for archive linking, and `reject_link` for an expected link failure.
 `absent_symbols` lists names that must be absent from the Linux ELF symbol table.
+`section_counts` gives the number of sections that an ELF object has of a name.
 The `quality.levels` and `quality.functions` fields publish the bounds for each
 named function; Clang's code for the fixture meets them too. `quality.own_functions`
 holds bounds for your compiler's code alone, where the rule is not one Clang follows. Keep expected output and exit status in the sidecar. Run one fixture with

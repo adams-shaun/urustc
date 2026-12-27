@@ -1,8 +1,8 @@
 use super::aarch64_assembly_cpp::checked_entry;
 use super::aarch64_link_h::Abs64;
 use super::aarch64_mir_h::{
-    Fixup, Function, Op, add_section_symbol, dump_function, emit_file_assembly, emit_unwind,
-    encode, external_symbol, kLeafKept, place_short_loops, prepare_global_assembly,
+    Fixup, FrameTable, Function, Op, add_section_symbol, dump_function, emit_file_assembly,
+    emit_unwind, encode, external_symbol, kLeafKept, place_short_loops, prepare_global_assembly,
 };
 use super::aarch64_selector_h::Selector;
 use super::allocation_cpp::Error;
@@ -343,11 +343,7 @@ pub fn compile_object(
         }
     }
     let code = object.add_section_name(c".text", obj::SectionKind::Text, 4)?;
-    let eh = if unwind_tables {
-        object.add_section_name(c".eh_frame", obj::SectionKind::Rodata, 8)?
-    } else {
-        kNoId
-    };
+    let mut frames = FrameTable::new(object, unwind_tables)?;
     let darwin = is_darwin(program.target);
     let code_symbol = if darwin {
         kNoId
@@ -470,12 +466,11 @@ pub fn compile_object(
         if (!has_assembly || assembly.is_some())
             && (unwind_tables || !function.exceptions.is_null())
         {
-            let unwind = if comdat { kNoId } else { eh };
             emit_unwind(
                 &function,
                 index,
                 code_symbol,
-                unwind,
+                &mut frames,
                 &symbols,
                 object,
                 darwin,
@@ -491,8 +486,10 @@ pub fn compile_object(
                 signature: index,
                 sections: Vec::new(),
             };
-            for k in first_section..object.sections.len() {
-                vector::push(&mut group.sections, k as u32)?;
+            for k in first_section as u32..object.sections.len() as u32 {
+                if !frames.owns(k) {
+                    vector::push(&mut group.sections, k)?;
+                }
             }
             vector::push(&mut weak_groups, group)?;
         }
