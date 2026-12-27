@@ -1,0 +1,153 @@
+global @a : obj<32x16> = {
+  u16 257
+  u16 4356
+  u16 8455
+  u16 12554
+  u16 16653
+  u16 20752
+  u16 24851
+  u16 28950
+  u16 33049
+  u16 37148
+  u16 41247
+  u16 45346
+  u16 49445
+  u16 53544
+  u16 57643
+  u16 61742
+}
+global @b : obj<32x16> = {
+  u16 5
+  u16 42
+  u16 153
+  u16 338
+  u16 597
+  u16 930
+  u16 1337
+  u16 1818
+  u16 2373
+  u16 3002
+  u16 3705
+  u16 4482
+  u16 5333
+  u16 6258
+  u16 7257
+  u16 8330
+}
+global @to : obj<64x16> = {
+  zero 64
+}
+
+function @blend(%a : ptr, %b : ptr, %to : ptr [alias=exclusive]) -> void [no_inline=yes] {
+  block ^entry:
+    %t1 = load v128 %a
+    %t2 = load v128 %b
+    %t3 = vector pmullw %t1, %t2
+    %t4 = vector fromi32 255
+    %t5 = vector pshuflw %t4, 0
+    %t6 = vector pshufd %t5, 0
+    %t7 = vector paddw %t3, %t6
+    %t8 = vector psrlwi %t7, 8
+    %t9 = vector psubw %t8, %t1
+    store v128 %t9, %to
+    return void
+}
+function @in_turn(%a : ptr, %b : ptr, %to : ptr [alias=exclusive]) -> void [no_inline=yes] {
+  block ^entry:
+    %t1 = load v128 %a
+    %t2 = load v128 %b
+    %t3 = vector paddw %t1, %t2
+    store v128 %t3, %to
+    %t48 = index u16 %to, 8
+    %t5 = vector psllwi %t3, 3
+    %t6 = vector pxor %t3, %t5
+    store v128 %t6, %t48
+    return void
+}
+function @overlapping(%a : ptr, %to : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    %t1 = load u16 %a
+    %t2 = binary mul u16 %t1, 3
+    store u16 %t2, %to
+    %t3 = index u16 %a, 1
+    %t4 = load u16 %t3
+    %t5 = binary mul u16 %t4, 3
+    %t6 = index u16 %to, 1
+    store u16 %t5, %t6
+    %t7 = index u16 %a, 2
+    %t8 = load u16 %t7
+    %t9 = binary mul u16 %t8, 3
+    %t10 = index u16 %to, 2
+    store u16 %t9, %t10
+    %t11 = index u16 %a, 3
+    %t12 = load u16 %t11
+    %t13 = binary mul u16 %t12, 3
+    %t14 = index u16 %to, 3
+    store u16 %t13, %t14
+    %t15 = index u16 %a, 4
+    %t16 = load u16 %t15
+    %t17 = binary mul u16 %t16, 3
+    %t18 = index u16 %to, 4
+    store u16 %t17, %t18
+    %t19 = index u16 %a, 5
+    %t20 = load u16 %t19
+    %t21 = binary mul u16 %t20, 3
+    %t22 = index u16 %to, 5
+    store u16 %t21, %t22
+    %t23 = index u16 %a, 6
+    %t24 = load u16 %t23
+    %t25 = binary mul u16 %t24, 3
+    %t26 = index u16 %to, 6
+    store u16 %t25, %t26
+    %t27 = index u16 %a, 7
+    %t28 = load u16 %t27
+    %t29 = binary mul u16 %t28, 3
+    %t30 = index u16 %to, 7
+    store u16 %t29, %t30
+    return void
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %a = addr @a
+    %b = addr @b
+    %to = addr @to
+    call void @blend(%a, %b, %to)
+    %next1 = index u8 %to, 16
+    call void @in_turn(%a, %b, %next1)
+    %next2 = index u8 %to, 2
+    call void @overlapping(%to, %next2)
+    jump ^unrolled_1
+
+  block ^unrolled_1:
+    %t6 = phi i64 [^unrolled_1: %t28, ^entry: 0]
+    %t7 = phi u32 [^unrolled_1: %t27, ^entry: 7]
+    %t8 = index u8 %to, %t6
+    %t9 = load u8 %t8
+    %t10 = convert zext u32 u8 %t9
+    %t11 = binary mul u32 %t7, 31
+    %t12 = binary add u32 %t10, %t11
+    %t13 = binary mul u32 %t12, 31
+    %t14 = index u8 %t8, 1
+    %t15 = load u8 %t14
+    %t16 = convert zext u32 u8 %t15
+    %t17 = binary add u32 %t16, %t13
+    %t18 = binary mul u32 %t17, 31
+    %t19 = index u8 %t8, 2
+    %t20 = load u8 %t19
+    %t21 = convert zext u32 u8 %t20
+    %t22 = binary add u32 %t21, %t18
+    %t23 = binary mul u32 %t22, 31
+    %t24 = index u8 %t8, 3
+    %t25 = load u8 %t24
+    %t26 = convert zext u32 u8 %t25
+    %t27 = binary add u32 %t26, %t23
+    %t28 = binary add i64 %t6, 4
+    %t29 = cmp ne i64 %t28, 64
+    branch %t29, ^unrolled_1, ^loop_exit_2
+
+  block ^loop_exit_2:
+    %high = binary ushr u32 %t27, 11
+    %both = binary xor u32 %high, %t27
+    %low = binary and u32 %both, 127
+    return i32 %low
+}

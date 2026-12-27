@@ -1,0 +1,12 @@
+# explicit-outcomes
+
+count(load v128) == 2 in @blend
+count(vector pmullw) == 1 in @blend
+count(vector psrlwi) == 1 in @blend
+count(store v128) == 1 in @blend
+none(/u16/) in @blend
+# Nothing is loaded for the second half.
+count(load v128) == 2 in @in_turn
+count(store v128) == 2 in @in_turn
+none(/(load|store|binary) .*u16/) in @in_turn
+none(v128) in @overlapping

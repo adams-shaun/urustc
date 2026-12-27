@@ -10,7 +10,7 @@ use super::passes_h::ContextBody;
 use super::passes_h::{FunctionContext, PassFunction};
 use super::scalar_fold_cpp::normalize_integer;
 use super::target_model_h::{is_aarch64, is_wasm};
-use super::vector_lanes_h::{lane_bytes, lane_operation};
+use super::vector_lanes_h::{lane_bytes, lane_operation, lane_shift};
 use crate::compat::{BadAlloc, sequence, vector};
 
 macro_rules! r {
@@ -226,33 +226,6 @@ impl<'a, 'ctx> LoopVectorizer<'a, 'ctx> {
     fn literal(&mut self, value: i64) -> Result<Value, BadAlloc> {
         integer_value(self.body_mut(), integer_literal(value))
     }
-}
-fn lane_shift(op: BinaryOp, r#type: Type, out: &mut VectorOp) -> bool {
-    let bytes = lane_bytes(r#type);
-    if r#type.is_float() || bytes < 2 {
-        return false;
-    }
-    *out = match op {
-        BinaryOp::Shl => match bytes {
-            2 => VectorOp::Psllwi,
-            4 => VectorOp::Pslldi,
-            _ => VectorOp::Psllqi,
-        },
-        BinaryOp::UShr => match bytes {
-            2 => VectorOp::Psrlwi,
-            4 => VectorOp::Psrldi,
-            _ => VectorOp::Psrlqi,
-        },
-        BinaryOp::Shr => {
-            if bytes == 2 {
-                VectorOp::Psrawi
-            } else {
-                VectorOp::Psradi
-            }
-        }
-        _ => return false,
-    };
-    op != BinaryOp::Shr || bytes <= 4
 }
 fn named(object: Value) -> bool {
     object.is(ValueKind::Slot) || object.is(ValueKind::Symbol)

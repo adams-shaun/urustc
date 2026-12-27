@@ -1133,6 +1133,11 @@ at a join or behind a test (`chosen`, `walked`). If a pass asks while it
 replaces values, some have users and no definition any more. Assume that such
 a value can be derived from every parameter (`read_back`).
 
+In `758-eight-lanes`, straight-line code does the same to eight neighbours of 16
+bits. Start at the stores and follow the operands back, eight at a time. Results
+that are in a vector already need no load (`in_turn`). Before you move a load,
+look for a store in between that may write what it reads (`overlapping`).
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is

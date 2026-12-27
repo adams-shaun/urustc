@@ -105,6 +105,34 @@ pub fn lane_operation(op: BinaryOp, r#type: Type, out: &mut VectorOp) -> bool {
     true
 }
 
+pub fn lane_shift(op: BinaryOp, r#type: Type, out: &mut VectorOp) -> bool {
+    let bytes = lane_bytes(r#type);
+    if r#type.is_float() || bytes < 2 {
+        return false;
+    }
+    *out = match op {
+        BinaryOp::Shl => match bytes {
+            2 => VectorOp::Psllwi,
+            4 => VectorOp::Pslldi,
+            _ => VectorOp::Psllqi,
+        },
+        BinaryOp::UShr => match bytes {
+            2 => VectorOp::Psrlwi,
+            4 => VectorOp::Psrldi,
+            _ => VectorOp::Psrlqi,
+        },
+        BinaryOp::Shr => {
+            if bytes == 2 {
+                VectorOp::Psrawi
+            } else {
+                VectorOp::Psradi
+            }
+        }
+        _ => return false,
+    };
+    op != BinaryOp::Shr || bytes <= 4
+}
+
 pub fn make_lane_instruction(
     body: &mut FunctionBody,
     op: VectorOp,

@@ -9,15 +9,18 @@ use super::lowir_types_h::*;
 use super::passes_h::{FunctionContext, PassFunction};
 use super::scalar_fold_h::{literal_constant, normalize_integer, same_constant};
 use super::vector_lanes_h::{
-    kMinLoopF64Phis, lane_bytes, lane_operation, make_lane_instruction, pack_loop_lanes,
+    kMinLoopF64Phis, lane_bytes, lane_operation, lane_shift, make_lane_instruction, pack_loop_lanes,
 };
 use crate::compat::{BadAlloc, sort, vector};
 
 const kBlockStores: usize = 64;
+const kListedStores: usize = 256;
 const kMaxNodes: usize = 24;
 const kMaxDepth: u32 = 8;
-const kMaxLanes: usize = 4;
+const kMaxLanes: usize = 8;
 const kSumLinks: u32 = 64;
+/// What eight scalars cost that become one vector.
+const kGatherCost: i32 = 15;
 const kKeptVectors: usize = 4;
 
 #[repr(u8)]
@@ -59,6 +62,14 @@ struct Kept {
     fold: [InstId; 2],
 }
 
+/// A vector, the values in its lanes, and the store that wrote it if one did.
+#[derive(Clone, Copy)]
+struct Made {
+    lanes: [Value; kMaxLanes],
+    vector: Value,
+    store: InstId,
+}
+
 fn reduction_lanes(op: BinaryOp, out: &mut VectorOp) -> bool {
     *out = match op {
         BinaryOp::Add => VectorOp::Paddd,
@@ -68,6 +79,16 @@ fn reduction_lanes(op: BinaryOp, out: &mut VectorOp) -> bool {
         _ => return false,
     };
     true
+}
+
+/// How many values of a type one vector holds, or none.
+fn lane_count(r#type: Type) -> u32 {
+    match r#type.kind() {
+        TypeKind::F64 => 2,
+        TypeKind::F32 | TypeKind::I32 | TypeKind::U32 => 4,
+        TypeKind::I16 | TypeKind::U16 => 8,
+        _ => 0,
+    }
 }
 
 struct BlockLanes<'a, 'ctx> {
@@ -83,9 +104,13 @@ struct BlockLanes<'a, 'ctx> {
     lane_type: Type,
     block: BlockId,
     tail: InstId,
+    noalias: NoaliasParams,
+    /// The vectors that this block has already.
+    vectors: Vec<Made>,
 }
 impl<'a, 'ctx> BlockLanes<'a, 'ctx> {
     fn new(context: &'a mut FunctionContext<'ctx>) -> Self {
+        let noalias = noalias_param_mask(context.program(), context.symbol);
         Self {
             c: context,
             position: Vec::new(),
@@ -99,6 +124,8 @@ impl<'a, 'ctx> BlockLanes<'a, 'ctx> {
             lane_type: Type::scalar(TypeKind::F64),
             block: kNoId,
             tail: kNoId,
+            noalias,
+            vectors: Vec::new(),
         }
     }
     /// The lent body, read through the context's loan.
@@ -152,6 +179,12 @@ impl BlockLanes<'_, '_> {
                 return Ok(true);
             }
             if store.flags & IF_TYPED.0 != 0 && typed && typed_types_apart(store.r#type, r#type) {
+                return Ok(true);
+            }
+            if self
+                .noalias
+                .exclusive_apart(self.c.program(), body, there.root, at.root)
+            {
                 return Ok(true);
             }
             // The pinned host C++ evaluates the right address argument first.
@@ -399,6 +432,13 @@ impl BlockLanes<'_, '_> {
         if !here {
             return self.add_gather(lanes);
         }
+        if let Some(made) = self.vector_of(lanes, last)? {
+            let index = self.add_gather(lanes)?;
+            let node = &mut self.nodes[index as usize];
+            node.kind = NodeKind::Loaded;
+            node.made = made;
+            return Ok(index);
+        }
         for n in 0..self.nodes.len() {
             let mut same = self.nodes[n].kind >= NodeKind::Loaded;
             let mut lane = 0;
@@ -482,23 +522,20 @@ impl BlockLanes<'_, '_> {
             };
         } else if shift {
             if !head.ops[1].is(ValueKind::Integer)
-                || (&self.c.body.literals)[head.ops[1].index as usize].low >= 32
+                || (&self.c.body.literals)[head.ops[1].index as usize].low
+                    >= u64::from(8 * lane_bytes(self.lane_type))
+                || !lane_shift(binary_op, self.lane_type, &mut op)
             {
                 return self.add_gather(lanes);
             }
-            op = if binary_op == BinaryOp::Shl {
-                VectorOp::Pslldi
-            } else if binary_op == BinaryOp::UShr {
-                VectorOp::Psrldi
-            } else {
-                VectorOp::Psradi
-            };
+        } else if self.lanes == 8 && binary_op == BinaryOp::Mul {
+            op = VectorOp::Pmullw;
         } else if self.lane_type.is_integer()
-            && BinaryOp(head.sub) == BinaryOp::Mul
+            && binary_op == BinaryOp::Mul
             && self.c.costs.packed_i32_multiply
         {
             op = VectorOp::Pmulld;
-        } else if !lane_operation(BinaryOp(head.sub), self.lane_type, &mut op) {
+        } else if !lane_operation(binary_op, self.lane_type, &mut op) {
             return self.add_gather(lanes);
         }
         let index = crate::compat::cpp_try!(self.add_gather(lanes)) as usize;
@@ -529,7 +566,9 @@ impl BlockLanes<'_, '_> {
                 | VectorOp::Addps
                 | VectorOp::Mulpd
                 | VectorOp::Mulps
+                | VectorOp::Paddw
                 | VectorOp::Paddd
+                | VectorOp::Pmullw
                 | VectorOp::Pmulld
                 | VectorOp::Pand
                 | VectorOp::Por
@@ -548,6 +587,120 @@ impl BlockLanes<'_, '_> {
         let r = crate::compat::cpp_try!(self.build(b, &right, stores, first, last, depth + 1));
         self.nodes[index].right = r;
         Ok(index as i32)
+    }
+    /// A vector made before `last` that has these values in its lanes.
+    fn vector_of(
+        &self,
+        lanes: &[Value; kMaxLanes],
+        last: InstId,
+    ) -> Result<Option<Value>, BadAlloc> {
+        for made in self.vectors.iter().rev() {
+            let def = self.body().temps[made.vector.index as usize].def;
+            if self.position[def as usize] >= self.position[last as usize] {
+                continue;
+            }
+            let mut same = true;
+            for lane in 0..self.lanes as usize {
+                same = same
+                    && (made.lanes[lane] == lanes[lane]
+                        || self.reads_lane(lanes[lane], made.store, lane)?);
+            }
+            if same {
+                return Ok(Some(made.vector));
+            }
+        }
+        Ok(None)
+    }
+    /// Whether `v` was loaded from a lane that the vector store `store` wrote.
+    fn reads_lane(&self, v: Value, store: InstId, lane: usize) -> Result<bool, BadAlloc> {
+        let body = self.body();
+        if store == kNoId || !v.is(ValueKind::Temp) {
+            return Ok(false);
+        }
+        let load = body.temps[v.index as usize].def;
+        let Some(read) = body.instructions.get(load as usize) else {
+            return Ok(false);
+        };
+        if read.op != Opcode::Load
+            || read.flags & IF_VOLATILE.0 != 0
+            || read.r#type != self.lane_type
+            || !self.same_block(self.block, v)
+            || self.position[load as usize] < self.position[store as usize]
+        {
+            return Ok(false);
+        }
+        let bytes = storage_bytes(self.lane_type);
+        let at = locate_steps(body, read.ops[0]);
+        let to = locate_steps(body, body.instructions[store as usize].ops[1]);
+        if !at.known
+            || !to.known
+            || at.root != to.root
+            || at.offset != to.offset.wrapping_add((lane as u64 * bytes) as i64)
+        {
+            return Ok(false);
+        }
+        self.unwritten(read, body.instructions[store as usize].next, load)
+    }
+    /// Whether nothing writes what `read` loads from `from` up to `stop`, which
+    /// follows it in the block.
+    fn unwritten(&self, read: &Instruction, from: InstId, stop: InstId) -> Result<bool, BadAlloc> {
+        let body = self.body();
+        let at = locate_steps(body, read.ops[0]);
+        let bytes = storage_bytes(read.r#type);
+        let typed = read.flags & IF_TYPED.0 != 0;
+        let mut id = from;
+        while id != stop {
+            let Some(inst) = body.instructions.get(id as usize) else {
+                return Ok(false);
+            };
+            if inst.op == Opcode::Store && inst.flags & IF_VOLATILE.0 == 0 {
+                if !self.apart(inst, read.ops[0], &at, bytes, read.r#type, typed)? {
+                    return Ok(false);
+                }
+            } else if !self.quiet(inst) {
+                return Ok(false);
+            }
+            id = inst.next;
+        }
+        Ok(true)
+    }
+    /// Remembers the vectors of the current nodes for later groups, the first
+    /// of which `store` has written.
+    fn keep_vectors(&mut self, root: i32, store: InstId) -> Result<(), BadAlloc> {
+        for (n, node) in self.nodes.iter().enumerate() {
+            if node.kind >= NodeKind::Loaded && !node.made.is(ValueKind::None) {
+                let made = Made {
+                    lanes: node.lanes,
+                    vector: node.made,
+                    store: if n as i32 == root { store } else { kNoId },
+                };
+                vector::push(&mut self.vectors, made)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// How many instructions make the vector of a node and all it reads.
+    fn vector_cost(&self, n: usize) -> i32 {
+        let node = &self.nodes[n];
+        if !node.made.is(ValueKind::None) {
+            return 0;
+        }
+        match node.kind {
+            NodeKind::Gather => kGatherCost,
+            NodeKind::Splat => 3,
+            NodeKind::Loaded => 1,
+            NodeKind::Operation => {
+                let side = |child: i32| {
+                    if child < 0 {
+                        0
+                    } else {
+                        self.vector_cost(child as usize)
+                    }
+                };
+                (1 + side(node.left) + side(node.right)).min(kGatherCost)
+            }
+        }
     }
     fn net_gain(&mut self, b: BlockId, roots: &[i32]) -> Result<i32, BadAlloc> {
         let mut removed = Vec::new();
@@ -618,7 +771,10 @@ impl BlockLanes<'_, '_> {
                         goes |= 1u8 << lane;
                     }
                 }
-                if going == 0 && node.kind >= NodeKind::Loaded {
+                if going == 0
+                    && node.kind >= NodeKind::Loaded
+                    && !(self.lanes == 8 && self.vector_cost(n) < kGatherCost)
+                {
                     let mut splat = true;
                     for lane in 1..self.lanes as usize {
                         splat = splat && node.lanes[lane] == node.lanes[0];
@@ -633,7 +789,7 @@ impl BlockLanes<'_, '_> {
                 let reads = node.kind == NodeKind::Operation;
                 if node.kind == NodeKind::Gather || node.kind == NodeKind::Splat {
                     gain = gain.wrapping_sub(if node.kind == NodeKind::Splat {
-                        1
+                        1 + i32::from(self.lanes == 8)
                     } else {
                         self.lanes as i32 - 1
                     });
@@ -650,7 +806,9 @@ impl BlockLanes<'_, '_> {
                         }
                     }
                 } else {
-                    gain = gain.wrapping_add(going - 1);
+                    // A vector that is there already costs nothing.
+                    let new = i32::from(node.made.is(ValueKind::None));
+                    gain = gain.wrapping_add(going - new);
                 }
                 for child in [node.left, node.right] {
                     if !operation || child < 0 {
@@ -716,7 +874,13 @@ impl BlockLanes<'_, '_> {
     fn lane_value(&mut self, v: Value) -> Result<Value, BadAlloc> {
         let body_ref = &mut *self.c.body;
         if self.lane_type.is_integer() {
-            let mut copy = make_instruction(Opcode::Copy, Type::scalar(TypeKind::I32));
+            let i32 = Type::scalar(TypeKind::I32);
+            let mut copy = make_instruction(Opcode::Copy, i32);
+            if self.lanes == 8 {
+                copy.op = Opcode::Convert;
+                copy.sub = ConvertOp::ZExt.0;
+                set_convert_source_type(&mut copy, self.lane_type);
+            }
             copy.ops[0] = crate::compat::cpp_try!(phi_input(&mut *body_ref, self.lane_type, v));
             let scalar = crate::compat::cpp_try!(self.emit(copy, copy.r#type));
             return self.vector(VectorOp::Fromi32, scalar, Value::none(), -1);
@@ -742,7 +906,10 @@ impl BlockLanes<'_, '_> {
         let node = self.nodes[index];
         let out = match node.kind {
             NodeKind::Splat => {
-                let lane = crate::compat::cpp_try!(self.lane_value(node.lanes[0]));
+                let mut lane = crate::compat::cpp_try!(self.lane_value(node.lanes[0]));
+                if self.lanes == 8 {
+                    lane = self.vector(VectorOp::Pshuflw, lane, Value::none(), 0)?;
+                }
                 crate::compat::cpp_try!(self.vector(
                     VectorOp::Pshufd,
                     lane,
@@ -755,6 +922,22 @@ impl BlockLanes<'_, '_> {
                     let low = crate::compat::cpp_try!(self.lane_value(node.lanes[0]));
                     let high = crate::compat::cpp_try!(self.lane_value(node.lanes[1]));
                     crate::compat::cpp_try!(self.vector(VectorOp::Unpcklpd, low, high, -1))
+                } else if self.lanes == 8 {
+                    let mut parts = [Value::none(); 8];
+                    for (part, lane) in parts.iter_mut().zip(node.lanes) {
+                        *part = self.lane_value(lane)?;
+                    }
+                    let joins = [
+                        VectorOp::Punpcklwd,
+                        VectorOp::Punpckldq,
+                        VectorOp::Punpcklqdq,
+                    ];
+                    for (level, op) in joins.into_iter().enumerate() {
+                        for k in 0..4 >> level {
+                            parts[k] = self.vector(op, parts[2 * k], parts[2 * k + 1], -1)?;
+                        }
+                    }
+                    parts[0]
                 } else {
                     let a = crate::compat::cpp_try!(self.lane_value(node.lanes[0]));
                     let b = crate::compat::cpp_try!(self.lane_value(node.lanes[1]));
@@ -858,16 +1041,17 @@ impl BlockLanes<'_, '_> {
         store.ops[1] = low.ops[1];
         store.location = low.location;
         crate::compat::cpp_try!(self.emit(store, Type::scalar(TypeKind::Void)));
-        let body_ref = &mut *self.c.body;
-        for lane in 0..self.lanes as usize {
-            let id = stores[first + lane].id;
-            {
-                let prev = previous_in_block(&*body_ref, b, id);
-                unlink_after(&mut *body_ref, b, prev, id);
-            }
-            self.c.block_of[id as usize] = kNoId;
-        }
+        self.keep_vectors(root, self.tail)?;
+        self.drop_stores(b, &stores[first..first + self.lanes as usize]);
         Ok(())
+    }
+    /// Removes scalar stores that a vector has replaced.
+    fn drop_stores(&mut self, b: BlockId, stores: &[Stored]) {
+        for store in stores {
+            let prev = previous_in_block(&self.c.body, b, store.id);
+            unlink_after(&mut self.c.body, b, prev, store.id);
+            self.c.block_of[store.id as usize] = kNoId;
+        }
     }
     fn group(
         &mut self,
@@ -995,16 +1179,9 @@ impl BlockLanes<'_, '_> {
                     let next = phi_incoming(&self.c.body, &phi, b);
                     let mut store = kNoId;
                     for &run in runs {
-                        let lanes = if (&self.c.body.instructions)[stores[run].id as usize]
-                            .r#type
-                            .kind()
-                            == TypeKind::F64
-                        {
-                            2
-                        } else {
-                            4
-                        };
-                        for lane in 0..lanes {
+                        let lanes =
+                            lane_count((&self.c.body.instructions)[stores[run].id as usize].r#type);
+                        for lane in 0..lanes as usize {
                             let s = (&self.c.body.instructions)[stores[run + lane].id as usize];
                             if s.ops[0] == next
                                 && s.r#type == phi.r#type
@@ -1712,12 +1889,8 @@ impl BlockLanes<'_, '_> {
         for a in 0..address.len() - 1 {
             for first in address[a]..address[a + 1] {
                 let r#type = body.instructions[stores[first].id as usize].r#type;
-                let count = if r#type.kind() == TypeKind::F64 { 2 } else { 4 };
-                let step = if r#type.kind() == TypeKind::F64 {
-                    8i64
-                } else {
-                    4
-                };
+                let count = lane_count(r#type) as usize;
+                let step = i64::from(lane_bytes(r#type));
                 let mut run = a + count < address.len();
                 let mut lane = 1;
                 while lane < count && run {
@@ -1763,11 +1936,8 @@ impl BlockLanes<'_, '_> {
                 position = position.wrapping_add(1);
                 if inst.op == Opcode::Store
                     && inst.flags & IF_VOLATILE.0 == 0
-                    && matches!(
-                        inst.r#type.kind(),
-                        TypeKind::F64 | TypeKind::F32 | TypeKind::I32 | TypeKind::U32
-                    )
-                    && stores.len() < kBlockStores
+                    && lane_count(inst.r#type) != 0
+                    && stores.len() < kListedStores
                 {
                     let at = locate_steps(body, inst.ops[1]);
                     if at.known {
@@ -1803,7 +1973,7 @@ impl BlockLanes<'_, '_> {
         }
         for r in 0..runs.len() {
             let r#type = (&self.c.body.instructions)[lanes[runs[r]].id as usize].r#type;
-            self.lanes = if r#type.kind() == TypeKind::F64 { 2 } else { 4 };
+            self.lanes = lane_count(r#type);
             self.lane_type = r#type;
             if self.group(b, &lanes, &runs, r)? {
                 return Ok(true);
@@ -1884,7 +2054,7 @@ impl BlockLanes<'_, '_> {
             for inst in &self.c.body.instructions {
                 stores = stores.wrapping_add(
                     (inst.op == Opcode::Store
-                        && (inst.r#type.is_float() || lane_bytes(inst.r#type) == 4))
+                        && (inst.r#type.is_float() || lane_count(inst.r#type) != 0))
                         as u32,
                 );
                 let mut op = VectorOp::Paddd;
@@ -1913,6 +2083,8 @@ impl BlockLanes<'_, '_> {
             let mut i = 0;
             while i < self.c.body.layout.len() {
                 let mut round = 0;
+                self.vectors.clear();
+                self.block = (&self.c.body.layout)[i];
                 while round < kBlockStores
                     && crate::compat::cpp_try!(self.block((&self.c.body.layout)[i]))
                 {

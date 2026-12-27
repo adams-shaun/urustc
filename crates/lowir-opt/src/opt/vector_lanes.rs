@@ -1,5 +1,5 @@
 pub use super::vector_lanes_cpp::{
-    lane_bytes, lane_bytes_for_read, lane_operation, lane_read, make_lane_instruction,
+    lane_bytes, lane_bytes_for_read, lane_operation, lane_read, lane_shift, make_lane_instruction,
 };
 
 pub const kMinLoopF64Phis: u32 = 16;
