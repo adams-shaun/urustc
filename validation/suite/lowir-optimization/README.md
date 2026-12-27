@@ -1122,6 +1122,17 @@ is constant, and compare eight bytes in place. Run these passes at the level tha
 was asked for, like the ones before. At O2, the comparison keeps the `xor` of the
 two words.
 
+In `756-an-object-reached-one-way`, a parameter has the fact `alias=exclusive`
+(`../pa8/lowir.md`). A store through a pointer from memory then leaves the
+object alone, so its fields can stay in registers. Work out for each pointer of
+the function whether it can be derived from the parameter. A pointer that is
+loaded can be, once the parameter was stored or passed to a function that keeps
+it (`kept`), but not when the function only used it (`lent`). Two pointers that
+compare equal can still differ in this. Do not put one in place of the other
+at a join or behind a test (`chosen`, `walked`). If a pass asks while it
+replaces values, some have users and no definition any more. Assume that such
+a value can be derived from every parameter (`read_back`).
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is

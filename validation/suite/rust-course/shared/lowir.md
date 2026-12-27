@@ -637,6 +637,7 @@ Omission means ordinary direct-value passing and has no explicit spelling.
 The currently defined alias values are:
 
 - `noalias`
+- `exclusive`
 
 The intended meaning is semantic, not host-ABI-specific:
 
@@ -645,6 +646,18 @@ The intended meaning is semantic, not host-ABI-specific:
   boundary whose argument denotes addressable storage
 - `noalias`: this incoming pointer is disjoint from every other pointer
   parameter on the same boundary that also carries `alias=noalias`
+- `exclusive`: while the function runs, no object that is written is reached
+  both through this pointer and through one that is not derived from it.
+  Derived are the pointers computed from this one, and, once it was stored or
+  passed to a call that may keep it, any pointer that is loaded or returned by
+  a call from then on. So a store through this pointer changes nothing that is
+  read through another parameter, a global, a local slot or an unrelated
+  pointer from memory, and the other way round. It does not promise that the
+  address never escapes or that accesses stay within `object_bytes`. A pointer
+  of other origin that compares equal is still not derived from it, so an
+  optimizer may not put one of the two in place of the other. Dropping the fact
+  is always valid. Rust source lowering states it for `&mut T` and for objects
+  that are passed by value in memory
 - `object_bytes=N`: `N` bytes starting at the pointer are readable when the
   function is entered, so a consumer may load from them where the code would
   not (out of a loop that may not run) as long as nothing that may free them

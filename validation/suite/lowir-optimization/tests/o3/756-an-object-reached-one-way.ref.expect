@@ -1,0 +1,10 @@
+# explicit-outcomes
+
+count(load i64) == 1 in @unrelated
+none(load) in @clear ^round
+count(load ptr) == 1 in @clear
+# Written by the store in between.
+count(load i64) == 2 in @handed_on
+count(load i64) == 1 in @lent
+count(load i64) == 2 in @kept
+count(load i64) == 1 in @read_back

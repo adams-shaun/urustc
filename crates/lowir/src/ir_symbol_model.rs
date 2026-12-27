@@ -292,7 +292,7 @@ pub const kCallReturnModeCount: u32 = CRM_NONNULL.0 as u32 + 1;
 
 pub const kParamPassingModeCount: u32 = PPM_BY_ADDRESS.0 as u32 + 1;
 
-pub const kParamAliasModeCount: u32 = PALM_EXCLUSIVE_RESULT.0 as u32 + 1;
+pub const kParamAliasModeCount: u32 = PALM_EXCLUSIVE.0 as u32 + 1;
 
 pub const kIndexProjectionKindCount: u32 = IPK_FIELD.0 as u32 + 1;
 
@@ -388,7 +388,7 @@ pub fn spelling_ParamPassingMode(value: ParamPassingMode) -> &'static CStr {
 
 pub fn spelling_ParamAliasMode(value: ParamAliasMode) -> &'static CStr {
     static kAliases: [&CStr; kParamAliasModeCount as usize] =
-        [c"", c"noalias", c"exclusive_result"];
+        [c"", c"noalias", c"exclusive_result", c"exclusive"];
     kAliases[value.0 as usize]
 }
 
@@ -839,6 +839,9 @@ pub const SF_COLD: SymbolFlag = SymbolFlag(128);
 pub const CRM_NONNULL: CallReturnMode = CallReturnMode(2);
 
 pub const PALM_EXCLUSIVE_RESULT: ParamAliasMode = ParamAliasMode(2);
+
+pub const PALM_EXCLUSIVE: ParamAliasMode = ParamAliasMode(3);
+
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct AggregateElement(pub u8);

@@ -23,6 +23,8 @@ pub mod bit_recurrences_cpp;
 pub mod bit_recurrences_h;
 #[path = "opt/block_lanes.rs"]
 pub mod block_lanes_cpp;
+#[path = "opt/function_ir/borrowed.rs"]
+pub mod borrowed_cpp;
 #[path = "opt/call_graph/reachability.rs"]
 pub mod call_graph_cpp;
 #[path = "opt/call_graph.rs"]

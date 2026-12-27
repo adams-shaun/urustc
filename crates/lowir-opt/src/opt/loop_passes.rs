@@ -1787,7 +1787,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                 (lp, header, pre),
                 apply,
                 &writes,
-                (result_bytes, noalias_params, sig),
+                (result_bytes, &noalias_params, sig),
                 limit,
                 &exits,
             )?;
@@ -1886,7 +1886,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
         (lp, header, pre): (u32, BlockId, BlockId),
         apply: bool,
         writes: &[LoopWrite],
-        (result_bytes, noalias_params, sig): (u64, NoaliasParams, Signature),
+        (result_bytes, noalias_params, sig): (u64, &NoaliasParams, Signature),
         limit: u32,
         exits: &[BlockId],
     ) -> Result<bool, BadAlloc> {
@@ -2173,7 +2173,7 @@ fn step_root(body: &FunctionBody, root: Value) -> bool {
         || (def.op == Opcode::Copy && def.r#type.is_pointer())
 }
 fn may_overlap(
-    (program, symbol, noalias_params): (&Program, SymbolId, NoaliasParams),
+    (program, symbol, noalias_params): (&Program, SymbolId, &NoaliasParams),
     body: &FunctionBody,
     w: &LoopWrite,
     at: &Located,

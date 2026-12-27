@@ -176,7 +176,7 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
                 self.c.program(),
                 self.c.symbol,
                 &self.c.body,
-                self.noalias_params,
+                &self.noalias_params,
                 Value::make(written.base, written.index),
                 Value::make(other.base, other.index),
                 both_written,

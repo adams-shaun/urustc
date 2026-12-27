@@ -47,6 +47,46 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
         self.c.stats.loops_removed.pre_increment();
         Ok(true)
     }
+    /// Whether a pointer that counts the passes is used after the loop, and
+    /// its bound is derived from another pointer. The bound cannot take its
+    /// place although it is equal: an exclusive object is reached only
+    /// through pointers that are derived from its parameter.
+    fn leaves_with_other_pointer(&self, lp: u32, test: &ExitTest, ivs: &[Induction]) -> bool {
+        let body = self.body();
+        let origin = |mut v: Value| {
+            while v.is(ValueKind::Temp)
+                && v.index >= body.parameter_count
+                && let Some(def) = body.instructions.get(r!(body, temps, v.index).def as usize)
+                && (matches!(def.op, Opcode::Addr | Opcode::Index)
+                    || (def.op == Opcode::Copy && def.r#type.is_pointer()))
+            {
+                v = def.ops[0];
+            }
+            v
+        };
+        let tested = |iv: &&Induction| {
+            iv.pointer && (iv.value == test.compared.index || iv.next == test.compared.index)
+        };
+        let Some(iv) = ivs.iter().find(tested) else {
+            return false;
+        };
+        if test.bound.is_literal() || origin(iv.init) == origin(test.bound) {
+            return false;
+        }
+        body.layout.iter().any(|&b| {
+            let mut read = false;
+            let mut i = r!(body, blocks, b).first;
+            while !read && !in_loop(&self.forest, lp, b) && i != kNoId {
+                let inst = r!(body, instructions, i);
+                let Ok(()) = for_each_operand_const(body, &inst, |v| {
+                    read = read || *v == test.compared;
+                    Ok::<(), std::convert::Infallible>(())
+                });
+                i = inst.next;
+            }
+            read
+        })
+    }
     pub(super) fn try_loop(&mut self, lp: u32) -> Result<bool, BadAlloc> {
         let pre = self.forest.loops[lp as usize].preheader;
         let header = self.forest.loops[lp as usize].header;
@@ -63,6 +103,9 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                 return self.fold_exit_values(lp, &mut test, &ivs);
             }
             return self.counted_fill(lp, &mut test, &ivs);
+        }
+        if self.leaves_with_other_pointer(lp, &test, &ivs) {
+            return Ok(false);
         }
         // Nested transforms borrow no context reference from this scope.
         {

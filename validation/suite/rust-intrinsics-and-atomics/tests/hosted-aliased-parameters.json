@@ -30,7 +30,7 @@
     "@in_row has ^function @in_row\\(%p0 : ptr \\[pass=indirect_result, [^]]*\\], %p1 : ptr, %p2 : ptr\\)",
     "@beside has ^function @beside\\(%p0 : ptr \\[pass=indirect_result, [^]]*\\], %p1 : ptr, %p2 : ptr\\)",
     "@cell has ^function @cell\\(%p0 : ptr \\[pass=indirect_result, [^]]*\\], %p1 : ptr, %p2 : ptr\\)",
-    "@row has \\(%p0 : ptr \\[alias=noalias, object_bytes=[0-9]+\\], %p1 : ptr \\[alias=noalias, object_bytes=8\\]\\)",
-    "@list has \\(%p0 : ptr, %p1 : ptr \\[alias=noalias, object_bytes=8\\]\\)"
+    "@row has \\(%p0 : ptr \\[alias=exclusive, object_bytes=[0-9]+\\], %p1 : ptr \\[alias=exclusive, object_bytes=8\\]\\)",
+    "@list has \\(%p0 : ptr, %p1 : ptr \\[alias=exclusive, object_bytes=8\\]\\)"
   ]
 }

@@ -115,6 +115,8 @@ fn symbol_layouts(out: &mut impl Write) {
     enum_layout!(out, ParamAliasMode, constants [
         PALM_DEFAULT,
         PALM_NOALIAS,
+        PALM_EXCLUSIVE_RESULT,
+        PALM_EXCLUSIVE,
     ]);
     enum_layout!(out, IndexProjectionKind, constants [
         IPK_NONE,

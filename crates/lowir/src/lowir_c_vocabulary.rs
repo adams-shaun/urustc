@@ -459,6 +459,7 @@ pub type CppgmParamAliasMode = u32;
 pub const CPPGM_ALIAS_DEFAULT: CppgmParamAliasMode = 0;
 pub const CPPGM_ALIAS_NOALIAS: CppgmParamAliasMode = 1;
 pub const CPPGM_ALIAS_EXCLUSIVE_RESULT: CppgmParamAliasMode = 2;
+pub const CPPGM_ALIAS_EXCLUSIVE: CppgmParamAliasMode = 3;
 pub type CppgmAggregateElement = u32;
 pub const CPPGM_ELEMENT_NONE: CppgmAggregateElement = 0;
 pub const CPPGM_ELEMENT_EMPTY: CppgmAggregateElement = 1;

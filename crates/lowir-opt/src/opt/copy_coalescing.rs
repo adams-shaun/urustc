@@ -1,4 +1,5 @@
 use super::function_ir_h::*;
+use super::ir_symbol_model_h::{PALM_EXCLUSIVE, PALM_NOALIAS};
 use super::lowir_builder_cpp::make_instruction;
 use super::lowir_builder_h::FunctionBuilder;
 use super::lowir_instruction_h::*;
@@ -189,6 +190,8 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
             changed: false,
         }
     }
+    /// Whether the objects at `a` and `b`, one of which is written, are
+    /// different ones.
     fn disjoint(&self, a: Value, b: Value) -> bool {
         if a == b {
             return false;
@@ -213,12 +216,13 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                 [program.symbols[self.c.symbol as usize].detail as usize]
                 .signature as usize];
             let params = program.parameter_list(sig);
-            return a.index < sig.parameter_count
-                && b.index < sig.parameter_count
-                && params[a.index as usize].metadata.alias
-                    == super::ir_symbol_model_h::PALM_NOALIAS
-                && params[b.index as usize].metadata.alias
-                    == super::ir_symbol_model_h::PALM_NOALIAS;
+            if a.index >= sig.parameter_count || b.index >= sig.parameter_count {
+                return false;
+            }
+            let [a, b] = [a, b].map(|v| params[v.index as usize].metadata.alias);
+            return a == PALM_EXCLUSIVE
+                || b == PALM_EXCLUSIVE
+                || (a == PALM_NOALIAS && b == PALM_NOALIAS);
         }
         false
     }

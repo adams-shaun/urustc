@@ -29,6 +29,11 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             return Ok(false);
         };
         let pairs = [(p0.index, v0), (p1.index, v1)];
+        // A pointer cannot stand in for an equal one that is derived from
+        // another parameter: only that one may reach an exclusive object.
+        if phi.r#type.is_pointer() && !v0.is_literal() && !v1.is_literal() && v0 != v1 {
+            return Ok(false);
+        }
         for u in [v0, v1] {
             {
                 let body = &*self.c.body;

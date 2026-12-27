@@ -805,16 +805,32 @@ pub fn exclusive_result_apart(
             || other.is(ValueKind::Symbol)
             || (other.is(ValueKind::Temp) && other.index != 0 && other.index < parameters))
 }
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 pub struct NoaliasParams {
     pub mask: u64,
     pub has_wide: bool,
+    /// The parameters whose objects nothing else reaches.
+    pub exclusive: u64,
+    borrowed: super::borrowed_cpp::Borrowed,
 }
 
 impl NoaliasParams {
     #[inline(always)]
-    pub fn any(self) -> bool {
-        self.mask != 0 || self.has_wide
+    pub fn any(&self) -> bool {
+        self.mask | self.exclusive != 0 || self.has_wide
+    }
+
+    /// Whether an exclusive parameter keeps the addresses `a` and `b` apart,
+    /// one of which is written.
+    #[inline]
+    pub fn exclusive_apart(
+        &self,
+        program: &Program,
+        body: &FunctionBody,
+        a: Value,
+        b: Value,
+    ) -> bool {
+        self.exclusive != 0 && (self.borrowed).apart(program, body, self.exclusive, a, b)
     }
 }
 
@@ -827,7 +843,12 @@ pub fn noalias_param_mask(program: &Program, function: SymbolId) -> NoaliasParam
     let params = program.parameter_list(sig);
     let mut out = NoaliasParams::default();
     for (idx, p) in params.iter().enumerate() {
-        if p.metadata.alias == super::ir_symbol_model_h::PALM_NOALIAS {
+        let alias = p.metadata.alias;
+        if alias == super::ir_symbol_model_h::PALM_EXCLUSIVE {
+            if idx < 64 {
+                out.exclusive |= 1u64 << idx;
+            }
+        } else if alias == super::ir_symbol_model_h::PALM_NOALIAS {
             if idx < 64 {
                 out.mask |= 1u64 << idx;
             } else {
@@ -843,7 +864,7 @@ pub fn noalias_parameter_apart_fast(
     program: &Program,
     function: SymbolId,
     body: &FunctionBody,
-    noalias: NoaliasParams,
+    noalias: &NoaliasParams,
     written: Value,
     other: Value,
     both_written: bool,
@@ -854,6 +875,9 @@ pub fn noalias_parameter_apart_fast(
         || other.is(ValueKind::None)
     {
         return false;
+    }
+    if noalias.exclusive_apart(program, body, written, other) {
+        return true;
     }
     let w_derived = written.is(ValueKind::Temp) && written.index >= body.parameter_count;
     let o_derived = other.is(ValueKind::Temp) && other.index >= body.parameter_count;
