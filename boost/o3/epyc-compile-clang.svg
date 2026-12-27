@@ -1,5 +1,5 @@
-<svg data-original-label="Boost compile CPU vs clang" data-original-message="4.72×" xmlns="http://www.w3.org/2000/svg" width="120" height="24" viewBox="0 0 120 24" role="img" aria-label="Boost compile CPU vs clang; AMD EPYC 7763 64-Core Processor; measured 0c4a0141ff667d5894e148d70b431c5af28f1f48; 35 commits behind main: 4.72×*">
-  <title>Boost compile CPU vs clang; AMD EPYC 7763 64-Core Processor; measured 0c4a0141ff667d5894e148d70b431c5af28f1f48; 35 commits behind main: 4.72×*</title>
+<svg data-original-label="Boost compile CPU vs clang" data-original-message="4.72×" xmlns="http://www.w3.org/2000/svg" width="120" height="24" viewBox="0 0 120 24" role="img" aria-label="Boost compile CPU vs clang; AMD EPYC 7763 64-Core Processor; measured 0c4a0141ff667d5894e148d70b431c5af28f1f48; 38 commits behind main: 4.72×*">
+  <title>Boost compile CPU vs clang; AMD EPYC 7763 64-Core Processor; measured 0c4a0141ff667d5894e148d70b431c5af28f1f48; 38 commits behind main: 4.72×*</title>
   <defs><clipPath id="badge"><rect width="120" height="24" rx="4"/></clipPath></defs>
   <g clip-path="url(#badge)">
     <rect width="64" height="24" fill="#555"/>
