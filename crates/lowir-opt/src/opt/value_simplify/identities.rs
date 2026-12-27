@@ -783,13 +783,15 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                     *out = source;
                     return Ok(true);
                 }
+                let bytes = u64::from(self.c.body.pointer_type().pointer_bytes());
+                let word = |t: Type| t.is_integer() && storage_bytes(t) == bytes;
                 if let Some(retype) = self.producer_view(source)
                     && retype.op == Opcode::Copy
                     && retype.ops[0].is(ValueKind::Temp)
                     && (float_twins(retype.r#type, typ)
                         || (retype.r#type.is_integer() && typ.is_integer())
-                        || (retype.r#type.is_pointer() && typ.kind() == TypeKind::I64)
-                        || (retype.r#type.kind() == TypeKind::I64 && typ.is_pointer()))
+                        || (retype.r#type.is_pointer() && word(typ))
+                        || (word(retype.r#type) && typ.is_pointer()))
                     && self
                         .c
                         .body

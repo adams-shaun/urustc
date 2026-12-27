@@ -1,0 +1,8 @@
+# explicit-outcomes
+
+count(call @double) == 1 in @apply
+none(load) in @apply
+none(copy) in @apply
+# This one depends on a parameter.
+none(call @double) in @apply_next
+count(load) >= 1 in @apply_next

@@ -1,0 +1,31 @@
+target wasm32 1
+
+global @table : obj<16x4> [storage=readonly, binding=internal] = {
+  zero 4
+  u32 4
+  u32 4
+  ptr addr @double
+}
+
+function @double(%object : ptr, %n : u32) -> u32 [binding=internal, no_inline=yes] {
+  block ^entry:
+    %factor = load u32 %object
+    %product = binary mul u32 %n, %factor
+    return u32 %product
+}
+function @apply(%object : ptr, %n : u32) -> u32 [no_inline=yes] {
+  block ^entry:
+    %result = call u32 @double(%object, %n) as (%arg0 : ptr, %arg1 : u32) -> u32
+    return u32 %result
+}
+function @apply_next(%object : ptr, %n : u32) -> u32 [no_inline=yes] {
+  block ^entry:
+    %table = addr @table
+    %table_bits = copy u32 %table
+    %next_bits = binary add u32 %n, %table_bits
+    %methods = copy ptr %next_bits
+    %slot = index u8 %methods, 12
+    %method = load ptr %slot
+    %result = call u32 %method(%object, %n) as (%arg0 : ptr, %arg1 : u32) -> u32
+    return u32 %result
+}

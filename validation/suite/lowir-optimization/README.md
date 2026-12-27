@@ -1036,6 +1036,10 @@ Its slot becomes a value, and each byte is then an `and` that makes room and an
 byte and which are zero. When it is in every place, the word is the byte times
 `0x0101...`. The value must fit in a byte, as `more_than_a_byte` shows.
 
+In `744-wasm-table-in-a-number` (`tests/regression/o2`), addresses have 32 bits.
+Ask the target for the size of an address before you decide that a copy to a
+number and back changes nothing.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is
