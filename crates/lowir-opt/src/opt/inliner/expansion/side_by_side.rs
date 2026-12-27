@@ -19,7 +19,6 @@
 
 use super::fold_cache::{Asked, Known};
 use super::*;
-use crate::compat::threads::Threads;
 use crate::in_turn::{Hand, Job, Needs, Outcome, in_turn};
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};

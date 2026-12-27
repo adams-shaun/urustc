@@ -12,8 +12,14 @@ use crate::compat::byte_string::{ByteString, StringError};
 use crate::compat::indexed::{DenseSlice, IndexSpace};
 use crate::compat::nullable_owned::NullableOwned;
 use crate::compat::owned::Owned;
+use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, vector};
+use crate::in_order::map_each;
 use std::mem;
+
+/// The functions that keep one thread busy much longer than it takes to
+/// start it.
+const THREAD_LOAD: usize = 1024;
 
 // Initialized stand-ins for C++ indeterminate scratch; seen/value.is_literal()
 // guard every observable read of these fields, just as in the source.
@@ -821,32 +827,27 @@ pub fn infer_optimized_readonly(program: &mut Program, id: SymbolId) -> Result<b
 }
 
 pub fn infer_function_memory(program: &mut Program) -> Result<bool, BadAlloc> {
-    infer_function_memory_with(program, false)
+    infer_function_memory_with(program, false, Threads::ONE)
 }
 
-pub fn infer_function_memory_with(program: &mut Program, extended: bool) -> Result<bool, BadAlloc> {
+pub fn infer_function_memory_with(
+    program: &mut Program,
+    extended: bool,
+    threads: Threads,
+) -> Result<bool, BadAlloc> {
     let mut graph = CallGraph::default();
     crate::compat::cpp_try!(build_call_graph(program, &mut graph, false));
     let n = graph.functions.len() as u32;
-    let mut writes = Vec::new();
-    crate::compat::cpp_try!(vector::assign(&mut writes, n as usize, 0u8));
-    let mut work = Vec::new();
-    for f in 0..n {
-        let symbol = &program.symbols[graph.functions[f as usize] as usize];
-        if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0
-            || !crate::compat::cpp_try!(writes_nothing_outside(
-                program,
-                program.functions[symbol.detail as usize]
-                    .body
-                    .get()
-                    .expect("a call graph function has a body"),
-                Some(&graph),
-            ))
-        {
-            writes[f as usize] = 1;
-            crate::compat::cpp_try!(vector::push(&mut work, f));
-        }
-    }
+    let threads = threads.for_load(n as usize, THREAD_LOAD);
+    let mut writes = map_each(threads, n as usize, |f| {
+        let symbol = &program.symbols[graph.functions[f] as usize];
+        let body = program.functions[symbol.detail as usize].body.get();
+        let body = body.expect("a call graph function has a body");
+        let writes = symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0
+            || !writes_nothing_outside(program, body, Some(&graph))?;
+        Ok::<_, BadAlloc>(u8::from(writes))
+    })?;
+    let mut work: Vec<u32> = (0..n).filter(|&f| writes[f as usize] != 0).collect();
     let mut caller_first = Vec::new();
     crate::compat::cpp_try!(vector::assign(
         &mut caller_first,

@@ -18,10 +18,16 @@ use super::target_model_h::{is_aarch64, is_wasm};
 use crate::compat::indexed::{BoundCsr, DenseSlice, DenseSliceMut, IndexSpace, OptIdx, ValidIdx};
 use crate::compat::nullable_owned::NullableOwned;
 use crate::compat::owned::Owned;
+use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, vector};
+use crate::in_order::map_each;
 use std::cell::RefCell;
 use std::mem::{self, ManuallyDrop};
 use std::sync::Arc;
+
+/// The functions whose shapes keep one thread busy much longer than it takes
+/// to start it.
+const SHAPES: usize = 1024;
 
 // Ordinary wave: the per-caller growth budget and the trivial leaf every
 // budget admits (a callee's own charge is priced in admit).
@@ -2673,32 +2679,51 @@ impl<'a> InlineWaveRunner<'a> {
 
     #[inline]
     fn refresh_shape(&mut self, f: usize) -> Result<(), BadAlloc> {
-        let symbol = self.graph_.functions[f];
         // A body that may have changed is folded afresh.
         if let Some(ahead) = &mut self.ahead_ {
             ahead.refresh(None);
         } else if f < self.folded_first_.len() {
             self.folded_first_[f] = kNoId;
         }
-        let shape = if self.source_required_ {
-            shape_of::<true>(self.program_, symbol, self.nounwind_, None)?
-        } else {
-            // An isolated body cannot be a caller or a callee in this wave.
-            // Keep address-taken targets because an indirect call may fold.
-            if self.graph_.observed[f] == 0
-                && !self.has_sites(f)
-                && self.calls_left(f as u32, Left::None)
-            {
-                return Ok(());
-            }
-            let graph = (self.graph_.recursive[f] != 0).then_some(&*self.graph_);
-            shape_of::<false>(self.program_, symbol, self.nounwind_, graph)?
-        };
+        let isolated = self.graph_.observed[f] == 0
+            && !self.has_sites(f)
+            && !self.source_required_
+            && self.calls_left(f as u32, Left::None);
+        // An isolated body cannot be a caller or a callee in this wave.
+        // Keep address-taken targets because an indirect call may fold.
+        if isolated {
+            return Ok(());
+        }
+        let shape = wave_shape(
+            self.program_,
+            self.nounwind_,
+            &self.graph_,
+            (f, self.source_required_),
+        )?;
         if let Some(ahead) = &mut self.ahead_ {
             ahead.refresh(Some(shape));
         } else {
             self.shapes_[f] = shape;
         }
+        Ok(())
+    }
+
+    /// The shapes of all functions before the wave.
+    fn shape_all(&mut self, threads: Threads) -> Result<(), BadAlloc> {
+        let (program, nounwind) = (&*self.program_, &**self.nounwind_);
+        let (graph, calls_in) = (&*self.graph_, &self.calls_in_);
+        let source_required = self.source_required_;
+        let count = graph.functions.len();
+        self.shapes_ = map_each(threads.for_load(count, SHAPES), count, |f| {
+            let called = calls_in[f] != 0;
+            let sites = graph.callee_first[f] != graph.callee_first[f + 1];
+            // An isolated body has none, as in `refresh_shape`.
+            if called || (!source_required && (graph.observed[f] != 0 || sites)) {
+                wave_shape(program, nounwind, graph, (f, source_required))
+            } else {
+                Ok(Shape::default())
+            }
+        })?;
         Ok(())
     }
 
@@ -2725,11 +2750,6 @@ impl<'a> InlineWaveRunner<'a> {
         build_call_graph(self.program_, &mut graph, self.source_required_)?;
         self.calls_in_ = mem::take(&mut graph.calls_in);
         self.graph_ = Arc::new(graph);
-        crate::compat::cpp_try!(vector::resize(
-            &mut self.shapes_,
-            self.graph_.functions.len(),
-            Shape::default()
-        ));
         if !self.source_required_ {
             crate::compat::cpp_try!(vector::assign(
                 &mut self.folded_failures_,
@@ -2742,11 +2762,7 @@ impl<'a> InlineWaveRunner<'a> {
                 kNoId
             ));
         }
-        for f in 0..self.graph_.functions.len() {
-            if !self.source_required_ || self.calls_in_[f] != 0 {
-                self.refresh_shape(f)?;
-            }
-        }
+        self.shape_all(team.map_or(Threads::ONE, |team| team.threads))?;
         let begun = match team {
             None => 0,
             Some(team) => self.run_side_by_side(team)?,
@@ -2809,6 +2825,21 @@ impl<'a> InlineWaveRunner<'a> {
             crate::compat::cpp_try!(infer_optimized_readonly(self.program_, caller));
         }
         Ok(())
+    }
+}
+/// The shape of a function as it is now.
+fn wave_shape(
+    program: &Program,
+    nounwind: &[u8],
+    graph: &CallGraph,
+    (f, source_required): (usize, bool),
+) -> Result<Shape, BadAlloc> {
+    let symbol = graph.functions[f];
+    if source_required {
+        shape_of::<true>(program, symbol, nounwind, None)
+    } else {
+        let graph = (graph.recursive[f] != 0).then_some(graph);
+        shape_of::<false>(program, symbol, nounwind, graph)
     }
 }
 fn addressed_slot(body: &FunctionBody, mut v: Value) -> u32 {

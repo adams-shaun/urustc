@@ -158,6 +158,33 @@ pub fn in_order<S, T: Default + Send, E>(
 /// less time than the asking.
 const RUN: usize = 16;
 
+/// What `make` makes of each of `0..count` on up to `threads` threads, in
+/// their order, or the first failure.
+pub fn map_each<T: Send, E: Send>(
+    threads: Threads,
+    count: usize,
+    make: impl Fn(usize) -> Result<T, E> + Sync,
+) -> Result<Vec<T>, E> {
+    if threads == Threads::ONE {
+        return (0..count).map(make).collect();
+    }
+    let mut all = Vec::with_capacity(count);
+    in_order(
+        threads,
+        count.div_ceil(RUN),
+        || (),
+        |(), run, made: &mut Vec<Result<T, E>>| {
+            let first = run * RUN;
+            made.extend((first..count.min(first + RUN)).map(&make));
+        },
+        |_, made| {
+            made.drain(..)
+                .try_for_each(|item| item.map(|item| all.push(item)))
+        },
+    )?;
+    Ok(all)
+}
+
 /// Checks the items `0..count` with `check` on up to `threads` threads and
 /// returns the failure of the first that fails. `state` is as for
 /// [`in_order`]: what a thread keeps may not decide what a check finds.
@@ -186,7 +213,7 @@ pub fn check_each<S, E: Send>(
 
 #[cfg(test)]
 mod tests {
-    use super::{check_each, in_order};
+    use super::{check_each, in_order, map_each};
     use crate::compat::threads::Threads;
 
     #[test]
@@ -240,6 +267,27 @@ mod tests {
             assert_eq!(run(1000, 1000), Ok(()));
             assert_eq!(run(1000, 999), Err(999));
             assert_eq!(run(1000, 517), Err(517));
+        }
+    }
+
+    #[test]
+    fn what_is_made_of_each_item_comes_in_order() {
+        for threads in [1, 2, 8] {
+            let run = |count: usize, fails: usize| {
+                map_each(Threads::exactly(threads), count, |index| {
+                    if index >= fails {
+                        Err(index)
+                    } else {
+                        Ok(index * 3)
+                    }
+                })
+            };
+            assert_eq!(run(0, 0), Ok(Vec::new()));
+            assert_eq!(
+                run(1001, 1001),
+                Ok((0..1001).map(|index| index * 3).collect())
+            );
+            assert_eq!(run(1001, 700), Err(700));
         }
     }
 }

@@ -8,8 +8,14 @@ use super::lowir_program_h::{FunctionBody, Program, SymbolKind};
 use super::lowir_types_h::{Opcode, ValueKind};
 use super::optimizer_h::OptimizerStats;
 use super::telemetry_h::Counter;
+use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, vector};
+use crate::in_order::map_each;
 use std::hash::{DefaultHasher, Hash, Hasher};
+
+/// The functions whose hashes keep one thread busy much longer than it takes
+/// to start it.
+const THREAD_LOAD: usize = 1024;
 
 fn body_of(program: &Program, symbol: SymbolId) -> &FunctionBody {
     program.functions[program.symbols[symbol as usize].detail as usize]
@@ -229,6 +235,7 @@ fn group_candidates(
     program: &Program,
     graph: &CallGraph,
     classes: &mut [u32],
+    threads: Threads,
 ) -> Result<Vec<Member>, BadAlloc> {
     let mut members = Vec::new();
     vector::reserve(&mut members, graph.functions.len())?;
@@ -256,13 +263,16 @@ fn group_candidates(
     for bucket in members.chunk_by_mut(same_key) {
         if bucket.len() == 1 {
             bucket[0].function = kNoId;
-            continue;
-        }
-        for member in bucket {
-            member.key = hashed(program, graph, member.function)?;
         }
     }
     members.retain(|m| m.function != kNoId);
+    let threads = threads.for_load(members.len(), THREAD_LOAD);
+    let keys = map_each(threads, members.len(), |at| {
+        hashed(program, graph, members[at].function)
+    })?;
+    for (member, key) in members.iter_mut().zip(keys) {
+        member.key = key;
+    }
     members.sort_unstable();
     // Most functions are alone under their hash and are never encoded
     // into a buffer.
@@ -422,6 +432,7 @@ fn apply(
 pub(super) fn merge_identical_functions(
     program: &mut Program,
     stats: &mut OptimizerStats,
+    threads: Threads,
 ) -> Result<u32, BadAlloc> {
     let mut graph = CallGraph::default();
     build_call_graph(program, &mut graph, false)?;
@@ -429,7 +440,7 @@ pub(super) fn merge_identical_functions(
     let mut classes = Vec::new();
     vector::reserve(&mut classes, graph.functions.len())?;
     classes.extend(0..graph.functions.len() as u32);
-    let mut members = group_candidates(program, &graph, &mut classes)?;
+    let mut members = group_candidates(program, &graph, &mut classes, threads)?;
     if !members.windows(2).any(|w| same_key(&w[0], &w[1])) {
         return Ok(0);
     }

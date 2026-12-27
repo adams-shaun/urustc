@@ -29,7 +29,7 @@ fn emit(program: &Program) -> String {
 fn fold(source: &str, expected: u32) -> String {
     let mut program = parse(source);
     let mut stats = OptimizerStats::default();
-    let removed = merge_identical_functions(&mut program, &mut stats).unwrap();
+    let removed = merge_identical_functions(&mut program, &mut stats, Threads::ONE).unwrap();
     assert_eq!(removed, expected, "{source}");
     #[cfg(not(feature = "telemetry-off"))]
     assert_eq!(stats.functions_merged, expected as u64);
@@ -186,7 +186,8 @@ function @right() -> void [binding=internal] { block ^e: call void @consume(@b) 
         vcall_offset: 0,
     });
     assert_eq!(
-        merge_identical_functions(&mut program, &mut OptimizerStats::default()).unwrap(),
+        merge_identical_functions(&mut program, &mut OptimizerStats::default(), Threads::ONE)
+            .unwrap(),
         0
     );
 }
@@ -201,7 +202,8 @@ fn literal_indices_are_local_to_each_function() {
     body.instructions[0].ops[1].index = body.literals.len() as u32 - 1;
     body.literals[first.index as usize].high = 1;
     assert_eq!(
-        merge_identical_functions(&mut program, &mut OptimizerStats::default()).unwrap(),
+        merge_identical_functions(&mut program, &mut OptimizerStats::default(), Threads::ONE)
+            .unwrap(),
         1
     );
 }
@@ -212,13 +214,13 @@ fn retained_duplicates_are_counted_once() {
     let globals = "global @p : ptr = addr @first\nglobal @q : ptr = addr @second\n";
     let mut program = parse(&format!("{TWINS}{globals}"));
     let mut stats = OptimizerStats::default();
-    merge_identical_functions(&mut program, &mut stats).unwrap();
+    merge_identical_functions(&mut program, &mut stats, Threads::ONE).unwrap();
     assert_eq!(
         (stats.duplicates_observed, stats.duplicates_retained_binding),
         (1, 0)
     );
     let mut strong = parse(&TWINS.replace("internal", "strong"));
-    merge_identical_functions(&mut strong, &mut stats).unwrap();
+    merge_identical_functions(&mut strong, &mut stats, Threads::ONE).unwrap();
     assert_eq!(
         (stats.duplicates_observed, stats.duplicates_retained_binding),
         (1, 1)

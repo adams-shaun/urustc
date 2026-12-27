@@ -17,7 +17,7 @@ use super::lowir_instruction_h::*;
 use super::lowir_local_kinds_h::SlotKind;
 use super::lowir_program_h::*;
 use super::lowir_types_h::*;
-use super::optimizer_finishing::{Findings, Finisher, finish_functions};
+use super::optimizer_finishing::{Findings, Finisher, is_open, visit_functions};
 use super::passes_h::DetachedContext;
 use super::return_tables_cpp::{
     FORM_BYTE_RESULT_TABLES, FORM_PHI_RESULT_TABLES, FORM_RETURN_TABLES, GUARD_SPARSE_SWITCHES,
@@ -1598,15 +1598,25 @@ fn form_late_selects(context: &mut FunctionContext) -> Result<bool, StringError>
     }
 }
 
-pub(super) fn finish_function(
-    program: &mut Program,
+/// The last passes over a function.
+fn finish_function(
+    finisher: &mut Finisher,
+    findings: &Findings,
     symbol: SymbolId,
-    stats: &mut OptimizerStats,
-    options: &OptimizerOptions,
-    (nounwind, unwritten, sealed): (&mut Vec<u8>, &mut Vec<u8>, &Vec<u8>),
-    moved: Option<&Vec<u8>>,
-    (bit_tables, return_table_names): (&mut BitTablePool, &mut u32),
 ) -> Result<(), StringError> {
+    let Finisher {
+        program,
+        stats,
+        nounwind,
+        unwritten,
+        return_table_names,
+        bit_tables,
+    } = finisher;
+    let Findings {
+        options,
+        sealed,
+        moved,
+    } = *findings;
     {
         let detail = program.symbols[symbol as usize].detail;
         let addressed = !program.functions[detail as usize]
@@ -2318,6 +2328,31 @@ fn finish_exception_effects(
     Ok(())
 }
 
+/// Lets the ways out of a function share what they have in common.
+fn merge_exits(
+    finisher: &mut Finisher,
+    findings: &Findings,
+    symbol: SymbolId,
+) -> Result<(), StringError> {
+    let options = findings.options;
+    let (program, stats) = (&mut *finisher.program, &mut *finisher.stats);
+    let mut owned_context = DetachedContext::new(program, symbol, stats, options.level);
+    with_context_pool(|pool| {
+        let pooled = PooledContext::new(&mut owned_context, pool);
+        let context = &mut *pooled.context;
+        enable_verify(context, options);
+        let (merged, created_slot) = super::cfg_cleanup_cpp::tail_merge_pre_inline(context)?;
+        if merged {
+            run_pass(context, &CLEANUP_CFG, c"cleanup_cfg")?;
+        }
+        if created_slot {
+            run_pass(context, &PROMOTE_SLOTS, c"promote_slots")?;
+            run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+        }
+        Ok(())
+    })
+}
+
 fn inline_program(
     program: &mut Program,
     options: &OptimizerOptions,
@@ -2341,40 +2376,25 @@ fn inline_program(
         // Collapse duplicate early-exit drop ladders (e.g. repeated `?` /
         // destructor chains) before the first inline wave expands leaf
         // destructors (`Vec::drop` / `free`) into every exit path.
-        for index in 0..program.order.len() {
-            let symbol = program.order[index];
-            let record = program.symbols[symbol as usize];
-            if record.kind != SymbolKind::FunctionDefinition {
-                continue;
-            }
-            let eligible = program.functions[record.detail as usize]
-                .body
-                .get()
-                .is_some_and(|b| b.layout.len() >= 4 && b.code_labels.is_empty());
-            if !eligible {
-                continue;
-            }
-            let mut owned_context = DetachedContext::new(program, symbol, stats, level);
-            with_context_pool(|pool| -> Result<(), StringError> {
-                let pooled = PooledContext::new(&mut owned_context, pool);
-                let context = &mut *pooled.context;
-                enable_verify(context, options);
-                let (merged, created_slot) =
-                    crate::compat::cpp_try!(super::cfg_cleanup_cpp::tail_merge_pre_inline(context));
-                if merged {
-                    crate::compat::cpp_try!(run_pass(context, &CLEANUP_CFG, c"cleanup_cfg"));
-                }
-                if created_slot {
-                    crate::compat::cpp_try!(run_pass(context, &PROMOTE_SLOTS, c"promote_slots"));
-                    crate::compat::cpp_try!(run_pass(
-                        context,
-                        &REMOVE_DEAD_CODE,
-                        c"remove_dead_code"
-                    ));
-                }
-                Ok(())
-            })?;
-        }
+        let has_exits = |body: BodyRef<'_>| body.layout.len() >= 4 && body.code_labels.is_empty();
+        let eligible = |&symbol: &SymbolId| {
+            is_open(program, symbol) && program.body_of(symbol).is_some_and(has_exits)
+        };
+        let symbols: Vec<SymbolId> = program.order.iter().copied().filter(eligible).collect();
+        let finisher = Finisher {
+            program,
+            stats,
+            nounwind,
+            unwritten,
+            return_table_names,
+            bit_tables: BitTablePool::default(),
+        };
+        let findings = Findings {
+            options,
+            sealed,
+            moved: None,
+        };
+        visit_functions(finisher, &findings, threads, (&symbols, merge_exits))?;
     }
     simplify_inline_wave(
         program,
@@ -2496,7 +2516,8 @@ pub fn optimize_program(
     let start = crate::compat::host_metrics::steady_now();
     count_program(program, &mut stats.instructions_in, &mut stats.blocks_in);
     if options.level > 0 {
-        let (mut original, input_size) = prepare_program_optimization(program, options, stats)?;
+        let (mut original, input_size) =
+            prepare_program_optimization(program, options, stats, threads)?;
         let level = options.level;
         let mut nounwind = Vec::new();
         crate::compat::cpp_try!(vector::resize(&mut nounwind, program.symbols.len(), 0u8));
@@ -2640,6 +2661,7 @@ pub fn optimize_program(
                 crate::compat::cpp_try!(super::interprocedural_cpp::infer_function_memory_with(
                     program,
                     level >= 3,
+                    threads,
                 ));
             }
             let moved_late = level >= 2
@@ -2668,14 +2690,17 @@ pub fn optimize_program(
                     sealed: &sealed,
                     moved: moved_late.then_some(&moved),
                 };
-                finish_functions(finisher, &findings, threads)?;
+                let symbols: Vec<SymbolId> = (0..finisher.program.symbols.len() as u32)
+                    .filter(|&symbol| is_open(finisher.program, symbol))
+                    .collect();
+                visit_functions(finisher, &findings, threads, (&symbols, finish_function))?;
             }
             if options.minimize_size && super::target_model_h::is_wasm(program.target) {
                 finish_exception_effects(program, stats, options)?;
             }
         }
     }
-    finish_program_optimization(program, options, stats, start)
+    finish_program_optimization(program, options, stats, (start, threads))
 }
 
 fn initial_inline_budgets(input_size: u64) -> super::inliner_h::InlineBudgets {
@@ -2781,6 +2806,7 @@ fn prepare_program_optimization(
     program: &mut Program,
     options: &OptimizerOptions,
     stats: &mut OptimizerStats,
+    threads: Threads,
 ) -> Result<(Vec<u32>, u64), StringError> {
     super::object_aliases_cpp::canonicalize_object_aliases(program)?;
     for function in program.functions.iter_mut() {
@@ -2789,7 +2815,7 @@ fn prepare_program_optimization(
         }
     }
     if options.merge_functions {
-        super::function_merging::merge_identical_functions(program, stats)?;
+        super::function_merging::merge_identical_functions(program, stats, threads)?;
         if options.verify_passes {
             verify_program_pass(
                 program,
@@ -2839,7 +2865,7 @@ fn finish_program_optimization(
     program: &mut Program,
     options: &OptimizerOptions,
     stats: &mut OptimizerStats,
-    start: i64,
+    (start, threads): (i64, Threads),
 ) -> Result<(), StringError> {
     if options.level == 1 {
         // Copy each order entry: no table borrow spans a pass demand. The
@@ -2913,7 +2939,7 @@ fn finish_program_optimization(
     // callees they name, and are the same code once those are inlined and
     // the bodies simplified: fold what optimization left identical.
     if options.merge_functions && options.level >= 2 {
-        super::function_merging::merge_identical_functions(program, stats)?;
+        super::function_merging::merge_identical_functions(program, stats, threads)?;
         if options.verify_passes {
             verify_program_pass(
                 program,

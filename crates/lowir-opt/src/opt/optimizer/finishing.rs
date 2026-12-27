@@ -1,9 +1,9 @@
-//! The last passes over every function, on as many threads as there are.
+//! Passes that visit each function once, on as many threads as there are:
+//! those before the first inline wave and the last ones.
 
 use super::bit_recurrences_h::BitTablePool;
 use super::lowir_instruction_h::SymbolId;
 use super::lowir_program_h::{Facts, Phase, Program, SymbolKind};
-use super::optimizer_cpp::finish_function;
 use super::optimizer_h::{OptimizerOptions, OptimizerStats};
 use crate::compat::BadAlloc;
 use crate::compat::byte_string::StringError;
@@ -21,7 +21,7 @@ const AHEAD: usize = 32;
 /// stops them, and each start costs a copy of the program's tables.
 const STOPS: usize = 16;
 
-/// What the last passes read about the program and leave as it is.
+/// What the passes read about the program and leave as it is.
 pub(super) struct Findings<'a> {
     pub(super) options: &'a OptimizerOptions,
     pub(super) sealed: &'a Vec<u8>,
@@ -29,7 +29,7 @@ pub(super) struct Findings<'a> {
     pub(super) moved: Option<&'a Vec<u8>>,
 }
 
-/// What finishing a function may change besides its body.
+/// What a visit may change besides the function's body.
 pub(super) struct Finisher<'a> {
     pub(super) program: &'a mut Program,
     pub(super) stats: &'a mut OptimizerStats,
@@ -39,37 +39,26 @@ pub(super) struct Finisher<'a> {
     pub(super) bit_tables: BitTablePool,
 }
 
-impl Finisher<'_> {
-    fn finish(&mut self, findings: &Findings, symbol: SymbolId) -> Result<(), StringError> {
-        finish_function(
-            self.program,
-            symbol,
-            self.stats,
-            findings.options,
-            (self.nounwind, self.unwritten, findings.sealed),
-            findings.moved,
-            (&mut self.bit_tables, self.return_table_names),
-        )
-    }
+/// What is done with one function.
+pub(super) type Step = fn(&mut Finisher, &Findings, SymbolId) -> Result<(), StringError>;
 
-    /// Finishes one function of a phase. False if that has to wait for its
+impl Finisher<'_> {
+    /// Visits one function of a phase. False if that has to wait for its
     /// turn; in its turn, if it failed.
-    fn visit(&mut self, findings: &Findings, phase: &Phase, place: usize) -> bool {
+    fn visit(&mut self, step: Step, findings: &Findings, phase: &Phase, place: usize) -> bool {
         let begun = self.program.begin_visit(place as u32);
-        let done = begun.is_ok() && self.finish(findings, phase.symbol(place)).is_ok();
+        let done = begun.is_ok() && step(self, findings, phase.symbol(place)).is_ok();
         self.program.end_visit(done, Facts::default())
     }
 }
 
-/// Finishes every function of the program in the order of the symbols.
-pub(super) fn finish_functions(
+/// Takes a step with each of the functions, in this order.
+pub(super) fn visit_functions(
     mut finisher: Finisher,
     findings: &Findings,
     threads: Threads,
+    (symbols, step): (&[SymbolId], Step),
 ) -> Result<(), StringError> {
-    let symbols: Vec<SymbolId> = (0..finisher.program.symbols.len() as u32)
-        .filter(|&symbol| is_open(finisher.program, symbol))
-        .collect();
     let mut finished = 0;
     for _ in 0..STOPS {
         let load = (symbols[finished..].iter())
@@ -79,11 +68,12 @@ pub(super) fn finish_functions(
         if threads == Threads::ONE || finished == symbols.len() {
             break;
         }
-        let Some(phase) = finisher.program.divide(&symbols, false)? else {
+        let Some(phase) = finisher.program.divide(symbols, false)? else {
             break;
         };
         let before = finished;
-        (finisher, finished) = finish_side_by_side(finisher, findings, &phase, before, threads)?;
+        (finisher, finished) =
+            visit_side_by_side(finisher, findings, &phase, before, (threads, step))?;
         finisher.program.reunite(phase, finished)?;
         if finished == before {
             // The function failed in its turn, for want of memory.
@@ -91,25 +81,26 @@ pub(super) fn finish_functions(
         }
     }
     for &symbol in &symbols[finished..] {
-        finisher.finish(findings, symbol)?;
+        step(&mut finisher, findings, symbol)?;
     }
     Ok(())
 }
 
-fn is_open(program: &Program, symbol: SymbolId) -> bool {
+/// Whether the symbol is a function with a body.
+pub(super) fn is_open(program: &Program, symbol: SymbolId) -> bool {
     let symbol = &program.symbols[symbol as usize];
     symbol.kind == SymbolKind::FunctionDefinition
         && !program.functions[symbol.detail as usize].body.is_null()
 }
 
-/// Finishes the functions of the phase from place `from` on, until one has
+/// Visits the functions of the phase from place `from` on, until one has
 /// changed what the threads share. Returns how many are finished then.
-fn finish_side_by_side<'a>(
+fn visit_side_by_side<'a>(
     finisher: Finisher<'a>,
     findings: &Findings,
     phase: &Phase,
     from: usize,
-    threads: Threads,
+    (threads, step): (Threads, Step),
 ) -> Result<(Finisher<'a>, usize), StringError> {
     for place in 0..from {
         phase.pass_over(place, Facts::default());
@@ -137,8 +128,9 @@ fn finish_side_by_side<'a>(
                                 return_table_names: 0,
                             })
                         });
-                        let made = (own.as_mut())
-                            .is_some_and(|own| own.finisher().visit(findings, phase, from + task));
+                        let made = (own.as_mut()).is_some_and(|own| {
+                            own.finisher().visit(step, findings, phase, from + task)
+                        });
                         let outcome = if made { Outcome::Made } else { Outcome::Waits };
                         hand.tried(task, outcome);
                     }
@@ -147,7 +139,7 @@ fn finish_side_by_side<'a>(
                         main: mut finisher,
                         again,
                     } => {
-                        let done = !again || finisher.visit(findings, phase, from + task);
+                        let done = !again || finisher.visit(step, findings, phase, from + task);
                         if done {
                             phase.settle(from + task);
                         }
