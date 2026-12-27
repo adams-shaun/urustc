@@ -42,11 +42,28 @@ impl TestMerging<'_, '_> {
     // booleans (from Rust comparisons) follow the same rule safely.
     pub(super) fn boolean_select(&mut self, id: InstId) -> bool {
         let inst = &self.body().instructions[id as usize];
-        let [cond, yes, no] = inst.ops;
+        let [mut cond, yes, no] = inst.ops;
         let kind = inst.r#type.kind();
-        if !cond.is(ValueKind::Temp) || self.body().temps[cond.index as usize].r#type.kind() != kind
-        {
+        if !cond.is(ValueKind::Temp) {
             return false;
+        }
+        if self.body().temps[cond.index as usize].r#type.kind() != kind {
+            // A short-circuit expression can select the truncated form of
+            // its own comparison. Only a proven 0/1 word survives truncation.
+            if kind != TypeKind::I1 || !self.producer(cond).is_some_and(|d| d.op == Opcode::Compare)
+            {
+                return false;
+            }
+            let Some(bit) = [yes, no].into_iter().find(|&v| {
+                self.producer(v).is_some_and(|d| {
+                    d.op == Opcode::Convert
+                        && ConvertOp(d.sub) == ConvertOp::Trunc
+                        && d.ops[0] == cond
+                })
+            }) else {
+                return false;
+            };
+            cond = bit;
         }
         if kind != TypeKind::I1
             && !(kind == TypeKind::U8
@@ -63,6 +80,7 @@ impl TestMerging<'_, '_> {
             return false;
         }
         let slot = &mut self.body_mut().instructions[id as usize];
+        slot.ops[0] = cond;
         slot.ops[2] = Value::none();
         if on && off {
             slot.op = Opcode::Copy;

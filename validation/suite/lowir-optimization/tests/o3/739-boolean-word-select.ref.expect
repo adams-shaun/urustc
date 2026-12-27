@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+count(cmp) <= 1 in @inside
+none(select) in @inside
+count(cmp) <= 1 in @outside
+none(select) in @outside
