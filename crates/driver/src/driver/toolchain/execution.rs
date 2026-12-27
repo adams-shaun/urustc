@@ -1,4 +1,6 @@
 // (C) 2013 CPPGM Foundation www.cppgm.org. See NOTICE.
+use urc_common::compat::threads::Threads;
+
 use super::{
     aarch64_link_h::read_input as read_aarch64_input,
     analyzer_h::{AnalysisMode, Analyzer},
@@ -1012,6 +1014,7 @@ pub fn optimize_unit(
     invocation: &Invocation,
     eh_model: EhModel,
     language: SourceLanguage,
+    threads: Threads,
     cout: &mut dyn OutputStream,
     cerr: &mut StandardError<'_>,
 ) -> Result<(), Failure> {
@@ -1019,6 +1022,7 @@ pub fn optimize_unit(
         return Ok(());
     }
     let mut options = crate::compat::cpp_try!(copy_optimizer(&invocation.optimizer));
+    options.threads = threads;
     options.inline_thunk_targets = eh_model == EhModel::Course;
     options.prune_private_c_data = language == SourceLanguage::C;
     let mut stats = (invocation.stats && options.merge_functions)
