@@ -41,6 +41,12 @@ pub struct PlacedCall {
     node: NodeId,
 }
 
+impl PlacedCall {
+    pub(super) fn closure(&mut self) -> &mut u32 {
+        &mut self.id
+    }
+}
+
 impl Body<'_, '_> {
     /// Call `node`'s callee of type `callee` through its overloaded
     /// `Deref` steps: the last step's referent, the steps' fact positions

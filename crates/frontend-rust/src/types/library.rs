@@ -40,6 +40,7 @@
 use super::adt::{Adt, CLONE, CMP_TRAITS, COPY, EQ, Field, PARTIAL_EQ, Repr};
 use super::discr::Value;
 use super::drops::SelfInfo;
+use super::extent::census;
 use super::generics::{ParamDecl, SIZED_BOUND};
 use super::ty::{self, List, Region, TyId, TyKind};
 use super::{Cx, LifetimeParam, TResult};
@@ -591,6 +592,12 @@ pub struct LibraryTypes {
     /// `Self` template (`[T]`): the view's parameter and definition rows.
     pub slice: Option<(u32, u32, TyId, TyId)>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(LibraryTypes {
+    dropped: body;
+    guarded: moved declared slice;
+});
 
 impl Default for LibraryTypes {
     fn default() -> LibraryTypes {

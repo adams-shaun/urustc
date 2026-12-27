@@ -22,6 +22,7 @@
 
 use super::declproof::map_outer;
 use super::elab::{Lower, Mode};
+use super::extent::census;
 use super::infer::T;
 use super::quantified::own_regions;
 use super::traits::TraitRef;
@@ -138,6 +139,11 @@ pub struct Objects {
     pub alias: Option<u32>,
     alias_objects: crate::names::FxMap<u32, Vec<ObjectUse>>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Objects {
+    guarded: ready pending verdicts containers closing cyclic alias alias_objects;
+});
 
 /// An object to check: its file, node, principal, and its library
 /// verdict ([`Cx::library_object`]).

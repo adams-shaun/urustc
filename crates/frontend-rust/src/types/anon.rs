@@ -22,6 +22,7 @@
 //!   for one, is a cycle. Arguments nest at most [`NESTING_LIMIT`]
 //!   levels deep (a bounded diagnostic, not a stack overflow).
 
+use super::extent::census;
 use crate::memo::Shared;
 
 use super::body::{self, Scratch};
@@ -133,6 +134,14 @@ pub struct AnonState {
     /// ([`Cx::module_at`]).
     module_spans: Option<FxMap<u32, Vec<ModuleSpan>>>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(AnonState {
+    nested: solved;
+    guarded: values open nesting too_deep failed checked const_typed checking declared forced
+        headers_done early facts_sorted missing missing_import const_checked cast_deps
+        missing_fields lifetimes depth module range_family module_spans;
+});
 
 /// The nesting of an aggregate const argument's value term, and the
 /// elements of a repeat expression one may expand (each element's bits

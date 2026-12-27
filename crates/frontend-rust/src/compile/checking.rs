@@ -96,11 +96,11 @@ pub(super) fn settle_tracked(k: &Crate, linter: &Linter<'_>, typed: &mut Typed) 
 
 /// Types the crate with typing's lint callbacks, returning the linter
 /// with the result and the selected entry. An executable selects its
-/// `main` between the item signatures and the bodies (`executable`: not
-/// a library), as rustc checks the entry before `typeck`.
+/// `main` between the item signatures and the bodies, as rustc checks the
+/// entry before `typeck`.
 pub(super) fn type_crate(
     expanded: &'static Expanded,
-    (view, executable): (View, bool),
+    request: &Request,
     linter: Option<Linter<'static>>,
     deprecations: Option<&Deprecations>,
 ) -> (
@@ -108,6 +108,9 @@ pub(super) fn type_crate(
     TResult<Checked>,
     Option<crate::lower::Entry>,
 ) {
+    let (view, threads) = (request.view, request.threads);
+    let session = request.session.as_deref();
+    let executable = request.library.is_none() && session.is_none_or(|session| session.program);
     let constants = view == View::Constants;
     let k = &expanded.krate;
     let mut entry = None;
@@ -166,8 +169,7 @@ pub(super) fn type_crate(
     // The interface lints follow the declarations, before the entry.
     let checked = types::check_crate(
         expanded,
-        view.is_semantic() || constants,
-        view != View::Semantics,
+        (view.is_semantic() || constants, view != View::Semantics),
         (
             constants,
             view == View::Types,
@@ -205,6 +207,7 @@ pub(super) fn type_crate(
         },
         &mut unsafe_lints,
         reports_sites.then_some(&mut site_lints),
+        threads,
     );
     (shared.into_inner(), checked, entry)
 }

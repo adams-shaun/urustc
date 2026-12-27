@@ -1548,6 +1548,28 @@ impl Cx<'_> {
             || self.out.inherent.members.contains_key(&def)
     }
 
+    /// Records what the signatures of the functions and the owners of the
+    /// associated constants imply ([`super::Typed::implied_outlives`]).
+    pub(super) fn imply_outlives(&mut self) {
+        let functions = self.out.functions.len();
+        for at in 0..functions + self.out.initializers.len() {
+            let def = match at.checked_sub(functions) {
+                None => self.out.functions[at].def,
+                Some(at) => self.out.initializers[at].def,
+            };
+            // Of the initializers, only an associated constant's has an
+            // owner whose bounds imply any.
+            if at >= functions && !self.has_owner(def) {
+                continue;
+            }
+            let mut implied = self.implied_outlives(def);
+            self.normal_implied_bounds(def, &mut implied);
+            if !implied.is_empty() {
+                self.out.implied_outlives.insert(def, implied);
+            }
+        }
+    }
+
     /// The outlives bounds the trait assumptions of body `def` imply of
     /// their subjects (rustc elaborates `T: A` with `trait A: 'a`, or
     /// `where Self: 'a`, to `T: 'a`; an alias-`Self` clause is a

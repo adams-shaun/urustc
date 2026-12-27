@@ -6,6 +6,7 @@
 
 use super::assoc::{AMBIGUOUS, MEMBER_ARGS, NO_SUCH, SHORTHAND};
 use super::elab::{Lower, Mode};
+use super::extent::census;
 use super::infer::T;
 use super::traits::TraitRef;
 use super::ty::{List, Region, TyId, TyKind};
@@ -28,6 +29,11 @@ pub struct AssocLookups {
     active: Vec<(u32, u32)>,
     cyclic: bool,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(AssocLookups {
+    guarded: active cyclic;
+});
 
 impl Cx<'_> {
     /// A qualified type path `<T as Trait<..>>::Item`, or `<T>::Item`:

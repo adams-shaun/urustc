@@ -35,6 +35,7 @@
 
 use super::body::Body;
 use super::elab::Lower;
+use super::extent::census;
 use super::infer::{T, View};
 use super::regionfold::{RegionFold, fold_regions};
 use super::traits::{TraitPred, TraitRef};
@@ -137,7 +138,7 @@ pub struct Opaque {
 /// The opaque declarations of a crate.
 #[derive(Clone, Default)]
 pub struct Opaques {
-    pub decls: Vec<Opaque>,
+    pub decls: super::extent::Tracked<Vec<Opaque>>,
     /// The declaration of an `impl` type node (its key).
     pub at: FxMap<u64, u32>,
     /// Each defining function's declarations.
@@ -171,6 +172,13 @@ pub struct Opaques {
     /// concrete phases, which follow, know no opaque type.
     pub(super) revealing: bool,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Opaques {
+    numbers: decls at owned;
+    guarded: body_results implementations implemented regional published revealed concealing
+        revealing;
+});
 
 impl Opaques {
     /// Whether a bound of declaration `id` on trait `trait_def` is
@@ -2280,10 +2288,11 @@ impl Body<'_, '_> {
                 true => NONE,
                 false => hidden,
             };
-            let decl = &mut self.cx.out.opaques.decls[id as usize];
+            let decl = &mut self.cx.out.opaques.decls.stated()[id as usize];
             decl.hidden = erased;
             decl.bound_hidden = bound;
             decl.view_hidden = view;
+            self.cx.note(|notes| notes.hidden.push(id));
             found.push(hidden);
         }
         // (A bound may name another's hidden type.)

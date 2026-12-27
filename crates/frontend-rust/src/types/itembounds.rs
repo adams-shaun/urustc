@@ -8,6 +8,7 @@
 //! they decide a trait's outputs before any impl header does
 //! (`receiver-bounds`).
 
+use super::extent::census;
 use std::sync::Arc;
 
 use super::assoc::same_erased;
@@ -34,6 +35,11 @@ pub struct ItemBounds {
     taken: (u32, usize, usize),
     of: FxMap<TyId, Arc<[TraitRef]>>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(ItemBounds {
+    guarded: taken of;
+});
 
 impl Typed {
     /// Whether projection `s` is a family application, projects one or an

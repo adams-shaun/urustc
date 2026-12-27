@@ -74,6 +74,13 @@ impl<T: Clone> Clone for Shared<T> {
     }
 }
 
+impl<K, V> Memo<K, V> {
+    /// How many answers it has.
+    pub fn len(&self) -> usize {
+        self.0.read().unwrap_or_else(PoisonError::into_inner).len()
+    }
+}
+
 /// The answers so far, kept apart from then on.
 impl<K: Clone, V: Clone> Clone for Memo<K, V> {
     fn clone(&self) -> Self {

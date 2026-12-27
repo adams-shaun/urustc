@@ -20,6 +20,7 @@
 
 use super::drops::{ImplFrame, SelfInfo};
 use super::elab::{Lower, Mode};
+use super::extent::census;
 use super::features::Feature;
 use super::generics::{Omitted, ParamDecl};
 use super::infer::T;
@@ -251,6 +252,12 @@ const LANGS: usize = 35;
 #[derive(Clone)]
 struct Langs([Option<u32>; LANGS]);
 
+impl super::extent::Extent for Langs {
+    fn extent(&self) -> u64 {
+        self.0.iter().flatten().count() as u64
+    }
+}
+
 impl Default for Langs {
     fn default() -> Self {
         Langs([None; LANGS])
@@ -380,7 +387,7 @@ pub(super) enum Sizing {
 /// The crate's traits and trait impls.
 #[derive(Clone, Default)]
 pub struct Traits {
-    pub decls: Vec<TraitDecl>,
+    pub decls: super::extent::Tracked<Vec<TraitDecl>>,
     /// The library's stated impls, by index in [`Traits::impls`].
     pub library_impls: FxMap<u32, ()>,
     /// Whether every impl is indexed ([`Cx::check_trait_impls`]): only
@@ -410,7 +417,7 @@ pub struct Traits {
     /// Per member name, the trait members of that name in definition
     /// order (lexical method candidates are found by name).
     pub members_by_name: FxMap<u32, Vec<u32>>,
-    pub impls: Vec<ImplDecl>,
+    pub impls: super::extent::Tracked<Vec<ImplDecl>>,
     /// An impl's `Self` definition to its impl.
     pub impl_of: FxMap<u32, u32>,
     /// An impl member function or associated constant to its impl.
@@ -514,7 +521,7 @@ pub struct Traits {
     pub selfs: FxMap<u32, SelfInfo>,
     /// Per item, a range of [`Traits::preds`].
     pub pred_range: FxMap<u32, (u32, u32)>,
-    pub preds: Vec<TraitPred>,
+    pub preds: super::extent::Tracked<Vec<TraitPred>>,
     /// The constness of imported predicates' bounds that are `[const]` or
     /// `const` ([`crate::syntax::BOUND_MAYBE_CONST`],
     /// [`crate::syntax::BOUND_CONST`]), by predicate index.
@@ -568,6 +575,19 @@ pub struct Traits {
     /// truncates its scratch predicates keeps those blocks.
     pub nested_closes: u32,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Traits {
+    numbers: settled_arg decls library_impls all_indexed withdrawn langs source_langs source_defs of_def
+        of_self member_of member_named members_by_name impls impl_of impl_member const_named
+        consts_by_name assoc_ty assoc_of assoc_named assoc_outlives assoc_where_outlives
+        constraint_outlives self_outlives impl_assoc families by_trait by_head by_arg by_self
+        open_head blanket negative reserved reserved_of const_items nonconst_members
+        unchecked_const comptime_fns fallback_intrinsics const_inherent imported_flags
+        deny_explicit library_autos negative_head negative_blanket selfs pred_range preds
+        imported_constness spec_parent quantified quantified_refs quantified_extras equated
+        unmapped_equated supers where_supers contracts written_headers frames nested_closes;
+});
 
 impl Traits {
     /// Pushes predicate `p`, owned by the innermost open frame; its

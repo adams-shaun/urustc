@@ -241,9 +241,7 @@ impl<'c, 'a> Body<'c, 'a> {
         if let Some(g) = generic {
             self.own_args(node, g, def, &vars)?;
         }
-        self.cx
-            .refs
-            .insert(super::ref_key(self.file, node.index(), Ns::Value), def);
+        self.cx.set_ref((self.file, node, Ns::Value), def);
         Ok((def, vars))
     }
 
@@ -1008,9 +1006,7 @@ impl<'c, 'a> Body<'c, 'a> {
         if !(v.first..v.first + v.count).all(|f| self.field_accessible(f)) {
             return Err(self.error(node, SELF_PRIVATE));
         }
-        self.cx
-            .refs
-            .insert(super::ref_key(self.file, node.index(), Ns::Value), v.ctor);
+        self.cx.set_ref((self.file, node, Ns::Value), v.ctor);
         let targs: Vec<T> = self
             .cx
             .out
@@ -1095,9 +1091,7 @@ impl<'c, 'a> Body<'c, 'a> {
                 .iter()
                 .map(|&t| T::canon(t))
                 .collect();
-            self.cx
-                .refs
-                .insert(super::ref_key(self.file, node.index(), Ns::Value), def);
+            self.cx.set_ref((self.file, node, Ns::Value), def);
             return Ok(Some((def, targs)));
         }
         if self.cx.k.defs[alias as usize].kind != DefKind::Alias {

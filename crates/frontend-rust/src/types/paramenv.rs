@@ -5,6 +5,7 @@
 //! satisfy. [`super::solve`] selects goals against them.
 
 use super::Cx;
+use super::extent::census;
 use super::traits::TraitRef;
 use super::ty::{List, Region, Subst, TyId, TyKind, Types};
 use crate::names::{DefKind, FxHasher, FxMap, NONE};
@@ -46,6 +47,11 @@ pub(super) struct EnvCache {
     subst: Vec<TyId>,
     raw_args: Vec<u32>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(EnvCache {
+    dropped: epoch arena entries made seen targs regions supers items subst raw_args;
+});
 
 /// What an environment is of.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]

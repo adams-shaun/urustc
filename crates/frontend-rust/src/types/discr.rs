@@ -20,6 +20,7 @@
 //! expression is evaluated once; an evaluation that stops at a dynamic
 //! dependency resumes from its memoized subexpressions.
 
+use super::extent::census;
 use crate::memo::Shared;
 use std::cell::RefCell;
 
@@ -195,6 +196,17 @@ pub struct Arena {
     pub(super) slice_ptrs: FxMap<u32, SlicePtr>,
 }
 
+impl super::extent::Extent for Arena {
+    fn extent(&self) -> u64 {
+        let maps = (
+            self.places.len(),
+            self.byte_strings.len(),
+            self.inline.len(),
+        );
+        ((self.values.len(), self.bytes.len()), maps).extent()
+    }
+}
+
 /// How a [`SlicePtr`] interprets its `origin` allocation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PtrView {
@@ -299,6 +311,11 @@ pub struct Solved {
     mark: usize,
     pub arena: Shared<Arena>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Solved {
+    guarded: states path mark arena;
+});
 
 impl Solved {
     /// The solved value of constant or static `def`, if any.
@@ -447,7 +464,7 @@ impl Cx<'_> {
     /// has no value; the failure is not reported here, and its open
     /// states are dropped so a later demand evaluates it again.
     pub fn operand_values(&mut self, solved: &mut Solved) {
-        for def in std::mem::take(&mut self.operand_consts) {
+        for super::ahead::Operand(def) in std::mem::take(&mut self.operand_consts) {
             if self.out.operand_ints.contains_key(&def) {
                 continue;
             }

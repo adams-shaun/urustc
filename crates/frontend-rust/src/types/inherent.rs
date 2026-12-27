@@ -20,6 +20,7 @@
 use super::adt::{CLONE, COPY};
 use super::drops::{ImplFrame, SelfInfo};
 use super::elab::Lower;
+use super::extent::census;
 use super::features::Feature;
 use super::generics::SIZED_BOUND;
 use super::infer::T;
@@ -114,6 +115,13 @@ pub struct InherentImpls {
     /// O(1) membership index for [`Self::deferred_overlaps`].
     pub(super) deferred_overlap_set: FxMap<(u32, u32), ()>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(InherentImpls {
+    numbers: impls unconstrained members of_impl selfs needs by_name heads const_names types
+        types_of type_names type_heads types_ready duplicates receivers refused primitive
+        deferred_overlaps deferred_overlap_set;
+});
 
 /// Which checks [`Cx::impls_overlap`] runs for a pair of inherent impls.
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -226,10 +226,15 @@ impl Cx<'_> {
         let future = (self.out.async_fns.get_mut(&def)).expect("an async function's future");
         future.closure = id;
         (future.value, future.body_value) = (output, output);
-        let decl = &mut self.out.opaques.decls[future.opaque as usize];
+        let opaque = future.opaque;
+        let decl = &mut self.out.opaques.decls.stated()[opaque as usize];
         decl.hidden = hidden;
         decl.bound_hidden = hidden;
         decl.view_hidden = hidden;
+        self.note(|notes| {
+            notes.hidden.push(opaque);
+            notes.futures.push(def);
+        });
     }
 
     /// Checks a `no_core` crate's `async_drop_in_place` function after

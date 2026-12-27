@@ -21,6 +21,7 @@
 //! rustc's `unused_unsafe` warning is outside this profile.
 
 use super::body::Body;
+use super::extent::census;
 use super::features::Feature;
 use super::infer::{T, View};
 use super::ty::{Region, TyId, TyKind};
@@ -77,6 +78,13 @@ pub struct Unsafety {
     pub raw_deref: u32,
 }
 
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Unsafety {
+    dropped: seen;
+    nested: report;
+    guarded: erred raw_deref;
+});
+
 impl Unsafety {
     pub fn new() -> Unsafety {
         Unsafety {
@@ -103,6 +111,11 @@ pub struct UnsafeReport {
     /// unsafe context.
     pub entries: Vec<UnsafeEntry>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(UnsafeReport {
+    carried: entries;
+});
 
 /// A body lint typing finds ([`UnsafeReport`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

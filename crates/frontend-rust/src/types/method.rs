@@ -3089,9 +3089,7 @@ impl Body<'_, '_> {
         }
         let (def, vars) = self.member_of_type(node, self_ty, &name, subject)?;
         self.last_segment_args(node, def, &vars)?;
-        self.cx
-            .refs
-            .insert(super::ref_key(self.file, node.index(), Ns::Value), def);
+        self.cx.set_ref((self.file, node, Ns::Value), def);
         Ok(Some((def, vars)))
     }
 
@@ -3460,9 +3458,7 @@ impl Body<'_, '_> {
             && self.cx.k.defs[method as usize].kind == DefKind::Const
             && self.assumption_names(trait_def, &vars[..n]);
         self.trait_path(node, method, trait_def, true, bound, Some(ty));
-        self.cx
-            .refs
-            .insert(super::ref_key(self.file, node.index(), Ns::Value), method);
+        self.cx.set_ref((self.file, node, Ns::Value), method);
         Ok(Some((method, vars)))
     }
 
@@ -3569,9 +3565,7 @@ impl Body<'_, '_> {
         if let Some(g) = generic {
             self.own_args(node, g, def, &vars)?;
         }
-        self.cx
-            .refs
-            .insert(super::ref_key(self.file, node.index(), Ns::Value), def);
+        self.cx.set_ref((self.file, node, Ns::Value), def);
         Ok((def, vars))
     }
 

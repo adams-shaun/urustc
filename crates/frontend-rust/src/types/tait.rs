@@ -14,6 +14,7 @@
 //! parameters: the alias and its defining function have none.
 
 use super::Cx;
+use super::extent::census;
 use crate::attr::{AttrInput, AttrKind};
 use crate::lexer::Punct;
 use crate::names::{DefKind, FxMap, NONE, Ns, ScopeKind, node_key};
@@ -26,6 +27,11 @@ pub struct Taits {
     built: bool,
     owner: FxMap<u32, u32>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Taits {
+    guarded: built owner;
+});
 
 impl Cx<'_> {
     /// The function whose `#[define_opaque]` names alias `alias`, or

@@ -798,7 +798,7 @@ impl Body<'_, '_> {
             }
         }
         if let Some(def) = self.constant_path(node) {
-            self.cx.operand_consts.push(def);
+            self.cx.operand_consts.push(super::ahead::Operand(def));
         }
     }
 

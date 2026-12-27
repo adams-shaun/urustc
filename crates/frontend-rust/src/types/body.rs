@@ -2529,7 +2529,7 @@ impl<'c, 'a> Body<'c, 'a> {
             if at >= self.unsized_params && !self.storage_sized(ty, &mut sized) {
                 return Err(self.unsized_local());
             }
-            self.cx.out.def_ty[def as usize] = ty;
+            self.cx.set_local_type(def, ty);
         }
         // A body lists its pending regions before their coercions.
         self.regions
@@ -2865,6 +2865,7 @@ impl<'c, 'a> Body<'c, 'a> {
                 let args = self.cx.out.types.intern_list(&args);
                 let key = crate::names::node_key(self.file, node.index());
                 self.cx.out.const_uses.insert(key, (def, args));
+                self.cx.note(|notes| notes.const_uses.push(key));
                 if self.cx.semantics && !self.aliases.is_empty() {
                     self.cx.use_aliases.insert(key, self.aliases.clone());
                 }

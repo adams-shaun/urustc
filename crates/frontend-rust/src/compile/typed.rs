@@ -59,12 +59,8 @@ pub(super) fn compile(
             ..Products::default()
         });
     }
-    // An executable selects its `main` between the item signatures and
-    // the bodies, as rustc checks the entry before `typeck`.
-    let session = request.session.as_deref();
-    let executable = request.library.is_none() && session.is_none_or(|session| session.program);
     let (mut checked_linter, checked, entry) =
-        checking::type_crate(expanded, (view, executable), linter, deprecations.as_ref());
+        checking::type_crate(expanded, request, linter, deprecations.as_ref());
     let (typed, mut held) = checked.map_err(|error| report::typing(expanded, &error))?;
     let mut typed = Box::new(typed);
     // Promotion reads the attribute contracts' promotable `const fn`s.

@@ -13,6 +13,7 @@
 //! allocated together before any child is selected, so a product's field
 //! patterns are consecutive identities and their edges a half-open range.
 
+use super::extent::census;
 use super::ty::TyId;
 use crate::configuration::Platform;
 use crate::names::FxMap;
@@ -206,6 +207,12 @@ pub struct Patterns {
     /// chains.
     pub chains: u64,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Patterns {
+    carried: checks roots root_of pats fields alts ranges matches match_of arms conditions chains;
+    guarded: texts text_bytes text_uses irrefutable_else;
+});
 
 /// A conditional selection: its syntax node (a let operand or a
 /// `let`-`else` statement), its input expression, its root pattern and

@@ -45,6 +45,7 @@
 
 use super::adt::Adts;
 use super::compactlayout::{self, Carrier, Order, Part, Tag};
+use super::extent::census;
 use super::maydrop::{MayDrop, Sources};
 use super::niche::{NicheKind, range_niche};
 use super::ty::{self, TyId, TyKind, Types};
@@ -256,6 +257,13 @@ pub struct Layouts {
     /// and [`Layouts::reset`] keep verdicts without deep copying.
     pub(super) imported_interior: Option<std::sync::Arc<ImportedInterior>>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Layouts {
+    nested: may_drop;
+    guarded: layouts offsets source compact niches units frames frame_offsets recorded holders
+        holders_bits unsafe_cell imported_interior;
+});
 
 impl Layouts {
     pub fn new() -> Layouts {

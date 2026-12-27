@@ -38,6 +38,17 @@ pub(super) struct EarlyConstImpls {
     blanket: FxMap<u32, Vec<u32>>,
 }
 
+impl super::extent::Extent for EarlyConstImpls {
+    fn extent(&self) -> u64 {
+        let mut census = super::extent::Census::default();
+        census.guard(&self.cursor);
+        census.guard(&self.pending);
+        census.guard(&self.by_head);
+        census.guard(&self.blanket);
+        census.guarded
+    }
+}
+
 impl EarlyConstImpls {
     /// Registers newly checked impl headers since the last sync without
     /// rescanning already-indexed entries.

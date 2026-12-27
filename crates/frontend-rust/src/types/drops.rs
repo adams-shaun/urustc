@@ -14,6 +14,7 @@
 //! the impl's target template over binder indices `0..count`.
 
 use super::elab::{Lower, Mode};
+use super::extent::census;
 use super::ty::{self, Region, TyId, TyKind};
 use super::{Cx, LifetimeParam, Predicate, Subject, TResult, UNSUPPORTED};
 use crate::names::{DefKind, FxMap, NONE, Ns, node_key, walk};
@@ -81,6 +82,11 @@ pub struct DropImpls {
     /// `NONE` otherwise.
     pub source_trait: u32,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(DropImpls {
+    guarded: impls members methods selfs associated inverse source_trait;
+});
 
 impl Cx<'_> {
     /// Whether `def` is the language `Drop` trait.

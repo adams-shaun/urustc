@@ -299,9 +299,7 @@ impl Body<'_, '_> {
         {
             return Err(self.error(applied, PRIMITIVE_ARGS));
         }
-        self.cx
-            .refs
-            .insert(super::ref_key(self.file, node.index(), Ns::Value), def);
+        self.cx.set_ref((self.file, node, Ns::Value), def);
         Ok(Some(def))
     }
 
@@ -422,9 +420,7 @@ impl Body<'_, '_> {
                 self.member_needs.push((node, v, traits));
             }
         }
-        self.cx
-            .refs
-            .insert(super::ref_key(self.file, node.index(), Ns::Value), def);
+        self.cx.set_ref((self.file, node, Ns::Value), def);
         Ok(Some((def, vars)))
     }
 }

@@ -17,6 +17,7 @@
 //! associated type resolves at the ancestor that defines it, under that
 //! impl's arguments matched against the goal.
 
+use super::extent::census;
 use super::generics::SIZED_BOUND;
 use super::traits::{Traits, match_concrete, match_deferring};
 use super::ty::{Region, TyId, TyKind};
@@ -67,6 +68,11 @@ pub(super) struct Pending {
     /// impl omits, an error unless an ancestor defines it.
     pub missing: Vec<(u32, u32, Item, &'static str)>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Pending {
+    guarded: pairs missing;
+});
 
 /// Which mapping of an impl defines a trait item.
 #[derive(Clone, Copy, PartialEq, Eq)]

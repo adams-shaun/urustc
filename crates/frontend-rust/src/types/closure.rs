@@ -18,6 +18,7 @@
 //! after capture analysis.
 
 use super::body::{Body, Expect};
+use super::extent::census;
 use super::infer::{CLOSURE, Shape, T, VarKind, View};
 use super::quantified::{
     MODE_ALLOW_PENDING, finalize_qdepth, map_region_list_cow, record_slot, rewrite_slot_ty,
@@ -211,6 +212,12 @@ pub struct Closures {
     /// [`Body::finish_closures`].
     pub expectations: FxMap<u32, SelectedCallable>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Closures {
+    carried: recs of_node needs calls placed;
+    guarded: call_regions late_calls open_inputs expectations;
+});
 
 /// Exact callable expectation provenance retained when
 /// [`Body::closure_expectation`] selects a quantified callable bound whose

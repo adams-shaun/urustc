@@ -49,8 +49,7 @@ fn lowered(
     let mut entry = None;
     let (mut typed, _) = crate::types::check_crate(
         expanded,
-        false,
-        true,
+        (false, true),
         (false, false, false, false),
         |types, def_ty, _, target_features, _| {
             if library.is_none() {
@@ -67,6 +66,7 @@ fn lowered(
         },
         &mut |_, _| Ok(()),
         None,
+        urc_common::compat::threads::Threads::ONE,
     )
     .map_err(|e| format!("{}: {}", e.offset, e.message))?;
     let (mut bodies, _) = crate::bodies::build_crate_with(

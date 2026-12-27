@@ -38,6 +38,7 @@
 
 use super::body::{Body, Expect, PFact};
 use super::closure::Pending;
+use super::extent::census;
 use super::features::Feature;
 use super::infer::{T, VarKind, View};
 use super::regionfold::{RegionFold, fold_regions};
@@ -178,6 +179,11 @@ pub struct Suspension {
     /// The async callable traits' declarations.
     pub calls: Option<super::asyncclosure::AsyncCalls>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Suspension {
+    numbers: future iterator coroutine calls;
+});
 
 impl Suspension {
     /// The protocol resuming a body of kind `kind`.
@@ -708,6 +714,11 @@ pub struct ValueRegions {
     own: FxMap<(u32, Exchange, u32), u32>,
 }
 
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(ValueRegions {
+    carried: list own;
+});
+
 impl ValueRegions {
     /// The region `r` marks, if it is a mark.
     pub fn of(&self, r: Region) -> Option<&ValueRegion> {
@@ -720,6 +731,20 @@ impl ValueRegions {
 
     pub fn is_empty(&self) -> bool {
         self.list.is_empty()
+    }
+
+    pub(super) fn len(&self) -> u32 {
+        self.list.len() as u32
+    }
+
+    /// The values marked from number `at` on.
+    pub(super) fn from(&self, at: u32) -> &[ValueRegion] {
+        &self.list[at as usize..]
+    }
+
+    /// Marks a value that has no mark yet.
+    pub(super) fn add(&mut self, value: ValueRegion) {
+        self.mark(value);
     }
 
     /// The mark of `value`.

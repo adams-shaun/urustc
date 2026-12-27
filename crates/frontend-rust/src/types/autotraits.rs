@@ -15,6 +15,7 @@
 //! type, without arguments or members, with the trait's safety) replaces
 //! the nominal family's structural proof.
 
+use super::extent::census;
 use super::generics::ParamDecl;
 use super::traits::TraitRef;
 use super::ty::{List, Region, Subst, TyId, TyKind, Types};
@@ -172,6 +173,12 @@ pub struct Leaks {
     pub results: Vec<(u32, u32, u32)>,
 }
 
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Leaks {
+    dropped: active next found;
+    guarded: early records keys results;
+});
+
 /// A checked body awaiting its recorded goals ([`Cx::check_leaking`]).
 pub struct LeakFrame {
     def: u32,
@@ -313,6 +320,7 @@ impl Cx<'_> {
         let decl = &self.out.opaques.decls[id as usize];
         let (owner, hidden, view) = (decl.owner, decl.hidden, decl.view_hidden);
         if hidden == NONE || self.leaks.active.contains_key(&owner) {
+            self.refuse();
             if !self.leaks.found.contains(&owner) {
                 self.leaks.found.push(owner);
             }
@@ -364,6 +372,9 @@ impl Cx<'_> {
             // The defining bodies a goal waits on first: their errors
             // precede the goals'.
             if let Some((owner, at)) = top.queue.pop_front() {
+                if self.refuse() {
+                    return Ok(());
+                }
                 if self.leaks.active.contains_key(&owner) {
                     let leak = &top.records[at];
                     return Err(self.error(leak.file, leak.node, LEAK_CYCLE));

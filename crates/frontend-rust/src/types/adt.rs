@@ -11,6 +11,7 @@
 //! after that ([`super::layout`]), so no layout sees a partial declaration.
 
 use super::elab::{Lower, Mode};
+use super::extent::census;
 use super::features::Feature;
 use super::ty::{self, TyId, TyKind, Types};
 use super::{Cx, TResult, TypeError, UNSUPPORTED, repr};
@@ -212,9 +213,9 @@ thread_local! {
 
 #[derive(Clone)]
 pub struct Adts {
-    pub adts: Vec<Adt>,
+    pub adts: super::extent::Tracked<Vec<Adt>>,
     pub variants: Vec<Variant>,
-    pub fields: Vec<Field>,
+    pub fields: super::extent::Tracked<Vec<Field>>,
     /// Per variant, its discriminant bits in the enum's discriminant type
     /// ([`super::discr`]); zero for a struct.
     pub discrs: Vec<u128>,
@@ -352,6 +353,19 @@ pub struct Adts {
     pub dyn_metadata: u32,
 }
 
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Adts {
+    carried: copy_verdicts;
+    dropped: names copy_free tails unsizings
+        aligned_inside;
+    numbers: adts variants fields discrs of_def variant_of by_name field_names template_of;
+    guarded: recorded scanned inst_key inst_of def_site_fields param_bounds member_bounds scoped_members drop_args blind lane_limits
+        assumptions assumption_nodes assumption_roots assoc_bits assoc_supers opaque_bits
+        fn_bounds quantified_bounds impl_wheres_done owed_masks builtin_templates copy_impls
+        copy_classified copy_bounds_synced conditional_copies conditional_clones lifetime_copies
+        conditional_impls manually_drop unsafe_cell phantom_data dyn_metadata;
+});
+
 impl Adts {
     /// Whether aggregate `def`'s type argument `at` owes the built-in
     /// bits the aggregate has ([`Adt::derives`]): none under
@@ -487,9 +501,9 @@ impl Adts {
             unsafe_cell: k.lang_struct("unsafe_cell").unwrap_or(NONE),
             phantom_data: k.lang_struct("phantom_data").unwrap_or(NONE),
             dyn_metadata: k.lang_struct("dyn_metadata").unwrap_or(NONE),
-            adts: Vec::new(),
+            adts: Vec::new().into(),
             variants: Vec::new(),
-            fields: Vec::new(),
+            fields: Vec::new().into(),
             discrs: Vec::new(),
             of_def: FxMap::default(),
             variant_of: FxMap::default(),
@@ -781,6 +795,12 @@ impl Adts {
                 let v = &self.variants[v as usize];
                 v.count == 0 && (v.shape == Shape::Unit || v.discr_node == NONE)
             })
+    }
+
+    /// Notes whether a body finds that aggregate application `ty` meets its
+    /// `Copy` impl's conditions. It copies where one body does.
+    pub(super) fn note_copy(&mut self, ty: TyId, holds: bool) {
+        *self.copy_verdicts.entry(ty).or_default() |= holds;
     }
 
     /// Whether a body found aggregate application `ty` not to meet its

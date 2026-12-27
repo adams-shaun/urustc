@@ -22,6 +22,7 @@
 //! order and, within a root, their places' order.
 
 use super::closure::{Capture, CaptureMode, Step};
+use super::extent::census;
 use super::ty::{List, Region, TyId, TyKind, Types};
 use super::{AdjustKind, CastKind, Cx, Fact, TResult, TypeError};
 
@@ -189,6 +190,11 @@ pub struct Owed {
     pub scratch: Vec<(TyId, u8)>,
     copies: Vec<OwedCopy>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Owed {
+    guarded: waits goals held results keys asked owing scratch copies;
+});
 
 /// A Copy or Clone need of a use that waited on a closure's environment.
 #[derive(Clone)]

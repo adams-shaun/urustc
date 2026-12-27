@@ -22,6 +22,7 @@
 use super::declregions::{RNode, free};
 use super::discr::{Dep, Solved, Value};
 use super::elab::{Lower, Mode};
+use super::extent::census;
 use super::ty::{self, List, Region, TyId, TyKind};
 use super::variance::Variance;
 use super::{Cx, LifetimeParam, TResult, TypeError, UNSUPPORTED};
@@ -77,6 +78,12 @@ pub struct ConstEnv {
     pub(super) shapes: FxMap<u64, List>,
 }
 
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(ConstEnv {
+    carried: uses_in uses pattern_keys;
+    guarded: insts inst_of use_dep early_uses early_insts pattern_origin shapes;
+});
+
 impl ConstEnv {
     /// The value use `key` reads in instance `env` ([`NONE`] for a
     /// closed body's).
@@ -87,6 +94,11 @@ impl ConstEnv {
     /// The number of uses typed so far.
     pub(super) fn use_count(&self) -> usize {
         self.uses.len()
+    }
+
+    /// The uses from `at` on, as [`Self::record`] takes them.
+    pub(super) fn uses_from(&self, at: usize) -> &[(u64, u32, u32, u32)] {
+        &self.uses[at..]
     }
 
     /// Use `at`'s node key and body owner (typing order).

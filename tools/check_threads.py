@@ -22,7 +22,7 @@ import installed
 
 LEVELS = (0, 3)
 # The generated crates without errors.
-ACCEPTED = ('sound', 'clashing', 'nested')
+ACCEPTED = ('sound', 'clashing', 'nested', 'typed', 'leaking', 'linted')
 TOKENS = 7
 
 SOUND = """pub fn sound_{n}(list: &mut Vec<String>, more: &[String]) -> usize {{
@@ -66,6 +66,72 @@ NESTED = """pub fn nested_{n}(at: &mut L{level}, list: &mut Vec<String>, more: &
     at.1
 }}
 """
+# What the typing of a body leaves in tables of its own: closures, patterns, constants, the
+# types that a suspension holds or that are transmuted, and the types that others name too.
+TYPED = '''pub const LOW_{n}: usize = {n} + 1;
+pub struct Row{n}<T>(pub T, pub [u8; {size}]);
+impl<T: Clone + Into<u64>> Row{n}<T> {{
+    pub const WIDTH: usize = {size};
+    pub fn sum_{n}(&self, more: &[(T, Option<&str>)]) -> u64 {{
+        let scale = |v: u64| v * Self::WIDTH as u64;
+        let own = more.iter().map(|(v, name)| (scale(v.clone().into()), name.map_or(0, str::len)));
+        own.map(|(v, len)| match len {{
+            0 => v,
+            1..=LOW_{n} => v + 1,
+            _ if v > 9 => scale(v),
+            _ => {{
+                let add = move |by: u64| move || v + by;
+                add(len as u64)()
+            }}
+        }}).sum()
+    }}
+}}
+pub fn width_{n}(v: usize) -> usize {{
+    match v {{
+        Row{n}::<u8>::WIDTH => 1,
+        Row{before}::<u16>::WIDTH => 2,
+        _ => 3,
+    }}
+}}
+pub async fn wait_{n}(text: &str, other: impl std::future::Future<Output = String>) -> usize {{
+    let own = [text.len(); {size}];
+    let given = other.await;
+    own[{size} - 1] + given.len()
+}}
+pub fn raw_{n}(at: *const [u8; {size}]) -> std::collections::BTreeMap<u8, usize> {{
+    let all = unsafe {{ &*at }};
+    let mut found = std::collections::BTreeMap::new();
+    for (place, &byte) in all.iter().enumerate() {{
+        *found.entry(byte).or_insert(0) += place;
+    }}
+    found
+}}
+pub fn bits_{n}<T: ?Sized>(at: &T, row: Row{n}<u64>) -> (Option<&T>, [u32; 4]) {{
+    unsafe {{ (std::mem::transmute(at), std::mem::transmute(row)) }}
+}}
+'''
+# Bodies that ask for what others decide: their hidden types, before and after them, and
+# the values of functions that a constant's type names.
+LEAKING = '''pub fn sent_{n}() {{
+    fn send<T: Send>(_: T) {{}}
+    send(hidden_{before}());
+    send(hidden_{after}());
+    let _sized = [0u8; size_{after}()];
+}}
+pub fn hidden_{n}() -> impl Iterator<Item = u32> + Clone {{
+    let from = size_{n}() as u32;
+    (0..{n}).map(move |v| v + from)
+}}
+pub const fn size_{n}() -> usize {{
+    {size} + 1
+}}
+'''
+# Lints that typing reports as it reaches them.
+LINTED = '''#[deprecated(note = "old {n}")]
+pub fn old_{n}() -> u8 {{ {size} }}
+pub fn new_{n}() -> u8 {{ old_{n}() + old_{before}() }}
+'''
+DENIED = '#[deny(deprecated)]\npub fn e{n}() -> u8 {{ old_{before}() }}\n'
 # Errors that the checks of bodies find, each check in a pass of its own.
 ERRORS = {
     'loan': 'pub fn e{n}(v: &mut Vec<u32>) {{ let first = &v[0]; v.push(1); let _kept = *first; }}\n',
@@ -73,6 +139,11 @@ ERRORS = {
     'lifetime': "pub fn e{n}<'a, 'b>(v: &'a str, _: &'b str) -> &'b str {{ v }}\n",
     'closure': 'pub fn e{n}(v: String) -> usize {{ let f = move || v.len(); f() + v.len() }}\n',
     'type': 'pub fn e{n}(v: u32) -> bool {{ v }}\n',
+    'size': 'pub fn e{n}(v: [u8; {n}]) -> u64 {{ unsafe {{ std::mem::transmute(v) }} }}\n',
+    # Typing the body finds that the type does not copy, and a later check reads that.
+    'copy': 'pub trait M{n} {{}}\n#[derive(Clone)]\npub struct C{n}<T>(pub T);\n'
+            'impl<T: Copy + M{n}> Copy for C{n}<T> {{}}\n'
+            'pub fn e{n}<T: Copy>(v: C{n}<T>) -> (C{n}<T>, C{n}<T>) {{ (v, v) }}\n',
 }
 
 
@@ -91,6 +162,18 @@ def crates():
     levels = ''.join(LEVEL.format(n=n, below=n - 1) for n in range(1, 41))
     made['nested'] = 'pub struct L0(u64, u64);\n' + levels + ''.join(
         NESTED.format(n=n, level=n % 31 if n else 40) for n in range(300))
+    names = [{'n': n, 'before': max(n - 1, 0), 'after': min(n + 7, 299), 'size': n % 5 + 1} for n in range(300)]
+    made['typed'] = ''.join(TYPED.format(**name) for name in names)
+    made['leaking'] = ''.join(LEAKING.format(**name) for name in names)
+    linted = [LINTED.format(**name) for name in names]
+    made['linted'] = ''.join(linted)
+    # A denied lint comes before the type error of a later body and after that of an
+    # earlier constant.
+    denied = {120: DENIED, 200: ERRORS['type'], 40: 'pub const C{n}: u8 = true;\n'}
+    for kept in ((120, 200), (200,), (40, 120), (40, 200)):
+        errors = {n: denied[n].format(n=n, before=n - 1) for n in kept}
+        made[f'denied-{"-".join(map(str, kept))}'] = ''.join(
+            text + errors.get(n, '') for n, text in enumerate(linted))
     return made
 
 

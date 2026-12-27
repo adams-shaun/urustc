@@ -1306,6 +1306,7 @@ impl Body<'_, '_> {
             if !needs.is_empty() {
                 let known = &mut self.cx.out.use_needs;
                 known.entry(key).or_default().extend(needs);
+                self.cx.note(|notes| notes.use_needs.push(key));
             }
         }
         (self.cx.proofs.slot_statics, self.cx.proofs.slot_written) = (0, 0);
@@ -1402,6 +1403,7 @@ impl Body<'_, '_> {
             }
             if !needs.is_empty() {
                 self.cx.out.use_needs.insert(key, needs);
+                self.cx.note(|notes| notes.use_needs.push(key));
             }
         }
         (self.cx.proofs.slot_statics, self.cx.proofs.slot_written) = (0, 0);
@@ -1424,6 +1426,7 @@ impl Cx<'_> {
             && let Some(u) = self.use_signature(env, def, sig, targs)
         {
             self.out.use_sigs.insert(key, u);
+            self.note(|notes| notes.use_sigs.push(key));
         }
         if let Some(u) = self.use_callable_sigs(env, key, (def, targs)) {
             self.out.use_callable_sigs.insert(key, u);

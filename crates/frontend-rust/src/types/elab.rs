@@ -11,6 +11,7 @@
 //! pointers.
 
 use super::callsugar::Name;
+use super::extent::census;
 use super::foreign::Callable;
 use super::generics::Omitted;
 use super::infer::{Infer, Shape, T};
@@ -67,6 +68,11 @@ pub struct Aliases {
     /// The open aliases a deferral unwound, innermost first.
     unwound: Vec<u32>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Aliases {
+    guarded: depth open deferred unwound;
+});
 
 impl Aliases {
     pub fn new() -> Aliases {

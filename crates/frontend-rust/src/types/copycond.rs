@@ -423,8 +423,8 @@ impl Body<'_, '_> {
                         let body_env = env.get_or_insert_with(|| self.env());
                         let holds =
                             (self.cx).proves(body_env, copy, &[ty], &[], 0, self.file, node)?;
-                        let verdicts = &mut self.cx.out.records.copy_verdicts;
-                        *verdicts.entry(ty).or_default() |= holds;
+                        self.cx.out.records.note_copy(ty, holds);
+                        self.cx.note(|notes| notes.copies.push((ty, holds)));
                     }
                     _ => {}
                 }

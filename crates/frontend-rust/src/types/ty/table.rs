@@ -139,6 +139,13 @@ pub(super) struct IdTable {
     len: usize,
 }
 
+#[cfg(test)]
+impl crate::types::extent::Extent for IdTable {
+    fn extent(&self) -> u64 {
+        self.len as u64
+    }
+}
+
 impl IdTable {
     fn word(hash: u64, id: u32) -> u64 {
         hash >> 32 << 32 | u64::from(id + 1)

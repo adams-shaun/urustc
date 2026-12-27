@@ -127,6 +127,7 @@ pub(crate) mod transmute;
 pub mod typeid;
 mod valuewf;
 pub use cstr::check_late;
+mod ahead;
 mod cmplib;
 mod drop_params;
 pub mod drops;
@@ -135,6 +136,7 @@ mod eqconflict;
 mod eqproof;
 mod eqshape;
 mod expected;
+mod extent;
 pub mod facts;
 pub mod finals;
 pub mod foreign;
@@ -249,7 +251,9 @@ mod writtennode;
 mod writtenuse;
 
 use crate::memo::Shared;
+use extent::census;
 use std::sync::Arc;
+use urc_common::compat::threads::Threads;
 
 use crate::configuration::Platform;
 use crate::expand::Expanded;
@@ -909,7 +913,7 @@ pub struct Typed {
     pub def_types: Vec<(u32, TyId)>,
     /// Each definition's type: [`NONE`] until elaborated, [`ALIAS_OPEN`]
     /// while an alias target is being elaborated.
-    pub def_ty: Vec<TyId>,
+    pub def_ty: extent::Tracked<Vec<TyId>>,
     /// The imported declarations' decoding state.
     pub(crate) decoding: Box<imported::Decoding>,
     /// The crate being typed and its views, for the importing contexts
@@ -1064,7 +1068,7 @@ pub struct Typed {
     /// definition order.
     pub params: Vec<generics::ParamDecl>,
     /// Per parameter, its elaborated default template or [`NONE`].
-    pub param_defaults: Vec<TyId>,
+    pub param_defaults: extent::Tracked<Vec<TyId>>,
     /// The parameter owners and generic aggregate identities the type
     /// records print.
     pub param_names: ty::ParamNames,
@@ -1301,6 +1305,32 @@ pub struct Typed {
     pub(crate) opened_headers: FxMap<(u32, u32), u32>,
 }
 
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Typed {
+    carried: hidden_needs functions const_uses regions node_types facts use_needs use_sigs openings;
+    dropped: object_refs decoding origin hosts inhabited_memo region_heads;
+    views: def_types self_rows destructor_rows proofs semantic assoc constants;
+    nested: unsafety item_bounds param_names callers suspension library_types types closures objects inherent value_regions adts records layouts patterns traits
+        opaques;
+    numbers: def_ty asms asm_of param_terms try_protocol generics lifetimes predicates
+        variances type_variances params param_defaults;
+    guarded: lent library_traits iter_methods range_impls slice_methods clone_methods layout_only
+        view_only quantified_alias object_closures object_optouts dyn_verdicts
+        quantified_canon quantified_instances super_instances hidden_quantified contract_mark
+        template_of settled_signatures initializers anon_typed anon_marks imported_mut_statics
+        imported_templates promotable const_drops fn_features requests naked
+        late_input drop_glue runtime_panics identity_word declarations asked marks_values
+        use_callables async_fns va_lists async_drop const_regions lifetime_anons refs early_order
+        impl_callables fn_callables callable_members revealed operand_ints
+        inline_sites inline_types body_needs implied_outlives header_outlives directives
+        object_needs capture_needs capture_copies copy_needs local_needs
+        use_callable_sigs field_norms field_norm_sets use_outlives annotation_norms
+        inherent_headers inherent_impls trait_segments on_move callable_rows callable_objects
+        normalize_overflow equality_probe selections semantic_values region_eqs region_impls
+        fresh_base fresh_family bound_owner fresh_quiet open_candidates unassumed closure_outputs
+        concrete_outputs param_caps wanted wanted_traits opened_headers;
+});
+
 /// The functions that track their callers and the type of the locations
 /// they take.
 #[derive(Clone)]
@@ -1314,6 +1344,11 @@ pub struct Callers {
     /// tracks callers; else [`NONE`].
     pub location: TyId,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Callers {
+    guarded: tracked location;
+});
 
 impl Default for Callers {
     fn default() -> Callers {
@@ -1578,6 +1613,8 @@ pub(crate) struct Cx<'a> {
     pub out: Typed,
     /// Where [`Cx::facts_at`] last found a node's facts.
     fact_hint: facts::Hint,
+    /// What a body typed ahead does, on its thread ([`ahead`]).
+    ahead: Option<Box<ahead::Notes>>,
     /// `(file, node, namespace)` to the referenced definition.
     refs: FxMap<u64, u32>,
     /// The definition whose source is `(file, node)`.
@@ -1681,7 +1718,7 @@ pub(crate) struct Cx<'a> {
     pub pattern_consts: Vec<constpat::DeferredConst>,
     /// The constant items named as division operands or indices, whose
     /// integer values [`Typed::operand_ints`] keeps.
-    pub operand_consts: Vec<u32>,
+    operand_consts: Vec<ahead::Operand>,
     /// The inline constants typed after their holder diverged, by node
     /// key ([`inlineconst`]).
     pub inline_dead: FxMap<u64, ()>,
@@ -1705,7 +1742,7 @@ pub(crate) struct Cx<'a> {
     pub unsafety: foreign::Unsafety,
     /// Reports a use of a possibly deprecated declaration as typing
     /// reaches it, each node once ([`Cx::deprecated_use`]).
-    pub(crate) deprecated: Option<Reporter<'a>>,
+    pub(crate) deprecated: Option<SiteLints>,
     /// The language `Drop` impls.
     pub drops: drops::DropImpls,
     /// The evaluated const argument expressions.
@@ -1947,6 +1984,33 @@ pub(crate) struct Cx<'a> {
     pub own_subject: bool,
 }
 
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Cx<'_> {
+    carried: refs next_region pattern_ranges pattern_consts operand_consts place_borrows
+        transmute_uses deprecated;
+    dropped: ahead k transmute_name expansion fact_hint def_at features policies comptime
+        auto_frontiers tail_memo env_direct pin_memo privacy storage_projected scope_traits
+        impl_crates underscore_traits trait_value_names;
+    views: application_sweep valued_storage annotation_regions assoc_wheres projected_fields
+        projected_literals laid_out body_regions eval_proofs use_aliases contract_memo probe_envs;
+    nested: assoc_lookups out spec leaks closure_owed aliases unsafety drops anon consts ready env_cache proofs
+        taits callable_supers;
+    numbers: range_new try_known suspension_known iter_known offset_known;
+    guarded: const_param_checks lang_declared deferred_wheres deferred_nominals deferred_uses
+        deferred_unions body_builtins closure_bounds type_modules member_equalities_done
+        wrappers inline_dead inline_roots pending_fields c_abi early_const_impls
+        member_preds field_uses field_sizes signature_sizes late_sizes open_definitions
+        late_field_uses semantics own_projections late_receivers constants_view types_view
+        patterns_view assign_typed names_projection fields_projected impl_frames early_bounds
+        early_adts declaration_dry probed opaque_owner member_args family_params family_parents
+        deferred_contracts quantifier carried_elision quantifiers generic_semantics
+        canonical_quantifier unconstrained_late family_aliases family_lifetime
+        deferred_elaboration bounds_collected super_equalities deferred_conflicts contract_paths
+        deferred_callable late_wheres assoc_bounds_done callables self_ctors self_paths
+        alias_paths param_paths type_paths param_bounds binder_bounds method_self_bounds
+        method_type_bounds own_subject;
+});
+
 /// The mark of an alias whose target is being elaborated.
 pub const ALIAS_OPEN: TyId = NONE - 1;
 
@@ -2078,7 +2142,7 @@ impl Typed {
             slice_methods: [NONE; 8],
             clone_methods: [NONE; 2],
             def_types: Vec::new(),
-            def_ty: Vec::new(),
+            def_ty: Vec::new().into(),
             decoding: Default::default(),
             origin: None,
             hosts: Hosts::default(),
@@ -2136,7 +2200,7 @@ impl Typed {
             variances: Vec::new(),
             type_variances: FxMap::default(),
             params: Vec::new(),
-            param_defaults: Vec::new(),
+            param_defaults: Vec::new().into(),
             param_names: ty::ParamNames::default(),
             traits: traits::Traits::default(),
             impl_callables: FxMap::default(),
@@ -2218,7 +2282,7 @@ impl<'a> Cx<'a> {
         let index = index_refs(k, features.any(Feature::InherentAssociatedTypes));
         let mut out = Typed::new(k, expansion.config.platform);
         out.requests = requests;
-        out.def_ty = vec![NONE; k.defs.len()];
+        out.def_ty = vec![NONE; k.defs.len()].into();
         Cx::over(k, expansion, features, (index, def_positions(k)), out)
     }
 
@@ -2273,6 +2337,7 @@ impl<'a> Cx<'a> {
             closure_bounds: FxMap::default(),
             tail_memo: tails::TailMemo::default(),
             next_region: 1,
+            ahead: None,
             annotation_regions: prepass::AnnotationRegions::default(),
             member_equalities_done: FxMap::default(),
             assoc_lookups: Default::default(),
@@ -2483,6 +2548,9 @@ impl<'a> Cx<'a> {
 
     pub fn set_node_type(&mut self, file: u32, node: NodeId, ty: TyId) {
         self.out.node_types[file as usize][node.index() as usize] = ty;
+        if let Some(notes) = &mut self.ahead {
+            notes.nodes.push((file, node.index()));
+        }
     }
 
     pub fn fact(&mut self, file: u32, node: NodeId, fact: Fact) {
@@ -2638,24 +2706,60 @@ pub enum SiteLint {
 /// ([`foreign::UnsafeLint`]'s body, node and offset) and its lint.
 pub type DeprecatedUses<'a> = dyn FnMut(&foreign::UnsafeLint, SiteLint) -> TResult<()> + 'a;
 
-/// Who hears of the lints at their sites, each node's once.
-pub(crate) struct Reporter<'a> {
-    to: Exclusive<To<'a>>,
+/// The lints of value uses and patterns that typing found and
+/// [`check_crate`] has yet to report.
+#[derive(Clone, Default)]
+pub(crate) struct SiteLints {
+    found: Vec<(foreign::UnsafeLint, SiteLint)>,
+    /// The nodes that have one.
     seen: FxMap<u64, ()>,
 }
 
-/// The lints' reporter, or what a thread that has none notes for its owner.
-enum To<'a> {
-    Lints(&'a mut DeprecatedUses<'a>),
-    Notes(Vec<(foreign::UnsafeLint, SiteLint)>),
+impl SiteLints {
+    fn take(&mut self) -> Vec<(foreign::UnsafeLint, SiteLint)> {
+        std::mem::take(&mut self.found)
+    }
+
+    /// Adds those that another thread found, at the nodes that have none.
+    fn add(&mut self, found: Vec<(foreign::UnsafeLint, SiteLint)>) {
+        let seen = &mut self.seen;
+        let new = |(site, _): &(foreign::UnsafeLint, _)| {
+            (seen.insert(node_key(site.file, site.node), ())).is_none()
+        };
+        self.found.extend(found.into_iter().filter(new));
+    }
 }
 
-/// A copy of the context notes what it finds.
-impl Clone for Reporter<'_> {
-    fn clone(&self) -> Self {
-        Reporter {
-            to: Exclusive::new(To::Notes(Vec::new())),
-            seen: FxMap::default(),
+impl Cx<'_> {
+    /// Checks the body of function `def`, or the discriminants of an enum.
+    fn check_item(&mut self, scratch: &mut body::Scratch, def: u32) -> TResult<()> {
+        let k = self.k;
+        self.out.library_types.body = self.out.types.len() as u32;
+        // A copy of the context has the bodies before its own first alone.
+        if self.ahead.is_none() {
+            self.leaks.next = def;
+        }
+        match k.defs[def as usize].kind {
+            // A foreign function has no body.
+            DefKind::Function if k.foreign.contains_key(&def) => Ok(()),
+            // A required trait method has no body.
+            DefKind::Function
+                if self.out.traits.member_of.contains_key(&def) && !self.has_body(def) =>
+            {
+                Ok(())
+            }
+            // Nor does a declared intrinsic.
+            DefKind::Function if self.bodiless_intrinsic(def) => Ok(()),
+            // An auto trait proof may have checked one.
+            DefKind::Function if self.leaks.early.contains_key(&def) => Ok(()),
+            DefKind::Function => self.check_leaking(scratch, def),
+            // A const argument's evaluation may have checked one.
+            DefKind::Enum if !self.anon.checked.contains_key(&def) => {
+                let checked = body::check_discriminants(self, scratch, def);
+                self.anon.checked.insert(def, ());
+                checked
+            }
+            _ => Ok(()),
         }
     }
 }
@@ -2669,22 +2773,10 @@ impl Cx<'_> {
 
     /// Reports `lint` at `site`, once per node.
     pub(crate) fn site_lint(&mut self, site: foreign::UnsafeLint, lint: SiteLint) -> TResult<()> {
-        let Some(reporter) = &mut self.deprecated else {
-            return Ok(());
-        };
-        if (reporter.seen)
-            .insert(node_key(site.file, site.node), ())
-            .is_some()
-        {
-            return Ok(());
+        if let Some(lints) = &mut self.deprecated {
+            lints.add(vec![(site, lint)]);
         }
-        match reporter.to.get_mut() {
-            To::Lints(report) => report(&site, lint),
-            To::Notes(notes) => {
-                notes.push((site, lint));
-                Ok(())
-            }
-        }
+        Ok(())
     }
 }
 
@@ -2790,8 +2882,7 @@ impl Cx<'static> {
 /// BodyIR ([`witness`]).
 pub fn check_crate(
     expanded: &'static Expanded,
-    semantics: bool,
-    quantifiers: bool,
+    (semantics, quantifiers): (bool, bool),
     (constants, types_view, patterns_view, generic): (bool, bool, bool, bool),
     signatures: impl FnOnce(
         &Types,
@@ -2802,6 +2893,7 @@ pub fn check_crate(
     ) -> TResult<()>,
     unsafe_lints: &mut dyn FnMut(foreign::BodyLint, &foreign::UnsafeLint) -> TResult<()>,
     deprecated: Option<&mut DeprecatedUses<'_>>,
+    threads: Threads,
 ) -> TResult<(Typed, Option<witness::Held<'static>>)> {
     let k = &expanded.krate;
     // Inline assembly's static checks precede typing.
@@ -2809,12 +2901,86 @@ pub fn check_crate(
         asm::check_static(k, expanded.state.config.platform)?;
     }
     let mut cx = Cx::new(k, &expanded.state);
-    if let Some(report) = deprecated {
-        cx.deprecated = Some(Reporter {
-            to: Exclusive::new(To::Lints(report)),
-            seen: FxMap::default(),
-        });
+    cx.deprecated = deprecated.is_some().then(SiteLints::default);
+    let mut deprecated = deprecated;
+    // Bodies may be typed on several threads, and this one reports.
+    let mut report = |cx: &mut Cx<'_>| -> TResult<()> {
+        let found = cx.deprecated.as_mut().map(SiteLints::take);
+        match &mut deprecated {
+            Some(report) => {
+                (found.into_iter().flatten()).try_for_each(|(at, lint)| report(&at, lint))
+            }
+            None => Ok(()),
+        }
+    };
+    let views = (constants, types_view, patterns_view, generic);
+    let on = (threads, &mut report as &mut Report<'_>);
+    let checked = check_items(&mut cx, (semantics, quantifiers), views, signatures, on);
+    report(&mut cx).and(checked)?;
+    // The body lints report the bodies' unsafety, which precedes the
+    // errors of the checks that remain ([`foreign::UnsafeReport`]).
+    let unsafety = std::mem::take(&mut cx.unsafety.report);
+    let mut queue = unsafety.queue(&cx.out.functions, &cx.out.initializers);
+    match finish_crate(&mut cx, semantics) {
+        Ok(mut out) => {
+            drop(queue);
+            out.unsafety = unsafety;
+            Ok((out, witness::Held::of(cx, expanded)))
+        }
+        Err(error) => {
+            queue.through(u32::MAX, unsafe_lints, |e| {
+                TypeError::new(e.file, e.offset, e.message)
+            })?;
+            Err(error)
+        }
     }
+}
+
+/// Reports the lints that a context found since the last call. The first
+/// one that is an error comes before what is found after it.
+type Report<'r> = dyn FnMut(&mut Cx<'_>) -> TResult<()> + 'r;
+
+/// Evaluates what the bodies ask of constants, and the initializers.
+fn check_constants(cx: &mut Cx<'_>, semantics: bool, constants: bool) -> TResult<()> {
+    cx.resolve_const_uses()?;
+    let mut solved = cx.discriminants()?;
+    cx.check_inline_constants()?;
+    cx.evaluate_const_uses(&mut solved)?;
+    cx.finish_pattern_ranges(&mut solved)?;
+    cx.expand_pattern_constants(&mut solved)?;
+    cx.operand_values(&mut solved);
+    // The eager pass leaves a method call to the demand that reads it,
+    // which the constants view is.
+    cx.anon.facts_sorted = constants;
+    cx.evaluate_initializers(&mut solved)?;
+    // The semantic views const-check inline constants but never run
+    // them (the reference: `pub fn f() -> u8 { const { 1u8 / 0 } }`
+    // prints its tables; LowIR and the constants view reject it).
+    if !semantics || constants {
+        cx.evaluate_inline_constants(&mut solved)?;
+    }
+    if constants {
+        cx.out.constants = Some(Box::new(cx.collect_constants(&mut solved)));
+    }
+    drop(solved);
+    Ok(())
+}
+
+/// Types the declarations and bodies, up to the constants they need.
+fn check_items(
+    cx: &mut Cx<'static>,
+    (semantics, quantifiers): (bool, bool),
+    (constants, types_view, patterns_view, generic): (bool, bool, bool, bool),
+    signatures: impl FnOnce(
+        &Types,
+        &[TyId],
+        &dyn Fn(u32, NodeId, Ns) -> Option<u32>,
+        &dyn Fn(u32) -> bool,
+        &dyn Fn(u32) -> Option<TyId>,
+    ) -> TResult<()>,
+    (threads, report): (Threads, &mut Report<'_>),
+) -> TResult<()> {
+    let k = cx.k;
     cx.semantics = semantics;
     cx.constants_view = constants;
     cx.types_view = types_view && !semantics;
@@ -2824,7 +2990,7 @@ pub fn check_crate(
     cx.out.semantic_values = semantics;
     cx.out.origin = Some(Origin {
         krate: k,
-        expansion: &expanded.state,
+        expansion: cx.expansion,
         semantics,
         constants,
         types_view: cx.types_view,
@@ -2957,10 +3123,11 @@ pub fn check_crate(
         }
     }
     cx.check_header_conflicts()?;
-    let declared = check_declarations(&mut cx);
+    let declared = check_declarations(cx);
     cx.conflict_first(declared)?;
     cx.collect_on_move();
     cx.check_const_param_types()?;
+    report(cx)?;
     signatures(
         &cx.out.types,
         &cx.out.def_ty,
@@ -2977,8 +3144,8 @@ pub fn check_crate(
     // ([`prepass`]).
     if cx.semantics {
         cx.projected_fields = Some(cx.keeps_projected_fields());
-        let bodies = prepass::annotated_bodies(&cx);
-        prepass::annotation_pass(&mut cx, &mut scratch, &bodies);
+        let bodies = prepass::annotated_bodies(cx);
+        prepass::annotation_pass(cx, &mut scratch, &bodies);
         cx.end_annotation_pass();
     }
     // The printed views intern the by-value storage's field types
@@ -2995,7 +3162,11 @@ pub fn check_crate(
     // semantic view's type order), but the reference reports its bodies'
     // errors in definition order: a body's error yields to an earlier
     // initializer's.
-    let initializers = |cx: &mut Cx<'_>, scratch: &mut body::Scratch, end: u32| -> TResult<()> {
+    let initializers = |cx: &mut Cx<'_>,
+                        scratch: &mut body::Scratch,
+                        end: u32,
+                        report: &mut Report<'_>|
+     -> TResult<()> {
         for def in (k.own_defs().take_while(|&def| def < end)).filter(|&def| sourced(def)) {
             // A required trait constant has no initializer.
             if matches!(k.defs[def as usize].kind, DefKind::Const | DefKind::Static)
@@ -3003,55 +3174,37 @@ pub fn check_crate(
                 && !(cx.out.traits.member_of.contains_key(&def) && !cx.const_has_value(def))
             {
                 cx.out.library_types.body = cx.out.types.len() as u32;
-                body::check_initializer(cx, scratch, def)?;
+                let checked = body::check_initializer(cx, scratch, def);
+                report(cx).and(checked)?;
                 cx.anon.checked.insert(def, ());
             }
         }
         Ok(())
     };
-    for def in k.own_defs().filter(|&def| sourced(def)) {
-        cx.out.library_types.body = cx.out.types.len() as u32;
-        cx.leaks.next = def;
-        let typed = (cx.out.functions.len(), cx.out.closures.recs.len());
-        let checked = match k.defs[def as usize].kind {
-            // A foreign function has no body.
-            DefKind::Function if k.foreign.contains_key(&def) => Ok(()),
-            // A required trait method has no body.
-            DefKind::Function
-                if cx.out.traits.member_of.contains_key(&def) && !cx.has_body(def) =>
+    let kind = |def: u32| k.defs[def as usize].kind;
+    let bodies: Vec<u32> = (k.own_defs())
+        .filter(|&def| sourced(def) && matches!(kind(def), DefKind::Function | DefKind::Enum))
+        .collect();
+    let threads = cx.body_threads(bodies.len(), threads);
+    if threads == Threads::ONE {
+        for def in bodies {
+            let typed = (cx.out.functions.len(), cx.out.closures.recs.len());
+            let checked = cx.check_item(&mut scratch, def);
+            if let Err(error) = report(cx).and(checked) {
+                initializers(cx, &mut scratch, def, report)?;
+                return Err(error);
+            }
+            if kind(def) == DefKind::Function
+                && let Some(walk) = storage.as_mut()
             {
-                Ok(())
+                cx.walk_body_storage(def, typed, walk);
             }
-            // Nor does a declared intrinsic.
-            DefKind::Function if cx.bodiless_intrinsic(def) => Ok(()),
-            // An auto trait proof may have checked one.
-            DefKind::Function if cx.leaks.early.contains_key(&def) => Ok(()),
-            DefKind::Function => cx.check_leaking(&mut scratch, def),
-            // A const argument's evaluation may have checked one.
-            DefKind::Const | DefKind::Static | DefKind::Enum
-                if cx.anon.checked.contains_key(&def) =>
-            {
-                Ok(())
-            }
-            DefKind::Enum => {
-                let checked = body::check_discriminants(&mut cx, &mut scratch, def);
-                cx.anon.checked.insert(def, ());
-                checked
-            }
-            _ => Ok(()),
-        };
-        if checked.is_ok()
-            && k.defs[def as usize].kind == DefKind::Function
-            && let Some(walk) = storage.as_mut()
-        {
-            cx.walk_body_storage(def, typed, walk);
         }
-        if let Err(error) = checked {
-            initializers(&mut cx, &mut scratch, def)?;
-            return Err(error);
-        }
+    } else if let Err((def, error)) = cx.check_ahead(&mut scratch, &bodies, (threads, report)) {
+        initializers(cx, &mut scratch, def, report)?;
+        return Err(error);
     }
-    initializers(&mut cx, &mut scratch, k.defs.len() as u32)?;
+    initializers(cx, &mut scratch, k.defs.len() as u32, report)?;
     cx.semantics = semantics;
     cx.out.library_types.body = NONE;
     cx.check_waiting_results()?;
@@ -3078,63 +3231,11 @@ pub fn check_crate(
     cx.anon.facts_sorted = true;
     // Closures' captures and kinds follow every body's typing.
     cx.analyze_captures()?;
-    cx.resolve_const_uses()?;
-    let mut solved = cx.discriminants()?;
-    cx.check_inline_constants()?;
-    cx.evaluate_const_uses(&mut solved)?;
-    cx.finish_pattern_ranges(&mut solved)?;
-    cx.expand_pattern_constants(&mut solved)?;
-    cx.operand_values(&mut solved);
-    // The eager pass leaves a method call to the demand that reads it,
-    // which the constants view is.
-    cx.anon.facts_sorted = constants;
-    cx.evaluate_initializers(&mut solved)?;
-    // The semantic views const-check inline constants but never run
-    // them (the reference: `pub fn f() -> u8 { const { 1u8 / 0 } }`
-    // prints its tables; LowIR and the constants view reject it).
-    if !semantics || constants {
-        cx.evaluate_inline_constants(&mut solved)?;
-    }
-    if constants {
-        cx.out.constants = Some(Box::new(cx.collect_constants(&mut solved)));
-    }
-    drop(solved);
+    check_constants(cx, semantics, constants)?;
     if !semantics {
-        let functions = cx.out.functions.len();
-        for at in 0..functions + cx.out.initializers.len() {
-            let def = match at.checked_sub(functions) {
-                None => cx.out.functions[at].def,
-                Some(at) => cx.out.initializers[at].def,
-            };
-            // Of the initializers, only an associated constant's has an
-            // owner whose bounds imply any.
-            if at >= functions && !cx.has_owner(def) {
-                continue;
-            }
-            let mut implied = cx.implied_outlives(def);
-            cx.normal_implied_bounds(def, &mut implied);
-            if !implied.is_empty() {
-                cx.out.implied_outlives.insert(def, implied);
-            }
-        }
+        cx.imply_outlives();
     }
-    // The body lints report the bodies' unsafety, which precedes the
-    // errors of the checks that remain ([`foreign::UnsafeReport`]).
-    let unsafety = std::mem::take(&mut cx.unsafety.report);
-    let mut queue = unsafety.queue(&cx.out.functions, &cx.out.initializers);
-    match finish_crate(&mut cx, semantics) {
-        Ok(mut out) => {
-            drop(queue);
-            out.unsafety = unsafety;
-            Ok((out, witness::Held::of(cx, expanded)))
-        }
-        Err(error) => {
-            queue.through(u32::MAX, unsafe_lints, |e| {
-                TypeError::new(e.file, e.offset, e.message)
-            })?;
-            Err(error)
-        }
-    }
+    Ok(())
 }
 
 /// [`check_crate`]'s declarations from the signatures through the

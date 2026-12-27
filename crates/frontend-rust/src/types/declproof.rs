@@ -18,6 +18,7 @@
 
 use super::declregions::{ALIAS_EQUATIONS, ARGUMENT_LIFETIME, Need, RNode};
 use super::elab::NominalUse;
+use super::extent::census;
 use super::quantified::{local_slot, own_regions};
 use super::regionnorm::bind_kept;
 use super::settled::Lifetimes;
@@ -222,6 +223,16 @@ pub struct DeclProofs {
     /// predicate ([`NOMINAL_QUANTIFIED`]).
     pub quantified_failure: bool,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(DeclProofs {
+    dropped: provisional auto_proved auto_top object_proved work;
+    guarded: queue dispatch ready supers lang_supers self_supers header_uses impls_of stack cycles step
+        alias_proved alias_env alias_top needs site use_site annotation slot_statics slot_written
+        exact_families env field_outlives const_types const_lifetimes alias_self self_outlives
+        existentials owner closed_goal condition method_predicates probing assumed_free
+        quantified_failure;
+});
 
 impl DeclProofs {
     /// Forgets what proofs found: a library trait declared at its first

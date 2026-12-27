@@ -2189,9 +2189,7 @@ impl Body<'_, '_> {
             .and_then(|(scope, name)| k.binding(scope, ns, name))
             .map(|binding| binding.def)
             .filter(|&def| self.variant_of_def(def).is_some())?;
-        self.cx
-            .refs
-            .insert(super::ref_key(self.file, node.index(), ns), def);
+        self.cx.set_ref((self.file, node, ns), def);
         Some((def, targs))
     }
 

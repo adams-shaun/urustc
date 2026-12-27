@@ -26,6 +26,12 @@ pub(super) struct SourceNoDrop {
     manually_drop: Option<u32>,
 }
 
+impl super::extent::Extent for SourceNoDrop {
+    fn extent(&self) -> u64 {
+        (self.trait_def, self.manually_drop).extent()
+    }
+}
+
 impl Cx<'_> {
     /// The crate's source NoDrop declarations (a `no_core` crate's), with
     /// the input error an inexact trait declaration owes.

@@ -18,6 +18,7 @@
 
 use super::body::Body;
 use super::elab::{Lower, Mode};
+use super::extent::census;
 use super::infer::{T, View};
 use super::solve::Outcome;
 use super::traits::{Lang, TraitRef};
@@ -66,6 +67,11 @@ pub struct CallableSupers {
     /// ([`Cx::decided_callables`]), alike.
     decided: FxMap<u32, (u32, std::sync::Arc<[Callable]>)>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(CallableSupers {
+    guarded: traits results given kinds decided;
+});
 
 impl Cx<'_> {
     /// Lowers every function's, impl's, aggregate's and trait's callable

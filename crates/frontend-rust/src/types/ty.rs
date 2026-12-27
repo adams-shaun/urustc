@@ -8,10 +8,12 @@
 //! order, so a primitive's ID is its primitive index plus two.
 
 pub use super::conv::Conv;
+use super::extent::census;
 use crate::configuration::Platform;
 use crate::literal::{FloatTy, IntTy};
 use crate::names::FxMap;
 
+pub mod carry;
 mod erase;
 mod listing;
 mod table;
@@ -172,6 +174,11 @@ pub struct ParamNames {
     pub autos: [u32; 5],
 }
 
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(ParamNames {
+    numbers: params adts fns written_fns futures ids autos;
+});
+
 impl ParamNames {
     /// The printed identity of `ty`.
     pub fn id(&self, ty: TyId) -> u32 {
@@ -275,6 +282,12 @@ impl Region {
 /// An interned type list: the offset of its length word in the list arena.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct List(pub u32);
+
+impl super::extent::Extent for List {
+    fn extent(&self) -> u64 {
+        u64::from(self.0)
+    }
+}
 
 impl List {
     pub const EMPTY: List = List(0);
@@ -685,6 +698,17 @@ pub struct Types {
     pattern_map: FxMap<Box<[(u128, u128)]>, u32>,
 }
 
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Types {
+    carried: kinds flags lists map list_map instances values value_map objects closures;
+    dropped: platform rolled rolled_contracts rolled_lists rollbacks erased settled
+       ;
+    numbers: unsized_params families aggregates patterns;
+    guarded: fn_traits closure_envs resized_params unsized_adts tail_params fixed_tails stale_sizes item_marker
+        opaque_order quiet hidden sealed reveals earlier listed_earlier early_envs listed
+        aggregate_map pattern_map;
+});
+
 impl Types {
     /// The function item a callee of type `t` calls, itself or behind the
     /// one reference a call derefs without a callable trait (`(&g)(5)`);
@@ -786,12 +810,13 @@ impl Types {
         }
     }
 
-    /// The stated environments ([`Types::state_closure_env`]) in key
-    /// order.
+    /// The stated environments ([`Types::state_closure_env`]) by closure
+    /// and type arguments: lists have other numbers when several threads
+    /// type the bodies.
     pub fn stated_closure_envs(&self) -> Vec<((u32, List), List)> {
         let mut out: Vec<((u32, List), List)> =
             self.closure_envs.iter().map(|(&k, &v)| (k, v)).collect();
-        out.sort_unstable_by_key(|&((id, targs), _)| (id, targs.0));
+        out.sort_unstable_by_key(|&((id, targs), _)| (id, self.list(targs)));
         out
     }
 
@@ -1101,13 +1126,25 @@ impl Types {
 
     /// The const value term of `bits` with scalar type `ty`.
     pub fn const_value(&mut self, ty: TyId, bits: u128) -> TyId {
+        let value = self.intern_value([0, 1, 2, 3].map(|word| (bits >> (32 * word)) as u32));
+        self.intern(TyKind::ConstValue { ty, value })
+    }
+
+    /// The number of the value with the words `words`, the lowest first.
+    fn intern_value(&mut self, words: [u32; 4]) -> u32 {
+        let bits = (words.iter().rev()).fold(0, |bits, &word| (bits << 32) | u128::from(word));
         let next = self.values.len() as u32;
         let value = *self.value_map.entry(bits).or_insert(next);
         if value == next {
-            self.values
-                .push([0, 1, 2, 3].map(|word| (bits >> (32 * word)) as u32));
+            self.values.push(words);
         }
-        self.intern(TyKind::ConstValue { ty, value })
+        value
+    }
+
+    /// The type `kind`, if it is interned.
+    fn known(&self, kind: TyKind) -> Option<TyId> {
+        self.map
+            .find(kind_hash(&kind), |id| self.kinds[id as usize] == kind)
     }
 
     /// The value term of aggregate type `ty` with `variant` (`NONE` for a

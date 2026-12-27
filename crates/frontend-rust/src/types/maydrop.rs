@@ -13,6 +13,7 @@
 //! not kept.
 
 use super::adt::Adts;
+use super::extent::census;
 use super::layout::Layout;
 use super::ty::{TyId, TyKind, Types};
 use crate::names::{FxMap, NONE};
@@ -43,6 +44,11 @@ pub(super) struct MayDrop {
     /// The parameters met in the types being looked at.
     met: Vec<u32>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(MayDrop {
+    guarded: definitions types lists met;
+});
 
 /// What the answers follow from.
 #[derive(Clone, Copy)]

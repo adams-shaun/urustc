@@ -25,6 +25,7 @@
 //! field type that reads a value holding its own aggregate is that cycle
 //! (rustc's layout cycle).
 
+use super::extent::census;
 use super::ty::{Region, Subst, TyId, TyKind};
 use super::{Cx, TResult};
 use crate::names::{FxMap, Ns};
@@ -227,6 +228,15 @@ pub struct Readiness {
     /// f(x: <u8 as B>::Out)` kept its projection rigid).
     pub probe_lazy: FxMap<u32, Vec<u32>>,
 }
+
+// Where a body typed on its own thread leaves its results ([`super::extent`]).
+census!(Readiness {
+    guarded: prefix_owner indexed signature by_trait traits partial impls order order_under header_stack
+        declaring inherent owners fields_open definitions_open functions_open initializers counted
+        reads early_fields deferred_members bound_extents storage storage_deferred fields_deferred
+        storage_dry structure_done structure_args_done declared_log elaborated_log
+        lazy_definitions by_head lazy_impls lazy_probe probe_lazy;
+});
 
 impl Readiness {
     /// Whether every impl of trait `def` is ready.
