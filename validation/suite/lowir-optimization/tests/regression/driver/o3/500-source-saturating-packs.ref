@@ -186,7 +186,7 @@ function @to_signed_bytes(%x : ptr, %out : ptr) -> void [binding=internal, objec
     %t3 = cmp ule ptr %t1, %out
     %t4 = cmp ule ptr %t2, %x
     %t5 = binary or i64 %t3, %t4
-    branch %t5, ^loop_preheader_1, ^loop_preheader_2
+    branch %t5, ^loop_preheader_1, ^unrolled_2
 
   block ^loop_preheader_1:
     %t6 = addr @__vector_literal_00000003000000030000000300000003
@@ -333,78 +333,53 @@ function @to_signed_bytes(%x : ptr, %out : ptr) -> void [binding=internal, objec
     %t137 = index inbounds i8 [projection=array_element] %out, 40
     %t138 = vector toi32 %t136
     store i32 %t138, %t137
-    jump ^loop_preheader_2
+    jump ^for_body_3
 
-  block ^loop_preheader_2:
-    %t139 = phi i32 [^entry: 0, ^loop_preheader_1: 44]
-    %t140 = cmp lt i32 %t139, 45
-    branch %t140, ^loop_preheader_3, ^wide_tail_7
+  block ^unrolled_2:
+    %t139 = phi i64 [^unrolled_2: %t158, ^entry: 0]
+    %t140 = index inbounds i32 [projection=array_element] %x, %t139
+    %t141 = load typed i32 %t140
+    %t142 = binary mul nowrap i32 %t141, 3
+    %t143 = cmp lt i32 %t142, -128
+    %t144 = select i32 %t143, -128, %t142
+    %t145 = cmp gt i32 %t142, 127
+    %t146 = select i32 %t145, 127, %t144
+    %t147 = convert trunc i8 i32 %t146
+    %t148 = index inbounds i8 [projection=array_element] %out, %t139
+    store i8 %t147, %t148
+    %t149 = index i32 [projection=array_element] %t140, 1
+    %t150 = load typed i32 %t149
+    %t151 = binary mul nowrap i32 %t150, 3
+    %t152 = cmp lt i32 %t151, -128
+    %t153 = select i32 %t152, -128, %t151
+    %t154 = cmp gt i32 %t151, 127
+    %t155 = select i32 %t154, 127, %t153
+    %t156 = convert trunc i8 i32 %t155
+    %t157 = index i8 [projection=array_element] %t148, 1
+    store i8 %t156, %t157
+    %t158 = binary add nowrap i64 %t139, 2
+    %t159 = convert trunc exact i32 i64 %t158
+    %t160 = cmp ne i32 %t159, 44
+    branch %t160, ^unrolled_2, ^for_body_3
 
-  block ^loop_preheader_3:
-    %t141 = binary sub i32 45, %t139
-    %t142 = binary and i32 %t141, -2
-    %t143 = cmp gt i32 %t142, 0
-    branch %t143, ^loop_preheader_4, ^wide_tail_7
+  block ^for_body_3:
+    %t161 = phi i64 [^for_body_3: %t171, ^loop_preheader_1: 44, ^unrolled_2: 44]
+    %t162 = index inbounds i32 [projection=array_element] %x, %t161
+    %t163 = load typed i32 %t162
+    %t164 = binary mul nowrap i32 %t163, 3
+    %t165 = cmp lt i32 %t164, -128
+    %t166 = select i32 %t165, -128, %t164
+    %t167 = cmp gt i32 %t164, 127
+    %t168 = select i32 %t167, 127, %t166
+    %t169 = convert trunc i8 i32 %t168
+    %t170 = index inbounds i8 [projection=array_element] %out, %t161
+    store i8 %t169, %t170
+    %t171 = binary add nowrap i64 %t161, 1
+    %t172 = convert trunc exact i32 i64 %t171
+    %t173 = cmp lt i32 %t172, 45
+    branch %t173, ^for_body_3, ^for_end_4
 
-  block ^loop_preheader_4:
-    %t144 = binary add i32 %t139, %t142
-    %t145 = convert sext i64 i32 %t139
-    jump ^unrolled_5
-
-  block ^unrolled_5:
-    %t146 = phi i64 [^loop_preheader_4: %t145, ^unrolled_5: %t165]
-    %t147 = index inbounds i32 [projection=array_element] %x, %t146
-    %t148 = load typed i32 %t147
-    %t149 = binary mul nowrap i32 %t148, 3
-    %t150 = cmp lt i32 %t149, -128
-    %t151 = select i32 %t150, -128, %t149
-    %t152 = cmp gt i32 %t149, 127
-    %t153 = select i32 %t152, 127, %t151
-    %t154 = convert trunc i8 i32 %t153
-    %t155 = index inbounds i8 [projection=array_element] %out, %t146
-    store i8 %t154, %t155
-    %t156 = index i32 [projection=array_element] %t147, 1
-    %t157 = load typed i32 %t156
-    %t158 = binary mul nowrap i32 %t157, 3
-    %t159 = cmp lt i32 %t158, -128
-    %t160 = select i32 %t159, -128, %t158
-    %t161 = cmp gt i32 %t158, 127
-    %t162 = select i32 %t161, 127, %t160
-    %t163 = convert trunc i8 i32 %t162
-    %t164 = index i8 [projection=array_element] %t155, 1
-    store i8 %t163, %t164
-    %t165 = binary add nowrap i64 %t146, 2
-    %t166 = convert trunc exact i32 i64 %t165
-    %t167 = cmp ne i32 %t144, %t166
-    branch %t167, ^unrolled_5, ^loop_exit_6
-
-  block ^loop_exit_6:
-    %t168 = cmp lt i32 %t166, 45
-    branch %t168, ^wide_tail_7, ^for_end_9
-
-  block ^wide_tail_7:
-    %t169 = phi i32 [^loop_preheader_2: %t139, ^loop_exit_6: %t166, ^loop_preheader_3: %t139]
-    %t170 = convert sext i64 i32 %t169
-    jump ^for_body_8
-
-  block ^for_body_8:
-    %t171 = phi i64 [^for_body_8: %t181, ^wide_tail_7: %t170]
-    %t172 = index inbounds i32 [projection=array_element] %x, %t171
-    %t173 = load typed i32 %t172
-    %t174 = binary mul nowrap i32 %t173, 3
-    %t175 = cmp lt i32 %t174, -128
-    %t176 = select i32 %t175, -128, %t174
-    %t177 = cmp gt i32 %t174, 127
-    %t178 = select i32 %t177, 127, %t176
-    %t179 = convert trunc i8 i32 %t178
-    %t180 = index inbounds i8 [projection=array_element] %out, %t171
-    store i8 %t179, %t180
-    %t181 = binary add nowrap i64 %t171, 1
-    %t182 = convert trunc exact i32 i64 %t181
-    %t183 = cmp lt i32 %t182, 45
-    branch %t183, ^for_body_8, ^for_end_9
-
-  block ^for_end_9:
+  block ^for_end_4:
     return void
 }
 function @almost(%x : ptr, %out : ptr) -> void [binding=internal, object=_ZL6almostPKiPsi, no_inline=yes] {

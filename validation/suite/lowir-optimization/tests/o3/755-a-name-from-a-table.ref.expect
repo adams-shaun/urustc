@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+# The two words are compared as they are.
+none(call) in @is_second
+none(binary xor) in @is_second

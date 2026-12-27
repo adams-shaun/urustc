@@ -1660,7 +1660,7 @@ fn finish_function(
         if addressed && (options.level < 3 || options.minimize_size) {
             return Ok(());
         }
-        let mut owned_context = DetachedContext::new(program, symbol, stats, 2);
+        let mut owned_context = DetachedContext::new(program, symbol, stats, options.level);
         with_context_pool(|pool| {
             let pooled = PooledContext::new(&mut owned_context, pool);
             let context = &mut *pooled.context;
@@ -1739,7 +1739,10 @@ fn finish_loop_optimizations(
                 break;
             }
             run_pass(context, &CLEANUP_CFG, c"cleanup_cfg")?;
-            run_pass(context, &SIMPLIFY_VALUES, c"simplify_values")?;
+            // (A test of what enters on the one edge left can have an outcome.)
+            if run_pass(context, &SIMPLIFY_VALUES, c"simplify_values")? {
+                run_pass(context, &CLEANUP_CFG, c"cleanup_cfg")?;
+            }
             run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
         }
     }

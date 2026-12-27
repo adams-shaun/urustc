@@ -121,13 +121,10 @@ function @two_pointers(%a : ptr, %b : ptr) -> void [no_inline=yes] {
     store i64 2, %t34
     %t35 = binary add nowrap i64 %t26, 4
     %t36 = cmp ne i64 %t35, 28
-    branch %t36, ^unrolled_4, ^wide_tail_5
-
-  block ^wide_tail_5:
-    jump ^body
+    branch %t36, ^unrolled_4, ^body
 
   block ^body:
-    %t37 = phi i64 [^body: %next, ^wide_tail_5: 28]
+    %t37 = phi i64 [^body: %next, ^unrolled_4: 28]
     %p = index i64 %a, %t37
     store i64 1, %p
     %q = index i64 %b, %t37

@@ -141,26 +141,23 @@ function @many(%p : ptr, %n : i64, %m : i32) -> i32 [binding=strong, no_inline=y
 
   block ^split_9:
     %t40 = binary mul i32 %m, 4
-    jump ^loop_preheader_10
+    %t41 = cmp uge i64 %n, 8
+    branch %t41, ^loop_preheader_10, ^loop_preheader_14
 
   block ^loop_preheader_10:
-    %t41 = phi i32 [^split_9: %t40, ^split_6: %t29]
     %t42 = phi i32 [^split_9: %sum_0, ^split_6: %t27]
-    %t43 = cmp uge i64 %n, 8
-    branch %t43, ^loop_preheader_11, ^loop_preheader_15
-
-  block ^loop_preheader_11:
+    %t43 = phi i32 [^split_9: %t40, ^split_6: %t29]
     %t44 = binary add i64 %n, -8
     %t45 = vector fromi32 %t42
     %t46 = vector pzero
-    %t47 = vector fromi32 %t41
+    %t47 = vector fromi32 %t43
     %t48 = vector pshufd %t47, 0
-    jump ^wide_loop_12
+    jump ^wide_loop_11
 
-  block ^wide_loop_12:
-    %t49 = phi v128 [^loop_preheader_11: %t45, ^wide_loop_12: %t55]
-    %t50 = phi i64 [^loop_preheader_11: 0, ^wide_loop_12: %t61]
-    %t51 = phi v128 [^loop_preheader_11: %t46, ^wide_loop_12: %t60]
+  block ^wide_loop_11:
+    %t49 = phi v128 [^loop_preheader_10: %t45, ^wide_loop_11: %t55]
+    %t50 = phi i64 [^loop_preheader_10: 0, ^wide_loop_11: %t61]
+    %t51 = phi v128 [^loop_preheader_10: %t46, ^wide_loop_11: %t60]
     %t52 = index i32 %p, %t50
     %t53 = load v128 %t52
     %t54 = vector paddd %t53, %t48
@@ -172,9 +169,9 @@ function @many(%p : ptr, %n : i64, %m : i32) -> i32 [binding=strong, no_inline=y
     %t60 = vector paddd %t51, %t59
     %t61 = binary add nowrap i64 %t50, 8
     %t62 = cmp le i64 %t61, %t44
-    branch %t62, ^wide_loop_12, ^loop_exit_13
+    branch %t62, ^wide_loop_11, ^loop_exit_12
 
-  block ^loop_exit_13:
+  block ^loop_exit_12:
     %t63 = vector paddd %t55, %t60
     %t64 = vector pshufd %t63, 78
     %t65 = vector paddd %t63, %t64
@@ -182,2253 +179,2195 @@ function @many(%p : ptr, %n : i64, %m : i32) -> i32 [binding=strong, no_inline=y
     %t67 = vector paddd %t65, %t66
     %t68 = vector toi32 %t67
     %t69 = cmp lt i64 %t61, %n
-    branch %t69, ^loop_preheader_15, ^split_14
+    branch %t69, ^loop_preheader_14, ^split_13
 
-  block ^split_14:
+  block ^split_13:
     %t70 = binary xor i32 %t68, 1
     %t71 = binary mul i32 %m, 5
-    jump ^loop_preheader_18
+    jump ^loop_preheader_17
 
-  block ^loop_preheader_15:
-    %t72 = phi i32 [^loop_preheader_10: %t42, ^loop_exit_13: %t68]
-    %t73 = phi i64 [^loop_preheader_10: 0, ^loop_exit_13: %t61]
+  block ^loop_preheader_14:
+    %t72 = phi i32 [^loop_exit_12: %t43, ^split_9: %t40]
+    %t73 = phi i32 [^split_9: %sum_0, ^loop_exit_12: %t68]
+    %t74 = phi i64 [^split_9: 0, ^loop_exit_12: %t61]
     jump ^body_1
 
   block ^body_1:
-    %t74 = phi i32 [^body_1: %sum_1, ^loop_preheader_15: %t72]
-    %t75 = phi i64 [^body_1: %next_1, ^loop_preheader_15: %t73]
-    %q_1 = index i32 %p, %t75
+    %t75 = phi i32 [^body_1: %sum_1, ^loop_preheader_14: %t73]
+    %t76 = phi i64 [^body_1: %next_1, ^loop_preheader_14: %t74]
+    %q_1 = index i32 %p, %t76
     %v_1 = load i32 %q_1
-    %x_1 = binary add i32 %v_1, %t41
-    %sum_1 = binary add i32 %x_1, %t74
-    %next_1 = binary add nowrap i64 %t75, 1
-    %t81 = cmp lt i64 %next_1, %n
-    branch %t81, ^body_1, ^split_17
+    %x_1 = binary add i32 %v_1, %t72
+    %sum_1 = binary add i32 %x_1, %t75
+    %next_1 = binary add nowrap i64 %t76, 1
+    %t82 = cmp lt i64 %next_1, %n
+    branch %t82, ^body_1, ^split_16
 
-  block ^split_17:
-    %t82 = binary xor i32 %sum_1, 1
-    %t83 = binary mul i32 %m, 5
-    jump ^loop_preheader_18
+  block ^split_16:
+    %t83 = binary xor i32 %sum_1, 1
+    %t84 = binary mul i32 %m, 5
+    jump ^loop_preheader_17
+
+  block ^loop_preheader_17:
+    %t85 = phi i32 [^split_16: %t84, ^split_13: %t71]
+    %t86 = phi i32 [^split_16: %t83, ^split_13: %t70]
+    %t87 = cmp uge i64 %n, 8
+    branch %t87, ^loop_preheader_18, ^loop_preheader_22
 
   block ^loop_preheader_18:
-    %t84 = phi i32 [^split_17: %t83, ^split_14: %t71]
-    %t85 = phi i32 [^split_17: %t82, ^split_14: %t70]
-    %t86 = cmp uge i64 %n, 8
-    branch %t86, ^loop_preheader_19, ^loop_preheader_23
+    %t88 = binary add i64 %n, -8
+    %t89 = vector fromi32 %t86
+    %t90 = vector pzero
+    %t91 = vector fromi32 %t85
+    %t92 = vector pshufd %t91, 0
+    jump ^wide_loop_19
 
-  block ^loop_preheader_19:
-    %t87 = binary add i64 %n, -8
-    %t88 = vector fromi32 %t85
-    %t89 = vector pzero
-    %t90 = vector fromi32 %t84
-    %t91 = vector pshufd %t90, 0
-    jump ^wide_loop_20
+  block ^wide_loop_19:
+    %t93 = phi v128 [^loop_preheader_18: %t89, ^wide_loop_19: %t99]
+    %t94 = phi i64 [^loop_preheader_18: 0, ^wide_loop_19: %t105]
+    %t95 = phi v128 [^loop_preheader_18: %t90, ^wide_loop_19: %t104]
+    %t96 = index i32 %p, %t94
+    %t97 = load v128 %t96
+    %t98 = vector paddd %t97, %t92
+    %t99 = vector paddd %t93, %t98
+    %t100 = binary add nowrap i64 %t94, 4
+    %t101 = index i32 %p, %t100
+    %t102 = load v128 %t101
+    %t103 = vector paddd %t102, %t92
+    %t104 = vector paddd %t95, %t103
+    %t105 = binary add nowrap i64 %t94, 8
+    %t106 = cmp le i64 %t105, %t88
+    branch %t106, ^wide_loop_19, ^loop_exit_20
 
-  block ^wide_loop_20:
-    %t92 = phi v128 [^loop_preheader_19: %t88, ^wide_loop_20: %t98]
-    %t93 = phi i64 [^loop_preheader_19: 0, ^wide_loop_20: %t104]
-    %t94 = phi v128 [^loop_preheader_19: %t89, ^wide_loop_20: %t103]
-    %t95 = index i32 %p, %t93
-    %t96 = load v128 %t95
-    %t97 = vector paddd %t96, %t91
-    %t98 = vector paddd %t92, %t97
-    %t99 = binary add nowrap i64 %t93, 4
-    %t100 = index i32 %p, %t99
-    %t101 = load v128 %t100
-    %t102 = vector paddd %t101, %t91
-    %t103 = vector paddd %t94, %t102
-    %t104 = binary add nowrap i64 %t93, 8
-    %t105 = cmp le i64 %t104, %t87
-    branch %t105, ^wide_loop_20, ^loop_exit_21
+  block ^loop_exit_20:
+    %t107 = vector paddd %t99, %t104
+    %t108 = vector pshufd %t107, 78
+    %t109 = vector paddd %t107, %t108
+    %t110 = vector pshufd %t109, 177
+    %t111 = vector paddd %t109, %t110
+    %t112 = vector toi32 %t111
+    %t113 = cmp lt i64 %t105, %n
+    branch %t113, ^loop_preheader_22, ^split_21
 
-  block ^loop_exit_21:
-    %t106 = vector paddd %t98, %t103
-    %t107 = vector pshufd %t106, 78
-    %t108 = vector paddd %t106, %t107
-    %t109 = vector pshufd %t108, 177
-    %t110 = vector paddd %t108, %t109
-    %t111 = vector toi32 %t110
-    %t112 = cmp lt i64 %t104, %n
-    branch %t112, ^loop_preheader_23, ^split_22
+  block ^split_21:
+    %t114 = binary mul i32 %m, 6
+    jump ^loop_preheader_25
 
-  block ^split_22:
-    %t113 = binary mul i32 %m, 6
-    jump ^loop_preheader_26
-
-  block ^loop_preheader_23:
-    %t114 = phi i32 [^loop_preheader_18: %t85, ^loop_exit_21: %t111]
-    %t115 = phi i64 [^loop_preheader_18: 0, ^loop_exit_21: %t104]
+  block ^loop_preheader_22:
+    %t115 = phi i32 [^loop_preheader_17: %t86, ^loop_exit_20: %t112]
+    %t116 = phi i64 [^loop_preheader_17: 0, ^loop_exit_20: %t105]
     jump ^body_2
 
   block ^body_2:
-    %t116 = phi i32 [^body_2: %sum_2, ^loop_preheader_23: %t114]
-    %t117 = phi i64 [^body_2: %next_2, ^loop_preheader_23: %t115]
-    %q_2 = index i32 %p, %t117
+    %t117 = phi i32 [^body_2: %sum_2, ^loop_preheader_22: %t115]
+    %t118 = phi i64 [^body_2: %next_2, ^loop_preheader_22: %t116]
+    %q_2 = index i32 %p, %t118
     %v_2 = load i32 %q_2
-    %x_2 = binary add i32 %v_2, %t84
-    %sum_2 = binary add i32 %x_2, %t116
-    %next_2 = binary add nowrap i64 %t117, 1
-    %t123 = cmp lt i64 %next_2, %n
-    branch %t123, ^body_2, ^split_25
+    %x_2 = binary add i32 %v_2, %t85
+    %sum_2 = binary add i32 %x_2, %t117
+    %next_2 = binary add nowrap i64 %t118, 1
+    %t124 = cmp lt i64 %next_2, %n
+    branch %t124, ^body_2, ^split_24
 
-  block ^split_25:
-    %t124 = binary mul i32 %m, 6
-    jump ^loop_preheader_26
+  block ^split_24:
+    %t125 = binary mul i32 %m, 6
+    %t126 = cmp uge i64 %n, 8
+    branch %t126, ^loop_preheader_25, ^loop_preheader_29
 
-  block ^loop_preheader_26:
-    %t125 = phi i32 [^split_25: %t124, ^split_22: %t113]
-    %t126 = phi i32 [^split_25: %sum_2, ^split_22: %t111]
-    %t127 = cmp uge i64 %n, 8
-    branch %t127, ^loop_preheader_27, ^loop_preheader_31
+  block ^loop_preheader_25:
+    %t127 = phi i32 [^split_24: %sum_2, ^split_21: %t112]
+    %t128 = phi i32 [^split_24: %t125, ^split_21: %t114]
+    %t129 = binary add i64 %n, -8
+    %t130 = vector fromi32 %t127
+    %t131 = vector pzero
+    %t132 = vector fromi32 %t128
+    %t133 = vector pshufd %t132, 0
+    jump ^wide_loop_26
 
-  block ^loop_preheader_27:
-    %t128 = binary add i64 %n, -8
-    %t129 = vector fromi32 %t126
-    %t130 = vector pzero
-    %t131 = vector fromi32 %t125
-    %t132 = vector pshufd %t131, 0
-    jump ^wide_loop_28
+  block ^wide_loop_26:
+    %t134 = phi v128 [^loop_preheader_25: %t130, ^wide_loop_26: %t140]
+    %t135 = phi i64 [^loop_preheader_25: 0, ^wide_loop_26: %t146]
+    %t136 = phi v128 [^loop_preheader_25: %t131, ^wide_loop_26: %t145]
+    %t137 = index i32 %p, %t135
+    %t138 = load v128 %t137
+    %t139 = vector paddd %t138, %t133
+    %t140 = vector paddd %t134, %t139
+    %t141 = binary add nowrap i64 %t135, 4
+    %t142 = index i32 %p, %t141
+    %t143 = load v128 %t142
+    %t144 = vector paddd %t143, %t133
+    %t145 = vector paddd %t136, %t144
+    %t146 = binary add nowrap i64 %t135, 8
+    %t147 = cmp le i64 %t146, %t129
+    branch %t147, ^wide_loop_26, ^loop_exit_27
 
-  block ^wide_loop_28:
-    %t133 = phi v128 [^loop_preheader_27: %t129, ^wide_loop_28: %t139]
-    %t134 = phi i64 [^loop_preheader_27: 0, ^wide_loop_28: %t145]
-    %t135 = phi v128 [^loop_preheader_27: %t130, ^wide_loop_28: %t144]
-    %t136 = index i32 %p, %t134
-    %t137 = load v128 %t136
-    %t138 = vector paddd %t137, %t132
-    %t139 = vector paddd %t133, %t138
-    %t140 = binary add nowrap i64 %t134, 4
-    %t141 = index i32 %p, %t140
-    %t142 = load v128 %t141
-    %t143 = vector paddd %t142, %t132
-    %t144 = vector paddd %t135, %t143
-    %t145 = binary add nowrap i64 %t134, 8
-    %t146 = cmp le i64 %t145, %t128
-    branch %t146, ^wide_loop_28, ^loop_exit_29
+  block ^loop_exit_27:
+    %t148 = vector paddd %t140, %t145
+    %t149 = vector pshufd %t148, 78
+    %t150 = vector paddd %t148, %t149
+    %t151 = vector pshufd %t150, 177
+    %t152 = vector paddd %t150, %t151
+    %t153 = vector toi32 %t152
+    %t154 = cmp lt i64 %t146, %n
+    branch %t154, ^loop_preheader_29, ^split_28
 
-  block ^loop_exit_29:
-    %t147 = vector paddd %t139, %t144
-    %t148 = vector pshufd %t147, 78
-    %t149 = vector paddd %t147, %t148
-    %t150 = vector pshufd %t149, 177
-    %t151 = vector paddd %t149, %t150
-    %t152 = vector toi32 %t151
-    %t153 = cmp lt i64 %t145, %n
-    branch %t153, ^loop_preheader_31, ^split_30
+  block ^split_28:
+    %t155 = binary xor i32 %t153, 3
+    %t156 = binary mul i32 %m, 7
+    jump ^loop_preheader_32
 
-  block ^split_30:
-    %t154 = binary xor i32 %t152, 3
-    %t155 = binary mul i32 %m, 7
-    jump ^loop_preheader_34
-
-  block ^loop_preheader_31:
-    %t156 = phi i32 [^loop_preheader_26: %t126, ^loop_exit_29: %t152]
-    %t157 = phi i64 [^loop_preheader_26: 0, ^loop_exit_29: %t145]
+  block ^loop_preheader_29:
+    %t157 = phi i32 [^loop_exit_27: %t128, ^split_24: %t125]
+    %t158 = phi i32 [^split_24: %sum_2, ^loop_exit_27: %t153]
+    %t159 = phi i64 [^split_24: 0, ^loop_exit_27: %t146]
     jump ^body_3
 
   block ^body_3:
-    %t158 = phi i32 [^body_3: %sum_3, ^loop_preheader_31: %t156]
-    %t159 = phi i64 [^body_3: %next_3, ^loop_preheader_31: %t157]
-    %q_3 = index i32 %p, %t159
+    %t160 = phi i32 [^body_3: %sum_3, ^loop_preheader_29: %t158]
+    %t161 = phi i64 [^body_3: %next_3, ^loop_preheader_29: %t159]
+    %q_3 = index i32 %p, %t161
     %v_3 = load i32 %q_3
-    %x_3 = binary add i32 %v_3, %t125
-    %sum_3 = binary add i32 %x_3, %t158
-    %next_3 = binary add nowrap i64 %t159, 1
-    %t165 = cmp lt i64 %next_3, %n
-    branch %t165, ^body_3, ^split_33
+    %x_3 = binary add i32 %v_3, %t157
+    %sum_3 = binary add i32 %x_3, %t160
+    %next_3 = binary add nowrap i64 %t161, 1
+    %t167 = cmp lt i64 %next_3, %n
+    branch %t167, ^body_3, ^split_31
 
-  block ^split_33:
-    %t166 = binary xor i32 %sum_3, 3
-    %t167 = binary mul i32 %m, 7
-    jump ^loop_preheader_34
+  block ^split_31:
+    %t168 = binary xor i32 %sum_3, 3
+    %t169 = binary mul i32 %m, 7
+    jump ^loop_preheader_32
 
-  block ^loop_preheader_34:
-    %t168 = phi i32 [^split_33: %t167, ^split_30: %t155]
-    %t169 = phi i32 [^split_33: %t166, ^split_30: %t154]
-    %t170 = cmp uge i64 %n, 8
-    branch %t170, ^loop_preheader_35, ^loop_preheader_39
+  block ^loop_preheader_32:
+    %t170 = phi i32 [^split_31: %t169, ^split_28: %t156]
+    %t171 = phi i32 [^split_31: %t168, ^split_28: %t155]
+    %t172 = cmp uge i64 %n, 8
+    branch %t172, ^loop_preheader_33, ^loop_preheader_37
 
-  block ^loop_preheader_35:
-    %t171 = binary add i64 %n, -8
-    %t172 = vector fromi32 %t169
-    %t173 = vector pzero
-    %t174 = vector fromi32 %t168
-    %t175 = vector pshufd %t174, 0
-    jump ^wide_loop_36
+  block ^loop_preheader_33:
+    %t173 = binary add i64 %n, -8
+    %t174 = vector fromi32 %t171
+    %t175 = vector pzero
+    %t176 = vector fromi32 %t170
+    %t177 = vector pshufd %t176, 0
+    jump ^wide_loop_34
 
-  block ^wide_loop_36:
-    %t176 = phi v128 [^loop_preheader_35: %t172, ^wide_loop_36: %t182]
-    %t177 = phi i64 [^loop_preheader_35: 0, ^wide_loop_36: %t188]
-    %t178 = phi v128 [^loop_preheader_35: %t173, ^wide_loop_36: %t187]
-    %t179 = index i32 %p, %t177
-    %t180 = load v128 %t179
-    %t181 = vector paddd %t180, %t175
-    %t182 = vector paddd %t176, %t181
-    %t183 = binary add nowrap i64 %t177, 4
-    %t184 = index i32 %p, %t183
-    %t185 = load v128 %t184
-    %t186 = vector paddd %t185, %t175
-    %t187 = vector paddd %t178, %t186
-    %t188 = binary add nowrap i64 %t177, 8
-    %t189 = cmp le i64 %t188, %t171
-    branch %t189, ^wide_loop_36, ^loop_exit_37
+  block ^wide_loop_34:
+    %t178 = phi v128 [^loop_preheader_33: %t174, ^wide_loop_34: %t184]
+    %t179 = phi i64 [^loop_preheader_33: 0, ^wide_loop_34: %t190]
+    %t180 = phi v128 [^loop_preheader_33: %t175, ^wide_loop_34: %t189]
+    %t181 = index i32 %p, %t179
+    %t182 = load v128 %t181
+    %t183 = vector paddd %t182, %t177
+    %t184 = vector paddd %t178, %t183
+    %t185 = binary add nowrap i64 %t179, 4
+    %t186 = index i32 %p, %t185
+    %t187 = load v128 %t186
+    %t188 = vector paddd %t187, %t177
+    %t189 = vector paddd %t180, %t188
+    %t190 = binary add nowrap i64 %t179, 8
+    %t191 = cmp le i64 %t190, %t173
+    branch %t191, ^wide_loop_34, ^loop_exit_35
 
-  block ^loop_exit_37:
-    %t190 = vector paddd %t182, %t187
-    %t191 = vector pshufd %t190, 78
-    %t192 = vector paddd %t190, %t191
-    %t193 = vector pshufd %t192, 177
+  block ^loop_exit_35:
+    %t192 = vector paddd %t184, %t189
+    %t193 = vector pshufd %t192, 78
     %t194 = vector paddd %t192, %t193
-    %t195 = vector toi32 %t194
-    %t196 = cmp lt i64 %t188, %n
-    branch %t196, ^loop_preheader_39, ^split_38
+    %t195 = vector pshufd %t194, 177
+    %t196 = vector paddd %t194, %t195
+    %t197 = vector toi32 %t196
+    %t198 = cmp lt i64 %t190, %n
+    branch %t198, ^loop_preheader_37, ^split_36
 
-  block ^split_38:
-    %t197 = binary mul i32 %m, 8
-    jump ^loop_preheader_42
+  block ^split_36:
+    %t199 = binary mul i32 %m, 8
+    jump ^loop_preheader_40
 
-  block ^loop_preheader_39:
-    %t198 = phi i32 [^loop_preheader_34: %t169, ^loop_exit_37: %t195]
-    %t199 = phi i64 [^loop_preheader_34: 0, ^loop_exit_37: %t188]
+  block ^loop_preheader_37:
+    %t200 = phi i32 [^loop_preheader_32: %t171, ^loop_exit_35: %t197]
+    %t201 = phi i64 [^loop_preheader_32: 0, ^loop_exit_35: %t190]
     jump ^body_4
 
   block ^body_4:
-    %t200 = phi i32 [^body_4: %sum_4, ^loop_preheader_39: %t198]
-    %t201 = phi i64 [^body_4: %next_4, ^loop_preheader_39: %t199]
-    %q_4 = index i32 %p, %t201
+    %t202 = phi i32 [^body_4: %sum_4, ^loop_preheader_37: %t200]
+    %t203 = phi i64 [^body_4: %next_4, ^loop_preheader_37: %t201]
+    %q_4 = index i32 %p, %t203
     %v_4 = load i32 %q_4
-    %x_4 = binary add i32 %v_4, %t168
-    %sum_4 = binary add i32 %x_4, %t200
-    %next_4 = binary add nowrap i64 %t201, 1
-    %t207 = cmp lt i64 %next_4, %n
-    branch %t207, ^body_4, ^split_41
+    %x_4 = binary add i32 %v_4, %t170
+    %sum_4 = binary add i32 %x_4, %t202
+    %next_4 = binary add nowrap i64 %t203, 1
+    %t209 = cmp lt i64 %next_4, %n
+    branch %t209, ^body_4, ^split_39
 
-  block ^split_41:
-    %t208 = binary mul i32 %m, 8
-    jump ^loop_preheader_42
-
-  block ^loop_preheader_42:
-    %t209 = phi i32 [^split_41: %t208, ^split_38: %t197]
-    %t210 = phi i32 [^split_41: %sum_4, ^split_38: %t195]
+  block ^split_39:
+    %t210 = binary mul i32 %m, 8
     %t211 = cmp uge i64 %n, 8
-    branch %t211, ^loop_preheader_43, ^loop_preheader_47
+    branch %t211, ^loop_preheader_40, ^loop_preheader_44
 
-  block ^loop_preheader_43:
-    %t212 = binary add i64 %n, -8
-    %t213 = vector fromi32 %t210
-    %t214 = vector pzero
-    %t215 = vector fromi32 %t209
-    %t216 = vector pshufd %t215, 0
-    jump ^wide_loop_44
+  block ^loop_preheader_40:
+    %t212 = phi i32 [^split_39: %sum_4, ^split_36: %t197]
+    %t213 = phi i32 [^split_39: %t210, ^split_36: %t199]
+    %t214 = binary add i64 %n, -8
+    %t215 = vector fromi32 %t212
+    %t216 = vector pzero
+    %t217 = vector fromi32 %t213
+    %t218 = vector pshufd %t217, 0
+    jump ^wide_loop_41
 
-  block ^wide_loop_44:
-    %t217 = phi v128 [^loop_preheader_43: %t213, ^wide_loop_44: %t223]
-    %t218 = phi i64 [^loop_preheader_43: 0, ^wide_loop_44: %t229]
-    %t219 = phi v128 [^loop_preheader_43: %t214, ^wide_loop_44: %t228]
-    %t220 = index i32 %p, %t218
-    %t221 = load v128 %t220
-    %t222 = vector paddd %t221, %t216
-    %t223 = vector paddd %t217, %t222
-    %t224 = binary add nowrap i64 %t218, 4
-    %t225 = index i32 %p, %t224
-    %t226 = load v128 %t225
-    %t227 = vector paddd %t226, %t216
-    %t228 = vector paddd %t219, %t227
-    %t229 = binary add nowrap i64 %t218, 8
-    %t230 = cmp le i64 %t229, %t212
-    branch %t230, ^wide_loop_44, ^loop_exit_45
+  block ^wide_loop_41:
+    %t219 = phi v128 [^loop_preheader_40: %t215, ^wide_loop_41: %t225]
+    %t220 = phi i64 [^loop_preheader_40: 0, ^wide_loop_41: %t231]
+    %t221 = phi v128 [^loop_preheader_40: %t216, ^wide_loop_41: %t230]
+    %t222 = index i32 %p, %t220
+    %t223 = load v128 %t222
+    %t224 = vector paddd %t223, %t218
+    %t225 = vector paddd %t219, %t224
+    %t226 = binary add nowrap i64 %t220, 4
+    %t227 = index i32 %p, %t226
+    %t228 = load v128 %t227
+    %t229 = vector paddd %t228, %t218
+    %t230 = vector paddd %t221, %t229
+    %t231 = binary add nowrap i64 %t220, 8
+    %t232 = cmp le i64 %t231, %t214
+    branch %t232, ^wide_loop_41, ^loop_exit_42
 
-  block ^loop_exit_45:
-    %t231 = vector paddd %t223, %t228
-    %t232 = vector pshufd %t231, 78
-    %t233 = vector paddd %t231, %t232
-    %t234 = vector pshufd %t233, 177
+  block ^loop_exit_42:
+    %t233 = vector paddd %t225, %t230
+    %t234 = vector pshufd %t233, 78
     %t235 = vector paddd %t233, %t234
-    %t236 = vector toi32 %t235
-    %t237 = cmp lt i64 %t229, %n
-    branch %t237, ^loop_preheader_47, ^split_46
+    %t236 = vector pshufd %t235, 177
+    %t237 = vector paddd %t235, %t236
+    %t238 = vector toi32 %t237
+    %t239 = cmp lt i64 %t231, %n
+    branch %t239, ^loop_preheader_44, ^split_43
 
-  block ^split_46:
-    %z_5 = binary xor i32 %t236, 5
+  block ^split_43:
+    %z_5 = binary xor i32 %t238, 5
     %w_6 = binary mul i32 %m, 9
-    jump ^loop_preheader_50
+    jump ^loop_preheader_47
 
-  block ^loop_preheader_47:
-    %t240 = phi i32 [^loop_preheader_42: %t210, ^loop_exit_45: %t236]
-    %t241 = phi i64 [^loop_preheader_42: 0, ^loop_exit_45: %t229]
+  block ^loop_preheader_44:
+    %t242 = phi i32 [^loop_exit_42: %t213, ^split_39: %t210]
+    %t243 = phi i32 [^split_39: %sum_4, ^loop_exit_42: %t238]
+    %t244 = phi i64 [^split_39: 0, ^loop_exit_42: %t231]
     jump ^body_5
 
   block ^body_5:
-    %t242 = phi i32 [^body_5: %sum_5, ^loop_preheader_47: %t240]
-    %t243 = phi i64 [^body_5: %next_5, ^loop_preheader_47: %t241]
-    %q_5 = index i32 %p, %t243
+    %t245 = phi i32 [^body_5: %sum_5, ^loop_preheader_44: %t243]
+    %t246 = phi i64 [^body_5: %next_5, ^loop_preheader_44: %t244]
+    %q_5 = index i32 %p, %t246
     %v_5 = load i32 %q_5
-    %x_5 = binary add i32 %v_5, %t209
-    %sum_5 = binary add i32 %x_5, %t242
-    %next_5 = binary add nowrap i64 %t243, 1
-    %t249 = cmp lt i64 %next_5, %n
-    branch %t249, ^body_5, ^split_49
+    %x_5 = binary add i32 %v_5, %t242
+    %sum_5 = binary add i32 %x_5, %t245
+    %next_5 = binary add nowrap i64 %t246, 1
+    %t252 = cmp lt i64 %next_5, %n
+    branch %t252, ^body_5, ^split_46
 
-  block ^split_49:
-    %t250 = binary xor i32 %sum_5, 5
-    %t251 = binary mul i32 %m, 9
-    jump ^loop_preheader_50
+  block ^split_46:
+    %t253 = binary xor i32 %sum_5, 5
+    %t254 = binary mul i32 %m, 9
+    jump ^loop_preheader_47
 
-  block ^loop_preheader_50:
-    %t252 = phi i32 [^split_49: %t251, ^split_46: %w_6]
-    %t253 = phi i32 [^split_49: %t250, ^split_46: %z_5]
-    %t254 = cmp uge i64 %n, 8
-    branch %t254, ^loop_preheader_51, ^loop_preheader_54
+  block ^loop_preheader_47:
+    %t255 = phi i32 [^split_46: %t254, ^split_43: %w_6]
+    %t256 = phi i32 [^split_46: %t253, ^split_43: %z_5]
+    %t257 = cmp uge i64 %n, 8
+    branch %t257, ^loop_preheader_48, ^loop_preheader_52
 
-  block ^loop_preheader_51:
-    %t255 = binary add i64 %n, -8
-    %t256 = vector fromi32 %t253
-    %t257 = vector pzero
-    %t258 = vector fromi32 %t252
-    %t259 = vector pshufd %t258, 0
-    jump ^wide_loop_52
+  block ^loop_preheader_48:
+    %t258 = binary add i64 %n, -8
+    %t259 = vector fromi32 %t256
+    %t260 = vector pzero
+    %t261 = vector fromi32 %t255
+    %t262 = vector pshufd %t261, 0
+    jump ^wide_loop_49
 
-  block ^wide_loop_52:
-    %t260 = phi v128 [^loop_preheader_51: %t256, ^wide_loop_52: %t266]
-    %t261 = phi i64 [^loop_preheader_51: 0, ^wide_loop_52: %t272]
-    %t262 = phi v128 [^loop_preheader_51: %t257, ^wide_loop_52: %t271]
-    %t263 = index i32 %p, %t261
-    %t264 = load v128 %t263
-    %t265 = vector paddd %t264, %t259
-    %t266 = vector paddd %t260, %t265
-    %t267 = binary add nowrap i64 %t261, 4
-    %t268 = index i32 %p, %t267
-    %t269 = load v128 %t268
-    %t270 = vector paddd %t269, %t259
-    %t271 = vector paddd %t262, %t270
-    %t272 = binary add nowrap i64 %t261, 8
-    %t273 = cmp le i64 %t272, %t255
-    branch %t273, ^wide_loop_52, ^loop_exit_53
+  block ^wide_loop_49:
+    %t263 = phi v128 [^loop_preheader_48: %t259, ^wide_loop_49: %t269]
+    %t264 = phi i64 [^loop_preheader_48: 0, ^wide_loop_49: %t275]
+    %t265 = phi v128 [^loop_preheader_48: %t260, ^wide_loop_49: %t274]
+    %t266 = index i32 %p, %t264
+    %t267 = load v128 %t266
+    %t268 = vector paddd %t267, %t262
+    %t269 = vector paddd %t263, %t268
+    %t270 = binary add nowrap i64 %t264, 4
+    %t271 = index i32 %p, %t270
+    %t272 = load v128 %t271
+    %t273 = vector paddd %t272, %t262
+    %t274 = vector paddd %t265, %t273
+    %t275 = binary add nowrap i64 %t264, 8
+    %t276 = cmp le i64 %t275, %t258
+    branch %t276, ^wide_loop_49, ^loop_exit_50
 
-  block ^loop_exit_53:
-    %t274 = vector paddd %t266, %t271
-    %t275 = vector pshufd %t274, 78
-    %t276 = vector paddd %t274, %t275
-    %t277 = vector pshufd %t276, 177
-    %t278 = vector paddd %t276, %t277
-    %t279 = vector toi32 %t278
-    %t280 = cmp lt i64 %t272, %n
-    branch %t280, ^loop_preheader_54, ^loop_preheader_56
+  block ^loop_exit_50:
+    %t277 = vector paddd %t269, %t274
+    %t278 = vector pshufd %t277, 78
+    %t279 = vector paddd %t277, %t278
+    %t280 = vector pshufd %t279, 177
+    %t281 = vector paddd %t279, %t280
+    %t282 = vector toi32 %t281
+    %t283 = cmp lt i64 %t275, %n
+    branch %t283, ^loop_preheader_52, ^split_51
 
-  block ^loop_preheader_54:
-    %t281 = phi i32 [^loop_preheader_50: %t253, ^loop_exit_53: %t279]
-    %t282 = phi i64 [^loop_preheader_50: 0, ^loop_exit_53: %t272]
+  block ^split_51:
+    %t284 = binary mul i32 %m, 10
+    jump ^loop_preheader_55
+
+  block ^loop_preheader_52:
+    %t285 = phi i32 [^loop_preheader_47: %t256, ^loop_exit_50: %t282]
+    %t286 = phi i64 [^loop_preheader_47: 0, ^loop_exit_50: %t275]
     jump ^body_6
 
   block ^body_6:
-    %t283 = phi i32 [^body_6: %sum_6, ^loop_preheader_54: %t281]
-    %t284 = phi i64 [^body_6: %next_6, ^loop_preheader_54: %t282]
-    %q_6 = index i32 %p, %t284
+    %t287 = phi i32 [^body_6: %sum_6, ^loop_preheader_52: %t285]
+    %t288 = phi i64 [^body_6: %next_6, ^loop_preheader_52: %t286]
+    %q_6 = index i32 %p, %t288
     %v_6 = load i32 %q_6
-    %x_6 = binary add i32 %v_6, %t252
-    %sum_6 = binary add i32 %x_6, %t283
-    %next_6 = binary add nowrap i64 %t284, 1
-    %t290 = cmp lt i64 %next_6, %n
-    branch %t290, ^body_6, ^loop_preheader_56
+    %x_6 = binary add i32 %v_6, %t255
+    %sum_6 = binary add i32 %x_6, %t287
+    %next_6 = binary add nowrap i64 %t288, 1
+    %t294 = cmp lt i64 %next_6, %n
+    branch %t294, ^body_6, ^split_54
 
-  block ^loop_preheader_56:
-    %t291 = phi i32 [^loop_exit_53: %t279, ^body_6: %sum_6]
+  block ^split_54:
     %w_7 = binary mul i32 %m, 10
-    %t293 = cmp uge i64 %n, 8
-    branch %t293, ^loop_preheader_57, ^loop_preheader_61
+    %t296 = cmp uge i64 %n, 8
+    branch %t296, ^loop_preheader_55, ^loop_preheader_59
 
-  block ^loop_preheader_57:
-    %t294 = binary add i64 %n, -8
-    %t295 = vector fromi32 %t291
-    %t296 = vector pzero
-    %t297 = vector fromi32 %w_7
-    %t298 = vector pshufd %t297, 0
-    jump ^wide_loop_58
+  block ^loop_preheader_55:
+    %t297 = phi i32 [^split_54: %w_7, ^split_51: %t284]
+    %t298 = phi i32 [^split_54: %sum_6, ^split_51: %t282]
+    %t299 = binary add i64 %n, -8
+    %t300 = vector fromi32 %t298
+    %t301 = vector pzero
+    %t302 = vector fromi32 %t297
+    %t303 = vector pshufd %t302, 0
+    jump ^wide_loop_56
 
-  block ^wide_loop_58:
-    %t299 = phi v128 [^loop_preheader_57: %t295, ^wide_loop_58: %t305]
-    %t300 = phi i64 [^loop_preheader_57: 0, ^wide_loop_58: %t311]
-    %t301 = phi v128 [^loop_preheader_57: %t296, ^wide_loop_58: %t310]
-    %t302 = index i32 %p, %t300
-    %t303 = load v128 %t302
-    %t304 = vector paddd %t303, %t298
-    %t305 = vector paddd %t299, %t304
-    %t306 = binary add nowrap i64 %t300, 4
-    %t307 = index i32 %p, %t306
+  block ^wide_loop_56:
+    %t304 = phi v128 [^loop_preheader_55: %t300, ^wide_loop_56: %t310]
+    %t305 = phi i64 [^loop_preheader_55: 0, ^wide_loop_56: %t316]
+    %t306 = phi v128 [^loop_preheader_55: %t301, ^wide_loop_56: %t315]
+    %t307 = index i32 %p, %t305
     %t308 = load v128 %t307
-    %t309 = vector paddd %t308, %t298
-    %t310 = vector paddd %t301, %t309
-    %t311 = binary add nowrap i64 %t300, 8
-    %t312 = cmp le i64 %t311, %t294
-    branch %t312, ^wide_loop_58, ^loop_exit_59
+    %t309 = vector paddd %t308, %t303
+    %t310 = vector paddd %t304, %t309
+    %t311 = binary add nowrap i64 %t305, 4
+    %t312 = index i32 %p, %t311
+    %t313 = load v128 %t312
+    %t314 = vector paddd %t313, %t303
+    %t315 = vector paddd %t306, %t314
+    %t316 = binary add nowrap i64 %t305, 8
+    %t317 = cmp le i64 %t316, %t299
+    branch %t317, ^wide_loop_56, ^loop_exit_57
 
-  block ^loop_exit_59:
-    %t313 = vector paddd %t305, %t310
-    %t314 = vector pshufd %t313, 78
-    %t315 = vector paddd %t313, %t314
-    %t316 = vector pshufd %t315, 177
-    %t317 = vector paddd %t315, %t316
-    %t318 = vector toi32 %t317
-    %t319 = cmp lt i64 %t311, %n
-    branch %t319, ^loop_preheader_61, ^split_60
+  block ^loop_exit_57:
+    %t318 = vector paddd %t310, %t315
+    %t319 = vector pshufd %t318, 78
+    %t320 = vector paddd %t318, %t319
+    %t321 = vector pshufd %t320, 177
+    %t322 = vector paddd %t320, %t321
+    %t323 = vector toi32 %t322
+    %t324 = cmp lt i64 %t316, %n
+    branch %t324, ^loop_preheader_59, ^split_58
 
-  block ^split_60:
-    %t320 = binary xor i32 %t318, 7
-    %t321 = binary mul i32 %m, 11
-    jump ^loop_preheader_64
+  block ^split_58:
+    %t325 = binary xor i32 %t323, 7
+    %t326 = binary mul i32 %m, 11
+    jump ^loop_preheader_62
 
-  block ^loop_preheader_61:
-    %t322 = phi i32 [^loop_preheader_56: %t291, ^loop_exit_59: %t318]
-    %t323 = phi i64 [^loop_preheader_56: 0, ^loop_exit_59: %t311]
+  block ^loop_preheader_59:
+    %t327 = phi i32 [^loop_exit_57: %t297, ^split_54: %w_7]
+    %t328 = phi i32 [^split_54: %sum_6, ^loop_exit_57: %t323]
+    %t329 = phi i64 [^split_54: 0, ^loop_exit_57: %t316]
     jump ^body_7
 
   block ^body_7:
-    %t324 = phi i32 [^body_7: %sum_7, ^loop_preheader_61: %t322]
-    %t325 = phi i64 [^body_7: %next_7, ^loop_preheader_61: %t323]
-    %q_7 = index i32 %p, %t325
+    %t330 = phi i32 [^body_7: %sum_7, ^loop_preheader_59: %t328]
+    %t331 = phi i64 [^body_7: %next_7, ^loop_preheader_59: %t329]
+    %q_7 = index i32 %p, %t331
     %v_7 = load i32 %q_7
-    %x_7 = binary add i32 %v_7, %w_7
-    %sum_7 = binary add i32 %x_7, %t324
-    %next_7 = binary add nowrap i64 %t325, 1
-    %t331 = cmp lt i64 %next_7, %n
-    branch %t331, ^body_7, ^split_63
+    %x_7 = binary add i32 %v_7, %t327
+    %sum_7 = binary add i32 %x_7, %t330
+    %next_7 = binary add nowrap i64 %t331, 1
+    %t337 = cmp lt i64 %next_7, %n
+    branch %t337, ^body_7, ^split_61
 
-  block ^split_63:
-    %t332 = binary xor i32 %sum_7, 7
-    %t333 = binary mul i32 %m, 11
-    jump ^loop_preheader_64
+  block ^split_61:
+    %t338 = binary xor i32 %sum_7, 7
+    %t339 = binary mul i32 %m, 11
+    jump ^loop_preheader_62
 
-  block ^loop_preheader_64:
-    %t334 = phi i32 [^split_63: %t333, ^split_60: %t321]
-    %t335 = phi i32 [^split_63: %t332, ^split_60: %t320]
-    %t336 = cmp uge i64 %n, 8
-    branch %t336, ^loop_preheader_65, ^loop_preheader_69
+  block ^loop_preheader_62:
+    %t340 = phi i32 [^split_61: %t339, ^split_58: %t326]
+    %t341 = phi i32 [^split_61: %t338, ^split_58: %t325]
+    %t342 = cmp uge i64 %n, 8
+    branch %t342, ^loop_preheader_63, ^loop_preheader_67
 
-  block ^loop_preheader_65:
-    %t337 = binary add i64 %n, -8
-    %t338 = vector fromi32 %t335
-    %t339 = vector pzero
-    %t340 = vector fromi32 %t334
-    %t341 = vector pshufd %t340, 0
-    jump ^wide_loop_66
+  block ^loop_preheader_63:
+    %t343 = binary add i64 %n, -8
+    %t344 = vector fromi32 %t341
+    %t345 = vector pzero
+    %t346 = vector fromi32 %t340
+    %t347 = vector pshufd %t346, 0
+    jump ^wide_loop_64
 
-  block ^wide_loop_66:
-    %t342 = phi v128 [^loop_preheader_65: %t338, ^wide_loop_66: %t348]
-    %t343 = phi i64 [^loop_preheader_65: 0, ^wide_loop_66: %t354]
-    %t344 = phi v128 [^loop_preheader_65: %t339, ^wide_loop_66: %t353]
-    %t345 = index i32 %p, %t343
-    %t346 = load v128 %t345
-    %t347 = vector paddd %t346, %t341
-    %t348 = vector paddd %t342, %t347
-    %t349 = binary add nowrap i64 %t343, 4
-    %t350 = index i32 %p, %t349
-    %t351 = load v128 %t350
-    %t352 = vector paddd %t351, %t341
-    %t353 = vector paddd %t344, %t352
-    %t354 = binary add nowrap i64 %t343, 8
-    %t355 = cmp le i64 %t354, %t337
-    branch %t355, ^wide_loop_66, ^loop_exit_67
+  block ^wide_loop_64:
+    %t348 = phi v128 [^loop_preheader_63: %t344, ^wide_loop_64: %t354]
+    %t349 = phi i64 [^loop_preheader_63: 0, ^wide_loop_64: %t360]
+    %t350 = phi v128 [^loop_preheader_63: %t345, ^wide_loop_64: %t359]
+    %t351 = index i32 %p, %t349
+    %t352 = load v128 %t351
+    %t353 = vector paddd %t352, %t347
+    %t354 = vector paddd %t348, %t353
+    %t355 = binary add nowrap i64 %t349, 4
+    %t356 = index i32 %p, %t355
+    %t357 = load v128 %t356
+    %t358 = vector paddd %t357, %t347
+    %t359 = vector paddd %t350, %t358
+    %t360 = binary add nowrap i64 %t349, 8
+    %t361 = cmp le i64 %t360, %t343
+    branch %t361, ^wide_loop_64, ^loop_exit_65
 
-  block ^loop_exit_67:
-    %t356 = vector paddd %t348, %t353
-    %t357 = vector pshufd %t356, 78
-    %t358 = vector paddd %t356, %t357
-    %t359 = vector pshufd %t358, 177
-    %t360 = vector paddd %t358, %t359
-    %t361 = vector toi32 %t360
-    %t362 = cmp lt i64 %t354, %n
-    branch %t362, ^loop_preheader_69, ^split_68
+  block ^loop_exit_65:
+    %t362 = vector paddd %t354, %t359
+    %t363 = vector pshufd %t362, 78
+    %t364 = vector paddd %t362, %t363
+    %t365 = vector pshufd %t364, 177
+    %t366 = vector paddd %t364, %t365
+    %t367 = vector toi32 %t366
+    %t368 = cmp lt i64 %t360, %n
+    branch %t368, ^loop_preheader_67, ^split_66
 
-  block ^split_68:
-    %t363 = binary mul i32 %m, 12
-    jump ^loop_preheader_72
+  block ^split_66:
+    %t369 = binary mul i32 %m, 12
+    jump ^loop_preheader_70
 
-  block ^loop_preheader_69:
-    %t364 = phi i32 [^loop_preheader_64: %t335, ^loop_exit_67: %t361]
-    %t365 = phi i64 [^loop_preheader_64: 0, ^loop_exit_67: %t354]
+  block ^loop_preheader_67:
+    %t370 = phi i32 [^loop_preheader_62: %t341, ^loop_exit_65: %t367]
+    %t371 = phi i64 [^loop_preheader_62: 0, ^loop_exit_65: %t360]
     jump ^body_8
 
   block ^body_8:
-    %t366 = phi i32 [^body_8: %sum_8, ^loop_preheader_69: %t364]
-    %t367 = phi i64 [^body_8: %next_8, ^loop_preheader_69: %t365]
-    %q_8 = index i32 %p, %t367
+    %t372 = phi i32 [^body_8: %sum_8, ^loop_preheader_67: %t370]
+    %t373 = phi i64 [^body_8: %next_8, ^loop_preheader_67: %t371]
+    %q_8 = index i32 %p, %t373
     %v_8 = load i32 %q_8
-    %x_8 = binary add i32 %v_8, %t334
-    %sum_8 = binary add i32 %x_8, %t366
-    %next_8 = binary add nowrap i64 %t367, 1
-    %t373 = cmp lt i64 %next_8, %n
-    branch %t373, ^body_8, ^split_71
+    %x_8 = binary add i32 %v_8, %t340
+    %sum_8 = binary add i32 %x_8, %t372
+    %next_8 = binary add nowrap i64 %t373, 1
+    %t379 = cmp lt i64 %next_8, %n
+    branch %t379, ^body_8, ^split_69
 
-  block ^split_71:
-    %t374 = binary mul i32 %m, 12
-    jump ^loop_preheader_72
+  block ^split_69:
+    %t380 = binary mul i32 %m, 12
+    jump ^loop_preheader_70
 
-  block ^loop_preheader_72:
-    %t375 = phi i32 [^split_71: %t374, ^split_68: %t363]
-    %t376 = phi i32 [^split_71: %sum_8, ^split_68: %t361]
-    %t377 = cmp uge i64 %n, 8
-    branch %t377, ^loop_preheader_73, ^loop_preheader_76
+  block ^loop_preheader_70:
+    %t381 = phi i32 [^split_69: %t380, ^split_66: %t369]
+    %t382 = phi i32 [^split_69: %sum_8, ^split_66: %t367]
+    %t383 = cmp uge i64 %n, 8
+    branch %t383, ^loop_preheader_71, ^loop_preheader_74
 
-  block ^loop_preheader_73:
-    %t378 = binary add i64 %n, -8
-    %t379 = vector fromi32 %t376
-    %t380 = vector pzero
-    %t381 = vector fromi32 %t375
-    %t382 = vector pshufd %t381, 0
-    jump ^wide_loop_74
+  block ^loop_preheader_71:
+    %t384 = binary add i64 %n, -8
+    %t385 = vector fromi32 %t382
+    %t386 = vector pzero
+    %t387 = vector fromi32 %t381
+    %t388 = vector pshufd %t387, 0
+    jump ^wide_loop_72
 
-  block ^wide_loop_74:
-    %t383 = phi v128 [^loop_preheader_73: %t379, ^wide_loop_74: %t389]
-    %t384 = phi i64 [^loop_preheader_73: 0, ^wide_loop_74: %t395]
-    %t385 = phi v128 [^loop_preheader_73: %t380, ^wide_loop_74: %t394]
-    %t386 = index i32 %p, %t384
-    %t387 = load v128 %t386
-    %t388 = vector paddd %t387, %t382
-    %t389 = vector paddd %t383, %t388
-    %t390 = binary add nowrap i64 %t384, 4
-    %t391 = index i32 %p, %t390
-    %t392 = load v128 %t391
-    %t393 = vector paddd %t392, %t382
-    %t394 = vector paddd %t385, %t393
-    %t395 = binary add nowrap i64 %t384, 8
-    %t396 = cmp le i64 %t395, %t378
-    branch %t396, ^wide_loop_74, ^loop_exit_75
+  block ^wide_loop_72:
+    %t389 = phi v128 [^loop_preheader_71: %t385, ^wide_loop_72: %t395]
+    %t390 = phi i64 [^loop_preheader_71: 0, ^wide_loop_72: %t401]
+    %t391 = phi v128 [^loop_preheader_71: %t386, ^wide_loop_72: %t400]
+    %t392 = index i32 %p, %t390
+    %t393 = load v128 %t392
+    %t394 = vector paddd %t393, %t388
+    %t395 = vector paddd %t389, %t394
+    %t396 = binary add nowrap i64 %t390, 4
+    %t397 = index i32 %p, %t396
+    %t398 = load v128 %t397
+    %t399 = vector paddd %t398, %t388
+    %t400 = vector paddd %t391, %t399
+    %t401 = binary add nowrap i64 %t390, 8
+    %t402 = cmp le i64 %t401, %t384
+    branch %t402, ^wide_loop_72, ^loop_exit_73
 
-  block ^loop_exit_75:
-    %t397 = vector paddd %t389, %t394
-    %t398 = vector pshufd %t397, 78
-    %t399 = vector paddd %t397, %t398
-    %t400 = vector pshufd %t399, 177
-    %t401 = vector paddd %t399, %t400
-    %t402 = vector toi32 %t401
-    %t403 = cmp lt i64 %t395, %n
-    branch %t403, ^loop_preheader_76, ^after_9
+  block ^loop_exit_73:
+    %t403 = vector paddd %t395, %t400
+    %t404 = vector pshufd %t403, 78
+    %t405 = vector paddd %t403, %t404
+    %t406 = vector pshufd %t405, 177
+    %t407 = vector paddd %t405, %t406
+    %t408 = vector toi32 %t407
+    %t409 = cmp lt i64 %t401, %n
+    branch %t409, ^loop_preheader_74, ^after_9
 
-  block ^loop_preheader_76:
-    %t404 = phi i32 [^loop_preheader_72: %t376, ^loop_exit_75: %t402]
-    %t405 = phi i64 [^loop_preheader_72: 0, ^loop_exit_75: %t395]
+  block ^loop_preheader_74:
+    %t410 = phi i32 [^loop_preheader_70: %t382, ^loop_exit_73: %t408]
+    %t411 = phi i64 [^loop_preheader_70: 0, ^loop_exit_73: %t401]
     jump ^body_9
 
   block ^body_9:
-    %t406 = phi i32 [^body_9: %sum_9, ^loop_preheader_76: %t404]
-    %t407 = phi i64 [^body_9: %next_9, ^loop_preheader_76: %t405]
-    %q_9 = index i32 %p, %t407
+    %t412 = phi i32 [^body_9: %sum_9, ^loop_preheader_74: %t410]
+    %t413 = phi i64 [^body_9: %next_9, ^loop_preheader_74: %t411]
+    %q_9 = index i32 %p, %t413
     %v_9 = load i32 %q_9
-    %x_9 = binary add i32 %v_9, %t375
-    %sum_9 = binary add i32 %x_9, %t406
-    %next_9 = binary add nowrap i64 %t407, 1
-    %t413 = cmp lt i64 %next_9, %n
-    branch %t413, ^body_9, ^after_9
+    %x_9 = binary add i32 %v_9, %t381
+    %sum_9 = binary add i32 %x_9, %t412
+    %next_9 = binary add nowrap i64 %t413, 1
+    %t419 = cmp lt i64 %next_9, %n
+    branch %t419, ^body_9, ^after_9
 
   block ^after_9:
-    %t414 = phi i32 [^loop_exit_75: %t402, ^body_9: %sum_9]
-    branch 1, ^loop_preheader_80, ^split_79
-
-  block ^split_79:
-    %t415 = binary xor i32 %t414, 17
-    jump ^split_151
-
-  block ^loop_preheader_80:
-    %z_9 = binary xor i32 %t414, 9
+    %t420 = phi i32 [^loop_exit_73: %t408, ^body_9: %sum_9]
+    %z_9 = binary xor i32 %t420, 9
     %w_10 = binary mul i32 %m, 13
-    %t418 = cmp uge i64 %n, 8
-    branch %t418, ^loop_preheader_81, ^loop_preheader_85
+    %t423 = cmp uge i64 %n, 8
+    branch %t423, ^loop_preheader_77, ^loop_preheader_81
+
+  block ^loop_preheader_77:
+    %t424 = binary add i64 %n, -8
+    %t425 = vector fromi32 %z_9
+    %t426 = vector pzero
+    %t427 = vector fromi32 %w_10
+    %t428 = vector pshufd %t427, 0
+    jump ^wide_loop_78
+
+  block ^wide_loop_78:
+    %t429 = phi v128 [^loop_preheader_77: %t425, ^wide_loop_78: %t435]
+    %t430 = phi i64 [^loop_preheader_77: 0, ^wide_loop_78: %t441]
+    %t431 = phi v128 [^loop_preheader_77: %t426, ^wide_loop_78: %t440]
+    %t432 = index i32 %p, %t430
+    %t433 = load v128 %t432
+    %t434 = vector paddd %t433, %t428
+    %t435 = vector paddd %t429, %t434
+    %t436 = binary add nowrap i64 %t430, 4
+    %t437 = index i32 %p, %t436
+    %t438 = load v128 %t437
+    %t439 = vector paddd %t438, %t428
+    %t440 = vector paddd %t431, %t439
+    %t441 = binary add nowrap i64 %t430, 8
+    %t442 = cmp le i64 %t441, %t424
+    branch %t442, ^wide_loop_78, ^loop_exit_79
+
+  block ^loop_exit_79:
+    %t443 = vector paddd %t435, %t440
+    %t444 = vector pshufd %t443, 78
+    %t445 = vector paddd %t443, %t444
+    %t446 = vector pshufd %t445, 177
+    %t447 = vector paddd %t445, %t446
+    %t448 = vector toi32 %t447
+    %t449 = cmp lt i64 %t441, %n
+    branch %t449, ^loop_preheader_81, ^split_80
+
+  block ^split_80:
+    %t450 = binary mul i32 %m, 14
+    jump ^loop_preheader_84
 
   block ^loop_preheader_81:
-    %t419 = binary add i64 %n, -8
-    %t420 = vector fromi32 %z_9
-    %t421 = vector pzero
-    %t422 = vector fromi32 %w_10
-    %t423 = vector pshufd %t422, 0
-    jump ^wide_loop_82
-
-  block ^wide_loop_82:
-    %t424 = phi v128 [^loop_preheader_81: %t420, ^wide_loop_82: %t430]
-    %t425 = phi i64 [^loop_preheader_81: 0, ^wide_loop_82: %t436]
-    %t426 = phi v128 [^loop_preheader_81: %t421, ^wide_loop_82: %t435]
-    %t427 = index i32 %p, %t425
-    %t428 = load v128 %t427
-    %t429 = vector paddd %t428, %t423
-    %t430 = vector paddd %t424, %t429
-    %t431 = binary add nowrap i64 %t425, 4
-    %t432 = index i32 %p, %t431
-    %t433 = load v128 %t432
-    %t434 = vector paddd %t433, %t423
-    %t435 = vector paddd %t426, %t434
-    %t436 = binary add nowrap i64 %t425, 8
-    %t437 = cmp le i64 %t436, %t419
-    branch %t437, ^wide_loop_82, ^loop_exit_83
-
-  block ^loop_exit_83:
-    %t438 = vector paddd %t430, %t435
-    %t439 = vector pshufd %t438, 78
-    %t440 = vector paddd %t438, %t439
-    %t441 = vector pshufd %t440, 177
-    %t442 = vector paddd %t440, %t441
-    %t443 = vector toi32 %t442
-    %t444 = cmp lt i64 %t436, %n
-    branch %t444, ^loop_preheader_85, ^split_84
-
-  block ^split_84:
-    %t445 = binary mul i32 %m, 14
-    jump ^loop_preheader_88
-
-  block ^loop_preheader_85:
-    %t446 = phi i32 [^loop_preheader_80: %z_9, ^loop_exit_83: %t443]
-    %t447 = phi i64 [^loop_preheader_80: 0, ^loop_exit_83: %t436]
+    %t451 = phi i32 [^after_9: %z_9, ^loop_exit_79: %t448]
+    %t452 = phi i64 [^after_9: 0, ^loop_exit_79: %t441]
     jump ^body_10
 
   block ^body_10:
-    %t448 = phi i32 [^body_10: %sum_10, ^loop_preheader_85: %t446]
-    %t449 = phi i64 [^body_10: %next_10, ^loop_preheader_85: %t447]
-    %q_10 = index i32 %p, %t449
+    %t453 = phi i32 [^body_10: %sum_10, ^loop_preheader_81: %t451]
+    %t454 = phi i64 [^body_10: %next_10, ^loop_preheader_81: %t452]
+    %q_10 = index i32 %p, %t454
     %v_10 = load i32 %q_10
     %x_10 = binary add i32 %v_10, %w_10
-    %sum_10 = binary add i32 %x_10, %t448
-    %next_10 = binary add nowrap i64 %t449, 1
-    %t455 = cmp lt i64 %next_10, %n
-    branch %t455, ^body_10, ^split_87
+    %sum_10 = binary add i32 %x_10, %t453
+    %next_10 = binary add nowrap i64 %t454, 1
+    %t460 = cmp lt i64 %next_10, %n
+    branch %t460, ^body_10, ^split_83
+
+  block ^split_83:
+    %t461 = binary mul i32 %m, 14
+    %t462 = cmp uge i64 %n, 8
+    branch %t462, ^loop_preheader_84, ^loop_preheader_88
+
+  block ^loop_preheader_84:
+    %t463 = phi i32 [^split_83: %sum_10, ^split_80: %t448]
+    %t464 = phi i32 [^split_83: %t461, ^split_80: %t450]
+    %t465 = binary add i64 %n, -8
+    %t466 = vector fromi32 %t463
+    %t467 = vector pzero
+    %t468 = vector fromi32 %t464
+    %t469 = vector pshufd %t468, 0
+    jump ^wide_loop_85
+
+  block ^wide_loop_85:
+    %t470 = phi v128 [^loop_preheader_84: %t466, ^wide_loop_85: %t476]
+    %t471 = phi i64 [^loop_preheader_84: 0, ^wide_loop_85: %t482]
+    %t472 = phi v128 [^loop_preheader_84: %t467, ^wide_loop_85: %t481]
+    %t473 = index i32 %p, %t471
+    %t474 = load v128 %t473
+    %t475 = vector paddd %t474, %t469
+    %t476 = vector paddd %t470, %t475
+    %t477 = binary add nowrap i64 %t471, 4
+    %t478 = index i32 %p, %t477
+    %t479 = load v128 %t478
+    %t480 = vector paddd %t479, %t469
+    %t481 = vector paddd %t472, %t480
+    %t482 = binary add nowrap i64 %t471, 8
+    %t483 = cmp le i64 %t482, %t465
+    branch %t483, ^wide_loop_85, ^loop_exit_86
+
+  block ^loop_exit_86:
+    %t484 = vector paddd %t476, %t481
+    %t485 = vector pshufd %t484, 78
+    %t486 = vector paddd %t484, %t485
+    %t487 = vector pshufd %t486, 177
+    %t488 = vector paddd %t486, %t487
+    %t489 = vector toi32 %t488
+    %t490 = cmp lt i64 %t482, %n
+    branch %t490, ^loop_preheader_88, ^split_87
 
   block ^split_87:
-    %t456 = binary mul i32 %m, 14
-    jump ^loop_preheader_88
+    %t491 = binary xor i32 %t489, 11
+    %t492 = binary mul i32 %m, 15
+    jump ^loop_preheader_91
 
   block ^loop_preheader_88:
-    %t457 = phi i32 [^split_87: %t456, ^split_84: %t445]
-    %t458 = phi i32 [^split_87: %sum_10, ^split_84: %t443]
-    %t459 = cmp uge i64 %n, 8
-    branch %t459, ^loop_preheader_89, ^loop_preheader_93
-
-  block ^loop_preheader_89:
-    %t460 = binary add i64 %n, -8
-    %t461 = vector fromi32 %t458
-    %t462 = vector pzero
-    %t463 = vector fromi32 %t457
-    %t464 = vector pshufd %t463, 0
-    jump ^wide_loop_90
-
-  block ^wide_loop_90:
-    %t465 = phi v128 [^loop_preheader_89: %t461, ^wide_loop_90: %t471]
-    %t466 = phi i64 [^loop_preheader_89: 0, ^wide_loop_90: %t477]
-    %t467 = phi v128 [^loop_preheader_89: %t462, ^wide_loop_90: %t476]
-    %t468 = index i32 %p, %t466
-    %t469 = load v128 %t468
-    %t470 = vector paddd %t469, %t464
-    %t471 = vector paddd %t465, %t470
-    %t472 = binary add nowrap i64 %t466, 4
-    %t473 = index i32 %p, %t472
-    %t474 = load v128 %t473
-    %t475 = vector paddd %t474, %t464
-    %t476 = vector paddd %t467, %t475
-    %t477 = binary add nowrap i64 %t466, 8
-    %t478 = cmp le i64 %t477, %t460
-    branch %t478, ^wide_loop_90, ^loop_exit_91
-
-  block ^loop_exit_91:
-    %t479 = vector paddd %t471, %t476
-    %t480 = vector pshufd %t479, 78
-    %t481 = vector paddd %t479, %t480
-    %t482 = vector pshufd %t481, 177
-    %t483 = vector paddd %t481, %t482
-    %t484 = vector toi32 %t483
-    %t485 = cmp lt i64 %t477, %n
-    branch %t485, ^loop_preheader_93, ^split_92
-
-  block ^split_92:
-    %t486 = binary xor i32 %t484, 11
-    %t487 = binary mul i32 %m, 15
-    jump ^loop_preheader_96
-
-  block ^loop_preheader_93:
-    %t488 = phi i32 [^loop_preheader_88: %t458, ^loop_exit_91: %t484]
-    %t489 = phi i64 [^loop_preheader_88: 0, ^loop_exit_91: %t477]
+    %t493 = phi i32 [^loop_exit_86: %t464, ^split_83: %t461]
+    %t494 = phi i32 [^split_83: %sum_10, ^loop_exit_86: %t489]
+    %t495 = phi i64 [^split_83: 0, ^loop_exit_86: %t482]
     jump ^body_11
 
   block ^body_11:
-    %t490 = phi i32 [^body_11: %sum_11, ^loop_preheader_93: %t488]
-    %t491 = phi i64 [^body_11: %next_11, ^loop_preheader_93: %t489]
-    %q_11 = index i32 %p, %t491
+    %t496 = phi i32 [^body_11: %sum_11, ^loop_preheader_88: %t494]
+    %t497 = phi i64 [^body_11: %next_11, ^loop_preheader_88: %t495]
+    %q_11 = index i32 %p, %t497
     %v_11 = load i32 %q_11
-    %x_11 = binary add i32 %v_11, %t457
-    %sum_11 = binary add i32 %x_11, %t490
-    %next_11 = binary add nowrap i64 %t491, 1
-    %t497 = cmp lt i64 %next_11, %n
-    branch %t497, ^body_11, ^split_95
+    %x_11 = binary add i32 %v_11, %t493
+    %sum_11 = binary add i32 %x_11, %t496
+    %next_11 = binary add nowrap i64 %t497, 1
+    %t503 = cmp lt i64 %next_11, %n
+    branch %t503, ^body_11, ^split_90
+
+  block ^split_90:
+    %t504 = binary xor i32 %sum_11, 11
+    %t505 = binary mul i32 %m, 15
+    jump ^loop_preheader_91
+
+  block ^loop_preheader_91:
+    %t506 = phi i32 [^split_90: %t505, ^split_87: %t492]
+    %t507 = phi i32 [^split_90: %t504, ^split_87: %t491]
+    %t508 = cmp uge i64 %n, 8
+    branch %t508, ^loop_preheader_92, ^loop_preheader_96
+
+  block ^loop_preheader_92:
+    %t509 = binary add i64 %n, -8
+    %t510 = vector fromi32 %t507
+    %t511 = vector pzero
+    %t512 = vector fromi32 %t506
+    %t513 = vector pshufd %t512, 0
+    jump ^wide_loop_93
+
+  block ^wide_loop_93:
+    %t514 = phi v128 [^loop_preheader_92: %t510, ^wide_loop_93: %t520]
+    %t515 = phi i64 [^loop_preheader_92: 0, ^wide_loop_93: %t526]
+    %t516 = phi v128 [^loop_preheader_92: %t511, ^wide_loop_93: %t525]
+    %t517 = index i32 %p, %t515
+    %t518 = load v128 %t517
+    %t519 = vector paddd %t518, %t513
+    %t520 = vector paddd %t514, %t519
+    %t521 = binary add nowrap i64 %t515, 4
+    %t522 = index i32 %p, %t521
+    %t523 = load v128 %t522
+    %t524 = vector paddd %t523, %t513
+    %t525 = vector paddd %t516, %t524
+    %t526 = binary add nowrap i64 %t515, 8
+    %t527 = cmp le i64 %t526, %t509
+    branch %t527, ^wide_loop_93, ^loop_exit_94
+
+  block ^loop_exit_94:
+    %t528 = vector paddd %t520, %t525
+    %t529 = vector pshufd %t528, 78
+    %t530 = vector paddd %t528, %t529
+    %t531 = vector pshufd %t530, 177
+    %t532 = vector paddd %t530, %t531
+    %t533 = vector toi32 %t532
+    %t534 = cmp lt i64 %t526, %n
+    branch %t534, ^loop_preheader_96, ^split_95
 
   block ^split_95:
-    %t498 = binary xor i32 %sum_11, 11
-    %t499 = binary mul i32 %m, 15
-    jump ^loop_preheader_96
+    %t535 = binary mul i32 %m, 16
+    jump ^loop_preheader_99
 
   block ^loop_preheader_96:
-    %t500 = phi i32 [^split_95: %t499, ^split_92: %t487]
-    %t501 = phi i32 [^split_95: %t498, ^split_92: %t486]
-    %t502 = cmp uge i64 %n, 8
-    branch %t502, ^loop_preheader_97, ^loop_preheader_101
-
-  block ^loop_preheader_97:
-    %t503 = binary add i64 %n, -8
-    %t504 = vector fromi32 %t501
-    %t505 = vector pzero
-    %t506 = vector fromi32 %t500
-    %t507 = vector pshufd %t506, 0
-    jump ^wide_loop_98
-
-  block ^wide_loop_98:
-    %t508 = phi v128 [^loop_preheader_97: %t504, ^wide_loop_98: %t514]
-    %t509 = phi i64 [^loop_preheader_97: 0, ^wide_loop_98: %t520]
-    %t510 = phi v128 [^loop_preheader_97: %t505, ^wide_loop_98: %t519]
-    %t511 = index i32 %p, %t509
-    %t512 = load v128 %t511
-    %t513 = vector paddd %t512, %t507
-    %t514 = vector paddd %t508, %t513
-    %t515 = binary add nowrap i64 %t509, 4
-    %t516 = index i32 %p, %t515
-    %t517 = load v128 %t516
-    %t518 = vector paddd %t517, %t507
-    %t519 = vector paddd %t510, %t518
-    %t520 = binary add nowrap i64 %t509, 8
-    %t521 = cmp le i64 %t520, %t503
-    branch %t521, ^wide_loop_98, ^loop_exit_99
-
-  block ^loop_exit_99:
-    %t522 = vector paddd %t514, %t519
-    %t523 = vector pshufd %t522, 78
-    %t524 = vector paddd %t522, %t523
-    %t525 = vector pshufd %t524, 177
-    %t526 = vector paddd %t524, %t525
-    %t527 = vector toi32 %t526
-    %t528 = cmp lt i64 %t520, %n
-    branch %t528, ^loop_preheader_101, ^split_100
-
-  block ^split_100:
-    %t529 = binary mul i32 %m, 16
-    jump ^loop_preheader_104
-
-  block ^loop_preheader_101:
-    %t530 = phi i32 [^loop_preheader_96: %t501, ^loop_exit_99: %t527]
-    %t531 = phi i64 [^loop_preheader_96: 0, ^loop_exit_99: %t520]
+    %t536 = phi i32 [^loop_preheader_91: %t507, ^loop_exit_94: %t533]
+    %t537 = phi i64 [^loop_preheader_91: 0, ^loop_exit_94: %t526]
     jump ^body_12
 
   block ^body_12:
-    %t532 = phi i32 [^body_12: %sum_12, ^loop_preheader_101: %t530]
-    %t533 = phi i64 [^body_12: %next_12, ^loop_preheader_101: %t531]
-    %q_12 = index i32 %p, %t533
+    %t538 = phi i32 [^body_12: %sum_12, ^loop_preheader_96: %t536]
+    %t539 = phi i64 [^body_12: %next_12, ^loop_preheader_96: %t537]
+    %q_12 = index i32 %p, %t539
     %v_12 = load i32 %q_12
-    %x_12 = binary add i32 %v_12, %t500
-    %sum_12 = binary add i32 %x_12, %t532
-    %next_12 = binary add nowrap i64 %t533, 1
-    %t539 = cmp lt i64 %next_12, %n
-    branch %t539, ^body_12, ^split_103
+    %x_12 = binary add i32 %v_12, %t506
+    %sum_12 = binary add i32 %x_12, %t538
+    %next_12 = binary add nowrap i64 %t539, 1
+    %t545 = cmp lt i64 %next_12, %n
+    branch %t545, ^body_12, ^split_98
 
-  block ^split_103:
-    %t540 = binary mul i32 %m, 16
-    jump ^loop_preheader_104
+  block ^split_98:
+    %t546 = binary mul i32 %m, 16
+    %t547 = cmp uge i64 %n, 8
+    branch %t547, ^loop_preheader_99, ^loop_preheader_103
 
-  block ^loop_preheader_104:
-    %t541 = phi i32 [^split_103: %t540, ^split_100: %t529]
-    %t542 = phi i32 [^split_103: %sum_12, ^split_100: %t527]
-    %t543 = cmp uge i64 %n, 8
-    branch %t543, ^loop_preheader_105, ^loop_preheader_109
+  block ^loop_preheader_99:
+    %t548 = phi i32 [^split_98: %sum_12, ^split_95: %t533]
+    %t549 = phi i32 [^split_98: %t546, ^split_95: %t535]
+    %t550 = binary add i64 %n, -8
+    %t551 = vector fromi32 %t548
+    %t552 = vector pzero
+    %t553 = vector fromi32 %t549
+    %t554 = vector pshufd %t553, 0
+    jump ^wide_loop_100
 
-  block ^loop_preheader_105:
-    %t544 = binary add i64 %n, -8
-    %t545 = vector fromi32 %t542
-    %t546 = vector pzero
-    %t547 = vector fromi32 %t541
-    %t548 = vector pshufd %t547, 0
-    jump ^wide_loop_106
+  block ^wide_loop_100:
+    %t555 = phi v128 [^loop_preheader_99: %t551, ^wide_loop_100: %t561]
+    %t556 = phi i64 [^loop_preheader_99: 0, ^wide_loop_100: %t567]
+    %t557 = phi v128 [^loop_preheader_99: %t552, ^wide_loop_100: %t566]
+    %t558 = index i32 %p, %t556
+    %t559 = load v128 %t558
+    %t560 = vector paddd %t559, %t554
+    %t561 = vector paddd %t555, %t560
+    %t562 = binary add nowrap i64 %t556, 4
+    %t563 = index i32 %p, %t562
+    %t564 = load v128 %t563
+    %t565 = vector paddd %t564, %t554
+    %t566 = vector paddd %t557, %t565
+    %t567 = binary add nowrap i64 %t556, 8
+    %t568 = cmp le i64 %t567, %t550
+    branch %t568, ^wide_loop_100, ^loop_exit_101
 
-  block ^wide_loop_106:
-    %t549 = phi v128 [^loop_preheader_105: %t545, ^wide_loop_106: %t555]
-    %t550 = phi i64 [^loop_preheader_105: 0, ^wide_loop_106: %t561]
-    %t551 = phi v128 [^loop_preheader_105: %t546, ^wide_loop_106: %t560]
-    %t552 = index i32 %p, %t550
-    %t553 = load v128 %t552
-    %t554 = vector paddd %t553, %t548
-    %t555 = vector paddd %t549, %t554
-    %t556 = binary add nowrap i64 %t550, 4
-    %t557 = index i32 %p, %t556
-    %t558 = load v128 %t557
-    %t559 = vector paddd %t558, %t548
-    %t560 = vector paddd %t551, %t559
-    %t561 = binary add nowrap i64 %t550, 8
-    %t562 = cmp le i64 %t561, %t544
-    branch %t562, ^wide_loop_106, ^loop_exit_107
+  block ^loop_exit_101:
+    %t569 = vector paddd %t561, %t566
+    %t570 = vector pshufd %t569, 78
+    %t571 = vector paddd %t569, %t570
+    %t572 = vector pshufd %t571, 177
+    %t573 = vector paddd %t571, %t572
+    %t574 = vector toi32 %t573
+    %t575 = cmp lt i64 %t567, %n
+    branch %t575, ^loop_preheader_103, ^split_102
 
-  block ^loop_exit_107:
-    %t563 = vector paddd %t555, %t560
-    %t564 = vector pshufd %t563, 78
-    %t565 = vector paddd %t563, %t564
-    %t566 = vector pshufd %t565, 177
-    %t567 = vector paddd %t565, %t566
-    %t568 = vector toi32 %t567
-    %t569 = cmp lt i64 %t561, %n
-    branch %t569, ^loop_preheader_109, ^split_108
+  block ^split_102:
+    %t576 = binary xor i32 %t574, 13
+    %t577 = binary mul i32 %m, 17
+    jump ^loop_preheader_106
 
-  block ^split_108:
-    %t570 = binary xor i32 %t568, 13
-    %t571 = binary mul i32 %m, 17
-    jump ^loop_preheader_112
-
-  block ^loop_preheader_109:
-    %t572 = phi i32 [^loop_preheader_104: %t542, ^loop_exit_107: %t568]
-    %t573 = phi i64 [^loop_preheader_104: 0, ^loop_exit_107: %t561]
+  block ^loop_preheader_103:
+    %t578 = phi i32 [^loop_exit_101: %t549, ^split_98: %t546]
+    %t579 = phi i32 [^split_98: %sum_12, ^loop_exit_101: %t574]
+    %t580 = phi i64 [^split_98: 0, ^loop_exit_101: %t567]
     jump ^body_13
 
   block ^body_13:
-    %t574 = phi i32 [^body_13: %sum_13, ^loop_preheader_109: %t572]
-    %t575 = phi i64 [^body_13: %next_13, ^loop_preheader_109: %t573]
-    %q_13 = index i32 %p, %t575
+    %t581 = phi i32 [^body_13: %sum_13, ^loop_preheader_103: %t579]
+    %t582 = phi i64 [^body_13: %next_13, ^loop_preheader_103: %t580]
+    %q_13 = index i32 %p, %t582
     %v_13 = load i32 %q_13
-    %x_13 = binary add i32 %v_13, %t541
-    %sum_13 = binary add i32 %x_13, %t574
-    %next_13 = binary add nowrap i64 %t575, 1
-    %t581 = cmp lt i64 %next_13, %n
-    branch %t581, ^body_13, ^split_111
+    %x_13 = binary add i32 %v_13, %t578
+    %sum_13 = binary add i32 %x_13, %t581
+    %next_13 = binary add nowrap i64 %t582, 1
+    %t588 = cmp lt i64 %next_13, %n
+    branch %t588, ^body_13, ^split_105
 
-  block ^split_111:
-    %t582 = binary xor i32 %sum_13, 13
-    %t583 = binary mul i32 %m, 17
-    jump ^loop_preheader_112
+  block ^split_105:
+    %t589 = binary xor i32 %sum_13, 13
+    %t590 = binary mul i32 %m, 17
+    jump ^loop_preheader_106
 
-  block ^loop_preheader_112:
-    %t584 = phi i32 [^split_111: %t583, ^split_108: %t571]
-    %t585 = phi i32 [^split_111: %t582, ^split_108: %t570]
-    %t586 = cmp uge i64 %n, 8
-    branch %t586, ^loop_preheader_113, ^loop_preheader_117
+  block ^loop_preheader_106:
+    %t591 = phi i32 [^split_105: %t590, ^split_102: %t577]
+    %t592 = phi i32 [^split_105: %t589, ^split_102: %t576]
+    %t593 = cmp uge i64 %n, 8
+    branch %t593, ^loop_preheader_107, ^loop_preheader_111
 
-  block ^loop_preheader_113:
-    %t587 = binary add i64 %n, -8
-    %t588 = vector fromi32 %t585
-    %t589 = vector pzero
-    %t590 = vector fromi32 %t584
-    %t591 = vector pshufd %t590, 0
-    jump ^wide_loop_114
+  block ^loop_preheader_107:
+    %t594 = binary add i64 %n, -8
+    %t595 = vector fromi32 %t592
+    %t596 = vector pzero
+    %t597 = vector fromi32 %t591
+    %t598 = vector pshufd %t597, 0
+    jump ^wide_loop_108
 
-  block ^wide_loop_114:
-    %t592 = phi v128 [^loop_preheader_113: %t588, ^wide_loop_114: %t598]
-    %t593 = phi i64 [^loop_preheader_113: 0, ^wide_loop_114: %t604]
-    %t594 = phi v128 [^loop_preheader_113: %t589, ^wide_loop_114: %t603]
-    %t595 = index i32 %p, %t593
-    %t596 = load v128 %t595
-    %t597 = vector paddd %t596, %t591
-    %t598 = vector paddd %t592, %t597
-    %t599 = binary add nowrap i64 %t593, 4
-    %t600 = index i32 %p, %t599
-    %t601 = load v128 %t600
-    %t602 = vector paddd %t601, %t591
-    %t603 = vector paddd %t594, %t602
-    %t604 = binary add nowrap i64 %t593, 8
-    %t605 = cmp le i64 %t604, %t587
-    branch %t605, ^wide_loop_114, ^loop_exit_115
+  block ^wide_loop_108:
+    %t599 = phi v128 [^loop_preheader_107: %t595, ^wide_loop_108: %t605]
+    %t600 = phi i64 [^loop_preheader_107: 0, ^wide_loop_108: %t611]
+    %t601 = phi v128 [^loop_preheader_107: %t596, ^wide_loop_108: %t610]
+    %t602 = index i32 %p, %t600
+    %t603 = load v128 %t602
+    %t604 = vector paddd %t603, %t598
+    %t605 = vector paddd %t599, %t604
+    %t606 = binary add nowrap i64 %t600, 4
+    %t607 = index i32 %p, %t606
+    %t608 = load v128 %t607
+    %t609 = vector paddd %t608, %t598
+    %t610 = vector paddd %t601, %t609
+    %t611 = binary add nowrap i64 %t600, 8
+    %t612 = cmp le i64 %t611, %t594
+    branch %t612, ^wide_loop_108, ^loop_exit_109
 
-  block ^loop_exit_115:
-    %t606 = vector paddd %t598, %t603
-    %t607 = vector pshufd %t606, 78
-    %t608 = vector paddd %t606, %t607
-    %t609 = vector pshufd %t608, 177
-    %t610 = vector paddd %t608, %t609
-    %t611 = vector toi32 %t610
-    %t612 = cmp lt i64 %t604, %n
-    branch %t612, ^loop_preheader_117, ^split_116
+  block ^loop_exit_109:
+    %t613 = vector paddd %t605, %t610
+    %t614 = vector pshufd %t613, 78
+    %t615 = vector paddd %t613, %t614
+    %t616 = vector pshufd %t615, 177
+    %t617 = vector paddd %t615, %t616
+    %t618 = vector toi32 %t617
+    %t619 = cmp lt i64 %t611, %n
+    branch %t619, ^loop_preheader_111, ^split_110
 
-  block ^split_116:
-    jump ^loop_preheader_120
+  block ^split_110:
+    %t620 = binary mul i32 %m, 18
+    jump ^loop_preheader_114
 
-  block ^loop_preheader_117:
-    %t613 = phi i32 [^loop_preheader_112: %t585, ^loop_exit_115: %t611]
-    %t614 = phi i64 [^loop_preheader_112: 0, ^loop_exit_115: %t604]
+  block ^loop_preheader_111:
+    %t621 = phi i32 [^loop_preheader_106: %t592, ^loop_exit_109: %t618]
+    %t622 = phi i64 [^loop_preheader_106: 0, ^loop_exit_109: %t611]
     jump ^body_14
 
   block ^body_14:
-    %t615 = phi i32 [^body_14: %sum_14, ^loop_preheader_117: %t613]
-    %t616 = phi i64 [^body_14: %next_14, ^loop_preheader_117: %t614]
-    %q_14 = index i32 %p, %t616
+    %t623 = phi i32 [^body_14: %sum_14, ^loop_preheader_111: %t621]
+    %t624 = phi i64 [^body_14: %next_14, ^loop_preheader_111: %t622]
+    %q_14 = index i32 %p, %t624
     %v_14 = load i32 %q_14
-    %x_14 = binary add i32 %v_14, %t584
-    %sum_14 = binary add i32 %x_14, %t615
-    %next_14 = binary add nowrap i64 %t616, 1
-    %t622 = cmp lt i64 %next_14, %n
-    branch %t622, ^body_14, ^split_119
+    %x_14 = binary add i32 %v_14, %t591
+    %sum_14 = binary add i32 %x_14, %t623
+    %next_14 = binary add nowrap i64 %t624, 1
+    %t630 = cmp lt i64 %next_14, %n
+    branch %t630, ^body_14, ^split_113
 
-  block ^split_119:
-    jump ^loop_preheader_120
+  block ^split_113:
+    %t631 = binary mul i32 %m, 18
+    %t632 = cmp uge i64 %n, 8
+    branch %t632, ^loop_preheader_114, ^loop_preheader_117
 
-  block ^loop_preheader_120:
-    %t623 = phi i32 [^split_119: %sum_14, ^split_116: %t611]
-    %w_15 = binary mul i32 %m, 18
-    %t625 = cmp uge i64 %n, 8
-    branch %t625, ^loop_preheader_121, ^loop_preheader_124
+  block ^loop_preheader_114:
+    %t633 = phi i32 [^split_113: %sum_14, ^split_110: %t618]
+    %t634 = phi i32 [^split_113: %t631, ^split_110: %t620]
+    %t635 = binary add i64 %n, -8
+    %t636 = vector fromi32 %t633
+    %t637 = vector pzero
+    %t638 = vector fromi32 %t634
+    %t639 = vector pshufd %t638, 0
+    jump ^wide_loop_115
 
-  block ^loop_preheader_121:
-    %t626 = binary add i64 %n, -8
-    %t627 = vector fromi32 %t623
-    %t628 = vector pzero
-    %t629 = vector fromi32 %w_15
-    %t630 = vector pshufd %t629, 0
-    jump ^wide_loop_122
+  block ^wide_loop_115:
+    %t640 = phi v128 [^loop_preheader_114: %t636, ^wide_loop_115: %t646]
+    %t641 = phi i64 [^loop_preheader_114: 0, ^wide_loop_115: %t652]
+    %t642 = phi v128 [^loop_preheader_114: %t637, ^wide_loop_115: %t651]
+    %t643 = index i32 %p, %t641
+    %t644 = load v128 %t643
+    %t645 = vector paddd %t644, %t639
+    %t646 = vector paddd %t640, %t645
+    %t647 = binary add nowrap i64 %t641, 4
+    %t648 = index i32 %p, %t647
+    %t649 = load v128 %t648
+    %t650 = vector paddd %t649, %t639
+    %t651 = vector paddd %t642, %t650
+    %t652 = binary add nowrap i64 %t641, 8
+    %t653 = cmp le i64 %t652, %t635
+    branch %t653, ^wide_loop_115, ^loop_exit_116
 
-  block ^wide_loop_122:
-    %t631 = phi v128 [^loop_preheader_121: %t627, ^wide_loop_122: %t637]
-    %t632 = phi i64 [^loop_preheader_121: 0, ^wide_loop_122: %t643]
-    %t633 = phi v128 [^loop_preheader_121: %t628, ^wide_loop_122: %t642]
-    %t634 = index i32 %p, %t632
-    %t635 = load v128 %t634
-    %t636 = vector paddd %t635, %t630
-    %t637 = vector paddd %t631, %t636
-    %t638 = binary add nowrap i64 %t632, 4
-    %t639 = index i32 %p, %t638
-    %t640 = load v128 %t639
-    %t641 = vector paddd %t640, %t630
-    %t642 = vector paddd %t633, %t641
-    %t643 = binary add nowrap i64 %t632, 8
-    %t644 = cmp le i64 %t643, %t626
-    branch %t644, ^wide_loop_122, ^loop_exit_123
+  block ^loop_exit_116:
+    %t654 = vector paddd %t646, %t651
+    %t655 = vector pshufd %t654, 78
+    %t656 = vector paddd %t654, %t655
+    %t657 = vector pshufd %t656, 177
+    %t658 = vector paddd %t656, %t657
+    %t659 = vector toi32 %t658
+    %t660 = cmp lt i64 %t652, %n
+    branch %t660, ^loop_preheader_117, ^after_15
 
-  block ^loop_exit_123:
-    %t645 = vector paddd %t637, %t642
-    %t646 = vector pshufd %t645, 78
-    %t647 = vector paddd %t645, %t646
-    %t648 = vector pshufd %t647, 177
-    %t649 = vector paddd %t647, %t648
-    %t650 = vector toi32 %t649
-    %t651 = cmp lt i64 %t643, %n
-    branch %t651, ^loop_preheader_124, ^after_15
-
-  block ^loop_preheader_124:
-    %t652 = phi i32 [^loop_preheader_120: %t623, ^loop_exit_123: %t650]
-    %t653 = phi i64 [^loop_preheader_120: 0, ^loop_exit_123: %t643]
+  block ^loop_preheader_117:
+    %t661 = phi i32 [^loop_exit_116: %t634, ^split_113: %t631]
+    %t662 = phi i32 [^split_113: %sum_14, ^loop_exit_116: %t659]
+    %t663 = phi i64 [^split_113: 0, ^loop_exit_116: %t652]
     jump ^body_15
 
   block ^body_15:
-    %t654 = phi i32 [^body_15: %sum_15, ^loop_preheader_124: %t652]
-    %t655 = phi i64 [^body_15: %next_15, ^loop_preheader_124: %t653]
-    %q_15 = index i32 %p, %t655
+    %t664 = phi i32 [^body_15: %sum_15, ^loop_preheader_117: %t662]
+    %t665 = phi i64 [^body_15: %next_15, ^loop_preheader_117: %t663]
+    %q_15 = index i32 %p, %t665
     %v_15 = load i32 %q_15
-    %x_15 = binary add i32 %v_15, %w_15
-    %sum_15 = binary add i32 %x_15, %t654
-    %next_15 = binary add nowrap i64 %t655, 1
-    %t661 = cmp lt i64 %next_15, %n
-    branch %t661, ^body_15, ^after_15
+    %x_15 = binary add i32 %v_15, %t661
+    %sum_15 = binary add i32 %x_15, %t664
+    %next_15 = binary add nowrap i64 %t665, 1
+    %t671 = cmp lt i64 %next_15, %n
+    branch %t671, ^body_15, ^after_15
 
   block ^after_15:
-    %t662 = phi i32 [^loop_exit_123: %t650, ^body_15: %sum_15]
-    %z_15 = binary xor i32 %t662, 15
-    branch 1, ^loop_preheader_128, ^split_127
-
-  block ^split_127:
-    jump ^split_199
-
-  block ^loop_preheader_128:
+    %t672 = phi i32 [^loop_exit_116: %t659, ^body_15: %sum_15]
+    %z_15 = binary xor i32 %t672, 15
     %w_16 = binary mul i32 %m, 19
-    %t665 = cmp uge i64 %n, 8
-    branch %t665, ^loop_preheader_129, ^loop_preheader_133
+    %t675 = cmp uge i64 %n, 8
+    branch %t675, ^loop_preheader_120, ^loop_preheader_124
 
-  block ^loop_preheader_129:
-    %t666 = binary add i64 %n, -8
-    %t667 = vector fromi32 %z_15
-    %t668 = vector pzero
-    %t669 = vector fromi32 %w_16
-    %t670 = vector pshufd %t669, 0
-    jump ^wide_loop_130
+  block ^loop_preheader_120:
+    %t676 = binary add i64 %n, -8
+    %t677 = vector fromi32 %z_15
+    %t678 = vector pzero
+    %t679 = vector fromi32 %w_16
+    %t680 = vector pshufd %t679, 0
+    jump ^wide_loop_121
 
-  block ^wide_loop_130:
-    %t671 = phi v128 [^loop_preheader_129: %t667, ^wide_loop_130: %t677]
-    %t672 = phi i64 [^loop_preheader_129: 0, ^wide_loop_130: %t683]
-    %t673 = phi v128 [^loop_preheader_129: %t668, ^wide_loop_130: %t682]
-    %t674 = index i32 %p, %t672
-    %t675 = load v128 %t674
-    %t676 = vector paddd %t675, %t670
-    %t677 = vector paddd %t671, %t676
-    %t678 = binary add nowrap i64 %t672, 4
-    %t679 = index i32 %p, %t678
-    %t680 = load v128 %t679
-    %t681 = vector paddd %t680, %t670
-    %t682 = vector paddd %t673, %t681
-    %t683 = binary add nowrap i64 %t672, 8
-    %t684 = cmp le i64 %t683, %t666
-    branch %t684, ^wide_loop_130, ^loop_exit_131
+  block ^wide_loop_121:
+    %t681 = phi v128 [^loop_preheader_120: %t677, ^wide_loop_121: %t687]
+    %t682 = phi i64 [^loop_preheader_120: 0, ^wide_loop_121: %t693]
+    %t683 = phi v128 [^loop_preheader_120: %t678, ^wide_loop_121: %t692]
+    %t684 = index i32 %p, %t682
+    %t685 = load v128 %t684
+    %t686 = vector paddd %t685, %t680
+    %t687 = vector paddd %t681, %t686
+    %t688 = binary add nowrap i64 %t682, 4
+    %t689 = index i32 %p, %t688
+    %t690 = load v128 %t689
+    %t691 = vector paddd %t690, %t680
+    %t692 = vector paddd %t683, %t691
+    %t693 = binary add nowrap i64 %t682, 8
+    %t694 = cmp le i64 %t693, %t676
+    branch %t694, ^wide_loop_121, ^loop_exit_122
 
-  block ^loop_exit_131:
-    %t685 = vector paddd %t677, %t682
-    %t686 = vector pshufd %t685, 78
-    %t687 = vector paddd %t685, %t686
-    %t688 = vector pshufd %t687, 177
-    %t689 = vector paddd %t687, %t688
-    %t690 = vector toi32 %t689
-    %t691 = cmp lt i64 %t683, %n
-    branch %t691, ^loop_preheader_133, ^split_132
+  block ^loop_exit_122:
+    %t695 = vector paddd %t687, %t692
+    %t696 = vector pshufd %t695, 78
+    %t697 = vector paddd %t695, %t696
+    %t698 = vector pshufd %t697, 177
+    %t699 = vector paddd %t697, %t698
+    %t700 = vector toi32 %t699
+    %t701 = cmp lt i64 %t693, %n
+    branch %t701, ^loop_preheader_124, ^split_123
 
-  block ^split_132:
-    %t692 = binary mul i32 %m, 20
-    jump ^loop_preheader_136
+  block ^split_123:
+    %t702 = binary mul i32 %m, 20
+    jump ^loop_preheader_127
 
-  block ^loop_preheader_133:
-    %t693 = phi i32 [^loop_preheader_128: %z_15, ^loop_exit_131: %t690]
-    %t694 = phi i64 [^loop_preheader_128: 0, ^loop_exit_131: %t683]
+  block ^loop_preheader_124:
+    %t703 = phi i32 [^after_15: %z_15, ^loop_exit_122: %t700]
+    %t704 = phi i64 [^after_15: 0, ^loop_exit_122: %t693]
     jump ^body_16
 
   block ^body_16:
-    %t695 = phi i32 [^body_16: %sum_16, ^loop_preheader_133: %t693]
-    %t696 = phi i64 [^body_16: %next_16, ^loop_preheader_133: %t694]
-    %q_16 = index i32 %p, %t696
+    %t705 = phi i32 [^body_16: %sum_16, ^loop_preheader_124: %t703]
+    %t706 = phi i64 [^body_16: %next_16, ^loop_preheader_124: %t704]
+    %q_16 = index i32 %p, %t706
     %v_16 = load i32 %q_16
     %x_16 = binary add i32 %v_16, %w_16
-    %sum_16 = binary add i32 %x_16, %t695
-    %next_16 = binary add nowrap i64 %t696, 1
-    %t702 = cmp lt i64 %next_16, %n
-    branch %t702, ^body_16, ^split_135
+    %sum_16 = binary add i32 %x_16, %t705
+    %next_16 = binary add nowrap i64 %t706, 1
+    %t712 = cmp lt i64 %next_16, %n
+    branch %t712, ^body_16, ^split_126
 
-  block ^split_135:
-    %t703 = binary mul i32 %m, 20
-    jump ^loop_preheader_136
+  block ^split_126:
+    %t713 = binary mul i32 %m, 20
+    %t714 = cmp uge i64 %n, 8
+    branch %t714, ^loop_preheader_127, ^loop_preheader_131
 
-  block ^loop_preheader_136:
-    %t704 = phi i32 [^split_135: %t703, ^split_132: %t692]
-    %t705 = phi i32 [^split_135: %sum_16, ^split_132: %t690]
-    %t706 = cmp uge i64 %n, 8
-    branch %t706, ^loop_preheader_137, ^loop_preheader_141
+  block ^loop_preheader_127:
+    %t715 = phi i32 [^split_126: %sum_16, ^split_123: %t700]
+    %t716 = phi i32 [^split_126: %t713, ^split_123: %t702]
+    %t717 = binary add i64 %n, -8
+    %t718 = vector fromi32 %t715
+    %t719 = vector pzero
+    %t720 = vector fromi32 %t716
+    %t721 = vector pshufd %t720, 0
+    jump ^wide_loop_128
 
-  block ^loop_preheader_137:
-    %t707 = binary add i64 %n, -8
-    %t708 = vector fromi32 %t705
-    %t709 = vector pzero
-    %t710 = vector fromi32 %t704
-    %t711 = vector pshufd %t710, 0
-    jump ^wide_loop_138
+  block ^wide_loop_128:
+    %t722 = phi v128 [^loop_preheader_127: %t718, ^wide_loop_128: %t728]
+    %t723 = phi i64 [^loop_preheader_127: 0, ^wide_loop_128: %t734]
+    %t724 = phi v128 [^loop_preheader_127: %t719, ^wide_loop_128: %t733]
+    %t725 = index i32 %p, %t723
+    %t726 = load v128 %t725
+    %t727 = vector paddd %t726, %t721
+    %t728 = vector paddd %t722, %t727
+    %t729 = binary add nowrap i64 %t723, 4
+    %t730 = index i32 %p, %t729
+    %t731 = load v128 %t730
+    %t732 = vector paddd %t731, %t721
+    %t733 = vector paddd %t724, %t732
+    %t734 = binary add nowrap i64 %t723, 8
+    %t735 = cmp le i64 %t734, %t717
+    branch %t735, ^wide_loop_128, ^loop_exit_129
 
-  block ^wide_loop_138:
-    %t712 = phi v128 [^loop_preheader_137: %t708, ^wide_loop_138: %t718]
-    %t713 = phi i64 [^loop_preheader_137: 0, ^wide_loop_138: %t724]
-    %t714 = phi v128 [^loop_preheader_137: %t709, ^wide_loop_138: %t723]
-    %t715 = index i32 %p, %t713
-    %t716 = load v128 %t715
-    %t717 = vector paddd %t716, %t711
-    %t718 = vector paddd %t712, %t717
-    %t719 = binary add nowrap i64 %t713, 4
-    %t720 = index i32 %p, %t719
-    %t721 = load v128 %t720
-    %t722 = vector paddd %t721, %t711
-    %t723 = vector paddd %t714, %t722
-    %t724 = binary add nowrap i64 %t713, 8
-    %t725 = cmp le i64 %t724, %t707
-    branch %t725, ^wide_loop_138, ^loop_exit_139
+  block ^loop_exit_129:
+    %t736 = vector paddd %t728, %t733
+    %t737 = vector pshufd %t736, 78
+    %t738 = vector paddd %t736, %t737
+    %t739 = vector pshufd %t738, 177
+    %t740 = vector paddd %t738, %t739
+    %t741 = vector toi32 %t740
+    %t742 = cmp lt i64 %t734, %n
+    branch %t742, ^loop_preheader_131, ^split_130
 
-  block ^loop_exit_139:
-    %t726 = vector paddd %t718, %t723
-    %t727 = vector pshufd %t726, 78
-    %t728 = vector paddd %t726, %t727
-    %t729 = vector pshufd %t728, 177
-    %t730 = vector paddd %t728, %t729
-    %t731 = vector toi32 %t730
-    %t732 = cmp lt i64 %t724, %n
-    branch %t732, ^loop_preheader_141, ^split_140
+  block ^split_130:
+    %t743 = binary xor i32 %t741, 17
+    %t744 = binary mul i32 %m, 21
+    jump ^loop_preheader_134
 
-  block ^split_140:
-    %t733 = binary xor i32 %t731, 17
-    %t734 = binary mul i32 %m, 21
-    jump ^loop_preheader_144
-
-  block ^loop_preheader_141:
-    %t735 = phi i32 [^loop_preheader_136: %t705, ^loop_exit_139: %t731]
-    %t736 = phi i64 [^loop_preheader_136: 0, ^loop_exit_139: %t724]
+  block ^loop_preheader_131:
+    %t745 = phi i32 [^loop_exit_129: %t716, ^split_126: %t713]
+    %t746 = phi i32 [^split_126: %sum_16, ^loop_exit_129: %t741]
+    %t747 = phi i64 [^split_126: 0, ^loop_exit_129: %t734]
     jump ^body_17
 
   block ^body_17:
-    %t737 = phi i32 [^body_17: %sum_17, ^loop_preheader_141: %t735]
-    %t738 = phi i64 [^body_17: %next_17, ^loop_preheader_141: %t736]
-    %q_17 = index i32 %p, %t738
+    %t748 = phi i32 [^body_17: %sum_17, ^loop_preheader_131: %t746]
+    %t749 = phi i64 [^body_17: %next_17, ^loop_preheader_131: %t747]
+    %q_17 = index i32 %p, %t749
     %v_17 = load i32 %q_17
-    %x_17 = binary add i32 %v_17, %t704
-    %sum_17 = binary add i32 %x_17, %t737
-    %next_17 = binary add nowrap i64 %t738, 1
-    %t744 = cmp lt i64 %next_17, %n
-    branch %t744, ^body_17, ^split_143
+    %x_17 = binary add i32 %v_17, %t745
+    %sum_17 = binary add i32 %x_17, %t748
+    %next_17 = binary add nowrap i64 %t749, 1
+    %t755 = cmp lt i64 %next_17, %n
+    branch %t755, ^body_17, ^split_133
 
-  block ^split_143:
-    %t745 = binary xor i32 %sum_17, 17
-    %t746 = binary mul i32 %m, 21
-    jump ^loop_preheader_144
+  block ^split_133:
+    %t756 = binary xor i32 %sum_17, 17
+    %t757 = binary mul i32 %m, 21
+    jump ^loop_preheader_134
 
-  block ^loop_preheader_144:
-    %t747 = phi i32 [^split_143: %t746, ^split_140: %t734]
-    %t748 = phi i32 [^split_143: %t745, ^split_140: %t733]
-    %t749 = cmp uge i64 %n, 8
-    branch %t749, ^loop_preheader_145, ^loop_preheader_148
+  block ^loop_preheader_134:
+    %t758 = phi i32 [^split_133: %t757, ^split_130: %t744]
+    %t759 = phi i32 [^split_133: %t756, ^split_130: %t743]
+    %t760 = cmp uge i64 %n, 8
+    branch %t760, ^loop_preheader_135, ^loop_preheader_138
 
-  block ^loop_preheader_145:
-    %t750 = binary add i64 %n, -8
-    %t751 = vector fromi32 %t748
-    %t752 = vector pzero
-    %t753 = vector fromi32 %t747
-    %t754 = vector pshufd %t753, 0
-    jump ^wide_loop_146
+  block ^loop_preheader_135:
+    %t761 = binary add i64 %n, -8
+    %t762 = vector fromi32 %t759
+    %t763 = vector pzero
+    %t764 = vector fromi32 %t758
+    %t765 = vector pshufd %t764, 0
+    jump ^wide_loop_136
 
-  block ^wide_loop_146:
-    %t755 = phi v128 [^loop_preheader_145: %t751, ^wide_loop_146: %t761]
-    %t756 = phi i64 [^loop_preheader_145: 0, ^wide_loop_146: %t767]
-    %t757 = phi v128 [^loop_preheader_145: %t752, ^wide_loop_146: %t766]
-    %t758 = index i32 %p, %t756
-    %t759 = load v128 %t758
-    %t760 = vector paddd %t759, %t754
-    %t761 = vector paddd %t755, %t760
-    %t762 = binary add nowrap i64 %t756, 4
-    %t763 = index i32 %p, %t762
-    %t764 = load v128 %t763
-    %t765 = vector paddd %t764, %t754
-    %t766 = vector paddd %t757, %t765
-    %t767 = binary add nowrap i64 %t756, 8
-    %t768 = cmp le i64 %t767, %t750
-    branch %t768, ^wide_loop_146, ^loop_exit_147
+  block ^wide_loop_136:
+    %t766 = phi v128 [^loop_preheader_135: %t762, ^wide_loop_136: %t772]
+    %t767 = phi i64 [^loop_preheader_135: 0, ^wide_loop_136: %t778]
+    %t768 = phi v128 [^loop_preheader_135: %t763, ^wide_loop_136: %t777]
+    %t769 = index i32 %p, %t767
+    %t770 = load v128 %t769
+    %t771 = vector paddd %t770, %t765
+    %t772 = vector paddd %t766, %t771
+    %t773 = binary add nowrap i64 %t767, 4
+    %t774 = index i32 %p, %t773
+    %t775 = load v128 %t774
+    %t776 = vector paddd %t775, %t765
+    %t777 = vector paddd %t768, %t776
+    %t778 = binary add nowrap i64 %t767, 8
+    %t779 = cmp le i64 %t778, %t761
+    branch %t779, ^wide_loop_136, ^loop_exit_137
 
-  block ^loop_exit_147:
-    %t769 = vector paddd %t761, %t766
-    %t770 = vector pshufd %t769, 78
-    %t771 = vector paddd %t769, %t770
-    %t772 = vector pshufd %t771, 177
-    %t773 = vector paddd %t771, %t772
-    %t774 = vector toi32 %t773
-    %t775 = cmp lt i64 %t767, %n
-    branch %t775, ^loop_preheader_148, ^loop_preheader_150
+  block ^loop_exit_137:
+    %t780 = vector paddd %t772, %t777
+    %t781 = vector pshufd %t780, 78
+    %t782 = vector paddd %t780, %t781
+    %t783 = vector pshufd %t782, 177
+    %t784 = vector paddd %t782, %t783
+    %t785 = vector toi32 %t784
+    %t786 = cmp lt i64 %t778, %n
+    branch %t786, ^loop_preheader_138, ^loop_preheader_140
 
-  block ^loop_preheader_148:
-    %t776 = phi i32 [^loop_preheader_144: %t748, ^loop_exit_147: %t774]
-    %t777 = phi i64 [^loop_preheader_144: 0, ^loop_exit_147: %t767]
+  block ^loop_preheader_138:
+    %t787 = phi i32 [^loop_preheader_134: %t759, ^loop_exit_137: %t785]
+    %t788 = phi i64 [^loop_preheader_134: 0, ^loop_exit_137: %t778]
     jump ^body_18
 
   block ^body_18:
-    %t778 = phi i32 [^body_18: %sum_18, ^loop_preheader_148: %t776]
-    %t779 = phi i64 [^body_18: %next_18, ^loop_preheader_148: %t777]
-    %q_18 = index i32 %p, %t779
+    %t789 = phi i32 [^body_18: %sum_18, ^loop_preheader_138: %t787]
+    %t790 = phi i64 [^body_18: %next_18, ^loop_preheader_138: %t788]
+    %q_18 = index i32 %p, %t790
     %v_18 = load i32 %q_18
-    %x_18 = binary add i32 %v_18, %t747
-    %sum_18 = binary add i32 %x_18, %t778
-    %next_18 = binary add nowrap i64 %t779, 1
-    %t785 = cmp lt i64 %next_18, %n
-    branch %t785, ^body_18, ^loop_preheader_150
+    %x_18 = binary add i32 %v_18, %t758
+    %sum_18 = binary add i32 %x_18, %t789
+    %next_18 = binary add nowrap i64 %t790, 1
+    %t796 = cmp lt i64 %next_18, %n
+    branch %t796, ^body_18, ^loop_preheader_140
 
-  block ^loop_preheader_150:
-    %t786 = phi i32 [^loop_exit_147: %t774, ^body_18: %sum_18]
-    branch 1, ^loop_preheader_152, ^split_151
-
-  block ^split_151:
-    %t787 = phi i32 [^loop_preheader_150: %t786, ^split_79: %t415]
-    %t788 = binary xor i32 %t787, 8
-    jump ^after_27
-
-  block ^loop_preheader_152:
+  block ^loop_preheader_140:
+    %t797 = phi i32 [^loop_exit_137: %t785, ^body_18: %sum_18]
     %w_19 = binary mul i32 %m, 22
-    %t790 = cmp uge i64 %n, 8
-    branch %t790, ^loop_preheader_153, ^loop_preheader_157
+    %t799 = cmp uge i64 %n, 8
+    branch %t799, ^loop_preheader_141, ^loop_preheader_145
 
-  block ^loop_preheader_153:
-    %t791 = binary add i64 %n, -8
-    %t792 = vector fromi32 %t786
-    %t793 = vector pzero
-    %t794 = vector fromi32 %w_19
-    %t795 = vector pshufd %t794, 0
-    jump ^wide_loop_154
+  block ^loop_preheader_141:
+    %t800 = binary add i64 %n, -8
+    %t801 = vector fromi32 %t797
+    %t802 = vector pzero
+    %t803 = vector fromi32 %w_19
+    %t804 = vector pshufd %t803, 0
+    jump ^wide_loop_142
 
-  block ^wide_loop_154:
-    %t796 = phi v128 [^loop_preheader_153: %t792, ^wide_loop_154: %t802]
-    %t797 = phi i64 [^loop_preheader_153: 0, ^wide_loop_154: %t808]
-    %t798 = phi v128 [^loop_preheader_153: %t793, ^wide_loop_154: %t807]
-    %t799 = index i32 %p, %t797
-    %t800 = load v128 %t799
-    %t801 = vector paddd %t800, %t795
-    %t802 = vector paddd %t796, %t801
-    %t803 = binary add nowrap i64 %t797, 4
-    %t804 = index i32 %p, %t803
-    %t805 = load v128 %t804
-    %t806 = vector paddd %t805, %t795
-    %t807 = vector paddd %t798, %t806
-    %t808 = binary add nowrap i64 %t797, 8
-    %t809 = cmp le i64 %t808, %t791
-    branch %t809, ^wide_loop_154, ^loop_exit_155
+  block ^wide_loop_142:
+    %t805 = phi v128 [^loop_preheader_141: %t801, ^wide_loop_142: %t811]
+    %t806 = phi i64 [^loop_preheader_141: 0, ^wide_loop_142: %t817]
+    %t807 = phi v128 [^loop_preheader_141: %t802, ^wide_loop_142: %t816]
+    %t808 = index i32 %p, %t806
+    %t809 = load v128 %t808
+    %t810 = vector paddd %t809, %t804
+    %t811 = vector paddd %t805, %t810
+    %t812 = binary add nowrap i64 %t806, 4
+    %t813 = index i32 %p, %t812
+    %t814 = load v128 %t813
+    %t815 = vector paddd %t814, %t804
+    %t816 = vector paddd %t807, %t815
+    %t817 = binary add nowrap i64 %t806, 8
+    %t818 = cmp le i64 %t817, %t800
+    branch %t818, ^wide_loop_142, ^loop_exit_143
 
-  block ^loop_exit_155:
-    %t810 = vector paddd %t802, %t807
-    %t811 = vector pshufd %t810, 78
-    %t812 = vector paddd %t810, %t811
-    %t813 = vector pshufd %t812, 177
-    %t814 = vector paddd %t812, %t813
-    %t815 = vector toi32 %t814
-    %t816 = cmp lt i64 %t808, %n
-    branch %t816, ^loop_preheader_157, ^split_156
+  block ^loop_exit_143:
+    %t819 = vector paddd %t811, %t816
+    %t820 = vector pshufd %t819, 78
+    %t821 = vector paddd %t819, %t820
+    %t822 = vector pshufd %t821, 177
+    %t823 = vector paddd %t821, %t822
+    %t824 = vector toi32 %t823
+    %t825 = cmp lt i64 %t817, %n
+    branch %t825, ^loop_preheader_145, ^split_144
 
-  block ^split_156:
-    %t817 = binary xor i32 %t815, 19
-    %t818 = binary mul i32 %m, 23
-    jump ^loop_preheader_160
+  block ^split_144:
+    %t826 = binary xor i32 %t824, 19
+    %t827 = binary mul i32 %m, 23
+    jump ^loop_preheader_148
 
-  block ^loop_preheader_157:
-    %t819 = phi i32 [^loop_preheader_152: %t786, ^loop_exit_155: %t815]
-    %t820 = phi i64 [^loop_preheader_152: 0, ^loop_exit_155: %t808]
+  block ^loop_preheader_145:
+    %t828 = phi i32 [^loop_preheader_140: %t797, ^loop_exit_143: %t824]
+    %t829 = phi i64 [^loop_preheader_140: 0, ^loop_exit_143: %t817]
     jump ^body_19
 
   block ^body_19:
-    %t821 = phi i32 [^body_19: %sum_19, ^loop_preheader_157: %t819]
-    %t822 = phi i64 [^body_19: %next_19, ^loop_preheader_157: %t820]
-    %q_19 = index i32 %p, %t822
+    %t830 = phi i32 [^body_19: %sum_19, ^loop_preheader_145: %t828]
+    %t831 = phi i64 [^body_19: %next_19, ^loop_preheader_145: %t829]
+    %q_19 = index i32 %p, %t831
     %v_19 = load i32 %q_19
     %x_19 = binary add i32 %v_19, %w_19
-    %sum_19 = binary add i32 %x_19, %t821
-    %next_19 = binary add nowrap i64 %t822, 1
-    %t828 = cmp lt i64 %next_19, %n
-    branch %t828, ^body_19, ^split_159
+    %sum_19 = binary add i32 %x_19, %t830
+    %next_19 = binary add nowrap i64 %t831, 1
+    %t837 = cmp lt i64 %next_19, %n
+    branch %t837, ^body_19, ^split_147
 
-  block ^split_159:
-    %t829 = binary xor i32 %sum_19, 19
-    %t830 = binary mul i32 %m, 23
-    jump ^loop_preheader_160
+  block ^split_147:
+    %t838 = binary xor i32 %sum_19, 19
+    %t839 = binary mul i32 %m, 23
+    %t840 = cmp uge i64 %n, 8
+    branch %t840, ^loop_preheader_148, ^loop_preheader_152
 
-  block ^loop_preheader_160:
-    %t831 = phi i32 [^split_159: %t830, ^split_156: %t818]
-    %t832 = phi i32 [^split_159: %t829, ^split_156: %t817]
-    %t833 = cmp uge i64 %n, 8
-    branch %t833, ^loop_preheader_161, ^loop_preheader_165
+  block ^loop_preheader_148:
+    %t841 = phi i32 [^split_147: %t838, ^split_144: %t826]
+    %t842 = phi i32 [^split_147: %t839, ^split_144: %t827]
+    %t843 = binary add i64 %n, -8
+    %t844 = vector fromi32 %t841
+    %t845 = vector pzero
+    %t846 = vector fromi32 %t842
+    %t847 = vector pshufd %t846, 0
+    jump ^wide_loop_149
 
-  block ^loop_preheader_161:
-    %t834 = binary add i64 %n, -8
-    %t835 = vector fromi32 %t832
-    %t836 = vector pzero
-    %t837 = vector fromi32 %t831
-    %t838 = vector pshufd %t837, 0
-    jump ^wide_loop_162
+  block ^wide_loop_149:
+    %t848 = phi v128 [^loop_preheader_148: %t844, ^wide_loop_149: %t854]
+    %t849 = phi i64 [^loop_preheader_148: 0, ^wide_loop_149: %t860]
+    %t850 = phi v128 [^loop_preheader_148: %t845, ^wide_loop_149: %t859]
+    %t851 = index i32 %p, %t849
+    %t852 = load v128 %t851
+    %t853 = vector paddd %t852, %t847
+    %t854 = vector paddd %t848, %t853
+    %t855 = binary add nowrap i64 %t849, 4
+    %t856 = index i32 %p, %t855
+    %t857 = load v128 %t856
+    %t858 = vector paddd %t857, %t847
+    %t859 = vector paddd %t850, %t858
+    %t860 = binary add nowrap i64 %t849, 8
+    %t861 = cmp le i64 %t860, %t843
+    branch %t861, ^wide_loop_149, ^loop_exit_150
 
-  block ^wide_loop_162:
-    %t839 = phi v128 [^loop_preheader_161: %t835, ^wide_loop_162: %t845]
-    %t840 = phi i64 [^loop_preheader_161: 0, ^wide_loop_162: %t851]
-    %t841 = phi v128 [^loop_preheader_161: %t836, ^wide_loop_162: %t850]
-    %t842 = index i32 %p, %t840
-    %t843 = load v128 %t842
-    %t844 = vector paddd %t843, %t838
-    %t845 = vector paddd %t839, %t844
-    %t846 = binary add nowrap i64 %t840, 4
-    %t847 = index i32 %p, %t846
-    %t848 = load v128 %t847
-    %t849 = vector paddd %t848, %t838
-    %t850 = vector paddd %t841, %t849
-    %t851 = binary add nowrap i64 %t840, 8
-    %t852 = cmp le i64 %t851, %t834
-    branch %t852, ^wide_loop_162, ^loop_exit_163
+  block ^loop_exit_150:
+    %t862 = vector paddd %t854, %t859
+    %t863 = vector pshufd %t862, 78
+    %t864 = vector paddd %t862, %t863
+    %t865 = vector pshufd %t864, 177
+    %t866 = vector paddd %t864, %t865
+    %t867 = vector toi32 %t866
+    %t868 = cmp lt i64 %t860, %n
+    branch %t868, ^loop_preheader_152, ^split_151
 
-  block ^loop_exit_163:
-    %t853 = vector paddd %t845, %t850
-    %t854 = vector pshufd %t853, 78
-    %t855 = vector paddd %t853, %t854
-    %t856 = vector pshufd %t855, 177
-    %t857 = vector paddd %t855, %t856
-    %t858 = vector toi32 %t857
-    %t859 = cmp lt i64 %t851, %n
-    branch %t859, ^loop_preheader_165, ^split_164
+  block ^split_151:
+    %t869 = binary mul i32 %m, 24
+    jump ^loop_preheader_155
 
-  block ^split_164:
-    %t860 = binary mul i32 %m, 24
-    jump ^loop_preheader_168
-
-  block ^loop_preheader_165:
-    %t861 = phi i32 [^loop_preheader_160: %t832, ^loop_exit_163: %t858]
-    %t862 = phi i64 [^loop_preheader_160: 0, ^loop_exit_163: %t851]
+  block ^loop_preheader_152:
+    %t870 = phi i32 [^loop_exit_150: %t842, ^split_147: %t839]
+    %t871 = phi i32 [^split_147: %t838, ^loop_exit_150: %t867]
+    %t872 = phi i64 [^split_147: 0, ^loop_exit_150: %t860]
     jump ^body_20
 
   block ^body_20:
-    %t863 = phi i32 [^body_20: %sum_20, ^loop_preheader_165: %t861]
-    %t864 = phi i64 [^body_20: %next_20, ^loop_preheader_165: %t862]
-    %q_20 = index i32 %p, %t864
+    %t873 = phi i32 [^body_20: %sum_20, ^loop_preheader_152: %t871]
+    %t874 = phi i64 [^body_20: %next_20, ^loop_preheader_152: %t872]
+    %q_20 = index i32 %p, %t874
     %v_20 = load i32 %q_20
-    %x_20 = binary add i32 %v_20, %t831
-    %sum_20 = binary add i32 %x_20, %t863
-    %next_20 = binary add nowrap i64 %t864, 1
-    %t870 = cmp lt i64 %next_20, %n
-    branch %t870, ^body_20, ^split_167
+    %x_20 = binary add i32 %v_20, %t870
+    %sum_20 = binary add i32 %x_20, %t873
+    %next_20 = binary add nowrap i64 %t874, 1
+    %t880 = cmp lt i64 %next_20, %n
+    branch %t880, ^body_20, ^split_154
 
-  block ^split_167:
-    %t871 = binary mul i32 %m, 24
-    jump ^loop_preheader_168
+  block ^split_154:
+    %t881 = binary mul i32 %m, 24
+    jump ^loop_preheader_155
 
-  block ^loop_preheader_168:
-    %t872 = phi i32 [^split_167: %t871, ^split_164: %t860]
-    %t873 = phi i32 [^split_167: %sum_20, ^split_164: %t858]
-    %t874 = cmp uge i64 %n, 8
-    branch %t874, ^loop_preheader_169, ^loop_preheader_173
+  block ^loop_preheader_155:
+    %t882 = phi i32 [^split_154: %t881, ^split_151: %t869]
+    %t883 = phi i32 [^split_154: %sum_20, ^split_151: %t867]
+    %t884 = cmp uge i64 %n, 8
+    branch %t884, ^loop_preheader_156, ^loop_preheader_160
 
-  block ^loop_preheader_169:
-    %t875 = binary add i64 %n, -8
-    %t876 = vector fromi32 %t873
-    %t877 = vector pzero
-    %t878 = vector fromi32 %t872
-    %t879 = vector pshufd %t878, 0
-    jump ^wide_loop_170
+  block ^loop_preheader_156:
+    %t885 = binary add i64 %n, -8
+    %t886 = vector fromi32 %t883
+    %t887 = vector pzero
+    %t888 = vector fromi32 %t882
+    %t889 = vector pshufd %t888, 0
+    jump ^wide_loop_157
 
-  block ^wide_loop_170:
-    %t880 = phi v128 [^loop_preheader_169: %t876, ^wide_loop_170: %t886]
-    %t881 = phi i64 [^loop_preheader_169: 0, ^wide_loop_170: %t892]
-    %t882 = phi v128 [^loop_preheader_169: %t877, ^wide_loop_170: %t891]
-    %t883 = index i32 %p, %t881
-    %t884 = load v128 %t883
-    %t885 = vector paddd %t884, %t879
-    %t886 = vector paddd %t880, %t885
-    %t887 = binary add nowrap i64 %t881, 4
-    %t888 = index i32 %p, %t887
-    %t889 = load v128 %t888
-    %t890 = vector paddd %t889, %t879
-    %t891 = vector paddd %t882, %t890
-    %t892 = binary add nowrap i64 %t881, 8
-    %t893 = cmp le i64 %t892, %t875
-    branch %t893, ^wide_loop_170, ^loop_exit_171
+  block ^wide_loop_157:
+    %t890 = phi v128 [^loop_preheader_156: %t886, ^wide_loop_157: %t896]
+    %t891 = phi i64 [^loop_preheader_156: 0, ^wide_loop_157: %t902]
+    %t892 = phi v128 [^loop_preheader_156: %t887, ^wide_loop_157: %t901]
+    %t893 = index i32 %p, %t891
+    %t894 = load v128 %t893
+    %t895 = vector paddd %t894, %t889
+    %t896 = vector paddd %t890, %t895
+    %t897 = binary add nowrap i64 %t891, 4
+    %t898 = index i32 %p, %t897
+    %t899 = load v128 %t898
+    %t900 = vector paddd %t899, %t889
+    %t901 = vector paddd %t892, %t900
+    %t902 = binary add nowrap i64 %t891, 8
+    %t903 = cmp le i64 %t902, %t885
+    branch %t903, ^wide_loop_157, ^loop_exit_158
 
-  block ^loop_exit_171:
-    %t894 = vector paddd %t886, %t891
-    %t895 = vector pshufd %t894, 78
-    %t896 = vector paddd %t894, %t895
-    %t897 = vector pshufd %t896, 177
-    %t898 = vector paddd %t896, %t897
-    %t899 = vector toi32 %t898
-    %t900 = cmp lt i64 %t892, %n
-    branch %t900, ^loop_preheader_173, ^split_172
+  block ^loop_exit_158:
+    %t904 = vector paddd %t896, %t901
+    %t905 = vector pshufd %t904, 78
+    %t906 = vector paddd %t904, %t905
+    %t907 = vector pshufd %t906, 177
+    %t908 = vector paddd %t906, %t907
+    %t909 = vector toi32 %t908
+    %t910 = cmp lt i64 %t902, %n
+    branch %t910, ^loop_preheader_160, ^split_159
 
-  block ^split_172:
-    %t901 = binary xor i32 %t899, 21
-    %t902 = binary mul i32 %m, 25
-    jump ^loop_preheader_176
+  block ^split_159:
+    %t911 = binary xor i32 %t909, 21
+    %t912 = binary mul i32 %m, 25
+    jump ^loop_preheader_163
 
-  block ^loop_preheader_173:
-    %t903 = phi i32 [^loop_preheader_168: %t873, ^loop_exit_171: %t899]
-    %t904 = phi i64 [^loop_preheader_168: 0, ^loop_exit_171: %t892]
+  block ^loop_preheader_160:
+    %t913 = phi i32 [^loop_preheader_155: %t883, ^loop_exit_158: %t909]
+    %t914 = phi i64 [^loop_preheader_155: 0, ^loop_exit_158: %t902]
     jump ^body_21
 
   block ^body_21:
-    %t905 = phi i32 [^body_21: %sum_21, ^loop_preheader_173: %t903]
-    %t906 = phi i64 [^body_21: %next_21, ^loop_preheader_173: %t904]
-    %q_21 = index i32 %p, %t906
+    %t915 = phi i32 [^body_21: %sum_21, ^loop_preheader_160: %t913]
+    %t916 = phi i64 [^body_21: %next_21, ^loop_preheader_160: %t914]
+    %q_21 = index i32 %p, %t916
     %v_21 = load i32 %q_21
-    %x_21 = binary add i32 %v_21, %t872
-    %sum_21 = binary add i32 %x_21, %t905
-    %next_21 = binary add nowrap i64 %t906, 1
-    %t912 = cmp lt i64 %next_21, %n
-    branch %t912, ^body_21, ^split_175
+    %x_21 = binary add i32 %v_21, %t882
+    %sum_21 = binary add i32 %x_21, %t915
+    %next_21 = binary add nowrap i64 %t916, 1
+    %t922 = cmp lt i64 %next_21, %n
+    branch %t922, ^body_21, ^split_162
 
-  block ^split_175:
-    %t913 = binary xor i32 %sum_21, 21
-    %t914 = binary mul i32 %m, 25
-    jump ^loop_preheader_176
+  block ^split_162:
+    %t923 = binary xor i32 %sum_21, 21
+    %t924 = binary mul i32 %m, 25
+    %t925 = cmp uge i64 %n, 8
+    branch %t925, ^loop_preheader_163, ^loop_preheader_167
 
-  block ^loop_preheader_176:
-    %t915 = phi i32 [^split_175: %t914, ^split_172: %t902]
-    %t916 = phi i32 [^split_175: %t913, ^split_172: %t901]
-    %t917 = cmp uge i64 %n, 8
-    branch %t917, ^loop_preheader_177, ^loop_preheader_181
+  block ^loop_preheader_163:
+    %t926 = phi i32 [^split_162: %t923, ^split_159: %t911]
+    %t927 = phi i32 [^split_162: %t924, ^split_159: %t912]
+    %t928 = binary add i64 %n, -8
+    %t929 = vector fromi32 %t926
+    %t930 = vector pzero
+    %t931 = vector fromi32 %t927
+    %t932 = vector pshufd %t931, 0
+    jump ^wide_loop_164
 
-  block ^loop_preheader_177:
-    %t918 = binary add i64 %n, -8
-    %t919 = vector fromi32 %t916
-    %t920 = vector pzero
-    %t921 = vector fromi32 %t915
-    %t922 = vector pshufd %t921, 0
-    jump ^wide_loop_178
+  block ^wide_loop_164:
+    %t933 = phi v128 [^loop_preheader_163: %t929, ^wide_loop_164: %t939]
+    %t934 = phi i64 [^loop_preheader_163: 0, ^wide_loop_164: %t945]
+    %t935 = phi v128 [^loop_preheader_163: %t930, ^wide_loop_164: %t944]
+    %t936 = index i32 %p, %t934
+    %t937 = load v128 %t936
+    %t938 = vector paddd %t937, %t932
+    %t939 = vector paddd %t933, %t938
+    %t940 = binary add nowrap i64 %t934, 4
+    %t941 = index i32 %p, %t940
+    %t942 = load v128 %t941
+    %t943 = vector paddd %t942, %t932
+    %t944 = vector paddd %t935, %t943
+    %t945 = binary add nowrap i64 %t934, 8
+    %t946 = cmp le i64 %t945, %t928
+    branch %t946, ^wide_loop_164, ^loop_exit_165
 
-  block ^wide_loop_178:
-    %t923 = phi v128 [^loop_preheader_177: %t919, ^wide_loop_178: %t929]
-    %t924 = phi i64 [^loop_preheader_177: 0, ^wide_loop_178: %t935]
-    %t925 = phi v128 [^loop_preheader_177: %t920, ^wide_loop_178: %t934]
-    %t926 = index i32 %p, %t924
-    %t927 = load v128 %t926
-    %t928 = vector paddd %t927, %t922
-    %t929 = vector paddd %t923, %t928
-    %t930 = binary add nowrap i64 %t924, 4
-    %t931 = index i32 %p, %t930
-    %t932 = load v128 %t931
-    %t933 = vector paddd %t932, %t922
-    %t934 = vector paddd %t925, %t933
-    %t935 = binary add nowrap i64 %t924, 8
-    %t936 = cmp le i64 %t935, %t918
-    branch %t936, ^wide_loop_178, ^loop_exit_179
+  block ^loop_exit_165:
+    %t947 = vector paddd %t939, %t944
+    %t948 = vector pshufd %t947, 78
+    %t949 = vector paddd %t947, %t948
+    %t950 = vector pshufd %t949, 177
+    %t951 = vector paddd %t949, %t950
+    %t952 = vector toi32 %t951
+    %t953 = cmp lt i64 %t945, %n
+    branch %t953, ^loop_preheader_167, ^split_166
 
-  block ^loop_exit_179:
-    %t937 = vector paddd %t929, %t934
-    %t938 = vector pshufd %t937, 78
-    %t939 = vector paddd %t937, %t938
-    %t940 = vector pshufd %t939, 177
-    %t941 = vector paddd %t939, %t940
-    %t942 = vector toi32 %t941
-    %t943 = cmp lt i64 %t935, %n
-    branch %t943, ^loop_preheader_181, ^split_180
+  block ^split_166:
+    %t954 = binary mul i32 %m, 26
+    jump ^loop_preheader_170
 
-  block ^split_180:
-    %t944 = binary mul i32 %m, 26
-    jump ^loop_preheader_184
-
-  block ^loop_preheader_181:
-    %t945 = phi i32 [^loop_preheader_176: %t916, ^loop_exit_179: %t942]
-    %t946 = phi i64 [^loop_preheader_176: 0, ^loop_exit_179: %t935]
+  block ^loop_preheader_167:
+    %t955 = phi i32 [^loop_exit_165: %t927, ^split_162: %t924]
+    %t956 = phi i32 [^split_162: %t923, ^loop_exit_165: %t952]
+    %t957 = phi i64 [^split_162: 0, ^loop_exit_165: %t945]
     jump ^body_22
 
   block ^body_22:
-    %t947 = phi i32 [^body_22: %sum_22, ^loop_preheader_181: %t945]
-    %t948 = phi i64 [^body_22: %next_22, ^loop_preheader_181: %t946]
-    %q_22 = index i32 %p, %t948
+    %t958 = phi i32 [^body_22: %sum_22, ^loop_preheader_167: %t956]
+    %t959 = phi i64 [^body_22: %next_22, ^loop_preheader_167: %t957]
+    %q_22 = index i32 %p, %t959
     %v_22 = load i32 %q_22
-    %x_22 = binary add i32 %v_22, %t915
-    %sum_22 = binary add i32 %x_22, %t947
-    %next_22 = binary add nowrap i64 %t948, 1
-    %t954 = cmp lt i64 %next_22, %n
-    branch %t954, ^body_22, ^split_183
+    %x_22 = binary add i32 %v_22, %t955
+    %sum_22 = binary add i32 %x_22, %t958
+    %next_22 = binary add nowrap i64 %t959, 1
+    %t965 = cmp lt i64 %next_22, %n
+    branch %t965, ^body_22, ^split_169
 
-  block ^split_183:
-    %t955 = binary mul i32 %m, 26
-    jump ^loop_preheader_184
+  block ^split_169:
+    %t966 = binary mul i32 %m, 26
+    jump ^loop_preheader_170
 
-  block ^loop_preheader_184:
-    %t956 = phi i32 [^split_183: %t955, ^split_180: %t944]
-    %t957 = phi i32 [^split_183: %sum_22, ^split_180: %t942]
-    %t958 = cmp uge i64 %n, 8
-    branch %t958, ^loop_preheader_185, ^loop_preheader_189
+  block ^loop_preheader_170:
+    %t967 = phi i32 [^split_169: %t966, ^split_166: %t954]
+    %t968 = phi i32 [^split_169: %sum_22, ^split_166: %t952]
+    %t969 = cmp uge i64 %n, 8
+    branch %t969, ^loop_preheader_171, ^loop_preheader_175
 
-  block ^loop_preheader_185:
-    %t959 = binary add i64 %n, -8
-    %t960 = vector fromi32 %t957
-    %t961 = vector pzero
-    %t962 = vector fromi32 %t956
-    %t963 = vector pshufd %t962, 0
-    jump ^wide_loop_186
+  block ^loop_preheader_171:
+    %t970 = binary add i64 %n, -8
+    %t971 = vector fromi32 %t968
+    %t972 = vector pzero
+    %t973 = vector fromi32 %t967
+    %t974 = vector pshufd %t973, 0
+    jump ^wide_loop_172
 
-  block ^wide_loop_186:
-    %t964 = phi v128 [^loop_preheader_185: %t960, ^wide_loop_186: %t970]
-    %t965 = phi i64 [^loop_preheader_185: 0, ^wide_loop_186: %t976]
-    %t966 = phi v128 [^loop_preheader_185: %t961, ^wide_loop_186: %t975]
-    %t967 = index i32 %p, %t965
-    %t968 = load v128 %t967
-    %t969 = vector paddd %t968, %t963
-    %t970 = vector paddd %t964, %t969
-    %t971 = binary add nowrap i64 %t965, 4
-    %t972 = index i32 %p, %t971
-    %t973 = load v128 %t972
-    %t974 = vector paddd %t973, %t963
-    %t975 = vector paddd %t966, %t974
-    %t976 = binary add nowrap i64 %t965, 8
-    %t977 = cmp le i64 %t976, %t959
-    branch %t977, ^wide_loop_186, ^loop_exit_187
+  block ^wide_loop_172:
+    %t975 = phi v128 [^loop_preheader_171: %t971, ^wide_loop_172: %t981]
+    %t976 = phi i64 [^loop_preheader_171: 0, ^wide_loop_172: %t987]
+    %t977 = phi v128 [^loop_preheader_171: %t972, ^wide_loop_172: %t986]
+    %t978 = index i32 %p, %t976
+    %t979 = load v128 %t978
+    %t980 = vector paddd %t979, %t974
+    %t981 = vector paddd %t975, %t980
+    %t982 = binary add nowrap i64 %t976, 4
+    %t983 = index i32 %p, %t982
+    %t984 = load v128 %t983
+    %t985 = vector paddd %t984, %t974
+    %t986 = vector paddd %t977, %t985
+    %t987 = binary add nowrap i64 %t976, 8
+    %t988 = cmp le i64 %t987, %t970
+    branch %t988, ^wide_loop_172, ^loop_exit_173
 
-  block ^loop_exit_187:
-    %t978 = vector paddd %t970, %t975
-    %t979 = vector pshufd %t978, 78
-    %t980 = vector paddd %t978, %t979
-    %t981 = vector pshufd %t980, 177
-    %t982 = vector paddd %t980, %t981
-    %t983 = vector toi32 %t982
-    %t984 = cmp lt i64 %t976, %n
-    branch %t984, ^loop_preheader_189, ^split_188
+  block ^loop_exit_173:
+    %t989 = vector paddd %t981, %t986
+    %t990 = vector pshufd %t989, 78
+    %t991 = vector paddd %t989, %t990
+    %t992 = vector pshufd %t991, 177
+    %t993 = vector paddd %t991, %t992
+    %t994 = vector toi32 %t993
+    %t995 = cmp lt i64 %t987, %n
+    branch %t995, ^loop_preheader_175, ^split_174
 
-  block ^split_188:
-    %t985 = binary xor i32 %t983, 23
-    jump ^loop_preheader_192
+  block ^split_174:
+    %t996 = binary xor i32 %t994, 23
+    %t997 = binary mul i32 %m, 27
+    jump ^loop_preheader_178
 
-  block ^loop_preheader_189:
-    %t986 = phi i32 [^loop_preheader_184: %t957, ^loop_exit_187: %t983]
-    %t987 = phi i64 [^loop_preheader_184: 0, ^loop_exit_187: %t976]
+  block ^loop_preheader_175:
+    %t998 = phi i32 [^loop_preheader_170: %t968, ^loop_exit_173: %t994]
+    %t999 = phi i64 [^loop_preheader_170: 0, ^loop_exit_173: %t987]
     jump ^body_23
 
   block ^body_23:
-    %t988 = phi i32 [^body_23: %sum_23, ^loop_preheader_189: %t986]
-    %t989 = phi i64 [^body_23: %next_23, ^loop_preheader_189: %t987]
-    %q_23 = index i32 %p, %t989
+    %t1000 = phi i32 [^body_23: %sum_23, ^loop_preheader_175: %t998]
+    %t1001 = phi i64 [^body_23: %next_23, ^loop_preheader_175: %t999]
+    %q_23 = index i32 %p, %t1001
     %v_23 = load i32 %q_23
-    %x_23 = binary add i32 %v_23, %t956
-    %sum_23 = binary add i32 %x_23, %t988
-    %next_23 = binary add nowrap i64 %t989, 1
-    %t995 = cmp lt i64 %next_23, %n
-    branch %t995, ^body_23, ^split_191
+    %x_23 = binary add i32 %v_23, %t967
+    %sum_23 = binary add i32 %x_23, %t1000
+    %next_23 = binary add nowrap i64 %t1001, 1
+    %t1007 = cmp lt i64 %next_23, %n
+    branch %t1007, ^body_23, ^split_177
 
-  block ^split_191:
-    %t996 = binary xor i32 %sum_23, 23
-    jump ^loop_preheader_192
+  block ^split_177:
+    %t1008 = binary xor i32 %sum_23, 23
+    %t1009 = binary mul i32 %m, 27
+    %t1010 = cmp uge i64 %n, 8
+    branch %t1010, ^loop_preheader_178, ^loop_preheader_181
 
-  block ^loop_preheader_192:
-    %t997 = phi i32 [^split_191: %t996, ^split_188: %t985]
-    %w_24 = binary mul i32 %m, 27
-    %t999 = cmp uge i64 %n, 8
-    branch %t999, ^loop_preheader_193, ^loop_preheader_196
+  block ^loop_preheader_178:
+    %t1011 = phi i32 [^split_177: %t1008, ^split_174: %t996]
+    %t1012 = phi i32 [^split_177: %t1009, ^split_174: %t997]
+    %t1013 = binary add i64 %n, -8
+    %t1014 = vector fromi32 %t1011
+    %t1015 = vector pzero
+    %t1016 = vector fromi32 %t1012
+    %t1017 = vector pshufd %t1016, 0
+    jump ^wide_loop_179
 
-  block ^loop_preheader_193:
-    %t1000 = binary add i64 %n, -8
-    %t1001 = vector fromi32 %t997
-    %t1002 = vector pzero
-    %t1003 = vector fromi32 %w_24
-    %t1004 = vector pshufd %t1003, 0
-    jump ^wide_loop_194
+  block ^wide_loop_179:
+    %t1018 = phi v128 [^loop_preheader_178: %t1014, ^wide_loop_179: %t1024]
+    %t1019 = phi i64 [^loop_preheader_178: 0, ^wide_loop_179: %t1030]
+    %t1020 = phi v128 [^loop_preheader_178: %t1015, ^wide_loop_179: %t1029]
+    %t1021 = index i32 %p, %t1019
+    %t1022 = load v128 %t1021
+    %t1023 = vector paddd %t1022, %t1017
+    %t1024 = vector paddd %t1018, %t1023
+    %t1025 = binary add nowrap i64 %t1019, 4
+    %t1026 = index i32 %p, %t1025
+    %t1027 = load v128 %t1026
+    %t1028 = vector paddd %t1027, %t1017
+    %t1029 = vector paddd %t1020, %t1028
+    %t1030 = binary add nowrap i64 %t1019, 8
+    %t1031 = cmp le i64 %t1030, %t1013
+    branch %t1031, ^wide_loop_179, ^loop_exit_180
 
-  block ^wide_loop_194:
-    %t1005 = phi v128 [^loop_preheader_193: %t1001, ^wide_loop_194: %t1011]
-    %t1006 = phi i64 [^loop_preheader_193: 0, ^wide_loop_194: %t1017]
-    %t1007 = phi v128 [^loop_preheader_193: %t1002, ^wide_loop_194: %t1016]
-    %t1008 = index i32 %p, %t1006
-    %t1009 = load v128 %t1008
-    %t1010 = vector paddd %t1009, %t1004
-    %t1011 = vector paddd %t1005, %t1010
-    %t1012 = binary add nowrap i64 %t1006, 4
-    %t1013 = index i32 %p, %t1012
-    %t1014 = load v128 %t1013
-    %t1015 = vector paddd %t1014, %t1004
-    %t1016 = vector paddd %t1007, %t1015
-    %t1017 = binary add nowrap i64 %t1006, 8
-    %t1018 = cmp le i64 %t1017, %t1000
-    branch %t1018, ^wide_loop_194, ^loop_exit_195
+  block ^loop_exit_180:
+    %t1032 = vector paddd %t1024, %t1029
+    %t1033 = vector pshufd %t1032, 78
+    %t1034 = vector paddd %t1032, %t1033
+    %t1035 = vector pshufd %t1034, 177
+    %t1036 = vector paddd %t1034, %t1035
+    %t1037 = vector toi32 %t1036
+    %t1038 = cmp lt i64 %t1030, %n
+    branch %t1038, ^loop_preheader_181, ^loop_preheader_183
 
-  block ^loop_exit_195:
-    %t1019 = vector paddd %t1011, %t1016
-    %t1020 = vector pshufd %t1019, 78
-    %t1021 = vector paddd %t1019, %t1020
-    %t1022 = vector pshufd %t1021, 177
-    %t1023 = vector paddd %t1021, %t1022
-    %t1024 = vector toi32 %t1023
-    %t1025 = cmp lt i64 %t1017, %n
-    branch %t1025, ^loop_preheader_196, ^loop_preheader_198
-
-  block ^loop_preheader_196:
-    %t1026 = phi i32 [^loop_preheader_192: %t997, ^loop_exit_195: %t1024]
-    %t1027 = phi i64 [^loop_preheader_192: 0, ^loop_exit_195: %t1017]
+  block ^loop_preheader_181:
+    %t1039 = phi i32 [^loop_exit_180: %t1012, ^split_177: %t1009]
+    %t1040 = phi i32 [^split_177: %t1008, ^loop_exit_180: %t1037]
+    %t1041 = phi i64 [^split_177: 0, ^loop_exit_180: %t1030]
     jump ^body_24
 
   block ^body_24:
-    %t1028 = phi i32 [^body_24: %sum_24, ^loop_preheader_196: %t1026]
-    %t1029 = phi i64 [^body_24: %next_24, ^loop_preheader_196: %t1027]
-    %q_24 = index i32 %p, %t1029
+    %t1042 = phi i32 [^body_24: %sum_24, ^loop_preheader_181: %t1040]
+    %t1043 = phi i64 [^body_24: %next_24, ^loop_preheader_181: %t1041]
+    %q_24 = index i32 %p, %t1043
     %v_24 = load i32 %q_24
-    %x_24 = binary add i32 %v_24, %w_24
-    %sum_24 = binary add i32 %x_24, %t1028
-    %next_24 = binary add nowrap i64 %t1029, 1
-    %t1035 = cmp lt i64 %next_24, %n
-    branch %t1035, ^body_24, ^loop_preheader_198
+    %x_24 = binary add i32 %v_24, %t1039
+    %sum_24 = binary add i32 %x_24, %t1042
+    %next_24 = binary add nowrap i64 %t1043, 1
+    %t1049 = cmp lt i64 %next_24, %n
+    branch %t1049, ^body_24, ^loop_preheader_183
 
-  block ^loop_preheader_198:
-    %t1036 = phi i32 [^loop_exit_195: %t1024, ^body_24: %sum_24]
-    branch 1, ^loop_preheader_200, ^split_199
-
-  block ^split_199:
-    %t1037 = phi i32 [^loop_preheader_198: %t1036, ^split_127: %z_15]
-    %w_33 = binary mul i32 %m, 36
-    branch 1, ^loop_preheader_265, ^split_264
-
-  block ^loop_preheader_200:
+  block ^loop_preheader_183:
+    %t1050 = phi i32 [^loop_exit_180: %t1037, ^body_24: %sum_24]
     %w_25 = binary mul i32 %m, 28
-    %t1040 = cmp uge i64 %n, 8
-    branch %t1040, ^loop_preheader_201, ^loop_preheader_205
+    %t1052 = cmp uge i64 %n, 8
+    branch %t1052, ^loop_preheader_184, ^loop_preheader_188
 
-  block ^loop_preheader_201:
-    %t1041 = binary add i64 %n, -8
-    %t1042 = vector fromi32 %t1036
-    %t1043 = vector pzero
-    %t1044 = vector fromi32 %w_25
-    %t1045 = vector pshufd %t1044, 0
-    jump ^wide_loop_202
+  block ^loop_preheader_184:
+    %t1053 = binary add i64 %n, -8
+    %t1054 = vector fromi32 %t1050
+    %t1055 = vector pzero
+    %t1056 = vector fromi32 %w_25
+    %t1057 = vector pshufd %t1056, 0
+    jump ^wide_loop_185
 
-  block ^wide_loop_202:
-    %t1046 = phi v128 [^loop_preheader_201: %t1042, ^wide_loop_202: %t1052]
-    %t1047 = phi i64 [^loop_preheader_201: 0, ^wide_loop_202: %t1058]
-    %t1048 = phi v128 [^loop_preheader_201: %t1043, ^wide_loop_202: %t1057]
-    %t1049 = index i32 %p, %t1047
-    %t1050 = load v128 %t1049
-    %t1051 = vector paddd %t1050, %t1045
-    %t1052 = vector paddd %t1046, %t1051
-    %t1053 = binary add nowrap i64 %t1047, 4
-    %t1054 = index i32 %p, %t1053
-    %t1055 = load v128 %t1054
-    %t1056 = vector paddd %t1055, %t1045
-    %t1057 = vector paddd %t1048, %t1056
-    %t1058 = binary add nowrap i64 %t1047, 8
-    %t1059 = cmp le i64 %t1058, %t1041
-    branch %t1059, ^wide_loop_202, ^loop_exit_203
+  block ^wide_loop_185:
+    %t1058 = phi v128 [^loop_preheader_184: %t1054, ^wide_loop_185: %t1064]
+    %t1059 = phi i64 [^loop_preheader_184: 0, ^wide_loop_185: %t1070]
+    %t1060 = phi v128 [^loop_preheader_184: %t1055, ^wide_loop_185: %t1069]
+    %t1061 = index i32 %p, %t1059
+    %t1062 = load v128 %t1061
+    %t1063 = vector paddd %t1062, %t1057
+    %t1064 = vector paddd %t1058, %t1063
+    %t1065 = binary add nowrap i64 %t1059, 4
+    %t1066 = index i32 %p, %t1065
+    %t1067 = load v128 %t1066
+    %t1068 = vector paddd %t1067, %t1057
+    %t1069 = vector paddd %t1060, %t1068
+    %t1070 = binary add nowrap i64 %t1059, 8
+    %t1071 = cmp le i64 %t1070, %t1053
+    branch %t1071, ^wide_loop_185, ^loop_exit_186
 
-  block ^loop_exit_203:
-    %t1060 = vector paddd %t1052, %t1057
-    %t1061 = vector pshufd %t1060, 78
-    %t1062 = vector paddd %t1060, %t1061
-    %t1063 = vector pshufd %t1062, 177
-    %t1064 = vector paddd %t1062, %t1063
-    %t1065 = vector toi32 %t1064
-    %t1066 = cmp lt i64 %t1058, %n
-    branch %t1066, ^loop_preheader_205, ^split_204
+  block ^loop_exit_186:
+    %t1072 = vector paddd %t1064, %t1069
+    %t1073 = vector pshufd %t1072, 78
+    %t1074 = vector paddd %t1072, %t1073
+    %t1075 = vector pshufd %t1074, 177
+    %t1076 = vector paddd %t1074, %t1075
+    %t1077 = vector toi32 %t1076
+    %t1078 = cmp lt i64 %t1070, %n
+    branch %t1078, ^loop_preheader_188, ^split_187
 
-  block ^split_204:
-    %t1067 = binary xor i32 %t1065, 25
-    %t1068 = binary mul i32 %m, 29
-    jump ^loop_preheader_208
+  block ^split_187:
+    %t1079 = binary xor i32 %t1077, 25
+    %t1080 = binary mul i32 %m, 29
+    jump ^loop_preheader_191
 
-  block ^loop_preheader_205:
-    %t1069 = phi i32 [^loop_preheader_200: %t1036, ^loop_exit_203: %t1065]
-    %t1070 = phi i64 [^loop_preheader_200: 0, ^loop_exit_203: %t1058]
+  block ^loop_preheader_188:
+    %t1081 = phi i32 [^loop_preheader_183: %t1050, ^loop_exit_186: %t1077]
+    %t1082 = phi i64 [^loop_preheader_183: 0, ^loop_exit_186: %t1070]
     jump ^body_25
 
   block ^body_25:
-    %t1071 = phi i32 [^body_25: %sum_25, ^loop_preheader_205: %t1069]
-    %t1072 = phi i64 [^body_25: %next_25, ^loop_preheader_205: %t1070]
-    %q_25 = index i32 %p, %t1072
+    %t1083 = phi i32 [^body_25: %sum_25, ^loop_preheader_188: %t1081]
+    %t1084 = phi i64 [^body_25: %next_25, ^loop_preheader_188: %t1082]
+    %q_25 = index i32 %p, %t1084
     %v_25 = load i32 %q_25
     %x_25 = binary add i32 %v_25, %w_25
-    %sum_25 = binary add i32 %x_25, %t1071
-    %next_25 = binary add nowrap i64 %t1072, 1
-    %t1078 = cmp lt i64 %next_25, %n
-    branch %t1078, ^body_25, ^split_207
+    %sum_25 = binary add i32 %x_25, %t1083
+    %next_25 = binary add nowrap i64 %t1084, 1
+    %t1090 = cmp lt i64 %next_25, %n
+    branch %t1090, ^body_25, ^split_190
 
-  block ^split_207:
-    %t1079 = binary xor i32 %sum_25, 25
-    %t1080 = binary mul i32 %m, 29
-    jump ^loop_preheader_208
+  block ^split_190:
+    %t1091 = binary xor i32 %sum_25, 25
+    %t1092 = binary mul i32 %m, 29
+    %t1093 = cmp uge i64 %n, 8
+    branch %t1093, ^loop_preheader_191, ^loop_preheader_195
 
-  block ^loop_preheader_208:
-    %t1081 = phi i32 [^split_207: %t1080, ^split_204: %t1068]
-    %t1082 = phi i32 [^split_207: %t1079, ^split_204: %t1067]
-    %t1083 = cmp uge i64 %n, 8
-    branch %t1083, ^loop_preheader_209, ^loop_preheader_213
+  block ^loop_preheader_191:
+    %t1094 = phi i32 [^split_190: %t1091, ^split_187: %t1079]
+    %t1095 = phi i32 [^split_190: %t1092, ^split_187: %t1080]
+    %t1096 = binary add i64 %n, -8
+    %t1097 = vector fromi32 %t1094
+    %t1098 = vector pzero
+    %t1099 = vector fromi32 %t1095
+    %t1100 = vector pshufd %t1099, 0
+    jump ^wide_loop_192
 
-  block ^loop_preheader_209:
-    %t1084 = binary add i64 %n, -8
-    %t1085 = vector fromi32 %t1082
-    %t1086 = vector pzero
-    %t1087 = vector fromi32 %t1081
-    %t1088 = vector pshufd %t1087, 0
-    jump ^wide_loop_210
+  block ^wide_loop_192:
+    %t1101 = phi v128 [^loop_preheader_191: %t1097, ^wide_loop_192: %t1107]
+    %t1102 = phi i64 [^loop_preheader_191: 0, ^wide_loop_192: %t1113]
+    %t1103 = phi v128 [^loop_preheader_191: %t1098, ^wide_loop_192: %t1112]
+    %t1104 = index i32 %p, %t1102
+    %t1105 = load v128 %t1104
+    %t1106 = vector paddd %t1105, %t1100
+    %t1107 = vector paddd %t1101, %t1106
+    %t1108 = binary add nowrap i64 %t1102, 4
+    %t1109 = index i32 %p, %t1108
+    %t1110 = load v128 %t1109
+    %t1111 = vector paddd %t1110, %t1100
+    %t1112 = vector paddd %t1103, %t1111
+    %t1113 = binary add nowrap i64 %t1102, 8
+    %t1114 = cmp le i64 %t1113, %t1096
+    branch %t1114, ^wide_loop_192, ^loop_exit_193
 
-  block ^wide_loop_210:
-    %t1089 = phi v128 [^loop_preheader_209: %t1085, ^wide_loop_210: %t1095]
-    %t1090 = phi i64 [^loop_preheader_209: 0, ^wide_loop_210: %t1101]
-    %t1091 = phi v128 [^loop_preheader_209: %t1086, ^wide_loop_210: %t1100]
-    %t1092 = index i32 %p, %t1090
-    %t1093 = load v128 %t1092
-    %t1094 = vector paddd %t1093, %t1088
-    %t1095 = vector paddd %t1089, %t1094
-    %t1096 = binary add nowrap i64 %t1090, 4
-    %t1097 = index i32 %p, %t1096
-    %t1098 = load v128 %t1097
-    %t1099 = vector paddd %t1098, %t1088
-    %t1100 = vector paddd %t1091, %t1099
-    %t1101 = binary add nowrap i64 %t1090, 8
-    %t1102 = cmp le i64 %t1101, %t1084
-    branch %t1102, ^wide_loop_210, ^loop_exit_211
+  block ^loop_exit_193:
+    %t1115 = vector paddd %t1107, %t1112
+    %t1116 = vector pshufd %t1115, 78
+    %t1117 = vector paddd %t1115, %t1116
+    %t1118 = vector pshufd %t1117, 177
+    %t1119 = vector paddd %t1117, %t1118
+    %t1120 = vector toi32 %t1119
+    %t1121 = cmp lt i64 %t1113, %n
+    branch %t1121, ^loop_preheader_195, ^split_194
 
-  block ^loop_exit_211:
-    %t1103 = vector paddd %t1095, %t1100
-    %t1104 = vector pshufd %t1103, 78
-    %t1105 = vector paddd %t1103, %t1104
-    %t1106 = vector pshufd %t1105, 177
-    %t1107 = vector paddd %t1105, %t1106
-    %t1108 = vector toi32 %t1107
-    %t1109 = cmp lt i64 %t1101, %n
-    branch %t1109, ^loop_preheader_213, ^split_212
+  block ^split_194:
+    %t1122 = binary mul i32 %m, 30
+    jump ^loop_preheader_198
 
-  block ^split_212:
-    %t1110 = binary mul i32 %m, 30
-    jump ^loop_preheader_216
-
-  block ^loop_preheader_213:
-    %t1111 = phi i32 [^loop_preheader_208: %t1082, ^loop_exit_211: %t1108]
-    %t1112 = phi i64 [^loop_preheader_208: 0, ^loop_exit_211: %t1101]
+  block ^loop_preheader_195:
+    %t1123 = phi i32 [^loop_exit_193: %t1095, ^split_190: %t1092]
+    %t1124 = phi i32 [^split_190: %t1091, ^loop_exit_193: %t1120]
+    %t1125 = phi i64 [^split_190: 0, ^loop_exit_193: %t1113]
     jump ^body_26
 
   block ^body_26:
-    %t1113 = phi i32 [^body_26: %sum_26, ^loop_preheader_213: %t1111]
-    %t1114 = phi i64 [^body_26: %next_26, ^loop_preheader_213: %t1112]
-    %q_26 = index i32 %p, %t1114
+    %t1126 = phi i32 [^body_26: %sum_26, ^loop_preheader_195: %t1124]
+    %t1127 = phi i64 [^body_26: %next_26, ^loop_preheader_195: %t1125]
+    %q_26 = index i32 %p, %t1127
     %v_26 = load i32 %q_26
-    %x_26 = binary add i32 %v_26, %t1081
-    %sum_26 = binary add i32 %x_26, %t1113
-    %next_26 = binary add nowrap i64 %t1114, 1
-    %t1120 = cmp lt i64 %next_26, %n
-    branch %t1120, ^body_26, ^split_215
+    %x_26 = binary add i32 %v_26, %t1123
+    %sum_26 = binary add i32 %x_26, %t1126
+    %next_26 = binary add nowrap i64 %t1127, 1
+    %t1133 = cmp lt i64 %next_26, %n
+    branch %t1133, ^body_26, ^split_197
 
-  block ^split_215:
-    %t1121 = binary mul i32 %m, 30
-    jump ^loop_preheader_216
+  block ^split_197:
+    %t1134 = binary mul i32 %m, 30
+    jump ^loop_preheader_198
 
-  block ^loop_preheader_216:
-    %t1122 = phi i32 [^split_215: %t1121, ^split_212: %t1110]
-    %t1123 = phi i32 [^split_215: %sum_26, ^split_212: %t1108]
-    %t1124 = cmp uge i64 %n, 8
-    branch %t1124, ^loop_preheader_217, ^loop_preheader_220
+  block ^loop_preheader_198:
+    %t1135 = phi i32 [^split_197: %t1134, ^split_194: %t1122]
+    %t1136 = phi i32 [^split_197: %sum_26, ^split_194: %t1120]
+    %t1137 = cmp uge i64 %n, 8
+    branch %t1137, ^loop_preheader_199, ^loop_preheader_202
 
-  block ^loop_preheader_217:
-    %t1125 = binary add i64 %n, -8
-    %t1126 = vector fromi32 %t1123
-    %t1127 = vector pzero
-    %t1128 = vector fromi32 %t1122
-    %t1129 = vector pshufd %t1128, 0
-    jump ^wide_loop_218
+  block ^loop_preheader_199:
+    %t1138 = binary add i64 %n, -8
+    %t1139 = vector fromi32 %t1136
+    %t1140 = vector pzero
+    %t1141 = vector fromi32 %t1135
+    %t1142 = vector pshufd %t1141, 0
+    jump ^wide_loop_200
 
-  block ^wide_loop_218:
-    %t1130 = phi v128 [^loop_preheader_217: %t1126, ^wide_loop_218: %t1136]
-    %t1131 = phi i64 [^loop_preheader_217: 0, ^wide_loop_218: %t1142]
-    %t1132 = phi v128 [^loop_preheader_217: %t1127, ^wide_loop_218: %t1141]
-    %t1133 = index i32 %p, %t1131
-    %t1134 = load v128 %t1133
-    %t1135 = vector paddd %t1134, %t1129
-    %t1136 = vector paddd %t1130, %t1135
-    %t1137 = binary add nowrap i64 %t1131, 4
-    %t1138 = index i32 %p, %t1137
-    %t1139 = load v128 %t1138
-    %t1140 = vector paddd %t1139, %t1129
-    %t1141 = vector paddd %t1132, %t1140
-    %t1142 = binary add nowrap i64 %t1131, 8
-    %t1143 = cmp le i64 %t1142, %t1125
-    branch %t1143, ^wide_loop_218, ^loop_exit_219
+  block ^wide_loop_200:
+    %t1143 = phi v128 [^loop_preheader_199: %t1139, ^wide_loop_200: %t1149]
+    %t1144 = phi i64 [^loop_preheader_199: 0, ^wide_loop_200: %t1155]
+    %t1145 = phi v128 [^loop_preheader_199: %t1140, ^wide_loop_200: %t1154]
+    %t1146 = index i32 %p, %t1144
+    %t1147 = load v128 %t1146
+    %t1148 = vector paddd %t1147, %t1142
+    %t1149 = vector paddd %t1143, %t1148
+    %t1150 = binary add nowrap i64 %t1144, 4
+    %t1151 = index i32 %p, %t1150
+    %t1152 = load v128 %t1151
+    %t1153 = vector paddd %t1152, %t1142
+    %t1154 = vector paddd %t1145, %t1153
+    %t1155 = binary add nowrap i64 %t1144, 8
+    %t1156 = cmp le i64 %t1155, %t1138
+    branch %t1156, ^wide_loop_200, ^loop_exit_201
 
-  block ^loop_exit_219:
-    %t1144 = vector paddd %t1136, %t1141
-    %t1145 = vector pshufd %t1144, 78
-    %t1146 = vector paddd %t1144, %t1145
-    %t1147 = vector pshufd %t1146, 177
-    %t1148 = vector paddd %t1146, %t1147
-    %t1149 = vector toi32 %t1148
-    %t1150 = cmp lt i64 %t1142, %n
-    branch %t1150, ^loop_preheader_220, ^after_27
+  block ^loop_exit_201:
+    %t1157 = vector paddd %t1149, %t1154
+    %t1158 = vector pshufd %t1157, 78
+    %t1159 = vector paddd %t1157, %t1158
+    %t1160 = vector pshufd %t1159, 177
+    %t1161 = vector paddd %t1159, %t1160
+    %t1162 = vector toi32 %t1161
+    %t1163 = cmp lt i64 %t1155, %n
+    branch %t1163, ^loop_preheader_202, ^after_27
 
-  block ^loop_preheader_220:
-    %t1151 = phi i32 [^loop_preheader_216: %t1123, ^loop_exit_219: %t1149]
-    %t1152 = phi i64 [^loop_preheader_216: 0, ^loop_exit_219: %t1142]
+  block ^loop_preheader_202:
+    %t1164 = phi i32 [^loop_preheader_198: %t1136, ^loop_exit_201: %t1162]
+    %t1165 = phi i64 [^loop_preheader_198: 0, ^loop_exit_201: %t1155]
     jump ^body_27
 
   block ^body_27:
-    %t1153 = phi i32 [^body_27: %sum_27, ^loop_preheader_220: %t1151]
-    %t1154 = phi i64 [^body_27: %next_27, ^loop_preheader_220: %t1152]
-    %q_27 = index i32 %p, %t1154
+    %t1166 = phi i32 [^body_27: %sum_27, ^loop_preheader_202: %t1164]
+    %t1167 = phi i64 [^body_27: %next_27, ^loop_preheader_202: %t1165]
+    %q_27 = index i32 %p, %t1167
     %v_27 = load i32 %q_27
-    %x_27 = binary add i32 %v_27, %t1122
-    %sum_27 = binary add i32 %x_27, %t1153
-    %next_27 = binary add nowrap i64 %t1154, 1
-    %t1160 = cmp lt i64 %next_27, %n
-    branch %t1160, ^body_27, ^after_27
+    %x_27 = binary add i32 %v_27, %t1135
+    %sum_27 = binary add i32 %x_27, %t1166
+    %next_27 = binary add nowrap i64 %t1167, 1
+    %t1173 = cmp lt i64 %next_27, %n
+    branch %t1173, ^body_27, ^after_27
 
   block ^after_27:
-    %t1161 = phi i32 [^split_151: %t788, ^loop_exit_219: %t1149, ^body_27: %sum_27]
-    branch 1, ^loop_preheader_224, ^split_223
-
-  block ^split_223:
-    %t1162 = binary xor i32 %t1161, 56
-    jump ^after_35
-
-  block ^loop_preheader_224:
-    %z_27 = binary xor i32 %t1161, 27
+    %t1174 = phi i32 [^loop_exit_201: %t1162, ^body_27: %sum_27]
+    %z_27 = binary xor i32 %t1174, 27
     %w_28 = binary mul i32 %m, 31
-    %t1165 = cmp uge i64 %n, 8
-    branch %t1165, ^loop_preheader_225, ^loop_preheader_229
+    %t1177 = cmp uge i64 %n, 8
+    branch %t1177, ^loop_preheader_205, ^loop_preheader_209
 
-  block ^loop_preheader_225:
-    %t1166 = binary add i64 %n, -8
-    %t1167 = vector fromi32 %z_27
-    %t1168 = vector pzero
-    %t1169 = vector fromi32 %w_28
-    %t1170 = vector pshufd %t1169, 0
-    jump ^wide_loop_226
+  block ^loop_preheader_205:
+    %t1178 = binary add i64 %n, -8
+    %t1179 = vector fromi32 %z_27
+    %t1180 = vector pzero
+    %t1181 = vector fromi32 %w_28
+    %t1182 = vector pshufd %t1181, 0
+    jump ^wide_loop_206
 
-  block ^wide_loop_226:
-    %t1171 = phi v128 [^loop_preheader_225: %t1167, ^wide_loop_226: %t1177]
-    %t1172 = phi i64 [^loop_preheader_225: 0, ^wide_loop_226: %t1183]
-    %t1173 = phi v128 [^loop_preheader_225: %t1168, ^wide_loop_226: %t1182]
-    %t1174 = index i32 %p, %t1172
-    %t1175 = load v128 %t1174
-    %t1176 = vector paddd %t1175, %t1170
-    %t1177 = vector paddd %t1171, %t1176
-    %t1178 = binary add nowrap i64 %t1172, 4
-    %t1179 = index i32 %p, %t1178
-    %t1180 = load v128 %t1179
-    %t1181 = vector paddd %t1180, %t1170
-    %t1182 = vector paddd %t1173, %t1181
-    %t1183 = binary add nowrap i64 %t1172, 8
-    %t1184 = cmp le i64 %t1183, %t1166
-    branch %t1184, ^wide_loop_226, ^loop_exit_227
+  block ^wide_loop_206:
+    %t1183 = phi v128 [^loop_preheader_205: %t1179, ^wide_loop_206: %t1189]
+    %t1184 = phi i64 [^loop_preheader_205: 0, ^wide_loop_206: %t1195]
+    %t1185 = phi v128 [^loop_preheader_205: %t1180, ^wide_loop_206: %t1194]
+    %t1186 = index i32 %p, %t1184
+    %t1187 = load v128 %t1186
+    %t1188 = vector paddd %t1187, %t1182
+    %t1189 = vector paddd %t1183, %t1188
+    %t1190 = binary add nowrap i64 %t1184, 4
+    %t1191 = index i32 %p, %t1190
+    %t1192 = load v128 %t1191
+    %t1193 = vector paddd %t1192, %t1182
+    %t1194 = vector paddd %t1185, %t1193
+    %t1195 = binary add nowrap i64 %t1184, 8
+    %t1196 = cmp le i64 %t1195, %t1178
+    branch %t1196, ^wide_loop_206, ^loop_exit_207
 
-  block ^loop_exit_227:
-    %t1185 = vector paddd %t1177, %t1182
-    %t1186 = vector pshufd %t1185, 78
-    %t1187 = vector paddd %t1185, %t1186
-    %t1188 = vector pshufd %t1187, 177
-    %t1189 = vector paddd %t1187, %t1188
-    %t1190 = vector toi32 %t1189
-    %t1191 = cmp lt i64 %t1183, %n
-    branch %t1191, ^loop_preheader_229, ^split_228
+  block ^loop_exit_207:
+    %t1197 = vector paddd %t1189, %t1194
+    %t1198 = vector pshufd %t1197, 78
+    %t1199 = vector paddd %t1197, %t1198
+    %t1200 = vector pshufd %t1199, 177
+    %t1201 = vector paddd %t1199, %t1200
+    %t1202 = vector toi32 %t1201
+    %t1203 = cmp lt i64 %t1195, %n
+    branch %t1203, ^loop_preheader_209, ^split_208
 
-  block ^split_228:
-    %t1192 = binary mul i32 %m, 32
-    jump ^loop_preheader_232
+  block ^split_208:
+    %t1204 = binary mul i32 %m, 32
+    jump ^loop_preheader_212
 
-  block ^loop_preheader_229:
-    %t1193 = phi i32 [^loop_preheader_224: %z_27, ^loop_exit_227: %t1190]
-    %t1194 = phi i64 [^loop_preheader_224: 0, ^loop_exit_227: %t1183]
+  block ^loop_preheader_209:
+    %t1205 = phi i32 [^after_27: %z_27, ^loop_exit_207: %t1202]
+    %t1206 = phi i64 [^after_27: 0, ^loop_exit_207: %t1195]
     jump ^body_28
 
   block ^body_28:
-    %t1195 = phi i32 [^body_28: %sum_28, ^loop_preheader_229: %t1193]
-    %t1196 = phi i64 [^body_28: %next_28, ^loop_preheader_229: %t1194]
-    %q_28 = index i32 %p, %t1196
+    %t1207 = phi i32 [^body_28: %sum_28, ^loop_preheader_209: %t1205]
+    %t1208 = phi i64 [^body_28: %next_28, ^loop_preheader_209: %t1206]
+    %q_28 = index i32 %p, %t1208
     %v_28 = load i32 %q_28
     %x_28 = binary add i32 %v_28, %w_28
-    %sum_28 = binary add i32 %x_28, %t1195
-    %next_28 = binary add nowrap i64 %t1196, 1
-    %t1202 = cmp lt i64 %next_28, %n
-    branch %t1202, ^body_28, ^split_231
+    %sum_28 = binary add i32 %x_28, %t1207
+    %next_28 = binary add nowrap i64 %t1208, 1
+    %t1214 = cmp lt i64 %next_28, %n
+    branch %t1214, ^body_28, ^split_211
 
-  block ^split_231:
-    %t1203 = binary mul i32 %m, 32
-    jump ^loop_preheader_232
+  block ^split_211:
+    %t1215 = binary mul i32 %m, 32
+    %t1216 = cmp uge i64 %n, 8
+    branch %t1216, ^loop_preheader_212, ^loop_preheader_216
 
-  block ^loop_preheader_232:
-    %t1204 = phi i32 [^split_231: %t1203, ^split_228: %t1192]
-    %t1205 = phi i32 [^split_231: %sum_28, ^split_228: %t1190]
-    %t1206 = cmp uge i64 %n, 8
-    branch %t1206, ^loop_preheader_233, ^loop_preheader_237
+  block ^loop_preheader_212:
+    %t1217 = phi i32 [^split_211: %sum_28, ^split_208: %t1202]
+    %t1218 = phi i32 [^split_211: %t1215, ^split_208: %t1204]
+    %t1219 = binary add i64 %n, -8
+    %t1220 = vector fromi32 %t1217
+    %t1221 = vector pzero
+    %t1222 = vector fromi32 %t1218
+    %t1223 = vector pshufd %t1222, 0
+    jump ^wide_loop_213
 
-  block ^loop_preheader_233:
-    %t1207 = binary add i64 %n, -8
-    %t1208 = vector fromi32 %t1205
-    %t1209 = vector pzero
-    %t1210 = vector fromi32 %t1204
-    %t1211 = vector pshufd %t1210, 0
-    jump ^wide_loop_234
+  block ^wide_loop_213:
+    %t1224 = phi v128 [^loop_preheader_212: %t1220, ^wide_loop_213: %t1230]
+    %t1225 = phi i64 [^loop_preheader_212: 0, ^wide_loop_213: %t1236]
+    %t1226 = phi v128 [^loop_preheader_212: %t1221, ^wide_loop_213: %t1235]
+    %t1227 = index i32 %p, %t1225
+    %t1228 = load v128 %t1227
+    %t1229 = vector paddd %t1228, %t1223
+    %t1230 = vector paddd %t1224, %t1229
+    %t1231 = binary add nowrap i64 %t1225, 4
+    %t1232 = index i32 %p, %t1231
+    %t1233 = load v128 %t1232
+    %t1234 = vector paddd %t1233, %t1223
+    %t1235 = vector paddd %t1226, %t1234
+    %t1236 = binary add nowrap i64 %t1225, 8
+    %t1237 = cmp le i64 %t1236, %t1219
+    branch %t1237, ^wide_loop_213, ^loop_exit_214
 
-  block ^wide_loop_234:
-    %t1212 = phi v128 [^loop_preheader_233: %t1208, ^wide_loop_234: %t1218]
-    %t1213 = phi i64 [^loop_preheader_233: 0, ^wide_loop_234: %t1224]
-    %t1214 = phi v128 [^loop_preheader_233: %t1209, ^wide_loop_234: %t1223]
-    %t1215 = index i32 %p, %t1213
-    %t1216 = load v128 %t1215
-    %t1217 = vector paddd %t1216, %t1211
-    %t1218 = vector paddd %t1212, %t1217
-    %t1219 = binary add nowrap i64 %t1213, 4
-    %t1220 = index i32 %p, %t1219
-    %t1221 = load v128 %t1220
-    %t1222 = vector paddd %t1221, %t1211
-    %t1223 = vector paddd %t1214, %t1222
-    %t1224 = binary add nowrap i64 %t1213, 8
-    %t1225 = cmp le i64 %t1224, %t1207
-    branch %t1225, ^wide_loop_234, ^loop_exit_235
+  block ^loop_exit_214:
+    %t1238 = vector paddd %t1230, %t1235
+    %t1239 = vector pshufd %t1238, 78
+    %t1240 = vector paddd %t1238, %t1239
+    %t1241 = vector pshufd %t1240, 177
+    %t1242 = vector paddd %t1240, %t1241
+    %t1243 = vector toi32 %t1242
+    %t1244 = cmp lt i64 %t1236, %n
+    branch %t1244, ^loop_preheader_216, ^split_215
 
-  block ^loop_exit_235:
-    %t1226 = vector paddd %t1218, %t1223
-    %t1227 = vector pshufd %t1226, 78
-    %t1228 = vector paddd %t1226, %t1227
-    %t1229 = vector pshufd %t1228, 177
-    %t1230 = vector paddd %t1228, %t1229
-    %t1231 = vector toi32 %t1230
-    %t1232 = cmp lt i64 %t1224, %n
-    branch %t1232, ^loop_preheader_237, ^split_236
+  block ^split_215:
+    %t1245 = binary xor i32 %t1243, 29
+    %t1246 = binary mul i32 %m, 33
+    jump ^loop_preheader_219
 
-  block ^split_236:
-    %t1233 = binary xor i32 %t1231, 29
-    %t1234 = binary mul i32 %m, 33
-    jump ^loop_preheader_240
-
-  block ^loop_preheader_237:
-    %t1235 = phi i32 [^loop_preheader_232: %t1205, ^loop_exit_235: %t1231]
-    %t1236 = phi i64 [^loop_preheader_232: 0, ^loop_exit_235: %t1224]
+  block ^loop_preheader_216:
+    %t1247 = phi i32 [^loop_exit_214: %t1218, ^split_211: %t1215]
+    %t1248 = phi i32 [^split_211: %sum_28, ^loop_exit_214: %t1243]
+    %t1249 = phi i64 [^split_211: 0, ^loop_exit_214: %t1236]
     jump ^body_29
 
   block ^body_29:
-    %t1237 = phi i32 [^body_29: %sum_29, ^loop_preheader_237: %t1235]
-    %t1238 = phi i64 [^body_29: %next_29, ^loop_preheader_237: %t1236]
-    %q_29 = index i32 %p, %t1238
+    %t1250 = phi i32 [^body_29: %sum_29, ^loop_preheader_216: %t1248]
+    %t1251 = phi i64 [^body_29: %next_29, ^loop_preheader_216: %t1249]
+    %q_29 = index i32 %p, %t1251
     %v_29 = load i32 %q_29
-    %x_29 = binary add i32 %v_29, %t1204
-    %sum_29 = binary add i32 %x_29, %t1237
-    %next_29 = binary add nowrap i64 %t1238, 1
-    %t1244 = cmp lt i64 %next_29, %n
-    branch %t1244, ^body_29, ^split_239
+    %x_29 = binary add i32 %v_29, %t1247
+    %sum_29 = binary add i32 %x_29, %t1250
+    %next_29 = binary add nowrap i64 %t1251, 1
+    %t1257 = cmp lt i64 %next_29, %n
+    branch %t1257, ^body_29, ^split_218
 
-  block ^split_239:
-    %t1245 = binary xor i32 %sum_29, 29
-    %t1246 = binary mul i32 %m, 33
-    jump ^loop_preheader_240
+  block ^split_218:
+    %t1258 = binary xor i32 %sum_29, 29
+    %t1259 = binary mul i32 %m, 33
+    jump ^loop_preheader_219
 
-  block ^loop_preheader_240:
-    %t1247 = phi i32 [^split_239: %t1246, ^split_236: %t1234]
-    %t1248 = phi i32 [^split_239: %t1245, ^split_236: %t1233]
-    %t1249 = cmp uge i64 %n, 8
-    branch %t1249, ^loop_preheader_241, ^loop_preheader_245
+  block ^loop_preheader_219:
+    %t1260 = phi i32 [^split_218: %t1259, ^split_215: %t1246]
+    %t1261 = phi i32 [^split_218: %t1258, ^split_215: %t1245]
+    %t1262 = cmp uge i64 %n, 8
+    branch %t1262, ^loop_preheader_220, ^loop_preheader_224
 
-  block ^loop_preheader_241:
-    %t1250 = binary add i64 %n, -8
-    %t1251 = vector fromi32 %t1248
-    %t1252 = vector pzero
-    %t1253 = vector fromi32 %t1247
-    %t1254 = vector pshufd %t1253, 0
-    jump ^wide_loop_242
+  block ^loop_preheader_220:
+    %t1263 = binary add i64 %n, -8
+    %t1264 = vector fromi32 %t1261
+    %t1265 = vector pzero
+    %t1266 = vector fromi32 %t1260
+    %t1267 = vector pshufd %t1266, 0
+    jump ^wide_loop_221
 
-  block ^wide_loop_242:
-    %t1255 = phi v128 [^loop_preheader_241: %t1251, ^wide_loop_242: %t1261]
-    %t1256 = phi i64 [^loop_preheader_241: 0, ^wide_loop_242: %t1267]
-    %t1257 = phi v128 [^loop_preheader_241: %t1252, ^wide_loop_242: %t1266]
-    %t1258 = index i32 %p, %t1256
-    %t1259 = load v128 %t1258
-    %t1260 = vector paddd %t1259, %t1254
-    %t1261 = vector paddd %t1255, %t1260
-    %t1262 = binary add nowrap i64 %t1256, 4
-    %t1263 = index i32 %p, %t1262
-    %t1264 = load v128 %t1263
-    %t1265 = vector paddd %t1264, %t1254
-    %t1266 = vector paddd %t1257, %t1265
-    %t1267 = binary add nowrap i64 %t1256, 8
-    %t1268 = cmp le i64 %t1267, %t1250
-    branch %t1268, ^wide_loop_242, ^loop_exit_243
+  block ^wide_loop_221:
+    %t1268 = phi v128 [^loop_preheader_220: %t1264, ^wide_loop_221: %t1274]
+    %t1269 = phi i64 [^loop_preheader_220: 0, ^wide_loop_221: %t1280]
+    %t1270 = phi v128 [^loop_preheader_220: %t1265, ^wide_loop_221: %t1279]
+    %t1271 = index i32 %p, %t1269
+    %t1272 = load v128 %t1271
+    %t1273 = vector paddd %t1272, %t1267
+    %t1274 = vector paddd %t1268, %t1273
+    %t1275 = binary add nowrap i64 %t1269, 4
+    %t1276 = index i32 %p, %t1275
+    %t1277 = load v128 %t1276
+    %t1278 = vector paddd %t1277, %t1267
+    %t1279 = vector paddd %t1270, %t1278
+    %t1280 = binary add nowrap i64 %t1269, 8
+    %t1281 = cmp le i64 %t1280, %t1263
+    branch %t1281, ^wide_loop_221, ^loop_exit_222
 
-  block ^loop_exit_243:
-    %t1269 = vector paddd %t1261, %t1266
-    %t1270 = vector pshufd %t1269, 78
-    %t1271 = vector paddd %t1269, %t1270
-    %t1272 = vector pshufd %t1271, 177
-    %t1273 = vector paddd %t1271, %t1272
-    %t1274 = vector toi32 %t1273
-    %t1275 = cmp lt i64 %t1267, %n
-    branch %t1275, ^loop_preheader_245, ^split_244
+  block ^loop_exit_222:
+    %t1282 = vector paddd %t1274, %t1279
+    %t1283 = vector pshufd %t1282, 78
+    %t1284 = vector paddd %t1282, %t1283
+    %t1285 = vector pshufd %t1284, 177
+    %t1286 = vector paddd %t1284, %t1285
+    %t1287 = vector toi32 %t1286
+    %t1288 = cmp lt i64 %t1280, %n
+    branch %t1288, ^loop_preheader_224, ^split_223
 
-  block ^split_244:
-    %t1276 = binary mul i32 %m, 34
-    jump ^loop_preheader_248
+  block ^split_223:
+    %t1289 = binary mul i32 %m, 34
+    jump ^loop_preheader_227
 
-  block ^loop_preheader_245:
-    %t1277 = phi i32 [^loop_preheader_240: %t1248, ^loop_exit_243: %t1274]
-    %t1278 = phi i64 [^loop_preheader_240: 0, ^loop_exit_243: %t1267]
+  block ^loop_preheader_224:
+    %t1290 = phi i32 [^loop_preheader_219: %t1261, ^loop_exit_222: %t1287]
+    %t1291 = phi i64 [^loop_preheader_219: 0, ^loop_exit_222: %t1280]
     jump ^body_30
 
   block ^body_30:
-    %t1279 = phi i32 [^body_30: %sum_30, ^loop_preheader_245: %t1277]
-    %t1280 = phi i64 [^body_30: %next_30, ^loop_preheader_245: %t1278]
-    %q_30 = index i32 %p, %t1280
+    %t1292 = phi i32 [^body_30: %sum_30, ^loop_preheader_224: %t1290]
+    %t1293 = phi i64 [^body_30: %next_30, ^loop_preheader_224: %t1291]
+    %q_30 = index i32 %p, %t1293
     %v_30 = load i32 %q_30
-    %x_30 = binary add i32 %v_30, %t1247
-    %sum_30 = binary add i32 %x_30, %t1279
-    %next_30 = binary add nowrap i64 %t1280, 1
-    %t1286 = cmp lt i64 %next_30, %n
-    branch %t1286, ^body_30, ^split_247
+    %x_30 = binary add i32 %v_30, %t1260
+    %sum_30 = binary add i32 %x_30, %t1292
+    %next_30 = binary add nowrap i64 %t1293, 1
+    %t1299 = cmp lt i64 %next_30, %n
+    branch %t1299, ^body_30, ^split_226
 
-  block ^split_247:
-    %t1287 = binary mul i32 %m, 34
-    jump ^loop_preheader_248
+  block ^split_226:
+    %t1300 = binary mul i32 %m, 34
+    %t1301 = cmp uge i64 %n, 8
+    branch %t1301, ^loop_preheader_227, ^loop_preheader_231
 
-  block ^loop_preheader_248:
-    %t1288 = phi i32 [^split_247: %t1287, ^split_244: %t1276]
-    %t1289 = phi i32 [^split_247: %sum_30, ^split_244: %t1274]
-    %t1290 = cmp uge i64 %n, 8
-    branch %t1290, ^loop_preheader_249, ^loop_preheader_253
+  block ^loop_preheader_227:
+    %t1302 = phi i32 [^split_226: %sum_30, ^split_223: %t1287]
+    %t1303 = phi i32 [^split_226: %t1300, ^split_223: %t1289]
+    %t1304 = binary add i64 %n, -8
+    %t1305 = vector fromi32 %t1302
+    %t1306 = vector pzero
+    %t1307 = vector fromi32 %t1303
+    %t1308 = vector pshufd %t1307, 0
+    jump ^wide_loop_228
 
-  block ^loop_preheader_249:
-    %t1291 = binary add i64 %n, -8
-    %t1292 = vector fromi32 %t1289
-    %t1293 = vector pzero
-    %t1294 = vector fromi32 %t1288
-    %t1295 = vector pshufd %t1294, 0
-    jump ^wide_loop_250
+  block ^wide_loop_228:
+    %t1309 = phi v128 [^loop_preheader_227: %t1305, ^wide_loop_228: %t1315]
+    %t1310 = phi i64 [^loop_preheader_227: 0, ^wide_loop_228: %t1321]
+    %t1311 = phi v128 [^loop_preheader_227: %t1306, ^wide_loop_228: %t1320]
+    %t1312 = index i32 %p, %t1310
+    %t1313 = load v128 %t1312
+    %t1314 = vector paddd %t1313, %t1308
+    %t1315 = vector paddd %t1309, %t1314
+    %t1316 = binary add nowrap i64 %t1310, 4
+    %t1317 = index i32 %p, %t1316
+    %t1318 = load v128 %t1317
+    %t1319 = vector paddd %t1318, %t1308
+    %t1320 = vector paddd %t1311, %t1319
+    %t1321 = binary add nowrap i64 %t1310, 8
+    %t1322 = cmp le i64 %t1321, %t1304
+    branch %t1322, ^wide_loop_228, ^loop_exit_229
 
-  block ^wide_loop_250:
-    %t1296 = phi v128 [^loop_preheader_249: %t1292, ^wide_loop_250: %t1302]
-    %t1297 = phi i64 [^loop_preheader_249: 0, ^wide_loop_250: %t1308]
-    %t1298 = phi v128 [^loop_preheader_249: %t1293, ^wide_loop_250: %t1307]
-    %t1299 = index i32 %p, %t1297
-    %t1300 = load v128 %t1299
-    %t1301 = vector paddd %t1300, %t1295
-    %t1302 = vector paddd %t1296, %t1301
-    %t1303 = binary add nowrap i64 %t1297, 4
-    %t1304 = index i32 %p, %t1303
-    %t1305 = load v128 %t1304
-    %t1306 = vector paddd %t1305, %t1295
-    %t1307 = vector paddd %t1298, %t1306
-    %t1308 = binary add nowrap i64 %t1297, 8
-    %t1309 = cmp le i64 %t1308, %t1291
-    branch %t1309, ^wide_loop_250, ^loop_exit_251
+  block ^loop_exit_229:
+    %t1323 = vector paddd %t1315, %t1320
+    %t1324 = vector pshufd %t1323, 78
+    %t1325 = vector paddd %t1323, %t1324
+    %t1326 = vector pshufd %t1325, 177
+    %t1327 = vector paddd %t1325, %t1326
+    %t1328 = vector toi32 %t1327
+    %t1329 = cmp lt i64 %t1321, %n
+    branch %t1329, ^loop_preheader_231, ^split_230
 
-  block ^loop_exit_251:
-    %t1310 = vector paddd %t1302, %t1307
-    %t1311 = vector pshufd %t1310, 78
-    %t1312 = vector paddd %t1310, %t1311
-    %t1313 = vector pshufd %t1312, 177
-    %t1314 = vector paddd %t1312, %t1313
-    %t1315 = vector toi32 %t1314
-    %t1316 = cmp lt i64 %t1308, %n
-    branch %t1316, ^loop_preheader_253, ^split_252
+  block ^split_230:
+    %t1330 = binary xor i32 %t1328, 31
+    %t1331 = binary mul i32 %m, 35
+    jump ^loop_preheader_234
 
-  block ^split_252:
-    %t1317 = binary xor i32 %t1315, 31
-    %t1318 = binary mul i32 %m, 35
-    jump ^loop_preheader_256
-
-  block ^loop_preheader_253:
-    %t1319 = phi i32 [^loop_preheader_248: %t1289, ^loop_exit_251: %t1315]
-    %t1320 = phi i64 [^loop_preheader_248: 0, ^loop_exit_251: %t1308]
+  block ^loop_preheader_231:
+    %t1332 = phi i32 [^loop_exit_229: %t1303, ^split_226: %t1300]
+    %t1333 = phi i32 [^split_226: %sum_30, ^loop_exit_229: %t1328]
+    %t1334 = phi i64 [^split_226: 0, ^loop_exit_229: %t1321]
     jump ^body_31
 
   block ^body_31:
-    %t1321 = phi i32 [^body_31: %sum_31, ^loop_preheader_253: %t1319]
-    %t1322 = phi i64 [^body_31: %next_31, ^loop_preheader_253: %t1320]
-    %q_31 = index i32 %p, %t1322
+    %t1335 = phi i32 [^body_31: %sum_31, ^loop_preheader_231: %t1333]
+    %t1336 = phi i64 [^body_31: %next_31, ^loop_preheader_231: %t1334]
+    %q_31 = index i32 %p, %t1336
     %v_31 = load i32 %q_31
-    %x_31 = binary add i32 %v_31, %t1288
-    %sum_31 = binary add i32 %x_31, %t1321
-    %next_31 = binary add nowrap i64 %t1322, 1
-    %t1328 = cmp lt i64 %next_31, %n
-    branch %t1328, ^body_31, ^split_255
+    %x_31 = binary add i32 %v_31, %t1332
+    %sum_31 = binary add i32 %x_31, %t1335
+    %next_31 = binary add nowrap i64 %t1336, 1
+    %t1342 = cmp lt i64 %next_31, %n
+    branch %t1342, ^body_31, ^split_233
 
-  block ^split_255:
-    %t1329 = binary xor i32 %sum_31, 31
-    %t1330 = binary mul i32 %m, 35
-    jump ^loop_preheader_256
+  block ^split_233:
+    %t1343 = binary xor i32 %sum_31, 31
+    %t1344 = binary mul i32 %m, 35
+    jump ^loop_preheader_234
 
-  block ^loop_preheader_256:
-    %t1331 = phi i32 [^split_255: %t1330, ^split_252: %t1318]
-    %t1332 = phi i32 [^split_255: %t1329, ^split_252: %t1317]
-    %t1333 = cmp uge i64 %n, 8
-    branch %t1333, ^loop_preheader_257, ^loop_preheader_261
+  block ^loop_preheader_234:
+    %t1345 = phi i32 [^split_233: %t1344, ^split_230: %t1331]
+    %t1346 = phi i32 [^split_233: %t1343, ^split_230: %t1330]
+    %t1347 = cmp uge i64 %n, 8
+    branch %t1347, ^loop_preheader_235, ^loop_preheader_238
 
-  block ^loop_preheader_257:
-    %t1334 = binary add i64 %n, -8
-    %t1335 = vector fromi32 %t1332
-    %t1336 = vector pzero
-    %t1337 = vector fromi32 %t1331
-    %t1338 = vector pshufd %t1337, 0
-    jump ^wide_loop_258
+  block ^loop_preheader_235:
+    %t1348 = binary add i64 %n, -8
+    %t1349 = vector fromi32 %t1346
+    %t1350 = vector pzero
+    %t1351 = vector fromi32 %t1345
+    %t1352 = vector pshufd %t1351, 0
+    jump ^wide_loop_236
 
-  block ^wide_loop_258:
-    %t1339 = phi v128 [^loop_preheader_257: %t1335, ^wide_loop_258: %t1345]
-    %t1340 = phi i64 [^loop_preheader_257: 0, ^wide_loop_258: %t1351]
-    %t1341 = phi v128 [^loop_preheader_257: %t1336, ^wide_loop_258: %t1350]
-    %t1342 = index i32 %p, %t1340
-    %t1343 = load v128 %t1342
-    %t1344 = vector paddd %t1343, %t1338
-    %t1345 = vector paddd %t1339, %t1344
-    %t1346 = binary add nowrap i64 %t1340, 4
-    %t1347 = index i32 %p, %t1346
-    %t1348 = load v128 %t1347
-    %t1349 = vector paddd %t1348, %t1338
-    %t1350 = vector paddd %t1341, %t1349
-    %t1351 = binary add nowrap i64 %t1340, 8
-    %t1352 = cmp le i64 %t1351, %t1334
-    branch %t1352, ^wide_loop_258, ^loop_exit_259
+  block ^wide_loop_236:
+    %t1353 = phi v128 [^loop_preheader_235: %t1349, ^wide_loop_236: %t1359]
+    %t1354 = phi i64 [^loop_preheader_235: 0, ^wide_loop_236: %t1365]
+    %t1355 = phi v128 [^loop_preheader_235: %t1350, ^wide_loop_236: %t1364]
+    %t1356 = index i32 %p, %t1354
+    %t1357 = load v128 %t1356
+    %t1358 = vector paddd %t1357, %t1352
+    %t1359 = vector paddd %t1353, %t1358
+    %t1360 = binary add nowrap i64 %t1354, 4
+    %t1361 = index i32 %p, %t1360
+    %t1362 = load v128 %t1361
+    %t1363 = vector paddd %t1362, %t1352
+    %t1364 = vector paddd %t1355, %t1363
+    %t1365 = binary add nowrap i64 %t1354, 8
+    %t1366 = cmp le i64 %t1365, %t1348
+    branch %t1366, ^wide_loop_236, ^loop_exit_237
 
-  block ^loop_exit_259:
-    %t1353 = vector paddd %t1345, %t1350
-    %t1354 = vector pshufd %t1353, 78
-    %t1355 = vector paddd %t1353, %t1354
-    %t1356 = vector pshufd %t1355, 177
-    %t1357 = vector paddd %t1355, %t1356
-    %t1358 = vector toi32 %t1357
-    %t1359 = cmp lt i64 %t1351, %n
-    branch %t1359, ^loop_preheader_261, ^split_260
+  block ^loop_exit_237:
+    %t1367 = vector paddd %t1359, %t1364
+    %t1368 = vector pshufd %t1367, 78
+    %t1369 = vector paddd %t1367, %t1368
+    %t1370 = vector pshufd %t1369, 177
+    %t1371 = vector paddd %t1369, %t1370
+    %t1372 = vector toi32 %t1371
+    %t1373 = cmp lt i64 %t1365, %n
+    branch %t1373, ^loop_preheader_238, ^loop_preheader_240
 
-  block ^split_260:
-    %t1360 = binary mul i32 %m, 36
-    jump ^loop_preheader_265
-
-  block ^loop_preheader_261:
-    %t1361 = phi i32 [^loop_preheader_256: %t1332, ^loop_exit_259: %t1358]
-    %t1362 = phi i64 [^loop_preheader_256: 0, ^loop_exit_259: %t1351]
+  block ^loop_preheader_238:
+    %t1374 = phi i32 [^loop_preheader_234: %t1346, ^loop_exit_237: %t1372]
+    %t1375 = phi i64 [^loop_preheader_234: 0, ^loop_exit_237: %t1365]
     jump ^body_32
 
   block ^body_32:
-    %t1363 = phi i32 [^body_32: %sum_32, ^loop_preheader_261: %t1361]
-    %t1364 = phi i64 [^body_32: %next_32, ^loop_preheader_261: %t1362]
-    %q_32 = index i32 %p, %t1364
+    %t1376 = phi i32 [^body_32: %sum_32, ^loop_preheader_238: %t1374]
+    %t1377 = phi i64 [^body_32: %next_32, ^loop_preheader_238: %t1375]
+    %q_32 = index i32 %p, %t1377
     %v_32 = load i32 %q_32
-    %x_32 = binary add i32 %v_32, %t1331
-    %sum_32 = binary add i32 %x_32, %t1363
-    %next_32 = binary add nowrap i64 %t1364, 1
-    %t1370 = cmp lt i64 %next_32, %n
-    branch %t1370, ^body_32, ^split_263
+    %x_32 = binary add i32 %v_32, %t1345
+    %sum_32 = binary add i32 %x_32, %t1376
+    %next_32 = binary add nowrap i64 %t1377, 1
+    %t1383 = cmp lt i64 %next_32, %n
+    branch %t1383, ^body_32, ^loop_preheader_240
 
-  block ^split_263:
-    %t1371 = binary mul i32 %m, 36
-    jump ^loop_preheader_265
+  block ^loop_preheader_240:
+    %t1384 = phi i32 [^loop_exit_237: %t1372, ^body_32: %sum_32]
+    %w_33 = binary mul i32 %m, 36
+    %t1386 = cmp uge i64 %n, 8
+    branch %t1386, ^loop_preheader_241, ^loop_preheader_245
 
-  block ^split_264:
-    %t1372 = binary xor i32 %t1037, 33
-    jump ^after_35
+  block ^loop_preheader_241:
+    %t1387 = binary add i64 %n, -8
+    %t1388 = vector fromi32 %t1384
+    %t1389 = vector pzero
+    %t1390 = vector fromi32 %w_33
+    %t1391 = vector pshufd %t1390, 0
+    jump ^wide_loop_242
 
-  block ^loop_preheader_265:
-    %t1373 = phi i32 [^split_199: %w_33, ^split_263: %t1371, ^split_260: %t1360]
-    %t1374 = phi i32 [^split_199: %t1037, ^split_263: %sum_32, ^split_260: %t1358]
-    %t1375 = cmp uge i64 %n, 8
-    branch %t1375, ^loop_preheader_266, ^loop_preheader_269
+  block ^wide_loop_242:
+    %t1392 = phi v128 [^loop_preheader_241: %t1388, ^wide_loop_242: %t1398]
+    %t1393 = phi i64 [^loop_preheader_241: 0, ^wide_loop_242: %t1404]
+    %t1394 = phi v128 [^loop_preheader_241: %t1389, ^wide_loop_242: %t1403]
+    %t1395 = index i32 %p, %t1393
+    %t1396 = load v128 %t1395
+    %t1397 = vector paddd %t1396, %t1391
+    %t1398 = vector paddd %t1392, %t1397
+    %t1399 = binary add nowrap i64 %t1393, 4
+    %t1400 = index i32 %p, %t1399
+    %t1401 = load v128 %t1400
+    %t1402 = vector paddd %t1401, %t1391
+    %t1403 = vector paddd %t1394, %t1402
+    %t1404 = binary add nowrap i64 %t1393, 8
+    %t1405 = cmp le i64 %t1404, %t1387
+    branch %t1405, ^wide_loop_242, ^loop_exit_243
 
-  block ^loop_preheader_266:
-    %t1376 = binary add i64 %n, -8
-    %t1377 = vector fromi32 %t1374
-    %t1378 = vector pzero
-    %t1379 = vector fromi32 %t1373
-    %t1380 = vector pshufd %t1379, 0
-    jump ^wide_loop_267
+  block ^loop_exit_243:
+    %t1406 = vector paddd %t1398, %t1403
+    %t1407 = vector pshufd %t1406, 78
+    %t1408 = vector paddd %t1406, %t1407
+    %t1409 = vector pshufd %t1408, 177
+    %t1410 = vector paddd %t1408, %t1409
+    %t1411 = vector toi32 %t1410
+    %t1412 = cmp lt i64 %t1404, %n
+    branch %t1412, ^loop_preheader_245, ^split_244
 
-  block ^wide_loop_267:
-    %t1381 = phi v128 [^loop_preheader_266: %t1377, ^wide_loop_267: %t1387]
-    %t1382 = phi i64 [^loop_preheader_266: 0, ^wide_loop_267: %t1393]
-    %t1383 = phi v128 [^loop_preheader_266: %t1378, ^wide_loop_267: %t1392]
-    %t1384 = index i32 %p, %t1382
-    %t1385 = load v128 %t1384
-    %t1386 = vector paddd %t1385, %t1380
-    %t1387 = vector paddd %t1381, %t1386
-    %t1388 = binary add nowrap i64 %t1382, 4
-    %t1389 = index i32 %p, %t1388
-    %t1390 = load v128 %t1389
-    %t1391 = vector paddd %t1390, %t1380
-    %t1392 = vector paddd %t1383, %t1391
-    %t1393 = binary add nowrap i64 %t1382, 8
-    %t1394 = cmp le i64 %t1393, %t1376
-    branch %t1394, ^wide_loop_267, ^loop_exit_268
+  block ^split_244:
+    %t1413 = binary xor i32 %t1411, 33
+    %t1414 = binary mul i32 %m, 37
+    jump ^loop_preheader_248
 
-  block ^loop_exit_268:
-    %t1395 = vector paddd %t1387, %t1392
-    %t1396 = vector pshufd %t1395, 78
-    %t1397 = vector paddd %t1395, %t1396
-    %t1398 = vector pshufd %t1397, 177
-    %t1399 = vector paddd %t1397, %t1398
-    %t1400 = vector toi32 %t1399
-    %t1401 = cmp lt i64 %t1393, %n
-    branch %t1401, ^loop_preheader_269, ^after_33
-
-  block ^loop_preheader_269:
-    %t1402 = phi i32 [^loop_preheader_265: %t1374, ^loop_exit_268: %t1400]
-    %t1403 = phi i64 [^loop_preheader_265: 0, ^loop_exit_268: %t1393]
+  block ^loop_preheader_245:
+    %t1415 = phi i32 [^loop_preheader_240: %t1384, ^loop_exit_243: %t1411]
+    %t1416 = phi i64 [^loop_preheader_240: 0, ^loop_exit_243: %t1404]
     jump ^body_33
 
   block ^body_33:
-    %t1404 = phi i32 [^body_33: %sum_33, ^loop_preheader_269: %t1402]
-    %t1405 = phi i64 [^body_33: %next_33, ^loop_preheader_269: %t1403]
-    %q_33 = index i32 %p, %t1405
+    %t1417 = phi i32 [^body_33: %sum_33, ^loop_preheader_245: %t1415]
+    %t1418 = phi i64 [^body_33: %next_33, ^loop_preheader_245: %t1416]
+    %q_33 = index i32 %p, %t1418
     %v_33 = load i32 %q_33
-    %x_33 = binary add i32 %v_33, %t1373
-    %sum_33 = binary add i32 %x_33, %t1404
-    %next_33 = binary add nowrap i64 %t1405, 1
-    %t1411 = cmp lt i64 %next_33, %n
-    branch %t1411, ^body_33, ^after_33
+    %x_33 = binary add i32 %v_33, %w_33
+    %sum_33 = binary add i32 %x_33, %t1417
+    %next_33 = binary add nowrap i64 %t1418, 1
+    %t1424 = cmp lt i64 %next_33, %n
+    branch %t1424, ^body_33, ^split_247
 
-  block ^after_33:
-    %t1412 = phi i32 [^loop_exit_268: %t1400, ^body_33: %sum_33]
-    %z_33 = binary xor i32 %t1412, 33
-    branch 1, ^loop_preheader_273, ^split_272
+  block ^split_247:
+    %t1425 = binary xor i32 %sum_33, 33
+    %t1426 = binary mul i32 %m, 37
+    jump ^loop_preheader_248
 
-  block ^split_272:
-    jump ^after_35
+  block ^loop_preheader_248:
+    %t1427 = phi i32 [^split_247: %t1426, ^split_244: %t1414]
+    %t1428 = phi i32 [^split_247: %t1425, ^split_244: %t1413]
+    %t1429 = cmp uge i64 %n, 8
+    branch %t1429, ^loop_preheader_249, ^loop_preheader_253
 
-  block ^loop_preheader_273:
-    %w_34 = binary mul i32 %m, 37
-    %t1415 = cmp uge i64 %n, 8
-    branch %t1415, ^loop_preheader_274, ^loop_preheader_278
+  block ^loop_preheader_249:
+    %t1430 = binary add i64 %n, -8
+    %t1431 = vector fromi32 %t1428
+    %t1432 = vector pzero
+    %t1433 = vector fromi32 %t1427
+    %t1434 = vector pshufd %t1433, 0
+    jump ^wide_loop_250
 
-  block ^loop_preheader_274:
-    %t1416 = binary add i64 %n, -8
-    %t1417 = vector fromi32 %z_33
-    %t1418 = vector pzero
-    %t1419 = vector fromi32 %w_34
-    %t1420 = vector pshufd %t1419, 0
-    jump ^wide_loop_275
+  block ^wide_loop_250:
+    %t1435 = phi v128 [^loop_preheader_249: %t1431, ^wide_loop_250: %t1441]
+    %t1436 = phi i64 [^loop_preheader_249: 0, ^wide_loop_250: %t1447]
+    %t1437 = phi v128 [^loop_preheader_249: %t1432, ^wide_loop_250: %t1446]
+    %t1438 = index i32 %p, %t1436
+    %t1439 = load v128 %t1438
+    %t1440 = vector paddd %t1439, %t1434
+    %t1441 = vector paddd %t1435, %t1440
+    %t1442 = binary add nowrap i64 %t1436, 4
+    %t1443 = index i32 %p, %t1442
+    %t1444 = load v128 %t1443
+    %t1445 = vector paddd %t1444, %t1434
+    %t1446 = vector paddd %t1437, %t1445
+    %t1447 = binary add nowrap i64 %t1436, 8
+    %t1448 = cmp le i64 %t1447, %t1430
+    branch %t1448, ^wide_loop_250, ^loop_exit_251
 
-  block ^wide_loop_275:
-    %t1421 = phi v128 [^loop_preheader_274: %t1417, ^wide_loop_275: %t1427]
-    %t1422 = phi i64 [^loop_preheader_274: 0, ^wide_loop_275: %t1433]
-    %t1423 = phi v128 [^loop_preheader_274: %t1418, ^wide_loop_275: %t1432]
-    %t1424 = index i32 %p, %t1422
-    %t1425 = load v128 %t1424
-    %t1426 = vector paddd %t1425, %t1420
-    %t1427 = vector paddd %t1421, %t1426
-    %t1428 = binary add nowrap i64 %t1422, 4
-    %t1429 = index i32 %p, %t1428
-    %t1430 = load v128 %t1429
-    %t1431 = vector paddd %t1430, %t1420
-    %t1432 = vector paddd %t1423, %t1431
-    %t1433 = binary add nowrap i64 %t1422, 8
-    %t1434 = cmp le i64 %t1433, %t1416
-    branch %t1434, ^wide_loop_275, ^loop_exit_276
+  block ^loop_exit_251:
+    %t1449 = vector paddd %t1441, %t1446
+    %t1450 = vector pshufd %t1449, 78
+    %t1451 = vector paddd %t1449, %t1450
+    %t1452 = vector pshufd %t1451, 177
+    %t1453 = vector paddd %t1451, %t1452
+    %t1454 = vector toi32 %t1453
+    %t1455 = cmp lt i64 %t1447, %n
+    branch %t1455, ^loop_preheader_253, ^split_252
 
-  block ^loop_exit_276:
-    %t1435 = vector paddd %t1427, %t1432
-    %t1436 = vector pshufd %t1435, 78
-    %t1437 = vector paddd %t1435, %t1436
-    %t1438 = vector pshufd %t1437, 177
-    %t1439 = vector paddd %t1437, %t1438
-    %t1440 = vector toi32 %t1439
-    %t1441 = cmp lt i64 %t1433, %n
-    branch %t1441, ^loop_preheader_278, ^split_277
+  block ^split_252:
+    %t1456 = binary mul i32 %m, 38
+    jump ^loop_preheader_256
 
-  block ^split_277:
-    %t1442 = binary mul i32 %m, 38
-    jump ^loop_preheader_281
-
-  block ^loop_preheader_278:
-    %t1443 = phi i32 [^loop_preheader_273: %z_33, ^loop_exit_276: %t1440]
-    %t1444 = phi i64 [^loop_preheader_273: 0, ^loop_exit_276: %t1433]
+  block ^loop_preheader_253:
+    %t1457 = phi i32 [^loop_preheader_248: %t1428, ^loop_exit_251: %t1454]
+    %t1458 = phi i64 [^loop_preheader_248: 0, ^loop_exit_251: %t1447]
     jump ^body_34
 
   block ^body_34:
-    %t1445 = phi i32 [^body_34: %sum_34, ^loop_preheader_278: %t1443]
-    %t1446 = phi i64 [^body_34: %next_34, ^loop_preheader_278: %t1444]
-    %q_34 = index i32 %p, %t1446
+    %t1459 = phi i32 [^body_34: %sum_34, ^loop_preheader_253: %t1457]
+    %t1460 = phi i64 [^body_34: %next_34, ^loop_preheader_253: %t1458]
+    %q_34 = index i32 %p, %t1460
     %v_34 = load i32 %q_34
-    %x_34 = binary add i32 %v_34, %w_34
-    %sum_34 = binary add i32 %x_34, %t1445
-    %next_34 = binary add nowrap i64 %t1446, 1
-    %t1452 = cmp lt i64 %next_34, %n
-    branch %t1452, ^body_34, ^split_280
+    %x_34 = binary add i32 %v_34, %t1427
+    %sum_34 = binary add i32 %x_34, %t1459
+    %next_34 = binary add nowrap i64 %t1460, 1
+    %t1466 = cmp lt i64 %next_34, %n
+    branch %t1466, ^body_34, ^split_255
 
-  block ^split_280:
-    %t1453 = binary mul i32 %m, 38
-    jump ^loop_preheader_281
+  block ^split_255:
+    %t1467 = binary mul i32 %m, 38
+    jump ^loop_preheader_256
 
-  block ^loop_preheader_281:
-    %t1454 = phi i32 [^split_280: %t1453, ^split_277: %t1442]
-    %t1455 = phi i32 [^split_280: %sum_34, ^split_277: %t1440]
-    %t1456 = cmp uge i64 %n, 8
-    branch %t1456, ^loop_preheader_282, ^loop_preheader_285
+  block ^loop_preheader_256:
+    %t1468 = phi i32 [^split_255: %t1467, ^split_252: %t1456]
+    %t1469 = phi i32 [^split_255: %sum_34, ^split_252: %t1454]
+    %t1470 = cmp uge i64 %n, 8
+    branch %t1470, ^loop_preheader_257, ^loop_preheader_260
 
-  block ^loop_preheader_282:
-    %t1457 = binary add i64 %n, -8
-    %t1458 = vector fromi32 %t1455
-    %t1459 = vector pzero
-    %t1460 = vector fromi32 %t1454
-    %t1461 = vector pshufd %t1460, 0
-    jump ^wide_loop_283
+  block ^loop_preheader_257:
+    %t1471 = binary add i64 %n, -8
+    %t1472 = vector fromi32 %t1469
+    %t1473 = vector pzero
+    %t1474 = vector fromi32 %t1468
+    %t1475 = vector pshufd %t1474, 0
+    jump ^wide_loop_258
 
-  block ^wide_loop_283:
-    %t1462 = phi v128 [^loop_preheader_282: %t1458, ^wide_loop_283: %t1468]
-    %t1463 = phi i64 [^loop_preheader_282: 0, ^wide_loop_283: %t1474]
-    %t1464 = phi v128 [^loop_preheader_282: %t1459, ^wide_loop_283: %t1473]
-    %t1465 = index i32 %p, %t1463
-    %t1466 = load v128 %t1465
-    %t1467 = vector paddd %t1466, %t1461
-    %t1468 = vector paddd %t1462, %t1467
-    %t1469 = binary add nowrap i64 %t1463, 4
-    %t1470 = index i32 %p, %t1469
-    %t1471 = load v128 %t1470
-    %t1472 = vector paddd %t1471, %t1461
-    %t1473 = vector paddd %t1464, %t1472
-    %t1474 = binary add nowrap i64 %t1463, 8
-    %t1475 = cmp le i64 %t1474, %t1457
-    branch %t1475, ^wide_loop_283, ^loop_exit_284
+  block ^wide_loop_258:
+    %t1476 = phi v128 [^loop_preheader_257: %t1472, ^wide_loop_258: %t1482]
+    %t1477 = phi i64 [^loop_preheader_257: 0, ^wide_loop_258: %t1488]
+    %t1478 = phi v128 [^loop_preheader_257: %t1473, ^wide_loop_258: %t1487]
+    %t1479 = index i32 %p, %t1477
+    %t1480 = load v128 %t1479
+    %t1481 = vector paddd %t1480, %t1475
+    %t1482 = vector paddd %t1476, %t1481
+    %t1483 = binary add nowrap i64 %t1477, 4
+    %t1484 = index i32 %p, %t1483
+    %t1485 = load v128 %t1484
+    %t1486 = vector paddd %t1485, %t1475
+    %t1487 = vector paddd %t1478, %t1486
+    %t1488 = binary add nowrap i64 %t1477, 8
+    %t1489 = cmp le i64 %t1488, %t1471
+    branch %t1489, ^wide_loop_258, ^loop_exit_259
 
-  block ^loop_exit_284:
-    %t1476 = vector paddd %t1468, %t1473
-    %t1477 = vector pshufd %t1476, 78
-    %t1478 = vector paddd %t1476, %t1477
-    %t1479 = vector pshufd %t1478, 177
-    %t1480 = vector paddd %t1478, %t1479
-    %t1481 = vector toi32 %t1480
-    %t1482 = cmp lt i64 %t1474, %n
-    branch %t1482, ^loop_preheader_285, ^after_35
+  block ^loop_exit_259:
+    %t1490 = vector paddd %t1482, %t1487
+    %t1491 = vector pshufd %t1490, 78
+    %t1492 = vector paddd %t1490, %t1491
+    %t1493 = vector pshufd %t1492, 177
+    %t1494 = vector paddd %t1492, %t1493
+    %t1495 = vector toi32 %t1494
+    %t1496 = cmp lt i64 %t1488, %n
+    branch %t1496, ^loop_preheader_260, ^after_35
 
-  block ^loop_preheader_285:
-    %t1483 = phi i32 [^loop_preheader_281: %t1455, ^loop_exit_284: %t1481]
-    %t1484 = phi i64 [^loop_preheader_281: 0, ^loop_exit_284: %t1474]
+  block ^loop_preheader_260:
+    %t1497 = phi i32 [^loop_preheader_256: %t1469, ^loop_exit_259: %t1495]
+    %t1498 = phi i64 [^loop_preheader_256: 0, ^loop_exit_259: %t1488]
     jump ^body_35
 
   block ^body_35:
-    %t1485 = phi i32 [^body_35: %sum_35, ^loop_preheader_285: %t1483]
-    %t1486 = phi i64 [^body_35: %next_35, ^loop_preheader_285: %t1484]
-    %q_35 = index i32 %p, %t1486
+    %t1499 = phi i32 [^body_35: %sum_35, ^loop_preheader_260: %t1497]
+    %t1500 = phi i64 [^body_35: %next_35, ^loop_preheader_260: %t1498]
+    %q_35 = index i32 %p, %t1500
     %v_35 = load i32 %q_35
-    %x_35 = binary add i32 %v_35, %t1454
-    %sum_35 = binary add i32 %x_35, %t1485
-    %next_35 = binary add nowrap i64 %t1486, 1
-    %t1492 = cmp lt i64 %next_35, %n
-    branch %t1492, ^body_35, ^after_35
+    %x_35 = binary add i32 %v_35, %t1468
+    %sum_35 = binary add i32 %x_35, %t1499
+    %next_35 = binary add nowrap i64 %t1500, 1
+    %t1506 = cmp lt i64 %next_35, %n
+    branch %t1506, ^body_35, ^after_35
 
   block ^after_35:
-    %t1493 = phi i32 [^body_35: %sum_35, ^loop_exit_284: %t1481, ^split_272: %z_33, ^split_264: %t1372, ^split_1: 33, ^split_223: %t1162]
-    %z_35 = binary xor i32 %t1493, 35
+    %t1507 = phi i32 [^body_35: %sum_35, ^loop_exit_259: %t1495, ^split_1: 33]
+    %z_35 = binary xor i32 %t1507, 35
     return i32 %z_35
 }
 function @memory_sums(%p : ptr, %n : i64) -> void [binding=strong, no_inline=yes] {

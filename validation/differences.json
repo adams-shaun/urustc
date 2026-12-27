@@ -290,8 +290,8 @@
     "test": "lowir-optimization/tests/o3/694-thread-tag-tests-past-chained-joins.t",
     "path": "lowir-optimization/tests/regression/o3/500-many-loops.ref",
     "before": "0211cac82b4ffeeeca630605f656abfd51054a74",
-    "after": "763941c596a9aeef63c9a73c1760c758ac5f6045",
-    "reason": "At O3 jump threading runs again after the loop passes. The first `n > 0` guard decides the same guard in front of each later loop: an empty range leaves for the end at once, each loop is entered from the one before it without the guard, and the per-loop setup is copied onto the two edges that reach it. 28 fewer conditional branches; the vector loops are unchanged. An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. The thirty-six sums over two copies gain a wide phi each and meet once after their loops."
+    "after": "ee4f575213b0f7416159ed3eee0f661d9ba562a1",
+    "reason": "At O3 jump threading runs again after the loop passes. The first `n > 0` guard decides the same guard in front of each later loop: an empty range leaves for the end at once, each loop is entered from the one before it without the guard, and the per-loop setup is copied onto the two edges that reach it. 28 fewer conditional branches; the vector loops are unchanged. An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. The thirty-six sums over two copies gain a wide phi each and meet once after their loops. The last passes over a function now run at the level that was asked for. At O3 they remove a block before each loop that only jumps, so later blocks and values have other numbers."
   },
   {
     "test": "lowir-optimization/tests/o3/694-thread-tag-tests-past-chained-joins.t",
@@ -304,8 +304,8 @@
     "test": "lowir-optimization/tests/o3/694-thread-tag-tests-past-chained-joins.t",
     "path": "lowir-optimization/tests/regression/o3/500-overlapping-fills.ref",
     "before": "e2f556fae3983689b8593ac5ee2f1bf8bdad7cce",
-    "after": "0dbf2c47e4ddfdc58a5d390d9308347106b9478f",
-    "reason": "At O3 jump threading runs again after the loop passes, and the values it leaves are simplified: the index an exactly unrolled fill ends at is known on its exit edge, so the phis of the remainder take the literals 24 and 28 and a single-input phi is dropped."
+    "after": "6435309a116bdee7f39c5bbc9af488c241a69c7d",
+    "reason": "At O3 jump threading runs again after the loop passes, and the values it leaves are simplified: the index an exactly unrolled fill ends at is known on its exit edge, so the phis of the remainder take the literals 24 and 28 and a single-input phi is dropped. The last passes remove the block that only jumps to the remainder."
   },
   {
     "test": "lowir-optimization/tests/o3/694-thread-tag-tests-past-chained-joins.t",
@@ -395,8 +395,8 @@
     "test": "lowir-optimization/tests/o3/694-thread-tag-tests-past-chained-joins.t",
     "path": "lowir-optimization/tests/regression/driver/o3/500-source-saturating-packs.ref",
     "before": "38605925d44281a581b3869f9725aa41d44fcbc1",
-    "after": "8a0e0a214794aa3acb8d3fb7767012c6c0fd0390",
-    "reason": "At O3 jump threading runs again after the loop passes. The wide-loop entry test is reached only on the true edge of the rotated loop guard, so the guard is no longer anded into it and the entry branches on the width compare alone."
+    "after": "084e19feabf78a7e49867aedbcffd3b9706f35b8",
+    "reason": "At O3 jump threading runs again after the loop passes. The wide-loop entry test is reached only on the true edge of the rotated loop guard, so the guard is no longer anded into it and the entry branches on the width compare alone. The last passes thread the edges into the remaining loops: they start at the literals 0 and 44 and need no guard."
   },
   {
     "test": "lowir-optimization/tests/o3/694-thread-tag-tests-past-chained-joins.t",
@@ -993,1390 +993,1390 @@
     "after": "4fac5311de8de59e8779ad63ab5b7c6c0094c846",
     "reason": "The caller already has the same integer literal in a live argument register. Copy it to the second destination, preserving both argument values and the call order."
   },
- {
-  "test": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs",
-  "path": "rust-aggregate-layout/tests/manifest.json",
-  "before": "fe05d8947514b613c0a68cd1dbada75379b9fba4",
-  "after": "6193cf1d705e100e9f35768561dca6e6cbbe1318",
-  "reason": "Rust 1.101 accepts this program, whose packed type contains an aligned one."
- },
- {
-  "test": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs",
-  "path": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "e79e9d0c431a4f4ab19c1cc6948c9e41590f49ca",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. Only `repr(C)` types that do so are reported, by the lint `aligned_fields_in_packed`. The program is accepted."
- },
- {
-  "test": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs",
-  "path": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. Only `repr(C)` types that do so are reported, by the lint `aligned_fields_in_packed`. The program is accepted."
- },
- {
-  "test": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs",
-  "path": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs.ref.stderr",
-  "before": "87e5af47a8276facc139bfdba57c54f3c241c52a",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. Only `repr(C)` types that do so are reported, by the lint `aligned_fields_in_packed`. The program is accepted."
- },
- {
-  "test": "rust-borrow-checking/tests/spec/promotion/cases-013.rs",
-  "path": "rust-borrow-checking/tests/spec/promotion/cases-013.rs",
-  "before": "18ac3f549607169426c04f54afd34525711e77dc",
-  "after": "7e2092479d2835641b2ff0a20dcc941b68a18c9e",
-  "reason": "Rust 1.101 reports the overflow of `-(-128i8)` in a function by a lint, which needs a body that a constant may run or a program to generate. The function is `const` now, and the rejection has the message of the lint."
- },
- {
-  "test": "rust-borrow-checking/tests/spec/promotion/cases-013.rs",
-  "path": "rust-borrow-checking/tests/spec/promotion/cases-013.rs.ref.stderr",
-  "before": "8ba4e5ae4d22d84f0e598a6a900a6ba9dc2c19b1",
-  "after": "2317dc0fc2406f81755a6f42201699ca2218cf63",
-  "reason": "Rust 1.101 reports the overflow of `-(-128i8)` in a function by a lint, which needs a body that a constant may run or a program to generate. The function is `const` now, and the rejection has the message of the lint."
- },
- {
-  "test": "rust-closures/tests/spec/callable-coherence/foreign-signature.rs",
-  "path": "rust-closures/tests/manifest.json",
-  "before": "51c0dd86a26ae3efe72548c9792b6d77d7db380d",
-  "after": "290aa8377a74c94245175e6436c098cc7cebca84",
-  "reason": "Add foreign-signature.rs, and the new source digest of different-signatures.rs."
- },
- {
-  "test": "rust-closures/tests/spec/callable-coherence/different-signatures.rs",
-  "path": "rust-closures/tests/spec/callable-coherence/different-signatures.rs",
-  "before": "c738405fcc600fa5904cd6be17f4fd82c1d92951",
-  "after": "410ed4b8b71a2c6e85d01a08011f0325a1afe470",
-  "reason": "Since Rust 1.101 an `extern \"C\"` function pointer implements the `Fn` traits, so its implementation overlaps the one for `F: FnMut(u8) -> bool`. That line moved to the new case foreign-signature.rs, which is rejected."
- },
- {
-  "test": "rust-closures/tests/spec/callable-coherence/different-signatures.rs",
-  "path": "rust-closures/tests/spec/callable-coherence/different-signatures.rs.ref",
-  "before": "01472ebdeb2b41e2ee6242a720dfa00fa1df381f",
-  "after": "b343a1aac9d7ecad8bc265d8f91fc63ea8262193",
-  "reason": "Since Rust 1.101 an `extern \"C\"` function pointer implements the `Fn` traits, so its implementation overlaps the one for `F: FnMut(u8) -> bool`. That line moved to the new case foreign-signature.rs, which is rejected."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
-  "path": "rust-crate-builds/tests/README.md",
-  "before": "680f4e738d02c42538e0410f47109a6335fe1dff",
-  "after": "91c85021dd21f0ac2aeaaf38613e57a09fca4323",
-  "reason": "Since Rust 1.100 the fallback of a diverging expression is `!` in every edition, which changes the four 2021 cases."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/native-closure-2021.rs",
-  "path": "rust-crate-builds/tests/grading/never-editions/native-closure-2021.rs",
-  "before": "dee582dc3fffb905906b7d094aec6f897e5e622d",
-  "after": "f0bca64c83668b0c5d2072b414d935ccc59deecb",
-  "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/native-closure-2021.rs",
-  "path": "rust-crate-builds/tests/grading/never-editions/native-closure-2021.rs.ref",
-  "before": "2bafa0949d365decb8862baaeb98c608bb6f9c19",
-  "after": "5d9e40cf7cd65f8293ed8b27e0c40fc8c7b6ed32",
-  "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/native-fallback-2021.rs",
-  "path": "rust-crate-builds/tests/grading/never-editions/native-fallback-2021.rs",
-  "before": "876f85e09dcaa5d6cf81cdc0523ee88c6fb8c37d",
-  "after": "e388101ea58ac7c5501429dd2210118ad4fb5899",
-  "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/native-fallback-2021.rs",
-  "path": "rust-crate-builds/tests/grading/never-editions/native-fallback-2021.rs.ref",
-  "before": "1f33c5ae12eb6c363ad494a9144d4c7f63ae396e",
-  "after": "21bf34eebccfdbf71a2d61c33aa76ebeca0e7af2",
-  "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs",
-  "path": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs",
-  "before": "51edb0f4e8236c5ab8d747128c27fc2c5af3bc5f",
-  "after": "b9d51e5ce1601d16a886bde60bf47c946e1c8c70",
-  "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs",
-  "path": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "287c2a2f652317c40beeac1648e349285b2c3855",
-  "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs",
-  "path": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs",
-  "path": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs.ref.stderr",
-  "before": "f77e9d9d0d8a506eb2ab0c3e18d163ef7ced1329",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
-  "path": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
-  "before": "33c317c7a16d8835a85fb36b8d0bf0879d71159d",
-  "after": "241deaaeb9fb2f250c7fee809ba097247d17ec19",
-  "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
-  "path": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs.ref",
-  "before": "157a2f3a6dd985219e28c94948d71f1c6580c777",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
-  "path": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
-  "path": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "7ae8a00f7dae81ca60132d631b0c743978fa5014",
-  "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
-  "path": "rust-crate-builds/tests/manifest.json",
-  "before": "5a9ff5e6878d6158af430dd84855b034a05a00e7",
-  "after": "30d5e34829d69cefb69563a5b9b4053303412917",
-  "reason": "Since Rust 1.100 the fallback of a diverging expression is `!` in every edition, which changes the four 2021 cases."
- },
- {
-  "test": "rust-editions/tests/spec/hosted-known-panics/main.rs",
-  "path": "rust-editions/tests/README.md",
-  "before": "a723acb23c352029903a102779b2cd9308448b39",
-  "after": "b940430f76f4c973e9a24b5c5ec0c62bbf6b1fcf",
-  "reason": "Describe the cases of `arithmetic_overflow` and `unconditional_panic`."
- },
- {
-  "test": "rust-editions/tests/spec/diagnostic-directives/macro-custom-mismatch-capped.rs",
-  "path": "rust-editions/tests/spec/diagnostic-directives/macro-custom-mismatch-capped.rs",
-  "before": "409418a5becc6f1ebd86a6e01f9097550df9061c",
-  "after": "14d5433bfaa0c83b512d26d2a0092b01e2b0bbc3",
-  "reason": "In Rust 1.101 the name of the annotated item in a diagnostic directive is `{this}`. `{This}` is an unknown parameter, which a lint reports."
- },
- {
-  "test": "rust-editions/tests/spec/diagnostic-directives/macro-custom-mismatch.rs",
-  "path": "rust-editions/tests/spec/diagnostic-directives/macro-custom-mismatch.rs",
-  "before": "409418a5becc6f1ebd86a6e01f9097550df9061c",
-  "after": "14d5433bfaa0c83b512d26d2a0092b01e2b0bbc3",
-  "reason": "In Rust 1.101 the name of the annotated item in a diagnostic directive is `{this}`. `{This}` is an unknown parameter, which a lint reports."
- },
- {
-  "test": "rust-editions/tests/spec/diagnostic-directives/move-branch.rs",
-  "path": "rust-editions/tests/spec/diagnostic-directives/move-branch.rs",
-  "before": "fbe93c31051a93cb48043ad40589430b8bf36d7f",
-  "after": "433e93c083a33ffe86ac100815123b2f1b9c2fb0",
-  "reason": "In Rust 1.101 the name of the annotated item in a diagnostic directive is `{this}`. `{This}` is an unknown parameter, which a lint reports."
- },
- {
-  "test": "rust-editions/tests/spec/diagnostic-directives/move-custom-failure.rs",
-  "path": "rust-editions/tests/spec/diagnostic-directives/move-custom-failure.rs",
-  "before": "25922d5103958f3b5640af7d18db8ecaa26babaa",
-  "after": "089990db3784264ce3e8ba00210c14fd1726efcc",
-  "reason": "In Rust 1.101 the name of the annotated item in a diagnostic directive is `{this}`. `{This}` is an unknown parameter, which a lint reports."
- },
- {
-  "test": "rust-editions/tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs",
-  "path": "rust-editions/tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs.ref",
-  "before": "dc0724b7274c17b3cd93340f1bb2b4f127a84e14",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "A macro that allows `doc_cfg` internally no longer permits `#[doc(cfg(..))]` that it takes from its caller: in Rust 1.101 the gate looks at the token inside the list. The case is rejected."
- },
- {
-  "test": "rust-editions/tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs",
-  "path": "rust-editions/tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "A macro that allows `doc_cfg` internally no longer permits `#[doc(cfg(..))]` that it takes from its caller: in Rust 1.101 the gate looks at the token inside the list. The case is rejected."
- },
- {
-  "test": "rust-editions/tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs",
-  "path": "rust-editions/tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "57cc00c59667bcb37a63961f0d54dad1193309ce",
-  "reason": "A macro that allows `doc_cfg` internally no longer permits `#[doc(cfg(..))]` that it takes from its caller: in Rust 1.101 the gate looks at the token inside the list. The case is rejected."
- },
- {
-  "test": "rust-editions/tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs",
-  "path": "rust-editions/tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs.ref",
-  "before": "52df7ff824560af91207a40c53e566ce4522a3e2",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "A macro that allows `doc_cfg` internally no longer permits `#[doc(cfg(..))]` that it takes from its caller: in Rust 1.101 the gate looks at the token inside the list. The case is rejected."
- },
- {
-  "test": "rust-editions/tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs",
-  "path": "rust-editions/tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "A macro that allows `doc_cfg` internally no longer permits `#[doc(cfg(..))]` that it takes from its caller: in Rust 1.101 the gate looks at the token inside the list. The case is rejected."
- },
- {
-  "test": "rust-editions/tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs",
-  "path": "rust-editions/tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "57cc00c59667bcb37a63961f0d54dad1193309ce",
-  "reason": "A macro that allows `doc_cfg` internally no longer permits `#[doc(cfg(..))]` that it takes from its caller: in Rust 1.101 the gate looks at the token inside the list. The case is rejected."
- },
- {
-  "test": "rust-editions/tests/spec/future-deprecation/staged-1-101-1.rs",
-  "path": "rust-editions/tests/spec/future-deprecation/README.md",
-  "before": "d016ae2406b96435640a4c073e1571e47a955d97",
-  "after": "151e770e01ca5ca327f63b648e0ff121f920e59f",
-  "reason": "Name the version after which a staged deprecation is in the future."
- },
- {
-  "test": "rust-editions/tests/spec/future-deprecation/staged-1-98-1.rs",
-  "path": "rust-editions/tests/spec/future-deprecation/staged-1-98-1.rs.ref",
-  "before": "35d318cc12a28d1cc1ae03639382c97855fac7b1",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "The current version is 1.101.0, so a deprecation since 1.98.1 is in force and the denied use is an error. The new cases staged-1-101-0 and staged-1-101-1 stand on both sides of the present version."
- },
- {
-  "test": "rust-editions/tests/spec/future-deprecation/staged-1-98-1.rs",
-  "path": "rust-editions/tests/spec/future-deprecation/staged-1-98-1.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "The current version is 1.101.0, so a deprecation since 1.98.1 is in force and the denied use is an error. The new cases staged-1-101-0 and staged-1-101-1 stand on both sides of the present version."
- },
- {
-  "test": "rust-editions/tests/spec/future-deprecation/staged-1-98-1.rs",
-  "path": "rust-editions/tests/spec/future-deprecation/staged-1-98-1.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "31699c024d4114d7ec7c7a51e3cd2b57a905ede7",
-  "reason": "The current version is 1.101.0, so a deprecation since 1.98.1 is in force and the denied use is an error. The new cases staged-1-101-0 and staged-1-101-1 stand on both sides of the present version."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/constant.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/README.md",
-  "before": "23b47c5f28ac83aab12a9aba25ecc3715bbf5559",
-  "after": "a4a8be7908f38925c4067f55f4211bb6d2e891c5",
-  "reason": "State that the label belongs on a constant in Rust 1.101."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/alias.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/alias.rs.ref.stderr",
-  "before": "c784ffd18fe08298559095204425f71c81768870",
-  "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/body-type-error.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/body-type-error.rs",
-  "before": "04e7e3501585fe07e129088e411d86883287b2ba",
-  "after": "79b3d4ff090a34e2dd76340922a6b70edab6575f",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/body-type-error.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/body-type-error.rs.ref.stderr",
-  "before": "10d060de54fde5641e3ddaf8f582689aeb66c42d",
-  "after": "cba6485f53de338a214e644202a677d2bf3f9e26",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/bool-value.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/bool-value.rs",
-  "before": "c878c63b0594737501743e107221e904a19fa295",
-  "after": "e01df1d5e24d6b6c217af0bd52785f0c51030786",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/bool.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/bool.rs",
-  "before": "a425c16f5045f402a3bb49de2367f2abc814d593",
-  "after": "d1cd67c363614ac9233662e17ff1dbac38226fcf",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/bool.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/bool.rs.ref",
-  "before": "b3d101a534309fa441a315a754d4f59049c220b9",
-  "after": "6cd8f5d34b4b1736bf9130fb44cd7188a119db09",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/byte-string.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/byte-string.rs",
-  "before": "4c2678155026a2ab5df22f02c13d391bf286ce05",
-  "after": "0dcd5c0535d248021e80b4e5a48edf05af91baea",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/char.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/char.rs",
-  "before": "3f86af16c174eb0014b9bd5715d237c31c0ed495",
-  "after": "55d2615ce408ceb6d6708540f4a6fd763eb3bde5",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/const-denied.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/const-denied.rs",
-  "before": "90a4f3d2202defaf2f6686457dcb7000e99ddb04",
-  "after": "d46c460022074de2d1236598c774eb718a325978",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/const-denied.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/const-denied.rs.ref.stderr",
-  "before": "0e4bed67150e4cbc2f3d3c844dae2655c66ebae4",
-  "after": "794be996ec8824c9b225ef56e12dd512b8bc540d",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/constant.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/constant.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "b59d4142d6609afe8b6c78d43e2525c1e02df26b",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/constant.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/constant.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/constant.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/constant.rs.ref.stderr",
-  "before": "c784ffd18fe08298559095204425f71c81768870",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/duplicate-different.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/duplicate-different.rs",
-  "before": "ca9315825101ffcdd84adeccdc1bb3d098c93089",
-  "after": "6421292055415c5c39882f33cdf59a5df1f6cf9c",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/duplicate-same.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/duplicate-same.rs",
-  "before": "3514bf9aeb2bf2f6f86832c68c856cc08a4d026c",
-  "after": "88767d4d315e7183d7a5ebd9cf6caea50863f5ab",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/empty.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/empty.rs",
-  "before": "76c9900ad3e7ac3d50c66d15ce1e2e81545dabef",
-  "after": "b94b016e0f02651b65b3207c665a5c743e3b3f45",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/empty.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/empty.rs.ref",
-  "before": "b3d101a534309fa441a315a754d4f59049c220b9",
-  "after": "66a01f5ecbe8ab5c34614b7c8d9d2160337f0d9a",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/enum.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/enum.rs.ref.stderr",
-  "before": "c784ffd18fe08298559095204425f71c81768870",
-  "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/escape.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/escape.rs",
-  "before": "94160186bcfefe35bb664763a9870e63eadb467b",
-  "after": "c1fc88dc2da02d727eeafae418b41c4c9e491a23",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/escape.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/escape.rs.ref",
-  "before": "b3d101a534309fa441a315a754d4f59049c220b9",
-  "after": "f2e0614bf74ca4d07ae261ca104d24619a8a2612",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/external-module.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/external-module.rs.ref",
-  "before": "a0f101d6c4c3deff27c22d60b4c174f20b5aaa64",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/external-module.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/external-module.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/external-module.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/external-module.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "cb4164868cbcbf700277a55ea698b71c4b629138",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/field.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/field.rs.ref.stderr",
-  "before": "2cc9cd015d42048bffc85f1dcf3a8e239123fca6",
-  "after": "9e52e7a91f55df07f8c2097b824ce93ed8a64096",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/function.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/function.rs.ref.stderr",
-  "before": "c784ffd18fe08298559095204425f71c81768870",
-  "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/impl.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/impl.rs.ref.stderr",
-  "before": "c784ffd18fe08298559095204425f71c81768870",
-  "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/inner-crate.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/inner-crate.rs.ref.stderr",
-  "before": "c784ffd18fe08298559095204425f71c81768870",
-  "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/inner-module.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/inner-module.rs.ref",
-  "before": "b3d101a534309fa441a315a754d4f59049c220b9",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/inner-module.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/inner-module.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/inner-module.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/inner-module.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "9e52e7a91f55df07f8c2097b824ce93ed8a64096",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/inner-outer-duplicate.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/inner-outer-duplicate.rs.ref.stderr",
-  "before": "dcbac638cf4c6f3f5d1a4aad8c02275305fc6d0a",
-  "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/integer.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/integer.rs",
-  "before": "a2bd9c3a1d36fd3fd6a6d816f6423c7038d18c3b",
-  "after": "32909e86dfed12d16f6f824aabae81fdf28a7a88",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/list.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/list.rs",
-  "before": "4a710b3987406514656ead86efc190ac9bf80499",
-  "after": "e9ec8242233bcc065f8285369436de1548da2550",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/macro-allowed-meta.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/macro-allowed-meta.rs",
-  "before": "2aae236ee415830c0f5d44916f7ebc0991972ac6",
-  "after": "8a4b11ac39c8b38d88b3b0c8b047c52370e9db5e",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/macro-allowed-meta.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/macro-allowed-meta.rs.ref",
-  "before": "6ad46a854b2946803996853e15678e68b573e84d",
-  "after": "ac95dcb1da278c18c7c4af21b57eae2e8660a46e",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/macro-forwarded-item.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/macro-forwarded-item.rs",
-  "before": "fd92baffc0696f66f7ec7287e5bd1f02a86d8e9d",
-  "after": "4dbe4fc8be0c6922a9e3166ef34ff61d68fee3c5",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/macro-forwarded-item.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/macro-forwarded-item.rs.ref.stderr",
-  "before": "689c1fd6e42b09606f8305f8521a67715a056e3c",
-  "after": "751c3e4301aa62728b5c571aa8ce6d7d21ef5857",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/macro-no-allowance.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/macro-no-allowance.rs",
-  "before": "4e401f263fa02f0bf0ee25c1241b3a84562e35c8",
-  "after": "78f42ce86baa9516f76a29d8da593830ed52d4f4",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/macro-no-allowance.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/macro-no-allowance.rs.ref.stderr",
-  "before": "ab12034fcaad6689d3f0da766365835b51e2f284",
-  "after": "3362281b1c338f7e855fe446917f3ee7209a6071",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/missing-gate.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/missing-gate.rs",
-  "before": "0160e90d4fc4f4260e894793b2d08e8fb3684905",
-  "after": "6b696654c2d83a93ee7e5f7a459177964677e2c6",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/move-denied.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/move-denied.rs",
-  "before": "c46d557a2b3a48d387b82b998537153e1b48f8af",
-  "after": "0bcf807c0e2f422bd0488edcc38cd66d842ed060",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/move-denied.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/move-denied.rs.ref.stderr",
-  "before": "25b526542700a5012e96d1c13fc2f8406b67ff6b",
-  "after": "18f49b4ed6e405b09922aa847ce47907ceb3fc81",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/multiple-modules.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/multiple-modules.rs",
-  "before": "e4c2a0e48f023114d1c41ed60ca5c91b1c0ec202",
-  "after": "38a5f1f281fbdb57a9d7d71c8b446fc843a308cb",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/multiple-modules.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/multiple-modules.rs.ref",
-  "before": "6ad46a854b2946803996853e15678e68b573e84d",
-  "after": "3f6e8234fe3caddb67b3f9b5a3034ecddbf46180",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/native.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/native.rs",
-  "before": "786caa0613d794d9d216ee83a93902c57fb360aa",
-  "after": "083c16b9f79a296d772f7a2eaa52363670a32611",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/native.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/native.rs.ref",
-  "before": "558c361b075b361e96d5640a2d5fe2b87f800e45",
-  "after": "efeb99a6c3bab1a0818424f5d641ff5219b880f9",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/private-field.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/private-field.rs",
-  "before": "3faa0237f73a7d2bfa0f0ff857012e4ccbe37810",
-  "after": "e5d078a5259df5aa1623702d2df0d059217b931c",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/private-field.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/private-field.rs.ref.stderr",
-  "before": "1abe4153f281febdbedf217b70dacef0c49b142d",
-  "after": "23ae12543de1367246e0ad6eb221805616d7ec78",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/raw.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/raw.rs",
-  "before": "3a3ea750c83b63cf3102c0b6cfef9cd069e775d4",
-  "after": "474a59fb6ce8679170a55010323db5afa8c5b275",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/raw.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/raw.rs.ref",
-  "before": "b3d101a534309fa441a315a754d4f59049c220b9",
-  "after": "0443cf5e0af2d8c5c8fbb24f32f49acc8b7b1a4f",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/semantic-type.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/semantic-type.rs",
-  "before": "afd4e01633e78da2e630d75533e4cb69d7698204",
-  "after": "8af38a7056536a5b940e54ed5dd1fc3696c25642",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/semantic-type.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/semantic-type.rs.ref",
-  "before": "af9488b1be1ab1bc4834cc1920f943ce7a4b3e89",
-  "after": "f5e5695ed351439115fcd75739d13ca6392acfdf",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/static.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/static.rs.ref.stderr",
-  "before": "c784ffd18fe08298559095204425f71c81768870",
-  "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/struct.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/struct.rs.ref.stderr",
-  "before": "c784ffd18fe08298559095204425f71c81768870",
-  "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/trait.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/trait.rs.ref.stderr",
-  "before": "c784ffd18fe08298559095204425f71c81768870",
-  "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/unicode.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/unicode.rs",
-  "before": "f1519c32a27ede6c75c054b58e9d1d8b42141d38",
-  "after": "4b132c6801457e78de57585c38729c687b723b3f",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/unicode.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/unicode.rs.ref",
-  "before": "b3d101a534309fa441a315a754d4f59049c220b9",
-  "after": "d505c92044ab2fde85557e8ba6435259151ef1d2",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/union.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/union.rs.ref.stderr",
-  "before": "c784ffd18fe08298559095204425f71c81768870",
-  "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/unknown.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/unknown.rs",
-  "before": "ae2e89fb9022f19f5b1d83e10e186e9d87280cdd",
-  "after": "ac7024ade750a640ac3c25786b2bf87d819dee13",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/unknown.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/unknown.rs.ref",
-  "before": "b3d101a534309fa441a315a754d4f59049c220b9",
-  "after": "4f4451907abc6c178fd68c2f479b6429484cefe2",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/unsafe-denied.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/unsafe-denied.rs",
-  "before": "ff2a869660d4628222ba8024f4861999421f7757",
-  "after": "f2bd958ab0d93ba09e594d8bb14b931887cdffc0",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/unsafe-denied.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/unsafe-denied.rs.ref.stderr",
-  "before": "cb1836aebdfc16349290450dcbc874ec632f6cd6",
-  "after": "7b41d993d1014a611f4c46a3750d1afa0b868b30",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/unsafe-wrapper.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/unsafe-wrapper.rs",
-  "before": "1d0b5320a5a507514ac1f260cd8d083603775a06",
-  "after": "c13f6478afc082f8d245eff1939f8f4d9beec1f9",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-editions/tests/spec/primitive-documentation/word.rs",
-  "path": "rust-editions/tests/spec/primitive-documentation/word.rs",
-  "before": "bc5f96e3c32fae7ed2639254c908ca4ec645d6f4",
-  "after": "f694b1f8231ffc288cec27cda0982131ebaafd34",
-  "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
- },
- {
-  "test": "rust-ffi/tests/spec/conventions/c-call-trait.rs",
-  "path": "rust-ffi/tests/manifest.json",
-  "before": "da264ce787fa90cbb78c175465bf075ae29d05e8",
-  "after": "3bce312e4e8c2318951dc0e5e9ab05f397c13175",
-  "reason": "The two programs that call a C function through a trait are accepted since Rust 1.101."
- },
- {
-  "test": "rust-ffi/tests/spec/conventions/c-call-trait.rs",
-  "path": "rust-ffi/tests/spec/conventions/c-call-trait.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "28580f1377df2c9988962ca6235de371070b9d64",
-  "reason": "Since Rust 1.101 a safe function of any convention implements the `Fn` traits, as an item and as a pointer. The program is accepted."
- },
- {
-  "test": "rust-ffi/tests/spec/conventions/c-call-trait.rs",
-  "path": "rust-ffi/tests/spec/conventions/c-call-trait.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.101 a safe function of any convention implements the `Fn` traits, as an item and as a pointer. The program is accepted."
- },
- {
-  "test": "rust-ffi/tests/spec/conventions/c-call-trait.rs",
-  "path": "rust-ffi/tests/spec/conventions/c-call-trait.rs.ref.stderr",
-  "before": "15a3710f7c79dc26db77c5dfb2f16102f72a34ac",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.101 a safe function of any convention implements the `Fn` traits, as an item and as a pointer. The program is accepted."
- },
- {
-  "test": "rust-ffi/tests/spec/conventions/c-pointer-call-trait.rs",
-  "path": "rust-ffi/tests/spec/conventions/c-pointer-call-trait.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "8db6666512be3388539a1b94629988e72211075d",
-  "reason": "Since Rust 1.101 a safe function of any convention implements the `Fn` traits, as an item and as a pointer. The program is accepted."
- },
- {
-  "test": "rust-ffi/tests/spec/conventions/c-pointer-call-trait.rs",
-  "path": "rust-ffi/tests/spec/conventions/c-pointer-call-trait.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.101 a safe function of any convention implements the `Fn` traits, as an item and as a pointer. The program is accepted."
- },
- {
-  "test": "rust-ffi/tests/spec/conventions/c-pointer-call-trait.rs",
-  "path": "rust-ffi/tests/spec/conventions/c-pointer-call-trait.rs.ref.stderr",
-  "before": "745ec86029bab87491fd0d8e5ee8d11848f216cb",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.101 a safe function of any convention implements the `Fn` traits, as an item and as a pointer. The program is accepted."
- },
- {
-  "test": "rust-ffi/tests/spec/variadics/variadic-body.rs",
-  "path": "rust-ffi/tests/spec/variadics/variadic-body.rs.ref.stderr",
-  "before": "3422097d6ec72d8442e51ad385fd9fb123cfda8b",
-  "after": "98849d7a16fd7ce52aeae1148663a5b8c0e3d221",
-  "reason": "Rust 1.99 stabilized functions with a variadic tail. The definition is still rejected, because its tail has no pattern."
- },
- {
-  "test": "rust-generic-bounds/tests/spec/live-bounds/accepted/bounded.rs",
-  "path": "rust-generic-bounds/tests/manifest.json",
-  "before": "6360b8b27107df27cf02bf78dcbc38ee1e7003ca",
-  "after": "921cbc02e8c326841252c733a528030616e78a10",
-  "reason": "Accept multiple-bounds-escape.rs as Rust 1.101 does, and add the cases of `live-bounds` and `alias-clauses`."
- },
- {
-  "test": "rust-generic-bounds/tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs",
-  "path": "rust-generic-bounds/tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "6f5e7f5e32d9f6af96f11de230c2514125e119f6",
-  "reason": "The result has the bounds `'a + 'b`, so it outlives both lifetimes and needs no live borrow. rustc 1.101 accepts the program."
- },
- {
-  "test": "rust-generic-bounds/tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs",
-  "path": "rust-generic-bounds/tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "The result has the bounds `'a + 'b`, so it outlives both lifetimes and needs no live borrow. rustc 1.101 accepts the program."
- },
- {
-  "test": "rust-generic-bounds/tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs",
-  "path": "rust-generic-bounds/tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs.ref.stderr",
-  "before": "3fcd88ee9f74b8834cfc91906c650d5e4092f156",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "The result has the bounds `'a + 'b`, so it outlives both lifetimes and needs no live borrow. rustc 1.101 accepts the program."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs",
-  "path": "rust-intrinsics-and-atomics/tests/manifest.json",
-  "before": "ad480dceb6ef802f4b7aeb599b5be9d2234d0282",
-  "after": "4260463c108ecfdb9ccbb5360689ea446a355697",
-  "reason": "Rust 1.101 rejects four unaligned byte fills in constants and accepts an aligned field in a packed type."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/numeric-misaligned-zero.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/numeric-misaligned-zero.rs.ref",
-  "before": "2216eecaee23f39567e1e35addcd228197e0b53b",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/numeric-misaligned-zero.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/numeric-misaligned-zero.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/numeric-misaligned-zero.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/numeric-misaligned-zero.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "151daeb79d1089255fd6606487eca105adad7f0e",
-  "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-counted-sentinels.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-counted-sentinels.rs.ref",
-  "before": "5457096a082af29b5075ce2cfbf23669d082933c",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-counted-sentinels.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-counted-sentinels.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-counted-sentinels.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-counted-sentinels.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "7236a3efd03e030e81c083a7f80b9a110a28e2ce",
-  "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs.ref",
-  "before": "bc1c21b6679760ce5b192ba7e6d093516afb8d2c",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "bfceb3e117e83f1de22d0e5062a1a0414a77b04e",
-  "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs.ref",
-  "before": "bc1c21b6679760ce5b192ba7e6d093516afb8d2c",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "d3b7ed9bf4c8694099cc429217bbc242a84e2721",
-  "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/unaligned-memory/explicit-align-packed-invalid.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/unaligned-memory/explicit-align-packed-invalid.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "69f3b39be0de8011546b471529eda2f47aa7d45a",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`. The program is accepted, and its unaligned reads and writes are evaluated."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/unaligned-memory/explicit-align-packed-invalid.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/unaligned-memory/explicit-align-packed-invalid.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`. The program is accepted, and its unaligned reads and writes are evaluated."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/unaligned-memory/explicit-align-packed-invalid.rs",
-  "path": "rust-intrinsics-and-atomics/tests/spec/unaligned-memory/explicit-align-packed-invalid.rs.ref.stderr",
-  "before": "76afc8bd333a9d5a5bfd80c99457e816f209ccc7",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`. The program is accepted, and its unaligned reads and writes are evaluated."
- },
- {
-  "test": "rust-library-bindings/tests/spec/source-diagnostic-lints/directives.rs",
-  "path": "rust-library-bindings/tests/spec/source-diagnostic-lints/directives.rs",
-  "before": "33f9ee992ae788948275bb8d2a4cd2bbd2876a02",
-  "after": "a2a673983947973cb9ac152fda6852a67e77d3c9",
-  "reason": "In Rust 1.101 the name of the annotated item in a diagnostic directive is `{this}`."
- },
- {
-  "test": "rust-target-features/tests/spec/hosted-prefetch/main.rs",
-  "path": "rust-target-features/tests/companion-inventory.json",
-  "before": "64cd96f0d23118bb1bdb8e4844e7dcc99cf8546d",
-  "after": "e046750ee07a2102b4da31d7185f54e97410509f",
-  "reason": "Rust 1.101 has no feature `abi_unadjusted`. The program does not need it."
- },
- {
-  "test": "rust-target-features/tests/spec/hosted-prefetch/main.rs",
-  "path": "rust-target-features/tests/hosted-prefetch.json",
-  "before": "4ab375b15c8822a4e60cd240e1c4e19454abc6d4",
-  "after": "52b8aff05ecdcc68213bc3b69da3a76feba472c7",
-  "reason": "Rust 1.101 has no feature `abi_unadjusted`. The program does not need it."
- },
- {
-  "test": "rust-target-features/tests/spec/target-features/inline-always.rs",
-  "path": "rust-target-features/tests/manifest.json",
-  "before": "9313f537c6b400f9a2af0cff4d1b565e95256f0e",
-  "after": "868d90f9444b7a8871464169594449149fc73d2b",
-  "reason": "Rust 1.101 accepts `#[inline(always)]` with `#[target_feature]` in three cases, and gates a captured `#[repr(simd)]` in three others."
- },
- {
-  "test": "rust-target-features/tests/spec/hosted-prefetch/main.rs",
-  "path": "rust-target-features/tests/spec/hosted-prefetch/main.rs",
-  "before": "d0dd10d93e7e1eed71519f4d51b6ed373a2ff61d",
-  "after": "2e9317dbf83d7e452f7851db31f770df4ca4275b",
-  "reason": "Rust 1.101 has no feature `abi_unadjusted`. The program does not need it."
- },
- {
-  "test": "rust-target-features/tests/spec/source-simd/gate-captured-hint.rs",
-  "path": "rust-target-features/tests/spec/source-simd/gate-captured-hint.rs.ref",
-  "before": "fa9d6933afbbc5826207fdcd6d770353f59226f1",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
- },
- {
-  "test": "rust-target-features/tests/spec/source-simd/gate-captured-hint.rs",
-  "path": "rust-target-features/tests/spec/source-simd/gate-captured-hint.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
- },
- {
-  "test": "rust-target-features/tests/spec/source-simd/gate-captured-hint.rs",
-  "path": "rust-target-features/tests/spec/source-simd/gate-captured-hint.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "728dee9d0a9795ac454447cd67b7da3dc0941816",
-  "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
- },
- {
-  "test": "rust-target-features/tests/spec/source-simd/gate-captured-meta.rs",
-  "path": "rust-target-features/tests/spec/source-simd/gate-captured-meta.rs.ref",
-  "before": "074b2caff74ee9136f5ac786839433d023f102d0",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
- },
- {
-  "test": "rust-target-features/tests/spec/source-simd/gate-captured-meta.rs",
-  "path": "rust-target-features/tests/spec/source-simd/gate-captured-meta.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
- },
- {
-  "test": "rust-target-features/tests/spec/source-simd/gate-captured-meta.rs",
-  "path": "rust-target-features/tests/spec/source-simd/gate-captured-meta.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "73854c292bee14b32fc036772d8ec048c6fac318",
-  "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
- },
- {
-  "test": "rust-target-features/tests/spec/source-simd/gate-defined-literal.rs",
-  "path": "rust-target-features/tests/spec/source-simd/gate-defined-literal.rs.ref",
-  "before": "da199a91d97556e0ff415774d8035e594e5a6330",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
- },
- {
-  "test": "rust-target-features/tests/spec/source-simd/gate-defined-literal.rs",
-  "path": "rust-target-features/tests/spec/source-simd/gate-defined-literal.rs.ref.exit_status",
-  "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
- },
- {
-  "test": "rust-target-features/tests/spec/source-simd/gate-defined-literal.rs",
-  "path": "rust-target-features/tests/spec/source-simd/gate-defined-literal.rs.ref.stderr",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "9986e71ecdefa9108450a08880a07c7aa036d628",
-  "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
- },
- {
-  "test": "rust-target-features/tests/spec/target-features/inline-always.rs",
-  "path": "rust-target-features/tests/spec/target-features/README.md",
-  "before": "bb5d0d1c93c6cc8dc14de6df111974be27cd753b",
-  "after": "7dfd34168bcdb1db0ce203e6aabd0e7749324fb1",
-  "reason": "State the outcome of Rust 1.101 for `#[inline(always)]`."
- },
- {
-  "test": "rust-target-features/tests/spec/target-features/inline-always-generic.rs",
-  "path": "rust-target-features/tests/spec/target-features/inline-always-generic.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "13c6740db2699cbb1168e5d8226dc41a5d0d0acc",
-  "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
- },
- {
-  "test": "rust-target-features/tests/spec/target-features/inline-always-generic.rs",
-  "path": "rust-target-features/tests/spec/target-features/inline-always-generic.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
- },
- {
-  "test": "rust-target-features/tests/spec/target-features/inline-always-generic.rs",
-  "path": "rust-target-features/tests/spec/target-features/inline-always-generic.rs.ref.stderr",
-  "before": "7e4ac7c9b601fe549090cf57113a389e73713078",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
- },
- {
-  "test": "rust-target-features/tests/spec/target-features/inline-always-method.rs",
-  "path": "rust-target-features/tests/spec/target-features/inline-always-method.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "fd56429fb94f1f5687d3a42e8c4e47c030e46ee5",
-  "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
- },
- {
-  "test": "rust-target-features/tests/spec/target-features/inline-always-method.rs",
-  "path": "rust-target-features/tests/spec/target-features/inline-always-method.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
- },
- {
-  "test": "rust-target-features/tests/spec/target-features/inline-always-method.rs",
-  "path": "rust-target-features/tests/spec/target-features/inline-always-method.rs.ref.stderr",
-  "before": "95bfa6be0b2db5bcc3849cbe6dec1fc4a43e30c4",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
- },
- {
-  "test": "rust-target-features/tests/spec/target-features/inline-always.rs",
-  "path": "rust-target-features/tests/spec/target-features/inline-always.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "2203dc4424302ab1b62c2dab56745ef781245b1c",
-  "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
- },
- {
-  "test": "rust-target-features/tests/spec/target-features/inline-always.rs",
-  "path": "rust-target-features/tests/spec/target-features/inline-always.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
- },
- {
-  "test": "rust-target-features/tests/spec/target-features/inline-always.rs",
-  "path": "rust-target-features/tests/spec/target-features/inline-always.rs.ref.stderr",
-  "before": "4746721e0862e6536426f90a5941dc1bf6f2f3bb",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
- },
- {
-  "test": "rust-target-features/tests/spec/target-features/inline-hint.rs",
-  "path": "rust-target-features/tests/target-capabilities.json",
-  "before": "67eaf8cdb51fc34928ffc913e5ff39a08c79b0c0",
-  "after": "c729084f4f5b8cc3ee17c8505806dc534e129a95",
-  "reason": "Rust 1.101 removed the target feature `amx-tf32` with its two intrinsics."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs",
-  "path": "rust-trait-solving/tests/README.md",
-  "before": "06d5704dd73cf64a0b69af3d6b8cb570d4b66764",
-  "after": "fd3e020f6d3f9e89d144c2b7cdc515bf02ebb486",
-  "reason": "Rust 1.101 accepts four programs whose parameter defaults name an associated type."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs",
-  "path": "rust-trait-solving/tests/manifest.json",
-  "before": "afbdeb51a120b13ee610c2104de95283a05acb9b",
-  "after": "38caa60b6da812488ef274fc438501729607f337",
-  "reason": "Rust 1.101 accepts four programs whose parameter defaults name an associated type."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/alias-default.rs",
-  "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/alias-default.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "e79e9d0c431a4f4ab19c1cc6948c9e41590f49ca",
-  "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/alias-default.rs",
-  "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/alias-default.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/alias-default.rs",
-  "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/alias-default.rs.ref.stderr",
-  "before": "976fa08200909d57325ec810a6198285cebed47c",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default-qualified.rs",
-  "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default-qualified.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "efbb6c9546ccdadb3c2e13284e6baccb9b37504c",
-  "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default-qualified.rs",
-  "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default-qualified.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default-qualified.rs",
-  "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default-qualified.rs.ref.stderr",
-  "before": "aef86d3a7da0158a0d61d9dc73c064bd33581edc",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default.rs",
-  "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "3b552b688fe242e912489587b5cb8be708c030e0",
-  "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default.rs",
-  "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default.rs",
-  "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default.rs.ref.stderr",
-  "before": "aef86d3a7da0158a0d61d9dc73c064bd33581edc",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs",
-  "path": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "550f13b04a6099e9745b83ba59e3391ca468ffe0",
-  "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs",
-  "path": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
- },
- {
-  "test": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs",
-  "path": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs.ref.stderr",
-  "before": "aef86d3a7da0158a0d61d9dc73c064bd33581edc",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
- },
- {
-  "test": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs",
-  "path": "rust-traits/tests/manifest.json",
-  "before": "91e592d1a4a75f61705046bafa571e5ba7679562",
-  "after": "8be72a828e2034ccb980c8bcdad24904b1f0a572",
-  "reason": "Rust 1.101 accepts a repeated `#[rustc_on_unimplemented]`."
- },
- {
-  "test": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs",
-  "path": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "38e8e6adcaf35edae538bdbefc351fe70d9b556e",
-  "reason": "In Rust 1.101 a second `#[rustc_on_unimplemented]` is ignored with a warning, as the public directives are. The program is accepted."
- },
- {
-  "test": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs",
-  "path": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "In Rust 1.101 a second `#[rustc_on_unimplemented]` is ignored with a warning, as the public directives are. The program is accepted."
- },
- {
-  "test": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs",
-  "path": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs.ref.stderr",
-  "before": "be2e252b7354afc1067824688c68b70f2d7ca320",
-  "after": "dda9248a336c259612de1bce8f6c26a67ddf2a03",
-  "reason": "In Rust 1.101 a second `#[rustc_on_unimplemented]` is ignored with a warning, as the public directives are. The program is accepted."
- },
- {
-  "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs",
-  "path": "rust-unsafe-semantics/tests/manifest.json",
-  "before": "c67348c6803c5effc0fa013366888aa883ea11ba",
-  "after": "226f6109636867931bdfb76f6c222bd1a0397131",
-  "reason": "Rust 1.101 accepts two programs with an aligned type in a packed one."
- },
- {
-  "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union-container.rs",
-  "path": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union-container.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "bc1c21b6679760ce5b192ba7e6d093516afb8d2c",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
- },
- {
-  "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union-container.rs",
-  "path": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union-container.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
- },
- {
-  "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union-container.rs",
-  "path": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union-container.rs.ref.stderr",
-  "before": "8d44d3974785ea9b814853cc0a3d33109c9a1ec7",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
- },
- {
-  "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs",
-  "path": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "6b76920cd7175a2b9982dff436777cf60372c345",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
- },
- {
-  "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs",
-  "path": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
- },
- {
-  "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs",
-  "path": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs.ref.stderr",
-  "before": "5058e313eba0d7be1aae686a70d5c482294e99b1",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
- },
- {
-  "test": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs",
-  "path": "rust-unsized-types/tests/manifest.json",
-  "before": "5c8cd906aea00d891552750850d086154075594f",
-  "after": "54d3f3fe7f454db02a493ac0d1e4b7c649756899",
-  "reason": "Rust 1.101 accepts a program with an aligned type in a packed one."
- },
- {
-  "test": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs",
-  "path": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs.ref",
-  "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "after": "6b76920cd7175a2b9982dff436777cf60372c345",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
- },
- {
-  "test": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs",
-  "path": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs.ref.exit_status",
-  "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
-  "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
- },
- {
-  "test": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs",
-  "path": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs.ref.stderr",
-  "before": "5fae0b5d5b2fe21aa4fc5c67ac39e56574f101e8",
-  "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-  "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
- },
- {
-  "test": "rust-upstream-crates/tests/spec/unicode-consumers/identifiers.rs",
-  "path": "rust-upstream-crates/tests/spec/unicode-consumers/normalization.stdout",
-  "before": "a6c6592148490305bacd8460084e07c2d05c72c0",
-  "after": "7bfb6c9195bcaf1657d12027de1d1f9913144117",
-  "reason": "Since Rust 1.99 `{:?}` prints U+FF9E as itself instead of escaping it, which changes three lines of the output."
- },
- {
-  "test": "rust-upstream-crates/tests/spec/unicode-consumers/identifiers.rs",
-  "path": "rust-upstream-crates/tests/unicode-consumer-outcomes.json",
-  "before": "45480173e29b8b31e1b39c182703e4ed44d0df49",
-  "after": "491774db0d944c067c4c3a3c7174c524a2908b50",
-  "reason": "Since Rust 1.99 `{:?}` prints U+FF9E as itself instead of escaping it, which changes three lines of the output."
- },
- {
-  "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
-  "path": "rust-crate-builds/tests/units/build-editions.json",
-  "before": "c1cee2b73c3bcb21d579ebbbcf28622c6082a527",
-  "after": "1fdc4b40c3ae9a16c93401693f91045d2dd2ec41",
-  "reason": "Since Rust 1.100 the fallback of a diverging expression is `!` in every edition, which changes the four 2021 cases."
- },
- {
-  "test": "rust-ffi/tests/spec/conventions/c-call-trait.rs",
-  "path": "rust-ffi/tests/units/c-abi.json",
-  "before": "57e1f34f558231ed67502337d57281b617c758aa",
-  "after": "ed20485a2da0e6b12c7ae5fab9c330f68a370b71",
-  "reason": "The two programs that call a C function through a trait are accepted since Rust 1.101."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs",
-  "path": "rust-intrinsics-and-atomics/tests/units/intrinsic-closure.json",
-  "before": "d75efc6a62d8723da90679fe25b5c858b58c9e35",
-  "after": "4f57464ce6bd4e53d46363d232374855a7197d0f",
-  "reason": "Rust 1.101 rejects four unaligned byte fills in constants and accepts an aligned field in a packed type."
- },
- {
-  "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs",
-  "path": "rust-intrinsics-and-atomics/tests/units/runtime-memory.json",
-  "before": "5f2f9cab3cc6669ba23399e9b622ea66b2650deb",
-  "after": "4f10f05b5ac30ac69ecb160e37d05e8d082fc3bd",
-  "reason": "Rust 1.101 rejects four unaligned byte fills in constants and accepts an aligned field in a packed type."
- },
- {
-  "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs",
-  "path": "rust-unsafe-semantics/tests/units/unsafe-places.json",
-  "before": "beef90e6e3b0088bbb38bc04836f8a38d57a0515",
-  "after": "55b03581bd60001e5e33f7412ae81ae6c14398c9",
-  "reason": "Rust 1.101 accepts two programs with an aligned type in a packed one."
- },
- {
-  "test": "rust-editions/tests/spec/advisory-requests/both-default.rs",
-  "path": "rust-editions/tests/hosted-dead-code-nested-expect-inner.json",
-  "before": "07eaa7002e209851a73c376be6ba13cc8b9cfed2",
-  "after": "c597b90fede11393323f708ce5d70cc58e758de2",
-  "reason": "Since Rust 1.100 a dead item inside a dead one meets its expectation of `dead_code`, though it is not reported. The program is accepted."
- },
- {
-  "test": "rust-crate-metadata/tests/spec/native-link-modifiers/whole-archive.rs",
-  "path": "rust-crate-metadata/tests/manifest.json",
-  "before": "ee3084e764d082b282db2363c6009c6532859018",
-  "after": "3e7dd8a52c7d22ad1f543e0b5a29de721a2fc5c8",
-  "reason": "Run the fixtures of `#[link]`, which no manifest named: the 56 imported ones, and 17 new ones for the other modifiers and forms."
- },
- {
-  "test": "rust-crate-metadata/tests/spec/native-link-modifiers/whole-archive.rs",
-  "path": "rust-crate-metadata/tests/spec/conditional-native-links/README.md",
-  "before": "f6427d13e334f6c9282606032cd967e81b5fa8c6",
-  "after": "e8de5788d92e65475c5419eb6200361737666326",
-  "reason": "Every modifier has its effect now, and the manifest of the lesson runs the fixtures."
- },
- {
-  "test": "rust-crate-metadata/tests/spec/native-link-modifiers/whole-archive.rs",
-  "path": "rust-crate-metadata/tests/spec/native-link-modifiers/README.md",
-  "before": "268eb718abb6f2a94b750188d503222630d1c636",
-  "after": "330847f42b8f55fca9199734e5b4a901dd4a90a3",
-  "reason": "Every modifier has its effect now, and the manifest of the lesson runs the fixtures."
- },
- {
-  "test": "rust-crate-metadata/tests/spec/native-link-modifiers/whole-archive.rs",
-  "path": "rust-crate-metadata/tests/units/declarations.json",
-  "before": "b32221fb5d8b88ff91343d77d584e166bdf2102d",
-  "after": "bfd72e7ef800a3f1cfb9bfb9feef16c58bbd0d75",
-  "reason": "Run the fixtures of `#[link]`, which no manifest named: the 56 imported ones, and 17 new ones for the other modifiers and forms."
- },
- {
-  "test": "rust-macro-expansion/tests/spec/bare-atomic/bare-macro-no-permission.rs",
-  "path": "rust-macro-expansion/tests/spec/bare-atomic/bare-macro-no-permission.rs.ref.stderr",
-  "before": "21c32f68befee2ec779d4c663afde92c73870919",
-  "after": "66f8300184501086c71cbfd40bc3ee53274bdb0b",
-  "reason": "A gated `cfg` option that a macro produces is reported where the macro writes it. The recorded offset, 205, was past the end of the file."
- }
+  {
+    "test": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs",
+    "path": "rust-aggregate-layout/tests/manifest.json",
+    "before": "fe05d8947514b613c0a68cd1dbada75379b9fba4",
+    "after": "6193cf1d705e100e9f35768561dca6e6cbbe1318",
+    "reason": "Rust 1.101 accepts this program, whose packed type contains an aligned one."
+  },
+  {
+    "test": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs",
+    "path": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "e79e9d0c431a4f4ab19c1cc6948c9e41590f49ca",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. Only `repr(C)` types that do so are reported, by the lint `aligned_fields_in_packed`. The program is accepted."
+  },
+  {
+    "test": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs",
+    "path": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. Only `repr(C)` types that do so are reported, by the lint `aligned_fields_in_packed`. The program is accepted."
+  },
+  {
+    "test": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs",
+    "path": "rust-aggregate-layout/tests/spec/reject/packed-transitive-align.rs.ref.stderr",
+    "before": "87e5af47a8276facc139bfdba57c54f3c241c52a",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. Only `repr(C)` types that do so are reported, by the lint `aligned_fields_in_packed`. The program is accepted."
+  },
+  {
+    "test": "rust-borrow-checking/tests/spec/promotion/cases-013.rs",
+    "path": "rust-borrow-checking/tests/spec/promotion/cases-013.rs",
+    "before": "18ac3f549607169426c04f54afd34525711e77dc",
+    "after": "7e2092479d2835641b2ff0a20dcc941b68a18c9e",
+    "reason": "Rust 1.101 reports the overflow of `-(-128i8)` in a function by a lint, which needs a body that a constant may run or a program to generate. The function is `const` now, and the rejection has the message of the lint."
+  },
+  {
+    "test": "rust-borrow-checking/tests/spec/promotion/cases-013.rs",
+    "path": "rust-borrow-checking/tests/spec/promotion/cases-013.rs.ref.stderr",
+    "before": "8ba4e5ae4d22d84f0e598a6a900a6ba9dc2c19b1",
+    "after": "2317dc0fc2406f81755a6f42201699ca2218cf63",
+    "reason": "Rust 1.101 reports the overflow of `-(-128i8)` in a function by a lint, which needs a body that a constant may run or a program to generate. The function is `const` now, and the rejection has the message of the lint."
+  },
+  {
+    "test": "rust-closures/tests/spec/callable-coherence/foreign-signature.rs",
+    "path": "rust-closures/tests/manifest.json",
+    "before": "51c0dd86a26ae3efe72548c9792b6d77d7db380d",
+    "after": "290aa8377a74c94245175e6436c098cc7cebca84",
+    "reason": "Add foreign-signature.rs, and the new source digest of different-signatures.rs."
+  },
+  {
+    "test": "rust-closures/tests/spec/callable-coherence/different-signatures.rs",
+    "path": "rust-closures/tests/spec/callable-coherence/different-signatures.rs",
+    "before": "c738405fcc600fa5904cd6be17f4fd82c1d92951",
+    "after": "410ed4b8b71a2c6e85d01a08011f0325a1afe470",
+    "reason": "Since Rust 1.101 an `extern \"C\"` function pointer implements the `Fn` traits, so its implementation overlaps the one for `F: FnMut(u8) -> bool`. That line moved to the new case foreign-signature.rs, which is rejected."
+  },
+  {
+    "test": "rust-closures/tests/spec/callable-coherence/different-signatures.rs",
+    "path": "rust-closures/tests/spec/callable-coherence/different-signatures.rs.ref",
+    "before": "01472ebdeb2b41e2ee6242a720dfa00fa1df381f",
+    "after": "b343a1aac9d7ecad8bc265d8f91fc63ea8262193",
+    "reason": "Since Rust 1.101 an `extern \"C\"` function pointer implements the `Fn` traits, so its implementation overlaps the one for `F: FnMut(u8) -> bool`. That line moved to the new case foreign-signature.rs, which is rejected."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
+    "path": "rust-crate-builds/tests/README.md",
+    "before": "680f4e738d02c42538e0410f47109a6335fe1dff",
+    "after": "91c85021dd21f0ac2aeaaf38613e57a09fca4323",
+    "reason": "Since Rust 1.100 the fallback of a diverging expression is `!` in every edition, which changes the four 2021 cases."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/native-closure-2021.rs",
+    "path": "rust-crate-builds/tests/grading/never-editions/native-closure-2021.rs",
+    "before": "dee582dc3fffb905906b7d094aec6f897e5e622d",
+    "after": "f0bca64c83668b0c5d2072b414d935ccc59deecb",
+    "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/native-closure-2021.rs",
+    "path": "rust-crate-builds/tests/grading/never-editions/native-closure-2021.rs.ref",
+    "before": "2bafa0949d365decb8862baaeb98c608bb6f9c19",
+    "after": "5d9e40cf7cd65f8293ed8b27e0c40fc8c7b6ed32",
+    "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/native-fallback-2021.rs",
+    "path": "rust-crate-builds/tests/grading/never-editions/native-fallback-2021.rs",
+    "before": "876f85e09dcaa5d6cf81cdc0523ee88c6fb8c37d",
+    "after": "e388101ea58ac7c5501429dd2210118ad4fb5899",
+    "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/native-fallback-2021.rs",
+    "path": "rust-crate-builds/tests/grading/never-editions/native-fallback-2021.rs.ref",
+    "before": "1f33c5ae12eb6c363ad494a9144d4c7f63ae396e",
+    "after": "21bf34eebccfdbf71a2d61c33aa76ebeca0e7af2",
+    "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs",
+    "path": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs",
+    "before": "51edb0f4e8236c5ab8d747128c27fc2c5af3bc5f",
+    "after": "b9d51e5ce1601d16a886bde60bf47c946e1c8c70",
+    "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs",
+    "path": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "287c2a2f652317c40beeac1648e349285b2c3855",
+    "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs",
+    "path": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs",
+    "path": "rust-crate-builds/tests/grading/never-editions/never-only-2021.rs.ref.stderr",
+    "before": "f77e9d9d0d8a506eb2ab0c3e18d163ef7ced1329",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
+    "path": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
+    "before": "33c317c7a16d8835a85fb36b8d0bf0879d71159d",
+    "after": "241deaaeb9fb2f250c7fee809ba097247d17ec19",
+    "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
+    "path": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs.ref",
+    "before": "157a2f3a6dd985219e28c94948d71f1c6580c777",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
+    "path": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
+    "path": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "7ae8a00f7dae81ca60132d631b0c743978fa5014",
+    "reason": "Since Rust 1.100 a diverging expression falls back to `!` in every edition. The 2021 cases have the outcomes of 2024, and no longer name the removed lint."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
+    "path": "rust-crate-builds/tests/manifest.json",
+    "before": "5a9ff5e6878d6158af430dd84855b034a05a00e7",
+    "after": "30d5e34829d69cefb69563a5b9b4053303412917",
+    "reason": "Since Rust 1.100 the fallback of a diverging expression is `!` in every edition, which changes the four 2021 cases."
+  },
+  {
+    "test": "rust-editions/tests/spec/hosted-known-panics/main.rs",
+    "path": "rust-editions/tests/README.md",
+    "before": "a723acb23c352029903a102779b2cd9308448b39",
+    "after": "b940430f76f4c973e9a24b5c5ec0c62bbf6b1fcf",
+    "reason": "Describe the cases of `arithmetic_overflow` and `unconditional_panic`."
+  },
+  {
+    "test": "rust-editions/tests/spec/diagnostic-directives/macro-custom-mismatch-capped.rs",
+    "path": "rust-editions/tests/spec/diagnostic-directives/macro-custom-mismatch-capped.rs",
+    "before": "409418a5becc6f1ebd86a6e01f9097550df9061c",
+    "after": "14d5433bfaa0c83b512d26d2a0092b01e2b0bbc3",
+    "reason": "In Rust 1.101 the name of the annotated item in a diagnostic directive is `{this}`. `{This}` is an unknown parameter, which a lint reports."
+  },
+  {
+    "test": "rust-editions/tests/spec/diagnostic-directives/macro-custom-mismatch.rs",
+    "path": "rust-editions/tests/spec/diagnostic-directives/macro-custom-mismatch.rs",
+    "before": "409418a5becc6f1ebd86a6e01f9097550df9061c",
+    "after": "14d5433bfaa0c83b512d26d2a0092b01e2b0bbc3",
+    "reason": "In Rust 1.101 the name of the annotated item in a diagnostic directive is `{this}`. `{This}` is an unknown parameter, which a lint reports."
+  },
+  {
+    "test": "rust-editions/tests/spec/diagnostic-directives/move-branch.rs",
+    "path": "rust-editions/tests/spec/diagnostic-directives/move-branch.rs",
+    "before": "fbe93c31051a93cb48043ad40589430b8bf36d7f",
+    "after": "433e93c083a33ffe86ac100815123b2f1b9c2fb0",
+    "reason": "In Rust 1.101 the name of the annotated item in a diagnostic directive is `{this}`. `{This}` is an unknown parameter, which a lint reports."
+  },
+  {
+    "test": "rust-editions/tests/spec/diagnostic-directives/move-custom-failure.rs",
+    "path": "rust-editions/tests/spec/diagnostic-directives/move-custom-failure.rs",
+    "before": "25922d5103958f3b5640af7d18db8ecaa26babaa",
+    "after": "089990db3784264ce3e8ba00210c14fd1726efcc",
+    "reason": "In Rust 1.101 the name of the annotated item in a diagnostic directive is `{this}`. `{This}` is an unknown parameter, which a lint reports."
+  },
+  {
+    "test": "rust-editions/tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs",
+    "path": "rust-editions/tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs.ref",
+    "before": "dc0724b7274c17b3cd93340f1bb2b4f127a84e14",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "A macro that allows `doc_cfg` internally no longer permits `#[doc(cfg(..))]` that it takes from its caller: in Rust 1.101 the gate looks at the token inside the list. The case is rejected."
+  },
+  {
+    "test": "rust-editions/tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs",
+    "path": "rust-editions/tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "A macro that allows `doc_cfg` internally no longer permits `#[doc(cfg(..))]` that it takes from its caller: in Rust 1.101 the gate looks at the token inside the list. The case is rejected."
+  },
+  {
+    "test": "rust-editions/tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs",
+    "path": "rust-editions/tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "57cc00c59667bcb37a63961f0d54dad1193309ce",
+    "reason": "A macro that allows `doc_cfg` internally no longer permits `#[doc(cfg(..))]` that it takes from its caller: in Rust 1.101 the gate looks at the token inside the list. The case is rejected."
+  },
+  {
+    "test": "rust-editions/tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs",
+    "path": "rust-editions/tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs.ref",
+    "before": "52df7ff824560af91207a40c53e566ce4522a3e2",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "A macro that allows `doc_cfg` internally no longer permits `#[doc(cfg(..))]` that it takes from its caller: in Rust 1.101 the gate looks at the token inside the list. The case is rejected."
+  },
+  {
+    "test": "rust-editions/tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs",
+    "path": "rust-editions/tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "A macro that allows `doc_cfg` internally no longer permits `#[doc(cfg(..))]` that it takes from its caller: in Rust 1.101 the gate looks at the token inside the list. The case is rejected."
+  },
+  {
+    "test": "rust-editions/tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs",
+    "path": "rust-editions/tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "57cc00c59667bcb37a63961f0d54dad1193309ce",
+    "reason": "A macro that allows `doc_cfg` internally no longer permits `#[doc(cfg(..))]` that it takes from its caller: in Rust 1.101 the gate looks at the token inside the list. The case is rejected."
+  },
+  {
+    "test": "rust-editions/tests/spec/future-deprecation/staged-1-101-1.rs",
+    "path": "rust-editions/tests/spec/future-deprecation/README.md",
+    "before": "d016ae2406b96435640a4c073e1571e47a955d97",
+    "after": "151e770e01ca5ca327f63b648e0ff121f920e59f",
+    "reason": "Name the version after which a staged deprecation is in the future."
+  },
+  {
+    "test": "rust-editions/tests/spec/future-deprecation/staged-1-98-1.rs",
+    "path": "rust-editions/tests/spec/future-deprecation/staged-1-98-1.rs.ref",
+    "before": "35d318cc12a28d1cc1ae03639382c97855fac7b1",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "The current version is 1.101.0, so a deprecation since 1.98.1 is in force and the denied use is an error. The new cases staged-1-101-0 and staged-1-101-1 stand on both sides of the present version."
+  },
+  {
+    "test": "rust-editions/tests/spec/future-deprecation/staged-1-98-1.rs",
+    "path": "rust-editions/tests/spec/future-deprecation/staged-1-98-1.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "The current version is 1.101.0, so a deprecation since 1.98.1 is in force and the denied use is an error. The new cases staged-1-101-0 and staged-1-101-1 stand on both sides of the present version."
+  },
+  {
+    "test": "rust-editions/tests/spec/future-deprecation/staged-1-98-1.rs",
+    "path": "rust-editions/tests/spec/future-deprecation/staged-1-98-1.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "31699c024d4114d7ec7c7a51e3cd2b57a905ede7",
+    "reason": "The current version is 1.101.0, so a deprecation since 1.98.1 is in force and the denied use is an error. The new cases staged-1-101-0 and staged-1-101-1 stand on both sides of the present version."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/constant.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/README.md",
+    "before": "23b47c5f28ac83aab12a9aba25ecc3715bbf5559",
+    "after": "a4a8be7908f38925c4067f55f4211bb6d2e891c5",
+    "reason": "State that the label belongs on a constant in Rust 1.101."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/alias.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/alias.rs.ref.stderr",
+    "before": "c784ffd18fe08298559095204425f71c81768870",
+    "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/body-type-error.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/body-type-error.rs",
+    "before": "04e7e3501585fe07e129088e411d86883287b2ba",
+    "after": "79b3d4ff090a34e2dd76340922a6b70edab6575f",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/body-type-error.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/body-type-error.rs.ref.stderr",
+    "before": "10d060de54fde5641e3ddaf8f582689aeb66c42d",
+    "after": "cba6485f53de338a214e644202a677d2bf3f9e26",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/bool-value.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/bool-value.rs",
+    "before": "c878c63b0594737501743e107221e904a19fa295",
+    "after": "e01df1d5e24d6b6c217af0bd52785f0c51030786",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/bool.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/bool.rs",
+    "before": "a425c16f5045f402a3bb49de2367f2abc814d593",
+    "after": "d1cd67c363614ac9233662e17ff1dbac38226fcf",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/bool.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/bool.rs.ref",
+    "before": "b3d101a534309fa441a315a754d4f59049c220b9",
+    "after": "6cd8f5d34b4b1736bf9130fb44cd7188a119db09",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/byte-string.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/byte-string.rs",
+    "before": "4c2678155026a2ab5df22f02c13d391bf286ce05",
+    "after": "0dcd5c0535d248021e80b4e5a48edf05af91baea",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/char.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/char.rs",
+    "before": "3f86af16c174eb0014b9bd5715d237c31c0ed495",
+    "after": "55d2615ce408ceb6d6708540f4a6fd763eb3bde5",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/const-denied.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/const-denied.rs",
+    "before": "90a4f3d2202defaf2f6686457dcb7000e99ddb04",
+    "after": "d46c460022074de2d1236598c774eb718a325978",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/const-denied.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/const-denied.rs.ref.stderr",
+    "before": "0e4bed67150e4cbc2f3d3c844dae2655c66ebae4",
+    "after": "794be996ec8824c9b225ef56e12dd512b8bc540d",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/constant.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/constant.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "b59d4142d6609afe8b6c78d43e2525c1e02df26b",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/constant.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/constant.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/constant.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/constant.rs.ref.stderr",
+    "before": "c784ffd18fe08298559095204425f71c81768870",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/duplicate-different.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/duplicate-different.rs",
+    "before": "ca9315825101ffcdd84adeccdc1bb3d098c93089",
+    "after": "6421292055415c5c39882f33cdf59a5df1f6cf9c",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/duplicate-same.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/duplicate-same.rs",
+    "before": "3514bf9aeb2bf2f6f86832c68c856cc08a4d026c",
+    "after": "88767d4d315e7183d7a5ebd9cf6caea50863f5ab",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/empty.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/empty.rs",
+    "before": "76c9900ad3e7ac3d50c66d15ce1e2e81545dabef",
+    "after": "b94b016e0f02651b65b3207c665a5c743e3b3f45",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/empty.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/empty.rs.ref",
+    "before": "b3d101a534309fa441a315a754d4f59049c220b9",
+    "after": "66a01f5ecbe8ab5c34614b7c8d9d2160337f0d9a",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/enum.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/enum.rs.ref.stderr",
+    "before": "c784ffd18fe08298559095204425f71c81768870",
+    "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/escape.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/escape.rs",
+    "before": "94160186bcfefe35bb664763a9870e63eadb467b",
+    "after": "c1fc88dc2da02d727eeafae418b41c4c9e491a23",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/escape.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/escape.rs.ref",
+    "before": "b3d101a534309fa441a315a754d4f59049c220b9",
+    "after": "f2e0614bf74ca4d07ae261ca104d24619a8a2612",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/external-module.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/external-module.rs.ref",
+    "before": "a0f101d6c4c3deff27c22d60b4c174f20b5aaa64",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/external-module.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/external-module.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/external-module.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/external-module.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "cb4164868cbcbf700277a55ea698b71c4b629138",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/field.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/field.rs.ref.stderr",
+    "before": "2cc9cd015d42048bffc85f1dcf3a8e239123fca6",
+    "after": "9e52e7a91f55df07f8c2097b824ce93ed8a64096",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/function.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/function.rs.ref.stderr",
+    "before": "c784ffd18fe08298559095204425f71c81768870",
+    "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/impl.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/impl.rs.ref.stderr",
+    "before": "c784ffd18fe08298559095204425f71c81768870",
+    "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/inner-crate.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/inner-crate.rs.ref.stderr",
+    "before": "c784ffd18fe08298559095204425f71c81768870",
+    "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/inner-module.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/inner-module.rs.ref",
+    "before": "b3d101a534309fa441a315a754d4f59049c220b9",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/inner-module.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/inner-module.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/inner-module.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/inner-module.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "9e52e7a91f55df07f8c2097b824ce93ed8a64096",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/inner-outer-duplicate.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/inner-outer-duplicate.rs.ref.stderr",
+    "before": "dcbac638cf4c6f3f5d1a4aad8c02275305fc6d0a",
+    "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/integer.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/integer.rs",
+    "before": "a2bd9c3a1d36fd3fd6a6d816f6423c7038d18c3b",
+    "after": "32909e86dfed12d16f6f824aabae81fdf28a7a88",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/list.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/list.rs",
+    "before": "4a710b3987406514656ead86efc190ac9bf80499",
+    "after": "e9ec8242233bcc065f8285369436de1548da2550",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/macro-allowed-meta.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/macro-allowed-meta.rs",
+    "before": "2aae236ee415830c0f5d44916f7ebc0991972ac6",
+    "after": "8a4b11ac39c8b38d88b3b0c8b047c52370e9db5e",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/macro-allowed-meta.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/macro-allowed-meta.rs.ref",
+    "before": "6ad46a854b2946803996853e15678e68b573e84d",
+    "after": "ac95dcb1da278c18c7c4af21b57eae2e8660a46e",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/macro-forwarded-item.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/macro-forwarded-item.rs",
+    "before": "fd92baffc0696f66f7ec7287e5bd1f02a86d8e9d",
+    "after": "4dbe4fc8be0c6922a9e3166ef34ff61d68fee3c5",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/macro-forwarded-item.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/macro-forwarded-item.rs.ref.stderr",
+    "before": "689c1fd6e42b09606f8305f8521a67715a056e3c",
+    "after": "751c3e4301aa62728b5c571aa8ce6d7d21ef5857",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/macro-no-allowance.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/macro-no-allowance.rs",
+    "before": "4e401f263fa02f0bf0ee25c1241b3a84562e35c8",
+    "after": "78f42ce86baa9516f76a29d8da593830ed52d4f4",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/macro-no-allowance.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/macro-no-allowance.rs.ref.stderr",
+    "before": "ab12034fcaad6689d3f0da766365835b51e2f284",
+    "after": "3362281b1c338f7e855fe446917f3ee7209a6071",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/missing-gate.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/missing-gate.rs",
+    "before": "0160e90d4fc4f4260e894793b2d08e8fb3684905",
+    "after": "6b696654c2d83a93ee7e5f7a459177964677e2c6",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/move-denied.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/move-denied.rs",
+    "before": "c46d557a2b3a48d387b82b998537153e1b48f8af",
+    "after": "0bcf807c0e2f422bd0488edcc38cd66d842ed060",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/move-denied.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/move-denied.rs.ref.stderr",
+    "before": "25b526542700a5012e96d1c13fc2f8406b67ff6b",
+    "after": "18f49b4ed6e405b09922aa847ce47907ceb3fc81",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/multiple-modules.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/multiple-modules.rs",
+    "before": "e4c2a0e48f023114d1c41ed60ca5c91b1c0ec202",
+    "after": "38a5f1f281fbdb57a9d7d71c8b446fc843a308cb",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/multiple-modules.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/multiple-modules.rs.ref",
+    "before": "6ad46a854b2946803996853e15678e68b573e84d",
+    "after": "3f6e8234fe3caddb67b3f9b5a3034ecddbf46180",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/native.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/native.rs",
+    "before": "786caa0613d794d9d216ee83a93902c57fb360aa",
+    "after": "083c16b9f79a296d772f7a2eaa52363670a32611",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/native.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/native.rs.ref",
+    "before": "558c361b075b361e96d5640a2d5fe2b87f800e45",
+    "after": "efeb99a6c3bab1a0818424f5d641ff5219b880f9",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/private-field.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/private-field.rs",
+    "before": "3faa0237f73a7d2bfa0f0ff857012e4ccbe37810",
+    "after": "e5d078a5259df5aa1623702d2df0d059217b931c",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/private-field.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/private-field.rs.ref.stderr",
+    "before": "1abe4153f281febdbedf217b70dacef0c49b142d",
+    "after": "23ae12543de1367246e0ad6eb221805616d7ec78",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/raw.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/raw.rs",
+    "before": "3a3ea750c83b63cf3102c0b6cfef9cd069e775d4",
+    "after": "474a59fb6ce8679170a55010323db5afa8c5b275",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/raw.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/raw.rs.ref",
+    "before": "b3d101a534309fa441a315a754d4f59049c220b9",
+    "after": "0443cf5e0af2d8c5c8fbb24f32f49acc8b7b1a4f",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/semantic-type.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/semantic-type.rs",
+    "before": "afd4e01633e78da2e630d75533e4cb69d7698204",
+    "after": "8af38a7056536a5b940e54ed5dd1fc3696c25642",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/semantic-type.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/semantic-type.rs.ref",
+    "before": "af9488b1be1ab1bc4834cc1920f943ce7a4b3e89",
+    "after": "f5e5695ed351439115fcd75739d13ca6392acfdf",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/static.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/static.rs.ref.stderr",
+    "before": "c784ffd18fe08298559095204425f71c81768870",
+    "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/struct.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/struct.rs.ref.stderr",
+    "before": "c784ffd18fe08298559095204425f71c81768870",
+    "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/trait.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/trait.rs.ref.stderr",
+    "before": "c784ffd18fe08298559095204425f71c81768870",
+    "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/unicode.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/unicode.rs",
+    "before": "f1519c32a27ede6c75c054b58e9d1d8b42141d38",
+    "after": "4b132c6801457e78de57585c38729c687b723b3f",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/unicode.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/unicode.rs.ref",
+    "before": "b3d101a534309fa441a315a754d4f59049c220b9",
+    "after": "d505c92044ab2fde85557e8ba6435259151ef1d2",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/union.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/union.rs.ref.stderr",
+    "before": "c784ffd18fe08298559095204425f71c81768870",
+    "after": "614fc6806b2582c2b96e310d36eada1c3e914889",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/unknown.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/unknown.rs",
+    "before": "ae2e89fb9022f19f5b1d83e10e186e9d87280cdd",
+    "after": "ac7024ade750a640ac3c25786b2bf87d819dee13",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/unknown.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/unknown.rs.ref",
+    "before": "b3d101a534309fa441a315a754d4f59049c220b9",
+    "after": "4f4451907abc6c178fd68c2f479b6429484cefe2",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/unsafe-denied.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/unsafe-denied.rs",
+    "before": "ff2a869660d4628222ba8024f4861999421f7757",
+    "after": "f2bd958ab0d93ba09e594d8bb14b931887cdffc0",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/unsafe-denied.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/unsafe-denied.rs.ref.stderr",
+    "before": "cb1836aebdfc16349290450dcbc874ec632f6cd6",
+    "after": "7b41d993d1014a611f4c46a3750d1afa0b868b30",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/unsafe-wrapper.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/unsafe-wrapper.rs",
+    "before": "1d0b5320a5a507514ac1f260cd8d083603775a06",
+    "after": "c13f6478afc082f8d245eff1939f8f4d9beec1f9",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-editions/tests/spec/primitive-documentation/word.rs",
+    "path": "rust-editions/tests/spec/primitive-documentation/word.rs",
+    "before": "bc5f96e3c32fae7ed2639254c908ca4ec645d6f4",
+    "after": "f694b1f8231ffc288cec27cda0982131ebaafd34",
+    "reason": "In Rust 1.101 `#[rustc_doc_primitive]` belongs on a constant, `const _: () = ();`, and not on a module. The accepted sources have that form, a module is rejected, and the message names a constant."
+  },
+  {
+    "test": "rust-ffi/tests/spec/conventions/c-call-trait.rs",
+    "path": "rust-ffi/tests/manifest.json",
+    "before": "da264ce787fa90cbb78c175465bf075ae29d05e8",
+    "after": "3bce312e4e8c2318951dc0e5e9ab05f397c13175",
+    "reason": "The two programs that call a C function through a trait are accepted since Rust 1.101."
+  },
+  {
+    "test": "rust-ffi/tests/spec/conventions/c-call-trait.rs",
+    "path": "rust-ffi/tests/spec/conventions/c-call-trait.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "28580f1377df2c9988962ca6235de371070b9d64",
+    "reason": "Since Rust 1.101 a safe function of any convention implements the `Fn` traits, as an item and as a pointer. The program is accepted."
+  },
+  {
+    "test": "rust-ffi/tests/spec/conventions/c-call-trait.rs",
+    "path": "rust-ffi/tests/spec/conventions/c-call-trait.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.101 a safe function of any convention implements the `Fn` traits, as an item and as a pointer. The program is accepted."
+  },
+  {
+    "test": "rust-ffi/tests/spec/conventions/c-call-trait.rs",
+    "path": "rust-ffi/tests/spec/conventions/c-call-trait.rs.ref.stderr",
+    "before": "15a3710f7c79dc26db77c5dfb2f16102f72a34ac",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.101 a safe function of any convention implements the `Fn` traits, as an item and as a pointer. The program is accepted."
+  },
+  {
+    "test": "rust-ffi/tests/spec/conventions/c-pointer-call-trait.rs",
+    "path": "rust-ffi/tests/spec/conventions/c-pointer-call-trait.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "8db6666512be3388539a1b94629988e72211075d",
+    "reason": "Since Rust 1.101 a safe function of any convention implements the `Fn` traits, as an item and as a pointer. The program is accepted."
+  },
+  {
+    "test": "rust-ffi/tests/spec/conventions/c-pointer-call-trait.rs",
+    "path": "rust-ffi/tests/spec/conventions/c-pointer-call-trait.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.101 a safe function of any convention implements the `Fn` traits, as an item and as a pointer. The program is accepted."
+  },
+  {
+    "test": "rust-ffi/tests/spec/conventions/c-pointer-call-trait.rs",
+    "path": "rust-ffi/tests/spec/conventions/c-pointer-call-trait.rs.ref.stderr",
+    "before": "745ec86029bab87491fd0d8e5ee8d11848f216cb",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.101 a safe function of any convention implements the `Fn` traits, as an item and as a pointer. The program is accepted."
+  },
+  {
+    "test": "rust-ffi/tests/spec/variadics/variadic-body.rs",
+    "path": "rust-ffi/tests/spec/variadics/variadic-body.rs.ref.stderr",
+    "before": "3422097d6ec72d8442e51ad385fd9fb123cfda8b",
+    "after": "98849d7a16fd7ce52aeae1148663a5b8c0e3d221",
+    "reason": "Rust 1.99 stabilized functions with a variadic tail. The definition is still rejected, because its tail has no pattern."
+  },
+  {
+    "test": "rust-generic-bounds/tests/spec/live-bounds/accepted/bounded.rs",
+    "path": "rust-generic-bounds/tests/manifest.json",
+    "before": "6360b8b27107df27cf02bf78dcbc38ee1e7003ca",
+    "after": "921cbc02e8c326841252c733a528030616e78a10",
+    "reason": "Accept multiple-bounds-escape.rs as Rust 1.101 does, and add the cases of `live-bounds` and `alias-clauses`."
+  },
+  {
+    "test": "rust-generic-bounds/tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs",
+    "path": "rust-generic-bounds/tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "6f5e7f5e32d9f6af96f11de230c2514125e119f6",
+    "reason": "The result has the bounds `'a + 'b`, so it outlives both lifetimes and needs no live borrow. rustc 1.101 accepts the program."
+  },
+  {
+    "test": "rust-generic-bounds/tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs",
+    "path": "rust-generic-bounds/tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "The result has the bounds `'a + 'b`, so it outlives both lifetimes and needs no live borrow. rustc 1.101 accepts the program."
+  },
+  {
+    "test": "rust-generic-bounds/tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs",
+    "path": "rust-generic-bounds/tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs.ref.stderr",
+    "before": "3fcd88ee9f74b8834cfc91906c650d5e4092f156",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "The result has the bounds `'a + 'b`, so it outlives both lifetimes and needs no live borrow. rustc 1.101 accepts the program."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs",
+    "path": "rust-intrinsics-and-atomics/tests/manifest.json",
+    "before": "ad480dceb6ef802f4b7aeb599b5be9d2234d0282",
+    "after": "4260463c108ecfdb9ccbb5360689ea446a355697",
+    "reason": "Rust 1.101 rejects four unaligned byte fills in constants and accepts an aligned field in a packed type."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/numeric-misaligned-zero.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/numeric-misaligned-zero.rs.ref",
+    "before": "2216eecaee23f39567e1e35addcd228197e0b53b",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/numeric-misaligned-zero.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/numeric-misaligned-zero.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/numeric-misaligned-zero.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/numeric-misaligned-zero.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "151daeb79d1089255fd6606487eca105adad7f0e",
+    "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-counted-sentinels.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-counted-sentinels.rs.ref",
+    "before": "5457096a082af29b5075ce2cfbf23669d082933c",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-counted-sentinels.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-counted-sentinels.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-counted-sentinels.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-counted-sentinels.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "7236a3efd03e030e81c083a7f80b9a110a28e2ce",
+    "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs.ref",
+    "before": "bc1c21b6679760ce5b192ba7e6d093516afb8d2c",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "bfceb3e117e83f1de22d0e5062a1a0414a77b04e",
+    "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs.ref",
+    "before": "bc1c21b6679760ce5b192ba7e6d093516afb8d2c",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "d3b7ed9bf4c8694099cc429217bbc242a84e2721",
+    "reason": "In Rust 1.101 a constant that calls `write_bytes` with an unaligned pointer is an error even when it writes no bytes or one, as for the other counted operations."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/unaligned-memory/explicit-align-packed-invalid.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/unaligned-memory/explicit-align-packed-invalid.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "69f3b39be0de8011546b471529eda2f47aa7d45a",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`. The program is accepted, and its unaligned reads and writes are evaluated."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/unaligned-memory/explicit-align-packed-invalid.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/unaligned-memory/explicit-align-packed-invalid.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`. The program is accepted, and its unaligned reads and writes are evaluated."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/unaligned-memory/explicit-align-packed-invalid.rs",
+    "path": "rust-intrinsics-and-atomics/tests/spec/unaligned-memory/explicit-align-packed-invalid.rs.ref.stderr",
+    "before": "76afc8bd333a9d5a5bfd80c99457e816f209ccc7",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`. The program is accepted, and its unaligned reads and writes are evaluated."
+  },
+  {
+    "test": "rust-library-bindings/tests/spec/source-diagnostic-lints/directives.rs",
+    "path": "rust-library-bindings/tests/spec/source-diagnostic-lints/directives.rs",
+    "before": "33f9ee992ae788948275bb8d2a4cd2bbd2876a02",
+    "after": "a2a673983947973cb9ac152fda6852a67e77d3c9",
+    "reason": "In Rust 1.101 the name of the annotated item in a diagnostic directive is `{this}`."
+  },
+  {
+    "test": "rust-target-features/tests/spec/hosted-prefetch/main.rs",
+    "path": "rust-target-features/tests/companion-inventory.json",
+    "before": "64cd96f0d23118bb1bdb8e4844e7dcc99cf8546d",
+    "after": "e046750ee07a2102b4da31d7185f54e97410509f",
+    "reason": "Rust 1.101 has no feature `abi_unadjusted`. The program does not need it."
+  },
+  {
+    "test": "rust-target-features/tests/spec/hosted-prefetch/main.rs",
+    "path": "rust-target-features/tests/hosted-prefetch.json",
+    "before": "4ab375b15c8822a4e60cd240e1c4e19454abc6d4",
+    "after": "52b8aff05ecdcc68213bc3b69da3a76feba472c7",
+    "reason": "Rust 1.101 has no feature `abi_unadjusted`. The program does not need it."
+  },
+  {
+    "test": "rust-target-features/tests/spec/target-features/inline-always.rs",
+    "path": "rust-target-features/tests/manifest.json",
+    "before": "9313f537c6b400f9a2af0cff4d1b565e95256f0e",
+    "after": "868d90f9444b7a8871464169594449149fc73d2b",
+    "reason": "Rust 1.101 accepts `#[inline(always)]` with `#[target_feature]` in three cases, and gates a captured `#[repr(simd)]` in three others."
+  },
+  {
+    "test": "rust-target-features/tests/spec/hosted-prefetch/main.rs",
+    "path": "rust-target-features/tests/spec/hosted-prefetch/main.rs",
+    "before": "d0dd10d93e7e1eed71519f4d51b6ed373a2ff61d",
+    "after": "2e9317dbf83d7e452f7851db31f770df4ca4275b",
+    "reason": "Rust 1.101 has no feature `abi_unadjusted`. The program does not need it."
+  },
+  {
+    "test": "rust-target-features/tests/spec/source-simd/gate-captured-hint.rs",
+    "path": "rust-target-features/tests/spec/source-simd/gate-captured-hint.rs.ref",
+    "before": "fa9d6933afbbc5826207fdcd6d770353f59226f1",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
+  },
+  {
+    "test": "rust-target-features/tests/spec/source-simd/gate-captured-hint.rs",
+    "path": "rust-target-features/tests/spec/source-simd/gate-captured-hint.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
+  },
+  {
+    "test": "rust-target-features/tests/spec/source-simd/gate-captured-hint.rs",
+    "path": "rust-target-features/tests/spec/source-simd/gate-captured-hint.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "728dee9d0a9795ac454447cd67b7da3dc0941816",
+    "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
+  },
+  {
+    "test": "rust-target-features/tests/spec/source-simd/gate-captured-meta.rs",
+    "path": "rust-target-features/tests/spec/source-simd/gate-captured-meta.rs.ref",
+    "before": "074b2caff74ee9136f5ac786839433d023f102d0",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
+  },
+  {
+    "test": "rust-target-features/tests/spec/source-simd/gate-captured-meta.rs",
+    "path": "rust-target-features/tests/spec/source-simd/gate-captured-meta.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
+  },
+  {
+    "test": "rust-target-features/tests/spec/source-simd/gate-captured-meta.rs",
+    "path": "rust-target-features/tests/spec/source-simd/gate-captured-meta.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "73854c292bee14b32fc036772d8ec048c6fac318",
+    "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
+  },
+  {
+    "test": "rust-target-features/tests/spec/source-simd/gate-defined-literal.rs",
+    "path": "rust-target-features/tests/spec/source-simd/gate-defined-literal.rs.ref",
+    "before": "da199a91d97556e0ff415774d8035e594e5a6330",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
+  },
+  {
+    "test": "rust-target-features/tests/spec/source-simd/gate-defined-literal.rs",
+    "path": "rust-target-features/tests/spec/source-simd/gate-defined-literal.rs.ref.exit_status",
+    "before": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "after": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
+  },
+  {
+    "test": "rust-target-features/tests/spec/source-simd/gate-defined-literal.rs",
+    "path": "rust-target-features/tests/spec/source-simd/gate-defined-literal.rs.ref.stderr",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "9986e71ecdefa9108450a08880a07c7aa036d628",
+    "reason": "In Rust 1.101 `#[repr(simd)]` needs `repr_simd` where the attribute is written, also when a macro that allows it internally takes the word from its caller. The case is rejected."
+  },
+  {
+    "test": "rust-target-features/tests/spec/target-features/inline-always.rs",
+    "path": "rust-target-features/tests/spec/target-features/README.md",
+    "before": "bb5d0d1c93c6cc8dc14de6df111974be27cd753b",
+    "after": "7dfd34168bcdb1db0ce203e6aabd0e7749324fb1",
+    "reason": "State the outcome of Rust 1.101 for `#[inline(always)]`."
+  },
+  {
+    "test": "rust-target-features/tests/spec/target-features/inline-always-generic.rs",
+    "path": "rust-target-features/tests/spec/target-features/inline-always-generic.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "13c6740db2699cbb1168e5d8226dc41a5d0d0acc",
+    "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
+  },
+  {
+    "test": "rust-target-features/tests/spec/target-features/inline-always-generic.rs",
+    "path": "rust-target-features/tests/spec/target-features/inline-always-generic.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
+  },
+  {
+    "test": "rust-target-features/tests/spec/target-features/inline-always-generic.rs",
+    "path": "rust-target-features/tests/spec/target-features/inline-always-generic.rs.ref.stderr",
+    "before": "7e4ac7c9b601fe549090cf57113a389e73713078",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
+  },
+  {
+    "test": "rust-target-features/tests/spec/target-features/inline-always-method.rs",
+    "path": "rust-target-features/tests/spec/target-features/inline-always-method.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "fd56429fb94f1f5687d3a42e8c4e47c030e46ee5",
+    "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
+  },
+  {
+    "test": "rust-target-features/tests/spec/target-features/inline-always-method.rs",
+    "path": "rust-target-features/tests/spec/target-features/inline-always-method.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
+  },
+  {
+    "test": "rust-target-features/tests/spec/target-features/inline-always-method.rs",
+    "path": "rust-target-features/tests/spec/target-features/inline-always-method.rs.ref.stderr",
+    "before": "95bfa6be0b2db5bcc3849cbe6dec1fc4a43e30c4",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
+  },
+  {
+    "test": "rust-target-features/tests/spec/target-features/inline-always.rs",
+    "path": "rust-target-features/tests/spec/target-features/inline-always.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "2203dc4424302ab1b62c2dab56745ef781245b1c",
+    "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
+  },
+  {
+    "test": "rust-target-features/tests/spec/target-features/inline-always.rs",
+    "path": "rust-target-features/tests/spec/target-features/inline-always.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
+  },
+  {
+    "test": "rust-target-features/tests/spec/target-features/inline-always.rs",
+    "path": "rust-target-features/tests/spec/target-features/inline-always.rs.ref.stderr",
+    "before": "4746721e0862e6536426f90a5941dc1bf6f2f3bb",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.101 `#[inline(always)]` may stand on a function with `#[target_feature]`. It is inlined only into callers with those features."
+  },
+  {
+    "test": "rust-target-features/tests/spec/target-features/inline-hint.rs",
+    "path": "rust-target-features/tests/target-capabilities.json",
+    "before": "67eaf8cdb51fc34928ffc913e5ff39a08c79b0c0",
+    "after": "c729084f4f5b8cc3ee17c8505806dc534e129a95",
+    "reason": "Rust 1.101 removed the target feature `amx-tf32` with its two intrinsics."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs",
+    "path": "rust-trait-solving/tests/README.md",
+    "before": "06d5704dd73cf64a0b69af3d6b8cb570d4b66764",
+    "after": "fd3e020f6d3f9e89d144c2b7cdc515bf02ebb486",
+    "reason": "Rust 1.101 accepts four programs whose parameter defaults name an associated type."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs",
+    "path": "rust-trait-solving/tests/manifest.json",
+    "before": "afbdeb51a120b13ee610c2104de95283a05acb9b",
+    "after": "38caa60b6da812488ef274fc438501729607f337",
+    "reason": "Rust 1.101 accepts four programs whose parameter defaults name an associated type."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/alias-default.rs",
+    "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/alias-default.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "e79e9d0c431a4f4ab19c1cc6948c9e41590f49ca",
+    "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/alias-default.rs",
+    "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/alias-default.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/alias-default.rs",
+    "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/alias-default.rs.ref.stderr",
+    "before": "976fa08200909d57325ec810a6198285cebed47c",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default-qualified.rs",
+    "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default-qualified.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "efbb6c9546ccdadb3c2e13284e6baccb9b37504c",
+    "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default-qualified.rs",
+    "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default-qualified.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default-qualified.rs",
+    "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default-qualified.rs.ref.stderr",
+    "before": "aef86d3a7da0158a0d61d9dc73c064bd33581edc",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default.rs",
+    "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "3b552b688fe242e912489587b5cb8be708c030e0",
+    "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default.rs",
+    "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default.rs",
+    "path": "rust-trait-solving/tests/spec/projections/shorthand/lowir/generic-default.rs.ref.stderr",
+    "before": "aef86d3a7da0158a0d61d9dc73c064bd33581edc",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs",
+    "path": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "550f13b04a6099e9745b83ba59e3391ca468ffe0",
+    "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs",
+    "path": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
+  },
+  {
+    "test": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs",
+    "path": "rust-trait-solving/tests/spec/projections/shorthand/semantics/generic-default.rs.ref.stderr",
+    "before": "aef86d3a7da0158a0d61d9dc73c064bd33581edc",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.101 the default of a type parameter may name an associated type of an earlier parameter as `T::Item`. The program is accepted."
+  },
+  {
+    "test": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs",
+    "path": "rust-traits/tests/manifest.json",
+    "before": "91e592d1a4a75f61705046bafa571e5ba7679562",
+    "after": "8be72a828e2034ccb980c8bcdad24904b1f0a572",
+    "reason": "Rust 1.101 accepts a repeated `#[rustc_on_unimplemented]`."
+  },
+  {
+    "test": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs",
+    "path": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "38e8e6adcaf35edae538bdbefc351fe70d9b556e",
+    "reason": "In Rust 1.101 a second `#[rustc_on_unimplemented]` is ignored with a warning, as the public directives are. The program is accepted."
+  },
+  {
+    "test": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs",
+    "path": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "In Rust 1.101 a second `#[rustc_on_unimplemented]` is ignored with a warning, as the public directives are. The program is accepted."
+  },
+  {
+    "test": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs",
+    "path": "rust-traits/tests/spec/trait-diagnostics/diagnostic-duplicate.rs.ref.stderr",
+    "before": "be2e252b7354afc1067824688c68b70f2d7ca320",
+    "after": "dda9248a336c259612de1bce8f6c26a67ddf2a03",
+    "reason": "In Rust 1.101 a second `#[rustc_on_unimplemented]` is ignored with a warning, as the public directives are. The program is accepted."
+  },
+  {
+    "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs",
+    "path": "rust-unsafe-semantics/tests/manifest.json",
+    "before": "c67348c6803c5effc0fa013366888aa883ea11ba",
+    "after": "226f6109636867931bdfb76f6c222bd1a0397131",
+    "reason": "Rust 1.101 accepts two programs with an aligned type in a packed one."
+  },
+  {
+    "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union-container.rs",
+    "path": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union-container.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "bc1c21b6679760ce5b192ba7e6d093516afb8d2c",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
+  },
+  {
+    "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union-container.rs",
+    "path": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union-container.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
+  },
+  {
+    "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union-container.rs",
+    "path": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union-container.rs.ref.stderr",
+    "before": "8d44d3974785ea9b814853cc0a3d33109c9a1ec7",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
+  },
+  {
+    "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs",
+    "path": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "6b76920cd7175a2b9982dff436777cf60372c345",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
+  },
+  {
+    "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs",
+    "path": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
+  },
+  {
+    "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs",
+    "path": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs.ref.stderr",
+    "before": "5058e313eba0d7be1aae686a70d5c482294e99b1",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
+  },
+  {
+    "test": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs",
+    "path": "rust-unsized-types/tests/manifest.json",
+    "before": "5c8cd906aea00d891552750850d086154075594f",
+    "after": "54d3f3fe7f454db02a493ac0d1e4b7c649756899",
+    "reason": "Rust 1.101 accepts a program with an aligned type in a packed one."
+  },
+  {
+    "test": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs",
+    "path": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs.ref",
+    "before": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "after": "6b76920cd7175a2b9982dff436777cf60372c345",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
+  },
+  {
+    "test": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs",
+    "path": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs.ref.exit_status",
+    "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",
+    "after": "573541ac9702dd3969c9bc859d2b91ec1f7e6e56",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
+  },
+  {
+    "test": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs",
+    "path": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs.ref.stderr",
+    "before": "5fae0b5d5b2fe21aa4fc5c67ac39e56574f101e8",
+    "after": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
+  },
+  {
+    "test": "rust-upstream-crates/tests/spec/unicode-consumers/identifiers.rs",
+    "path": "rust-upstream-crates/tests/spec/unicode-consumers/normalization.stdout",
+    "before": "a6c6592148490305bacd8460084e07c2d05c72c0",
+    "after": "7bfb6c9195bcaf1657d12027de1d1f9913144117",
+    "reason": "Since Rust 1.99 `{:?}` prints U+FF9E as itself instead of escaping it, which changes three lines of the output."
+  },
+  {
+    "test": "rust-upstream-crates/tests/spec/unicode-consumers/identifiers.rs",
+    "path": "rust-upstream-crates/tests/unicode-consumer-outcomes.json",
+    "before": "45480173e29b8b31e1b39c182703e4ed44d0df49",
+    "after": "491774db0d944c067c4c3a3c7174c524a2908b50",
+    "reason": "Since Rust 1.99 `{:?}` prints U+FF9E as itself instead of escaping it, which changes three lines of the output."
+  },
+  {
+    "test": "rust-crate-builds/tests/grading/never-editions/unit-only-2021.rs",
+    "path": "rust-crate-builds/tests/units/build-editions.json",
+    "before": "c1cee2b73c3bcb21d579ebbbcf28622c6082a527",
+    "after": "1fdc4b40c3ae9a16c93401693f91045d2dd2ec41",
+    "reason": "Since Rust 1.100 the fallback of a diverging expression is `!` in every edition, which changes the four 2021 cases."
+  },
+  {
+    "test": "rust-ffi/tests/spec/conventions/c-call-trait.rs",
+    "path": "rust-ffi/tests/units/c-abi.json",
+    "before": "57e1f34f558231ed67502337d57281b617c758aa",
+    "after": "ed20485a2da0e6b12c7ae5fab9c330f68a370b71",
+    "reason": "The two programs that call a C function through a trait are accepted since Rust 1.101."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs",
+    "path": "rust-intrinsics-and-atomics/tests/units/intrinsic-closure.json",
+    "before": "d75efc6a62d8723da90679fe25b5c858b58c9e35",
+    "after": "4f57464ce6bd4e53d46363d232374855a7197d0f",
+    "reason": "Rust 1.101 rejects four unaligned byte fills in constants and accepts an aligned field in a packed type."
+  },
+  {
+    "test": "rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-one.rs",
+    "path": "rust-intrinsics-and-atomics/tests/units/runtime-memory.json",
+    "before": "5f2f9cab3cc6669ba23399e9b622ea66b2650deb",
+    "after": "4f10f05b5ac30ac69ecb160e37d05e8d082fc3bd",
+    "reason": "Rust 1.101 rejects four unaligned byte fills in constants and accepts an aligned field in a packed type."
+  },
+  {
+    "test": "rust-unsafe-semantics/tests/spec/unions/packed-aligned-union.rs",
+    "path": "rust-unsafe-semantics/tests/units/unsafe-places.json",
+    "before": "beef90e6e3b0088bbb38bc04836f8a38d57a0515",
+    "after": "55b03581bd60001e5e33f7412ae81ae6c14398c9",
+    "reason": "Rust 1.101 accepts two programs with an aligned type in a packed one."
+  },
+  {
+    "test": "rust-editions/tests/spec/advisory-requests/both-default.rs",
+    "path": "rust-editions/tests/hosted-dead-code-nested-expect-inner.json",
+    "before": "07eaa7002e209851a73c376be6ba13cc8b9cfed2",
+    "after": "c597b90fede11393323f708ce5d70cc58e758de2",
+    "reason": "Since Rust 1.100 a dead item inside a dead one meets its expectation of `dead_code`, though it is not reported. The program is accepted."
+  },
+  {
+    "test": "rust-crate-metadata/tests/spec/native-link-modifiers/whole-archive.rs",
+    "path": "rust-crate-metadata/tests/manifest.json",
+    "before": "ee3084e764d082b282db2363c6009c6532859018",
+    "after": "3e7dd8a52c7d22ad1f543e0b5a29de721a2fc5c8",
+    "reason": "Run the fixtures of `#[link]`, which no manifest named: the 56 imported ones, and 17 new ones for the other modifiers and forms."
+  },
+  {
+    "test": "rust-crate-metadata/tests/spec/native-link-modifiers/whole-archive.rs",
+    "path": "rust-crate-metadata/tests/spec/conditional-native-links/README.md",
+    "before": "f6427d13e334f6c9282606032cd967e81b5fa8c6",
+    "after": "e8de5788d92e65475c5419eb6200361737666326",
+    "reason": "Every modifier has its effect now, and the manifest of the lesson runs the fixtures."
+  },
+  {
+    "test": "rust-crate-metadata/tests/spec/native-link-modifiers/whole-archive.rs",
+    "path": "rust-crate-metadata/tests/spec/native-link-modifiers/README.md",
+    "before": "268eb718abb6f2a94b750188d503222630d1c636",
+    "after": "330847f42b8f55fca9199734e5b4a901dd4a90a3",
+    "reason": "Every modifier has its effect now, and the manifest of the lesson runs the fixtures."
+  },
+  {
+    "test": "rust-crate-metadata/tests/spec/native-link-modifiers/whole-archive.rs",
+    "path": "rust-crate-metadata/tests/units/declarations.json",
+    "before": "b32221fb5d8b88ff91343d77d584e166bdf2102d",
+    "after": "bfd72e7ef800a3f1cfb9bfb9feef16c58bbd0d75",
+    "reason": "Run the fixtures of `#[link]`, which no manifest named: the 56 imported ones, and 17 new ones for the other modifiers and forms."
+  },
+  {
+    "test": "rust-macro-expansion/tests/spec/bare-atomic/bare-macro-no-permission.rs",
+    "path": "rust-macro-expansion/tests/spec/bare-atomic/bare-macro-no-permission.rs.ref.stderr",
+    "before": "21c32f68befee2ec779d4c663afde92c73870919",
+    "after": "66f8300184501086c71cbfd40bc3ee53274bdb0b",
+    "reason": "A gated `cfg` option that a macro produces is reported where the macro writes it. The recorded offset, 205, was past the end of the file."
+  }
 ]

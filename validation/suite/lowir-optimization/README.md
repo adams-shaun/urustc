@@ -1110,6 +1110,11 @@ all registers alone, unlike a call. So an address that is cheap to make again
 after a call can still move out of this loop. Do not move the load of
 `read_again`.
 
+In `755-a-name-from-a-table`, the last passes over a function find that a length
+is constant, and compare eight bytes in place. Run these passes at the level that
+was asked for, like the ones before. At O2, the comparison keeps the `xor` of the
+two words.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is
