@@ -1,0 +1,83 @@
+machine_ir x86_64 <host-target>
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+global @table
+  storage data
+  item i64 1
+  item i64 2
+  item i64 3
+  item i64 4
+  item i64 5
+  item i64 6
+  item i64 7
+  item i64 8
+
+function @look_up
+  abi
+    param %word -> rdi : i64
+    param %table -> rsi : ptr
+    return i64 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    mov <gpr0>, 1099511628211
+    mov rax, rdi
+    imul rax, <gpr0>
+    mov rcx, rax
+    shr rcx, 32
+    xor rax, rcx
+    zext.i32 rcx, rax
+    imul rcx, 8
+    shr rcx, 32
+    add rax, [rsi+rcx*8]
+    ret rax
+
+function @one_more
+  abi
+    param %word -> rdi : i64
+    return i64 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    mov rax, rdi
+    and rax, 8589934591
+    imul rax, rdi
+    ret rax
+
+function @main
+  abi
+    return i64 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve <gpr1>
+
+  block ^entry
+    mov rdi, 3
+    lea rsi, @table
+    call @look_up [args=(rsi,rdi)]
+    mov <gpr1>, rax
+    mov rdi, 12884901891
+    call @one_more [args=(rdi)]
+    cmp.i64 <gpr1>, 3298534884890
+    setne <gpr1>
+    movzx <gpr1>, <gpr1>
+    cmp.i64 rax, 51539607561
+    setne rax
+    movzx rax, rax
+    or rax, <gpr1>
+    ret rax

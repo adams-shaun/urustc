@@ -2343,20 +2343,20 @@ impl<'q> Selecting<'q> {
         } else {
             TypeKind::I64
         };
-        // A register mask that extracts a byte or word is a single
-        // zero extension even when the original value stays live.
+        // A register mask that extracts the low byte, word or half is a
+        // single zero extension even when the original value stays live.
         if self.state_.level_ >= 3
             && !self.state_.i386_
             && op == BinaryOp::And
             && a.kind == OperandKind::Reg
             && b.kind == OperandKind::Imm
-            && matches!(b.imm, 255 | 65535)
+            && (matches!(b.imm, 255 | 65535) || (b.imm == 0xffff_ffff && kind == TypeKind::I64))
             && matches!(kind, TypeKind::I64 | TypeKind::I32 | TypeKind::U32)
         {
-            let from = if b.imm == 255 {
-                TypeKind::U8
-            } else {
-                TypeKind::U16
+            let from = match b.imm {
+                255 => TypeKind::U8,
+                65535 => TypeKind::U16,
+                _ => TypeKind::U32,
             };
             self.emit2(Op::Zext, from, dst, a)?;
         } else if minus_one && b.imm > 7 && a.reg != d {

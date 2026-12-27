@@ -207,6 +207,11 @@ keeps both in registers until its last use. Where many loads share the two,
 compute their sum once and name it with a distance. In `two` there are only
 two loads, and each can name the base and the index.
 
+In `526-half-of-a-hash` at O3, a mask keeps the low 32 bits of a hash that is
+used again. The copy to another register can be a 32-bit move, which clears the
+upper half, so the mask needs no `and`. A mask of 33 bits does need one, as in
+`one_more`.
+
 When combining scaled arithmetic with an address calculation, preserve the
 operation width, wrapped bits, live intermediate values and any observed flags.
 Include both the base and index when considering reuse at a scalar load;

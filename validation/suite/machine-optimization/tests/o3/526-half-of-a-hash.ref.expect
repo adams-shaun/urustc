@@ -1,0 +1,4 @@
+# explicit-outcomes
+none(/4294967295/) in @look_up
+none(and) in @look_up
+count(/8589934591/) >= 1 in @one_more
