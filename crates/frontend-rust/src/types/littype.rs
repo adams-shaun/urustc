@@ -206,30 +206,14 @@ impl Body<'_, '_> {
     }
 
     /// Whether a negation's operand is a literal (through groups); the
-    /// literal is then range-checked as negative.
-    ///
-    /// rustc's overflowing-literals lint (`TypeLimits::check_expr`)
-    /// negates a negation's operand unless that negation is itself the
-    /// operand of one, so a literal under a chain of negations (through
-    /// groups) is negative only for an odd chain: `-(-128i8)` checks
-    /// `128i8` as positive and is rejected (`promotion/cases-013`),
-    /// `-(-127i8)` and `-(128i8)` are accepted. Each negation of the
-    /// chain toggles the literal, innermost first.
+    /// literal is then range-checked as negative. Another negation around
+    /// this one says nothing of the literal: `-(-128i8)` overflows as it is
+    /// evaluated (rustc's `TypeLimits`; before Rust 1.101 an even chain of
+    /// negations left its literal positive).
     pub fn negate_literal(&mut self, operand: NodeId) -> bool {
         let mut node = operand;
         while let Kind::Group(inner) = self.ast.node(node).kind {
             node = inner;
-        }
-        let literal = matches!(self.ast.node(node).kind, Kind::Literal(_));
-        while let Kind::Unary {
-            op: UnOp::Negate,
-            operand,
-        } = self.ast.node(node).kind
-        {
-            node = operand;
-            while let Kind::Group(inner) = self.ast.node(node).kind {
-                node = inner;
-            }
         }
         if !matches!(self.ast.node(node).kind, Kind::Literal(_)) {
             return false;
@@ -238,10 +222,10 @@ impl Body<'_, '_> {
             if *at == node.index()
                 && let PFact::Literal { negated, .. } = fact
             {
-                *negated = !*negated;
+                *negated = true;
                 break;
             }
         }
-        literal
+        true
     }
 }

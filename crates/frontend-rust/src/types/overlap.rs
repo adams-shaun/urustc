@@ -5,7 +5,6 @@
 //! [`impl_binds`], [`may_unify`]) treats unbound parameters and
 //! projections as wildcards and never decides on regions.
 
-use super::conv::Conv;
 use super::features::Feature;
 use super::quantified::local_slot;
 use super::traits::{Lang, OVERLAP, TraitRef, Traits, head_key};
@@ -615,7 +614,7 @@ impl Cx<'_> {
     }
 
     /// Whether goal `goal` of a source core's call trait `def` cannot
-    /// hold where no written impl decides it: a safe Rust function pointer
+    /// hold where no written impl decides it: a safe function pointer
     /// implements each with its own inputs, and an object those its
     /// principal's closure names. `None` for another trait or `Self`.
     fn declared_call_refuted(
@@ -637,7 +636,7 @@ impl Cx<'_> {
                 params,
                 ..
             } => {
-                if is_unsafe || c_abi != Conv::Rust {
+                if is_unsafe || !c_abi.implements_fn() {
                     return Some(true);
                 }
                 let inputs = self.resolve_param(inputs, subst);

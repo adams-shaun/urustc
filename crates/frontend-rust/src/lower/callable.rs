@@ -9,13 +9,16 @@
 //! its target `@rg.callable.target.N` (numbered in demand order): the
 //! slot's procedure taking the data address and the call's arguments,
 //! which calls the item or closure body directly with the arguments
-//! (the data address unused) or the pointer the data address holds.
+//! (the data address unused) or the pointer the data address holds. An
+//! item or pointer of C's convention is called by that one, so its target
+//! moves each argument and the result between the two
+//! ([`Lower::foreign_target`]).
 
 use super::aggr::Repr;
 use super::{LResult, Lower, UNSUPPORTED};
-use crate::lowered::{Inst, Operand, SYM_VIRTUAL, Sym, Term, Ty};
+use crate::lowered::{CallAbi, Classes, Inst, Operand, SYM_VIRTUAL, Sym, Term, Ty};
 use crate::names::NONE;
-use crate::types::ty::{TyId, TyKind};
+use crate::types::ty::{List, TyId, TyKind};
 
 impl Lower<'_> {
     /// The procedure of slot `at` of object `object`'s table for
@@ -157,6 +160,7 @@ impl Lower<'_> {
                 // (A provider-compiled function is its declaration, core.)
                 (self.body_of.get(def as usize).is_some_and(|&at| at != NONE)
                     || self.is_ctor(def)
+                    || self.k.foreign.contains_key(&def)
                     || self.mono.declared.contains_key(&def))
                 .then_some(def)?
             }
@@ -184,11 +188,13 @@ impl Lower<'_> {
             TyKind::Tuple(items) if output != NONE => (items, output),
             _ => return Err(unsupported()),
         };
+        let signature_of = (params, result);
         let result = self.repr(result).ok_or_else(unsupported)?;
         let mut kinds = Vec::new();
         for &p in self.typed.types.list(params) {
             kinds.push(self.repr(p).ok_or_else(unsupported)?.abi());
         }
+        let (conv, own) = self.called_conv(signature, concrete);
         let pointer = matches!(self.typed.types.kind(concrete), TyKind::Function { .. });
         let direct = match pointer {
             true => None,
@@ -216,6 +222,13 @@ impl Lower<'_> {
                 Operand::Temp(dst)
             }
         };
+        if conv.is_c() {
+            self.c_signature(own)
+                .map_err(|message| super::LowerError::new(0, 0, message))?;
+            let ret = self.foreign_target(callee, signature_of, env + 1)?;
+            self.finish(SYM_VIRTUAL + n, first, count, ret, false, false);
+            return Ok(());
+        }
         let start = self.p.args.len();
         let sig = match direct {
             Some(_) => u32::MAX,
@@ -264,6 +277,156 @@ impl Lower<'_> {
             false,
         );
         Ok(())
+    }
+
+    /// The call of `callee` by C's convention that ends a target whose
+    /// parameters from `at` on are arguments of types `params` as Rust's
+    /// convention passes them, returning a result of type `result` by
+    /// that convention. Returns the target's own result type.
+    fn foreign_target(
+        &mut self,
+        callee: Operand,
+        (params, result): (List, TyId),
+        mut at: u32,
+    ) -> LResult<Ty> {
+        let refused = |message| super::LowerError::new(0, 0, message);
+        let mut passed = Vec::new();
+        let mut boundaries = Vec::new();
+        for &t in self.typed.types.list(params) {
+            let given = self.repr(t).ok_or_else(|| refused(UNSUPPORTED))?;
+            let found = self.c_repr(t).map_err(refused)?;
+            let boundary = self.passed_as(t, found);
+            boundaries.push(boundary);
+            if given.abi().is_none() {
+                continue;
+            }
+            let param = Operand::Param(at);
+            at += 1;
+            passed.push(match boundary.0 {
+                Repr::Zero => continue,
+                Repr::Scalar(_) => param,
+                Repr::Obj { abi: Some(ty), .. }
+                    if !given.out_pointer() && given.abi() == Some(ty) =>
+                {
+                    param
+                }
+                Repr::Obj { abi: Some(ty), .. } => {
+                    let from = self.received(given, param);
+                    self.load_whole(t, ty, from)
+                }
+                Repr::Obj { size, align, .. } => {
+                    let from = self.received(given, param);
+                    match boundary.1 {
+                        Classes::INDIRECT => from,
+                        _ => {
+                            let slot = self.exact_slot(size, align);
+                            let to = self.copy_slot(slot);
+                            self.transfer(t, from, align, to, align);
+                            Operand::Slot(slot)
+                        }
+                    }
+                }
+            });
+        }
+        let objs = self.p.abi_objs.len() as u32;
+        let sig = match callee {
+            Operand::Sym(_) => u32::MAX,
+            _ => self.p.types.len() as u32,
+        };
+        if sig != u32::MAX {
+            for boundary in boundaries {
+                self.push_param(boundary, true);
+            }
+        }
+        let count = passed.len() as u32;
+        self.p.args.extend(passed);
+        let call = self.call_site(callee, count, sig, false);
+        let wanted = self.repr(result).ok_or_else(|| refused(UNSUPPORTED))?;
+        let boundary = self.c_repr(result).map_err(refused)?;
+        let whole = Self::obj_abi(boundary);
+        if whole.is_some() || self.p.abi_objs.len() as u32 > objs {
+            let tails = self.p.tails.len() as u32;
+            let facts = CallAbi {
+                ret: whole,
+                objs,
+                variadic: false,
+                fixed: count,
+                tails: (tails, tails),
+            };
+            self.p.call_abis.push((call, facts));
+        }
+        let ret = match whole {
+            Some(_) => Some(Ty::Obj),
+            None => boundary.0.abi(),
+        };
+        let Some(ty) = ret else {
+            let ret = Ty::Void;
+            self.emit(Inst::Call { dst: 0, ret, call });
+            self.terminate(Term::ReturnVoid);
+            return Ok(ret);
+        };
+        let dst = match whole {
+            Some(_) => {
+                self.f.c_objs += 1;
+                self.f.c_objs - 1
+            }
+            None => self.temp(),
+        };
+        self.emit(Inst::Call { dst, ret: ty, call });
+        let same = whole.is_none() && !wanted.out_pointer() && wanted.abi() == Some(ty);
+        let value = if same {
+            Operand::Temp(dst)
+        } else {
+            let to = match (wanted, wanted.out_pointer()) {
+                (Repr::Obj { size, align, .. }, false) => {
+                    let slot = self.obj_slot(size, align);
+                    self.slot_addr(slot)
+                }
+                _ => Operand::Param(0),
+            };
+            match whole {
+                Some(obj) => {
+                    let desc = self.p.objs.len() as u32;
+                    self.p.objs.push((obj.size, obj.align));
+                    let src = Operand::Obj(dst);
+                    self.emit(Inst::CopyObj { obj: desc, src, dst: to });
+                }
+                None => {
+                    let value = Operand::Temp(dst);
+                    self.emit(Inst::StorePtr { ty, value, ptr: to });
+                }
+            }
+            match wanted.abi().filter(|_| !wanted.out_pointer()) {
+                Some(ty) => self.load_whole(result, ty, to),
+                None => {
+                    self.terminate(Term::ReturnVoid);
+                    return Ok(Ty::Void);
+                }
+            }
+        };
+        let ty = wanted.abi().unwrap_or(ty);
+        self.terminate(Term::Return { ty, value });
+        Ok(ty)
+    }
+
+    /// The address of an object that Rust's convention passes as `param`:
+    /// its own, or that of a slot for the scalar it travels as.
+    fn received(&mut self, given: Repr, param: Operand) -> Operand {
+        let Repr::Obj {
+            size,
+            align,
+            abi: Some(ty),
+        } = given
+        else {
+            return param;
+        };
+        let slot = self.obj_slot(size, align);
+        self.emit(Inst::Store {
+            ty,
+            value: param,
+            slot,
+        });
+        self.slot_addr(slot)
     }
 
     /// Whether slot `slot` of object `object`'s layout is a source core's

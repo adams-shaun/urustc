@@ -105,10 +105,11 @@ pub(super) fn comparison_method(op: crate::syntax::BinOp) -> (usize, &'static st
     (comparison_lang(op), name)
 }
 
-/// An overloaded binary operator with an operand of unknown type
+/// An overloaded operator with an operand of unknown type
 /// ([`Body::settle_open_operators`]).
 pub(super) struct OpenOperator {
     node: NodeId,
+    /// Of a unary operator, its operand twice.
     operands: (T, T),
     /// Where its call's facts start.
     facts: usize,
@@ -868,15 +869,8 @@ impl Body<'_, '_> {
             self.inf.projections[at as usize].brought = node.index();
             self.result_projections.push(at);
         }
-        // The views keep an operator's call as it was typed.
-        let views = self.cx.semantics || self.cx.types_view;
-        if !views && (self.is_type_var(tl) || self.is_type_var(tr)) {
-            self.open_operators.push(OpenOperator {
-                node,
-                operands: (tl, tr),
-                facts: start,
-                region_use: (self.region_uses.len() > uses).then_some(uses),
-            });
+        if self.is_type_var(tl) || self.is_type_var(tr) {
+            self.keep_open(node, (tl, tr), start, uses);
         }
         Ok(result)
     }
@@ -908,6 +902,77 @@ impl Body<'_, '_> {
         Ok(result)
     }
 
+    /// The call of `-` or `!` at `node`, whose trait method `member` is,
+    /// over an operand of unknown type `t`: what follows may tell the type
+    /// (`let x = Default::default(); let y = !x; let _: u8 = x;`).
+    pub(super) fn open_unary(&mut self, node: NodeId, member: (u32, u32), t: T) -> TResult<T> {
+        let (start, uses) = (self.facts.len(), self.region_uses.len());
+        let result = self.trait_method_call(node, member, &[t], 0, 0)?;
+        self.keep_open(node, (t, t), start, uses);
+        Ok(result)
+    }
+
+    /// Keeps the operator `node` over `operands`, one of unknown type,
+    /// whose call has the facts from `facts` and may have the region use
+    /// `uses`. The views keep an operator's call as it was typed.
+    fn keep_open(&mut self, node: NodeId, operands: (T, T), facts: usize, uses: usize) {
+        if !(self.cx.semantics || self.cx.types_view) {
+            self.open_operators.push(OpenOperator {
+                node,
+                operands,
+                facts,
+                region_use: (self.region_uses.len() > uses).then_some(uses),
+            });
+        }
+    }
+
+    /// The facts of `open` if its operands turned out to be scalars of the
+    /// builtin operation: the operation's, and what it takes, which holds.
+    fn builtin_facts(&mut self, open: &OpenOperator) -> Option<(PFact, PFact)> {
+        use super::body::{Operator, class_admits};
+        use crate::syntax::{BinOp, UnOp};
+        let (left, right) = open.operands;
+        let (tl, tr) = (self.resolve(left)?, self.resolve(right)?);
+        let check = |class, op| PFact::Check {
+            ty: left,
+            class,
+            op,
+        };
+        match self.ast.node(open.node).kind {
+            Kind::Unary { op, .. } => {
+                let negate = op == UnOp::Negate;
+                let class = match negate {
+                    true => OpClass::Signed,
+                    false => OpClass::Logical,
+                };
+                let fact = PFact::Unary {
+                    negate,
+                    operand: left,
+                    literal: false,
+                };
+                class_admits(class, tl).then_some((fact, check(class, Operator::Unary)))
+            }
+            Kind::Binary { op, .. } => {
+                let base = op.compound_base().unwrap_or(op);
+                let shift = matches!(base, BinOp::Shl | BinOp::Shr);
+                let class = super::control::binary_class(base);
+                let builtin = match shift {
+                    true => super::ty::as_int(tl).is_some() && super::ty::as_int(tr).is_some(),
+                    false => tl == tr && class_admits(class, tl),
+                };
+                let class = if shift { OpClass::Logical } else { class };
+                let holds = check(class, Operator::Binary);
+                // A compound assignment has a fact of its own.
+                let fact = match op.is_compound() {
+                    true => holds,
+                    false => PFact::Binary { op, left, right },
+                };
+                builtin.then_some((fact, holds))
+            }
+            _ => None,
+        }
+    }
+
     /// Makes the overloaded operators whose operands turned out to be
     /// scalars of the builtin operation that operation (rustc's
     /// `fix_scalar_builtin_expr`), once the body's types are known.
@@ -915,43 +980,14 @@ impl Body<'_, '_> {
         // The last first: a removed region use's place is taken by the
         // last one, never by an earlier operator's.
         for open in std::mem::take(&mut self.open_operators).into_iter().rev() {
-            let Kind::Binary { op, .. } = self.ast.node(open.node).kind else {
+            let Some((operation, holds)) = self.builtin_facts(&open) else {
                 continue;
-            };
-            let (left, right) = open.operands;
-            let (Some(tl), Some(tr)) = (self.resolve(left), self.resolve(right)) else {
-                continue;
-            };
-            let compound = op.is_compound();
-            let base = op.compound_base().unwrap_or(op);
-            let class = super::control::binary_class(base);
-            let builtin = match base {
-                crate::syntax::BinOp::Shl | crate::syntax::BinOp::Shr => {
-                    super::ty::as_int(tl).is_some() && super::ty::as_int(tr).is_some()
-                }
-                _ => tl == tr && super::body::class_admits(class, tl),
-            };
-            if !builtin {
-                continue;
-            }
-            // (Holds: what the operation takes. A compound assignment
-            // has a fact of its own.)
-            let holds = PFact::Check {
-                ty: left,
-                class: match base {
-                    crate::syntax::BinOp::Shl | crate::syntax::BinOp::Shr => OpClass::Logical,
-                    _ => class,
-                },
-                op: super::body::Operator::Binary,
             };
             let own = open.node.index();
             for (node, fact) in &mut self.facts[open.facts..] {
                 match fact {
                     _ if *node != own => {}
-                    PFact::Call { .. } if !compound => {
-                        *fact = PFact::Binary { op, left, right };
-                    }
-                    PFact::Call { .. } => *fact = holds,
+                    PFact::Call { .. } => *fact = operation,
                     PFact::Method { .. } => {
                         *fact = holds;
                         break;

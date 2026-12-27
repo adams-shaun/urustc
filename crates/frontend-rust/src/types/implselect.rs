@@ -5,7 +5,6 @@
 //! constants, size checks and monomorphization select here; bodies
 //! select through [`super::solve`].
 
-use super::conv::Conv;
 use super::overlap::{HeaderMatch, impl_binds, may_match_impl, names_unbound};
 use super::settled::Lifetimes;
 use super::traits::{Lang, TraitRef, match_concrete, match_deferring};
@@ -500,7 +499,7 @@ impl super::Typed {
                             TyKind::Function { params, .. },
                         ) => {
                             let count = |l: List| self.types.list(l).len();
-                            !is_unsafe && c_abi == Conv::Rust && count(given) == count(params)
+                            !is_unsafe && c_abi.implements_fn() && count(given) == count(params)
                         }
                         _ => true,
                     }

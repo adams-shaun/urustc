@@ -15,8 +15,8 @@ use super::objcoerce::goal;
 use super::solve::{Goal, Outcome};
 use super::ty::{List, Region, TyId, TyKind};
 use super::{TResult, TypeError};
-use crate::names::NONE;
-use crate::syntax::NodeId;
+use crate::names::{DefKind, NONE, Ns};
+use crate::syntax::{Kind, NodeId, UnOp};
 
 /// A coercion [`Body::pending_object`] completes as the body ends: its
 /// node, source and target types, the source pointer's mutability,
@@ -68,6 +68,51 @@ impl Body<'_, '_> {
         self.pending_objects
             .push((node, from, to, (m1, x, reference), (m2, y), raw));
         Ok(true)
+    }
+
+    /// Whether `node` borrows a local whose type `x` is unknown, toward
+    /// object `y`. A local is sized, so it is no such object itself
+    /// (rustc's `type_var_is_sized`): `let x = Default::default(); let y:
+    /// &dyn Debug = &x; let _: i32 = x;`.
+    pub(super) fn open_local(&mut self, mut node: NodeId, x: T, y: T) -> bool {
+        if !matches!(self.view(x), View::Var(var) if self.inf.var_kind(var) == VarKind::General)
+            || self.inf.pending_projection_var(x)
+            || self.inf.object_targs(y, &self.cx.out.types).is_none()
+        {
+            return false;
+        }
+        let mut borrowed = false;
+        loop {
+            node = match self.ast.node(node).kind {
+                Kind::Group(inner) => inner,
+                Kind::Unary {
+                    op: UnOp::Borrow | UnOp::BorrowMut,
+                    operand,
+                } if !borrowed => {
+                    borrowed = true;
+                    operand
+                }
+                Kind::Name if borrowed => break,
+                _ => return false,
+            };
+        }
+        (self.cx.reference(self.file, node, Ns::Value))
+            .is_some_and(|def| self.cx.k.defs[def as usize].kind == DefKind::Local)
+    }
+
+    /// The coercion at `node` of a borrow `from` of a sized value of
+    /// unknown type `x` to `to`, a reference to object `y`
+    /// ([`Body::open_local`]).
+    pub(super) fn open_object(
+        &mut self,
+        node: NodeId,
+        (from, to): (T, T),
+        (m1, x): (bool, T),
+        target: (bool, T),
+    ) {
+        self.pending_goals(node, x, target.1);
+        self.pending_objects
+            .push((node, from, to, (m1, x, true), target, false));
     }
 
     /// A smart pointer's pointee `x` unsizing to one whose object `y` is

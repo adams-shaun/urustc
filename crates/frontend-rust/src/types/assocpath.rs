@@ -15,7 +15,6 @@ use crate::names::{DefKind, NONE};
 use crate::syntax::{Kind, NodeId};
 
 const SELF_SHORTHAND: &str = "shorthand Self associated type requires a prepared trait owner";
-const DEFAULT_SHORTHAND: &str = "generic defaults require explicit trait qualification";
 const CYCLE: &str = "cycle in associated type normalization";
 const HIGHER_RANKED_SHORTHAND: &str =
     "associated type requires explicit higher-ranked trait qualification";
@@ -321,9 +320,6 @@ impl Cx<'_> {
         if self.k.defs[base as usize].kind != DefKind::SelfType {
             return Err(self.error(file, node, SHORTHAND));
         }
-        if lower.default {
-            return Err(self.error(file, node, DEFAULT_SHORTHAND));
-        }
         // A trait's `Self::Item`: the identity projection, its lifetimes
         // the member binder's first indices.
         if let Some(t) = self.out.traits.of_self.get(&base).map(|&t| t as usize) {
@@ -569,9 +565,6 @@ impl Cx<'_> {
         last: NodeId,
     ) -> TResult<T> {
         let file = lower.file;
-        if lower.default {
-            return Err(self.error(file, node, DEFAULT_SHORTHAND));
-        }
         let Some(&term) = self.out.param_terms.get(&param) else {
             return Err(self.error(file, last, UNSUPPORTED));
         };

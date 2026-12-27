@@ -231,9 +231,6 @@ pub struct Lower<'l> {
     /// with concrete arguments, checked against the aggregates' bounds
     /// after the function's assumptions.
     pub nominal: Option<Vec<NominalUse>>,
-    /// A generic parameter default is being lowered: a parameter's
-    /// shorthand projection cannot see its bounds there.
-    pub default: bool,
     /// An impl header's `Self` and its target, lowered in the header's
     /// frame, while its trait reference lowers.
     pub impl_self: Option<(u32, TyId)>,
@@ -538,7 +535,6 @@ impl<'l> Lower<'l> {
             result: None,
             fresh: Vec::new(),
             nominal: None,
-            default: false,
             impl_self: None,
             sites: Vec::new(),
             probe: None,

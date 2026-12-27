@@ -1152,7 +1152,6 @@ impl Cx<'_> {
             let t = {
                 let mut lower = Lower::new(file, Mode::Alias, None, &mut nodes);
                 lower.declare(declared);
-                lower.default = true;
                 self.lower(&mut lower, default)
             };
             t.map(|t| {

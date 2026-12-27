@@ -83,6 +83,13 @@ impl Conv {
         )
     }
 
+    /// Whether safe functions and function pointers of this convention
+    /// implement `Fn` and its kin: a written one without a variadic tail
+    /// (rustc's `is_fn_trait_compatible`; before Rust 1.101 only Rust's).
+    pub fn implements_fn(self) -> bool {
+        self != Conv::RustCall && !self.is_variadic()
+    }
+
     /// Whether functions of this convention pass their arguments as
     /// Microsoft's x64 convention does.
     pub fn is_microsoft(self, platform: Platform) -> bool {

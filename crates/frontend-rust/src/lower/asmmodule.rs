@@ -80,7 +80,7 @@ impl Lower<'_> {
         frame: Frame,
         at: usize,
         (params, count, ret): (u32, u32, Option<Ty>),
-        (objs, ret_obj): (u32, Option<ObjAbi>),
+        (objs, ret_obj, variadic): (u32, Option<ObjAbi>, bool),
     ) -> LResult<bool> {
         let record = self.b.bodies[at];
         if record.closure != NONE || !self.typed.naked.contains_key(&record.def) {
@@ -109,7 +109,7 @@ impl Lower<'_> {
             abi: u32::MAX,
             weak: false,
         });
-        self.record_fn_abi(objs, ret_obj, false);
+        self.record_fn_abi(objs, ret_obj, variadic);
         let function = self.p.functions.len() as u32 - 1;
         self.p.assembly_functions.insert(function, u);
         Ok(true)

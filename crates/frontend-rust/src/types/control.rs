@@ -1507,24 +1507,28 @@ impl Body<'_, '_> {
             _ => self.expr(operand, expect)?,
         };
         // The operand's type selects the operator. What its own calls still
-        // owe may tell it; what follows does not (rustc's E0282).
+        // owe may tell it.
+        let (lang, name) = match negate {
+            true => (super::opcall::LANG_NEG, "neg"),
+            false => (super::opcall::LANG_NOT, "not"),
+        };
         if self.is_type_var(t) {
             if self.has_pending_work() {
                 self.progress_pending()?;
             }
             if self.is_type_var(t) && !self.inf.pending_projection_var(t) {
-                return Err(self.open_use(node, t, Operator::Unary.message()));
+                // What follows may, too: until then it is an overloaded one
+                // (Rust 1.101; E0282 before).
+                return match self.cx.source_op_member(lang, name) {
+                    Some(member) => self.open_unary(node, member, t),
+                    None => Err(self.open_use(node, t, Operator::Unary.message())),
+                };
             }
         }
         // An operand a published `Neg` or `Not` overloads calls its
         // method by value. So does a source core's own `neg` or `not`
-        // first. An operand of unknown type stays a builtin one's.
-        let lang = match negate {
-            true => super::opcall::LANG_NEG,
-            false => super::opcall::LANG_NOT,
-        };
-        let open = self.is_type_var(t) && !self.inf.pending_projection_var(t);
-        if !open && let Some(member) = self.source_overload(lang, &[t])? {
+        // first.
+        if let Some(member) = self.source_overload(lang, &[t])? {
             return self.trait_method_call(node, member, &[t], 0, 0);
         }
         if let Some(lt) = self.overloaded_unop(negate, t) {
@@ -1541,11 +1545,7 @@ impl Body<'_, '_> {
         };
         self.source_operator(node, lang)?;
         self.check_class(node, t, class, Operator::Unary)?;
-        let operator = match negate {
-            true => (super::opcall::LANG_NEG, "neg"),
-            false => (super::opcall::LANG_NOT, "not"),
-        };
-        self.view_operator(node, operator, &[t], &[]);
+        self.view_operator(node, (lang, name), &[t], &[]);
         self.fact(
             node,
             PFact::Unary {

@@ -521,12 +521,10 @@ impl Lower<'_> {
     /// Whether a call takes its arguments from their slots: a C one its
     /// objects whole, an assembly block its operands.
     fn takes_slots(&self, frame: Frame, signature: TyId, callee: u32) -> bool {
-        let callee = self.b.values[frame.values + callee as usize].rvalue;
-        matches!(callee, Rvalue::Asm(_))
-            || !matches!(
-                self.typed.types.kind(signature),
-                TyKind::Function { c_abi, .. } if !c_abi.is_c()
-            )
+        let callee = self.b.values[frame.values + callee as usize];
+        matches!(callee.rvalue, Rvalue::Asm(_))
+            || !matches!(self.typed.types.kind(signature), TyKind::Function { .. })
+            || self.called_conv(signature, callee.ty).0.is_c()
     }
 
     /// Notes a returned value that is loaded from its place: a small

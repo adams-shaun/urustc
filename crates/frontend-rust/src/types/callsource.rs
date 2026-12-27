@@ -23,7 +23,7 @@ use super::features::Feature;
 use super::infer::{Projection, T, View};
 use super::solve::Outcome;
 use super::traits::{Lang, Traits};
-use super::ty::{Conv, List, Region, TyId, TyKind, Types};
+use super::ty::{List, Region, TyId, TyKind, Types};
 use crate::names::{Crate, NONE, ScopeKind};
 use crate::syntax::{ItemKind, Kind, NodeId};
 
@@ -49,13 +49,16 @@ impl Body<'_, '_> {
     pub(super) fn builtin_callable_inputs(&mut self, sig: T, args: T) -> Option<T> {
         let View::Function {
             is_unsafe: false,
-            c_abi: Conv::Rust,
+            c_abi,
             params,
             result,
         } = self.view(sig)
         else {
             return None;
         };
+        if !c_abi.implements_fn() {
+            return None;
+        }
         let types = &self.cx.out.types;
         let items: Vec<T> = (0..self.inf.child_count(params, types))
             .map(|at| self.inf.child(params, types, at))
@@ -316,13 +319,16 @@ impl super::Cx<'_> {
         let TyKind::Function {
             binders,
             is_unsafe: false,
-            c_abi: Conv::Rust,
+            c_abi,
             params,
             ..
         } = types.kind(sig)
         else {
             return Some(false);
         };
+        if !c_abi.implements_fn() {
+            return Some(false);
+        }
         let items = types.list(params).to_vec();
         let mut written = types.tuple(&items);
         let mut args = args;
@@ -428,13 +434,16 @@ pub(super) fn builtin_output(
     let TyKind::Function {
         binders,
         is_unsafe: false,
-        c_abi: Conv::Rust,
+        c_abi,
         params,
         result,
     } = types.kind(sig)
     else {
         return None;
     };
+    if !c_abi.implements_fn() {
+        return None;
+    }
     let TyKind::Tuple(items) = types.kind(args) else {
         return None;
     };

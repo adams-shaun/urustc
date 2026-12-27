@@ -382,6 +382,16 @@ impl Lower<'_> {
                 operand.bytes = self.asm_bytes(frame, t, node)?;
             }
             let value = match operand.ty {
+                None if matches!(self.repr_at(frame, t, node)?, Repr::Scalar(_)) => {
+                    let value = self.operand(frame, arg, node)?;
+                    let slot = self.obj_slot(16, 16);
+                    self.emit(Inst::Store {
+                        ty: Ty::I128,
+                        value,
+                        slot,
+                    });
+                    self.slot_addr(slot)
+                }
                 None => self.object_address(frame, arg, node)?,
                 // A pointer in a vector register is its integer, stored
                 // and loaded as the reference does.
@@ -592,6 +602,7 @@ impl Lower<'_> {
         match self.repr_at(frame, t, node)? {
             Repr::Obj { size, .. } if arm && matches!(size, 2 | 8) => Ok(size as u8),
             Repr::Obj { size, .. } if matches!(size, 16 | 32 | 64) => Ok(size as u8),
+            Repr::Scalar(Ty::I128) => Ok(16),
             _ => Err(self.error(frame, node, UNSUPPORTED)),
         }
     }
@@ -603,6 +614,7 @@ impl Lower<'_> {
             (Repr::Scalar(Ty::Ptr), true) => Ok(Some(Ty::I64)),
             (Repr::Scalar(ty), true) if arm => Ok(Some(ty)),
             (Repr::Obj { size: 8, .. }, true) | (Repr::Obj { size: 2, .. }, _) if arm => Ok(None),
+            (Repr::Scalar(Ty::I128), true) => Ok(None),
             (Repr::Scalar(ty @ (Ty::I32 | Ty::U32 | Ty::I64 | Ty::F32 | Ty::F64)), true) => {
                 Ok(Some(ty))
             }

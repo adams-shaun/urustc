@@ -76,7 +76,7 @@ use super::infer::T;
 use super::ty::{self, TyId, TyKind};
 use super::{TResult, TypeError};
 use crate::configuration::Platform;
-use crate::literal::Literal;
+use crate::literal::{FloatTy, IntTy, Literal};
 use crate::names::Crate;
 use crate::syntax::{AsmDir, Ast, Kind, ListId, NodeId, asm_option};
 
@@ -893,6 +893,17 @@ fn naked_asms(ast: &Ast, node: NodeId) -> Option<u32> {
     }
 }
 
+impl AsmReg {
+    /// Whether it is one of x86's vector registers.
+    fn is_vector(self) -> bool {
+        matches!(
+            self,
+            AsmReg::Class(class) | AsmReg::Fixed { class, .. }
+                if matches!(class, RegClass::Xmm | RegClass::Ymm | RegClass::Zmm)
+        )
+    }
+}
+
 /// An operand type's assembly class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Held {
@@ -1304,7 +1315,10 @@ impl Body<'_, '_> {
                 (Some(int), _) if int.bits(self.cx.platform()) <= 64 => {
                     Held::Int(int.bits(self.cx.platform()))
                 }
+                // x86's vector registers hold 128-bit integers and floats.
+                (Some(_), _) if !arm && reg.is_vector() => Held::Int(128),
                 (_, Some(f)) if arm || matches!(f.bits(), 32 | 64) => Held::Float(f.bits()),
+                (_, Some(FloatTy::F128)) if reg.is_vector() => Held::Float(128),
                 _ => return Err(self.error(node, UNSUPPORTED_TYPE)),
             },
             TyKind::Pointer { pointee, .. } if self.cx.thin_pointee(pointee) => Held::Pointer,
@@ -1358,7 +1372,7 @@ impl Body<'_, '_> {
             // `InlineAsmType`; `asm-native/tied-control.rs`).
             (
                 RegClass::Xmm | RegClass::Ymm | RegClass::Zmm,
-                Held::Int(32 | 64) | Held::Float(_) | Held::Pointer | Held::Function,
+                Held::Int(32 | 64 | 128) | Held::Float(_) | Held::Pointer | Held::Function,
             ) => true,
             (RegClass::Xmm, Held::Vector(_)) => true,
             (RegClass::Ymm, Held::Vector(128 | 256))
@@ -1453,9 +1467,11 @@ impl Body<'_, '_> {
                     return Err(self.error(root, COPY));
                 }
                 let general = self.general_scalar(ty);
-                // A vector register holds a 128-bit vector, or a 32- or
-                // 64-bit integer, float or raw pointer.
+                // A vector register holds a 128-bit vector, integer or
+                // float, or a 32- or 64-bit integer, float or raw pointer.
                 let float = ty::as_float(ty).is_some_and(|f| matches!(f.bits(), 32 | 64));
+                let whole = matches!(ty::as_int(ty), Some(IntTy::I128 | IntTy::U128))
+                    || ty::as_float(ty) == Some(FloatTy::F128);
                 let vector = matches!(types.kind(ty), TyKind::Adt { .. });
                 // A general register holds any of its class's types (a
                 // float as its bits; `pw/w1`-`w12`, `mx/m5`).
@@ -1467,7 +1483,7 @@ impl Body<'_, '_> {
                     | AsmReg::Fixed {
                         class: RegClass::Xmm,
                         ..
-                    } if !(vector || general || float) => {
+                    } if !(vector || general || float || whole) => {
                         return Err(self.error(root, P_XMM));
                     }
                     _ => {}

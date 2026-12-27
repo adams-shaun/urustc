@@ -276,7 +276,8 @@ impl Lower<'_> {
         self.reset_values(values.len(), projections.len());
         // A naked function is its declaration and its block's assembly
         // function.
-        if self.naked_body(frame, at, (params, param_count, ret), (objs, ret_obj))? {
+        let abi = (objs, ret_obj, conv.is_variadic());
+        if self.naked_body(frame, at, (params, param_count, ret), abi)? {
             return Ok(());
         }
         let mut visited = std::mem::take(&mut self.f.visited);
@@ -1295,6 +1296,31 @@ impl Lower<'_> {
         (ty, borrows)
     }
 
+    /// The convention of a call of signature `signature` whose callee is
+    /// of type `callee`, behind references for a borrowed one, and the
+    /// signature that states it. A callable bound's call has a signature of Rust's
+    /// convention, but the function item or pointer that an instance puts
+    /// there is called by its own.
+    pub(super) fn called_conv(&self, signature: TyId, mut callee: TyId) -> (ty::Conv, TyId) {
+        let types = &self.typed.types;
+        while let TyKind::Reference { referent, .. } = types.kind(callee) {
+            callee = referent;
+        }
+        let conv = |sig| match types.kind(sig) {
+            TyKind::Function { c_abi, .. } => c_abi,
+            _ => ty::Conv::Rust,
+        };
+        let own = match types.kind(callee) {
+            TyKind::FnItem { sig, .. } => sig,
+            TyKind::Function { .. } => callee,
+            _ => signature,
+        };
+        match conv(own) {
+            c if c.is_c() => (c, own),
+            _ => (conv(signature), signature),
+        }
+    }
+
     /// The procedure symbol of function item value `at` (an index of the
     /// crate's values) of type `ty`: a generic item's is the instance
     /// the value demanded.
@@ -1469,25 +1495,20 @@ impl Lower<'_> {
         if let Rvalue::Asm(record) = self.b.values[frame.values + callee as usize].rvalue {
             return self.asm_call(frame, (signature, record), args, node);
         }
-        let TyKind::Function {
-            params,
-            result,
-            c_abi: conv,
-            ..
-        } = self.typed.types.kind(signature)
-        else {
+        let TyKind::Function { params, result, .. } = self.typed.types.kind(signature) else {
             return Err(self.error(frame, node, UNSUPPORTED));
         };
-        let c_abi = conv.is_c();
-        // A C-ABI signature is in the C profile.
-        if c_abi {
-            self.c_signature(signature)
-                .map_err(|message| self.error(frame, node, message))?;
-        }
         // A function item callee has no operand; a pointer callee was
         // evaluated before the arguments. A callable bound's call
         // borrows its callee: the item or pointer behind the references.
         let (callee_ty, borrows) = self.callee_referent(frame, callee);
+        let (conv, own) = self.called_conv(signature, callee_ty);
+        let c_abi = conv.is_c();
+        // A C-ABI signature is in the C profile.
+        if c_abi {
+            self.c_signature(own)
+                .map_err(|message| self.error(frame, node, message))?;
+        }
         // A direct volatile access is inline, as is a declared
         // intrinsic's kernel and core's drop glue.
         if let Some(lowered) = self.drop_glue_call(frame, callee, args, node)? {
