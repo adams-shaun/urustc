@@ -1,0 +1,10 @@
+# explicit-outcomes
+
+none(index) in @run ^entry
+count(index) == 2 in @run ^look
+count(/index u8 %machine, 72/) == 1 in @wraps ^entry
+none(/%machine/) in @wraps ^head
+count(/%machine/) == 1 in @held ^entry
+none(/%machine/) in @held ^head
+count(/index inbounds \S+ (\[\S+\] )?%from, 4/) == 1 in @moved
+count(/index inbounds \S+ (\[\S+\] )?%to, 4/) == 1 in @moved

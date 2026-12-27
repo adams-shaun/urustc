@@ -2614,8 +2614,9 @@ mod propagation;
 pub use propagation::{
     accessed_pointer, append_block, append_instruction, append_operands, append_temp, compact_body,
     constant_contents, count_uses, insert_after, integer_value, literal_value, literal_value_in,
-    materialize_call_target, phi_incoming, phi_input, previous_in_block, remove_phi_incoming,
-    rename_phi_incoming, rename_phi_successors, replace_all_uses, unlink_after,
+    materialize_call_target, part_bounds, phi_incoming, phi_input, previous_in_block,
+    remove_phi_incoming, rename_phi_incoming, rename_phi_successors, replace_all_uses,
+    unlink_after,
 };
 pub(super) use propagation::{copy_argument_facts, count_uses_and_map, with_propagation_users};
 use propagation::{explicit_name_block, explicit_name_slot, explicit_name_temp};

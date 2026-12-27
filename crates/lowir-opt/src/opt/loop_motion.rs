@@ -284,10 +284,11 @@ impl LoopMotion<'_, '_> {
                         && (!costs.scaled_memory_operands || in_register[inst.result as usize] != 0)
                 }
                 Opcode::Index => {
-                    !calls
-                        && (!costs.scaled_memory_operands
-                            || !Self::literal_index(inst)
-                            || in_register[inst.result as usize] != 0)
+                    // The offset of a WebAssembly access does not wrap.
+                    let offset = Self::literal_index(inst)
+                        && (costs.scaled_memory_operands
+                            || inst.index_bounds() == IndexBounds::InBounds);
+                    !calls && (!offset || in_register[inst.result as usize] != 0)
                 }
                 Opcode::Binary => !calls || Self::costly(inst),
                 Opcode::Compare

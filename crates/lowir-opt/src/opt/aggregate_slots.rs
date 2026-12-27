@@ -1746,6 +1746,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
         }
         let mut index = make_instruction(Opcode::Index, Type::scalar(TypeKind::I8));
         index.sub = super::ir_symbol_model_h::IPK_FIELD.0;
+        index.set_index_bounds(part_bounds(self.function.body()));
         index.ops[0] = base;
         index.ops[1] = crate::compat::cpp_try!(integer_value(
             self.function.body_mut(),

@@ -323,6 +323,7 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
         }
         let mut index = make_instruction(Opcode::Index, Type::scalar(TypeKind::I8));
         index.sub = super::ir_symbol_model_h::IPK_FIELD.0;
+        index.set_index_bounds(part_bounds(self.body()));
         index.ops[0] = base;
         index.ops[1] = crate::compat::cpp_try!(self.literal(offset as u64));
         self.emit(index, self.body().pointer_type())

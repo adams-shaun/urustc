@@ -16,8 +16,8 @@ pub use super::function_ir_cpp::{
     escaped_slots, exclusive_result_escapes, find_allocation_functions, find_handler_reached,
     find_handler_readers, find_sealed_globals, find_unwritten_globals, first_handler_exit,
     fresh_result_call, insert_after, instruction_count, integer_value, literal_value,
-    map_instruction_blocks, materialize_call_target, may_unwind, phi_incoming, phi_input,
-    previous_in_block, read_readonly_address, read_readonly_scalar, releasing_call,
+    map_instruction_blocks, materialize_call_target, may_unwind, part_bounds, phi_incoming,
+    phi_input, previous_in_block, read_readonly_address, read_readonly_scalar, releasing_call,
     remove_phi_incoming, rename_phi_incoming, rename_phi_successors, replace_all_uses,
     unlink_after,
 };

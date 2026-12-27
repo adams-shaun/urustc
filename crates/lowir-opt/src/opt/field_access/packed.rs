@@ -613,6 +613,7 @@ impl<'a, 'ctx> PackedFields<'a, 'ctx> {
                 address = self.emit(block, &mut prev, &slot, pointer)?;
             }
             let mut index = make_instruction(Opcode::Index, Type::scalar(TypeKind::I8));
+            index.set_index_bounds(part_bounds(self.body()));
             index.ops[0] = address;
             index.ops[1] = self.number(u128::from(at.byte))?;
             index.location = loaded.location;

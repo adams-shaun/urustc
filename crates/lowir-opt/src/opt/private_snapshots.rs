@@ -424,6 +424,7 @@ fn load_snapshot_arguments(
             let mut address = base;
             if plan.offsets[word] != 0 {
                 let mut offset = make_instruction(Opcode::Index, Type::scalar(TypeKind::U8));
+                offset.set_index_bounds(part_bounds(body));
                 offset.ops[0] = base;
                 offset.ops[1] = crate::compat::cpp_try!(integer_value(
                     body,

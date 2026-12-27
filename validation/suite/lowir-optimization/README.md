@@ -1174,6 +1174,15 @@ load becomes two, which also do not wait for each other when the halves were
 stored one by one. `product` needs the whole number, and the copy in `bits` all
 of its bits.
 
+In `765-wasm-fields-in-a-loop` (`tests/regression/o2`), the fields of one object
+are read in a loop. A WebAssembly load has an offset of its own, and the sum
+with it does not wrap. A step at a constant offset that is `inbounds` does not
+wrap either, so it costs nothing beside its load: leave it there. In front of
+the loop it would need a register, or a place on the stack. Move it if the
+address itself is needed, as in `held`, or if it may wrap, as in `wraps`. When
+you split a copy or a wide access, as in `moved`, state that the parts are
+`inbounds`: they lie in the object that was accessed.
+
 In `763-counters-end-with-their-loop` (`tests/regression/o3`), a loop moves on a
 position that the code around it uses too. An engine for WebAssembly gives the
 values that phis join one place, which can be in memory in a large function.

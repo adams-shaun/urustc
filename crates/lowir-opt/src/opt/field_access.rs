@@ -163,6 +163,7 @@ impl<'a, 'ctx> FieldAccess<'a, 'ctx> {
             return Ok(address);
         }
         let mut index = make_instruction(Opcode::Index, Type::scalar(TypeKind::I8));
+        index.set_index_bounds(part_bounds(self.body()));
         index.ops[0] = address;
         // The literal append ends before instruction emission.
         index.ops[1] = integer_value(

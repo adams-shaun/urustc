@@ -359,6 +359,7 @@ pub fn simplify_packed_load(
             address = emit_address(body, addr)?;
         }
         let mut index = make_instruction(Opcode::Index, Type::scalar(TypeKind::I8));
+        index.set_index_bounds(part_bounds(body));
         index.ops[0] = address;
         index.ops[1] = integer_value(body, integer_literal(offset as i64))?;
         address = emit_address(body, index)?;

@@ -350,6 +350,16 @@ fn count_uses_with(
     });
     Ok(())
 }
+/// The fact for the step from the start of an access or a copy to a part of it.
+/// An address of 64 bits does not wrap there in any case.
+pub fn part_bounds(body: &FunctionBody) -> IndexBounds {
+    if body.pointer_type().pointer_bytes() == 4 {
+        IndexBounds::InBounds
+    } else {
+        IndexBounds::None
+    }
+}
+
 // The source copies the instruction before the destination grows; here the
 // caller hands the copy over by value, so it is apart from the body.
 pub fn append_instruction(body: &mut FunctionBody, inst: Instruction) -> Result<InstId, BadAlloc> {

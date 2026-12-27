@@ -356,6 +356,7 @@ fn load_aggregate(
         if offset != 0 {
             let mut index = make_instruction(Opcode::Index, Type::scalar(TypeKind::I8));
             index.sub = IPK_FIELD.0;
+            index.set_index_bounds(part_bounds(body));
             index.ops[0] = address;
             index.ops[1] = crate::compat::cpp_try!(literal(body, offset));
             let pointer = body.pointer_type();

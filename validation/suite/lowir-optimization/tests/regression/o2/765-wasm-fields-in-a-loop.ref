@@ -1,0 +1,162 @@
+target wasm32 1
+
+function @run(%machine : ptr, %bytes : ptr, %size : i32) -> u32 [no_inline=yes] {
+  block ^entry:
+    jump ^head
+
+  block ^head:
+    %t1 = phi i64 [^entry: 0, ^next: %t17]
+    %state = phi u32 [^entry: 1, ^next: %new]
+    %place = index inbounds u8 %bytes, %t1
+    %byte = load u8 %place
+    %wide = convert zext u32 u8 %byte
+    %sum = binary add u32 %state, %wide
+    %table0 = index inbounds u8 %machine, 4
+    %table = load ptr %table0
+    %length0 = index inbounds u8 %machine, 8
+    %length = load u32 %length0
+    %inside = cmp ult u32 %sum, %length
+    branch %inside, ^look, ^done
+
+  block ^look:
+    %entry = index inbounds u32 %table, %sum
+    %new = load u32 %entry
+    %last0 = index inbounds u8 %machine, 72
+    %last = load u32 %last0
+    store u8 0, %place
+    %special = cmp ule u32 %new, %last
+    branch %special, ^done, ^next
+
+  block ^next:
+    %t17 = binary add nowrap i64 %t1, 1
+    %step = convert trunc exact i32 i64 %t17
+    %more = cmp lt i32 %step, %size
+    branch %more, ^head, ^done
+
+  block ^done:
+    %result = phi u32 [^head: 0, ^look: %new, ^next: %new]
+    return u32 %result
+}
+function @wraps(%machine : ptr, %bytes : ptr, %size : i32) -> u32 [no_inline=yes] {
+  block ^entry:
+    %field = index u8 %machine, 72
+    %t2 = binary and i32 %size, -4
+    %t3 = cmp gt i32 %t2, 0
+    branch %t3, ^loop_preheader_1, ^wide_tail_4
+
+  block ^loop_preheader_1:
+    jump ^unrolled_2
+
+  block ^unrolled_2:
+    %t4 = phi i64 [^unrolled_2: %t21, ^loop_preheader_1: 0]
+    %t5 = phi u32 [^unrolled_2: %t20, ^loop_preheader_1: 0]
+    %t6 = load u32 %field
+    %t7 = index inbounds u32 %bytes, %t4
+    store u32 %t6, %t7
+    %t8 = binary add u32 %t5, %t6
+    %t9 = load u32 %field
+    %t10 = index inbounds u32 %bytes, %t4
+    %t11 = index inbounds u32 %t10, 1
+    store u32 %t9, %t11
+    %t12 = binary add u32 %t8, %t9
+    %t13 = load u32 %field
+    %t14 = index inbounds u32 %bytes, %t4
+    %t15 = index inbounds u32 %t14, 2
+    store u32 %t13, %t15
+    %t16 = binary add u32 %t12, %t13
+    %t17 = load u32 %field
+    %t18 = index inbounds u32 %bytes, %t4
+    %t19 = index inbounds u32 %t18, 3
+    store u32 %t17, %t19
+    %t20 = binary add u32 %t16, %t17
+    %t21 = binary add nowrap i64 %t4, 4
+    %t22 = convert trunc exact i32 i64 %t21
+    %t23 = cmp ne i32 %t2, %t22
+    branch %t23, ^unrolled_2, ^loop_exit_3
+
+  block ^loop_exit_3:
+    %t24 = cmp lt i32 %t22, %size
+    branch %t24, ^wide_tail_4, ^done
+
+  block ^wide_tail_4:
+    %t25 = phi i32 [^entry: 0, ^loop_exit_3: %t22]
+    %t26 = phi u32 [^entry: 0, ^loop_exit_3: %t20]
+    %t27 = convert sext i64 i32 %t25
+    jump ^head
+
+  block ^head:
+    %t28 = phi i64 [^wide_tail_4: %t27, ^head: %t33]
+    %total = phi u32 [^wide_tail_4: %t26, ^head: %sum]
+    %one = load u32 %field
+    %place = index inbounds u32 %bytes, %t28
+    store u32 %one, %place
+    %sum = binary add u32 %total, %one
+    %t33 = binary add nowrap i64 %t28, 1
+    %step = convert trunc exact i32 i64 %t33
+    %more = cmp lt i32 %step, %size
+    branch %more, ^head, ^done
+
+  block ^done:
+    %t36 = phi u32 [^head: %sum, ^loop_exit_3: %t20]
+    return u32 %t36
+}
+function @held(%machine : ptr, %places : ptr, %size : i32) -> void [no_inline=yes] {
+  block ^entry:
+    %field = index inbounds u8 %machine, 72
+    %t2 = binary and i32 %size, -4
+    %t3 = cmp gt i32 %t2, 0
+    branch %t3, ^loop_preheader_1, ^wide_tail_4
+
+  block ^loop_preheader_1:
+    jump ^unrolled_2
+
+  block ^unrolled_2:
+    %t4 = phi i64 [^unrolled_2: %t12, ^loop_preheader_1: 0]
+    %t5 = index inbounds ptr %places, %t4
+    store ptr %field, %t5
+    %t6 = index inbounds ptr %places, %t4
+    %t7 = index inbounds ptr %t6, 1
+    store ptr %field, %t7
+    %t8 = index inbounds ptr %places, %t4
+    %t9 = index inbounds ptr %t8, 2
+    store ptr %field, %t9
+    %t10 = index inbounds ptr %places, %t4
+    %t11 = index inbounds ptr %t10, 3
+    store ptr %field, %t11
+    %t12 = binary add nowrap i64 %t4, 4
+    %t13 = convert trunc exact i32 i64 %t12
+    %t14 = cmp ne i32 %t2, %t13
+    branch %t14, ^unrolled_2, ^loop_exit_3
+
+  block ^loop_exit_3:
+    %t15 = cmp lt i32 %t13, %size
+    branch %t15, ^wide_tail_4, ^done
+
+  block ^wide_tail_4:
+    %t16 = phi i32 [^entry: 0, ^loop_exit_3: %t13]
+    %t17 = convert sext i64 i32 %t16
+    jump ^head
+
+  block ^head:
+    %t18 = phi i64 [^wide_tail_4: %t17, ^head: %t20]
+    %place = index inbounds ptr %places, %t18
+    store ptr %field, %place
+    %t20 = binary add nowrap i64 %t18, 1
+    %step = convert trunc exact i32 i64 %t20
+    %more = cmp lt i32 %step, %size
+    branch %more, ^head, ^done
+
+  block ^done:
+    return void
+}
+function @moved(%to : ptr, %from : ptr) -> u32 [no_inline=yes] {
+  block ^entry:
+    %t1 = load u32 %from
+    %t2 = index inbounds i8 [projection=field] %from, 4
+    %t3 = load u32 %t2
+    %new = binary add u32 %t3, 1
+    store u32 %t1, %to
+    %t5 = index inbounds i8 [projection=field] %to, 4
+    store u32 %new, %t5
+    return u32 %t3
+}
