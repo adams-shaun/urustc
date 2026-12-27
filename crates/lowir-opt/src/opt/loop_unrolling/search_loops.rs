@@ -473,7 +473,7 @@ impl ShortLoopUnrolling<'_, '_> {
         }
     }
 }
-pub(super) fn fold_instruction(
+pub fn fold_instruction(
     inst: &Instruction,
     a: &Constant,
     b: &Constant,

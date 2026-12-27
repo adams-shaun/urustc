@@ -1021,6 +1021,15 @@ that agree share that body. Do this only where every call of a private function
 states the upper word, and bound how many bodies you add. In `scan` the count
 is not known before the program runs, so it is still cut out there.
 
+In `741-loops-that-take-one-way`, the values that go round a loop start as
+constants, and all its tests ask about them alone. Then nothing is left to
+decide when the program runs. Follow the loop from its entry with these
+values, at each phi with the value of the way that you came, and replace it by
+what holds where it ends. A phi can also take a value from before the loop, as
+in `after_101_turns`: there the answer is one of the parameters. Stop at a test
+whose answer you do not know, at an instruction with an effect, and after a
+fixed number of instructions, so that `without_end` keeps its loop.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is

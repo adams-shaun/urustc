@@ -1,0 +1,93 @@
+global @seen : i64 = 0
+
+function @field(%x : u8) -> u8 [no_inline=yes] {
+  block ^entry:
+    %low = binary ushr u8 %x, 5
+    return u8 %low
+}
+function @steps_from_27() -> i64 [no_inline=yes] {
+  block ^entry:
+    return i64 111
+}
+function @after_101_turns(%x : i64, %y : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    return i64 %y
+}
+function @least_factor() -> i64 [no_inline=yes] {
+  block ^entry:
+    return i64 7
+}
+function @root(%x : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    jump ^try
+
+  block ^try:
+    %n = phi i64 [^entry: 0, ^try: %up]
+    %up = binary add i64 %n, 1
+    %square = binary mul i64 %up, %up
+    %fits = cmp ule i64 %square, %x
+    branch %fits, ^try, ^done
+
+  block ^done:
+    return i64 %n
+}
+function @shown() -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = load volatile i64 @seen
+    %t2 = binary add i64 %t1, 40
+    store volatile i64 %t2, @seen
+    %t3 = load volatile i64 @seen
+    %t4 = binary add i64 %t3, 20
+    store volatile i64 %t4, @seen
+    %t5 = load volatile i64 @seen
+    %t6 = binary add i64 %t5, 10
+    store volatile i64 %t6, @seen
+    %t7 = load volatile i64 @seen
+    %t8 = binary add i64 %t7, 5
+    store volatile i64 %t8, @seen
+    %t9 = load volatile i64 @seen
+    %t10 = binary add i64 %t9, 2
+    store volatile i64 %t10, @seen
+    %t11 = load volatile i64 @seen
+    %t12 = binary add i64 %t11, 1
+    store volatile i64 %t12, @seen
+    return i64 1
+}
+function @without_end() -> i64 [no_inline=yes] {
+  block ^entry:
+    jump ^round
+
+  block ^round:
+    %n = phi i64 [^entry: 2, ^round: %other]
+    %seven = cmp eq i64 %n, 7
+    %other = binary xor i64 %n, 1
+    branch %seven, ^done, ^round
+
+  block ^done:
+    return i64 7
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %field = call u8 @field(183)
+    %a = cmp ne u8 %field, 5
+    %steps = call i64 @steps_from_27()
+    %b = cmp ne i64 %steps, 111
+    %front = call i64 @after_101_turns(3, 4)
+    %c = cmp ne i64 %front, 4
+    %factor = call i64 @least_factor()
+    %d = cmp ne i64 %factor, 7
+    %root = call i64 @root(50)
+    %e = cmp ne i64 %root, 7
+    %last = call i64 @shown()
+    %f = cmp ne i64 %last, 1
+    %sum = load volatile i64 @seen
+    %g = cmp ne i64 %sum, 78
+    %ab = binary or i64 %a, %b
+    %cd = binary or i64 %c, %d
+    %ef = binary or i64 %e, %f
+    %abcd = binary or i64 %ab, %cd
+    %efg = binary or i64 %g, %ef
+    %wrong = binary or i64 %abcd, %efg
+    %status = convert trunc i32 i64 %wrong
+    return i32 %status
+}

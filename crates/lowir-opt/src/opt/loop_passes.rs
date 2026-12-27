@@ -2320,5 +2320,7 @@ pub fn remove_loops(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
 
 #[path = "loop_passes/exit_values.rs"]
 mod exit_values;
+#[path = "loop_passes/known_loops.rs"]
+mod known_loops;
 #[path = "loop_passes/memory_loops.rs"]
 mod memory_loops;

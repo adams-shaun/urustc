@@ -1611,7 +1611,8 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                     {
                         continue;
                     }
-                    one = crate::compat::cpp_try!(self.try_unroll(k, constant_loops_only))
+                    one = !vector_loops_only && self.run_known_loop(k)?
+                        || crate::compat::cpp_try!(self.try_unroll(k, constant_loops_only))
                         || (!constant_loops_only
                             && crate::compat::cpp_try!(self.try_unroll_search(k)));
                 }

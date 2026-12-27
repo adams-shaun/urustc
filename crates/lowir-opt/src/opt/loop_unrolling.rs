@@ -1769,7 +1769,7 @@ impl ShortLoopUnrolling<'_, '_> {
 }
 const kFoldDepth: u32 = 6;
 
-const EMPTY_CONSTANT: Constant = Constant {
+pub(crate) const EMPTY_CONSTANT: Constant = Constant {
     kind: ValueKind::None,
     float_kind: TypeKind::Void,
     bits: Literal { low: 0, high: 0 },
@@ -2684,5 +2684,6 @@ mod byte_copies;
 
 #[path = "loop_unrolling/search_loops.rs"]
 mod search_loops;
-use search_loops::fold_instruction;
-pub use search_loops::{from_induction, recurrence_bound, unroll_short_loops, unrolled_size};
+pub use search_loops::{
+    fold_instruction, from_induction, recurrence_bound, unroll_short_loops, unrolled_size,
+};

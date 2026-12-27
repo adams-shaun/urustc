@@ -1,0 +1,10 @@
+# explicit-outcomes
+
+# How each of these loops ends is known.
+none(phi) in @field
+instructions <= 3 in @field
+instructions <= 1 in @steps_from_27
+instructions <= 1 in @after_101_turns
+instructions <= 1 in @least_factor
+# This one goes on for good.
+count(jump) >= 1 in @without_end
