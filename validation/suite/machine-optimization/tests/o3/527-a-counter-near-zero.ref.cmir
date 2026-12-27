@@ -1,0 +1,69 @@
+machine_ir x86_64 <host-target>
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+function @wait
+  abi
+    param %timer -> rdi : ptr
+    param %again -> rsi : ptr
+    return i64 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    load.u8 rax, [rdi]
+    cmp.u8 rax, 0
+    je ^start
+
+  block ^count
+    sub rax, 1
+    store.u8 [rdi], rax
+
+  block ^end
+    load.u8 rax, [rdi]
+    add rax, [rsi]
+    ret rax
+
+  block ^start
+    add [rsi], 1
+    store.u8 [rdi], 5
+    jmp ^end
+
+function @main
+  abi
+    return i64 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve <gpr0> <gpr1>
+    slot $timer -> [rbp-<off0>] : u8
+    slot $again -> [rbp-<off1>] : i64
+
+  block ^entry
+    store.u8 [rbp-<off0>], 0
+    store.i64 [rbp-<off1>], 0
+    mov <gpr1>, 0
+    mov <gpr0>, 0
+
+  block ^round
+    lea rdi, [rbp-<off0>]
+    lea rsi, [rbp-<off1>]
+    call @wait [args=(rsi,rdi)]
+    add <gpr0>, rax
+    add <gpr1>, 1
+    cmp.i64 <gpr1>, 20
+    jne ^round
+
+  block ^done
+    mov rax, 0
+    cmp.i64 <gpr0>, 98
+    setne rax
+    ret rax

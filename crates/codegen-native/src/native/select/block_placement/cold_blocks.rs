@@ -18,6 +18,8 @@ const kNegativeTaken: u32 = 300;
 const kMemoryZeroTaken: u32 = 700;
 // A flag or a tag byte is zero four times in five.
 const kByteZeroTaken: u32 = 800;
+// What is counted down has not arrived at zero most of the time.
+const kCountedDownTaken: u32 = 100;
 const kNanTaken: u32 = 30;
 const kLoopEntered: u32 = 700;
 const kBitClearTaken: u32 = 850;
@@ -489,7 +491,49 @@ impl<'a> Placement<'a> {
                 1000 - kReturnTaken
             };
         }
+        if (cond == CC_E || cond == CC_NE)
+            && self.counts_down(block, at, if cond == CC_E { f } else { t })
+        {
+            return if cond == CC_E {
+                kCountedDownTaken
+            } else {
+                1000 - kCountedDownTaken
+            };
+        }
         self.test_taken(block, at, self.inner_[b as usize] != kNone)
+    }
+    /// Whether the branch at `at` tests a register for zero and `side`, which
+    /// it reaches otherwise, starts by taking one off that register.
+    fn counts_down(&self, block: &Block, at: u32, side: u32) -> bool {
+        if at == block.first {
+            return false;
+        }
+        let test = &self.f_.insts[at as usize - 1];
+        let zero_test = match test.opcode() {
+            Op::Test => test.ops[1] == test.ops[0],
+            Op::Cmp => test.ops[1].kind == OperandKind::Imm && test.ops[1].imm == 0,
+            _ => false,
+        };
+        if !zero_test || !test.ops[0].is_reg() || self.pred_.row_len(side) != 1 {
+            return false;
+        }
+        let counter = test.ops[0].reg;
+        let side = &self.f_.blocks[side as usize];
+        let first = &self.f_.insts[side.first as usize];
+        let (to, by) = (&first.ops[0], &first.ops[1]);
+        side.count > 1
+            && match first.opcode() {
+                Op::Sub => to.is_reg() && to.reg == counter && by.is_imm() && by.imm == 1,
+                Op::Add => to.is_reg() && to.reg == counter && by.is_imm() && by.imm == -1,
+                Op::Lea => {
+                    by.kind == OperandKind::Mem
+                        && by.reg == counter
+                        && by.index == kNoReg
+                        && by.symbol == kNoId
+                        && by.disp == -1
+                }
+                _ => false,
+            }
     }
     fn steps(&self, block: &Block, at: u32, r: Reg) -> bool {
         for i in (block.first..at).rev() {

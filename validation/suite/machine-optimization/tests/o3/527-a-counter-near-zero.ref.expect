@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+# The jump is for zero, and what counts goes on without one.
+none(jne) in @wait
+none(jmp) in @wait ^count

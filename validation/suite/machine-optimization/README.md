@@ -212,6 +212,11 @@ used again. The copy to another register can be a 32-bit move, which clears the
 upper half, so the mask needs no `and`. A mask of 33 bits does need one, as in
 `one_more`.
 
+In `527-a-counter-near-zero` at O3, a function tests a counter for zero and
+takes one off it if it is not. Something that is counted down is zero once in
+many calls. Without a better hint, place the block that subtracts right behind
+the test, and the other one out of the way.
+
 When combining scaled arithmetic with an address calculation, preserve the
 operation width, wrapped bits, live intermediate values and any observed flags.
 Include both the base and index when considering reuse at a scalar load;
