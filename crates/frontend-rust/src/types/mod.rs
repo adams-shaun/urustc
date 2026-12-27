@@ -105,6 +105,7 @@ pub mod generated;
 mod generic_view;
 mod indexsource;
 mod lanelimits;
+mod leaks;
 mod leftover;
 mod littype;
 mod maydrop;
@@ -2685,6 +2686,9 @@ pub enum SiteLint {
     /// Lifetime arguments for a function that also has late-bound
     /// lifetimes (`late_bound_lifetime_arguments`).
     LifetimesBesideLate,
+    /// An impl that only bound lifetimes keep apart from another
+    /// (`coherence_leak_check`).
+    LeakCheck,
     /// The statement (`true`) or tail expression after control has left
     /// its block (`unreachable_code`).
     Unreachable(bool),

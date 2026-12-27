@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-impls-by-bound-lifetimes/denied.rs",
+  "source_sha256": "b98f4ade0769237a42f28b5a9afb1bab15a4dd592f72405c0e7d23a5151e8b6b",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "conflicting implementations but for bound lifetimes"
+  }
+}

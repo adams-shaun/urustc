@@ -81,15 +81,20 @@ impl Cx<'_> {
             let pair = [self_def, other_def];
             let unified = self.unify_headers(&a, &b, &mut subst, &bindable)
                 && !self.where_disjoint(pair, &subst);
+            let leaking = unified && self.headers_leak(&a, &b, &subst);
             // A sized-disjointness proof's region premises hold under the
             // impl whose header type it reads (`tail-overlap`).
-            let sized = match unified {
+            let sized = match unified && !leaking {
                 true => self
                     .sized_disjoint(pair, &subst)
                     .map(|(i, arg)| (pair[1 - i], self.tail_premises(arg))),
                 false => None,
             };
             self.out.types.rollback(mark);
+            if leaking {
+                self.note_leaking_overlap(self_def, other_def)?;
+                continue;
+            }
             match sized {
                 Some((env, needs)) if !self.pairs_hold(env, &[], &needs) => {
                     let (file, node, _) = self.item_of(self_def);
@@ -129,6 +134,25 @@ impl Cx<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Reports, at the later of impls `at` and `other` that the crate
+    /// writes, that only bound lifetimes keep them apart.
+    fn note_leaking_overlap(&mut self, at: u32, other: u32) -> TResult<()> {
+        let def = match self.k.defs[at as usize].file {
+            NONE => other,
+            _ => at,
+        };
+        let (file, node, _) = self.item_of(def);
+        let ast = &self.k.files[file as usize].ast;
+        let site = super::foreign::UnsafeLint {
+            file,
+            def,
+            root: node.index(),
+            node: node.index(),
+            offset: ast.node(node).span.lo,
+        };
+        self.site_lint(site, super::SiteLint::LeakCheck)
     }
 
     /// Whether two impl headers `a` and `b` may denote the same types: they

@@ -16,6 +16,7 @@ use crate::syntax::{Kind, NodeId};
 use crate::types::foreign::{BodyLint, UnsafeLint};
 
 const UNSAFE_OP: &str = "unsafe operation in unsafe function requires an explicit unsafe block";
+const LEAKING: &str = "conflicting implementations but for bound lifetimes";
 const BESIDE_LATE: &str =
     "lifetime arguments for a function that also has late-bound lifetime parameters";
 const FFI_FOREIGN: &str = "call to foreign function with FFI-unwind ABI";
@@ -63,6 +64,18 @@ pub fn lifetimes_beside_late(
         Lint::LateBoundLifetimeArguments,
         LintError::new(site.file, site.offset, BESIDE_LATE),
     )
+}
+
+/// Reports `coherence_leak_check` at an impl that only bound lifetimes keep
+/// apart from another of its trait.
+pub fn leaking_overlap(
+    linter: &mut Linter<'_>,
+    bodies: &mut Bodies,
+    site: &UnsafeLint,
+) -> LResult<()> {
+    let levels = site_levels(linter, bodies, site)?;
+    let error = LintError::new(site.file, site.offset, LEAKING);
+    linter.report(&levels, Lint::CoherenceLeakCheck, error)
 }
 
 /// Where the expression at `site` starts for rustc: at the outermost of the

@@ -160,6 +160,10 @@ pub(super) fn type_crate(
                     lints::unsafeops::lifetimes_beside_late(linter, &mut site_bodies, site)
                         .map_err(static_type_error)
                 }
+                (types::SiteLint::LeakCheck, _) => {
+                    lints::unsafeops::leaking_overlap(linter, &mut site_bodies, site)
+                        .map_err(static_type_error)
+                }
                 (types::SiteLint::Unreachable(statement), _) => {
                     lints::unreachable::report(linter, &mut site_bodies, site, statement)
                         .map_err(static_type_error)

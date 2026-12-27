@@ -32,12 +32,13 @@ use crate::tree::{Delim, Forest, NodeKind};
 /// The lints and groups the reference may find, so an expectation of one
 /// may hold (sorted): its verdict on each lint and group rustc 1.101 lists
 /// (`rustc -W help`).
-pub(super) const EXPECTABLE: [&str; 48] = [
+pub(super) const EXPECTABLE: [&str; 49] = [
     "aligned_fields_in_packed",
     "ambiguous_derive_helpers",
     "anonymous_parameters",
     "arithmetic_overflow",
     "bare_trait_objects",
+    "coherence_leak_check",
     "dangerous_implicit_autorefs",
     "dead_code",
     "deprecated",

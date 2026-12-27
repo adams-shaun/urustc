@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-impls-by-bound-lifetimes/main.rs": "0e8c8bd0ce9b2e16d0f9c9c3d91f649e7fa5a7b20be9b3f28dee3a2666b2632a"
+  },
+  "guests": [
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-impls-by-bound-lifetimes/main.rs"
+    }
+  ],
+  "stdout": "as long as its input\nforever\none type, any lifetime\none type, any lifetime\n"
+}

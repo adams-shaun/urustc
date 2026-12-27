@@ -638,6 +638,20 @@ the supported crate and builtin-trait profile. Keep local trait/type identity an
 covered parameter rules explicit. Compare full type and const argument equations;
 lifetimes or a different associated value do not make overlapping impls disjoint.
 
+The lifetimes that a function pointer's or an object's own binder declares are
+an exception. `for<'a> fn(&'a str) -> &'a str` and
+`for<'a> fn(&'a str) -> &'static str` are two types, and
+[each may have an implementation](../../validation/suite/rust-trait-solving/tests/spec/hosted-impls-by-bound-lifetimes/main.rs).
+So may `fn(T)` and `for<'a> fn(&'a T)`, since no `T` can name the binder's `'a`.
+Such headers get the warning
+[`coherence_leak_check`](../../validation/suite/rust-trait-solving/tests/spec/hosted-impls-by-bound-lifetimes/denied.rs).
+Compare the headers with each binder's lifetimes opened as placeholders of
+their own, and reject two that differ only in
+[the binder's names or their order](../../validation/suite/rust-trait-solving/tests/spec/hosted-impls-by-bound-lifetimes/same.rs).
+An implementation is chosen again when a generic function is compiled for
+concrete types. That choice must see the same difference, although lifetimes are
+erased by then.
+
 Coherence asks whether headers can coexist, separately from whether a particular
 caller proves their predicates. Missing implementations in the current registry
 are not general negative evidence about other compatible implementations. Preserve

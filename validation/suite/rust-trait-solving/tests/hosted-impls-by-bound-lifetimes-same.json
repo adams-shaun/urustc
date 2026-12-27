@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-impls-by-bound-lifetimes/same.rs",
+  "source_sha256": "6a9edbdb101280552747bf6c644871e959716398c6cb3df3d84fcf9eb6dccea4",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "overlapping trait implementation headers require coherence proof"
+  }
+}

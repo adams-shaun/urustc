@@ -184,9 +184,11 @@ pub enum Lint {
     ArithmeticOverflow,
     /// Deny by default ([`knownpanics`]).
     UnconditionalPanic,
+    /// Warn by default ([`unsafeops`]).
+    CoherenceLeakCheck,
 }
 
-const LINTS: [Lint; 41] = [
+const LINTS: [Lint; 42] = [
     Lint::UnusedMustUse,
     Lint::UnusedAttributes,
     Lint::MisplacedDiagnosticAttributes,
@@ -228,6 +230,7 @@ const LINTS: [Lint; 41] = [
     Lint::UnusedCrateDependencies,
     Lint::ArithmeticOverflow,
     Lint::UnconditionalPanic,
+    Lint::CoherenceLeakCheck,
 ];
 
 impl Lint {
@@ -274,6 +277,7 @@ impl Lint {
             Lint::UnusedCrateDependencies => "unused_crate_dependencies",
             Lint::ArithmeticOverflow => "arithmetic_overflow",
             Lint::UnconditionalPanic => "unconditional_panic",
+            Lint::CoherenceLeakCheck => "coherence_leak_check",
         }
     }
 
@@ -315,6 +319,7 @@ fn named(name: &str) -> &'static [Lint] {
             Lint::VarargsWithoutPattern,
             Lint::LateBoundLifetimeArguments,
             Lint::NoLinkAttributes,
+            Lint::CoherenceLeakCheck,
         ],
         "unreachable_patterns" => &[Lint::UnreachablePatterns],
         "static_mut_refs" => &[Lint::StaticMutRefs],
@@ -358,6 +363,7 @@ fn named(name: &str) -> &'static [Lint] {
         "unused_crate_dependencies" => &[Lint::UnusedCrateDependencies],
         "arithmetic_overflow" => &[Lint::ArithmeticOverflow],
         "unconditional_panic" => &[Lint::UnconditionalPanic],
+        "coherence_leak_check" => &[Lint::CoherenceLeakCheck],
         _ => &[],
     }
 }
@@ -424,6 +430,7 @@ impl Levels {
             Level::Allow,
             Level::Deny,
             Level::Deny,
+            Level::Warn,
         ],
         group_forbid: 0,
         forced: 0,
