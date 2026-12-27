@@ -1,0 +1,4 @@
+preproc 1
+sof tests/macros/917-empty-replacement-spacing.t
+literal "first last" "start end" "first last" "first last" "++" "+ +" "first middle last" array of 62 char 6669727374206C617374737461727420656E646669727374206C6173746669727374206C6173742B2B2B202B6669727374206D6964646C65206C61737400
+eof

@@ -358,6 +358,12 @@ impl<'env, 'a> MacroExpander<'env, 'a> {
         let head_serial = self.read_serial_;
         let from_argument = self.read_serial_ == 0 && !self.contexts_.is_empty();
         if !m.meta3.function_like {
+            // An empty object-like macro has no rescan context, so it
+            // needs no nesting or inherited disabling state.
+            if m.body_len() == 0 {
+                self.empty_expansion(&head);
+                return Ok(true);
+            }
             let nesting = self.nesting_of(&head, from_argument, false);
             let passes = Self::passes_disabled(&head, nesting.parent);
             let inherited = if passes {
@@ -1174,6 +1180,12 @@ impl<'env, 'a> MacroExpander<'env, 'a> {
         Ok(())
     }
 
+    #[inline(always)]
+    fn empty_expansion(&mut self, head: &StablePPToken<'a>) {
+        count!(self.state_.counters.invocations, 1u64);
+        self.pending_spacing_ |= head.flags() & (kLeadingSpace | kStartOfLine);
+    }
+
     fn push_expansion(
         &mut self,
         m: &'a MacroDefinition,
@@ -1183,11 +1195,11 @@ impl<'env, 'a> MacroExpander<'env, 'a> {
         inherited: u32,
         arguments: Option<&Arguments>,
     ) -> Result<(), ExpansionFailure> {
-        count!(self.state_.counters.invocations, 1u64);
         if m.body_len() == 0 {
-            self.pending_spacing_ |= head.flags() & (kLeadingSpace | kStartOfLine);
+            self.empty_expansion(head);
             return Ok(());
         }
+        count!(self.state_.counters.invocations, 1u64);
         let begin = self.context_tokens_.len() as u32;
         let argument_hide_set = if arguments.is_some() && !self.hosted_recursion_ {
             crate::compat::cpp_try!(
