@@ -11,7 +11,9 @@
 //! - `REG=iN` parameter `N` in register `REG` (a vector's `xmmN` for any
 //!   width, a mask register `kN`, a general register by its 64-bit name);
 //!   `REG=iNc` the same register overwritten; `REG=iNo` (or `iNoF`) the
-//!   register also the result (tuple field `F`);
+//!   register also the result (tuple field `F`); `REG=iNl` the register
+//!   also the result, where the code reads only the low half and writes zeros
+//!   to the high half;
 //! - `REG=o` / `REG=oF` the result or field `F`, `REG=pN` pointer
 //!   parameter `N`, `REG=c` a register the code overwrites;
 //! - `#N@B`: constant parameter `N` is the 8-bit immediate at byte `B`;
@@ -39,11 +41,13 @@ mod table;
 pub enum Bind {
     /// Parameter `param`'s value; `out` the result field written back to
     /// the same register (`u8::MAX`: the whole result), `clobbered` when
-    /// the code overwrites it without a result.
+    /// the code overwrites it without a result, `low` when both are the
+    /// register's low half and the result's high half is zero.
     Input {
         param: u8,
         out: Option<u8>,
         clobbered: bool,
+        low: bool,
     },
     /// The result (`u8::MAX`) or a tuple result's field.
     Output(u8),
@@ -205,16 +209,25 @@ fn bind(text: &str) -> Option<Bind> {
                     param,
                     out: None,
                     clobbered: false,
+                    low: false,
+                },
+                "l" => Bind::Input {
+                    param,
+                    out: Some(WHOLE),
+                    clobbered: false,
+                    low: true,
                 },
                 "c" => Bind::Input {
                     param,
                     out: None,
                     clobbered: true,
+                    low: false,
                 },
                 tail => Bind::Input {
                     param,
                     out: Some(field(tail.strip_prefix('o')?)?),
                     clobbered: false,
+                    low: false,
                 },
             }
         }

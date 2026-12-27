@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-checksum-state/main.rs",
+  "source_sha256": "3955d1d7a106d1a906d372261d4b399914145b42f2c48fb645bd96dc946f08bc",
+  "required_cpu_features": [
+    "sse4_2"
+  ],
+  "stdout": "0xcb139f93\n0x1e8dd449\n0x1e8dd449\n",
+  "lowir_checks": [
+    "@one_step reaches convert trunc u32 i64 %",
+    "@one_step reaches convert zext i64 u32 %"
+  ]
+}

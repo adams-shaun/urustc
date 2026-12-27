@@ -146,11 +146,15 @@ impl Lower<'_> {
                 Bind::Pointer(param) => (Some(param), None),
                 Bind::Clobber => (None, None),
             };
+            let low = matches!(bind, Bind::Input { low: true, .. });
             if let Some(param) = param {
                 let &arg = values
                     .get(usize::from(param))
                     .ok_or_else(|| error(self, llvmx86::ROW))?;
-                let input = self.llvm_input(frame, reg, arg, node)?;
+                let mut input = self.llvm_input(frame, reg, arg, node)?;
+                if let (true, Some(from)) = (low, input.1) {
+                    input = (self.resize(from, false, Ty::U32, input.0), Some(Ty::U32), 4);
+                }
                 (operand.ty, operand.bytes, operand.storage) =
                     (input.1, input.2, input.1.is_none());
                 operand.input = (self.p.args.len() - start) as u32;
@@ -175,7 +179,10 @@ impl Lower<'_> {
                         .get(usize::from(f))
                         .ok_or_else(|| error(self, llvmx86::ROW))?,
                 };
-                let (ty, bytes) = self.llvm_register_type(frame, reg, t, node)?;
+                let (ty, bytes) = match low {
+                    true => (Some(Ty::U32), 4),
+                    false => self.llvm_register_type(frame, reg, t, node)?,
+                };
                 if param.is_some() && (ty, bytes) != (operand.ty, operand.bytes) {
                     // LLVM integers carry no sign: an input of the other
                     // sign is the output type's bits (`crc32.32.8` declared

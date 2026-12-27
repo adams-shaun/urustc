@@ -1076,7 +1076,7 @@ pub(super) const ROWS: &[&str] = &[
     "llvm.x86.sse42.crc32.32.16\t66f20f38f1c6\trax=i0o rsi=i1 :i32,i16>i32",
     "llvm.x86.sse42.crc32.32.32\tf20f38f1c6\trax=i0o rsi=i1 :i32,i32>i32",
     "llvm.x86.sse42.crc32.32.8\tf2400f38f0c6\trax=i0o rsi=i1 :i32,i8>i32",
-    "llvm.x86.sse42.crc32.64.64\tf2480f38f1c6\trax=i0o rsi=i1 :i64,i64>i64",
+    "llvm.x86.sse42.crc32.64.64\tf2480f38f1c6\trax=i0l rsi=i1 :i64,i64>i64",
     "llvm.x86.sse42.pcmpestri128\t660f3a61c100\trax=i1 rcx=o rdx=i3 xmm0=i0 xmm1=i2 #4@5 :i8x16,i32,i8x16,i32,i8>i32",
     "llvm.x86.sse42.pcmpestria128\t660f3a61c1000f97c00fb6c0\trax=i1o rcx=c rdx=i3 xmm0=i0 xmm1=i2 #4@5 :i8x16,i32,i8x16,i32,i8>i32",
     "llvm.x86.sse42.pcmpestric128\t660f3a61c1000f92c00fb6c0\trax=i1o rcx=c rdx=i3 xmm0=i0 xmm1=i2 #4@5 :i8x16,i32,i8x16,i32,i8>i32",
