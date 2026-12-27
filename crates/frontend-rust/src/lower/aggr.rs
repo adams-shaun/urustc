@@ -267,17 +267,13 @@ impl Lower<'_> {
                 let (base, index) = self.f.elements[at as usize];
                 let offset = self.bin(BinOp::Mul, self.word, index, Operand::Int(0));
                 let base = self.ptr(frame, base);
-                let dst = self.temp();
-                self.emit(Inst::Index { dst, base, offset });
-                Operand::Temp(dst)
+                self.inside(base, offset)
             }
             Addr::Field(at) => {
                 let (base, offset) = self.f.fields[at as usize];
                 let base = self.ptr(frame, base);
-                let dst = self.temp();
                 let offset = self.p.int(u128::from(offset));
-                self.emit(Inst::Index { dst, base, offset });
-                Operand::Temp(dst)
+                self.inside(base, offset)
             }
         }
     }
@@ -381,15 +377,9 @@ impl Lower<'_> {
             return At { align, ..base };
         }
         let p = self.ptr(frame, base);
-        let dst = self.temp();
         let offset = self.p.int(u128::from(offset));
-        self.emit(Inst::Index {
-            dst,
-            base: p,
-            offset,
-        });
         At {
-            addr: Addr::Ptr(Operand::Temp(dst)),
+            addr: Addr::Ptr(self.inside(p, offset)),
             align,
         }
     }
@@ -550,15 +540,9 @@ impl Lower<'_> {
                     }
                 } else {
                     let p = self.ptr(frame, base);
-                    let dst = self.temp();
                     let offset = self.p.int(u128::from(offset));
-                    self.emit(Inst::Index {
-                        dst,
-                        base: p,
-                        offset,
-                    });
                     At {
-                        addr: Addr::Ptr(Operand::Temp(dst)),
+                        addr: Addr::Ptr(self.inside(p, offset)),
                         align,
                     }
                 }
@@ -575,15 +559,9 @@ impl Lower<'_> {
                     At { align, ..base }
                 } else {
                     let p = self.ptr(frame, base);
-                    let dst = self.temp();
                     let offset = self.p.int(u128::from(offset));
-                    self.emit(Inst::Index {
-                        dst,
-                        base: p,
-                        offset,
-                    });
                     At {
-                        addr: Addr::Ptr(Operand::Temp(dst)),
+                        addr: Addr::Ptr(self.inside(p, offset)),
                         align,
                     }
                 }
@@ -825,15 +803,9 @@ impl Lower<'_> {
             };
         }
         let base = self.slot_addr(slot);
-        let dst = self.temp();
         let off = self.p.int(u128::from(offset));
-        self.emit(Inst::Index {
-            dst,
-            base,
-            offset: off,
-        });
         At {
-            addr: Addr::Ptr(Operand::Temp(dst)),
+            addr: Addr::Ptr(self.inside(base, off)),
             align: align_at(align, offset),
         }
     }
@@ -1128,15 +1100,9 @@ impl Lower<'_> {
             return at;
         }
         let base = self.ptr(frame, at);
-        let dst = self.temp();
         let off = self.p.int(u128::from(offset));
-        self.emit(Inst::Index {
-            dst,
-            base,
-            offset: off,
-        });
         At {
-            addr: Addr::Ptr(Operand::Temp(dst)),
+            addr: Addr::Ptr(self.inside(base, off)),
             align: align_at(at.align, offset),
         }
     }

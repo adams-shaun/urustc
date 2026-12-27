@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-field-addresses/main.rs",
+  "source_sha256": "e880eb39cca43dad0b890895908c5eee5c23fb1c57bae6afff2ac5200cfe8902",
+  "stdout": "3 3 6\n3 true\n8 10\ntrue\ntrue\n5\n",
+  "lowir_checks": [
+    "@field has index inbounds u8 %\\S+, (?:12|8\\s+%\\S+ = index inbounds u8 %\\S+, 4)\\s",
+    "@field avoids index u8 ",
+    "@field_of_pointer has index inbounds u8 %\\S+, (?:12|8\\s+%\\S+ = index inbounds u8 %\\S+, 4)\\s",
+    "@field_of_pointer avoids index u8 ",
+    "@third has index inbounds u8 %\\S+, (?:16|24)\\s",
+    "@third avoids index u8 ",
+    "@right has index inbounds u8 %\\S+, 8\\s",
+    "@right avoids index u8 ",
+    "@bytes_away reaches index u8 %\\S+, ",
+    "@bytes_away avoids inbounds"
+  ]
+}

@@ -154,6 +154,12 @@ of two pointers into one array is an exact multiple of the element's size.
 `unchecked_add` does not wrap in the signedness of its type, so state that
 only where the operation in the listing has the same signedness.
 
+A [part of a value](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-field-addresses/main.rs)
+lies in the value's allocation too: a field, the payload or tag of an enum,
+or an element at a constant index. State it for each such address, also for
+`&raw const (*pointer).field`. A WebAssembly load has an offset of its own that
+cannot wrap, so only with this fact can it take over the field's offset.
+
 ## AtomicU32
 
 Resolve the canonical `AtomicU32` and atomic `Ordering` identities. The

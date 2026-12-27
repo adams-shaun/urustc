@@ -663,10 +663,8 @@ impl Lower<'_> {
         if offset == 0 {
             return base;
         }
-        let dst = self.temp();
         let offset = self.p.int(u128::from(offset));
-        self.emit(Inst::Index { dst, base, offset });
-        Operand::Temp(dst)
+        self.inside(base, offset)
     }
 
     /// Destroys the fields `first..end` (absolute field indices) of a
