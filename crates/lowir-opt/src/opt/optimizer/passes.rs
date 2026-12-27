@@ -2106,6 +2106,20 @@ fn finish_optimization_passes(
     }
     if had_loops
         && options.level >= 3
+        && !options.minimize_size
+        && super::target_model_h::is_wasm(context.program().target)
+        && run_pass(
+            context,
+            &super::loop_passes_cpp::END_COUNTERS,
+            c"end_counters",
+        )?
+    {
+        run_pass(context, &SIMPLIFY_VALUES, c"simplify_values")?;
+        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+        changed = true;
+    }
+    if had_loops
+        && options.level >= 3
         && run_pass(
             context,
             &super::strength_reduction_cpp::SINK_HEADER_STEPS,

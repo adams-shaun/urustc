@@ -1,0 +1,177 @@
+target wasm32 1
+
+declare function @more(%at : i32) -> i32
+
+function @clear(%data : ptr, %start : i32) -> i32 [no_inline=yes] {
+  block ^entry:
+    jump ^outer
+
+  block ^outer:
+    %from = phi i32 [^entry: %start, ^after: %t35]
+    %count = call i32 @more(%from)
+    %runs = cmp gt i32 %count, 0
+    branch %runs, ^loop_preheader_2, ^after
+
+  block ^loop_preheader_2:
+    %t4 = binary and i32 %count, -2
+    branch %t4, ^loop_preheader_3, ^wide_tail_6
+
+  block ^loop_preheader_3:
+    %t5 = binary sub i32 %count, %t4
+    jump ^unrolled_4
+
+  block ^unrolled_4:
+    %t6 = phi i32 [^loop_preheader_3: %count, ^unrolled_4: %t16]
+    %t7 = phi i32 [^loop_preheader_3: %from, ^unrolled_4: %t15]
+    %t8 = index u8 %data, %t7
+    %t9 = load u8 %t8
+    %t10 = binary xor u8 %t9, 85
+    store u8 %t10, %t8
+    %t11 = binary add i32 %t7, 1
+    %t12 = index u8 %data, %t11
+    %t13 = load u8 %t12
+    %t14 = binary xor u8 %t13, 85
+    store u8 %t14, %t12
+    %t15 = binary add i32 %t7, 2
+    %t16 = binary sub nowrap i32 %t6, 2
+    %t17 = cmp ne i32 %t5, %t16
+    branch %t17, ^unrolled_4, ^loop_exit_5
+
+  block ^loop_exit_5:
+    %t18 = binary add i32 %from, %t4
+    %t19 = cmp gt i32 %t5, 0
+    branch %t19, ^wide_tail_6, ^after
+
+  block ^wide_tail_6:
+    %t20 = phi i32 [^loop_exit_5: %t5, ^loop_preheader_2: %count]
+    %t21 = phi i32 [^loop_exit_5: %t18, ^loop_preheader_2: %from]
+    jump ^pass
+
+  block ^pass:
+    %t22 = phi i32 [^pass: %fewer, ^wide_tail_6: %t20]
+    %t23 = phi i32 [^pass: %step, ^wide_tail_6: %t21]
+    %place = index u8 %data, %t23
+    %old = load u8 %place
+    %new = binary xor u8 %old, 85
+    store u8 %new, %place
+    %step = binary add i32 %t23, 1
+    %fewer = binary sub i32 %t22, 1
+    %t29 = cmp gt i32 %fewer, 0
+    branch %t29, ^pass, ^split_8
+
+  block ^split_8:
+    %t30 = binary add i32 %t20, -1
+    %t31 = cmp gt i32 %t30, 0
+    %t32 = select i32 %t31, 0, %t30
+    %t33 = binary sub i32 %t20, %t32
+    %t34 = binary add i32 %t21, %t33
+    jump ^after
+
+  block ^after:
+    %t35 = phi i32 [^outer: %from, ^split_8: %t34, ^loop_exit_5: %t18]
+    %again = cmp lt i32 %t35, 1000
+    branch %again, ^outer, ^done
+
+  block ^done:
+    return i32 %t35
+}
+function @until_full(%data : ptr, %start : i32, %size : i32) -> i32 [no_inline=yes] {
+  block ^entry:
+    jump ^outer
+
+  block ^outer:
+    %from = phi i32 [^entry: %start, ^after: %next]
+    %count = call i32 @more(%from)
+    jump ^inner
+
+  block ^inner:
+    %at = phi i32 [^outer: %from, ^pass: %step]
+    %left = phi i32 [^outer: %count, ^pass: %fewer]
+    %runs = cmp gt i32 %left, 0
+    branch %runs, ^pass, ^empty
+
+  block ^pass:
+    %place = index u8 %data, %at
+    %old = load u8 %place
+    %new = binary xor u8 %old, 85
+    store u8 %new, %place
+    %step = binary add i32 %at, 1
+    %fewer = binary sub i32 %left, 1
+    %full = cmp eq i32 %size, %step
+    branch %full, ^wrap, ^inner
+
+  block ^empty:
+    %t12 = cmp gt i32 %count, 0
+    %t13 = select i32 %t12, 0, %count
+    %t14 = binary sub i32 %count, %t13
+    %t15 = binary add i32 %from, %t14
+    %a = call i32 @more(%left)
+    jump ^after
+
+  block ^wrap:
+    %b = call i32 @more(%fewer)
+    jump ^after
+
+  block ^after:
+    %next = phi i32 [^empty: %t15, ^wrap: %size]
+    %again = cmp lt i32 %next, 1000
+    branch %again, ^outer, ^done
+
+  block ^done:
+    return i32 %next
+}
+function @to_the_end(%data : ptr, %start : i32) -> i32 [no_inline=yes] {
+  block ^entry:
+    jump ^outer
+
+  block ^outer:
+    %from = phi i32 [^entry: %start, ^after: %step]
+    %count = call i32 @more(%from)
+    jump ^inner
+
+  block ^inner:
+    %at = phi i32 [^outer: %count, ^inner: %step]
+    %place = index u8 %data, %at
+    %byte = load u8 %place
+    %step = binary add i32 %at, 1
+    branch %byte, ^inner, ^after
+
+  block ^after:
+    %again = cmp lt i32 %step, 1000
+    branch %again, ^outer, ^done
+
+  block ^done:
+    return i32 %step
+}
+function @tested_seldom(%data : ptr, %start : i32, %size : i32) -> i32 [no_inline=yes] {
+  block ^entry:
+    jump ^outer
+
+  block ^outer:
+    %from = phi i32 [^entry: %start, ^after: %at]
+    %first = call i32 @more(%from)
+    jump ^inner
+
+  block ^inner:
+    %at = phi i32 [^outer: %first, ^pass: %step]
+    %place = index u8 %data, %at
+    %byte = load u8 %place
+    %odd = binary and u8 %byte, 1
+    branch %odd, ^check, ^pass
+
+  block ^check:
+    %inside = cmp lt i32 %at, %size
+    branch %inside, ^pass, ^after
+
+  block ^pass:
+    store u8 7, %place
+    %step = binary add i32 %at, 1
+    jump ^inner
+
+  block ^after:
+    %again = cmp lt i32 %at, 1000
+    branch %again, ^outer, ^done
+
+  block ^done:
+    return i32 %at
+}

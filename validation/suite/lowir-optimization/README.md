@@ -1165,6 +1165,14 @@ with its address in the lower 32 bits. An address has no more bits on this
 target. So look for the part of the number that these bits come from, and use
 that one. In `overlapping` and `aligned` other bits have a part in them.
 
+In `763-counters-end-with-their-loop` (`tests/regression/o3`), a loop moves on a
+position that the code around it uses too. An engine for WebAssembly gives the
+values that phis join one place, which can be in memory in a large function.
+Where a counter of the loop is known on the way out, so are all that move with
+it: compute them from their first values, and no phi outside needs those of the
+loop. The first test may already find the counter past its bound. A test that
+is not in each pass can find it far behind.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is

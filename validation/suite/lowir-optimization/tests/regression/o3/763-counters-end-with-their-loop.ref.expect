@@ -1,0 +1,8 @@
+# explicit-outcomes
+
+none(/%step|%at/) in @clear ^after
+none(/%step|%at/) in @until_full ^after
+count(select) == 1 in @until_full ^empty
+none(/select|%at/) in @until_full ^wrap
+count(/%step/) == 1 in @to_the_end ^outer
+count(/%at/) == 1 in @tested_seldom ^outer

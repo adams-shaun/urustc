@@ -2278,6 +2278,7 @@ pub static UNROLL_VECTOR_LOOPS: PassFunction = PassFunction {
 };
 pub static UNROLL_LOOPS: PassFunction = PassFunction { run: unroll_loops };
 pub static REMOVE_LOOPS: PassFunction = PassFunction { run: remove_loops };
+pub static END_COUNTERS: PassFunction = PassFunction { run: end_counters };
 pub fn hoist_loop_loads(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
     let mut pass = LoopPass::new(context);
     pass.hoist_loads()
@@ -2335,6 +2336,16 @@ pub fn remove_loops(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
     Ok(any)
 }
 
+pub fn end_counters(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
+    let changed = LoopPass::new(context).end_counters()?;
+    if changed {
+        context.invalidate_cfg();
+    }
+    Ok(changed)
+}
+
+#[path = "loop_passes/end_counters.rs"]
+mod end_counters;
 #[path = "loop_passes/exit_values.rs"]
 mod exit_values;
 #[path = "loop_passes/known_loops.rs"]
