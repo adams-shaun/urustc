@@ -1366,7 +1366,7 @@ fn niche_of(types: &Types, adts: &Adts, out: &Layouts, ty: TyId) -> Option<Niche
             Some(pointer(if out.layouts[base as usize].size == word {
                 base
             } else {
-                ty::USIZE
+                ty::ADDRESS
             }))
         }
         TyKind::Pattern { base, pat } => {
@@ -1453,7 +1453,7 @@ fn compact_niche(types: &Types, adts: &Adts, out: &Layouts, ty: TyId) -> Option<
     let word = types.platform.word();
     let pointer = |pointer: TyId| {
         let thin = out.layouts[pointer as usize].size == word;
-        let tag = if thin { pointer } else { ty::USIZE };
+        let tag = if thin { pointer } else { ty::ADDRESS };
         scalar(word as u8, NicheKind::NonZero, tag)
     };
     match types.kind(ty) {

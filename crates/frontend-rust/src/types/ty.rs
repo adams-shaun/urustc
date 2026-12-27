@@ -59,6 +59,8 @@ pub const F32: TyId = 17;
 pub const F64: TyId = 18;
 pub const F16: TyId = 19;
 pub const F128: TyId = 20;
+/// `*const ()`: what the data word of a wide pointer is.
+pub const ADDRESS: TyId = 21;
 /// The integer types.
 pub const INTEGERS: std::ops::RangeInclusive<TyId> = 5..=USIZE;
 
@@ -894,6 +896,10 @@ impl Types {
         for index in 0..crate::names::PRIMITIVES.len() {
             types.intern(TyKind::Prim(index as u8));
         }
+        types.intern(TyKind::Pointer {
+            mutable: false,
+            pointee: UNIT,
+        });
         types
     }
 
@@ -3650,7 +3656,14 @@ mod tests {
     #[test]
     fn prefix_and_sharing() {
         let mut types = Types::new();
-        assert_eq!(types.len(), 21);
+        assert_eq!(types.len(), 22);
+        assert_eq!(
+            types.intern(TyKind::Pointer {
+                mutable: false,
+                pointee: UNIT
+            }),
+            ADDRESS
+        );
         assert_eq!(int_ty(IntTy::U8), U8);
         assert_eq!(int_ty(IntTy::I32), I32);
         assert_eq!(float_ty(FloatTy::F64), F64);

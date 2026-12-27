@@ -1090,6 +1090,7 @@
     "pa32/tests/hosted-shared-payload.json",
     "pa32/tests/hosted-half-floats.json",
     "pa32/tests/hosted-tag-ranges.json",
+    "pa32/tests/hosted-wide-pointer-niches.json",
     "pa33/tests/hosted-allocator-attribute-lints.json",
     "pa33/tests/hosted-custom-allocators.json",
     "pa40/tests/hosted-calls-without-cleanup.json",

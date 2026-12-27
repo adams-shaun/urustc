@@ -148,6 +148,13 @@ option, constant storage, matching, discriminant reads and cleanup.
 `UnsafeCell` hides the invalid values of its contents. A mutation through
 a shared reference must never be able to change the surrounding variant.
 
+The invalid value of [an optional wide pointer](../../validation/suite/rust-core-bootstrap/tests/spec/hosted-wide-pointer-niches/main.rs)
+is a null address in its first word. Lower that tag as what it is, a `ptr`,
+also where a record or a box holds the pointer: load it, compare it with
+`nullptr` and store it as one. Read as an integer, it is another value than
+the pointer that the payload holds, and the optimizer does not see that one
+says the other is not null. The tag of a `NonZeroUsize` stays an integer.
+
 Core makes an `Option<NonZero<T>>` by reading the bits of a `T`, so zero
 must stand for `None`. For [a nonzero character](../../validation/suite/rust-core-bootstrap/tests/spec/hosted-nonzero-char/main.rs)
 the values above `char::MAX` are invalid too and must not be chosen
