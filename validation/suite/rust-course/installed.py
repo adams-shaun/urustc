@@ -118,7 +118,9 @@ def install(compiler, last=None, folder=None):
         with tempfile.TemporaryDirectory(dir=folder) as temp:
             built = Path(temp) / 'toolchain'
             (built / 'bin').mkdir(parents=True)
-            shutil.copy2(compiler, built / 'bin/urustc')
+            # Another thread's new process would inherit a file that this one writes, and nobody
+            # can run the compiler until that is closed.
+            subprocess.run(['cp', '-p', compiler, built / 'bin/urustc'], check=True)
             sources = built / 'lib/rustlib/src/rust'
             sources.mkdir(parents=True)
             (sources / 'library').symlink_to(library, target_is_directory=True)
