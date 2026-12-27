@@ -511,8 +511,9 @@ struct Walk<'a> {
     pub(crate) bounds: Bounds,
     /// A deferred aggregate instantiation failure.
     error: Option<LowerError>,
-    /// The callee values of the walked bodies' calls.
-    callees: FxMap<u32, ()>,
+    /// Whether each value, up to the last such one, is the callee of a
+    /// walked body's call.
+    callees: Vec<bool>,
     /// The function items assembly blocks name by `sym`, demanded where
     /// they are evaluated (rustc collects an `InlineAsm` terminator's
     /// `SymFn` operand as a function use).
@@ -792,7 +793,7 @@ pub fn instantiate(
         work: 0,
         bounds,
         error: None,
-        callees: FxMap::default(),
+        callees: Vec::new(),
         asm_syms: FxMap::default(),
         plan,
         drop_scratch,
@@ -1364,7 +1365,10 @@ impl Walk<'_> {
             match self.b.values[v].rvalue {
                 Rvalue::Call { callee, args, .. } => {
                     let callee = values.start + callee as usize;
-                    self.callees.insert(callee as u32, ());
+                    if self.callees.len() <= callee {
+                        self.callees.resize(values.end, false);
+                    }
+                    self.callees[callee] = true;
                     if let Rvalue::Asm(_) = self.b.values[callee].rvalue {
                         self.mark_asm_syms(values.start, args);
                     }
@@ -1446,7 +1450,7 @@ impl Walk<'_> {
             {
                 (start + operand as usize, true)
             }
-            _ if self.callees.contains_key(&(v as u32)) => return Ok(None),
+            _ if self.callees.get(v) == Some(&true) => return Ok(None),
             _ => (v, false),
         };
         let value = self.b.values[v];
