@@ -443,6 +443,13 @@ ignores it. At O2, remove the tag from both private calls. Preserve
 the effects of evaluating the argument. Running `repeat(2)` must call
 `tick` three times and return 15.
 
+In `748-an-argument-through-three-calls`, `low` ignores a product and a
+pointer to a local copy of it. `middle` computes both from two arguments
+that nothing else reads, and `high` and `top` compute those. At O2, pass
+one number at each private call. Remove the slot, its store and all of
+the arithmetic that only led to a removed argument. Keep both
+parameters of `top`, which other files may call.
+
 In `624-private-arguments`, `relay` appears before `leaf`. At O3, keep
 both calls to `relay` and its call to `leaf`. Pass only the two live
 words at each call. Once the common mode selects the fast arm and the

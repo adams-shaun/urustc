@@ -1,0 +1,36 @@
+global @sum : i64 = 0
+
+function @low(%n : i64) -> i64 [binding=internal, no_inline=yes] {
+  block ^entry:
+    %old = load i64 @sum
+    %new = binary add i64 %n, %old
+    store i64 %new, @sum
+    return i64 %new
+}
+function @middle(%n : i64) -> i64 [binding=internal, no_inline=yes] {
+  block ^entry:
+    %r = call i64 @low(%n)
+    %twice = binary shl i64 %r, 1
+    return i64 %twice
+}
+function @high(%n : i64) -> i64 [binding=internal, no_inline=yes] {
+  block ^entry:
+    %r = call i64 @middle(%n)
+    %less = binary sub i64 %r, %n
+    return i64 %less
+}
+function @top(%n : i64, %a : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %q = call i64 @high(%n)
+    %r = call i64 @high(%q)
+    return i64 %r
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %first = call i64 @top(5, 9)
+    %second = call i64 @top(7, 11)
+    %total = binary add i64 %first, %second
+    %wrong = cmp ne i64 %total, 76
+    %status = convert trunc i32 i64 %wrong
+    return i32 %status
+}

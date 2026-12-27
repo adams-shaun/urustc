@@ -243,7 +243,7 @@ impl<'a> Specializer<'a> {
         &mut self,
         f: u32,
         removed: &[u8],
-        changed_callers: &mut [u8],
+        changed_callers: &mut [Option<Exposed>],
     ) -> Result<(), BadAlloc> {
         let detail =
             self.program.symbols[self.graph.functions[f as usize] as usize].detail as usize;
@@ -314,7 +314,7 @@ impl<'a> Specializer<'a> {
                 .body
                 .get_mut()
                 .expect("a call graph function has a body");
-            let inst = &mut cb.instructions[site.inst as usize];
+            let inst = cb.instructions[site.inst as usize];
             if inst.op != Opcode::Call
                 || !inst.ops[0].is(ValueKind::Symbol)
                 || inst.ops[0].index != symbol
@@ -332,10 +332,15 @@ impl<'a> Specializer<'a> {
                 {
                     // Only local computations and slots can become dead
                     // when a call drops an argument.
-                    changed_callers[site.caller as usize] = 1;
+                    let lost = match locate(cb, val).root.is(ValueKind::Slot) {
+                        true => Exposed::Slots,
+                        false => Exposed::DeadCode,
+                    };
+                    let known = &mut changed_callers[site.caller as usize];
+                    *known = (*known).max(Some(lost));
                 }
             }
-            inst.extra_count = out;
+            cb.instructions[site.inst as usize].extra_count = out;
         }
         // temps (the old buffer) and map must survive the caller edits.
         Ok(())
@@ -344,11 +349,27 @@ impl<'a> Specializer<'a> {
 
 mod packed;
 
+/// What a change of a function's parameters or calls gives the passes to do
+/// there.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Exposed {
+    /// A call lost an argument, whose computation may be dead.
+    DeadCode,
+    /// So may a slot be, or its address no longer known elsewhere.
+    Slots,
+    /// Parameters have a known value.
+    Values,
+}
+
 pub fn specialize_arguments(
     (packed, threads): (bool, Threads),
     program: &mut Program,
     stats: &mut OptimizerStats,
-    mut simplify: impl FnMut(&mut Program, &mut OptimizerStats, SymbolId) -> Result<(), BadAlloc>,
+    mut simplify: impl FnMut(
+        &mut Program,
+        &mut OptimizerStats,
+        (SymbolId, Exposed),
+    ) -> Result<(), BadAlloc>,
 ) -> Result<bool, BadAlloc> {
     let mut graph = CallGraph::default();
     crate::compat::cpp_try!(build_call_graph(program, &mut graph, false, threads));
@@ -374,7 +395,7 @@ pub fn specialize_arguments(
         crate::compat::cpp_try!(sp.record(g));
     }
     let mut changed_callers = Vec::new();
-    crate::compat::cpp_try!(vector::assign(&mut changed_callers, n as usize, 0u8));
+    crate::compat::cpp_try!(vector::assign(&mut changed_callers, n as usize, None));
     let mut any = false;
     let mut copies = 0;
     let mut names = 0;
@@ -399,8 +420,12 @@ pub fn specialize_arguments(
             }
             folded = true;
         }
-        if substituted || changed_callers[f as usize] != 0 {
-            simplify(sp.program, stats, graph.functions[f as usize])?;
+        let exposed = match substituted {
+            true => Some(Exposed::Values),
+            false => changed_callers[f as usize],
+        };
+        if let Some(exposed) = exposed {
+            simplify(sp.program, stats, (graph.functions[f as usize], exposed))?;
         }
         if !candidate {
             continue;

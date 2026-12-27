@@ -10,6 +10,7 @@ use super::field_access_cpp::{
     NARROW_FIELD_STORES, READ_PACKED_FIELDS,
 };
 use super::function_ir_h::*;
+use super::interprocedural_cpp::Exposed;
 use super::ir_symbol_model_h::*;
 use super::loop_unrolling_cpp::UNROLL_SHORT_LOOPS;
 use super::lowir_builder_cpp::make_instruction;
@@ -854,6 +855,32 @@ const kUnrollNest: u32 = 4;
 // loops (a string match is one bounded byte compare per candidate) needs
 // more runs than a loop nest has levels.
 const kUnrollSiblingRuns: u32 = 8;
+
+fn has_code_labels(program: &Program, symbol: SymbolId) -> bool {
+    let body = program.functions[program.symbols[symbol as usize].detail as usize]
+        .body
+        .get();
+    !body.expect("a caller has a body").code_labels.is_empty()
+}
+
+/// Removes what computed an argument that a call no longer passes.
+fn remove_lost_argument(
+    program: &mut Program,
+    symbol: SymbolId,
+    stats: &mut OptimizerStats,
+    options: &OptimizerOptions,
+) -> Result<(), StringError> {
+    let mut owned = DetachedContext::new(program, symbol, stats, options.level);
+    with_context_pool(|pool| {
+        let pooled = PooledContext::new(&mut owned, pool);
+        let context = &mut *pooled.context;
+        enable_verify(context, options);
+        verify(context, c"lost arguments")?;
+        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+        context.compact_body()?;
+        Ok(())
+    })
+}
 
 // Only the arguments of existing calls changed. Promote the fields
 // that no longer escape and fold the new reads back to their stores.
@@ -2607,14 +2634,7 @@ pub fn optimize_program(
                     program,
                     threads,
                     |p, s, caller_only| {
-                        if caller_only
-                            && p.functions[p.symbols[s as usize].detail as usize]
-                                .body
-                                .get()
-                                .expect("snapshot caller has a body")
-                                .code_labels
-                                .is_empty()
-                        {
+                        if caller_only && !has_code_labels(p, s) {
                             return simplify_snapshot_caller(p, s, stats, options);
                         }
                         simplify_function(
@@ -2632,17 +2652,23 @@ pub fn optimize_program(
             if level >= 2 {
                 let specialize = |p: &mut Program,
                                   st: &mut OptimizerStats,
-                                  s: SymbolId|
+                                  (s, exposed): (SymbolId, Exposed)|
                  -> Result<(), BadAlloc> {
-                    simplify_function(
-                        p,
-                        s,
-                        st,
-                        options,
-                        (&mut nounwind, &mut unwritten, &sealed),
-                        &mut return_table_names,
-                        &mut unrolled,
-                    )
+                    match exposed {
+                        Exposed::DeadCode => remove_lost_argument(p, s, st, options),
+                        Exposed::Slots if !has_code_labels(p, s) => {
+                            simplify_snapshot_caller(p, s, st, options)
+                        }
+                        _ => simplify_function(
+                            p,
+                            s,
+                            st,
+                            options,
+                            (&mut nounwind, &mut unwritten, &sealed),
+                            &mut return_table_names,
+                            &mut unrolled,
+                        ),
+                    }
                     .map_err(|e| {
                         callback_error = Some(e);
                         BadAlloc

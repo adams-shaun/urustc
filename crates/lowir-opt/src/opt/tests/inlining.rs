@@ -497,3 +497,56 @@ function @guarded(%p : ptr, %kind : i64) -> i64 {
     assert!(body("guarded").contains("call i64 @helper("), "{output}");
     assert!(body("guarded").contains("call void @recover()"), "{output}");
 }
+
+#[test]
+fn an_argument_nobody_reads_goes_with_what_computed_it() {
+    // `low` reads neither its second argument nor what the third points to.
+    // Each caller computes them from parameters that are unread then too.
+    let output = optimize(
+        r#"
+declare function @effect(%n : i64) -> void
+
+function @low(%n : i64, %unread : i64, %place : ptr) -> i64 [binding=internal, no_inline=yes] {
+  block ^entry:
+    call void @effect(%n)
+    %r = binary add i64 %n, 1
+    return i64 %r
+}
+
+function @middle(%n : i64, %a : i64, %b : i64) -> i64 [binding=internal, no_inline=yes] {
+  slot $kept : i64
+  block ^entry:
+    %product = binary mul i64 %a, %b
+    store i64 %product, $kept
+    %place = addr $kept
+    %r = call i64 @low(%n, %product, %place)
+    call void @effect(%r)
+    return i64 %r
+}
+
+function @high(%n : i64, %a : i64) -> i64 [binding=internal, no_inline=yes] {
+  block ^entry:
+    %b = binary xor i64 %a, 85
+    %r = call i64 @middle(%n, %a, %b)
+    call void @effect(%r)
+    return i64 %r
+}
+
+function @top(%n : i64, %a : i64) -> i64 {
+  block ^entry:
+    %twice = binary mul i64 %a, %a
+    %q = call i64 @high(%n, %twice)
+    %r = call i64 @high(%q, %a)
+    return i64 %r
+}
+"#,
+    );
+    for name in ["low", "middle", "high"] {
+        let head = output.split_once(&format!("function @{name}(")).unwrap().1;
+        let head = head.split_once(") ->").unwrap().0;
+        assert_eq!(head.matches(" : ").count(), 1, "{output}");
+    }
+    for left in ["mul", "xor", "$", "store"] {
+        assert!(!output.contains(left), "{left} is left:\n{output}");
+    }
+}

@@ -1,0 +1,13 @@
+# explicit-outcomes
+
+# Only %n is passed on, and nothing computes the rest.
+count(/call i64 @low\([^,()]+\)/) == 1 in @middle
+count(/call i64 @middle\([^,()]+\)/) == 1 in @high
+count(/call i64 @high\([^,()]+\)/) == 2 in @top
+none(addr) in @middle
+none(store) in @middle
+none(binary mul) in @middle
+none(binary xor) in @high
+none(binary mul) in @top
+# Its callers outside may still pass %a.
+has(/call i64 @top\(5, 9\)/) in @main
