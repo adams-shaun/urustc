@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+# One test of the byte.
+count(cmp) == 1 in @kind
+count(convert trunc) == 1 in @low_byte
+# Two bytes, two tests.
+count(cmp) == 2 in @two_bytes

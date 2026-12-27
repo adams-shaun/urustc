@@ -986,6 +986,17 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         } else {
             None
         };
+        // The first cut goes away unless something else reads it. Then this
+        // value stays a part of it, so that the wide one can end there.
+        if op == ConvertOp::Trunc
+            && self.uses.get(inst.ops[0].index as usize) == Some(&1)
+            && let Some(whole) = self.twice_cut(&inst)
+        {
+            self.count_reader(inst.ops[0], whole.ops[0]);
+            *self.inst_mut(id) = whole;
+            self.changed = true;
+            return false;
+        }
         if let Some(def) = def
             && def.op == Opcode::Binary
             && self.c.level >= 3

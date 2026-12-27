@@ -534,8 +534,39 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         let size = storage_bytes(self.body().slots[at.root.index as usize].r#type);
         at.offset as u64 <= size && n as u64 <= size.wrapping_sub(at.offset as u64)
     }
+    /// The low bits of a value that is itself the low bits of another, as cut
+    /// out of that one.
+    pub(super) fn twice_cut(&self, inst: &Instruction) -> Option<Instruction> {
+        let first = self.producer_view(inst.ops[0])?;
+        let from = convert_source_type(first);
+        let cuts = self.c.level >= 2
+            && first.op == Opcode::Convert
+            && ConvertOp(first.sub) == ConvertOp::Trunc
+            && first.r#type == convert_source_type(inst)
+            && inst.r#type.kind() != TypeKind::I1
+            && first.ops[0].is(ValueKind::Temp)
+            && from.is_integer()
+            && self.body().temps[first.ops[0].index as usize].r#type == from;
+        cuts.then(|| {
+            let mut whole = *inst;
+            whole.ops[0] = first.ops[0];
+            set_convert_source_type(&mut whole, from);
+            whole
+        })
+    }
+    /// Equal low bits of one word have one key, however many cuts lead to them.
     #[inline(always)]
     pub(super) fn expression_key(&self, inst: &Instruction) -> ExprKey {
+        if inst.op == Opcode::Convert
+            && ConvertOp(inst.sub) == ConvertOp::Trunc
+            && let Some(whole) = self.twice_cut(inst)
+        {
+            return self.plain_key(&whole);
+        }
+        self.plain_key(inst)
+    }
+    #[inline(always)]
+    fn plain_key(&self, inst: &Instruction) -> ExprKey {
         let t = scalar_operand_type(inst);
         ExprKey {
             op: inst.op.0,

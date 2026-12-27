@@ -1081,6 +1081,11 @@ null, just as for a symbol that is defined here. The phi in `called` then only
 repeats the first test. A weak declaration may stay without a definition, and
 its address is null then (`called_if_there`).
 
+In `749-one-byte-cut-twice`, a word is cut to a byte directly and by way of 32
+bits. Both have the same low bits, so give them one value number. Take the first
+cut away only if the second one was its only reader. With other readers it stays
+anyway, and the word would have to be kept beside it.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is
