@@ -159,7 +159,12 @@ fn native_body_storage_is_reused_before_binding() {
     assert!(listing.dead_functions.len() >= 129);
     assert!(p.remove_users(&missing, &[]));
     assert_eq!(p.dead_functions, listing.dead_functions);
-    crate::lowered::convert::state(p).unwrap();
+    stated(p).unwrap();
+}
+
+fn stated(mut p: crate::lowered::Program) -> Result<urc_lowir::lowir_program_h::Program, String> {
+    let bodies = crate::lowered::convert::Bodies::take(&mut p);
+    crate::lowered::convert::state(bodies, std::sync::Arc::new(p))
 }
 
 #[test]
@@ -169,7 +174,7 @@ fn a_native_body_cannot_jump_to_an_unplaced_block() {
     p.native = Some(Box::default());
     p.finish_bodies();
     assert_eq!(
-        crate::lowered::convert::state(p).err().as_deref(),
+        stated(p).err().as_deref(),
         Some("a block of the body has no place")
     );
 }

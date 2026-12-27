@@ -7,6 +7,7 @@
 //! the machine's processors are the measure.
 
 use crate::static_destructors;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::Scope;
 
@@ -107,6 +108,7 @@ pub struct Crew<'scope, 'env> {
     threads: Threads,
     /// Threads yet to start.
     open: AtomicUsize,
+    started: AtomicUsize,
 }
 
 impl Crew<'_, '_> {
@@ -138,6 +140,7 @@ impl Crew<'_, '_> {
                 return;
             }
             self.open.fetch_sub(1, Ordering::Relaxed);
+            self.started.fetch_add(1, Ordering::Relaxed);
         }
     }
 }
@@ -162,8 +165,40 @@ pub fn crew<R>(
             work,
             threads,
             open: AtomicUsize::new(helpers.min(threads.most() - 1)),
+            started: AtomicUsize::new(0),
         })
     })
+}
+
+/// Runs `lead` on this thread and `side` on one of its own meanwhile, or
+/// after it if no thread can start. An error of `lead` is the result, and
+/// `side` does not begin after one.
+pub fn beside<A: Send, B, E>(
+    threads: Threads,
+    side: impl FnOnce() -> A + Send,
+    lead: impl FnOnce() -> Result<B, E>,
+) -> Result<(A, B), E> {
+    const WHOLE: &str = "a panic goes on where the threads end";
+    let side = Mutex::new(Some(side));
+    let made = Mutex::new(None);
+    let work = || {
+        let side = side.lock().expect(WHOLE).take();
+        if let Some(side) = side {
+            let result = side();
+            *made.lock().expect(WHOLE) = Some(result);
+        }
+    };
+    let led = crew(threads, 1, &work, |crew| {
+        crew.grow();
+        let started = crew.started.load(Ordering::Relaxed) != 0;
+        let led = lead()?;
+        if !started {
+            work();
+        }
+        Ok(led)
+    })?;
+    let made = made.into_inner().expect(WHOLE);
+    Ok((made.expect("one of the threads ran it"), led))
 }
 
 /// Runs a worker with the compiler's own allocator where the process uses it.
@@ -341,7 +376,8 @@ mod job_server {
 
 #[cfg(test)]
 mod tests {
-    use super::{Threads, crew};
+    use super::{Threads, beside, crew};
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[test]
@@ -354,5 +390,41 @@ mod tests {
         assert_eq!(runs.load(Ordering::Relaxed), 3);
         crew(Threads::ONE, 8, &work, |crew| crew.grow());
         assert_eq!(runs.load(Ordering::Relaxed), 3);
+    }
+
+    #[test]
+    fn what_runs_beside_the_caller_comes_after_it_on_one_thread() {
+        let order = Mutex::new(Vec::new());
+        let note = |what| order.lock().unwrap().push(what);
+        let lead = |result: Result<(), ()>| {
+            note("lead");
+            result
+        };
+        let made = beside(Threads::ONE, || note("side"), || lead(Ok(())));
+        assert_eq!(made, Ok(((), ())));
+        assert_eq!(*order.lock().unwrap(), ["lead", "side"]);
+        // Nothing needs the other's result after an error.
+        let made = beside(Threads::ONE, || note("side"), || lead(Err(())));
+        assert_eq!(made, Err(()));
+        assert_eq!(*order.lock().unwrap(), ["lead", "side", "lead"]);
+    }
+
+    #[test]
+    fn the_caller_leads_what_runs_at_the_same_time() {
+        // Each waits for the other.
+        let both = std::sync::Barrier::new(2);
+        let here = std::thread::current().id();
+        let run = |answer| {
+            both.wait();
+            (answer, std::thread::current().id() == here)
+        };
+        let lead = |fails| match fails {
+            false => Ok(run(2)),
+            true => Err(run(2)),
+        };
+        let made = beside(Threads::exactly(2), || run(1), || lead(false));
+        assert_eq!(made, Ok(((1, false), (2, true))));
+        let made = beside(Threads::exactly(2), || run(1), || lead(true));
+        assert_eq!(made, Err((2, true)));
     }
 }

@@ -89,7 +89,8 @@ pub(crate) struct Bodies {
 }
 
 impl Bodies {
-    pub(super) fn take(p: &mut Program) -> Self {
+    /// Takes what is left of the function bodies out of `p`.
+    pub(crate) fn take(p: &mut Program) -> Self {
         let mut bodies = match p.native.take() {
             Some(bodies) => *bodies,
             None => {

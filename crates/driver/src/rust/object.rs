@@ -13,6 +13,7 @@ use urc_codegen_native::native_program::{
 use urc_codegen_wasm::command;
 use urc_common::compat::threads::Threads;
 use urc_common::target_model_h::Target;
+use urc_frontend_rust::compile::Object;
 use urc_frontend_rust::configuration::Platform;
 use urc_frontend_rust::metadata::extent::{MODULE, OBJECT, SECTION, write_number};
 use urc_lowir::lowir_program_h::Program;
@@ -25,38 +26,35 @@ pub struct Code {
     /// Whether each symbol has a section of its own.
     pub sections: bool,
     pub placement: Placement,
+    /// Whether its independent parts are archive members of their own.
+    pub members: bool,
     /// The threads that may work on it, which leave no trace in it.
     pub threads: Threads,
 }
 
 /// Compiles `program` as `code` says. `Err` says why it cannot.
-pub fn compile(program: Program, code: Code) -> Result<Vec<u8>, String> {
-    compile_members(program, code, None)
-}
-
-pub fn compile_members(
-    program: Program,
-    code: Code,
-    members: Option<&mut Vec<Vec<u8>>>,
-) -> Result<Vec<u8>, String> {
+pub fn compile(program: Program, code: Code) -> Result<Object, String> {
     let sections = SectionOptions {
         function_sections: code.sections,
         data_sections: code.sections,
     };
     super::inspect::write_program(&program)?;
-    if program.target == Target::Wasi {
-        return module(program, code.level, code.threads)
-            .map_err(|why| format!("cannot compile the program's object: {why}"));
-    }
-    compile_placed_members(
-        program,
-        code.level,
-        code.placement,
-        sections,
-        code.threads,
-        members,
-    )
-    .map_err(|why| format!("cannot compile the program's object: {why}"))
+    let mut members = Vec::new();
+    let bytes = if program.target == Target::Wasi {
+        module(program, code.level, code.threads)
+    } else {
+        compile_placed_members(
+            program,
+            code.level,
+            code.placement,
+            sections,
+            code.threads,
+            code.members.then_some(&mut members),
+        )
+        .map_err(|why| why.to_string())
+    };
+    let bytes = bytes.map_err(|why| format!("cannot compile the program's object: {why}"))?;
+    Ok(Object { bytes, members })
 }
 
 /// [`compile`] for WebAssembly, where every symbol is on its own.

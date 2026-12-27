@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
+use super::object::{self, Code};
 use urc_frontend_rust::compile;
+use urc_frontend_rust::compile::Generator;
 use urc_frontend_rust::configuration::Platform;
 use urc_frontend_rust::expand::ExpandProvider;
 use urc_frontend_rust::expand::procedural::host::{Failure, MacroHost};
@@ -267,6 +269,8 @@ pub struct Files<'a> {
     publish: Option<Publish<'a>>,
     /// The metadata published.
     pub metadata: Option<Vec<u8>>,
+    /// How to compile the crate's program, if it is wanted.
+    pub code: Option<Code>,
     /// Whether the crate's names resolved, after which its reads are
     /// known.
     pub resolved: bool,
@@ -425,6 +429,11 @@ impl compile::Host for Files<'_> {
         }
         self.metadata = Some(metadata);
         Ok(())
+    }
+
+    fn generator(&self) -> Generator {
+        let code = self.code.expect("a program is wanted to compile it");
+        Box::new(move |program| object::compile(program, code))
     }
 
     fn resolved(&mut self) {

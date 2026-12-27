@@ -232,7 +232,9 @@ def generated(driver, work, name, source, counts):
     path = work / f'{name}.rs'
     path.write_text(source)
     command = ['--crate-type=lib', '--edition=2024', '--emit=link,metadata', '--out-dir', 'out', path]
-    sound = check(driver, work, name, [command], counts, installed.clean_environment())
+    # Cargo goes on with the crates that wait for this one's metadata when it is told of it.
+    told = ['--error-format=json', '--json=artifacts', *command]
+    sound = check(driver, work, name, [command, told], counts, installed.clean_environment())
     if sound != (name in ACCEPTED):
         raise installed.Failure(f'{name}: the crate {"compiles" if sound else "does not compile"}')
     tokens(driver, work, name, command)

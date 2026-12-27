@@ -29,7 +29,7 @@ use urc_frontend_rust::source::{self, Input};
 
 use super::files::{ANONYMOUS, Files};
 use super::inspect;
-use super::object::{self, Code};
+use super::object::Code;
 use arguments::{Invocation, Rejection};
 
 /// An invalid invocation's status.
@@ -111,6 +111,16 @@ fn run(invocation: Invocation, mut output: Output) -> Result<(), Failure> {
     };
     let records = request.guests.iter().any(|guest| guest.dep_info.is_some());
     let mut files = Files::graph(records);
+    files.code = Some(Code {
+        level: request.level,
+        sections: false,
+        placement: Placement {
+            movable: true,
+            ..Placement::default()
+        },
+        members: false,
+        threads: super::inspect::threads(),
+    });
     let products = match compile::compile(source, request, &mut files, &mut output) {
         Ok(products) => products,
         Err(Stopped::Error) => return Err(Failure::Reported),
@@ -118,24 +128,16 @@ fn run(invocation: Invocation, mut output: Output) -> Result<(), Failure> {
         Err(Stopped::Write(error)) => return Err(output.failure(error).into()),
     };
     let Products {
-        program,
+        object,
         native_links,
         census,
         symbols,
         ..
     } = products;
-    if let Some(program) = program {
-        let code = Code {
-            level: request.level,
-            sections: false,
-            placement: Placement {
-                movable: true,
-                ..Placement::default()
-            },
-            threads: super::inspect::threads(),
-        };
-        let object = object::compile(program, code)?;
-        let written = output.write_all(&object).and_then(|()| output.flush());
+    if let Some(object) = object {
+        let written = output
+            .write_all(&object?.bytes)
+            .and_then(|()| output.flush());
         written.map_err(|error| output.failure(error))?;
     }
     let reports = [

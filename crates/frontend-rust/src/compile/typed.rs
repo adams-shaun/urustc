@@ -3,6 +3,7 @@
 
 use super::checking::{self, CheckError};
 use super::expansion::expand_crate;
+use super::lowering::KeptBodies;
 use super::{Compiled, Host, Products, Request, Source, Stopped, Until, View, lowering, report};
 use crate::bodies;
 use crate::configuration::Platform;
@@ -11,13 +12,22 @@ use crate::expand::Expanded;
 use crate::lints::Linter;
 use crate::loans;
 use crate::lower::LResult;
+use crate::lowered::Program;
+use crate::lowered::convert::{self, Bodies};
 use crate::metadata::asked::Asked;
-use crate::names::Crate;
+use crate::names::{Crate, FxMap};
 use crate::ownership;
 use crate::regions::facts::Retained;
 use crate::regions::{self, Regions};
+use crate::sysroot::deprecation::Deprecations;
 use crate::types::{self, SemanticLevel, Typed};
 use std::io::{self, Write};
+use std::sync::Arc;
+use urc_common::compat::threads::{Threads, beside};
+
+/// The functions of a program whose library's metadata takes much longer to
+/// encode than a thread takes to start.
+const METADATA_LOAD: usize = 500;
 
 /// Types the crate, checks it as far as the request goes and writes its
 /// records or lowers it.
@@ -225,7 +235,7 @@ pub(super) fn compile(
     }
     // Lowering takes the region facts: their last consumers are its
     // instances and drop plans.
-    let (program, templates, symbols) = lowering::lower_program(
+    let lowered = lowering::lower_program(
         expanded,
         &mut typed,
         built,
@@ -233,55 +243,99 @@ pub(super) fn compile(
         request,
         (plan, &mut promoted, retained),
     )?;
-    let link = lowering::link_contract(expanded, linter, request, &program.unnumbered)
+    let linter = checked_linter.expect("a linted crate");
+    let checked = (typed, linter, deprecations, promoted);
+    finish(expanded, checked, lowered, request, (host, out))
+}
+
+/// Encodes and publishes a lowered crate's metadata, writes its listing and
+/// compiles its program.
+fn finish(
+    expanded: &Expanded,
+    (mut typed, linter, deprecations, promoted): (
+        Box<Typed>,
+        Linter<'_>,
+        Option<Deprecations>,
+        FxMap<u64, ()>,
+    ),
+    (mut program, templates, symbols): (Program, Option<KeptBodies>, Option<String>),
+    request: &Request,
+    (host, out): (&mut dyn Host, &mut dyn Write),
+) -> Compiled<Products> {
+    let k = &expanded.krate;
+    let link = lowering::link_contract(expanded, &linter, request, &program.unnumbered)
         .map_err(|error| report::lint(expanded, error))?;
-    // A library's metadata follows its checked, lowered program.
-    if request.wants.metadata
-        && let Some(identity) = request.library()
-    {
-        let metadata = lowering::library_artifact(
-            expanded,
-            &mut typed,
-            (&program, identity),
-            linter,
-            (deprecations.as_ref(), &link),
-            request,
-            (templates, &promoted),
-        )?;
-        super::written(host.publish(metadata))?;
+    // A listing reads the bodies that the code generator takes.
+    let mut listing = Vec::new();
+    if request.wants.text && request.wants.program {
+        crate::lowered::text::write_program(&program, &mut listing)?;
     }
-    if request.wants.text {
-        crate::lowered::text::write_program(&program, &mut &mut *out)?;
-        out.flush()?;
-    }
-    let native_links = match request.wants.native_links {
-        true => Some(
-            lowering::native_links(expanded, linter)
-                .map_err(|error| report::lint(expanded, error))?,
-        ),
-        false => None,
+    let generator = (request.wants.program).then(|| (host.generator(), Bodies::take(&mut program)));
+    let threads = match generator {
+        Some(_) => (request.threads).for_load(program.functions.len(), METADATA_LOAD),
+        None => Threads::ONE,
     };
-    let mut products = Products {
+    let program = Arc::new(program);
+    let shared = Arc::clone(&program);
+    let generate = move || {
+        let (generate, bodies) = generator?;
+        Some(convert::state(bodies, shared).map(generate))
+    };
+    // A library's metadata follows its checked, lowered program. The code
+    // generator need not wait for it.
+    let publish = || {
+        if request.wants.metadata
+            && let Some(identity) = request.library()
+        {
+            let metadata = lowering::library_artifact(
+                expanded,
+                &mut typed,
+                (&program, identity),
+                &linter,
+                (deprecations.as_ref(), &link),
+                request,
+                (templates, &promoted),
+            )?;
+            super::written(host.publish(metadata))?;
+        }
+        match request.wants.program {
+            _ if !request.wants.text => {}
+            true => out.write_all(&listing)?,
+            false => crate::lowered::text::write_program(&program, &mut &mut *out)?,
+        }
+        if request.wants.text {
+            out.flush()?;
+        }
+        let native_links = match request.wants.native_links {
+            true => Some(
+                lowering::native_links(expanded, &linter)
+                    .map_err(|error| report::lint(expanded, error))?,
+            ),
+            false => None,
+        };
+        let asked = Asked::when(request.wants.asked, k, &typed);
+        match request.wants.program {
+            // Nothing reads the crate any more, and a code generator should
+            // not run beside it for long.
+            true => drop((typed, promoted, deprecations, linter)),
+            false => std::mem::forget(typed),
+        }
+        Ok::<_, Stopped>((native_links, asked))
+    };
+    let (object, (native_links, asked)) = beside(threads, generate, publish)?;
+    let object = object.transpose().map_err(|why| {
+        crate::diagnostics::error(format_args!("cannot state the program: {why}"));
+        Stopped::Error
+    })?;
+    Ok(Products {
+        object,
         native_links,
         symbols,
         link,
         entries: expanded.state.entries.clone(),
-        asked: Asked::when(request.wants.asked, k, &typed),
+        asked,
         ..Products::default()
-    };
-    if !request.wants.program {
-        std::mem::forget(typed);
-        return Ok(products);
-    }
-    // Nothing reads the crate once its program is stated, and a code
-    // generator should not run beside it.
-    drop((typed, promoted, deprecations, checked_linter));
-    let stated = crate::lowered::convert::state(program);
-    products.program = Some(stated.map_err(|why| {
-        crate::diagnostics::error(format_args!("cannot state the program: {why}"));
-        Stopped::Error
-    })?);
-    Ok(products)
+    })
 }
 
 /// The products of a crate whose program is not wanted. The process ends

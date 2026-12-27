@@ -38,6 +38,9 @@ pub trait Host: ExpandProvider {
     /// Takes the crate's metadata as soon as it is known: other units may
     /// read it before this one's program is compiled.
     fn publish(&mut self, metadata: Vec<u8>) -> Result<(), String>;
+    /// How to compile the crate's program, which another thread may do
+    /// while the metadata is encoded and published.
+    fn generator(&self) -> Generator;
     /// The crate's names are resolved: what it reads is known.
     fn resolved(&mut self) {}
 }
@@ -124,10 +127,23 @@ pub struct Wants {
     pub asked: bool,
 }
 
+/// Compiles a program. `Err` says why it cannot.
+pub type Generator =
+    Box<dyn FnOnce(urc_lowir::lowir_program_h::Program) -> Result<Object, String> + Send>;
+
+/// A compiled program.
+#[derive(Default)]
+pub struct Object {
+    pub bytes: Vec<u8>,
+    /// Its parts that are archive members of their own.
+    pub members: Vec<Vec<u8>>,
+}
+
 /// What a compiled crate left beside its text.
 #[derive(Default)]
 pub struct Products {
-    pub program: Option<urc_lowir::lowir_program_h::Program>,
+    /// The object of its program, or why that cannot be compiled.
+    pub object: Option<Result<Object, String>>,
     pub native_links: Option<String>,
     pub census: Option<String>,
     pub symbols: Option<String>,

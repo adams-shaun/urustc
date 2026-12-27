@@ -47,7 +47,7 @@ use crate::names::{Crate, DefKind, FxMap, NONE, Ns, PUBLIC};
 use crate::types::Typed;
 use crate::types::adt::{CLONE, COPY, FREE_ARGS};
 use crate::types::ty::{TyId, TyKind};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// A declaration outside the exported profile, named for the
 /// unimplemented-feature report.
@@ -928,8 +928,14 @@ pub(super) fn is_variant_value(k: &Crate, def: u32) -> bool {
 #[derive(Default)]
 pub struct Unnumbered {
     declarations: Option<Arc<Declarations>>,
-    listed: std::cell::RefCell<Vec<u32>>,
-    end: std::cell::Cell<u32>,
+    listed: Mutex<Listed>,
+}
+
+/// The definitions without a number before `end`.
+#[derive(Default)]
+struct Listed {
+    defs: Vec<u32>,
+    end: u32,
 }
 
 impl Unnumbered {
@@ -947,8 +953,8 @@ impl Unnumbered {
         if let Some(declarations) = &self.declarations {
             return declarations.number(def);
         }
-        let mut listed = self.listed.borrow_mut();
-        for d in self.end.get()..def {
+        let mut listed = self.listed.lock().expect("no listing fails");
+        for d in listed.end..def {
             let x = &k.defs[d as usize];
             let unnumbered = match x.kind {
                 DefKind::Variant => is_variant_value(k, d),
@@ -957,11 +963,11 @@ impl Unnumbered {
                 _ => false,
             };
             if unnumbered {
-                listed.push(d);
+                listed.defs.push(d);
             }
         }
-        self.end.set(self.end.get().max(def));
-        def - listed.partition_point(|&d| d < def) as u32
+        listed.end = listed.end.max(def);
+        def - listed.defs.partition_point(|&d| d < def) as u32
     }
 }
 

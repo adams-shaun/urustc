@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use urc_codegen_native::native_program::Placement;
-use urc_frontend_rust::compile::{self, Products, Request, Source, Stopped, Until, View};
+use urc_frontend_rust::compile::{self, Object, Products, Request, Source, Stopped, Until, View};
 use urc_frontend_rust::configuration::{CfgOption, Platform};
 use urc_frontend_rust::diagnostics;
 use urc_frontend_rust::edition::Edition;
@@ -218,15 +218,10 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
         level: unit.opt_level,
         sections: true,
         placement: unit.wants.placement,
+        members: false,
         threads: request.threads,
     };
-    let compiled = build(
-        (&request, graph),
-        &sources,
-        &mut files,
-        (code, &mut text),
-        None,
-    );
+    let compiled = build((&request, graph), &sources, &mut files, (code, &mut text));
     let mut outcome = Outcome {
         checked: compiled.is_some(),
         resolved: files.resolved,
@@ -239,7 +234,7 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
         graph_len,
         ..Outcome::default()
     };
-    if let Some((products, code)) = compiled {
+    if let Some((products, object)) = compiled {
         if hosts {
             let identity = (unit.name.as_str(), disambiguator.as_str());
             outcome.metadata =
@@ -251,7 +246,7 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
         }
         outcome.link = products.link;
         outcome.asked = products.asked;
-        outcome.code = code;
+        outcome.code = object.bytes;
     }
     outcome
 }
@@ -263,8 +258,7 @@ pub fn build(
     sources: &Rc<Sources>,
     files: &mut Files<'_>,
     (code, text): (Code, &mut Vec<u8>),
-    members: Option<&mut Vec<Vec<u8>>>,
-) -> Option<(Products, Vec<u8>)> {
+) -> Option<(Products, Object)> {
     let path = &sources.root.path;
     let read = source::text(&Input::File(path.clone()), sources.read_root());
     let source = Source {
@@ -276,6 +270,7 @@ pub fn build(
         file_name: super::emit::shown_name(path),
         graph,
     };
+    files.code = Some(code);
     let mut products = match compile::compile(source, request, files, text) {
         Ok(products) => products,
         Err(Stopped::Error | Stopped::Unimplemented) => return None,
@@ -284,15 +279,13 @@ pub fn build(
             return None;
         }
     };
-    let Some(program) = products.program.take() else {
-        return Some((products, Vec::new()));
+    let Some(object) = products.object.take() else {
+        return Some((products, Object::default()));
     };
-    let mut object = object::compile_members(program, code, members)
+    let mut object = object.map_err(diagnostics::error).ok()?;
+    inspect::write_object(&object.bytes)
         .map_err(diagnostics::error)
         .ok()?;
-    inspect::write_object(&object)
-        .map_err(diagnostics::error)
-        .ok()?;
-    object::bind_personality(&mut object);
+    object::bind_personality(&mut object.bytes);
     Some((products, object))
 }

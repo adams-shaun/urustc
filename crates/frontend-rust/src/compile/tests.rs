@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use super::{Host, Request, Source, Until, View, Wants, compile};
+use super::{Generator, Host, Object, Request, Source, Until, View, Wants, compile};
 use crate::diagnostics::{self, Place, Sink};
 use crate::expand::ExpandProvider;
 use crate::expand::procedural::host::{Failure, MacroHost};
@@ -49,6 +49,10 @@ impl Host for Library {
     fn publish(&mut self, metadata: Vec<u8>) -> Result<(), String> {
         self.0 = metadata;
         Ok(())
+    }
+
+    fn generator(&self) -> Generator {
+        Box::new(|_| Ok(Object::default()))
     }
 }
 

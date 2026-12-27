@@ -19,6 +19,7 @@ use crate::lowered::hostimport;
 use crate::lowered::text::{self, Names};
 use crate::lowered::{DataItem, Function, Global, ObjAbi, ParamFact, Program, Sym, Ty};
 use crate::names::FxMap;
+use std::sync::Arc;
 use urc_common::target_model_h::Target;
 use urc_lowir::ir_symbol_model_h as ir;
 use urc_lowir::lowir_instruction_h::{Constant, Literal, Parameter, Signature, kNoId as NO_ID};
@@ -44,8 +45,10 @@ const NOTHING: values::Encoded = (ValueKind::None, TypeKind::Void, Literal { low
 
 /// States `program` in the shared LowIR records, which the driver hands to
 /// a code generator or to the public writer.
-pub fn state(mut program: Program) -> Result<shared::Program, String> {
-    let bodies = Bodies::take(&mut program);
+///
+/// `bodies` are those of `program`, which nothing reads any more once they
+/// are stated.
+pub fn state(bodies: Bodies, program: Arc<Program>) -> Result<shared::Program, String> {
     text::with_names(&program, |names| {
         let mut empty = shared::Program::new().map_err(memory)?;
         empty.target = match program.platform {
