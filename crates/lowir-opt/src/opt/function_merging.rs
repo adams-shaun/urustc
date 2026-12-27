@@ -17,6 +17,9 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 /// to start it.
 const THREAD_LOAD: usize = 1024;
 
+/// The buckets of functions with one hash that keep a thread busy as long.
+const BUCKET_LOAD: usize = 256;
+
 fn body_of(program: &Program, symbol: SymbolId) -> &FunctionBody {
     program.functions[program.symbols[symbol as usize].detail as usize]
         .body
@@ -237,16 +240,16 @@ fn group_candidates(
     classes: &mut [u32],
     threads: Threads,
 ) -> Result<Vec<Member>, BadAlloc> {
-    let mut members = Vec::new();
-    vector::reserve(&mut members, graph.functions.len())?;
-    for (f, &id) in graph.functions.iter().enumerate() {
+    let count = graph.functions.len();
+    let found = map_each(threads.for_load(count, THREAD_LOAD), count, |f| {
+        let id = graph.functions[f];
         let facts = program.symbols[id as usize].metadata.facts;
         let body = body_of(program, id);
         if facts.flags & SF_REPLACEABLE.0 != 0
             || !body.code_labels.is_empty()
             || this_adjusting_thunk(program, id)
         {
-            continue;
+            return Ok(None);
         }
         let key = hash(&(
             body.parameter_count,
@@ -254,11 +257,10 @@ fn group_candidates(
             body.blocks.len(),
             facts.binding.0,
         ));
-        members.push(Member {
-            key,
-            function: f as u32,
-        });
-    }
+        let function = f as u32;
+        Ok::<_, BadAlloc>(Some(Member { key, function }))
+    })?;
+    let mut members: Vec<Member> = found.into_iter().flatten().collect();
     members.sort_unstable();
     for bucket in members.chunk_by_mut(same_key) {
         if bucket.len() == 1 {
@@ -276,30 +278,48 @@ fn group_candidates(
     members.sort_unstable();
     // Most functions are alone under their hash and are never encoded
     // into a buffer.
-    let mut left = BodyKey::default();
-    let mut right = BodyKey::default();
-    for bucket in members.chunk_by(same_key) {
-        // A hash collision may contain multiple exact groups.
-        for (i, pivot) in bucket.iter().enumerate().take(bucket.len() - 1) {
-            if classes[pivot.function as usize] != pivot.function {
-                continue;
-            }
-            left.set(program, graph, pivot.function)?;
-            for other in &bucket[i + 1..] {
-                if classes[other.function as usize] == other.function {
-                    right.set(program, graph, other.function)?;
-                    if left == right {
-                        classes[other.function as usize] = pivot.function;
-                    }
-                }
-            }
-        }
+    let buckets: Vec<_> = (members.chunk_by(same_key))
+        .filter(|bucket| bucket.len() > 1)
+        .collect();
+    let threads = threads.for_load(buckets.len(), BUCKET_LOAD);
+    let equal = map_each(threads, buckets.len(), |at| {
+        exact_classes(program, graph, buckets[at])
+    })?;
+    for (function, class) in equal.into_iter().flatten() {
+        classes[function as usize] = class;
     }
     for m in &mut members {
         m.key = classes[m.function as usize] as u64;
     }
     members.sort_unstable();
     Ok(members)
+}
+
+/// The functions of a bucket that equal an earlier one of it, each with the
+/// first that it equals. A hash collision may contain multiple exact groups.
+fn exact_classes(
+    program: &Program,
+    graph: &CallGraph,
+    bucket: &[Member],
+) -> Result<Vec<(u32, u32)>, BadAlloc> {
+    let mut found: Vec<(u32, u32)> = Vec::new();
+    let mut left = BodyKey::default();
+    let mut right = BodyKey::default();
+    let mut rest: Vec<u32> = bucket.iter().map(|member| member.function).collect();
+    while rest.len() > 1 {
+        let pivot = rest.remove(0);
+        left.set(program, graph, pivot)?;
+        let mut others = Vec::new();
+        for other in rest {
+            right.set(program, graph, other)?;
+            match left == right {
+                true => found.push((other, pivot)),
+                false => others.push(other),
+            }
+        }
+        rest = others;
+    }
+    Ok(found)
 }
 
 /// Start with the coarsest exact body partition. Split it using a snapshot of
