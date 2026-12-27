@@ -1,39 +1,44 @@
 # Compiling and running programs of well-known crates
 
-Measured compiler: urustc at `dd2aa5ce8`. Reference: rustc 1.98.0 (88d9e12ae 2026-08-18). CPU: AMD EPYC 9V74 80-Core Processor. Jobs: 4.
+Measured compiler: urustc at `42e8d622e`. Reference: rustc 1.98.0 (88d9e12ae 2026-08-18). CPU: AMD EPYC 9V45 96-Core Processor. Jobs: 4.
 
 Both compilers use `LLD 22.1.8 (/checkout/src/llvm-project/llvm 52ed14fcd56afc30f9cccd8ca8ce237c2eef7e04) (compatible with GNU linkers)` (rust-lld SHA-256 `9d8fba0d687fec562dc316ce65cbf580c184c9586fcab03a2f722bb1748c4fca`).
 
 | Speed against rustc ↑ | CPU time |
 | --- | ---: |
-| Compiling at `-O0` | 1.92× |
-| Compiling at `-O3` | 2.29× |
-| Generated code at `-O3` | 0.87× |
+| Compiling at `-O0` | 1.93× |
+| Compiling at `-O3` | 2.45× |
+| Generated code at `-O3` | 0.88× |
 
 Speed is rustc’s CPU time divided by urustc’s; higher is better.
 
 ## Change since the last published result
 
-Against `bba775538` on AMD EPYC 9V74 80-Core Processor. Advisory: hosted CPU times vary by several percent between runs.
+Against `2b1a413ea` on AMD EPYC 9V45 96-Core Processor. Advisory: hosted CPU times vary by several percent between runs.
 
 | Figure | Then | Now | Change |
 | --- | ---: | ---: | ---: |
-| Compiling at `-O0` | 1.903× | 1.915× | +0.6% |
-| Compiling at `-O3` | 2.192× | 2.292× | +4.6% |
-| Generated code at `-O3` | 0.812× | 0.874× | +7.7% |
-| Standard library, CPU s | 26.8 | 34.2 | +27.4% |
-| `-O0` compile bufreader, CPU s | 0.2 | 0.3 | +11.9% |
-| arc-rc arc_deref, CPU ms | 0.7 | 0.1 | -80.1% |
-| arc-rc arc_deref_slice, CPU ms | 0.8 | 0.3 | -66.9% |
-| arc-rc rc_decrement, CPU ms | 0.4 | 0.3 | -18.9% |
-| arc-rc rc_deref, CPU ms | 0.8 | 0.1 | -83.4% |
-| arc-rc rc_deref_slice, CPU ms | 0.8 | 0.3 | -66.9% |
-| arc-rc rc_increment, CPU ms | 0.7 | 0.6 | -12.1% |
-| compression brotli-compress, CPU ms | 796.5 | 627.5 | -21.2% |
-| hashmap hashmap_find_misses_1m, CPU ms | 5.7 | 4.5 | -20.8% |
-| nes pinky-nes15, CPU ms | 322.1 | 277.2 | -14.0% |
+| Compiling at `-O0` | 1.989× | 1.927× | -3.1% |
+| Compiling at `-O3` | 2.342× | 2.452× | +4.7% |
+| Generated code at `-O3` | 0.823× | 0.876× | +6.5% |
+| Standard library, CPU s | 24.6 | 30.0 | +21.8% |
+| `-O0` compile arc-rc, CPU s | 0.1 | 0.2 | +57.5% |
+| arc-rc arc_deref, CPU ms | 0.6 | 0.1 | -80.9% |
+| arc-rc arc_deref_slice, CPU ms | 0.7 | 0.1 | -80.5% |
+| arc-rc rc_decrement, CPU ms | 0.3 | 0.2 | -41.1% |
+| arc-rc rc_deref, CPU ms | 0.6 | 0.1 | -79.5% |
+| arc-rc rc_deref_slice, CPU ms | 0.6 | 0.1 | -75.5% |
+| arc-rc rc_downgrade_upgrade, CPU ms | 0.8 | 0.7 | -13.2% |
+| arc-rc rc_drop, CPU ms | 4.8 | 4.0 | -16.4% |
+| arc-rc rc_increment, CPU ms | 0.5 | 0.4 | -26.9% |
+| compression brotli-compress, CPU ms | 662.5 | 507.6 | -23.4% |
+| hashmap hashmap_find_1m, CPU ms | 34.3 | 29.3 | -14.7% |
+| hashmap hashmap_find_misses_1m, CPU ms | 4.9 | 3.3 | -32.1% |
+| nes pinky-nes15, CPU ms | 236.1 | 199.2 | -15.7% |
+| `-O3` compile text-search, CPU s | 7.2 | 6.5 | -10.6% |
+| text-search regex-capture-1, CPU ms | 2.4 | 2.1 | -10.7% |
 
-49 other figures changed little: counts and sizes by less than 2%, CPU times by less than 10%.
+44 other figures changed little: counts and sizes by less than 2%, CPU times by less than 10%.
 
 The sources are those of [rustc-perf](https://github.com/rust-lang/rustc-perf/tree/f6508abb73c2cde84fc1aa5c27e8e6356a2cd823/collector) at `f6508abb7`, the benchmarks that the Rust project measures its compiler with. Both compilers build the runtime benchmarks in Cargo’s release profile with one codegen unit, over a small driver of this repository. Each process prepares its input and then measures the benchmark alone. The processes of the two compilers alternate, and the costs are medians. Owned text, byte and numeric results are checksummed safely and must match; opaque or borrowed results are explicitly marked unverified (9 verified, 26 unverified). A speed is the geometric mean over the programs, in which each program counts once.
 
@@ -43,18 +48,18 @@ One parallel build of each program by each compiler, with all its dependencies a
 
 | Program | Units | urustc (CPU s) | rustc (CPU s) | Ratio ↓ | urustc (elapsed s) | rustc (elapsed s) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| arc-rc | 2 | 0.14 | 0.22 | 0.61 | 0.4 | 0.5 |
-| bufreader | 4 | 0.28 | 0.41 | 0.67 | 0.5 | 0.6 |
-| compression | 12 | 2.33 | 4.24 | 0.55 | 2.2 | 3.6 |
-| css | 102 | 20.90 | 51.18 | 0.41 | 12.4 | 24.5 |
-| fmt | 2 | 0.11 | 0.18 | 0.62 | 0.3 | 0.4 |
-| hashmap | 11 | 0.65 | 1.28 | 0.51 | 0.8 | 1.1 |
-| nbody | 2 | 0.12 | 0.20 | 0.62 | 0.3 | 0.4 |
-| nes | 9 | 0.51 | 1.02 | 0.50 | 0.8 | 1.1 |
-| parsing | 5 | 0.65 | 1.62 | 0.40 | 0.8 | 1.6 |
-| raytracer | 9 | 0.66 | 1.16 | 0.56 | 2.9 | 3.0 |
-| svg | 63 | 8.63 | 20.26 | 0.43 | 5.0 | 7.0 |
-| text-search | 13 | 2.73 | 5.83 | 0.47 | 2.1 | 3.4 |
+| arc-rc | 2 | 0.18 | 0.21 | 0.88 | 0.4 | 0.5 |
+| bufreader | 4 | 0.23 | 0.44 | 0.52 | 0.4 | 0.6 |
+| compression | 12 | 2.05 | 3.79 | 0.54 | 2.0 | 3.2 |
+| css | 102 | 17.45 | 44.99 | 0.39 | 10.7 | 21.6 |
+| fmt | 2 | 0.11 | 0.17 | 0.64 | 0.3 | 0.4 |
+| hashmap | 11 | 0.60 | 1.14 | 0.52 | 0.7 | 1.0 |
+| nbody | 2 | 0.11 | 0.18 | 0.62 | 0.3 | 0.4 |
+| nes | 9 | 0.46 | 0.95 | 0.48 | 0.7 | 1.1 |
+| parsing | 5 | 0.56 | 1.45 | 0.38 | 0.7 | 1.4 |
+| raytracer | 9 | 0.57 | 1.02 | 0.56 | 2.5 | 2.5 |
+| svg | 63 | 7.36 | 17.79 | 0.41 | 4.4 | 6.2 |
+| text-search | 13 | 2.38 | 5.37 | 0.44 | 1.8 | 3.1 |
 
 ## Compiling at `-O3`
 
@@ -62,75 +67,75 @@ One parallel build of each program by each compiler, with all its dependencies a
 
 | Program | Units | urustc (CPU s) | rustc (CPU s) | Ratio ↓ | urustc (elapsed s) | rustc (elapsed s) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| arc-rc | 2 | 0.25 | 0.62 | 0.41 | 0.5 | 0.9 |
-| bufreader | 4 | 0.43 | 0.83 | 0.52 | 0.6 | 1.0 |
-| compression | 12 | 6.02 | 17.70 | 0.34 | 4.9 | 13.0 |
-| css | 102 | 43.17 | 100.52 | 0.43 | 32.0 | 65.9 |
-| fmt | 2 | 0.19 | 0.39 | 0.48 | 0.4 | 0.6 |
-| hashmap | 11 | 0.80 | 1.69 | 0.48 | 0.9 | 1.4 |
-| nbody | 2 | 0.20 | 0.45 | 0.45 | 0.4 | 0.7 |
-| nes | 9 | 0.86 | 1.85 | 0.47 | 1.0 | 1.7 |
-| parsing | 5 | 1.08 | 2.98 | 0.36 | 1.1 | 2.6 |
-| raytracer | 9 | 0.78 | 1.42 | 0.55 | 3.0 | 3.2 |
-| svg | 63 | 20.69 | 52.90 | 0.39 | 8.4 | 16.1 |
-| text-search | 13 | 7.38 | 17.95 | 0.41 | 4.2 | 8.5 |
+| arc-rc | 2 | 0.22 | 0.59 | 0.38 | 0.5 | 0.8 |
+| bufreader | 4 | 0.39 | 0.81 | 0.47 | 0.6 | 0.9 |
+| compression | 12 | 5.34 | 16.84 | 0.32 | 4.4 | 12.6 |
+| css | 102 | 35.45 | 91.08 | 0.39 | 26.3 | 60.1 |
+| fmt | 2 | 0.17 | 0.37 | 0.45 | 0.4 | 0.6 |
+| hashmap | 11 | 0.71 | 1.50 | 0.47 | 0.8 | 1.2 |
+| nbody | 2 | 0.18 | 0.42 | 0.43 | 0.4 | 0.6 |
+| nes | 9 | 0.77 | 1.83 | 0.42 | 0.9 | 1.7 |
+| parsing | 5 | 0.92 | 2.71 | 0.34 | 0.9 | 2.3 |
+| raytracer | 9 | 0.69 | 1.33 | 0.52 | 2.6 | 2.8 |
+| svg | 63 | 18.13 | 49.36 | 0.37 | 7.6 | 15.0 |
+| text-search | 13 | 6.45 | 16.83 | 0.38 | 3.7 | 7.7 |
 
 ## Programs at `-O3`
 
 | Program | Speed ↑ | Verified | Unverified |
 | --- | ---: | ---: | ---: |
-| arc-rc | 0.89× | 0 | 16 |
-| bufreader | 1.01× | 1 | 0 |
-| compression | 0.92× | 2 | 0 |
-| css | 0.99× | 0 | 1 |
-| fmt | 0.86× | 2 | 0 |
-| hashmap | 0.86× | 1 | 4 |
-| nbody | 0.74× | 0 | 1 |
-| nes | 0.83× | 0 | 1 |
-| parsing | 1.11× | 0 | 1 |
-| raytracer | 0.95× | 0 | 1 |
-| svg | 0.79× | 1 | 1 |
-| text-search | 0.63× | 2 | 0 |
+| arc-rc | 0.93× | 0 | 16 |
+| bufreader | 0.99× | 1 | 0 |
+| compression | 0.93× | 2 | 0 |
+| css | 1.03× | 0 | 1 |
+| fmt | 0.91× | 2 | 0 |
+| hashmap | 0.84× | 1 | 4 |
+| nbody | 0.76× | 0 | 1 |
+| nes | 0.85× | 0 | 1 |
+| parsing | 1.05× | 0 | 1 |
+| raytracer | 0.96× | 0 | 1 |
+| svg | 0.81× | 1 | 1 |
+| text-search | 0.57× | 2 | 0 |
 
 ## Benchmarks at `-O3`
 
 | Benchmark | urustc (CPU ms) | rustc (CPU ms) | Ratio ↓ | Output check |
 | --- | ---: | ---: | ---: | ---: |
-| arc-rc: arc_alloc | 6.56 | 6.12 | 1.07 | unverified |
-| arc-rc: arc_alloc_slice | 219.99 | 216.89 | 1.01 | unverified |
-| arc-rc: arc_decrement | 1.13 | 1.14 | 0.99 | unverified |
-| arc-rc: arc_deref | 0.14 | 0.14 | 1.00 | unverified |
-| arc-rc: arc_deref_slice | 0.27 | 0.14 | 1.99 | unverified |
-| arc-rc: arc_downgrade_upgrade | 2.84 | 2.74 | 1.04 | unverified |
-| arc-rc: arc_drop | 6.00 | 5.69 | 1.05 | unverified |
-| arc-rc: arc_increment | 1.17 | 1.17 | 1.00 | unverified |
-| arc-rc: rc_alloc | 6.40 | 5.89 | 1.09 | unverified |
-| arc-rc: rc_alloc_slice | 221.30 | 218.97 | 1.01 | unverified |
-| arc-rc: rc_decrement | 0.34 | 0.28 | 1.21 | unverified |
-| arc-rc: rc_deref | 0.14 | 0.14 | 1.00 | unverified |
-| arc-rc: rc_deref_slice | 0.27 | 0.14 | 1.99 | unverified |
-| arc-rc: rc_downgrade_upgrade | 1.27 | 1.13 | 1.12 | unverified |
-| arc-rc: rc_drop | 5.94 | 5.56 | 1.07 | unverified |
-| arc-rc: rc_increment | 0.61 | 0.69 | 0.87 | unverified |
-| bufreader: bufreader_snappy | 82.68 | 83.10 | 0.99 | verified |
-| compression: brotli-compress | 627.54 | 562.54 | 1.12 | verified |
-| compression: brotli-decompress | 279.16 | 266.10 | 1.05 | verified |
-| css: css-parse-fb | 199.24 | 197.96 | 1.01 | unverified |
-| fmt: fmt-debug-derive | 157.92 | 135.36 | 1.17 | verified |
-| fmt: fmt-write-str | 346.82 | 302.22 | 1.15 | verified |
-| hashmap: hashmap_find_1m | 24.27 | 25.45 | 0.95 | unverified |
-| hashmap: hashmap_find_misses_1m | 4.53 | 4.20 | 1.08 | unverified |
-| hashmap: hashmap_insert_1m | 45.49 | 42.71 | 1.06 | unverified |
-| hashmap: hashmap_iterate_1m | 2.80 | 1.60 | 1.75 | verified |
-| hashmap: hashmap_remove_1m | 33.81 | 31.13 | 1.09 | unverified |
-| nbody: nbody_5k | 1,349.25 | 1,003.81 | 1.34 | unverified |
-| nes: pinky-nes15 | 277.18 | 230.28 | 1.20 | unverified |
-| parsing: nom-json | 149.41 | 166.19 | 0.90 | unverified |
-| raytracer: raytracer | 708.66 | 674.69 | 1.05 | unverified |
-| svg: svg-parse-1 | 468.69 | 404.45 | 1.16 | unverified |
-| svg: svg-render-1 | 187.35 | 135.20 | 1.39 | verified |
-| text-search: regex-capture-1 | 2.61 | 1.49 | 1.75 | verified |
-| text-search: regex-search-1 | 5.88 | 4.05 | 1.45 | verified |
+| arc-rc: arc_alloc | 3.93 | 3.79 | 1.04 | unverified |
+| arc-rc: arc_alloc_slice | 173.22 | 172.27 | 1.01 | unverified |
+| arc-rc: arc_decrement | 2.46 | 2.31 | 1.06 | unverified |
+| arc-rc: arc_deref | 0.12 | 0.12 | 1.01 | unverified |
+| arc-rc: arc_deref_slice | 0.14 | 0.12 | 1.22 | unverified |
+| arc-rc: arc_downgrade_upgrade | 5.59 | 4.97 | 1.13 | unverified |
+| arc-rc: arc_drop | 7.71 | 7.19 | 1.07 | unverified |
+| arc-rc: arc_increment | 2.70 | 2.54 | 1.06 | unverified |
+| arc-rc: rc_alloc | 3.94 | 3.67 | 1.07 | unverified |
+| arc-rc: rc_alloc_slice | 177.52 | 173.01 | 1.03 | unverified |
+| arc-rc: rc_decrement | 0.20 | 0.12 | 1.63 | unverified |
+| arc-rc: rc_deref | 0.12 | 0.12 | 1.00 | unverified |
+| arc-rc: rc_deref_slice | 0.14 | 0.12 | 1.23 | unverified |
+| arc-rc: rc_downgrade_upgrade | 0.73 | 0.97 | 0.75 | unverified |
+| arc-rc: rc_drop | 4.04 | 3.66 | 1.10 | unverified |
+| arc-rc: rc_increment | 0.37 | 0.39 | 0.93 | unverified |
+| bufreader: bufreader_snappy | 65.10 | 64.70 | 1.01 | verified |
+| compression: brotli-compress | 507.57 | 456.71 | 1.11 | verified |
+| compression: brotli-decompress | 216.75 | 209.92 | 1.03 | verified |
+| css: css-parse-fb | 151.74 | 155.64 | 0.97 | unverified |
+| fmt: fmt-debug-derive | 110.00 | 94.97 | 1.16 | verified |
+| fmt: fmt-write-str | 243.63 | 232.17 | 1.05 | verified |
+| hashmap: hashmap_find_1m | 29.27 | 25.28 | 1.16 | unverified |
+| hashmap: hashmap_find_misses_1m | 3.32 | 3.44 | 0.97 | unverified |
+| hashmap: hashmap_insert_1m | 39.81 | 39.10 | 1.02 | unverified |
+| hashmap: hashmap_iterate_1m | 2.48 | 1.35 | 1.84 | verified |
+| hashmap: hashmap_remove_1m | 42.56 | 37.07 | 1.15 | unverified |
+| nbody: nbody_5k | 942.73 | 712.78 | 1.32 | unverified |
+| nes: pinky-nes15 | 199.16 | 169.75 | 1.17 | unverified |
+| parsing: nom-json | 117.66 | 123.95 | 0.95 | unverified |
+| raytracer: raytracer | 504.06 | 483.94 | 1.04 | unverified |
+| svg: svg-parse-1 | 362.66 | 319.30 | 1.14 | unverified |
+| svg: svg-render-1 | 143.99 | 108.12 | 1.33 | verified |
+| text-search: regex-capture-1 | 2.12 | 1.20 | 1.78 | verified |
+| text-search: regex-search-1 | 5.19 | 2.98 | 1.74 | verified |
 
 
-[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52069929121) · [Results](results.json)
+[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52090319098) · [Results](results.json)
