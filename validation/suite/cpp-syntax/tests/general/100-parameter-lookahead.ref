@@ -1,0 +1,199 @@
+1 translation units
+start translation unit 1
+translation-unit
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_TYPEDEF:typedef
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier Item
+  class-specifier Element
+    class-key KW_STRUCT:struct
+    simple-declaration
+      decl-specifier-seq
+        decl-specifier KW_INT:int
+      init-declarator-list
+        init-declarator
+          declarator
+            identifier field
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier read
+          parameter-clause
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier TT_IDENTIFIER:Item
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier KW_INT:int
+              declarator
+                identifier n
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier TT_IDENTIFIER:Item
+              declarator
+                ptr-operator OP_STAR:*
+                identifier p
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier KW_INT:int
+              default-argument
+                initializer
+                  literal 0
+  function-definition
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    declarator
+      identifier named
+      parameter-clause
+        parameter-declaration
+          decl-specifier-seq
+            decl-specifier KW_INT:int
+          declarator
+            identifier Item
+        parameter-declaration
+          decl-specifier-seq
+            decl-specifier KW_INT:int
+          declarator
+            identifier n
+          default-argument
+            initializer
+              literal 1
+    compound-statement
+      return-statement
+        binary-expression OP_PLUS:+
+          id-expression Item
+          id-expression n
+  function-definition
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    declarator
+      identifier call
+      parameter-clause
+        parameter-declaration
+          decl-specifier-seq
+            decl-specifier KW_INT:int
+          declarator
+            nested-declarator
+              declarator
+                ptr-operator OP_STAR:*
+                identifier fn
+            parameter-clause
+              parameter-declaration
+                decl-specifier-seq
+                  decl-specifier KW_INT:int
+        parameter-declaration
+          decl-specifier-seq
+            decl-specifier KW_INT:int
+          declarator
+            nested-declarator
+              declarator
+                identifier value
+    compound-statement
+      return-statement
+        call-expression
+          id-expression fn
+          argument-list
+            id-expression value
+  template-declaration
+    template-parameter-clause
+      template-parameter-list
+        type-parameter
+          parameter-key KW_CLASS:class
+          parameter-pack ...
+          identifier Ts
+    simple-declaration
+      decl-specifier-seq
+        decl-specifier KW_VOID:void
+      init-declarator-list
+        init-declarator
+          declarator
+            identifier items
+            parameter-clause
+              parameter-declaration
+                decl-specifier-seq
+                  decl-specifier TT_IDENTIFIER:Ts
+                declarator
+                  parameter-pack ...
+                  identifier values
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier refs
+          parameter-clause
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier TT_IDENTIFIER:Item
+              declarator
+                ptr-operator OP_AMP:&
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier KW_CONST:const
+                decl-specifier TT_IDENTIFIER:Item
+              declarator
+                ptr-operator OP_AMP:&
+                identifier n
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier TT_IDENTIFIER:Item
+              declarator
+                ptr-operator OP_LAND:&&
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier TT_IDENTIFIER:Item
+              declarator
+                ptr-operator OP_LAND:&&
+                identifier m
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier TT_IDENTIFIER:Item
+              declarator
+                ptr-operator OP_STAR:*
+              default-argument
+                initializer
+                  literal 0
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier member
+          parameter-clause
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier KW_INT:int
+              declarator
+                ptr-operator Element::*
+                identifier p
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier KW_INT:int
+              declarator
+                nested-declarator
+                  declarator
+                    ptr-operator OP_STAR:*
+                parameter-clause
+                  parameter-declaration
+                    decl-specifier-seq
+                      decl-specifier KW_INT:int
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier KW_INT:int
+              declarator
+                nested-declarator
+                  declarator
+                    ptr-operator OP_AMP:&
+                    identifier ref
+                array-suffix
+                  literal 3
+end translation unit

@@ -5,7 +5,9 @@ use super::generic_parameters_h::{
 use super::gnu_builtins_h::GnuTrait;
 use super::gnu_names_h::GnuNames;
 use super::name_scopes_h::{NameBinding, NameCategory, ScopeKind, ScopeRef};
-use super::parse_token_stream_h::{ParseError, ParseTokenFailure, ParseTokenKind, kStringLiteral};
+use super::parse_token_stream_h::{
+    ParseError, ParseToken, ParseTokenFailure, ParseTokenKind, kStringLiteral,
+};
 use super::parser_constraints::ConstraintDeps;
 use super::parser_h::{
     CAlignment, CParameterPrefix, DeclaratorMode, Linked, NameInfo, NameMode, Parser, PrefixState,
@@ -81,6 +83,10 @@ pub(super) fn declarator_is_empty(declarator: &Declarator) -> bool {
         && declarator.name.get().is_none()
         && declarator.nested.get().is_none()
         && declarator.suffixes.is_empty()
+}
+
+fn parameter_end(token: &ParseToken) -> bool {
+    token.is(TokenKind::OP_COMMA) || token.is(TokenKind::OP_RPAREN) || token.is(TokenKind::OP_ASS)
 }
 
 /// Parser::declarator_name: the name of the declarator or of the innermost
@@ -561,44 +567,27 @@ impl<'a, E: ParserThrown, G: DeclaratorDeps<'a, E>> Staged<'a, E, G> {
             return Ok(None);
         };
         parameter.set_list_cell(|p| &p.specifiers, specifiers);
-        // The C++ region: the declarator as a parameter's, which reads the
-        // parameter (its specifiers) for an invented template parameter.
-        let declared = parameter.as_ref_node();
-        let kept = Self::tentative::<LiftRefNode<Declarator>, ()>(this.rb(), |mut q, _| {
-            match Self::parse_declarator_with(
-                q.rb(),
-                DeclaratorMode::Parameter,
-                type_only,
-                Some(declared),
-            )? {
-                Some(declarator) => Ok(Speculated::Kept(declarator)),
-                None => Ok(Speculated::Rewound(())),
+        let next = this.st().tok(0)?;
+        let linked = if parameter_end(&next) {
+            // An unnamed parameter has no declarator to try. Preserve
+            // the nesting limit and the empty declarator's scope reset.
+            let _nesting = NestingGuard::new(this.cells())?;
+            this.st().declarator_member_of_.set(None);
+            None
+        } else {
+            let declared = parameter.as_ref_node();
+            let Some(declarator) =
+                Self::parameter_declarator(this.rb(), declared, type_only, next)?
+            else {
+                return Ok(None);
+            };
+            if declarator.pack.get() != PackPosition::None {
+                let mentions = this.st().parameter_mentions_.get();
+                this.st().pack_mentions_.set(mentions);
             }
-        })?;
-        let declarator = match kept.kept() {
-            Some(declarator) => declarator,
-            None => {
-                if this.st().abandoning_lists_.get() {
-                    return Ok(None);
-                }
-                match Self::parse_declarator_with(
-                    this.rb(),
-                    DeclaratorMode::Abstract,
-                    type_only,
-                    None,
-                )? {
-                    Some(declarator) => declarator,
-                    None => return Ok(None),
-                }
-            }
+            (!declarator_is_empty(&declarator)).then_some(declarator)
         };
-        // C++ `parameter->declarator`: linked unless the declarator is empty.
-        let linked = (!declarator_is_empty(&declarator)).then_some(declarator);
         parameter.set_ref_cell(|p| &p.declarator, linked);
-        if declarator.pack.get() != PackPosition::None {
-            let mentions = this.st().parameter_mentions_.get();
-            this.st().pack_mentions_.set(mentions);
-        }
         this.st().parameter_mentions_.set(enclosing_mentions);
         if !this.st().skip_attributes()? {
             return Ok(None);
@@ -631,6 +620,61 @@ impl<'a, E: ParserThrown, G: DeclaratorDeps<'a, E>> Staged<'a, E, G> {
             )?;
         }
         Ok(Some(parameter.publish_ref()))
+    }
+
+    fn parameter_declarator<'s>(
+        mut this: Ps<'_, 's, 'a, E>,
+        declared: RefNode<'_, ParameterDeclaration>,
+        type_only: bool,
+        first: ParseToken,
+    ) -> Result<Option<RefNode<'s, Declarator>>, ParserFailure<E>> {
+        // A lone identifier before the delimiter is the parameter
+        // name. In C++ an ordinary * or reference followed by that
+        // name or the delimiter is unambiguous as well. Let the full
+        // grammar try attributes and nested declarators.
+        let simple = if first.is_identifier() {
+            parameter_end(&this.st().tok(1)?)
+        } else if !this.st().c_source_
+            && (first.is(TokenKind::OP_STAR)
+                || first.is(TokenKind::OP_AMP)
+                || first.is(TokenKind::OP_LAND))
+        {
+            let next = this.st().tok(1)?;
+            parameter_end(&next)
+                || (next.is_identifier()
+                    && !this.st().at_attribute(1)?
+                    && parameter_end(&this.st().tok(2)?))
+        } else {
+            false
+        };
+        if simple {
+            return Self::parse_declarator_with(
+                this,
+                DeclaratorMode::Parameter,
+                type_only,
+                Some(declared),
+            );
+        }
+        let kept = Self::tentative::<LiftRefNode<Declarator>, ()>(this.rb(), |mut q, _| {
+            match Self::parse_declarator_with(
+                q.rb(),
+                DeclaratorMode::Parameter,
+                type_only,
+                Some(declared),
+            )? {
+                Some(declarator) => Ok(Speculated::Kept(declarator)),
+                None => Ok(Speculated::Rewound(())),
+            }
+        })?;
+        match kept.kept() {
+            Some(declarator) => Ok(Some(declarator)),
+            None => {
+                if this.st().abandoning_lists_.get() {
+                    return Ok(None);
+                }
+                Self::parse_declarator_with(this, DeclaratorMode::Abstract, type_only, None)
+            }
+        }
     }
 
     /// Parser::nested_declarator_ahead.
