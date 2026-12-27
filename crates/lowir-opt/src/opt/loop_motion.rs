@@ -1,6 +1,7 @@
 use super::function_ir_h::*;
 use super::loops_cpp::{find_loops, make_loop_preheader};
 use super::loops_h::LoopForest;
+use super::lowir_assembly_h::empty_pointer_barrier;
 use super::lowir_instruction_h::*;
 use super::lowir_program_h::{FunctionBody, Temp};
 use super::lowir_types_h::*;
@@ -771,6 +772,7 @@ impl LoopMotion<'_, '_> {
             let mut calls = false;
             {
                 let body = self.body();
+                let program = self.c.context().program();
                 IndexSpace::with2(body.blocks.len(), body.instructions.len(), |blks, insts| {
                     let blocks_d = blks.slice(&body.blocks);
                     let insts_d = insts.slice(&body.instructions);
@@ -778,7 +780,9 @@ impl LoopMotion<'_, '_> {
                         let mut i = blocks_d[blks.expect(b)].first;
                         while !calls && let Some(iid) = insts.next_link(i) {
                             let inst = &insts_d[iid];
-                            calls = inst.op == Opcode::Call || inst.op == Opcode::Asm;
+                            // An empty assembly block keeps all registers.
+                            calls = inst.op == Opcode::Call
+                                || inst.op == Opcode::Asm && !empty_pointer_barrier(program, inst);
                             i = inst.next;
                         }
                         if calls {

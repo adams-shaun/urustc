@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+# The addresses are made once.
+none(index) in @passed_on ^round
+none(addr) in @passed_on ^round
+# The value may be another one in every round.
+count(load) == 1 in @read_again ^round

@@ -1104,6 +1104,12 @@ marks in bytes, and add up those of each half with `psadbw` in every round, so
 that no byte can overflow. The two 64-bit sums are added after the loop and cut
 to the counter's width. `numbered` stores each count and stays as it is.
 
+In `753-an-empty-block-in-a-loop`, the assembly block has no text and one
+pointer operand. It is there to be opaque: its memory effect holds, but it leaves
+all registers alone, unlike a call. So an address that is cheap to make again
+after a call can still move out of this loop. Do not move the load of
+`read_again`.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is
