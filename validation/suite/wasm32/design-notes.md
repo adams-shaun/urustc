@@ -84,6 +84,10 @@ Address arithmetic wraps at 32 bits, so a constant step of 4294967280 bytes
 goes 16 bytes back. The offset that a load or a store holds is added without
 wrapping, and a sum past the end of memory traps. Put a constant step into an
 access only if it goes forward (`600-steps-back`).
+The base that is left must also be an address before the step. In
+`rows[3][i]`, that holds for the scaled `i` alone only if you can show that
+`i` is small and not negative, as for a widened byte or the upper bits of a
+word (`600-table-rows-take-memory-offsets`).
 
 Keep section indices, symbol identities, function indices, table entries,
 types, tags and linear-memory addresses distinct while constructing objects.

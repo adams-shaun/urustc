@@ -4,7 +4,8 @@ use super::{
     lowir_instruction_h::{Instruction, Value, kNoId},
     lowir_program_h::is_global_kind,
     lowir_types_h::{
-        BinaryOp, IndexBounds, Opcode, Type, TypeKind, ValueKind, integer_bits, storage_bytes,
+        BinaryOp, ConvertOp, IndexBounds, Opcode, Type, TypeKind, ValueKind, integer_bits,
+        storage_bytes,
     },
     wasm_abi_h::memory_value,
     wasm_mir_h::{Error, Op, RelocationKind, ValueType, WasmError, block_type, value_type},
@@ -175,6 +176,43 @@ impl Selector<'_> {
         Ok(place.offset)
     }
 
+    /// The largest value that `v` can have as an unsigned number, from the
+    /// instructions that make it.
+    fn upper_bound(&self, v: Value, depth: u32) -> u64 {
+        if !v.is(ValueKind::Temp) {
+            return u64::MAX;
+        }
+        let temp = &self.body_.temps[v.index as usize];
+        let width = match integer_bits(temp.r#type.kind()) {
+            bits @ 1..64 => (1 << bits) - 1,
+            _ => u64::MAX,
+        };
+        if depth == 0 || temp.def == kNoId {
+            return width;
+        }
+        let def = &self.body_.instructions[temp.def as usize];
+        let literal = || {
+            let literal = def.ops[1]
+                .is(ValueKind::Integer)
+                .then(|| self.body_.literals[def.ops[1].index as usize].low);
+            literal.map(|literal| literal & width)
+        };
+        let from = || self.upper_bound(def.ops[0], depth - 1);
+        let bound = match def.op {
+            Opcode::Convert if ConvertOp(def.sub) == ConvertOp::ZExt => Some(from()),
+            Opcode::Binary => match (BinaryOp(def.sub), literal()) {
+                (BinaryOp::And, Some(mask)) => Some(mask),
+                (BinaryOp::UShr, Some(count)) if count < 64 => Some(from() >> count),
+                (BinaryOp::Mul, Some(factor)) => from().checked_mul(factor),
+                (BinaryOp::Shl, Some(count)) if count < 32 => from().checked_mul(1 << count),
+                _ => None,
+            },
+            _ => None,
+        };
+        // A greater product may have wrapped.
+        bound.filter(|bound| *bound <= width).unwrap_or(width)
+    }
+
     fn global_element(
         &self,
         mut address: Value,
@@ -185,6 +223,7 @@ impl Selector<'_> {
     ) -> bool {
         *offset = 0;
         *index = Value::none();
+        let mut plain = false;
         for _ in 0..16 {
             if !address.is(ValueKind::Temp) {
                 break;
@@ -204,8 +243,8 @@ impl Selector<'_> {
             {
                 address = def.ops[0];
             } else if def.op == Opcode::Index
-                && def.index_bounds() == IndexBounds::InBounds
-                && !index.is(ValueKind::Temp)
+                && (def.ops[1].is(ValueKind::Integer)
+                    || (def.index_bounds() == IndexBounds::InBounds && !index.is(ValueKind::Temp)))
             {
                 let bytes = storage_bytes(def.r#type);
                 if bytes == 0 || bytes > 65536 {
@@ -213,9 +252,18 @@ impl Selector<'_> {
                 }
                 if def.ops[1].is(ValueKind::Integer) {
                     let literal = &self.body_.literals[def.ops[1].index as usize];
-                    if index.is(ValueKind::Temp) && (literal.low != 0 || literal.high != 0) {
+                    // The access adds the offset to the index without
+                    // wrapping, so a step back from this address is no index.
+                    if index.is(ValueKind::Temp)
+                        && (literal.low != 0 || literal.high != 0)
+                        && self
+                            .upper_bound(*index, 4)
+                            .checked_mul(*scale)
+                            .is_none_or(|most| most > i32::MAX as u64)
+                    {
                         return false;
                     }
+                    plain |= def.index_bounds() != IndexBounds::InBounds;
                     if literal.high != 0
                         || literal.low > (1u64 << 30) / bytes
                         || literal.low * bytes > (1u64 << 30) - *offset
@@ -267,6 +315,13 @@ impl Selector<'_> {
             return false;
         }
         *symbol = address.index;
+        if plain {
+            // A step that ends in the object does not wrap either.
+            let global = self.program_.symbols[address.index as usize].detail;
+            if *offset > storage_bytes(self.program_.globals[global as usize].r#type) {
+                return false;
+            }
+        }
         self.module_.relocatable || self.module_.addresses[*symbol as usize] != kNoId
     }
 

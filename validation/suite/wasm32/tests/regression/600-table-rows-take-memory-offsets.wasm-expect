@@ -1,0 +1,33 @@
+{
+  "source": true,
+  "wasi": true,
+  "exports": [
+    "fill",
+    "by_byte",
+    "by_top_bits",
+    "around",
+    "row_around"
+  ],
+  "commands": [
+    {
+      "stdout": "",
+      "exit": 0
+    }
+  ],
+  "quality": {
+    "levels": [
+      1,
+      2,
+      3
+    ],
+    "functions": {
+      "by_byte": {
+        "instructions": 33
+      },
+      "by_top_bits": {
+        "instructions": 10
+      }
+    }
+  },
+  "target": "wasm32-wasip1"
+}
