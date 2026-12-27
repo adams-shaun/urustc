@@ -581,26 +581,35 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
         Ok(changed)
     }
 
-    fn track_pending_copies(&mut self, i: InstId) -> Result<(), BadAlloc> {
-        let reaches = |b: &FunctionBody, this: &Self, inst: &Instruction, copy: &Instruction| {
-            let Some(origin) = rooted(b, copy.ops[0]) else {
-                return true;
-            };
-            let addressed = inst.op == Opcode::Store
-                || inst.op == Opcode::CopyObject
-                || inst.op == Opcode::ZeroInit;
-            let target = if inst.op == Opcode::ZeroInit {
-                inst.ops[0]
-            } else {
-                inst.ops[1]
-            };
-            if addressed && let Some(to) = rooted(b, target) {
-                return !this.disjoint(origin.root, to.root);
-            }
-            !(origin.root.is(ValueKind::Slot)
-                && (origin.root.index as usize) < this.escaped.len()
-                && this.escaped[origin.root.index as usize] == 0)
+    /// Whether `inst` may change the `bytes` at `origin` that a copy reads.
+    fn writes_original(&self, inst: &Instruction, origin: Option<Rooted>, bytes: u64) -> bool {
+        let b = self.body();
+        let to = match inst.op {
+            Opcode::Store | Opcode::CopyObject => rooted(b, inst.ops[1]),
+            Opcode::ZeroInit => rooted(b, inst.ops[0]),
+            _ if !may_write_memory(self.c.program(), inst) => return false,
+            _ => None,
         };
+        // A write that is not traced still misses a private slot.
+        let private = |object: &Rooted| {
+            object.root.is(ValueKind::Slot)
+                && (object.root.index as usize) < self.escaped.len()
+                && self.escaped[object.root.index as usize] == 0
+        };
+        match (origin, to) {
+            (Some(origin), Some(to)) => {
+                let written = match inst.op {
+                    Opcode::Store => storage_bytes(inst.r#type),
+                    _ => inst.immediate as u64,
+                };
+                !self.disjoint_rooted(&origin, &to, bytes.max(written))
+            }
+            (Some(known), None) | (None, Some(known)) => !private(&known),
+            (None, None) => true,
+        }
+    }
+
+    fn track_pending_copies(&mut self, i: InstId) -> Result<(), BadAlloc> {
         let inst = &self.c.body.instructions[i as usize];
         if !self.pending.is_empty()
             && (inst.op == Opcode::Store
@@ -610,13 +619,12 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
         {
             for k in 0..self.pending.len() {
                 if !self.pending[k].written {
-                    let copy_id = self.pending[k].copy;
                     let b = &*self.c.body;
-                    let hit = reaches(
-                        b,
-                        self,
+                    let copy = &b.instructions[self.pending[k].copy as usize];
+                    let hit = self.writes_original(
                         &b.instructions[i as usize],
-                        &b.instructions[copy_id as usize],
+                        rooted(b, copy.ops[0]),
+                        copy.immediate as u64,
                     );
                     self.pending[k].written = hit;
                 }
@@ -2184,3 +2192,7 @@ pub(super) use result_edges::SPLIT_RESULT_STORES;
 #[path = "copy_coalescing/entry_copy.rs"]
 mod entry_copy;
 pub(super) use entry_copy::FORWARD_ENTRY_COPY;
+
+#[path = "copy_coalescing/originals.rs"]
+mod originals;
+pub(super) use originals::READ_ORIGINALS;

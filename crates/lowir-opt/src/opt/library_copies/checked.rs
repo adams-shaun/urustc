@@ -1,4 +1,4 @@
-//! Forward large snapshots over a checked edge. The two original copies
+//! Forward large snapshots, also over a checked edge. The two original copies
 //! involve a private slot. Their endpoints can overlap each other, so the
 //! replacement must use an actual memmove, never copyobj or memcpy.
 use super::*;
@@ -147,6 +147,16 @@ pub fn has_snapshot_slot(body: &FunctionBody) -> bool {
         .any(|slot| slot.r#type.is_object() && (512..3072).contains(&storage_bytes(slot.r#type)))
 }
 
+/// Whether block `b` is reached from `a` alone.
+fn checked_edge(c: &mut FunctionContext, a: BlockId, b: BlockId) -> Result<bool, BadAlloc> {
+    c.ensure_cfg()?;
+    Ok(b != c.body.layout[0]
+        && c.cfg.pred.row_slice(b) == [a]
+        && c.cfg.reachable(a)
+        && c.cfg.flags[b as usize] & (BF_HANDLER | BF_ADDRESS) == 0
+        && c.cfg.dominates(a, b))
+}
+
 fn run(c: &mut FunctionContext) -> Result<bool, BadAlloc> {
     let Some(callee) = hosted_move(c) else {
         return Ok(false);
@@ -156,7 +166,7 @@ fn run(c: &mut FunctionContext) -> Result<bool, BadAlloc> {
         let (Some((a, save)), Some((b, emit))) = (entry.first, entry.last) else {
             continue;
         };
-        if entry.uses != 2 || a == b || b == c.body.layout[0] {
+        if entry.uses != 2 {
             continue;
         }
         let first = c.body.instructions[save as usize];
@@ -166,18 +176,16 @@ fn run(c: &mut FunctionContext) -> Result<bool, BadAlloc> {
         {
             continue;
         }
-        c.ensure_cfg()?;
-        let pred = &c.cfg.pred;
-        let lo = pred.offsets()[b as usize] as usize;
-        let hi = pred.offsets()[b as usize + 1] as usize;
-        if hi != lo + 1
-            || pred.targets()[lo] != a
-            || !c.cfg.reachable(a)
-            || c.cfg.flags[b as usize] & (BF_HANDLER | BF_ADDRESS) != 0
-            || !c.cfg.dominates(a, b)
-            || !clean_path(&c.body, first.next, kNoId)
-            || !clean_path(&c.body, c.body.blocks[b as usize].first, emit)
-        {
+        let forwarded = match a == b {
+            true => clean_path(&c.body, first.next, emit),
+            false => {
+                checked_edge(c, a, b)? && {
+                    clean_path(&c.body, first.next, kNoId)
+                        && clean_path(&c.body, c.body.blocks[b as usize].first, emit)
+                }
+            }
+        };
+        if !forwarded {
             continue;
         }
         let body = &mut *c.body;

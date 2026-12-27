@@ -1,0 +1,273 @@
+global @seen : obj<48x8> [binding=internal] = {
+  zero 48
+}
+
+function @make(%to : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=48], %n : i64) -> void [no_inline=yes] {
+  block ^entry:
+    %some = binary and i64 %n, 3
+    store i64 %some, %to
+    %p1 = index u8 %to, 8
+    %v1 = binary mul i64 %n, 11
+    store i64 %v1, %p1
+    %p2 = index u8 %to, 16
+    %v2 = binary xor i64 %n, 21
+    store i64 %v2, %p2
+    %p3 = index u8 %to, 24
+    store i64 3, %p3
+    %p4 = index u8 %to, 32
+    store i64 4, %p4
+    %p5 = index u8 %to, 40
+    store i64 %n, %p5
+    return void
+}
+function @least(%best : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=48], %count : i64) -> void [no_inline=yes] {
+  slot $made : obj<48x8>
+
+  block ^entry:
+    store i64 0, %best
+    branch %count, ^body, ^done
+
+  block ^body:
+    %t1 = phi i64 [^next: %more, ^entry: 0]
+    %made = addr $made
+    call void @make(%made, %t1)
+    %tag = load i64 $made
+    branch %tag, ^compare, ^next
+
+  block ^compare:
+    %old = load i64 %best
+    %none = cmp eq i64 %old, 0
+    branch %none, ^first, ^both
+
+  block ^first:
+    copyobj 48x8 $made, %best
+    jump ^next
+
+  block ^both:
+    %t6 = index i8 [projection=field] $made, 16
+    %a = load i64 %t6
+    %other = index u8 %best, 16
+    %b = load i64 %other
+    %less = cmp ult i64 %a, %b
+    branch %less, ^better, ^next
+
+  block ^better:
+    copyobj 48x8 $made, %best
+    jump ^next
+
+  block ^next:
+    %more = binary add i64 %t1, 1
+    %t12 = cmp ult i64 %more, %count
+    branch %t12, ^body, ^done
+
+  block ^done:
+    return void
+}
+function @part(%from : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %tag = load i64 %from
+    %odd = cmp eq i64 %tag, 1
+    branch %odd, ^left, ^right
+
+  block ^left:
+    %t3 = index i8 [projection=field] %from, 8
+    %a = load i64 %t3
+    return i64 %a
+
+  block ^right:
+    %t5 = index i8 [projection=field] %from, 40
+    %b = load i64 %t5
+    return i64 %b
+}
+function @twice(%from : ptr, %to : ptr [alias=exclusive, object_bytes=48], %go : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    branch %go, ^copy, ^leave
+
+  block ^copy:
+    %t1 = index i8 [projection=field] %from, 8
+    %a = load i64 %t1
+    %big = cmp ugt i64 %a, 50
+    branch %big, ^move, ^leave
+
+  block ^leave:
+    return i64 0
+
+  block ^move:
+    copyobj 48x8 %from, %to
+    return i64 %a
+}
+function @written(%from : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = index i8 [projection=field] %from, 8
+    %t2 = load i64 %t1
+    %p1 = index u8 %from, 8
+    store i64 1000, %p1
+    return i64 %t2
+}
+function @on_one_way(%from : ptr, %write : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = index i8 [projection=field] %from, 40
+    %t2 = load i64 %t1
+    branch %write, ^change, ^read
+
+  block ^change:
+    %p5 = index u8 %from, 40
+    store i64 2000, %p5
+    jump ^read
+
+  block ^read:
+    return i64 %t2
+}
+function @in_a_loop(%from : ptr, %count : i64) -> i64 [no_inline=yes] {
+  slot $one : obj<48x8>
+
+  block ^entry:
+    copyobj 48x8 %from, $one
+    %one = addr $one
+    %t2 = index u8 %one, 16
+    %t3 = load i64 %t2
+    %t4 = binary and i64 %count, -4
+    branch %t4, ^unrolled_1, ^wide_tail_3
+
+  block ^unrolled_1:
+    %t5 = phi i64 [^unrolled_1: %t20, ^entry: 0]
+    %t6 = phi i64 [^unrolled_1: %t19, ^entry: 0]
+    %t7 = load volatile i64 %t2
+    %t8 = binary add i64 %t3, %t7
+    %t9 = binary add i64 %t6, %t8
+    %t10 = index u8 %from, 16
+    store i64 %t9, %t10
+    %t11 = load volatile i64 %t2
+    %t12 = binary add i64 %t3, %t11
+    %t13 = binary add i64 %t9, %t12
+    store i64 %t13, %t10
+    %t14 = load volatile i64 %t2
+    %t15 = binary add i64 %t3, %t14
+    %t16 = binary add i64 %t13, %t15
+    store i64 %t16, %t10
+    %t17 = load volatile i64 %t2
+    %t18 = binary add i64 %t3, %t17
+    %t19 = binary add i64 %t16, %t18
+    store i64 %t19, %t10
+    %t20 = binary add i64 %t5, 4
+    %t21 = cmp ne i64 %t4, %t20
+    branch %t21, ^unrolled_1, ^loop_exit_2
+
+  block ^loop_exit_2:
+    %t22 = cmp ult i64 %t20, %count
+    branch %t22, ^wide_tail_3, ^done
+
+  block ^wide_tail_3:
+    %t23 = phi i64 [^entry: 0, ^loop_exit_2: %t20]
+    %t24 = phi i64 [^entry: 0, ^loop_exit_2: %t19]
+    jump ^loop
+
+  block ^loop:
+    %i = phi i64 [^wide_tail_3: %t23, ^loop: %more]
+    %sum = phi i64 [^wide_tail_3: %t24, ^loop: %total]
+    %a = load volatile i64 %t2
+    %c = binary add i64 %t3, %a
+    %total = binary add i64 %sum, %c
+    %p2 = index u8 %from, 16
+    store i64 %total, %p2
+    %more = binary add i64 %i, 1
+    %again = cmp ult i64 %more, %count
+    branch %again, ^loop, ^done
+
+  block ^done:
+    %t33 = phi i64 [^loop: %total, ^loop_exit_2: %t19]
+    return i64 %t33
+}
+function @publish() -> void [no_inline=yes] {
+  block ^entry:
+    store volatile i64 3000, @seen
+    return void
+}
+function @by_a_call() -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = load i64 @seen
+    call void @publish()
+    return i64 %t1
+}
+function @moved(%from : ptr, %to : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = load i64 %from
+    %t2 = index i8 [projection=field] %from, 8
+    %t3 = load i64 %t2
+    %t4 = index i8 [projection=field] %from, 16
+    %t5 = load v128 %t4
+    %t6 = index i8 [projection=field] %from, 32
+    %t7 = load v128 %t6
+    store i64 %t1, %to
+    %t8 = index i8 [projection=field] %to, 8
+    store i64 %t3, %t8
+    %t9 = index i8 [projection=field] %to, 16
+    store v128 %t5, %t9
+    %t10 = index i8 [projection=field] %to, 32
+    store v128 %t7, %t10
+    return i64 %t3
+}
+function @main() -> i32 [role=entry] {
+  slot $row : obj<96x8>
+  slot $b : obj<48x8>
+
+  block ^entry:
+    %a = addr $row
+    %b = addr $b
+    call void @least(%a, 40)
+    %a5p = index u8 %a, 40
+    %a5 = load i64 %a5p
+    %t0 = cmp ne i64 %a5, 21
+    %r0 = convert zext i64 i1 %t0
+    call void @make(%a, 5)
+    %x1 = call i64 @part(%a)
+    %t1 = cmp ne i64 %x1, 55
+    %e1 = convert zext i64 i1 %t1
+    %r1 = binary or i64 %r0, %e1
+    call void @make(%b, 6)
+    %x2 = call i64 @part(%b)
+    %t2 = cmp ne i64 %x2, 6
+    %e2 = convert zext i64 i1 %t2
+    %r2 = binary or i64 %r1, %e2
+    %x3 = call i64 @twice(%a, %b, 1)
+    %b2p = index u8 %b, 16
+    %b2 = load i64 %b2p
+    %y3 = binary add i64 %x3, %b2
+    %t3 = cmp ne i64 %y3, 71
+    %e3 = convert zext i64 i1 %t3
+    %r3 = binary or i64 %r2, %e3
+    %x4 = call i64 @written(%a)
+    %t4 = cmp ne i64 %x4, 55
+    %e4 = convert zext i64 i1 %t4
+    %r4 = binary or i64 %r3, %e4
+    %x5 = call i64 @on_one_way(%a, 1)
+    %t5 = cmp ne i64 %x5, 5
+    %e5 = convert zext i64 i1 %t5
+    %r5 = binary or i64 %r4, %e5
+    %x6 = call i64 @in_a_loop(%a, 4)
+    %t6 = cmp ne i64 %x6, 128
+    %e6 = convert zext i64 i1 %t6
+    %r6 = binary or i64 %r5, %e6
+    call void @make(@seen, 7)
+    %x7 = call i64 @by_a_call()
+    %t7 = cmp ne i64 %x7, 3
+    %e7 = convert zext i64 i1 %t7
+    %r7 = binary or i64 %r6, %e7
+    call void @make(%a, 9)
+    %x8 = call i64 @moved(%a, %a)
+    %t8 = cmp ne i64 %x8, 99
+    %e8 = convert zext i64 i1 %t8
+    %r8 = binary or i64 %r7, %e8
+    %next = index u8 %a, 8
+    %x9 = call i64 @moved(%a, %next)
+    %t9 = cmp ne i64 %x9, 99
+    %e9 = convert zext i64 i1 %t9
+    %r9 = binary or i64 %r8, %e9
+    %n2p = index u8 %a, 16
+    %n2 = load i64 %n2p
+    %t10 = cmp ne i64 %n2, 99
+    %e10 = convert zext i64 i1 %t10
+    %r10 = binary or i64 %r9, %e10
+    %code = convert trunc i32 i64 %r10
+    return i32 %code
+}

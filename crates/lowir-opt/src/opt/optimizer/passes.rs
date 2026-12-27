@@ -422,7 +422,7 @@ use super::block_lanes_cpp::PACK_BLOCK_LANES;
 use super::code_sinking_cpp::SCHEDULE_INTEGER_VALUES;
 use super::code_sinking_cpp::SINK_VALUES;
 use super::constant_propagation_cpp::PROPAGATE_CONSTANTS;
-use super::copy_coalescing_cpp::COALESCE_COPIES;
+use super::copy_coalescing_cpp::{COALESCE_COPIES, READ_ORIGINALS};
 use super::counter_ranges_cpp::MARK_NO_WRAP_COUNTERS;
 use super::counter_widening_cpp::{WIDEN_ACCUMULATORS, WIDEN_COUNTERS};
 use super::dead_code_cpp::REMOVE_DEAD_CODE;
@@ -976,6 +976,11 @@ fn simplify_function(
             let mut changed = level >= 3
                 && object_slots
                 && run_pass(context, &READ_PACKED_FIELDS, c"read_packed_fields")?;
+            // Before a copy of an object is split into words.
+            changed = level >= 3
+                && object_slots
+                && run_pass(context, &READ_ORIGINALS, c"read_originals")?
+                || changed;
             changed = crate::compat::cpp_try!(run_pass(
                 context,
                 &SPLIT_AGGREGATE_SLOTS,

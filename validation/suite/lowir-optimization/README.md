@@ -948,6 +948,16 @@ may overlap. The slot can be named by its address, or be two slots in a row.
 Keep the slot where the source changes in between or where it is read again.
 A small object stays with the two copies in place.
 
+In `776-reads-of-the-original` (`tests/regression/o3`), a value is copied whole
+into a slot of its own, a part of it decides what happens, and then it moves on
+or other parts are read. While nothing writes the original, all of them can read
+that, and the copy goes (`least`, `part`, `twice`). Do this before the slot is
+split: the parts would be loaded one by one where the copy was, also those that
+are needed on one way only. Look at every way from the copy to a read. The copy
+stays if the original may be written on one of them, by a call or through a
+pointer that may lead to it, or later in a loop with the read. In `moved` the
+place that the copy is written to can overlap the original.
+
 In `723-walks-of-one-loop`, several values move by a constant in every round:
 one counts up from zero, one counts down to zero, and a pointer walks to an
 end. Two that need the same number of rounds are at their ends in the same

@@ -1,0 +1,11 @@
+# explicit-outcomes
+count(copyobj) <= 2 in @least
+count(store) <= 1 in @least
+count(load) <= 4 in @least
+none(/\$one/) in @least
+none(copyobj) in @part
+none(/\$/) in @part
+count(load) <= 3 in @part
+count(copyobj) <= 1 in @twice
+none(store) in @twice
+none(/\$/) in @twice
