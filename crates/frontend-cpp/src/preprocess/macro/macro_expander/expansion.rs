@@ -1232,22 +1232,30 @@ impl<'env, 'a> MacroExpander<'env, 'a> {
             && !self.controlling_expression_;
         self.building_has_shared_ = false;
         let mut has_placemarkers = false;
-        let mut first_item_emitted = self.substitute_list::<false>(
-            m,
-            arguments,
-            argument_hide_set,
-            0,
-            m.body_len(),
-            &mut has_placemarkers,
-        )?;
-        first_item_emitted = first_item_emitted
-            && self
+        // A single literal replacement needs neither argument substitution
+        // nor pasting. It still enters the normal rescan context below.
+        let first_item_emitted = if let [slot] = m.body()
+            && slot.tail().role == ReplacementRole::Token
+        {
+            self.emit_replacement(macro_body_token(slot), &mut false)?;
+            true
+        } else {
+            let first_item_emitted = self.substitute_list::<false>(
+                m,
+                arguments,
+                argument_hide_set,
+                0,
+                m.body_len(),
+                &mut has_placemarkers,
+            )? && self
                 .context_tokens_
                 .get(begin as usize)
                 .is_some_and(|t| t.kind() != PPTokenKind::Placemarker);
-        if has_placemarkers {
-            self.remove_placemarkers(begin);
-        }
+            if has_placemarkers {
+                self.remove_placemarkers(begin);
+            }
+            first_item_emitted
+        };
         let end = self.context_tokens_.len() as u32;
         count!(
             self.state_.counters.produced_tokens,
@@ -1304,6 +1312,19 @@ impl<'env, 'a> MacroExpander<'env, 'a> {
         Ok(())
     }
 
+    #[inline(always)]
+    fn emit_replacement(
+        &mut self,
+        mut token: StablePPToken<'a>,
+        paste: &mut bool,
+    ) -> Result<(), ExpansionFailure> {
+        token.set_begin(self.building_head_.begin());
+        token.set_end(self.building_head_.end());
+        token.set_hide_set(self.building_chain_);
+        token.set_origin(self.building_serial_);
+        self.emit(&token, paste)
+    }
+
     fn substitute_list<const OPTIONAL: bool>(
         &mut self,
         definition: &'a MacroDefinition,
@@ -1327,12 +1348,7 @@ impl<'env, 'a> MacroExpander<'env, 'a> {
             let tail = slot.tail();
             match tail.role {
                 ReplacementRole::Token => {
-                    let mut token = macro_body_token(slot);
-                    token.set_begin(head.begin());
-                    token.set_end(head.end());
-                    token.set_hide_set(self.building_chain_);
-                    token.set_origin(self.building_serial_);
-                    crate::compat::cpp_try!(self.emit(&token, &mut paste));
+                    self.emit_replacement(macro_body_token(slot), &mut paste)?;
                 }
                 ReplacementRole::Parameter => {
                     let Some(args) = arguments else {

@@ -1,0 +1,11 @@
+preproc 1
+sof tests/macros/915-single-replacement-rescan.t
+literal 1 int 01000000
+literal 2 int 02000000
+literal 3 int 03000000
+literal 9 int 09000000
+identifier LOOP
+literal "4 9 LOOP" array of 9 char 342039204C4F4F5000
+literal 7 int 07000000
+literal 7 int 07000000
+eof
