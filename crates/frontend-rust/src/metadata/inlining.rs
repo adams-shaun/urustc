@@ -12,6 +12,12 @@
 //! spliced into a caller. A call inside a cycle of calls stays where the
 //! cycle was entered. Another crate's bodies arrive expanded.
 //!
+//! Only the bodies that the library publishes are expanded, and those that
+//! they call. [`Expansion::new`] starts with those that it expects, and
+//! [`Expansion::catch_up`] adds what a first encoding asked for beside them.
+//! What a body becomes does not depend on which others are expanded, but for
+//! how far the calls of another crate's `const fn`s are followed (`DEPTH`).
+//!
 //! A call goes on into the callee's blocks. A parameter that is read once,
 //! or only through its fields and referent, is the argument's value; any
 //! other is a local that holds it ([`Held`]). The result is the value that
@@ -33,7 +39,10 @@ mod decide;
 mod draft;
 mod reduce;
 mod splice;
+#[cfg(test)]
+mod tests;
 
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use crate::bodies::{
@@ -107,8 +116,33 @@ enum Overflow {
     Inherits,
 }
 
-/// The expanded bodies, by their number.
-pub type Expanded = FxMap<u32, Rc<Body>>;
+type Versions = FxMap<u32, Rc<Body>>;
+
+/// The expanded bodies.
+#[derive(Default)]
+pub struct Expanded {
+    /// By their number. One that cannot be expanded has none.
+    bodies: RefCell<FxMap<u32, Option<Rc<Body>>>>,
+    /// Those that were asked for and are not among them.
+    missed: RefCell<Vec<u32>>,
+    /// Whether the library's bodies are expanded.
+    any: Cell<bool>,
+}
+
+impl Expanded {
+    pub fn any(&self) -> bool {
+        self.any.get()
+    }
+
+    /// Body `at` with its small calls expanded.
+    pub fn get(&self, at: u32) -> Option<Rc<Body>> {
+        let known = self.bodies.borrow().get(&at).cloned();
+        if known.is_none() && self.any() {
+            self.missed.borrow_mut().push(at);
+        }
+        known.flatten()
+    }
+}
 
 /// What the expansion needs to know beside the crate's bodies.
 pub struct Request<'a> {
@@ -118,7 +152,7 @@ pub struct Request<'a> {
     /// Coherence head flags of local items (`HEAD_FUNDAMENTAL`).
     pub coherence: &'a FxMap<u32, u8>,
     /// By own body, whether its arithmetic checks overflow as its client's.
-    pub inherits: &'a [bool],
+    pub inherits: Vec<bool>,
     /// Whether the crate checks overflow.
     pub checks: bool,
 }
@@ -140,50 +174,94 @@ struct Callee {
     tracks: bool,
 }
 
-struct Pass<'a> {
+/// Expands bodies as they are asked for.
+pub struct Expansion<'a> {
     k: &'a Crate,
-    typed: &'a mut Typed,
     b: &'a Bodies,
     request: Request<'a>,
+    into: &'a Expanded,
+    known: Known,
+}
+
+/// What the expansion of one body leaves to the next.
+#[derive(Default)]
+struct Known {
     /// The body of each function the crate defines.
     body_of: FxMap<u32, u32>,
-    /// The crate's expanded bodies, and other crates'.
-    done: Expanded,
+    /// The crate's functions and closures, each after those it calls, and
+    /// the place of each body among them.
+    order: Vec<u32>,
+    place: Vec<u32>,
+    /// The bodies of the crate that each one names.
+    calls: Vec<Vec<u32>>,
+    /// The place of the body that is expanded.
+    at: u32,
+    /// Other crates' expanded bodies.
     imported: FxMap<u32, Option<Rc<Body>>>,
     /// Those of the crate's `const fn`s as a program runs them, and other
     /// crates'.
-    program: Expanded,
-    imported_program: FxMap<u32, Rc<Body>>,
+    program: Versions,
+    imported_program: Versions,
     /// How many of those it is within.
     depth: u32,
     members: FxMap<(u32, TyId), Option<TyId>>,
 }
 
-/// The bodies of `b` with their small calls expanded, by body.
-pub fn expand(k: &Crate, typed: &mut Typed, b: &Bodies, request: Request<'_>) -> Expanded {
-    let mut body_of = FxMap::default();
-    for (at, body) in b.bodies[..request.count].iter().enumerate() {
-        if published(b, at) && body.closure == NONE {
-            body_of.insert(body.def, at as u32);
+struct Pass<'a> {
+    k: &'a Crate,
+    typed: &'a mut Typed,
+    b: &'a Bodies,
+    request: &'a Request<'a>,
+    into: &'a Expanded,
+    known: &'a mut Known,
+}
+
+impl<'a> Expansion<'a> {
+    /// Expands into `into` those of the bodies `b` that are `expected`.
+    pub fn new(
+        (k, typed): (&'a Crate, &mut Typed),
+        (b, into): (&'a Bodies, &'a Expanded),
+        request: Request<'a>,
+        expected: impl Fn(&Typed, usize) -> bool,
+    ) -> Expansion<'a> {
+        let mut known = Known::default();
+        for (at, body) in b.bodies[..request.count].iter().enumerate() {
+            if published(b, at) && body.closure == NONE {
+                known.body_of.insert(body.def, at as u32);
+            }
+        }
+        into.any.set(true);
+        let first = (0..request.count).filter(|&at| published(b, at) && expected(typed, at));
+        let first = first.map(|at| at as u32).collect();
+        let mut expansion = Expansion {
+            k,
+            b,
+            request,
+            into,
+            known,
+        };
+        expansion.pass(typed).callees_first();
+        expansion.pass(typed).expand_all(first);
+        expansion
+    }
+
+    /// Expands those that were asked for and are not. Whether there were any:
+    /// a constant's initializer is asked for too, and stays as it is.
+    pub fn catch_up(&mut self, typed: &mut Typed) -> bool {
+        let missed = self.into.missed.take();
+        self.pass(typed).expand_all(missed)
+    }
+
+    fn pass<'p>(&'p mut self, typed: &'p mut Typed) -> Pass<'p> {
+        Pass {
+            k: self.k,
+            typed,
+            b: self.b,
+            request: &self.request,
+            into: self.into,
+            known: &mut self.known,
         }
     }
-    let mut pass = Pass {
-        k,
-        typed,
-        b,
-        request,
-        body_of,
-        done: Expanded::default(),
-        imported: FxMap::default(),
-        program: Expanded::default(),
-        imported_program: FxMap::default(),
-        depth: 0,
-        members: FxMap::default(),
-    };
-    for at in pass.callees_first() {
-        pass.expand_body(at);
-    }
-    pass.done
 }
 
 /// Whether function `def` is an intrinsic, which an instance's own
@@ -207,35 +285,69 @@ fn published(b: &Bodies, at: usize) -> bool {
 }
 
 impl Pass<'_> {
-    /// The crate's functions and closures, each after those it calls.
-    fn callees_first(&mut self) -> Vec<usize> {
-        let mut order = Vec::new();
-        let mut seen = vec![false; self.request.count];
-        let mut stack: Vec<(usize, Vec<usize>)> = Vec::new();
-        for root in 0..self.request.count {
+    /// Orders the crate's functions and closures, each after those it calls.
+    fn callees_first(&mut self) {
+        let count = self.request.count;
+        self.known.calls = vec![Vec::new(); count];
+        self.known.place = vec![NONE; count];
+        let mut seen = vec![false; count];
+        let mut stack: Vec<(u32, usize)> = Vec::new();
+        for root in 0..count {
             if !published(self.b, root) || std::mem::replace(&mut seen[root], true) {
                 continue;
             }
-            stack.push((root, self.calls(root)));
-            while let Some((at, calls)) = stack.last_mut() {
-                match calls.pop() {
-                    Some(callee) if std::mem::replace(&mut seen[callee], true) => {}
-                    Some(callee) => {
-                        let calls = self.calls(callee);
-                        stack.push((callee, calls));
-                    }
-                    None => {
-                        order.push(*at);
-                        stack.pop();
-                    }
+            stack.push((root as u32, self.calls(root)));
+            while let Some((at, left)) = stack.last_mut() {
+                let at = *at as usize;
+                if *left == 0 {
+                    self.known.place[at] = self.known.order.len() as u32;
+                    self.known.order.push(at as u32);
+                    stack.pop();
+                    continue;
+                }
+                *left -= 1;
+                let callee = self.known.calls[at][*left];
+                if !std::mem::replace(&mut seen[callee as usize], true) {
+                    let calls = self.calls(callee as usize);
+                    stack.push((callee, calls));
                 }
             }
         }
-        order
     }
 
-    /// The crate's own functions that body `at` names.
-    fn calls(&mut self, at: usize) -> Vec<usize> {
+    /// Expands the bodies `asked` and before each one those it calls. Whether
+    /// there was one to expand.
+    fn expand_all(&mut self, asked: Vec<u32>) -> bool {
+        let mut found = asked;
+        let mut places = Vec::new();
+        while let Some(at) = found.pop() {
+            let mut bodies = self.into.bodies.borrow_mut();
+            if bodies.contains_key(&at) {
+                continue;
+            }
+            bodies.insert(at, None);
+            let place = |at: u32| self.known.place.get(at as usize).copied();
+            if let Some(own) = place(at).filter(|&own| own != NONE) {
+                places.push(own);
+                let calls = self.known.calls[at as usize].iter();
+                found.extend(calls.filter(|&&callee| place(callee) < Some(own)));
+            }
+        }
+        places.sort_unstable();
+        let any = !places.is_empty();
+        // (It may be asked for one while another is expanded.)
+        let outer = (self.known.at, std::mem::take(&mut self.known.depth));
+        for place in places {
+            self.known.at = place;
+            self.expand_body(self.known.order[place as usize] as usize);
+        }
+        (self.known.at, self.known.depth) = outer;
+        any
+    }
+
+    /// Notes which of the crate's own functions body `at` names, and gives
+    /// their number.
+    fn calls(&mut self, at: usize) -> usize {
         let owner = self.b.bodies[at].def;
         let values = &self.b.values[self.b.values_of(at)];
         let own = |value: &Value| {
@@ -243,9 +355,12 @@ impl Pass<'_> {
             let TyKind::FnItem { def, .. } = self.typed.types.kind(item) else {
                 return None;
             };
-            self.body_of.get(&def).map(|&at| at as usize)
+            self.known.body_of.get(&def).copied()
         };
-        values.iter().filter_map(own).collect()
+        let calls: Vec<u32> = values.iter().filter_map(own).collect();
+        let count = calls.len();
+        self.known.calls[at] = calls;
+        count
     }
 
     /// The function item that function value `value` is at every instance:
@@ -257,7 +372,7 @@ impl Pass<'_> {
         if !self.typed.traits.member_of.contains_key(&def) {
             return Some(value.ty);
         }
-        if let Some(&known) = self.members.get(&(caller, value.ty)) {
+        if let Some(&known) = self.known.members.get(&(caller, value.ty)) {
             return known;
         }
         let k = self.k;
@@ -271,7 +386,7 @@ impl Pass<'_> {
         let member = self
             .typed
             .settled_member(k, caller, value.ty, &is_fundamental);
-        self.members.insert((caller, value.ty), member);
+        self.known.members.insert((caller, value.ty), member);
         member
     }
 
@@ -302,9 +417,10 @@ impl Pass<'_> {
             {
                 body = Body::clone(&program);
             }
-            self.program.insert(at as u32, program);
+            self.known.program.insert(at as u32, program);
         }
-        self.done.insert(at as u32, Rc::new(body));
+        let body = Some(Rc::new(body));
+        self.into.bodies.borrow_mut().insert(at as u32, body);
     }
 
     /// `draft`, a body's of `caller`, with its small calls expanded.
@@ -357,7 +473,7 @@ impl Pass<'_> {
     /// How the arithmetic of function `def` checks overflow.
     fn overflow_of(&self, def: u32) -> Overflow {
         let imported = &self.k.imported;
-        match (self.body_of.get(&def), imported.origin(def)) {
+        match (self.known.body_of.get(&def), imported.origin(def)) {
             (Some(&at), _) => {
                 self.overflow(self.request.inherits[at as usize], self.request.checks)
             }
@@ -480,7 +596,7 @@ impl Pass<'_> {
         {
             return None;
         }
-        let hints = match self.body_of.contains_key(&def) {
+        let hints = match self.known.body_of.contains_key(&def) {
             true => self.request.linkage.hints.get(&def).copied().unwrap_or(0),
             false => {
                 imported.origin(def)?;
@@ -499,22 +615,31 @@ impl Pass<'_> {
     /// The body of function `def`, for a caller that runs at `time`.
     fn body(&mut self, def: u32, time: Time) -> Option<Rc<Body>> {
         let program = time == Time::Program;
-        if let Some(at) = self.body_of.get(&def) {
-            let version = self.program.get(at).filter(|_| program);
-            return version.or_else(|| self.done.get(at)).cloned();
+        if let Some(&at) = self.known.body_of.get(&def) {
+            // (One that comes later is in a cycle with this one.)
+            if self.known.place[at as usize] >= self.known.at {
+                return None;
+            }
+            // A callee's arguments may select a function that no body names.
+            if !self.into.bodies.borrow().contains_key(&at) {
+                self.expand_all(vec![at]);
+            }
+            let version = self.known.program.get(&at).filter(|_| program);
+            let version = version.cloned();
+            return version.or_else(|| self.into.bodies.borrow().get(&at)?.clone());
         }
         let body = self.import(def)?;
         if !program || !self.k.imported.const_fn(def) || body.cost > PROGRAM_COST {
             return Some(body);
         }
-        if let Some(known) = self.imported_program.get(&def) {
+        if let Some(known) = self.known.imported_program.get(&def) {
             return Some(Rc::clone(known));
         }
-        if self.depth == DEPTH {
+        if self.known.depth == DEPTH {
             return Some(body);
         }
         // (Within itself, it is as its provider expanded it.)
-        self.imported_program.insert(def, body);
+        self.known.imported_program.insert(def, body);
         let caller = Caller {
             owner: def,
             overflow: self.overflow_of(def),
@@ -522,10 +647,10 @@ impl Pass<'_> {
             time,
         };
         let draft = self.imported_draft(def)?;
-        self.depth += 1;
+        self.known.depth += 1;
         let body = Rc::new(self.expand(draft, caller));
-        self.depth -= 1;
-        self.imported_program.insert(def, Rc::clone(&body));
+        self.known.depth -= 1;
+        self.known.imported_program.insert(def, Rc::clone(&body));
         Some(body)
     }
 
@@ -537,13 +662,13 @@ impl Pass<'_> {
 
     /// Another crate's function `def`, whose provider expanded it.
     fn import(&mut self, def: u32) -> Option<Rc<Body>> {
-        if let Some(known) = self.imported.get(&def) {
+        if let Some(known) = self.known.imported.get(&def) {
             return known.clone();
         }
         self.typed.demand_body(def);
         let body = self.imported_draft(def);
         let body = body.map(|draft| Rc::new(self.finish(draft, self.overflow_of(def))));
-        self.imported.insert(def, body.clone());
+        self.known.imported.insert(def, body.clone());
         body
     }
 }

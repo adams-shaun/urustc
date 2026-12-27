@@ -43,15 +43,15 @@ pub(super) struct KeptBodies {
 impl KeptBodies {
     /// Expands the small calls of the bodies that an optimized library of a
     /// hosted program publishes ([`inlining`]).
-    fn expand(
-        &mut self,
-        k: &crate::names::Crate,
-        typed: &mut Typed,
-        linter: &Linter<'_>,
+    fn expansion<'a>(
+        &'a self,
+        (k, typed): (&'a crate::names::Crate, &mut Typed),
+        provided: &FxMap<u32, ()>,
+        linter: &'a Linter<'_>,
         request: &Request,
-    ) {
+    ) -> Option<inlining::Expansion<'a>> {
         if !k.hosted || request.level == 0 {
-            return;
+            return None;
         }
         let inherits = |at: usize| {
             let body = &self.bodies.bodies[at];
@@ -69,15 +69,24 @@ impl KeptBodies {
                 }
             }
         };
-        let inherits: Vec<bool> = (0..self.own).map(inherits).collect();
         let request = inlining::Request {
             count: self.own,
             linkage: &linter.linkage,
             coherence: &linter.coherence,
-            inherits: &inherits,
+            inherits: (0..self.own).map(inherits).collect(),
             checks: !request.wrapping,
         };
-        self.expanded = inlining::expand(k, typed, &self.bodies, request);
+        let hints = &linter.linkage.hints;
+        let expected = |typed: &Typed, at: usize| {
+            export::expects_body((k, typed), (&self.bodies, at), provided, hints)
+        };
+        let into = (&self.bodies, &self.expanded);
+        Some(inlining::Expansion::new(
+            (k, typed),
+            into,
+            request,
+            expected,
+        ))
     }
 }
 
@@ -280,11 +289,11 @@ pub(super) fn library_artifact(
     linter: &Linter<'_>,
     (deprecations, link): (Option<&Deprecations>, &Link),
     request: &Request,
-    (mut kept, promoted): (Option<KeptBodies>, &FxMap<u64, ()>),
+    (kept, promoted): (Option<KeptBodies>, &FxMap<u64, ()>),
 ) -> Compiled<Vec<u8>> {
-    if let Some(kept) = &mut kept {
-        kept.expand(&expanded.krate, typed, linter, request);
-    }
+    let expansion = kept.as_ref().and_then(|kept| {
+        kept.expansion((&expanded.krate, typed), &program.provided, linter, request)
+    });
     let lowered = export::Lowered {
         platform: request.platform,
         constants: &program.constants,
@@ -321,7 +330,7 @@ pub(super) fn library_artifact(
         expanded,
         typed,
         identity,
-        &lowered,
+        (&lowered, expansion),
         request.source.provides(),
     )
 }
@@ -331,9 +340,9 @@ pub(super) fn library_artifact(
 /// doc comment in none; another refusal is unimplemented.
 fn export_artifact(
     expanded: &Expanded,
-    typed: &Typed,
+    typed: &mut Typed,
     identity: (&str, &str),
-    lowered: &export::Lowered<'_>,
+    (lowered, mut expansion): (&export::Lowered<'_>, Option<inlining::Expansion<'_>>),
     core: bool,
 ) -> Compiled<Vec<u8>> {
     let deprecated = lowered.deprecations.and_then(|d| d.first_attr());
@@ -346,7 +355,14 @@ fn export_artifact(
         diagnostics::error(format_args!("input: {}", export::GENERATED_STORAGE));
         return Err(Stopped::Error);
     }
-    export::artifact(&expanded.krate, typed, identity, lowered).map_err(|what| match what {
+    let written = loop {
+        let written = export::artifact(&expanded.krate, typed, identity, lowered);
+        // Bodies that it asked for in vain are expanded, and it starts again.
+        if !(expansion.as_mut()).is_some_and(|expansion| expansion.catch_up(typed)) {
+            break written;
+        }
+    };
+    written.map_err(|what| match what {
         DOC_BODY => {
             diagnostics::error(format_args!(
                 "file 0: 0: {DOC_BODY} are outside the macro metadata profile"

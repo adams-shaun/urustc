@@ -178,6 +178,27 @@ impl Lowered<'_> {
     }
 }
 
+/// Whether the artifact of library `k` is expected to have body `at` of `b`,
+/// a function's or a closure's: `provided` are the functions that its object
+/// defines for its clients, `hints` those for their code. A few functions
+/// more are published because of what they call or what a record names.
+pub fn expects_body(
+    (k, typed): (&Crate, &Typed),
+    (b, at): (&crate::bodies::Bodies, usize),
+    provided: &FxMap<u32, ()>,
+    hints: &FxMap<u32, u8>,
+) -> bool {
+    use crate::lints::linkage::{HINT_ALWAYS, HINT_INLINE};
+    let def = b.bodies[at].def;
+    let hints = hints.get(&def).copied().unwrap_or(0);
+    super::numbers::in_symbols(k, typed).is_none_or(|known| known.number(def) < known.published)
+        && (!provided.contains_key(&def)
+            || hints & (HINT_INLINE | HINT_ALWAYS) != 0
+            || is_const_fn(k, def)
+            || typed.const_callable(k, def)
+            || super::copied::copied(&typed.types, b, at, hints))
+}
+
 /// Encodes the artifact of library `k` named `name` and `disambiguator`.
 /// An ordinary library's is its public scalar declarations' when they say
 /// all of it, else every definition's with the checked bodies its clients
@@ -226,7 +247,7 @@ fn encoded(
             count: templates.count,
             provided: lowered.provided,
             hints: &lowered.linkage.hints,
-            optimized: !templates.expanded.is_empty(),
+            optimized: templates.expanded.any(),
         };
         let roles = lowered
             .source
@@ -1706,10 +1727,10 @@ impl Encoder<'_> {
             overflows: self.overflows || inherits,
             ended,
         };
-        if let Some(body) = t.expanded.get(&(at as u32)) {
+        if let Some(body) = t.expanded.get(at as u32) {
             let named = self.named.as_ref().map(bodies::Named::mark);
             let mark = w.buf.len();
-            if self.expanded_template(w, t, &view, body).is_ok() {
+            if self.expanded_template(w, t, &view, &body).is_ok() {
                 return Ok(());
             }
             // What it calls is not all published.
