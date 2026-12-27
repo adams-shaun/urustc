@@ -1801,6 +1801,16 @@ fn finish_loop_optimizations(
         run_pass(context, &HOIST_LOOP_INVARIANTS, c"hoist_loop_invariants")?;
         changed = true;
     }
+    let split = if options.vectorize {
+        &super::field_access_cpp::SPLIT_LANE_WORDS
+    } else {
+        &super::field_access_cpp::SPLIT_WORDS
+    };
+    if options.level >= 3 && !options.minimize_size && run_pass(context, split, c"split_words")? {
+        run_pass(context, &SIMPLIFY_VALUES, c"simplify_values")?;
+        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+        changed = true;
+    }
     if options.level >= 3
         && options.vectorize
         && crate::compat::cpp_try!(run_pass(context, &PACK_BLOCK_LANES, c"pack_block_lanes",))

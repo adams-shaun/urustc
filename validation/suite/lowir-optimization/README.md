@@ -1133,6 +1133,10 @@ at a join or behind a test (`chosen`, `walked`). If a pass asks while it
 replaces values, some have users and no definition any more. Assume that such
 a value can be derived from every parameter (`read_back`).
 
+In `757-parts-of-a-word`, four elements are loaded as one word, and shifts and
+truncations take it apart again. Load each element from its own place. Keep the
+word when something needs all of it (`whole`).
+
 In `758-eight-lanes`, straight-line code does the same to eight neighbours of 16
 bits. Start at the stores and follow the operands back, eight at a time. Results
 that are in a vector already need no load (`in_turn`). Before you move a load,

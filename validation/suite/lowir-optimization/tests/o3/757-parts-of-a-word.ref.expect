@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+none(load i64) in @apart
+none(binary ushr) in @apart
+none(binary and) in @apart
+count(/load .*%/) == 4 in @apart
+count(load i64) == 1 in @whole

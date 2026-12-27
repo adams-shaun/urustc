@@ -1643,3 +1643,6 @@ pub(super) use packed::READ_PACKED_FIELDS;
 mod snapshot;
 #[path = "field_access/store_runs.rs"]
 mod store_runs;
+#[path = "field_access/word_parts.rs"]
+mod word_parts;
+pub(super) use word_parts::{SPLIT_LANE_WORDS, SPLIT_WORDS};
