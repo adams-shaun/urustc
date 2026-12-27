@@ -320,9 +320,10 @@ pub(crate) struct Lower<'a> {
     c_reprs: FxMap<ty::TyId, cabi::CRepr>,
     /// The representation of each type asked for ([`compact`]).
     reprs: compact::Reprs,
-    /// The types found to be `Unpin`, or not ([`facts`]).
-    unpinned: std::cell::RefCell<FxMap<ty::TyId, bool>>,
-    /// The types whose impls pin them, once asked for ([`facts`]).
+    /// The types found to be `Unpin`, or not, and whether that was asked below
+    /// a type that is so by its own impl ([`facts`]).
+    unpinned: std::cell::RefCell<FxMap<(ty::TyId, bool), bool>>,
+    /// The types whose impls pin them or free them, once asked for ([`facts`]).
     pinned: std::cell::OnceCell<facts::Pinned>,
     c_checked: FxMap<u32, Result<(), &'static str>>,
     /// What locates call sites for caller locations ([`Sites`]), and the

@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-unpin-owners/main.rs",
+  "source_sha256": "2c9ceee7f1a31ee1c3a907a5169a53290780330e0515677d07594194790d580c",
+  "stdout": "1 50\n5 9\n37\n2\n3\n",
+  "lowir_checks": [
+    "@scene has ^function @scene\\(%p0 : ptr \\[alias=exclusive, object_bytes=56\\], %p1 : ptr \\[alias=exclusive, object_bytes=8\\]\\)",
+    "@holder has ^function @holder\\(%p0 : ptr \\[alias=exclusive, object_bytes=16\\]\\)",
+    "@waiting has ^function @waiting\\(%p0 : ptr\\)",
+    "@tagged has ^function @tagged\\(%p0 : ptr\\)",
+    "@twice has ^function @twice\\(%p0 : ptr \\[alias=exclusive, object_bytes=56\\], %p1 : ptr \\[alias=exclusive, object_bytes=8\\]\\)"
+  ]
+}

@@ -26,9 +26,10 @@
 //! `T` is taken to be `Unpin` by its structure: no part of it by value has
 //! a negative impl of `Unpin` or `UnsafeUnpin` anywhere in the crate graph
 //! (`PhantomPinned`, `UnsafePinned`), is a generated body or is unsized; a
-//! pointer is `Unpin` whatever it points to. An impl that states a type
-//! with a `PhantomPinned` to be `Unpin` does not make it so: its author
-//! asked for aliases.
+//! pointer is `Unpin` whatever it points to, and so are the library's owners
+//! (`Box`, `Rc`), as their impls say. An impl that states a type with a
+//! `PhantomPinned` to be `Unpin` does not make it so: its author asked for
+//! aliases.
 
 use super::Lower;
 use super::aggr::Repr;
@@ -40,9 +41,10 @@ use crate::names::FxMap;
 use crate::types::traits::Lang;
 use crate::types::ty::{Conv, TyId, TyKind};
 
-/// The nominal types with a negative impl of `Unpin` or `UnsafeUnpin`, or
-/// `None` when any type may have one.
-pub(super) type Pinned = Option<FxMap<u32, ()>>;
+/// The nominal types with a negative impl of `Unpin` or `UnsafeUnpin`, and
+/// (`false`) those that the library makes `Unpin` whatever they hold. `None`
+/// when any type may have a negative one.
+pub(super) type Pinned = Option<FxMap<u32, bool>>;
 
 impl Lower<'_> {
     /// The parameter an aggregate result of type `t` is written through.
@@ -213,7 +215,7 @@ impl Lower<'_> {
             let tref = traits.impls[at as usize].tref;
             if tref.def == unpin || Some(tref.def) == unsafe_unpin {
                 match types.kind(types.list(tref.targs)[0]) {
-                    TyKind::Adt { def, .. } => pinned.insert(def, ()),
+                    TyKind::Adt { def, .. } => pinned.insert(def, true),
                     // No object is held by value.
                     TyKind::Dynamic { .. } => None,
                     _ => return None,
@@ -234,46 +236,59 @@ impl Lower<'_> {
                 let impls = artifact.impls_by(section::IMPLS_BY_TRAIT, krate, ordinal);
                 for row in impls {
                     let (head_krate, head) = row.other;
-                    if !matches!(
-                        artifact.decl(row.ordinal),
-                        Decl::Impl { negative: true, .. }
-                    ) {
+                    let Decl::Impl {
+                        negative, preds, ..
+                    } = artifact.decl(row.ordinal)
+                    else {
+                        continue;
+                    };
+                    // `impl<F: Unpin> Unpin for PollFn<F>` says no more than
+                    // the type's fields. The library's others hold for every
+                    // type. Another crate's can have bounds, or be of one type.
+                    let depends =
+                        (preds.iter()).any(|p| imported.def_in(c, p.krate, p.ordinal) == unpin);
+                    let library = matches!(artifact.name.as_str(), "core" | "alloc" | "std");
+                    let frees = def == unpin && library && !depends && head_krate != NO_HEAD;
+                    if !negative && !frees {
                         continue;
                     }
                     if head_krate == NO_HEAD {
                         return None;
                     }
-                    pinned.insert(imported.def_in(c, head_krate, head), ());
+                    let known = pinned.entry(imported.def_in(c, head_krate, head));
+                    *known.or_default() |= negative;
                 }
             }
         }
         Some(pinned)
     }
 
-    /// Whether `t` is `Unpin` by its structure: nothing it holds by value is
+    /// Whether `t` is `Unpin` and `UnsafeUnpin`: nothing it holds by value is
     /// pinned. A type that leads back to itself is not pinned by that. The
     /// answer has to be the same whichever type is asked about first, since
     /// threads ask in any order.
     fn moves_freely(&self, t: TyId) -> bool {
-        if let Some(&known) = self.unpinned.borrow().get(&t) {
+        if let Some(&known) = self.unpinned.borrow().get(&(t, false)) {
             return known;
         }
         // What to look at next, or `None` where the last type of `path` ends.
-        let mut todo = vec![Some(t)];
+        // With each type, whether one around it is `Unpin` by its own impl.
+        // Of what that holds, only `UnsafeUnpin` is left to ask.
+        let mut todo = vec![Some((t, false))];
         let mut path = Vec::new();
         let mut seen = FxMap::default();
         while let Some(next) = todo.pop() {
-            let Some(t) = next else {
+            let Some(asked) = next else {
                 path.pop();
                 continue;
             };
-            let known = self.unpinned.borrow().get(&t).copied();
-            if known == Some(true) || seen.insert(t, ()).is_some() {
+            let known = self.unpinned.borrow().get(&asked).copied();
+            if known == Some(true) || seen.insert(asked, ()).is_some() {
                 continue;
             }
-            path.push(t);
+            path.push(asked);
             todo.push(None);
-            if known == Some(false) || !self.free_parts(t, &mut todo) {
+            if known == Some(false) || !self.free_parts(asked, &mut todo) {
                 let mut unpinned = self.unpinned.borrow_mut();
                 unpinned.extend(path.into_iter().map(|t| (t, false)));
                 return false;
@@ -285,10 +300,14 @@ impl Lower<'_> {
     }
 
     /// Adds to `parts` what a value of type `t` holds and its being `Unpin`
-    /// depends on. Returns whether `t` itself allows it.
-    fn free_parts(&self, t: TyId, parts: &mut Vec<Option<TyId>>) -> bool {
+    /// depends on. Returns whether `t` itself allows it. (`own`: it is, and
+    /// the question is `UnsafeUnpin`.)
+    fn free_parts(&self, (t, own): (TyId, bool), parts: &mut Vec<Option<(TyId, bool)>>) -> bool {
         let types = &self.typed.types;
-        let mut add = |items: &[TyId]| parts.extend(items.iter().copied().map(Some));
+        let mut own = own;
+        let mut add = |own: bool, items: &[TyId]| {
+            parts.extend(items.iter().map(|&item| Some((item, own))));
+        };
         match types.kind(t) {
             TyKind::Prim(_)
             | TyKind::Never
@@ -296,24 +315,29 @@ impl Lower<'_> {
             | TyKind::Reference { .. }
             | TyKind::Function { .. }
             | TyKind::FnItem { .. } => {}
-            TyKind::Pattern { base, .. } => add(&[base]),
-            TyKind::Tuple(items) => add(types.list(items)),
+            TyKind::Pattern { base, .. } => add(own, &[base]),
+            TyKind::Tuple(items) => add(own, types.list(items)),
             // (`PhantomData<[T]>` stands for a slice's elements.)
-            TyKind::Array { elem, .. } | TyKind::Slice(elem) => add(&[elem]),
+            TyKind::Array { elem, .. } | TyKind::Slice(elem) => add(own, &[elem]),
             TyKind::Closure { id, targs, .. } if types.generated(t).is_none() => {
                 let Some(held) = types.closure_env(id, targs) else {
                     return false;
                 };
-                add(held);
+                add(own, held);
             }
             TyKind::Adt { def, targs, .. } => {
                 let pinned = self.pinned.get_or_init(|| self.pinned());
-                if pinned.as_ref().is_none_or(|p| p.contains_key(&def)) {
-                    return false;
+                match pinned.as_ref().map(|p| p.get(&def)) {
+                    None | Some(Some(true)) => return false,
+                    Some(Some(false)) => own = true,
+                    Some(None) => {}
                 }
                 let adts = &self.typed.adts;
+                // It is `UnsafeUnpin` whatever it stands for.
                 if def == adts.phantom_data {
-                    add(types.list(targs));
+                    if !own {
+                        add(own, types.list(targs));
+                    }
                     return true;
                 }
                 let Some(adt) = adts.of_ty(types, t) else {
@@ -322,7 +346,7 @@ impl Lower<'_> {
                 let a = adts.adts[adt as usize];
                 for variant in a.first..a.first + a.count {
                     for field in adts.variant_fields(variant) {
-                        add(&[field.ty]);
+                        add(own, &[field.ty]);
                     }
                 }
             }

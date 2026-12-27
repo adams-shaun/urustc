@@ -145,6 +145,13 @@ is pinned only if a value inside it is. Remember that answer only when it
 is final: one that a depth limit or an unfinished search gave would make
 the output depend on which type is asked about first.
 
+The library can also [state that an owner is `Unpin`](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-unpin-owners/main.rs)
+whatever it points to, as `Box`, `Rc` and `Arc` do. Then a `Box<dyn Shape>`
+inside a value does not pin it. Such an impl says nothing of the values that
+the owner holds itself. For those, rustc also asks for `UnsafeUnpin`, which a
+`PhantomPinned` lacks. Follow an impl only if it holds for every type:
+`impl<F: Unpin> Unpin for PollFn<F>` depends on `F`.
+
 An [element's address](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-element-addresses/main.rs)
 is the array's address plus the index times the element's size. For a
 checked index and for `offset`, both ends lie in one allocation, which has
