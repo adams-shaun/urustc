@@ -14,6 +14,35 @@ fn mk(op: Op, ty: TypeKind, ops: &[Operand]) -> Inst {
 }
 
 #[test]
+fn distinguish_table_lookups_from_carried_value_comparisons() {
+    let load = Inst {
+        op: Op::Load,
+        r#type: TypeKind::U32,
+        nops: 2,
+        ops: [
+            Operand::make_reg(RCX),
+            Operand::make_mem(RBX, 4, RAX, 4),
+            Operand::default(),
+        ],
+        ..Inst::default()
+    };
+    let mut compare = Inst {
+        op: Op::Cmp,
+        ops: [
+            Operand::make_reg(RDX),
+            Operand::make_reg(RCX),
+            Operand::default(),
+        ],
+        ..load
+    };
+    assert!(!table_lookup(&[load, compare]));
+    compare.ops[1] = Operand::make_mem(RBX, 0, RAX, 4);
+    assert!(!table_lookup(&[load, compare]));
+    compare.ops[1] = Operand::make_mem(RBX, 0, RCX, 4);
+    assert!(table_lookup(&[load, compare]));
+}
+
+#[test]
 fn a_return_load_stays_behind_a_write_through_a_pointer_into_the_frame() {
     let blk = |first: u32, count: u32| Block {
         name: kNoId,

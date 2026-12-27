@@ -3005,32 +3005,3 @@ use registers::{copy_through, decided_condition, fixed_frame, frame_based, left_
 pub use registers::{
     drop_dead_gpr_writes, drop_unused_frame, forward_return_slots, fuse_adds_and_extensions,
 };
-
-#[test]
-fn distinguish_table_lookups_from_carried_value_comparisons() {
-    let load = Inst {
-        op: Op::Load,
-        r#type: TypeKind::U32,
-        nops: 2,
-        ops: [
-            Operand::make_reg(RCX),
-            Operand::make_mem(RBX, 4, RAX, 4),
-            Operand::default(),
-        ],
-        ..Inst::default()
-    };
-    let mut compare = Inst {
-        op: Op::Cmp,
-        ops: [
-            Operand::make_reg(RDX),
-            Operand::make_reg(RCX),
-            Operand::default(),
-        ],
-        ..load
-    };
-    assert!(!table_lookup(&[load, compare]));
-    compare.ops[1] = Operand::make_mem(RBX, 0, RAX, 4);
-    assert!(!table_lookup(&[load, compare]));
-    compare.ops[1] = Operand::make_mem(RBX, 0, RCX, 4);
-    assert!(table_lookup(&[load, compare]));
-}
