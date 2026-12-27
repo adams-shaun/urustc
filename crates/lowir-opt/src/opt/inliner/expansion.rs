@@ -354,6 +354,9 @@ fn linked(instructions: &[Instruction], i: InstId) -> Option<&Instruction> {
 const kBulkCost: u32 = 6;
 const kEhRegionCost: u32 = 6;
 const kAtomicCost: u32 = 4;
+// Enough for a step, the test of its result and a call for the last owner.
+// libstdc++ also asks whether there are threads, and has a second step for that.
+const kCountedAllowance: u32 = 20;
 fn atomic_step(op: Opcode) -> bool {
     op == Opcode::AtomicAddFetch
         || op == Opcode::AtomicExchange
@@ -1545,6 +1548,12 @@ impl<'a> InlineWaveRunner<'a> {
             } else {
                 0
             };
+            // Next to an atomic step, a call takes little time, and a counted
+            // owner is released in very many places. A copy pays in a loop,
+            // or where the program asks for it, and only a short one.
+            let counts =
+                (hint || loop_site) && shape.unpriced != 0 && shape.unpriced == shape.atomics;
+            let allowance = if counts { kCountedAllowance } else { allowance };
             let limit = allowance
                 .wrapping_add(if loop_site { removed } else { 0 })
                 .wrapping_add(devirt_bonus);
@@ -1558,6 +1567,10 @@ impl<'a> InlineWaveRunner<'a> {
                 &mut hot,
                 &mut unpriced
             ));
+            if counts {
+                hot = hot.saturating_add(kAtomicCost.saturating_mul(unpriced));
+                unpriced = 0;
+            }
             *charge = hot.saturating_sub(removed);
             let past_budget = self.options_.level >= 2
                 && *charge <= kSpentBudgetCharge

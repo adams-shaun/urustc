@@ -906,6 +906,14 @@ round, and `option` returns one whose number is the same on both paths. Leave
 the word whole where every round hands it on (`moved_whole`), and where a
 part is smaller than a half (`smaller_piece`).
 
+In `769-counted-owners-in-loops` (`tests/regression/o2`), `release` begins
+with an atomic step. Next to that step a call takes little time, so leave the
+three calls in `release_three`. In a loop, as in `release_all`, the calls add
+up: give the step the cost of a few instructions there, and copy the function
+if it is short. Do the same where the program asks for a copy (`take_turn`).
+In a long one (`release_checked`), leave the step behind its call even in a
+loop. A C++ program has hundreds of such loops, for its shared pointers.
+
 In `768-loops-with-an-empty-barrier` (`tests/regression/o3`), a loop shows
 each value to an `asm` without instructions, as a benchmark does to keep its
 work. Count nothing for it when you unroll the loop, and repeat it in every

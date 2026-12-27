@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+none(/call void @release/) in @release_all
+count(atomic_add_fetch) == 1 in @release_all
+count(/call void @release/) == 3 in @release_three
+none(call) in @two_turns
+count(/call void @release_checked/) == 1 in @release_all_checked
