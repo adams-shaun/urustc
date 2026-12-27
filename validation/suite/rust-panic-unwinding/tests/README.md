@@ -58,6 +58,13 @@ foreign unwinding.
 - [The slice copy](spec/hosted-copy-cleanup/main.rs) checks a panic
   before and after a non-unwinding memory routine. The [fixture](hosted-copy-cleanup.json)
   checks the declaration, an indirect call and the guard's drop count.
+- [The calls without cleanup](spec/hosted-calls-without-cleanup/main.rs)
+  hold a value across calls of a C function and of a `#[rustc_nounwind]`
+  function, which need no landing pad, and across one that may unwind. The
+  [fixture](hosted-calls-without-cleanup.json) checks the pads and what is
+  declared of the allocator's functions: they do not unwind, and the memory
+  they return is new. A panic that would leave a `#[rustc_nounwind]` function
+  aborts there, before any cleanup of its caller.
 - [The enum drop unwind program](spec/hosted-enum-drop-unwind/main.rs)
   checks unwinding from a single-payload enum variant, sibling-field cleanup
   when a multi-payload variant's first destructor panics, field cleanup

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "rustc_bootstrap": true,
+  "panic_strategy": "unwind",
+  "also_test_installed_o3": true,
+  "installed_o3_overflow_checks": false,
+  "source": "spec/hosted-calls-without-cleanup/main.rs",
+  "source_sha256": "9490cc94bb5e1a9b87857554ab65369f6991a12a58ba790bcd422d277f264265",
+  "stdout": "42 2\ntrue [1, 2, 2]\n12\n2 (true, false)\n",
+  "lowir_checks": [
+    "* has ^declare function @abs\\(.*\\) -> i32 \\[unwind=no\\]$",
+    "* has ^declare function @__rust_alloc\\(.*\\) -> ptr \\[unwind=no\\] \\[noalias_result=yes\\]$",
+    "* has ^declare function @__rust_dealloc\\(.*\\) -> void \\[unwind=no\\]$",
+    "* lacks @__rust_no_alloc_shim_is_unstable_v2",
+    "@quiet lacks eh_cleanup ",
+    "@loud has eh_cleanup "
+  ]
+}

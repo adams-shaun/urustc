@@ -829,7 +829,7 @@
     "test": "rust-library-bindings/tests/spec/hosted-destructuring-order/main.rs",
     "path": "rust-cargo-builds/hosted/regressions.json",
     "before": "f0559303d2d6668854e8f4e2830d9b5209a93470",
-    "after": "3eb25bb9c0690d8516fa12cb5ae1396f42247f7e",
+    "after": "21f9187bd9a67dbc1a817466ff1c850f70e9a5fb",
     "reason": "Lists the programs over the standard library that urustc adds to earlier lessons. None of RustGM's is removed."
   },
   {
@@ -2406,5 +2406,12 @@
     "before": "520cba5903993f91daaf36fd7032bf2149b4ebca",
     "after": "10a42b67a8add251daabc805bc69792f8f712526",
     "reason": "A mutable reference and an object passed by value in memory state `alias=exclusive`, which says more than `alias=noalias`: no pointer from another source reaches the object either. The program's output is the same."
+  },
+  {
+    "test": "rust-panic-unwinding/tests/spec/hosted-calls-without-cleanup/main.rs",
+    "path": "rust-panic-unwinding/tests/README.md",
+    "before": "c011e701a0f6bb042946e6b519ec844161a208c4",
+    "after": "271696911f057d70475f964086914aa305e3b6f9",
+    "reason": "The index describes the added program, which holds a value across calls that cannot unwind and across one that can. Its fixture checks the cleanup paths and the declared facts of the allocator's functions."
   }
 ]

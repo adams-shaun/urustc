@@ -70,7 +70,7 @@ pub(crate) struct Piece {
     abi_objs: Vec<ObjAbi>,
     fn_abis: Vec<FnAbi>,
     param_facts: Vec<(u32, ParamFact)>,
-    nonnull_results: Vec<Sym>,
+    boundaries: Vec<(Sym, u8)>,
     bodies: Vec<Ready>,
     patches: Vec<Patch>,
     signatures: Vec<Signature>,
@@ -205,7 +205,7 @@ impl Program {
             abi_objs: std::mem::take(&mut self.abi_objs),
             fn_abis: std::mem::take(&mut self.fn_abis),
             param_facts: std::mem::take(&mut self.param_facts),
-            nonnull_results: self.nonnull_results.drain().map(|(sym, ())| sym).collect(),
+            boundaries: self.boundaries.drain().collect(),
             ..Piece::default()
         };
         self.types.clear();
@@ -238,8 +238,7 @@ impl Program {
         let facts = piece.param_facts.into_iter();
         self.param_facts
             .extend(facts.map(|(at, fact)| (at + types, fact)));
-        let results = piece.nonnull_results.into_iter();
-        self.nonnull_results.extend(results.map(|sym| (sym, ())));
+        self.boundaries.extend(piece.boundaries);
         self.functions
             .extend(piece.functions.into_iter().map(|f| Function {
                 params: f.params + types,
@@ -327,7 +326,7 @@ impl Encoder<'_, '_, '_> {
                     let facts = (abi.variadic, *noreturn, abi.ret);
                     let first = self.parameters(params, abi.objs)?;
                     self.param_facts(first, stated);
-                    let signature = self.signature(first, inst.r#type, facts, (false, false))?;
+                    let signature = self.signature(first, inst.r#type, facts, 0)?;
                     inst.immediate = i64::from(signature);
                 }
             }

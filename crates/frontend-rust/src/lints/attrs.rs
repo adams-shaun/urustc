@@ -755,6 +755,16 @@ fn contracts(
             {
                 linter.report(levels, Lint::UnusedAttributes, unused(PATH_UNUSED))?;
             }
+            (Some("rustc_nounwind"), None, _)
+                if matches!(target, Target::Function) && def != NONE =>
+            {
+                *linter.linkage.hints.entry(def).or_default() |= linkage::HINT_NO_UNWIND;
+            }
+            (Some("rustc_allocator" | "rustc_allocator_zeroed"), None, _)
+                if matches!(target, Target::Function) && def != NONE =>
+            {
+                *linter.linkage.hints.entry(def).or_default() |= linkage::HINT_ALLOCATES;
+            }
             // `#[unsafe(naked)]` on a function, its only form (the
             // reference's one message).
             (Some("naked"), None, _) => {

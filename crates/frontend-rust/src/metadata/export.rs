@@ -43,6 +43,7 @@ use super::{
     DIAGNOSTIC_ROLE, DeclKind, HIDDEN_KINDS, Head, LANG_ROLE, MAGIC, MustUse, OPAQUE_KINDS, ROOT,
     section, tag,
 };
+use crate::lints::linkage::{HINT_ALLOCATES, HINT_NO_UNWIND};
 use crate::lower::typename::{self, Place};
 use crate::names::{Crate, DefKind, FxMap, NONE, Ns, PUBLIC};
 use crate::types::Typed;
@@ -1458,11 +1459,14 @@ impl Encoder<'_> {
                     | (u8::from(declared) * super::HEAD_INTRINSIC)
                     | (u8::from(crate::types::is_default(k, def)) * super::HEAD_DEFAULT);
                 let hints = lowered.linkage.hints.get(&def).copied().unwrap_or(0);
+                let head = head
+                    | (u8::from(hints & HINT_NO_UNWIND != 0) * super::HEAD_NO_UNWIND)
+                    | (u8::from(hints & HINT_ALLOCATES != 0) * super::HEAD_ALLOCATES);
                 let mut marks = lowered
                     .coherence
                     .and_then(|c| c.get(&def))
                     .map_or(0, |&m| m)
-                    | hints << super::HEAD_HINTS;
+                    | (hints & super::HINTS) << super::HEAD_HINTS;
                 let copied = provided
                     && (lowered.source).is_some_and(|(profile, _)| super::is_hosted(profile))
                     && self

@@ -49,7 +49,9 @@ use crate::bodies::{
     Block, Bodies, BodyKind, IMPORTED_FILE, Local, Projection, Rvalue, Stmt, StmtKind, Term, Value,
     ViewBind,
 };
-use crate::lints::linkage::{HINT_ALWAYS, HINT_COLD, HINT_INLINE, HINT_NEVER, Linkage};
+use crate::lints::linkage::{
+    HINT_ALWAYS, HINT_COLD, HINT_INLINE, HINT_NEVER, HINT_NO_UNWIND, Linkage,
+};
 use crate::names::{Crate, DefKind, FxMap, NONE};
 use crate::types::conv::Conv;
 use crate::types::ty::{TyId, TyKind};
@@ -610,7 +612,9 @@ impl Pass<'_> {
                 imported.hints(def)
             }
         };
-        if hints & (HINT_NEVER | HINT_COLD) != 0 {
+        // (A panic that would leave a body which states that it does not
+        // unwind aborts there, not in its caller.)
+        if hints & (HINT_NEVER | HINT_COLD | HINT_NO_UNWIND) != 0 {
             return None;
         }
         Some(match hints & (HINT_INLINE | HINT_ALWAYS) {

@@ -328,6 +328,8 @@ pub(crate) struct Lower<'a> {
     /// What locates call sites for caller locations ([`Sites`]), and the
     /// line starts located so far.
     sites: Option<&'a caller::ImportedSites>,
+    /// What the attributes of this unit's own functions ask of the backend.
+    hints: &'a FxMap<u32, u8>,
     expansion: Option<&'a crate::expand::State>,
     lines: crate::expand::location::Lines,
     platform: Platform,
@@ -600,6 +602,7 @@ pub fn lower_crate(
         pinned: Default::default(),
         c_checked: FxMap::default(),
         sites: unit.sites.map(|sites| &sites.imported),
+        hints: &unit.linkage.hints,
         expansion: unit.sites.map(|sites| sites.expansion),
         lines: Default::default(),
         platform: unit.platform,

@@ -291,8 +291,14 @@ impl Imported {
     /// What imported function `def`'s attributes ask of its generated
     /// code ([`crate::lints::linkage::Linkage::hints`]).
     pub fn hints(&self, def: u32) -> u8 {
-        const HINTS: u8 = super::HEAD_COPIED - 1;
-        (self.function_marks(def) & HINTS) >> super::HEAD_HINTS
+        use crate::lints::linkage::{HINT_ALLOCATES, HINT_NO_UNWIND};
+        if self.kind(def) != Some(DeclKind::Function) {
+            return 0;
+        }
+        let flags = self.head_flags(def);
+        (self.function_marks(def) >> super::HEAD_HINTS & super::HINTS)
+            | (u8::from(flags & super::HEAD_NO_UNWIND != 0) * HINT_NO_UNWIND)
+            | (u8::from(flags & super::HEAD_ALLOCATES != 0) * HINT_ALLOCATES)
     }
 
     /// Whether `def` is an inline constant of a provider's body

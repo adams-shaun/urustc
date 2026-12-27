@@ -104,6 +104,7 @@ struct Base<'a, 'b> {
     mono: &'a crate::monomorphization::Mono,
     frames: &'a crate::frames::Frames,
     sites: Option<&'a super::caller::ImportedSites>,
+    hints: &'a FxMap<u32, u8>,
     program: (crate::configuration::Platform, bool),
     /// [`Lower::word`] and the flags after it.
     word: crate::lowered::Ty,
@@ -176,6 +177,7 @@ impl<'a> Base<'a, '_> {
             pinned: Default::default(),
             c_checked: FxMap::default(),
             sites: self.sites,
+            hints: self.hints,
             expansion: None,
             lines: Default::default(),
             platform,
@@ -278,6 +280,7 @@ impl<'a> Lower<'a> {
             mono: self.mono,
             frames: self.frames,
             sites: self.sites,
+            hints: self.hints,
             program: (self.platform, self.p.object_view),
             word: self.word,
             flags: [self.unwind, self.core, self.unchecked],

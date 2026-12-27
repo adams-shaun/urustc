@@ -497,7 +497,8 @@ impl Lower<'_> {
     /// `llvm.x86.sse2.pause` block, which no object defines; a selected
     /// intrinsic's code ([`super::llvmx86`], [`super::llvmarm`]). No object
     /// defines any other `llvm.` name either, so its call is rejected here
-    /// rather than at link (`_xtest`).
+    /// rather than at link (`_xtest`). A call of the allocator shim's mark
+    /// does nothing ([`super::allocshim::MARK`]).
     pub(super) fn spin_hint_call(
         &mut self,
         frame: Frame,
@@ -521,6 +522,9 @@ impl Lower<'_> {
             }
             _ => None,
         };
+        if name == Some(super::allocshim::MARK) && self.rich_lowering() {
+            return Ok(Some((None, NONE)));
+        }
         let Some(name) = name.filter(|name| name.starts_with("llvm.")) else {
             return Ok(None);
         };

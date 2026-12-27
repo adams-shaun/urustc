@@ -619,6 +619,8 @@ impl Lower<'_> {
             abi: u32::MAX,
             weak: false,
         });
+        self.state_result(sym, result, Some(ret));
+        self.state_declared((sym, def), c_abi, ret);
         Ok(())
     }
 
@@ -717,6 +719,7 @@ impl Lower<'_> {
             weak,
         });
         self.record_fn_abi(objs, ret_obj, conv.is_variadic());
+        self.state_declared((sym, def), conv, ret);
         Ok(())
     }
 }

@@ -298,7 +298,7 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         first: u32,
         result: Type,
         (variadic, noreturn, ret): (bool, bool, Option<ObjAbi>),
-        (nonnull, nothrow): (bool, bool),
+        known: u8,
     ) -> Result<u32, String> {
         let mut boundary = ir::FunctionBoundaryMetadata::default();
         if variadic {
@@ -306,12 +306,13 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         }
         if noreturn {
             boundary.returns = ir::CRM_NORETURN;
-        } else if nonnull {
+        } else if known & super::BOUNDARY_NONNULL != 0 {
             boundary.returns = ir::CRM_NONNULL;
         }
-        if nothrow {
+        if known & super::BOUNDARY_NO_UNWIND != 0 {
             boundary.unwind = ir::CUM_NO;
         }
+        boundary.noalias_result = known & super::BOUNDARY_FRESH != 0;
         if let Some(obj) = ret {
             boundary.result_classes = values::classes(obj.classes);
             boundary.result_shape = values::shape(obj.classes);
@@ -334,12 +335,13 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         let result = Self::result(f.ret, ret, self.p.platform);
         let first = self.parameters(params, abi.map_or(0, |a| a.objs))?;
         self.param_facts(first, (f.params, f.param_count));
-        let nonnull = p.nonnull_results.contains_key(&f.sym);
+        let known = p.boundaries.get(&f.sym).copied().unwrap_or(0);
         // A function of C linkage may be a builtin by its name: only the C
         // library's memory functions are.
         let library = f.declare && p.c_library.contains_key(&f.sym);
         let facts = (abi.is_some_and(|a| a.variadic), f.noreturn, ret);
-        let signature = self.signature(first, result, facts, (nonnull, library))?;
+        let known = known | u8::from(library) * super::BOUNDARY_NO_UNWIND;
+        let signature = self.signature(first, result, facts, known)?;
         self.declare(symbol, signature, !f.declare)?;
         let internal = !f.declare && (p.private_function(f) || self.names.binds_internally(f.sym));
         let facts = &mut self.metadata(symbol).facts;
@@ -354,6 +356,9 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         };
         if f.entry {
             facts.role = ir::SR_ENTRY;
+        }
+        if known & super::BOUNDARY_COLD != 0 {
+            facts.flags |= ir::SF_COLD.0;
         }
         if !f.declare {
             use crate::lints::linkage::{HINT_ALWAYS, HINT_COLD, HINT_INLINE, HINT_NEVER};

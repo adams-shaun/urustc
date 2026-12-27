@@ -22,6 +22,11 @@ use super::{LResult, Lower, UNSUPPORTED};
 use crate::lowered::{Inst, Operand, Term, Ty};
 use crate::types::ty::{self, TyId, TyKind};
 
+/// The empty function that `alloc` calls before each allocation, so that a
+/// program without an allocator shim does not link. It does not link without
+/// the shim's other functions either, so optimized code leaves the call out.
+pub(super) const MARK: &str = "__rust_no_alloc_shim_is_unstable_v2";
+
 impl Lower<'_> {
     /// The procedure the default allocator shim forwards foreign
     /// declaration `def` to (`Some("")` for one that only returns), or
@@ -39,7 +44,7 @@ impl Lower<'_> {
             "__rust_alloc_zeroed" => "__rdl_alloc_zeroed",
             "__rust_alloc_error_handler" if state.alloc_error_handler => "__rg_oom",
             "__rust_alloc_error_handler" => "__rdl_alloc_error_handler",
-            "__rust_no_alloc_shim_is_unstable_v2" => "",
+            MARK => "",
             _ => return None,
         })
     }

@@ -230,8 +230,10 @@ impl Lower<'_> {
                 .map_err(|message| LowerError::new(record.source.0, 0, message))?;
         }
         // Under `--panic=unwind` a Rust or unwinding C body unwinds
-        // through its callers.
-        let unwinds = self.unwind && (conv.is_rust() || conv.unwinds());
+        // through its callers, unless its attribute says that it does not.
+        let unwinds = self.unwind
+            && (conv.is_rust() || conv.unwinds())
+            && (record.closure != NONE || !self.states_no_unwind(record.def));
         let objs = self.p.abi_objs.len() as u32;
         let boundary = self.sig_repr(frame, result, record.source.1, c_abi)?;
         let result_repr = boundary.0;
@@ -1607,6 +1609,9 @@ impl Lower<'_> {
         let count = self.b.args[args as usize] as usize;
         let start = self.p.args.len();
         // A call that may unwind runs in its handler region.
+        if self.never_unwinds(callee_ty) {
+            self.f.eh.target = NONE;
+        }
         self.eh_begin();
         if out_pointer {
             let address = self.slot_addr(out);

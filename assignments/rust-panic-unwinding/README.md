@@ -63,6 +63,12 @@ it. The memory routine itself cannot unwind. Preserve cleanup for the
 length check and the callback. The guard must run once on each path,
 including the successful zero-length copy.
 
+A [call that cannot unwind](../../validation/suite/rust-panic-unwinding/tests/spec/hosted-calls-without-cleanup/main.rs)
+needs no cleanup path. That holds for a C function and for one with
+`#[rustc_nounwind]`, in this crate or imported: keep the attribute in the
+crate's metadata. The promise binds the function too. A panic that would
+leave its body aborts there, so no caller has to clean up.
+
 In [a replacement through a reference](../../validation/suite/rust-panic-unwinding/tests/spec/hosted-replacement-unwind/main.rs),
 the new value is already available when the old destructor runs. Install
 it on either exit from the destructor. After a panic, the next action is

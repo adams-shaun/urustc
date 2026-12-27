@@ -789,6 +789,11 @@ pub const HEAD_INTRINSIC: u8 = 64;
 /// variant's other): one that specializes it in another crate may override
 /// it.
 pub const HEAD_DEFAULT: u8 = 4;
+/// A function with `#[rustc_nounwind]`, and one with `#[rustc_allocator]` or
+/// `#[rustc_allocator_zeroed]` (version 53; the bits are a variant's and a
+/// type's others).
+pub const HEAD_NO_UNWIND: u8 = 8;
+pub const HEAD_ALLOCATES: u8 = 128;
 /// A `#[fundamental]` type or trait (version 41): coherence sees through
 /// the type to its first argument and takes the trait's implementations
 /// for known.
@@ -813,6 +818,8 @@ pub const HEAD_INHERITS: u8 = 2;
 /// Where a function's hints for its generated code start in its head's
 /// `sub` ([`crate::lints::linkage::HINT_INLINE`] and the others).
 pub const HEAD_HINTS: u32 = 2;
+/// The hints that lie there: those before [`HEAD_COPIED`].
+const HINTS: u8 = (HEAD_COPIED >> HEAD_HINTS) - 1;
 /// A provided function ([`HEAD_PROVIDED`]) whose template an optimized
 /// client compiles for its direct calls, so its optimizer may inline
 /// them: one marked `#[inline]`, or a small one without a hint

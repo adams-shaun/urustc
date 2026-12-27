@@ -52,6 +52,14 @@ out-of-memory handler. Keep this interface distinct from the provider's C
 functions. Container algorithms, methods, and trait implementations come
 from the original library source.
 
+The source also says what a caller may rely on. The result of a function
+with `#[rustc_allocator]` is memory that nothing else refers to, and none of
+these functions unwinds. Say so where hosted code
+[declares them](../../validation/suite/rust-panic-unwinding/tests/spec/hosted-calls-without-cleanup/main.rs):
+what is known of other memory then stays known across an allocation. The
+empty `__rust_no_alloc_shim_is_unstable_v2` only makes a program without the
+shims fail to link. The other shims do that too, so its call can be left out.
+
 ## Tool surface
 
 Produce `alloc` metadata and native objects with the same crate-build

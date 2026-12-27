@@ -600,10 +600,18 @@ impl<W: Write> Writer<'_, '_, W> {
         self.linkage(section, f.weak, internal, hints);
         if f.declare && p.c_library.contains_key(&f.sym) {
             self.push(" [unwind=no, linkage=c]");
+        } else if p.bounded(f.sym, crate::lowered::BOUNDARY_NO_UNWIND) {
+            self.push(" [unwind=no]");
         }
         self.result_facts(abi.is_some_and(|a| a.variadic), f.noreturn, self.ret_obj);
-        if p.nonnull_results.contains_key(&f.sym) {
+        if p.bounded(f.sym, crate::lowered::BOUNDARY_NONNULL) {
             self.push(" [return=nonnull]");
+        }
+        if p.bounded(f.sym, crate::lowered::BOUNDARY_FRESH) {
+            self.push(" [noalias_result=yes]");
+        }
+        if p.bounded(f.sym, crate::lowered::BOUNDARY_COLD) {
+            self.push(" [cold=yes]");
         }
         if let Some(name) = p.symbols.named.get(&f.sym)
             && self.objects.functions.contains_key(&**name)

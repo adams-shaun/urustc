@@ -1257,6 +1257,16 @@ pub struct Symbols {
     pub reserved: crate::names::FxSet<String>,
 }
 
+/// The procedure's pointer result is never null.
+pub const BOUNDARY_NONNULL: u8 = 1;
+/// No call of the procedure unwinds.
+pub const BOUNDARY_NO_UNWIND: u8 = 2;
+/// The procedure's pointer result is null or memory that nothing else
+/// points to.
+pub const BOUNDARY_FRESH: u8 = 4;
+/// The declared procedure is rarely called.
+pub const BOUNDARY_COLD: u8 = 8;
+
 /// A whole LowIR program.
 #[derive(Default)]
 pub struct Program {
@@ -1283,8 +1293,9 @@ pub struct Program {
     /// What definitions' pointer parameters point to, each by its type's
     /// index in [`Program::types`], in increasing order.
     pub param_facts: Vec<(u32, ParamFact)>,
-    /// The definitions whose pointer result is never null.
-    pub nonnull_results: crate::names::FxMap<Sym, ()>,
+    /// What is known of each procedure at its boundary
+    /// ([`BOUNDARY_NONNULL`] and the others).
+    pub boundaries: crate::names::FxMap<Sym, u8>,
     /// Whether the unit states its object's bindings (`--emit-object`,
     /// or the text of the same unit, `--emit-lowir --object-view`): in a
     /// program, which no other unit's code can name the unnamed parts
@@ -1396,6 +1407,11 @@ impl Program {
             .get(&self.definition_of(sym))
             .copied()
             .unwrap_or(0)
+    }
+
+    /// Whether `fact` is known of procedure `sym` ([`Program::boundaries`]).
+    pub fn bounded(&self, sym: Sym, fact: u8) -> bool {
+        self.boundaries.get(&sym).is_some_and(|f| f & fact != 0)
     }
 
     /// The section procedure `sym` is placed in, its definition's.

@@ -1092,6 +1092,7 @@
     "pa32/tests/hosted-tag-ranges.json",
     "pa33/tests/hosted-allocator-attribute-lints.json",
     "pa33/tests/hosted-custom-allocators.json",
+    "pa40/tests/hosted-calls-without-cleanup.json",
     "pa40/tests/hosted-conditional-move.json",
     "pa40/tests/hosted-copy-cleanup.json",
     "pa40/tests/hosted-enum-drop-unwind.json",

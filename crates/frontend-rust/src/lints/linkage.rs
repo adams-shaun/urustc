@@ -113,6 +113,11 @@ pub const HINT_ALWAYS: u8 = 2;
 pub const HINT_NEVER: u8 = 4;
 /// `#[cold]`: the function is rarely called.
 pub const HINT_COLD: u8 = 8;
+/// `#[rustc_nounwind]`: no call of the function unwinds.
+pub const HINT_NO_UNWIND: u8 = 16;
+/// `#[rustc_allocator]` and `#[rustc_allocator_zeroed]`: the result is new
+/// memory, or null.
+pub const HINT_ALLOCATES: u8 = 32;
 
 impl Linkage {
     /// Whether function `def` is compiled where it is used: `#[inline]` or

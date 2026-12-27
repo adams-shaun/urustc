@@ -33,11 +33,12 @@
 use super::Lower;
 use super::aggr::Repr;
 use crate::configuration::Platform;
+use crate::lints::linkage::{HINT_ALLOCATES, HINT_COLD, HINT_NO_UNWIND};
 use crate::lowered::{Inst, Operand, ParamFact, Sym, Ty};
 use crate::metadata::{Decl, LANG_ROLE, index::NO_HEAD, section};
 use crate::names::FxMap;
 use crate::types::traits::Lang;
-use crate::types::ty::{TyId, TyKind};
+use crate::types::ty::{Conv, TyId, TyKind};
 
 /// The nominal types with a negative impl of `Unpin` or `UnsafeUnpin`, or
 /// `None` when any type may have one.
@@ -105,7 +106,55 @@ impl Lower<'_> {
     /// type `t` says so.
     pub(super) fn state_result(&mut self, sym: Sym, t: TyId, ret: Option<Ty>) {
         if ret == Some(Ty::Ptr) && self.rich_lowering() && self.points(t, 0) {
-            self.p.nonnull_results.insert(sym, ());
+            self.know(sym, crate::lowered::BOUNDARY_NONNULL);
+        }
+    }
+
+    /// States `fact` of procedure `sym`.
+    fn know(&mut self, sym: Sym, fact: u8) {
+        *self.p.boundaries.entry(sym).or_default() |= fact;
+    }
+
+    /// What the attributes of function `def` ask of the backend.
+    fn hints_at(&self, def: u32) -> u8 {
+        match self.k.imported.contains(def) {
+            true => self.k.imported.hints(def),
+            false => self.hints.get(&def).copied().unwrap_or(0),
+        }
+    }
+
+    /// Whether a call of `callee` that has something to clean up never
+    /// unwinds, by its attribute.
+    pub(super) fn never_unwinds(&self, callee: TyId) -> bool {
+        self.f.eh.target != crate::names::NONE
+            && self.rich_lowering()
+            && match self.typed.types.kind(callee) {
+                TyKind::FnItem { def, .. } => self.states_no_unwind(def),
+                _ => false,
+            }
+    }
+
+    /// Whether function `def` has `#[rustc_nounwind]`: a panic that would
+    /// leave it aborts, so its callers clean nothing up for one.
+    pub(super) fn states_no_unwind(&self, def: u32) -> bool {
+        self.hints_at(def) & HINT_NO_UNWIND != 0
+    }
+
+    /// States what the attributes of function `def`, declared here as `sym`,
+    /// and its convention say of it: a C function does not unwind.
+    pub(super) fn state_declared(&mut self, (sym, def): (Sym, u32), conv: Conv, ret: Ty) {
+        if !self.rich_lowering() {
+            return;
+        }
+        let hints = self.hints_at(def);
+        if hints & HINT_NO_UNWIND != 0 || conv.is_c() && !conv.unwinds() {
+            self.know(sym, crate::lowered::BOUNDARY_NO_UNWIND);
+        }
+        if hints & HINT_COLD != 0 {
+            self.know(sym, crate::lowered::BOUNDARY_COLD);
+        }
+        if hints & HINT_ALLOCATES != 0 && ret == Ty::Ptr {
+            self.know(sym, crate::lowered::BOUNDARY_FRESH);
         }
     }
 
