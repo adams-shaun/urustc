@@ -1,0 +1,94 @@
+machine_ir x86_64 <host-target>
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+function @sum
+  abi
+    param %words -> rdi : ptr
+    param %end -> rsi : ptr
+    return u32 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    slot $place -> [rbp-<off0>] : u32
+
+  block ^entry
+    mov rcx, rsi
+    mov rax, 4294967295
+
+  block ^step
+    load.i64 rdx, [rdi]
+    lea rdi, [rdi+<off0>]
+    mov rsi, rdx
+    asm 0
+    cmp.ptr rdi, rcx
+    jne ^step
+
+  block ^done
+    not rax
+    ret rax
+
+function @mix
+  abi
+    param %words -> rdi : ptr
+    param %end -> rsi : ptr
+    return u32 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    slot $place -> [rbp-<off0>] : i64
+
+  block ^entry
+    mov rcx, rsi
+    mov rax, 4294967295
+
+  block ^step
+    load.i64 rdx, [rdi]
+    lea rdi, [rdi+<off0>]
+    mov rsi, rdx
+    asm 0
+    zext.i32 rax
+    cmp.ptr rdi, rcx
+    jne ^step
+
+  block ^done
+    ret rax
+
+function @main
+  abi
+    return i64 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve <gpr0>
+    slot $words -> [rbp-<off1>] : obj<32x8>
+
+  block ^entry
+    store.i64 [rbp-<off1>], -1147797409030816545
+    store.i64 [rbp-<off2>], 1311768467463790320
+    store.i64 [rbp-<off3>], -1
+    store.i64 [rbp-<off4>], 81985529216486895
+    lea rdi, [rbp-<off1>]
+    lea rsi, [rbp-<off0>]
+    call @sum [args=(rsi,rdi)]
+    zext.i32 <gpr0>, rax
+    lea rdi, [rbp-<off1>]
+    lea rsi, [rbp-<off0>]
+    call @mix [args=(rsi,rdi)]
+    cmp.u32 <gpr0>, 2742215535
+    setne <gpr0>
+    movzx <gpr0>, <gpr0>
+    cmp.u32 rax, 705180271
+    setne rax
+    movzx rax, rax
+    or rax, <gpr0>
+    ret rax

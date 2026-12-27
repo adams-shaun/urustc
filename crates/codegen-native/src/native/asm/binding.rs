@@ -41,6 +41,9 @@ pub struct AssemblyPlan {
     pub transfer_store: bool,
     pub exit_operand: u32,
     pub reads: u32,
+    /// The general registers of `reads` that hold operands of at most 32 bits,
+    /// whose upper halves the block may not rely on.
+    pub reads_low: u32,
     pub writes: u32,
     pub instructions: Vec<Instruction>,
     pub unwind_calls: Vec<UnwindCall>,
@@ -59,6 +62,7 @@ impl Default for AssemblyPlan {
             transfer_store: false,
             exit_operand: model::kNoId,
             reads: 0,
+            reads_low: 0,
             writes: 0,
             instructions: Vec::new(),
             unwind_calls: Vec::new(),

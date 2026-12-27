@@ -1,3 +1,4 @@
+use super::type_kinds_h::narrow_integer;
 use super::{
     allocation_cpp::Error,
     asm_model_h::*,
@@ -473,6 +474,7 @@ pub fn prepare_assembly_source(
     plan.base_ =
         assign_assembly_operands(module, definition, clobbers, body, arguments, kernel_memory)?;
     plan.writes = clobbers as u32;
+    let mut whole = 0;
     for i in 0..definition.base_.operand_count as usize {
         let operand = &module.operands[definition.base_.first_operand as usize + i];
         if plan.base_.registers[i] == kNoReg {
@@ -483,8 +485,14 @@ pub fn prepare_assembly_source(
         plan.writes |= bit;
         if operand.base_.flags & AO_READ != 0 || plan.base_.locations[i] == AL_MEMORY {
             plan.reads |= bit;
+            let source = definition.base_.first_operand + plan.base_.sources[i];
+            let kinds = [operand, &module.operands[source as usize]].map(|o| o.r#type.kind());
+            if plan.base_.locations[i] == AL_MEMORY || !kinds.into_iter().all(narrow_integer) {
+                whole |= bit;
+            }
         }
     }
+    plan.reads_low = plan.reads & !whole & 0xffff;
     expand(
         source,
         module,

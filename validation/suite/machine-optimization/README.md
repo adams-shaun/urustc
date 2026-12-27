@@ -217,6 +217,12 @@ takes one off it if it is not. Something that is counted down is zero once in
 many calls. Without a better hint, place the block that subtracts right behind
 the test, and the other one out of the way.
 
+In `528-low-half-into-assembly` at O3, `sum` passes a `u32` state from one
+assembly block to the next. A block may not rely on the upper half of a
+register that holds an operand of 32 bits or less, so the state needs no
+extension between two blocks. In `mix` the operand has 64 bits, and the
+extension stays.
+
 When combining scaled arithmetic with an address calculation, preserve the
 operation width, wrapped bits, live intermediate values and any observed flags.
 Include both the base and index when considering reuse at a scalar load;

@@ -1,0 +1,94 @@
+machine_ir x86_64 linux
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+function @sum
+  abi
+    param %words -> rdi : ptr
+    param %end -> rsi : ptr
+    return u32 -> rax
+  frame
+    stack_size 16
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    slot $place -> [rbp-8] : u32
+
+  block ^entry
+    mov rcx, rsi
+    mov rax, 4294967295
+
+  block ^step
+    load.i64 rdx, [rdi]
+    lea rdi, [rdi+8]
+    mov rsi, rdx
+    asm 0
+    cmp.ptr rdi, rcx
+    jne ^step
+
+  block ^done
+    not rax
+    ret rax
+
+function @mix
+  abi
+    param %words -> rdi : ptr
+    param %end -> rsi : ptr
+    return u32 -> rax
+  frame
+    stack_size 16
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    slot $place -> [rbp-8] : i64
+
+  block ^entry
+    mov rcx, rsi
+    mov rax, 4294967295
+
+  block ^step
+    load.i64 rdx, [rdi]
+    lea rdi, [rdi+8]
+    mov rsi, rdx
+    asm 0
+    zext.i32 rax
+    cmp.ptr rdi, rcx
+    jne ^step
+
+  block ^done
+    ret rax
+
+function @main
+  abi
+    return i64 -> rax
+  frame
+    stack_size 48
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx
+    slot $words -> [rbp-40] : obj<32x8>
+
+  block ^entry
+    store.i64 [rbp-40], -1147797409030816545
+    store.i64 [rbp-32], 1311768467463790320
+    store.i64 [rbp-24], -1
+    store.i64 [rbp-16], 81985529216486895
+    lea rdi, [rbp-40]
+    lea rsi, [rbp-8]
+    call @sum [args=(rsi,rdi)]
+    zext.i32 rbx, rax
+    lea rdi, [rbp-40]
+    lea rsi, [rbp-8]
+    call @mix [args=(rsi,rdi)]
+    cmp.u32 rbx, 2742215535
+    setne rbx
+    movzx rbx, rbx
+    cmp.u32 rax, 705180271
+    setne rax
+    movzx rax, rax
+    or rax, rbx
+    ret rax

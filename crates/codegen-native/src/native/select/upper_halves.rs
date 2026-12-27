@@ -2,8 +2,9 @@ use super::lowir_types_h::TypeKind;
 use super::mir_facts_cpp::flags_dead_in;
 use super::mir_facts_h::{narrow_kind, plain_gpr};
 use super::mir_h::*;
+use super::native_asm_binding_h::AssemblySites;
 use super::type_kinds_h::{narrow_integer, register_bytes};
-use crate::compat::{BadAlloc, vector};
+use crate::compat::{BadAlloc, shared::Shared, vector};
 
 const kEvery: u32 = 0xffff;
 fn bit(r: Reg) -> u32 {
@@ -61,6 +62,7 @@ fn entry(inputs: &[u32], block: u32) -> u32 {
 }
 
 struct HalfStep<'a> {
+    assembly: Option<&'a AssemblySites>,
     landings: &'a [EhLanding],
     jump_targets: &'a [u32],
     inputs: &'a [u32],
@@ -158,28 +160,35 @@ impl HalfStep<'_> {
         }
         wanted | d
     }
+    /// The upper halves that the landing of `inst` reads.
+    fn landing(&self, inst: &Inst) -> u32 {
+        if inst.eh == 0 {
+            return 0;
+        }
+        let Some(landing) = self.landings.get(inst.eh as usize - 1) else {
+            return kEvery;
+        };
+        [landing.pad, landing.select]
+            .into_iter()
+            .filter(|&block| block != super::lowir_instruction_h::kNoId)
+            .fold(0, |wanted, block| wanted | entry(self.inputs, block))
+    }
     fn call(&self, inst: &Inst, mut wanted: u32) -> u32 {
         if inst.opcode() == Op::TailJump {
             wanted = 0;
         }
-        if inst.eh != 0 {
-            if inst.eh as usize > self.landings.len() {
-                return kEvery;
-            }
-            let landing = &self.landings[inst.eh as usize - 1];
-            wanted |= (if landing.pad != super::lowir_instruction_h::kNoId {
-                entry(self.inputs, landing.pad)
-            } else {
-                0
-            }) | if landing.select != super::lowir_instruction_h::kNoId {
-                entry(self.inputs, landing.select)
-            } else {
-                0
-            };
-        }
+        wanted |= self.landing(inst);
         (wanted & !kCallerSavedGprs)
             | ((inst.aux & kEvery) & !narrow_arguments(inst))
             | named_regs(inst)
+    }
+    /// An assembly block reads the whole registers of its operands and
+    /// addresses, except of operands whose types leave the upper half open.
+    fn assembly(&self, inst: &Inst, wanted: u32) -> u32 {
+        let plans = self.assembly.map_or(&[][..], |sites| &sites.plans);
+        let plan = plans.get(inst.ops[0].imm as usize).and_then(Shared::get);
+        let reads = inst.aux & kEvery & !plan.map_or(0, |plan| plan.reads_low);
+        (wanted & !inst.aux2) | reads | named_regs(inst) | self.landing(inst)
     }
     fn before(
         &mut self,
@@ -351,6 +360,7 @@ impl HalfStep<'_> {
             }
             Op::MulWide | Op::ImulWide => (wanted & !bit(RDX)) | bit(RAX) | named_regs(&inst),
             Op::Call | Op::TailJump => self.call(&inst, wanted),
+            Op::Asm => self.assembly(&inst, wanted),
             Op::Ret => {
                 if inst.nops == 0 {
                     return bit(RAX) | bit(RDX);
@@ -428,6 +438,7 @@ impl Halves<'_> {
                 entry(&self.r#in, (b as u32).wrapping_add(1))
             };
             let mut demand = HalfStep {
+                assembly: self.f.assembly.get(),
                 landings: &self.f.eh.landings,
                 jump_targets: &self.f.jump_targets,
                 inputs: &self.r#in,
@@ -438,7 +449,7 @@ impl Halves<'_> {
                 let (current, suffix) = tail.split_first_mut().unwrap();
                 wanted = demand.before(current, suffix, wanted | held, rewrite) | held;
             }
-            if !rewrite && wanted & !self.r#in[b] != 0 {
+            if wanted & !self.r#in.get(b).copied().unwrap_or(kEvery) != 0 {
                 self.r#in[b] |= wanted;
                 grew = true;
             }
@@ -447,28 +458,40 @@ impl Halves<'_> {
     }
 }
 pub fn narrow_unread_halves(function: &mut Function) -> Result<u32, BadAlloc> {
-    if !function.assembly.is_null() || function.eh_records_pushed || function.blocks.is_empty() {
+    if function.eh_records_pushed || function.blocks.is_empty() {
         return Ok(0);
     }
-    // Without a successor, no instruction can demand the entry mask.
-    // A single block can still loop via a label, jump table or landing.
-    let mut straight = function.blocks.len() == 1
-        && function.jump_targets.is_empty()
-        && function.eh.landings.is_empty();
-    for inst in &function.insts {
-        let op = inst.opcode();
-        if op == Op::EhPush || op == Op::Asm || op == Op::WideCmpBranch {
-            return Ok(0);
-        }
-        if straight
-            && inst.ops[..inst.nops as usize]
-                .iter()
-                .any(|arg| arg.kind == OperandKind::Label)
-        {
-            straight = false;
+    // A sweep goes from the last block to the first. What it finds has to go
+    // round again only where a block leads back to itself or to one before it.
+    let (mut leads, mut back) = (function.blocks.len() > 1, false);
+    for (b, block) in function.blocks.iter().enumerate() {
+        let ahead = |target: u32| target as usize > b;
+        let end = block.first.wrapping_add(block.count);
+        for inst in &function.insts[block.first as usize..end as usize] {
+            let op = inst.opcode();
+            if op == Op::EhPush || op == Op::WideCmpBranch {
+                return Ok(0);
+            }
+            for arg in &inst.ops[..inst.nops as usize] {
+                if arg.kind == OperandKind::Label {
+                    leads = true;
+                    back |= !ahead(arg.symbol);
+                }
+            }
+            if inst.eh != 0 {
+                leads = true;
+                back |= (function.eh.landings.get(inst.eh as usize - 1))
+                    .is_none_or(|landing| !ahead(landing.pad) || !ahead(landing.select));
+            }
+            if op == Op::JumpTable || op == Op::IndirectJump {
+                leads = true;
+                let targets = inst.aux as usize..inst.aux.wrapping_add(inst.aux2) as usize;
+                back |= (function.jump_targets.get(targets))
+                    .is_none_or(|targets| !targets.iter().all(|&target| ahead(target)));
+            }
         }
     }
-    let mut halves = if straight {
+    let mut halves = if !leads {
         Halves {
             f: function,
             r#in: Vec::new(),
@@ -477,7 +500,7 @@ pub fn narrow_unread_halves(function: &mut Function) -> Result<u32, BadAlloc> {
     } else {
         Halves::new(function)?
     };
-    while !straight && halves.sweep(false) {}
+    while back && halves.sweep(false) {}
     halves.sweep(true);
     Ok(halves.narrowed)
 }

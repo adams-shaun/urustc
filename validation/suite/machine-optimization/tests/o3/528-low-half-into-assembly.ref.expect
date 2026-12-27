@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+# The operand is a u32, so no instruction clears the upper half for the block.
+none(/zext/) in @sum
+# This block reads all 64 bits.
+count(/zext/) == 1 in @mix
