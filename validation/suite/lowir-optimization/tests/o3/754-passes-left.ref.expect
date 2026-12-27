@@ -1,0 +1,12 @@
+# explicit-outcomes
+
+# The loop ends at zero.
+count(/binary sub i64 %[a-z0-9_]+, 1/) == 1 in @powers
+none(/cmp ne i64 %[a-z0-9_]+, %/) in @powers
+count(/binary sub i64 %[a-z0-9_]+, 1/) == 1 in @guarded
+none(cmp ult) in @guarded
+count(/binary sub i64 %[a-z0-9_]+, 1/) == 1 in @hundred
+none(cmp ult) in @hundred
+# The bound stays.
+count(cmp ult) == 1 in @at_least_one
+none(binary sub) in @mixed_in

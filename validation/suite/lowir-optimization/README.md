@@ -1110,6 +1110,13 @@ all registers alone, unlike a call. So an address that is cheap to make again
 after a call can still move out of this loop. Do not move the load of
 `read_again`.
 
+In `754-passes-left`, the counter of a loop is read only by its own step and the
+test at the end. Start it at the number of passes and count down to zero. The
+subtraction right before the test already sets the flags, and the bound needs no
+register in the loop. A loop that ends on `next < bound` makes one pass for a
+bound of zero, where the new counter would wrap. Change it only behind a test
+that there is a pass at all (`guarded`), or for a constant bound (`hundred`).
+
 In `755-a-name-from-a-table`, the last passes over a function find that a length
 is constant, and compare eight bytes in place. Run these passes at the level that
 was asked for, like the ones before. At O2, the comparison keeps the `xor` of the

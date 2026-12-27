@@ -828,6 +828,122 @@ impl StrengthReduction<'_, '_> {
         Ok(())
     }
 
+    /// Turns a counter that only ends the loop into the number of passes
+    /// left. It is tested against zero, and the bound needs no register.
+    fn count_passes_left(&mut self, loop_id: u32) {
+        let lp = &self.forest.loops[loop_id as usize];
+        let header = lp.header;
+        let &[latch] = lp.latches.as_slice() else {
+            return;
+        };
+        let body = &*self.c.body;
+        let literal =
+            |x: Value, n: u64| x.is(ValueKind::Integer) && body.literals[x.index as usize].low == n;
+        let made = |v: Value| {
+            let own = v.is(ValueKind::Temp) && v.index >= body.parameter_count;
+            own.then(|| body.temps[v.index as usize].def)
+        };
+        // The test at the end, the step it reads, and the counter below it.
+        let end = body.instructions[body.blocks[latch as usize].last as usize];
+        if end.op != Opcode::Branch
+            || end.ops[1] != Value::block(header)
+            || end.ops[2] == end.ops[1]
+        {
+            return;
+        }
+        let Some(test_id) = made(end.ops[0]) else {
+            return;
+        };
+        let test = body.instructions[test_id as usize];
+        let (mut next, mut n) = (test.ops[0], test.ops[1]);
+        // The bound of `!=` can be on either side.
+        if test.sub == ComparePredicate::Ne.0 && self.outside(loop_id, next) {
+            (next, n) = (n, next);
+        }
+        if test.op != Opcode::Compare
+            || !matches!(
+                ComparePredicate(test.sub),
+                ComparePredicate::Ne | ComparePredicate::Ult
+            )
+            || !(n.is(ValueKind::Temp) || n.is(ValueKind::Integer))
+            || literal(n, 0)
+            || !self.outside(loop_id, n)
+        {
+            return;
+        }
+        let Some(step_id) = made(next) else {
+            return;
+        };
+        let step = body.instructions[step_id as usize];
+        if step.op != Opcode::Binary
+            || step.sub != BinaryOp::Add.0
+            || step.r#type != test.r#type
+            || !literal(step.ops[1], 1)
+        {
+            return;
+        }
+        let Some(phi_id) = made(step.ops[0]) else {
+            return;
+        };
+        let phi = body.instructions[phi_id as usize];
+        if phi.op != Opcode::Phi
+            || phi.extra_count != 4
+            || self.c.block_of[phi_id as usize] != header
+            || phi_incoming(body, &phi, latch) != next
+        {
+            return;
+        }
+        // Rewrites of this run may have added values without a count.
+        let readers = |v: Value| self.uses.get(v.index as usize).copied();
+        let start =
+            phi.extra_first + 2 * u32::from(body.operands[phi.extra_first as usize].index == latch);
+        let entry = body.operands[start as usize].index;
+        let zero = body.operands[start as usize + 1];
+        if readers(end.ops[0]) != Some(1)
+            || readers(next) != Some(2)
+            || readers(step.ops[0]) != Some(1)
+            || !literal(zero, 0)
+        {
+            return;
+        }
+        // With a bound of zero, `1 < 0` ends the loop after one pass, and
+        // `0 - 1 != 0` would not. `1 != 0` goes on in the same way.
+        let tests = |from: BlockId, to: BlockId| {
+            let guard = body.instructions[body.blocks[from as usize].last as usize];
+            guard.op == Opcode::Branch
+                && guard.ops[0] == n
+                && guard.ops[1] == Value::block(to)
+                && guard.ops[2] != guard.ops[1]
+        };
+        let guarded = n.is(ValueKind::Integer)
+            || tests(entry, header)
+            || matches!(self.c.cfg.pred.row_slice(entry), &[from] if tests(from, entry))
+                && self.c.cfg.flags[entry as usize] & (BF_HANDLER | BF_EH) == 0;
+        if test.sub == ComparePredicate::Ult.0 && !guarded {
+            return;
+        }
+        let body = &mut *self.c.body;
+        body.operands[start as usize + 1] = n;
+        let step = &mut body.instructions[step_id as usize];
+        step.sub = BinaryOp::Sub.0;
+        step.flags = 0;
+        let test = &mut body.instructions[test_id as usize];
+        test.sub = ComparePredicate::Ne.0;
+        test.ops[0] = next;
+        test.ops[1] = zero;
+        // The subtraction right before its test is the test.
+        let (from, to) = (
+            self.c.block_of[step_id as usize],
+            self.c.block_of[test_id as usize],
+        );
+        let before = previous_in_block(body, from, step_id);
+        unlink_after(body, from, before, step_id);
+        let before = previous_in_block(body, to, test_id);
+        insert_after(body, to, before, step_id);
+        self.c.block_of[step_id as usize] = to;
+        self.record_shift();
+    }
+
     fn record_shift(&mut self) {
         #[cfg(not(feature = "telemetry-off"))]
         {
@@ -1276,6 +1392,9 @@ impl StrengthReduction<'_, '_> {
         for loop_id in (0..self.forest.loops.len() as u32).rev() {
             if self.forest.loops[loop_id as usize].preheader != kNoId {
                 crate::compat::cpp_try!(self.shift_counters(loop_id));
+            }
+            if self.c.level >= 3 {
+                self.count_passes_left(loop_id);
             }
         }
         if self.changed {

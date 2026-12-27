@@ -37,7 +37,7 @@ function @escape(%c : ptr, %ci : f64, %limit : u32) -> u32 [binding=strong, obje
     %t13 = phi f64 [^entry: %t5, ^split_10: %t67]
     %t14 = phi f64 [^entry: %t3, ^split_10: %t50]
     %t15 = phi f64 [^entry: %t1, ^split_10: %t33]
-    %t16 = phi u32 [^split_10: %t86, ^entry: 0]
+    %t16 = phi u32 [^split_10: %t86, ^entry: %limit]
     %t17 = phi u32 [^split_10: %t85, ^entry: 15]
     %t18 = binary and u32 %t17, 1
     branch %t18, ^if_then_2, ^if_end_3
@@ -134,13 +134,12 @@ function @escape(%c : ptr, %ci : f64, %limit : u32) -> u32 [binding=strong, obje
     branch %t85, ^split_10, ^for_end_11
 
   block ^split_10:
-    %t86 = binary add u32 %t16, 1
-    %t87 = cmp ult u32 %t86, %limit
-    branch %t87, ^for_cond_1, ^for_end_11
+    %t86 = binary sub u32 %t16, 1
+    branch %t86, ^for_cond_1, ^for_end_11
 
   block ^for_end_11:
-    %t88 = phi u32 [^entry: 15, ^if_end_9: 0, ^split_10: %t85]
-    return u32 %t88
+    %t87 = phi u32 [^entry: 15, ^if_end_9: 0, ^split_10: %t85]
+    return u32 %t87
 }
 function @main() -> i32 [role=entry, binding=strong, keep_alias=yes] {
   block ^entry:

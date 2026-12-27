@@ -262,8 +262,8 @@
     "test": "lowir-optimization/tests/o3/688-rotate-cond-latch-and-exit-step-sink.t",
     "path": "lowir-optimization/tests/regression/driver/o3/700-conditional-float-fields.ref",
     "before": "0ecf11cad74b8f95e50a7ca77f7124affd8ef9ad",
-    "after": "a63f01e0a6f0470485c786ef75692525c2534006",
-    "reason": "At O3 conditional-latch loop rotation rotates the limit check out of the loop header into the conditional active-mask latch while keeping the four lane updates and observed results identical."
+    "after": "7f401f9c5e1b744983fc6200a9d26ea7782900c5",
+    "reason": "At O3 conditional-latch loop rotation rotates the limit check out of the loop header into the conditional active-mask latch while keeping the four lane updates and observed results identical. The counter of the rounds is read only by its own test, so it counts down to zero from the limit."
   },
   {
     "test": "lowir-optimization/tests/o3/694-thread-tag-tests-past-chained-joins.t",
