@@ -1,4 +1,63 @@
 use super::*;
+use crate::preamble_facts::{Key, TypeFact};
+
+// Only keyword sequences with no name lookup, operands, declarations or
+// target-dependent computation can be described by this portable recipe.
+fn portable_keyword(s: &DeclSpecifier) -> Option<u8> {
+    if s.kind != DeclSpecKind::Keyword {
+        return None;
+    }
+    (IsTypeKeyword(s.keyword)
+        || matches!(
+            s.keyword,
+            TokenKind::KW_CONST
+                | TokenKind::KW_VOLATILE
+                | TokenKind::KW_TYPEDEF
+                | TokenKind::KW_STATIC
+                | TokenKind::KW_EXTERN
+                | TokenKind::KW_INLINE
+                | TokenKind::KW_CONSTEXPR
+        ))
+    .then_some(s.keyword.0)
+}
+
+impl TypeFact {
+    fn capture(s: &Specifiers<'_>, base: FundamentalType) -> Self {
+        Self {
+            base: base.0,
+            cv: s.cv,
+            modifiers: s.is_typedef as u16
+                | (s.is_static as u16) << 1
+                | (s.is_extern as u16) << 2
+                | (s.is_inline as u16) << 3
+                | (s.is_constexpr as u16) << 4,
+        }
+    }
+
+    fn apply<'a>(
+        self,
+        analyzer: &Analyzer<'a>,
+        out: &mut Specifiers<'a>,
+    ) -> Result<(), AnalyzerFailure> {
+        let ty = analyzer
+            .types_
+            .fundamental_ref(FundamentalType(self.base))
+            .must();
+        out.r#type = Some(if self.cv == 0 {
+            ty
+        } else {
+            analyzer.types_.qualified(ty, self.cv)?
+        });
+        out.cv = self.cv;
+        out.is_typedef = self.modifiers & 1 != 0;
+        out.is_static = self.modifiers & 2 != 0;
+        out.is_extern = self.modifiers & 4 != 0;
+        out.is_inline = self.modifiers & 8 != 0;
+        out.is_constexpr = self.modifiers & 16 != 0;
+        Ok(())
+    }
+}
+
 impl<'a> Analyzer<'a> {
     pub(super) fn scope_of_type(
         &self,
@@ -294,9 +353,24 @@ impl<'a> Analyzer<'a> {
             }
             Ok(named)
         };
+        // Location and dependent-use counters above always belong to this client.
+        let reusable = self.type_facts_.get().and_then(|facts| {
+            Key::new(list_slice.iter().map(portable_keyword)).map(|key| (facts, key))
+        });
+        if let Some((facts, key)) = reusable
+            && let Some(fact) = facts.lookup(key)
+        {
+            #[cfg(test)]
+            crate::preamble_clients::REPLAYS.set(crate::preamble_clients::REPLAYS.get() + 1);
+            return fact.apply(self, out);
+        }
         if let [only] = list_slice {
             if only.kind == DeclSpecKind::Keyword && IsTypeKeyword(only.keyword) {
-                out.r#type = Some(self.keyword_type(list_slice, out.location)?);
+                let ty = self.keyword_type(list_slice, out.location)?;
+                out.r#type = Some(ty);
+                if let Some((facts, key)) = reusable {
+                    facts.remember(key, TypeFact::capture(out, ty.fundamental));
+                }
                 return Ok(());
             }
             if only.kind == DeclSpecKind::Name
@@ -542,7 +616,14 @@ impl<'a> Analyzer<'a> {
                 crate::compat::cpp_try!(self.keyword_type(list_slice, out.location))
             });
         }
-        self.qualify_declared_type(ty, out, list_slice, scope, cv, (complex, has_vector))
+        self.qualify_declared_type(ty, out, list_slice, scope, cv, (complex, has_vector))?;
+        if let Some((facts, key)) = reusable
+            && let Some(base) = ty
+            && base.kind == TypeKind::Fundamental
+        {
+            facts.remember(key, TypeFact::capture(out, base.fundamental));
+        }
+        Ok(())
     }
 
     fn qualify_declared_type(

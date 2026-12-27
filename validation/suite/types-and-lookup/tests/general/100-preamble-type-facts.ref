@@ -1,0 +1,17 @@
+1 translation units
+start translation unit 1
+translation-unit
+  scope namespace <global>
+    type-alias Wide unsigned long long int
+    type-alias Count const unsigned int
+    variable left unsigned long long int
+    variable right unsigned long long int
+    scope namespace first
+      type-alias Word short int
+      variable a short int
+      variable c const unsigned int
+    scope namespace second
+      type-alias Word double
+      variable b double
+      variable c const unsigned int
+end translation unit

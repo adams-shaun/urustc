@@ -1,0 +1,65 @@
+//! Exercise the parser and semantic analyzer with separate arenas. Object
+//! equality alone would pass if the reuse path had never been connected.
+use crate::analyzer_h::{AnalysisMode, Analyzer, AnalyzerFailure};
+use crate::compat::arena_h::MonotonicArenaStorage;
+use crate::compat::byte_string::ByteString;
+use crate::parser_bindings::parse_unit;
+use crate::preprocessor_h::PreprocessorOptions;
+use crate::semantic_unit_h::SemanticGraph;
+use crate::syntax_unit_h::{SyntaxUnit, SyntaxUnitFailure};
+use std::cell::Cell;
+use std::path::Path;
+
+thread_local! {
+    pub(super) static REPLAYS: Cell<usize> = const { Cell::new(0) };
+}
+
+fn analyze(path: &Path, options: &PreprocessorOptions) -> usize {
+    REPLAYS.set(0);
+    let path = ByteString::from_bytes(path.as_os_str().as_encoded_bytes()).unwrap();
+    SyntaxUnit::with_unit::<_, SyntaxUnitFailure>(options, &path, |u| {
+        assert!(parse_unit(u)?);
+        let mut storage = MonotonicArenaStorage::new();
+        let graph = SemanticGraph::new_in(
+            storage.monotonic(),
+            options.plain_char_unsigned,
+            options.target,
+        )
+        .unwrap();
+        Analyzer::with_init::<_, AnalyzerFailure>(
+            &graph,
+            u.identifiers_ref(),
+            AnalysisMode::Semantics,
+            |a| {
+                Analyzer::configure(&a, |analyzer| {
+                    analyzer.set_source_language(options);
+                    analyzer.set_source_positions(Some(u.positions()));
+                });
+                Analyzer::analyze(&a, u.parsed_tree())
+            },
+        )
+        .unwrap();
+        Ok(REPLAYS.get())
+    })
+    .unwrap()
+}
+
+#[test]
+fn second_client_reuses_only_the_shared_resolved_type() {
+    let dir = std::env::temp_dir().join(format!("urc-preamble-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("api.h"), "typedef unsigned long Word;\n").unwrap();
+    let mut options = PreprocessorOptions::new();
+    options.enable_header_reuse();
+    let first = dir.join("a.cpp");
+    let second = dir.join("b.cpp");
+    std::fs::write(&first, "#include \"api.h\"\nWord a;\n").unwrap();
+    std::fs::write(&second, "#include \"api.h\"\nWord b;\n").unwrap();
+    assert_eq!(analyze(&first, &options), 0);
+    assert_eq!(analyze(&second, &options), 1);
+    // The same header now expands differently at the same source offset.
+    std::fs::write(dir.join("api.h"), "typedef signed short Word;\n").unwrap();
+    assert_eq!(analyze(&first, &options), 0);
+    assert_eq!(analyze(&second, &options), 1);
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -38,6 +38,11 @@ impl<'a> Analyzer<'a> {
     pub fn set_source_language(&self, options: &super::preprocessor_h::PreprocessorOptions) {
         self.c_source_
             .set(options.language == super::source_language_h::SourceLanguage::C);
+        if !self.c_source_.get()
+            && let Some(facts) = &options.type_facts
+        {
+            self.type_facts_.get_or_init(|| facts.clone());
+        }
         self.c_before_c99_.set(
             self.c_source_.get() && options.c_edition < super::source_language_h::CEdition::C99,
         );
@@ -728,6 +733,7 @@ impl<'a> Analyzer<'a> {
         lambda_bodies_: slot 0,
         base_object_: slot None,
         c_source_: slot false,
+        type_facts_: direct std::cell::OnceCell::new(),
         c_before_c99_: slot false,
         c23_: slot false,
         c_pedantic_: slot false,

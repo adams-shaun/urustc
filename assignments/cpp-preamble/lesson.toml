@@ -1,0 +1,16 @@
+id = "cpp-preamble"
+title = "Reuse type facts across C++ translation units"
+revision = 1
+prerequisites = "Rust iterators, bit operations and C++ declaration specifiers"
+implements = ["portable-type-facts"]
+editable = ["src/preamble_facts.rs"]
+files = ["README.md", "Cargo.toml", "Cargo.lock"]
+supplied = ["fact-tests", "client-check"]
+integration = ["macros-and-directives", "types-and-lookup", "host-objects", "compiler-performance"]
+test = "cargo test --offline --locked"
+
+[support.fact-tests]
+files = ["src/lib.rs", "src/cases.rs"]
+
+[support.client-check]
+files = ["check_clients.py"]

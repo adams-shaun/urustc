@@ -26,7 +26,7 @@ For example, [aarch64](../validation/suite/aarch64/) covers both Linux and Apple
 | Feature | Origin | Coverage |
 | --- | --- | --- |
 | [cpp-syntax](../validation/suite/cpp-syntax/) | [PA5](https://github.com/vishvananda/cppgm-assignments/blob/a897a8c3a7d34b006b2f93066173e4d03b663820/pa5/README.md) | Parsing and AST output |
-| [types-and-lookup](../validation/suite/types-and-lookup/) | [PA6](https://github.com/vishvananda/cppgm-assignments/blob/a897a8c3a7d34b006b2f93066173e4d03b663820/pa6/README.md) | Scopes, declarations, bindings and canonical types |
+| [types-and-lookup](../validation/suite/types-and-lookup/) | [PA6](https://github.com/vishvananda/cppgm-assignments/blob/a897a8c3a7d34b006b2f93066173e4d03b663820/pa6/README.md) | Scopes, declarations, bindings and canonical types. Optional [C++ type fact exercise](cpp-preamble/) |
 | [expressions-and-calls](../validation/suite/expressions-and-calls/) | [PA7](https://github.com/vishvananda/cppgm-assignments/blob/a897a8c3a7d34b006b2f93066173e4d03b663820/pa7/README.md) | Conversions, initialization and overload resolution |
 | [procedural-lowering](../validation/suite/procedural-lowering/) | [PA10](https://github.com/vishvananda/cppgm-assignments/blob/a897a8c3a7d34b006b2f93066173e4d03b663820/pa10/README.md) | Functions, control flow and globals lowered to LowIR |
 | [auto-lambdas-and-range-for](../validation/suite/auto-lambdas-and-range-for/) | [PA20](https://github.com/vishvananda/cppgm-assignments/blob/a897a8c3a7d34b006b2f93066173e4d03b663820/pa20/README.md) | Type deduction, braced initialization, closures, structured bindings and range-for |

@@ -462,6 +462,11 @@ pub mod pp_token_emitter_cpp;
 pub mod pp_token_emitter_h;
 #[path = "preprocess/lexer/pp_token.rs"]
 pub mod pp_token_h;
+#[cfg(test)]
+#[path = "sema/preamble_clients.rs"]
+mod preamble_clients;
+#[path = "sema/preamble_facts.rs"]
+mod preamble_facts;
 #[path = "preprocess/preprocess_error.rs"]
 pub mod preprocess_error_h;
 #[path = "preprocess/preprocessor/directives.rs"]

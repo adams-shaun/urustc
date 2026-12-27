@@ -2,7 +2,7 @@
 
 A student should be able to start with a compiling scaffold, implement one part of the compiler from its contract and compliance tests, and use the result in the real compiler. The same task should work for someone who has never completed a previous assignment.
 
-The [UTF-8 decoder](utf8-decode/) and [Rust lexer](rust-tokens/) have standalone exports. The [AArch64 backend](aarch64.md) is the first larger design.
+The [UTF-8 decoder](utf8-decode/), [Rust lexer](rust-tokens/) and [C++ type fact cache](cpp-preamble/) have standalone exports. The [AArch64 backend](aarch64.md) is the first larger design.
 
 The [feature map](feature-map.md) connects the active test groups to their course material. The [Rust course](rustgm.md) contains 49 handouts with named test groups and an ordered export. The [integration notes](../doc/rust-integration.md) cover the v1opus compiler, benchmarks and self-hosting.
 
@@ -26,6 +26,17 @@ make test
 ~~~
 
 Edit `src/lexer.rs`. The supplied driver handles input, UTF-8, CRLF and record formatting. The stub passes the empty and invalid UTF-8 cases. The other 49 cases exercise the missing lexer. This lesson uses the same Perl runner and reference files as the [compiler suite](../validation/suite/rust-tokens/).
+
+### C++ header reuse
+
+[Reuse type facts across C++ translation units](cpp-preamble/) starts with the PA6 declaration boundary and connects the PA4 include search and PA5 token stream to PA27 object checks and PA36 measurements. The starter needs only Rust. Its optional driver lab needs Python and a Linux x86-64 C++ compiler built from this repository.
+
+```sh
+python3 tools/export_assignment.py cpp-preamble target/student-preamble
+cargo test --manifest-path target/student-preamble/Cargo.toml --offline --locked
+```
+
+In the compiler checkout, run the same seven cases with `cargo test -p urc-frontend-cpp --test preamble_facts`. Run `cargo test -p urc-frontend-cpp --lib preamble_clients` to verify a hit between separate semantic graphs. Use `python3 assignments/cpp-preamble/check_clients.py target/release/urc` for the object and diagnostic checks.
 
 ## Export the full Rust course
 

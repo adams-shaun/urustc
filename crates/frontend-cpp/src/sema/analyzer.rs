@@ -932,6 +932,7 @@ pub struct Analyzer<'a> {
     pub(super) c23_: Slot<bool>,
     pub(super) c_before_c99_: Slot<bool>,
     pub(super) c_source_: Slot<bool>,
+    pub(super) type_facts_: std::cell::OnceCell<std::sync::Arc<crate::preamble_facts::TypeFacts>>,
     pub(super) base_object_: Slot<Option<&'a ClassEntity>>,
     pub(super) lambda_bodies_: Slot<u32>,
     pub(super) captured_: Slot<FlatMap<EntityPair, bool, EntityPairHash>>,

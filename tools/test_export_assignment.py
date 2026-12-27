@@ -46,6 +46,28 @@ class Export(TestCase):
         self.assertEqual(contents(self.dest / '01-beta'), contents(self.dest / '02-alpha'))
         self.assertIn('02-alpha/README.md', (self.dest / 'README.md').read_text())
 
+    def test_cpp_preamble_starter_and_solution(self):
+        lessons.export('cpp-preamble', self.dest)
+        self.assertEqual(set(contents(self.dest)), {
+            'README.md', 'Cargo.toml', 'Cargo.lock', 'check_clients.py', 'src/lib.rs',
+            'src/preamble_facts.rs', 'src/cases.rs', *lessons.COMMON})
+        production = lessons.ROOT / 'crates/frontend-cpp/src/sema/preamble_facts.rs'
+        editable = self.dest / 'src/preamble_facts.rs'
+        self.assertNotEqual(editable.read_bytes(), production.read_bytes())
+
+        def grade():
+            return subprocess.run(
+                ['cargo', 'test', '--offline', '--locked', '--target-dir', self.root / 'build'],
+                cwd=self.dest, text=True, capture_output=True, timeout=120)
+
+        starter = grade()
+        self.assertNotEqual(starter.returncode, 0)
+        self.assertIn('2 passed; 5 failed', starter.stdout, starter.stderr)
+        shutil.copyfile(production, editable)
+        solved = grade()
+        self.assertEqual(solved.returncode, 0, solved.stderr)
+        self.assertIn('7 passed; 0 failed', solved.stdout)
+
     def test_rust_token_contract(self):
         lessons.export('rust-tokens', self.dest)
         self.assertEqual(contents(self.dest / 'tests'),
