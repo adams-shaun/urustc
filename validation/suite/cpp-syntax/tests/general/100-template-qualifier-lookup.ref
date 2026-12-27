@@ -1,0 +1,176 @@
+1 translation units
+start translation unit 1
+translation-unit
+  class-specifier Item
+    class-key KW_STRUCT:struct
+  template-declaration
+    template-parameter-clause
+      template-parameter-list
+        type-parameter
+          parameter-key KW_CLASS:class
+          identifier T
+    class-specifier Holder
+      class-key KW_STRUCT:struct
+      special-member-declaration Holder
+        declarator
+          identifier Holder
+          parameter-clause
+      special-member-declaration ~Holder
+        declarator
+          identifier ~Holder
+          parameter-clause
+      special-member-declaration operatorT
+        declarator
+          identifier operatorT
+          parameter-clause
+          cv-qualifier KW_CONST:const
+      simple-declaration
+        decl-specifier-seq
+          decl-specifier KW_STATIC:static
+          decl-specifier Holder<T>
+        init-declarator-list
+          init-declarator
+            declarator
+              identifier copy
+              parameter-clause
+                parameter-declaration
+                  decl-specifier-seq
+                    decl-specifier TT_IDENTIFIER:T
+  template-declaration
+    template-parameter-clause
+      template-parameter-list
+        type-parameter
+          parameter-key KW_CLASS:class
+          identifier T
+    special-member-definition Holder<T>::Holder
+      declarator
+        identifier Holder<T>::Holder
+        parameter-clause
+      compound-statement
+  template-declaration
+    template-parameter-clause
+      template-parameter-list
+        type-parameter
+          parameter-key KW_CLASS:class
+          identifier T
+    special-member-definition Holder<T>::~Holder
+      declarator
+        identifier Holder<T>::~Holder
+        parameter-clause
+      compound-statement
+  template-declaration
+    template-parameter-clause
+      template-parameter-list
+        type-parameter
+          parameter-key KW_CLASS:class
+          identifier T
+    special-member-definition Holder<T>::operator T
+      declarator
+        identifier Holder<T>::operator T
+        parameter-clause
+        cv-qualifier KW_CONST:const
+      compound-statement
+        return-statement
+          call-expression
+            id-expression T
+            argument-list
+  template-declaration
+    template-parameter-clause
+      template-parameter-list
+        type-parameter
+          parameter-key KW_CLASS:class
+          identifier T
+    function-definition
+      decl-specifier-seq
+        decl-specifier Holder<T>
+      declarator
+        identifier Holder<T>::copy
+        parameter-clause
+          parameter-declaration
+            decl-specifier-seq
+              decl-specifier TT_IDENTIFIER:T
+      compound-statement
+        return-statement
+          call-expression
+            id-expression Holder<T>
+            argument-list
+  template-declaration
+    template-parameter-clause
+      template-parameter-list
+        type-parameter
+          parameter-key KW_CLASS:class
+          identifier T
+        type-parameter
+          parameter-key KW_CLASS:class
+          identifier U
+    class-specifier Pair
+      class-key KW_STRUCT:struct
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_INLINE:inline
+      decl-specifier Pair<Item,Item>
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier make_pair
+          parameter-clause
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier Holder<Holder<Item>>
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier outer
+  namespace-definition Local
+    class-specifier Holder
+      class-key KW_STRUCT:struct
+    simple-declaration
+      decl-specifier-seq
+        decl-specifier TT_IDENTIFIER:Holder
+      init-declarator-list
+        init-declarator
+          declarator
+            identifier value
+  namespace-definition Api
+    template-declaration
+      template-parameter-clause
+        template-parameter-list
+          type-parameter
+            parameter-key KW_CLASS:class
+            identifier T
+      class-specifier Box
+        class-key KW_STRUCT:struct
+        special-member-declaration Box
+          declarator
+            identifier Box
+            parameter-clause
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_INLINE:inline
+      decl-specifier Api::Box<Item>
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier read
+          parameter-clause
+  template-declaration
+    template-parameter-clause
+      template-parameter-list
+        type-parameter
+          parameter-key KW_CLASS:class
+          identifier T
+    special-member-definition Api::Box<T>::Box
+      declarator
+        identifier Api::Box<T>::Box
+        parameter-clause
+      compound-statement
+  namespace-alias-definition Alias
+    target Api
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier Alias::Box<Item>
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier boxed
+end translation unit

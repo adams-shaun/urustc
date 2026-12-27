@@ -119,6 +119,10 @@ NAMES = r'''#pragma once
 namespace Api {
     typedef Item Count;
     template<class... Ts> struct List {};
+    List<Count> read_list();
+    inline List<Count, Item> pair_of_counts();
+    template<class T> struct Box { Box(); };
+    template<class T> Box<T>::Box() {}
     struct Point { Count x; };
     typedef List<Count, Count*, Count (*)(Count)> Types;
     int apply(Count, const Count *p, Count &, Count &&n, int = 1);
@@ -129,6 +133,7 @@ namespace Api {
         operator Count() const;
     };
 }
+inline Api::List<Item> read_items();
 inline Api::Meter::Meter(Api::Count) {}
 inline Api::Meter::operator Api::Count() const { return read(); }
 '''
@@ -176,11 +181,11 @@ def check(driver, root, level, clients, invalid):
     print(f'{level} {clients} both orders and {invalid} passed')
 
 
-def check_first_error(driver, root):
+def check_first_error(driver, root, prefix):
     path = root / 'first_error.cpp'
     control = None
     for ending in (';', '@', '/*', '\n#error second'):
-        path.write_text('int X; X<foo, bar> ' + ending + '\n')
+        path.write_text(prefix + ending + '\n')
         result = run([driver, '-std=gnu++11', '-fsyntax-only', path.name],
                      cwd=root, capture_output=True)
         if result.returncode <= 0 or not result.stderr:
@@ -190,7 +195,7 @@ def check_first_error(driver, root):
             control = first
         elif first != control:
             raise SystemExit(f'later input changed the first error {control!r} {first!r}')
-    print('first diagnostic preserved for all three malformed endings')
+    print(f'first diagnostic preserved for {prefix!r} with all three endings')
 
 
 def main():
@@ -216,7 +221,14 @@ def main():
         (root / 'small.cpp').write_text(name_client('small.cpp', 'short', 'n'))
         (root / 'large.cpp').write_text(name_client('large.cpp', 'long', 'n'))
         (root / 'unknown.cpp').write_text(name_client('unknown.cpp', 'short', 'missing'))
-        check_first_error(driver, root)
+        for prefix in (
+            'int X; X<foo, bar> ',
+            'template<class> struct X {}; namespace Inner { int X; X<Y> ',
+            'template<class> struct X {}; namespace Api { int X; } Api::X<Y> ',
+            'template<class> struct X {}; X<,> ',
+            'template<class> struct X {}; X<Y,> ',
+        ):
+            check_first_error(driver, root, prefix)
         for level in ('-O0', '-O3'):
             check(driver, root, level, ['a.cpp', 'b.cpp'], 'bad.cpp')
             check(driver, root, level, ['one.cpp', 'two.cpp', 'three.cpp'], 'broken.cpp')

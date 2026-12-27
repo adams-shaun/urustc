@@ -197,7 +197,7 @@ fn IsMemberFunctionSpecifier(kind: TokenKind) -> bool {
 /// Rule out ordinary types before saving parser state. A constructor name
 /// or guide needs '(', and a longer name needs '::' or template arguments.
 /// Look through a short run of specifiers and plain qualifiers only. Leave
-/// attributes, conditional explicit, templates and longer prefixes to the
+/// attributes, conditional explicit and longer prefixes to the
 /// grammar. A positive answer never commits a declaration.
 fn possible_special_member<E: ParserThrown>(
     state: &ParserState<'_, E>,
@@ -223,16 +223,75 @@ fn possible_special_member<E: ParserThrown>(
                     | TokenKind::OP_LSQUARE
             ));
     }
+    let first = ahead;
     loop {
         let next = state.tok(ahead + 1)?;
+        if next.is(TokenKind::OP_LT) {
+            return possible_template_qualifier(state, first, ahead);
+        }
         if !next.is(TokenKind::OP_COLON2) {
-            return Ok(next.is(TokenKind::OP_LPAREN) || next.is(TokenKind::OP_LT));
+            return Ok(next.is(TokenKind::OP_LPAREN));
         }
         ahead += 2;
         if ahead > 4 || !state.at_identifier(ahead)? {
             return Ok(true);
         }
     }
+}
+
+/// A template-id can qualify a constructor, destructor or conversion
+/// function, but cannot be its final name. Check the current binding
+/// before looking past '<' or a later lexical error could hide an
+/// earlier error at an unknown or shadowed name.
+fn possible_template_qualifier<E: ParserThrown>(
+    state: &ParserState<'_, E>,
+    first: u32,
+    ahead: u32,
+) -> Result<bool, ParserFailure<E>> {
+    let Some(identifier) = state.identifier_at(ahead)? else {
+        return Ok(true);
+    };
+    let scopes = state.scopes();
+    let binding = if first == ahead {
+        scopes.lookup_ident(identifier, false, false)?
+    } else {
+        // A single namespace is enough for Api::Box<T>. Let the grammar
+        // resolve longer paths, class members and dependent prefixes.
+        if ahead != first + 2 || scopes.current().uncertain_bases.get() {
+            return Ok(true);
+        }
+        let Some(prefix) = state.identifier_at(first)? else {
+            return Ok(true);
+        };
+        let owner = scopes.lookup_ident(prefix, true, false)?;
+        let Some(scope) = owner.scope else {
+            return Ok(true);
+        };
+        if owner.category != NameCategory::Namespace || owner.conflicted {
+            return Ok(true);
+        }
+        scopes.lookup_in_ident(scope, identifier, false, false, false)?
+    };
+    if binding.category != NameCategory::TypeTemplate || binding.conflicted {
+        return Ok(true);
+    }
+    let start = ahead + 2;
+    // Accept at most four bare arguments. Check each separator
+    // before requesting another token, so malformed lists stop here.
+    for index in 0..4 {
+        let i = start + 2 * index;
+        if !state.at_identifier(i)? {
+            return Ok(true);
+        }
+        let next = state.tok(i + 1)?;
+        if next.is(TokenKind::OP_GT) {
+            return state.at(TokenKind::OP_COLON2, i + 2);
+        }
+        if !next.is(TokenKind::OP_COMMA) {
+            return Ok(true);
+        }
+    }
+    Ok(true)
 }
 
 /// What try_special_member read before the declaration (C++ its `name`
