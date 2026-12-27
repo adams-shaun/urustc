@@ -77,6 +77,23 @@ int pick(Item n) { int Item = n; return Item < 1 ? 0 : Item; }
 
 Explain why the last `Item` denotes a value even though the first one names a type. Count entries into the component-list builder on a large input. Require that a plain name saves one temporary list and that the compiler still produces the same syntax tree and diagnostics.
 
+#### Use a delimiter to rule out a second parse
+
+Read each declaration below. Mark the first token that tells you whether a parameter has a name. Decide when a type argument needs an abstract declarator and when a name could start a pointer to a member.
+
+```cpp
+typedef short Count;
+template<class... Ts> struct List {};
+struct Point { Count x; };
+typedef List<Count, Count*, Count (*)(Count)> Types;
+int apply(Count, const Count *p, Count &, Count &&n, int = 1);
+int select(Count Point::*member, Count (*fn)(Count));
+```
+
+1. Instrument the parser to count attempts that can rewind. Compare 100 prototypes like `apply` with 100 like `select`. A parameter ending just after its type needs no trial. Check that `=` still introduces a default argument. For a pointer to a member or a nested function declarator, keep the full grammar available.
+2. Compare the trees with the control. Check the missing name, reference kind, enclosing scope and nesting limit. Add a parameter pack and a nested template ending in `>>`. Explain why the same stopping rule cannot apply to every `>` in an expression.
+3. Try `int X; X<foo, bar> ;` and replace the final semicolon with `@`. A scan for a possible template can request the invalid token too soon. The first error must still point at the second `X`. Repeat with an unterminated comment and a following `#error` directive. A faster run that changes which error appears first fails this exercise.
+
 ### Optional PA5 exercise in matching both braces
 
 Use the declaration matcher to decide whether a complete body can be reused. Start with a named class or namespace containing two to sixteen declarations. Allow fundamental types, simple prototypes with unnamed parameters and class access labels. Keep the ordinary parser for a body that contains an initializer, a definition, a named type or unsupported syntax.
@@ -144,13 +161,13 @@ For your review, supply one counterexample to an invalid key and explain which w
 
 ## Optional integration lab for compiler students
 
-Use a Linux x86-64 build of the C++ driver with multi-input `-c`, `-MD` and GNU C++11 support. The script only uses the Python standard library and a temporary directory.
+Use a Linux x86-64 build of the C++ driver with multi-input `-c`, `-MD`, `-fsyntax-only` and GNU C++11 support. The script only uses the Python standard library and a temporary directory.
 
 ```sh
 python3 check_clients.py /path/to/urc
 ```
 
-The script compiles four batches in both orders at O0 and O3. One varies aliases, includes and packing. The second changes the name, type and terminator inside a declaration run. The third exercises the class and namespace cases above. The fourth combines qualified special members and an unqualified name that changes meaning. Each batch must match the objects and dependency files from separate invocations. All four invalid clients must produce the same diagnostics alone and after a successful client. These checks establish correctness. Use the Rust tests to demonstrate actual reuse.
+The script compiles four batches in both orders at O0 and O3. One varies aliases, includes and packing. The second changes the name, type and terminator inside a declaration run. The third exercises the class and namespace cases above. The fourth combines qualified special members, template arguments, parameter declarators and a name that changes meaning. The script also checks that three malformed endings preserve the first diagnostic in syntax-only mode. Each batch must match the objects and dependency files from separate invocations. All four invalid clients must produce the same diagnostics alone and after a successful client. These checks establish correctness. Use the Rust tests to demonstrate actual reuse.
 
 Use the exercise in stages as you work through the C++ handouts.
 

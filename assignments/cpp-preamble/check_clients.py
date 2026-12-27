@@ -106,6 +106,11 @@ Api::Index {Path(name).stem}(Entry::Index i) {{
 NAMES = r'''#pragma once
 namespace Api {
     typedef Item Count;
+    template<class... Ts> struct List {};
+    struct Point { Count x; };
+    typedef List<Count, Count*, Count (*)(Count)> Types;
+    int apply(Count, const Count *p, Count &, Count &&n, int = 1);
+    int select(Count Point::*member, Count (*fn)(Count));
     struct Meter {
         static inline Count read() { return sizeof(Count); }
         explicit Meter(Count);
@@ -159,6 +164,23 @@ def check(driver, root, level, clients, invalid):
     print(f'{level} {clients} both orders and {invalid} passed')
 
 
+def check_first_error(driver, root):
+    path = root / 'first_error.cpp'
+    control = None
+    for ending in (';', '@', '/*', '\n#error second'):
+        path.write_text('int X; X<foo, bar> ' + ending + '\n')
+        result = run([driver, '-std=gnu++11', '-fsyntax-only', path.name],
+                     cwd=root, capture_output=True)
+        if result.returncode <= 0 or not result.stderr:
+            raise SystemExit(f'expected a syntax diagnostic for {ending!r}')
+        first = result.stderr.splitlines()[0]
+        if control is None:
+            control = first
+        elif first != control:
+            raise SystemExit(f'later input changed the first error {control!r} {first!r}')
+    print('first diagnostic preserved for all three malformed endings')
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('compiler', type=Path)
@@ -182,6 +204,7 @@ def main():
         (root / 'small.cpp').write_text(name_client('small.cpp', 'short', 'n'))
         (root / 'large.cpp').write_text(name_client('large.cpp', 'long', 'n'))
         (root / 'unknown.cpp').write_text(name_client('unknown.cpp', 'short', 'missing'))
+        check_first_error(driver, root)
         for level in ('-O0', '-O3'):
             check(driver, root, level, ['a.cpp', 'b.cpp'], 'bad.cpp')
             check(driver, root, level, ['one.cpp', 'two.cpp', 'three.cpp'], 'broken.cpp')
