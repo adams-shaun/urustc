@@ -3,6 +3,7 @@ use super::*;
 const MAX_CANDIDATE_EDGES: u32 = 32;
 const MAX_SLICES: usize = 4;
 const MAX_ROUNDS: usize = 6;
+const MAX_JOIN_ROUNDS: usize = 4;
 
 #[inline(always)]
 fn packed_word_bits(ty: Type) -> Option<u32> {
@@ -43,7 +44,7 @@ fn mask_bits_of(mask: u64, width: u32) -> Option<u32> {
     }
 }
 
-fn producer_inst(body: &FunctionBody, v: Value) -> Option<&Instruction> {
+pub(super) fn producer_inst(body: &FunctionBody, v: Value) -> Option<&Instruction> {
     if !v.is(ValueKind::Temp) || v.index < body.parameter_count {
         return None;
     }
@@ -156,19 +157,20 @@ fn possible_bits(body: &FunctionBody, v: Value, ty: Type, depth: u32) -> u64 {
 enum SliceVal {
     Lit(u64),
     Temp(Value, Type),
-    SelfPhi,
+    /// The slice that starts at this bit of another candidate, or the same one.
+    Part(u32, u32),
 }
 
+/// The candidate that each temporary is the result of.
 #[derive(Clone, Copy)]
-struct SliceQuery {
-    phi_result: TempId,
-    orig_start: u32,
+struct SliceQuery<'a> {
+    cand_of: &'a [u32],
     bits: u32,
 }
 
 fn extract_slice(
     body: &FunctionBody,
-    q: SliceQuery,
+    q: SliceQuery<'_>,
     v: Value,
     ty: Type,
     start: u32,
@@ -187,8 +189,9 @@ fn extract_slice(
     if !v.is(ValueKind::Temp) {
         return None;
     }
-    if v.index == q.phi_result {
-        return (start == q.orig_start).then_some(SliceVal::SelfPhi);
+    let cand = q.cand_of[v.index as usize];
+    if cand != kNoId && bits < width {
+        return Some(SliceVal::Part(cand, start));
     }
     if start == 0 && width == bits {
         let mut cur = v;
@@ -215,9 +218,6 @@ fn extract_slice(
                     && t.r#type.is_integer()
                     && super::super::lowir_types_h::integer_bits(t.r#type.kind()) == bits
                 {
-                    if def.ops[0].index == q.phi_result {
-                        return (q.orig_start == 0).then_some(SliceVal::SelfPhi);
-                    }
                     cur = def.ops[0];
                     cur_ty = t.r#type;
                     continue;
@@ -340,6 +340,17 @@ struct Rewrite {
     slice_idx: usize,
 }
 
+/// Some bits of a candidate, which get a phi of their own.
+struct Slice {
+    start: u32,
+    bits: u32,
+    preferred: Type,
+    ty: Type,
+    arms: Vec<SliceVal>,
+    constant: Option<u64>,
+    temp: TempId,
+}
+
 struct Candidate {
     phi_id: InstId,
     block: BlockId,
@@ -348,6 +359,25 @@ struct Candidate {
     width: u32,
     disqualified: bool,
     direct_uses: Vec<UseRecord>,
+    slices: Vec<Slice>,
+    rewrites: Vec<Rewrite>,
+    /// The candidates that stay whole if this one does.
+    dependents: Vec<u32>,
+}
+
+/// `at` stays whole, and so does each candidate that needs its parts or that
+/// it reads as a whole.
+fn disqualify(cands: &mut [Candidate], at: usize) -> Result<(), BadAlloc> {
+    let mut pending = Vec::new();
+    vector::push(&mut pending, at as u32)?;
+    while let Some(at) = pending.pop() {
+        let cand = &mut cands[at as usize];
+        if std::mem::replace(&mut cand.disqualified, true) {
+            continue;
+        }
+        vector::insert_copy(&mut pending, &cand.dependents)?;
+    }
+    Ok(())
 }
 
 struct ShiftUse {
@@ -410,53 +440,66 @@ fn narrows(inst: &Instruction) -> bool {
     }
 }
 
-// Rule out the phis that no instruction reads a part of, and count the others.
-// Few bodies have one, so ask that before looking at any other use.
-fn narrowed_candidates(
+// Does the `and` instruction `id` only keep a part of `phi` for its next value?
+// Its one reader joins that part with a new one, and only `phi` reads the join.
+// The parts then replace all three. `uses` is counted when first asked.
+fn keeps_a_part(
     body: &FunctionBody,
-    cands: &mut [Candidate],
-    cand_of: &mut Vec<u32>,
-) -> Result<usize, BadAlloc> {
-    let mut open = 0;
-    for &b in &body.layout {
+    phi: InstId,
+    id: InstId,
+    uses: &mut Vec<u32>,
+) -> Result<bool, BadAlloc> {
+    let phi = &body.instructions[phi as usize];
+    let kept = Value::temp(body.instructions[id as usize].result);
+    let first = phi.extra_first as usize;
+    let row = &body.operands[first..first + (phi.extra_count & !1) as usize];
+    let join = row.as_chunks::<2>().0.iter().find_map(|pair| {
+        producer_inst(body, pair[1]).filter(|join| {
+            join.op == Opcode::Binary
+                && BinaryOp(join.sub) == BinaryOp::Or
+                && join.ops[..2].contains(&kept)
+        })
+    });
+    let Some(join) = join else {
+        return Ok(false);
+    };
+    if uses.is_empty() {
+        count_uses(body, uses)?;
+    }
+    Ok(uses[kept.index as usize] == 1 && uses[join.result as usize] == 1)
+}
+
+// Does an instruction read a part of any of these phis? In few bodies one does,
+// so ask that before looking at any other use.
+fn any_narrowed(body: &FunctionBody, cand_of: &[u32]) -> bool {
+    body.layout.iter().any(|&b| {
         let mut i = body.blocks[b as usize].first;
         while i != kNoId {
             let inst = &body.instructions[i as usize];
+            if narrows(inst)
+                && inst.ops[0].is(ValueKind::Temp)
+                && cand_of[inst.ops[0].index as usize] != kNoId
+            {
+                return true;
+            }
             i = inst.next;
-            if !narrows(inst)
-                || !producer_inst(body, inst.ops[0]).is_some_and(|def| def.op == Opcode::Phi)
-            {
-                continue;
-            }
-            if cand_of.is_empty() {
-                vector::assign(cand_of, body.temps.len(), kNoId)?;
-                for (ci, cand) in cands.iter_mut().enumerate() {
-                    cand_of[cand.result as usize] = ci as u32;
-                    cand.disqualified = true;
-                }
-            }
-            if let Some(cand) = cands.get_mut(cand_of[inst.ops[0].index as usize] as usize)
-                && cand.disqualified
-            {
-                cand.disqualified = false;
-                open += 1;
-            }
         }
-    }
-    Ok(open)
+        false
+    })
 }
 
 fn classify_packed_uses(
     body: &FunctionBody,
     cands: &mut [Candidate],
+    cand_of: &[u32],
     shifts: &mut Vec<ShiftUse>,
 ) -> Result<bool, BadAlloc> {
-    let mut cand_of = Vec::new();
-    // Candidates no use has ruled out yet.
-    let mut open = narrowed_candidates(body, cands, &mut cand_of)?;
-    if open == 0 {
+    if !any_narrowed(body, cand_of) {
         return Ok(false);
     }
+    let mut uses = Vec::new();
+    // Candidates no use has ruled out yet.
+    let mut open = cands.len();
     for &b in &body.layout {
         let mut i = body.blocks[b as usize].first;
         while i != kNoId {
@@ -506,6 +549,15 @@ fn classify_packed_uses(
                         },
                     )?;
                 } else if inst.op == Opcode::Binary
+                    && BinaryOp(inst.sub) == BinaryOp::And
+                    && inst.ops[1].is(ValueKind::Integer)
+                    && keeps_a_part(body, cands[ci].phi_id, i, &mut uses)?
+                {
+                    // Nothing is left that reads it.
+                } else if inst.op == Opcode::Phi && cand_of[inst.result as usize] != kNoId {
+                    let reader = cand_of[inst.result as usize] as usize;
+                    vector::push(&mut cands[reader].dependents, ci as u32)?;
+                } else if inst.op == Opcode::Binary
                     && BinaryOp(inst.sub) == BinaryOp::UShr
                     && inst.r#type == phi_ty
                     && inst.ops[0] == v
@@ -527,6 +579,8 @@ fn classify_packed_uses(
                         },
                     )?;
                 } else {
+                    // A candidate that reads this one after it was ruled out
+                    // itself rules it out below.
                     cands[ci].disqualified = true;
                     open -= 1;
                 }
@@ -555,6 +609,13 @@ fn classify_packed_uses(
                 return Ok(false);
             }
             i = inst.next;
+        }
+    }
+
+    for at in 0..cands.len() {
+        // Again, now that it is known which candidates each one reads.
+        if std::mem::take(&mut cands[at].disqualified) {
+            disqualify(cands, at)?;
         }
     }
 
@@ -651,8 +712,13 @@ fn classify_packed_uses(
 
     Ok(true)
 }
-fn packed_candidates(body: &FunctionBody) -> Result<Vec<Candidate>, BadAlloc> {
+fn packed_candidates(
+    body: &FunctionBody,
+    cand_of: &mut Vec<u32>,
+) -> Result<Vec<Candidate>, BadAlloc> {
     let mut cands: Vec<Candidate> = Vec::new();
+    // Phis that may join candidates.
+    let mut joins: Vec<(BlockId, InstId)> = Vec::new();
     for &b in &body.layout {
         let mut i = body.blocks[b as usize].first;
         while i != kNoId {
@@ -664,291 +730,418 @@ fn packed_candidates(body: &FunctionBody) -> Result<Vec<Candidate>, BadAlloc> {
                 && inst.extra_count >= 4
                 && inst.extra_count <= MAX_CANDIDATE_EDGES
                 && let Some(width) = packed_word_bits(inst.r#type)
-                && has_packed_incoming(body, inst, width)
             {
-                vector::push(
-                    &mut cands,
-                    Candidate {
-                        phi_id: i,
-                        block: b,
-                        result: inst.result,
-                        ty: inst.r#type,
-                        width,
-                        disqualified: false,
-                        direct_uses: Vec::new(),
-                    },
-                )?;
+                if has_packed_incoming(body, inst, width) {
+                    vector::push(&mut cands, Candidate::new(b, i, inst, width))?;
+                } else if arms(body, inst)
+                    .any(|v| producer_inst(body, v).is_some_and(|def| def.op == Opcode::Phi))
+                {
+                    vector::push(&mut joins, (b, i))?;
+                }
             }
             i = inst.next;
         }
     }
-
+    if cands.is_empty() {
+        return Ok(cands);
+    }
+    vector::assign(cand_of, body.temps.len(), kNoId)?;
+    for (ci, cand) in cands.iter().enumerate() {
+        cand_of[cand.result as usize] = ci as u32;
+    }
+    for _ in 0..MAX_JOIN_ROUNDS {
+        let before = cands.len();
+        for &(b, i) in &joins {
+            let inst = &body.instructions[i as usize];
+            if cand_of[inst.result as usize] == kNoId
+                && arms(body, inst)
+                    .any(|v| v.is(ValueKind::Temp) && cand_of[v.index as usize] != kNoId)
+                && let Some(width) = packed_word_bits(inst.r#type)
+            {
+                cand_of[inst.result as usize] = cands.len() as u32;
+                vector::push(&mut cands, Candidate::new(b, i, inst, width))?;
+            }
+        }
+        if cands.len() == before {
+            break;
+        }
+    }
     Ok(cands)
 }
-fn rewrite_packed_phis(
-    body: &mut FunctionBody,
-    cands: &[Candidate],
-    shifts: &[ShiftUse],
-) -> Result<bool, BadAlloc> {
-    let mut changed = false;
-    let mut rewrites: Vec<Rewrite> = Vec::new();
-    let mut pairs: Vec<Value> = Vec::new();
-    for (ci, cand) in cands.iter().enumerate() {
-        if cand.disqualified {
-            continue;
-        }
-        rewrites.clear();
-        let mut slices = [(0u32, 0u32); MAX_SLICES];
-        let mut preferred_ty = [Type::scalar(TypeKind::Void); MAX_SLICES];
-        let mut slice_count = 0usize;
-        let mut ok = true;
 
-        let mut add_slice = |start: u32, bits: u32, kind: UseKind| -> Option<usize> {
-            for (idx, &(s, b)) in slices[..slice_count].iter().enumerate() {
-                if s == start && b == bits {
-                    if preferred_ty[idx].kind() == TypeKind::Void
-                        && let UseKind::Trunc(t) = kind
-                    {
-                        preferred_ty[idx] = t;
-                    }
-                    return Some(idx);
-                }
-            }
-            if slice_count == MAX_SLICES {
-                return None;
-            }
-            let idx = slice_count;
-            slices[idx] = (start, bits);
-            if let UseKind::Trunc(t) = kind {
-                preferred_ty[idx] = t;
-            }
-            slice_count += 1;
-            Some(idx)
+impl Candidate {
+    fn new(block: BlockId, phi_id: InstId, phi: &Instruction, width: u32) -> Self {
+        Self {
+            phi_id,
+            block,
+            result: phi.result,
+            ty: phi.r#type,
+            width,
+            disqualified: false,
+            direct_uses: Vec::new(),
+            slices: Vec::new(),
+            rewrites: Vec::new(),
+            dependents: Vec::new(),
+        }
+    }
+
+    /// The place of a slice in `slices`, which it joins if it is new.
+    fn slice(&mut self, start: u32, bits: u32, kind: UseKind) -> Result<Option<usize>, BadAlloc> {
+        let preferred = match kind {
+            UseKind::Trunc(ty) => ty,
+            UseKind::ZExt => Type::scalar(TypeKind::Void),
         };
-
-        for &u in &cand.direct_uses {
-            let Some(slice_idx) = add_slice(0, u.bits, u.kind) else {
-                ok = false;
-                break;
-            };
-            vector::push(
-                &mut rewrites,
-                Rewrite {
-                    id: u.id,
-                    kind: u.kind,
-                    slice_idx,
-                },
-            )?;
-        }
-        if ok {
-            for sh in shifts {
-                if sh.cand_idx != ci {
-                    continue;
+        for (at, slice) in self.slices.iter_mut().enumerate() {
+            if slice.start == start && slice.bits == bits {
+                if slice.preferred.is_void() {
+                    slice.preferred = preferred;
                 }
-                if !sh.non_narrow {
-                    for &u in &sh.consumers {
-                        let Some(slice_idx) = add_slice(sh.shift, u.bits, u.kind) else {
-                            ok = false;
-                            break;
-                        };
-                        vector::push(
-                            &mut rewrites,
-                            Rewrite {
-                                id: u.id,
-                                kind: u.kind,
-                                slice_idx,
-                            },
-                        )?;
-                    }
-                } else {
-                    let rem = cand.width - sh.shift;
-                    if !matches!(rem, 8 | 16 | 32) {
-                        ok = false;
-                        break;
-                    }
-                    let Some(slice_idx) = add_slice(sh.shift, rem, UseKind::ZExt) else {
-                        ok = false;
-                        break;
-                    };
-                    vector::push(
-                        &mut rewrites,
-                        Rewrite {
-                            id: sh.id,
-                            kind: UseKind::ZExt,
-                            slice_idx,
-                        },
-                    )?;
-                }
-                if !ok {
-                    break;
-                }
+                return Ok(Some(at));
             }
         }
-        if !ok || rewrites.is_empty() || slice_count == 0 {
-            continue;
+        if self.slices.len() == MAX_SLICES {
+            return Ok(None);
         }
-
-        let phi = body.instructions[cand.phi_id as usize];
-        let edge_count = (phi.extra_count / 2) as usize;
-        let mut arm_vals = [[SliceVal::Lit(0); (MAX_CANDIDATE_EDGES / 2) as usize]; MAX_SLICES];
-        let mut slice_tys = [Type::scalar(TypeKind::Void); MAX_SLICES];
-        let mut const_vals = [None::<u64>; MAX_SLICES];
-
-        for s in 0..slice_count {
-            let (start, bits) = slices[s];
-            let mut inferred_ty: Option<Type> = None;
-            let mut first_lit: Option<u64> = None;
-            let mut all_same_lit = true;
-            let query = SliceQuery {
-                phi_result: cand.result,
-                orig_start: start,
+        vector::push(
+            &mut self.slices,
+            Slice {
+                start,
                 bits,
-            };
-            for (e, slot) in arm_vals[s].iter_mut().enumerate().take(edge_count) {
-                let arm_v = body.operands[phi.extra_first as usize + 2 * e + 1];
-                let Some(sv) = extract_slice(body, query, arm_v, cand.ty, start, 0) else {
-                    ok = false;
-                    break;
-                };
-                match sv {
-                    SliceVal::Lit(c) => {
-                        if let Some(prev) = first_lit {
-                            if prev != c {
-                                all_same_lit = false;
-                            }
-                        } else {
-                            first_lit = Some(c);
-                        }
-                    }
-                    SliceVal::Temp(_, t) => {
-                        all_same_lit = false;
-                        if let Some(prev_t) = inferred_ty {
-                            if prev_t != t {
-                                ok = false;
-                                break;
-                            }
-                        } else {
-                            inferred_ty = Some(t);
-                        }
-                    }
-                    SliceVal::SelfPhi => {}
-                }
-                *slot = sv;
-            }
-            if !ok {
-                break;
-            }
-            slice_tys[s] = if let Some(t) = inferred_ty {
-                t
-            } else if preferred_ty[s].kind() != TypeKind::Void {
-                preferred_ty[s]
-            } else {
-                default_slice_type(bits)
-            };
-            if all_same_lit && let Some(c) = first_lit {
-                const_vals[s] = Some(c);
+                preferred,
+                ty: Type::scalar(TypeKind::Void),
+                arms: Vec::new(),
+                constant: None,
+                temp: kNoId,
+            },
+        )?;
+        Ok(Some(self.slices.len() - 1))
+    }
+
+    fn place(&self, start: u32, bits: u32) -> Option<usize> {
+        self.slices
+            .iter()
+            .position(|slice| slice.start == start && slice.bits == bits)
+    }
+
+    /// Notes the instruction that reads a slice.
+    fn rewrite(
+        &mut self,
+        id: InstId,
+        start: u32,
+        bits: u32,
+        kind: UseKind,
+    ) -> Result<bool, BadAlloc> {
+        let Some(slice_idx) = self.slice(start, bits, kind)? else {
+            return Ok(false);
+        };
+        vector::push(
+            &mut self.rewrites,
+            Rewrite {
+                id,
+                kind,
+                slice_idx,
+            },
+        )?;
+        Ok(true)
+    }
+}
+
+/// The values that a phi takes.
+pub(super) fn arms<'a>(
+    body: &'a FunctionBody,
+    phi: &Instruction,
+) -> impl Iterator<Item = Value> + 'a {
+    let first = phi.extra_first as usize;
+    let row = &body.operands[first..first + (phi.extra_count & !1) as usize];
+    row.as_chunks::<2>().0.iter().map(|pair| pair[1])
+}
+
+/// The slices that the uses of each candidate read.
+fn read_slices(cands: &mut [Candidate], shifts: &[ShiftUse]) -> Result<(), BadAlloc> {
+    for at in 0..cands.len() {
+        let cand = &mut cands[at];
+        let mut fits = true;
+        for u in std::mem::take(&mut cand.direct_uses) {
+            fits = fits && cand.rewrite(u.id, 0, u.bits, u.kind)?;
+        }
+        if !fits {
+            disqualify(cands, at)?;
+        }
+    }
+    for shift in shifts {
+        let cand = &mut cands[shift.cand_idx];
+        let mut fits = true;
+        if shift.non_narrow {
+            let rest = cand.width - shift.shift;
+            fits = matches!(rest, 8 | 16 | 32)
+                && cand.rewrite(shift.id, shift.shift, rest, UseKind::ZExt)?;
+        } else {
+            for u in &shift.consumers {
+                fits = fits && cand.rewrite(u.id, shift.shift, u.bits, u.kind)?;
             }
         }
-        if !ok {
+        if !fits {
+            disqualify(cands, shift.cand_idx)?;
+        }
+    }
+    Ok(())
+}
+
+/// Finds each slice in every value that its phi takes. A slice of another
+/// candidate becomes a slice to find as well.
+fn find_arms(
+    body: &FunctionBody,
+    cands: &mut [Candidate],
+    cand_of: &[u32],
+) -> Result<(), BadAlloc> {
+    let mut pending = Vec::new();
+    for (ci, cand) in cands.iter().enumerate() {
+        for at in 0..cand.slices.len() {
+            vector::push(&mut pending, (ci, at))?;
+        }
+    }
+    while let Some((ci, at)) = pending.pop() {
+        if cands[ci].disqualified {
             continue;
         }
-
-        let mut slice_temps = [kNoId; MAX_SLICES];
-        for s in 0..slice_count {
-            if const_vals[s].is_some() {
-                continue;
-            }
-            let st = slice_tys[s];
-            let mut new_phi = make_instruction(Opcode::Phi, st);
-            new_phi.location = phi.location;
-            let new_id = append_instruction(body, new_phi)?;
-            let new_res = append_temp(body, st, new_id)?;
-            pairs.clear();
-            for (e, &arm) in arm_vals[s].iter().enumerate().take(edge_count) {
-                let pred = body.operands[phi.extra_first as usize + 2 * e];
-                let val = match arm {
-                    SliceVal::Lit(c) => {
-                        integer_value(body, normalize_integer(st, Literal { low: c, high: 0 }))?
-                    }
-                    SliceVal::Temp(v, _) => v,
-                    SliceVal::SelfPhi => Value::temp(new_res),
+        let (start, bits, ty) = {
+            let slice = &cands[ci].slices[at];
+            (slice.start, slice.bits, cands[ci].ty)
+        };
+        let phi = &body.instructions[cands[ci].phi_id as usize];
+        let query = SliceQuery { cand_of, bits };
+        let mut found = Vec::new();
+        for v in arms(body, phi) {
+            let Some(value) = extract_slice(body, query, v, ty, start, 0) else {
+                disqualify(cands, ci)?;
+                break;
+            };
+            if let SliceVal::Part(other, start) = value {
+                let from = &mut cands[other as usize];
+                let known = from.slices.len();
+                let place = if from.disqualified {
+                    None
+                } else {
+                    from.slice(start, bits, UseKind::ZExt)?
                 };
-                vector::push(&mut pairs, pred)?;
-                vector::push(&mut pairs, val)?;
+                let Some(place) = place else {
+                    disqualify(cands, ci)?;
+                    break;
+                };
+                vector::push(&mut from.dependents, ci as u32)?;
+                if place == known {
+                    vector::push(&mut pending, (other as usize, place))?;
+                }
+            }
+            vector::push(&mut found, value)?;
+        }
+        cands[ci].slices[at].arms = found;
+    }
+    Ok(())
+}
+
+/// Gives each slice the type of the values that its phi takes. Slices that are
+/// joined need the same one.
+fn type_slices(cands: &mut [Candidate]) -> Result<(), BadAlloc> {
+    // The slices of all candidates in a row, each with the next of its group.
+    let mut first = Vec::new();
+    let mut group = Vec::new();
+    for cand in cands.iter() {
+        vector::push(&mut first, group.len())?;
+        for _ in &cand.slices {
+            let at = group.len();
+            vector::push(&mut group, at)?;
+        }
+    }
+    let find = |group: &mut [usize], mut at: usize| {
+        while group[at] != at {
+            group[at] = group[group[at]];
+            at = group[at];
+        }
+        at
+    };
+    let mut joined = Vec::new();
+    vector::assign(&mut joined, group.len(), false)?;
+    for (ci, cand) in cands.iter().enumerate() {
+        for (at, slice) in cand.slices.iter().enumerate() {
+            for arm in &slice.arms {
+                if let SliceVal::Part(other, start) = *arm
+                    && let Some(place) = cands[other as usize].place(start, slice.bits)
+                {
+                    let one = find(&mut group, first[ci] + at);
+                    let two = find(&mut group, first[other as usize] + place);
+                    if one != two {
+                        group[one] = two;
+                        joined[one] = true;
+                        joined[two] = true;
+                    }
+                }
+            }
+        }
+    }
+    let void = Type::scalar(TypeKind::Void);
+    let mut types = Vec::new();
+    vector::assign(&mut types, group.len(), void)?;
+    for ci in 0..cands.len() {
+        let mut same = true;
+        for (at, slice) in cands[ci].slices.iter().enumerate() {
+            let ty = &mut types[find(&mut group, first[ci] + at)];
+            for arm in &slice.arms {
+                if let SliceVal::Temp(_, t) = *arm {
+                    same = same && (ty.is_void() || *ty == t);
+                    *ty = t;
+                }
+            }
+        }
+        if !same {
+            disqualify(cands, ci)?;
+        }
+    }
+    for (ci, cand) in cands.iter_mut().enumerate() {
+        for (at, slice) in cand.slices.iter_mut().enumerate() {
+            let root = find(&mut group, first[ci] + at);
+            slice.ty = if !types[root].is_void() {
+                types[root]
+            } else if joined[root] || slice.preferred.is_void() {
+                default_slice_type(slice.bits)
+            } else {
+                slice.preferred
+            };
+            slice.constant = slice.only_literal(ci as u32);
+        }
+    }
+    Ok(())
+}
+
+impl Slice {
+    /// The literal that every arm is, apart from the slice `ci` itself.
+    fn only_literal(&self, ci: u32) -> Option<u64> {
+        let mut only = None;
+        for arm in &self.arms {
+            match *arm {
+                SliceVal::Lit(c) if only.is_none_or(|k| k == c) => only = Some(c),
+                SliceVal::Part(other, start) if (other, start) == (ci, self.start) => {}
+                _ => return None,
+            }
+        }
+        only
+    }
+}
+
+/// Makes a phi for each slice, and lets the uses of the candidates read them.
+fn rewrite_packed_phis(body: &mut FunctionBody, cands: &mut [Candidate]) -> Result<bool, BadAlloc> {
+    let split = |cand: &Candidate| !cand.disqualified && !cand.slices.is_empty();
+    // Slices take each other's values, so name all of them first.
+    for cand in cands.iter_mut().filter(|cand| split(cand)) {
+        let location = body.instructions[cand.phi_id as usize].location;
+        for slice in cand
+            .slices
+            .iter_mut()
+            .filter(|slice| slice.constant.is_none())
+        {
+            let mut phi = make_instruction(Opcode::Phi, slice.ty);
+            phi.location = location;
+            let id = append_instruction(body, phi)?;
+            slice.temp = append_temp(body, slice.ty, id)?;
+            body.instructions[id as usize].result = slice.temp;
+            insert_after(body, cand.block, kNoId, id);
+        }
+    }
+    let mut changed = false;
+    let mut pairs: Vec<Value> = Vec::new();
+    for cand in cands.iter().filter(|cand| split(cand)) {
+        let phi = body.instructions[cand.phi_id as usize];
+        for slice in cand.slices.iter().filter(|slice| slice.constant.is_none()) {
+            pairs.clear();
+            for (e, arm) in slice.arms.iter().enumerate() {
+                let value = match *arm {
+                    SliceVal::Lit(c) => literal_slice(body, slice.ty, c)?,
+                    SliceVal::Temp(v, _) => v,
+                    SliceVal::Part(other, start) => {
+                        let from = &cands[other as usize];
+                        let from = &from.slices[from
+                            .place(start, slice.bits)
+                            .expect("a slice that was asked for")];
+                        match from.constant {
+                            Some(c) => literal_slice(body, slice.ty, c)?,
+                            None => Value::temp(from.temp),
+                        }
+                    }
+                };
+                vector::push(&mut pairs, body.operands[phi.extra_first as usize + 2 * e])?;
+                vector::push(&mut pairs, value)?;
             }
             let first = append_operands(body, &pairs, pairs.len() as u32)?;
-            {
-                let inst_mut = &mut body.instructions[new_id as usize];
-                inst_mut.result = new_res;
-                inst_mut.extra_first = first;
-                inst_mut.extra_count = pairs.len() as u32;
-            }
-            insert_after(body, cand.block, kNoId, new_id);
-            slice_temps[s] = new_res;
+            let made = body.temps[slice.temp as usize].def;
+            let made = &mut body.instructions[made as usize];
+            made.extra_first = first;
+            made.extra_count = pairs.len() as u32;
         }
-
-        for rw in &rewrites {
+        for rw in &cand.rewrites {
+            let slice = &cand.slices[rw.slice_idx];
             let old = body.instructions[rw.id as usize];
-            let s = rw.slice_idx;
-            let mut replacement = match rw.kind {
-                UseKind::Trunc(dst_ty) => {
-                    if let Some(c) = const_vals[s] {
-                        let mut inst = make_instruction(Opcode::Const, dst_ty);
-                        inst.ops[0] = integer_value(
-                            body,
-                            normalize_integer(dst_ty, Literal { low: c, high: 0 }),
-                        )?;
-                        inst
-                    } else {
-                        let mut inst = make_instruction(Opcode::Copy, dst_ty);
-                        inst.ops[0] = Value::temp(slice_temps[s]);
-                        inst
-                    }
+            let ty = match rw.kind {
+                UseKind::Trunc(ty) => ty,
+                UseKind::ZExt => cand.ty,
+            };
+            let mut replacement = match (slice.constant, rw.kind) {
+                (Some(c), _) => {
+                    let mut inst = make_instruction(Opcode::Const, ty);
+                    inst.ops[0] = literal_slice(body, ty, c)?;
+                    inst
                 }
-                UseKind::ZExt => {
-                    if let Some(c) = const_vals[s] {
-                        let mut inst = make_instruction(Opcode::Const, cand.ty);
-                        inst.ops[0] = integer_value(
-                            body,
-                            normalize_integer(cand.ty, Literal { low: c, high: 0 }),
-                        )?;
-                        inst
-                    } else {
-                        let mut inst = make_instruction(Opcode::Convert, cand.ty);
-                        inst.sub = ConvertOp::ZExt.0;
-                        inst.ops[0] = Value::temp(slice_temps[s]);
-                        set_convert_source_type(&mut inst, slice_tys[s]);
-                        inst
-                    }
+                (None, UseKind::Trunc(_)) => {
+                    let mut inst = make_instruction(Opcode::Copy, ty);
+                    inst.ops[0] = Value::temp(slice.temp);
+                    inst
+                }
+                (None, UseKind::ZExt) => {
+                    let mut inst = make_instruction(Opcode::Convert, ty);
+                    inst.sub = ConvertOp::ZExt.0;
+                    inst.ops[0] = Value::temp(slice.temp);
+                    set_convert_source_type(&mut inst, slice.ty);
+                    inst
                 }
             };
             replacement.result = old.result;
             replacement.next = old.next;
             replacement.location = old.location;
             body.instructions[rw.id as usize] = replacement;
+            changed = true;
         }
-        changed = true;
     }
-
     Ok(changed)
 }
+
+fn literal_slice(body: &mut FunctionBody, ty: Type, bits: u64) -> Result<Value, BadAlloc> {
+    integer_value(body, normalize_integer(ty, Literal { low: bits, high: 0 }))
+}
+
 fn split_packed_phis_round(body: &mut FunctionBody) -> Result<bool, BadAlloc> {
-    let mut cands = packed_candidates(body)?;
+    let mut cand_of = Vec::new();
+    let mut cands = packed_candidates(body, &mut cand_of)?;
     if cands.is_empty() {
         return Ok(false);
     }
     let mut shifts = Vec::new();
-    if !classify_packed_uses(body, &mut cands, &mut shifts)? {
+    if !classify_packed_uses(body, &mut cands, &cand_of, &mut shifts)? {
         return Ok(false);
     }
-
-    rewrite_packed_phis(body, &cands, &shifts)
+    read_slices(&mut cands, &shifts)?;
+    find_arms(body, &mut cands, &cand_of)?;
+    type_slices(&mut cands)?;
+    rewrite_packed_phis(body, &mut cands)
 }
 
 pub fn split_packed_phis(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
     if context.level < 3 || context.body.layout.len() <= 1 {
         return Ok(false);
     }
+    split_pairs(context)
+}
+
+/// The same for the late passes, whose context has another level.
+pub(super) fn split_pairs(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
     let mut changed = false;
     for _ in 0..MAX_ROUNDS {
         if !split_packed_phis_round(&mut context.body)? {

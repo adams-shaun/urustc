@@ -1,0 +1,116 @@
+function @walk(%start : u32, %rounds : u32) -> u32 [no_inline=yes] {
+  block ^entry:
+    %t1 = binary and u32 %rounds, 4294967292
+    branch %t1, ^unrolled_1, ^wide_tail_3
+
+  block ^unrolled_1:
+    %t2 = phi u32 [^unrolled_1: %t23, ^entry: 1]
+    %t3 = phi u32 [^unrolled_1: %t24, ^entry: %start]
+    %t4 = phi u32 [^unrolled_1: %t25, ^entry: 0]
+    %t5 = binary and u32 %t3, 1
+    %t6 = binary add u32 %t2, %t3
+    %t7 = binary add u32 %t2, 2
+    %t8 = select u32 %t5, %t7, %t2
+    %t9 = select u32 %t5, %t6, %t3
+    %t10 = binary and u32 %t9, 1
+    %t11 = binary add u32 %t8, %t9
+    %t12 = binary add u32 %t8, 2
+    %t13 = select u32 %t10, %t12, %t8
+    %t14 = select u32 %t10, %t11, %t9
+    %t15 = binary and u32 %t14, 1
+    %t16 = binary add u32 %t13, %t14
+    %t17 = binary add u32 %t13, 2
+    %t18 = select u32 %t15, %t17, %t13
+    %t19 = select u32 %t15, %t16, %t14
+    %t20 = binary and u32 %t19, 1
+    %t21 = binary add u32 %t18, %t19
+    %t22 = binary add u32 %t18, 2
+    %t23 = select u32 %t20, %t22, %t18
+    %t24 = select u32 %t20, %t21, %t19
+    %t25 = binary add nowrap u32 %t4, 4
+    %t26 = cmp ne u32 %t1, %t25
+    branch %t26, ^unrolled_1, ^loop_exit_2
+
+  block ^loop_exit_2:
+    %t27 = cmp ult u32 %t25, %rounds
+    branch %t27, ^wide_tail_3, ^done
+
+  block ^wide_tail_3:
+    %t28 = phi u32 [^entry: 1, ^loop_exit_2: %t23]
+    %t29 = phi u32 [^entry: %start, ^loop_exit_2: %t24]
+    %t30 = phi u32 [^entry: 0, ^loop_exit_2: %t25]
+    jump ^round
+
+  block ^round:
+    %t31 = phi u32 [^wide_tail_3: %t28, ^round: %t37]
+    %t32 = phi u32 [^wide_tail_3: %t29, ^round: %t38]
+    %n = phi u32 [^wide_tail_3: %t30, ^round: %up]
+    %odd = binary and u32 %t32, 1
+    %moved = binary add u32 %t31, %t32
+    %longer = binary add u32 %t31, 2
+    %t37 = select u32 %odd, %longer, %t31
+    %t38 = select u32 %odd, %moved, %t32
+    %up = binary add u32 %n, 1
+    %again = cmp ult u32 %up, %rounds
+    branch %again, ^round, ^done
+
+  block ^done:
+    %t41 = phi u32 [^round: %t37, ^loop_exit_2: %t23]
+    %t42 = phi u32 [^round: %t38, ^loop_exit_2: %t24]
+    %result = binary xor u32 %t41, %t42
+    return u32 %result
+}
+function @walk_and_tell(%start : u32, %rounds : u32, %to : ptr) -> u32 [no_inline=yes] {
+  block ^entry:
+    %low = convert zext i64 u32 %start
+    %pair = binary or i64 %low, 4294967296
+    jump ^round
+
+  block ^round:
+    %now = phi i64 [^entry: %pair, ^next: %then]
+    %n = phi u32 [^entry: 0, ^next: %up]
+    %place = convert trunc u32 i64 %now
+    %odd = binary and u32 %place, 1
+    branch %odd, ^change, ^next
+
+  block ^change:
+    %step_part = binary ushr i64 %now, 32
+    %step = convert trunc u32 i64 %step_part
+    %moved = binary add u32 %place, %step
+    %longer = binary add u32 %step, 2
+    %new_low = convert zext i64 u32 %moved
+    %new_high = convert zext i64 u32 %longer
+    %new_up = binary shl i64 %new_high, 32
+    %new = binary or i64 %new_low, %new_up
+    jump ^next
+
+  block ^next:
+    %then = phi i64 [^round: %now, ^change: %new]
+    %up = binary add u32 %n, 1
+    %again = cmp ult u32 %up, %rounds
+    branch %again, ^round, ^loop_exit_4
+
+  block ^loop_exit_4:
+    store i64 %then, %to
+    %end = convert trunc u32 i64 %then
+    return u32 %end
+}
+function @main() -> i32 [role=entry] {
+  slot $told : i64
+
+  block ^entry:
+    %one = call u32 @walk(7, 5)
+    %a = cmp ne u32 %one, 11
+    %two = call u32 @walk(6, 5)
+    %b = cmp ne u32 %two, 7
+    %to = addr $told
+    %three = call u32 @walk_and_tell(7, 5, %to)
+    %c = cmp ne u32 %three, 8
+    %word = load i64 %to
+    %d = cmp ne i64 %word, 12884901896
+    %ab = binary or i64 %a, %b
+    %abc = binary or i64 %c, %ab
+    %wrong = binary or i64 %d, %abc
+    %status = convert trunc i32 i64 %wrong
+    return i32 %status
+}

@@ -1036,9 +1036,20 @@ Its slot becomes a value, and each byte is then an `and` that makes room and an
 byte and which are zero. When it is in every place, the word is the byte times
 `0x0101...`. The value must fit in a byte, as `more_than_a_byte` shows.
 
+In `743-a-pair-with-one-new-half`, a loop keeps two numbers in one word. Each
+round it reads both, and puts one back with an `and` of the old word. That `and`
+does not need the whole word: only the `or` behind it reads it, and only the phi
+reads the `or`. Give each half its own phi, as in `662-packed-phi`.
+
 In `744-wasm-table-in-a-number` (`tests/regression/o2`), addresses have 32 bits.
 Ask the target for the size of an address before you decide that a copy to a
 number and back changes nothing.
+
+In `746-a-pair-through-two-joins`, such a word passes from one phi to another.
+A phi that reads another one whole does not rule out the split if its own uses
+read only halves. First assume that every one of these phis can be split. Then
+take back each that has another use or a value without halves, together with the
+phis that need it, until nothing changes.
 
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.

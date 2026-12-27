@@ -1,0 +1,8 @@
+# explicit-outcomes
+
+# No round puts the halves together or takes them apart.
+none(binary or) in @sum
+none(binary shl) in @sum
+none(binary ushr) in @sum
+# The result here is the whole word.
+count(binary or) >= 1 in @pair_after

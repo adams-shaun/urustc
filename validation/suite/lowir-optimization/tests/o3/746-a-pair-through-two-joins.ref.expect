@@ -1,0 +1,8 @@
+# explicit-outcomes
+
+# No word is put together or taken apart.
+none(binary shl) in @walk
+none(binary ushr) in @walk
+none(phi i64) in @walk
+# Here somebody reads the whole word.
+count(binary shl) >= 1 in @walk_and_tell
