@@ -353,18 +353,37 @@ impl<'a, E: ParserThrown, G: DeclarationDeps<'a, E>> Staged<'a, E, G> {
                 }
             }
         }
-        if !this.st().c_source_
-            && context != DeclContext::Block
-            && Self::at_deduction_guide(&mut this)?
-        {
-            return Self::parse_deduction_guide(this, start);
-        }
-        let mut special = None;
-        if !this.st().c_source_
-            && context != DeclContext::Block
-            && Self::try_special_member(this.rb(), context, &mut special)?
-        {
-            return Ok(special);
+        if !this.st().c_source_ && context != DeclContext::Block {
+            // A plain identifier can only start a guide or a special
+            // member before '(', a qualifier or template arguments. The
+            // guide check already needs the next token in this case.
+            let possible = if token.is_identifier() {
+                let next = this.st().tok(1)?;
+                next.is(TokenKind::OP_LPAREN)
+                    || next.is(TokenKind::OP_COLON2)
+                    || next.is(TokenKind::OP_LT)
+            } else {
+                token.kind == ParseTokenKind::Simple
+                    && (IsMemberFunctionSpecifier(token.simple)
+                        || matches!(
+                            token.simple,
+                            TokenKind::OP_LPAREN
+                                | TokenKind::OP_COLON2
+                                | TokenKind::OP_COMPL
+                                | TokenKind::KW_OPERATOR
+                                | TokenKind::KW_ALIGNAS
+                                | TokenKind::OP_LSQUARE
+                        ))
+            };
+            if possible {
+                if Self::at_deduction_guide(&mut this)? {
+                    return Self::parse_deduction_guide(this, start);
+                }
+                let mut special = None;
+                if Self::try_special_member(this.rb(), context, &mut special)? {
+                    return Ok(special);
+                }
+            }
         }
         Self::parse_simple_or_function(this, context)
     }

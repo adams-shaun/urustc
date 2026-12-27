@@ -29,6 +29,28 @@ Run `cargo test --offline --locked sequence_cases` for six checks. They cover a 
 
 On a hit the compiler can skip the grammar decisions for that declaration. It still builds local nodes, uses the current token positions and visibility pragma, binds the local identifier, and checks the result semantically. A type containing a client-defined name goes through the ordinary grammar. The PA6 exercise below is independent.
 
+### Optional PA5 exercise in avoiding a speculative parse
+
+A parser might try to read every member as a constructor, destructor or conversion function. That trial can save and restore the parser state, read a name and build temporary nodes. Find a cheap way to rule out impossible trials. This optimization can pay off even in the first file of an invocation.
+
+```cpp
+typedef int Count;
+struct Meter {
+    Count value;
+    int read() const;
+    explicit Meter(Count);
+    ~Meter();
+    operator int() const;
+};
+Meter::Meter(Count n) : value(n) {}
+```
+
+1. Mark the first token of each declaration that lets you rule out all three special forms. Which decisions need more than the first token?
+2. Add a filter immediately before the trial, after leading attributes. Examine only tokens already needed to distinguish these declarations. Leave the full grammar responsible for ambiguous prefixes. Include parenthesized names, qualified template names and C++17 deduction guides in your review.
+3. Count attempted trials in a test build. A class with 100 repetitions of `Count fieldN;` and 100 repetitions of `int readN();` should start no special-member trials for these 200 members. Verify that constructors, destructors and conversions still produce their own nodes. Compare diagnostics on an incomplete constructor and AST output on the valid example.
+
+Measure this change separately from replay. Compare both one client and eight clients against the same control. A parser that recognizes a declaration earlier can make each cache hit worth less.
+
 ## PA6 exercise in reusing a type fact
 
 First predict the result.
