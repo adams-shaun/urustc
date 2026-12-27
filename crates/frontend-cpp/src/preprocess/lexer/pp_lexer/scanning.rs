@@ -59,7 +59,7 @@ impl<'a, 's> PPLexer<'a, 's> {
         );
         let cur_ = crate::compat::cpp_try!(reader_.logical(source.begin_offset(), false));
         Ok(Self {
-            vtable_slot_: 0,
+            header_: None,
             source_: source,
             reader_,
             cur_,

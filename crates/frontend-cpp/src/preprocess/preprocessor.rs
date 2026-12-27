@@ -73,6 +73,7 @@ impl Default for SourceLexOptions {
 // Rust destroys members forward. Physically reverse owning fields, retaining
 // every original name and its scope. new evaluates initializers in C++ order.
 pub struct PreprocessorOptions {
+    pub(crate) header_tokens: Option<Box<crate::header_tokens::HeaderCache>>,
     pub source_lex: SourceLexOptions,
     pub command_line: ByteString,
     pub warn_system_headers: bool,
@@ -116,8 +117,14 @@ impl Default for PreprocessorOptions {
 }
 
 impl PreprocessorOptions {
+    /// Share only raw header lexing within a multi-input driver invocation.
+    pub fn enable_header_reuse(&mut self) {
+        self.header_tokens = Some(Box::default());
+    }
+
     pub fn new() -> Self {
         Self {
+            header_tokens: None,
             language: super::source_language_h::SourceLanguage::Cxx,
             target: super::target_model_h::Target::Linux,
             c_freestanding: false,

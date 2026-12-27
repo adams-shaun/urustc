@@ -5,6 +5,7 @@ use super::source_language_h::CEdition;
 use super::translation_reader_h::{SourceChar, TranslationReader};
 use super::utf8_h::Utf8EncodedLength;
 use crate::compat::byte_string::ByteString;
+pub use crate::header_tokens::HeaderCache;
 use std::cell::{Cell, RefCell};
 
 pub struct PPLexerOptions<'s> {
@@ -90,10 +91,7 @@ impl Default for MacroSpellingScratch {
 }
 
 pub struct PPLexer<'a, 's> {
-    // The C++ class is polymorphic: its first word is the PPTokenCursor
-    // vtable pointer, making `new PPLexer` a 176-byte request. Rust dispatch
-    // needs no such word; this one only keeps the request the same size.
-    pub(crate) vtable_slot_: usize,
+    pub(crate) header_: Option<Box<crate::header_tokens::Cursor>>,
     pub(crate) source_: &'a SourceBuffer,
     pub(crate) reader_: TranslationReader<'a, 's>,
     pub(crate) cur_: SourceChar,

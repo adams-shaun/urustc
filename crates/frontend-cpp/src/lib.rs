@@ -322,6 +322,8 @@ pub mod gnu_builtins_h;
 pub mod gnu_mode_types_cpp;
 #[path = "syntax/gnu_names.rs"]
 pub mod gnu_names_h;
+#[path = "preprocess/lexer/pp_lexer/headers.rs"]
+mod header_tokens;
 #[path = "preprocess/macro/hide_sets/storage.rs"]
 pub mod hide_sets_cpp;
 #[path = "preprocess/macro/hide_sets.rs"]

@@ -1,0 +1,8 @@
+#define OFFSET 2
+#pragma pack(push, 1)
+#include <100-header-clients.helper.h>
+#include <100-header-clients.helper.h>
+#pragma pack(pop)
+
+int other();
+int main() { return result() == 29 && other() == 43 ? 0 : 1; }

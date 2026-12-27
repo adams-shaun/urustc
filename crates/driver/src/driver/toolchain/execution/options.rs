@@ -592,6 +592,17 @@ pub fn parse(args: &[ByteString], base: &PreprocessorOptions) -> Result<Invocati
         .optimizer
         .configure_function_merging(merge_functions);
     configure_preprocessor(&mut invocation, includes, &gcc_install_dir)?;
+    if invocation.preprocessor.language == SourceLanguage::Cxx
+        && !invocation.preprocessor.keep_comments
+        && invocation
+            .inputs
+            .iter()
+            .filter(|input| input.kind == InputKind::Source && !input.inferred_c)
+            .nth(1)
+            .is_some()
+    {
+        invocation.preprocessor.enable_header_reuse();
+    }
     Ok(invocation)
 }
 

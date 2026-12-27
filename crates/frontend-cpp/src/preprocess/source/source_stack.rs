@@ -56,6 +56,13 @@ pub(super) enum TextState {
     Embed,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum SourceMode<'env> {
+    Ordinary,
+    KeepComments,
+    Headers(&'env super::pp_lexer_h::HeaderCache),
+}
+
 /// The frame and lexer allocations stay stable even when frames_ grows.
 pub struct SourceStack<'env, 'tu> {
     pub(super) files_: &'env SourceFiles<'tu>,
@@ -74,7 +81,7 @@ pub struct SourceStack<'env, 'tu> {
     pub(super) text_state_: TextState,
     pub(super) allow_va_args_: bool,
     pub(super) hosted_: bool,
-    pub(super) keep_comments_: bool,
+    pub(super) mode_: SourceMode<'env>,
     pub(super) report_splices_: bool,
     pub(super) conditional_escapes_: bool,
     pub(super) cxx_edition_: u8,
@@ -163,10 +170,6 @@ impl<'env, 'tu> SourceStack<'env, 'tu> {
 
     pub fn set_hosted(&mut self, enabled: bool) {
         self.hosted_ = enabled;
-    }
-
-    pub fn set_keep_comments(&mut self, enabled: bool) {
-        self.keep_comments_ = enabled;
     }
 
     pub fn set_report_splices(&mut self, on: bool) {

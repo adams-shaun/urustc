@@ -904,7 +904,9 @@ impl<'env, 'tu> PreprocessorCore<'env, 'tu> {
                 return Ok(Some(file));
             }
             if let Some(file) = search(start, path, index)? {
-                headers.borrow_mut().emplace(name.as_bytes(), (*index, file))?;
+                headers
+                    .borrow_mut()
+                    .emplace(name.as_bytes(), (*index, file))?;
                 return Ok(Some(file));
             }
             if c_source {

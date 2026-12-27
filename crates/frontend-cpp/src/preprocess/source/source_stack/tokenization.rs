@@ -11,7 +11,7 @@ use super::preprocess_error_h::PreprocessError;
 use super::preprocessor_names_h::{PreprocessorNames, VariadicMacroName};
 use super::source_files_h::{SourceFileHandle, SourceFiles, kNoInclusion, kNoLocation};
 use super::source_stack_h::{
-    GuardState, SourceFrameLexer, SourceFrameObserver, SourceStack, TextState,
+    GuardState, SourceFrameLexer, SourceFrameObserver, SourceMode, SourceStack, TextState,
 };
 use crate::compat::byte_string::ByteString;
 use crate::compat::owned::Owned;
@@ -70,7 +70,7 @@ impl<'env, 'tu> SourceStack<'env, 'tu> {
             text_state_: TextState::Source,
             allow_va_args_: false,
             hosted_: false,
-            keep_comments_: false,
+            mode_: SourceMode::Ordinary,
             report_splices_: false,
             conditional_escapes_: false,
             cxx_edition_: 11,
@@ -176,7 +176,17 @@ impl<'env, 'tu> SourceStack<'env, 'tu> {
                     spaced_splice_offsets,
                     ..PPLexerOptions::default()
                 };
-                PPLexer::new(file.data().buffer(), &options).map_err(ExpansionFailure::Source)
+                let mut lexer = PPLexer::new(file.data().buffer(), &options)
+                    .map_err(ExpansionFailure::Source)?;
+                if let SourceMode::Headers(cache) = self.mode_
+                    && included_at != kNoLocation
+                    && !c_source
+                    && !options.assembler
+                    && file.data().has_identity()
+                {
+                    lexer.attach_header(cache, file.data().identity(), &options);
+                }
+                Ok::<_, ExpansionFailure>(lexer)
             },
         )?;
         vector::push(&mut self.frames_, frame).map_err(ExpansionFailure::Allocation)?;
@@ -438,9 +448,19 @@ impl<'env, 'tu> SourceStack<'env, 'tu> {
         {
             return Ok(self.token_ref(peek));
         }
-        if self.keep_comments_ {
-            return self.lex_text_retaining_comments(peek);
+        // Keep the common single-input loop free of cache and context checks.
+        match self.mode_ {
+            SourceMode::Ordinary => self.lex_source_text::<false>(peek),
+            SourceMode::KeepComments => self.lex_text_retaining_comments(peek),
+            SourceMode::Headers(_) => self.lex_source_text::<true>(peek),
         }
+    }
+
+    #[inline(always)]
+    fn lex_source_text<const HEADERS: bool>(
+        &mut self,
+        peek: bool,
+    ) -> Result<&StablePPToken<'tu>, ExpansionFailure> {
         let mut owner = self.frames_.last_mut().unwrap();
         let mut flags = if owner.get().at_line_start.get() {
             kStartOfLine | kLeadingSpace
@@ -450,16 +470,18 @@ impl<'env, 'tu> SourceStack<'env, 'tu> {
         loop {
             let exit = source_frame_lex(&mut *owner, |lexer, frame| {
                 loop {
-                    let space = crate::compat::cpp_try!(
-                        lexer.skip_space().map_err(ExpansionFailure::Source)
-                    );
+                    let (space, lexed) = if HEADERS {
+                        lexer
+                            .next_source_token()
+                            .map_err(ExpansionFailure::Source)?
+                    } else {
+                        let space = lexer.skip_space().map_err(ExpansionFailure::Source)?;
+                        (space, lexer.next_lexed().map_err(ExpansionFailure::Source)?)
+                    };
                     flags |= space;
                     if (space & kStartOfLine) != 0 {
                         frame.at_line_start().set(true);
                     }
-                    let lexed = crate::compat::cpp_try!(
-                        lexer.next_lexed().map_err(ExpansionFailure::Source)
-                    );
                     if lexed.kind.0.wrapping_sub(2) >= 9 {
                         ::std::hint::cold_path();
                         match lexed.kind {

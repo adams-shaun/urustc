@@ -29,7 +29,9 @@ use super::source_files_h::{
     SourceLineState, kNoInclusion, kNoLocation,
 };
 use super::source_language_h::{CEdition, SourceLanguage};
-use super::source_stack_h::{GuardState, SourceFrame, SourceFrameObserver, SourceStack};
+use super::source_stack_h::{
+    GuardState, SourceFrame, SourceFrameObserver, SourceMode, SourceStack,
+};
 use super::target_model_h::{self, WasmFunctionAttribute};
 use super::text_literal_h::{SplitTextLiteral, TextLiteralParts};
 use super::token_kind_h::TokenKind;
@@ -601,7 +603,14 @@ impl Preprocessor<'_, '_> {
             evaluator_: &evaluator,
             definition_parser_: &definition_parser,
         };
-        let source = SourceStack::new(&files, &identifiers, arena, &names, &core);
+        let mut source = SourceStack::new(&files, &identifiers, arena, &names, &core);
+        source.mode_ = if options.keep_comments {
+            SourceMode::KeepComments
+        } else if let Some(cache) = options.header_tokens.as_deref() {
+            SourceMode::Headers(cache)
+        } else {
+            SourceMode::Ordinary
+        };
         // 3. MacroExpander (allocates HideSets::new()).
         let expander =
             match MacroExpander::new(arena, &identifiers, &names, &core, &shared.macro_state_) {
@@ -642,7 +651,6 @@ impl Preprocessor<'_, '_> {
             let config = &mut self.cursor_base_.source_;
             let expander = &mut self.cursor_base_.expander_;
             config.set_hosted(shared.hosted_);
-            config.set_keep_comments(options.keep_comments);
             config.set_assembler(shared.assembler_);
             config.set_report_splices(
                 options.source_lex.warn_spaced_splices && !options.source_lex.suppress_warnings,

@@ -76,6 +76,7 @@ pub fn copy_preprocessor_options(
 ) -> Result<preprocessor_h::PreprocessorOptions, StringError> {
     // The original copy constructs the members in declaration order.
     Ok(preprocessor_h::PreprocessorOptions {
+        header_tokens: None,
         language: base.language,
         target: base.target,
         c_freestanding: base.c_freestanding,
