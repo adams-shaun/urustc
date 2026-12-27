@@ -326,7 +326,7 @@ impl Drop for Test {
         drop(mem::take(&mut self.yes));
     }
 }
-const kMaxCases: u64 = 256;
+const kMaxCases: u64 = 512;
 /// The most blocks of tests one switch can replace: as many as it can have
 /// cases, for a match tests one variant in each block.
 const kRegionBlocks: usize = kMaxCases as usize;

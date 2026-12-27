@@ -1,0 +1,4 @@
+# explicit-outcomes
+
+count(/cmp /) == 1 in @kind_of
+count(load) == 1 in @kind_of
