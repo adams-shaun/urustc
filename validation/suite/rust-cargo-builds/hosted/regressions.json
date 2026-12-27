@@ -1177,6 +1177,7 @@
     "pa43/tests/hosted-shared-future-frames.json",
     "pa43/tests/hosted-thread-local-across-await.json",
     "pa45/tests/hosted-library-inline-functions.json",
+    "pa45/tests/hosted-library-private-functions.json",
     "pa27/tests/hosted-shifted-subslice.json",
     "pa27/tests/hosted-cyclic-aggregate-invalid-code.json",
     "pa27/tests/hosted-cyclic-aggregate-invalid-flag.json",

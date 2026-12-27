@@ -1287,11 +1287,15 @@ pub struct Program {
     /// program, which no other unit's code can name the unnamed parts
     /// of, the procedures and globals without a linker name of their
     /// own bind internally, so the backend may inline one into its
-    /// callers and drop it, or drop one nothing reaches. The course's
-    /// LowIR text states none of this.
+    /// callers and drop it, or drop one nothing reaches. So do the
+    /// procedures of a library that is [`Program::private`]. The
+    /// course's LowIR text states none of this.
     pub object_view: bool,
     /// Whether the unit is a program: its entry is lowered.
     pub rooted: bool,
+    /// Whether the unit is a library that shares no instances, so that
+    /// its clients name only the procedures that have a linker name.
+    pub private: bool,
     /// The `global_asm!` blocks' invocations, printed after the functions
     /// as `assembly_global` lines.
     pub assembly_globals: Vec<AsmUse>,
@@ -1407,26 +1411,22 @@ impl Program {
         }
     }
 
-    /// Whether the unit is a program whose unnamed parts bind
-    /// internally ([`Program::object_view`]).
-    fn private(&self) -> bool {
-        self.object_view && self.rooted
-    }
-
     /// Whether defined procedure `f` binds internally as an unnamed
-    /// part of a program's object.
+    /// part of a program's object ([`Program::object_view`]) or of a
+    /// library's ([`Program::private`]).
     pub fn private_function(&self, f: &Function) -> bool {
         !f.declare
             && !f.entry
             && !f.weak
             && !self.symbols.named.contains_key(&f.sym)
-            && self.private()
+            && self.object_view
+            && (self.rooted || self.private)
     }
 
     /// Whether defined global `g` binds internally as an unnamed part of
     /// a program's object.
     pub fn private_global(&self, g: &Global) -> bool {
-        !g.declare && g.name == u32::MAX && self.private()
+        !g.declare && g.name == u32::MAX && self.object_view && self.rooted
     }
 
     /// An integer literal operand holding `bits`.

@@ -16,6 +16,7 @@
 //! compilation, but no declaration.
 
 use crate::bodies::{Bodies, BodyKind, Place, Rvalue, StmtKind};
+use crate::lints::linkage::{HINT_COLD, HINT_NEVER};
 use crate::names::{Crate, DefKind, FxMap, NONE, Ns, PUBLIC};
 use crate::syntax::{AsmDir, ItemKind, Kind, NodeId};
 use crate::types::traits::TraitRef;
@@ -528,9 +529,11 @@ impl<'a> Walk<'a> {
             let body = &t.bodies.bodies[at as usize];
             let [_, values, ..] = t.bodies.ranges(at as usize);
             let hints = t.hints.get(&def).copied().unwrap_or(0);
+            let expanded =
+                t.optimized && values.len() <= EXPANDED && hints & (HINT_NEVER | HINT_COLD) == 0;
             body.closure == NONE
                 && body.inline == NONE
-                && (t.optimized && values.len() <= EXPANDED
+                && (expanded
                     || super::copied::copied(&self.typed.types, t.bodies, at as usize, hints))
         };
         !t.provided.contains_key(&def)

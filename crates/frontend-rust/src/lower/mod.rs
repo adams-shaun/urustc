@@ -639,6 +639,7 @@ pub fn lower_crate(
         }
     }
     lower.p.object_view = unit.object_view;
+    lower.p.private = unit.private;
     lower.p.native = unit.native.then(Box::default);
     lower.check_exported_c(&unit.linkage.exported)?;
     lower.link_exports(&unit.linkage.exported, |def| {

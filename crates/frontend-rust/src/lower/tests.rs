@@ -91,6 +91,7 @@ fn lowered(
         linkage: &linter.linkage,
         source_core: false,
         provided: Default::default(),
+        private: false,
         threads: Threads::ONE,
         sites: None,
         unwind: false,

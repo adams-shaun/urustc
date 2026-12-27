@@ -2546,6 +2546,63 @@
       ]
     },
     {
+      "name": "compiled-private-path",
+      "files": [
+        "compiled/ledger.rs",
+        "compiled/use_ledger.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/ledger.rs",
+            "--crate-type=lib",
+            "-Copt-level=3",
+            "-Cpanic=unwind"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_ledger.rs",
+            "--extern",
+            "ledger=libledger.rlib",
+            "-Copt-level=3",
+            "-Cpanic=unwind"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/ledger.rs"
+          ]
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_ledger.rs",
+            "--extern",
+            "ledger=libledger.rlib",
+            "-Copt-level=0",
+            "-Cpanic=unwind",
+            "-o",
+            "ledger_unoptimized"
+          ],
+          "status": 0
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "use_ledger",
+          "status": 0
+        },
+        {
+          "program": "ledger_unoptimized",
+          "status": 0
+        }
+      ]
+    },
+    {
       "name": "compiled-generic-relays",
       "files": [
         "compiled/relays.rs",

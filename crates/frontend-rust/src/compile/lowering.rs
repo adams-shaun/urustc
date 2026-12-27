@@ -104,6 +104,7 @@ pub(super) fn lower_program(
         linkage,
         source_core: request.source.provides() && request.source.profile().is_some(),
         provided: Default::default(),
+        private: false,
         threads: request.threads,
         sites: None,
         platform: request.platform,
@@ -149,6 +150,14 @@ pub(super) fn lower_program(
             };
             reach::reached(k, typed, templates, roles.iter().copied())
         });
+        // An optimized unit keeps to itself what no client reaches: it
+        // compiles such a function where it calls it, under no symbol.
+        if request.level > 0 {
+            unit.private = true;
+            if let Some(reached) = &reached {
+                (unit.provided.roots).retain(|&def| reached[def as usize]);
+            }
+        }
         crate::metadata::numbers::settle(k, typed, reached.as_deref());
     }
     // A source crate's instances are keyed by their erased types: the

@@ -98,6 +98,14 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    its callees into every client. For a concrete wrapper without an
    inline hint, reuse the provider's native entry in this case. Keep
    explicit inline hints and bodies needed for constant evaluation.
+   A private function that only ordinary functions of the library call can
+   be reached by no client. An optimized library can keep it to itself: give
+   it no symbol, and the optimizer may move its only call into place or leave
+   out what no call asks for. The [ledger](../../validation/suite/rust-cargo-builds/tests/direct/compiled/ledger.rs)
+   then links without its foreign function. Find out what clients reach
+   before you do this. A private function can also be called by
+   [a generic or inline body, a provided method or a macro, stand in a constant
+   or a static, or belong to a type behind an object or an `impl Trait`](../../validation/suite/rust-cargo-builds/tests/spec/hosted-library-private-functions/tools.rs).
 3. **Load on demand.** For `--extern`, admit each compiled crate once per
    invocation. Check its identity and dependency mapping. Read a generic
    template when the client needs it. Generate the client's own instances

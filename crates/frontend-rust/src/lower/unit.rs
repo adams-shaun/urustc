@@ -39,6 +39,9 @@ pub struct Unit<'a> {
     pub source_core: bool,
     /// What a source core's unit compiles for its clients.
     pub provided: Provided,
+    /// Whether no client names a procedure that has no symbol of its own
+    /// ([`crate::lowered::Program::private`]).
+    pub private: bool,
     /// The threads that may lower its bodies, which leave no trace in it.
     pub threads: Threads,
     /// What locates the call sites of caller locations.

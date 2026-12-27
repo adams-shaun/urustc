@@ -71,6 +71,10 @@ failing case keeps its folders for diagnosis.
     and `a` from the slice. Direct calls also check the end of the slice.
     The library's `next_index` computes a constant in the client and
     wraps at runtime even when the client enables overflow checks.
+  - `compiled-private-path` removes the [library source](direct/compiled/ledger.rs)
+    and links [its client](direct/compiled/use_ledger.rs) without a
+    definition of `optional_audit`. Only the private `settle` refers to it, on
+    a path that its one caller never asks for.
   - `compiled-small-accessor` removes the [library source](direct/compiled/accessor.rs)
     and [re-export source](direct/compiled/reexport_accessor.rs) before
     optimizing [the client](direct/compiled/use_accessor.rs) at level 3.

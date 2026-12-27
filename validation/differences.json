@@ -829,7 +829,7 @@
     "test": "rust-library-bindings/tests/spec/hosted-destructuring-order/main.rs",
     "path": "rust-cargo-builds/hosted/regressions.json",
     "before": "f0559303d2d6668854e8f4e2830d9b5209a93470",
-    "after": "0d575ca96e31909021502d76066039a3f2f78deb",
+    "after": "5debb7b9ace9830f0d21d6eaa47ac3f872a13169",
     "reason": "Lists the programs over the standard library that urustc adds to earlier lessons. None of RustGM's is removed."
   },
   {
@@ -892,15 +892,15 @@
     "test": "rust-cargo-builds/tests/direct/configured_out_harness.rs",
     "path": "rust-cargo-builds/tests/README.md",
     "before": "786224a6e863e2bb3750aafb316d3ba145c22c44",
-    "after": "59d8310599e34bd1568b5d0cb711425348f55901",
-    "reason": "Describes the added harness cases, the cases on lints in macro output and the case on clashing symbols."
+    "after": "131fa4203d676d8ac745e45d96d9f53ba0eabbb3",
+    "reason": "Describes the added harness cases, the cases on lints in macro output and the case on clashing symbols. Describes the added case `compiled-private-path`."
   },
   {
     "test": "rust-cargo-builds/tests/direct/configured_out_harness.rs",
     "path": "rust-cargo-builds/tests/outcomes.json",
     "before": "345570bf45bf4b89558ac364be78e3ef73d707ce",
-    "after": "8981c2897b1cd4ad8f2e3549e0c6bf4adbe0dc34",
-    "reason": "Declares the added cases `test-harness-configured-out`, `test-harness-repeated`, `test-harness-raw-names`, `macro-item-lints`, `macro-item-lints-own`, `compiled-edition2015-test`, `compiled-cross-crate-const-cell`, `compiled-cross-crate-const-cell-reject`, `compiled-extern-format-check`, `compiled-extern-format-reject`, `compiled-macro-crate-and-unused-extern`, `compiled-dylib-duplicate-std-reject`, `compiled-clashing-symbols`, `compiled-clashing-symbols-optimized`, `compiled-cdylib-shared-static` and `transmute-sizes`. The other cases are the same."
+    "after": "b921561aee2bcc9523e8ec81d73110a908acb80c",
+    "reason": "Declares the added cases `test-harness-configured-out`, `test-harness-repeated`, `test-harness-raw-names`, `macro-item-lints`, `macro-item-lints-own`, `compiled-edition2015-test`, `compiled-cross-crate-const-cell`, `compiled-cross-crate-const-cell-reject`, `compiled-extern-format-check`, `compiled-extern-format-reject`, `compiled-macro-crate-and-unused-extern`, `compiled-dylib-duplicate-std-reject`, `compiled-clashing-symbols`, `compiled-clashing-symbols-optimized`, `compiled-cdylib-shared-static` and `transmute-sizes`. The other cases are the same. Declares the added case `compiled-private-path`."
   },
   {
     "test": "rust-intrinsics-and-atomics/tests/spec/hosted-large-moves/main.rs",

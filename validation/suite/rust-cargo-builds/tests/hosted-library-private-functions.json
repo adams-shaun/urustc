@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-library-private-functions/main.rs": "9dcf86b9f9a24af0f414dc6d9c5c45f16a80f767011142722e0a21d0ad9b32f6",
+    "spec/hosted-library-private-functions/tools.rs": "552dcbb6390d57e1fb607103cbc19d3313c4db8b8f951c6301b647e36ad6b119"
+  },
+  "guests": [
+    {
+      "name": "tools",
+      "edition": "2024",
+      "source": "spec/hosted-library-private-functions/tools.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-library-private-functions/main.rs"
+    }
+  ],
+  "stdout": "9 p\n50\nLOUD\n[4, 28] 25\nSome(2) count from 2\ncount is done\n1\nbox is done\n[2, 1, 0]\n[client 4]\n4\n"
+}
