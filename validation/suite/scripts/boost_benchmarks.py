@@ -350,8 +350,7 @@ def publish(args):
         label='Boost tests; all three compilers', message=f'{sum(boost_ci.SUITES.values()):,} / {sum(boost_ci.SUITES.values()):,}',
         color='166534')))
     # Reuse the compact rounded badges of the other performance lanes.
-    labels = {'epyc': 'EPYC', 'intel': 'Intel', 'github-intel': 'CI Intel'}
-    for platform, caption in labels.items():
+    for platform, caption in benchmark_hosts.HOSTS.items():
         for phase in ('compile', 'runtime'):
             for reference in ('gcc', 'clang'):
                 path = directory / (platform + '-' + phase + '-' + reference + '.svg')

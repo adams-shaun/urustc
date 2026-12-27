@@ -5,11 +5,11 @@ import math
 from pathlib import Path
 
 import benchmark_hosts
+from benchmark_hosts import HOSTS
 import public_benchmarks
 from publish_benchmark_badges import badge_svg
 import rustc_perf
 
-HOSTS = {'epyc': 'EPYC', 'intel': 'Intel', 'github-intel': 'CI Intel'}
 # The suites that compare urustc with rustc: their index titles and the speeds that each has.
 RUST_SPEEDS = ('compile-O0', 'compile-O3', 'runtime')
 # Results up to v0.17.1 do not have these, and a host may keep one for long.

@@ -114,7 +114,7 @@ class WasmBenchmarkTests(unittest.TestCase):
             self.assertTrue((target / 'wasm/history' / ('a'*40) / 'github-intel/standard/wasm.md').is_file())
             svg = (target / 'wasm/github-intel-simd128-runtime-clang.svg').read_text()
             self.assertIn('1.50', svg)
-            self.assertIn('CI Intel', svg)
+            self.assertIn('>Intel</text>', svg)
             self.assertLess(benchmark_publication.prepare(target)['bytes'], 2*1024*1024)
             dirty = document()
             dirty['metadata']['dirty'] = True

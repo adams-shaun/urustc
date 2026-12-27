@@ -8,11 +8,12 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 
-from benchmark_hosts import BACKEND_CAPTIONS
+from benchmark_hosts import BACKEND_CAPTIONS, HOST_NAMES
 from library_benchmark_badges import HOSTS, RUST, rust_badges
 from publish_benchmark_badges import badge_svg
 
 CAPTIONS = {**HOSTS, **BACKEND_CAPTIONS}
+NAMES = {**HOST_NAMES, **BACKEND_CAPTIONS}
 STALE_COMMITS = 10
 HIDDEN_COMMITS = 100
 NS = '{http://www.w3.org/2000/svg}'
@@ -172,7 +173,7 @@ def refresh(target, main, repo, compare=comparison):
             age += ' (stale badge)'
         revision = row['revision']
         cpu = row['cpu'].replace('|', '\\|').replace('\n', ' ')
-        lines.append(f"| {row['workload']} | {CAPTIONS[row['host']]} | {cpu} | "
+        lines.append(f"| {row['workload']} | {NAMES[row['host']]} | {cpu} | "
                      f"[`{revision[:9]}`](https://github.com/{repo}/commit/{revision}) | "
                      f"{row['measured_at']} | {age} | [Results]({row['report']}) |")
     (target / 'freshness.md').write_text('\n'.join(lines) + '\n')

@@ -52,7 +52,7 @@ class InternalBenchmarkTests(unittest.TestCase):
             self.assertIn('Historical local snapshot', (directory / 'intel/report.md').read_text())
             self.assertIn('4.46×', (directory / 'intel-compile-gcc.svg').read_text())
             self.assertIn('>Intel</text>', (directory / 'intel-compile-gcc.svg').read_text())
-            self.assertIn('>CI Intel</text>', (directory / 'github-intel-compile-gcc.svg').read_text())
+            self.assertIn('>Intel</text>', (directory / 'github-intel-compile-gcc.svg').read_text())
             self.assertIn('n/m', (directory / 'epyc-compile-gcc.svg').read_text())
             data = self.baseline()
             data['metadata']['revision'] = 'b' * 40

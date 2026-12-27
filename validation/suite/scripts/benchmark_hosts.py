@@ -3,6 +3,10 @@ import json
 import subprocess
 
 
+# What the badges call each host. EPYC and hosted Intel are both CI runners.
+HOSTS = {'epyc': 'EPYC', 'intel': 'Intel', 'github-intel': 'Intel'}
+# A table can hold both Intel hosts.
+HOST_NAMES = {'epyc': 'EPYC', 'github-intel': 'Intel', 'intel': 'Intel (dedicated)'}
 BACKEND_CAPTIONS = {'x86_64-linux-gnu': 'x86-64', 'wasm32-wasip1': 'WASI', 'aarch64-linux-gnu': 'Arm64'}
 
 
@@ -37,8 +41,7 @@ def source_metadata(repo_root):
 
 def library_index(directory, title, metadata_name='metadata.json', report_name='report.md', index_name='report.md'):
     rows = []
-    for platform, label in [('epyc', 'EPYC (CI)'), ('github-intel', 'Intel (CI)'),
-                            ('intel', 'Intel (dedicated)')]:
+    for platform, label in HOST_NAMES.items():
         metadata = directory / platform / metadata_name
         if not metadata.is_file():
             continue

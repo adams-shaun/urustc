@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark_freshness as freshness
+from benchmark_hosts import library_index
 from publish_benchmark_badges import badge_svg
 
 
@@ -55,7 +56,21 @@ class FreshnessTests(unittest.TestCase):
             path, _ = self.make_group(root, value='n/m', host='github-intel')
             freshness.refresh(root, 'b' * 40, 'owner/repo', lambda *args: self.age(100))
             self.assertNotIn('n/m*', path.read_text())
-            self.assertIn('>CI Intel</text>', path.read_text())
+            self.assertIn('>Intel</text>', path.read_text())
+
+    def test_tables_tell_the_two_intel_hosts_apart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for host in ('epyc', 'intel', 'github-intel'):
+                (root / 'godot' / host).mkdir(parents=True)
+                (root / 'godot' / host / 'metadata.json').write_text(json.dumps(dict(revision='a' * 40, cpu='a CPU')))
+            freshness.refresh(root, 'b' * 40, 'owner/repo', lambda *args: self.age(1))
+            ages = (root / 'freshness.md').read_text()
+            library_index(root / 'godot', 'Godot benchmark hosts')
+            index = (root / 'godot/report.md').read_text()
+            for name in ('EPYC', 'Intel', 'Intel (dedicated)'):
+                self.assertEqual(ages.count(f'| godot | {name} |'), 1)
+                self.assertEqual(index.count(f'| {name} | a CPU |'), 1)
 
     def test_very_old_number_has_a_stale_badge_until_it_is_measured_again(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -185,7 +200,7 @@ class FreshnessTests(unittest.TestCase):
             for path in root.rglob('*.svg'):
                 text = path.read_text()
                 ET.fromstring(text)
-                self.assertIn('>CI Intel</text>', text)
+                self.assertIn('>Intel</text>', text)
                 self.assertIn('3.00×*', text)
                 self.assertIn('compile &amp; verify', text)
 
