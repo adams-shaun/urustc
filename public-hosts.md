@@ -4,5 +4,5 @@ Each host retains its last measurement. Compare the CPU model and measured commi
 
 | Host | CPU | Measured compiler | Report |
 |---|---|---|---|
-| EPYC | AMD EPYC 9V74 80-Core Processor | `0c4a0141f` | [Results](epyc/report.md) |
+| EPYC | AMD EPYC 7763 64-Core Processor | `42e8d622e` | [Results](epyc/report.md) |
 | Intel | Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz | `dd2aa5ce8` | [Results](github-intel/report.md) |
