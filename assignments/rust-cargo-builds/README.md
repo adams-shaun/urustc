@@ -100,7 +100,9 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    a closure or function to a generic helper can bring that helper and
    its callees into every client. For a concrete wrapper without an
    inline hint, reuse the provider's native entry in this case. Keep
-   explicit inline hints and bodies needed for constant evaluation.
+   explicit inline hints and bodies needed for constant evaluation. A body
+   that is [little more than a few calls](../../validation/suite/rust-cargo-builds/tests/spec/hosted-library-short-callers/postage.rs)
+   of ordinary functions is still small: what they do is not repeated.
    A private function that only ordinary functions of the library call can
    be reached by no client. An optimized library can keep it to itself: give
    it no symbol, and the optimizer may move its only call into place or leave

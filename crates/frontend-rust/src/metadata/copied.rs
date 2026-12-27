@@ -19,10 +19,10 @@ use crate::lints::linkage::{HINT_ALWAYS, HINT_COLD, HINT_INLINE, HINT_NEVER};
 use crate::types::ty::{TyKind, Types};
 
 /// The most values and blocks an unhinted function's body has.
-const VALUES: usize = 24;
-const BLOCKS: usize = 8;
+const VALUES: usize = 32;
+const BLOCKS: usize = 12;
 /// The most calls it makes, when it is not cold.
-const CALLS: usize = 3;
+const CALLS: usize = 6;
 
 /// Whether clients compile body `at` for their direct calls of its
 /// function, whose attributes give `hints`.

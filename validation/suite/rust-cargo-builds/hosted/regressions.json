@@ -1179,6 +1179,7 @@
     "pa45/tests/hosted-library-destructors.json",
     "pa45/tests/hosted-library-inline-functions.json",
     "pa45/tests/hosted-library-private-functions.json",
+    "pa45/tests/hosted-library-short-callers.json",
     "pa27/tests/hosted-shifted-subslice.json",
     "pa27/tests/hosted-cyclic-aggregate-invalid-code.json",
     "pa27/tests/hosted-cyclic-aggregate-invalid-flag.json",

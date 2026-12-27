@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-library-short-callers/main.rs": "f32cde823656e99c14d2883738c0033a801edf3f22422c77033928523c601781",
+    "spec/hosted-library-short-callers/postage.rs": "75473389afbd4366fe33a30d96d6704a9f9d664b7c35d3b246c1465e320763d2"
+  },
+  "guests": [
+    {
+      "name": "postage",
+      "edition": "2024",
+      "source": "spec/hosted-library-short-callers/postage.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-library-short-callers/main.rs"
+    }
+  ],
+  "stdout": "12 246\n250\n[62, 65]\n",
+  "lowir_checks": [
+    "@quote reaches binary xor",
+    "@quote_all avoids binary"
+  ]
+}
