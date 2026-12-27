@@ -1,0 +1,148 @@
+machine_ir x86_64 <host-target>
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+global @cells
+  storage data
+  item u32 1
+  item u32 4
+  item u32 7
+  item u32 10
+  item u32 13
+  item u32 16
+  item u32 2
+  item u32 5
+  item u32 8
+  item u32 11
+  item u32 14
+  item u32 17
+  item u32 3
+  item u32 6
+  item u32 9
+  item u32 12
+  item u32 15
+  item u32 1
+  item u32 4
+  item u32 7
+
+function @mix
+  abi
+    param %row -> rdi : ptr
+    param %at -> rsi : i64
+    return u32 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve <gpr0> <gpr1> <gpr2> <gpr3> <gpr4>
+    temp %v10 -> [rbp-<off0>] : u32
+
+  block ^entry
+    lea rdi, [rdi+rsi*4]
+    load.u32 rax, [rdi]
+    load.u32 rcx, [rdi+<off0>]
+    load.u32 rdx, [rdi+<off1>]
+    load.u32 rsi, [rdi+<off2>]
+    load.u32 r8, [rdi+<off3>]
+    load.u32 r9, [rdi+<off4>]
+    load.u32 <gpr0>, [rdi+<off5>]
+    load.u32 <gpr3>, [rdi+<off6>]
+    load.u32 <gpr4>, [rdi+<off7>]
+    load.u32 <gpr2>, [rdi+<off8>]
+    load.u32 <gpr1>, [rdi+<off9>]
+    load.u32 rdi, [rdi+<off10>]
+    store.u32 [rbp-<off0>], <gpr1>
+    zext.i32 <gpr1>, rax
+    imul.u32 <gpr1>, rdi
+    xor.u32 <gpr1>, 11
+    imul.u32 <gpr1>, [rbp-<off0>]
+    xor.u32 <gpr1>, 10
+    imul.u32 <gpr1>, <gpr2>
+    xor.u32 <gpr1>, 9
+    imul.u32 <gpr1>, <gpr4>
+    xor.u32 <gpr1>, 8
+    imul.u32 <gpr1>, <gpr3>
+    xor.u32 <gpr1>, 7
+    imul.u32 <gpr1>, <gpr0>
+    xor.u32 <gpr1>, 6
+    imul.u32 <gpr1>, r9
+    xor.u32 <gpr1>, 5
+    imul.u32 <gpr1>, r8
+    xor.u32 <gpr1>, 4
+    imul.u32 <gpr1>, rsi
+    xor.u32 <gpr1>, 3
+    imul.u32 <gpr1>, rdx
+    xor.u32 <gpr1>, 2
+    imul.u32 <gpr1>, rcx
+    xor.u32 <gpr1>, 1
+    add.u32 <gpr1>, rax
+    imul.u32 <gpr1>, 31
+    add.u32 <gpr1>, rcx
+    imul.u32 <gpr1>, 31
+    add.u32 <gpr1>, rdx
+    imul.u32 <gpr1>, 31
+    add.u32 <gpr1>, rsi
+    imul.u32 <gpr1>, 31
+    add.u32 <gpr1>, r8
+    imul.u32 <gpr1>, 31
+    add.u32 <gpr1>, r9
+    imul.u32 <gpr1>, 31
+    add.u32 <gpr1>, <gpr0>
+    imul.u32 <gpr1>, 31
+    add.u32 <gpr1>, <gpr3>
+    imul.u32 <gpr1>, 31
+    lea.i32 rax, [<gpr1>+<gpr4>]
+    imul.u32 rax, 31
+    add.u32 rax, <gpr2>
+    imul.u32 rax, 31
+    add.u32 rax, [rbp-<off0>]
+    imul.u32 rax, 31
+    add.u32 rax, rdi
+    imul.u32 rax, 31
+    ret rax
+
+function @two
+  abi
+    param %row -> rdi : ptr
+    param %at -> rsi : i64
+    return u32 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    load.u32 rax, [rdi+rsi*4]
+    sub.u32 rax, [rdi+rsi*4+<off0>]
+    ret rax
+
+function @main
+  abi
+    return i32 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve <gpr0>
+
+  block ^entry
+    lea rdi, @cells
+    mov rsi, 5
+    call @mix [args=(rsi,rdi)]
+    mov <gpr0>, 0
+    cmp.u32 rax, 3401585051
+    setne <gpr0>
+    lea rdi, @cells
+    mov rsi, 5
+    call @two [args=(rsi,rdi)]
+    cmp.u32 rax, 14
+    setne rax
+    movzx rax, rax
+    or.u32 rax, <gpr0>
+    ret rax

@@ -1,0 +1,148 @@
+machine_ir x86_64 linux
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+global @cells
+  storage data
+  item u32 1
+  item u32 4
+  item u32 7
+  item u32 10
+  item u32 13
+  item u32 16
+  item u32 2
+  item u32 5
+  item u32 8
+  item u32 11
+  item u32 14
+  item u32 17
+  item u32 3
+  item u32 6
+  item u32 9
+  item u32 12
+  item u32 15
+  item u32 1
+  item u32 4
+  item u32 7
+
+function @mix
+  abi
+    param %row -> rdi : ptr
+    param %at -> rsi : i64
+    return u32 -> rax
+  frame
+    stack_size 48
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx r12 r13 r14 r15
+    temp %v10 -> [rbp-8] : u32
+
+  block ^entry
+    lea rdi, [rdi+rsi*4]
+    load.u32 rax, [rdi]
+    load.u32 rcx, [rdi+4]
+    load.u32 rdx, [rdi+8]
+    load.u32 rsi, [rdi+12]
+    load.u32 r8, [rdi+16]
+    load.u32 r9, [rdi+20]
+    load.u32 rbx, [rdi+24]
+    load.u32 r14, [rdi+28]
+    load.u32 r15, [rdi+32]
+    load.u32 r13, [rdi+36]
+    load.u32 r12, [rdi+40]
+    load.u32 rdi, [rdi+44]
+    store.u32 [rbp-8], r12
+    zext.i32 r12, rax
+    imul.u32 r12, rdi
+    xor.u32 r12, 11
+    imul.u32 r12, [rbp-8]
+    xor.u32 r12, 10
+    imul.u32 r12, r13
+    xor.u32 r12, 9
+    imul.u32 r12, r15
+    xor.u32 r12, 8
+    imul.u32 r12, r14
+    xor.u32 r12, 7
+    imul.u32 r12, rbx
+    xor.u32 r12, 6
+    imul.u32 r12, r9
+    xor.u32 r12, 5
+    imul.u32 r12, r8
+    xor.u32 r12, 4
+    imul.u32 r12, rsi
+    xor.u32 r12, 3
+    imul.u32 r12, rdx
+    xor.u32 r12, 2
+    imul.u32 r12, rcx
+    xor.u32 r12, 1
+    add.u32 r12, rax
+    imul.u32 r12, 31
+    add.u32 r12, rcx
+    imul.u32 r12, 31
+    add.u32 r12, rdx
+    imul.u32 r12, 31
+    add.u32 r12, rsi
+    imul.u32 r12, 31
+    add.u32 r12, r8
+    imul.u32 r12, 31
+    add.u32 r12, r9
+    imul.u32 r12, 31
+    add.u32 r12, rbx
+    imul.u32 r12, 31
+    add.u32 r12, r14
+    imul.u32 r12, 31
+    lea.i32 rax, [r12+r15]
+    imul.u32 rax, 31
+    add.u32 rax, r13
+    imul.u32 rax, 31
+    add.u32 rax, [rbp-8]
+    imul.u32 rax, 31
+    add.u32 rax, rdi
+    imul.u32 rax, 31
+    ret rax
+
+function @two
+  abi
+    param %row -> rdi : ptr
+    param %at -> rsi : i64
+    return u32 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    load.u32 rax, [rdi+rsi*4]
+    sub.u32 rax, [rdi+rsi*4+4]
+    ret rax
+
+function @main
+  abi
+    return i32 -> rax
+  frame
+    stack_size 16
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx
+
+  block ^entry
+    lea rdi, @cells
+    mov rsi, 5
+    call @mix [args=(rsi,rdi)]
+    mov rbx, 0
+    cmp.u32 rax, 3401585051
+    setne rbx
+    lea rdi, @cells
+    mov rsi, 5
+    call @two [args=(rsi,rdi)]
+    cmp.u32 rax, 14
+    setne rax
+    movzx rax, rax
+    or.u32 rax, rbx
+    ret rax

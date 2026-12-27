@@ -201,6 +201,12 @@ address of a frame slot that a block writes to needs no register, as at a
 store, so it cannot be in one of the block's own. `turned` then has no slot
 left, and the loop of `fold` stores and reads at most one.
 
+In `525-many-places-near-one-element` at O3, `mix` reads twelve numbers near
+one element and needs all of them later. An address with a base and an index
+keeps both in registers until its last use. Where many loads share the two,
+compute their sum once and name it with a distance. In `two` there are only
+two loads, and each can name the base and the index.
+
 When combining scaled arithmetic with an address calculation, preserve the
 operation width, wrapped bits, live intermediate values and any observed flags.
 Include both the base and index when considering reuse at a scalar load;

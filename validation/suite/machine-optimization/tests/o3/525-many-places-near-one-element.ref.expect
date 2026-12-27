@@ -1,0 +1,3 @@
+# explicit-outcomes
+count(/\*4/) <= 1 in @mix
+count(/\*4/) == 2 in @two

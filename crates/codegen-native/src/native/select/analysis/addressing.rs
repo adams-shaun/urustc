@@ -1,4 +1,8 @@
 use super::*;
+
+/// The uses that an address with an index is computed in again.
+const kElementUses: u32 = 8;
+
 impl<'q> Selecting<'q> {
     pub fn place_uses(&mut self) -> Result<(), Error> {
         let program = self.program();
@@ -512,6 +516,15 @@ impl<'q> Selecting<'q> {
                             && t.uses > 1
                             && expr.kind == AddrKind::Symbol
                             && this.symbol_access(expr.base).is_thread_local()
+                        {
+                            return Ok(());
+                        }
+                        // Many places near one element share a register, so
+                        // that its base and index need not stay in two.
+                        if this.state_.level_ >= 1
+                            && t.uses > kElementUses
+                            && expr.index != kNoId
+                            && expr.kind == AddrKind::Temp
                         {
                             return Ok(());
                         }
