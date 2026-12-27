@@ -92,7 +92,7 @@ function @main
     call @less [args=(rsi,rdi)]
     zext.i32 <gpr0>, rax
     mov rdi, 2
-    mov rsi, 2
+    mov rsi, rdi
     call @less [args=(rsi,rdi)]
     zext.i32 <gpr3>, rax
     mov rdi, 1

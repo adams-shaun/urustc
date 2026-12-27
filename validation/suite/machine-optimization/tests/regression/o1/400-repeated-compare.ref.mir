@@ -99,7 +99,7 @@ function @main
     call @three_way [args=(rsi,rdi)]
     zext.i32 r14, rax
     mov rdi, 2
-    mov rsi, 2
+    mov rsi, rdi
     call @three_way [args=(rsi,rdi)]
     zext.i32 r15, rax
     mov rdi, 1
@@ -108,12 +108,12 @@ function @main
     call @not_every_edge [args=(rdx,rsi,rdi)]
     zext.i32 r13, rax
     mov rdi, 2
-    mov rsi, 2
+    mov rsi, rdi
     mov rdx, 0
     call @not_every_edge [args=(rdx,rsi,rdi)]
     zext.i32 r12, rax
     mov rdi, 2
-    mov rsi, 2
+    mov rsi, rdi
     mov rdx, 1
     call @not_every_edge [args=(rdx,rsi,rdi)]
     zext.i32 r10, rax

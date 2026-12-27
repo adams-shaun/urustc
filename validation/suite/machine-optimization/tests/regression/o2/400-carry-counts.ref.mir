@@ -150,7 +150,7 @@ function @main
     call @count_below [args=(rdx,rsi,rdi)]
     zext.i32 rbx, rax
     mov rdi, 5
-    mov rsi, 5
+    mov rsi, rdi
     mov rdx, 10
     call @count_at_least [args=(rdx,rsi,rdi)]
     zext.i32 r14, rax

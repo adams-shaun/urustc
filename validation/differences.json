@@ -950,5 +950,47 @@
     "before": "33f0bb90e07a8d3e163b63c1ce98c3e9f5c8088b",
     "after": "86428b07b940c2f81a7266fe9ff3562ef980121c",
     "reason": "Describes the added test that declares and defines C symbols with several signatures."
+  },
+  {
+    "test": "machine-optimization/tests/regression/o1/400-repeated-compare.t",
+    "path": "machine-optimization/tests/regression/o1/400-repeated-compare.ref.mir",
+    "before": "04037e33b61026a3d542a3b8358444d5a1207b75",
+    "after": "c54d304d95259d119f2b1472b7684c6e522f1b50",
+    "reason": "The caller already has the same integer literal in a live argument register. Copy it to the second destination, preserving both argument values and the call order."
+  },
+  {
+    "test": "machine-optimization/tests/regression/o1/400-repeated-compare.t",
+    "path": "machine-optimization/tests/regression/o1/400-repeated-compare.ref.cmir",
+    "before": "29cf6f036cc1857192c7a03bd0798c1cc18dbb7d",
+    "after": "e7dd63e198e16359e2e348636f18fd84f513acd5",
+    "reason": "The caller already has the same integer literal in a live argument register. Copy it to the second destination, preserving both argument values and the call order."
+  },
+  {
+    "test": "machine-optimization/tests/regression/o1/400-select-of-one-and-zero-is-the-condition.t",
+    "path": "machine-optimization/tests/regression/o1/400-select-of-one-and-zero-is-the-condition.ref.mir",
+    "before": "ed65d7d0ec826ddfeb3a7e45c96618a0a9255037",
+    "after": "7ab482922b2fee2da3536b5dcb74d80a43acebb2",
+    "reason": "The caller already has the same integer literal in a live argument register. Copy it to the second destination, preserving both argument values and the call order."
+  },
+  {
+    "test": "machine-optimization/tests/regression/o1/400-select-of-one-and-zero-is-the-condition.t",
+    "path": "machine-optimization/tests/regression/o1/400-select-of-one-and-zero-is-the-condition.ref.cmir",
+    "before": "30b1be4978f6d7bb94546cddcf8572aa44162bf5",
+    "after": "a272538d500c8365287e6daf5f862b39b00c6613",
+    "reason": "The caller already has the same integer literal in a live argument register. Copy it to the second destination, preserving both argument values and the call order."
+  },
+  {
+    "test": "machine-optimization/tests/regression/o2/400-carry-counts.t",
+    "path": "machine-optimization/tests/regression/o2/400-carry-counts.ref.mir",
+    "before": "3e728e1eda8873cdeca133bdf80e3a02f61a5bff",
+    "after": "a3a0e0b3beda6aa069fbb2c3586157a71eba17b3",
+    "reason": "The caller already has the same integer literal in a live argument register. Copy it to the second destination, preserving both argument values and the call order."
+  },
+  {
+    "test": "machine-optimization/tests/regression/o2/400-carry-counts.t",
+    "path": "machine-optimization/tests/regression/o2/400-carry-counts.ref.cmir",
+    "before": "aba817d070f6c818efc0f8d275738e180e49c72a",
+    "after": "4fac5311de8de59e8779ad63ab5b7c6c0094c846",
+    "reason": "The caller already has the same integer literal in a live argument register. Copy it to the second destination, preserving both argument values and the call order."
   }
 ]

@@ -666,3 +666,70 @@ fn a_shifted_product_can_supply_a_same_width_zero_test() {
     assert_eq!(check(wide, 14, wide, CC_E, false), 0);
     assert_eq!(check(wide, 24, wide, CC_G, false), 0);
 }
+
+fn linear_block(insts: &[Inst]) -> Function {
+    let mut f = Function::default();
+    f.word_bytes = 8;
+    for &inst in insts {
+        f.insts.push(inst);
+    }
+    f.blocks.push(Block {
+        name: kNoId,
+        edge_from: kNoId,
+        edge_to: kNoId,
+        first: 0,
+        count: insts.len() as u32,
+        landing: false,
+        fallen_into: false,
+        r#loop: false,
+        counted: false,
+    });
+    f
+}
+
+#[test]
+fn a_literal_copy_or_store_needs_a_still_live_register() {
+    let mov = |dst, n| {
+        mk(
+            Op::Mov,
+            TypeKind::Void,
+            &[Operand::make_reg(dst), Operand::make_imm(n, 0)],
+        )
+    };
+    let store = |ty, n| {
+        mk(
+            Op::Store,
+            ty,
+            &[
+                Operand::make_mem(RDI, 0, kNoReg, 1),
+                Operand::make_imm(n, 0),
+            ],
+        )
+    };
+    let mut f = linear_block(&[
+        mov(RAX, 7),
+        mov(RDX, 7),
+        store(TypeKind::I64, 7),
+        store(TypeKind::I64, 8),
+        mk(
+            Op::Add,
+            TypeKind::I64,
+            &[Operand::make_reg(RDX), Operand::make_imm(1, 0)],
+        ),
+        store(TypeKind::I64, 7),
+        mov(RAX, 0),
+        store(TypeKind::U32, 0),
+        store(TypeKind::U8, 0),
+        mk(Op::Call, TypeKind::Void, &[]),
+        store(TypeKind::I64, 0),
+    ]);
+    drop_redundant_constants(&mut f);
+    for (at, reg) in [(1, RAX), (2, RDX), (7, RAX)] {
+        let value = f.insts[at].ops[1];
+        assert!(plain_gpr(&value));
+        assert_eq!(value.reg, reg);
+    }
+    for at in [3, 5, 8, 10] {
+        assert!(f.insts[at].ops[1].is_imm());
+    }
+}

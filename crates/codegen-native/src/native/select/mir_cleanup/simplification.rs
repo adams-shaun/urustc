@@ -1288,6 +1288,9 @@ pub fn drop_redundant_constants(function: &mut Function) -> u32 {
         for h in &mut held {
             h.known = false;
         }
+        // Index the most recent literal without searching all the registers.
+        // The existing held-value facts decide whether it is still available.
+        let mut recent = kNoReg;
         let run = block.first..block.first + block.count;
         if run.is_empty() {
             continue;
@@ -1304,7 +1307,8 @@ pub fn drop_redundant_constants(function: &mut Function) -> u32 {
                 && plain_gpr(&inst.ops[0])
                 && inst.ops[1].kind == OperandKind::Imm
             {
-                let h = &mut held[inst.ops[0].reg as usize];
+                let dst = inst.ops[0].reg;
+                let h = held[dst as usize];
                 if h.known && h.r#type == inst.r#type && h.imm == inst.ops[1].imm {
                     let slot = &mut insts[i as usize];
                     slot.op = Op::Nop;
@@ -1314,10 +1318,32 @@ pub fn drop_redundant_constants(function: &mut Function) -> u32 {
                     removed = removed.wrapping_add(1);
                     continue;
                 }
-                h.known = true;
-                h.r#type = inst.r#type;
-                h.imm = inst.ops[1].imm;
+                let imm = inst.ops[1].imm;
+                if recent != kNoReg && recent != dst && imm != 0 {
+                    let prior = held[recent as usize];
+                    if prior.known && prior.imm == imm && prior.r#type == inst.r#type {
+                        insts[i as usize].ops[1] = Operand::make_reg(recent);
+                    }
+                }
+                held[dst as usize] = Held {
+                    known: true,
+                    r#type: inst.r#type,
+                    imm,
+                };
+                if function.word_bytes == 8 && kAllocatableGprs & (1 << dst) != 0 {
+                    recent = dst;
+                }
                 continue;
+            }
+            if op == Op::Store
+                && recent != kNoReg
+                && inst.ops[1].is_imm()
+                && matches!(register_bytes(inst.r#type), 4 | 8)
+            {
+                let prior = held[recent as usize];
+                if prior.known && prior.imm == inst.ops[1].imm {
+                    insts[i as usize].ops[1] = Operand::make_reg(recent);
+                }
             }
             if matches!(op, Op::Mov | Op::Zext | Op::Sext)
                 && inst.nops == 2
