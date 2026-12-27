@@ -1,0 +1,68 @@
+assembly @look intel readwrite 1 0 0 1 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+      group (rcx:0)
+      group (rdx:0)
+    }
+  }
+  text ""
+}
+
+function @sum(%count : i64) -> i64 [no_inline=yes] {
+  slot $kept__1 : i64
+  slot $kept__2 : i64
+  slot $kept__3 : i64
+
+  block ^entry:
+    %place_1 = addr $kept__1
+    store i64 %count, %place_1
+    asm @look(%place_1)
+    %after_2 = load i64 %place_1
+    jump ^round
+
+  block ^round:
+    %n = phi i64 [^entry: 0, ^round: %up]
+    %total = phi i64 [^entry: 0, ^round: %more]
+    %place_5 = addr $kept__2
+    store i64 %n, %place_5
+    asm @look(%place_5)
+    %after_6 = load i64 %place_5
+    %more = binary add i64 %total, %after_6
+    %up = binary add i64 %n, 1
+    %again = cmp ult i64 %up, %after_2
+    branch %again, ^round, ^done
+
+  block ^done:
+    %place_10 = addr $kept__3
+    store i64 %more, %place_10
+    asm @look(%place_10)
+    %after_11 = load i64 %place_10
+    return i64 %after_11
+}
+function @hidden_apart(%value : i64) -> i64 [binding=internal, no_inline=yes] {
+  slot $kept : i64
+
+  block ^entry:
+    %place = addr $kept
+    store i64 %value, %place
+    asm @look(%place)
+    %after = load i64 %place
+    return i64 %after
+}
+function @twice_apart(%value : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %one = call i64 @hidden_apart(%value)
+    %two = call i64 @hidden_apart(%one)
+    return i64 %two
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %sum = call i64 @sum(10)
+    %a = cmp ne i64 %sum, 45
+    %same = call i64 @twice_apart(6)
+    %b = cmp ne i64 %same, 6
+    %wrong = binary or i64 %a, %b
+    %status = convert trunc i32 i64 %wrong
+    return i32 %status
+}

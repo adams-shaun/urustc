@@ -1,0 +1,8 @@
+# explicit-outcomes
+
+none(call @hidden) in @sum
+# Each call leaves one block and the load behind it.
+count(asm) == 3 in @sum
+count(load) == 3 in @sum
+# no_inline
+count(call @hidden_apart) == 2 in @twice_apart

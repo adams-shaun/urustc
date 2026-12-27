@@ -90,6 +90,9 @@ pub fn switch_runs(body: &FunctionBody, inst: &Instruction) -> Result<u32, BadAl
     Ok(runs)
 }
 
+/// An assembly block is a barrier to the optimizer and as short as a call.
+pub const kAsmCost: u32 = 2;
+
 pub fn wasm_inline_instruction_cost(
     body: &FunctionBody,
     inst: &Instruction,
@@ -114,6 +117,7 @@ pub fn wasm_inline_instruction_cost(
         | Opcode::Resume
         | Opcode::Throw => return Ok(4),
         Opcode::Jump | Opcode::Branch | Opcode::Phi => return Ok(1),
+        Opcode::Asm => return Ok(kAsmCost),
         _ => {}
     }
     let source = if inst.op == Opcode::Convert {

@@ -1,0 +1,45 @@
+target wasm32 1
+
+assembly @look intel readwrite 1 0 0 1 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+      group (rcx:0)
+      group (rdx:0)
+    }
+  }
+  text ""
+}
+
+function @sum(%from : ptr) -> i64 [no_inline=yes] {
+  slot $kept__1 : i64
+  slot $kept__2 : i64
+  slot $kept__3 : i64
+
+  block ^entry:
+    %count = load i64 %from
+    %place_2 = addr $kept__1
+    store i64 %count, %place_2
+    asm @look(%place_2)
+    %after_3 = load i64 %place_2
+    jump ^round
+
+  block ^round:
+    %n = phi i64 [^entry: 0, ^round: %up]
+    %total = phi i64 [^entry: 0, ^round: %more]
+    %place_6 = addr $kept__2
+    store i64 %n, %place_6
+    asm @look(%place_6)
+    %after_7 = load i64 %place_6
+    %more = binary add i64 %total, %after_7
+    %up = binary add i64 %n, 1
+    %again = cmp ult i64 %up, %after_3
+    branch %again, ^round, ^done
+
+  block ^done:
+    %place_11 = addr $kept__3
+    store i64 %more, %place_11
+    asm @look(%place_11)
+    %after_12 = load i64 %place_11
+    return i64 %after_12
+}

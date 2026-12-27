@@ -13,7 +13,7 @@ use super::lowir_program_h::*;
 use super::lowir_types_h::*;
 use super::optimizer_h::{OptimizerOptions, OptimizerStats};
 use super::scalar_fold_h::{fold_compare, fold_join_compare, integer_constant, literal_constant};
-use super::target_cost_h::{switch_runs, wasm_inline_instruction_cost};
+use super::target_cost_h::{kAsmCost, switch_runs, wasm_inline_instruction_cost};
 use super::target_model_h::{is_aarch64, is_wasm};
 use crate::compat::indexed::{BoundCsr, DenseSlice, DenseSliceMut, IndexSpace, OptIdx, ValidIdx};
 use crate::compat::nullable_owned::NullableOwned;
@@ -421,6 +421,7 @@ fn native_inline_instruction_cost(
         Opcode::Throw => return Ok(3),
         Opcode::AtomicLoad | Opcode::AtomicThreadFence | Opcode::AtomicSignalFence => return Ok(1),
         Opcode::AtomicStore => return Ok(2),
+        Opcode::Asm => return Ok(kAsmCost),
         _ => {}
     }
     if inst.r#type.is_object() && matches!(inst.op, Opcode::Load | Opcode::Store) {

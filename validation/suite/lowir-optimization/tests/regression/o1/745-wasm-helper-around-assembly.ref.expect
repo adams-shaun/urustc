@@ -1,0 +1,4 @@
+# explicit-outcomes
+
+none(call) in @sum
+count(asm) == 3 in @sum

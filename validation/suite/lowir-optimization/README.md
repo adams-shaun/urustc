@@ -1424,7 +1424,10 @@ all outgoing/addressed control-flow edges. Do not reinterpret instruction
 strings as arithmetic or infer undeclared effects. Module assembly and
 assembly functions may write the globals that are their operands, and those
 kept for text that names them. No function body shows these writes: see
-`632-assembly-writes-globals`. PA34's normal
+`632-assembly-writes-globals`. A block does not keep the function around it
+from going inline: each copy runs its own block, with the same operands and
+effects (`tests/o1/636-a-helper-around-assembly`). Give it the same price on
+WebAssembly (`tests/regression/o1/745-wasm-helper-around-assembly`). PA34's normal
 `test-assembly` lane reuses the PA29 native/roundtrip controls at O3 after both
 optimizer milestones, with independent result files for parallel reports.
 

@@ -2895,6 +2895,11 @@ sub validate_lowir_text
 	{
 		$all_symbols{$1} = 1;
 	}
+	# The text of an `asm` instruction is defined by an assembly block.
+	while ($data =~ /^assembly @([A-Za-z0-9_.]+)\s/gm)
+	{
+		$all_symbols{$1} = 1;
+	}
 	while ($data =~ /^global @([A-Za-z0-9_]+)(?:\s+readonly)?\s*:\s*($type_pattern)((?:\s+\[[^\]]+\])*)\s*=/gm)
 	{
 		$all_symbols{$1} = 1;
