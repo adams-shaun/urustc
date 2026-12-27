@@ -596,29 +596,6 @@ impl<'a, E: ParserThrown, G: DeclarationDeps<'a, E>> Staged<'a, E, G> {
             || (parenthesized && this.st().at(TokenKind::OP_RPAREN, ahead)?))
     }
 
-    /// ParserState::make_simple_name: a name of one identifier component;
-    /// the component's record is requested before the name's, as the C++.
-    fn make_simple_name<'s>(
-        this: &Ps<'_, 's, 'a, E>,
-        identifier: Option<&'a Identifier>,
-        location: u32,
-    ) -> Result<RefNode<'s, Name>, ParserFailure<E>> {
-        let mut component = DraftVal::<NameComponent>::zeroed();
-        component.update_tagged_head(
-            |c| &c.head,
-            |h| {
-                h.kind = NameComponentKind::Identifier;
-                h.location = location;
-            },
-        );
-        component.set_tagged_a(|c| &c.head, identifier);
-        let components = this.arena().copy_drafts([component])?;
-        let mut name = Self::draft::<Name>(this)?;
-        name.set_list(|n| &n.components, components);
-        name.set(|n| &n.location, location);
-        Ok(name.publish_ref())
-    }
-
     /// `( declarator )` of a special member (C++
     /// parse_parenthesized_special_member): `name` is the name the
     /// innermost declarator declares.
@@ -2828,3 +2805,28 @@ impl<'a, E: ParserThrown, G: DeclarationDeps<'a, E>> Staged<'a, E, G> {
 }
 
 type ParsedDeclarator<'s> = (RefNode<'s, Declarator>, Vec<CIdentifierList<'s>>);
+
+impl<'a, E: ParserThrown, G> Staged<'a, E, G> {
+    /// ParserState::make_simple_name: a name of one identifier component;
+    /// the component's record is requested before the name's, as the C++.
+    pub(super) fn make_simple_name<'s>(
+        this: &Ps<'_, 's, 'a, E>,
+        identifier: Option<&'a Identifier>,
+        location: u32,
+    ) -> Result<RefNode<'s, Name>, ParserFailure<E>> {
+        let mut component = DraftVal::<NameComponent>::zeroed();
+        component.update_tagged_head(
+            |c| &c.head,
+            |h| {
+                h.kind = NameComponentKind::Identifier;
+                h.location = location;
+            },
+        );
+        component.set_tagged_a(|c| &c.head, identifier);
+        let components = this.arena().copy_drafts([component])?;
+        let mut name = Self::draft::<Name>(this)?;
+        name.set_list(|n| &n.components, components);
+        name.set(|n| &n.location, location);
+        Ok(name.publish_ref())
+    }
+}

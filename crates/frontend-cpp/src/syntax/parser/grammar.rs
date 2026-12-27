@@ -69,7 +69,13 @@ impl<'a, E: ParserThrown, G: UnitDeps<'a, E>> Staged<'a, E, G> {
         let marker = 0u8;
         this.st().stack_base_.set((&marker as *const u8) as usize);
         this.cells().decls_.with_nodes(|list| {
-            if !Self::parse_declaration_seq(this.rb(), list, false, DeclContext::Namespace)? {
+            let parsed = match this.host().declarations_.clone() {
+                Some(cache) if !this.st().c_source_ => {
+                    Self::parse_reusable(this.rb(), list, &cache)?
+                }
+                _ => Self::parse_declaration_seq(this.rb(), list, false, DeclContext::Namespace)?,
+            };
+            if !parsed {
                 return Ok(None);
             }
             let mut unit = Self::draft::<TranslationUnit>(&this)?;
@@ -613,6 +619,7 @@ impl<'a, E: ParserThrown> ParserOwner<'a, E> {
             core,
             Parser {
                 state,
+                declarations_: None,
                 reserved_call_: Cell::new(None),
                 c_float_pragmas_: Cell::new(Default::default()),
                 c_contract_by_default_: false,

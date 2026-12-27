@@ -174,7 +174,7 @@ struct NamedParts {
 
 /// C++ KeywordSpecifier: a value-initialized keyword specifier.
 #[inline(always)]
-fn keyword_draft<'s>(kind: TokenKind, location: u32) -> DraftVal<'s, DeclSpecifier> {
+pub(super) fn keyword_draft<'s>(kind: TokenKind, location: u32) -> DraftVal<'s, DeclSpecifier> {
     let mut specifier = DraftVal::<DeclSpecifier>::zeroed();
     specifier.update_tagged_head(
         |s| &s.head,

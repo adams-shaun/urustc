@@ -264,8 +264,12 @@ pub mod debug_info_h;
 pub mod debug_lexical_scopes_cpp;
 #[path = "lower/debug_names.rs"]
 pub mod debug_names_cpp;
+#[path = "syntax/declaration_match.rs"]
+mod declaration_match;
 #[path = "sema/declaration_records.rs"]
 pub mod declaration_records_h;
+#[path = "syntax/declaration_sequences.rs"]
+mod declaration_sequences;
 #[path = "sema/declared_deduction_guides.rs"]
 mod declared_deduction_guides_cpp;
 #[path = "sema/default_comparison_fallback.rs"]

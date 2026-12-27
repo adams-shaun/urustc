@@ -1,0 +1,60 @@
+1 translation units
+start translation unit 1
+translation-unit
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_TYPEDEF:typedef
+      decl-specifier KW_UNSIGNED:unsigned
+      decl-specifier KW_LONG:long
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier Word
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_EXTERN:extern
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier read
+          parameter-clause
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier KW_CONST:const
+                decl-specifier KW_CHAR:char
+              declarator
+                ptr-operator OP_STAR:*
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier KW_INT:int
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_EXTERN:extern
+      decl-specifier KW_SHORT:short
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier offset
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier tail
+          parameter-clause
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier TT_IDENTIFIER:Word
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier convert
+          parameter-clause
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier TT_IDENTIFIER:Word
+              declarator
+                identifier value
+end translation unit

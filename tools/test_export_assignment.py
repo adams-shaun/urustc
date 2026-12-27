@@ -50,10 +50,15 @@ class Export(TestCase):
         lessons.export('cpp-preamble', self.dest)
         self.assertEqual(set(contents(self.dest)), {
             'README.md', 'Cargo.toml', 'Cargo.lock', 'check_clients.py', 'src/lib.rs',
-            'src/preamble_facts.rs', 'src/cases.rs', *lessons.COMMON})
+            'src/preamble_facts.rs', 'src/cases.rs', 'src/declaration_match.rs',
+            'src/sequence_cases.rs', *lessons.COMMON})
         production = lessons.ROOT / 'crates/frontend-cpp/src/sema/preamble_facts.rs'
         editable = self.dest / 'src/preamble_facts.rs'
         self.assertNotEqual(editable.read_bytes(), production.read_bytes())
+
+        matcher = lessons.ROOT / 'crates/frontend-cpp/src/syntax/declaration_match.rs'
+        second = self.dest / 'src/declaration_match.rs'
+        self.assertNotEqual(second.read_bytes(), matcher.read_bytes())
 
         def grade():
             return subprocess.run(
@@ -62,11 +67,12 @@ class Export(TestCase):
 
         starter = grade()
         self.assertNotEqual(starter.returncode, 0)
-        self.assertIn('2 passed; 5 failed', starter.stdout, starter.stderr)
+        self.assertIn('3 passed; 10 failed', starter.stdout, starter.stderr)
         shutil.copyfile(production, editable)
+        shutil.copyfile(matcher, second)
         solved = grade()
         self.assertEqual(solved.returncode, 0, solved.stderr)
-        self.assertIn('7 passed; 0 failed', solved.stdout)
+        self.assertIn('13 passed; 0 failed', solved.stdout)
 
     def test_rust_token_contract(self):
         lessons.export('rust-tokens', self.dest)

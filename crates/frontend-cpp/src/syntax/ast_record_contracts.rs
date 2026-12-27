@@ -646,6 +646,7 @@ use std::marker::PhantomData;
 impl<'a, 'env: 'a, 'tu> SyntaxUnit<'a, 'env, 'tu> {
     pub(super) fn connect(&mut self, options: &PreprocessorOptions, pragmas: &'env PragmaLog) {
         let core = self.preprocessor_;
+        self.parser_.declarations_ = options.declarations.clone();
         let post = self.parser_.tokens_mut().input_mut();
         post.defer_imaginary_values();
         post.set_source_positions(

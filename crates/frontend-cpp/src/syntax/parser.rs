@@ -35,6 +35,7 @@ impl<E: ParserThrown> std::ops::DerefMut for ParserOwner<'_, E> {
 // Rust embeds the C++ base. Derived members precede it in reverse source order
 // so local label storage and failed_selection_inits_ are destroyed before ParserState.
 pub struct Parser<'a, E = SourceFailure> {
+    pub(super) declarations_: Option<std::sync::Arc<crate::declaration_sequences::Cache>>,
     pub(super) local_label_count_: Cell<u32>,
     pub(super) local_label_bindings_: Slot<Vec<LocalLabelBinding<'a>>>,
     pub(super) local_label_indices_: Slot<PointerMap>,

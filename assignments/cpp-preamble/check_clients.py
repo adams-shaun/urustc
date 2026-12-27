@@ -40,6 +40,31 @@ typedef unsigned long long long Bad;
 }
 
 
+RUN = r'''#pragma once
+typedef unsigned long Size;
+extern int read_value(const char *, int);
+extern KIND COUNTER END
+extern int finish();
+'''
+
+CLIENTS = {
+    'one.cpp': ('short', 'left', ';', 2),
+    'two.cpp': ('int', 'right', ';', 4),
+    'three.cpp': ('short', 'left', '= 3;', 2),
+    'broken.cpp': ('short', 'left', '= ;', 2),
+}
+
+
+def sequence_client(name, kind, counter, end, width):
+    return f'''#define KIND {kind}
+#define COUNTER {counter}
+#define END {end}
+#include <run.h>
+static_assert(sizeof({counter}) == {width}, "client type");
+Size {Path(name).stem}() {{ return read_value("x", {counter}) + finish(); }}
+'''
+
+
 def compile_clients(driver, root, level, clients):
     args = [driver, '-std=gnu++11', '-Ifirst', '-Isecond', level, '-MD', '-c', *clients]
     result = run(args, cwd=root, capture_output=True)
@@ -53,22 +78,22 @@ def compile_clients(driver, root, level, clients):
     return result, outputs
 
 
-def check(driver, root, level):
+def check(driver, root, level, clients, invalid):
     expected = {}
-    for name in ('a.cpp', 'b.cpp'):
+    for name in clients:
         result, files = compile_clients(driver, root, level, [name])
         if result.returncode or len(files) != 2 or not all(files.values()):
             raise SystemExit(f'{name} control failed {result.stderr!r}')
         expected.update(files)
-    for pair in (['a.cpp', 'b.cpp'], ['b.cpp', 'a.cpp']):
+    for pair in (clients, clients[::-1]):
         result, files = compile_clients(driver, root, level, pair)
         if result.returncode or files != expected:
             raise SystemExit(f'{pair} changed objects or dependencies {result.stderr!r}')
-    bad, _ = compile_clients(driver, root, level, ['bad.cpp'])
-    warm, _ = compile_clients(driver, root, level, ['b.cpp', 'bad.cpp'])
+    bad, _ = compile_clients(driver, root, level, [invalid])
+    warm, _ = compile_clients(driver, root, level, [clients[0], invalid])
     if not bad.returncode or not bad.stderr or (bad.returncode, bad.stderr) != (warm.returncode, warm.stderr):
         raise SystemExit(f'invalid sequence or diagnostic changed {bad.stderr!r} {warm.stderr!r}')
-    print(f'{level} both orders and the invalid client passed')
+    print(f'{level} {clients} both orders and {invalid} passed')
 
 
 def main():
@@ -84,8 +109,12 @@ def main():
         (root / 'second/bounds.h').write_text('#define LIMIT 3\n')
         for name, text in SOURCES.items():
             (root / name).write_text(text)
+        (root / 'first/run.h').write_text(RUN)
+        for name, args in CLIENTS.items():
+            (root / name).write_text(sequence_client(name, *args))
         for level in ('-O0', '-O3'):
-            check(driver, root, level)
+            check(driver, root, level, ['a.cpp', 'b.cpp'], 'bad.cpp')
+            check(driver, root, level, ['one.cpp', 'two.cpp', 'three.cpp'], 'broken.cpp')
 
 
 if __name__ == '__main__':

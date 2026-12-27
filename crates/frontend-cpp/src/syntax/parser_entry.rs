@@ -77,6 +77,7 @@ pub fn copy_preprocessor_options(
     // The original copy constructs the members in declaration order.
     Ok(preprocessor_h::PreprocessorOptions {
         header_tokens: None,
+        declarations: None,
         type_facts: None,
         language: base.language,
         target: base.target,

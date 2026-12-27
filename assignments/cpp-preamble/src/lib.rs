@@ -5,3 +5,8 @@ mod preamble_facts;
 
 #[cfg(test)]
 mod cases;
+
+mod declaration_match;
+
+#[cfg(test)]
+mod sequence_cases;

@@ -1,14 +1,37 @@
-# Reuse type facts across C++ translation units
+# Reuse declarations and type facts across C++ translation units
 
-Two clients include the same header. Can you avoid resolving a type twice and still let each client own its types? Implement the small table in **src/preamble_facts.rs** using safe Rust. Run the seven tests with a Rust toolchain and no network access.
+Two clients include the same header. Which syntax decisions and type facts can you reuse while each client owns its own names and types? Implement two small functions and a bounded table in safe Rust. Run the 13 tests with a Rust toolchain and no network access.
 
 ```sh
 cargo test --offline --locked
 ```
 
-The starter compiles. It declines every lookup, so the tests for actual reuse fail. You only need to edit the one file. The optional C++ integration lab at the end is independent of the Rust exercise.
+The starter compiles. It declines every lookup. Three tests pass initially. Edit only **src/declaration_match.rs** and **src/preamble_facts.rs**. The optional C++ integration lab at the end is independent of the Rust exercise.
 
-## First predict the result
+## PA5 exercise in matching a complete declaration
+
+The parser has already accepted a run of simple declarations in one file. One entry describes this prototype, including its final semicolon.
+
+```cpp
+int read(int *);
+```
+
+The next file might contain `int read(int *) = delete;` or `int real(int *);` at the same token offset. Decide which token first disproves the match in each example. The file name, line number and offset alone cannot prove it.
+
+Implement `matches_declaration` in **src/declaration_match.rs**. The caller supplies a non-consuming lookahead function and a description of **one** successfully parsed declaration. The caller is responsible for limiting reuse to grammar that requires no local lookup, such as a fundamental type with an ordinary identifier and unnamed parameters. The matcher never changes scopes or allocates syntax nodes.
+
+1. Reject an empty spelling or a name index outside the slice without looking at the input. The producer includes every token through the semicolon. It places a placeholder at the single name slot. Its value has no meaning.
+2. Call `peek` once per offset in increasing order starting at zero. Only a `Name` with exactly the supplied bytes matches the name slot. At every other slot require `Simple` with the expected kind. `Other` covers unsupported input and end of file.
+3. Return `Ok(false)` on the first mismatch, or propagate the first error unchanged. Never demand a later token in either case. Return `Ok(true)` only after matching the whole slice. Stop before the next declaration.
+4. Explain how the caller can handle a run of three declarations when the middle one changes. Draw where ordinary parsing resumes and where the next lookup is allowed. A different token count can change the next starting offset.
+
+Run `cargo test --offline --locked sequence_cases` for six checks. They cover a complete prototype, the identifier slot, a changed terminator, input errors, bad metadata and a changed middle declaration. A matcher that always declines reuse fails the first and last checks.
+
+On a hit the compiler can skip the grammar decisions for that declaration. It still builds local nodes, uses the current token positions and visibility pragma, binds the local identifier, and checks the result semantically. A type containing a client-defined name goes through the ordinary grammar. The PA6 exercise below is independent.
+
+## PA6 exercise in reusing a type fact
+
+First predict the result.
 
 Suppose a shared header declares these types and objects.
 
@@ -22,7 +45,7 @@ In one source file, `Client` is an alias for `char`. In another, it is an alias 
 
 The first two sequences consist of keywords. A successful answer can travel as a fundamental type tag, qualifiers and declaration flags. The second client looks up the tag in **its own** type table, applies the qualifiers and creates its own alias. The third declaration depends on name lookup. Reusing the first client's answer for it could change object size and calling convention.
 
-## Your contract
+### Type table contract
 
 The supplied test adapter plays the parts of the parser and semantic analyzer. It passes keyword IDs after macro expansion. The caller selects one language, dialect and target, and creates a fresh table for that invocation. The caller checks declarations and records a fact only after successful resolution.
 
@@ -33,7 +56,7 @@ The supplied test adapter plays the parts of the parser and semantic analyzer. I
 
 One possible design uses a single `AtomicU64` per slot. Decide what marks an empty slot, how an index is chosen and which bits prove that a candidate entry belongs to this request. Explain why reading one complete record suffices. No other data should depend on a successful lookup to become visible.
 
-## How the tests grade you
+### How the seven type tests grade you
 
 | Check | Bug it catches |
 |---|---|
@@ -55,14 +78,14 @@ Use a Linux x86-64 build of the C++ driver with multi-input `-c`, `-MD` and GNU 
 python3 check_clients.py /path/to/urc
 ```
 
-The script compiles two clients separately and in both orders at O0 and O3. It compares object bytes and dependency files and checks an invalid third client's diagnostic. Try replacing the second client's alias with the first client's alias and inspect the changed object. The runner checks each batch against its own controls.
+The script compiles two batches in both orders at O0 and O3. One varies aliases, includes and packing. The other changes the name, type and terminator inside a declaration run. Each batch must match the objects and dependency files from separate invocations. Both invalid clients must produce the same diagnostics alone and after a successful client. These checks establish correctness. Use the Rust tests to demonstrate actual reuse.
 
 Use the exercise in stages as you work through the C++ handouts.
 
 | Stage | What to implement or verify |
 |---|---|
 | PA4, preprocessing | Remember successful angle searches with the directory index. Test a repeated include, a missing header and `#include_next`. Keep guards and macros local. |
-| PA5, syntax | Reuse clean source token spans only for matching source bytes and lexical settings. Check offsets after an inactive branch, line splices and remapped lines. Re-intern names in each unit. |
+| PA5, syntax | Reuse clean source token spans only for matching source bytes and lexical settings. Check offsets after an inactive branch, line splices and remapped lines. Re-intern names in each unit. Match complete declarations only after expansion and check a changed final token. |
 | PA6, types and lookup | Use the table above after preprocessing. Vary a macro that expands to a keyword sequence. Keep aliases, dependent names, attributes and diagnostic locations local. |
 | PA27, host objects | Run the two input orders and the separate controls. Change packing, a typedef and a macro independently. Compare dependency files as well as objects. |
 | PA36, performance | Measure one, two, eight and 32 clients with and without a shared header. Hold inputs and compiler binaries fixed. Calibrate with two control runs, then use ABBA and BAAB. Record instructions, elapsed time, peak memory, misses and hits. Verify output equality before comparing costs. |

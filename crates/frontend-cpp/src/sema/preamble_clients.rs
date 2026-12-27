@@ -63,3 +63,40 @@ fn second_client_reuses_only_the_shared_resolved_type() {
     assert_eq!(analyze(&second, &options), 1);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn replay_checks_the_whole_declaration_and_keeps_local_names() {
+    use crate::declaration_sequences::HITS;
+    let dir = std::env::temp_dir().join(format!("urc-runs-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let mut options = PreprocessorOptions::new();
+    options.enable_header_reuse();
+    std::fs::write(
+        dir.join("api.h"),
+        concat!(
+            "typedef unsigned long Word;\n",
+            "extern const int read(const char *, int);\n",
+            "extern TYPE NAME;\n",
+            "int tail();\n",
+            "Word named(Word);\n",
+            "int isolated;\n"
+        ),
+    )
+    .unwrap();
+    let client = |file: &str, ty: &str, name: &str, hits| {
+        let path = dir.join(file);
+        std::fs::write(&path,format!(
+            "#define TYPE {ty}\n#define NAME {name}\n#include \"api.h\"\nWord f() {{ return tail() + read(\"x\", 1); }}\n"
+        )).unwrap();
+        HITS.set(0);
+        analyze(&path, &options);
+        assert_eq!(HITS.get(), hits, "{file}");
+    };
+    client("first.cpp", "int", "index", 0);
+    client("same.cpp", "int", "index", 4);
+    client("name.cpp", "int", "other", 3);
+    client("type.cpp", "short", "index", 3);
+    // The semicolon is now an equals sign. Only the first two plans match.
+    client("init.cpp", "int", "index = 1", 2);
+    std::fs::remove_dir_all(dir).unwrap();
+}
