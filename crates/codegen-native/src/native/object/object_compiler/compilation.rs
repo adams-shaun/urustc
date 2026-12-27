@@ -3039,5 +3039,8 @@ mod selection;
 use selection::Selection;
 
 #[cfg(test)]
+#[path = "compilation/scaling_tests.rs"]
+mod scaling_tests;
+#[cfg(test)]
 #[path = "compilation/tests.rs"]
 mod tests;

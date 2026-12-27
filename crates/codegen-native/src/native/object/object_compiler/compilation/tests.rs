@@ -2828,7 +2828,7 @@ fn a_loaded_library_asks_for_the_address_by_its_descriptor() {
     assert!(matches!(code[0], 0x50..=0x57), "{:x?}", &code[..4]);
 }
 
-fn optimized_host_object(source: &str) -> ObjectFile {
+pub(super) fn optimized_host_object(source: &str) -> ObjectFile {
     let mut program = frame_pair_program(source);
     let mut out = ObjectFile::new().unwrap();
     let mut error = ByteString::new();

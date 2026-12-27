@@ -1,4 +1,8 @@
 use super::*;
+
+/// The temporaries that a proof that a value is zero or one looks at.
+const BOOLEAN_STEPS: u32 = 64;
+
 impl<'q> Selecting<'q> {
     pub fn analyze_slots(&mut self) -> Result<(), Error> {
         let body = self.body();
@@ -223,7 +227,17 @@ impl<'q> Selecting<'q> {
         alias_compatible_types(to, from)
     }
     pub fn known_boolean(&self, temp: u32, depth: u32) -> bool {
+        self.boolean_within(temp, depth, &mut { BOOLEAN_STEPS })
+    }
+
+    /// [`Self::known_boolean`], if it takes no more than `steps` temporaries:
+    /// joins of wide joins would be walked once for each path.
+    fn boolean_within(&self, temp: u32, depth: u32, steps: &mut u32) -> bool {
         {
+            let Some(left) = steps.checked_sub(1) else {
+                return false;
+            };
+            *steps = left;
             let body = self.body();
             let t = &body.temps[temp as usize];
             if t.def == kNoId || temp < body.parameter_count {
@@ -241,7 +255,7 @@ impl<'q> Selecting<'q> {
                     if if v.kind == ValueKind::Integer {
                         self.literal(v).high != 0 || self.literal(v).low > 1
                     } else {
-                        v.kind != ValueKind::Temp || !self.known_boolean(v.index, depth + 1)
+                        v.kind != ValueKind::Temp || !self.boolean_within(v.index, depth + 1, steps)
                     } {
                         return false;
                     }
@@ -255,7 +269,7 @@ impl<'q> Selecting<'q> {
                     if if v.kind == ValueKind::Integer {
                         self.literal(v).high != 0 || self.literal(v).low > 1
                     } else {
-                        v.kind != ValueKind::Temp || !self.known_boolean(v.index, depth + 1)
+                        v.kind != ValueKind::Temp || !self.boolean_within(v.index, depth + 1, steps)
                     } {
                         return false;
                     }
@@ -275,7 +289,8 @@ impl<'q> Selecting<'q> {
                         if if v.kind == ValueKind::Integer {
                             self.literal(v).high != 0 || self.literal(v).low > 1
                         } else {
-                            v.kind != ValueKind::Temp || !self.known_boolean(v.index, depth + 1)
+                            v.kind != ValueKind::Temp
+                                || !self.boolean_within(v.index, depth + 1, steps)
                         } {
                             return false;
                         }
