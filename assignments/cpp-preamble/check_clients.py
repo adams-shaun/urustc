@@ -14,6 +14,10 @@ static_assert(NEXT(3) == 3 && FIXED(0) == 4, "rescan");
 #undef VALUE
 #define VALUE 8
 static_assert(FIXED(0) == 8, "current definition");
+#define JOINED VAL ## UE
+#define EXPR (JOINED + VALUE)
+#define EMPTY
+static_assert(EXPR EMPTY == 16, "paste and rescan");
 #ifdef WIDE
 typedef unsigned long long Word;
 #else

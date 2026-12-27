@@ -1232,12 +1232,12 @@ impl<'env, 'a> MacroExpander<'env, 'a> {
             && !self.controlling_expression_;
         self.building_has_shared_ = false;
         let mut has_placemarkers = false;
-        // A single literal replacement needs neither argument substitution
-        // nor pasting. It still enters the normal rescan context below.
-        let first_item_emitted = if let [slot] = m.body()
-            && slot.tail().role == ReplacementRole::Token
-        {
-            self.emit_replacement(macro_body_token(slot), &mut false)?;
+        // Without parameters or a paste, every slot of an object-like
+        // macro is an ordinary token. Keep the normal rescan context.
+        let first_item_emitted = if !m.meta3.function_like && !m.meta3.has_paste {
+            for slot in m.body() {
+                self.emit_replacement(macro_body_token(slot), &mut false)?;
+            }
             true
         } else {
             let first_item_emitted = self.substitute_list::<false>(

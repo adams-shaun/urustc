@@ -1,0 +1,32 @@
+preproc 1
+sof tests/macros/916-object-replacement-list.t
+simple ( OP_LPAREN
+simple ( OP_LPAREN
+literal 17 int 11000000
+simple ) OP_RPAREN
+simple + OP_PLUS
+literal 1 int 01000000
+simple ) OP_RPAREN
+simple + OP_PLUS
+simple ( OP_LPAREN
+simple ( OP_LPAREN
+literal 17 int 11000000
+simple ) OP_RPAREN
+simple + OP_PLUS
+literal 1 int 01000000
+simple ) OP_RPAREN
+identifier SELF
+simple + OP_PLUS
+literal 1 int 01000000
+literal "start end ((17) + 1)" "(17, 17)" array of 29 char 737461727420656E64202828313729202B2031292831372C2031372900
+literal 17 int 11000000
+simple , OP_COMMA
+literal 17 int 11000000
+simple ( OP_LPAREN
+simple ( OP_LPAREN
+literal 21 int 15000000
+simple ) OP_RPAREN
+simple + OP_PLUS
+literal 1 int 01000000
+simple ) OP_RPAREN
+eof

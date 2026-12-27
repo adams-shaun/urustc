@@ -26,6 +26,18 @@ FIXED(0)
 
 Use the replacement token's role to distinguish a literal token such as `VALUE` from a parameter such as `x`. Preserve the location and spacing of the invocation, the set of macros currently disabled and normal rescanning. Count calls to your general substitution loop with the shortcut on and off. Verify that `NEXT(3)` still expands to `3`, that the two `FIXED` calls see different definitions, and that `#define LOOP LOOP` stops after one expansion. Try stringizing the result through a second macro to expose lost spacing.
 
+Now try an alternative rule. Let the ordinary substitution loop handle every function-like macro. For an object-like macro, check the recorded paste flag before walking its tokens directly. Compare the two rules on these definitions.
+
+```cpp
+#define VALUE 8
+#define JOINED VAL ## UE
+#define EXPR (JOINED + VALUE)
+#define EMPTY
+EXPR EMPTY
+```
+
+Which expansion needs token pasting? Which needs a second scan? Verify that the expanded expression contains two eights. Check that an empty expansion preserves separation between adjacent words. Measure the single-token and object-like versions separately with the same headers.
+
 ## PA5 exercise in matching a complete declaration
 
 The parser has already accepted a run of simple declarations in one file. One entry describes this prototype, including its final semicolon.
