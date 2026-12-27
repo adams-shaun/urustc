@@ -2047,18 +2047,24 @@ impl<'a, E: ParserThrown> Parser<'a, E> {
     #[inline(never)]
     pub(super) fn ptr_operator_ahead(&self, ahead: u32) -> Result<bool, ParserFailure<E>> {
         let tokens = self.state.tokens();
-        if crate::compat::cpp_try!(tokens.at(TokenKind::OP_STAR, ahead))
-            || crate::compat::cpp_try!(tokens.at(TokenKind::OP_AMP, ahead))
-            || crate::compat::cpp_try!(tokens.at(TokenKind::OP_LAND, ahead))
-            || (self.state.hosted_ && crate::compat::cpp_try!(tokens.at(TokenKind::OP_XOR, ahead)))
+        let token = tokens.tok(ahead)?;
+        if token.is(TokenKind::OP_STAR)
+            || token.is(TokenKind::OP_AMP)
+            || token.is(TokenKind::OP_LAND)
+            || (self.state.hosted_ && token.is(TokenKind::OP_XOR))
         {
             return Ok(true);
         }
-        if crate::compat::cpp_try!(tokens.at_identifier(ahead))
-            || crate::compat::cpp_try!(tokens.at(TokenKind::OP_COLON2, ahead))
-        {
-            return self.member_pointer_ahead(ahead);
+        if token.is_identifier() {
+            // A member pointer needs a nested-name-specifier. Avoid
+            // scanning the declarator name again for ordinary objects.
+            let next = tokens.tok(ahead.wrapping_add(1))?;
+            if !next.is(TokenKind::OP_LT) && !next.is(TokenKind::OP_COLON2) {
+                return Ok(false);
+            }
+        } else if !token.is(TokenKind::OP_COLON2) {
+            return Ok(false);
         }
-        Ok(false)
+        self.member_pointer_ahead(ahead)
     }
 }

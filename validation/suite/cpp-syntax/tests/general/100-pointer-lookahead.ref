@@ -1,0 +1,86 @@
+1 translation units
+start translation unit 1
+translation-unit
+  namespace-definition Api
+    class-specifier Item
+      class-key KW_STRUCT:struct
+      simple-declaration
+        decl-specifier-seq
+          decl-specifier KW_INT:int
+        init-declarator-list
+          init-declarator
+            declarator
+              identifier x
+      simple-declaration
+        decl-specifier-seq
+          decl-specifier KW_INT:int
+        init-declarator-list
+          init-declarator
+            declarator
+              identifier read
+              parameter-clause
+                parameter-declaration
+                  decl-specifier-seq
+                    decl-specifier KW_INT:int
+    template-declaration
+      template-parameter-clause
+        template-parameter-list
+          type-parameter
+            parameter-key KW_CLASS:class
+            identifier T
+      class-specifier Cell
+        class-key KW_STRUCT:struct
+        simple-declaration
+          decl-specifier-seq
+            decl-specifier TT_IDENTIFIER:T
+          init-declarator-list
+            init-declarator
+              declarator
+                identifier value
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier variable
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          ptr-operator Api::Item::*
+          identifier data
+        initializer
+          unary-expression OP_AMP:&
+            id-expression Api::Item::x
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          nested-declarator
+            declarator
+              ptr-operator Api::Item::*
+              identifier method
+          parameter-clause
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier KW_INT:int
+        initializer
+          unary-expression OP_AMP:&
+            id-expression Api::Item::read
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          ptr-operator Api::Cell<int>::*
+          identifier member
+        initializer
+          unary-expression OP_AMP:&
+            id-expression Api::Cell<int>::value
+end translation unit
