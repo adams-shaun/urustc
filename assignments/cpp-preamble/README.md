@@ -57,6 +57,26 @@ Compare `static inline Api::Count read();` with `inline Api::Meter::Meter() {}`.
 
 Give the filter a fixed lookahead budget. Return to the full grammar if you run out of tokens in that budget, meet an attribute or reach uncertain template arguments. The filter must never consume the declaration. Test a constructor with a conditional `explicit`, a qualified conversion operator and a malformed declaration. Compare each syntax dump or error with the unfiltered parser.
 
+#### Build a single name directly
+
+A parser can collect components in a temporary list for `Api::Count` and `Box<T>`. Does it need that list for `Count`? Look at the token after the identifier before choosing. Leave special operands such as `__typeof__(x)` to the full grammar.
+
+Try a direct construction for one component. Use the same final lookup as the general path. In particular, keep the source location, shadowing, template-parameter and pack uses, and any conflict between possible readings. Compare these declarations and expressions with the general path enabled throughout.
+
+```cpp
+typedef short Item;
+namespace Api { typedef long Item; }
+template<class... Ts> struct List {};
+template<class... Ts> struct Row {
+    List<Ts...> data;
+    Item first;
+    Api::Item second;
+};
+int pick(Item n) { int Item = n; return Item < 1 ? 0 : Item; }
+```
+
+Explain why the last `Item` denotes a value even though the first one names a type. Count entries into the component-list builder on a large input. Require that a plain name saves one temporary list and that the compiler still produces the same syntax tree and diagnostics.
+
 ### Optional PA5 exercise in matching both braces
 
 Use the declaration matcher to decide whether a complete body can be reused. Start with a named class or namespace containing two to sixteen declarations. Allow fundamental types, simple prototypes with unnamed parameters and class access labels. Keep the ordinary parser for a body that contains an initializer, a definition, a named type or unsupported syntax.
@@ -130,7 +150,7 @@ Use a Linux x86-64 build of the C++ driver with multi-input `-c`, `-MD` and GNU 
 python3 check_clients.py /path/to/urc
 ```
 
-The script compiles three batches in both orders at O0 and O3. One varies aliases, includes and packing. The second changes the name, type and terminator inside a declaration run. The third exercises the class and namespace cases above. Each batch must match the objects and dependency files from separate invocations. All three invalid clients must produce the same diagnostics alone and after a successful client. These checks establish correctness. Use the Rust tests to demonstrate actual reuse.
+The script compiles four batches in both orders at O0 and O3. One varies aliases, includes and packing. The second changes the name, type and terminator inside a declaration run. The third exercises the class and namespace cases above. The fourth combines qualified special members and an unqualified name that changes meaning. Each batch must match the objects and dependency files from separate invocations. All four invalid clients must produce the same diagnostics alone and after a successful client. These checks establish correctness. Use the Rust tests to demonstrate actual reuse.
 
 Use the exercise in stages as you work through the C++ handouts.
 

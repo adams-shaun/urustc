@@ -651,6 +651,37 @@ impl<'a, E: ParserThrown, G: NameDeps<'a, E>> Staged<'a, E, G> {
         info: &mut NameInfo<'a>,
     ) -> Result<Option<RefNode<'s, Name>>, ParserFailure<E>> {
         // `info` holds name_info_start!(): parse_name assigned it.
+        // A lone identifier needs no component scratch frame. Keep the
+        // normal lookup, template counters and conflict tracking. Leave
+        // GNU type operators and pre-C99 diagnostics to the full grammar.
+        if !this.c_before_c99_
+            && let (token, Some(identifier)) = this.st().tokens().tok_ident(0)?
+            && {
+                let next = this.st().tok(1)?;
+                !next.is(TokenKind::OP_LT)
+                    && !next.is(TokenKind::OP_COLON2)
+                    && !(next.is(TokenKind::OP_LPAREN)
+                        && (mode == NameMode::Expression || mode == NameMode::Type)
+                        && this.st().at_gnu_decltype(0)?)
+            }
+        {
+            this.st().next();
+            let conflicts = this.st().conflicts().uses.get();
+            Self::finish_identifier(
+                this.rb(),
+                identifier,
+                info,
+                &PrefixArguments::None,
+                mode,
+                None,
+            )?;
+            this.note_name_conflict(conflicts, 0);
+            return Ok(Some(Self::make_simple_name(
+                &this,
+                Some(identifier),
+                token.location,
+            )?));
+        }
         let mut name = Self::draft::<Name>(&this)?;
         let location = this.st().location()?;
         name.set(|n| &n.location, location);
@@ -679,6 +710,49 @@ impl<'a, E: ParserThrown, G: NameDeps<'a, E>> Staged<'a, E, G> {
             name.set_list(|n| &n.components, components);
             Ok(Some(name.publish_ref()))
         })
+    }
+
+    /// Complete the last component in both the single identifier and
+    /// general name paths. A template-id carries the count from before
+    /// parsing its arguments.
+    fn finish_identifier<'s>(
+        mut this: Ps<'_, 's, 'a, E>,
+        identifier: &Identifier,
+        info: &mut NameInfo<'a>,
+        prefix_arguments: &PrefixArguments<'s>,
+        mode: NameMode,
+        argument_mentions: Option<u32>,
+    ) -> Result<(), ParserFailure<E>> {
+        let declared = mode == NameMode::Declarator || this.st().naming_declared_.get();
+        let binding = Self::resolve_component(
+            this.rb(),
+            identifier,
+            info,
+            prefix_arguments,
+            false,
+            declared,
+            mode == NameMode::Namespace,
+        )?;
+        info.category = binding.category;
+        info.scope = binding.scope;
+        info.template_member = info.prefix == PrefixState::Known
+            && (info.prefix_specialization || info.prefix_dependent);
+        info.approximate = binding.approximate();
+        info.dependent = binding.dependent() && info.prefix == PrefixState::Unqualified;
+        info.specialization = binding.specialization()
+            || argument_mentions.is_some_and(|before| {
+                binding.category == NameCategory::TypeTemplate
+                    && this.st().template_parameter_mentions_.get() == before
+            });
+        if binding.pack && mode != NameMode::Member {
+            let mentions = this.st().pack_mentions_.get().wrapping_add(1);
+            this.st().pack_mentions_.set(mentions);
+        }
+        if binding.parameter && mode != NameMode::Member {
+            let mentions = this.st().template_parameter_mentions_.get().wrapping_add(1);
+            this.st().template_parameter_mentions_.set(mentions);
+        }
+        Ok(())
     }
 
     pub(super) fn parse_name_component<'s>(
@@ -821,34 +895,14 @@ impl<'a, E: ParserThrown, G: NameDeps<'a, E>> Staged<'a, E, G> {
                 *more = true;
                 return Ok(true);
             }
-            let declared = mode == NameMode::Declarator || this.st().naming_declared_.get();
-            let binding = Self::resolve_component(
+            Self::finish_identifier(
                 this.rb(),
                 identifier,
                 info,
                 prefix_arguments,
-                false,
-                declared,
-                mode == NameMode::Namespace,
+                mode,
+                component.has_arguments.then_some(mentions),
             )?;
-            info.category = binding.category;
-            info.scope = binding.scope;
-            info.template_member = info.prefix == PrefixState::Known
-                && (info.prefix_specialization || info.prefix_dependent);
-            info.approximate = binding.approximate();
-            info.dependent = binding.dependent() && info.prefix == PrefixState::Unqualified;
-            info.specialization = binding.specialization()
-                || (component.has_arguments
-                    && binding.category == NameCategory::TypeTemplate
-                    && this.st().template_parameter_mentions_.get() == mentions);
-            if binding.pack && mode != NameMode::Member {
-                let mentions = this.st().pack_mentions_.get().wrapping_add(1);
-                this.st().pack_mentions_.set(mentions);
-            }
-            if binding.parameter && mode != NameMode::Member {
-                let mentions = this.st().template_parameter_mentions_.get().wrapping_add(1);
-                this.st().template_parameter_mentions_.set(mentions);
-            }
             this.note_name_conflict(conflicts, components.size());
             components.push(component)?;
             return Ok(true);

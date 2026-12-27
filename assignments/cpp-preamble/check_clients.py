@@ -103,6 +103,31 @@ Api::Index {Path(name).stem}(Entry::Index i) {{
 '''
 
 
+NAMES = r'''#pragma once
+namespace Api {
+    typedef Item Count;
+    struct Meter {
+        static inline Count read() { return sizeof(Count); }
+        explicit Meter(Count);
+        operator Count() const;
+    };
+}
+inline Api::Meter::Meter(Api::Count) {}
+inline Api::Meter::operator Api::Count() const { return read(); }
+'''
+
+
+def name_client(name, kind, value):
+    return f'''typedef {kind} Item;
+#include <names.h>
+int {Path(name).stem}(Item n) {{
+    Api::Meter m(n);
+    int Item = {value};
+    return Item < 1 ? 0 : Item + static_cast<Api::Count>(m);
+}}
+'''
+
+
 def compile_clients(driver, root, level, clients):
     args = [driver, '-std=gnu++11', '-Ifirst', '-Isecond', level, '-MD', '-c', *clients]
     result = run(args, cwd=root, capture_output=True)
@@ -153,11 +178,16 @@ def main():
         (root / 'first/bodies.h').write_text(BODIES)
         for name, args in BODY_CLIENTS.items():
             (root / name).write_text(body_client(name, *args))
+        (root / 'first/names.h').write_text(NAMES)
+        (root / 'small.cpp').write_text(name_client('small.cpp', 'short', 'n'))
+        (root / 'large.cpp').write_text(name_client('large.cpp', 'long', 'n'))
+        (root / 'unknown.cpp').write_text(name_client('unknown.cpp', 'short', 'missing'))
         for level in ('-O0', '-O3'):
             check(driver, root, level, ['a.cpp', 'b.cpp'], 'bad.cpp')
             check(driver, root, level, ['one.cpp', 'two.cpp', 'three.cpp'], 'broken.cpp')
             check(driver, root, level,
                   ['base.cpp', 'shift.cpp', 'wider.cpp', 'longer.cpp'], 'error.cpp')
+            check(driver, root, level, ['small.cpp', 'large.cpp'], 'unknown.cpp')
 
 
 if __name__ == '__main__':
