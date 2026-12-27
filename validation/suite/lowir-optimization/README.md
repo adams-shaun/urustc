@@ -1021,6 +1021,11 @@ that agree share that body. Do this only where every call of a private function
 states the upper word, and bound how many bodies you add. In `scan` the count
 is not known before the program runs, so it is still cut out there.
 
+In `739-boolean-word-select`, a comparison is both the condition of a select and,
+as the low bit of a word, one of its arms. Follow the arm back through that bit
+to see that they are one answer, and make one range test of the two comparisons.
+In `arbitrary` the word is not a comparison: it can be true with a low bit of 0.
+
 In `741-loops-that-take-one-way`, the values that go round a loop start as
 constants, and all its tests ask about them alone. Then nothing is left to
 decide when the program runs. Follow the loop from its entry with these

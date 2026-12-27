@@ -212,6 +212,12 @@ operation width, wrapped bits, live intermediate values and any observed flags.
 Include both the base and index when considering reuse at a scalar load;
 values still needed after that load must remain available.
 
+A register that still holds a literal can supply it again, in a comparison, a
+select or a store. Check that nothing wrote the register on the way, a call
+included, and that the register holds every bit that the new reader needs. The
+driver cases `330-reuse-compare-constant` and `360-reuse-register-literal` check
+the values.
+
 Ordinary integer memory updates can use different signed views of the same
 width. Preserve the stored low bits, separately used old values, Boolean
 normalization and every volatile or intervening memory observation.
