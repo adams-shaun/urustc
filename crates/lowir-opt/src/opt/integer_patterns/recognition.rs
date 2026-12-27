@@ -1298,6 +1298,8 @@ struct PointerDistance<'a> {
     body: &'a mut FunctionBody,
     facts: &'a mut dyn IntegerPatternFacts,
     stride: u64,
+    /// Each step must stay in its allocation, which bounds the distance.
+    within: bool,
     magnitude: u64,
     terms: [Term; 6],
     count: u32,
@@ -1307,11 +1309,13 @@ impl<'a> PointerDistance<'a> {
         body: &'a mut FunctionBody,
         facts: &'a mut dyn IntegerPatternFacts,
         stride: u64,
+        within: bool,
     ) -> Self {
         Self {
             body,
             facts,
             stride,
+            within,
             magnitude: 0,
             terms: [Term {
                 value: Value::none(),
@@ -1330,6 +1334,22 @@ impl<'a> PointerDistance<'a> {
             None
         }
     }
+    /// Replaces a negated `value` by what is negated.
+    fn take_negation(&mut self, value: &mut Value) -> bool {
+        let Some(def) = self.producer(*value) else {
+            return false;
+        };
+        let zero =
+            |v: Value| v.is(ValueKind::Integer) && self.body.literals[v.index as usize].low == 0;
+        let negated = match def.op {
+            _ if def.r#type.kind() != TypeKind::I64 => return false,
+            Opcode::Binary if BinaryOp(def.sub) == BinaryOp::Sub && zero(def.ops[0]) => def.ops[1],
+            Opcode::Unary if UnaryOp(def.sub) == UnaryOp::Neg => def.ops[0],
+            _ => return false,
+        };
+        *value = self.facts.resolve(negated);
+        true
+    }
     fn record(
         &mut self,
         mut value: Value,
@@ -1337,26 +1357,8 @@ impl<'a> PointerDistance<'a> {
         mut negative: bool,
     ) -> Result<bool, BadAlloc> {
         value = self.facts.resolve(value);
+        negative ^= self.take_negation(&mut value);
         let mut def = self.producer(value);
-        if def.is_some_and(|d| {
-            d.op == Opcode::Binary
-                && d.r#type.kind() == TypeKind::I64
-                && BinaryOp(d.sub) == BinaryOp::Sub
-                && d.ops[0].is(ValueKind::Integer)
-                && self.body.literals[d.ops[0].index as usize].low == 0
-        }) {
-            value = self.facts.resolve(def.unwrap().ops[1]);
-            negative = !negative;
-            def = self.producer(value);
-        } else if def.is_some_and(|d| {
-            d.op == Opcode::Unary
-                && d.r#type.kind() == TypeKind::I64
-                && UnaryOp(d.sub) == UnaryOp::Neg
-        }) {
-            value = self.facts.resolve(def.unwrap().ops[0]);
-            negative = !negative;
-            def = self.producer(value);
-        }
         if bytes != self.stride
             && def.is_some_and(|d| {
                 d.op == Opcode::Binary
@@ -1375,7 +1377,11 @@ impl<'a> PointerDistance<'a> {
             if bytes == 0 || !self.stride.is_multiple_of(bytes) || scale != self.stride / bytes {
                 return Ok(false);
             }
+            if self.within && d.flags & IF_NO_WRAP.0 == 0 {
+                return Ok(false);
+            }
             value = self.facts.resolve(d.ops[0]);
+            negative ^= self.take_negation(&mut value);
             def = self.producer(value);
             bytes = self.stride;
         }
@@ -1441,6 +1447,7 @@ impl<'a> PointerDistance<'a> {
             }
         }
         if self.stride != 1
+            && !self.within
             && (bound > i64::MAX as u64 / self.stride
                 || self.magnitude > i64::MAX as u64 / self.stride - bound)
         {
@@ -1459,6 +1466,9 @@ impl<'a> PointerDistance<'a> {
                 return Ok(true);
             }
             let index = index.unwrap();
+            if self.within && index.index_bounds() != IndexBounds::InBounds {
+                return Ok(false);
+            }
             if !self.record(index.ops[1], storage_bytes(index.r#type), negative)? {
                 return Ok(false);
             }
@@ -1890,20 +1900,29 @@ pub fn simplify_pointer_distance(
     {
         return Ok(false);
     }
-    let mut a = difference.ops[0];
-    let mut b = difference.ops[1];
-    let mut proof = PointerDistance::new(body, facts, stride);
-    if !proof.collect(&mut a, false)?
-        || !proof.collect(&mut b, true)?
-        || a != b
-        || !matches!(
-            a.kind,
-            ValueKind::Temp | ValueKind::Symbol | ValueKind::Slot
-        )
-    {
-        return Ok(false);
+    // Small steps keep the distance small, and so do steps within one object.
+    let wide = body.pointer_bytes == 8;
+    let mut value = None;
+    for within in [false, true] {
+        let mut a = difference.ops[0];
+        let mut b = difference.ops[1];
+        let mut proof = PointerDistance::new(body, facts, stride, within);
+        if value.is_none()
+            && (wide || !within)
+            && proof.collect(&mut a, false)?
+            && proof.collect(&mut b, true)?
+            && a == b
+            && matches!(
+                a.kind,
+                ValueKind::Temp | ValueKind::Symbol | ValueKind::Slot
+            )
+        {
+            value = Some(proof.emit(block, prev, seen.location)?);
+        }
     }
-    let value = proof.emit(block, prev, seen.location)?;
+    let Some(value) = value else {
+        return Ok(false);
+    };
     let changed = &mut body.instructions[id as usize];
     changed.op = Opcode::Copy;
     changed.r#type = Type::scalar(TypeKind::I64);

@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+none(/binary|index/) in @place
+none(/shr|index/) in @behind
+count(binary add) == 1 in @behind
+count(binary shr) == 1 in @anywhere
+count(binary shr) == 1 in @wrapped

@@ -83,8 +83,10 @@ replaces the phi and its inputs.
 A difference of two addresses derived from one base is the difference of
 their offsets. Dividing it by the element size cancels the scale only when
 the scaled offsets cannot wrap, for example when both counts are
-zero-extended 32-bit values. An unbounded 64-bit count keeps its multiply
-and shift.
+zero-extended 32-bit values. Facts can prove the same for any count: an
+`inbounds` step stays in its object, and a `nowrap` product is the exact one.
+`770-distance-within-an-object` then expects the count itself, also a negated
+one. Without both facts an unbounded 64-bit count keeps its multiply and shift.
 
 Promoting scalar storage to SSA removes loads and stores, but requires proving
 that all its accesses are understood. Splitting an aggregate may expose more
