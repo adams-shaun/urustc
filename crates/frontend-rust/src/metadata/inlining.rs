@@ -217,7 +217,8 @@ struct Pass<'a> {
 }
 
 impl<'a> Expansion<'a> {
-    /// Expands into `into` those of the bodies `b` that are `expected`.
+    /// Expands into `into` those of the bodies `b` whose function's is
+    /// `expected`.
     pub fn new(
         (k, typed): (&'a Crate, &mut Typed),
         (b, into): (&'a Bodies, &'a Expanded),
@@ -231,7 +232,13 @@ impl<'a> Expansion<'a> {
             }
         }
         into.any.set(true);
-        let first = (0..request.count).filter(|&at| published(b, at) && expected(typed, at));
+        // A closure is published with the function that it is written in.
+        let function = |at: usize| match b.bodies[at].closure {
+            NONE => at,
+            _ => (known.body_of.get(&b.bodies[at].def)).map_or(at, |&own| own as usize),
+        };
+        let first =
+            (0..request.count).filter(|&at| published(b, at) && expected(typed, function(at)));
         let first = first.map(|at| at as u32).collect();
         let mut expansion = Expansion {
             k,

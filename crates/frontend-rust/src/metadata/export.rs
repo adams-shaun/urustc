@@ -179,7 +179,7 @@ impl Lowered<'_> {
 }
 
 /// Whether the artifact of library `k` is expected to have body `at` of `b`,
-/// a function's or a closure's: `provided` are the functions that its object
+/// a function's, and its closures': `provided` are the functions that its object
 /// defines for its clients, `hints` those for their code. A few functions
 /// more are published because of what they call or what a record names.
 pub fn expects_body(
@@ -196,6 +196,8 @@ pub fn expects_body(
             || hints & (HINT_INLINE | HINT_ALWAYS) != 0
             || is_const_fn(k, def)
             || typed.const_callable(k, def)
+            // Its result may be a closure, whose body its type brings along.
+            || typed.opaques.owned.contains_key(&def)
             || super::copied::copied(&typed.types, b, at, hints))
 }
 
