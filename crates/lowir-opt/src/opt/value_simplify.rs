@@ -1172,6 +1172,10 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                             };
                         inst = Self::inst_in(&self.c.body, id);
                         rewritten
+                    } else if sub_op == BinaryOp::Or {
+                        let rewritten = self.repeated_byte(id)?;
+                        inst = Self::inst_in(&self.c.body, id);
+                        rewritten
                     } else {
                         false
                     }
@@ -1850,6 +1854,8 @@ mod bounds;
 mod canonicalization;
 #[path = "value_simplify/identities.rs"]
 mod identities;
+#[path = "value_simplify/repeated_bytes.rs"]
+mod repeated_bytes;
 #[path = "value_simplify/replacements.rs"]
 mod replacements;
 #[path = "value_simplify/walks.rs"]

@@ -1030,6 +1030,12 @@ in `after_101_turns`: there the answer is one of the parameters. Stop at a test
 whose answer you do not know, at an instruction with an effect, and after a
 fixed number of instructions, so that `without_end` keeps its loop.
 
+In `742-a-byte-in-every-place`, an array of equal bytes is read as one number.
+Its slot becomes a value, and each byte is then an `and` that makes room and an
+`or` that fills it. Follow these back and note which bytes of the word hold the
+byte and which are zero. When it is in every place, the word is the byte times
+`0x0101...`. The value must fit in a byte, as `more_than_a_byte` shows.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is

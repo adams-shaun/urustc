@@ -1,0 +1,58 @@
+function @eight(%b : u8) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = convert zext i64 u8 %b
+    %t2 = binary mul i64 %t1, 72340172838076673
+    return i64 %t2
+}
+function @over(%old : i64, %n : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %b = binary ushr i64 %n, 56
+    %w7 = binary mul i64 %b, 72340172838076673
+    return i64 %w7
+}
+function @four(%n : u32) -> u32 [no_inline=yes] {
+  block ^entry:
+    %b = binary and u32 %n, 255
+    %w3 = binary mul u32 %b, 16843009
+    return u32 %w3
+}
+function @more_than_a_byte(%n : u32) -> u32 [no_inline=yes] {
+  block ^entry:
+    %b1 = binary shl u32 %n, 8
+    %b2 = binary shl u32 %n, 16
+    %b3 = binary shl u32 %n, 24
+    %w1 = binary or u32 %n, %b1
+    %w2 = binary or u32 %b2, %w1
+    %w3 = binary or u32 %b3, %w2
+    return u32 %w3
+}
+function @one_place_kept(%old : u32, %n : u32) -> u32 [no_inline=yes] {
+  block ^entry:
+    %b = binary and u32 %n, 255
+    %b1 = binary shl u32 %b, 8
+    %b3 = binary shl u32 %b, 24
+    %m = binary and u32 %old, 16711680
+    %w1 = binary or u32 %b, %b1
+    %w2 = binary or u32 %m, %w1
+    %w3 = binary or u32 %b3, %w2
+    return u32 %w3
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %eight = call i64 @eight(165)
+    %a = cmp ne i64 %eight, -6510615555426900571
+    %over = call i64 @over(-81985529216486896, 2449958197289549824)
+    %b = cmp ne i64 %over, 2459565876494606882
+    %four = call u32 @four(4660)
+    %c = cmp ne u32 %four, 875836468
+    %more = call u32 @more_than_a_byte(257)
+    %d = cmp ne u32 %more, 16843009
+    %kept = call u32 @one_place_kept(287454020, 18)
+    %e = cmp ne u32 %kept, 304222738
+    %ab = binary or i64 %a, %b
+    %abc = binary or i64 %c, %ab
+    %abcd = binary or i64 %d, %abc
+    %wrong = binary or i64 %e, %abcd
+    %status = convert trunc i32 i64 %wrong
+    return i32 %status
+}

@@ -1,0 +1,12 @@
+# explicit-outcomes
+
+# One product, and at most the conversion that makes the byte a word.
+count(binary mul) == 1 in @eight
+instructions <= 3 in @eight
+count(binary mul) == 1 in @over
+instructions <= 3 in @over
+count(binary mul) == 1 in @four
+instructions <= 3 in @four
+# These are not the byte in every place.
+none(binary mul) in @more_than_a_byte
+none(binary mul) in @one_place_kept
