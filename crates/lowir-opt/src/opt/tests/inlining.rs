@@ -4,19 +4,19 @@ use super::optimize;
 fn closing_wave_absorbs_private_bodies_with_one_call_left() {
     use std::fmt::Write;
 
-    // Each body is far past the once cap, and so is the caller, so no
-    // small side lets the once wave combine them. Only the private body
+    // Each body is past the once cap, and the caller is not small either, so
+    // the once wave does not combine them. Only the private body
     // with a single call can move: the shared one would be copied, and
     // the exported one stays for outside callers.
     let big = |name: &str, attributes: &str| {
         let mut text = format!(
             "function @{name}(%p : ptr) -> i64{attributes} {{\n  block ^entry:\n    %s0 = load volatile i64 %p\n"
         );
-        for i in 1..=1300 {
+        for i in 1..=550 {
             let _ = writeln!(text, "    %l{i} = load volatile i64 %p");
             let _ = writeln!(text, "    %s{i} = binary add i64 %s{}, %l{i}", i - 1);
         }
-        text.push_str("    return i64 %s1300\n}\n\n");
+        text.push_str("    return i64 %s550\n}\n\n");
         text
     };
     let mut source = big("lone", " [binding=internal]");
@@ -25,7 +25,7 @@ fn closing_wave_absorbs_private_bodies_with_one_call_left() {
     source.push_str(
         "function @first(%p : ptr) -> i64 [no_inline=yes] {\n  block ^entry:\n    %s0 = load volatile i64 %p\n",
     );
-    for i in 1..=1300 {
+    for i in 1..=400 {
         let _ = writeln!(source, "    %l{i} = load volatile i64 %p");
         let _ = writeln!(source, "    %s{i} = binary add i64 %s{}, %l{i}", i - 1);
     }
@@ -35,7 +35,7 @@ fn closing_wave_absorbs_private_bodies_with_one_call_left() {
     %c = call i64 @exported(%p)
     %ab = binary add i64 %a, %b
     %abc = binary add i64 %ab, %c
-    %all = binary add i64 %abc, %s1300
+    %all = binary add i64 %abc, %s400
     return i64 %all
 }
 
@@ -60,9 +60,9 @@ function @second(%p : ptr) -> i64 [no_inline=yes] {
 fn closing_wave_leaves_a_caller_that_would_pass_its_cap() {
     use std::fmt::Write;
 
-    // The same private body with one call, far past the once cap. A caller
-    // of a few thousand instructions takes it; one that would pass twenty
-    // thousand with it keeps the call.
+    // The same private body with one call, past the once cap. A caller of
+    // eight hundred instructions takes it; one that would pass two thousand
+    // with it keeps the call.
     let chain = |text: &mut String, count: usize| {
         text.push_str("  block ^entry:\n    %s0 = load volatile i64 %p\n");
         for i in 1..=count {
@@ -72,8 +72,8 @@ fn closing_wave_leaves_a_caller_that_would_pass_its_cap() {
     };
     let program = |caller: usize| {
         let mut source = String::from("function @lone(%p : ptr) -> i64 [binding=internal] {\n");
-        chain(&mut source, 1300);
-        source.push_str("    return i64 %s1300\n}\n\n");
+        chain(&mut source, 550);
+        source.push_str("    return i64 %s550\n}\n\n");
         source.push_str("function @first(%p : ptr) -> i64 [no_inline=yes] {\n");
         chain(&mut source, caller);
         let _ = writeln!(source, "    %a = call i64 @lone(%p)");
@@ -81,9 +81,9 @@ fn closing_wave_leaves_a_caller_that_would_pass_its_cap() {
         source.push_str("    return i64 %all\n}\n");
         source
     };
-    let small = optimize(&program(1300));
+    let small = optimize(&program(400));
     assert!(!small.contains("@lone"), "the lone body should be absorbed");
-    let large = optimize(&program(9000));
+    let large = optimize(&program(600));
     assert_eq!(large.matches("call i64 @lone").count(), 1);
     assert!(large.contains("function @lone("));
 }

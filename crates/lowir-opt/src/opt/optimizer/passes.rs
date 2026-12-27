@@ -402,6 +402,10 @@ pub(super) fn expand_aggregate_wide_result(
 }
 
 const kScalarRounds: u32 = 4;
+// A larger body gets one of these rounds at a time. The later ones visit all
+// of it again for about one instruction in a hundred, most of which the round
+// after the next change finds as well.
+const kRepeatedBody: u64 = 200;
 // Rounds of jump threading over a body whose loops have just been finished.
 const kLateThreadRounds: u32 = 2;
 const kHoistRounds: u32 = 4;
@@ -1005,7 +1009,8 @@ fn simplify_function(
             if nest + 1 == runs {
                 break;
             }
-            crate::compat::cpp_try!(scalar_rounds(context));
+            // The next run needs the trip counts that this one exposed.
+            crate::compat::cpp_try!(scalar_rounds_of(context, kScalarRounds));
             again = false;
         }
         if crate::compat::cpp_try!(run_pass(context, &FORM_SWITCHES, c"form_switches")) {
@@ -2053,7 +2058,13 @@ fn finish_optimization_passes(
     Ok(())
 }
 
+/// The scalar passes, repeated while they change a small body.
 fn scalar_rounds(context: &mut FunctionContext) -> Result<(), StringError> {
+    let large = super::function_ir_cpp::instruction_count(&context.body) > kRepeatedBody;
+    scalar_rounds_of(context, if large { 1 } else { kScalarRounds })
+}
+
+fn scalar_rounds_of(context: &mut FunctionContext, rounds: u32) -> Result<(), StringError> {
     {
         // A one-block body has no control flow to propagate along or clean.
         if context.body.layout.len() == 1 {
@@ -2093,7 +2104,7 @@ fn scalar_rounds(context: &mut FunctionContext) -> Result<(), StringError> {
         // Each slot split or loop rewrite starts another set of rounds.
         // On large graphs keep a first pass and a follow-up for the
         // opportunities it exposes before moving on to the next stage.
-        for round in 0..kScalarRounds {
+        for round in 0..rounds {
             if round >= 2 && context.level >= 3 && context.large_scalar_graph() {
                 break;
             }

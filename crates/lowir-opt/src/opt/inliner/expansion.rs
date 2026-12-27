@@ -60,7 +60,10 @@ const kWeakOnceO1Cap: u32 = 128;
 // instruction it gains, and its code and its frame no longer stay in the
 // caches between two visits of the same part: a dispatcher that absorbed
 // every arm it calls has one frame and one body as large as all of them.
-const kAbsorbedCaller: u32 = 20000;
+// A library has many private functions. With a cap of 20,000 the wave took an
+// eighth of the time to compile a large one, for half a percent less work in
+// the compiler built that way.
+const kAbsorbedCaller: u32 = 2000;
 // Folded copies of callees given constant arguments: the callee's largest
 // size, the copy's caps (hinted larger), the per-caller budget of copied
 // instructions and the failures one callee may cost a wave. Below O2 only a
