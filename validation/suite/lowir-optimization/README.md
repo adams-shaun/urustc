@@ -906,6 +906,11 @@ round, and `option` returns one whose number is the same on both paths. Leave
 the word whole where every round hands it on (`moved_whole`), and where a
 part is smaller than a half (`smaller_piece`).
 
+In `768-loops-with-an-empty-barrier` (`tests/regression/o3`), a loop shows
+each value to an `asm` without instructions, as a benchmark does to keep its
+work. Count nothing for it when you unroll the loop, and repeat it in every
+round, with the address of that round.
+
 In `767-a-copy-that-ends-in-a-word` (`tests/regression/o2`), the result of a
 call becomes a part of a larger record, 4 bytes further along. A 64-bit word of
 the record holds two numbers on one path, and the last quarter of that part on

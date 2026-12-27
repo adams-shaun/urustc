@@ -1,6 +1,7 @@
 use super::function_ir_h::*;
 use super::loops_cpp::{find_loops, in_loop, make_loop_preheader};
 use super::loops_h::{CountedUnrollGuard, Loop, LoopForest};
+use super::lowir_assembly_h::empty_pointer_barrier;
 use super::lowir_builder_cpp::{integer_literal, make_instruction};
 use super::lowir_instruction_h::*;
 use super::lowir_local_kinds_h::BlockKind;
@@ -657,6 +658,8 @@ impl ShortLoopUnrolling<'_, '_> {
                         {
                             size += (if inst.immediate > 8 { 2 } else { 1 })
                                 * (if inst.op == Opcode::CopyObject { 2 } else { 1 });
+                        } else if empty_pointer_barrier(c.program(), &inst) {
+                            // There is no instruction in it to repeat.
                         } else {
                             if inst.extra_count != 0 || inst.r#type.is_object() {
                                 return false;
@@ -1238,6 +1241,12 @@ impl ShortLoopUnrolling<'_, '_> {
                         } else {
                             for op in &mut inst.ops[..3] {
                                 *op = self.mapped(*op);
+                            }
+                            if inst.op == Opcode::Asm {
+                                let operands = &self.body().operands;
+                                let pointer = self.mapped(operands[inst.extra_first as usize]);
+                                inst.extra_first = operands.len() as u32;
+                                vector::push(&mut self.body_mut().operands, pointer)?;
                             }
                         }
                         let result = inst.result;

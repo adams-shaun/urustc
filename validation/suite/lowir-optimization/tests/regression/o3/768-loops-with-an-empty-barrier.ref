@@ -1,0 +1,120 @@
+target wasm32 1
+
+assembly @empty_text intel readwrite 1 0 0 1 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+      group (rcx:0)
+    }
+  }
+}
+
+function @observe(%value : ptr, %times : u32) -> void {
+  slot $seen : ptr
+
+  block ^entry:
+    branch %times, ^loop_preheader_1, ^done
+
+  block ^loop_preheader_1:
+    %t1 = binary and u32 %times, 4294967288
+    %place = addr $seen
+    branch %t1, ^loop_preheader_2, ^wide_tail_5
+
+  block ^loop_preheader_2:
+    %t3 = binary sub u32 %times, %t1
+    jump ^unrolled_3
+
+  block ^unrolled_3:
+    %t4 = phi u32 [^loop_preheader_2: %times, ^unrolled_3: %t5]
+    store ptr %value, %place
+    asm @empty_text(%place)
+    store ptr %value, %place
+    asm @empty_text(%place)
+    store ptr %value, %place
+    asm @empty_text(%place)
+    store ptr %value, %place
+    asm @empty_text(%place)
+    store ptr %value, %place
+    asm @empty_text(%place)
+    store ptr %value, %place
+    asm @empty_text(%place)
+    store ptr %value, %place
+    asm @empty_text(%place)
+    store ptr %value, %place
+    asm @empty_text(%place)
+    %t5 = binary sub u32 %t4, 8
+    %t6 = cmp ne u32 %t3, %t5
+    branch %t6, ^unrolled_3, ^loop_exit_4
+
+  block ^loop_exit_4:
+    branch %t3, ^wide_tail_5, ^done
+
+  block ^wide_tail_5:
+    %t7 = phi u32 [^loop_preheader_1: %times, ^loop_exit_4: %t3]
+    jump ^head
+
+  block ^head:
+    %left = phi u32 [^wide_tail_5: %t7, ^head: %rest]
+    store ptr %value, %place
+    asm @empty_text(%place)
+    %rest = binary sub u32 %left, 1
+    branch %rest, ^head, ^done
+
+  block ^done:
+    return void
+}
+function @observe_each(%values : ptr, %count : u32) -> void {
+  block ^entry:
+    branch %count, ^loop_preheader_1, ^done
+
+  block ^loop_preheader_1:
+    %t1 = binary and u32 %count, 4294967292
+    branch %t1, ^unrolled_2, ^wide_tail_4
+
+  block ^unrolled_2:
+    %t2 = phi u32 [^unrolled_2: %t15, ^loop_preheader_1: 0]
+    %t3 = index inbounds i32 %values, %t2
+    %t4 = load i32 %t3
+    %t5 = binary add i32 %t4, 1
+    store i32 %t5, %t3
+    asm @empty_text(%t3)
+    %t6 = index inbounds i32 %t3, 1
+    %t7 = load i32 %t6
+    %t8 = binary add i32 %t7, 1
+    store i32 %t8, %t6
+    asm @empty_text(%t6)
+    %t9 = index inbounds i32 %t3, 2
+    %t10 = load i32 %t9
+    %t11 = binary add i32 %t10, 1
+    store i32 %t11, %t9
+    asm @empty_text(%t9)
+    %t12 = index inbounds i32 %t3, 3
+    %t13 = load i32 %t12
+    %t14 = binary add i32 %t13, 1
+    store i32 %t14, %t12
+    asm @empty_text(%t12)
+    %t15 = binary add nowrap u32 %t2, 4
+    %t16 = cmp ne u32 %t1, %t15
+    branch %t16, ^unrolled_2, ^loop_exit_3
+
+  block ^loop_exit_3:
+    %t17 = cmp ne u32 %count, %t1
+    branch %t17, ^wide_tail_4, ^done
+
+  block ^wide_tail_4:
+    jump ^head
+
+  block ^head:
+    %at = phi u32 [^wide_tail_4: %t1, ^head: %next]
+    %value = index inbounds i32 %values, %at
+    %old = load i32 %value
+    %new = binary add i32 %old, 1
+    store i32 %new, %value
+    asm @empty_text(%value)
+    %next = binary add nowrap u32 %at, 1
+    %more = cmp ne u32 %count, %next
+    branch %more, ^head, ^done
+
+  block ^done:
+    return void
+}

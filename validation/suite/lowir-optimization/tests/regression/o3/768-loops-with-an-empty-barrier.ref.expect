@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+count(asm) == 9 in @observe
+count(asm) == 5 in @observe_each
+count(/asm @empty_text\(%\S+\)/) == 5 in @observe_each
