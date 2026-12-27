@@ -1051,6 +1051,12 @@ read only halves. First assume that every one of these phis can be split. Then
 take back each that has another use or a value without halves, together with the
 phis that need it, until nothing changes.
 
+In `747-floats-in-a-word`, the halves are the bits of floats. Give a phi the
+float type when each value that it takes is a copy of a float or a literal and
+each use is a copy back. Load and store the two floats on their own when the
+word has no other use. Loop fields are promoted late, so look for these words
+again after that. A volatile store stays one store, as in `tell`.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is

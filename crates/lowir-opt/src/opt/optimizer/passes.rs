@@ -1709,6 +1709,16 @@ fn finish_loop_optimizations(
         scalar_rounds(context)?;
         changed = true;
     }
+    if options.level >= 3
+        && run_pass(
+            context,
+            &super::phi_equivalence_cpp::SPLIT_LATE_PHIS,
+            c"split_late_phis",
+        )?
+    {
+        scalar_rounds(context)?;
+        changed = true;
+    }
     if options.level >= 3 && run_pass(context, &FOLD_BIT_RECURRENCES, c"fold_bit_recurrences")? {
         let sym_len = context.program().symbols.len();
         if let Some(nw) = context.nounwind_mut() {

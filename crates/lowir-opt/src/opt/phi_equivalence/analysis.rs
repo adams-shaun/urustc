@@ -3,7 +3,7 @@ use super::lowir_builder_cpp::make_instruction;
 use super::lowir_instruction_h::*;
 use super::lowir_program_h::*;
 use super::lowir_types_h::*;
-use super::passes_h::FunctionContext;
+use super::passes_h::{FunctionContext, PassFunction};
 use super::phi_equivalence_h::{Diamond, PhiComparison, QuietBlocks};
 use super::scalar_fold_h::*;
 use crate::compat::{BadAlloc, vector};
@@ -1028,6 +1028,28 @@ pub fn phi_count(body: &FunctionBody, block: BlockId) -> u32 {
     count
 }
 
+#[path = "float_pairs.rs"]
+mod float_pairs;
+#[path = "float_phis.rs"]
+mod float_phis;
 #[path = "packed.rs"]
 mod packed;
 pub use packed::split_packed_phis;
+
+/// Splits the pairs that the promotion of loop fields left in one phi each,
+/// makes the phis floats that only carry the bits of floats, and moves pairs of
+/// floats from and to memory as floats.
+pub static SPLIT_LATE_PHIS: PassFunction = PassFunction {
+    run: split_late_phis,
+};
+
+fn split_late_phis(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
+    let split = packed::split_pairs(context)?;
+    let floats = float_phis::retype_float_phis(&mut context.body)?;
+    let pairs = float_pairs::split_float_pairs(&mut context.body)?;
+    if floats || pairs {
+        context.invalidate_uses();
+        context.invalidate_block_of();
+    }
+    Ok(split || floats || pairs)
+}

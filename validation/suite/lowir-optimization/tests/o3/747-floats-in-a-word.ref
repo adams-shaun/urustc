@@ -1,0 +1,122 @@
+function @sum(%points : ptr, %count : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = binary and i64 %count, -2
+    branch %t1, ^unrolled_1, ^wide_tail_3
+
+  block ^unrolled_1:
+    %t2 = phi f32 [^unrolled_1: %t16, ^entry: 1f]
+    %t3 = phi f32 [^unrolled_1: %t15, ^entry: 1f]
+    %t4 = phi i64 [^unrolled_1: %t17, ^entry: 0]
+    %t5 = index i64 %points, %t4
+    %t6 = load f32 %t5
+    %t7 = index i8 %t5, 4
+    %t8 = load f32 %t7
+    %t9 = binary mul f32 %t3, %t6
+    %t10 = binary add f32 %t2, %t8
+    %t11 = index i64 %t5, 1
+    %t12 = load f32 %t11
+    %t13 = index i8 %t5, 12
+    %t14 = load f32 %t13
+    %t15 = binary mul f32 %t9, %t12
+    %t16 = binary add f32 %t10, %t14
+    %t17 = binary add i64 %t4, 2
+    %t18 = cmp ne i64 %t1, %t17
+    branch %t18, ^unrolled_1, ^loop_exit_2
+
+  block ^loop_exit_2:
+    %t19 = cmp ult i64 %t17, %count
+    %t20 = copy u32 %t15
+    %t21 = copy u32 %t16
+    %t22 = convert zext i64 u32 %t20
+    %t23 = convert zext i64 u32 %t21
+    %t24 = binary shl i64 %t23, 32
+    %t25 = binary or i64 %t22, %t24
+    branch %t19, ^wide_tail_3, ^done
+
+  block ^wide_tail_3:
+    %t26 = phi f32 [^entry: 1f, ^loop_exit_2: %t16]
+    %t27 = phi f32 [^entry: 1f, ^loop_exit_2: %t15]
+    %t28 = phi i64 [^entry: 0, ^loop_exit_2: %t17]
+    jump ^round
+
+  block ^round:
+    %t29 = phi f32 [^wide_tail_3: %t26, ^round: %sy]
+    %t30 = phi f32 [^wide_tail_3: %t27, ^round: %sx]
+    %n = phi i64 [^wide_tail_3: %t28, ^round: %up]
+    %at = index i64 %points, %n
+    %x = load f32 %at
+    %t34 = index i8 %at, 4
+    %y = load f32 %t34
+    %sx = binary mul f32 %t30, %x
+    %sy = binary add f32 %t29, %y
+    %sx_bits = copy u32 %sx
+    %sy_bits = copy u32 %sy
+    %low = convert zext i64 u32 %sx_bits
+    %high = convert zext i64 u32 %sy_bits
+    %high_up = binary shl i64 %high, 32
+    %more = binary or i64 %low, %high_up
+    %up = binary add i64 %n, 1
+    %again = cmp ult i64 %up, %count
+    branch %again, ^round, ^done
+
+  block ^done:
+    %t46 = phi i64 [^round: %more, ^loop_exit_2: %t25]
+    return i64 %t46
+}
+function @scale(%point : ptr, %by : f32) -> void [no_inline=yes] {
+  block ^entry:
+    %x = load f32 %point
+    %t2 = index i8 %point, 4
+    %y = load f32 %t2
+    %sx = binary mul f32 %by, %x
+    %sy = binary mul f32 %by, %y
+    %t6 = vector fromf32 %sx
+    %t7 = vector fromf32 %sy
+    %t8 = vector unpcklps %t6, %t7
+    %t9 = vector tof64 %t8
+    store f64 %t9, %point
+    return void
+}
+function @scale_first(%point : ptr, %by : f32) -> i64 [no_inline=yes] {
+  block ^entry:
+    %pair = load i64 %point
+    %x_bits = convert trunc u32 i64 %pair
+    %x = copy f32 %x_bits
+    %sx = binary mul f32 %by, %x
+    %sx_bits = copy u32 %sx
+    %low = convert zext i64 u32 %sx_bits
+    %high = binary and i64 %pair, -4294967296
+    %new = binary or i64 %low, %high
+    store i64 %new, %point
+    return i64 %pair
+}
+function @tell(%to : ptr, %x : f32, %y : f32) -> void [no_inline=yes] {
+  block ^entry:
+    %x_bits = copy u32 %x
+    %y_bits = copy u32 %y
+    %low = convert zext i64 u32 %x_bits
+    %high = convert zext i64 u32 %y_bits
+    %high_up = binary shl i64 %high, 32
+    %new = binary or i64 %low, %high_up
+    store volatile i64 %new, %to
+    return void
+}
+function @main() -> i32 [role=entry] {
+  slot $points : obj<24x8>
+
+  block ^entry:
+    %first = addr $points
+    call void @tell(%first, 2f, 3f)
+    %second = index i64 %first, 1
+    call void @tell(%second, 4f, 0.5f)
+    %third = index i64 %first, 2
+    call void @tell(%third, 1f, -1f)
+    call void @scale(%second, 2f)
+    %before = call i64 @scale_first(%third, 3f)
+    %a = cmp ne i64 %before, -4647714814380998656
+    %sum = call i64 @sum(%first, 3)
+    %b = cmp ne i64 %sum, 4647714816557842432
+    %wrong = binary or i64 %a, %b
+    %status = convert trunc i32 i64 %wrong
+    return i32 %status
+}

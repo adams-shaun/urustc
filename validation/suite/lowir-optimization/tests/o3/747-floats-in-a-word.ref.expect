@@ -1,0 +1,13 @@
+# explicit-outcomes
+
+# The totals go round as floats. One word is made, for the result.
+count(phi f32) >= 2 in @sum
+none(phi u32) in @sum
+none(copy f32) in @sum
+none(binary ushr) in @sum
+none(copy) in @scale
+none(binary or) in @scale
+instructions <= 11 in @scale
+# The whole word is needed.
+count(load i64) == 1 in @scale_first
+count(store) == 1 in @tell
