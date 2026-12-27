@@ -4,14 +4,14 @@ All original oracles passed for all three compilers. Seconds are child CPU, one 
 
 | Test | Kind | Compile cppgm | GCC | Clang | Test cppgm | GCC | Clang |
 |---|---|---:|---:|---:|---:|---:|---:|
-| qi_repo_advance.test | RUN | 1.263413 | 3.660670 | 4.303894 | 0.001630 | 0.001346 | 0.001172 |
-| qi_repo_confix.test | RUN | 1.328830 | 4.799279 | 4.639178 | 0.001391 | 0.001493 | 0.001204 |
-| qi_repo_distinct.test | RUN | 0.949234 | 2.553776 | 2.906133 | 0.001431 | 0.001334 | 0.001294 |
-| qi_repo_subrule.test | RUN | 3.028042 | 11.887172 | 12.287475 | 0.001716 | 0.001043 | 0.000977 |
-| qi_repo_keywords.test | RUN | 2.976780 | 11.991184 | 12.374313 | 0.001228 | 0.001008 | 0.000955 |
-| qi_repo_seek.test | RUN | 1.050637 | 3.999028 | 3.428113 | 0.001226 | 0.001375 | 0.001146 |
-| karma_repo_confix.test | RUN | 0.964392 | 4.019073 | 3.428410 | 0.001410 | 0.001386 | 0.001264 |
-| karma_repo_subrule.test | RUN | 1.569052 | 7.457030 | 7.107445 | 0.001168 | 0.000948 | 0.000996 |
+| qi_repo_advance.test | RUN | 1.277489 | 3.852470 | 4.492928 | 0.001440 | 0.001463 | 0.001189 |
+| qi_repo_confix.test | RUN | 1.386966 | 5.051968 | 4.889502 | 0.001302 | 0.001438 | 0.001186 |
+| qi_repo_distinct.test | RUN | 0.985445 | 2.646443 | 3.018677 | 0.001674 | 0.001543 | 0.001220 |
+| qi_repo_subrule.test | RUN | 2.974602 | 12.380442 | 12.577741 | 0.001057 | 0.001115 | 0.001052 |
+| qi_repo_keywords.test | RUN | 2.961548 | 12.531394 | 12.880712 | 0.001164 | 0.001086 | 0.001075 |
+| qi_repo_seek.test | RUN | 1.086277 | 4.156685 | 3.633676 | 0.001290 | 0.001586 | 0.001184 |
+| karma_repo_confix.test | RUN | 0.996506 | 4.040215 | 3.646961 | 0.001462 | 0.001521 | 0.001312 |
+| karma_repo_subrule.test | RUN | 1.668837 | 7.729380 | 7.835415 | 0.001024 | 0.000955 | 0.000961 |
 
 ## Native runtime replay
 
@@ -19,22 +19,22 @@ Child CPU of successful native tests, with process startup included; GDB and exp
 
 | Reference | CPU speedup ↑ | Paired blocks | A/A speedup |
 |---|---:|---|---:|
-| gcc | 1.003× | 1.003×, 1.004× | 1.016× |
-| clang | 0.994× | 1.001×, 0.988× | 1.004× |
+| gcc | 1.003× | 0.991×, 1.016× | 0.991× |
+| clang | 1.003× | 1.017×, 0.988× | 1.026× |
 
-† A/A drift or paired-block spread exceeds 5%; small differences are unresolved. 1375 native tests in the full cohort; 1364 have byte-identical output throughout. [Raw replay evidence in CI artifacts](https://github.com/urustc/urustc/actions/runs/52015012447).
+† A/A drift or paired-block spread exceeds 5%; small differences are unresolved. 1375 native tests in the full cohort; 1362 have byte-identical output throughout. [Raw replay evidence in CI artifacts](https://github.com/urustc/urustc/actions/runs/52069929121).
 
 | Test | Repeats | CPU cppgm | GCC | Clang | Output check |
 |---|---:|---:|---:|---:|---|
-| karma_repo_confix.test | 10 | 0.000814s | 0.000810s | 0.000827s | byte equality observed |
-| karma_repo_subrule.test | 10 | 0.000841s | 0.000845s | 0.000849s | byte equality observed |
-| qi_repo_advance.test | 10 | 0.000816s | 0.000816s | 0.000798s | byte equality observed |
-| qi_repo_confix.test | 10 | 0.000842s | 0.000867s | 0.000861s | byte equality observed |
-| qi_repo_distinct.test | 10 | 0.000775s | 0.000814s | 0.000777s | byte equality observed |
-| qi_repo_keywords.test | 10 | 0.000890s | 0.000873s | 0.000882s | byte equality observed |
-| qi_repo_seek.test | 10 | 0.000818s | 0.000796s | 0.000798s | byte equality observed |
-| qi_repo_subrule.test | 10 | 0.000842s | 0.000835s | 0.000857s | byte equality observed |
+| karma_repo_confix.test | 10 | 0.000832s | 0.000819s | 0.000813s | byte equality observed |
+| karma_repo_subrule.test | 10 | 0.000841s | 0.000860s | 0.000838s | byte equality observed |
+| qi_repo_advance.test | 10 | 0.000808s | 0.000831s | 0.000798s | byte equality observed |
+| qi_repo_confix.test | 10 | 0.000869s | 0.000872s | 0.000869s | byte equality observed |
+| qi_repo_distinct.test | 10 | 0.000798s | 0.000830s | 0.000802s | byte equality observed |
+| qi_repo_keywords.test | 10 | 0.000920s | 0.000920s | 0.000911s | byte equality observed |
+| qi_repo_seek.test | 10 | 0.000828s | 0.000815s | 0.000805s | byte equality observed |
+| qi_repo_subrule.test | 10 | 0.000870s | 0.000875s | 0.000882s | byte equality observed |
 
-[Raw outcomes, commands and timing observations in CI artifacts](https://github.com/urustc/urustc/actions/runs/52015012447).
+[Raw outcomes, commands and timing observations in CI artifacts](https://github.com/urustc/urustc/actions/runs/52069929121).
 
 [Comparison records](../results.json) · [Host and toolchains](../metadata.json)
