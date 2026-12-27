@@ -4,29 +4,29 @@ All original oracles passed for all three compilers. Seconds are child CPU, one 
 
 | Test | Kind | Compile cppgm | GCC | Clang | Test cppgm | GCC | Clang |
 |---|---|---:|---:|---:|---:|---:|---:|
-| calculator.test | RUN | 0.748563 | 1.881736 | 2.567059 | 0.003519 | 0.003911 | 0.003974 |
-| constrained_ops.test | RUN | 0.840079 | 2.041098 | 2.866115 | 0.003268 | 0.003797 | 0.003692 |
-| cpp-next_bug.test | RUN | 0.856444 | 2.128393 | 2.951797 | 0.003458 | 0.003846 | 0.004002 |
-| deep_copy.test | RUN | 0.731632 | 1.888342 | 2.522247 | 0.003457 | 0.003734 | 0.003393 |
-| display_expr.test | RUN | 0.873602 | 2.326076 | 3.016009 | 0.003985 | 0.003597 | 0.003517 |
-| deduce_domain.test | RUN | 0.712796 | 1.603452 | 2.354895 | 0.003523 | 0.003739 | 0.003224 |
-| env_var.test | RUN | 0.941327 | 3.975372 | 3.434689 | 0.004352 | 0.004400 | 0.004555 |
-| examples.test | RUN | 0.893037 | 2.618975 | 3.477184 | 0.003610 | 0.003217 | 0.003856 |
-| external_transforms.test | RUN | 0.887852 | 2.176415 | 3.085155 | 0.003665 | 0.003570 | 0.003644 |
-| lambda.test | RUN | 0.875996 | 2.253644 | 3.084895 | 0.003502 | 0.003349 | 0.003693 |
-| make_expr.test | RUN | 0.858164 | 3.628137 | 3.155139 | 0.004768 | 0.005280 | 0.004937 |
-| matches.test | RUN | 0.806865 | 1.840035 | 2.714135 | 0.003650 | 0.003739 | 0.003331 |
-| flatten.test | RUN | 1.386511 | 5.170663 | 6.332930 | 0.004065 | 0.003654 | 0.003885 |
-| switch.test | RUN | 0.758253 | 1.828752 | 2.527152 | 0.003900 | 0.003615 | 0.003889 |
-| toy_spirit.test | RUN | 0.884615 | 2.432488 | 3.260574 | 0.003762 | 0.003707 | 0.004076 |
-| toy_spirit2.test | RUN | 0.900549 | 2.451797 | 3.416020 | 0.003479 | 0.003629 | 0.003455 |
-| make.test | RUN | 0.748069 | 2.407439 | 2.500480 | 0.004552 | 0.003949 | 0.004311 |
-| mem_ptr.test | RUN | 0.956347 | 3.668801 | 3.603442 | 0.004314 | 0.004552 | 0.004728 |
-| mpl.test | RUN | 0.873386 | 1.980409 | 2.762401 | 0.003588 | 0.003558 | 0.003515 |
-| noinvoke.test | RUN | 0.718132 | 1.713326 | 2.295557 | 0.003333 | 0.003844 | 0.004021 |
-| pack_expansion.test | RUN | 0.886543 | 2.364227 | 3.052103 | 0.002981 | 0.002747 | 0.004066 |
-| protect.test | RUN | 0.484725 | 1.691047 | 1.679357 | 0.002716 | 0.002873 | 0.002799 |
-| bug2407.test | COMPILE | 0.624876 | 1.215026 | 1.545030 | — | — | — |
+| calculator.test | RUN | 0.465781 | 1.055226 | 1.167645 | 0.002942 | 0.002924 | 0.002604 |
+| constrained_ops.test | RUN | 0.517894 | 1.097788 | 1.252677 | 0.002870 | 0.002768 | 0.002494 |
+| cpp-next_bug.test | RUN | 0.526923 | 1.176181 | 1.287818 | 0.002670 | 0.005435 | 0.002602 |
+| deep_copy.test | RUN | 0.462236 | 1.038991 | 1.173159 | 0.002765 | 0.003027 | 0.002492 |
+| display_expr.test | RUN | 0.543460 | 1.281404 | 1.399133 | 0.003228 | 0.002636 | 0.002713 |
+| deduce_domain.test | RUN | 0.436755 | 0.928470 | 1.018868 | 0.002942 | 0.002638 | 0.002416 |
+| env_var.test | RUN | 0.570784 | 2.297247 | 1.657874 | 0.003650 | 0.003109 | 0.003481 |
+| examples.test | RUN | 0.582911 | 1.475685 | 1.546055 | 0.003178 | 0.002833 | 0.002729 |
+| external_transforms.test | RUN | 0.536854 | 1.259897 | 1.400459 | 0.002980 | 0.002422 | 0.002351 |
+| lambda.test | RUN | 0.547154 | 1.268396 | 1.393390 | 0.003013 | 0.002648 | 0.002436 |
+| make_expr.test | RUN | 0.555439 | 2.050664 | 1.475978 | 0.003866 | 0.003693 | 0.003652 |
+| matches.test | RUN | 0.496434 | 1.033250 | 1.222873 | 0.002717 | 0.002887 | 0.002670 |
+| flatten.test | RUN | 0.871321 | 3.011377 | 3.016120 | 0.002828 | 0.002930 | 0.003020 |
+| switch.test | RUN | 0.493028 | 1.037482 | 1.137465 | 0.002974 | 0.002820 | 0.002448 |
+| toy_spirit.test | RUN | 0.546587 | 1.351581 | 1.513201 | 0.003139 | 0.002759 | 0.002470 |
+| toy_spirit2.test | RUN | 0.586993 | 1.383154 | 1.547491 | 0.002751 | 0.002769 | 0.002771 |
+| make.test | RUN | 0.446883 | 1.305992 | 1.136284 | 0.003562 | 0.003178 | 0.003113 |
+| mem_ptr.test | RUN | 0.564035 | 2.127825 | 1.694622 | 0.003427 | 0.003361 | 0.003265 |
+| mpl.test | RUN | 0.504908 | 1.077966 | 1.253201 | 0.002488 | 0.002812 | 0.002451 |
+| noinvoke.test | RUN | 0.436496 | 0.917904 | 1.040517 | 0.002913 | 0.002816 | 0.002805 |
+| pack_expansion.test | RUN | 0.527038 | 1.343514 | 1.362351 | 0.002708 | 0.002392 | 0.002824 |
+| protect.test | RUN | 0.316520 | 1.008421 | 0.882000 | 0.002476 | 0.002140 | 0.002220 |
+| bug2407.test | COMPILE | 0.389364 | 0.600977 | 0.633637 | — | — | — |
 
 ## Native runtime replay
 
@@ -34,36 +34,36 @@ Child CPU of successful native tests, with process startup included; GDB and exp
 
 | Reference | CPU speedup ↑ | Paired blocks | A/A speedup |
 |---|---:|---|---:|
-| gcc | 0.996× | 0.999×, 0.993× | 1.013× |
-| clang | 0.983× | 0.980×, 0.986× | 1.015× |
+| gcc | 1.005× | 1.012×, 0.999× | 1.015× |
+| clang | 0.981× | 0.990×, 0.972× | 0.996× |
 
-† A/A drift or paired-block spread exceeds 5%; small differences are unresolved. 1375 native tests in the full cohort; 1361 have byte-identical output throughout. [Raw replay evidence in CI artifacts](https://github.com/urustc/urustc/actions/runs/52090319098).
+† A/A drift or paired-block spread exceeds 5%; small differences are unresolved. 1375 native tests in the full cohort; 1363 have byte-identical output throughout. [Raw replay evidence in CI artifacts](https://github.com/urustc/urustc/actions/runs/52160933178).
 
 | Test | Repeats | CPU cppgm | GCC | Clang | Output check |
 |---|---:|---:|---:|---:|---|
-| calculator.test | 9 | 0.002028s | 0.002033s | 0.002047s | byte equality observed |
-| constrained_ops.test | 9 | 0.002060s | 0.002063s | 0.002038s | byte equality observed |
-| cpp-next_bug.test | 10 | 0.002094s | 0.001979s | 0.002057s | byte equality observed |
-| deduce_domain.test | 10 | 0.002036s | 0.002051s | 0.001999s | byte equality observed |
-| deep_copy.test | 9 | 0.002063s | 0.002057s | 0.001994s | byte equality observed |
-| display_expr.test | 9 | 0.002005s | 0.001978s | 0.001984s | byte equality observed |
-| env_var.test | 8 | 0.002460s | 0.002440s | 0.002419s | byte equality observed |
-| examples.test | 9 | 0.002050s | 0.002045s | 0.002086s | byte equality observed |
-| external_transforms.test | 8 | 0.002013s | 0.002023s | 0.001989s | byte equality observed |
-| flatten.test | 9 | 0.002119s | 0.002110s | 0.002102s | byte equality observed |
-| lambda.test | 9 | 0.002015s | 0.002060s | 0.001981s | byte equality observed |
-| make.test | 8 | 0.002226s | 0.002259s | 0.002218s | byte equality observed |
-| make_expr.test | 7 | 0.002596s | 0.002548s | 0.002472s | byte equality observed |
-| matches.test | 10 | 0.001999s | 0.001948s | 0.002019s | byte equality observed |
-| mem_ptr.test | 8 | 0.002431s | 0.002369s | 0.002403s | byte equality observed |
-| mpl.test | 10 | 0.002064s | 0.002031s | 0.002031s | byte equality observed |
-| noinvoke.test | 9 | 0.001988s | 0.001976s | 0.002030s | byte equality observed |
-| pack_expansion.test | 9 | 0.002175s | 0.002062s | 0.002138s | byte equality observed |
-| protect.test | 9 | 0.002097s | 0.002140s | 0.002124s | byte equality observed |
-| switch.test | 9 | 0.002045s | 0.002142s | 0.002084s | byte equality observed |
-| toy_spirit.test | 9 | 0.002069s | 0.002040s | 0.001987s | byte equality observed |
-| toy_spirit2.test | 9 | 0.002086s | 0.002059s | 0.002002s | byte equality observed |
+| calculator.test | 10 | 0.001470s | 0.001446s | 0.001454s | byte equality observed |
+| constrained_ops.test | 10 | 0.001476s | 0.001456s | 0.001474s | byte equality observed |
+| cpp-next_bug.test | 10 | 0.001441s | 0.001466s | 0.001414s | byte equality observed |
+| deduce_domain.test | 10 | 0.001444s | 0.001434s | 0.001465s | byte equality observed |
+| deep_copy.test | 10 | 0.001458s | 0.001420s | 0.001419s | byte equality observed |
+| display_expr.test | 10 | 0.001467s | 0.001453s | 0.001414s | byte equality observed |
+| env_var.test | 10 | 0.001733s | 0.001732s | 0.001720s | byte equality observed |
+| examples.test | 10 | 0.001471s | 0.001472s | 0.001459s | byte equality observed |
+| external_transforms.test | 10 | 0.001460s | 0.001493s | 0.001440s | byte equality observed |
+| flatten.test | 10 | 0.001532s | 0.001581s | 0.001506s | byte equality observed |
+| lambda.test | 10 | 0.001444s | 0.001465s | 0.001449s | byte equality observed |
+| make.test | 10 | 0.001635s | 0.001655s | 0.001556s | byte equality observed |
+| make_expr.test | 10 | 0.001856s | 0.001871s | 0.001847s | byte equality observed |
+| matches.test | 10 | 0.001463s | 0.001477s | 0.001406s | byte equality observed |
+| mem_ptr.test | 10 | 0.001750s | 0.001762s | 0.001696s | byte equality observed |
+| mpl.test | 10 | 0.001463s | 0.001461s | 0.001446s | byte equality observed |
+| noinvoke.test | 10 | 0.001479s | 0.001440s | 0.001454s | byte equality observed |
+| pack_expansion.test | 10 | 0.001533s | 0.001490s | 0.001495s | byte equality observed |
+| protect.test | 10 | 0.001513s | 0.001502s | 0.001470s | byte equality observed |
+| switch.test | 10 | 0.001453s | 0.001452s | 0.001435s | byte equality observed |
+| toy_spirit.test | 10 | 0.001448s | 0.001451s | 0.001438s | byte equality observed |
+| toy_spirit2.test | 10 | 0.001460s | 0.001449s | 0.001455s | byte equality observed |
 
-[Raw outcomes, commands and timing observations in CI artifacts](https://github.com/urustc/urustc/actions/runs/52090319098).
+[Raw outcomes, commands and timing observations in CI artifacts](https://github.com/urustc/urustc/actions/runs/52160933178).
 
 [Comparison records](../results.json) · [Host and toolchains](../metadata.json)
