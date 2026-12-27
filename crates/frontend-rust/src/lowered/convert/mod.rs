@@ -286,7 +286,7 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
                 ParamFact::Result(_) => (ir::PPM_INDIRECT_RESULT, ir::PALM_EXCLUSIVE_RESULT),
                 ParamFact::Place => (ir::PPM_INDIRECT_RESULT, ir::PALM_DEFAULT),
                 ParamFact::Unaliased(_) => (ir::PPM_DIRECT, ir::PALM_EXCLUSIVE),
-                ParamFact::Readable(_) => (ir::PPM_DIRECT, ir::PALM_DEFAULT),
+                ParamFact::Unchanged(_) => (ir::PPM_DIRECT, ir::PALM_READONLY),
             };
         }
     }

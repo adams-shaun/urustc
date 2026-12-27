@@ -873,6 +873,7 @@ The currently defined alias values are:
 
 - `noalias`
 - `exclusive`
+- `readonly`
 - `exclusive_result`
 
 The intended meaning is semantic, not host-ABI-specific:
@@ -894,6 +895,13 @@ The intended meaning is semantic, not host-ABI-specific:
   optimizer may not put one of the two in place of the other. Dropping the fact
   is always valid. Rust source lowering states it for `&mut T` and for objects
   that are passed by value in memory
+- `readonly`: valid only together with `object_bytes`. While the function runs,
+  nothing writes the first `object_bytes` bytes behind this pointer: not the
+  function, not a function that it calls, and not through any other pointer. So
+  a load from these bytes gives the same value wherever it is in the function.
+  It says nothing about bytes further on or about what a pointer in these bytes
+  leads to. Dropping the fact is always valid. Rust source lowering states it
+  for `&T` when `T` has no interior mutability
 - `exclusive_result`: valid only on bounded `indirect_result` storage. The
   first `object_bytes` bytes do not overlap data visible through names
   other than pointers derived from this result argument. This includes

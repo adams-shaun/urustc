@@ -2390,8 +2390,8 @@
     "test": "rust-intrinsics-and-atomics/tests/spec/hosted-parameter-facts/main.rs",
     "path": "rust-intrinsics-and-atomics/tests/hosted-parameter-facts.json",
     "before": "aed3b5ec5041d94b9636cd3901a004b75d944190",
-    "after": "f730e7218703963986a0e7a397a179fb9711db93",
-    "reason": "A mutable reference and an object passed by value in memory state `alias=exclusive`, which says more than `alias=noalias`: no pointer from another source reaches the object either. The program's output is the same."
+    "after": "da030d61ae655cd054f05deae5ae4b36eef83368",
+    "reason": "A mutable reference and an object passed by value in memory state `alias=exclusive`, which says more than `alias=noalias`: no pointer from another source reaches the object either. The program's output is the same. A shared reference without interior mutability states `alias=readonly`: nothing writes its bytes while the function runs."
   },
   {
     "test": "rust-language-hooks/tests/spec/hosted-closure-calls/main.rs",

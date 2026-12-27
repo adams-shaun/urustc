@@ -75,6 +75,9 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
             crate::compat::cpp_try!(self.store.clear_expected(self.body().instructions.len()));
             self.zeros.clear();
             self.saved_zeros.clear();
+            if self.noalias_params.readonly {
+                self.lasting.clear()?;
+            }
             crate::compat::cpp_try!(self.escapes());
             crate::compat::cpp_try!(vector::assign(
                 &mut self.repl,

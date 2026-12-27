@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+count(load) == 1 in @twice
+none(load) in @walk ^round
+count(load) == 3 in @walk
+count(load) == 2 in @further_on

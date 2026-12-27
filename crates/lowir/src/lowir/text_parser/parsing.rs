@@ -1935,6 +1935,15 @@ impl Parse<'_> {
                     .as_bytes(),
                 );
             }
+            if parameters[i as usize].metadata.alias == PALM_READONLY
+                && parameters[i as usize].metadata.object_bytes == 0
+            {
+                return self.parser.fail_at(
+                    position,
+                    ByteString::from_bytes(b"readonly alias requires a number of object bytes")?
+                        .as_bytes(),
+                );
+            }
             if parameters[i as usize].metadata.alias == PALM_EXCLUSIVE_RESULT
                 && (parameters[i as usize].metadata.pass != PPM_INDIRECT_RESULT
                     || parameters[i as usize].metadata.object_bytes == 0)

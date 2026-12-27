@@ -766,6 +766,28 @@ pub fn inside_larger_object(
         .object_bytes;
     object > 4 && (offset as u64).wrapping_add(bytes) <= object
 }
+/// Whether nothing writes the `bytes` bytes at `offset` from the pointer
+/// `parameter` while `function` runs, because it says so.
+pub fn unchanged_argument(
+    program: &Program,
+    function: SymbolId,
+    parameter: u32,
+    offset: i64,
+    bytes: u64,
+) -> bool {
+    let sym = &program.symbols[function as usize];
+    if sym.kind != super::lowir_program_h::SymbolKind::FunctionDefinition || offset < 0 {
+        return false;
+    }
+    let sig = &program.signatures[program.functions[sym.detail as usize].signature as usize];
+    program
+        .parameter_list(sig)
+        .get(parameter as usize)
+        .is_some_and(|p| {
+            p.metadata.alias == super::ir_symbol_model_h::PALM_READONLY
+                && (offset as u64).saturating_add(bytes) <= p.metadata.object_bytes
+        })
+}
 pub fn exclusive_result_bytes(program: &Program, function: SymbolId) -> u64 {
     let Some(sym) = program.symbols.get(function as usize) else {
         return 0;
@@ -811,6 +833,8 @@ pub struct NoaliasParams {
     pub has_wide: bool,
     /// The parameters whose objects nothing else reaches.
     pub exclusive: u64,
+    /// Whether a parameter points to bytes that nothing writes.
+    pub readonly: bool,
     borrowed: super::borrowed_cpp::Borrowed,
 }
 
@@ -848,6 +872,8 @@ pub fn noalias_param_mask(program: &Program, function: SymbolId) -> NoaliasParam
             if idx < 64 {
                 out.exclusive |= 1u64 << idx;
             }
+        } else if alias == super::ir_symbol_model_h::PALM_READONLY {
+            out.readonly = true;
         } else if alias == super::ir_symbol_model_h::PALM_NOALIAS {
             if idx < 64 {
                 out.mask |= 1u64 << idx;

@@ -1153,6 +1153,13 @@ zero extension. Express both as ranges of one of the two before you join them. A
 mask of the upper bits that is compared with zero is a range as well, but the
 one in `holes` is not.
 
+In `761-bytes-that-nothing-writes`, a parameter has the fact `alias=readonly`
+(`../pa8/lowir.md`). A load from its first `object_bytes` bytes then gives the
+same value everywhere in the function, also after a call that could write
+anything. Use an earlier load that dominates it, and move it out of a loop even
+if the loop has such a call. These bytes can always be read, so a test in front
+of the load does not matter. In `further_on` the bytes lie behind them.
+
 In `762-wasm-address-in-a-slice` (`tests/regression/o2`), a slice is one number
 with its address in the lower 32 bits. An address has no more bits on this
 target. So look for the part of the number that these bits come from, and use

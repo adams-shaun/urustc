@@ -12,10 +12,10 @@
 //!   callee's: a copy, or the place it is moved out of
 //!   ([`super::direct`]).
 //! - `&mut T` is unaliased when `T` is `Unpin` (a pinned value may refer
-//!   to itself), and `&T` and such an `&mut T` point to `T`'s bytes while
-//!   the callee runs, `&T` when `T` has no interior mutability (another
-//!   owner may free a `&T` whose reference count it holds). These are the
-//!   conditions rustc states the same to LLVM under.
+//!   to itself), and points to `T`'s bytes while the callee runs. So does
+//!   `&T` when `T` has no interior mutability (another owner may free a
+//!   `&T` whose reference count it holds), and nothing writes these bytes.
+//!   These are the conditions rustc states the same to LLVM under.
 //!
 //! A reference, and what holds one, is never null: a procedure that
 //! returns one states it, and so does the payload of an enum whose other
@@ -82,7 +82,7 @@ impl Lower<'_> {
                     let layout = *self.typed.layouts.get(referent);
                     match mutable {
                         true if self.moves_freely(referent) => ParamFact::Unaliased(layout.size),
-                        false if !layout.interior_mutable() => ParamFact::Readable(layout.size),
+                        false if !layout.interior_mutable() => ParamFact::Unchanged(layout.size),
                         _ => return,
                     }
                 }

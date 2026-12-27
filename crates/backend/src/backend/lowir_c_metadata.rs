@@ -51,6 +51,9 @@ fn parameter_problem(
     if input.pass == ir::PPM_INDIRECT_RESULT.0 && (index != 0 || !result.is_void()) {
         return Some(b"invalid indirect result parameter");
     }
+    if input.alias == ir::PALM_READONLY.0 && input.object_bytes == 0 {
+        return Some(b"readonly alias requires a number of object bytes");
+    }
     if input.alias == ir::PALM_EXCLUSIVE_RESULT.0
         && (input.pass != ir::PPM_INDIRECT_RESULT.0 || input.object_bytes == 0)
     {

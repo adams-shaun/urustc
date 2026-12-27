@@ -1361,17 +1361,17 @@ pub enum ParamFact {
     Place,
     /// Bytes no other operand of the callee and nothing it loads names.
     Unaliased(u64),
-    /// Bytes that may be read.
-    Readable(u64),
+    /// Bytes that may be read and that nothing writes.
+    Unchanged(u64),
 }
 
 impl ParamFact {
     pub fn bytes(self) -> u64 {
         match self {
             ParamFact::Place => 0,
-            ParamFact::Result(bytes) | ParamFact::Unaliased(bytes) | ParamFact::Readable(bytes) => {
-                bytes
-            }
+            ParamFact::Result(bytes)
+            | ParamFact::Unaliased(bytes)
+            | ParamFact::Unchanged(bytes) => bytes,
         }
     }
 }

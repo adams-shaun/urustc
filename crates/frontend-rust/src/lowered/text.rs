@@ -727,7 +727,7 @@ impl<W: Write> Writer<'_, '_, W> {
             ParamFact::Place => return self.push(" [pass=indirect_result]"),
             ParamFact::Result(_) => " [pass=indirect_result, alias=exclusive_result, object_bytes=",
             ParamFact::Unaliased(_) => " [alias=exclusive, object_bytes=",
-            ParamFact::Readable(_) => " [object_bytes=",
+            ParamFact::Unchanged(_) => " [alias=readonly, object_bytes=",
         });
         self.num(u128::from(fact.bytes()));
         self.push("]");

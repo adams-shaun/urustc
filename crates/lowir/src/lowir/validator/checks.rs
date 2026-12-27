@@ -971,6 +971,13 @@ impl<'a> Validator<'a> {
                 {
                     return self.fail(c"invalid parameter metadata", parameter.name);
                 }
+                if parameter.metadata.alias == PALM_READONLY && parameter.metadata.object_bytes == 0
+                {
+                    return self.fail(
+                        c"readonly alias requires a number of object bytes",
+                        parameter.name,
+                    );
+                }
                 if parameter.metadata.alias == PALM_EXCLUSIVE_RESULT
                     && (i != 0
                         || !signature.result.is_void()

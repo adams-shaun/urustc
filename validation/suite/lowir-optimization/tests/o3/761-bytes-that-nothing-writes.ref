@@ -1,0 +1,83 @@
+global @table : obj<32x8> = {
+  i64 3
+  i64 5
+  i64 9
+  i64 1
+}
+global @seen : obj<8x8> = {
+  zero 8
+}
+
+function @note(%to : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    %old = load i64 @seen
+    %new = binary add i64 %old, 1
+    store i64 %new, @seen
+    %count = load i64 %to
+    %up = binary add i64 %count, 1
+    store i64 %up, %to
+    return void
+}
+function @twice(%table : ptr [alias=readonly, object_bytes=24], %to : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %place = index i64 %table, 1
+    %before = load i64 %place
+    store i64 %before, %to
+    call void @note(%to)
+    %both = binary mul i64 %before, %before
+    return i64 %both
+}
+function @walk(%table : ptr [alias=readonly, object_bytes=24], %rounds : i64, %to : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %empty = load i64 %table
+    %first = index i64 %table, 1
+    %a = load i64 %first
+    %second = index i64 %table, 2
+    %b = load i64 %second
+    jump ^round
+
+  block ^round:
+    %k = phi i64 [^entry: 0, ^round: %up]
+    %sum = phi i64 [^entry: 0, ^round: %more]
+    %x = binary mul i64 %k, %a
+    %y = binary xor i64 %b, %x
+    %t10 = cmp eq i64 %k, %empty
+    %t11 = select i64 %t10, 0, %y
+    call void @note(%to)
+    %more = binary add i64 %sum, %t11
+    %up = binary add i64 %k, 1
+    %again = cmp ult i64 %up, %rounds
+    branch %again, ^round, ^done
+
+  block ^done:
+    return i64 %more
+}
+function @further_on(%table : ptr [alias=readonly, object_bytes=24]) -> i64 [no_inline=yes] {
+  block ^entry:
+    %place = index i64 %table, 3
+    %before = load i64 %place
+    call void @note(%place)
+    %after = load i64 %place
+    %tens = binary mul i64 %after, 10
+    %both = binary add i64 %before, %tens
+    return i64 %both
+}
+function @main() -> i32 [role=entry] {
+  slot $to : obj<8x8>
+
+  block ^entry:
+    %to = addr $to
+    %table = addr @table
+    %a = call i64 @twice(%table, %to)
+    %b = call i64 @walk(%table, 5, %to)
+    %c = call i64 @further_on(%table)
+    %d = load i64 %to
+    %e = load i64 @seen
+    %de = binary mul i64 %d, %e
+    %ab = binary add i64 %a, %b
+    %abc = binary xor i64 %c, %ab
+    %all = binary add i64 %abc, %de
+    %low = convert trunc i32 i64 %all
+    %status = binary and i32 %low, 127
+    return i32 %status
+}

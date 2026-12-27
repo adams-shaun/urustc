@@ -1654,6 +1654,9 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             let instructions = InstructionWindow::new(body);
             let (mut cleanup, mut end) = (false, false);
             let mut quiet = true;
+            // Whether an instruction of the loop can write anything. Then only
+            // bytes that nothing writes in the whole function stay the same.
+            let mut opaque = false;
             for &b in &self.forest.loops[lp as usize].blocks {
                 let mut i = r!(body, blocks, b).first;
                 while let Some(inst) = instructions.link(i) {
@@ -1725,6 +1728,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                         match inst.op {
                             Opcode::EhCleanup if !cleanup => cleanup = true,
                             Opcode::EhEnd if !end => end = true,
+                            _ if noalias_params.readonly => opaque = true,
                             _ => return Ok(false),
                         }
                     }
@@ -1735,7 +1739,10 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             // cleanup pair in a read-only loop with no calls or unwind
             // edges. Keep all the usual load and preheader safety checks.
             if cleanup != end || (cleanup && (!quiet || !writes.is_empty())) {
-                return Ok(false);
+                if !noalias_params.readonly {
+                    return Ok(false);
+                }
+                opaque = true;
             }
             if !writes.is_empty() && self.hoist_escaped.len() != body.slots.len() {
                 self.hoist_escaped = crate::compat::cpp_try!(escaped_slots(body, true));
@@ -1786,7 +1793,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             let mut changed = self.hoist_invariant_loads(
                 (lp, header, pre),
                 apply,
-                &writes,
+                (&writes, opaque),
                 (result_bytes, &noalias_params, sig),
                 limit,
                 &exits,
@@ -1885,7 +1892,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
         &mut self,
         (lp, header, pre): (u32, BlockId, BlockId),
         apply: bool,
-        writes: &[LoopWrite],
+        (writes, opaque): (&[LoopWrite], bool),
         (result_bytes, noalias_params, sig): (u64, &NoaliasParams, Signature),
         limit: u32,
         exits: &[BlockId],
@@ -1967,8 +1974,18 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                             at.offset,
                             bytes,
                         );
-                    let mut clobbered = false;
-                    if !writes.is_empty() {
+                    let unchanged = noalias_params.readonly
+                        && at.known
+                        && at.root.is(ValueKind::Temp)
+                        && unchanged_argument(
+                            program,
+                            self.c.symbol,
+                            at.root.index,
+                            at.offset,
+                            bytes,
+                        );
+                    let mut clobbered = opaque && !unchanged;
+                    if !clobbered && !unchanged && !writes.is_empty() {
                         let origins = self.origins.get().expect("hoist_from origins");
                         for w in writes {
                             clobbered = clobbered
@@ -1986,7 +2003,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                     }
                     let on_entry =
                         (header_clear && b == header) || dominates_exits(exits, b, &self.c.cfg);
-                    let mut readable = on_entry;
+                    let mut readable = on_entry || unchanged;
                     if !readable
                         && at.known
                         && (at.root.is(ValueKind::Slot) || at.root.is(ValueKind::Symbol))

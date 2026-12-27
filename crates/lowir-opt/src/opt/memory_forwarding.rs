@@ -1,4 +1,4 @@
-use super::flat_map_h::FlatMapHash;
+use super::flat_map_h::{FlatMap, FlatMapHash};
 use super::function_ir_h::*;
 use super::ir_symbol_model_h::SBM_INTERNAL;
 use super::loops_cpp::{address_object, strided_address, strided_apart};
@@ -220,6 +220,9 @@ struct MemoryForwarding<'a, 'ctx> {
     result_escape_checked: bool,
     result_escaped: bool,
     store: OwnedLiveMap<Key, Fact, Known, KeyHash>,
+    /// The result of the last load of each place that nothing writes, above
+    /// its block.
+    lasting: FlatMap<Key, u64, KeyHash>,
     allocation_left: Vec<u8>,
     allocation: Vec<TempId>,
     self_stores: Vec<(BlockId, InstId)>,
@@ -380,6 +383,7 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
             allocation: Vec::new(),
             allocation_left: Vec::new(),
             store: OwnedLiveMap::new(),
+            lasting: FlatMap::new(),
             zeros: Vec::new(),
             zeros_scratch: Vec::new(),
             saved_zeros: Vec::new(),
@@ -827,6 +831,31 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
         Ok(Some(LoadAction::Copied))
     }
 
+    /// Whether nothing writes the `bytes` bytes at `at` in this function.
+    fn unchanged(&self, at: AddressFacts, bytes: u64) -> bool {
+        at.base == ValueKind::Temp
+            && unchanged_argument(self.c.program(), self.c.symbol, at.index, at.offset, bytes)
+    }
+
+    /// Removes the load `inst`, whose value is `known`.
+    fn replace_load(
+        &mut self,
+        block: BlockId,
+        prev: InstId,
+        i: InstId,
+        inst: Instruction,
+        known: Value,
+    ) -> LoadAction {
+        if let Some(slot) = self.repl.get_mut(inst.result as usize) {
+            *slot = known;
+        }
+        unlink_after(self.body_mut(), block, prev, i);
+        increment_loads(self.c.stats);
+        self.changed = true;
+        self.replaced = true;
+        LoadAction::Removed
+    }
+
     #[inline(never)]
     fn process_load(
         &mut self,
@@ -840,6 +869,16 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
         {
             let at = self.facts_of(inst.ops[0]);
             let key = Self::key_of_facts(at, inst.ops[0], inst.r#type);
+            if self.noalias_params.readonly && self.unchanged(at, storage_bytes(inst.r#type)) {
+                if let Some(&known) = self.lasting.get(&key)
+                    && cfg_dominates(&self.c.cfg, known as u32, block)
+                {
+                    let known = Value::temp((known >> 32) as u32);
+                    return Ok(self.replace_load(block, prev, i, inst, known));
+                }
+                let known = u64::from(inst.result) << 32 | u64::from(block);
+                self.lasting.insert(&key, &known)?;
+            }
             if self.store.is_live_empty() && self.zeros.is_empty() {
                 crate::compat::cpp_try!(self.remember_at(
                     at,
@@ -913,14 +952,7 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
                 }
             }
             if !replacement.is(ValueKind::None) {
-                if let Some(slot) = self.repl.get_mut(inst.result as usize) {
-                    *slot = replacement;
-                }
-                unlink_after(self.body_mut(), block, prev, i);
-                increment_loads(self.c.stats);
-                self.changed = true;
-                self.replaced = true;
-                return Ok(LoadAction::Removed);
+                return Ok(self.replace_load(block, prev, i, inst, replacement));
             }
             let moved = if self.store.is_live_empty()
                 || at.base == ValueKind::None
