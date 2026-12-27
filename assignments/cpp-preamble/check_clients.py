@@ -65,6 +65,44 @@ Size {Path(name).stem}() {{ return read_value("x", {counter}) + finish(); }}
 '''
 
 
+BODIES = r'''#pragma once
+namespace Api {
+    typedef unsigned Index;
+    int read(const char *, int);
+}
+struct Entry {
+public:
+    typedef short Index;
+    int key;
+    LAST
+};
+struct Local {
+    Client first;
+    Client second;
+};
+'''
+
+BODY_CLIENTS = {
+    'base.cpp': ('char', 'char tag;', ''),
+    'shift.cpp': ('double', 'char tag;', 'int pad;'),
+    'wider.cpp': ('short', 'long long tag;', ''),
+    'longer.cpp': ('long', 'char tag; int extra;', ''),
+    'error.cpp': ('int', 'char tag = ;', ''),
+}
+
+
+def body_client(name, kind, last, prefix):
+    return f'''{prefix}
+typedef {kind} Client;
+#define LAST {last}
+#include <bodies.h>
+static_assert(sizeof(Local) == 2 * sizeof(Client), "local lookup");
+Api::Index {Path(name).stem}(Entry::Index i) {{
+    return Api::read("x", i) + sizeof(Entry) + sizeof(Local);
+}}
+'''
+
+
 def compile_clients(driver, root, level, clients):
     args = [driver, '-std=gnu++11', '-Ifirst', '-Isecond', level, '-MD', '-c', *clients]
     result = run(args, cwd=root, capture_output=True)
@@ -112,9 +150,14 @@ def main():
         (root / 'first/run.h').write_text(RUN)
         for name, args in CLIENTS.items():
             (root / name).write_text(sequence_client(name, *args))
+        (root / 'first/bodies.h').write_text(BODIES)
+        for name, args in BODY_CLIENTS.items():
+            (root / name).write_text(body_client(name, *args))
         for level in ('-O0', '-O3'):
             check(driver, root, level, ['a.cpp', 'b.cpp'], 'bad.cpp')
             check(driver, root, level, ['one.cpp', 'two.cpp', 'three.cpp'], 'broken.cpp')
+            check(driver, root, level,
+                  ['base.cpp', 'shift.cpp', 'wider.cpp', 'longer.cpp'], 'error.cpp')
 
 
 if __name__ == '__main__':

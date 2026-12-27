@@ -1,0 +1,70 @@
+1 translation units
+start translation unit 1
+translation-unit
+  namespace-definition API
+    simple-declaration
+      decl-specifier-seq
+        decl-specifier KW_TYPEDEF:typedef
+        decl-specifier KW_LONG:long
+      init-declarator-list
+        init-declarator
+          declarator
+            identifier Index
+    simple-declaration
+      decl-specifier-seq
+        decl-specifier KW_INT:int
+      init-declarator-list
+        init-declarator
+          declarator
+            identifier read
+            parameter-clause
+              parameter-declaration
+                decl-specifier-seq
+                  decl-specifier KW_CONST:const
+                  decl-specifier KW_CHAR:char
+                declarator
+                  ptr-operator OP_STAR:*
+              parameter-declaration
+                decl-specifier-seq
+                  decl-specifier KW_INT:int
+  class-specifier Item
+    class-key KW_STRUCT:struct
+    access-specifier KW_PUBLIC:public
+    simple-declaration
+      decl-specifier-seq
+        decl-specifier KW_TYPEDEF:typedef
+        decl-specifier KW_SHORT:short
+      init-declarator-list
+        init-declarator
+          declarator
+            identifier Index
+    simple-declaration
+      decl-specifier-seq
+        decl-specifier KW_INT:int
+      init-declarator-list
+        init-declarator
+          declarator
+            identifier key
+    access-specifier KW_PRIVATE:private
+    simple-declaration
+      decl-specifier-seq
+        decl-specifier KW_CHAR:char
+      init-declarator-list
+        init-declarator
+          declarator
+            identifier tag
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier Item::Index
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier a
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier API::Index
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier b
+end translation unit

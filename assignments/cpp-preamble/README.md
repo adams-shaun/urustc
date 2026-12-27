@@ -51,6 +51,30 @@ Meter::Meter(Count n) : value(n) {}
 
 Measure this change separately from replay. Compare both one client and eight clients against the same control. A parser that recognizes a declaration earlier can make each cache hit worth less.
 
+### Optional PA5 exercise in matching both braces
+
+Use the declaration matcher to decide whether a complete body can be reused. Start with a named class or namespace containing two to sixteen declarations. Allow fundamental types, simple prototypes with unnamed parameters and class access labels. Keep the ordinary parser for a body that contains an initializer, a definition, a named type or unsupported syntax.
+
+```cpp
+namespace Api { typedef unsigned Index; int read(const char *, int); }
+struct Entry { public: typedef short Index; int key; char tag; };
+struct Local { Client first; Client second; };
+```
+
+The caller has consumed the opening brace and established the current scope. Use the scope kind and its name to find a candidate. Validate every expanded token through the closing brace before installing declarations. On failure, leave the parser at the start of the body with the scope unchanged. On success, create local nodes, register the typedef in the current scope and let the caller consume the brace.
+
+Predict the number of complete hits for a second client in each row. Explain how to distinguish a cache miss from an implementation that silently reparses everything.
+
+| Change in the second client | Expected behavior |
+|---|---|
+| Add `int pad;` before the include | Both eligible bodies still match |
+| Change only the last field to `long long tag;` | Reuse the namespace only |
+| Append a field immediately before the closing brace | Reject the class before publishing its typedef |
+| Define `Client` as `double` instead of `char` | Resolve the named type in the current unit |
+| Change the last field to `char tag = ;` | Report the same error as a separate compile |
+
+Count hits and compare single-file and batched objects. Also count the total number of tokens in matching bodies and the subset supported by your rules. Repeated text alone gives no guarantee of reusable syntax.
+
 ## PA6 exercise in reusing a type fact
 
 First predict the result.
@@ -100,7 +124,7 @@ Use a Linux x86-64 build of the C++ driver with multi-input `-c`, `-MD` and GNU 
 python3 check_clients.py /path/to/urc
 ```
 
-The script compiles two batches in both orders at O0 and O3. One varies aliases, includes and packing. The other changes the name, type and terminator inside a declaration run. Each batch must match the objects and dependency files from separate invocations. Both invalid clients must produce the same diagnostics alone and after a successful client. These checks establish correctness. Use the Rust tests to demonstrate actual reuse.
+The script compiles three batches in both orders at O0 and O3. One varies aliases, includes and packing. The second changes the name, type and terminator inside a declaration run. The third exercises the class and namespace cases above. Each batch must match the objects and dependency files from separate invocations. All three invalid clients must produce the same diagnostics alone and after a successful client. These checks establish correctness. Use the Rust tests to demonstrate actual reuse.
 
 Use the exercise in stages as you work through the C++ handouts.
 
