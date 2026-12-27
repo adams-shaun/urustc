@@ -2436,7 +2436,12 @@ impl Walk<'_> {
     /// an ordinary body walked once, or the instance of a generic impl's
     /// method that the recipe's identity selects.
     fn destructor(&mut self, n: u32, adt: u32, method: u32) -> LResult<Option<Frame>> {
-        let at = self.body(method)?;
+        // An optimized client runs its own copy of a small one, as of any
+        // provided function that it calls directly.
+        let at = match self.copies(method) {
+            true => self.decoded(method)?,
+            false => self.body(method)?,
+        };
         if at == NONE {
             return Ok(None);
         }

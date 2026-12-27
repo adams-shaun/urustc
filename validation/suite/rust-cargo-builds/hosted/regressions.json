@@ -1176,6 +1176,7 @@
     "pa42/tests/hosted-wide-register-blocks.json",
     "pa43/tests/hosted-shared-future-frames.json",
     "pa43/tests/hosted-thread-local-across-await.json",
+    "pa45/tests/hosted-library-destructors.json",
     "pa45/tests/hosted-library-inline-functions.json",
     "pa45/tests/hosted-library-private-functions.json",
     "pa27/tests/hosted-shifted-subslice.json",

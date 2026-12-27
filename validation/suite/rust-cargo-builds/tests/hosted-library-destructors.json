@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-library-destructors/doors.rs": "5da9031732e18c744351a925d86a7393e852c7f88c5428cee83a2e3b1e980c79",
+    "spec/hosted-library-destructors/main.rs": "28a896e52d8229de51bd6b9ab90e2b95db68b11589520b3015ff0105ab531644"
+  },
+  "guests": [
+    {
+      "name": "doors",
+      "edition": "2024",
+      "source": "spec/hosted-library-destructors/doors.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-library-destructors/main.rs"
+    }
+  ],
+  "stdout": "1 7\n4\n2 leaves 2 behind\n3\n1\n1 leaves 0 behind\n0\n",
+  "lowir_checks": [
+    "@visit reaches atomic_store"
+  ]
+}

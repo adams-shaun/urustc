@@ -93,6 +93,9 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    crates that use it. A client then compiles the checked body for its
    [calls, function pointers and vtables](../../validation/suite/rust-cargo-builds/tests/spec/hosted-library-inline-functions/main.rs).
    Every copy keeps the library's overflow checks and uses the same statics.
+   Dropping a value calls its destructor directly, and a
+   [small destructor](../../validation/suite/rust-cargo-builds/tests/spec/hosted-library-destructors/doors.rs)
+   is worth a copy as much as an accessor is.
    Estimate the work a client would repeat. A short call that passes
    a closure or function to a generic helper can bring that helper and
    its callees into every client. For a concrete wrapper without an
