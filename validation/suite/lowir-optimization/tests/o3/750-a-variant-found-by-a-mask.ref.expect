@@ -1,0 +1,12 @@
+# explicit-outcomes
+
+# One comparison and no mask.
+count(cmp) == 1 in @is_first
+none(binary) in @is_first
+count(cmp) == 1 in @is_data
+none(binary and) in @is_data
+none(binary xor) in @is_data
+count(binary) <= 1 in @is_data
+none(cmp) in @is_fourth
+# Two values of the tag pass here.
+count(cmp) >= 2 in @two_places

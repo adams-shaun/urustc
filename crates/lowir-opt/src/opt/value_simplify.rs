@@ -1221,8 +1221,16 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                     held = *inst;
                     let result = simplify_exact_compare(&mut self.c.body, &mut held);
                     *self.inst_mut(id) = held;
-                    inst = &held;
-                    result?
+                    if result? {
+                        inst = &held;
+                        true
+                    } else {
+                        let rewritten = self.c.level >= 2
+                            && held.ops[1].is(ValueKind::Integer)
+                            && self.test_of_pieces(id)?;
+                        inst = Self::inst_in(&self.c.body, id);
+                        rewritten
+                    }
                 } else {
                     false
                 }
@@ -1851,6 +1859,8 @@ mod bounds;
 mod canonicalization;
 #[path = "value_simplify/identities.rs"]
 mod identities;
+#[path = "value_simplify/pieces.rs"]
+mod pieces;
 #[path = "value_simplify/repeated_bytes.rs"]
 mod repeated_bytes;
 #[path = "value_simplify/replacements.rs"]

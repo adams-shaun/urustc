@@ -5,7 +5,7 @@ use super::*;
 
 /// The unsigned integers of `bits` bits for which `value pred limit` holds,
 /// where they are one range.
-fn range_of(pred: ComparePredicate, limit: u64, bits: u32) -> Option<(u64, u64)> {
+pub(super) fn range_of(pred: ComparePredicate, limit: u64, bits: u32) -> Option<(u64, u64)> {
     let most = u64::MAX >> (64 - bits);
     let limit = limit & most;
     match pred {

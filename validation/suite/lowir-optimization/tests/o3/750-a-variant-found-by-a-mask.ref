@@ -1,0 +1,55 @@
+function @is_first(%word : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %tag = convert trunc u32 i64 %word
+    %is = cmp eq u32 %tag, 250
+    return i64 %is
+}
+function @is_data(%word : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %tag = convert trunc u32 i64 %word
+    %at = binary sub u32 %tag, 250
+    %is = cmp uge u32 %at, 2
+    return i64 %is
+}
+function @is_fourth(%word : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    return i64 0
+}
+function @two_places(%word : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %tag = convert trunc u32 i64 %word
+    %seven = cmp eq u32 %tag, 7
+    %one = convert trunc u32 i64 %seven
+    %mask = binary sub u32 %one, 1
+    %at = binary sub u32 %tag, 250
+    %kept = binary and u32 %at, %mask
+    %is = cmp eq u32 %kept, 0
+    return i64 %is
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    jump ^round
+
+  block ^round:
+    %tag = phi i64 [^entry: 0, ^round: %next]
+    %sum = phi i64 [^entry: 0, ^round: %total]
+    %a = call i64 @is_first(%tag)
+    %b = call i64 @is_data(%tag)
+    %c = call i64 @is_fourth(%tag)
+    %d = call i64 @two_places(%tag)
+    %b8 = binary mul i64 %b, 8
+    %c4 = binary mul i64 %c, 4096
+    %d6 = binary mul i64 %d, 65536
+    %ab = binary add i64 %a, %b8
+    %cd = binary add i64 %c4, %d6
+    %all = binary add i64 %ab, %cd
+    %total = binary add i64 %sum, %all
+    %next = binary add i64 %tag, 1
+    %more = cmp ult i64 %next, 256
+    branch %more, ^round, ^done
+
+  block ^done:
+    %wrong = cmp ne i64 %total, 133105
+    %status = convert trunc i32 i64 %wrong
+    return i32 %status
+}

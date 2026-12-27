@@ -1086,6 +1086,13 @@ bits. Both have the same low bits, so give them one value number. Take the first
 cut away only if the second one was its only reader. With other readers it stays
 anyway, and the word would have to be kept beside it.
 
+In `750-a-variant-found-by-a-mask`, the number of an enum's variant is computed
+from a tag without a branch: `tag - 250` where that is below 2, and 2 anywhere
+else. This is a function in a few pieces, each of them a constant or the tag
+moved by one. A comparison of it with a constant holds in some of the pieces. If
+these are one value of the tag, one side of a bound, or one range, compare the
+tag itself. In `two_places` they are two separate values.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is
