@@ -1,0 +1,14 @@
+{
+  "lowir": true,
+  "hosted": true,
+  "units": [
+    "600-upper-half-after-branch.t.1"
+  ],
+  "commands": [
+    {
+      "exit": 0,
+      "stdout": ""
+    }
+  ],
+  "target": "aarch64-linux-gnu"
+}

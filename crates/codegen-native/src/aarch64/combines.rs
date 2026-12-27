@@ -18,6 +18,12 @@ impl Selector<'_> {
         {
             return Ok(kNoId);
         }
+        // Two words in memory have no register to use in place of the result.
+        if integer_bits(convert_source_type(trunc).kind()) > 64
+            && self.registers_[trunc.ops[0].index as usize] == kNoId
+        {
+            return Ok(kNoId);
+        }
         let mut next = self.body_.instructions[trunc.next as usize];
         let result = Value::temp(trunc.result);
         if next.op == Opcode::Branch && next.ops[0] == result {
