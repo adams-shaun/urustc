@@ -75,6 +75,12 @@ printf 'int twice(int i) { return i + i; }\n' > /tmp/twice.cpp
 target/release/urc -c /tmp/twice.cpp -o /tmp/twice.o
 ```
 
+For large C++ files targeting x86-64, try `URC_THREADS=auto target/release/urc -O3 -c file.cpp`.
+The optimizer and instruction selector can use up to eight threads per compilation,
+including the calling thread. On Linux they borrow available GNU Make jobserver slots.
+Without a jobserver each compiler uses its own CPU allowance, so limit concurrent
+compilations accordingly. Only `auto` opts in. The default and `-O0` stay single-threaded.
+
 `target/release/urustc` accepts rustc options and builds the standard library from `rust-src`; see [compile Rust](doc/releases.md#compile-rust-on-linux). `cargo urc build` then builds a Cargo workspace and [reuses what an edit leaves as it was](doc/incremental-builds.md). Prebuilt binaries and source archives are published on the [v0.17.1 release](https://github.com/urustc/urustc/releases/tag/v0.17.1) (see the [release guide](doc/releases.md)). Build the static and shared [LowIR C library](crates/c-api/include/lowir_interface.h) (ABI 8) with `make library`, or run the compiler in Wasmtime/browsers via the [WASI guide](doc/wasm.md).
 
 More documents:

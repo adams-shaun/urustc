@@ -147,6 +147,25 @@ pub(super) fn write_unit_lowir(
     }
     Ok(written)
 }
+
+// Decide once for this group of sources. A single invocation can compile
+// both C and C++ files, and the optimizer and selector share one budget.
+fn source_threads(invocation: &Invocation, language: SourceLanguage) -> Threads {
+    if invocation.optimizer.level != 0
+        && language == SourceLanguage::Cxx
+        && super::super::target_model_h::is_x86_64(invocation.target)
+        && !invocation.syntax_only
+        && !invocation.stats
+        && !invocation.function_census
+        && !invocation.optimizer.verify_passes
+        && std::env::var("URC_THREADS").as_deref() == Ok("auto")
+    {
+        Threads::spare()
+    } else {
+        Threads::ONE
+    }
+}
+
 pub(super) fn compile_native_sources(
     sources: &[Input],
     invocation: &Invocation,
@@ -163,12 +182,14 @@ pub(super) fn compile_native_sources(
     stats.census = invocation.function_census;
     let arm = is_aarch64(invocation.target);
     let options = source_group_preprocessor(sources, invocation);
+    let threads = source_threads(invocation, options.language);
     let mut front_ms = 0.0;
     let mut work = UnitWork::default();
     let mut input = &sources[0];
     let result = {
         let mut builder = if !arm {
             let mut code = invocation.x86_code;
+            code.threads = threads;
             if invocation.c_preprocessor.is_some() && invocation.target == Target::Linux {
                 code.unwind_tables = native_unwind_tables(invocation, options);
             }
@@ -243,6 +264,7 @@ pub(super) fn compile_native_sources(
                 invocation,
                 eh_model,
                 options.language,
+                threads,
                 cout,
                 cerr,
             ));
@@ -360,6 +382,7 @@ pub fn compile_lowir_unit(
         invocation,
         eh_model,
         invocation.preprocessor.language,
+        invocation.optimizer.threads,
         cout,
         cerr,
     ));
