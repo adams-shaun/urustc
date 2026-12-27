@@ -574,13 +574,16 @@ fn drop_dead_gpr_writes_sinks_lea_steps_intra_block_and_across_jcc() {
 }
 
 #[test]
-fn a_power_of_two_product_can_supply_a_same_width_zero_test() {
-    let check = |ty, factor, tested, cond: Cond| {
+fn a_shifted_product_can_supply_a_same_width_zero_test() {
+    let check = |ty, factor, tested, cond: Cond, copy: bool| {
         let mut f = Function::default();
         f.word_bytes = 8;
         let r = Operand::make_reg(RDI);
         f.insts
             .push(mk(Op::Imul, ty, &[r, Operand::make_imm(factor, 0)]));
+        if copy {
+            f.insts.push(mk(Op::Mov, ty, &[Operand::make_reg(RAX), r]));
+        }
         f.insts
             .push(mk(Op::Cmp, tested, &[r, Operand::make_imm(0, 0)]));
         let mut branch = mk(Op::Jcc, TypeKind::Void, &[Operand::make_label(0)]);
@@ -591,31 +594,46 @@ fn a_power_of_two_product_can_supply_a_same_width_zero_test() {
             edge_from: kNoId,
             edge_to: kNoId,
             first: 0,
-            count: 3,
+            count: f.insts.len() as u32,
             landing: false,
             fallen_into: false,
             r#loop: false,
             counted: false,
         });
         let count = drop_redundant_tests(&mut f, true);
-        if count == 1 {
+        if count == 1 && !(factor as u64).is_power_of_two() {
+            assert_eq!(f.insts[0].opcode(), Op::Lea);
+            assert_eq!(
+                f.insts[0].ops[1].scale,
+                ((factor >> factor.trailing_zeros()) - 1) as u8
+            );
+            assert_eq!(f.insts[1].opcode(), Op::Shl);
+            assert_eq!(f.insts[1].ops[1].imm, i64::from(factor.trailing_zeros()));
+        } else if count == 1 {
             assert_eq!(f.insts[0].opcode(), Op::Shl);
             assert_eq!(f.insts[0].ops[1].imm, i64::from(factor.trailing_zeros()));
             assert_eq!(f.insts[1].opcode(), Op::Nop);
         } else {
             assert_eq!(f.insts[0].opcode(), Op::Imul);
-            assert_eq!(f.insts[1].opcode(), Op::Cmp);
+            assert_eq!(f.insts[1 + usize::from(copy)].opcode(), Op::Cmp);
         }
         count
     };
     let wide = TypeKind::I64;
     let narrow = TypeKind::U32;
-    assert_eq!(check(wide, 2, wide, CC_E), 1);
-    assert_eq!(check(narrow, 1 << 31, narrow, CC_NE), 1);
-    assert_eq!(check(narrow, 1 << 32, narrow, CC_E), 0);
-    assert_eq!(check(wide, 8, narrow, CC_E), 0);
-    assert_eq!(check(wide, 4, wide, CC_G), 0);
+    assert_eq!(check(wide, 2, wide, CC_E, false), 1);
+    assert_eq!(check(narrow, 1 << 31, narrow, CC_NE, false), 1);
+    assert_eq!(check(narrow, 1 << 32, narrow, CC_E, false), 0);
+    assert_eq!(check(wide, 8, narrow, CC_E, false), 0);
+    assert_eq!(check(wide, 4, wide, CC_G, false), 0);
     for factor in [-2, 0, 1, 3, 5] {
-        assert_eq!(check(wide, factor, wide, CC_NE), 0);
+        assert_eq!(check(wide, factor, wide, CC_NE, false), 0);
     }
+    for factor in [6, 24, 40, 72] {
+        assert_eq!(check(wide, factor, wide, CC_NE, false), 1);
+        assert_eq!(check(wide, factor, wide, CC_NE, true), 0);
+        assert_eq!(check(narrow, factor, narrow, CC_E, false), 0);
+    }
+    assert_eq!(check(wide, 14, wide, CC_E, false), 0);
+    assert_eq!(check(wide, 24, wide, CC_G, false), 0);
 }

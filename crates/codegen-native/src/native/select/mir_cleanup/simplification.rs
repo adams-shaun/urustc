@@ -984,14 +984,20 @@ pub fn drop_redundant_tests(function: &mut Function, signed_zero: bool) -> u32 {
                 Op::Imul if function.word_bytes == 8 && prior.nops == 2 => {
                     let factor = prior.ops[1];
                     let bytes = alu_width(&prior);
-                    if factor.kind == OperandKind::Imm
-                        && factor.imm > 1
-                        && (factor.imm as u64).is_power_of_two()
-                        && matches!(bytes, 4 | 8)
-                        && factor.imm.trailing_zeros() < bytes * 8
-                    {
-                        width = bytes;
-                        zero_only = true;
+                    if factor.kind == OperandKind::Imm && factor.imm > 1 {
+                        let bits = factor.imm.trailing_zeros();
+                        let odd = factor.imm >> bits;
+                        // A scaled sum needs the test slot for its final shift.
+                        // Keep the two adjacent so no use sees only a partial product.
+                        let scaled =
+                            bytes == 8 && at + 1 == i && r != RSP && matches!(odd, 3 | 5 | 9);
+                        if bits != 0
+                            && bits < bytes * 8
+                            && (scaled || (odd == 1 && matches!(bytes, 4 | 8)))
+                        {
+                            width = bytes;
+                            zero_only = true;
+                        }
                     }
                 }
                 Op::Shl | Op::Shr | Op::Sar => {
@@ -1116,14 +1122,26 @@ pub fn drop_redundant_tests(function: &mut Function, signed_zero: bool) -> u32 {
             if opcode(&prior) == Op::Imul {
                 // IMUL leaves ZF undefined. Make the existing strength reduction
                 // explicit in MIR before relying on the shift's zero flag.
-                let shift = &mut insts[at as usize];
+                let bits = prior.ops[1].imm.trailing_zeros();
+                let odd = prior.ops[1].imm >> bits;
+                let mut shift = prior;
                 shift.op = Op::Shl;
                 shift.r#type = if width == 4 {
                     TypeKind::U32
                 } else {
                     TypeKind::I64
                 };
-                shift.ops[1].imm = i64::from(prior.ops[1].imm.trailing_zeros());
+                shift.ops[1].imm = i64::from(bits);
+                if odd != 1 {
+                    let sum = &mut insts[at as usize];
+                    sum.op = Op::Lea;
+                    sum.r#type = TypeKind::Void;
+                    sum.ops[1] = Operand::make_mem(r, 0, r, (odd - 1) as u8);
+                    insts[i as usize] = shift;
+                    removed += 1;
+                    continue;
+                }
+                insts[at as usize] = shift;
             }
             let test = &mut insts[i as usize];
             test.op = Op::Nop;

@@ -16,8 +16,14 @@ __attribute__((noinline)) int odd(unsigned long n) {
   return bytes ? mark(bytes) : 0;
 }
 
+__attribute__((noinline)) int scaled(unsigned long n) {
+  unsigned long bytes = n * 24;
+  return bytes ? mark(bytes) : 0;
+}
+
 int main() {
   return narrow(0) || narrow(1U << 29) || narrow(3) != 9 ||
          wide(1UL << 63) || wide(1UL << 31) != 1 || wide(5) != 11 ||
+         scaled(1UL << 61) || scaled(1UL << 60) != 1 || scaled(3) != 9 ||
          odd(0) || odd(1UL << 63) != 1;
 }
