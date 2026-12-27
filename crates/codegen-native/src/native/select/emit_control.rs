@@ -196,7 +196,7 @@ impl<'q> Selecting<'q> {
             _ => None,
         }
     }
-    pub fn compare_flags(&mut self, compare: &Instruction) -> Result<Cond, Error> {
+    pub fn compare_flags(&mut self, compare: &Instruction, branch: bool) -> Result<Cond, Error> {
         {
             let least = self.least_value_test(compare);
             let r#type = compare.r#type;
@@ -283,8 +283,30 @@ impl<'q> Selecting<'q> {
                 std::mem::swap(&mut a, &mut b);
                 pred = swapped(pred);
             }
+            let mut cond = least.unwrap_or(int_cond(pred));
+            // Branches against one can use a shorter zero test, or reuse the
+            // producer's flags. Keep carry conditions for branchless counts.
+            if branch
+                && b.kind == OperandKind::Imm
+                && b.imm == 1
+                && a.kind == OperandKind::Reg
+                && self.state_.level_ >= 1
+                && !self.state_.i386_
+            {
+                let zero = match cond {
+                    CC_B => Some(CC_E),
+                    CC_AE => Some(CC_NE),
+                    CC_L => Some(CC_LE),
+                    CC_GE => Some(CC_G),
+                    _ => None,
+                };
+                if let Some(cc) = zero {
+                    b.imm = 0;
+                    cond = cc;
+                }
+            }
             crate::compat::cpp_try!(self.emit2(Op::Cmp, width, a, b));
-            Ok(least.unwrap_or(int_cond(pred)))
+            Ok(cond)
         }
     }
     pub fn emit_eh(&mut self, id: u32) -> Result<(), Error> {
@@ -1606,7 +1628,7 @@ impl<'q> Selecting<'q> {
             let t = Operand::make_label(on_true);
             let f = Operand::make_label(on_false);
             if kind != TypeKind::I128 && !ty.is_float() {
-                let cond = crate::compat::cpp_try!(self.compare_flags(compare));
+                let cond = crate::compat::cpp_try!(self.compare_flags(compare, true));
                 crate::compat::cpp_try!(self.emit1(Op::Jcc, TypeKind::Void, t)).sub = cond.0;
                 crate::compat::cpp_try!(self.emit1(Op::Jmp, TypeKind::Void, f));
                 return Ok(());

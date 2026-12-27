@@ -326,7 +326,7 @@ impl<'q> Selecting<'q> {
                         cmp.sub == ComparePredicate::Ne.0,
                     )?
                 } else {
-                    self.compare_flags(cmp)?
+                    self.compare_flags(cmp, false)?
                 };
             } else if cond.kind == ValueKind::Temp
                 && self.state_.temps_[cond.index as usize].flags & TF_TESTED != 0
