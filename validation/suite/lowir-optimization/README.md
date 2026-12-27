@@ -1093,6 +1093,11 @@ moved by one. A comparison of it with a constant holds in some of the pieces. If
 these are one value of the tag, one side of a bound, or one range, compare the
 tag itself. In `two_places` they are two separate values.
 
+In `751-two-shifts-that-rotate`, two shifts and an `or` make one rotate
+instruction. Count them as one when you price a body for inlining, as you do for
+an address that is folded into a load. The shifts in `mix_apart` do not add up
+to the width of the word.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is

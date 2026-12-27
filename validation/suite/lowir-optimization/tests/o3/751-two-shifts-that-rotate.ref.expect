@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+# Each hash holds its two copies.
+none(call) in @hash_five
+none(call) in @hash_six
+# Here the shifts are two instructions, and the body is large.
+count(call) == 2 in @apart_five

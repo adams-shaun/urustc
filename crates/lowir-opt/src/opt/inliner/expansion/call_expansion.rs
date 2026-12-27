@@ -118,6 +118,30 @@ pub(super) fn mark_uses<'b, 'i, 't>(
         }
     }
 }
+/// The two shifts below the `or` `inst` that together are one rotate
+/// instruction.
+fn rotated_shifts(body: &FunctionBody, inst: &Instruction) -> Option<[u32; 2]> {
+    if !matches!(
+        inst.r#type.kind(),
+        TypeKind::I32 | TypeKind::U32 | TypeKind::I64
+    ) {
+        return None;
+    }
+    let shift = |v: Value| {
+        if !v.is(ValueKind::Temp) || v.index < body.parameter_count {
+            return None;
+        }
+        let def = linked(&body.instructions, body.temps[v.index as usize].def)?;
+        let by = def.ops[1];
+        let shifts = def.op == Opcode::Binary
+            && matches!(BinaryOp(def.sub), BinaryOp::Shl | BinaryOp::UShr)
+            && by.is(ValueKind::Integer);
+        shifts.then(|| (def.sub, def.ops[0], body.literals[by.index as usize].low))
+    };
+    let ((op, of, by), (other, same, rest)) = (shift(inst.ops[0])?, shift(inst.ops[1])?);
+    let whole = by.checked_add(rest) == Some(8 * storage_bytes(inst.r#type));
+    (op != other && of == same && whole).then_some([inst.ops[0].index, inst.ops[1].index])
+}
 fn indirect_call_parameter(body: &FunctionBody, mut v: Value) -> Option<u32> {
     let mut loaded = false;
     for _ in 0..12 {
@@ -193,6 +217,7 @@ pub(super) fn shape_of<const SOURCE_REQUIRED: bool>(
     let mut same_result = !SOURCE_REQUIRED && sig.result.is_integer();
     let mut address_candidates = Vec::new();
     let mut high_products = Vec::new();
+    let mut rotated = Vec::new();
     let wasm = is_wasm(program.target);
     IndexSpace::with4(
         body.blocks.len(),
@@ -246,6 +271,13 @@ pub(super) fn shape_of<const SOURCE_REQUIRED: bool>(
                         && high_product(body, id.raw()) != kNoId
                     {
                         crate::compat::cpp_try!(vector::push(&mut high_products, id.raw()));
+                    }
+                    if !SOURCE_REQUIRED
+                        && inst.op == Opcode::Binary
+                        && inst.sub == BinaryOp::Or.0
+                        && let Some(shifts) = rotated_shifts(body, inst)
+                    {
+                        vector::push(&mut rotated, shifts)?;
                     }
                     has_predictions = has_predictions
                         || (inst.op == Opcode::Branch && inst.sub != BranchPrediction::None.0);
@@ -364,6 +396,7 @@ pub(super) fn shape_of<const SOURCE_REQUIRED: bool>(
                 tmps,
                 address_candidates_b.as_slice(),
                 &high_products,
+                &rotated,
             )?;
             let folded_d = (!folded.is_empty()).then(|| tmps.slice(&folded));
             let priced_instruction = |inst: &Instruction| {
@@ -419,6 +452,7 @@ fn price_folded_operands<'b, 'i, 't>(
     tmps: IndexSpace<'t>,
     address_candidates: &[ValidIdx<'t>],
     high_products: &[InstId],
+    rotated: &[[u32; 2]],
 ) -> Result<Vec<u8>, BadAlloc> {
     let mut folded = Vec::new();
     if !address_candidates.is_empty() {
@@ -441,6 +475,14 @@ fn price_folded_operands<'b, 'i, 't>(
             &mut folded,
             &mut shape.cost
         ));
+    }
+    if !rotated.is_empty() && folded.is_empty() {
+        vector::assign(&mut folded, tmps.len(), 0u8)?;
+    }
+    for &shift in rotated.iter().flatten() {
+        let mark = &mut folded[shift as usize];
+        shape.cost = shape.cost.wrapping_sub(u32::from(*mark == 0));
+        *mark = 1;
     }
 
     Ok(folded)
