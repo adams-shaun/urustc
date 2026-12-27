@@ -969,7 +969,6 @@ struct InlineWaveRunner<'a> {
     folded_first_: Vec<u32>,
     folded_entries_: Vec<FoldedEntry>,
     folded_constants_: Vec<FoldedConstant>,
-    folded_names_: u32,
     original_: NullableOwned<FunctionBody>,
     original_count_: u32,
     recursive_budget_: u32,
@@ -990,20 +989,18 @@ struct FoldedConstant {
     low: u64,
     high: u64,
 }
-// A folded copy the wave has made of one callee. The copy is kNoId when it
-// came out too large to go inline anywhere. Calls that hand a callee the same
-// constants are common (every caller of a wrapper that fixes an element
-// size), so the wave keeps each copy until it ends and a later call takes it
-// instead of copying and simplifying the callee again.
-#[derive(Clone, Copy)]
+// A folded copy the wave has made of one callee, or None where it skipped the
+// trial. Calls that hand a callee the same constants are common (every caller
+// of a wrapper that fixes an element size), so the wave keeps each copy until
+// it ends and a later call takes it instead of copying and simplifying the
+// callee again.
 struct FoldedEntry {
+    callee: u32,
     next: u32,
     first: u32,
     count: u32,
-    copy: SymbolId,
     size: u32,
-    cost: u32,
-    unwinds: bool,
+    folded: Option<Arc<Folded>>,
 }
 impl Drop for InlineWaveRunner<'_> {
     fn drop(&mut self) {
@@ -1048,7 +1045,7 @@ struct InlinePlan {
     nest_site: bool,
     level: u8,
     copied_site: bool,
-    copy: SymbolId,
+    copy: Option<Arc<Folded>>,
     partial: PartialCut,
     partly: bool,
     fully: bool,
@@ -1116,7 +1113,6 @@ impl<'a> InlineWaveRunner<'a> {
             folded_first_: Vec::new(),
             folded_entries_: Vec::new(),
             folded_constants_: Vec::new(),
-            folded_names_: 0,
             original_: NullableOwned::default(),
             original_count_: 0,
             recursive_budget_: 0,
@@ -2139,7 +2135,7 @@ impl<'a> InlineWaveRunner<'a> {
             once,
             level,
             copied_site,
-            copy,
+            ref copy,
             partly,
             fully,
             ..
@@ -2192,7 +2188,7 @@ impl<'a> InlineWaveRunner<'a> {
         }
         guard.runner.caller_loop_ = guard.runner.caller_loop_ || r#loop;
         if !partly
-            && copy == kNoId
+            && copy.is_none()
             && let added = guard.runner.unrolled(callee)
             && added != 0
         {
@@ -2267,13 +2263,13 @@ impl<'a> InlineWaveRunner<'a> {
             nest_site,
             level,
             copied_site,
-            copy,
+            ref copy,
             ref partial,
             partly,
             fully,
             ..
         } = plan;
-        let source = if copy != kNoId { copy } else { callee };
+        let copy = copy.as_deref();
         let callee_shape = &{ *guard.runner.shape(g) };
         let mut snapshot = NullableOwned::default();
         let (before, held, free_leaf, folds_result, devirt) = {
@@ -2282,15 +2278,16 @@ impl<'a> InlineWaveRunner<'a> {
                 snapshot.reset(Some(crate::compat::cpp_try!(copy_body(body))));
             }
             let call_inst = &body.instructions[i as usize];
-            let free_leaf =
-                !partly && copy == kNoId && guard.runner.non_growing(body, callee_shape, call_inst);
+            let free_leaf = !partly
+                && copy.is_none()
+                && guard.runner.non_growing(body, callee_shape, call_inst);
             let folds_result = call_inst.result != kNoId
                 && callee_shape.constant_result
                 && (callee as usize) < guard.runner.original_size_.len()
                 && guard.runner.original_size_[callee as usize] != 0
                 && guard.runner.original_size_[callee as usize] <= kWrapperCap;
             let devirt = !partly
-                && copy == kNoId
+                && copy.is_none()
                 && guard.runner.devirtualizes(body, callee_shape, call_inst);
             (
                 body.blocks.len(),
@@ -2300,9 +2297,8 @@ impl<'a> InlineWaveRunner<'a> {
                 devirt,
             )
         };
-        let size = if copy != kNoId {
-            let kb = &guard.runner.inline_source(g, source, &snapshot);
-            instruction_count(kb)
+        let size = if let Some(copy) = copy {
+            instruction_count(copy.body())
         } else {
             u64::from(if partly {
                 partial.size
@@ -2310,7 +2306,7 @@ impl<'a> InlineWaveRunner<'a> {
                 callee_shape.size
             })
         };
-        let forced = copy == kNoId && (callee_flags & SF_FORCE_INLINE.0) != 0;
+        let forced = copy.is_none() && (callee_flags & SF_FORCE_INLINE.0) != 0;
         let outside_loop = guard.runner.options_.level >= 2
             && guard.runner.options_.limits.caller_budget == 0
             && !guard.runner.source_required_
@@ -2319,7 +2315,7 @@ impl<'a> InlineWaveRunner<'a> {
             && !free_leaf
             && !folds_result
             && !devirt
-            && copy == kNoId
+            && copy.is_none()
             && !fully
             && !guard.runner.arm_fast_return(callee, callee_shape)
             && callee_shape.size > kWrapperCap
@@ -2348,20 +2344,10 @@ impl<'a> InlineWaveRunner<'a> {
             guard.runner.outside_loop_budget_ =
                 guard.runner.outside_loop_budget_.wrapping_sub(size);
         }
-        let r#loop = if copy != kNoId {
-            crate::compat::cpp_try!(shape_of::<false>(
-                guard.runner.program_,
-                copy,
-                guard.runner.nounwind_,
-                None,
-            ))
-            .r#loop
-        } else {
-            callee_loop
-        };
+        let r#loop = copy.map_or(callee_loop, |copy| copy.r#loop);
         let again = nest_site
             && !partly
-            && copy == kNoId
+            && copy.is_none()
             && guard.runner.original_.is_null()
             && guard.runner.graph_.recursive[g as usize] == 0
             && u32::from(level) < kNestLevels;
@@ -2371,12 +2357,15 @@ impl<'a> InlineWaveRunner<'a> {
                 .owner
                 .get_mut()
                 .expect("a call graph function has a body");
-            let kb = &guard.runner.inline_source(g, source, &snapshot);
+            let kb = &match copy {
+                Some(copy) => BodyRef::Here(copy.body()),
+                None => guard.runner.inline_source(g, callee, &snapshot),
+            };
             if !guard.runner.source_required_
                 || !crate::compat::cpp_try!(inline_return(body, b, before_call, i, kb, &mut tail,))
             {
                 tail = crate::compat::cpp_try!(clone_call(
-                    (guard.runner.program_, caller, source),
+                    (guard.runner.program_, caller, callee),
                     body,
                     (b, before_call, i),
                     kb,
@@ -2412,7 +2401,7 @@ impl<'a> InlineWaveRunner<'a> {
     fn inline_source<'s>(
         &'s self,
         g: u32,
-        source: SymbolId,
+        callee: SymbolId,
         snapshot: &'s NullableOwned<FunctionBody>,
     ) -> BodyRef<'s> {
         if g == self.caller_ && !self.original_.is_null() {
@@ -2420,7 +2409,7 @@ impl<'a> InlineWaveRunner<'a> {
         } else if !snapshot.is_null() {
             BodyRef::Here(snapshot.get().expect("partial snapshot"))
         } else {
-            (self.program_.body_of(source)).expect("a callee has a body")
+            (self.program_.body_of(callee)).expect("a callee has a body")
         }
     }
 
@@ -2527,7 +2516,7 @@ impl<'a> InlineWaveRunner<'a> {
         if admitted && once && copied_site {
             return Ok(None);
         }
-        let mut copy = kNoId;
+        let mut copy = None;
         let mut partial = PartialCut::default();
         let (mut partly, mut fully) = (false, false);
         if !admitted {
@@ -2607,7 +2596,7 @@ impl<'a> InlineWaveRunner<'a> {
                 let copy_result = guard.runner.folded_copy(caller, &call, g, b_handler != 0);
                 guard.owner = mem::take(&mut guard.runner.program_.functions[guard.detail].body);
                 copy = crate::compat::cpp_try!(copy_result);
-                if copy == kNoId {
+                if copy.is_none() {
                     return Ok(None);
                 }
                 charge = 0;
@@ -2687,7 +2676,7 @@ impl<'a> InlineWaveRunner<'a> {
         let symbol = self.graph_.functions[f];
         // A body that may have changed is folded afresh.
         if let Some(ahead) = &mut self.ahead_ {
-            ahead.refresh(f as u32);
+            ahead.refresh(None);
         } else if f < self.folded_first_.len() {
             self.folded_first_[f] = kNoId;
         }
@@ -2706,7 +2695,7 @@ impl<'a> InlineWaveRunner<'a> {
             shape_of::<false>(self.program_, symbol, self.nounwind_, graph)?
         };
         if let Some(ahead) = &mut self.ahead_ {
-            ahead.set_shape(f as u32, shape);
+            ahead.refresh(Some(shape));
         } else {
             self.shapes_[f] = shape;
         }
@@ -2768,7 +2757,8 @@ impl<'a> InlineWaveRunner<'a> {
                 self.visit(f)?;
             }
         }
-        self.release_folded_copies();
+        self.folded_entries_.clear();
+        self.folded_constants_.clear();
         Ok(())
     }
 
@@ -2940,5 +2930,6 @@ use call_expansion::{
     read_only_recursive_chain, shape_of,
 };
 use counts::{Left, Unit};
+use fold_cache::Folded;
 use side_by_side::Ahead;
 pub use side_by_side::Team;

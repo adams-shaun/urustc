@@ -1,9 +1,86 @@
+//! Copies of a callee with the constants of a call folded into them.
+//!
+//! A copy is a body, not a function: while the passes simplify it, it lies
+//! in the callee's place. So a thread ahead of the wave's turn can make one
+//! as well. Which copies there are, and which callees are not worth another
+//! trial, is known only in the turn. The thread notes what it asked for, and
+//! the turn asks again in the wave's order ([`InlineWaveRunner::confirm`]).
+
 use super::*;
+use crate::lowir_program_h::FunctionBody;
+
+/// A callee's body with constants in place of parameters, simplified.
+pub(super) struct Folded {
+    /// None if it came out too large to go inline anywhere.
+    body: Option<Owned<FunctionBody>>,
+    size: u32,
+    cost: u32,
+    unwinds: bool,
+    pub(super) r#loop: bool,
+}
+
+impl PartialEq for Folded {
+    fn eq(&self, other: &Self) -> bool {
+        (self.size, self.cost, self.unwinds, self.r#loop)
+            == (other.size, other.cost, other.unwinds, other.r#loop)
+            && self.body.as_ref().map(Owned::get) == other.body.as_ref().map(Owned::get)
+    }
+}
+
+impl Folded {
+    pub(super) fn body(&self) -> &FunctionBody {
+        self.body.as_ref().expect("a copy that goes inline").get()
+    }
+}
+
+fn is_usable(folded: Option<&Arc<Folded>>) -> bool {
+    folded.is_some_and(|folded| folded.body.is_some())
+}
 
 enum Lookup {
-    Hit(FoldedEntry),
+    Hit(Option<Arc<Folded>>),
     Skip,
     Miss,
+}
+
+/// The constants a call hands to `callee`.
+#[derive(PartialEq)]
+struct Request {
+    callee: u32,
+    constants: Vec<FoldedConstant>,
+    /// The most instructions a copy may have at any call.
+    cap: u32,
+}
+
+/// What a thread ahead of the turn took for the wave's answer to a request.
+pub(super) struct Asked {
+    request: Request,
+    /// None if it took the callee for one that has failed too often.
+    folded: Option<Arc<Folded>>,
+}
+
+/// The copies of one callee up to the wave's turn, for the threads ahead.
+#[derive(Default)]
+pub(super) struct Known {
+    /// Whether the callee stays as it is, and the copies with it.
+    settled: bool,
+    failures: u32,
+    copies: Vec<(Vec<FoldedConstant>, Option<Arc<Folded>>)>,
+}
+
+impl Known {
+    pub(super) fn add(&mut self, constants: &[FoldedConstant], entry: &FoldedEntry, failures: u32) {
+        self.failures = failures;
+        self.copies.push((constants.to_vec(), entry.folded.clone()));
+    }
+
+    /// The callee has had its visit.
+    pub(super) fn settle(&mut self, changed: bool) {
+        self.settled = true;
+        if changed {
+            self.copies.clear();
+        }
+    }
 }
 
 // After two similar trials produce the same oversized instruction count,
@@ -22,11 +99,11 @@ fn lookup(
     let mut oversized = 0;
     let mut repeated = false;
     while head != kNoId {
-        let entry = entries[head as usize];
+        let entry = &entries[head as usize];
         let start = entry.first as usize;
         let previous = &constants[start..start + entry.count as usize];
         if previous == current {
-            return Lookup::Hit(entry);
+            return Lookup::Hit(entry.folded.clone());
         }
         if entry.size > cap
             && level >= 2
@@ -145,45 +222,79 @@ fn reaches_at_most(
     Ok(true)
 }
 
+/// Puts `value` in place of a parameter, except as the callee of a call.
+fn replace_parameter(
+    body: &mut FunctionBody,
+    parameter: u32,
+    value: Value,
+) -> Result<(), BadAlloc> {
+    for k in 0..body.layout.len() {
+        let b = body.layout[k];
+        let mut i = body.blocks[b as usize].first;
+        while i != kNoId {
+            let inst = &mut body.instructions[i as usize];
+            let op = inst.op;
+            let mut position = 0u32;
+            for_each_operand_mut(&mut body.operands, inst, |v| {
+                let callee_slot = op == Opcode::Call && position == 0;
+                position = position.wrapping_add(1);
+                if v.is(ValueKind::Temp)
+                    && v.index == parameter
+                    && !(callee_slot && value.is_literal())
+                {
+                    *v = value;
+                }
+                Ok::<(), BadAlloc>(())
+            })?;
+            i = body.instructions[i as usize].next;
+        }
+    }
+    Ok(())
+}
+
 impl InlineWaveRunner<'_> {
     fn remember_fold(
         &mut self,
         g: u32,
         first: usize,
-        copy: SymbolId,
-        (size, cost): (u32, u32),
-        unwinds: bool,
+        folded: Option<Arc<Folded>>,
     ) -> Result<(), BadAlloc> {
-        if copy == kNoId {
+        if !is_usable(folded.as_ref()) {
             self.folded_failures_[g as usize] += 1;
         }
         let entry = FoldedEntry {
+            callee: g,
             next: self.folded_first_[g as usize],
             first: first as u32,
             count: (self.folded_constants_.len() - first) as u32,
-            copy,
-            size,
-            cost,
-            unwinds,
+            size: folded.as_ref().map_or(0, |folded| folded.size),
+            folded,
         };
         self.folded_first_[g as usize] = self.folded_entries_.len() as u32;
         vector::push(&mut self.folded_entries_, entry)
     }
 
-    pub(super) fn release(&mut self, copy: SymbolId) {
-        let symbol = &mut self.program_.symbols[copy as usize];
-        self.program_.functions[symbol.detail as usize]
-            .body
-            .reset(None);
-        symbol.kind = SymbolKind::FunctionDeclaration;
+    /// Forgets the entries from `kept` on, the last ones made.
+    fn forget_folds(&mut self, kept: usize) {
+        while self.folded_entries_.len() > kept
+            && let Some(entry) = self.folded_entries_.pop()
+        {
+            let g = entry.callee as usize;
+            self.folded_first_[g] = entry.next;
+            self.folded_constants_.truncate(entry.first as usize);
+            if !is_usable(entry.folded.as_ref()) {
+                self.folded_failures_[g] -= 1;
+            }
+        }
     }
+
     pub(super) fn folded_copy(
         &mut self,
         caller_symbol: SymbolId,
         call: &Instruction,
         g: u32,
         handler_code: bool,
-    ) -> Result<SymbolId, BadAlloc> {
+    ) -> Result<Option<Arc<Folded>>, BadAlloc> {
         let callee = self.graph_.functions[g as usize];
         let metadata = self.program_.symbols[callee as usize].metadata;
         let detail = self.program_.symbols[callee as usize].detail;
@@ -198,225 +309,265 @@ impl InlineWaveRunner<'_> {
             || (shape.r#loop && (!hint || !self.loop_welcome(shape)))
             || self.folded_budget_ == 0
         {
-            return Ok(kNoId);
+            return Ok(None);
         }
         let mut constants = Vec::new();
         let parameters = self.program_.signatures
             [self.program_.functions[detail as usize].signature as usize]
             .parameter_count;
-        {
-            let caller = self.program_.functions[caller_detail]
-                .body
-                .get()
-                .expect("a call graph function has a body");
-            for k in 0..parameters {
-                let mut c = Value::none();
-                if constant_argument(
-                    self.program_,
-                    caller,
-                    caller.operands[call.extra_first.wrapping_add(k) as usize],
-                    &mut c,
-                ) {
-                    crate::compat::cpp_try!(vector::push(&mut constants, (k, c)));
-                }
+        let caller = self.program_.functions[caller_detail].body.get();
+        let caller = caller.expect("a call graph function has a body");
+        for k in 0..parameters {
+            let mut c = Value::none();
+            let argument = caller.operands[call.extra_first.wrapping_add(k) as usize];
+            if constant_argument(self.program_, caller, argument, &mut c) {
+                vector::push(&mut constants, (k, c))?;
             }
         }
         if constants.is_empty() {
-            return Ok(kNoId);
+            return Ok(None);
         }
         let cap = if hint { kFoldedHintCap } else { kFoldedCap };
         if shape.size > kFoldedCalleeCap
             && !self.leaves_little(caller_detail, callee, &constants, cap)?
         {
-            return Ok(kNoId);
+            return Ok(None);
         }
-        // All callers share the copies and the number of failures.
-        if self.program_.waits_for_turn() {
+        let known = |&(parameter, value): &(u32, Value)| {
+            let bits =
+                (value.is(ValueKind::Integer)).then(|| caller.literals[value.index as usize]);
+            FoldedConstant {
+                parameter,
+                global: if bits.is_some() { kNoId } else { value.index },
+                low: bits.map_or(0, |bits| bits.low),
+                high: bits.map_or(0, |bits| bits.high),
+            }
+        };
+        let request = Request {
+            callee: g,
+            constants: constants.iter().map(known).collect(),
+            cap,
+        };
+        let folded = if self.ahead_.is_none() {
+            self.fold_in_turn(&request, call)?
+        } else if call.extra_count != parameters && self.program_.waits_for_turn() {
+            // Whether a copy fits depends on the arguments past the last
+            // parameter, so the first call decides it for the others.
             return Err(BadAlloc);
+        } else {
+            self.fold_ahead(request, call)?
+        };
+        let Some(folded) = folded else {
+            return Ok(None);
+        };
+        if folded.body.is_none()
+            || u64::from(folded.size) > self.folded_budget_
+            || (handler_code && folded.unwinds)
+            || !self.fits(caller_detail, call, &folded, cap)
+        {
+            return Ok(None);
         }
+        self.folded_budget_ = self.folded_budget_.wrapping_sub(u64::from(folded.size));
+        Ok(Some(folded))
+    }
+
+    /// The copy for a request in the wave's turn. All callers share the
+    /// copies and the number of failures.
+    fn fold_in_turn(
+        &mut self,
+        request: &Request,
+        call: &Instruction,
+    ) -> Result<Option<Arc<Folded>>, BadAlloc> {
+        self.answer(request, |runner| {
+            Ok(Some(Arc::new(runner.fold(request, call)?)))
+        })
+    }
+
+    /// The wave's answer to a request. What is not known yet, `make` makes;
+    /// if it cannot, nothing is remembered.
+    fn answer(
+        &mut self,
+        request: &Request,
+        make: impl FnOnce(&mut Self) -> Result<Option<Arc<Folded>>, BadAlloc>,
+    ) -> Result<Option<Arc<Folded>>, BadAlloc> {
+        let g = request.callee;
         if self.folded_failures_[g as usize] >= kFoldedFailures {
-            return Ok(kNoId);
+            return Ok(None);
         }
         let first = self.folded_constants_.len();
-        {
-            let caller = self.program_.functions[caller_detail]
-                .body
-                .get()
-                .expect("a call graph function has a body");
-            for c in &constants {
-                let constant = if c.1.is(ValueKind::Integer) {
-                    let bits = caller.literals[c.1.index as usize];
-                    FoldedConstant {
-                        parameter: c.0,
-                        global: kNoId,
-                        low: bits.low,
-                        high: bits.high,
-                    }
-                } else {
-                    FoldedConstant {
-                        parameter: c.0,
-                        global: c.1.index,
-                        low: 0,
-                        high: 0,
-                    }
-                };
-                crate::compat::cpp_try!(vector::push(&mut self.folded_constants_, constant));
-            }
-        }
-        match lookup(
+        self.folded_constants_.extend_from_slice(&request.constants);
+        let found = lookup(
             &self.folded_entries_,
             self.folded_first_[g as usize],
             &self.folded_constants_,
             first,
-            cap,
+            request.cap,
             self.options_.level,
-        ) {
-            Lookup::Hit(entry) => {
+        );
+        let folded = match found {
+            Lookup::Hit(folded) => {
                 self.folded_constants_.truncate(first);
-                if entry.copy == kNoId
-                    || u64::from(entry.size) > self.folded_budget_
-                    || (handler_code && entry.unwinds)
-                    || !self.fits(
-                        caller_detail,
-                        call,
-                        (entry.copy, entry.size, entry.cost),
-                        cap,
-                    )
-                {
-                    return Ok(kNoId);
+                return Ok(folded);
+            }
+            // Charge each distinct skipped key once against the existing
+            // limit, without cloning and simplifying the body again.
+            Lookup::Skip => None,
+            Lookup::Miss => {
+                let folded = make(self)?;
+                if folded.is_none() {
+                    self.folded_constants_.truncate(first);
+                    return Ok(None);
                 }
-                self.folded_budget_ = self.folded_budget_.wrapping_sub(u64::from(entry.size));
-                return Ok(entry.copy);
+                folded
             }
-            Lookup::Skip => {
-                // Charge each distinct skipped key once against the existing
-                // limit, without cloning and simplifying the body again.
-                self.remember_fold(g, first, kNoId, (0, 0), false)?;
-                return Ok(kNoId);
-            }
-            Lookup::Miss => {}
-        }
-        // std::to_string on uint32 and string concatenation use the existing
-        // byte-string small-string storage; the decimal buffer is stack-only.
-        let mut name;
-        loop {
-            let number = self.folded_names_;
-            self.folded_names_ = self.folded_names_.wrapping_add(1);
-            let mut digits = [0u8; 10];
-            let mut at = digits.len();
-            let mut n = number;
-            loop {
-                at -= 1;
-                digits[at] = b'0' + (n % 10) as u8;
-                n /= 10;
-                if n == 0 {
-                    break;
-                }
-            }
-            let mut made = crate::compat::cpp_try!(
-                crate::compat::byte_string::ByteString::from_bytes(b"__folded_copy")
-                    .map_err(|_| BadAlloc)
-            );
-            crate::compat::cpp_try!(made.append(&digits[at..]).map_err(|_| BadAlloc));
-            name = made;
-            let id = self.program_.names().find_bytes(name.as_bytes());
-            if id == 0 || self.program_.find_symbol(id) == kNoId {
-                break;
-            }
-        }
-        let name_id = crate::compat::cpp_try!(self.program_.intern_name(name.as_bytes()));
-        let copy = crate::compat::cpp_try!(self.program_.symbol_for(name_id));
-        let source = &self.program_.functions[detail as usize];
-        let mut function = Function {
-            signature: source.signature,
-            location: source.location,
-            body: NullableOwned::default(),
         };
-        let body = self.program_.body_of(callee);
-        function.body.reset(Some(crate::compat::cpp_try!(copy_body(
-            &body.expect("a call graph function has a body"),
-        ))));
-        self.program_.symbols[copy as usize].kind = SymbolKind::FunctionDefinition;
-        self.program_.symbols[copy as usize].detail = self.program_.functions.len() as u32;
-        self.program_.symbols[copy as usize].metadata = metadata;
-        self.program_.symbols[copy as usize].metadata.facts.binding = SBM_INTERNAL;
-        self.program_.symbols[copy as usize].metadata.object = 0;
-        self.program_.symbols[copy as usize].metadata.facts.flags &= !SF_OBJECT_ROOT.0;
-        crate::compat::cpp_try!(vector::push(&mut self.program_.functions, function));
-        let copy_detail = self.program_.symbols[copy as usize].detail as usize;
-        // copy_detail was just pushed at the end, strictly after caller_detail.
-        let (head, tail) = self.program_.functions.split_at_mut(copy_detail);
-        let caller = head[caller_detail]
-            .body
-            .get()
-            .expect("a call graph function has a body");
-        let body = tail[0].body.get_mut().expect("a folded copy has a body");
-        for c in &constants {
-            let value = if c.1.is(ValueKind::Integer) {
-                crate::compat::cpp_try!(integer_value(body, caller.literals[c.1.index as usize]))
+        self.remember_fold(g, first, folded.clone())?;
+        Ok(folded)
+    }
+
+    /// The copy for a request before the wave's turn, and a note of it.
+    fn fold_ahead(
+        &mut self,
+        request: Request,
+        call: &Instruction,
+    ) -> Result<Option<Arc<Folded>>, BadAlloc> {
+        let ahead = self.ahead_.as_ref().expect("a thread ahead of the turn");
+        if let Some(asked) = ahead.asked.iter().find(|asked| asked.request == request) {
+            return Ok(asked.folded.clone());
+        }
+        let failed = |asked: &&Asked| {
+            asked.request.callee == request.callee && !is_usable(asked.folded.as_ref())
+        };
+        let failures = ahead.asked.iter().filter(failed).count() as u32;
+        let known = {
+            let known = ahead.known_folds(request.callee);
+            let mut copies = known.copies.iter().filter(|_| known.settled);
+            if known.failures + failures >= kFoldedFailures {
+                Some(None)
             } else {
-                c.1
+                let copy = copies.find(|(constants, _)| *constants == request.constants);
+                copy.map(|(_, folded)| folded.clone())
+            }
+        };
+        let folded = match known {
+            Some(folded) => folded,
+            None => Some(Arc::new(self.fold(&request, call)?)),
+        };
+        if self.program_.is_refused() {
+            return Err(BadAlloc);
+        }
+        let ahead = self.ahead_.as_mut().expect("a thread ahead of the turn");
+        ahead.asked.push(Asked {
+            request,
+            folded: folded.clone(),
+        });
+        Ok(folded)
+    }
+
+    /// Asks in the wave's turn for what a thread has `asked` ahead of it.
+    /// Whether all answers are the thread's; if not, nothing is asked.
+    pub(super) fn confirm(&mut self, asked: &[Asked]) -> bool {
+        let kept = self.folded_entries_.len();
+        for Asked { request, folded } in asked {
+            let mut missed = false;
+            let answer = self.answer(request, |_| {
+                missed = folded.is_none();
+                Ok(folded.clone())
+            });
+            let same = match answer {
+                Ok(answer) if is_usable(answer.as_ref()) => answer == *folded,
+                Ok(_) => !missed && !is_usable(folded.as_ref()),
+                Err(BadAlloc) => false,
             };
-            for k in 0..body.layout.len() {
-                let b = body.layout[k];
-                let mut i = body.blocks[b as usize].first;
-                while i != kNoId {
-                    let inst = &mut body.instructions[i as usize];
-                    let op = inst.op;
-                    let mut position = 0u32;
-                    let called = for_each_operand_mut(&mut body.operands, inst, |v| {
-                        let callee_slot = op == Opcode::Call && {
-                            let old = position;
-                            position = position.wrapping_add(1);
-                            old == 0
-                        };
-                        if v.is(ValueKind::Temp)
-                            && v.index == c.0
-                            && !(callee_slot && value.is_literal())
-                        {
-                            *v = value;
-                        }
-                        Ok::<(), BadAlloc>(())
-                    });
-                    crate::compat::cpp_try!(called);
-                    i = body.instructions[i as usize].next;
-                }
+            if !same {
+                self.forget_folds(kept);
+                return false;
             }
         }
-        crate::compat::cpp_try!((self.simplify_)(
+        true
+    }
+
+    pub(super) fn constants_of(&self, entry: &FoldedEntry) -> &[FoldedConstant] {
+        &self.folded_constants_[entry.first as usize..][..entry.count as usize]
+    }
+
+    /// What the wave knows about the copies of `f`, which may yet change.
+    pub(super) fn known_folds(&self, f: usize) -> Known {
+        let mut known = Known {
+            failures: self.folded_failures_[f],
+            ..Known::default()
+        };
+        let mut at = self.folded_first_[f];
+        while let Some(entry) = self.folded_entries_.get(at as usize) {
+            known.add(self.constants_of(entry), entry, known.failures);
+            at = entry.next;
+        }
+        known
+    }
+
+    /// Folds the constants of a request into a copy of its callee.
+    fn fold(&mut self, request: &Request, call: &Instruction) -> Result<Folded, BadAlloc> {
+        let callee = self.graph_.functions[request.callee as usize];
+        let detail = self.program_.symbols[callee as usize].detail as usize;
+        let body = self.program_.body_of(callee);
+        let mut body = body.expect("a call graph function has a body").copied()?;
+        for constant in &request.constants {
+            let value = if constant.global == kNoId {
+                let bits = Literal {
+                    low: constant.low,
+                    high: constant.high,
+                };
+                integer_value(body.get_mut(), bits)?
+            } else {
+                Value::symbol(constant.global)
+            };
+            replace_parameter(body.get_mut(), constant.parameter, value)?;
+        }
+        // The passes find the copy in the callee's place, and what they note
+        // about it is not the callee's.
+        let known = self.facts(callee);
+        let mut own = NullableOwned::default();
+        own.reset(Some(body));
+        mem::swap(&mut own, &mut self.program_.functions[detail].body);
+        let locals = self.program_.debug.get_mut();
+        let locals = locals.and_then(|debug| debug.functions.get_mut(callee as usize));
+        let locals = locals.map(mem::take);
+        let mut made = (self.simplify_)(
             self.program_,
             self.stats_,
             self.unrolled_size_,
             self.nounwind_,
-            copy,
-        ));
-        let folded = shape_of::<false>(self.program_, copy, self.nounwind_, None);
-        let folded = crate::compat::cpp_try!(folded);
-        let cost = match folded.unpriced {
-            0 => folded.cost,
+            callee,
+        );
+        let mut shape = Shape::default();
+        if made.is_ok() {
+            match shape_of::<false>(self.program_, callee, self.nounwind_, None) {
+                Ok(found) => shape = found,
+                Err(error) => made = Err(error),
+            }
+        }
+        mem::swap(&mut own, &mut self.program_.functions[detail].body);
+        if let Some(locals) = locals
+            && let Some(debug) = self.program_.debug.get_mut()
+        {
+            debug.functions[callee as usize] = locals;
+        }
+        self.set_facts(callee, known)?;
+        made?;
+        let cost = match shape.unpriced {
+            0 => shape.cost,
             _ => u32::MAX,
         };
-        let usable =
-            !folded.eh && !folded.r#unsafe && (folded.size <= cap || self.may_fit(call, cost, cap));
-        if !usable {
-            self.release(copy);
-        }
-        self.remember_fold(
-            g,
-            first,
-            if usable { copy } else { kNoId },
-            (folded.size, cost),
-            folded.unwinds,
-        )?;
-        if !usable
-            || u64::from(folded.size) > self.folded_budget_
-            || (handler_code && folded.unwinds)
-            || !self.fits(caller_detail, call, (copy, folded.size, cost), cap)
-        {
-            return Ok(kNoId);
-        }
-        self.folded_budget_ = self.folded_budget_.wrapping_sub(u64::from(folded.size));
-        Ok(copy)
+        let usable = !shape.eh
+            && !shape.r#unsafe
+            && (shape.size <= request.cap || self.may_fit(call, cost, request.cap));
+        Ok(Folded {
+            body: own.take().filter(|_| usable),
+            size: shape.size,
+            cost,
+            unwinds: shape.unwinds,
+            r#loop: shape.r#loop,
+        })
     }
     // Whether the constants leave so little of a large callee that a copy may
     // pay.
@@ -443,44 +594,33 @@ impl InlineWaveRunner<'_> {
     // Whether a copy is worth its place at the call. One past the cap has to
     // save the caller packing its arguments, and is priced as any other
     // callee.
-    fn fits(
-        &self,
-        caller_detail: usize,
-        call: &Instruction,
-        (copy, size, cost): (SymbolId, u32, u32),
-        cap: u32,
-    ) -> bool {
-        if size <= cap {
+    fn fits(&self, caller_detail: usize, call: &Instruction, folded: &Folded, cap: u32) -> bool {
+        if folded.size <= cap {
             return true;
         }
         let caller = self.program_.functions[caller_detail].body.get();
         let caller = caller.expect("a call graph function has a body");
-        let needed = cost.saturating_sub(call_site_cost(call) + cap + cap / 4);
-        let needed = needed.max(1);
+        let spared = call_site_cost(call) + cap + cap / 4;
+        let needed = folded.cost.saturating_sub(spared).max(1);
         call.extra_count as usize <= slot_cost::MAX_ARGUMENTS
-            && self
-                .program_
-                .body_of(copy)
-                .is_some_and(|body| slot_cost::covers_unpacking(caller, call, &body, needed))
+            && slot_cost::covers_unpacking(caller, call, folded.body(), needed)
     }
-    // The wave is over: its folded copies have gone inline wherever a call
-    // took one, and none is called.
-    pub(super) fn release_folded_copies(&mut self) {
-        for k in 0..self.folded_entries_.len() {
-            let copy = self.folded_entries_[k].copy;
-            if copy != kNoId {
-                self.release(copy);
-            }
-        }
-        self.folded_entries_.clear();
-        self.folded_constants_.clear();
-    }
-    // Classify terminal paths and predicted rare edges in the frozen order.
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn folded(size: u32, usable: bool) -> Arc<Folded> {
+        let body = usable.then(|| FunctionBody::default().copied().unwrap());
+        Arc::new(Folded {
+            body,
+            size,
+            cost: size,
+            unwinds: false,
+            r#loop: false,
+        })
+    }
 
     fn args(global: u32, line: u64, flag: u64) -> [FoldedConstant; 3] {
         [
@@ -514,20 +654,15 @@ mod tests {
             args(6, 40, 0),
         ]
         .concat();
-        let entry = |next, first, copy, size| FoldedEntry {
+        let entry = |next, first, size| FoldedEntry {
+            callee: 0,
             next,
             first,
             count: 3,
-            copy,
             size,
-            cost: size,
-            unwinds: false,
+            folded: Some(folded(size, size <= 80)),
         };
-        let entries = [
-            entry(kNoId, 0, 9, 20),
-            entry(0, 3, kNoId, 90),
-            entry(1, 6, kNoId, 90),
-        ];
+        let entries = [entry(kNoId, 0, 20), entry(0, 3, 90), entry(1, 6, 90)];
         let find = |constants: &[FoldedConstant], head, level| {
             lookup(&entries, head, constants, 9, 80, level)
         };
@@ -537,9 +672,9 @@ mod tests {
         constants[9..].copy_from_slice(&args(6, 40, 1));
         assert!(matches!(find(&constants, 2, 3), Lookup::Miss));
         constants[9..].copy_from_slice(&args(3, 10, 0));
-        assert!(matches!(
-            find(&constants, 2, 3),
-            Lookup::Hit(FoldedEntry { copy: 9, .. })
-        ));
+        let Lookup::Hit(Some(first)) = find(&constants, 2, 3) else {
+            panic!("the first copy is made with these constants");
+        };
+        assert_eq!((first.size, first.body.is_some()), (20, true));
     }
 }

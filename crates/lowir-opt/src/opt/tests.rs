@@ -11,6 +11,9 @@ mod analysis_reuse;
 #[path = "tests/inlining.rs"]
 mod inlining;
 
+#[path = "tests/threads.rs"]
+mod threads;
+
 fn optimize(source: &str) -> String {
     optimize_for_target(source, false)
 }

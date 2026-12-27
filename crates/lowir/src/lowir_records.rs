@@ -12,7 +12,7 @@ pub const kNoId: u32 = 0xffffffff;
 
 /// Literal bits, with the same low/high words as the C++ record.
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Literal {
     pub low: u64,
     pub high: u64,
@@ -90,7 +90,7 @@ impl Value {
 /// The opcode determines the meaning of each operand, extra field and immediate.
 /// Records have no default initialization; each producer supplies its fields.
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Instruction {
     pub op: Opcode,
     pub sub: u8,
@@ -122,7 +122,7 @@ pub fn set_convert_source_type(inst: &mut Instruction, r#type: Type) {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Slot {
     pub name: u32,
     pub kind: SlotKind,

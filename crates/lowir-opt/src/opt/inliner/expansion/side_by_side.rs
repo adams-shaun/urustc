@@ -1,25 +1,27 @@
 //! An inline wave on several threads.
 //!
 //! The wave visits the callers bottom up, and what it does to one depends
-//! on what it did to the functions it calls. So a component of the call
-//! graph is one task, tried as soon as those it calls are done, and settled
-//! in the wave's order ([`crate::in_turn`]). The result is that of one
-//! thread.
+//! on what it did to the functions it calls. So each caller is a task, tried
+//! as soon as those it calls are done, and settled in the wave's order
+//! ([`crate::in_turn`]). Functions that call each other see the earlier ones
+//! done and the later ones as they were. A caller that finds a call of yet
+//! another function in what it inlines waits for that one too. The result is
+//! that of one thread.
 //!
 //! Three things a visit reads are shared by the whole wave: how many calls
 //! of a function are left, what is left of the unit's budgets, and the
 //! folded copies. A thread ahead of the turn counts with the first two as
-//! far as it knows them and notes each answer it relied on. The turn checks
-//! the notes. Tasks that ask for the last call of a function wait for its
-//! other callers, so an answer is hardly ever wrong; if one is, the threads
-//! stop there and start again with what is settled. A visit that needs a
-//! folded copy is made in its turn.
+//! far as it knows them, makes the copies it needs, and notes each answer it
+//! relied on. The turn checks the notes. Tasks that ask for the last call of
+//! a function wait for its other callers, so an answer is hardly ever wrong;
+//! if one is, the threads stop there, the task is made on one, and they
+//! start again with what is settled.
 
+use super::fold_cache::{Asked, Known};
 use super::*;
 use crate::compat::threads::Threads;
-use crate::in_turn::{Hand, Job, Needs, in_turn};
+use crate::in_turn::{Hand, Job, Needs, Outcome, in_turn};
 use std::cell::{Cell, RefCell};
-use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -30,7 +32,7 @@ const THREAD_LOAD: usize = 4096;
 /// The tasks tried ahead of the turn, for each thread. Until its turn a
 /// function is kept as it was and as it is, so without a bound a long task
 /// at the turn could double the program behind it.
-const AHEAD: usize = 32;
+const AHEAD: usize = 512;
 
 /// How often the threads may start in one wave. Each start costs a copy of
 /// the program's tables and what was tried ahead.
@@ -70,12 +72,13 @@ struct Answer {
     holds: bool,
 }
 
-/// What a tried task leaves for its turn, beside the bodies and shapes.
+/// What a tried task leaves for its turn, beside the body and the shape.
 struct Tried {
     answers: Vec<Answer>,
     spent: [Spent; 4],
     removed: Vec<u32>,
-    refreshed: Vec<u32>,
+    refreshed: bool,
+    asked: Vec<Asked>,
 }
 
 /// What the threads of a wave share.
@@ -83,33 +86,38 @@ struct Wave {
     phase: Arc<Phase>,
     /// By function: its place in the wave's order.
     places: Vec<u32>,
-    /// By task: its places.
-    tasks: Vec<Range<u32>>,
+    /// By task: its place.
+    tasks: Vec<u32>,
     /// By function: the shape before the wave, and once it is visited.
     before: Vec<Shape>,
     after: Vec<OnceLock<Shape>>,
     /// The calls left by all tasks that are done.
     calls: Vec<AtomicU32>,
     tried: Vec<Mutex<Option<Tried>>>,
+    /// By function: its folded copies up to the turn.
+    folds: Vec<Mutex<Known>>,
     /// The budgets that the last settled task left.
     budgets: Mutex<[u64; 4]>,
 }
 
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// A thread's notes about the task it runs ahead of the turn.
 pub(super) struct Ahead {
     wave: Arc<Wave>,
-    own: Range<u32>,
-    shapes: Vec<Shape>,
+    /// The place of the task, and its caller's shape.
+    own: u32,
+    shape: Shape,
     answers: RefCell<Vec<Answer>>,
     /// By function: the calls of it that the task has removed.
     pub(super) removed: Vec<u32>,
     budgets: [u64; 4],
     spent: [Cell<Spent>; 4],
-    refreshed: Vec<u32>,
+    refreshed: bool,
+    /// The folded copies the task has asked for.
+    pub(super) asked: Vec<Asked>,
 }
 
 impl Ahead {
@@ -117,58 +125,60 @@ impl Ahead {
         Self {
             removed: vec![0; wave.places.len()],
             wave,
-            own: 0..0,
-            shapes: Vec::new(),
+            own: 0,
+            shape: Shape::default(),
             answers: RefCell::default(),
             budgets: [0; 4],
             spent: [const { Cell::new(Spent::NOTHING) }; 4],
-            refreshed: Vec::new(),
+            refreshed: false,
+            asked: Vec::new(),
         }
     }
 
-    /// Begins with a task after one that removed the calls in `removed`.
-    fn begin(&mut self, order: &[u32], own: Range<u32>, removed: &[u32]) {
+    /// Begins with the caller `f` after a task that removed the calls in
+    /// `removed`.
+    fn begin(&mut self, f: u32, removed: &[u32]) {
         for &f in removed {
             self.removed[f as usize] = 0;
         }
-        self.shapes.clear();
-        let functions = &order[own.start as usize..own.end as usize];
-        (self.shapes).extend(functions.iter().map(|&f| self.wave.before[f as usize]));
-        self.own = own;
+        self.own = self.place(f);
+        self.shape = self.wave.before[f as usize];
         self.answers.get_mut().clear();
         self.budgets = *locked(&self.wave.budgets);
         self.spent = [const { Cell::new(Spent::NOTHING) }; 4];
-        self.refreshed.clear();
+        self.refreshed = false;
+        self.asked.clear();
+    }
+
+    pub(super) fn place(&self, f: u32) -> u32 {
+        self.wave.places[f as usize]
+    }
+
+    /// The folded copies of `f` up to the turn.
+    pub(super) fn known_folds(&self, f: u32) -> MutexGuard<'_, Known> {
+        locked(&self.wave.folds[f as usize])
     }
 
     /// Whether the shape of `f` is known: a caller that comes later has the
     /// one from before the wave.
     pub(super) fn knows(&self, f: u32) -> bool {
-        self.wave.places[f as usize] >= self.own.start
-            || self.wave.after[f as usize].get().is_some()
+        self.place(f) >= self.own || self.wave.after[f as usize].get().is_some()
     }
 
     pub(super) fn shape(&self, f: u32) -> &Shape {
-        let place = self.wave.places[f as usize];
-        if self.own.contains(&place) {
-            &self.shapes[(place - self.own.start) as usize]
-        } else {
-            let before = &self.wave.before[f as usize];
-            if place < self.own.start {
-                self.wave.after[f as usize].get().unwrap_or(before)
-            } else {
-                before
-            }
+        let place = self.place(f);
+        let before = &self.wave.before[f as usize];
+        match place.cmp(&self.own) {
+            std::cmp::Ordering::Less => self.wave.after[f as usize].get().unwrap_or(before),
+            std::cmp::Ordering::Equal => &self.shape,
+            std::cmp::Ordering::Greater => before,
         }
     }
 
-    pub(super) fn set_shape(&mut self, f: u32, shape: Shape) {
-        let place = self.wave.places[f as usize] - self.own.start;
-        self.shapes[place as usize] = shape;
-    }
-
-    pub(super) fn refresh(&mut self, f: u32) {
-        self.refreshed.push(f);
+    /// Notes the new shape of the task's caller.
+    pub(super) fn refresh(&mut self, shape: Option<Shape>) {
+        self.refreshed = true;
+        self.shape = shape.unwrap_or(self.shape);
     }
 
     pub(super) fn calls_left(&self, callee: u32, question: Left) -> bool {
@@ -204,7 +214,7 @@ impl Ahead {
 }
 
 impl InlineWaveRunner<'_> {
-    fn facts(&self, symbol: SymbolId) -> Facts {
+    pub(super) fn facts(&self, symbol: SymbolId) -> Facts {
         let symbol = symbol as usize;
         let flag = |of: &[u8]| of.get(symbol).is_some_and(|&known| known != 0);
         Facts {
@@ -214,7 +224,7 @@ impl InlineWaveRunner<'_> {
         }
     }
 
-    fn set_facts(&mut self, symbol: SymbolId, facts: Facts) -> Result<(), BadAlloc> {
+    pub(super) fn set_facts(&mut self, symbol: SymbolId, facts: Facts) -> Result<(), BadAlloc> {
         // A vector that is too short says no.
         fn set<T: Copy + Default + PartialEq>(
             of: &mut Vec<T>,
@@ -237,9 +247,9 @@ impl InlineWaveRunner<'_> {
     }
 }
 
-/// The wave's tasks from place `from` on, and which need which.
+/// The places of the wave's tasks, and which need which.
 struct Tasks {
-    tasks: Vec<Range<u32>>,
+    tasks: Vec<u32>,
     needs: Needs,
     /// The instructions of the callers to visit.
     load: usize,
@@ -252,41 +262,27 @@ impl InlineWaveRunner<'_> {
         let mut task_of = vec![kNoId; graph.functions.len()];
         let mut tasks = Vec::new();
         let mut load = 0;
-        let mut at = from;
-        while at < order.len() {
-            let start = at;
-            let component = graph.component[order[at] as usize];
-            let mut visited = false;
-            while at < order.len() && graph.component[order[at] as usize] == component {
-                let f = order[at];
-                if self.is_visited(f as usize) {
-                    visited = true;
-                    load += self.shapes_[f as usize].size as usize;
-                }
-                at += 1;
-            }
-            if visited {
-                for &f in &order[start..at] {
-                    task_of[f as usize] = tasks.len() as u32;
-                }
-                tasks.push(start as u32..at as u32);
+        for (place, &f) in order.iter().enumerate().skip(from) {
+            if self.is_visited(f as usize) {
+                task_of[f as usize] = tasks.len() as u32;
+                tasks.push(place as u32);
+                load += self.shapes_[f as usize].size as usize;
             }
         }
         // The callers of a function whose calls are counted, in their order.
         let mut pairs = Vec::new();
         let mut counted = Vec::new();
-        for (task, places) in tasks.iter().enumerate() {
+        for (task, &place) in tasks.iter().enumerate() {
             let task = task as u32;
-            for &f in &order[places.start as usize..places.end as usize] {
-                let callees = graph.callee_first[f as usize]..graph.callee_first[f as usize + 1];
-                for &g in &graph.callees[callees.start as usize..callees.end as usize] {
-                    let needed = task_of[g as usize];
-                    if needed != kNoId && needed != task {
-                        pairs.push((task, needed));
-                    }
-                    if self.counts_calls(g) {
-                        counted.push((g, task));
-                    }
+            let f = order[place as usize] as usize;
+            let callees = graph.callee_first[f]..graph.callee_first[f + 1];
+            for &g in &graph.callees[callees.start as usize..callees.end as usize] {
+                let needed = task_of[g as usize];
+                if needed < task {
+                    pairs.push((task, needed));
+                }
+                if self.counts_calls(g) {
+                    counted.push((g, task));
                 }
             }
         }
@@ -348,7 +344,7 @@ impl InlineWaveRunner<'_> {
             let Some(phase) = self.program_.divide(&order, true)? else {
                 break;
             };
-            let wave = Arc::new(self.share(phase, tasks, from));
+            let wave = Arc::new(self.share(phase, tasks));
             self.notes_removed_ = true;
             let copy = self.program_.copy_for_thread()?;
             let (settled, failed) = self.run_tasks(team, threads, needs, &wave, &copy);
@@ -356,37 +352,39 @@ impl InlineWaveRunner<'_> {
             drop(copy);
             let wave = Arc::try_unwrap(wave);
             let wave = wave.unwrap_or_else(|_| panic!("a thread still has the wave"));
-            from = (wave.tasks.get(settled)).map_or(order.len(), |task| task.start as usize);
+            let stopped = wave.tasks.get(settled).copied();
+            from = stopped.map_or(order.len(), |place| place as usize);
             self.program_.reunite(wave.phase, from)?;
             if failed {
                 return Err(BadAlloc);
+            }
+            // What a wrong answer stopped is made now, with right ones.
+            if stopped.is_some() {
+                self.visit(self.graph_.bottom_up[from] as usize)?;
+                from += 1;
             }
         }
         Ok(from)
     }
 
     /// What the threads share, with every function that is no task's done.
-    fn share(&self, phase: Arc<Phase>, tasks: Vec<Range<u32>>, from: usize) -> Wave {
+    fn share(&self, phase: Arc<Phase>, tasks: Vec<u32>) -> Wave {
         let graph = &*self.graph_;
         let mut places = vec![0; graph.functions.len()];
         for (place, &f) in graph.bottom_up.iter().enumerate() {
             places[f as usize] = place as u32;
         }
         let after: Vec<OnceLock<Shape>> = self.shapes_.iter().map(|_| OnceLock::new()).collect();
-        let done = |places: Range<usize>| {
-            for place in places {
-                let f = graph.bottom_up[place] as usize;
+        let mut folds: Vec<Known> = (0..places.len()).map(|f| self.known_folds(f)).collect();
+        let mut tasks_left = tasks.iter().copied().peekable();
+        for (place, &f) in graph.bottom_up.iter().enumerate() {
+            if tasks_left.next_if_eq(&(place as u32)).is_none() {
+                let f = f as usize;
                 phase.pass_over(place, self.facts(graph.functions[f]));
                 let _ = after[f].set(self.shapes_[f]);
+                folds[f].settle(false);
             }
-        };
-        done(0..from);
-        let mut at = from;
-        for task in &tasks {
-            done(at..task.start as usize);
-            at = task.end as usize;
         }
-        done(at..graph.bottom_up.len());
         Wave {
             phase,
             places,
@@ -394,6 +392,7 @@ impl InlineWaveRunner<'_> {
             after,
             calls: (self.calls_in_.iter().copied().map(AtomicU32::new)).collect(),
             tried: tasks.iter().map(|_| Mutex::new(None)).collect(),
+            folds: folds.into_iter().map(Mutex::new).collect(),
             tasks,
             budgets: Mutex::new(self.budgets()),
         }
@@ -440,7 +439,7 @@ impl InlineWaveRunner<'_> {
                 }
             };
             let Ok(mut program) = copy.copy_for_thread() else {
-                hand.tried(task, false);
+                hand.tried(task, Outcome::Waits);
                 return;
             };
             let mut stats = OptimizerStats::default();
@@ -479,96 +478,89 @@ impl InlineWaveRunner<'_> {
         (settled, failed.into_inner())
     }
 
-    fn visit_all(&mut self, places: Range<u32>) -> Result<(), BadAlloc> {
-        self.program_.begin_visit(places.clone())?;
-        for place in places {
-            let f = self.graph_.bottom_up[place as usize] as usize;
-            if self.is_visited(f) {
-                self.visit(f)?;
-            }
-        }
-        Ok(())
+    /// Visits the caller at `place`. Whether later visits can use what it
+    /// made of it.
+    fn visit_at(&mut self, place: u32) -> bool {
+        self.removed_.clear();
+        let f = self.graph_.bottom_up[place as usize] as usize;
+        let begun = self.program_.begin_visit(place);
+        let made = begun.and_then(|()| self.visit(f)).is_ok();
+        let found = self.facts(self.graph_.functions[f]);
+        self.program_.end_visit(made, found)
     }
 
-    /// Runs a task ahead of its turn. Whether later tasks can use it.
-    fn try_task(&mut self, wave: &Wave, task: usize) -> bool {
-        let places = wave.tasks[task].clone();
-        let graph = Arc::clone(&self.graph_);
-        let functions = &graph.bottom_up[places.start as usize..places.end as usize];
-        let symbol = |f: u32| graph.functions[f as usize];
-        if let Some(ahead) = &mut self.ahead_ {
-            ahead.begin(&graph.bottom_up, places.clone(), &self.removed_);
+    /// Lets the other threads count with what a visit removed.
+    fn publish(&self, wave: &Wave, f: u32, shape: Shape) {
+        let _ = wave.after[f as usize].set(shape);
+        for &callee in &self.removed_ {
+            wave.calls[callee as usize].fetch_sub(1, Ordering::Relaxed);
         }
-        self.removed_.clear();
-        let before: Vec<Facts> = functions.iter().map(|&f| self.facts(symbol(f))).collect();
-        let made = self.visit_all(places.clone()).is_ok();
-        let found: Vec<Facts> = functions.iter().map(|&f| self.facts(symbol(f))).collect();
-        let made = self.program_.end_visit(made, &found);
-        // Callers that come earlier find the functions as they were.
-        let mut kept = true;
-        for (&f, facts) in functions.iter().zip(before) {
-            kept &= self.set_facts(symbol(f), facts).is_ok();
+    }
+
+    /// Runs a task ahead of its turn.
+    fn try_task(&mut self, wave: &Wave, task: usize) -> Outcome {
+        let place = wave.tasks[task];
+        let f = self.graph_.bottom_up[place as usize];
+        let symbol = self.graph_.functions[f as usize];
+        if let Some(ahead) = &mut self.ahead_ {
+            ahead.begin(f, &self.removed_);
+        }
+        let before = self.facts(symbol);
+        let made = self.visit_at(place);
+        // Callers that come earlier find the function as it was.
+        let kept = self.set_facts(symbol, before).is_ok();
+        if !made || !kept {
+            // Only an unfinished task is missing.
+            let missing = self.program_.missing_visit();
+            let missing = missing.and_then(|place| wave.tasks.binary_search(&place).ok());
+            return missing.map_or(Outcome::Waits, Outcome::Needs);
         }
         let ahead = self.ahead_.as_mut().expect("a thread ahead of the turn");
-        if !made || !kept {
-            return false;
-        }
-        for (&f, shape) in functions.iter().zip(&ahead.shapes) {
-            let _ = wave.after[f as usize].set(*shape);
-        }
-        for &f in &self.removed_ {
-            wave.calls[f as usize].fetch_sub(1, Ordering::Relaxed);
-        }
-        *locked(&wave.tried[task]) = Some(Tried {
+        let shape = ahead.shape;
+        let tried = Tried {
             answers: ahead.answers.take(),
             spent: ahead.spent.each_ref().map(Cell::get),
             removed: self.removed_.clone(),
-            refreshed: std::mem::take(&mut ahead.refreshed),
-        });
-        true
+            refreshed: ahead.refreshed,
+            asked: std::mem::take(&mut ahead.asked),
+        };
+        *locked(&wave.tried[task]) = Some(tried);
+        self.publish(wave, f, shape);
+        Outcome::Made
     }
 
     /// Settles a task in its turn; if it is to be made `again`, by making
     /// it now. False if an answer was wrong or the visit failed.
     fn settle_task(&mut self, wave: &Wave, task: usize, again: bool) -> bool {
-        let places = wave.tasks[task].clone();
+        let place = wave.tasks[task];
+        let f = self.graph_.bottom_up[place as usize];
+        let known = self.folded_entries_.len();
         let done = if again {
-            self.make_in_turn(wave, places.clone())
+            let made = self.visit_at(place);
+            if made {
+                self.publish(wave, f, self.shapes_[f as usize]);
+            }
+            made
         } else {
             let tried = locked(&wave.tried[task]).take();
-            tried.is_some_and(|tried| self.take_over(wave, places.clone(), &tried))
+            tried.is_some_and(|tried| self.take_over(wave, place, &tried))
         };
         if done {
             *locked(&wave.budgets) = self.budgets();
-            for place in places {
-                wave.phase.settle(place as usize);
+            wave.phase.settle(place as usize);
+            for entry in &self.folded_entries_[known..] {
+                let failures = self.folded_failures_[entry.callee as usize];
+                let constants = self.constants_of(entry);
+                locked(&wave.folds[entry.callee as usize]).add(constants, entry, failures);
             }
+            let changed = self.folded_first_[f as usize] == kNoId;
+            locked(&wave.folds[f as usize]).settle(changed);
         }
         done
     }
 
-    fn make_in_turn(&mut self, wave: &Wave, places: Range<u32>) -> bool {
-        self.removed_.clear();
-        let made = self.visit_all(places.clone()).is_ok();
-        let graph = Arc::clone(&self.graph_);
-        let functions = &graph.bottom_up[places.start as usize..places.end as usize];
-        let found: Vec<Facts> = (functions.iter())
-            .map(|&f| self.facts(graph.functions[f as usize]))
-            .collect();
-        let made = self.program_.end_visit(made, &found);
-        if made {
-            for &f in functions {
-                let _ = wave.after[f as usize].set(self.shapes_[f as usize]);
-            }
-            for &f in &self.removed_ {
-                wave.calls[f as usize].fetch_sub(1, Ordering::Relaxed);
-            }
-        }
-        made
-    }
-
     /// Makes a tried task's effects those of the wave if its answers hold.
-    fn take_over(&mut self, wave: &Wave, places: Range<u32>, tried: &Tried) -> bool {
+    fn take_over(&mut self, wave: &Wave, place: u32, tried: &Tried) -> bool {
         let right = |answer: &Answer| {
             let calls = self.calls_in_[answer.callee as usize];
             answer.question.holds(calls.wrapping_sub(answer.removed)) == answer.holds
@@ -577,6 +569,7 @@ impl InlineWaveRunner<'_> {
         let mut spent = tried.spent.iter().zip(budgets);
         if !tried.answers.iter().all(right)
             || !spent.all(|(spent, budget)| spent.least <= budget && budget < spent.below)
+            || !self.confirm(&tried.asked)
         {
             return false;
         }
@@ -590,21 +583,15 @@ impl InlineWaveRunner<'_> {
             let calls = &mut self.calls_in_[f as usize];
             *calls = calls.wrapping_sub(1);
         }
-        for &f in &tried.refreshed {
-            self.folded_first_[f as usize] = kNoId;
+        let f = self.graph_.bottom_up[place as usize] as usize;
+        if tried.refreshed {
+            self.folded_first_[f] = kNoId;
         }
-        let graph = Arc::clone(&self.graph_);
-        for place in places {
-            let f = graph.bottom_up[place as usize] as usize;
-            if let Some(shape) = wave.after[f].get() {
-                self.shapes_[f] = *shape;
-            }
-            let facts = wave.phase.facts(place as usize);
-            let facts = facts.expect("facts of a task that is done");
-            if self.set_facts(graph.functions[f], facts).is_err() {
-                return false;
-            }
+        if let Some(shape) = wave.after[f].get() {
+            self.shapes_[f] = *shape;
         }
-        true
+        let facts = wave.phase.facts(place as usize);
+        let facts = facts.expect("facts of a task that is done");
+        self.set_facts(self.graph_.functions[f], facts).is_ok()
     }
 }

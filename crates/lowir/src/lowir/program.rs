@@ -19,7 +19,7 @@ pub use side_by_side::{BodyRef, Facts, Phase};
 pub use table::{Part, Table};
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Temp {
     pub name: NameId,
     pub r#type: Type,
@@ -41,7 +41,7 @@ impl MathFunction {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Block {
     pub name: NameId,
     pub first: InstId,
@@ -72,7 +72,7 @@ pub fn own_name_slot(slot: &Slot) -> NameId {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct ArgumentFacts {
     pub call: InstId,
     pub argument: u32,
@@ -116,7 +116,7 @@ impl ArgumentFacts {
     }
 }
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct CodeLabel {
     pub symbol: SymbolId,
     pub block: BlockId,
@@ -145,6 +145,7 @@ impl NonlocalFunction {
 //  - extra_first + extra_count never exceeds operands.len().
 // An unchecked access whose SAFETY comment says "dense body" relies on these
 // facts and on nothing else about the index.
+#[derive(PartialEq, Eq)]
 pub struct FunctionBody {
     pub parameter_count: u32,
     pub construction_state: u8,

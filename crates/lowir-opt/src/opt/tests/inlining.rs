@@ -429,3 +429,71 @@ function @test(%x : i64, %y : i64) -> i64 {
         assert_eq!(specialize(&varied).matches("call i64 @upper(").count(), 4);
     }
 }
+
+#[test]
+fn what_a_folded_copy_lacks_is_not_said_of_its_callee() {
+    use std::fmt::Write;
+
+    // Only the passes find out that all of this is zero without a kind. The
+    // copy that `plain` gets has no call then and cannot unwind, but the
+    // helper that `guarded` calls can.
+    let mut source = String::from(
+        r#"
+declare function @work(%n : i64) -> i64
+declare function @recover() -> void [unwind=no]
+
+function @helper(%p : ptr, %kind : i64) -> i64 [binding=internal] {
+  block ^entry:
+    %x0 = load i64 %p
+"#,
+    );
+    for step in 1..=60 {
+        let _ = writeln!(
+            source,
+            "    %y{step} = binary mul i64 %x{}, %kind\n    %x{step} = binary xor i64 %y{step}, %kind",
+            step - 1
+        );
+    }
+    source.push_str(
+        r#"    %plain = cmp eq i64 %x60, 0
+    branch %plain, ^short, ^long
+  block ^short:
+    return i64 0
+  block ^long:
+    %o = call i64 @work(%x60)
+    return i64 %o
+}
+
+function @plain(%p : ptr) -> i64 {
+  block ^entry:
+    %r = call i64 @helper(%p, 0)
+    return i64 %r
+}
+
+function @again(%p : ptr, %kind : i64) -> i64 {
+  block ^entry:
+    %r = call i64 @helper(%p, %kind)
+    return i64 %r
+}
+
+function @guarded(%p : ptr, %kind : i64) -> i64 {
+  block ^entry:
+    eh_cleanup ^cleanup
+    %r = call i64 @helper(%p, %kind)
+    eh_end
+    return i64 %r
+  block ^cleanup:
+    call void @recover()
+    resume
+}
+"#,
+    );
+    let output = optimize(&source);
+    let body = |name: &str| {
+        let after = output.split(&format!("function @{name}(")).nth(1).unwrap();
+        after.split("\n}\n").next().unwrap().to_string()
+    };
+    assert!(!body("plain").contains("call"), "{output}");
+    assert!(body("guarded").contains("call i64 @helper("), "{output}");
+    assert!(body("guarded").contains("call void @recover()"), "{output}");
+}

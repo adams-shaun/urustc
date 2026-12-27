@@ -46,12 +46,12 @@ impl InlineWaveRunner<'_> {
     }
 
     /// Fails if `f` comes earlier in the wave but is not done, so that this
-    /// visit has to wait for its turn.
+    /// visit has to wait for it.
     #[inline]
     pub(super) fn reaches(&self, f: u32) -> Result<(), BadAlloc> {
         match &self.ahead_ {
             Some(ahead) if !ahead.knows(f) => {
-                self.program_.waits_for_turn();
+                self.program_.lacks_visit(ahead.place(f));
                 Err(BadAlloc)
             }
             _ => Ok(()),

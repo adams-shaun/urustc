@@ -8,7 +8,7 @@ use super::optimizer_h::{OptimizerOptions, OptimizerStats};
 use crate::compat::BadAlloc;
 use crate::compat::byte_string::StringError;
 use crate::compat::threads::Threads;
-use crate::in_turn::{Job, Needs, in_turn};
+use crate::in_turn::{Job, Needs, Outcome, in_turn};
 
 /// The instructions that keep one thread busy much longer than it takes to
 /// give it its copy of the program.
@@ -55,9 +55,9 @@ impl Finisher<'_> {
     /// Finishes one function of a phase. False if that has to wait for its
     /// turn; in its turn, if it failed.
     fn visit(&mut self, findings: &Findings, phase: &Phase, place: usize) -> bool {
-        let begun = self.program.begin_visit(place as u32..place as u32 + 1);
+        let begun = self.program.begin_visit(place as u32);
         let done = begun.is_ok() && self.finish(findings, phase.symbol(place)).is_ok();
-        self.program.end_visit(done, &[Facts::default()])
+        self.program.end_visit(done, Facts::default())
     }
 }
 
@@ -139,7 +139,8 @@ fn finish_side_by_side<'a>(
                         });
                         let made = (own.as_mut())
                             .is_some_and(|own| own.finisher().visit(findings, phase, from + task));
-                        hand.tried(task, made);
+                        let outcome = if made { Outcome::Made } else { Outcome::Waits };
+                        hand.tried(task, outcome);
                     }
                     Job::Settle {
                         task,

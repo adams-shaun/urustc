@@ -17,7 +17,7 @@
 
 use super::*;
 use crate::compat::{BadAlloc, owned::Owned, vector};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 type Body = NullableOwned<FunctionBody>;
@@ -105,10 +105,12 @@ struct Sizes {
 /// One thread's look at the other functions during a visit.
 pub(crate) struct View {
     phase: Arc<Phase>,
-    /// The places of the functions the visit rewrites together.
-    own: std::ops::Range<u32>,
+    /// The place of the function the visit rewrites.
+    own: u32,
     in_turn: bool,
     refused: AtomicBool,
+    /// The first visit this one found unfinished, or `kNoId`.
+    missing: AtomicU32,
     /// The additions the program has taken over, and its sizes with them.
     known: usize,
     sizes: Sizes,
@@ -175,7 +177,15 @@ impl View {
     /// The place of a function that another visit rewrites.
     fn place(&self, function: usize) -> Option<u32> {
         let place = *self.phase.places.get(function)?;
-        (place != kNoId && !self.own.contains(&place)).then_some(place)
+        (place != kNoId && place != self.own).then_some(place)
+    }
+
+    /// Refuses this visit because the one at `place` is not finished.
+    fn lacks(&self, place: u32) {
+        if self.missing.load(Ordering::Relaxed) == kNoId {
+            self.missing.store(place, Ordering::Relaxed);
+        }
+        self.refuse();
     }
 
     fn refuse(&self) {
@@ -185,11 +195,11 @@ impl View {
     fn body(&self, function: usize) -> Option<Arc<Body>> {
         let place = self.place(function)?;
         let visit = self.phase.visit(place);
-        if place > self.own.start {
+        if place > self.own {
             visit.before.clone()
         } else {
             if visit.after.is_none() {
-                self.refuse();
+                self.lacks(place);
             }
             visit.after.clone()
         }
@@ -199,11 +209,11 @@ impl View {
         // A later function has the facts the phase found, which every copy
         // of the program keeps. So has another name of a function.
         let place = (self.place(function))
-            .filter(|&place| place < self.own.start)
+            .filter(|&place| place < self.own)
             .filter(|&place| self.phase.symbols[place as usize] == symbol)?;
         let facts = self.phase.facts(place as usize);
         if facts.is_none() {
-            self.refuse();
+            self.lacks(place);
         }
         facts
     }
@@ -284,6 +294,26 @@ impl Program {
                 true
             }
         }
+    }
+
+    /// Refuses this visit because it needs the one at `place`, which is not
+    /// finished.
+    pub fn lacks_visit(&self, place: u32) {
+        let view = self.view.as_ref().expect("a divided program");
+        view.lacks(place);
+    }
+
+    /// The place of the first visit that this one lacked.
+    pub fn missing_visit(&self) -> Option<u32> {
+        let view = self.view.as_ref().expect("a divided program");
+        let missing = view.missing.load(Ordering::Relaxed);
+        (missing != kNoId).then_some(missing)
+    }
+
+    /// Whether the visit is refused, so that going on with it is no use.
+    #[inline]
+    pub fn is_refused(&self) -> bool {
+        (self.view.as_ref()).is_some_and(|view| view.refused.load(Ordering::Relaxed))
     }
 
     /// Fails for a name the program does not have before the visit's turn:
@@ -382,9 +412,10 @@ impl Program {
     fn look_at(&mut self, phase: &Arc<Phase>, in_turn: bool) {
         self.view = Some(Box::new(View {
             phase: Arc::clone(phase),
-            own: 0..0,
+            own: kNoId,
             in_turn,
             refused: AtomicBool::new(false),
+            missing: AtomicU32::new(kNoId),
             known: 0,
             sizes: self.sizes(),
         }));
@@ -431,43 +462,39 @@ impl Program {
         Ok(copy)
     }
 
-    /// Prepares the visit of the functions at `places`: the program knows
-    /// what the visits made in their turn added to it, and has the bodies to
+    /// Prepares the visit of the function at `place`: the program knows what
+    /// the visits made in their turn added to it, and has the body to
     /// rewrite.
-    pub fn begin_visit(&mut self, places: std::ops::Range<u32>) -> Result<(), BadAlloc> {
+    pub fn begin_visit(&mut self, place: u32) -> Result<(), BadAlloc> {
         self.take_additions()?;
         let view = self.view.as_mut().expect("a divided program");
-        view.own = places.clone();
+        view.own = place;
         *view.refused.get_mut() = false;
-        let phase = Arc::clone(&view.phase);
-        for place in places {
-            let before = phase.visit(place).before.clone();
-            let before = before.expect("a visit that is not final");
-            let body = before.get().expect("a function of the phase has a body");
-            let function = phase.functions[place as usize] as usize;
-            self.functions[function].body.reset(Some(body.copied()?));
-        }
+        *view.missing.get_mut() = kNoId;
+        let before = view.phase.visit(place).before.clone();
+        let before = before.expect("a visit that is not final");
+        let body = before.get().expect("a function of the phase has a body");
+        let function = view.phase.functions[place as usize] as usize;
+        self.functions[function].body.reset(Some(body.copied()?));
         Ok(())
     }
 
-    /// Ends the visit. If it was `made` and nothing refused it, its bodies
-    /// and the `facts` of each function are what later visits see; whether
-    /// that is so. Otherwise the program is as before it.
-    pub fn end_visit(&mut self, made: bool, facts: &[Facts]) -> bool {
+    /// Ends the visit. If it was `made` and nothing refused it, its body and
+    /// the `facts` of its function are what later visits see; whether that
+    /// is so. Otherwise the program is as before it.
+    pub fn end_visit(&mut self, made: bool, facts: Facts) -> bool {
         let sizes = self.sizes();
         let view = self.view.as_mut().expect("a divided program");
         let known = view.sizes;
         let adds = sizes != known;
         // The body may name what was added by a number that is not its own.
         let made = made && !*view.refused.get_mut() && (view.in_turn || !adds);
-        let phase = Arc::clone(&view.phase);
-        for (place, facts) in view.own.clone().zip(facts) {
-            let function = phase.functions[place as usize] as usize;
-            let body = std::mem::take(&mut self.functions[function].body);
-            if made {
-                phase.visit(place).after = Some(Arc::new(body));
-                phase.facts[place as usize].store(facts.packed(), Ordering::Release);
-            }
+        let (phase, place) = (&view.phase, view.own);
+        let function = phase.functions[place as usize] as usize;
+        let body = std::mem::take(&mut self.functions[function].body);
+        if made {
+            phase.visit(place).after = Some(Arc::new(body));
+            phase.facts[place as usize].store(facts.packed(), Ordering::Release);
         }
         if adds && made {
             self.publish_additions(known);

@@ -15,7 +15,7 @@ pub struct Constant {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DebugLocation {
     pub file: NameId,
     pub line: u32,

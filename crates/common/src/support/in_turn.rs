@@ -9,7 +9,7 @@
 
 use crate::compat::threads::{Crew, Threads, crew};
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BTreeMap, BinaryHeap};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 /// Which tasks need which: a task may need only earlier ones.
@@ -64,6 +64,18 @@ pub enum Job<M> {
     Settle { task: usize, main: M, again: bool },
 }
 
+/// What came of trying a task.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// Its result counts, and later tasks may use it.
+    Made,
+    /// It is to be made in its turn.
+    Waits,
+    /// It turned out to need this earlier task as well. It is tried again
+    /// once that is done.
+    Needs(usize),
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
     Open,
@@ -77,6 +89,8 @@ struct Flow<M> {
     ready: BinaryHeap<Reverse<u32>>,
     states: Vec<State>,
     needs: Needs,
+    /// By task: those tried in vain without it.
+    late: BTreeMap<usize, Vec<u32>>,
     /// The first task that is not settled.
     turn: usize,
     /// The main state, unless a thread is settling.
@@ -123,8 +137,15 @@ impl<M> Flow<M> {
         self.main.is_some() && state.is_some_and(|&state| state != State::Open)
     }
 
+    /// Whether later tasks may use this one.
+    fn is_done(&self, task: usize) -> bool {
+        task < self.turn || self.states[task] == State::Tried
+    }
+
     /// The tasks that need `task` have one need less.
     fn release(&mut self, task: usize) {
+        let late = self.late.remove(&task).unwrap_or_default();
+        self.ready.extend(late.into_iter().map(Reverse));
         for at in self.needs.first[task]..self.needs.first[task + 1] {
             let next = self.needs.waiting[at as usize];
             let missing = &mut self.needs.missing[next as usize];
@@ -175,15 +196,20 @@ impl<M> Hand<'_, M> {
         }
     }
 
-    /// The task was tried. Its result counts if it was `made`, and later
-    /// tasks may use it; otherwise it is made in its turn.
-    pub fn tried(&self, task: usize, made: bool) {
+    /// The task was tried.
+    pub fn tried(&self, task: usize, outcome: Outcome) {
         let mut flow = self.schedule.flow();
-        if made {
-            flow.states[task] = State::Tried;
-            flow.release(task);
-        } else {
-            flow.states[task] = State::Waits;
+        match outcome {
+            Outcome::Made => {
+                flow.states[task] = State::Tried;
+                flow.release(task);
+            }
+            Outcome::Waits => flow.states[task] = State::Waits,
+            Outcome::Needs(other) if flow.is_done(other) => flow.ready.push(Reverse(task as u32)),
+            Outcome::Needs(other) => {
+                debug_assert!(other < task);
+                flow.late.entry(other).or_default().push(task as u32);
+            }
         }
         self.schedule.tell(flow);
     }
@@ -243,6 +269,7 @@ pub fn in_turn<M: Send>(
             ready,
             states: vec![State::Open; count],
             needs,
+            late: BTreeMap::new(),
             turn: 0,
             main: Some(main),
             idle: 0,
@@ -271,7 +298,7 @@ pub fn in_turn<M: Send>(
 
 #[cfg(test)]
 mod tests {
-    use super::{Job, Needs, in_turn};
+    use super::{Job, Needs, Outcome, in_turn};
     use crate::compat::threads::Threads;
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -283,8 +310,9 @@ mod tests {
             let of = [task / 2, task / 3 + 1, task.wrapping_sub(5)];
             of.into_iter().filter(move |&other| other < task)
         };
+        // Every seventh task finds out only when it is tried.
         let mut pairs = Vec::new();
-        for task in 0..COUNT {
+        for task in (0..COUNT).filter(|task| !task.is_multiple_of(7)) {
             pairs.extend(needed(task).map(|other| (task as u32, other as u32)));
         }
         let numbers: Vec<AtomicU64> = (0..COUNT).map(|_| AtomicU64::new(0)).collect();
@@ -306,11 +334,18 @@ mod tests {
                 while let Some(job) = hand.next() {
                     match job {
                         Job::Try(task) => {
-                            let made = task % 10 != 7;
-                            if made {
+                            let missing =
+                                |&other: &usize| numbers[other].load(Ordering::Relaxed) == 0;
+                            let outcome = if task % 10 == 7 {
+                                Outcome::Waits
+                            } else if let Some(other) = needed(task).find(missing) {
+                                assert!(task.is_multiple_of(7));
+                                Outcome::Needs(other)
+                            } else {
                                 numbers[task].store(make(task), Ordering::Relaxed);
-                            }
-                            hand.tried(task, made);
+                                Outcome::Made
+                            };
+                            hand.tried(task, outcome);
                         }
                         Job::Settle {
                             task,

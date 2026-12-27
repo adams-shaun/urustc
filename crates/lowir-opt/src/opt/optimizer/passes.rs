@@ -738,6 +738,9 @@ fn enable_verify<'a>(context: &mut FunctionContext<'a>, options: &'a OptimizerOp
 }
 
 fn run_pass(context: &mut FunctionContext, pass: Pass, name: &CStr) -> Result<bool, StringError> {
+    if context.program().is_refused() {
+        return Err(BadAlloc.into());
+    }
     for s in &context.settled {
         if s.pass.is_some_and(|p| std::ptr::eq(p, pass)) && s.version == context.version {
             return Ok(s.reported);

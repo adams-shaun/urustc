@@ -1,0 +1,205 @@
+use super::*;
+use crate::compat::threads::Threads;
+use std::fmt::Write;
+
+/// The numbers a test takes its choices from.
+struct Choices(u32);
+
+impl Choices {
+    fn below(&mut self, limit: u32) -> u32 {
+        self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (self.0 >> 12) % limit
+    }
+}
+
+const HELPERS: u32 = 24;
+const CALLERS: u32 = 900;
+
+/// How the helpers and the functions that get one as a pointer are called.
+const SIGNATURE: &str = "(%p : ptr, %n : i64, %kind : i64, %text : ptr) -> i64";
+
+/// Functions of all sizes that call earlier and later ones, so that many
+/// call each other, and helpers that are worth folding for some of the
+/// constants they get and fail for others. Some calls go through a pointer,
+/// so that only inlining and simplifying a caller finds out whom it calls.
+/// Half of the helpers neither write nor throw without a `kind`.
+fn program(seed: u32) -> String {
+    let mut choices = Choices(seed);
+    let mut text = String::new();
+    for line in 0..40 {
+        let _ = writeln!(
+            text,
+            "global @text{line} : obj<8x8> [binding=internal, storage=readonly] = {{\n  i64 {line}\n}}\n"
+        );
+    }
+    let _ = writeln!(
+        text,
+        "declare function @other(%n : i64) -> i64\n\n\
+         function @apply(%f : ptr, %p : ptr, %n : i64, %kind : i64, %text : ptr) -> i64 \
+         [binding=internal] {{\n  block ^entry:\n    \
+         %r = call i64 %f(%p, %n, %kind, %text) as {SIGNATURE}\n    return i64 %r\n}}\n\n\
+         function @leaf(%text : ptr) -> i64 [binding=internal] {{\n  block ^entry:\n    \
+         %a = load volatile i64 %text\n    %b = load volatile i64 %text\n    \
+         %c = load volatile i64 %text\n    %d = load volatile i64 %text\n    \
+         %e = binary xor i64 %a, %b\n    %f = binary xor i64 %c, %d\n    \
+         %r = binary add i64 %e, %f\n    return i64 %r\n}}\n"
+    );
+    for helper in 0..HELPERS {
+        let _ = writeln!(
+            text,
+            "global @slot{helper} : obj<8x8> [binding=internal, storage=readonly] = {{\n  \
+             ptr addr @helper{helper}\n}}\n"
+        );
+        if helper % 2 == 0 {
+            text.push_str(&define_helper(helper));
+        }
+    }
+    for f in 0..CALLERS {
+        // A late helper has its visit between those of its callers.
+        let helper = f * HELPERS / CALLERS;
+        if helper % 2 == 1 && f == (helper * CALLERS).div_ceil(HELPERS) {
+            text.push_str(&define_helper(helper));
+        }
+        let binding = match choices.below(3) {
+            0 => "binding=strong",
+            _ => "binding=internal",
+        };
+        let _ = writeln!(
+            text,
+            "function @f{f}(%p : ptr, %n : i64) -> i64 [{binding}] {{\n  block ^entry:\n    \
+             %more = cmp gt i64 %n, {}\n    branch %more, ^go, ^done\n  block ^go:\n    \
+             %v0 = binary sub i64 %n, 1",
+            choices.below(9)
+        );
+        let steps = 1 + choices.below(9);
+        for step in 1..=steps {
+            let before = step - 1;
+            let _ = match choices.below(8) {
+                0 => writeln!(text, "{}", call_helper(&mut choices, f, step)),
+                1..=3 => {
+                    // Mostly a callee, sometimes a later function.
+                    let near = (f + 4).saturating_sub(choices.below(24)) % CALLERS;
+                    writeln!(text, "    %v{step} = call i64 @f{near}(%p, %v{before})")
+                }
+                4 => writeln!(
+                    text,
+                    "    store volatile i64 %v{before}, %p\n    %v{step} = load volatile i64 %p"
+                ),
+                _ => writeln!(
+                    text,
+                    "    %v{step} = binary xor i64 %v{before}, {}",
+                    choices.below(99)
+                ),
+            };
+        }
+        let _ = writeln!(
+            text,
+            "    return i64 %v{steps}\n  block ^done:\n    return i64 %n\n}}\n"
+        );
+    }
+    text
+}
+
+/// A call of a helper in the function `f`: of an early one in half of the
+/// cases, else through a pointer of the late one near `f`.
+fn call_helper(choices: &mut Choices, f: u32, step: u32) -> String {
+    let (helper, kind, lines, way) = if choices.below(2) == 0 {
+        let kind = [0, 0, 1, 7, 8][choices.below(5) as usize];
+        (2 * choices.below(HELPERS / 2), kind, 40, choices.below(4))
+    } else {
+        // Few different constants, so that callers share its copies.
+        let kind = choices.below(2);
+        ((f * HELPERS / CALLERS) | 1, kind, 2, choices.below(2))
+    };
+    let line = choices.below(lines);
+    let given = format!("%p, %v{}, {kind}, @text{line}", step - 1);
+    let call = match way {
+        0 => format!("%c{step} = call i64 @apply(@helper{helper}, {given})"),
+        1 => format!(
+            "%f{step} = load ptr @slot{helper}\n    \
+             %c{step} = call i64 %f{step}({given}) as {SIGNATURE}"
+        ),
+        _ => format!("%c{step} = call i64 @helper{helper}({given})"),
+    };
+    // What was read before the call is read again after it.
+    format!(
+        "    %b{step} = load i64 %p\n    {call}\n    %a{step} = load i64 %p\n    \
+         %d{step} = binary sub i64 %a{step}, %b{step}\n    \
+         %v{step} = binary add i64 %c{step}, %d{step}"
+    )
+}
+
+fn define_helper(helper: u32) -> String {
+    let mut text = format!("function @helper{helper}{SIGNATURE} [binding=internal] {{\n");
+    // Half of them are as long for every kind, and some too long for a copy.
+    let ends = helper % 4 < 2;
+    if ends {
+        text.push_str(
+            "  block ^entry:\n    %plain = cmp eq i64 %kind, 0\n    \
+             branch %plain, ^short, ^long\n  block ^short:\n    \
+             %s = load i64 %text\n    %r = binary add i64 %s, %n\n    return i64 %r\n",
+        );
+    }
+    text.push_str("  block ^long:\n");
+    // The visit of these changes them, and with them every later copy.
+    text.push_str(match helper % 3 {
+        0 => "    %x0 = load volatile i64 %text\n",
+        _ => "    %x0 = call i64 @leaf(%text)\n",
+    });
+    // The copies of the late ones fit or not depending on what the visit adds.
+    let steps = match helper % 2 {
+        0 => 20 + 5 * helper,
+        _ => 26 + helper / 2,
+    };
+    for step in 1..=steps {
+        let _ = writeln!(
+            text,
+            "    %y{step} = binary mul i64 %x{}, %kind\n    \
+             %x{step} = binary add i64 %y{step}, %n",
+            step - 1
+        );
+    }
+    if ends {
+        let _ = writeln!(
+            text,
+            "    %o = call i64 @other(%x{steps})\n    store i64 %o, %p"
+        );
+        text.push_str("    return i64 %o\n}\n\n");
+    } else {
+        let _ = writeln!(
+            text,
+            "    store i64 %x{steps}, %p\n    return i64 %x{steps}\n}}\n"
+        );
+    }
+    text
+}
+
+fn optimize_on(program: &str, threads: Threads) -> String {
+    let mut program = parse_program(program);
+    let options = OptimizerOptions {
+        level: 3,
+        threads,
+        ..Default::default()
+    };
+    optimize_program(&mut program, &options, None).unwrap();
+    let mut text = ByteString::new();
+    write_program(&program, &mut text).unwrap();
+    String::from_utf8(text.as_bytes().to_vec()).unwrap()
+}
+
+#[test]
+fn a_program_is_the_same_on_any_number_of_threads() {
+    for seed in 1..=4 {
+        let source = program(seed);
+        let one = optimize_on(&source, Threads::ONE);
+        for count in [2, 8, 32] {
+            let several = optimize_on(&source, Threads::exactly(count));
+            let differs = one.lines().zip(several.lines()).position(|(a, b)| a != b);
+            assert_eq!(
+                (differs, one.len()),
+                (None, several.len()),
+                "seed {seed}, {count} threads"
+            );
+        }
+    }
+}
