@@ -1,0 +1,13 @@
+# explicit-outcomes
+
+none(cmp) in @name
+none(branch) in @name
+none(switch) in @name
+count(load) == 1 in @name
+none(cmp) in @work
+none(branch) in @work
+count(switch) == 1 in @work
+count(unreachable) == 1 in @work
+count(cmp) == 1 in @sixth
+none(switch) in @sixth
+count(cmp) == 1 in @known

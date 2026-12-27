@@ -5,6 +5,7 @@ use super::lowir_program_h::FunctionBody;
 use super::lowir_types_h::*;
 use super::passes_h::{ContextBody, FunctionContext, PassFunction};
 use super::scalar_fold_h::*;
+use super::switch_plan_h::{bare_unreachable, kNativeSwitchClusters};
 use crate::compat::indexed::{
     DenseSlice, DenseSliceMut, IndexSpace, OptIdx, OwnedCsr, ValidIdx, VerifiedCsr,
 };
@@ -493,15 +494,16 @@ impl<'a, 'ctx> CfgCleanup<'a, 'ctx> {
             } else {
                 &[]
             };
-            let mut single = true;
-            for pair in row.as_chunks::<2>().0 {
-                if pair[1].index != term.ops[1].index {
-                    single = false;
-                    break;
-                }
-            }
+            // The default of a switch over every value there is does not count.
+            let only = match row {
+                [_, case, ..] if bare_unreachable(body, term.ops[1].index) => case.index,
+                _ => term.ops[1].index,
+            };
+            let single = (row.as_chunks::<2>().0)
+                .iter()
+                .all(|pair| pair[1].index == only);
             if single {
-                target = term.ops[1].index;
+                target = only;
             } else if let Some(c) = literal_constant_checked(body, term.ops[0])
                 && c.kind == ValueKind::Integer
             {
@@ -1092,6 +1094,7 @@ impl<'a, 'ctx> CfgCleanup<'a, 'ctx> {
         let layout_len = self.c.body.layout.len();
         IndexSpace::with2(n, inst_len, |blks, insts| {
             let flags = blks.slice(&self.c.cfg.flags);
+            let ahead = self.c.switches_ahead;
             let body = &mut *self.c.body;
             let mut k = 0;
             while k < layout_len {
@@ -1130,6 +1133,9 @@ impl<'a, 'ctx> CfgCleanup<'a, 'ctx> {
                         };
                         let dead_t = only_unreach(t);
                         let dead_f = only_unreach(f);
+                        if dead_t != dead_f && ahead && ends_case_tests(&self.c.cfg, body, b_raw) {
+                            continue;
+                        }
                         if dead_t == dead_f {
                             if dead_t
                                 && self.c.level >= 3
@@ -2107,6 +2113,51 @@ pub fn restore_definition_order(context: &mut FunctionContext) -> Result<bool, B
         return Ok(false);
     }
     restore_definition_order_slow(context)
+}
+
+/// Whether condition `v` tests a value for equality with a constant.
+fn tests_case(body: &FunctionBody, mut v: Value) -> bool {
+    for _ in 0..2 {
+        let Some(def) = v
+            .is(ValueKind::Temp)
+            .then(|| body.temps[v.index as usize].def)
+            .and_then(|def| body.instructions.get(def as usize))
+        else {
+            return false;
+        };
+        if def.op == Opcode::Compare {
+            return (def.sub == ComparePredicate::Eq.0 || def.sub == ComparePredicate::Ne.0)
+                && def.ops[1].is(ValueKind::Integer);
+        }
+        if def.op != Opcode::Convert {
+            return false;
+        }
+        v = def.ops[0];
+    }
+    false
+}
+
+/// Whether block `b` ends a chain of such tests that is long enough for a
+/// table. The match that it comes from has a case for every value there is,
+/// which the table then need not test.
+fn ends_case_tests(cfg: &Cfg, body: &FunctionBody, mut b: BlockId) -> bool {
+    for link in 1..=kNativeSwitchClusters {
+        let term = body.blocks[b as usize].last;
+        let Some(term) = body.instructions.get(term as usize) else {
+            return false;
+        };
+        if term.op != Opcode::Branch || !tests_case(body, term.ops[0]) {
+            return false;
+        }
+        if link == kNativeSwitchClusters {
+            break;
+        }
+        if cfg.pred_count(b) != 1 {
+            return false;
+        }
+        b = cfg.pred.row_slice(b)[0];
+    }
+    true
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -424,6 +424,15 @@ does not require a result, but a defined default that writes memory cannot
 silently become a table entry. Cases with effects or different pointer bases
 need their original behavior.
 
+A match over an enum arrives as a chain of tests, one for each variant, and
+the block behind the last one is unreachable. Dropping that last test is right,
+but it also loses that there is no other value: the last variant becomes the
+default, and a table needs a range test to tell it from the others. Keep the
+test until the switch is formed, and the unreachable block as the default of a
+switch that makes a table. A switch for a few targets is better off without
+it: give the values that do not occur to the target with the most ranges
+(`775-a-match-over-every-value`).
+
 Bound table growth relative to the case operands and cap individual tables.
 Small signed elements can hold offsets or return-value bit patterns, with
 explicit extension or retyping to recover the result. Uniform results need

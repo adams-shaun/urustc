@@ -12,8 +12,8 @@ use super::lowir_types_h::{
 };
 use super::scalar_fold_h::same_literal;
 use super::switch_plan_h::{
-    CaseCluster, cluster_switch_cases, kNativeSearchGaps, kNativeSearchRuns, kNativeSwitchTargets,
-    native_table,
+    CaseCluster, bare_unreachable, cluster_switch_cases, kNativeSearchGaps, kNativeSearchRuns,
+    kNativeSwitchTargets, native_table,
 };
 use crate::compat::vector;
 
@@ -1749,7 +1749,8 @@ impl Selector<'_> {
         let narrow = bits <= 32;
         let subtract =
             |this: &mut Self, dest, input, amount| this.compare_key(dest, input, amount, narrow);
-        let fallback = inst.ops[1].index;
+        let mut fallback = inst.ops[1].index;
+        let every_value = bare_unreachable(self.body_, fallback);
         let first = cases.first().map_or(0, |case| case.0 as u64);
         let span = cases
             .last()
@@ -1785,8 +1786,10 @@ impl Selector<'_> {
             if first != 0 {
                 subtract(self, index, source, first)?;
             }
-            subtract(self, 31, index, span)?;
-            self.out_.reference(Op::BCond, Fixup::Block, other, 8, 0)?;
+            if !every_value {
+                subtract(self, 31, index, span)?;
+                self.out_.reference(Op::BCond, Fixup::Block, other, 8, 0)?;
+            }
             if masks {
                 for &target in &targets {
                     if target == fallback {
@@ -1849,6 +1852,10 @@ impl Selector<'_> {
                 self.edge(from, block, index + 1 == stubs.len())?;
             }
             return Ok(());
+        }
+        // What is left when the other clusters do not match is the last one.
+        if every_value && let Some(last) = clusters.pop() {
+            fallback = last.target;
         }
         let mut search = SwitchSearch {
             stubs: Vec::new(),
@@ -1926,6 +1933,6 @@ impl Selector<'_> {
                 self.out_.bind(label);
             }
         }
-        self.edge(from, inst.ops[1].index, true)
+        self.edge(from, fallback, true)
     }
 }

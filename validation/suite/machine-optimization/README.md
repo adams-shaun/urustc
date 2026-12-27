@@ -189,6 +189,11 @@ jump table or a bit test then works as it does for values near zero, with one
 range test. In `ends` the two values are the least and the greatest one and
 have no small distance.
 
+In `529-switch-over-every-value` at O3, the default of a switch is unreachable,
+so the selector is always one of the case values. A jump table needs no range
+test then. Where comparisons are shorter than a table, the last case needs none
+of its own (`three`). In `beside` and `wide` other values do occur.
+
 In `523-register-assembly` at O3, all operands of the assembly blocks are in
 registers. Put each input into the register that its constraint names, as one
 parallel move, and store each result from its register straight to its place.

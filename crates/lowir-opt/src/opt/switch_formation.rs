@@ -7,7 +7,9 @@ use super::lowir_types_h::*;
 use super::passes_h::ContextBody;
 use super::passes_h::{FunctionContext, PassFunction};
 use super::scalar_fold_h::{integer_of, literal_constant};
-use super::switch_plan_h::{kNativeSearchGaps, kNativeSearchRuns, kNativeSwitchClusters};
+use super::switch_plan_h::{
+    bare_unreachable, kNativeSearchGaps, kNativeSearchRuns, kNativeSwitchClusters,
+};
 use crate::compat::{BadAlloc, sequence, sort, stable_sort, vector};
 use std::mem;
 
@@ -428,11 +430,17 @@ fn searched(exits: &[Exit], def: usize) -> Result<bool, BadAlloc> {
     Ok(gaps >= kNativeSearchGaps)
 }
 
+/// The only exit besides `def` that values leave through.
+fn other_exit(exits: &[Exit], def: usize) -> Option<usize> {
+    let mut left = (0..exits.len()).filter(|&e| e != def && !exits[e].values.is_empty());
+    left.next().filter(|_| left.next().is_none())
+}
+
 fn bit_tested(exits: &[Exit], def: usize) -> bool {
-    if exits.len() != 2 {
+    let Some(other) = other_exit(exits, def) else {
         return false;
-    }
-    let set = &exits[1 - def].values;
+    };
+    let set = &exits[other].values;
     set.len() >= 4 && (set.last().unwrap().1 as u64).wrapping_sub(set[0].0 as u64) < 64
 }
 
@@ -1404,7 +1412,12 @@ impl<'a, 'ctx> SwitchFormer<'a, 'ctx> {
         for exit in &exits {
             self.exit_at[exit.to as usize] = 0;
         }
-        let formed = whole && self.form_switch(region, tests, order, &exits, replaced)?;
+        let unreached = match whole {
+            true => self.settle_unreached(&mut exits)?,
+            false => None,
+        };
+        let formed =
+            whole && self.form_switch(region, tests, order, (&exits, unreached), replaced)?;
         while let Some(mut exit) = exits.pop() {
             exit.values.clear();
             vector::push(&mut self.spare, exit.values)?;
@@ -1413,18 +1426,45 @@ impl<'a, 'ctx> SwitchFormer<'a, 'ctx> {
         Ok(formed)
     }
 
+    /// The values that leave through an `unreachable` do not occur. A switch
+    /// for a table keeps them as its default, so that the table has no range
+    /// to test, and this returns their exit. Elsewhere they join the exit with
+    /// the most ranges, which saves the test for its own values.
+    fn settle_unreached(&self, exits: &mut [Exit]) -> Result<Option<usize>, BadAlloc> {
+        let Some(dead) = exits
+            .iter()
+            .position(|exit| bare_unreachable(self.body(), exit.to))
+        else {
+            return Ok(None);
+        };
+        let left = || (0..exits.len()).filter(|&e| e != dead && !exits[e].values.is_empty());
+        let runs: usize = left().map(|e| exits[e].values.len()).sum();
+        if left().count() > 3 && runs as u64 >= kTableRuns {
+            return Ok(Some(dead));
+        }
+        if let Some(most) = left().max_by_key(|&e| exits[e].values.len()) {
+            let values = mem::take(&mut exits[dead].values);
+            sequence::insert(&mut exits[most].values, &values)?;
+            normalize(&mut exits[most].values);
+        }
+        Ok(None)
+    }
+
     fn form_switch(
         &mut self,
         region: &[BlockId],
         tests: &[Test],
         order: &[usize],
-        exits: &[Exit],
+        (exits, unreached): (&[Exit], Option<usize>),
         replaced: u32,
     ) -> Result<bool, BadAlloc> {
         let head = region[0];
         let first = &tests[0];
-        let mut def = exits.len();
+        let mut def = unreached.unwrap_or(exits.len());
         for e in 0..exits.len() {
+            if unreached.is_some() {
+                break;
+            }
             if def == exits.len()
                 || count(&exits[e].values) > count(&exits[def].values)
                 || (count(&exits[e].values) == count(&exits[def].values)
@@ -1531,7 +1571,7 @@ impl<'a, 'ctx> SwitchFormer<'a, 'ctx> {
                 block_of[link as usize] = head;
             }
         }
-        let lone = if exits.len() == 2 { 1 - def } else { def };
+        let lone = other_exit(exits, def).unwrap_or(def);
         if lone != def && !first.pointer && count(&exits[lone].values) == 1 {
             let mut cmp = make_instruction(Opcode::Compare, first.r#type);
             cmp.sub = ComparePredicate::Eq.0;

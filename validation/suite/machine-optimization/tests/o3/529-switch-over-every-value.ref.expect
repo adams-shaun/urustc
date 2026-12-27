@@ -1,0 +1,7 @@
+# explicit-outcomes
+count(jump_table) == 1 in @seven
+none(/^\s*cmp\./) in @seven
+none(/^\s*j[a-z]+ \^/) in @seven
+count(/^\s*cmp\./) <= 2 in @three
+count(/^\s*cmp\./) == 1 in @beside
+count(/^\s*cmp\./) == 1 in @wide

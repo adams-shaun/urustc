@@ -1,0 +1,1 @@
+{"source":true,"llvm_interop":true,"commands":[{"exit":0,"stdout":""}],"quality":{"levels":[1,2,3],"functions":{"three":{"conditional_branches":2}},"own_functions":{"apply":{"conditional_branches":0}}}}

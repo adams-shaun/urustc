@@ -379,8 +379,8 @@ use super::lowir_program_h::own_name_block as own_name;
 use super::lowir_types_h::Type;
 use super::mir_cleanup_h::*;
 use super::switch_plan_h::{
-    CaseCluster, cluster_switch_cases, kNativeSearchGaps, kNativeSearchRuns, kNativeSwitchTargets,
-    native_table,
+    CaseCluster, bare_unreachable, cluster_switch_cases, kNativeSearchGaps, kNativeSearchRuns,
+    kNativeSwitchTargets, native_table,
 };
 use super::type_kinds_h::{narrow_integer, signed_integer};
 use crate::compat::vector;
@@ -1944,12 +1944,7 @@ impl<'q> Selecting<'q> {
                 }
                 Ok(())
             };
-        let undefined_target = |id: u32| {
-            let block = &body.blocks[id as usize];
-            block.first != kNoId
-                && block.first == block.last
-                && body.instructions[block.first as usize].op == Opcode::Unreachable
-        };
+        let undefined_target = |id: u32| bare_unreachable(body, id);
         let undefined_default = undefined_target(inst.ops[1].index);
         let mut cases = Vec::<(i64, u32)>::new();
         let mut k = 0;
@@ -2106,6 +2101,15 @@ impl<'q> Selecting<'q> {
         }
         if self.state_.level_ < 1 {
             return Ok(false);
+        }
+        // What is left when the other clusters do not match is the last one.
+        let mut fallback = fallback;
+        if undefined_default && let Some(last) = clusters.pop() {
+            fallback = last.target;
+            if clusters.is_empty() {
+                self.emit1(Op::Jmp, TypeKind::Void, Operand::make_label(fallback))?;
+                return Ok(true);
+            }
         }
         let mut prefix = clusters.first().must().lo == 0;
         for k in 0..clusters.len() {

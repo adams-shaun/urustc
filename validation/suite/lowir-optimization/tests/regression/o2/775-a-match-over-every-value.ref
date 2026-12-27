@@ -1,0 +1,142 @@
+global @seen : i64 = 0
+global @__switch_results_0 : obj<28x4> [storage=readonly, binding=internal] = {
+  i32 7
+  i32 3000
+  i32 77
+  i32 21
+  i32 9
+  i32 1000
+  i32 12
+}
+global @__switch_results_1 : obj<28x4> [storage=readonly, binding=internal] = {
+  i32 7
+  i32 3000
+  i32 77
+  i32 21
+  i32 9
+  i32 1000
+  i32 12
+}
+
+function @name(%x : u8) -> i32 [no_inline=yes] {
+  block ^entry:
+    %t1 = convert zext i64 u8 %x
+    %t2 = index i32 @__switch_results_0, %t1
+    %t3 = load i32 %t2
+    return i32 %t3
+}
+function @work(%x : u8, %y : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    switch %x, ^none, 0:^a0, 1:^a1, 2:^a2, 3:^a3, 4:^a4, 5:^a5, 6:^a6
+
+  block ^none:
+    unreachable
+
+  block ^a0:
+    %r0 = binary add i64 %y, 1
+    call void @note(%r0)
+    return i64 %r0
+
+  block ^a1:
+    %r1 = binary mul i64 %y, 3
+    call void @note(%r1)
+    return i64 %r1
+
+  block ^a2:
+    %r2 = binary xor i64 %y, 77
+    call void @note(%r2)
+    return i64 %r2
+
+  block ^a3:
+    %r3 = binary shl i64 %y, 3
+    call void @note(%r3)
+    return i64 %r3
+
+  block ^a4:
+    %r4 = binary sub i64 %y, 9
+    call void @note(%r4)
+    return i64 %r4
+
+  block ^a5:
+    %r5 = binary and i64 %y, 6
+    call void @note(%r5)
+    return i64 %r5
+
+  block ^a6:
+    %r6 = binary or i64 %y, 8
+    call void @note(%r6)
+    return i64 %r6
+}
+function @sixth(%x : u8, %y : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = cmp eq u8 %x, 6
+    branch %t1, ^b, ^a
+
+  block ^a:
+    call void @note(%y)
+    return i64 1
+
+  block ^b:
+    call void @note(3)
+    return i64 2
+}
+function @known(%x : u8) -> i32 [no_inline=yes] {
+  block ^entry:
+    %t1 = cmp ult u8 %x, 7
+    branch %t1, ^switch_case_2, ^end
+
+  block ^end:
+    %r = phi i32 [^entry: -1, ^switch_case_2: %t5]
+    return i32 %r
+
+  block ^switch_case_2:
+    %t3 = convert zext i64 u8 %x
+    %t4 = index i32 @__switch_results_1, %t3
+    %t5 = load i32 %t4
+    jump ^end
+}
+function @note(%v : i64) -> void [no_inline=yes] {
+  block ^entry:
+    %old = load i64 @seen
+    %five = binary mul i64 %old, 5
+    %new = binary add i64 %v, %five
+    store i64 %new, @seen
+    return void
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    jump ^next
+
+  block ^next:
+    %i = phi i64 [^entry: 0, ^next: %n]
+    %h = phi i64 [^entry: 0, ^next: %h4]
+    %x = convert trunc u8 i64 %i
+    %r0 = call i32 @name(%x)
+    %w0 = convert sext i64 i32 %r0
+    %m0 = binary mul i64 %h, 31
+    %h1 = binary add i64 %w0, %m0
+    %r1 = call i64 @work(%x, 50)
+    %m1 = binary mul i64 %h1, 31
+    %h2 = binary add i64 %r1, %m1
+    %r2 = call i64 @sixth(%x, 9)
+    %m2 = binary mul i64 %h2, 31
+    %h3 = binary add i64 %r2, %m2
+    %past = binary add i64 %i, 3
+    %y = convert trunc u8 i64 %past
+    %r3 = call i32 @known(%y)
+    %w3 = convert sext i64 i32 %r3
+    %m3 = binary mul i64 %h3, 31
+    %h4 = binary add i64 %w3, %m3
+    %n = binary add i64 %i, 1
+    %more = cmp ne i64 %n, 7
+    branch %more, ^next, ^done
+
+  block ^done:
+    %last = call i64 @sixth(7, 4)
+    %notes = load i64 @seen
+    %both = binary xor i64 %h4, %notes
+    %all = binary add i64 %last, %both
+    %wrong = cmp ne i64 %all, 3564114084206681673
+    %result = convert zext i32 i1 %wrong
+    return i32 %result
+}

@@ -1,7 +1,7 @@
 use super::{
     lowir_instruction_h::{BlockId, Instruction, Value, convert_source_type, kNoId},
     lowir_types_h::{ConvertOp, Opcode, Type, TypeKind, ValueKind, integer_bits, is_unsigned},
-    switch_plan_cpp::{cluster_switch_cases, dense_switch},
+    switch_plan_cpp::{bare_unreachable, cluster_switch_cases, dense_switch},
     switch_plan_h::CaseCluster,
     wasm_mir_h::{Error, Op, ValueType, block_type, value_type},
     wasm_selector_h::Selector,
@@ -146,17 +146,16 @@ impl Selector<'_> {
         let selector = self.add_local(value_type(ty)?)?;
         self.viewed(operand, ty, !is_unsigned(ty.kind()))?;
         self.out_.emit(Op::LocalSet, &[selector.into()])?;
+        let mut fallback = inst.ops[1].index;
+        let every_value = bare_unreachable(self.body_, fallback);
         if dense_switch(&cases, 4096, 4, 4) {
-            self.switch_table(&cases, &targets, selector, ty, inst.ops[1].index)?;
+            self.switch_table(&cases, &targets, selector, ty, (fallback, every_value))?;
         } else {
-            self.switch_tree(
-                &clusters,
-                0,
-                clusters.len(),
-                selector,
-                ty,
-                inst.ops[1].index,
-            )?;
+            // What is left when the other clusters do not match is the last one.
+            if every_value && let Some(last) = clusters.pop() {
+                fallback = last.target;
+            }
+            self.switch_tree(&clusters, 0, clusters.len(), selector, ty, fallback)?;
         }
         Ok(true)
     }
@@ -217,25 +216,31 @@ impl Selector<'_> {
         targets: &[u32],
         selector: u32,
         ty: Type,
-        fallback: BlockId,
+        (fallback, every_value): (BlockId, bool),
     ) -> Result<(), Error> {
         let ops = switch_ops(ty)?;
+        let narrow = value_type(ty)? == ValueType::I32;
         let low = cases[0].0 as u64;
         let span = (cases.last().unwrap().0 as u64).wrapping_sub(low) as u32;
-        self.out_.emit(Op::LocalGet, &[selector.into()])?;
         if low != 0 {
+            self.out_.emit(Op::LocalGet, &[selector.into()])?;
             self.out_.emit(ops.constant, &[switch_literal(ty, low)?])?;
             self.out_.emit(ops.subtract, &[])?;
-            self.out_.emit(Op::LocalTee, &[selector.into()])?;
+            self.out_.emit(Op::LocalSet, &[selector.into()])?;
         }
-        self.out_
-            .emit(ops.constant, &[switch_literal(ty, span.into())?])?;
-        self.out_.emit(ops.outside, &[])?;
-        self.out_.emit(Op::If, &[block_type(ValueType::Void)])?;
-        self.nesting_ += 1;
-        self.edge(self.current_block_, fallback)?;
-        self.nesting_ -= 1;
-        self.out_.emit(Op::End, &[])?;
+        // The table has an entry for what lies outside. Only the high half of
+        // an `i64`, which it does not see, needs a test.
+        if !narrow && !every_value {
+            self.out_.emit(Op::LocalGet, &[selector.into()])?;
+            self.out_
+                .emit(ops.constant, &[switch_literal(ty, span.into())?])?;
+            self.out_.emit(ops.outside, &[])?;
+            self.out_.emit(Op::If, &[block_type(ValueType::Void)])?;
+            self.nesting_ += 1;
+            self.edge(self.current_block_, fallback)?;
+            self.nesting_ -= 1;
+            self.out_.emit(Op::End, &[])?;
+        }
         let count = targets.len() as u32;
         let mut depths = Vec::new();
         vector::resize(&mut depths, self.body_.blocks.len(), count)?;
@@ -247,13 +252,7 @@ impl Selector<'_> {
         for &(literal, target) in cases.iter().rev() {
             table[(literal as u64).wrapping_sub(low) as usize] = depths[target as usize];
         }
-        self.branch_table(
-            targets,
-            &table,
-            selector,
-            value_type(ty)? != ValueType::I32,
-            fallback,
-        )
+        self.branch_table(targets, &table, selector, !narrow, fallback)
     }
 
     pub(super) fn indirect_jump(&mut self, inst: &Instruction) -> Result<(), Error> {

@@ -1,4 +1,7 @@
 use super::flat_map_h::{FlatMap, FlatMapHash};
+use super::lowir_instruction_h::BlockId;
+use super::lowir_program_h::FunctionBody;
+use super::lowir_types_h::Opcode;
 use super::switch_plan_h::{CaseCluster, kNativeSwitchClusters, kNativeSwitchTargets};
 use crate::compat::{BadAlloc, stable_sort, vector};
 
@@ -77,4 +80,15 @@ pub fn native_table(cases: &[(i64, u32)], clusters: u32, targets: u32) -> bool {
     let many = targets > kNativeSwitchTargets
         || (clusters >= kNativeSwitchClusters && !(span < 64 && targets == 1));
     many && dense_switch(cases, 4096, 10, kNativeSwitchClusters)
+}
+
+/// Whether all that block `b` does is to say that nothing reaches it. A switch
+/// with such a default has a case for every value that its selector takes.
+pub fn bare_unreachable(body: &FunctionBody, b: BlockId) -> bool {
+    let block = &body.blocks[b as usize];
+    block.first == block.last
+        && body
+            .instructions
+            .get(block.first as usize)
+            .is_some_and(|only| only.op == Opcode::Unreachable)
 }

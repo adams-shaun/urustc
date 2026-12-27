@@ -102,6 +102,10 @@ useful. Audit their type widths and semantic assumptions first. Then ask if a
 rewrite is profitable for this target. Sinking an address can reduce native
 register pressure but repeat explicit shift/add work on Wasm. A larger switch
 table or an unrolled loop can reduce branches while increasing module size.
+Other tests a native table needs are part of the instruction here: `br_table`
+goes to its last entry for every index outside. Test the range before it only
+for an `i64` selector, whose high half the table does not see, and not even
+then if the default is unreachable (`600-switch-over-every-value`).
 
 Do not widen or speculate a load solely because a host CPU tolerates it. A new
 out-of-bounds access may trap. Preserve volatile effects and the distinction

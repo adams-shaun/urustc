@@ -930,6 +930,7 @@ fn simplify_function(
         enable_verify(context, options);
         crate::compat::cpp_try!(verify(context, c"inlining"));
         record_switch_types(&mut context.body);
+        context.switches_ahead = !addressed;
         if addressed {
             context.level = 1;
             for _round in 0..kScalarRounds {
@@ -1051,6 +1052,7 @@ fn simplify_function(
         if crate::compat::cpp_try!(run_pass(context, &FORM_SWITCHES, c"form_switches")) {
             again = true;
         }
+        context.switches_ahead = false;
         if again {
             crate::compat::cpp_try!(scalar_rounds(context));
         }

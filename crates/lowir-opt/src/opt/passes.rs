@@ -350,6 +350,11 @@ pub struct FunctionContext<'a> {
     pub block_of_size: usize,
     pub uses_size: usize,
     pub left_ordered: bool,
+    /// Switches are still to be formed from tests ([`FORM_SWITCHES`]), so the
+    /// test that ends a chain of them stays though its other way is unreachable.
+    ///
+    /// [`FORM_SWITCHES`]: super::switch_formation_cpp::FORM_SWITCHES
+    pub switches_ahead: bool,
     /// The last dead code removal took nothing that memory forwarding reads.
     pub dead_values_only: bool,
 }
@@ -620,6 +625,7 @@ impl<'a> FunctionContext<'a> {
             block_of_size: 0,
             uses_size: 0,
             left_ordered: false,
+            switches_ahead: false,
             dead_values_only: false,
         }
     }
