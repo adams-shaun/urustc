@@ -106,3 +106,13 @@ fn resume_after_a_changed_middle_declaration() {
     }
     assert_eq!(reused, vec![0, 2]);
 }
+
+#[test]
+fn two_specifiers_move_the_name_slot() {
+    let plan = [9, INT, 42, SEMI];
+    let tokens = [Simple(9), Simple(INT), Name(b"count"), Simple(SEMI)];
+    let mut input = tokens.into_iter();
+    let hit = matches_declaration(&plan, 2, b"count", |_| input.next().ok_or("overread"));
+    assert_eq!(hit, Ok(true));
+    assert_eq!(input.len(), 0);
+}

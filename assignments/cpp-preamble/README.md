@@ -1,6 +1,6 @@
 # Reuse declarations and type facts across C++ translation units
 
-Two clients include the same header. Which syntax decisions and type facts can you reuse while each client owns its own names and types? Implement two small functions and a bounded table in safe Rust. Run the 13 tests with a Rust toolchain and no network access.
+Two clients include the same header. Which syntax decisions and type facts can you reuse while each client owns its own names and types? Implement two small functions and a bounded table in safe Rust. Run the 15 tests with a Rust toolchain and no network access.
 
 ```sh
 cargo test --offline --locked
@@ -55,7 +55,7 @@ Implement `matches_declaration` in **src/declaration_match.rs**. The caller supp
 3. Return `Ok(false)` on the first mismatch, or propagate the first error unchanged. Never demand a later token in either case. Return `Ok(true)` only after matching the whole slice. Stop before the next declaration.
 4. Explain how the caller can handle a run of three declarations when the middle one changes. Draw where ordinary parsing resumes and where the next lookup is allowed. A different token count can change the next starting offset.
 
-Run `cargo test --offline --locked sequence_cases` for six checks. They cover a complete prototype, the identifier slot, a changed terminator, input errors, bad metadata and a changed middle declaration. A matcher that always declines reuse fails the first and last checks.
+Run `cargo test --offline --locked sequence_cases` for seven checks. They cover a complete prototype, the identifier slot, a changed terminator, input errors, bad metadata and a changed middle declaration and a name after two specifiers. A matcher that always declines reuse fails the successful matches.
 
 On a hit the compiler can skip the grammar decisions for that declaration. It still builds local nodes, uses the current token positions and visibility pragma, binds the local identifier, and checks the result semantically. A type containing a client-defined name goes through the ordinary grammar. The PA6 exercise below is independent.
 
@@ -194,13 +194,14 @@ The supplied test adapter plays the parts of the parser and semantic analyzer. I
 
 One possible design uses a single `AtomicU64` per slot. Decide what marks an empty slot, how an index is chosen and which bits prove that a candidate entry belongs to this request. Explain why reading one complete record suffices. No other data should depend on a successful lookup to become visible.
 
-### How the seven type tests grade you
+### How the eight type tests grade you
 
 | Check | Bug it catches |
 |---|---|
 | Reject unsupported keys | Dropping a name or truncating a long sequence |
 | Preserve sequence identity | Treating `long` and `long long` as equal |
 | Round trip all fields | Losing a qualifier, a declaration flag or a zero value |
+| Change only the modifiers | Reconstructing declaration flags from the base type and qualifiers |
 | Separate invocations | Leaking the first client's configuration |
 | Insert 4,096 distinct keys | Accepting a collision as a hit |
 | Replay eight clients | Always missing, resolving twice or retaining a local handle |

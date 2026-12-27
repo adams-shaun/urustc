@@ -98,3 +98,18 @@ fn bounded_table_can_be_shared() {
     assert!(size_of::<Key>() <= 4);
     assert!(!std::mem::needs_drop::<TypeFacts>());
 }
+
+#[test]
+fn modifiers_are_independent_of_base_and_cv() {
+    let table = TypeFacts::default();
+    let k = key(&[9, 2, 2]);
+    for modifiers in [0x8070, 0x0000, 0x12ff] {
+        let f = TypeFact {
+            base: 5,
+            cv: 1,
+            modifiers,
+        };
+        table.remember(k, f);
+        assert_eq!(table.lookup(k), Some(f));
+    }
+}

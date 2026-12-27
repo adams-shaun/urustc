@@ -67,12 +67,12 @@ class Export(TestCase):
 
         starter = grade()
         self.assertNotEqual(starter.returncode, 0)
-        self.assertIn('3 passed; 10 failed', starter.stdout, starter.stderr)
+        self.assertIn('3 passed; 12 failed', starter.stdout, starter.stderr)
         shutil.copyfile(production, editable)
         shutil.copyfile(matcher, second)
         solved = grade()
         self.assertEqual(solved.returncode, 0, solved.stderr)
-        self.assertIn('13 passed; 0 failed', solved.stdout)
+        self.assertIn('15 passed; 0 failed', solved.stdout)
 
     def test_rust_token_contract(self):
         lessons.export('rust-tokens', self.dest)
