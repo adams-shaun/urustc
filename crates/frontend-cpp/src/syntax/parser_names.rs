@@ -1283,23 +1283,30 @@ impl<'a, E: ParserThrown, G: NameDeps<'a, E>> Staged<'a, E, G> {
             {
                 type_name = this.template_argument_declarator_ahead()?;
             }
+            // With the name already classified as a type, a delimiter
+            // leaves no declarator to try or expression to fall back to.
+            // An ellipsis can still belong to a declarator.
             if type_name {
-                let kept = Self::tentative_with::<LiftRefNode<Name>, LiftRefNode<TypeId>, ()>(
-                    this.rb(),
-                    name,
-                    |mut q, name, _| {
-                        let r#type = G::parse_type_id_from_name(q.rb(), name, &info, start)?;
-                        if let Some(r#type) = r#type
-                            && (q.st().at(TokenKind::OP_COMMA, 0)?
-                                || q.st().at_close_angle()?
-                                || q.st().at(TokenKind::OP_DOTS, 0)?)
-                        {
-                            return Ok(Speculated::Kept(r#type));
-                        }
-                        Ok(Speculated::Rewound(()))
-                    },
-                )?;
-                r#type = kept.kept();
+                if this.st().at_close_angle()? || this.st().at(TokenKind::OP_COMMA, 0)? {
+                    r#type = G::parse_type_id_from_name(this.rb(), name, &info, start)?;
+                } else {
+                    let kept = Self::tentative_with::<LiftRefNode<Name>, LiftRefNode<TypeId>, ()>(
+                        this.rb(),
+                        name,
+                        |mut q, name, _| {
+                            let r#type = G::parse_type_id_from_name(q.rb(), name, &info, start)?;
+                            if let Some(r#type) = r#type
+                                && (q.st().at(TokenKind::OP_COMMA, 0)?
+                                    || q.st().at_close_angle()?
+                                    || q.st().at(TokenKind::OP_DOTS, 0)?)
+                            {
+                                return Ok(Speculated::Kept(r#type));
+                            }
+                            Ok(Speculated::Rewound(()))
+                        },
+                    )?;
+                    r#type = kept.kept();
+                }
                 if this.st().abandoning_lists_.get() {
                     return Ok(false);
                 }

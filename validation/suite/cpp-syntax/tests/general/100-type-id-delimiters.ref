@@ -1,0 +1,75 @@
+1 translation units
+start translation unit 1
+translation-unit
+  template-declaration
+    template-parameter-clause
+      template-parameter-list
+        type-parameter
+          parameter-key KW_CLASS:class
+          parameter-pack ...
+          identifier Ts
+    class-specifier List
+      class-key KW_STRUCT:struct
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_TYPEDEF:typedef
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier I
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier List<I,List<I>,I*,I(*)(I),I[3]>
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier objects
+  template-declaration
+    template-parameter-clause
+      template-parameter-list
+        type-parameter
+          parameter-key KW_CLASS:class
+          parameter-pack ...
+          identifier Ts
+    alias-declaration More
+      type-id
+        type-specifier-seq
+          type-name List<I,Ts...>
+  template-declaration
+    template-parameter-clause
+      template-parameter-list
+        non-type-template-parameter
+          decl-specifier-seq
+            decl-specifier KW_INT:int
+          declarator
+            identifier N
+    class-specifier Extent
+      class-key KW_STRUCT:struct
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier Extent<I(3)>
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier count
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_TYPEDEF:typedef
+      decl-specifier List<I>
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier Single
+  static-assert-declaration
+    binary-expression OP_EQ:==
+      sizeof-expression
+        type-id
+          type-specifier-seq
+            type-name I
+      sizeof-expression
+        type-id
+          type-specifier-seq
+            type-specifier KW_INT:int
+    message "size"
+end translation unit

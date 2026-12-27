@@ -1666,27 +1666,42 @@ impl<'a, E: ParserThrown, G: DeclaratorDeps<'a, E>> Staged<'a, E, G> {
         mode: DeclaratorMode,
         type_only: bool,
     ) -> Result<Option<RefNode<'s, TypeId>>, ParserFailure<E>> {
-        let mut declarator = Self::draft::<Declarator>(&this)?;
-        declarator.set(|d| &d.r#abstract, true);
-        let location = this.st().location()?;
-        declarator.set(|d| &d.location, location);
-        let mut attributes = AttributeChain::new();
-        if !Self::parse_declarator_into(
-            this.rb(),
-            mode,
-            &mut declarator,
-            &mut attributes,
-            type_only,
-            None,
-            None,
-        )? {
-            return Ok(None);
-        }
-        declarator.set_ref_cell(|d| &d.attributes, attributes.head());
-        let linked = if declarator_is_empty(&declarator) {
+        // A delimiter cannot start an abstract declarator. Keep the
+        // normal nesting limit and the member-scope reset, but avoid
+        // allocating and immediately discarding an empty declarator.
+        let linked = if mode == DeclaratorMode::Abstract && {
+            let next = this.st().tok(0)?;
+            next.is(TokenKind::OP_COMMA)
+                || next.is(TokenKind::OP_GT)
+                || next.is(TokenKind::OP_RPAREN)
+                || next.is(TokenKind::OP_SEMICOLON)
+        } {
+            let _nesting = NestingGuard::new(this.cells())?;
+            this.st().declarator_member_of_.set(None);
             None
         } else {
-            Some(declarator.publish_ref())
+            let mut declarator = Self::draft::<Declarator>(&this)?;
+            declarator.set(|d| &d.r#abstract, true);
+            let location = this.st().location()?;
+            declarator.set(|d| &d.location, location);
+            let mut attributes = AttributeChain::new();
+            if !Self::parse_declarator_into(
+                this.rb(),
+                mode,
+                &mut declarator,
+                &mut attributes,
+                type_only,
+                None,
+                None,
+            )? {
+                return Ok(None);
+            }
+            declarator.set_ref_cell(|d| &d.attributes, attributes.head());
+            if declarator_is_empty(&declarator) {
+                None
+            } else {
+                Some(declarator.publish_ref())
+            }
         };
         r#type.set_ref(|t| &t.declarator, linked);
         this.st().type_id_scope_.set(if linked.is_none() {
