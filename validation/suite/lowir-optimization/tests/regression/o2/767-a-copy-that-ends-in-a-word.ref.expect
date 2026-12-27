@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+none(/\$result/) in @unwrap
+none(copyobj) in @unwrap
+count(/copyobj 24x4 \$found, /) == 1 in @wrap
+none(binary ushr) in @wrap
+none(/\$pair/) in @cut_in_the_middle

@@ -84,6 +84,23 @@ fn words_parted(facts: &SlotFacts) -> u64 {
     })
 }
 
+/// The words that are moved whole somewhere, while a copy out of the slot
+/// begins or ends in the middle of them. (A copy into it alone is no reason:
+/// a slot that is then handed on whole is best built where it goes.)
+fn words_cut(facts: &SlotFacts) -> u64 {
+    if !facts.candidate.get() {
+        return 0;
+    }
+    let cuts = (facts.reads.iter()).flat_map(|&(first, end)| [first, end]);
+    let cut = cuts
+        .filter(|at| at % 8 == 4)
+        .fold(0, |words, at| words | words_between(at, at + 1));
+    let whole = facts.fields.iter().filter(|f| cut != 0 && is_word(f));
+    whole.fold(0, |words, f| {
+        words | cut & words_between(f.offset, f.offset + 8)
+    })
+}
+
 fn words_refused(facts: &SlotFacts, size: u64) -> u64 {
     if !facts.indexed.is_empty() || size > 8 * u64::from(kMaxFields) {
         return u64::MAX;
@@ -126,8 +143,15 @@ fn agree_on_copy(copy: &SlotCopy, words: &mut [Words]) -> impl Iterator<Item = S
     let there = words_between(at_y, at_y + copy.bytes);
     let (old_x, old_y) = (words[x.slot as usize], words[y.slot as usize]);
     if at_x % 8 != at_y % 8 {
-        words[x.slot as usize].refused |= covered;
-        words[y.slot as usize].refused |= there;
+        // A half that is moved without the other half can be a field of its
+        // own on both sides.
+        let halves = at_x % 4 == 0 && at_y % 4 == 0;
+        let inside = |at: u64, words: u64| match halves {
+            true => words_between(at.next_multiple_of(8), (at + copy.bytes) / 8 * 8),
+            false => words,
+        };
+        words[x.slot as usize].refused |= inside(at_x, covered);
+        words[y.slot as usize].refused |= inside(at_y, there);
     } else {
         let from_x = old_x.moved(covered, at_x / 8, at_y / 8);
         let from_y = old_y.moved(there, at_y / 8, at_x / 8);
@@ -149,7 +173,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
     /// are cut out of it for every use, and put back after every change; as
     /// two they are joined only where the word leaves.
     pub(super) fn part_words(&mut self) -> Result<bool, BadAlloc> {
-        if !(self.analysis.facts.iter()).any(|facts| words_parted(facts) != 0) {
+        if !(self.analysis.facts.iter()).any(|facts| words_parted(facts) | words_cut(facts) != 0) {
             return Ok(false);
         }
         let slots = &self.function.body().slots;
@@ -161,10 +185,11 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
             let word = if kept {
                 Words::default()
             } else {
+                let cut = words_cut(facts);
                 Words {
-                    parted: words_parted(facts),
+                    parted: words_parted(facts) | cut,
                     refused: words_refused(facts, storage_bytes(slot.r#type)),
-                    better: 0,
+                    better: cut,
                 }
             };
             vector::push(&mut words, word)?;

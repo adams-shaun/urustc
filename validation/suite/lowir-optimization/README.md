@@ -906,6 +906,13 @@ round, and `option` returns one whose number is the same on both paths. Leave
 the word whole where every round hands it on (`moved_whole`), and where a
 part is smaller than a half (`smaller_piece`).
 
+In `767-a-copy-that-ends-in-a-word` (`tests/regression/o2`), the result of a
+call becomes a part of a larger record, 4 bytes further along. A 64-bit word of
+the record holds two numbers on one path, and the last quarter of that part on
+the other. In `unwrap`, the part is copied out of the record again. Take the
+word apart where such a copy ends in its middle, so that the record needs no
+memory. In `wrap`, the record is only handed on whole. Build it where it goes.
+
 In `721-zero-behind-an-address`, the comparison `0 > byte` of `620-byte-mask`
 finds its zero through the address of a constant. Recognize it there too, in
 `signs` and in the loop of `count_signs`. The constant that `further_on`
