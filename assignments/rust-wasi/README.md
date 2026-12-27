@@ -165,6 +165,10 @@ those of `.init_array.200`, and those without a number last. There is no `.fini_
 [`startup`](../../validation/suite/rust-wasi/tests/spec/startup/main.rs) has a static with
 one function, a table and a struct around a pointer.
 
+A build can bring its own startup file and C library. With `-C link-self-contained=no` leave
+out yours. An argument of `-C link-arg` without a hyphen is an object or an archive to link
+after the crates, and `-z stack-size=N` sets the bytes of the stack.
+
 A `cdylib` has no `main`. Link it with `crt1-reactor.o`. The host calls `_initialize` first and
 then any `#[no_mangle]` function:
 
@@ -222,6 +226,7 @@ It checks that
 - the module has the custom sections that a program's manifest lists
 - a library for one target is refused for the other
 - a C program that the SDK's Clang compiles can use a static library
+- a program links with the startup file and the C library that the command line names
 - the [workspace](../../validation/suite/rust-wasi/tests/workspace/) with a build script and a
   macro runs and passes its tests under Cargo, and the host calls the functions of its module
   [`counter`](../../validation/suite/rust-wasi/tests/workspace/counter/src/lib.rs)

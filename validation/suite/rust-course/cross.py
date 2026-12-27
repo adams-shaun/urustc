@@ -5,6 +5,7 @@ tools. Without them the usual ones are looked for. A computer of the target need
 """
 import json
 import os
+from pathlib import Path
 import shutil
 
 from cargo_suite import Pinned, plain, same
@@ -78,6 +79,17 @@ def static_library(driver, target, source, folder):
         same(f'the C program at -O{level}', (source / 'expected.txt').read_text(), result.stdout.decode())
 
 
+def own_startup(driver, target, folder):
+    """A build may name the startup code and the C library itself, as objects and archives for the linker."""
+    library = Path(os.environ['WASI_SDK_PATH']) / 'share/wasi-sysroot/lib' / target.name
+    (folder / 'main.rs').write_text('fn main() { println!("{}", std::env::args().count()) }\n')
+    arguments = ['-Clink-self-contained=no', f'-Clink-arg={library}/libc.a', '-Clink-args=-z stack-size=65536', 'main.rs']
+    compile_program([driver, f'--target={target.name}', f'-Clink-arg={library}/crt1-command.o', *arguments], folder)
+    result = execute([*target.runner, folder / 'main.wasm'], folder, clean_environment())
+    same('the program', '1\n', result.stdout.decode())
+    compile_program([driver, f'--target={target.name}', *arguments], folder, status=1, message='_start')
+
+
 def workspace(driver, target, source, folder):
     """Cargo builds a script and a macro for the host, and the rest of `source` for `target`."""
     shutil.copytree(source, folder / 'workspace')
@@ -117,6 +129,8 @@ def cross(lesson):
         yield str(path.relative_to(lesson.group)), lambda work, path=path: hosted(driver, path, work, target)
     yield 'another target', lambda work: other_target(driver, target, work)
     yield 'tests/spec/from-c', lambda work: static_library(driver, target, tests / 'spec/from-c', work)
+    if target.name == 'wasm32-wasip1':
+        yield 'startup code of its own', lambda work: own_startup(driver, target, work)
     yield 'tests/workspace', lambda work: workspace(driver, target, tests / 'workspace', work)
     left_out = {name for names in suite['left_out'].values() for name in names}
     outputs = suite.get('outputs', {})

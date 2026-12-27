@@ -19,12 +19,16 @@ const SDK_LIBRARIES: &str = "share/wasi-sysroot/lib/wasm32-wasip1";
 const PROGRAM: &str = "crt1-command.o";
 const REACTOR: &str = "crt1-reactor.o";
 const INITIALIZE: &str = "_initialize";
+/// What an archive begins with.
+const ARCHIVE: &[u8] = b"!<arch>\n";
 
 /// What `-C link-arg` changes.
 #[derive(Debug, PartialEq)]
 struct Asked {
     stack: u32,
     exports: Vec<String>,
+    /// More objects and archives.
+    files: Vec<PathBuf>,
 }
 
 impl Asked {
@@ -33,6 +37,7 @@ impl Asked {
         let mut asked = Asked {
             stack: 1 << 20,
             exports: Vec::new(),
+            files: Vec::new(),
         };
         let mut words = args.iter().map(String::as_str);
         while let Some(word) = words.next() {
@@ -53,6 +58,8 @@ impl Asked {
                 asked.exports.push(next(&mut words)?);
             } else if let Some(name) = word.strip_prefix("--export=") {
                 asked.exports.push(name.to_owned());
+            } else if !word.starts_with('-') {
+                asked.files.push(word.into());
             } else if !matches!(word, "--gc-sections" | "--stack-first" | "--no-demangle") {
                 return Err(unknown(word));
             }
@@ -84,8 +91,12 @@ pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, Strin
         files.push(path);
         Ok::<_, String>((name, bytes))
     };
-    let (name, bytes) = read(folders.startup(if inputs.shared() { REACTOR } else { PROGRAM })?)?;
-    module.object(&name, bytes)?;
+    // Without it, `asked.files` has what the module starts with.
+    if options.codegen.self_contained != Some(false) {
+        let (name, bytes) =
+            read(folders.startup(if inputs.shared() { REACTOR } else { PROGRAM })?)?;
+        module.object(&name, bytes)?;
+    }
     module.object("the crate's object", inputs.object.to_vec())?;
     for path in inputs.archives {
         let (name, bytes) = read(path.clone())?;
@@ -95,6 +106,14 @@ pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, Strin
         let path = folders.library(library)?;
         let (name, bytes) = read(path)?;
         module.archive(&name, &bytes, MEMBER, library.whole_archive)?;
+    }
+    for path in asked.files {
+        let (name, bytes) = read(path)?;
+        if bytes.starts_with(ARCHIVE) {
+            module.archive(&name, &bytes, MEMBER, false)?;
+        } else {
+            module.object(&name, bytes)?;
+        }
     }
     let mut exports = asked.exports;
     if inputs.shared() {
@@ -178,8 +197,14 @@ mod tests {
         };
         let asked = |stack, exports: &[&str]| {
             let exports = exports.iter().map(|&name| name.into()).collect();
-            Ok(Asked { stack, exports })
+            Ok(Asked {
+                stack,
+                exports,
+                files: Vec::new(),
+            })
         };
+        let files = of(&["a.o", "-z", "stack-size=16", "b/libc.a"]).map(|asked| asked.files);
+        assert_eq!(files, Ok(vec!["a.o".into(), "b/libc.a".into()]));
         assert_eq!(of(&[]), asked(1 << 20, &[]));
         assert_eq!(of(&["-z", "stack-size=65536"]), asked(65536, &[]));
         assert_eq!(

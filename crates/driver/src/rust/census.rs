@@ -43,7 +43,7 @@ pub const CODEGEN: &[(&str, Class)] = &[
     ("link-arg", Accepted),
     ("link-args", Accepted),
     ("link-dead-code", Rejected),
-    ("link-self-contained", Rejected),
+    ("link-self-contained", Accepted),
     ("linker", Accepted),
     ("linker-features", Rejected),
     ("linker-flavor", Rejected),

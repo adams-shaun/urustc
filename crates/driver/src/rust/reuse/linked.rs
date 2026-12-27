@@ -96,8 +96,9 @@ pub fn parts(
     }
     let folder = std::env::current_dir().ok()?;
     let variables = VARIABLES.map(std::env::var_os);
+    let startup = options.codegen.self_contained;
     let command = format!(
-        "{command:?} {folder:?} {variables:?} {:?} {:?}",
+        "{command:?} {folder:?} {variables:?} {:?} {:?} {startup:?}",
         inputs.exports, inputs.native
     );
     let programs = match inputs.kind.starts_linker() {

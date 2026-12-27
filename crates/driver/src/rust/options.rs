@@ -160,6 +160,9 @@ pub struct Codegen {
     pub linker: Option<PathBuf>,
     /// `-C link-arg` and `-C link-args`, in order.
     pub link_args: Vec<String>,
+    /// `-C link-self-contained`: whether the link adds the startup code of
+    /// the C library.
+    pub self_contained: Option<bool>,
     /// `-C prefer-dynamic`.
     pub prefer_dynamic: bool,
     /// `-C incremental`: where units are kept to be used again.
@@ -679,6 +682,7 @@ impl Parser {
                     _ => return Err(wrong("either `none`, `debuginfo`, or `symbols`")),
                 };
             }
+            "link-self-contained" => codegen.self_contained = Some(boolean()?),
             "linker" => codegen.linker = Some(PathBuf::from(string()?)),
             "link-arg" => codegen.link_args.push(string()?.to_owned()),
             "link-args" => {

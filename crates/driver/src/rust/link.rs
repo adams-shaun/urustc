@@ -55,6 +55,12 @@ pub fn run(
     if links_itself(options.platform) {
         return super::module::run(options, inputs).map(Some);
     }
+    if options.codegen.self_contained == Some(true) {
+        return Err(format!(
+            "`-C link-self-contained=yes` is not supported for {}",
+            options.platform.name()
+        ));
+    }
     // The linker reads the object, and what a shared object shows, from
     // files in a folder beside the output. GNU ld writes the names of objects
     // to its output, so they are the same at every link.
