@@ -1,0 +1,87 @@
+1 translation units
+start translation unit 1
+translation-unit
+  template-declaration
+    template-parameter-clause
+      template-parameter-list
+        type-parameter
+          parameter-key KW_CLASS:class
+          identifier T
+    class-specifier Box
+      class-key KW_STRUCT:struct
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier Box<Box<int>>
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier nested
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_CONST:const
+      decl-specifier KW_CHAR:char
+    init-declarator-list
+      init-declarator
+        declarator
+          ptr-operator OP_STAR:*
+          identifier word
+        initializer
+          literal "one" "two"
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_DOUBLE:double
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier scale
+        initializer
+          literal 0.5
+  function-definition
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    declarator
+      identifier shift
+      parameter-clause
+        parameter-declaration
+          decl-specifier-seq
+            decl-specifier KW_INT:int
+          declarator
+            identifier n
+    compound-statement
+      return-statement
+        binary-expression OP_PLUS:+
+          parenthesized-expression
+            binary-expression OP_RSHIFT:>>
+              id-expression n
+              literal 1
+          parenthesized-expression
+            binary-expression OP_EQ:==
+              subscript-expression
+                id-expression word
+                literal 0
+              literal 'o'
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_UNSIGNED:unsigned
+      decl-specifier KW_LONG:long
+      decl-specifier KW_LONG:long
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier operator""_tag
+          parameter-clause
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier KW_UNSIGNED:unsigned
+                decl-specifier KW_LONG:long
+                decl-specifier KW_LONG:long
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_AUTO:auto
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier mark
+        initializer
+          literal 12_tag
+end translation unit

@@ -412,6 +412,9 @@ impl<'d, 'a, E> StringDemand<'d, E> for ParserStringDemand<'d, 'a, E> {
 /// The consumed input borrows the current demand on the writer path or
 /// the entire source scope on the parser path.
 pub(crate) trait InputKeep<'d, 'a: 'd, E: PostTokenThrown + 'd> {
+    // The text writers expose the entire post-token. For a name or
+    // punctuator the parser only reads the header and the retained input.
+    const FULL_RECORD: bool = true;
     type Source: 'd;
     type Demand: TokenDemand<'d, E>;
     type Kept;
@@ -505,6 +508,7 @@ impl<'d, 'a: 'd, E: PostTokenThrown + 'a> InputKeep<'d, 'a, E> for KeepInput {
 }
 
 impl<'d, 'a: 'd, E: PostTokenThrown + 'a> InputKeep<'d, 'a, E> for ParserKeep {
+    const FULL_RECORD: bool = false;
     type Source = ParserInput<'a, E>;
     type Demand = ParserDemand<'d, 'a, E>;
     type Kept = KeptInput<'a>;

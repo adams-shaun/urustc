@@ -176,10 +176,10 @@ impl<'a, E: PostTokenThrown> PostTokenState<'a, E> {
         E: 'i,
     {
         self.start_token(
-            PostTokenKind::Invalid,
             self.split_suffix_,
             self.split_suffix_begin_,
             self.split_suffix_end_,
+            true,
         );
         self.token_.quiet_system_macro = false;
         self.split_suffix_.length = 0;
@@ -206,13 +206,17 @@ impl<'a, E: PostTokenThrown> PostTokenState<'a, E> {
         let token = demand.read();
         let pp = token.record();
         self.start_token(
-            PostTokenKind::Invalid,
             TokenSpelling {
                 text: pp.spelling,
                 length: pp.length,
             },
             pp.begin,
             pp.end,
+            K::FULL_RECORD
+                || !matches!(
+                    pp.kind,
+                    PPTokenKind::Identifier | PPTokenKind::PreprocessingOpOrPunc
+                ),
         );
         self.token_.quiet_system_macro = (pp.flags & kQuietSystemMacro) != 0;
         match pp.kind {
@@ -239,11 +243,14 @@ impl<'a, E: PostTokenThrown> PostTokenState<'a, E> {
         Ok(K::keep(demand))
     }
 
-    fn start_token(&mut self, kind: PostTokenKind, spelling: TokenSpelling, begin: u32, end: u32) {
-        self.token_.kind = kind;
+    fn start_token(&mut self, spelling: TokenSpelling, begin: u32, end: u32, reset_payload: bool) {
+        self.token_.kind = PostTokenKind::Invalid;
         self.token_.begin = begin;
         self.token_.end = end;
         self.token_.source = spelling;
+        if !reset_payload {
+            return;
+        }
         self.token_.value = PostTokenValue::from_identifier(ptr::null());
         self.token_.multicharacter = false;
         self.token_.ud_suffix = TokenSpelling {
