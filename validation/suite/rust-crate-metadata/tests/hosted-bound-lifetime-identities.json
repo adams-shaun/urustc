@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-bound-lifetime-identities/callbacks.rs": "b49478fe3600a9bece2d23cbc9ac4d116b7bdef8fa77e40689ce31e655b603c2",
+    "spec/hosted-bound-lifetime-identities/main.rs": "c3e347a99c8d8a7a642015b858b6f61e784342a94d875d07c492e3c9fc859b45"
+  },
+  "guests": [
+    {
+      "name": "callbacks",
+      "edition": "2024",
+      "source": "spec/hosted-bound-lifetime-identities/callbacks.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-bound-lifetime-identities/main.rs"
+    }
+  ],
+  "stdout": "Some(\"borrowed\")\nNone\nNone\nSome(\"one\")\nSome(\"two\")\ntrue\n0: 1\n1: 1\n2: 1\n3: 1\n4: 1\n5: 1\n"
+}

@@ -229,7 +229,7 @@ impl Cx<'_> {
         let types = &mut self.out.types;
         let params = types.intern_list(params);
         let sig = types.intern(TyKind::Function {
-            binders: binders as u16,
+            binders,
             is_unsafe: false,
             c_abi: super::ty::Conv::Rust,
             params,

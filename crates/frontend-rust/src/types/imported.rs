@@ -23,7 +23,7 @@ use super::library::LIBRARY_PRIVATE;
 use super::ty::{self, List, Region, TyId, TyKind};
 use super::{Cx, LifetimeParam, TResult, TypeError};
 use crate::literal::FloatTy;
-use crate::metadata::{Decl, DeclKind, PredRecord, TypeRecord, value};
+use crate::metadata::{Binder, Decl, DeclKind, PredRecord, TypeRecord, value};
 use crate::names::{DEF_OPEN, FxMap, NONE, PUBLIC, Target};
 use crate::syntax::Shape;
 
@@ -124,7 +124,7 @@ pub(crate) struct Decoding {
 
 /// An imported object's traits: its principal, binder, equated
 /// associated types and auto traits (identities).
-type DynParts = (Option<(u32, u32)>, u32, Vec<(u32, u32)>, Vec<(u32, u32)>);
+type DynParts = (Option<(u32, u32)>, Binder, Vec<(u32, u32)>, Vec<(u32, u32)>);
 
 /// A malformed imported declaration (admission checked its framing).
 pub(super) const BAD_IMPORT: &str = "imported declaration is outside the metadata profile";
@@ -607,7 +607,7 @@ impl Cx<'_> {
                 // each binder region is a late-bound lifetime.
                 let mut regions = regions;
                 if regions.early.is_empty() {
-                    regions.early = vec![false; usize::from(binders)];
+                    regions.early = vec![false; binders as usize];
                 }
                 self.import_item_regions(c, def, regions)?;
                 self.member_by_def(def);
@@ -1003,10 +1003,9 @@ impl Cx<'_> {
         equalities.sort_unstable_by_key(|e| e.0);
         let assoc: Vec<u32> = equalities.iter().map(|e| e.0).collect();
         targs.extend(equalities.iter().map(|e| e.1));
-        let shape =
-            self.out
-                .types
-                .intern_dyn_shape(principal.unwrap_or(NONE), binders, &assoc, &autos);
+        let types = &mut self.out.types;
+        let binders = types.binder_of(&binders);
+        let shape = types.intern_dyn_shape(principal.unwrap_or(NONE), binders, &assoc, &autos);
         let args: Vec<Region> = args.into_iter().map(Region::from_raw).collect();
         Ok(self
             .out
@@ -1493,6 +1492,7 @@ impl Cx<'_> {
             } => {
                 let params = self.import_types(c, &params)?;
                 let result = self.import_type(c, result)?;
+                let binders = self.out.types.binder_of(&binders);
                 self.out.types.intern(TyKind::Function {
                     binders,
                     is_unsafe,

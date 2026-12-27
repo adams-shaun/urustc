@@ -2821,7 +2821,7 @@ impl Encoder<'_> {
                 let params = self.encode_list_short(params)?;
                 let result = self.type_ref(result)?;
                 self.record(tag::FUNCTION);
-                self.types[side].vu32(u32::from(binders));
+                self.binder(side, binders);
                 self.types[side].u8(u8::from(is_unsafe));
                 self.types[side].u8(c_abi as u8);
                 self.parts(params.as_slice());
@@ -3048,6 +3048,17 @@ impl Encoder<'_> {
 }
 
 impl Encoder<'_> {
+    /// Writes the binder of word `word` ([`super::Binder`]).
+    fn binder(&mut self, side: usize, word: u32) {
+        let places = self.typed.types.binder_words(word);
+        if places.is_empty() {
+            return self.types[side].vu32(word);
+        }
+        self.types[side].vu32(super::PLACES);
+        self.types[side].vu32(places.len() as u32);
+        places.iter().for_each(|&w| self.types[side].vu32(w));
+    }
+
     /// Writes trait object `dyn Principal<args, targs, Assoc = value> +
     /// autos + 'region` of `shape`.
     fn dyn_record(
@@ -3059,7 +3070,7 @@ impl Encoder<'_> {
         let side = self.side();
         let types = &self.typed.types;
         let s = types.dyn_shape(shape);
-        let (principal, binders) = (s.principal, s.binders);
+        let (principal, binders) = (s.principal, s.word);
         let assoc_defs = crate::short::Short::<u32, 8>::of(s.assoc, 0);
         let auto_defs = crate::short::Short::<u32, 8>::of(s.autos, 0);
         let ident = |e: &Self, d: u32| -> Result<(u32, u32), Refused> {
@@ -3104,7 +3115,7 @@ impl Encoder<'_> {
             }
             None => self.types[side].u8(0),
         }
-        self.types[side].vu32(binders);
+        self.binder(side, binders);
         for list in [assoc.as_slice(), autos.as_slice()] {
             self.types[side].vu32(list.len() as u32);
             for &(krate, ordinal) in list {

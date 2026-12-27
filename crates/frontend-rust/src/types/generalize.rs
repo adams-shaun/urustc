@@ -776,7 +776,7 @@ impl Body<'_, '_> {
                 self.cx
                     .out
                     .types
-                    .function_abi(binders as u32, &items, result, is_unsafe, c_abi)
+                    .function_abi(binders, &items, result, is_unsafe, c_abi)
             }
             // An opaque application's lifetimes are fresh too
             // (reference probes: `let y = f(&x);` for `fn f(x: &u8) ->

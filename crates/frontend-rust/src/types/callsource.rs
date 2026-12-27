@@ -362,7 +362,7 @@ impl super::Cx<'_> {
             // The signature's binder opens at the arguments' regions, and
             // what it says of outer lifetimes is one binder less deep
             // (`type F: Fn(&'a u8)` defined `fn(&'a u8)`).
-            let mut late = vec![None; usize::from(binders)];
+            let mut late = vec![None; binders as usize];
             late_regions(&self.out.types, (written, args), 0, &mut late);
             let late: Vec<Region> = (late.into_iter())
                 .map(|r| r.unwrap_or(Region::STATIC))
@@ -379,7 +379,7 @@ impl super::Cx<'_> {
         {
             let inputs = self.out.types.list(params).to_vec();
             let inputs = self.out.types.tuple(&inputs);
-            let mut late = vec![None; usize::from(binders)];
+            let mut late = vec![None; binders as usize];
             self.relate(inputs, args, &[], &mut [], Some(&mut late));
         }
         Some(holds)
@@ -468,7 +468,7 @@ pub(super) fn builtin_output(
     {
         return Some(result);
     }
-    let mut late: Vec<Option<Region>> = vec![None; usize::from(binders)];
+    let mut late: Vec<Option<Region>> = vec![None; binders as usize];
     let pairs: Vec<(TyId, TyId)> = own.iter().copied().zip(given.iter().copied()).collect();
     for (a, b) in pairs {
         late_regions(types, (a, b), 0, &mut late);
@@ -480,7 +480,7 @@ pub(super) fn builtin_output(
         .iter()
         .filter_map(|r| r.as_bound())
         .map(|(_, i)| i as usize + 1)
-        .fold(usize::from(binders), usize::max);
+        .fold(binders as usize, usize::max);
     let map: Vec<Region> = (0..width)
         .map(|i| match late.get(i) {
             Some(found) => found.unwrap_or(Region::STATIC),

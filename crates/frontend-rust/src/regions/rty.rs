@@ -292,7 +292,7 @@ impl RTypes {
                 // fn(_) -> _`).
                 let unbound = !is_own && self.fill_adts && !self.keep_unbound;
                 if unbound {
-                    self.unbound_binders.push((depth, u32::from(binders)));
+                    self.unbound_binders.push((depth, binders));
                 }
                 let mut params = list(self, params_id);
                 let mut changed = !is_own;
@@ -311,13 +311,13 @@ impl RTypes {
                 if !changed && next_result == result {
                     return ty;
                 }
-                return self.t.function_abi(
-                    u32::from(binders),
-                    &params,
-                    next_result,
-                    is_unsafe,
-                    c_abi,
-                );
+                let binders = match src {
+                    Src::Typer(types) => self.t.binder_from(types, binders),
+                    Src::Own | Src::Bound => binders,
+                };
+                return self
+                    .t
+                    .function_abi(binders, &params, next_result, is_unsafe, c_abi);
             }
             TyKind::FnItem {
                 def,
@@ -421,10 +421,9 @@ impl RTypes {
             } => {
                 let words = list(self, shape_id);
                 let inner = depth + self.t.object_level(&words);
-                let shape = if is_own {
-                    shape_id
-                } else {
-                    self.t.intern_list(&words)
+                let shape = match src {
+                    Src::Typer(types) => self.t.shape_from(types, &words),
+                    Src::Own | Src::Bound => shape_id,
                 };
                 TyKind::Dynamic {
                     shape,
@@ -902,6 +901,7 @@ impl RTypes {
                 params,
                 result,
             } => {
+                let binders = self.t.binder_count(binders);
                 env.push((0..binders).map(|_| fresh()).collect());
                 let params: Vec<RTy> = self.t.list(params).to_vec();
                 let params: Vec<RTy> = params
@@ -1130,7 +1130,7 @@ impl RTypes {
                 let result = self.fill(result, r);
                 return self
                     .t
-                    .function_abi(u32::from(binders), &params, result, is_unsafe, c_abi);
+                    .function_abi(binders, &params, result, is_unsafe, c_abi);
             }
             (TyKind::Adt { def, args, targs }, TyKind::Adt { targs: t, .. }) => {
                 let (a, b) = (self.t.list(targs).to_vec(), self.t.list(t).to_vec());

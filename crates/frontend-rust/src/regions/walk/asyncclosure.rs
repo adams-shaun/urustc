@@ -68,7 +68,7 @@ impl Walk<'_, '_> {
         let args = self.rx.rt.t.intern_list(&regions);
         let types = &mut self.rx.rt.t;
         let future = types.intern(TyKind::Closure { id, args, targs });
-        types.function_abi(u32::from(binders), &params, future, is_unsafe, c_abi)
+        types.function_abi(binders, &params, future, is_unsafe, c_abi)
     }
 
     /// Appends the regions of `ty`, part of a signature, but those its own
@@ -277,6 +277,6 @@ impl Walk<'_, '_> {
             args,
             targs,
         });
-        types.function_abi(u32::from(binders), &params, result, is_unsafe, c_abi)
+        types.function_abi(binders, &params, result, is_unsafe, c_abi)
     }
 }

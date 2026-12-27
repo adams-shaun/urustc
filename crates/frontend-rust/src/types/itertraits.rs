@@ -137,7 +137,7 @@ impl Cx<'_> {
                     region: Region::bound(0, 0),
                     referent: self_term,
                 });
-                (1u16, receiver)
+                (1u32, receiver)
             }
             _ => (0, self_term),
         };
@@ -434,7 +434,7 @@ impl Cx<'_> {
             // `next`'s binder counts the impl's `'a` first (a source impl
             // method's indices, [`Cx::signature_with`]).
             let (binders, param_ty, result) = match which {
-                ITER_INTO => (0u16, term, term),
+                ITER_INTO => (0u32, term, term),
                 _ => {
                     let receiver = self.out.types.intern(TyKind::Reference {
                         mutable: true,

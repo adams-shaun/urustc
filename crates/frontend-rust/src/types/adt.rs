@@ -2868,27 +2868,31 @@ fn match_template(types: &Types, tpl: TyId, ty: TyId, binds: &mut Short<(u32, Ty
             TyKind::Dynamic {
                 shape: t, targs: y, ..
             },
-        ) if s == t && (types.keeps_binders() || types.dyn_shape(s).binders == 0) => {
+        ) if match types.keeps_binders() {
+            true => types.same_object(tpl, ty),
+            false => s == t && types.dyn_shape(s).binders == 0,
+        } =>
+        {
             let (x, y) = (types.list(x), types.list(y));
             x.len() == y.len()
                 && (x.iter().zip(y)).all(|(&p, &q)| match_template(types, p, q, binds))
         }
         (
             TyKind::Function {
-                binders: h,
                 is_unsafe: u,
                 c_abi: c,
                 params: x,
                 result: r,
+                ..
             },
             TyKind::Function {
-                binders: k,
                 is_unsafe: v,
                 c_abi: d,
                 params: y,
                 result: q,
+                ..
             },
-        ) if (u, c) == (v, d) && (h == k || !types.keeps_binders()) => {
+        ) if (u, c) == (v, d) && types.same_binding(tpl, ty) => {
             let (x, y) = (types.list(x), types.list(y));
             x.len() == y.len()
                 && (x.iter().zip(y)).all(|(&p, &q)| match_template(types, p, q, binds))

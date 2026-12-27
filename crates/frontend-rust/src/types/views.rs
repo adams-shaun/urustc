@@ -788,7 +788,7 @@ impl Cx<'_> {
                 return self
                     .out
                     .types
-                    .function_abi(binders as u32, &ps, result, is_unsafe, c_abi);
+                    .function_abi(binders, &ps, result, is_unsafe, c_abi);
             }
             TyKind::Tuple(items) => {
                 let items: Vec<TyId> = types.list(items).to_vec();

@@ -1061,7 +1061,7 @@ fn closure_call_signature(types: &mut super::ty::Types, sig: TyId, kind: u8, ty:
         } => {
             let mut inputs = vec![receiver];
             inputs.extend_from_slice(types.list(params));
-            types.function(u32::from(binders), &inputs, result, false)
+            types.function(binders, &inputs, result, false)
         }
         _ => NONE,
     }

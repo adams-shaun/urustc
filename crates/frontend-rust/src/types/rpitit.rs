@@ -78,7 +78,6 @@ impl Cx<'_> {
                     };
                     let params = self.out.types.list(params).to_vec();
                     let result = self.refine_trait_results(result, r, ids, found, depth + 1);
-                    let binders = u32::from(binders);
                     let types = &mut self.out.types;
                     return types.function_abi(binders, &params, result, is_unsafe, c_abi);
                 }

@@ -193,7 +193,8 @@ fn erased(to: &mut Types, from: &Types, ty: TyId) -> Option<TyId> {
         } => {
             let params = all(to, params)?;
             let result = erased(to, from, result)?;
-            return Some(to.function_abi(u32::from(binders), &params, result, is_unsafe, c_abi));
+            let binders = to.binder_from(from, binders);
+            return Some(to.function_abi(binders, &params, result, is_unsafe, c_abi));
         }
         TyKind::FnItem {
             def,
@@ -225,7 +226,7 @@ fn erased(to: &mut Types, from: &Types, ty: TyId) -> Option<TyId> {
         TyKind::Dynamic {
             shape, args, targs, ..
         } => {
-            let shape = to.intern_list(from.list(shape));
+            let shape = to.shape_from(from, from.list(shape));
             let items = all(to, targs)?;
             TyKind::Dynamic {
                 shape,

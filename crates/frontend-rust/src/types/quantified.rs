@@ -2722,7 +2722,7 @@ pub(super) fn finalize_qdepth(
                 return sig;
             }
             let ps: Vec<TyId> = types.list(new_params).to_vec();
-            types.function_abi(u32::from(binders), &ps, new_result, is_unsafe, c_abi)
+            types.function_abi(binders, &ps, new_result, is_unsafe, c_abi)
         }
     }
 }
@@ -3042,7 +3042,7 @@ pub(super) fn rewrite_slot_ty(
                     ty
                 } else {
                     let ps: Vec<TyId> = types.list(ps2).to_vec();
-                    types.function_abi(u32::from(binders), &ps, res2, is_unsafe, c_abi)
+                    types.function_abi(binders, &ps, res2, is_unsafe, c_abi)
                 }
             }
             _ => rewrite_slot_ty(types, ty, 0, depth, MODE_STRIP, arena, memo),
@@ -3272,7 +3272,7 @@ fn rewrite_uniform(
                 ty
             } else {
                 let ps: Vec<TyId> = types.list(ps2).to_vec();
-                types.function_abi(u32::from(binders), &ps, res2, is_unsafe, c_abi)
+                types.function_abi(binders, &ps, res2, is_unsafe, c_abi)
             }
         }
         TyKind::Array { .. }

@@ -1151,7 +1151,9 @@ fn same_head(types: &Types, a: TyId, b: TyId) -> Option<bool> {
         ) => u == v && a == b && types.list(p).len() == types.list(q).len(),
         (TyKind::Prim(p), TyKind::Prim(q)) => p == q,
         (TyKind::ConstValue { .. }, TyKind::ConstValue { .. }) => a == b,
-        (TyKind::Dynamic { shape: s, .. }, TyKind::Dynamic { shape: t, .. }) => s == t,
+        (TyKind::Dynamic { shape: s, .. }, TyKind::Dynamic { shape: t, .. }) => {
+            s == t || types.keeps_binders() && types.same_object(a, b)
+        }
         _ => false,
     })
 }

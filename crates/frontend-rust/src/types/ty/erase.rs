@@ -3,10 +3,10 @@
 //! drop recipe are found by the erased type of what they were made for.
 //!
 //! The typer compares signatures erased, whatever their binders. From
-//! [`Types::keep_erased`] on (monomorphization), a callable type keeps its
-//! binder's region count, though its bound regions are `'static` too:
-//! `dyn FnMut(&u8)` and the `dyn FnMut(A)` of an `A` that is `&u8` are two
-//! types, which may select two impls.
+//! [`Types::keep_erased`] on (monomorphization), a callable type keeps where
+//! its binder's regions are ([`super::binding`]), though they are `'static`
+//! too: `dyn FnMut(&u8)` and the `dyn FnMut(A)` of an `A` that is `&u8` are
+//! two types, which may select two impls.
 
 use super::{List, REGIONS, Region, TyId, TyKind, Types};
 
@@ -19,7 +19,7 @@ const UNKNOWN: TyId = TyId::MAX;
 /// rollback forgets those found since its mark: their types may be gone.
 #[derive(Default, Clone)]
 pub(super) struct Erased {
-    /// Whether callable types keep their binders' counts
+    /// Whether callable types keep their binders
     /// ([`Types::keep_erased`]).
     on: bool,
     of: Vec<TyId>,
@@ -56,8 +56,8 @@ impl Types {
         items
     }
 
-    /// Lets a callable type's erased type have its binder's count from here
-    /// on, which those found so far lack.
+    /// Lets a callable type's erased type have its binder from here on, which
+    /// those found so far lack.
     pub fn keep_erased(&mut self) {
         for ty in self.erased.log.drain(..) {
             if let Some(slot) = self.erased.of.get_mut(ty as usize) {
@@ -67,7 +67,7 @@ impl Types {
         self.erased.on = true;
     }
 
-    /// Whether erased callable types keep their binders' counts.
+    /// Whether erased callable types keep their binders.
     pub fn keeps_binders(&self) -> bool {
         self.erased.on
     }
@@ -146,14 +146,10 @@ impl Types {
                 params,
                 result,
             } => {
+                let binders = self.erase_binder(ty, binders);
                 let params = self.erase_items(params);
                 let params = params.as_slice();
                 let result = self.erase_regions(result);
-                let binders = if self.erased.on {
-                    u32::from(binders)
-                } else {
-                    0
-                };
                 return self.function_abi(binders, params, result, is_unsafe, c_abi);
             }
             // An item's signature's own binder is its identity's: one
@@ -234,7 +230,7 @@ impl Types {
                 let items = self.erase_items(targs);
                 let items = items.as_slice();
                 let regions = vec![Region::STATIC.raw(); self.list(args).len()];
-                let shape = self.erased_shape(shape);
+                let shape = self.erased_shape(ty, shape);
                 TyKind::Dynamic {
                     shape,
                     args: self.intern_list(&regions),
@@ -296,7 +292,7 @@ impl Types {
                 params,
                 result,
             } => TyKind::Function {
-                binders: if self.erased.on { binders } else { 0 },
+                binders: self.found_binder(ty, binders)?,
                 is_unsafe,
                 c_abi,
                 params: list(params)?,
@@ -366,15 +362,34 @@ impl Types {
         (args == List::EMPTY || args == self.item_marker) && !self.list(targs).iter().any(regional)
     }
 
-    /// `shape` with its binder's region count cleared, for the typer
-    /// ([`Types::keep_erased`]).
-    pub(super) fn erased_shape(&mut self, shape: List) -> List {
-        let words = self.list(shape);
-        if words[1] == 0 || self.erased.on {
+    /// The binder word of `ty`, whose own is `word`, with its regions
+    /// erased: none for the typer ([`Types::keep_erased`]).
+    fn erase_binder(&mut self, ty: TyId, word: u32) -> u32 {
+        match self.erased_binder(ty) {
+            _ if !self.erased.on => 0,
+            Some(binding) => self.intern_binder(&binding),
+            None => word,
+        }
+    }
+
+    /// [`Types::erase_binder`] if its list is already interned.
+    fn found_binder(&self, ty: TyId, word: u32) -> Option<u32> {
+        match self.erased_binder(ty) {
+            _ if !self.erased.on => Some(0),
+            Some(binding) => self.find_binder(&binding),
+            None => Some(word),
+        }
+    }
+
+    /// The shape `shape` of object `ty` with its binder's word erased.
+    pub(super) fn erased_shape(&mut self, ty: TyId, shape: List) -> List {
+        let word = self.list(shape)[1];
+        let erased = self.erase_binder(ty, word);
+        if erased == word {
             return shape;
         }
-        let mut words = words.to_vec();
-        words[1] = 0;
+        let mut words = self.list(shape).to_vec();
+        words[1] = erased;
         self.intern_list(&words)
     }
 }

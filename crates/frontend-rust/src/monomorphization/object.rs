@@ -728,8 +728,8 @@ impl Walk<'_> {
                     types: targs,
                 },
             );
-            let t = self.typed.types.erase_regions(t);
             let t = self.typed.normalize(t);
+            let t = self.typed.types.erase_regions(t);
             if self.typed.types.has_params(t) || self.typed.types.has_projections(t) {
                 return None;
             }
@@ -757,7 +757,7 @@ impl Walk<'_> {
     }
 
     /// A trait application's own type arguments (`targs` without `Self`),
-    /// regions erased and normalized: a slot's key.
+    /// normalized and regions erased: a slot's key.
     fn slot_args(&mut self, targs: List) -> List {
         let items: Vec<TyId> = self
             .typed
@@ -770,11 +770,11 @@ impl Walk<'_> {
         let items: Vec<TyId> = items
             .into_iter()
             .map(|t| {
-                let t = self.typed.types.erase_regions(t);
-                match self.typed.types.has_projections(t) {
+                let t = match self.typed.types.has_projections(t) {
                     true => self.typed.normalize(t),
                     false => t,
-                }
+                };
+                self.typed.types.erase_regions(t)
             })
             .collect();
         self.typed.types.intern_list(&items)

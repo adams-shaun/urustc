@@ -13,6 +13,7 @@ use crate::configuration::Platform;
 use crate::literal::{FloatTy, IntTy};
 use crate::names::FxMap;
 
+mod binding;
 pub mod carry;
 mod erase;
 mod listing;
@@ -319,7 +320,8 @@ pub enum TyKind {
     /// A function pointer or signature; `c_abi` is its calling convention
     /// ([`Conv`]: Rust's, `extern "C"`, or C's with a variadic tail).
     Function {
-        binders: u16,
+        /// The lifetimes it declares ([`Types::binder_count`]).
+        binders: u32,
         is_unsafe: bool,
         c_abi: Conv,
         params: List,
@@ -445,6 +447,8 @@ pub struct DynShape<'a> {
     pub principal: u32,
     /// The region count of the object's `for<..>` binder.
     pub binders: u32,
+    /// The binder's word ([`Types::binder_words`]).
+    pub word: u32,
     /// The equated associated type declarations, sorted.
     pub assoc: &'a [u32],
     /// The auto traits, sorted and distinct.
@@ -1259,7 +1263,8 @@ impl Types {
         let count = words[2] as usize;
         DynShape {
             principal: words[0],
-            binders: words[1],
+            binders: self.binder_count(words[1]),
+            word: words[1],
             assoc: &words[3..3 + count],
             autos: &words[3 + count..],
         }
@@ -1294,18 +1299,6 @@ impl Types {
         words.extend_from_slice(assoc);
         words.extend_from_slice(autos);
         self.intern_list(&words)
-    }
-
-    /// Whether object shapes `s` and `t` agree up to their binders' region
-    /// counts, which region erasure clears ([`Self::erased_shape`]: a
-    /// closure over `&dyn Fn(&str) -> usize` meets its erased
-    /// `FnOnce<(&dyn Fn(&str) -> usize,)>` application).
-    pub fn same_erased_shape(&self, s: List, t: List) -> bool {
-        if s == t || self.keeps_binders() {
-            return s == t;
-        }
-        let (x, y) = (self.list(s), self.list(t));
-        x.len() == y.len() && x[0] == y[0] && x[2..] == y[2..]
     }
 
     /// The trait object `dyn Principal<args, targs> + autos + 'region`
@@ -2041,7 +2034,7 @@ impl Types {
     ) -> TyId {
         let params = self.intern_list(params);
         self.intern(TyKind::Function {
-            binders: binders as u16,
+            binders,
             is_unsafe,
             c_abi,
             params,
@@ -3088,7 +3081,7 @@ impl Types {
             } => {
                 let statics: Vec<u32> = vec![Region::STATIC.raw(); self.list(args).len()];
                 let items = self.static_items(targs);
-                let shape = self.erased_shape(shape);
+                let shape = self.erased_shape(ty, shape);
                 TyKind::Dynamic {
                     shape,
                     args: self.intern_list(&statics),

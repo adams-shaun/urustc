@@ -241,7 +241,7 @@ fn export(from: &Types, to: &mut Types, ty: TyId) -> Option<TyId> {
                 .map(|&t| export(from, to, t))
                 .collect();
             let result = export(from, to, result)?;
-            return Some(to.function_abi(u32::from(binders), &params?, result, is_unsafe, c_abi));
+            return Some(to.function_abi(binders, &params?, result, is_unsafe, c_abi));
         }
         TyKind::ConstValue { ty, value } => return Some(to.const_value(ty, from.value(value))),
         _ => return None,

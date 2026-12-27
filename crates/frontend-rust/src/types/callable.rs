@@ -1325,14 +1325,16 @@ impl Cx<'_> {
                 Region::var(super::quantified::EXISTENTIAL + cx.proofs.existentials)
             };
             let own: Vec<Region> = match self.out.types.kind(actual) {
-                TyKind::Function { binders, .. } => (0..binders).map(|_| fresh(self)).collect(),
+                TyKind::Function { binders, .. } => (0..self.out.types.binder_count(binders))
+                    .map(|_| fresh(self))
+                    .collect(),
                 _ => continue,
             };
             // The condition's own regions are placeholders. Its inputs and
             // output normalize once opened: an assumption's value names
             // the body's lifetimes (`T: Sequence<Item = &'a u8>`).
             let theirs: Vec<Region> = match self.out.types.kind(sig) {
-                TyKind::Function { binders, .. } => (0..u32::from(binders))
+                TyKind::Function { binders, .. } => (0..self.out.types.binder_count(binders))
                     .map(|i| Region::bound(super::quantified::QDEPTH, i))
                     .collect(),
                 _ => continue,

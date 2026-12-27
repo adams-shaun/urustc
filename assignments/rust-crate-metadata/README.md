@@ -157,6 +157,12 @@ Design the artifact and reader so separate compilation scales to `core`:
   every crate computes alike, and a closure or an `async` block with the crate
   that declares it
   ([test](../../validation/suite/rust-crate-metadata/tests/spec/hosted-shared-type-identities/)).
+  Lifetimes count only where a type's own binder declares them. The names and
+  the order in the binder tell nothing apart, but `for<'a> fn(&'a str) -> &'a str`
+  is not `for<'a> fn(&'a str) -> &'static str`: if `Any` took one for the other, a
+  borrowed result would outlive its input. Code generation, which erases
+  lifetimes, must keep these types apart as well
+  ([test](../../validation/suite/rust-crate-metadata/tests/spec/hosted-bound-lifetime-identities/)).
 - **Carry the full generic and callable frame.** Record early-bound versus
   late-bound lifetimes and distinguish impl- or trait-captured lifetimes from a
   method's own lifetimes so concrete dispatch reconstructs method arguments

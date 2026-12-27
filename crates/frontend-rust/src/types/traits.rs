@@ -3239,7 +3239,11 @@ pub fn match_deferring(
                 TyKind::Dynamic {
                     shape: t, targs: y, ..
                 },
-            ) if s == t && (types.keeps_binders() || types.dyn_shape(s).binders == 0) => {
+            ) if match types.keeps_binders() {
+                true => types.same_object(a, b),
+                false => s == t && types.dyn_shape(s).binders == 0,
+            } =>
+            {
                 pairs.extend(
                     types
                         .list(x)
@@ -3279,21 +3283,21 @@ pub fn match_deferring(
             }
             (
                 TyKind::Function {
-                    binders: h,
                     is_unsafe: u,
                     c_abi: c,
                     params: x,
                     result: r,
+                    ..
                 },
                 TyKind::Function {
-                    binders: k,
                     is_unsafe: v,
                     c_abi: d,
                     params: y,
                     result: q,
+                    ..
                 },
             ) if (u, c) == (v, d)
-                && (h == k || !types.keeps_binders())
+                && types.same_binding(a, b)
                 && types.list(x).len() == types.list(y).len() =>
             {
                 pairs.extend(

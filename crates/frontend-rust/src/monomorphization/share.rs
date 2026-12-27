@@ -77,6 +77,12 @@ fn region(key: &mut Lanes, r: Region) {
     }));
 }
 
+/// Adds a callable type's binder by its words.
+fn binder(key: &mut Lanes, words: &[u32]) {
+    key.add(words.len() as u64);
+    words.iter().for_each(|&word| key.add(u64::from(word)));
+}
+
 impl Sharing {
     /// How the unit shares instances, whose own identity is `library`'s
     /// if it is one, with the libraries of its overflow checks and panic
@@ -229,7 +235,7 @@ impl Sharing {
                 result,
             } => {
                 tag(7, u64::from(is_unsafe) << 8 | c_abi as u64);
-                key.add(u64::from(binders));
+                binder(key, types.binder_words(binders));
                 return self.list(k, typed, (key, last), types.list(params))
                     && self.list(k, typed, (key, last), &[result]);
             }
@@ -254,7 +260,8 @@ impl Sharing {
                 shape, args, targs, ..
             } => {
                 let shape = types.dyn_shape(shape);
-                tag(11, u64::from(shape.binders));
+                tag(11, 0);
+                binder(key, types.binder_words(shape.word));
                 key.add((shape.assoc.len() as u64) << 32 | shape.autos.len() as u64);
                 for &r in types.list(args) {
                     region(key, Region::from_raw(r));

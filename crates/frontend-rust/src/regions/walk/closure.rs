@@ -864,7 +864,6 @@ impl Walk<'_, '_> {
         let TyKind::Function { binders, .. } = typed.types.kind(expected) else {
             return;
         };
-        let binders = u32::from(binders);
         let mut count = binders;
         let g = &mut self.rx.g;
         let rt = &mut self.rx.rt;
@@ -953,7 +952,6 @@ impl Walk<'_, '_> {
             Some(written) => self.fresh_holes(written, result, 0),
             None => given_result,
         };
-        let binders = u32::from(binders);
         (self.rx.rt.t).function_abi(binders, &params, result, is_unsafe, c_abi)
     }
 
@@ -1005,7 +1003,7 @@ impl Walk<'_, '_> {
         let typed = self.rx.typed;
         let universals = if deduced { 0 } else { self.rx.g.universals };
         let (function, binders) = match typed.types.kind(sig) {
-            TyKind::Function { binders, .. } => (true, u32::from(binders)),
+            TyKind::Function { binders, .. } => (true, binders),
             _ => (false, 0),
         };
         let mut count = binders;
@@ -1111,13 +1109,7 @@ impl Walk<'_, '_> {
                 true => self.fresh_universals(result),
                 false => result,
             };
-            return (self.rx.rt.t).function_abi(
-                u32::from(binders),
-                &items,
-                result,
-                is_unsafe,
-                c_abi,
-            );
+            return (self.rx.rt.t).function_abi(binders, &items, result, is_unsafe, c_abi);
         }
         for (at, item) in items.iter_mut().enumerate() {
             *item = match annotations.get(at).copied().flatten() {
@@ -1132,7 +1124,7 @@ impl Walk<'_, '_> {
         self.rx
             .rt
             .t
-            .function_abi(u32::from(binders), &items, result, is_unsafe, c_abi)
+            .function_abi(binders, &items, result, is_unsafe, c_abi)
     }
 
     /// Signature `sig` of closure `id` as its calls and callable bounds
@@ -1157,7 +1149,6 @@ impl Walk<'_, '_> {
         else {
             return sig;
         };
-        let stated = u32::from(stated);
         if stated > 0 && rec.expected == crate::names::NONE {
             return sig;
         }
@@ -1188,7 +1179,6 @@ impl Walk<'_, '_> {
             // A written part may state the expectation's lifetimes already
             // (`|n| -> Result<_, ()>`'s `_`): the other parts join them, as
             // those of a signature that keeps the expectation's binder do.
-            let binders = u32::from(binders);
             if stated > 0 && binders > 0 && !rec.bound_sig {
                 return sig;
             }

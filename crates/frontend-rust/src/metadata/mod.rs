@@ -285,6 +285,9 @@
 //! Bodies are no part of the interface either ([`bodies`]); the sites in them
 //! state their lines.
 //!
+//! Version 53: an erased function pointer or object states where its binder's
+//! lifetimes were ([`Binder`]), which tell it from others.
+//!
 //! A source core's roles bind its language and diagnostic items to its
 //! own declarations: a role naming another crate's declaration is
 //! refused at admission.
@@ -350,7 +353,7 @@ pub const MAGIC: [u8; 8] = *b"RGSMETA\n";
 /// is loaded, before anything links.
 pub const ABI: u8 = 1;
 /// The artifact schema version, at bytes 13..15.
-pub const VERSION: u16 = 52;
+pub const VERSION: u16 = 53;
 pub const GENERATED_ROW: u16 = 16;
 
 /// Whether a crate for `platform` can use the crate `name`, compiled for
@@ -557,6 +560,36 @@ pub mod tag {
 }
 
 /// One decoded type record; type operands are record indices.
+/// A function pointer's or object's binder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Binder {
+    /// The number of lifetimes it declares.
+    Declared(u32),
+    /// Where they are in an erased type
+    /// ([`crate::types::ty::Types::binder_words`], version 53).
+    Places(Vec<u32>),
+}
+
+/// The word before a binder's list of places: more than the lifetimes that
+/// any binder declares.
+pub const PLACES: u32 = 1 << 16;
+
+/// Reads a binder: its number of lifetimes, or [`PLACES`] and its list.
+fn read_binder(r: &mut Reader<'_>) -> WResult<Binder> {
+    match r.vu32()? {
+        PLACES => {
+            let n = r.vcount(1)?;
+            let places = r.list(n, |r| r.vu32())?;
+            match places.first() {
+                Some(1..PLACES) => Ok(Binder::Places(places)),
+                _ => Err(BAD_TYPE),
+            }
+        }
+        count @ 0..PLACES => Ok(Binder::Declared(count)),
+        _ => Err(BAD_TYPE),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TypeRecord {
     Never,
@@ -577,7 +610,7 @@ pub enum TypeRecord {
     /// `'static` or a bound region) and the referent.
     Reference(bool, u32, u32),
     Function {
-        binders: u16,
+        binders: Binder,
         is_unsafe: bool,
         c_abi: crate::types::ty::Conv,
         params: Vec<u32>,
@@ -670,7 +703,7 @@ pub enum TypeRecord {
     },
     Dyn {
         principal: Option<(u32, u32)>,
-        binders: u32,
+        binders: Binder,
         assoc: Vec<(u32, u32)>,
         autos: Vec<(u32, u32)>,
         args: Vec<u32>,
@@ -2946,7 +2979,7 @@ fn read_type(r: &mut Reader<'_>) -> WResult<TypeRecord> {
         tag::POINTER => TypeRecord::Pointer(r.bool()?, r.vu32()?),
         tag::REFERENCE => TypeRecord::Reference(r.bool()?, r.vregion()?, r.vu32()?),
         tag::FUNCTION => {
-            let binders = u16::try_from(r.vu32()?).map_err(|_| BAD_TYPE)?;
+            let binders = read_binder(r)?;
             let is_unsafe = r.bool()?;
             let conv = usize::from(r.u8()?);
             let c_abi =
@@ -3029,7 +3062,7 @@ fn read_type(r: &mut Reader<'_>) -> WResult<TypeRecord> {
                 true => Some((r.vu32()?, r.vu32()?)),
                 false => None,
             };
-            let binders = r.vu32()?;
+            let binders = read_binder(r)?;
             let idents = |r: &mut Reader<'_>| -> WResult<Vec<(u32, u32)>> {
                 let n = r.vcount(2)?;
                 r.list(n, |r| Ok((r.vu32()?, r.vu32()?)))
@@ -3120,12 +3153,12 @@ fn check_type(record: &TypeRecord, index: u32, ndeps: u32) -> WResult<()> {
         // `'static` or bound regions; identities of declared crates.
         TypeRecord::Dyn {
             principal,
-            binders,
             assoc,
             autos,
             args,
             targs,
             region,
+            ..
         } => {
             let crate_ok = |&(krate, _): &(u32, u32)| krate <= ndeps;
             let ok = principal.iter().chain(assoc).chain(autos).all(crate_ok)
@@ -3133,7 +3166,6 @@ fn check_type(record: &TypeRecord, index: u32, ndeps: u32) -> WResult<()> {
                     .iter()
                     .chain(std::iter::once(region))
                     .all(|&r| region_ok(r))
-                && *binders < 1 << 16
                 && (principal.is_some()
                     || (args.is_empty() && targs.is_empty() && assoc.is_empty()))
                 && assoc.len() <= targs.len();

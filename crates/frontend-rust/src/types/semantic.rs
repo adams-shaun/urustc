@@ -3892,7 +3892,7 @@ fn signature_projections(
                 binders,
                 ..
             } => {
-                scopes.push((depth + 1, u32::from(binders)));
+                scopes.push((depth + 1, binders));
                 stack.push((result, depth + 1));
                 stack.extend(types.list(params).iter().rev().map(|&p| (p, depth + 1)));
             }

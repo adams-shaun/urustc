@@ -124,20 +124,17 @@ impl Cx<'_> {
                 items.push(result);
                 for item in &mut items {
                     if labels.unbound {
-                        let mut unbound = Unbound(binders.into());
+                        let mut unbound = Unbound(binders);
                         *item = fold_regions(&mut self.out.types, *item, 0, &mut unbound);
                     }
                     *item = self.label_with(*item, depth + 1, next, labels);
                 }
                 let result = items.pop().expect("the result");
                 let params = items;
-                return self.out.types.function_abi(
-                    u32::from(binders),
-                    &params,
-                    result,
-                    is_unsafe,
-                    c_abi,
-                );
+                return self
+                    .out
+                    .types
+                    .function_abi(binders, &params, result, is_unsafe, c_abi);
             }
             TyKind::Adt { def, args, targs } => {
                 let mut raws: Vec<u32> = self.out.types.list(args).to_vec();
@@ -379,7 +376,7 @@ impl Cx<'_> {
             .collect();
         let result = self.out.types.subst(result, s);
         let types = &mut self.out.types;
-        let sig = types.function_abi(u32::from(binders), &params, result, is_unsafe, c_abi);
+        let sig = types.function_abi(binders, &params, result, is_unsafe, c_abi);
         let args = match raws.is_empty() {
             true => types.item_marker,
             false => types.intern_list(&raws),

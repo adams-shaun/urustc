@@ -544,7 +544,7 @@ impl super::Typed {
             .map(|t| super::quantified::fill_static(self, t))
             .collect();
         let result = super::quantified::fill_static(self, result);
-        (self.types).function(u32::from(binders), &params, result, false)
+        (self.types).function(binders, &params, result, false)
     }
 
     /// Marked signature `sig` of async closure `id` ([`Self::marked_body`])
@@ -578,7 +578,7 @@ impl super::Typed {
             targs: self.types.closures[id as usize].identity,
         };
         let future = self.types.intern(future);
-        (self.types).function(u32::from(binders), &params, future, false)
+        (self.types).function(binders, &params, future, false)
     }
 
     /// The late-bound regions of closure `id`'s signature `sig`, as the region
@@ -834,7 +834,7 @@ fn signature_regions(types: &mut Types, sig: TyId) -> (u32, Vec<usize>, Vec<(Reg
         ends.push(regions.0.len());
     }
     fold_regions(types, result, 0, &mut regions);
-    (u32::from(binders), ends, regions.0)
+    (types.binder_count(binders), ends, regions.0)
 }
 
 /// [`super::Typed::generated_holds`] of a body of kind `kind`.

@@ -1225,7 +1225,7 @@ impl Infer {
                 self.place += pointer;
                 let scope = self.pointer_scope;
                 if pointer > 0 {
-                    self.pointer_scope = u32::from(binders);
+                    self.pointer_scope = types.binder_count(binders);
                 }
                 let params = list(self, types, params);
                 self.quiet_result = quiet;
@@ -1236,15 +1236,11 @@ impl Infer {
                 self.pointer_scope = scope;
                 if params.iter().all(|t| t.as_canon().is_some()) && result.as_canon().is_some() {
                     let items = canon_items(&params);
-                    return T::canon(types.function_abi(
-                        u32::from(binders),
-                        &items,
-                        result.0,
-                        is_unsafe,
-                        c_abi,
-                    ));
+                    return T::canon(
+                        types.function_abi(binders, &items, result.0, is_unsafe, c_abi),
+                    );
                 }
-                self.function_abi(u32::from(binders), &params, result, is_unsafe, c_abi)
+                self.function_abi(binders, &params, result, is_unsafe, c_abi)
             }
             TyKind::Adt {
                 def,
@@ -1547,7 +1543,6 @@ impl Infer {
                     result,
                 } if from != is_unsafe => {
                     let params: Vec<TyId> = types.list(params).to_vec();
-                    let binders = u32::from(binders);
                     T::canon(types.function_abi(binders, &params, result, is_unsafe, c_abi))
                 }
                 _ => t,
@@ -1573,7 +1568,7 @@ impl Infer {
         let t = self.shallow(t);
         match t.as_canon() {
             Some(ty) => match types.kind(ty) {
-                TyKind::Function { binders, .. } => u32::from(binders),
+                TyKind::Function { binders, .. } => types.binder_count(binders),
                 _ => 0,
             },
             None => match self.shapes[(t.0 & !LOCAL) as usize] {

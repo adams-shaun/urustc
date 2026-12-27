@@ -252,7 +252,7 @@ impl Cx<'_> {
         &mut self,
         def: u32,
         (params, result): (&[TyId], TyId),
-        binders: u16,
+        binders: u32,
         targs: List,
     ) {
         let types = &mut self.out.types;

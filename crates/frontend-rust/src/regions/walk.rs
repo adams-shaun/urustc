@@ -3624,10 +3624,7 @@ impl<'r, 'a> Walk<'r, 'a> {
                     Some(result) => self.annotation(result, depth + 1),
                     None => UNIT,
                 };
-                self.rx
-                    .rt
-                    .t
-                    .function(u32::from(binders), &types, result, is_unsafe)
+                self.rx.rt.t.function(binders, &types, result, is_unsafe)
             }
             _ => self.rx.rt.hole,
         }

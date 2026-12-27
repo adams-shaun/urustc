@@ -3,9 +3,9 @@
 //! body's or an instance identity's, [`crate::regions`]).
 //!
 //! The hash is FNV-1a over each node's variant, its scalar fields and its
-//! parts. Free regions are omitted and bound ones kept by binder depth
-//! and index, with each function pointer's and object's binder count, as
-//! rustc's identity keeps its bound regions (`for<'a> fn(&'a u8)` is not
+//! parts. Regions are omitted, but each function pointer and object has the
+//! places its binder's lifetimes are in ([`Types::binding`]), as rustc's
+//! identity keeps its bound regions (`for<'a> fn(&'a u8)` is not
 //! `fn(&'static u8)`). Definitions, closures and constants are their
 //! numbers in the compiling crate: one identity per type within a
 //! compilation (rustc's is also stable across crates).
@@ -21,7 +21,7 @@
 //! the order of those words.
 
 use super::Typed;
-use super::ty::{List, Region, TyId, TyKind, Types};
+use super::ty::{List, TyId, TyKind, Types};
 use crate::names::{Crate, DefKind, NONE};
 
 /// How definitions enter an identity: the compiling crate, and whether
@@ -110,29 +110,17 @@ fn word(hash: &mut u128, w: u32) {
     }
 }
 
-/// A region's word: a bound region's depth and index, else none.
-fn region(hash: &mut u128, r: Region) {
-    match r.as_bound() {
-        Some((depth, index)) => {
-            word(hash, 1 + depth);
-            word(hash, index);
-        }
-        None => word(hash, 0),
-    }
+/// Folds the binder of callable type `t`.
+fn binder(types: &Types, hash: &mut u128, t: TyId) {
+    types.binding(t).into_iter().for_each(|w| word(hash, w));
 }
 
-fn regions(types: &Types, hash: &mut u128, args: List) {
-    for &r in types.list(args) {
-        region(hash, Region::from_raw(r));
-    }
-}
-
-/// Folds the object type over `shape`, `args` and `targs` as every crate
-/// that names it does: each list and the lists' lengths, the equalities (each
+/// Folds object type `object` over `shape` and `targs` as every crate that
+/// names it does: each list and the lists' lengths, the equalities (each
 /// with its value) and the auto traits in the order of their identities.
 fn shared_object(
     types: &Types,
-    (shape, args, targs): (List, List, List),
+    (object, shape, targs): (TyId, List, List),
     hash: &mut u128,
     scope: Scope<'_>,
 ) {
@@ -141,12 +129,10 @@ fn shared_object(
         .list(targs)
         .split_at(types.list(targs).len() - shape.assoc.len());
     let lengths = [targs.len(), values.len(), shape.autos.len()].map(|n| n as u32);
-    [OBJECT, shape.binders]
-        .into_iter()
-        .chain(scope.def(shape.principal))
+    ([OBJECT].into_iter().chain(scope.def(shape.principal)))
         .chain(lengths)
         .for_each(|w| word(hash, w));
-    regions(types, hash, args);
+    binder(types, hash, object);
     for &t in targs {
         fold(types, t, hash, scope);
     }
@@ -172,12 +158,10 @@ const OBJECT: u32 = 17;
 fn fold(types: &Types, t: TyId, hash: &mut u128, scope: Scope<'_>) {
     let kind = types.kind(t);
     let shared = scope.shared;
-    if let TyKind::Dynamic {
-        shape, args, targs, ..
-    } = kind
+    if let TyKind::Dynamic { shape, targs, .. } = kind
         && shared
     {
-        return shared_object(types, (shape, args, targs), hash, scope);
+        return shared_object(types, (t, shape, targs), hash, scope);
     }
     let (tag, words, items): (u32, [u32; 3], &[TyId]) = match kind {
         TyKind::Never => (0, [0; 3], &[]),
@@ -188,14 +172,13 @@ fn fold(types: &Types, t: TyId, hash: &mut u128, scope: Scope<'_>) {
         TyKind::Pointer { mutable, .. } => (5, [u32::from(mutable), 0, 0], &[]),
         TyKind::Reference { mutable, .. } => (6, [u32::from(mutable), 0, 0], &[]),
         TyKind::Function {
-            binders,
             is_unsafe,
             c_abi,
             params,
             ..
         } => (
             7,
-            [u32::from(binders), u32::from(is_unsafe), c_abi as u32],
+            [u32::from(is_unsafe), c_abi as u32, 0],
             types.list(params),
         ),
         TyKind::FnItem { def, targs, .. } => {
@@ -238,13 +221,14 @@ fn fold(types: &Types, t: TyId, hash: &mut u128, scope: Scope<'_>) {
     word(hash, tag);
     words.into_iter().for_each(|w| word(hash, w));
     match kind {
-        TyKind::Reference { region: r, .. } => region(hash, r),
-        TyKind::Adt { args, .. } => regions(types, hash, args),
-        // An object's identity words (its principal, binder count,
-        // equalities and auto traits) and its principal's lifetimes.
-        TyKind::Dynamic { shape, args, .. } => {
-            types.list(shape).iter().for_each(|&w| word(hash, w));
-            regions(types, hash, args);
+        TyKind::Function { .. } => binder(types, hash, t),
+        // An object's identity words are its principal, equalities and auto
+        // traits.
+        TyKind::Dynamic { shape, .. } => {
+            let shape = types.dyn_shape(shape);
+            let words = [shape.principal, shape.assoc.len() as u32];
+            (words.iter().chain(shape.assoc).chain(shape.autos)).for_each(|&w| word(hash, w));
+            binder(types, hash, t);
         }
         _ => {}
     }

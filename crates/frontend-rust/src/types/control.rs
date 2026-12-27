@@ -2856,7 +2856,7 @@ impl Body<'_, '_> {
             (Some(c), Some(r)) if c.bound == u64::MAX => {
                 let types = &mut self.cx.out.types;
                 let count = match types.kind(c.sig) {
-                    TyKind::Function { binders, .. } => usize::from(binders),
+                    TyKind::Function { binders, .. } => binders as usize,
                     _ => 0,
                 };
                 let own = vec![super::ty::Region::AUTOREF; count];

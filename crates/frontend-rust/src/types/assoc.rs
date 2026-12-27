@@ -2065,14 +2065,9 @@ fn same_erased_step(
         }
         // An object's regions (its own lifetime arguments and bound) are
         // erased too, so is its binder's region count.
-        (
-            TyKind::Dynamic {
-                shape: s, targs: x, ..
-            },
-            TyKind::Dynamic {
-                shape: t, targs: y, ..
-            },
-        ) => types.same_erased_shape(s, t) && push_lists(x, y, stack),
+        (TyKind::Dynamic { targs: x, .. }, TyKind::Dynamic { targs: y, .. }) => {
+            types.same_object(a, b) && push_lists(x, y, stack)
+        }
         (
             TyKind::Pointer {
                 mutable: m,
@@ -2103,21 +2098,21 @@ fn same_erased_step(
         }
         (
             TyKind::Function {
-                binders: h,
                 is_unsafe: u,
                 c_abi: c,
                 params: p,
                 result: r,
+                ..
             },
             TyKind::Function {
-                binders: k,
                 is_unsafe: v,
                 c_abi: d,
                 params: q,
                 result: t,
+                ..
             },
         ) => {
-            if (u, c) != (v, d) || (h != k && types.keeps_binders()) {
+            if (u, c) != (v, d) || !types.same_binding(a, b) {
                 return false;
             }
             stack.push((r, t));

@@ -409,6 +409,6 @@ impl Cx<'_> {
             *base = mutable(*base);
         }
         let result = mutable(result);
-        types.function(u32::from(binders), &inputs, result, false)
+        types.function(binders, &inputs, result, false)
     }
 }

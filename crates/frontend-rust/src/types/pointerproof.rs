@@ -496,8 +496,7 @@ impl Body<'_, '_> {
             } => {
                 let id = w.scopes.len() as u32 + 1;
                 let parent = w.chain.last().copied().unwrap_or(0);
-                w.scopes
-                    .push((parent, u32::from(binders), w.chain.len() as u32 + 1));
+                w.scopes.push((parent, binders, w.chain.len() as u32 + 1));
                 self.pointer_block(w, id);
                 let opened: Vec<Region> = (0..binders)
                     .map(|_| self.fresh_region(node, "quantified-proof"))

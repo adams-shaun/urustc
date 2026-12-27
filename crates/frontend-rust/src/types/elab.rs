@@ -942,7 +942,6 @@ impl Cx<'_> {
             let params: Vec<TyId> = params.iter().map(|t| t.0).collect();
             if lower.firsts.is_some() {
                 let params = self.out.types.intern_list(&params);
-                let binders = binders as u16;
                 let kind = TyKind::Function {
                     binders,
                     is_unsafe,
