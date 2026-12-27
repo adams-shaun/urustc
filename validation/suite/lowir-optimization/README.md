@@ -1165,6 +1165,15 @@ with its address in the lower 32 bits. An address has no more bits on this
 target. So look for the part of the number that these bits come from, and use
 that one. In `overlapping` and `aligned` other bits have a part in them.
 
+In `764-wasm-pairs-in-one-number` (`tests/regression/o2`), a slice is again one
+number, and here both halves are used. WebAssembly has registers of 32 and of
+64 bits, so split only the numbers that the program packs and takes apart.
+Values that flow into each other through phis, selects and bit operations are
+split together or not at all: count for all of them what it saves and costs. A
+load becomes two, which also do not wait for each other when the halves were
+stored one by one. `product` needs the whole number, and the copy in `bits` all
+of its bits.
+
 In `763-counters-end-with-their-loop` (`tests/regression/o3`), a loop moves on a
 position that the code around it uses too. An engine for WebAssembly gives the
 values that phis join one place, which can be in memory in a large function.

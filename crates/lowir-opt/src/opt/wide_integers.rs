@@ -33,6 +33,8 @@ struct WideIntegers<'a, 'ctx> {
     prev: InstId,
     location: u32,
     sign_pairs: bool,
+    /// The values to split where others stay whole.
+    chosen: Option<Vec<bool>>,
 }
 macro_rules! r {
     ($b:expr, $f:ident, $i:expr) => {
@@ -66,6 +68,7 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
             prev: kNoId,
             location: 0,
             sign_pairs: false,
+            chosen: None,
         }
     }
     #[inline(always)]
@@ -79,6 +82,9 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
     }
 
     fn wide(&self, v: Value) -> bool {
+        if let Some(chosen) = &self.chosen {
+            return v.is(ValueKind::Temp) && chosen.get(v.index as usize) == Some(&true);
+        }
         let body = self.body();
         if !v.is(ValueKind::Temp) || r!(body, temps, v.index).r#type != self.whole {
             return false;
@@ -108,7 +114,7 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
         )
     }
     fn touches(&self, inst: &Instruction) -> bool {
-        if inst.r#type.kind() == self.whole.kind()
+        if (self.chosen.is_none() && inst.r#type.kind() == self.whole.kind())
             || (inst.result != kNoId && self.wide(Value::temp(inst.result)))
         {
             return true;
@@ -122,6 +128,10 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
         any
     }
     fn expandable(&self, inst: &Instruction) -> bool {
+        if self.chosen.is_some() {
+            return (self.passes_halves(inst) && self.wide(Value::temp(inst.result)))
+                || self.reads_halves(inst);
+        }
         let i128 = inst.r#type.kind() == self.whole.kind();
         match inst.op {
             Opcode::Phi | Opcode::Copy => i128,
@@ -180,6 +190,9 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
             return Ok(Pair { lo, hi });
         }
         if self.bits == 32 && !self.wide(v) {
+            if self.chosen.is_some() {
+                return self.unpack(v);
+            }
             return Ok(Pair {
                 lo: v,
                 hi: crate::compat::cpp_try!(self.literal(0)),
@@ -271,6 +284,13 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
         inst.ops[0] = a;
         inst.ops[1] = b;
         self.emit(inst, Type::scalar(TypeKind::I64))
+    }
+    /// Whether a number in two halves is not zero.
+    fn not_zero(&mut self, v: Value) -> Result<Value, BadAlloc> {
+        let value = self.pair(v)?;
+        let combined = self.binary(BinaryOp::Or, value.lo, value.hi)?;
+        let zero = self.literal(0)?;
+        self.compare(ComparePredicate::Ne, combined, zero)
     }
     fn select(&mut self, cond: Value, a: Value, b: Value) -> Result<Value, BadAlloc> {
         if a == b {
@@ -441,6 +461,12 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
                         },
                     ));
                 }
+                Opcode::Copy if inst.r#type != self.whole => {
+                    let mut keep = *inst;
+                    keep.ops[0] = self.pair(inst.ops[0])?.lo;
+                    w!(self.body_mut(), instructions, id) = keep;
+                    return Ok(());
+                }
                 Opcode::Const | Opcode::Copy => r = crate::compat::cpp_try!(self.pair(inst.ops[0])),
                 Opcode::Binary => {
                     let op = BinaryOp(inst.sub);
@@ -509,7 +535,10 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
                     if op == ConvertOp::Trunc {
                         let lo = crate::compat::cpp_try!(self.pair(inst.ops[0])).lo;
                         let mut keep = make_instruction(
-                            if inst.r#type.kind() == self.half.kind() {
+                            if inst.r#type.kind() == self.half.kind()
+                                || (self.chosen.is_some()
+                                    && u64::from(integer_bits(inst.r#type.kind())) == self.bits)
+                            {
                                 Opcode::Copy
                             } else {
                                 Opcode::Convert
@@ -552,7 +581,11 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
                         ));
                     } else {
                         r.lo = if u64::from(integer_bits(from.kind())) == self.bits {
-                            v
+                            if self.chosen.is_some() {
+                                self.number(v)?
+                            } else {
+                                v
+                            }
                         } else {
                             crate::compat::cpp_try!(self.convert(op, self.half, from, v))
                         };
@@ -601,9 +634,13 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
                         ));
                         let high = crate::compat::cpp_try!(self.compare(strict, a.hi, other.hi));
                         let lower = crate::compat::cpp_try!(self.compare(low, a.lo, other.lo));
-                        crate::compat::cpp_try!(self.select(same, lower, high))
+                        if self.chosen.is_some() {
+                            self.choose_truth(same, lower, high)?
+                        } else {
+                            crate::compat::cpp_try!(self.select(same, lower, high))
+                        }
                     };
-                    let result_type = if self.bits == 32 {
+                    let result_type = if self.bits == 32 && self.chosen.is_none() {
                         self.half
                     } else {
                         r!(self.body(), temps, inst.result).r#type
@@ -620,14 +657,21 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
                 Opcode::Select => {
                     let a = crate::compat::cpp_try!(self.pair(inst.ops[1]));
                     let other = crate::compat::cpp_try!(self.pair(inst.ops[2]));
-                    r.lo = crate::compat::cpp_try!(self.select(inst.ops[0], a.lo, other.lo));
-                    r.hi = crate::compat::cpp_try!(self.select(inst.ops[0], a.hi, other.hi));
+                    let mut chooses = inst.ops[0];
+                    if self.wide(chooses) {
+                        chooses = self.not_zero(chooses)?;
+                    }
+                    r.lo = crate::compat::cpp_try!(self.select(chooses, a.lo, other.lo));
+                    r.hi = crate::compat::cpp_try!(self.select(chooses, a.hi, other.hi));
                 }
                 Opcode::Load => {
                     let at = inst.ops[0];
                     let mut load = make_instruction(Opcode::Load, self.half);
                     if self.bits == 32 {
                         load.flags = inst.flags;
+                    }
+                    if self.chosen.is_some() {
+                        load.flags &= !IF_TYPED.0;
                     }
                     if at.is(ValueKind::Slot) && self.slot_lo[at.index as usize] != kNoId {
                         load.ops[0] = Value::slot(self.slot_lo[at.index as usize]);
@@ -647,6 +691,9 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
                     let at = inst.ops[1];
                     let mut store = make_instruction(Opcode::Store, self.half);
                     store.flags = inst.flags;
+                    if self.chosen.is_some() {
+                        store.flags &= !IF_TYPED.0;
+                    }
                     if at.is(ValueKind::Slot) && self.slot_lo[at.index as usize] != kNoId {
                         store.ops[0] = v.lo;
                         store.ops[1] = Value::slot(self.slot_lo[at.index as usize]);
@@ -726,7 +773,7 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
                     return Ok(v);
                 }
                 let p = this.halves[v.index as usize];
-                if this.bits == 32 {
+                if this.bits == 32 && this.chosen.is_none() {
                     return this.compose_words(p);
                 }
                 if p.hi.is(ValueKind::Integer)
@@ -785,12 +832,7 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
                 if (rewritten.op == Opcode::Branch || rewritten.op == Opcode::Select)
                     && self.wide(rewritten.ops[0])
                 {
-                    let value = crate::compat::cpp_try!(self.pair(rewritten.ops[0]));
-                    let combined =
-                        crate::compat::cpp_try!(self.binary(BinaryOp::Or, value.lo, value.hi));
-                    let zero = crate::compat::cpp_try!(self.literal(0));
-                    rewritten.ops[0] =
-                        crate::compat::cpp_try!(self.compare(ComparePredicate::Ne, combined, zero));
+                    rewritten.ops[0] = self.not_zero(rewritten.ops[0])?;
                 }
             }
             for op in &mut rewritten.ops[..3] {
@@ -812,7 +854,7 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
             let r = Value::temp(inst.result);
             self.kept[inst.result as usize] = 1;
             self.prev = id;
-            if self.bits == 32 {
+            if self.bits == 32 && self.chosen.is_none() {
                 self.halves[r.index as usize] = crate::compat::cpp_try!(self.split_words(r));
                 return Ok(true);
             }
@@ -907,7 +949,12 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
                 return Ok(false);
             }
             crate::compat::cpp_try!(self.c.ensure_cfg_light());
-            crate::compat::cpp_try!(self.split_slots());
+            if self.chosen.is_some() {
+                let slots = self.body().slots.len();
+                vector::assign(&mut self.slot_lo, slots, kNoId)?;
+            } else {
+                self.split_slots()?;
+            }
             let temps = self.body().temps.len() as u32;
             crate::compat::cpp_try!(vector::assign(
                 &mut self.halves,
@@ -928,7 +975,7 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
                 {
                     let r = Value::temp(t);
                     self.kept[t as usize] = 1;
-                    if self.bits == 32 {
+                    if self.bits == 32 && self.chosen.is_none() {
                         self.halves[t as usize] = crate::compat::cpp_try!(self.split_words(r));
                         continue;
                     }
@@ -983,6 +1030,7 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
                         crate::compat::cpp_try!(self.expand(i, &inst, &mut phis));
                         let in_place = (inst.op == Opcode::Convert
                             && ConvertOp(inst.sub) == ConvertOp::Trunc)
+                            || (inst.op == Opcode::Copy && inst.r#type != self.whole)
                             || inst.op == Opcode::Compare;
                         if in_place {
                             prev = i;
@@ -1039,6 +1087,17 @@ impl Drop for WideIntegers<'_, '_> {
         drop(mem::take(&mut self.halves));
     }
 }
+
+#[path = "wide_integers/pairs.rs"]
+mod pairs;
+
+pub static SPLIT_PAIRS: PassFunction = PassFunction { run: split_pairs };
+/// Splits numbers of 64 bits that are pairs of 32 bits.
+pub fn split_pairs(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
+    let mut pass = WideIntegers::new(context, 32);
+    Ok(pass.choose_pairs()? && pass.run()?)
+}
+
 pub static EXPAND_WIDE_INTEGERS: PassFunction = PassFunction {
     run: expand_wide_integers,
 };

@@ -1,0 +1,64 @@
+target wasm32 1
+
+declare function @seen(%number : i64, %low : u32) -> i32 [unwind=no]
+
+function @sum(%bytes : i64) -> i32 [no_inline=yes] {
+  block ^entry:
+    %start = convert trunc u32 i64 %bytes
+    %up = binary ushr i64 %bytes, 32
+    %size = convert trunc u32 i64 %up
+    %first = copy ptr %start
+    %last = index u8 %first, %size
+    jump ^head
+
+  block ^head:
+    %t6 = phi u32 [^entry: %start, ^more: %n0]
+    %total = phi i32 [^entry: 0, ^more: %added]
+    %at = copy ptr %t6
+    %empty = cmp eq ptr %last, %at
+    branch %empty, ^done, ^more
+
+  block ^more:
+    %byte = load u8 %at
+    %n = convert zext i32 u8 %byte
+    %added = binary add i32 %total, %n
+    %next = index u8 %at, 1
+    %n0 = copy u32 %next
+    jump ^head
+
+  block ^done:
+    return i32 %total
+}
+function @longer(%place : ptr, %other : ptr) -> i32 [no_inline=yes] {
+  block ^entry:
+    %t1 = load u32 %place
+    %t2 = index i8 [projection=field] %place, 4
+    %t3 = load u32 %t2
+    %from = copy ptr %t1
+    %first = load u8 %from
+    %n = convert zext i32 u8 %first
+    %more = binary add i32 %n, %t3
+    return i32 %more
+}
+function @product(%place : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %number = load i64 %place
+    %square = binary mul i64 %number, %number
+    %low = convert trunc u32 i64 %number
+    %seen = call i32 @seen(%number, %low)
+    %wide = convert zext i64 i32 %seen
+    %all = binary add i64 %square, %wide
+    return i64 %all
+}
+function @bits(%place : ptr, %low : u32, %high : u32) -> f64 [no_inline=yes] {
+  block ^entry:
+    store u32 %high, %place
+    %after = index u8 %place, 4
+    store u32 %low, %after
+    %t2 = convert zext i64 u32 %low
+    %t3 = convert zext i64 u32 %high
+    %t4 = binary shl i64 %t3, 32
+    %t5 = binary or i64 %t2, %t4
+    %number = copy f64 %t5
+    return f64 %number
+}

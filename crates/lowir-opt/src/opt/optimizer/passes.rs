@@ -460,7 +460,7 @@ use super::switch_formation_cpp::FORM_SWITCHES;
 use super::tail_recursion_cpp::ELIMINATE_TAIL_RECURSION;
 use super::unsigned_ranges_cpp::MARK_UNSIGNED_RANGES;
 use super::value_simplify_cpp::SIMPLIFY_VALUES;
-use super::wide_integers_cpp::{EXPAND_WIDE_INTEGERS, EXPAND_WIDE_INTEGERS_O3};
+use super::wide_integers_cpp::{EXPAND_WIDE_INTEGERS, EXPAND_WIDE_INTEGERS_O3, SPLIT_PAIRS};
 use super::word_offsets;
 
 /// The functions that keep one thread busy much longer than it takes to start
@@ -1916,6 +1916,15 @@ fn finish_optimization_passes(
     if crate::compat::cpp_try!(run_pass(context, expand, c"expand_wide_integers",)) {
         crate::compat::cpp_try!(run_pass(context, &PROMOTE_SLOTS, c"promote_slots"));
         crate::compat::cpp_try!(scalar_rounds(context));
+        changed = true;
+    }
+    if options.level >= 2
+        && super::target_model_h::is_wasm(context.program().target)
+        && context.body.pointer_type().pointer_bytes() == 4
+        && run_pass(context, &SPLIT_PAIRS, c"split_pairs")?
+    {
+        run_pass(context, &PROMOTE_SLOTS, c"promote_slots")?;
+        scalar_rounds(context)?;
         changed = true;
     }
     // Combine tests before forming selects or splitting the shared

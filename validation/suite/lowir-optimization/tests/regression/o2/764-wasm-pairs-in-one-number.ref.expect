@@ -1,0 +1,11 @@
+# explicit-outcomes
+
+none(/phi i64|shl/) in @sum
+none(/ushr|zext i64/) in @sum ^head
+none(load i64) in @longer
+count(load u32) == 2 in @longer
+count(load i64) == 1 in @product
+none(load u32) in @product
+none(binary ushr) in @bits
+count(copy f64) == 1 in @bits
+count(binary shl) == 1 in @bits
