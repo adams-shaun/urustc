@@ -278,12 +278,7 @@ pub(super) fn input_holds_nonzero<'b, 'i, 't>(
     to: ValidIdx<'b>,
 ) -> bool {
     let defined = |u: Value| {
-        u.is(ValueKind::Slot)
-            || (u.is(ValueKind::Symbol)
-                && matches!(
-                    program.symbols[u.index as usize].kind,
-                    SymbolKind::GlobalDefinition | SymbolKind::FunctionDefinition
-                ))
+        u.is(ValueKind::Slot) || (u.is(ValueKind::Symbol) && program.has_address(u.index))
     };
     let mut c = EMPTY;
     if literal_constant_in(literals, v, &mut c) {

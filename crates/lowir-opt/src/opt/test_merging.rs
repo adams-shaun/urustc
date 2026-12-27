@@ -7,7 +7,7 @@ use super::loops_h::LoopForest;
 use super::lowir_builder_cpp::make_instruction;
 use super::lowir_instruction_h::*;
 use super::lowir_model_h::IF_NONNULL;
-use super::lowir_program_h::{FunctionBody, SymbolKind};
+use super::lowir_program_h::FunctionBody;
 use super::lowir_types_h::*;
 use super::passes_h::{FunctionContext, HeldBody, HeldFunction, PassFunction};
 use super::scalar_fold_h::{literal_constant, normalize_integer};
@@ -1408,10 +1408,7 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
                 return lit.low != 0 || lit.high != 0;
             }
             if v.is(ValueKind::Symbol) {
-                return matches!(
-                    program.symbols[v.index as usize].kind,
-                    SymbolKind::GlobalDefinition | SymbolKind::FunctionDefinition
-                );
+                return program.has_address(v.index);
             }
             if !v.is(ValueKind::Temp) {
                 return false;
@@ -1444,11 +1441,7 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
             }
             if def.op == Opcode::Addr {
                 return def.ops[0].is(ValueKind::Slot)
-                    || (def.ops[0].is(ValueKind::Symbol)
-                        && matches!(
-                            program.symbols[def.ops[0].index as usize].kind,
-                            SymbolKind::GlobalDefinition | SymbolKind::FunctionDefinition
-                        ));
+                    || (def.ops[0].is(ValueKind::Symbol) && program.has_address(def.ops[0].index));
             }
             if def.op == Opcode::Call && def.r#type.is_pointer() {
                 return program

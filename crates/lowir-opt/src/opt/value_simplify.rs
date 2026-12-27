@@ -803,10 +803,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                 if call.op == Opcode::Addr {
                     return call.ops[0].is(ValueKind::Slot)
                         || (call.ops[0].is(ValueKind::Symbol)
-                            && matches!(
-                                self.c.program().symbols[call.ops[0].index as usize].kind,
-                                SymbolKind::GlobalDefinition | SymbolKind::FunctionDefinition
-                            ));
+                            && self.c.program().has_address(call.ops[0].index));
                 }
                 if Self::object_step(call) {
                     v = call.ops[0];

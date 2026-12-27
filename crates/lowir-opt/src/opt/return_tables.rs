@@ -1089,16 +1089,9 @@ impl<'a, 'ctx> ReturnTables<'a, 'ctx> {
             varies = varies || entry.bits != inputs[0].bits;
             byte = byte && entry.bits <= 127;
             powers = powers && entry.bits != 0 && (entry.bits & (entry.bits - 1)) == 0;
-            let kind = if entry.bits == 0 || !pointer {
-                SymbolKind::Unresolved
-            } else {
-                self.c.program().symbols[(entry.bits - 1) as usize].kind
-            };
             nonnull = nonnull
-                && matches!(
-                    kind,
-                    SymbolKind::GlobalDefinition | SymbolKind::FunctionDefinition
-                );
+                && entry.bits != 0
+                && self.c.program().has_address((entry.bits - 1) as SymbolId);
         }
         if !varies {
             return Ok(false);

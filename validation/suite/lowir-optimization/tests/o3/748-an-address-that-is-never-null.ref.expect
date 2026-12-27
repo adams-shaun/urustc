@@ -1,0 +1,9 @@
+# explicit-outcomes
+
+# The slot is tested, and nothing else.
+count(branch) == 1 in @called
+none(/cmp ne ptr/) in @called
+none(phi) in @called
+none(cmp) in @has_words
+# This one may be missing.
+count(branch) == 1 in @called_if_there

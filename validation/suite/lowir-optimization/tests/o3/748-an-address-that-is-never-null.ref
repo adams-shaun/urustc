@@ -1,0 +1,34 @@
+declare global @words
+
+declare function @first() -> i32
+declare function @perhaps() -> i32 [binding=weak]
+
+function @called(%slot : i64) -> i32 [no_inline=yes] {
+  block ^entry:
+    %filled = cmp ult i64 %slot, 4
+    branch %filled, ^call, ^none
+
+  block ^call:
+    %result = call i32 @first() as () -> i32
+    return i32 %result
+
+  block ^none:
+    return i32 0
+}
+function @has_words() -> i64 [no_inline=yes] {
+  block ^entry:
+    return i64 1
+}
+function @called_if_there(%unused : i64) -> i32 [no_inline=yes] {
+  block ^entry:
+    %code = addr @perhaps
+    %is = cmp ne ptr %code, 0
+    branch %is, ^call, ^none
+
+  block ^call:
+    %result = call i32 @perhaps() as () -> i32
+    return i32 %result
+
+  block ^none:
+    return i32 0
+}

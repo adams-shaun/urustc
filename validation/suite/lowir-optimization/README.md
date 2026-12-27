@@ -1075,6 +1075,12 @@ each use is a copy back. Load and store the two floats on their own when the
 word has no other use. Loop fields are promoted late, so look for these words
 again after that. A volatile store stays one store, as in `tell`.
 
+In `748-an-address-that-is-never-null`, the address of a declared function is
+compared with null. Another object defines that symbol, so its address is not
+null, just as for a symbol that is defined here. The phi in `called` then only
+repeats the first test. A weak declaration may stay without a definition, and
+its address is null then (`called_if_there`).
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is

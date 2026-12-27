@@ -144,6 +144,19 @@ impl Program {
             || (symbol.kind == SymbolKind::Unresolved && self.forward_defined(id))
     }
 
+    /// Whether the address of a symbol is known not to be null. Only a weak
+    /// reference may lack a definition when the program runs.
+    pub fn has_address(&self, id: SymbolId) -> bool {
+        let symbol = &self.symbols[id as usize];
+        match symbol.kind {
+            SymbolKind::GlobalDefinition | SymbolKind::FunctionDefinition => true,
+            SymbolKind::GlobalDeclaration | SymbolKind::FunctionDeclaration => {
+                symbol.metadata.facts.binding != SBM_WEAK
+            }
+            _ => false,
+        }
+    }
+
     pub fn new() -> Result<Self, BadAlloc> {
         let names = crate::compat::cpp_try!(NameTable::new_owned());
         Ok(Self {
