@@ -967,6 +967,13 @@ result can wrap, its range is not known (`may_wrap`). Take in what the branches
 on the way here say (`past_a_test`), but not for the operands of a phi. They are
 from the round before (`a_round_ago`).
 
+In `778-sums-under-a-mask` (`tests/regression/o3`), a mask keeps the low bits
+of a sum. No carry comes down, so leave out a constant that has none of these
+bits, also below another sum (`palette_index`). `15 - x` has the low four bits
+of `x` inverted (`from_the_left`). Something else may read the sum, or ask for
+the same one later (`read_elsewhere`). Make a new sum for the mask then, rather
+than change the one that is there.
+
 In `723-walks-of-one-loop`, several values move by a constant in every round:
 one counts up from zero, one counts down to zero, and a pointer walks to an
 end. Two that need the same number of rounds are at their ends in the same

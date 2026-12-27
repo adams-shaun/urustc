@@ -171,7 +171,7 @@ impl Simplifier<'_, '_> {
         self.literal(integer_constant(ty, bits))
     }
     /// A new operation of the type of its operand before `id`, not yet read.
-    fn binary_before(
+    pub(super) fn binary_before(
         &mut self,
         block: BlockId,
         prev: &mut InstId,
@@ -191,6 +191,7 @@ impl Simplifier<'_, '_> {
         *prev = at;
         self.grow_facts()?;
         self.count_reader(Value::none(), x);
+        self.count_reader(Value::none(), y);
         Ok(Value::temp(temp))
     }
 }

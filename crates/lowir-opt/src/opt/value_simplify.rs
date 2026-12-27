@@ -1480,6 +1480,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         let rounded = match op {
             Opcode::Compare => self.compare_with_multiple(block, prev, id)?,
             Opcode::Select => self.round_up_quotient(block, prev, id)?,
+            Opcode::Binary => self.simplify_masked_sum(block, prev, id)?,
             _ => false,
         };
         if rounded {
@@ -1868,6 +1869,8 @@ mod bounds;
 mod canonicalization;
 #[path = "value_simplify/identities.rs"]
 mod identities;
+#[path = "value_simplify/masked_sums.rs"]
+mod masked_sums;
 #[path = "value_simplify/pieces.rs"]
 mod pieces;
 #[path = "value_simplify/repeated_bytes.rs"]

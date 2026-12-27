@@ -1,0 +1,9 @@
+# explicit-outcomes
+
+none(/16128/) in @palette_index
+none(binary sub) in @from_the_left
+# The constants have a part in the kept bits.
+count(/binary add i64 %x, 24/) == 1 in @kept
+count(/binary sub i64 7, %y/) == 1 in @kept
+# The sum is still needed for the product, but not for the mask.
+none(/binary add .* %sum/) in @read_elsewhere

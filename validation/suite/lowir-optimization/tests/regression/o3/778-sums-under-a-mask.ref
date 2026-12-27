@@ -1,0 +1,58 @@
+function @palette_index(%a : i64, %b : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %four = binary shl i64 %a, 2
+    %t2 = binary add i64 %b, %four
+    %low = binary and i64 %t2, 31
+    return i64 %low
+}
+function @from_the_left(%x : i64, %y : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = binary xor i64 %x, 15
+    %bit = binary and i64 %t1, 15
+    %r = binary ushr i64 %y, %bit
+    return i64 %r
+}
+function @kept(%x : i64, %y : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %sum = binary add i64 %x, 24
+    %a = binary and i64 %sum, 31
+    %left = binary sub i64 7, %y
+    %b = binary and i64 %left, 15
+    %sixteen = binary shl i64 %b, 8
+    %r = binary or i64 %a, %sixteen
+    return i64 %r
+}
+function @read_elsewhere(%x : i64, %y : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = binary add i64 %x, %y
+    %low = binary and i64 %t1, 63
+    %sum = binary add i64 %x, 4096
+    %r = binary mul i64 %sum, %low
+    return i64 %r
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %p = call i64 @palette_index(255, 6)
+    %p_ok = cmp eq i64 %p, 2
+    branch %p_ok, ^one, ^bad
+
+  block ^one:
+    %f = call i64 @from_the_left(20, 6144)
+    %f_ok = cmp eq i64 %f, 3
+    branch %f_ok, ^two, ^bad
+
+  block ^two:
+    %k = call i64 @kept(9, 9)
+    %k_ok = cmp eq i64 %k, 3585
+    branch %k_ok, ^three, ^bad
+
+  block ^three:
+    %r = call i64 @read_elsewhere(4, 1)
+    %r_ok = cmp eq i64 %r, 20500
+    %t9 = cmp eq i64 %r_ok, 0
+    %t10 = convert trunc i32 i64 %t9
+    return i32 %t10
+
+  block ^bad:
+    return i32 1
+}
