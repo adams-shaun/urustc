@@ -1153,6 +1153,11 @@ zero extension. Express both as ranges of one of the two before you join them. A
 mask of the upper bits that is compared with zero is a range as well, but the
 one in `holes` is not.
 
+In `762-wasm-address-in-a-slice` (`tests/regression/o2`), a slice is one number
+with its address in the lower 32 bits. An address has no more bits on this
+target. So look for the part of the number that these bits come from, and use
+that one. In `overlapping` and `aligned` other bits have a part in them.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is

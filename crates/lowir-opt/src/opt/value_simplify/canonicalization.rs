@@ -898,6 +898,45 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         None
     }
 
+    /// The value that the lower 32 bits of the 64-bit number `v` come from, if
+    /// it is another one. A 32-bit pointer is made of these bits alone, and a
+    /// slice keeps its length above them.
+    pub(super) fn low_word(&self, v: Value) -> Option<Value> {
+        const LOW: u64 = 0xffff_ffff;
+        let mut at = v;
+        for _ in 0..4 {
+            let ty = self.body().temps.get(at.index as usize)?.r#type;
+            if !at.is(ValueKind::Temp) || !ty.is_integer() || storage_bytes(ty) != 8 {
+                break;
+            }
+            let Some(def) = self.producer_view(at).filter(|def| def.r#type == ty) else {
+                break;
+            };
+            let [a, b, _] = def.ops;
+            at = match (def.op, BinaryOp(def.sub)) {
+                (Opcode::Binary, BinaryOp::Or) if self.possible_bits(b, ty, 0) & LOW == 0 => a,
+                (Opcode::Binary, BinaryOp::Or) if self.possible_bits(a, ty, 0) & LOW == 0 => b,
+                (Opcode::Binary, BinaryOp::And)
+                    if b.is(ValueKind::Integer)
+                        && self.body().literals[b.index as usize].low & LOW == LOW =>
+                {
+                    a
+                }
+                (Opcode::Copy, _) if a.is(ValueKind::Temp) => a,
+                (Opcode::Convert, _)
+                    if ConvertOp(def.sub) == ConvertOp::ZExt
+                        && storage_bytes(convert_source_type(def)) == 4 =>
+                {
+                    a
+                }
+                _ => break,
+            };
+        }
+        let ty = self.body().temps.get(at.index as usize)?.r#type;
+        let fits = ty.is_pointer() || (ty.is_integer() && storage_bytes(ty) >= 4);
+        (at != v && at.is(ValueKind::Temp) && fits).then_some(at)
+    }
+
     pub(super) fn convert_identity(&mut self, id: InstId, out: &mut Value) -> bool {
         let inst = *self.inst(id);
         let op = ConvertOp(inst.sub);

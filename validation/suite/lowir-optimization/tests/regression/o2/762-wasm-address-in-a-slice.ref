@@ -1,0 +1,34 @@
+target wasm32 1
+
+function @element(%list : ptr, %count : u32, %k : u32) -> u8 [no_inline=yes] {
+  block ^entry:
+    %data = load ptr %list
+    %place = index u8 %data, %k
+    %byte = load u8 %place
+    return u8 %byte
+}
+function @number(%at : u32, %count : u32) -> u8 [no_inline=yes] {
+  block ^entry:
+    %data = copy ptr %at
+    %byte = load u8 %data
+    return u8 %byte
+}
+function @overlapping(%data : ptr, %count : u32) -> u8 [no_inline=yes] {
+  block ^entry:
+    %wide = copy i64 %data
+    %low = binary and i64 %wide, 4294967295
+    %length = convert zext i64 u32 %count
+    %high = binary shl i64 %length, 31
+    %slice = binary or i64 %low, %high
+    %again = copy ptr %slice
+    %byte = load u8 %again
+    return u8 %byte
+}
+function @aligned(%data : ptr) -> u8 [no_inline=yes] {
+  block ^entry:
+    %wide = copy i64 %data
+    %low = binary and i64 %wide, 4294967292
+    %again = copy ptr %low
+    %byte = load u8 %again
+    return u8 %byte
+}

@@ -804,6 +804,19 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                     *out = retype.ops[0];
                     return Ok(true);
                 }
+                if typ.is_pointer()
+                    && bytes == 4
+                    && let Some(low) = self.low_word(source)
+                {
+                    if self.c.body.temps[low.index as usize].r#type == typ {
+                        *out = low;
+                        return Ok(true);
+                    }
+                    self.inst_mut(id).ops[0] = low;
+                    self.count_reader(source, low);
+                    self.changed = true;
+                    return Ok(false);
+                }
                 let loaded = if source.is(ValueKind::Temp) {
                     source.index
                 } else {

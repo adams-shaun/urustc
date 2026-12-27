@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+none(/copy|binary|convert/) in @element
+none(/binary|convert/) in @number
+count(binary shl) == 1 in @overlapping
+count(binary or) == 1 in @overlapping
+count(binary and) == 1 in @aligned
