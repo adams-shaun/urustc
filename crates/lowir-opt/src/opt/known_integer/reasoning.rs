@@ -6,7 +6,7 @@ use super::{
     lowir_types_h::{BinaryOp, ComparePredicate, ConvertOp, Opcode, Type, ValueKind, integer_bits},
     scalar_fold_h::{fold_binary, integer_constant, normalize_integer},
 };
-use crate::compat::{BadAlloc, u32_map::UnorderedU32Map};
+use crate::compat::{BadAlloc, vector};
 
 fn mask(width: u32) -> u64 {
     if width == 64 {
@@ -43,7 +43,9 @@ impl KnownBits {
 
 struct IntegerFacts<'body> {
     body_: &'body FunctionBody,
-    facts_: UnorderedU32Map<KnownBits>,
+    /// The values met so far. Most queries end after a few of them, so a
+    /// list is cheaper than a map.
+    facts_: Vec<(u32, KnownBits)>,
     remaining_: u32,
 }
 
@@ -51,7 +53,7 @@ impl<'body> IntegerFacts<'body> {
     fn new(body: &'body FunctionBody) -> Self {
         Self {
             body_: body,
-            facts_: UnorderedU32Map::new(),
+            facts_: Vec::new(),
             remaining_: 256,
         }
     }
@@ -69,23 +71,38 @@ impl<'body> IntegerFacts<'body> {
         if value.kind != ValueKind::Temp || self.body_.temps[value.index as usize].def == kNoId {
             return Ok(KnownBits::default());
         }
-        if let Some(existing) = self.facts_.find(&value.index) {
+        let temp = &self.body_.temps[value.index as usize];
+        let inst = &self.body_.instructions[temp.def as usize];
+        if !matches!(
+            inst.op,
+            Opcode::Compare
+                | Opcode::Const
+                | Opcode::Copy
+                | Opcode::Phi
+                | Opcode::Select
+                | Opcode::Binary
+                | Opcode::Convert
+        ) {
+            return Ok(KnownBits::default());
+        }
+        if let Some(&(_, existing)) = self.facts_.iter().rev().find(|fact| fact.0 == value.index) {
             return Ok(existing.narrowed(width_mask));
         }
         if self.remaining_ == 0 {
             return Ok(KnownBits::default());
         }
         self.remaining_ -= 1;
-        self.facts_.emplace(value.index, KnownBits::default())?;
-        let temp = &self.body_.temps[value.index as usize];
+        // A cycle through this value reads that nothing is known about it.
+        let at = self.facts_.len();
+        vector::push(&mut self.facts_, (value.index, KnownBits::default()))?;
         let actual_width = integer_bits(temp.r#type.kind());
         if actual_width == 0 || actual_width > 64 {
             return Ok(KnownBits::default());
         }
         let result = self
-            .infer_instruction(&self.body_.instructions[temp.def as usize], actual_width)?
+            .infer_instruction(inst, actual_width)?
             .narrowed(mask(actual_width));
-        *self.facts_.find_mut(&value.index).unwrap() = result;
+        self.facts_[at].1 = result;
         Ok(result.narrowed(width_mask))
     }
 
