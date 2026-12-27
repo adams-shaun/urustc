@@ -1,0 +1,10 @@
+# explicit-outcomes
+
+# Sixteen bytes in a round, and their marks added up at once.
+count(/load v128/) == 1 in @rows
+count(/psadbw/) == 1 in @rows
+none(/punpck/) in @rows
+count(/load v128/) == 1 in @lines
+count(/psadbw/) == 1 in @lines
+# Every count is needed here.
+none(/v128/) in @numbered

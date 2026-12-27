@@ -144,6 +144,8 @@ struct LoopVectorizer<'a, 'ctx> {
     reductions: Vec<Reduction>,
     lane_cells: Vec<LaneCell>,
     pair_sums: Vec<PairSum>,
+    /// The reductions as counts of bytes, in the same order, or none.
+    counts: Vec<byte_counts::ByteCount>,
     copies: i64,
     code: Vec<InstId>,
     accesses: Vec<Access>,
@@ -193,6 +195,7 @@ impl<'a, 'ctx> LoopVectorizer<'a, 'ctx> {
             reductions: Vec::new(),
             lane_cells: Vec::new(),
             pair_sums: Vec::new(),
+            counts: Vec::new(),
             copies: 1,
             code: Vec::new(),
             accesses: Vec::new(),
@@ -343,7 +346,7 @@ impl LoopVectorizer<'_, '_> {
                 let wide = inst.op == Opcode::Store
                     || inst.op == Opcode::Load
                     || (inst.result != kNoId && self.in_wide[inst.result as usize] != 0);
-                if !wide {
+                if !wide || self.counts_into(inst.result).is_some() {
                     continue;
                 }
                 let bytes = lane_bytes(inst.r#type);
@@ -361,7 +364,7 @@ impl LoopVectorizer<'_, '_> {
                     }
                 }
             }
-            for r in &self.reductions {
+            for r in self.reductions.iter().skip(self.counts.len()) {
                 let bytes = lane_bytes(r.r#type);
                 self.lane_bytes = self.lane_bytes.max(bytes);
                 if bytes == 0 {
@@ -386,6 +389,9 @@ impl LoopVectorizer<'_, '_> {
                     && self.lane_cells.is_empty())
                 || !self.lanes_pay_for_order()
             {
+                return false;
+            }
+            if !self.counts.is_empty() && self.lane_bytes != 1 {
                 return false;
             }
             self.lanes = 16 / self.lane_bytes;
@@ -764,6 +770,7 @@ impl LoopVectorizer<'_, '_> {
         crate::compat::cpp_try!(self.read_cells());
         self.read_lane_cells()?;
         self.read_pair_sums()?;
+        self.read_byte_counts()?;
         crate::compat::cpp_try!(self.mark_uses());
         if !crate::compat::cpp_try!(self.read_accesses())
             || !self.lane_cells_apart()?
@@ -896,6 +903,8 @@ pub static VECTORIZE_LOOPS: PassFunction = PassFunction {
     run: vectorize_loops,
 };
 
+#[path = "loop_vectorizer/byte_counts.rs"]
+mod byte_counts;
 #[path = "loop_vectorizer/reductions.rs"]
 mod reductions;
 #[path = "loop_vectorizer/widening.rs"]

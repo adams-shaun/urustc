@@ -863,6 +863,9 @@ impl LoopVectorizer<'_, '_> {
     }
     pub(super) fn widen(&mut self, inst: &Instruction, origin: InstId) -> Result<(), BadAlloc> {
         let mut role = 0;
+        if let Some(k) = self.counts_into(inst.result) {
+            return self.widen_byte_count(k);
+        }
         match inst.op {
             Opcode::Load => {
                 if self
@@ -2027,6 +2030,8 @@ impl LoopVectorizer<'_, '_> {
             let r = self.reductions[k];
             *final_entry = if r.ordered {
                 r.next_sum
+            } else if !self.counts.is_empty() {
+                self.total_count(&r)?
             } else {
                 self.add_across(&r, self.wides[r.next as usize], extra_sum)?
             };

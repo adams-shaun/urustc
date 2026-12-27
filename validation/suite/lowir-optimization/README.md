@@ -1098,6 +1098,12 @@ instruction. Count them as one when you price a body for inlining, as you do for
 an address that is folded into a load. The shifts in `mix_apart` do not add up
 to the width of the word.
 
+In `752-bytes-that-match`, a loop counts the bytes that pass a test. A lane of
+the counter's width would take four or eight vectors for sixteen bytes. Keep the
+marks in bytes, and add up those of each half with `psadbw` in every round, so
+that no byte can overflow. The two 64-bit sums are added after the loop and cut
+to the counter's width. `numbered` stores each count and stays as it is.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is

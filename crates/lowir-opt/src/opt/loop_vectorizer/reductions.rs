@@ -1200,7 +1200,7 @@ impl LoopVectorizer<'_, '_> {
                     }
                     continue;
                 }
-                if inst.result == kNoId {
+                if inst.result == kNoId || self.mark_byte_count(self.code[at]) {
                     continue;
                 }
                 let mut pairs = false;
