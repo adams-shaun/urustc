@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-family-results-by-clause/main.rs",
+  "source_sha256": "ee9ae232bba6af0c8053b9d7628ce616a7270416fcf1ffaded2c5acae794e8d2",
+  "stdout": "[(1, Some(\"lin\")), (1, Some(\"lin\"))]\n[(2, None), (2, None)]\n[\"lin\", \"ada\"]\n"
+}

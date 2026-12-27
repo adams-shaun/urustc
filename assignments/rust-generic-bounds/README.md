@@ -154,6 +154,11 @@ Check each [family's result bounds](../../validation/suite/rust-generic-bounds/t
 under its own parameter bounds and where clauses. For example,
 `type Map<K>: Lookup<K::Id> where K: Key` can use the associated type
 `Id` from `Key`. The clause applies only to `Map`.
+The clauses of the impl count as well. With `where S::Row: Clone`, a family
+`type Page<'a>: Clone` can be
+[defined as `Option<S::Row>`](../../validation/suite/rust-generic-bounds/tests/spec/hosted-family-results-by-clause/main.rs).
+The same clause on [another family](../../validation/suite/rust-generic-bounds/tests/spec/hosted-family-results-by-clause-reject/main.rs)
+of the impl proves nothing.
 A [family equality](../../validation/suite/rust-generic-bounds/tests/spec/families/member-bounds/borrow.rs) that
 borrows `Self::Word` for `'a` can use the family's own `Self::Word: 'a`
 clause. Reject the equality if that [bound is missing](../../validation/suite/rust-generic-bounds/tests/spec/families/member-bounds/borrow-reject.rs)

@@ -462,10 +462,7 @@ impl Cx<'_> {
         self.out.records.enter_body(own);
         let mut formed = self.definition_formed(own, defined);
         if !formed && self.out.types.has_projections(defined) {
-            for def in [self_def, own] {
-                self.assume_sized_wheres(def);
-                self.assume_environment(def);
-            }
+            self.assume_definition_clauses(self_def, own);
             formed = self.definition_formed(own, defined);
         }
         self.out.records.enter_body(super::NONE);
@@ -514,13 +511,32 @@ impl Cx<'_> {
             true => under_own.clone(),
             false => Vec::new(),
         };
-        if let Some(m) = self.family_goals_fail(under_own, &goals, None, file, node)? {
+        let mut failed = self.family_goals_fail(under_own.clone(), &goals, None, file, node)?;
+        // `type Out<'a>: Clone` defined as `Option<T::Item>` rests on
+        // `where T::Item: Clone`.
+        if failed.is_some() && self.out.types.has_projections(defined) {
+            self.assume_definition_clauses(self_def, own);
+            self.out.records.enter_body(own);
+            let again = self.family_goals_fail(under_own, &goals, None, file, node);
+            self.out.records.enter_body(super::NONE);
+            failed = again?;
+        }
+        if let Some(m) = failed {
             return Err(self.error(file, node, m));
         }
         if self.semantics {
             self.definition_equalities(own, &goals, &env);
         }
         self.check_family_regions(self_def, decl, sides, defined, &regions, (file, node))
+    }
+
+    /// Records what the clauses of impl `self_def` and of its family
+    /// definition `own` say of projections, which no parameter's bounds do.
+    fn assume_definition_clauses(&mut self, self_def: u32, own: u32) {
+        for def in [self_def, own] {
+            self.assume_sized_wheres(def);
+            self.assume_environment(def);
+        }
     }
 
     /// The semantic view's types of definition `own` meeting its

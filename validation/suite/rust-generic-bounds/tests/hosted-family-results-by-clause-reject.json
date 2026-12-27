@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-family-results-by-clause-reject/main.rs",
+  "source_sha256": "411ddc12caae837665ddc185b2464e39c461cfb1e02799ace3937ce24c17c96d",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "associated family definition does not satisfy the declared contract"
+  }
+}
