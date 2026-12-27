@@ -16,7 +16,6 @@ use super::{
 };
 use crate::compat::BadAlloc;
 use crate::compat::arena_h::ArenaRef;
-use crate::compat::node::Must as _;
 use crate::compat::reentrant::Slot;
 use crate::compat::stage::StageCore;
 use crate::compat::storage_slot::StorageSlot;
@@ -277,12 +276,10 @@ impl<'a, E: ParserThrown> ParserState<'a, E> {
     #[inline(never)]
     pub fn at_trait(&self, r#trait: &mut GnuTrait) -> Result<bool, ParserFailure<E>> {
         let tokens = self.tokens();
-        let token = crate::compat::cpp_try!(tokens.tok_payload(0));
-        let name = if token.is_identifier() {
-            self.gnu_names_.kind(token.identifier().must())
-        } else {
-            0
+        let Some(identifier) = tokens.identifier_at(0)? else {
+            return Ok(false);
         };
+        let name = self.gnu_names_.kind(identifier);
         if name == 0
             || name >= GnuNames::kFirstSpecial
             || !crate::compat::cpp_try!(tokens.at(TokenKind::OP_LPAREN, 1))
@@ -296,15 +293,13 @@ impl<'a, E: ParserThrown> ParserState<'a, E> {
     #[inline(never)]
     pub fn at_gnu_decltype(&self, ahead: u32) -> Result<bool, ParserFailure<E>> {
         let tokens = self.tokens();
-        if !crate::compat::cpp_try!(tokens.tok(ahead)).is_identifier()
-            || !crate::compat::cpp_try!(tokens.at(TokenKind::OP_LPAREN, ahead.wrapping_add(1)))
-        {
+        let Some(identifier) = tokens.identifier_at(ahead)? else {
+            return Ok(false);
+        };
+        if !tokens.at(TokenKind::OP_LPAREN, ahead.wrapping_add(1))? {
             return Ok(false);
         }
-        let name = {
-            let identifier = crate::compat::cpp_try!(tokens.identifier_at(ahead));
-            self.gnu_names_.kind(identifier.must())
-        };
+        let name = self.gnu_names_.kind(identifier);
         Ok(name == GnuNames::kTypeof
             || (name != 0
                 && name < GnuNames::kFirstSpecial
@@ -312,9 +307,9 @@ impl<'a, E: ParserThrown> ParserState<'a, E> {
     }
     /// The constructor's producer and identifier contract covers the demand.
     pub fn at_typeof(&self) -> Result<bool, ParserFailure<E>> {
-        let token = crate::compat::cpp_try!(self.tokens().tok_payload(0));
-        Ok(token.is_identifier()
-            && self.gnu_names_.kind(token.identifier().must()) == GnuNames::kTypeof)
+        Ok(self
+            .identifier_at(0)?
+            .is_some_and(|id| self.gnu_names_.kind(id) == GnuNames::kTypeof))
     }
     pub fn accept(&self, kind: TokenKind) -> Result<bool, ParserFailure<E>> {
         let tokens = self.tokens();
@@ -557,9 +552,9 @@ impl<'a, E: ParserThrown> ParserState<'a, E> {
     #[inline(never)]
     pub fn at_attribute(&self, ahead: u32) -> Result<bool, ParserFailure<E>> {
         let tokens = self.tokens();
-        let token = crate::compat::cpp_try!(tokens.tok_payload(ahead));
-        if token.is_identifier() {
-            return Ok(self.gnu_names_.kind(token.identifier().must()) == GnuNames::kAttribute);
+        let (token, identifier) = tokens.tok_ident(ahead)?;
+        if let Some(identifier) = identifier {
+            return Ok(self.gnu_names_.kind(identifier) == GnuNames::kAttribute);
         }
         Ok(token.is(TokenKind::KW_ALIGNAS)
             || (token.is(TokenKind::OP_LSQUARE)

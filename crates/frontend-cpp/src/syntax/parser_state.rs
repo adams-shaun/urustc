@@ -833,15 +833,13 @@ impl<E: ParserThrown> ParserState<'_, E> {
     #[inline]
     pub fn at_name_identifier(&self, ahead: u32) -> Result<bool, ParserFailure<E>> {
         let tokens = self.tokens();
-        let token = tokens.tok_payload(ahead)?;
-        if token.is_identifier() && token.identifier == self.c_extension_ {
+        let Some(identifier) = tokens.identifier_at(ahead)? else {
+            return Ok(false);
+        };
+        if std::ptr::eq(identifier, self.c_extension_) {
             return Ok(false);
         }
-        let name = if token.is_identifier() {
-            self.gnu_names_.kind(token.identifier().must())
-        } else {
-            GnuNames::kTypeof
-        };
+        let name = self.gnu_names_.kind(identifier);
         if self.c_source_ && name == GnuTrait::AddAtomic.0.wrapping_add(1) {
             return Ok(false);
         }

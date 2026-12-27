@@ -1,0 +1,62 @@
+1 translation units
+start translation unit 1
+translation-unit
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_TYPEDEF:typedef
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier I
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier TT_IDENTIFIER:I
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier value
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier decltype(__typeof__(value))
+        builtin-trait-expression __typeof__
+          id-expression value
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier copy
+  static-assert-declaration
+    builtin-trait-expression __is_same
+      type-id
+        type-specifier-seq
+          type-name I
+      type-id
+        type-specifier-seq
+          decltype-specifier decltype(__typeof__(copy))
+            builtin-trait-expression __typeof__
+              id-expression copy
+    message "same"
+  simple-declaration
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    init-declarator-list
+      init-declarator
+        declarator
+          identifier fetch
+          parameter-clause
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier TT_IDENTIFIER:I
+  function-definition
+    decl-specifier-seq
+      decl-specifier KW_INT:int
+    declarator
+      identifier use
+      parameter-clause
+    compound-statement
+      return-statement
+        call-expression
+          id-expression fetch
+          argument-list
+            id-expression copy
+end translation unit
