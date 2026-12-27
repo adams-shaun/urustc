@@ -6,6 +6,14 @@ from tempfile import TemporaryDirectory
 
 HEADER = r'''#pragma once
 #include <bounds.h>
+#define NEXT CALL
+#define CALL(x) x
+#define FIXED(unused) VALUE
+#define VALUE 4
+static_assert(NEXT(3) == 3 && FIXED(0) == 4, "rescan");
+#undef VALUE
+#define VALUE 8
+static_assert(FIXED(0) == 8, "current definition");
 #ifdef WIDE
 typedef unsigned long long Word;
 #else

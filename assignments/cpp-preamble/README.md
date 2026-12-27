@@ -8,6 +8,24 @@ cargo test --offline --locked
 
 The starter compiles. It declines every lookup. Three tests pass initially. Edit only **src/declaration_match.rs** and **src/preamble_facts.rs**. The optional C++ integration lab at the end is independent of the Rust exercise.
 
+## Optional PA4 exercise in rescanning one token
+
+A macro with a single ordinary token in its replacement list can emit that token without running a loop over the list. The token can itself name a macro. Predict the three results below before trying the preprocessor.
+
+```cpp
+#define NEXT CALL
+#define CALL(x) x
+#define FIXED(unused) VALUE
+#define VALUE 4
+NEXT(3)
+FIXED(0)
+#undef VALUE
+#define VALUE 8
+FIXED(0)
+```
+
+Use the replacement token's role to distinguish a literal token such as `VALUE` from a parameter such as `x`. Preserve the location and spacing of the invocation, the set of macros currently disabled and normal rescanning. Count calls to your general substitution loop with the shortcut on and off. Verify that `NEXT(3)` still expands to `3`, that the two `FIXED` calls see different definitions, and that `#define LOOP LOOP` stops after one expansion. Try stringizing the result through a second macro to expose lost spacing.
+
 ## PA5 exercise in matching a complete declaration
 
 The parser has already accepted a run of simple declarations in one file. One entry describes this prototype, including its final semicolon.
@@ -167,7 +185,7 @@ Use a Linux x86-64 build of the C++ driver with multi-input `-c`, `-MD`, `-fsynt
 python3 check_clients.py /path/to/urc
 ```
 
-The script compiles four batches in both orders at O0 and O3. One varies aliases, includes and packing. The second changes the name, type and terminator inside a declaration run. The third exercises the class and namespace cases above. The fourth combines qualified special members, template arguments, parameter declarators and a name that changes meaning. The script also checks that three malformed endings preserve the first diagnostic in syntax-only mode. Each batch must match the objects and dependency files from separate invocations. All four invalid clients must produce the same diagnostics alone and after a successful client. These checks establish correctness. Use the Rust tests to demonstrate actual reuse.
+The script compiles four batches in both orders at O0 and O3. One varies aliases, includes and packing. It also checks a single replacement token that becomes a function-like invocation and another that reads a later macro definition. The second changes the name, type and terminator inside a declaration run. The third exercises the class and namespace cases above. The fourth combines qualified special members, template arguments, parameter declarators and a name that changes meaning. The script also checks that three malformed endings preserve the first diagnostic in syntax-only mode. Each batch must match the objects and dependency files from separate invocations. All four invalid clients must produce the same diagnostics alone and after a successful client. These checks establish correctness. Use the Rust tests to demonstrate actual reuse.
 
 Use the exercise in stages as you work through the C++ handouts.
 
