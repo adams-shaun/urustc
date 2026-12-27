@@ -2,7 +2,7 @@ use super::cfg_cleanup_cpp::{phi_same_for_succ, restore_definition_order};
 use super::flat_map_h::{FlatMap, FlatMapHash};
 use super::function_ir_h::*;
 use super::integer_patterns_h::*;
-use super::known_integer_h::{known_integer, known_integer_compare, known_integer_differs};
+use super::known_integer_h::{Tested, known_integer, known_integer_compare, known_integer_differs};
 use super::loops_cpp::{locate, locate_offset};
 use super::lowir_builder_cpp::{integer_literal, make_instruction};
 use super::lowir_instruction_h::*;
@@ -148,7 +148,7 @@ struct Simplifier<'a, 'ctx> {
     equal_undo: Vec<TempId>,
     /// What the edges into the current block prove integers at most, the
     /// innermost last.
-    bounds: Vec<(TempId, u64)>,
+    bounds: Vec<Tested>,
     frames: Vec<DomFrame>,
     returned_powers: [ReturnedPower; 16],
     returned_power_count: u32,
@@ -522,7 +522,7 @@ struct Pool {
     walked: Vec<u8>,
     nonzero_undo: Vec<TempId>,
     equal_undo: Vec<TempId>,
-    bounds: Vec<(TempId, u64)>,
+    bounds: Vec<Tested>,
     frames: Vec<DomFrame>,
 }
 impl Default for Pool {

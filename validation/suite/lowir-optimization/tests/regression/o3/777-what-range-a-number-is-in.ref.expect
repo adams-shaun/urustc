@@ -1,0 +1,9 @@
+# explicit-outcomes
+
+none(cmp) in @digit
+none(cmp) in @from_the_end
+none(cmp) in @in_the_palette
+count(cmp) == 1 in @past_a_test
+# These ask for something that is not known.
+count(cmp ult) == 3 in @a_round_ago
+count(cmp ult) >= 1 in @may_wrap

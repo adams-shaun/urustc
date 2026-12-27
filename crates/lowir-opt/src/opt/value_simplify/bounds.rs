@@ -21,7 +21,7 @@ pub(super) fn range_of(pred: ComparePredicate, limit: u64, bits: u32) -> Option<
 }
 
 impl Simplifier<'_, '_> {
-    /// Records what the edge into the current block says `value` is at most.
+    /// Records the range that the edge into the current block says `value` is in.
     pub(super) fn bound_at_edge(
         &mut self,
         ty: Type,
@@ -29,15 +29,14 @@ impl Simplifier<'_, '_> {
         value: Value,
         limit: u64,
     ) -> Result<(), BadAlloc> {
-        if ty.kind() != TypeKind::I64 || !value.is(ValueKind::Temp) {
+        let bits = super::super::lowir_types_h::integer_bits(ty.kind());
+        if !(1..=64).contains(&bits) || !self.has_width(value, bits) {
             return Ok(());
         }
-        let most = match pred {
-            ComparePredicate::Ule => limit,
-            ComparePredicate::Ult if limit > 0 => limit - 1,
-            _ => return Ok(()),
-        };
-        vector::push(&mut self.bounds, (value.index, most))
+        match range_of(pred, limit, bits) {
+            Some(range) => vector::push(&mut self.bounds, (value.index, range)),
+            None => Ok(()),
+        }
     }
     /// Records what the edge says where the branch tests two comparisons at
     /// once: `a & b` holds with both, and `a | b` fails with both.
@@ -66,12 +65,25 @@ impl Simplifier<'_, '_> {
     }
     /// The most `v` can be in the current block.
     pub(super) fn upper_bound(&self, v: Value, r#type: Type) -> u64 {
-        let tested = self.bounds.iter().rev().take(kBounds);
+        let own = self.has_width(v, super::super::lowir_types_h::integer_bits(r#type.kind()));
+        let tested = self.tested().iter();
         tested
-            .filter(|bound| v.is(ValueKind::Temp) && bound.0 == v.index)
+            .filter(|bound| own && bound.0 == v.index)
             .fold(self.possible_bits(v, r#type, 0), |most, bound| {
-                most.min(bound.1)
+                most.min(bound.1.1)
             })
+    }
+    /// Whether `v` is a computed integer of `bits` bits, and not one of another
+    /// width that is read as such.
+    fn has_width(&self, v: Value, bits: u32) -> bool {
+        v.is(ValueKind::Temp) && {
+            let ty = self.body().temps[v.index as usize].r#type;
+            super::super::lowir_types_h::integer_bits(ty.kind()) == bits
+        }
+    }
+    /// What the innermost edges to the current block say.
+    pub(super) fn tested(&self) -> &[Tested] {
+        &self.bounds[self.bounds.len().saturating_sub(kBounds)..]
     }
     /// Whether `v * factor` is less than 2^64 in the current block.
     pub(super) fn product_fits(&self, v: Value, r#type: Type, factor: u64) -> bool {

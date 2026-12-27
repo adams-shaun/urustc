@@ -1,0 +1,146 @@
+declare function @fail() -> void [return=noreturn]
+
+global @digits : obj<10x1> [binding=internal] = {
+  u8 48
+  u8 49
+  u8 50
+  u8 51
+  u8 52
+  u8 53
+  u8 54
+  u8 55
+  u8 56
+  u8 57
+}
+global @palette : obj<32x1> [binding=internal] = {
+  u8 3
+  u8 1
+  u8 4
+  zero 29
+}
+
+function @digit(%n : i64) -> u8 [no_inline=yes] {
+  block ^entry:
+    %rest = binary umod i64 %n, 10
+    %at = index u8 @digits, %rest
+    %c = load u8 %at
+    return u8 %c
+}
+function @from_the_end(%n : u32) -> u8 [no_inline=yes] {
+  block ^entry:
+    %rest = binary umod u32 %n, 10
+    %left = binary sub u32 9, %rest
+    %wide = convert zext i64 u32 %left
+    %at = index u8 @digits, %wide
+    %c = load u8 %at
+    return u8 %c
+}
+function @in_the_palette(%a : u8, %b : u8, %from : ptr) -> u8 [no_inline=yes] {
+  block ^entry:
+    %wa = convert zext u16 u8 %a
+    %wb = convert zext u16 u8 %b
+    %four = binary mul u16 %wa, 4
+    %base = binary add u16 %four, 16128
+    %place = binary add u16 %wb, %base
+    %low = binary and u16 %place, 31
+    %wide = convert zext i64 u16 %low
+    %at = index u8 %from, %wide
+    %c = load u8 %at
+    return u8 %c
+}
+function @past_a_test(%c : u8) -> u8 [no_inline=yes] {
+  block ^entry:
+    %high = cmp uge u8 %c, 192
+    branch %high, ^more, ^less
+
+  block ^more:
+    %low = binary sub u8 %c, 192
+    %part = binary ushr u8 %low, 3
+    %wide = convert zext i64 u8 %part
+    %at = index u8 @digits, %wide
+    %d = load u8 %at
+    return u8 %d
+
+  block ^less:
+    return u8 0
+}
+function @a_round_ago(%n : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    jump ^loop
+
+  block ^loop:
+    %i = phi i64 [^entry: 0, ^on: %next]
+    %last = phi i64 [^entry: 0, ^on: %x]
+    %sum = phi i64 [^entry: 0, ^on: %more]
+    %five = binary mul i64 %i, 5
+    %x = binary umod i64 %five, 7
+    %small = cmp ult i64 %x, 5
+    branch %small, ^test, ^on
+
+  block ^test:
+    %was = binary add i64 %last, 1
+    %few = cmp ult i64 %was, 6
+    %t9 = select i64 %few, 1, 100
+    jump ^on
+
+  block ^on:
+    %step = phi i64 [^loop: 0, ^test: %t9]
+    %more = binary add i64 %sum, %step
+    %next = binary add i64 %i, 1
+    %again = cmp ult i64 %next, %n
+    branch %again, ^loop, ^end
+
+  block ^end:
+    return i64 %more
+}
+function @may_wrap(%a : u8, %n : i32) -> i32 [no_inline=yes] {
+  block ^entry:
+    %big = cmp ult u8 %a, 56
+    %b = convert trunc i32 i64 %big
+    %rest = binary mod i32 %n, 10
+    %few = cmp lt i32 %rest, 10
+    %less = cmp ge i32 %rest, 0
+    %f = convert trunc i32 i64 %few
+    %l = convert trunc i32 i64 %less
+    %two = binary shl i32 %f, 1
+    %four = binary shl i32 %l, 2
+    %r0 = binary or i32 %b, %two
+    %r = binary or i32 %four, %r0
+    return i32 %r
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %d = call u8 @digit(1234567)
+    %d_ok = cmp eq u8 %d, 55
+    branch %d_ok, ^one, ^bad
+
+  block ^one:
+    %e = call u8 @from_the_end(42)
+    %e_ok = cmp eq u8 %e, 55
+    branch %e_ok, ^two, ^bad
+
+  block ^two:
+    %p = call u8 @in_the_palette(255, 6, @palette)
+    %p_ok = cmp eq u8 %p, 4
+    branch %p_ok, ^three, ^bad
+
+  block ^three:
+    %t = call u8 @past_a_test(255)
+    %t_ok = cmp eq u8 %t, 55
+    branch %t_ok, ^four, ^bad
+
+  block ^four:
+    %r = call i64 @a_round_ago(7)
+    %r_ok = cmp eq i64 %r, 203
+    branch %r_ok, ^five, ^bad
+
+  block ^five:
+    %w = call i32 @may_wrap(100, -7)
+    %w_ok = cmp eq i32 %w, 2
+    %t13 = cmp eq i64 %w_ok, 0
+    %t14 = convert trunc i32 i64 %t13
+    return i32 %t14
+
+  block ^bad:
+    return i32 1
+}

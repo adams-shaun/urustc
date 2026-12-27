@@ -958,6 +958,15 @@ stays if the original may be written on one of them, by a call or through a
 pointer that may lead to it, or later in a loop with the read. In `moved` the
 place that the copy is written to can overlap the original.
 
+In `777-what-range-a-number-is-in` (`tests/regression/o3`), an index needs no
+test because of what it was computed from. Keep the least and the greatest value
+that a number can have beside its known bits, since neither says all: a rest of
+ten is below ten (`digit`), which no bit tells. Work out both for a sum, a
+difference, a product, a quotient and a shift from those of the operands. If the
+result can wrap, its range is not known (`may_wrap`). Take in what the branches
+on the way here say (`past_a_test`), but not for the operands of a phi. They are
+from the round before (`a_round_ago`).
+
 In `723-walks-of-one-loop`, several values move by a constant in every round:
 one counts up from zero, one counts down to zero, and a pointer walks to an
 end. Two that need the same number of rounds are at their ends in the same

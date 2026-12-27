@@ -393,16 +393,8 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                         | Opcode::Copy
                         | Opcode::Const
                 )
-                && matches!(
-                    pred,
-                    ComparePredicate::Eq
-                        | ComparePredicate::Ne
-                        | ComparePredicate::Ult
-                        | ComparePredicate::Ule
-                        | ComparePredicate::Ugt
-                        | ComparePredicate::Uge
-                )
-                && let Some(truth) = known_integer_compare(self.body(), x, r#type, pred, cy.bits)?
+                && let Some(truth) =
+                    known_integer_compare(self.body(), x, r#type, (pred, cy.bits), self.tested())?
             {
                 *out = self.literal(truth_constant(truth))?;
                 return Ok(true);
