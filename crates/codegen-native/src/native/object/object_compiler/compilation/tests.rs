@@ -2947,3 +2947,37 @@ function @scaled(%p : ptr, %n : i64) -> i64 {
     );
     assert!(code.bytes.windows(4).any(|w| w == [0x48, 0x8d, 0x3c, 0xb7]));
 }
+
+#[test]
+fn a_select_can_reuse_the_compare_scratch_constant() {
+    let out = optimized_host_object(
+        r#"
+function @clamp(%n : i64) -> i64 {
+  block ^entry:
+    %high = cmp ugt i64 %n, 576460752303423487
+    %value = select i64 %high, 576460752303423487, %n
+    return i64 %value
+}
+function @replace(%n : i64) -> i64 {
+  block ^entry:
+    %high = cmp ugt i64 %n, 576460752303423487
+    %value = select i64 %high, 576460752303423488, %n
+    return i64 %value
+}
+"#,
+    );
+    let code = out
+        .sections
+        .iter()
+        .find(|s| s.kind == SectionKind::Text)
+        .unwrap();
+    let loads = |n: u64| {
+        code.bytes
+            .windows(8)
+            .filter(|w| *w == n.to_le_bytes())
+            .count()
+    };
+    // One copy per function. The second selection needs a distinct value too.
+    assert_eq!(loads((1 << 59) - 1), 2);
+    assert_eq!(loads(1 << 59), 1);
+}

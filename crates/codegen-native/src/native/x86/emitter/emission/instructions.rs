@@ -1104,6 +1104,10 @@ impl<'q> Emitting<'q> {
     pub(crate) fn mov(&mut self, a: &Operand, b: &Operand, keep_flags: bool) -> Result<(), Error> {
         if b.kind == OperandKind::Reg {
             crate::compat::cpp_try!(self.asm_.mov_rr(a.reg, b.reg));
+        } else if b.kind == OperandKind::Imm && a.reg == R11 && b.imm != 0 {
+            // A preceding compare may already have materialized this constant
+            // in the scratch register for a following conditional move.
+            self.load_scratch_imm(R11, b.imm)?;
         } else if b.kind == OperandKind::Imm {
             crate::compat::cpp_try!(self.move_imm(a.reg, b.imm, keep_flags));
         } else if b.kind != OperandKind::Symbol {
