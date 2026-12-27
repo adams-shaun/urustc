@@ -104,6 +104,8 @@ Experiment with a bounded check for a known type template and one to four simple
 
 Try `template<class> struct X {}; X<,> @`. The comma must still be diagnosed first. Knowing that `X` names a template does not prove that the argument list is valid.
 
+In GNU mode try `inline __attribute__::X @` and `template<class> struct X {}; X<__real> @`. Both GNU spellings arrive as identifiers. The first introduces an attribute and the second needs an operand. Explain why the grammar must see `::` or `>` before the lexer reaches `@`. Repeat the check with an unterminated comment and a later `#error`.
+
 #### Build a single name directly
 
 A parser can collect components in a temporary list for `Api::Count` and `Box<T>`. Does it need that list for `Count`? Look at the token after the identifier before choosing. Leave special operands such as `__typeof__(x)` to the full grammar.
@@ -214,7 +216,7 @@ Use a Linux x86-64 build of the C++ driver with multi-input `-c`, `-MD`, `-fsynt
 python3 check_clients.py /path/to/urc
 ```
 
-The script compiles four batches in both orders at O0 and O3. One varies aliases, includes and packing. It also checks a single replacement token that becomes a function-like invocation and another that reads a later macro definition. The second changes the name, type and terminator inside a declaration run. The third exercises the class and namespace cases above. The fourth combines qualified special members, template arguments, parameter declarators and a name that changes meaning. The script checks three malformed endings on each of five prefixes in syntax-only mode, including a shadowed template, a conflicting name in another namespace and two malformed argument lists. Each batch must match the objects and dependency files from separate invocations. All four invalid clients must produce the same diagnostics alone and after a successful client. These checks establish correctness. Use the Rust tests to demonstrate actual reuse.
+The script compiles four batches in both orders at O0 and O3. One varies aliases, includes and packing. It also checks a single replacement token that becomes a function-like invocation and another that reads a later macro definition. The second changes the name, type and terminator inside a declaration run. The third exercises the class and namespace cases above. The fourth combines qualified special members, template arguments, parameter declarators and a name that changes meaning. The script checks three malformed endings on each of twelve prefixes in syntax-only mode, covering hidden names, incomplete argument lists, GNU attributes and unary operators. Each batch must match the objects and dependency files from separate invocations. All four invalid clients must produce the same diagnostics alone and after a successful client. These checks establish correctness. Use the Rust tests to demonstrate actual reuse.
 
 Use the exercise in stages as you work through the C++ handouts.
 

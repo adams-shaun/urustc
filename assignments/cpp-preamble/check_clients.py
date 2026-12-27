@@ -227,6 +227,13 @@ def main():
             'template<class> struct X {}; namespace Api { int X; } Api::X<Y> ',
             'template<class> struct X {}; X<,> ',
             'template<class> struct X {}; X<Y,> ',
+            'inline __attribute__::X ',
+            'struct C { virtual __attribute::X ',
+            '#define ATTR __attribute__\ninline ATTR::X ',
+            'template<class> struct X {}; X<__real> ',
+            'template<class> struct X {}; X<__imag__> ',
+            'template<class...> struct X {}; X<Y,__real__> ',
+            'namespace Api { template<class> struct X {}; } Api::X<__imag> ',
         ):
             check_first_error(driver, root, prefix)
         for level in ('-O0', '-O3'):

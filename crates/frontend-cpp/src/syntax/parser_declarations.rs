@@ -223,6 +223,11 @@ fn possible_special_member<E: ParserThrown>(
                     | TokenKind::OP_LSQUARE
             ));
     }
+    // GNU attributes after a specifier still look like identifiers. The
+    // attribute grammar must see a missing '(' before we follow any '::'.
+    if ahead != 0 && state.at_attribute(ahead)? {
+        return Ok(true);
+    }
     let first = ahead;
     loop {
         let next = state.tok(ahead + 1)?;
@@ -280,7 +285,9 @@ fn possible_template_qualifier<E: ParserThrown>(
     // before requesting another token, so malformed lists stop here.
     for index in 0..4 {
         let i = start + 2 * index;
-        if !state.at_identifier(i)? {
+        // GNU unary operators such as __real need an operand, even
+        // though the lexer represents them as identifiers.
+        if !state.at_name_identifier(i)? {
             return Ok(true);
         }
         let next = state.tok(i + 1)?;
