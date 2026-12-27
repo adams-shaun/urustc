@@ -1532,17 +1532,36 @@ impl Infer {
     /// `adjust_target_feature_sig`); `t` itself if it has that safety or
     /// is no function signature.
     pub fn with_safety(&mut self, t: T, types: &mut Types, is_unsafe: bool) -> T {
+        self.reformed(t, types, |(_, c_abi)| (is_unsafe, c_abi))
+    }
+
+    /// Function signature `t` as a safe one of Rust's convention, the rest
+    /// kept, which callable bounds are; `t` itself if it is one or is no
+    /// function signature.
+    pub fn as_called(&mut self, t: T, types: &mut Types) -> T {
+        self.reformed(t, types, |_| (false, super::ty::Conv::Rust))
+    }
+
+    /// Function signature `t` with the safety and convention that `form`
+    /// makes of its own.
+    fn reformed(
+        &mut self,
+        t: T,
+        types: &mut Types,
+        form: impl Fn((bool, super::ty::Conv)) -> (bool, super::ty::Conv),
+    ) -> T {
         let t = self.shallow(t);
         match t.as_canon() {
             Some(ty) => match types.kind(ty) {
                 TyKind::Function {
                     binders,
-                    is_unsafe: from,
+                    is_unsafe,
                     c_abi,
                     params,
                     result,
-                } if from != is_unsafe => {
+                } if form((is_unsafe, c_abi)) != (is_unsafe, c_abi) => {
                     let params: Vec<TyId> = types.list(params).to_vec();
+                    let (is_unsafe, c_abi) = form((is_unsafe, c_abi));
                     T::canon(types.function_abi(binders, &params, result, is_unsafe, c_abi))
                 }
                 _ => t,
@@ -1550,13 +1569,14 @@ impl Infer {
             None => match self.shapes[(t.0 & !LOCAL) as usize] {
                 Shape::Function {
                     binders,
-                    is_unsafe: from,
+                    is_unsafe,
                     c_abi,
                     params,
                     result,
-                } if from != is_unsafe => {
+                } if form((is_unsafe, c_abi)) != (is_unsafe, c_abi) => {
                     let params: Vec<T> =
                         self.children[params.0 as usize..params.1 as usize].to_vec();
+                    let (is_unsafe, c_abi) = form((is_unsafe, c_abi));
                     self.function_abi(binders, &params, result, is_unsafe, c_abi)
                 }
                 _ => t,

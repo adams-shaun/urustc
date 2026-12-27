@@ -1,1 +1,1 @@
-ERROR: file 0: 83: primitive documentation requires rustc_attrs
+ERROR: file 0: 87: primitive documentation requires rustc_attrs

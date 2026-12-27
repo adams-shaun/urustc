@@ -30674,7 +30674,7 @@
     },
     {
       "path": "tests/spec/callable-coherence/different-signatures.rs",
-      "source_sha256": "6543a71ac3700d8d018b5ee21af4032202bbe2f3543d0d5940a6c7182ffe30ff",
+      "source_sha256": "ef729882d0ed872ceedf2446a2ddf6c80dcb9a611de1747e76b147312cf63ea4",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -30682,13 +30682,24 @@
       ],
       "rustc": {
         "kind": "program",
-        "status": 0,
+        "status": 1,
         "emit": "obj",
         "default_lints": true
-      },
-      "native": {
-        "kind": "execute",
-        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/callable-coherence/foreign-signature.rs",
+      "source_sha256": "5bd7907fe154e76d71b41a1e27c5ab0cc96047adc3f3acd79b6ef1eeab51614e",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
       }
     },
     {

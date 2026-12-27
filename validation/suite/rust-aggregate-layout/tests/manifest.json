@@ -993,16 +993,17 @@
       }
     },
     {
-      "path": "tests/spec/reject/packed-transitive-align.rs",
-      "exit_status": 1,
+      "path": "tests/spec/representation/packed-transitive-align.rs",
+      "exit_status": 0,
       "features": [
         "pa12.reject"
       ],
       "rustc": {
         "kind": "program",
-        "status": 1,
+        "status": 0,
         "default_lints": true
-      }
+      },
+      "source_sha256": "6b69f4e719cad277c35a7a987e61c8fbad2aa9a9b7d2d4a695994805198b2052"
     },
     {
       "path": "tests/spec/reject/align-not-power-two.rs",
@@ -2423,5 +2424,6 @@
         "default_lints": true
       }
     }
-  ]
+  ],
+  "discovery": null
 }

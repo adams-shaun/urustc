@@ -70,7 +70,7 @@ Local annotations may contain `_`; item signatures may not. Concrete local
 annotations share declaration elaboration, while incomplete shapes become
 inference constraints. General, integer and floating variables are distinct.
 Apply i32/f64 numeric defaults only after constraints. An unconstrained general
-variable is an error, except for edition-2024 fallback at never-coercion sites.
+variable is an error, except at a site where `!` was coerced: there it becomes `!`.
 
 Coercions include never-to-expected-type and function-item reification at an
 expected function-pointer type. Compatible different function items can join

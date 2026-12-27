@@ -127,6 +127,8 @@ configuration/build provenance and linked native output evidence.
 local native outcomes and four independently checked cross-edition macro native
 outcomes. All hypotheses match pinned rustc. The candidate implementation and
 its focused qualification are in development; no driver profile is activated.
+Since Rust 1.100 the fallback is `!` in every edition, so the graded 2021 cases
+have the outcomes of 2024; the record keeps those of Rust 1.98.
 
 `opaque-edition-outcomes.json` freezes 32 local source outcomes and eight
 cross-edition macro outcomes against pinned rustc, with 28 accepted native

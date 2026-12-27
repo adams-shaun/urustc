@@ -1,0 +1,2 @@
+ERROR: file 0: 150: SIMD representation requires repr_simd
+  in macro define at file 0: 187; defined at file 0: 125

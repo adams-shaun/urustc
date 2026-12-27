@@ -20,6 +20,7 @@ type 17 primitive f32
 type 18 primitive f64
 type 19 primitive f16
 type 20 primitive f128
+def 14 type=1 name="_" source=0:9
 def 15 type=2 name="bool"
 def 16 type=3 name="char"
 def 17 type=4 name="str"
@@ -39,4 +40,8 @@ def 30 type=17 name="f32"
 def 31 type=18 name="f64"
 def 32 type=19 name="f16"
 def 33 type=20 name="f128"
-eof types=21 definitions=19 nodes=0 functions=0 initializers=0
+initializer const def=14 type=1 source=0:9 value=0:8
+node 0:7 type=1 span=206:209
+node 0:8 type=1 span=212:215
+node 0:9 type=1 span=196:217
+eof types=21 definitions=20 nodes=3 functions=0 initializers=1

@@ -11,10 +11,11 @@
 //!
 //! [`Graph::param`]: super::graph::Graph::param
 
-use super::Rx;
 use super::graph::{Rg, STATIC, is_variable};
+use super::open::{Match, Open, Way};
 use super::relate::Tests;
-use super::rty::{self, RTy};
+use super::rty::{self, RTy, RTypes};
+use super::{Rx, alive};
 use crate::types::ty::{Region, TyKind};
 
 impl Rx<'_> {
@@ -33,116 +34,32 @@ impl Rx<'_> {
     ) -> bool {
         let (mut item, mut env) = (Vec::new(), Vec::new());
         self.projection_bounds(ty, &mut item, &mut env);
-        let Some(&first) = env.first().or(item.first()) else {
+        let certain = |w: &&Way| w.equal.is_empty();
+        let bounds = || (item.iter().copied()).chain(env.iter().filter(certain).map(|w| w.bound));
+        if bounds().any(|b| b == STATIC || b == bound) {
+            return true;
+        }
+        if item.is_empty() && env.is_empty() {
             return false;
-        };
-        if item.iter().chain(&env).any(|&b| b == STATIC || b == bound) {
-            return true;
         }
-        if !item.is_empty() && item.iter().chain(&env).all(|&b| b == first) {
+        if let Some(&first) = item.first()
+            && bounds().all(|b| b == first)
+            && env.iter().all(|w| w.equal.is_empty())
+        {
             out.push((first, bound));
             return true;
         }
-        let implied = |own: RTy| self.implied.iter().any(|&(at, _)| self.agree(at, own));
-        let Some(own) = self.stated_alias(ty) else {
-            // One naming the body's inferred regions, which no row holds.
-            if item.is_empty() && implied(ty) {
-                return false;
-            }
-            out.push((first, bound));
-            tests.declared.push((first, bound));
-            return true;
-        };
-        params.push(own);
-        tests.projected.push(own);
-        match item.is_empty() && implied(own) {
-            true => tests.implied.push(own),
-            false => tests.verified.push(own),
+        params.push(ty);
+        tests.projected.push(ty);
+        match item.is_empty() && self.implied.iter().any(|&(at, _)| self.matches(at, ty)) {
+            true => tests.implied.push(ty),
+            false => tests.verified.push(ty),
         }
         true
     }
 
-    /// The type whose region answers for projection `ty`: itself when it
-    /// names no inferred region, else the implied subject it agrees with.
-    fn stated_alias(&self, ty: RTy) -> Option<RTy> {
-        let rigid = |ty: RTy| {
-            let mut rigid = true;
-            self.rt.visit(ty, 0, &mut |r, _| {
-                rigid &= rty::rg(r).is_none_or(|rg| !is_variable(rg));
-            });
-            rigid
-        };
-        if rigid(ty) {
-            return Some(ty);
-        }
-        let mut implied = self.implied.iter().map(|b| b.0);
-        implied.find(|&at| self.agree(at, ty) && rigid(at))
-    }
-
-    /// Whether implied subject `a` and type `b` are one type once the
-    /// inferred regions of either are what the other names.
-    fn agree(&self, a: RTy, b: RTy) -> bool {
-        if a == b {
-            return true;
-        }
-        let region = |x: Region, y: Region| {
-            let inferred = |r: Region| rty::rg(r).is_some_and(is_variable);
-            x == y || inferred(x) || inferred(y)
-        };
-        let lists = |x, y| {
-            let (x, y) = (self.rt.list(x), self.rt.list(y));
-            x.len() == y.len() && x.iter().zip(y).all(|(&x, &y)| self.agree(x, y))
-        };
-        let args = |x, y| {
-            let (x, y) = (self.rt.list(x), self.rt.list(y));
-            let pairs = x.iter().zip(y);
-            (x.len() == y.len())
-                && (pairs.into_iter())
-                    .all(|(&x, &y)| region(Region::from_raw(x), Region::from_raw(y)))
-        };
-        match (self.rt.kind(a), self.rt.kind(b)) {
-            (
-                TyKind::Reference {
-                    mutable: m,
-                    region: r,
-                    referent: x,
-                },
-                TyKind::Reference {
-                    mutable: n,
-                    region: s,
-                    referent: y,
-                },
-            ) => m == n && region(r, s) && self.agree(x, y),
-            (
-                TyKind::Adt {
-                    def: d,
-                    args: r,
-                    targs: x,
-                },
-                TyKind::Adt {
-                    def: e,
-                    args: s,
-                    targs: y,
-                },
-            ) => d == e && args(r, s) && lists(x, y),
-            (
-                TyKind::Projection {
-                    def: d,
-                    args: r,
-                    targs: x,
-                    ..
-                },
-                TyKind::Projection {
-                    def: e,
-                    args: s,
-                    targs: y,
-                    ..
-                },
-            ) => d == e && args(r, s) && lists(x, y),
-            (TyKind::Tuple(x), TyKind::Tuple(y)) => lists(x, y),
-            (TyKind::Slice(x), TyKind::Slice(y)) => self.agree(x, y),
-            _ => false,
-        }
+    fn matches(&self, assumed: RTy, ty: RTy) -> bool {
+        self.rt.agree(assumed, ty, 0, &mut Match::default())
     }
 
     /// The region of parameter or bounded projection `ty` in a requirement
@@ -155,17 +72,25 @@ impl Rx<'_> {
     }
 
     /// The region of projection `ty`: it outlives what a bound of the
-    /// projection does, and what all its components do.
+    /// projection does, and what all its components do. Those of one that
+    /// names inferred regions are judged when these are known
+    /// ([`super::open`]).
     fn alias_region(&mut self, ty: RTy) -> Rg {
         if let Some(own) = self.g.known_param(ty) {
             return own;
         }
-        let (mut bounds, mut env) = (Vec::new(), Vec::new());
-        self.projection_bounds(ty, &mut bounds, &mut env);
-        bounds.append(&mut env);
+        let (mut item, mut ways) = (Vec::new(), Vec::new());
+        self.projection_bounds(ty, &mut item, &mut ways);
+        ways.extend(item.into_iter().map(Way::certain));
         let own = self.g.param(ty);
-        for bound in bounds {
-            self.g.assume(own, bound, false);
+        let mut inferred = ways.iter().any(|w| !w.equal.is_empty());
+        self.rt.visit(ty, 0, &mut |r, _| {
+            inferred |= rty::rg(r).is_some_and(is_variable);
+        });
+        if !inferred {
+            for way in &ways {
+                self.g.assume(own, way.bound, false);
+            }
         }
         let (TyKind::Projection { args, targs, .. } | TyKind::Opaque { args, targs, .. }) =
             self.rt.kind(ty)
@@ -184,7 +109,10 @@ impl Rx<'_> {
         self.implied_tests.truncate(tests.1);
         self.g.component_pairs.truncate(fallback);
         components.extend(pairs.into_iter().map(|(long, _)| long));
-        self.g.alias(own, components);
+        match inferred {
+            true => self.g.open_alias(own, Open { ways, components }),
+            false => self.g.alias(own, components),
+        }
         own
     }
 
@@ -198,7 +126,7 @@ impl Rx<'_> {
     /// ([`Rx::implied`]), and its trait's where-clauses on it (`where
     /// Self::Out: 'a`, `where Self::Out: Need`), implied by the trait. All
     /// under its trait's region arguments.
-    fn projection_bounds(&self, ty: RTy, item: &mut Vec<Rg>, env: &mut Vec<Rg>) {
+    fn projection_bounds(&self, ty: RTy, item: &mut Vec<Rg>, env: &mut Vec<Way>) {
         // An opaque type's are its declaration's.
         if let TyKind::Opaque { id, args, .. } = self.rt.kind(ty) {
             let captures = self.rt.list(args);
@@ -218,107 +146,128 @@ impl Rx<'_> {
             return;
         }
         let TyKind::Projection {
-            def,
-            owner,
-            args,
-            targs,
+            def, owner, args, ..
         } = self.rt.kind(ty)
         else {
             return;
         };
         for &(at, b) in &self.proj_env {
-            if let TyKind::Projection {
-                def: d, targs: t, ..
-            } = self.rt.kind(at)
-                && d == def
-                && t == targs
-            {
-                env.push(b);
+            let mut found = Match::default();
+            if self.rt.agree(at, ty, 0, &mut found) {
+                env.extend(found.way(b));
             }
         }
-        let implied = self.implied.iter();
-        env.extend(implied.filter(|&&(at, _)| self.agree(at, ty)).map(|b| b.1));
-        let typed = self.typed;
-        let traits = &typed.traits;
-        let space: Vec<Option<Region>> = self
-            .rt
-            .list(args)
-            .iter()
-            .map(|&raw| Some(Region::from_raw(raw)))
-            .collect();
-        // A region over a trait's lifetimes under that trait's arguments.
-        let inst = |r: Region, space: &[Option<Region>]| match r.as_bound() {
-            Some((0, k)) => space.get(k as usize).copied().flatten(),
-            Some(_) => None,
-            None => (r == Region::STATIC).then_some(r),
-        };
-        for &r in traits
-            .assoc_outlives
-            .get(&def)
-            .map_or(&[][..], Vec::as_slice)
-        {
-            item.extend(inst(r, &space).and_then(rty::rg));
-        }
-        for &r in traits
-            .assoc_where_outlives
-            .get(&def)
-            .map_or(&[][..], Vec::as_slice)
-        {
-            env.extend(inst(r, &space).and_then(rty::rg));
-        }
-        if traits.self_outlives.is_empty() {
-            return;
-        }
-        let self_term = traits
-            .of_def
-            .get(&owner)
-            .map(|&t| traits.decls[t as usize].self_term);
-        // Whether a predicate's subject is `def`'s formal projection.
-        let on_def = |p: &&crate::types::traits::TraitPred| {
-            let subject = typed
-                .types
-                .list(p.tref.targs)
-                .first()
-                .map(|&s| typed.types.kind(s));
-            matches!(subject, Some(TyKind::Projection { def: d, targs: t, .. })
-                if d == def && typed.types.list(t).first().copied() == self_term)
-        };
-        for (preds, out) in [
-            (traits.preds_of(def), &mut *item),
-            (traits.preds_of(owner), &mut *env),
-        ] {
-            let mut work: Vec<(u32, Vec<Option<Region>>)> = preds
-                .iter()
-                .filter(on_def)
-                .map(|p| {
-                    let regions = typed
-                        .types
-                        .list(p.tref.args)
-                        .iter()
-                        .map(|&raw| inst(Region::from_raw(raw), &space))
-                        .collect();
-                    (p.tref.def, regions)
-                })
-                .collect();
-            let mut seen: Vec<u32> = Vec::new();
-            while let Some((t, regions)) = work.pop() {
-                if seen.contains(&t) {
-                    continue;
-                }
-                seen.push(t);
-                for &r in traits.self_outlives.get(&t).map_or(&[][..], Vec::as_slice) {
-                    out.extend(inst(r, &regions).and_then(rty::rg));
-                }
-                for p in traits.supers_of(t) {
-                    let inner = typed
-                        .types
-                        .list(p.tref.args)
-                        .iter()
-                        .map(|&raw| inst(Region::from_raw(raw), &regions))
-                        .collect();
-                    work.push((p.tref.def, inner));
-                }
+        for &(at, b) in &self.implied {
+            let mut found = Match::default();
+            if self.rt.agree(at, ty, 0, &mut found) {
+                env.extend(found.way(rty::region(b)));
             }
+        }
+        let space = self.rt.list(args).iter();
+        let space: Vec<Option<Region>> = space.map(|&raw| Some(Region::from_raw(raw))).collect();
+        let [declared, stated] = alive::declared_bounds(self.typed, (def, owner), &space);
+        item.extend(declared.into_iter().filter_map(rty::rg));
+        env.extend(stated.into_iter().filter_map(rty::rg).map(Way::certain));
+    }
+}
+
+impl RTypes {
+    /// Whether the subject of an assumption, `assumed`, is type `ty` once
+    /// its own `for<..>` lifetimes are what `ty` names there and the
+    /// regions `found` pairs are equal: one of the two is inferred, or a
+    /// lifetime of its own met both.
+    pub(super) fn agree(&self, assumed: RTy, ty: RTy, depth: u32, found: &mut Match) -> bool {
+        if assumed == ty && !self.t.has_regions(ty) {
+            return true;
+        }
+        let lists = |x, y, found: &mut Match| {
+            let (x, y) = (self.t.list(x), self.t.list(y));
+            x.len() == y.len() && (x.iter().zip(y)).all(|(&x, &y)| self.agree(x, y, depth, found))
+        };
+        let regions = |x, y, found: &mut Match| {
+            let (x, y) = (self.t.list(x), self.t.list(y));
+            let region = Region::from_raw;
+            x.len() == y.len()
+                && (x.iter().zip(y)).all(|(&x, &y)| found.region(region(x), region(y), depth))
+        };
+        match (self.t.kind(assumed), self.t.kind(ty)) {
+            (
+                TyKind::Reference {
+                    mutable: m,
+                    region: r,
+                    referent: x,
+                },
+                TyKind::Reference {
+                    mutable: n,
+                    region: s,
+                    referent: y,
+                },
+            ) => m == n && found.region(r, s, depth) && self.agree(x, y, depth, found),
+            (
+                TyKind::Pointer {
+                    mutable: m,
+                    pointee: x,
+                },
+                TyKind::Pointer {
+                    mutable: n,
+                    pointee: y,
+                },
+            ) => m == n && self.agree(x, y, depth, found),
+            (
+                TyKind::Adt {
+                    def: d,
+                    args: r,
+                    targs: x,
+                },
+                TyKind::Adt {
+                    def: e,
+                    args: s,
+                    targs: y,
+                },
+            )
+            | (
+                TyKind::Projection {
+                    def: d,
+                    args: r,
+                    targs: x,
+                    ..
+                },
+                TyKind::Projection {
+                    def: e,
+                    args: s,
+                    targs: y,
+                    ..
+                },
+            )
+            | (
+                TyKind::Opaque {
+                    id: d,
+                    args: r,
+                    targs: x,
+                },
+                TyKind::Opaque {
+                    id: e,
+                    args: s,
+                    targs: y,
+                },
+            ) => d == e && regions(r, s, found) && lists(x, y, found),
+            (TyKind::Tuple(x), TyKind::Tuple(y)) => lists(x, y, found),
+            (TyKind::Slice(x), TyKind::Slice(y)) => self.agree(x, y, depth, found),
+            (
+                TyKind::Array {
+                    elem: x,
+                    len_lo: a,
+                    len_hi: b,
+                },
+                TyKind::Array {
+                    elem: y,
+                    len_lo: c,
+                    len_hi: d,
+                },
+            ) => (a, b) == (c, d) && self.agree(x, y, depth, found),
+            // (Another type agrees as it is written: rustc's comparison
+            // relates any, but one with a binder needs its own.)
+            _ => assumed == ty,
         }
     }
 }

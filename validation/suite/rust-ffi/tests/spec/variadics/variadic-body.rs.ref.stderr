@@ -1,1 +1,1 @@
-ERROR: file 0: 0: variadic definition requires its actual language feature request
+ERROR: file 0: 29: missing pattern for `...` argument

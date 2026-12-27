@@ -3339,7 +3339,7 @@
     {
       "path": "tests/spec/documentation-gates/cfg-meta-constructor-allowance.rs",
       "source_sha256": "834a4f728c0b57136860c5b90e184f636f4ad4ffa677ba6c4f8709aa6d459821",
-      "exit_status": 0,
+      "exit_status": 1,
       "input": "file",
       "features": [
         "pa41.edition-closure"
@@ -3349,7 +3349,7 @@
       ],
       "rustc": {
         "kind": "library",
-        "status": 0
+        "status": 1
       },
       "environment": {
         "RUSTC_BOOTSTRAP": "1"
@@ -3579,7 +3579,7 @@
     {
       "path": "tests/spec/documentation-gates/cfg-whole-meta-constructor-allowance.rs",
       "source_sha256": "eb2c496f37089d85b34de82c424679dcabcc1cd5ef9fb2f84dc8e1ce4a1112c8",
-      "exit_status": 0,
+      "exit_status": 1,
       "input": "file",
       "features": [
         "pa41.edition-closure"
@@ -3589,7 +3589,7 @@
       ],
       "rustc": {
         "kind": "library",
-        "status": 0
+        "status": 1
       },
       "environment": {
         "RUSTC_BOOTSTRAP": "1"
@@ -8050,7 +8050,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/body-type-error.rs",
-      "source_sha256": "aff4c1793980d548247737de2cf50a6d308868af2ef8f3b02041dc0a317496c0",
+      "source_sha256": "cbe414992962b7b797ac2528895cd4327ac132c79286bd9c60d63aeb753f9f94",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8070,7 +8070,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/bool-value.rs",
-      "source_sha256": "a7c98087074eae7cefdd4519e94be2406df7e5da4e4bd208dbfacae8ac2c4b54",
+      "source_sha256": "a94fbf708644c7005fe306b392448525d1703802cac4ab25574e056394e5625c",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8090,7 +8090,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/bool.rs",
-      "source_sha256": "9381a2625db748b96246428916f9c5d4bddbe87dda2400e9a52fba08517d13fa",
+      "source_sha256": "dfceb6212a646157acf2250245c96bd7800aa7f586ceb4b79a826e47d525eba6",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -8110,7 +8110,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/byte-string.rs",
-      "source_sha256": "52b2784431fb8fc5d6b35fd5bbb4261b1162c906777116e4215becce6f64e716",
+      "source_sha256": "0958175e31ff0b3e81047a6151152d36c65fe39940b13f65a7b03aae00f144cf",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8150,7 +8150,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/char.rs",
-      "source_sha256": "abe1f3acb030d27f2b15113a800a3a3d01e8d7a72038aa12c52c5265dc7c4f5a",
+      "source_sha256": "c79d26fe4b257b6937c448459e22acfa0f3aa2f6444818bde3949c744baaf995",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8170,7 +8170,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/const-denied.rs",
-      "source_sha256": "2e3b43fc5c7b5206281b462498ba46d18c2d79a0b91b558df324a4fe799be436",
+      "source_sha256": "366e03f55121d3026606088be470ef607e2bd9b70e61c12a899a6ce2fcd0099f",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8191,7 +8191,7 @@
     {
       "path": "tests/spec/primitive-documentation/constant.rs",
       "source_sha256": "858a6624b4d5e20bef411fb58183fc0ea452fb472a11aa40c11afbaa47212d58",
-      "exit_status": 1,
+      "exit_status": 0,
       "input": "file",
       "features": [
         "pa41.edition-closure"
@@ -8201,7 +8201,7 @@
       ],
       "rustc": {
         "kind": "library",
-        "status": 1,
+        "status": 0,
         "default_lints": true
       },
       "environment": {
@@ -8210,7 +8210,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/duplicate-different.rs",
-      "source_sha256": "62faf6cb3c947dc0a626a1ff1d80f777ab4afec337649ff63aba5118132d19d9",
+      "source_sha256": "aa5792c69a09dfa2e0c6cf1949b7373a6f31c8037e6f363a4505486346de2894",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8230,7 +8230,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/duplicate-same.rs",
-      "source_sha256": "b4d5c869990609dca0bf557f2d6e2735e3fb981c19b1079a71362fec727aa43d",
+      "source_sha256": "864af39aef07315c132ff8b4a7ed310bb92a89f7042a4b9a3bd8bedf151afdc6",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8250,7 +8250,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/empty.rs",
-      "source_sha256": "3be37ad5725c8fc1f3097af3a30894be1d1c1839b60a89c5b41849da66078e12",
+      "source_sha256": "efc36e9d427b01c8f6c7d0e22c519081309b1ce1621c2dd371e1a0cb18456f9f",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -8290,7 +8290,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/escape.rs",
-      "source_sha256": "f109241a38977a491675be49eaddde4d3a2b32513a3dc1d4456444ba28352a29",
+      "source_sha256": "54b7db44330306989d510289108a63138842902f1951ad3b6d52260a40d38aa6",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -8311,7 +8311,7 @@
     {
       "path": "tests/spec/primitive-documentation/external-module.rs",
       "source_sha256": "3ab197f5cb79a0ef17c85c16e640f80e23adab01e8652b50420736e9743de59e",
-      "exit_status": 0,
+      "exit_status": 1,
       "input": "file",
       "features": [
         "pa41.edition-closure"
@@ -8321,7 +8321,7 @@
       ],
       "rustc": {
         "kind": "library",
-        "status": 0,
+        "status": 1,
         "default_lints": true
       },
       "environment": {
@@ -8414,7 +8414,7 @@
     {
       "path": "tests/spec/primitive-documentation/inner-module.rs",
       "source_sha256": "1b429bf81873864b3b740366cc5e9dac51713749415f440bb60aec37b35a2792",
-      "exit_status": 0,
+      "exit_status": 1,
       "input": "file",
       "features": [
         "pa41.edition-closure"
@@ -8424,7 +8424,7 @@
       ],
       "rustc": {
         "kind": "library",
-        "status": 0,
+        "status": 1,
         "default_lints": true
       },
       "environment": {
@@ -8453,7 +8453,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/integer.rs",
-      "source_sha256": "9e506485b59d601474cbe786c824c198b7f1611ee492a55ab9165c89bc600d21",
+      "source_sha256": "e943002d20c04ba9f40dc39768da8e99d57b545979341eb4313dd3a6d0e61756",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8473,7 +8473,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/list.rs",
-      "source_sha256": "3ea163aafd6cdedd2357a951da21886bb19cfe2486585adfb293df36ba291cd7",
+      "source_sha256": "511d0d5fe77c35cfca9adde9c31d7e113b21a5c86db90040131df0aea5b3fa19",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8493,7 +8493,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/macro-allowed-meta.rs",
-      "source_sha256": "730614d2bd0535355841f7f77b2a1cc8926e4d02e952a0e5f7ea2d498d4fe7e9",
+      "source_sha256": "ef25c82dc53273c5141307225126a51fa1e2dacae2452f13d0302553991fd4a8",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -8513,7 +8513,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/macro-forwarded-item.rs",
-      "source_sha256": "4e027d55f2cf04b5cc23f63eaee8adba66ab2cd4d38e698f77145a4931e10e86",
+      "source_sha256": "d679cee03398cc793933e97e30b194cfb91148d6ae815f40530765901c89c440",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8533,7 +8533,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/macro-no-allowance.rs",
-      "source_sha256": "bd4025679da01fc31f29957727b63ff45f631c657d37626a6294c6a37142dc8d",
+      "source_sha256": "fa19faa9cea49c0e4fbd41704bff1d437c0f007ca0e3bc41202cd71324b260cb",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8553,7 +8553,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/missing-gate.rs",
-      "source_sha256": "b9b881ea3261f4eff8dcb29d3d4f97073c22dab128f5dc7b8b8ee17b72a91cf0",
+      "source_sha256": "3519949cb9470d7c5b9d2d2ba09630b3df15db6a477fb0ef3fa9668259b15cb9",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8573,7 +8573,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/move-denied.rs",
-      "source_sha256": "45844bbdbad0443cb6fe4facb765ad045cf0ebb0ae1b145a1b3309ebcfd1392e",
+      "source_sha256": "b3edcc229dab3afe47628f0f7d9c1f3c8b8d20505f9c565503eadb866e0584d4",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8593,8 +8593,8 @@
       "mode": "--emit-loans"
     },
     {
-      "path": "tests/spec/primitive-documentation/multiple-modules.rs",
-      "source_sha256": "0727e09f80d0257949a33aae52bfb4e1c8594cdda65268bdc7965649cd1136fe",
+      "path": "tests/spec/primitive-documentation/multiple-constants.rs",
+      "source_sha256": "2bf3d5e518d0f9a6c6e1cb7a13d60d7c2f00a3d36cbc0a6643ab38e24f23142b",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -8614,7 +8614,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/native.rs",
-      "source_sha256": "96ffaf24aa4bddb75c077fdd6ccb943ae273dba7d1438df362c8cf2d265715c1",
+      "source_sha256": "2a9947139821c0c6c1016bb572c0e64d2627d6188152e6fb3da9a8dda51238a5",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -8644,7 +8644,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/private-field.rs",
-      "source_sha256": "72dd548ed8096e0ab8334d710515747879b80213555a747661a3627774f95866",
+      "source_sha256": "b9ceb1cf31300b457574895d62549037c745ba819b96e97b72197b4ed23601a2",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8664,7 +8664,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/raw.rs",
-      "source_sha256": "fddcf010fb81519cf575e70d05c9c59e93cb5800262d595de9233be88f2292dd",
+      "source_sha256": "4c2f3677b5db73adfcc2c070806625f184e5e258830145faada30af10e781981",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -8684,7 +8684,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/semantic-type.rs",
-      "source_sha256": "42618f1a391b47edf276ccde01a459e3a5f78cba9293fa542c2b8b802304902f",
+      "source_sha256": "0fb862a652436b298a0d0b07a9402727a8db2f8805ec5476cfa62369afd1525d",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -8764,7 +8764,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/unicode.rs",
-      "source_sha256": "a7e2a0d98b7240c47e1f44ee2b332663ac85c5a222253db2e551b8a61bc4e628",
+      "source_sha256": "9a974e4e80670717d6de53c36d4992bdb0d971376934f59aecd51ebd13e17d2d",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -8804,7 +8804,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/unknown.rs",
-      "source_sha256": "eb8603b0597dedd8b44d1383bb967e86a8bdea902fd8d71fc658035ed96d0bcd",
+      "source_sha256": "c78e6e61e8930516d82252ec15100d2db01bfc56831ab288ed0742fedb8c9616",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -8824,7 +8824,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/unsafe-denied.rs",
-      "source_sha256": "3863097b99f7ba83d6b818855e8436c305c1fa0dbfa0039231ec441494fe6fac",
+      "source_sha256": "0e81ff257578f6c479183a9a177ddc95f6b66728321a9ff05c395745cd71bba5",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8844,7 +8844,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/unsafe-wrapper.rs",
-      "source_sha256": "1b1b820177116c38e045aaa8ff68fb10ecb9af34b250d00e44395cd4145e2283",
+      "source_sha256": "b0753339e8c2068a7924bec2d906bce71dd74cb0abc7654f8ac7bf3beab4a21e",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -8864,7 +8864,7 @@
     },
     {
       "path": "tests/spec/primitive-documentation/word.rs",
-      "source_sha256": "59034f0be6a9e41e93312c9454d67e2237c433d662c0ef76891a0f602fd15fe0",
+      "source_sha256": "3637ea5b9b6829edf2c482bab77e3a17715787d1e803c80ba7d33eaf50f6d40d",
       "exit_status": 1,
       "input": "file",
       "features": [

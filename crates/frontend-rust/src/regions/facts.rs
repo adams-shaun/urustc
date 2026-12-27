@@ -10,6 +10,7 @@
 //! their graph number once the body is complete. The facts are recorded
 //! only when a loan view or an executable asks for them.
 
+use super::alive::Clause;
 use super::graph::{Graph, Rg};
 use super::rty::{RTy, RTypes};
 use crate::names::{FxMap, NONE};
@@ -399,6 +400,8 @@ pub struct Recorder {
     pub closure_sigs: FxMap<u32, Vec<Rg>>,
     /// [`BodyView::receiver_formal`].
     pub receiver_formals: FxMap<u32, RTy>,
+    /// [`RareFacts::live_clauses`].
+    pub live_clauses: Vec<Clause>,
 }
 
 impl Recorder {
@@ -440,6 +443,7 @@ impl Recorder {
         if !self.receiver_formals.is_empty() {
             self.receiver_formals.clear();
         }
+        self.live_clauses.clear();
     }
 
     #[inline]
@@ -552,6 +556,9 @@ pub struct RareFacts {
     /// The loans view's: each dot call's receiver formal its autoref is
     /// constrained to.
     pub receiver_formals: FxMap<u32, RTy>,
+    /// The body's assumptions that say what its values keep live
+    /// ([`super::alive`]).
+    pub live_clauses: Vec<Clause>,
 }
 
 /// One checked body (80 bytes): its source, its region counts, slice ranges
@@ -600,7 +607,8 @@ impl BodyFacts {
             || !rec.deref_steps.is_empty()
             || !rec.coerce_steps.is_empty()
             || !rec.closure_sigs.is_empty()
-            || !rec.receiver_formals.is_empty();
+            || !rec.receiver_formals.is_empty()
+            || !rec.live_clauses.is_empty();
         let rare = has_rare.then(|| {
             Box::new(RareFacts {
                 raised,
@@ -622,6 +630,7 @@ impl BodyFacts {
                     .map(|(id, rgs)| (id, rgs.into_iter().map(|r| g.number(r)).collect()))
                     .collect(),
                 receiver_formals: std::mem::take(&mut rec.receiver_formals),
+                live_clauses: std::mem::take(&mut rec.live_clauses),
             })
         });
 
@@ -991,7 +1000,9 @@ impl<'a> BodyView<'a> {
                 out.push(n);
             }
         };
-        rt.visit_live(ty, 0, &mut |region: Region, _| {
+        let rare = self.body.rare.as_deref();
+        let clauses = rare.map_or(&[][..], |rare| &rare.live_clauses);
+        rt.visit_live(ty, 0, clauses, &mut |region: Region, _| {
             if region.as_bound().is_some() {
                 return;
             }
@@ -999,14 +1010,11 @@ impl<'a> BodyView<'a> {
                 push(self.number(rg), out);
             }
         });
-        let Some(rare) = self.body.rare.as_deref() else {
+        let Some(rare) = rare.filter(|rare| !rare.closure_sigs.is_empty()) else {
             return;
         };
-        if rare.closure_sigs.is_empty() {
-            return;
-        }
         let mut ids = Vec::new();
-        rt.live_closures(ty, &mut ids);
+        rt.live_closures(ty, clauses, &mut ids);
         for id in ids {
             for &n in rare.closure_sigs.get(&id).into_iter().flatten() {
                 push(n, out);

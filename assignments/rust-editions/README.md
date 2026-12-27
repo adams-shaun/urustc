@@ -1,6 +1,6 @@
 # Editions and attributes
 
-[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-editions/tests/) · [454 cases](../../validation/suite/rust-editions/tests/manifest.json)
+[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-editions/tests/) · [458 cases](../../validation/suite/rust-editions/tests/manifest.json)
 
 > This lesson also runs programs over the original standard library. [Set up its sources](../rustgm.md#original-sources) first.
 

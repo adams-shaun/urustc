@@ -21,7 +21,8 @@ type 18 primitive f64
 type 19 primitive f16
 type 20 primitive f128
 type 21 aggregate def=14
-def 14 type=21 name="Real" source=0:4
+def 13 type=1 name="_" source=0:7
+def 14 type=21 name="Real" source=0:5
 def 15 type=2 name="bool"
 def 16 type=3 name="char"
 def 17 type=4 name="str"
@@ -41,7 +42,11 @@ def 30 type=17 name="f32"
 def 31 type=18 name="f64"
 def 32 type=19 name="f16"
 def 33 type=20 name="f128"
-node 0:0 type=14 span=88:91
-node 0:2 type=14 span=103:106
-node 0:4 type=21 span=62:107
-eof types=22 definitions=20 nodes=3 functions=0 initializers=0
+initializer const def=13 type=1 source=0:7 value=0:6
+node 0:0 type=1 span=61:63
+node 0:1 type=14 span=83:86
+node 0:3 type=14 span=94:97
+node 0:5 type=1 span=65:98
+node 0:6 type=1 span=64:99
+node 0:7 type=1 span=53:100
+eof types=22 definitions=21 nodes=6 functions=0 initializers=1

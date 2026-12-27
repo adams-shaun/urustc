@@ -678,12 +678,10 @@ fn contracts(
                     repr::Site::Attribute => LintError::new(file, at, e.message),
                     repr::Site::Owner => LintError::new(file, owner_at, e.message),
                 })?;
-                // `simd` is gated at its attribute, whatever its owner.
-                // An expansion of a macro allowing it permits it too
-                // (rustc's `allows_unstable` at the attribute).
+                // `simd` is gated at its attribute, whatever its owner and
+                // whatever the macro that wrote it allows.
                 if hints[before..].contains(&repr::Hint::Simd)
                     && !linter.requests(file, "repr_simd")
-                    && !linter.expanded.state.allows_library(file, at, "repr_simd")
                 {
                     return error(repr::SIMD_FEATURE);
                 }

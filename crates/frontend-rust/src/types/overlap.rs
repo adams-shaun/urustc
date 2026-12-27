@@ -294,9 +294,9 @@ impl Cx<'_> {
     }
 
     /// Whether signature `own` of a callable value may meet callable
-    /// bound signature `sig` under `subst`: a safe Rust function of as
-    /// many inputs, each of which and whose result may unify. An open
-    /// projection meets anything.
+    /// bound signature `sig` under `subst`: a safe function of as many
+    /// inputs, each of which and whose result may unify, of a convention
+    /// that implements the trait. An open projection meets anything.
     fn signatures_meet(&mut self, own: TyId, sig: TyId, subst: &FxMap<u32, TyId>) -> bool {
         let types = &self.out.types;
         let (
@@ -309,7 +309,6 @@ impl Cx<'_> {
             },
             TyKind::Function {
                 is_unsafe: safety,
-                c_abi: abi,
                 params: wanted,
                 result: output,
                 ..
@@ -319,7 +318,7 @@ impl Cx<'_> {
             return true;
         };
         let (mut given, mut wanted) = (types.list(given).to_vec(), types.list(wanted).to_vec());
-        if is_unsafe != safety || c_abi != abi || given.len() != wanted.len() {
+        if is_unsafe != safety || !c_abi.implements_fn() || given.len() != wanted.len() {
             return false;
         }
         given.push(result);

@@ -9088,6 +9088,42 @@
       }
     },
     {
+      "path": "tests/spec/live-bounds/accepted/bounded.rs",
+      "exit_status": 0,
+      "features": [
+        "pa21.opaque"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/alias-clauses/accepted/clauses.rs",
+      "exit_status": 0,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/opaque/guarantees/accepted/lowir/inherited-static.rs",
       "exit_status": 0,
       "features": [
@@ -9429,7 +9465,22 @@
       "mode": "--emit-lowir"
     },
     {
-      "path": "tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs",
+      "path": "tests/spec/live-bounds/rejected/type-argument.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj",
+        "reason": "Rust 1.101 lets go of the borrow in the type argument (rust-lang/rust issue 163886), and the program reads the dead value. The course keeps every argument live there, as Rust 1.98 does."
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/live-bounds/rejected/no-bound.rs",
       "exit_status": 1,
       "features": [
         "pa21.opaque"
@@ -9437,6 +9488,174 @@
       "rustc": {
         "kind": "program",
         "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/live-bounds/rejected/named-bound.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/live-bounds/rejected/longer-capture.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/live-bounds/rejected/longer-argument.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/alias-clauses/rejected/second-argument.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/alias-clauses/rejected/repeated-lifetime.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/alias-clauses/rejected/reference-subject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/alias-clauses/rejected/own-lifetime.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/alias-clauses/rejected/other-argument.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/alias-clauses/rejected/inferred-argument.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/alias-clauses/rejected/in-closure.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/alias-clauses/rejected/implied-argument.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/guarantees/accepted/lowir/multiple-bounds-escape.rs",
+      "exit_status": 0,
+      "features": [
+        "pa21.opaque"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
         "default_lints": true,
         "emit": "obj"
       },
@@ -18526,5 +18745,6 @@
         "outcome": "pass"
       }
     }
-  ]
+  ],
+  "discovery": null
 }

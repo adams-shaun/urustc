@@ -1024,18 +1024,17 @@ impl Body<'_, '_> {
     }
 
     /// Whether function signature `actual` meets callable signature
-    /// `sig` (binding `sig`'s variables when it does); an unsafe one
-    /// implements no callable trait.
+    /// `sig` (binding `sig`'s variables when it does), whatever its
+    /// convention; an unsafe one implements no callable trait.
     fn callable_signature(&mut self, actual: T, sig: T) -> Outcome {
-        if matches!(
-            self.view(actual),
-            View::Function {
-                is_unsafe: true,
-                ..
-            }
-        ) {
+        if let View::Function {
+            is_unsafe, c_abi, ..
+        } = self.view(actual)
+            && (is_unsafe || !c_abi.implements_fn())
+        {
             return Outcome::Failed;
         }
+        let actual = self.inf.as_called(actual, &mut self.cx.out.types);
         self.inf.probe();
         let ok = self.inf.unify(actual, sig, &self.cx.out.types).is_ok();
         self.inf.rollback();

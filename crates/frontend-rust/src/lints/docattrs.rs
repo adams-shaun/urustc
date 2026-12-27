@@ -31,7 +31,7 @@ use crate::names::{FxMap, node_key, walk};
 use crate::syntax::{ItemKind, Kind, NodeId};
 use crate::tree::{Delim, NodeKind};
 
-const PRIMITIVE_OWNER: &str = "primitive documentation requires an actual module";
+const PRIMITIVE_OWNER: &str = "primitive documentation requires a constant";
 const PRIMITIVE_GATE: &str = "primitive documentation requires rustc_attrs";
 const PRIMITIVE_DUPLICATE: &str = "duplicate rustc_doc_primitive attribute";
 const PRIMITIVE_FORM: &str = "primitive documentation requires a name-value string";
@@ -304,9 +304,8 @@ pub fn first_error(linter: &Linter<'_>) -> Scan {
 }
 
 impl Docs<'_, '_> {
-    /// The module or constant an owner layer's attributes document, by item:
-    /// the library's pages for the primitive types were empty modules up to
-    /// Rust 1.99 and are `const _: () = ();` since.
+    /// The constant an owner layer's attributes document, by item: the
+    /// library's pages for the primitive types are `const _: () = ();`.
     fn page(&self, file: u32, owner: NodeId) -> Option<u64> {
         let ast = &self.linter.k.files[file as usize].ast;
         if owner == ast.root() {
@@ -317,12 +316,7 @@ impl Docs<'_, '_> {
             item = owned;
         }
         match ast.node(item).kind {
-            Kind::Item(id)
-                if matches!(
-                    ast.item(id).kind,
-                    ItemKind::Module { .. } | ItemKind::Const { .. }
-                ) =>
-            {
+            Kind::Item(id) if matches!(ast.item(id).kind, ItemKind::Const { .. }) => {
                 Some(node_key(file, item.index()))
             }
             _ => None,
@@ -461,6 +455,7 @@ impl Docs<'_, '_> {
         if name.kind != NodeKind::Token(TokenKind::Ident) {
             return Ok(());
         }
+        let written_at = name.span.lo;
         let name = &src[name.span.range()];
         let feature = match name {
             "cfg" | "auto_cfg" => "doc_cfg",
@@ -469,7 +464,9 @@ impl Docs<'_, '_> {
             _ => return Ok(()),
         };
         let fail = |at, message| Err(LintError::at_unit(file, at, message));
-        if !self.allowed(file, attr.span.lo, feature) {
+        // Gated where the option's name is written, which a macro may only
+        // forward.
+        if !self.allowed(file, written_at, feature) {
             return fail(attr.span.lo, DOC_OPTION);
         }
         if name != "cfg" {

@@ -1,6 +1,6 @@
 # Advanced generic relationships
 
-[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-generic-bounds/tests/) · [1,127 cases](../../validation/suite/rust-generic-bounds/tests/manifest.json)
+[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-generic-bounds/tests/) · [1,142 cases](../../validation/suite/rust-generic-bounds/tests/manifest.json)
 
 Build on [rust-trait-solving](../rust-trait-solving/README.md) to check higher-ranked bounds, generic
 associated types, opaque types, and generic destruction. Use Rust 1.98.0,
@@ -200,6 +200,13 @@ when no bound states it. Apply this in impl headers and associated definitions
 as well as in bodies, including a family application whose Self is itself a
 projection, such as `<<N as Divide<M>>::Output as Size>::Storage<T>`.
 
+A where clause on a projection holds [as it is written](../../validation/suite/rust-generic-bounds/tests/spec/alias-clauses/accepted/clauses.rs).
+`S::Out<'y>: 'static` says nothing of `S::Out<'x>`, and `for<'a> S::Out<'a>: 'a`
+gives `S::Out<'x>: 'x`, not `'static`. In a body, `S::Out<'_>` may name a
+lifetime that is still inferred. Do not make it equal the clause's: record the
+requirement, solve the body's lifetimes, then ask whether one clause or all
+components of the projection give the bound.
+
 In a [higher-ranked requirement](../../validation/suite/rust-generic-bounds/tests/spec/contracts/quantified-projection-lifetimes/),
 `for<'a> View<&'a Self>` can require a projected field to outlive
 every choice of `'a`. When each input to the projection is `'static`,
@@ -243,6 +250,17 @@ Return values must establish one compatible hidden type and satisfy its declared
 bounds through ordinary body typing.
 An opaque type can be any part of the result, as the
 [element of an array](../../validation/suite/rust-generic-bounds/tests/spec/hosted-opaque-arrays/main.rs).
+
+Bounds also tell which borrows a live value of an opaque type or a projection
+[keeps](../../validation/suite/rust-generic-bounds/tests/spec/live-bounds/accepted/bounded.rs).
+Everything a value of type `X: 'a` holds outlives `'a`, so it keeps `'a` alone,
+and one of type `X: 'static` keeps nothing. Without a bound it keeps every
+argument. Under several bounds it holds only lifetime arguments known to outlive
+each of them: `impl Copy + 'a + 'b` keeps neither `'a` nor `'b` unless one
+outlives the other. A [type argument](../../validation/suite/rust-generic-bounds/tests/spec/live-bounds/rejected/type-argument.rs)
+that names a lifetime is different: the value may hold a projection of it, which
+no bound of the declaration mentions. Keep every argument then. Rust 1.101
+accepts that program and reads a dead value.
 
 Use the [public bound](../../validation/suite/rust-generic-bounds/tests/spec/opaque/bound-inputs/element.rs)
 of an opaque receiver to determine the argument coercion, even for a

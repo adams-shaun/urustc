@@ -11,9 +11,13 @@ controls add actual mixed inner/outer duplication and real two-field struct
 layout. The external-module case names an actual separate source file and records
 its hash, rather than using an inline module with an unused path annotation.
 
-The pinned RustcDocPrimitiveParser permits one ordinary name-value string on
-actual modules, including inner module attributes. The root crate is a different
-target. It requires rustc_attrs or the actual generated macro allowance and
+Since Rust 1.100 the label belongs on a constant (`const _: () = ();`), and a
+module is refused like every other item. The graded sources have that form; the
+records here keep the modules of Rust 1.98.
+
+RustcDocPrimitiveParser permits one ordinary name-value string on a constant,
+and in Rust 1.98 on a module, where it may be an inner attribute. The root crate
+is a different target. It requires rustc_attrs or the actual generated macro allowance and
 rejects malformed forms, non-string values, unsafe wrappers, wrong targets and
 hard duplicates. It does not restrict the string to known primitive spellings;
 empty, unknown, Unicode, escaped and raw strings remain positive.

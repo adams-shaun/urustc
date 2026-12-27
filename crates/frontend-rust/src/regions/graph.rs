@@ -30,6 +30,7 @@
 //! it, its declared and implied bounds. `T: 'r` is the requirement
 //! `param(T): 'r`.
 
+use super::open::{Given, Open};
 use crate::names::{FxMap, NONE};
 
 /// A region of the body graph.
@@ -210,6 +211,9 @@ pub struct Graph {
     /// The components of each projection's region: it outlives what all
     /// of them do ([`Graph::alias`]).
     aliases: FxMap<Rg, Vec<Rg>>,
+    /// The bounds of the projections that name inferred regions, by their
+    /// regions, one after those its components name ([`super::open`]).
+    pub(super) open: Vec<(Rg, Open)>,
     /// Whether a limit was exceeded.
     pub overflow: bool,
     /// Whether the unit is a hosted one ([`crate::names::room`]).
@@ -329,6 +333,7 @@ impl Graph {
         self.orders.clear();
         self.params.clear();
         self.aliases.clear();
+        self.open.clear();
         self.overflow = false;
     }
 
@@ -637,6 +642,12 @@ impl Graph {
         self.aliases.insert(rg, components);
     }
 
+    /// Projection region `rg` outlives what the solved regions make of
+    /// `open`.
+    pub(super) fn open_alias(&mut self, rg: Rg, open: Open) {
+        self.open.push((rg, open));
+    }
+
     /// The parameters' and projections' regions, for
     /// [`Graph::restore_params`].
     pub fn saved_params(&self) -> FxMap<u32, Rg> {
@@ -650,8 +661,10 @@ impl Graph {
     /// Forgets the projections' regions: the next requirement of one
     /// makes it under the bounds known then.
     pub fn renew_aliases(&mut self) {
-        let aliases = &self.aliases;
-        self.params.retain(|_, rg| !aliases.contains_key(rg));
+        let (aliases, open) = (&self.aliases, &self.open);
+        let is_open = |rg: Rg| open.iter().any(|o| o.0 == rg);
+        self.params
+            .retain(|_, rg| !aliases.contains_key(rg) && !is_open(*rg));
     }
 
     /// Gives the type parameter of region `outer` another, with the bounds
@@ -879,7 +892,7 @@ impl Graph {
     }
 
     /// The scope kind of a numbered region.
-    fn scope_of(&self, number: u32) -> Option<Scope> {
+    pub(super) fn scope_of(&self, number: u32) -> Option<Scope> {
         let first_hidden = 2 + self.universals + self.vars;
         let at = number.checked_sub(first_hidden)?;
         self.hidden[at as usize].scope
@@ -982,7 +995,7 @@ impl Graph {
     }
 
     /// Whether `work` is too much.
-    fn exhausted(&self, work: u64) -> bool {
+    pub(super) fn exhausted(&self, work: u64) -> bool {
         work > crate::names::room(self.hosted, WORK)
     }
 
@@ -998,7 +1011,7 @@ impl Graph {
 
     /// Whether a numbered region is rigid: `'static`, local, universal or
     /// a placeholder.
-    fn rigid(&self, number: u32) -> bool {
+    pub(super) fn rigid(&self, number: u32) -> bool {
         let first_var = 2 + self.universals;
         let first_hidden = first_var + self.vars;
         number < first_var
@@ -1041,6 +1054,7 @@ impl Graph {
         }
         scratch.work = 0;
         let mut closure = Closure::new(self);
+        self.settle(&mut closure, scratch)?;
         let first_hidden = 2 + universals + self.vars as usize;
         // A type parameter's outlives tests come first (rustc's
         // `check_type_tests` before `check_universal_regions`:
@@ -1993,7 +2007,7 @@ impl Graph {
     }
 
     /// Whether rigid `u` may outlive rigid `w` (graph numbers).
-    fn allowed(&self, u: u32, w: u32, closure: &mut Closure, work: &mut u64) -> bool {
+    pub(super) fn allowed(&self, u: u32, w: u32, closure: &mut Closure, work: &mut u64) -> bool {
         let universals = self.universals;
         if u == w || u == 0 {
             return true;
@@ -2025,7 +2039,11 @@ impl Graph {
     /// rustc's closure implied bounds do (`|r: &mut Records<'_, W>|`
     /// assumes `W: '1` and `'1: '0`; `|it: &mut Iter<'_, u8>|` iterated
     /// by a `for` loop needs `'1: '0`).
-    fn implied(&self, u: u32, to: u32, closure: &Closure, work: &mut u64) -> bool {
+    pub(super) fn implied(&self, u: u32, to: u32, closure: &Closure, work: &mut u64) -> bool {
+        if let Some(given) = closure.given.get(&u) {
+            let mut gives = |&x: &u32| x == to || self.implied(x, to, closure, work);
+            return (given.iter()).any(|all| all.iter().all(|any| any.iter().any(&mut gives)));
+        }
         if closure.assumed.is_empty() {
             return false;
         }
@@ -2453,25 +2471,27 @@ pub const WORK: u64 = 64_000_000;
 /// The universals' assumption closure, computed per universal on first
 /// need: the bit set of the universals and `'static` (bit `universals`)
 /// a universal outlives through the assumptions.
-struct Closure {
-    universals: usize,
-    words: usize,
+pub(super) struct Closure {
+    pub(super) universals: usize,
+    pub(super) words: usize,
     /// The row of each type parameter's region (by graph number), after
     /// the universals' rows.
-    param_rows: FxMap<u32, u32>,
+    pub(super) param_rows: FxMap<u32, u32>,
     /// The rows of the components of each projection's row
     /// ([`Graph::alias`]).
     components: FxMap<u32, Vec<u32>>,
     /// Assumption edges to universals and `'static` by long row.
     start: Vec<u32>,
     adjacent: Vec<u32>,
-    sets: Vec<Option<Vec<u64>>>,
+    pub(super) sets: Vec<Option<Vec<u64>>>,
     /// The assumptions between rigid regions by long region (graph
     /// numbers), when one assumes of a placeholder ([`Graph::implied`]);
     /// else empty.
     assumed: FxMap<u32, Vec<u32>>,
     /// [`Graph::raised`].
     raised: FxMap<u32, Vec<u32>>,
+    /// What gives the projections of inferred regions theirs.
+    pub(super) given: Given,
 }
 
 impl Closure {
@@ -2537,6 +2557,7 @@ impl Closure {
             sets: vec![None; rows],
             assumed: Self::assumed(g),
             raised: g.raised(),
+            given: Given::default(),
         }
     }
 
@@ -2565,7 +2586,7 @@ impl Closure {
     /// The closure set of a universal's or parameter's row, by a walk
     /// over the assumptions (a parameter's row is only a start: no
     /// assumption ends at a parameter).
-    fn of(&mut self, u: u32, work: &mut u64) -> &[u64] {
+    pub(super) fn of(&mut self, u: u32, work: &mut u64) -> &[u64] {
         let u = u as usize;
         if self.sets[u].is_none() {
             let mut set = vec![0u64; self.words];
@@ -2615,20 +2636,20 @@ impl Closure {
 /// Buffers of [`Graph::check`], reused by every body.
 #[derive(Default)]
 pub struct CheckScratch {
-    start: Vec<u32>,
+    pub(super) start: Vec<u32>,
     fill: Vec<u32>,
     /// The requirement of [`Self::path`] [`Graph::first_failing`] chose:
     /// those before it only give its region to the one it leaves.
     pub chosen: u32,
     /// The requirement blamed in its place by [`Graph::blame_flow`].
     pub flow: u32,
-    adjacent: Vec<u32>,
+    pub(super) adjacent: Vec<u32>,
     /// Per region, the walk that reached it last.
-    seen: Vec<u32>,
-    stamp: u32,
-    queue: Vec<u32>,
+    pub(super) seen: Vec<u32>,
+    pub(super) stamp: u32,
+    pub(super) queue: Vec<u32>,
     /// The propagation work spent by the current check.
-    work: u64,
+    pub(super) work: u64,
     /// Per region the blame search reached, the requirement it was
     /// reached through.
     parent: Vec<u32>,

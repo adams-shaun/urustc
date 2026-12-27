@@ -83,7 +83,7 @@ an otherwise eligible check: a mutable reference default still fails `T: Copy`.
 Keep formation checks separate and enforce every bound when the default is used.
 
 An empty match used as a generic argument diverges. If the context leaves
-the argument type open, apply the edition's fallback for a diverging expression.
+the argument type open, it is `!`, the fallback for a diverging expression.
 An inhabited input still needs arms (`tests/spec/empty-match/`).
 
 Substitute arguments through signatures, aliases, aggregate fields, annotations,

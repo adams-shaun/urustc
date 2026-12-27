@@ -1,6 +1,6 @@
 # Closures
 
-[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-closures/tests/) · [1,715 cases](../../validation/suite/rust-closures/tests/manifest.json)
+[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-closures/tests/) · [1,716 cases](../../validation/suite/rust-closures/tests/manifest.json)
 
 Build on [rust-trait-objects](../rust-trait-objects/README.md) to infer closure types, form precise
 capture environments, and lower callable adapters. Use Rust 1.98.0,

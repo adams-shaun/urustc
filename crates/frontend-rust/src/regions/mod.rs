@@ -20,6 +20,7 @@
 //! check fails is the error; the text is written only once every body
 //! holds.
 
+mod alive;
 mod bindings;
 mod contract;
 mod crew;
@@ -32,6 +33,7 @@ pub mod ident;
 mod identnorm;
 mod inferred;
 mod member;
+mod open;
 pub mod projbound;
 mod published;
 mod relate;
@@ -148,7 +150,7 @@ pub struct Rx<'a> {
     /// The body's explicit outlives assumptions on projections (`where
     /// T::Out: 'a`, `T: A<Out: 'a>`), declared bounds of the
     /// projections with their trait and type arguments.
-    pub proj_env: Vec<(RTy, Rg)>,
+    pub proj_env: Vec<(RTy, Region)>,
     /// The `bound: target` requirements projections' declared bounds
     /// gave (type tests: a failure through one is a type's).
     pub type_tests: Vec<(Rg, Rg)>,
@@ -235,76 +237,6 @@ pub struct Regions {
     regions: u64,
     assumptions: u64,
     requirements: u64,
-}
-
-/// Each opaque declaration's lifetime bounds as capture positions (`None`
-/// for `'static`): its own (`impl Copy + 'a`) and, through its trait
-/// bounds and their supertraits, their bounds on `Self` (`trait Forever:
-/// 'static`; rustc's elaborated item bounds). A bound naming no capture
-/// is dropped (the fallback, every capture, is the conservative one).
-pub fn opaque_bounds(typed: &Typed) -> Vec<Vec<Option<u32>>> {
-    let traits = &typed.traits;
-    // A trait's region under that trait's arguments.
-    let inst = |r: Region, space: &[Option<Region>]| match r.as_bound() {
-        Some((0, k)) => space.get(k as usize).copied().flatten(),
-        Some(_) => None,
-        None => (r == Region::STATIC).then_some(r),
-    };
-    let mut out = Vec::with_capacity(typed.opaques.decls.len());
-    for d in &typed.opaques.decls {
-        let TyKind::Opaque { args, .. } = typed.types.kind(d.app) else {
-            out.push(Vec::new());
-            continue;
-        };
-        let captures = typed.types.list(args);
-        let at = |r: Region| match r == Region::STATIC {
-            true => Some(None),
-            false => captures
-                .iter()
-                .position(|&c| c == r.raw())
-                .map(|k| Some(k as u32)),
-        };
-        let mut bounds: Vec<Option<u32>> = d.outlives.iter().filter_map(|&r| at(r)).collect();
-        if !traits.self_outlives.is_empty() {
-            let mut work: Vec<(u32, Vec<Option<Region>>)> = d
-                .refs
-                .iter()
-                .filter(|t| typed.types.list(t.targs).first() == Some(&d.app))
-                .map(|t| {
-                    (
-                        t.def,
-                        typed
-                            .types
-                            .list(t.args)
-                            .iter()
-                            .map(|&raw| Some(Region::from_raw(raw)))
-                            .collect(),
-                    )
-                })
-                .collect();
-            let mut seen: Vec<u32> = Vec::new();
-            while let Some((t, regions)) = work.pop() {
-                if seen.contains(&t) {
-                    continue;
-                }
-                seen.push(t);
-                for &r in traits.self_outlives.get(&t).map_or(&[][..], Vec::as_slice) {
-                    bounds.extend(inst(r, &regions).and_then(at));
-                }
-                for p in traits.supers_of(t) {
-                    let inner = typed
-                        .types
-                        .list(p.tref.args)
-                        .iter()
-                        .map(|&raw| inst(Region::from_raw(raw), &regions))
-                        .collect();
-                    work.push((p.tref.def, inner));
-                }
-            }
-        }
-        out.push(bounds);
-    }
-    out
 }
 
 pub fn check_crate(k: &Crate, typed: &Typed) -> TResult<Regions> {
@@ -440,7 +372,11 @@ impl<'a> Rx<'a> {
     /// A region checker over `typed` (retaining body facts with `retain`).
     fn new(k: &'a Crate, typed: &'a Typed, retain: bool) -> Self {
         let mut rt = RTypes::new();
-        rt.opaque_bounds = opaque_bounds(typed);
+        rt.opaque_bounds = alive::opaque_bounds(typed);
+        let associated = typed.traits.assoc_of.keys();
+        rt.assoc_alive = associated
+            .filter_map(|&def| Some((def, alive::associated(typed, def)?)))
+            .collect();
         rt.t.fn_traits = k.library.fn_traits;
         for (id, rec) in typed.closures.recs.iter().enumerate() {
             if rec.is_imported() {
@@ -558,12 +494,46 @@ impl Rx<'_> {
     /// `bound`.
     fn assume_outlives(&mut self, ty: RTy, bound: Rg, out: &mut Vec<(Rg, Rg)>) {
         if matches!(self.rt.kind(ty), TyKind::Projection { .. }) {
-            self.proj_env.push((ty, bound));
+            self.proj_env.push((ty, rty::region(bound)));
             return;
         }
         self.assuming = true;
         self.outlives(ty, bound, out);
         self.assuming = false;
+    }
+
+    /// Assumes predicate `p` of a body over its `universals`; its subject
+    /// when that is a type. A quantified predicate's own lifetime is any:
+    /// `for<'a> T: 'a` assumes `T: 'static`, and `for<'a> T::Out<'a>: 'a`
+    /// is met as it is written ([`projbound`]). Of another type or a
+    /// lifetime, such a bound gives nothing (rustc elaborates none).
+    fn assume_predicate(
+        &mut self,
+        p: &crate::types::Predicate,
+        universals: &[Rg],
+        pairs: &mut Vec<(Rg, Rg)>,
+    ) -> Option<RTy> {
+        let mut universal = |r: Region, depth: u32| match r.as_bound() {
+            Some((d, index)) if d == depth => rty::region(graph::universal(index)),
+            _ => r,
+        };
+        let any = crate::types::quantified::is_local(p.bound);
+        let bound = Self::param_region(p.bound, universals);
+        match p.subject {
+            Subject::Region(r) => {
+                pairs.extend(Self::param_region(r, universals).zip(bound));
+                None
+            }
+            Subject::Type(ty) => {
+                let ty = self.rt.import(&self.typed.types, ty, &mut universal);
+                match self.rt.kind(ty) {
+                    TyKind::Projection { .. } if any => self.proj_env.push((ty, p.bound)),
+                    TyKind::Param { .. } if any => self.assume_outlives(ty, STATIC, pairs),
+                    _ => self.assume_outlives(ty, bound?, pairs),
+                }
+                Some(ty)
+            }
+        }
     }
 
     /// The predicates of `preds` as templates.
@@ -608,6 +578,7 @@ impl Rx<'_> {
                 self.decls.adts.insert(def, AdtDecl { preds });
             }
         }
+        self.rt.opaque_alive = alive::opaques(typed, &self.rt.opaque_bounds, &self.decls.adts);
         // A family application's well-formedness is its outlives
         // contract.
         for (&def, f) in &typed.traits.families {
@@ -977,26 +948,8 @@ impl Rx<'_> {
         let mut pairs = Vec::new();
         let mut subjects = Vec::new();
         for p in preds {
-            // A quantified predicate's own region is any: `for<'a> T: 'a`
-            // assumes `T: 'static`.
-            let bound = match crate::types::quantified::is_local(p.bound) {
-                true => Some(STATIC),
-                false => Self::param_region(p.bound, &universals),
-            };
-            let Some(bound) = bound else {
-                continue;
-            };
-            match p.subject {
-                Subject::Region(r) => {
-                    if let Some(r) = Self::param_region(r, &universals) {
-                        pairs.push((r, bound));
-                    }
-                }
-                Subject::Type(ty) => {
-                    let ty = self.rt.import(&typed.types, ty, &mut universal);
-                    self.assume_outlives(ty, bound, &mut pairs);
-                    subjects.push(ty);
-                }
+            if let Some(ty) = self.assume_predicate(p, &universals, &mut pairs) {
+                subjects.push(ty);
             }
         }
         self.assume_implied(f.def, &universals, &mut pairs);
@@ -1015,12 +968,22 @@ impl Rx<'_> {
                     .get(&at)
                     .map_or(&[][..], Vec::as_slice)
                 {
-                    if let Some(bound) = Self::param_region(r, &universals) {
+                    let bound = match crate::types::quantified::is_local(r) {
+                        true => Some(r),
+                        false => Self::param_region(r, &universals).map(rty::region),
+                    };
+                    if let Some(bound) = bound {
                         let proj = self.rt.import(&typed.types, proj, &mut universal);
                         self.proj_env.push((proj, bound));
                     }
                 }
             }
+        }
+        if self.rec.is_some() && !self.proj_env.is_empty() {
+            let clauses = self.live_clauses();
+            self.rec
+                .iter_mut()
+                .for_each(|rec| rec.live_clauses.clone_from(&clauses));
         }
         for (long, short) in pairs {
             self.g.assume(long, short, true);
@@ -1255,20 +1218,7 @@ impl Rx<'_> {
         let universals: Vec<Rg> = (0..count).map(graph::universal).collect();
         let mut pairs = Vec::new();
         for p in preds {
-            let Some(bound) = Self::param_region(p.bound, &universals) else {
-                continue;
-            };
-            match p.subject {
-                Subject::Region(r) => {
-                    if let Some(r) = Self::param_region(r, &universals) {
-                        pairs.push((r, bound));
-                    }
-                }
-                Subject::Type(t) => {
-                    let t = self.rt.import(&typed.types, t, &mut universal);
-                    self.assume_outlives(t, bound, &mut pairs);
-                }
-            }
+            self.assume_predicate(p, &universals, &mut pairs);
         }
         self.assume_implied(i.def, &universals, &mut pairs);
         for (long, short) in pairs {

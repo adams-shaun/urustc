@@ -494,13 +494,13 @@ fn mentions(types: &Types, ty: TyId, need: &mut Need) {
 
 /// Calls `f` on what a live value of region type `ty` keeps live.
 fn live(rt: &RTypes, ty: RTy, f: &mut dyn FnMut(Required)) {
-    rt.visit_live(ty, 0, &mut |r, _| {
+    rt.visit_live(ty, 0, &[], &mut |r, _| {
         if r.as_bound().is_none() {
             f(Required::Region(r));
         }
     });
     let mut closures = Vec::new();
-    rt.live_closures(ty, &mut closures);
+    rt.live_closures(ty, &[], &mut closures);
     closures
         .into_iter()
         .for_each(|id| f(Required::Signature(id)));

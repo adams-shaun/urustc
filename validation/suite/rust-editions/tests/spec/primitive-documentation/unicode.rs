@@ -1,2 +1,2 @@
 #![feature(rustc_attrs)]
-#[rustc_doc_primitive="λ"]mod docs{}
+#[rustc_doc_primitive="λ"]const _:()=();

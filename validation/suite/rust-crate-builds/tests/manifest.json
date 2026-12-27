@@ -478,9 +478,9 @@
   },
   {
    "path": "tests/grading/never-editions/unit-only-2021.rs",
-   "source_sha256": "83009e3b869bc1b2ff3b2f39edad3cb52ee0da8c5fa7276e813e7770d4b277f1",
+   "source_sha256": "72b240cb3012bf72493c010a103ac3592ca3810914f257a8aabdc0a3e461b734",
    "edition": "2021",
-   "exit_status": 0,
+   "exit_status": 1,
    "input": "file",
    "features": [
     "pa34.build-editions"
@@ -490,13 +490,10 @@
    ],
    "rustc": {
     "kind": "program",
-    "status": 0
+    "status": 1
    },
    "environment": {
     "RUSTC_BOOTSTRAP": "1"
-   },
-   "native": {
-    "outcome": "pass"
    }
   },
   {
@@ -521,9 +518,9 @@
   },
   {
    "path": "tests/grading/never-editions/never-only-2021.rs",
-   "source_sha256": "61d5e9cf30b3f39d2f133e6df1c813565882d3c82f3c04ac4bb59427480350bf",
+   "source_sha256": "c5e0ab70de75c948611d3027b5c9dc261746590f5e3545e7278826a8a966e455",
    "edition": "2021",
-   "exit_status": 1,
+   "exit_status": 0,
    "input": "file",
    "features": [
     "pa34.build-editions"
@@ -533,10 +530,13 @@
    ],
    "rustc": {
     "kind": "program",
-    "status": 1
+    "status": 0
    },
    "environment": {
     "RUSTC_BOOTSTRAP": "1"
+   },
+   "native": {
+    "outcome": "pass"
    }
   },
   {
@@ -564,7 +564,7 @@
   },
   {
    "path": "tests/grading/never-editions/native-fallback-2021.rs",
-   "source_sha256": "82d669131bc0c081825f48052bfc6b394a350b1317c9246987e8b10cab3a95ef",
+   "source_sha256": "bf9619f04954f40bbd5f8019b34b280cf0ed3f1de38d2fd1cf9124876c413886",
    "edition": "2021",
    "exit_status": 0,
    "input": "file",
@@ -610,7 +610,7 @@
   },
   {
    "path": "tests/grading/never-editions/native-closure-2021.rs",
-   "source_sha256": "40f36a73810888ec814bb671d2719bdc92c6101a57fb23dcec58c3eccfc678a9",
+   "source_sha256": "c5b35a16a2dd756890af864828efa6fa1d0afba7bf414f75619fe1d78838841a",
    "edition": "2021",
    "exit_status": 0,
    "input": "file",

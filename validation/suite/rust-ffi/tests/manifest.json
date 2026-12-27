@@ -302,7 +302,7 @@
   {
    "path": "tests/spec/conventions/c-call-trait.rs",
    "source_sha256": "23b2319aba452ad30b9a0ec4238d2184f0974bc6a78f617712d21d38286db339",
-   "exit_status": 1,
+   "exit_status": 0,
    "input": "file",
    "features": [
     "pa30.callable-convention"
@@ -312,14 +312,17 @@
    ],
    "rustc": {
     "kind": "program",
-    "status": 1,
+    "status": 0,
     "emit": "obj"
+   },
+   "native": {
+    "outcome": "pass"
    }
   },
   {
    "path": "tests/spec/conventions/c-pointer-call-trait.rs",
    "source_sha256": "49f6b3272f0ea002b17bd9ae2da5516638aa5ff9a05dad2a5b758bb0e0cea6a7",
-   "exit_status": 1,
+   "exit_status": 0,
    "input": "file",
    "features": [
     "pa30.callable-convention"
@@ -329,8 +332,11 @@
    ],
    "rustc": {
     "kind": "program",
-    "status": 1,
+    "status": 0,
     "emit": "obj"
+   },
+   "native": {
+    "outcome": "pass"
    }
   },
   {

@@ -1,6 +1,6 @@
 # Trait objects
 
-[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-trait-objects/tests/) · [581 cases](../../validation/suite/rust-trait-objects/tests/manifest.json)
+[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-trait-objects/tests/) · [584 cases](../../validation/suite/rust-trait-objects/tests/manifest.json)
 
 Build on [rust-unsized-types](../rust-unsized-types/README.md) to check trait object formation and
 lower vtables, object upcasts, and dynamic calls. Use Rust 1.98.0,

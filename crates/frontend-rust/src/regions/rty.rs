@@ -16,6 +16,7 @@
 //! positions. Type syntax nests at most the expression parser's nesting
 //! budget, so folds recurse.
 
+use super::alive::{Alive, Bounds, Clause, Kept};
 use super::graph::{Rg, STATIC};
 use crate::names::FxMap;
 use crate::short::Short;
@@ -75,7 +76,13 @@ pub struct RTypes {
     /// Per opaque declaration, its lifetime bounds (its own and its
     /// traits' bounds on `Self`) as capture positions, `None` for
     /// `'static` ([`super::opaque_bounds`]).
-    pub opaque_bounds: Vec<Vec<Option<u32>>>,
+    pub opaque_bounds: Vec<Bounds>,
+    /// What a value of each opaque declaration's type, and of each
+    /// associated type declared with bounds, keeps live ([`alive`]).
+    ///
+    /// [`alive`]: super::alive
+    pub opaque_alive: Vec<Option<Alive>>,
+    pub assoc_alive: FxMap<u32, Alive>,
     /// Folds drop closures' environment regions (identities, which key a
     /// closure type checking named by its enclosing arguments alone).
     pub strip: bool,
@@ -135,6 +142,8 @@ impl RTypes {
             same: FxMap::default(),
             erased_of: FxMap::default(),
             opaque_bounds: Vec::new(),
+            opaque_alive: Vec::new(),
+            assoc_alive: FxMap::default(),
             strip: false,
             fill: false,
             closure_args: FxMap::default(),
@@ -148,19 +157,6 @@ impl RTypes {
             fn_lifetimes: FxMap::default(),
             unbound_binders: Vec::new(),
         }
-    }
-
-    /// The regions a value of opaque declaration `id`'s type keeps live
-    /// by its lifetime bounds (rustc's liveness visitor for aliases):
-    /// `Some(None)` none (a `'static` bound), `Some(Some(k))` capture `k`
-    /// alone (a unique bound); `None` every capture.
-    fn opaque_live(&self, id: u32) -> Option<Option<u32>> {
-        let bounds = self.opaque_bounds.get(id as usize)?;
-        let first = *bounds.first()?;
-        if bounds.contains(&None) {
-            return Some(None);
-        }
-        bounds.iter().all(|&b| b == first).then_some(first)
     }
 
     pub fn kind(&self, ty: RTy) -> TyKind {
@@ -688,7 +684,7 @@ impl RTypes {
 
     /// Calls `f(region, depth)` on each region of `ty` in preorder.
     pub fn visit<F: FnMut(Region, u32)>(&self, ty: RTy, depth: u32, f: &mut F) {
-        self.walk(ty, depth, 0, f)
+        self.walk(ty, depth, (0, &[]), f)
     }
 
     /// [`Self::visit`] of the regions type checking labels as a use's
@@ -698,13 +694,13 @@ impl RTypes {
     /// has its call's ([`Origin::Call`]). An object's bound follows its
     /// arguments.
     pub fn visit_labeled<F: FnMut(Region, u32)>(&self, ty: RTy, depth: u32, f: &mut F) {
-        self.walk(ty, depth, NAMED | BOUND_LAST, f)
+        self.walk(ty, depth, (NAMED | BOUND_LAST, &[]), f)
     }
 
     /// [`Self::visit`] of the regions type checking's type of a value
     /// names, in the order of its marks (`types::generated`).
     pub fn visit_named<F: FnMut(Region, u32)>(&self, ty: RTy, depth: u32, f: &mut F) {
-        self.walk(ty, depth, NAMED, f)
+        self.walk(ty, depth, (NAMED, &[]), f)
     }
 
     /// Calls `f(region, depth)` on each region a value of type `ty` can
@@ -713,12 +709,18 @@ impl RTypes {
     /// (`loans/storage-ends-...-010`: `let b=a;` keeps `a: [&u8; 0]`
     /// live; `loans/empty-call-result-reject`: `mk(&mut x)`'s `[&'a mut
     /// u8; 0]` keeps `x`'s loan until `keep(a)`).
-    pub fn visit_live<F: FnMut(Region, u32)>(&self, ty: RTy, depth: u32, f: &mut F) {
-        self.walk(ty, depth, LIVE, f)
+    pub fn visit_live<F: FnMut(Region, u32)>(
+        &self,
+        ty: RTy,
+        depth: u32,
+        clauses: &[Clause],
+        f: &mut F,
+    ) {
+        self.walk(ty, depth, (LIVE, clauses), f)
     }
 
-    fn walk<F: FnMut(Region, u32)>(&self, ty: RTy, depth: u32, mode: u8, f: &mut F) {
-        let live = mode & LIVE != 0;
+    fn walk<F: FnMut(Region, u32)>(&self, ty: RTy, depth: u32, how: (u8, &[Clause]), f: &mut F) {
+        let (mode, clauses) = how;
         match self.t.kind(ty) {
             TyKind::Closure { id, args, targs }
                 if mode & NAMED != 0 && !self.imported_closures.contains_key(&id) =>
@@ -732,37 +734,38 @@ impl RTypes {
                     }
                 }
                 for &item in self.t.list(targs) {
-                    self.walk(item, depth, mode, f);
+                    self.walk(item, depth, how, f);
                 }
             }
             TyKind::Never | TyKind::Foreign { .. } | TyKind::Prim(_) => {}
             TyKind::Tuple(items) => {
                 for &item in self.t.list(items) {
-                    self.walk(item, depth, mode, f);
+                    self.walk(item, depth, how, f);
                 }
             }
             TyKind::Array { elem, .. }
             | TyKind::Slice(elem)
-            | TyKind::Pattern { base: elem, .. } => self.walk(elem, depth, mode, f),
-            TyKind::Pointer { pointee, .. } => self.walk(pointee, depth, mode, f),
+            | TyKind::Pattern { base: elem, .. } => self.walk(elem, depth, how, f),
+            TyKind::Pointer { pointee, .. } => self.walk(pointee, depth, how, f),
             TyKind::Reference {
                 region, referent, ..
             } => {
                 f(region, depth);
-                self.walk(referent, depth, mode, f);
+                self.walk(referent, depth, how, f);
             }
             TyKind::Function { params, result, .. } => {
                 for &p in self.t.list(params) {
-                    self.walk(p, depth + 1, mode, f);
+                    self.walk(p, depth + 1, how, f);
                 }
-                self.walk(result, depth + 1, mode, f);
+                self.walk(result, depth + 1, how, f);
             }
             // A bounded opaque value holds only its bound's region
             // (`guarantees/accepted/lowir/excluded-live-input`).
-            TyKind::Opaque { id, args, .. } if live && self.opaque_live(id).is_some() => {
-                if let Some(Some(k)) = self.opaque_live(id) {
-                    f(Region::from_raw(self.t.list(args)[k as usize]), depth);
-                }
+            TyKind::Opaque { .. } | TyKind::Projection { .. }
+                if mode & LIVE != 0
+                    && let Kept::Args(regions) = self.kept(ty, clauses) =>
+            {
+                regions.into_iter().for_each(|r| f(r, depth));
             }
             TyKind::FnItem { args, targs, .. }
             | TyKind::Adt { args, targs, .. }
@@ -773,10 +776,10 @@ impl RTypes {
                     f(Region::from_raw(raw), depth);
                 }
                 for &item in self.t.list(targs) {
-                    self.walk(item, depth, mode, f);
+                    self.walk(item, depth, how, f);
                 }
             }
-            TyKind::ArrayN { elem, .. } => self.walk(elem, depth, mode, f),
+            TyKind::ArrayN { elem, .. } => self.walk(elem, depth, how, f),
             TyKind::Dynamic {
                 shape,
                 args,
@@ -792,7 +795,7 @@ impl RTypes {
                     f(Region::from_raw(raw), inner);
                 }
                 for &item in self.t.list(targs) {
-                    self.walk(item, inner, mode, f);
+                    self.walk(item, inner, how, f);
                 }
                 if last {
                     f(region, depth);
@@ -805,8 +808,9 @@ impl RTypes {
     /// Pushes the closures whose values a live value of type `ty` holds
     /// ([`Self::visit_live`]'s components): their signatures' inferred
     /// regions are live with it ([`super::facts::BodyFacts::closure_sigs`]).
-    pub fn live_closures(&self, ty: RTy, out: &mut Vec<u32>) {
-        held_closures(&self.t, ty, out, &|id| self.opaque_live(id).is_some());
+    pub fn live_closures(&self, ty: RTy, clauses: &[Clause], out: &mut Vec<u32>) {
+        let bounded = |ty| matches!(self.kept(ty, clauses), Kept::Args(_));
+        held_closures(&self.t, ty, out, &bounded);
     }
 
     /// Whether `ty` holds an annotation hole.
@@ -1153,11 +1157,11 @@ impl RTypes {
 }
 
 /// Pushes the closures a value of type `ty` (of `types`) holds: its
-/// components', not a bounded opaque's (`bounded`, which holds only its
-/// bound's region). A closure type names its environment's regions, not
+/// components', not those of a `bounded` opaque or associated type, which
+/// holds only its bounds' regions. A closure type names its environment's regions, not
 /// its captures' types: the walk adds a captured closure's signature to
 /// its holder's ([`super::facts::BodyFacts::closure_sigs`]).
-pub fn held_closures(types: &Types, ty: TyId, out: &mut Vec<u32>, bounded: &dyn Fn(u32) -> bool) {
+pub fn held_closures(types: &Types, ty: TyId, out: &mut Vec<u32>, bounded: &dyn Fn(TyId) -> bool) {
     visit_closures(types, ty, bounded, &mut |id, _| {
         if !out.contains(&id) {
             out.push(id);
@@ -1170,7 +1174,7 @@ pub fn held_closures(types: &Types, ty: TyId, out: &mut Vec<u32>, bounded: &dyn 
 pub fn visit_closures(
     types: &Types,
     ty: TyId,
-    bounded: &dyn Fn(u32) -> bool,
+    bounded: &dyn Fn(TyId) -> bool,
     f: &mut dyn FnMut(u32, List),
 ) {
     let mut stack = Short::<TyId, 16>::of(&[ty], ty);
@@ -1192,7 +1196,7 @@ pub fn visit_closures(
                 f(id, args);
                 stack.extend(types.list(targs).iter().copied());
             }
-            TyKind::Opaque { id, .. } if bounded(id) => {}
+            TyKind::Opaque { .. } | TyKind::Projection { .. } if bounded(ty) => {}
             TyKind::Adt { targs, .. }
             | TyKind::Projection { targs, .. }
             | TyKind::Opaque { targs, .. }

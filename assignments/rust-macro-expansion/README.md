@@ -1,6 +1,6 @@
 # Expansion and hygiene
 
-[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-macro-expansion/tests/) · [191 cases](../../validation/suite/rust-macro-expansion/tests/manifest.json)
+[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-macro-expansion/tests/) · [192 cases](../../validation/suite/rust-macro-expansion/tests/manifest.json)
 
 Build on [rust-macro-matching](../rust-macro-matching/README.md) to expand macros throughout a crate and
 resolve ordinary names after expansion. The profile is Rust 1.98.0, edition

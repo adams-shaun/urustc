@@ -1,2 +1,2 @@
 #![feature(rustc_attrs)]
-#[rustc_doc_primitive=b"bool"]mod docs{}
+#[rustc_doc_primitive=b"bool"]const _:()=();
