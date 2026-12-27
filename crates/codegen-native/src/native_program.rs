@@ -247,6 +247,7 @@ impl<'a> LibraryNative<'a> {
             emitter_h::X86CodeOptions {
                 data_sections: sections.data_sections,
                 tls_descriptors: placement.loaded,
+                got_calls: !is_darwin(self.0.target),
                 threads,
                 ..Default::default()
             },

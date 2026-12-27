@@ -1210,6 +1210,14 @@ impl<S: CodeSink> AssemblerCore<S> {
         self.byte(0xe8)?;
         self.relative_symbol(symbol, 4)
     }
+    /// Calls, or jumps to, the address of `symbol` in the global offset table.
+    pub fn got_transfer(&mut self, symbol: u32, call: bool) -> Result<(), BadAlloc> {
+        self.byte(0xff)?;
+        self.byte(if call { 0x15 } else { 0x25 })?;
+        self.relative_symbol(symbol, 4)?;
+        self.fixups_.last_mut().unwrap().kind = FixupKind::Got;
+        Ok(())
+    }
     pub fn relative_symbol(&mut self, symbol: u32, bytes: u8) -> Result<(), BadAlloc> {
         let fixup = CodeFixup {
             offset: self.size(),

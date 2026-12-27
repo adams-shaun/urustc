@@ -162,6 +162,10 @@ pub struct X86CodeOptions {
     /// reach every thread-local global by its descriptor. A linker makes
     /// the access of a program's own storage direct again.
     pub tls_descriptors: bool,
+    /// Call functions of other objects through the global offset table. One
+    /// of a library then takes no jump through the procedure linkage table,
+    /// and a linker makes the call of the program's own functions direct.
+    pub got_calls: bool,
     pub unwind_tables: bool,
     pub indirect_branch: IndirectBranch,
     pub indirect_register_only: bool,
@@ -186,6 +190,7 @@ impl Default for X86CodeOptions {
             jump_tables: true,
             kernel_model: false,
             tls_descriptors: false,
+            got_calls: false,
             unwind_tables: true,
             indirect_branch: IndirectBranch::Keep,
             indirect_register_only: false,

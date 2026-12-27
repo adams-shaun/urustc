@@ -2402,6 +2402,9 @@ impl<'a> ObjectCompiler<'a> {
                     let section = target.section;
                     relocation.symbol = self.section_symbol(out, section)?;
                 }
+            } else if fixup.kind == FixupKind::Got && fixup.branch {
+                relocation.r#type = object::R_X86_64_GOTPCRELX;
+                relocation.addend = fixup.addend.wrapping_sub(fixup.end as i64);
             } else if fixup.kind == FixupKind::Got {
                 relocation.r#type = object::R_X86_64_REX_GOTPCRELX;
                 relocation.addend = fixup.addend.wrapping_sub(fixup.end as i64);

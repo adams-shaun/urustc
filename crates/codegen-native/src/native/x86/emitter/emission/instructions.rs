@@ -871,7 +871,11 @@ impl<'q> Emitting<'q> {
             ret.leave_end = crate::compat::cpp_try!(self.epilogue_body(function, &mut ret.pop_end));
         }
         if target.kind == OperandKind::Symbol {
-            crate::compat::cpp_try!(self.asm_.jmp_symbol(target.symbol));
+            if target.access == SymbolAccess::Got {
+                self.asm_.got_transfer(target.symbol, false)?;
+            } else {
+                self.asm_.jmp_symbol(target.symbol)?;
+            }
         } else {
             let scratch = self.emit_scratch();
             ret.thunk_capture = self.indirect_transfer(&RM::r(scratch), false, true)?;
@@ -1005,7 +1009,11 @@ impl<'q> Emitting<'q> {
             if got != kNoLabel {
                 crate::compat::cpp_try!(self.asm_.i386_got(RBX, got));
             }
-            crate::compat::cpp_try!(self.asm_.call_symbol(target.symbol));
+            if target.access == SymbolAccess::Got {
+                self.asm_.got_transfer(target.symbol, true)?;
+            } else {
+                self.asm_.call_symbol(target.symbol)?;
+            }
         } else {
             let loc = crate::compat::cpp_try!(self.rm(target));
             self.indirect_transfer(&loc, true, false)?;

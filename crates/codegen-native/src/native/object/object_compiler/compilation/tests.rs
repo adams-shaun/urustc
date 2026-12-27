@@ -2829,6 +2829,10 @@ fn a_loaded_library_asks_for_the_address_by_its_descriptor() {
 }
 
 pub(super) fn optimized_host_object(source: &str) -> ObjectFile {
+    host_object_with(source, X86CodeOptions::default())
+}
+
+fn host_object_with(source: &str, options: X86CodeOptions) -> ObjectFile {
     let mut program = frame_pair_program(source);
     let mut out = ObjectFile::new().unwrap();
     let mut error = ByteString::new();
@@ -2839,11 +2843,57 @@ pub(super) fn optimized_host_object(source: &str) -> ObjectFile {
         None,
         (EhModel::Host, 3, true),
         (Target::Linux, true, false),
-        X86CodeOptions::default(),
+        options,
     )
     .unwrap();
     assert!(ok, "{}", String::from_utf8_lossy(error.as_bytes()));
     out
+}
+
+#[test]
+fn a_call_to_another_object_reads_its_address_from_the_table() {
+    let source = r#"
+declare function @free(%p : ptr) -> void
+declare function @hidden(%p : ptr) -> void [visibility=hidden]
+function @kept(%p : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    store i64 0, %p
+    return void
+}
+function @release(%p : ptr) -> void {
+  block ^entry:
+    call void @kept(%p)
+    call void @hidden(%p)
+    call void @free(%p)
+    call void @free(%p)
+    return void
+}
+"#;
+    let calls = |got_calls| {
+        let options = X86CodeOptions {
+            got_calls,
+            ..Default::default()
+        };
+        let out = host_object_with(source, options);
+        let text = out.sections.iter().find(|s| s.kind == SectionKind::Text);
+        let text = text.unwrap();
+        let call = |r: &object::Relocation| {
+            let at = r.offset as usize;
+            (r.r#type, r.addend, text.bytes[at - 2..at].to_vec())
+        };
+        text.relocations.iter().map(call).collect::<Vec<_>>()
+    };
+    let direct = calls(false);
+    assert!(direct.iter().all(|call| call.0 == object::R_X86_64_PLT32));
+    let through: Vec<_> = calls(true)
+        .into_iter()
+        .filter(|call| call.0 != object::R_X86_64_PLT32)
+        .collect();
+    // A call and the jump that ends the function, which a linker shortens
+    // where the program has the function itself.
+    let entry = |code: [u8; 2]| (object::R_X86_64_GOTPCRELX, -4, code.to_vec());
+    assert_eq!(through, [entry([0xff, 0x15]), entry([0xff, 0x25])]);
+    assert_eq!(calls(true).len(), direct.len());
 }
 
 #[test]

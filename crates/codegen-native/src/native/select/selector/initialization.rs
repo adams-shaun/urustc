@@ -88,6 +88,9 @@ impl Selector {
     pub fn set_tls_descriptors(&mut self, enabled: bool) {
         self.state_.get_mut().set_tls_descriptors(enabled);
     }
+    pub fn set_got_calls(&mut self, enabled: bool) {
+        self.state_.get_mut().set_got_calls(enabled);
+    }
 
     pub fn set_optimization_level(&mut self, level: i32) {
         self.state_.get_mut().set_optimization_level(level);

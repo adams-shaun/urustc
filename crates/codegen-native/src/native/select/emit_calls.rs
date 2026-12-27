@@ -906,7 +906,7 @@ impl<'q> Selecting<'q> {
                 }
             }
         }
-        let target =
+        let mut target =
             crate::compat::cpp_try!(self.prepare_call_target(callee, cell, cell_offset, late_mask));
         let scratch_target = target.uses_reg(self.state_.emit_scratch_);
         if scratch_target && !self.state_.stack_constants_.is_empty() {
@@ -985,6 +985,17 @@ impl<'q> Selecting<'q> {
         } else {
             0
         };
+        if self.state_.got_calls_
+            && callee.kind == ValueKind::Symbol
+            && target.kind == OperandKind::Symbol
+            && !program.has_local_elf_visibility(callee.index)
+            && !match program.symbols[callee.index as usize].kind {
+                SymbolKind::Unresolved => program.forward_defined(callee.index),
+                kind => kind == SymbolKind::FunctionDefinition,
+            }
+        {
+            target.access = SymbolAccess::Got;
+        }
         let call_index = self.output().insts.len();
         let call = crate::compat::cpp_try!(self.emit1(
             if tail { Op::TailJump } else { Op::Call },
