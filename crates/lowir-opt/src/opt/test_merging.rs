@@ -197,6 +197,42 @@ fn unite(a: &Test, b: &Test, out: &mut Test) -> bool {
     out.differs = false;
     true
 }
+/// The run `t` of a narrow integer as one of the wider integer that it is
+/// extended to, which has values up to `all`. Values that the narrow one does
+/// not have can be on either side.
+fn widened(t: &Test, value: Value, r#type: Type) -> Test {
+    let mut out = *t;
+    out.value = value;
+    out.masked = value;
+    out.r#type = r#type;
+    out.all = all_bits(r#type);
+    if t.all - t.low <= t.span {
+        out.span += out.all - t.all;
+    }
+    out
+}
+/// The run `t` of a wide integer as one of the narrower integer that it was
+/// extended from, unless it holds for all or none of its values.
+fn narrowed(t: &Test, value: Value, r#type: Type) -> Option<Test> {
+    let mut out = *t;
+    out.value = value;
+    out.masked = value;
+    out.r#type = r#type;
+    out.all = all_bits(r#type);
+    let holds = |v: u64| v.wrapping_sub(t.low) & t.all <= t.span;
+    let last = t.low.wrapping_add(t.span) & t.all;
+    match (holds(0), holds(out.all)) {
+        (true, true) => {
+            let outside = t.all - t.span;
+            (t.low <= out.all && last < t.low).then_some(())?;
+            out.span = out.all - outside;
+        }
+        (true, false) => (out.low, out.span) = (0, last),
+        (false, true) => out.span = out.all - t.low,
+        (false, false) => (t.low <= out.all).then_some(())?,
+    }
+    Some(out)
+}
 enum ChainPlan {
     SingleRun(Test),
     BitMask {
@@ -527,6 +563,56 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
         }
         true
     }
+    /// The integer that `v` is extended from.
+    fn extended(&self, v: Value) -> Option<(Value, Type)> {
+        let def = self.producer(v)?;
+        let from = convert_source_type(&def);
+        (def.op == Opcode::Convert && ConvertOp(def.sub) == ConvertOp::ZExt && test_type(from))
+            .then_some((def.ops[0], from))
+    }
+    /// A test that no bit from some place on is set is a bound.
+    fn mask_run(&self, t: &Test) -> Option<Test> {
+        let top = self.extended(t.value).map_or(t.all, |(_, ty)| all_bits(ty));
+        let below = top & !t.mask;
+        if t.kind != TestKind::Masked || t.bits != 0 || below == top || below & (below + 1) != 0 {
+            return None;
+        }
+        let run = Test {
+            kind: TestKind::Run,
+            low: 0,
+            span: below,
+            differs: false,
+            ..*t
+        };
+        Some(if t.differs { complement(run) } else { run })
+    }
+    /// The tests `a` and `b` in a form in which they can be united: as runs of
+    /// one integer. The value of `a` is there wherever that of the result is
+    /// needed.
+    fn alike(&self, a: &Test, b: &Test) -> Option<(Test, Test)> {
+        if a.kind == b.kind && a.value == b.value {
+            return Some((*a, *b));
+        }
+        let run = |t: &Test| match t.kind {
+            TestKind::Run => Some(*t),
+            TestKind::Masked => self.mask_run(t),
+        };
+        let (a, b) = (run(a)?, run(b)?);
+        if a.value == b.value {
+            return Some((a, b));
+        }
+        if let Some((narrow, _)) = self.extended(a.value)
+            && narrow == b.value
+        {
+            return Some((a, widened(&b, a.value, a.r#type)));
+        }
+        let (narrow, ty) = self.extended(b.value)?;
+        (narrow == a.value).then(|| narrowed(&b, narrow, ty).map(|b| (a, b)))?
+    }
+    /// The one test that `a` or `b` amounts to.
+    fn unite(&self, a: &Test, b: &Test, out: &mut Test) -> bool {
+        self.alike(a, b).is_some_and(|(a, b)| unite(&a, &b, out))
+    }
     fn add(
         &mut self,
         block: BlockId,
@@ -666,11 +752,11 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
                 condition = complement(condition);
             }
             if constant == 1 {
-                if !unite(&condition, &value, &mut merged) {
+                if !self.unite(&condition, &value, &mut merged) {
                     return Ok(false);
                 }
             } else {
-                if !unite(&complement(condition), &complement(value), &mut merged) {
+                if !self.unite(&complement(condition), &complement(value), &mut merged) {
                     return Ok(false);
                 }
                 merged = complement(merged);
@@ -731,7 +817,7 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
                 if !on_true {
                     second = complement(second);
                 }
-                if !unite(&first, &second, &mut merged) {
+                if !self.unite(&first, &second, &mut merged) {
                     continue;
                 }
                 let other = shorter(&mut merged);
@@ -931,7 +1017,8 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
                     return read == count as u32;
                 }
                 if count == kTestInstructions
-                    || !matches!(inst.op, Opcode::Binary | Opcode::Compare)
+                    || !(matches!(inst.op, Opcode::Binary | Opcode::Compare)
+                        || inst.op == Opcode::Convert && ConvertOp(inst.sub) == ConvertOp::ZExt)
                     || inst.result == kNoId
                     || !self.used_once(Value::temp(inst.result))
                     || !test_type(inst.r#type)
@@ -2079,7 +2166,7 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
                 if self.merge_run_chain((e, term, branch), (first, second), (next, shared, rest))? {
                     return Ok(true);
                 }
-                one = unite(&first, &second, &mut merged);
+                one = self.unite(&first, &second, &mut merged);
             }
             if !one {
                 if self.join

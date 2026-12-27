@@ -1148,6 +1148,11 @@ out of two vectors of pixels with a mask or a shift and one pack, and interleave
 four rows to store the pixels. Load a vector only if the program reads its last
 byte too (`every_other`).
 
+In `760-a-byte-and-its-extension`, one test reads a byte and the next one its
+zero extension. Express both as ranges of one of the two before you join them. A
+mask of the upper bits that is compared with zero is a range as well, but the
+one in `holes` is not.
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is

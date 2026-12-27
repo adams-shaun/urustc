@@ -1,0 +1,76 @@
+function @plain(%text : ptr) -> i32 [no_inline=yes] {
+  block ^entry:
+    %byte = load u8 %text
+    %wide = convert zext i32 u8 %byte
+    %t3 = binary sub i32 %wide, 1
+    %t4 = cmp ule i32 %t3, 126
+    %t5 = select i32 %t4, %wide, -1
+    return i32 %t5
+}
+function @control(%text : ptr) -> i32 [no_inline=yes] {
+  block ^entry:
+    %byte = load u8 %text
+    %t2 = binary sub u8 %byte, 1
+    %t3 = cmp ule u8 %t2, 30
+    branch %t3, ^one, ^other
+
+  block ^one:
+    store u8 32, %text
+    return i32 7
+
+  block ^other:
+    return i32 9
+}
+function @end_or_high(%text : ptr) -> i32 [no_inline=yes] {
+  block ^entry:
+    %byte = load u8 %text
+    %t2 = binary sub u8 %byte, 1
+    %t3 = cmp ult u8 %t2, 127
+    %t4 = select i32 %t3, 5, 3
+    return i32 %t4
+}
+function @holes(%text : ptr) -> i32 [no_inline=yes] {
+  block ^entry:
+    %byte = load u8 %text
+    %wide = convert zext i32 u8 %byte
+    %middle = binary and i32 %wide, 96
+    %t4 = select i32 %byte, 11, 13
+    %t5 = cmp eq i32 %middle, 0
+    %t6 = select i32 %t5, %t4, 13
+    return i32 %t6
+}
+function @main() -> i32 [role=entry] {
+  slot $text : obj<1x1>
+
+  block ^entry:
+    %text = addr $text
+    jump ^round
+
+  block ^round:
+    %at = phi i32 [^entry: 0, ^round: %up]
+    %sum = phi i32 [^entry: 1, ^round: %all]
+    %byte = convert trunc u8 i32 %at
+    store u8 %byte, %text
+    %a = call i32 @plain(%text)
+    %b = call i32 @control(%text)
+    %left = load u8 %text
+    %kept = convert zext i32 u8 %left
+    store u8 %byte, %text
+    %c = call i32 @end_or_high(%text)
+    %d = call i32 @holes(%text)
+    %ab = binary xor i32 %a, %b
+    %cd = binary mul i32 %c, %d
+    %cde = binary xor i32 %kept, %cd
+    %abcd = binary add i32 %ab, %cde
+    %times = binary mul i32 %sum, 31
+    %all = binary add i32 %abcd, %times
+    %up = binary add i32 %at, 1
+    %again = cmp ne i32 %up, 256
+    branch %again, ^round, ^done
+
+  block ^done:
+    %high = binary ushr i32 %all, 17
+    %both = binary xor i32 %all, %high
+    %low = binary and i32 %both, 127
+    return i32 %low
+}

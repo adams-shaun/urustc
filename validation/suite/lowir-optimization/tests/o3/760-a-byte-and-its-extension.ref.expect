@@ -1,0 +1,8 @@
+# explicit-outcomes
+
+count(cmp) == 1 in @plain
+none(binary and) in @plain
+count(cmp) == 1 in @control
+none(binary and) in @control
+count(cmp) == 1 in @end_or_high
+count(/binary and i32/) >= 1 in @holes
