@@ -9,6 +9,6 @@
   "stdout": "6 0 5 4 17 4 1\n",
   "lowir_checks": [
     "@count lacks call ",
-    "@count has (index u8|binary ushr i128) %t\\d+, (8|64)"
+    "@count has (index (?:inbounds )?u8|binary ushr i128) %t\\d+, (8|64)"
   ]
 }

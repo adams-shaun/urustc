@@ -2413,5 +2413,12 @@
     "before": "c011e701a0f6bb042946e6b519ec844161a208c4",
     "after": "271696911f057d70475f964086914aa305e3b6f9",
     "reason": "The index describes the added program, which holds a value across calls that cannot unwind and across one that can. Its fixture checks the cleanup paths and the declared facts of the allocator's functions."
+  },
+  {
+    "test": "rust-core-bootstrap/tests/spec/hosted-compact-layouts/main.rs",
+    "path": "rust-core-bootstrap/tests/hosted-compact-layouts.json",
+    "before": "14a289d9a20d99c4379b40a9da3a60aac24f8bd6",
+    "after": "899a576d5a977ecd0a5691330c6ad344d98123ee",
+    "reason": "The address of a field is now stated to lie inside its object, as `index inbounds u8`. The check of the offset accepts both forms."
   }
 ]
