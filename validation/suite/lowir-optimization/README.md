@@ -1138,6 +1138,12 @@ bits. Start at the stores and follow the operands back, eight at a time. Results
 that are in a vector already need no load (`in_turn`). Before you move a load,
 look for a store in between that may write what it reads (`overlapping`).
 
+In `759-rows-of-bytes`, a pixel is a word of four bytes, and each byte is widened
+to 16 bits before it is used. A byte of every fourth place is a row. Take a row
+out of two vectors of pixels with a mask or a shift and one pack, and interleave
+four rows to store the pixels. Load a vector only if the program reads its last
+byte too (`every_other`).
+
 In `740-address-in-each-thread` (`tests/host/o2`), a switch chooses one of
 several thread-local variables, and a global is set to the address of another.
 Each thread has its own copy of the variables, so none of these addresses is

@@ -29,6 +29,10 @@ enum NodeKind {
     Gather,
     Splat,
     Loaded,
+    /// Bytes at equal distances in memory: `left` is the distance, `right` the
+    /// access whose address the vector starts at, and `immediate` the first bit
+    /// of the byte in its word.
+    Row,
     Operation,
 }
 #[repr(C)]
@@ -107,6 +111,8 @@ struct BlockLanes<'a, 'ctx> {
     noalias: NoaliasParams,
     /// The vectors that this block has already.
     vectors: Vec<Made>,
+    /// The loads that rows of bytes were taken from.
+    words: Vec<InstId>,
 }
 impl<'a, 'ctx> BlockLanes<'a, 'ctx> {
     fn new(context: &'a mut FunctionContext<'ctx>) -> Self {
@@ -126,6 +132,7 @@ impl<'a, 'ctx> BlockLanes<'a, 'ctx> {
             tail: kNoId,
             noalias,
             vectors: Vec::new(),
+            words: Vec::new(),
         }
     }
     /// The lent body, read through the context's loan.
@@ -485,6 +492,13 @@ impl BlockLanes<'_, '_> {
         }
         let head =
             (&self.c.body.instructions)[(&self.c.body.temps)[lanes[0].index as usize].def as usize];
+        if self.lanes == 8
+            && head.op == Opcode::Convert
+            && ConvertOp(head.sub) == ConvertOp::ZExt
+            && let Some(row) = self.extended_row(b, lanes, stores, first, last)?
+        {
+            return Ok(row);
+        }
         let binary = head.op == Opcode::Binary && head.r#type == self.lane_type;
         let root = head.op == Opcode::Unary
             && head.r#type == self.lane_type
@@ -690,6 +704,7 @@ impl BlockLanes<'_, '_> {
             NodeKind::Gather => kGatherCost,
             NodeKind::Splat => 3,
             NodeKind::Loaded => 1,
+            NodeKind::Row => Self::row_cost(node),
             NodeKind::Operation => {
                 let side = |child: i32| {
                     if child < 0 {
@@ -701,6 +716,35 @@ impl BlockLanes<'_, '_> {
                 (1 + side(node.left) + side(node.right)).min(kGatherCost)
             }
         }
+    }
+
+    /// A row of bytes that are extended to 16 bits.
+    fn extended_row(
+        &mut self,
+        b: BlockId,
+        lanes: &[Value; kMaxLanes],
+        stores: &[Stored],
+        first: usize,
+        last: InstId,
+    ) -> Result<Option<i32>, BadAlloc> {
+        let mut bytes = [Value::none(); kMaxLanes];
+        for (byte, lane) in bytes.iter_mut().zip(lanes) {
+            let body = self.body();
+            let inst = &body.instructions[body.temps[lane.index as usize].def as usize];
+            if inst.op != Opcode::Convert
+                || ConvertOp(inst.sub) != ConvertOp::ZExt
+                || inst.r#type != self.lane_type
+                || lane_bytes(convert_source_type(inst)) != 1
+            {
+                return Ok(None);
+            }
+            *byte = inst.ops[0];
+        }
+        let row = self.byte_row(b, &bytes, stores, first, last)?;
+        if let Some(row) = row {
+            self.nodes[row as usize].lanes = *lanes;
+        }
+        Ok(row)
     }
     fn net_gain(&mut self, b: BlockId, roots: &[i32]) -> Result<i32, BadAlloc> {
         let mut removed = Vec::new();
@@ -770,6 +814,11 @@ impl BlockLanes<'_, '_> {
                         going += 1;
                         goes |= 1u8 << lane;
                     }
+                }
+                if node.kind == NodeKind::Row {
+                    // An extension that goes takes the load of its byte along.
+                    gain = gain.wrapping_add(2 * going - Self::row_cost(&node));
+                    continue;
                 }
                 if going == 0
                     && node.kind >= NodeKind::Loaded
@@ -984,6 +1033,7 @@ impl BlockLanes<'_, '_> {
                 load.location = first.location;
                 crate::compat::cpp_try!(self.emit(load, Type::scalar(TypeKind::V128)))
             }
+            NodeKind::Row => self.make_row(&node, true)?,
             NodeKind::Operation => {
                 let a = crate::compat::cpp_try!(self.make(node.left));
                 let b = if node.right >= 0 {
@@ -1979,6 +2029,13 @@ impl BlockLanes<'_, '_> {
                 return Ok(true);
             }
         }
+        let mut from = 0;
+        while let Some(first) = self.word_run(&stores, from) {
+            if self.pixels(b, &stores, first)? {
+                return Ok(true);
+            }
+            from = first + 1;
+        }
         Ok(self.c.costs.pairs_float_stores && self.pair_floats(b, &stores)?)
     }
     fn pair_floats(&mut self, b: BlockId, stores: &[Stored]) -> Result<bool, BadAlloc> {
@@ -2084,6 +2141,7 @@ impl BlockLanes<'_, '_> {
             while i < self.c.body.layout.len() {
                 let mut round = 0;
                 self.vectors.clear();
+                self.words.clear();
                 self.block = (&self.c.body.layout)[i];
                 while round < kBlockStores
                     && crate::compat::cpp_try!(self.block((&self.c.body.layout)[i]))
@@ -2116,6 +2174,8 @@ impl Drop for BlockLanes<'_, '_> {
         drop(std::mem::take(&mut self.position));
     }
 }
+#[path = "block_lanes/pixels.rs"]
+mod pixels;
 pub static PACK_BLOCK_LANES: PassFunction = PassFunction {
     run: pack_block_lanes,
 };

@@ -1,0 +1,10 @@
+# explicit-outcomes
+
+# Two vectors of pixels, and a mask.
+count(load v128) <= 3 in @take_apart
+count(store v128) == 2 in @take_apart
+none(convert zext) in @take_apart
+none(v128) in @every_other
+count(load v128) == 2 in @put_together
+count(store v128) == 2 in @put_together
+none(/u8|u32/) in @put_together

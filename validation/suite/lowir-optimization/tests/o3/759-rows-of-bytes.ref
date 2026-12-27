@@ -1,0 +1,177 @@
+global @a : obj<32x16> = {
+  u16 257
+  u16 4356
+  u16 8455
+  u16 12554
+  u16 16653
+  u16 20752
+  u16 24851
+  u16 28950
+  u16 33049
+  u16 37148
+  u16 41247
+  u16 45346
+  u16 49445
+  u16 53544
+  u16 57643
+  u16 61742
+}
+global @b : obj<32x16> = {
+  u16 5
+  u16 42
+  u16 153
+  u16 338
+  u16 597
+  u16 930
+  u16 1337
+  u16 1818
+  u16 2373
+  u16 3002
+  u16 3705
+  u16 4482
+  u16 5333
+  u16 6258
+  u16 7257
+  u16 8330
+}
+global @to : obj<64x16> = {
+  zero 64
+}
+global @__vector_literal_000000ff000000ff000000ff000000ff : obj<16x16> [storage=readonly, binding=internal] = {
+  i64 1095216660735
+  i64 1095216660735
+}
+
+function @take_apart(%pixels : ptr, %to : ptr [alias=exclusive]) -> void [no_inline=yes] {
+  block ^entry:
+    %t1 = load v128 %pixels
+    %t2 = index i8 %pixels, 16
+    %t3 = load v128 %t2
+    %t4 = addr @__vector_literal_000000ff000000ff000000ff000000ff
+    %t5 = load v128 %t4
+    %t6 = vector pand %t1, %t5
+    %t7 = vector pand %t3, %t5
+    %t8 = vector packssdw %t6, %t7
+    %t9 = vector psrldi %t1, 24
+    %t10 = vector psrldi %t3, 24
+    %t11 = vector packssdw %t9, %t10
+    %t12 = vector pmullw %t8, %t11
+    store v128 %t12, %to
+    %t98 = index u16 %to, 8
+    %t14 = vector psrldi %t1, 16
+    %t15 = vector pand %t14, %t5
+    %t16 = vector psrldi %t3, 16
+    %t17 = vector pand %t16, %t5
+    %t18 = vector packssdw %t15, %t17
+    %t19 = vector pmullw %t11, %t18
+    store v128 %t19, %t98
+    return void
+}
+function @every_other(%a : ptr, %to : ptr [alias=exclusive]) -> void [no_inline=yes] {
+  block ^entry:
+    %t1 = load u8 %a
+    %t2 = convert zext u16 u8 %t1
+    store u16 %t2, %to
+    %t3 = index u8 %a, 2
+    %t4 = load u8 %t3
+    %t5 = convert zext u16 u8 %t4
+    %t6 = index u16 %to, 1
+    store u16 %t5, %t6
+    %t7 = index u8 %a, 4
+    %t8 = load u8 %t7
+    %t9 = convert zext u16 u8 %t8
+    %t10 = index u16 %to, 2
+    store u16 %t9, %t10
+    %t11 = index u8 %a, 6
+    %t12 = load u8 %t11
+    %t13 = convert zext u16 u8 %t12
+    %t14 = index u16 %to, 3
+    store u16 %t13, %t14
+    %t15 = index u8 %a, 8
+    %t16 = load u8 %t15
+    %t17 = convert zext u16 u8 %t16
+    %t18 = index u16 %to, 4
+    store u16 %t17, %t18
+    %t19 = index u8 %a, 10
+    %t20 = load u8 %t19
+    %t21 = convert zext u16 u8 %t20
+    %t22 = index u16 %to, 5
+    store u16 %t21, %t22
+    %t23 = index u8 %a, 12
+    %t24 = load u8 %t23
+    %t25 = convert zext u16 u8 %t24
+    %t26 = index u16 %to, 6
+    store u16 %t25, %t26
+    %t27 = index u8 %a, 14
+    %t28 = load u8 %t27
+    %t29 = convert zext u16 u8 %t28
+    %t30 = index u16 %to, 7
+    store u16 %t29, %t30
+    return void
+}
+function @put_together(%a : ptr, %b : ptr, %to : ptr [alias=exclusive]) -> void [no_inline=yes] {
+  block ^entry:
+    %t1 = load v128 %a
+    %t2 = load v128 %b
+    %t3 = vector pmullw %t1, %t2
+    %t4 = vector fromi32 255
+    %t5 = vector pshuflw %t4, 0
+    %t6 = vector pshufd %t5, 0
+    %t7 = vector pand %t3, %t6
+    %t8 = vector psllwi %t2, 8
+    %t9 = vector por %t7, %t8
+    %t10 = vector psrlwi %t3, 8
+    %t11 = vector psllwi %t6, 8
+    %t12 = vector por %t10, %t11
+    %t13 = vector punpcklwd %t9, %t12
+    store v128 %t13, %to
+    %t14 = index i8 %to, 16
+    %t15 = vector punpckhwd %t9, %t12
+    store v128 %t15, %t14
+    return void
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %a = addr @a
+    %b = addr @b
+    %to = addr @to
+    call void @take_apart(%a, %to)
+    %next1 = index u8 %to, 16
+    call void @every_other(%b, %next1)
+    %next2 = index u8 %to, 32
+    call void @put_together(%b, %a, %next2)
+    jump ^unrolled_1
+
+  block ^unrolled_1:
+    %t6 = phi i64 [^unrolled_1: %t28, ^entry: 0]
+    %t7 = phi u32 [^unrolled_1: %t27, ^entry: 7]
+    %t8 = index u8 %to, %t6
+    %t9 = load u8 %t8
+    %t10 = convert zext u32 u8 %t9
+    %t11 = binary mul u32 %t7, 31
+    %t12 = binary add u32 %t10, %t11
+    %t13 = binary mul u32 %t12, 31
+    %t14 = index u8 %t8, 1
+    %t15 = load u8 %t14
+    %t16 = convert zext u32 u8 %t15
+    %t17 = binary add u32 %t16, %t13
+    %t18 = binary mul u32 %t17, 31
+    %t19 = index u8 %t8, 2
+    %t20 = load u8 %t19
+    %t21 = convert zext u32 u8 %t20
+    %t22 = binary add u32 %t21, %t18
+    %t23 = binary mul u32 %t22, 31
+    %t24 = index u8 %t8, 3
+    %t25 = load u8 %t24
+    %t26 = convert zext u32 u8 %t25
+    %t27 = binary add u32 %t26, %t23
+    %t28 = binary add i64 %t6, 4
+    %t29 = cmp ne i64 %t28, 64
+    branch %t29, ^unrolled_1, ^loop_exit_2
+
+  block ^loop_exit_2:
+    %high = binary ushr u32 %t27, 11
+    %both = binary xor u32 %high, %t27
+    %low = binary and u32 %both, 127
+    return i32 %low
+}
