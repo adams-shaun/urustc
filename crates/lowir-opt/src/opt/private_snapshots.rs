@@ -9,7 +9,9 @@ use super::lowir_object_classes_h::sysv_object_result_in_memory;
 use super::lowir_program_h::{FunctionBody, Parameter, Program, SymbolKind, Temp};
 use super::lowir_types_h::*;
 use crate::compat::byte_string::StringError;
+use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, vector};
+use crate::in_order::map_each;
 use std::convert::Infallible;
 
 #[repr(C)]
@@ -532,44 +534,52 @@ fn slot_exposures(
     Ok(())
 }
 
+/// The functions that keep one thread busy much longer than it takes to start
+/// it.
+const THREAD_LOAD: usize = 1024;
+
 pub fn scalarize_private_snapshots(
     program: &mut Program,
+    threads: Threads,
     mut simplify: impl FnMut(&mut Program, SymbolId, bool) -> Result<(), StringError>,
 ) -> Result<bool, StringError> {
     // The call graph marks assembly references as observed. Unrelated
     // inline assembly elsewhere in a joined module is harmless.
-    let mut plans = Vec::new();
-    let mut symbols = Vec::new();
-    for &symbol in &program.order {
-        let entry = &program.symbols[symbol as usize];
-        if entry.kind != SymbolKind::FunctionDefinition
-            || entry.metadata.facts.binding != SBM_INTERNAL
-            || !discardable(program, symbol)
-            || program.functions[entry.detail as usize].body.is_null()
-        {
-            continue;
-        }
-        let mut plan = SnapshotPlan {
-            parameter: kNoId,
-            copy: kNoId,
-            words: [Type::scalar(TypeKind::Void); 6],
-            offsets: [0; 6],
-            extent: 0,
-            addresses: Vec::new(),
-            reads: Vec::new(),
-            sites: Vec::new(),
-            blocked: false,
-        };
-        if crate::compat::cpp_try!(snapshot_plan(program, symbol, &mut plan)) {
-            crate::compat::cpp_try!(vector::push(&mut symbols, symbol));
-            crate::compat::cpp_try!(vector::push(&mut plans, plan));
-        }
-    }
+    let order = &program.order;
+    let found = map_each(
+        threads.for_load(order.len(), THREAD_LOAD),
+        order.len(),
+        |at| {
+            let symbol = order[at];
+            let entry = &program.symbols[symbol as usize];
+            if entry.kind != SymbolKind::FunctionDefinition
+                || entry.metadata.facts.binding != SBM_INTERNAL
+                || !discardable(program, symbol)
+                || program.functions[entry.detail as usize].body.is_null()
+            {
+                return Ok(None);
+            }
+            let mut plan = SnapshotPlan {
+                parameter: kNoId,
+                copy: kNoId,
+                words: [Type::scalar(TypeKind::Void); 6],
+                offsets: [0; 6],
+                extent: 0,
+                addresses: Vec::new(),
+                reads: Vec::new(),
+                sites: Vec::new(),
+                blocked: false,
+            };
+            let found = snapshot_plan(program, symbol, &mut plan)?;
+            Ok::<_, BadAlloc>(found.then_some((symbol, plan)))
+        },
+    )?;
+    let (symbols, mut plans): (Vec<_>, Vec<_>) = found.into_iter().flatten().unzip();
     if plans.is_empty() {
         return Ok(false);
     }
     let mut graph = CallGraph::default();
-    crate::compat::cpp_try!(build_call_graph(program, &mut graph, false));
+    crate::compat::cpp_try!(build_call_graph(program, &mut graph, false, threads));
     let mut targets = Vec::new();
     crate::compat::cpp_try!(vector::assign(&mut targets, graph.functions.len(), kNoId));
     for (i, symbol_entry) in symbols.iter().enumerate() {
@@ -589,6 +599,10 @@ pub fn scalarize_private_snapshots(
     let mut changed = Vec::new();
     crate::compat::cpp_try!(vector::assign(&mut changed, graph.functions.len(), 0u8));
     for f in 0..graph.functions.len() {
+        let calls = graph.callee_first[f] as usize..graph.callee_first[f + 1] as usize;
+        if (graph.callees[calls].iter()).all(|&g| targets[g as usize] == kNoId) {
+            continue;
+        }
         let function =
             &program.functions[program.symbols[graph.functions[f] as usize].detail as usize];
         let body = function.body.get().expect("call graph function has a body");

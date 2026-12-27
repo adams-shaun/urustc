@@ -177,7 +177,7 @@ function @right() -> void [binding=internal] { block ^e: call void @consume(@b) 
     fold(source, 0);
     let mut program = parse(TWINS);
     let mut graph = CallGraph::default();
-    build_call_graph(&program, &mut graph, false).unwrap();
+    build_call_graph(&program, &mut graph, false, Threads::ONE).unwrap();
     program.jump_thunks.push(crate::lowir_program_h::JumpThunk {
         symbol: graph.functions[0],
         target: graph.functions[1],

@@ -34,7 +34,7 @@ use super::{
     wasm_source_assembly_h::{SourceAssembly, prepare_source_assembly},
     wasm_validation_h::validate_function,
 };
-use crate::compat::{byte_string::ByteString, vector};
+use crate::compat::{byte_string::ByteString, threads::Threads, vector};
 
 fn set_object_features(
     object: &mut Object,
@@ -465,7 +465,7 @@ pub fn make_object(
     if options.target == Target::Wasm64 && options.optimization_level != 0 {
         let mut reachability = OptimizerStats::default();
         // Wasm module assembly contributes typed globals and aliases.
-        prune_unreachable(program, &mut reachability, true, false)?;
+        prune_unreachable(program, &mut reachability, true, false, Threads::ONE)?;
     }
     discard_unused_declarations(program, options.target == Target::Wasm64)?;
     module.relocatable = true;

@@ -29,6 +29,7 @@ use super::test_merging_cpp::{
 use super::vector_literals_cpp::LOAD_VECTOR_LITERALS;
 use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, vector};
+use crate::in_order::map_each;
 
 pub fn materialize_call_arguments(
     program: &Program,
@@ -460,6 +461,10 @@ use super::unsigned_ranges_cpp::MARK_UNSIGNED_RANGES;
 use super::value_simplify_cpp::SIMPLIFY_VALUES;
 use super::wide_integers_cpp::{EXPAND_WIDE_INTEGERS, EXPAND_WIDE_INTEGERS_O3};
 use super::word_offsets;
+
+/// The functions that keep one thread busy much longer than it takes to start
+/// it, if it only counts instructions.
+const THREAD_LOAD: usize = 4096;
 
 fn count_program(program: &Program, instructions: &mut u64, blocks: &mut u64) {
     *blocks = 0;
@@ -2286,9 +2291,10 @@ fn finish_exception_effects(
     program: &mut Program,
     stats: &mut OptimizerStats,
     options: &OptimizerOptions,
+    threads: Threads,
 ) -> Result<(), StringError> {
     let mut graph = CallGraph::default();
-    build_call_graph(program, &mut graph, false)?;
+    build_call_graph(program, &mut graph, false, threads)?;
     let mut nounwind = Vec::new();
     vector::assign(&mut nounwind, program.symbols.len(), 0u8)?;
     for &f in &graph.bottom_up {
@@ -2371,7 +2377,7 @@ fn inline_program(
     } = facts;
     if level >= 3 {
         crate::compat::cpp_try!(super::interprocedural_cpp::propagate_cold_functions(
-            program
+            program, threads
         ));
         // Collapse duplicate early-exit drop ladders (e.g. repeated `?` /
         // destructor chains) before the first inline wave expands leaf
@@ -2411,7 +2417,7 @@ fn inline_program(
             threads,
         },
     )?;
-    prune_unreachable(program, stats, false, true)?;
+    prune_unreachable(program, stats, false, true, threads)?;
     if level >= 2 && !options.minimize_size {
         crate::compat::cpp_try!(super::virtual_calls_cpp::speculate_virtual_calls(
             program, stats
@@ -2439,7 +2445,7 @@ fn inline_program(
             threads,
         },
     )?;
-    prune_unreachable(program, stats, false, true)?;
+    prune_unreachable(program, stats, false, true, threads)?;
     if level >= 3 && !options.minimize_size && program.target == Target::Linux {
         super::interprocedural_h::share_query_misses(
             program,
@@ -2477,7 +2483,7 @@ fn inline_program(
         // function that still has one call can move into it: the
         // merged caller is not copied again and the original goes
         // away, whatever the two sizes are.
-        prune_unreachable(program, stats, false, true)?;
+        prune_unreachable(program, stats, false, true, threads)?;
         budgets.absorb_single = true;
         simplify_inline_wave(
             program,
@@ -2512,9 +2518,12 @@ pub fn optimize_program(
     } else {
         options.threads
     };
+    let counted = stats_out.is_some();
     let stats = stats_out.unwrap_or(&mut local);
     let start = crate::compat::host_metrics::steady_now();
-    count_program(program, &mut stats.instructions_in, &mut stats.blocks_in);
+    if counted {
+        count_program(program, &mut stats.instructions_in, &mut stats.blocks_in);
+    }
     if options.level > 0 {
         let (mut original, input_size) =
             prepare_program_optimization(program, options, stats, threads)?;
@@ -2586,16 +2595,17 @@ pub fn optimize_program(
                 if changed {
                     vector::resize(&mut original, program.symbols.len(), 0u32)?;
                     vector::resize(&mut nounwind, program.symbols.len(), 0u8)?;
-                    prune_unreachable(program, stats, false, true)?;
+                    prune_unreachable(program, stats, false, true, threads)?;
                 }
             }
             if level >= 2 {
                 super::interprocedural_cpp::forward_calls(program, stats)?;
             }
-            prune_unreachable(program, stats, false, true)?;
+            prune_unreachable(program, stats, false, true, threads)?;
             if level >= 3 && !options.minimize_size && program.target == Target::Linux {
                 super::interprocedural_h::scalarize_private_snapshots(
                     program,
+                    threads,
                     |p, s, caller_only| {
                         if caller_only
                             && p.functions[p.symbols[s as usize].detail as usize]
@@ -2639,7 +2649,7 @@ pub fn optimize_program(
                     })
                 };
                 let result = super::interprocedural_cpp::specialize_arguments(
-                    level >= 3 && !options.minimize_size,
+                    (level >= 3 && !options.minimize_size, threads),
                     program,
                     stats,
                     specialize,
@@ -2649,12 +2659,12 @@ pub fn optimize_program(
                     Err(e) => return Err(callback_error.unwrap_or_else(|| e.into())),
                 };
                 if changed {
-                    prune_unreachable(program, stats, false, true)?;
+                    prune_unreachable(program, stats, false, true, threads)?;
                 }
             }
             if level >= 3 {
                 crate::compat::cpp_try!(super::interprocedural_cpp::propagate_cold_functions(
-                    program
+                    program, threads
                 ));
             }
             if level >= 2 {
@@ -2696,11 +2706,25 @@ pub fn optimize_program(
                 visit_functions(finisher, &findings, threads, (&symbols, finish_function))?;
             }
             if options.minimize_size && super::target_model_h::is_wasm(program.target) {
-                finish_exception_effects(program, stats, options)?;
+                finish_exception_effects(program, stats, options, threads)?;
             }
         }
     }
-    finish_program_optimization(program, options, stats, (start, threads))
+    finish_program_optimization(program, options, stats, threads)?;
+    if counted {
+        count_program(program, &mut stats.instructions_out, &mut stats.blocks_out);
+    }
+    let elapsed =
+        crate::compat::host_metrics::steady_now().wrapping_sub(start) as f64 / 1_000_000.0;
+    #[cfg(not(feature = "telemetry-off"))]
+    {
+        stats.optimize_ms = elapsed;
+    }
+    #[cfg(feature = "telemetry-off")]
+    {
+        stats.optimize_ms.assign(elapsed);
+    }
+    Ok(())
 }
 
 fn initial_inline_budgets(input_size: u64) -> super::inliner_h::InlineBudgets {
@@ -2831,17 +2855,19 @@ fn prepare_program_optimization(
     program.function_writes.clear();
     program.unkept_parameters.clear();
     crate::compat::cpp_try!(find_allocation_functions(program));
+    let count = program.symbols.len();
+    let threads = threads.for_load(program.functions.len(), THREAD_LOAD);
+    let sizes = map_each(threads, count, |s| {
+        let open = is_open(program, s as SymbolId);
+        let body = open.then(|| program.body_of(s as SymbolId)).flatten();
+        Ok::<_, BadAlloc>(body.map(|body| instruction_count(&body)))
+    })?;
     let mut original = Vec::new();
-    crate::compat::cpp_try!(vector::resize(&mut original, program.symbols.len(), 0u32,));
-    let mut s = 0u32;
-    while (s as usize) < program.symbols.len() {
-        let symbol = &program.symbols[s as usize];
-        if symbol.kind == SymbolKind::FunctionDefinition
-            && let Some(body) = program.functions[symbol.detail as usize].body.get()
-        {
-            let size = instruction_count(body);
+    vector::resize(&mut original, count, 0u32)?;
+    for (s, size) in sizes.into_iter().enumerate() {
+        if let Some(size) = size {
             input_size = input_size.wrapping_add(size);
-            original[s as usize] = size as u32;
+            original[s] = size as u32;
             #[cfg(not(feature = "telemetry-off"))]
             {
                 stats.functions = stats.functions.wrapping_add(1);
@@ -2851,7 +2877,6 @@ fn prepare_program_optimization(
                 stats.functions.pre_increment();
             }
         }
-        s = s.wrapping_add(1);
     }
     crate::compat::cpp_try!(
         super::aggregate_boundaries_cpp::scalarize_aggregate_boundaries(program)
@@ -2865,7 +2890,7 @@ fn finish_program_optimization(
     program: &mut Program,
     options: &OptimizerOptions,
     stats: &mut OptimizerStats,
-    (start, threads): (i64, Threads),
+    threads: Threads,
 ) -> Result<(), StringError> {
     if options.level == 1 {
         // Copy each order entry: no table borrow spans a pass demand. The
@@ -2932,7 +2957,7 @@ fn finish_program_optimization(
         && options.level >= 1
         && prune_private_constant_data(program)?;
     if probes_resolved || globals_pruned || c_reachability {
-        prune_unreachable(program, stats, c_reachability, true)?;
+        prune_unreachable(program, stats, c_reachability, true, threads)?;
     }
     // The first fold compared the functions as they were written. Copies of
     // one generic function for types of one layout differ there in the
@@ -2948,17 +2973,6 @@ fn finish_program_optimization(
                 options.verify_dump.as_bytes(),
             )?;
         }
-    }
-    count_program(program, &mut stats.instructions_out, &mut stats.blocks_out);
-    let elapsed =
-        crate::compat::host_metrics::steady_now().wrapping_sub(start) as f64 / 1_000_000.0;
-    #[cfg(not(feature = "telemetry-off"))]
-    {
-        stats.optimize_ms = elapsed;
-    }
-    #[cfg(feature = "telemetry-off")]
-    {
-        stats.optimize_ms.assign(elapsed);
     }
     Ok(())
 }

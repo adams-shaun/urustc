@@ -345,13 +345,13 @@ impl<'a> Specializer<'a> {
 mod packed;
 
 pub fn specialize_arguments(
-    packed: bool,
+    (packed, threads): (bool, Threads),
     program: &mut Program,
     stats: &mut OptimizerStats,
     mut simplify: impl FnMut(&mut Program, &mut OptimizerStats, SymbolId) -> Result<(), BadAlloc>,
 ) -> Result<bool, BadAlloc> {
     let mut graph = CallGraph::default();
-    crate::compat::cpp_try!(build_call_graph(program, &mut graph, false));
+    crate::compat::cpp_try!(build_call_graph(program, &mut graph, false, threads));
     let n = graph.functions.len() as u32;
     let mut sp = Specializer::new(program, &graph);
     crate::compat::cpp_try!(vector::assign(&mut sp.ok, n as usize, 0));
@@ -836,7 +836,7 @@ pub fn infer_function_memory_with(
     threads: Threads,
 ) -> Result<bool, BadAlloc> {
     let mut graph = CallGraph::default();
-    crate::compat::cpp_try!(build_call_graph(program, &mut graph, false));
+    crate::compat::cpp_try!(build_call_graph(program, &mut graph, false, threads));
     let n = graph.functions.len() as u32;
     let threads = threads.for_load(n as usize, THREAD_LOAD);
     let mut writes = map_each(threads, n as usize, |f| {
@@ -1026,133 +1026,149 @@ pub fn infer_function_memory_with(
     Ok(any)
 }
 
-pub fn propagate_cold_functions(program: &mut Program) -> Result<bool, BadAlloc> {
+/// Marks the functions that cannot return without a call of a cold one.
+pub fn propagate_cold_functions(program: &mut Program, threads: Threads) -> Result<bool, BadAlloc> {
     let mut graph = CallGraph::default();
-    crate::compat::cpp_try!(build_call_graph(program, &mut graph, false));
-    let mut visited = Vec::new();
-    let mut queue = Vec::new();
+    build_call_graph(program, &mut graph, false, threads)?;
+    let count = graph.functions.len();
+    let mut rare = map_each(threads.for_load(count, THREAD_LOAD), count, |f| {
+        turns_cold(program, graph.functions[f])
+    })?;
+    // One more cold callee can only make a caller cold too.
     let mut changed = false;
     for &f in &graph.bottom_up {
+        let callees = graph.callee_first[f as usize]..graph.callee_first[f as usize + 1];
+        let callees = &graph.callees[callees.start as usize..callees.end as usize];
         let s = graph.functions[f as usize];
-        let symbol = &program.symbols[s as usize];
-        let facts = symbol.metadata.facts;
-        if facts.flags & (SF_COLD.0 | SF_FORCE_INLINE.0 | SF_REPLACEABLE.0) != 0
-            || facts.role == SR_ENTRY
-            || facts.role == SR_INIT
-            || facts.role == SR_FINI
-        {
-            continue;
+        if !rare[f as usize] && callees.iter().any(|&g| g != f && rare[g as usize]) {
+            rare[f as usize] = turns_cold(program, s)?;
         }
-        let Some(body) = program.functions[symbol.detail as usize].body.get() else {
-            continue;
-        };
-        let sig = &program.signatures[program.functions[symbol.detail as usize].signature as usize];
-        if sig.boundary.returns == CRM_NORETURN
-            || body.layout.is_empty()
-            || !body.code_labels.is_empty()
-        {
-            continue;
-        }
-        let mut has_eh_region = false;
-        for &b in &body.layout {
-            let mut i = body.blocks[b as usize].first;
-            while i != kNoId {
-                let inst = &body.instructions[i as usize];
-                if matches!(
-                    inst.op,
-                    Opcode::EhTry
-                        | Opcode::EhCleanup
-                        | Opcode::EhCatch
-                        | Opcode::EhFilter
-                        | Opcode::EhCatchAll
-                ) {
-                    has_eh_region = true;
-                    break;
-                }
-                i = inst.next;
-            }
-            if has_eh_region {
-                break;
-            }
-        }
-        if has_eh_region {
-            continue;
-        }
-        vector::assign(&mut visited, body.blocks.len(), 0u8)?;
-        queue.clear();
-        let entry = body.layout[0];
-        visited[entry as usize] = 1;
-        vector::push(&mut queue, entry)?;
-        let mut head = 0usize;
-        let mut saw_cold = false;
-        let mut reached_normal = false;
-        while head < queue.len() && !reached_normal {
-            let b = queue[head];
-            head += 1;
-            let mut i = body.blocks[b as usize].first;
-            let mut stopped = false;
-            while i != kNoId {
-                let inst = &body.instructions[i as usize];
-                match inst.op {
-                    Opcode::Call => {
-                        if inst.flags & IF_SIGNATURE.0 == 0 && inst.ops[0].is(ValueKind::Symbol) {
-                            let callee = &program.symbols[inst.ops[0].index as usize];
-                            // A throw leaves for a handler, and the handler
-                            // may be the caller's: the function then runs as
-                            // often as that caller does.  Only an end that
-                            // nothing resumes from says the function is rare.
-                            if callee.metadata.facts.role == SR_EH_THROW
-                                || callee.metadata.facts.role == SR_EH_RETHROW
-                            {
-                                reached_normal = true;
-                                break;
-                            }
-                            let is_cold = callee.metadata.facts.flags & SF_COLD.0 != 0
-                                || callee.metadata.facts.role == SR_TERMINATE
-                                || program
-                                    .call_signature(inst)
-                                    .is_some_and(|sig| sig.boundary.returns == CRM_NORETURN);
-                            if is_cold {
-                                saw_cold = true;
-                                stopped = true;
-                                break;
-                            }
-                        }
-                    }
-                    Opcode::Unreachable => {
-                        saw_cold = true;
-                        stopped = true;
-                        break;
-                    }
-                    Opcode::Return
-                    | Opcode::IndirectJump
-                    | Opcode::Asm
-                    | Opcode::Throw
-                    | Opcode::Resume => {
-                        reached_normal = true;
-                        break;
-                    }
-                    _ => {}
-                }
-                i = inst.next;
-            }
-            if !stopped && !reached_normal && body.blocks[b as usize].last != kNoId {
-                let term = &body.instructions[body.blocks[b as usize].last as usize];
-                for_each_successor_const(body, term, |target| {
-                    if (target as usize) < visited.len() && visited[target as usize] == 0 {
-                        visited[target as usize] = 1;
-                        vector::push(&mut queue, target)?;
-                    }
-                    Ok::<(), BadAlloc>(())
-                })?;
-            }
-        }
-        if saw_cold && !reached_normal {
+        if rare[f as usize] {
             program.symbols[s as usize].metadata.facts.flags |= SF_COLD.0;
             changed = true;
         }
     }
     Ok(changed)
+}
+
+/// Whether a function that is not cold yet runs into a cold call on each of
+/// its ways.
+fn turns_cold(program: &Program, s: SymbolId) -> Result<bool, BadAlloc> {
+    let symbol = &program.symbols[s as usize];
+    let facts = symbol.metadata.facts;
+    if facts.flags & (SF_COLD.0 | SF_FORCE_INLINE.0 | SF_REPLACEABLE.0) != 0
+        || facts.role == SR_ENTRY
+        || facts.role == SR_INIT
+        || facts.role == SR_FINI
+    {
+        return Ok(false);
+    }
+    let Some(body) = program.functions[symbol.detail as usize].body.get() else {
+        return Ok(false);
+    };
+    let sig = &program.signatures[program.functions[symbol.detail as usize].signature as usize];
+    if sig.boundary.returns == CRM_NORETURN
+        || body.layout.is_empty()
+        || !body.code_labels.is_empty()
+    {
+        return Ok(false);
+    }
+    let mut has_eh_region = false;
+    for &b in &body.layout {
+        let mut i = body.blocks[b as usize].first;
+        while i != kNoId {
+            let inst = &body.instructions[i as usize];
+            if matches!(
+                inst.op,
+                Opcode::EhTry
+                    | Opcode::EhCleanup
+                    | Opcode::EhCatch
+                    | Opcode::EhFilter
+                    | Opcode::EhCatchAll
+            ) {
+                has_eh_region = true;
+                break;
+            }
+            i = inst.next;
+        }
+        if has_eh_region {
+            break;
+        }
+    }
+    if has_eh_region {
+        return Ok(false);
+    }
+    let mut visited = Vec::new();
+    let mut queue = Vec::new();
+    vector::assign(&mut visited, body.blocks.len(), 0u8)?;
+    let entry = body.layout[0];
+    visited[entry as usize] = 1;
+    vector::push(&mut queue, entry)?;
+    let mut head = 0usize;
+    let mut saw_cold = false;
+    let mut reached_normal = false;
+    while head < queue.len() && !reached_normal {
+        let b = queue[head];
+        head += 1;
+        let mut i = body.blocks[b as usize].first;
+        let mut stopped = false;
+        while i != kNoId {
+            let inst = &body.instructions[i as usize];
+            match inst.op {
+                Opcode::Call => {
+                    if inst.flags & IF_SIGNATURE.0 == 0 && inst.ops[0].is(ValueKind::Symbol) {
+                        let callee = &program.symbols[inst.ops[0].index as usize];
+                        // A throw leaves for a handler, and the handler
+                        // may be the caller's: the function then runs as
+                        // often as that caller does.  Only an end that
+                        // nothing resumes from says the function is rare.
+                        if callee.metadata.facts.role == SR_EH_THROW
+                            || callee.metadata.facts.role == SR_EH_RETHROW
+                        {
+                            reached_normal = true;
+                            break;
+                        }
+                        let is_cold = callee.metadata.facts.flags & SF_COLD.0 != 0
+                            || callee.metadata.facts.role == SR_TERMINATE
+                            || program
+                                .call_signature(inst)
+                                .is_some_and(|sig| sig.boundary.returns == CRM_NORETURN);
+                        if is_cold {
+                            saw_cold = true;
+                            stopped = true;
+                            break;
+                        }
+                    }
+                }
+                Opcode::Unreachable => {
+                    saw_cold = true;
+                    stopped = true;
+                    break;
+                }
+                Opcode::Return
+                | Opcode::IndirectJump
+                | Opcode::Asm
+                | Opcode::Throw
+                | Opcode::Resume => {
+                    reached_normal = true;
+                    break;
+                }
+                _ => {}
+            }
+            i = inst.next;
+        }
+        if !stopped && !reached_normal && body.blocks[b as usize].last != kNoId {
+            let term = &body.instructions[body.blocks[b as usize].last as usize];
+            for_each_successor_const(body, term, |target| {
+                if (target as usize) < visited.len() && visited[target as usize] == 0 {
+                    visited[target as usize] = 1;
+                    vector::push(&mut queue, target)?;
+                }
+                Ok::<(), BadAlloc>(())
+            })?;
+        }
+    }
+    Ok(saw_cold && !reached_normal)
 }
 const kCalleeCopyCap: u64 = 400;
 const kCalleeCopies: usize = 32;

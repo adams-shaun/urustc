@@ -11,6 +11,9 @@ mod analysis_reuse;
 #[path = "tests/inlining.rs"]
 mod inlining;
 
+#[path = "tests/scans.rs"]
+mod scans;
+
 #[path = "tests/threads.rs"]
 mod threads;
 

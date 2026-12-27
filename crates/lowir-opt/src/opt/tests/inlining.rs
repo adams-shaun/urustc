@@ -404,7 +404,7 @@ function @test(%x : i64, %y : i64) -> i64 {
     let specialize = |source: &str| {
         let mut program = parse_program(source);
         specialize_arguments(
-            true,
+            (true, crate::compat::threads::Threads::ONE),
             &mut program,
             &mut Default::default(),
             |_, _, _| Ok(()),

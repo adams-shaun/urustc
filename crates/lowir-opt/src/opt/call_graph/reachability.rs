@@ -8,7 +8,10 @@ use super::lowir_instruction_h::*;
 use super::lowir_program_h::*;
 use super::lowir_types_h::*;
 use super::optimizer_h::OptimizerStats;
+use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, sort, vector};
+use crate::in_order::in_order;
+use std::convert::Infallible;
 use std::mem;
 
 fn is_definition(program: &Program, s: SymbolId) -> bool {
@@ -108,10 +111,91 @@ fn mark_data_references(
     Ok(())
 }
 
+/// The functions whose bodies keep one thread busy much longer than it takes
+/// to start it.
+const THREAD_LOAD: usize = 1024;
+
+/// How many bodies a thread reads before it hands over what they name.
+const RUN: usize = 64;
+
+/// The symbols that a run of bodies names, in their order, each with whether
+/// it is the callee of a call, and where those of each body end.
+#[derive(Default)]
+struct Named {
+    names: Vec<(SymbolId, bool)>,
+    ends: Vec<usize>,
+}
+
+fn body_of(program: &Program, function: SymbolId) -> &FunctionBody {
+    program.functions[program.symbols[function as usize].detail as usize]
+        .body
+        .get()
+        .expect("definition owns a body")
+}
+
+/// Calls `name` with each symbol that a body names, and whether it is the
+/// callee of a call.
+#[inline(always)]
+fn for_each_name(body: &FunctionBody, mut name: impl FnMut(SymbolId, bool)) {
+    let instructions = InstructionWindow::new(body);
+    for &b in &body.layout {
+        let mut i = body.blocks[b as usize].first;
+        while let Some(inst) = instructions.link(i) {
+            let mut callee = inst.op == Opcode::Call;
+            let Ok(()) = for_each_operand_const(
+                body,
+                inst,
+                #[inline(always)]
+                |v| {
+                    let called = mem::take(&mut callee);
+                    if v.is(ValueKind::Symbol) {
+                        name(v.index, called);
+                    }
+                    Ok::<(), Infallible>(())
+                },
+            );
+            i = inst.next;
+        }
+    }
+}
+
+/// Reads the bodies of `functions` with `read` and passes what they name to
+/// `take`, one after the other.
+fn read_names(
+    program: &Program,
+    functions: &[SymbolId],
+    threads: Threads,
+    read: impl Fn(&FunctionBody, &mut Vec<(SymbolId, bool)>) + Sync,
+    mut take: impl FnMut(usize, &[(SymbolId, bool)]) -> Result<(), BadAlloc>,
+) -> Result<(), BadAlloc> {
+    in_order(
+        threads.for_load(functions.len(), THREAD_LOAD),
+        functions.len().div_ceil(RUN),
+        || (),
+        |(), run, named: &mut Named| {
+            named.names.clear();
+            named.ends.clear();
+            for &function in functions.iter().skip(run * RUN).take(RUN) {
+                read(body_of(program, function), &mut named.names);
+                named.ends.push(named.names.len());
+            }
+        },
+        |run, named| {
+            let mut from = 0;
+            for (at, &end) in named.ends.iter().enumerate() {
+                take(run * RUN + at, &named.names[from..end])?;
+                from = end;
+            }
+            Ok(())
+        },
+    )
+}
+
 pub fn build_call_graph(
     program: &Program,
     graph: &mut CallGraph,
     forced_calls_only: bool,
+    threads: Threads,
 ) -> Result<(), BadAlloc> {
     graph.functions.clear();
     crate::compat::cpp_try!(vector::assign(
@@ -140,87 +224,71 @@ pub fn build_call_graph(
     {
         aliases.clear();
     }
-    // Borrow the captured graph only for each invocation, so the intervening
-    // source writes do not overlap a retained exclusive closure borrow.
-    let observe = {
-        #[inline(always)]
-        |graph: &mut CallGraph, mut s: SymbolId| {
-            if !aliases.is_empty() && (s as usize) < aliases.len() && aliases[s as usize] != kNoId {
-                s = aliases[s as usize];
-            }
-            if (s as usize) < graph.index_of.len() && graph.index_of[s as usize] != kNoId {
-                graph.observed[graph.index_of[s as usize] as usize] = 1;
-            }
+    let observe = |index_of: &[u32], observed: &mut [u8], mut s: SymbolId| {
+        if (s as usize) < aliases.len() && aliases[s as usize] != kNoId {
+            s = aliases[s as usize];
+        }
+        if (s as usize) < index_of.len() && index_of[s as usize] != kNoId {
+            observed[index_of[s as usize] as usize] = 1;
         }
     };
     for f in 0..n {
-        graph.callee_first[f as usize] = graph.callees.len() as u32;
-        let symbol = &program.symbols[graph.functions[f as usize] as usize];
-        if symbol.metadata.facts.role != SR_NONE
-            || (symbol.metadata.facts.flags & SF_OBJECT_ROOT.0) != 0
-            || (symbol.metadata.facts.flags & SF_REPLACEABLE.0) != 0
-        {
+        let facts = &program.symbols[graph.functions[f as usize] as usize]
+            .metadata
+            .facts;
+        if facts.role != SR_NONE || facts.flags & (SF_OBJECT_ROOT.0 | SF_REPLACEABLE.0) != 0 {
             graph.observed[f as usize] = 1;
         }
-        let body = program.functions[symbol.detail as usize]
-            .body
-            .get()
-            .expect("definition owns a body");
+    }
+    let functions = mem::take(&mut graph.functions);
+    let index_of = mem::take(&mut graph.index_of);
+    let is_defined = |s: SymbolId| index_of[s as usize] != kNoId;
+    let read = |body: &FunctionBody, names: &mut Vec<(SymbolId, bool)>| {
+        if !forced_calls_only {
+            // Of the other names, only aliases can stand for a function.
+            for_each_name(body, |s, called| {
+                if is_defined(s) || !aliases.is_empty() {
+                    names.push((s, called));
+                }
+            });
+            return;
+        }
         let instructions = InstructionWindow::new(body);
         for &b in &body.layout {
             let mut i = body.blocks[b as usize].first;
             while let Some(inst) = instructions.link(i) {
-                if forced_calls_only {
-                    if inst.op == Opcode::Call
-                        && inst.ops[0].is(ValueKind::Symbol)
-                        && (program.symbols[inst.ops[0].index as usize]
-                            .metadata
-                            .facts
-                            .flags
-                            & SF_FORCE_INLINE.0)
-                            != 0
-                        && graph.index_of[inst.ops[0].index as usize] != kNoId
-                    {
-                        let callee = graph.index_of[inst.ops[0].index as usize];
-                        crate::compat::cpp_try!(vector::push(&mut graph.callees, callee));
-                        graph.calls_in[callee as usize] =
-                            graph.calls_in[callee as usize].wrapping_add(1);
-                    }
-                    i = inst.next;
-                    continue;
+                if inst.op == Opcode::Call
+                    && inst.ops[0].is(ValueKind::Symbol)
+                    && program.symbols[inst.ops[0].index as usize]
+                        .metadata
+                        .facts
+                        .flags
+                        & SF_FORCE_INLINE.0
+                        != 0
+                    && is_defined(inst.ops[0].index)
+                {
+                    names.push((inst.ops[0].index, true));
                 }
-                let mut position = 0u32;
-                let walked = for_each_operand_const(
-                    body,
-                    inst,
-                    #[inline(always)]
-                    |v| {
-                        let at = position;
-                        position = position.wrapping_add(1);
-                        if !v.is(ValueKind::Symbol) {
-                            return Ok(());
-                        }
-                        if inst.op == Opcode::Call
-                            && at == 0
-                            && graph.index_of[v.index as usize] != kNoId
-                        {
-                            crate::compat::cpp_try!(vector::push(
-                                &mut graph.callees,
-                                graph.index_of[v.index as usize],
-                            ));
-                            let g = graph.index_of[v.index as usize] as usize;
-                            graph.calls_in[g] = graph.calls_in[g].wrapping_add(1);
-                        } else {
-                            observe(graph, v.index);
-                        }
-                        Ok(())
-                    },
-                );
-                crate::compat::cpp_try!(walked);
                 i = inst.next;
             }
         }
-    }
+    };
+    let read = read_names(program, &functions, threads, read, |f, names| {
+        graph.callee_first[f] = graph.callees.len() as u32;
+        for &(s, called) in names {
+            if called && is_defined(s) {
+                let g = index_of[s as usize];
+                vector::push(&mut graph.callees, g)?;
+                graph.calls_in[g as usize] = graph.calls_in[g as usize].wrapping_add(1);
+            } else {
+                observe(&index_of, &mut graph.observed, s);
+            }
+        }
+        Ok(())
+    });
+    graph.functions = functions;
+    graph.index_of = index_of;
+    read?;
     graph.callee_first[n as usize] = graph.callees.len() as u32;
     crate::compat::cpp_try!(vector::assign(&mut graph.callers_in, n as usize, 0));
     {
@@ -241,7 +309,7 @@ pub fn build_call_graph(
         crate::compat::cpp_try!(mark_data_references(
             program,
             |s| {
-                observe(graph, s);
+                observe(&graph.index_of, &mut graph.observed, s);
                 Ok(())
             },
             &aliases,
@@ -433,6 +501,7 @@ pub fn prune_unreachable(
     stats: &mut OptimizerStats,
     include_private_data: bool,
     literal_assembly_roots: bool,
+    threads: Threads,
 ) -> Result<u32, BadAlloc> {
     let mut live = Vec::new();
     crate::compat::cpp_try!(vector::assign(&mut live, program.symbols.len(), 0u8));
@@ -487,9 +556,24 @@ pub fn prune_unreachable(
             }
         }
     }
-    while !work.is_empty() {
-        let s = *work.last().unwrap();
-        work.pop();
+    // Threads read all functions before it is known which are live.
+    let mut named = Vec::new();
+    let mut first = Vec::new();
+    if threads.for_load(program.order.len(), THREAD_LOAD) != Threads::ONE {
+        let defined = |&s: &SymbolId| is_definition(program, s);
+        let functions: Vec<SymbolId> = program.order.iter().copied().filter(defined).collect();
+        vector::assign(&mut first, program.symbols.len(), None)?;
+        let read = |body: &FunctionBody, names: &mut Vec<(SymbolId, bool)>| {
+            for_each_name(body, |s, _| names.push((s, false)));
+        };
+        read_names(program, &functions, threads, read, |f, names| {
+            let from = named.len();
+            named.extend(names.iter().map(|&(s, _)| s));
+            first[functions[f] as usize] = Some((from, named.len()));
+            Ok(())
+        })?;
+    }
+    while let Some(s) = work.pop() {
         let symbol = &program.symbols[s as usize];
         if symbol.kind == SymbolKind::GlobalDefinition {
             mark_initializer(program, symbol, &mut |target| {
@@ -497,28 +581,19 @@ pub fn prune_unreachable(
             })?;
             continue;
         }
-        let body = program.functions[symbol.detail as usize]
-            .body
-            .get()
-            .expect("definition owns a body");
-        let instructions = InstructionWindow::new(body);
-        for &b in &body.layout {
-            let mut i = body.blocks[b as usize].first;
-            while let Some(inst) = instructions.link(i) {
-                crate::compat::cpp_try!(for_each_operand_const(
-                    body,
-                    inst,
-                    #[inline(always)]
-                    |v| {
-                        if v.is(ValueKind::Symbol) {
-                            crate::compat::cpp_try!(mark(v.index, &mut live, &mut work));
-                        }
-                        Ok(())
-                    },
-                ));
-                i = inst.next;
+        if let Some(&Some((from, end))) = first.get(s as usize) {
+            for &name in &named[from..end] {
+                mark(name, &mut live, &mut work)?;
             }
+            continue;
         }
+        let mut marked = Ok(());
+        for_each_name(body_of(program, s), |name, _| {
+            if marked.is_ok() {
+                marked = mark(name, &mut live, &mut work);
+            }
+        });
+        marked?;
     }
     for entry in &program.equivalent_entries {
         if !is_definition(program, entry.symbol)

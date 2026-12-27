@@ -435,7 +435,7 @@ pub(super) fn merge_identical_functions(
     threads: Threads,
 ) -> Result<u32, BadAlloc> {
     let mut graph = CallGraph::default();
-    build_call_graph(program, &mut graph, false)?;
+    build_call_graph(program, &mut graph, false, threads)?;
     protect_entries(program, &mut graph);
     let mut classes = Vec::new();
     vector::reserve(&mut classes, graph.functions.len())?;

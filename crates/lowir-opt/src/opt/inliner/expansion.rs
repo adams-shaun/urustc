@@ -2747,7 +2747,8 @@ impl<'a> InlineWaveRunner<'a> {
             }
         }
         let mut graph = CallGraph::default();
-        build_call_graph(self.program_, &mut graph, self.source_required_)?;
+        let threads = team.map_or(Threads::ONE, |team| team.threads);
+        build_call_graph(self.program_, &mut graph, self.source_required_, threads)?;
         self.calls_in_ = mem::take(&mut graph.calls_in);
         self.graph_ = Arc::new(graph);
         if !self.source_required_ {
@@ -2762,7 +2763,7 @@ impl<'a> InlineWaveRunner<'a> {
                 kNoId
             ));
         }
-        self.shape_all(team.map_or(Threads::ONE, |team| team.threads))?;
+        self.shape_all(threads)?;
         let begun = match team {
             None => 0,
             Some(team) => self.run_side_by_side(team)?,
