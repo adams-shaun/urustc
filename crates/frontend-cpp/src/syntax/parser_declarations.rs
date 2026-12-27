@@ -7,7 +7,9 @@ use super::generic_parameters_cpp::{has_invented_function_parameters, own_functi
 use super::gnu_names_h::GnuNames;
 use super::identifier_table_h::Identifier;
 use super::name_scopes_h::{NameBinding, NameCategory, ScopeKind, ScopeRef};
-use super::parse_token_stream_h::{ParseError, ParseTokenFailure, ParseTokenKind, kStringLiteral};
+use super::parse_token_stream_h::{
+    ParseError, ParseToken, ParseTokenFailure, ParseTokenKind, kStringLiteral,
+};
 use super::parser_constraints::ConstraintDeps;
 use super::parser_declarators::{
     CIdentifierList, declarator_is_empty, declarator_name, is_function_declarator,
@@ -192,6 +194,47 @@ fn IsMemberFunctionSpecifier(kind: TokenKind) -> bool {
         || kind == TokenKind::KW_STATIC
 }
 
+/// Rule out ordinary types before saving parser state. A constructor name
+/// or guide needs '(', and a longer name needs '::' or template arguments.
+/// Look through a short run of specifiers and plain qualifiers only. Leave
+/// attributes, conditional explicit, templates and longer prefixes to the
+/// grammar. A positive answer never commits a declaration.
+fn possible_special_member<E: ParserThrown>(
+    state: &ParserState<'_, E>,
+    mut token: ParseToken,
+) -> Result<bool, ParserFailure<E>> {
+    let mut ahead = 0;
+    while token.kind == ParseTokenKind::Simple && IsMemberFunctionSpecifier(token.simple) {
+        if ahead == 3 {
+            return Ok(true);
+        }
+        ahead += 1;
+        token = state.tok(ahead)?;
+    }
+    if !token.is_identifier() {
+        return Ok(token.kind == ParseTokenKind::Simple
+            && matches!(
+                token.simple,
+                TokenKind::OP_LPAREN
+                    | TokenKind::OP_COLON2
+                    | TokenKind::OP_COMPL
+                    | TokenKind::KW_OPERATOR
+                    | TokenKind::KW_ALIGNAS
+                    | TokenKind::OP_LSQUARE
+            ));
+    }
+    loop {
+        let next = state.tok(ahead + 1)?;
+        if !next.is(TokenKind::OP_COLON2) {
+            return Ok(next.is(TokenKind::OP_LPAREN) || next.is(TokenKind::OP_LT));
+        }
+        ahead += 2;
+        if ahead > 4 || !state.at_identifier(ahead)? {
+            return Ok(true);
+        }
+    }
+}
+
 /// What try_special_member read before the declaration (C++ its `name`
 /// and `declarator` locals): a name whose declarator follows, or a
 /// parenthesized declarator with the name it declares.
@@ -353,36 +396,16 @@ impl<'a, E: ParserThrown, G: DeclarationDeps<'a, E>> Staged<'a, E, G> {
                 }
             }
         }
-        if !this.st().c_source_ && context != DeclContext::Block {
-            // A plain identifier can only start a guide or a special
-            // member before '(', a qualifier or template arguments. The
-            // guide check already needs the next token in this case.
-            let possible = if token.is_identifier() {
-                let next = this.st().tok(1)?;
-                next.is(TokenKind::OP_LPAREN)
-                    || next.is(TokenKind::OP_COLON2)
-                    || next.is(TokenKind::OP_LT)
-            } else {
-                token.kind == ParseTokenKind::Simple
-                    && (IsMemberFunctionSpecifier(token.simple)
-                        || matches!(
-                            token.simple,
-                            TokenKind::OP_LPAREN
-                                | TokenKind::OP_COLON2
-                                | TokenKind::OP_COMPL
-                                | TokenKind::KW_OPERATOR
-                                | TokenKind::KW_ALIGNAS
-                                | TokenKind::OP_LSQUARE
-                        ))
-            };
-            if possible {
-                if Self::at_deduction_guide(&mut this)? {
-                    return Self::parse_deduction_guide(this, start);
-                }
-                let mut special = None;
-                if Self::try_special_member(this.rb(), context, &mut special)? {
-                    return Ok(special);
-                }
+        if !this.st().c_source_
+            && context != DeclContext::Block
+            && possible_special_member(&this.st(), token)?
+        {
+            if Self::at_deduction_guide(&mut this)? {
+                return Self::parse_deduction_guide(this, start);
+            }
+            let mut special = None;
+            if Self::try_special_member(this.rb(), context, &mut special)? {
+                return Ok(special);
             }
         }
         Self::parse_simple_or_function(this, context)

@@ -1,0 +1,86 @@
+1 translation units
+start translation unit 1
+translation-unit
+  namespace-definition Api
+    simple-declaration
+      decl-specifier-seq
+        decl-specifier KW_TYPEDEF:typedef
+        decl-specifier KW_INT:int
+      init-declarator-list
+        init-declarator
+          declarator
+            identifier Count
+    class-specifier Meter
+      class-key KW_STRUCT:struct
+      simple-declaration
+        decl-specifier-seq
+          decl-specifier KW_STATIC:static
+          decl-specifier KW_INLINE:inline
+          decl-specifier Api::Count
+        init-declarator-list
+          init-declarator
+            declarator
+              identifier read
+              parameter-clause
+      special-member-declaration Meter
+        member-specifiers
+          specifier explicit
+        declarator
+          identifier Meter
+          parameter-clause
+            parameter-declaration
+              decl-specifier-seq
+                decl-specifier TT_IDENTIFIER:Count
+      special-member-declaration ~Meter
+        member-specifiers
+          specifier KW_VIRTUAL:virtual
+        declarator
+          identifier ~Meter
+          parameter-clause
+      special-member-declaration operatorApi::Count
+        member-specifiers
+          specifier explicit
+        declarator
+          identifier operatorApi::Count
+          parameter-clause
+          cv-qualifier KW_CONST:const
+  function-definition
+    decl-specifier-seq
+      decl-specifier KW_INLINE:inline
+      decl-specifier Api::Count
+    declarator
+      identifier Api::Meter::read
+      parameter-clause
+    compound-statement
+      return-statement
+        literal 1
+  special-member-definition Api::Meter::Meter
+    member-specifiers
+      specifier KW_INLINE:inline
+    declarator
+      identifier Api::Meter::Meter
+      parameter-clause
+        parameter-declaration
+          decl-specifier-seq
+            decl-specifier Api::Count
+    compound-statement
+  special-member-definition Api::Meter::~Meter
+    member-specifiers
+      specifier KW_INLINE:inline
+    declarator
+      identifier Api::Meter::~Meter
+      parameter-clause
+    compound-statement
+  special-member-definition Api::Meter::operator Api::Count
+    member-specifiers
+      specifier KW_INLINE:inline
+    declarator
+      identifier Api::Meter::operator Api::Count
+      parameter-clause
+      cv-qualifier KW_CONST:const
+    compound-statement
+      return-statement
+        call-expression
+          id-expression read
+          argument-list
+end translation unit

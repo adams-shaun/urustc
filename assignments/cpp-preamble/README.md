@@ -51,6 +51,12 @@ Meter::Meter(Count n) : value(n) {}
 
 Measure this change separately from replay. Compare both one client and eight clients against the same control. A parser that recognizes a declaration earlier can make each cache hit worth less.
 
+#### Look through a short prefix
+
+Compare `static inline Api::Count read();` with `inline Api::Meter::Meter() {}`. Both can start with a function specifier and a qualified name. Which token first rules out a special member in the first example? What changes if the second example reads `inline Api::Meter::~Meter() {}`?
+
+Give the filter a fixed lookahead budget. Return to the full grammar if you run out of tokens in that budget, meet an attribute or reach uncertain template arguments. The filter must never consume the declaration. Test a constructor with a conditional `explicit`, a qualified conversion operator and a malformed declaration. Compare each syntax dump or error with the unfiltered parser.
+
 ### Optional PA5 exercise in matching both braces
 
 Use the declaration matcher to decide whether a complete body can be reused. Start with a named class or namespace containing two to sixteen declarations. Allow fundamental types, simple prototypes with unnamed parameters and class access labels. Keep the ordinary parser for a body that contains an initializer, a definition, a named type or unsupported syntax.
