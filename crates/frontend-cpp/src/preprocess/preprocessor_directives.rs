@@ -896,9 +896,19 @@ impl<'env, 'tu> PreprocessorCore<'env, 'tu> {
             return Ok(crate::compat::cpp_try!(self.shared_.files_.open(path)));
         }
         if angle {
-            let found = crate::compat::cpp_try!(search(start, path, index));
-            if found.is_some() || c_source {
-                return Ok(found);
+            // Only the fixed search list is independent of the including file.
+            // Leave path empty on a hit until we know the guard lets us enter.
+            let headers = &self.shared_.angle_headers_;
+            if let Some((i, file)) = headers.borrow().find(name.as_bytes()) {
+                *index = i;
+                return Ok(Some(file));
+            }
+            if let Some(file) = search(start, path, index)? {
+                headers.borrow_mut().emplace(name.as_bytes(), (*index, file))?;
+                return Ok(Some(file));
+            }
+            if c_source {
+                return Ok(None);
             }
         }
         let slash = {
@@ -1026,9 +1036,12 @@ impl<'env, 'tu> PreprocessorCore<'env, 'tu> {
         let system = source.current_inclusion_view().is_system(directive.begin())
             || (index >= 0 && index as usize >= self.shared_.system_paths_.get());
         let conditional_depth = self.shared_.conditionals_.borrow().len();
+        if path.as_bytes().is_empty() && index >= 0 {
+            path = joined_path(&self.shared_.include_paths_.borrow()[index as usize], name)?;
+        }
         crate::compat::cpp_try!(source.enter_with_system(
             file,
-            crate::compat::cpp_try!(ByteString::from_bytes(path.as_bytes())),
+            path,
             conditional_depth,
             index,
             directive.begin(),

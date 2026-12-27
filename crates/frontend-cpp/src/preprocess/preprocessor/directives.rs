@@ -299,6 +299,7 @@ impl<'env, 'tu> PreprocessorShared<'env, 'tu> {
             missing_headers_note_: RefCell::new(ByteString::new()),
             system_paths_: Cell::new(0),
             angle_paths_: Cell::new(0),
+            angle_headers_: RefCell::new(UnorderedMap::new()),
             embed_dependencies_: RefCell::new(Vec::new()),
             embed_paths_: RefCell::new(Vec::new()),
             include_paths_: RefCell::new(Vec::new()),

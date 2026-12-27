@@ -25,7 +25,7 @@ use crate::compat::arena_link::Link;
 use crate::compat::arena_slice::CompactBytes;
 use crate::compat::bit_vector::BitVector;
 use crate::compat::byte_string::{ByteString, StringError};
-use crate::compat::hash_map::UnorderedMap;
+use crate::compat::hash_map::{PathKey, UnorderedMap};
 use crate::compat::ordered_map::OrderedMap;
 use crate::compat::{BadAlloc, CppDefault};
 use std::{
@@ -397,6 +397,7 @@ pub(super) struct PreprocessorShared<'env, 'tu> {
     pub(super) missing_headers_note_: RefCell<ByteString>,
     pub(super) system_paths_: Cell<usize>,
     pub(super) angle_paths_: Cell<usize>,
+    pub(super) angle_headers_: RefCell<UnorderedMap<PathKey, (i32, SourceFileHandle<'tu>)>>,
     pub(super) embed_dependencies_: RefCell<Vec<(ByteString, bool)>>,
     pub(super) embed_paths_: RefCell<Vec<ByteString>>,
     pub(super) include_paths_: RefCell<Vec<ByteString>>,
