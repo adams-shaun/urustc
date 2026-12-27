@@ -328,9 +328,12 @@ function goes into its caller. A callee is measured after it is simplified:
 the inline fixtures with long runs of identical stores are not size tests,
 because the stores are removable. A callee that has grown by inlining is
 judged at its current size (`500-final-callee-inline-cost` bounds the
-caller). A large `binding=weak` helper is shared with other translation
-units, and `400-weak-worker-growth` bounds its caller. An upper bound on a
-function removed by optimization still holds.
+caller). Straight steps of an unrolled loop may count as one, because they
+merge with what the caller knows. Steps with branches of their own stay as they
+are: do not copy eight of them to each of the six callers in
+`771-unrolled-steps-with-branches`. A large `binding=weak` helper is shared
+with other translation units, and `400-weak-worker-growth` bounds its caller.
+An upper bound on a function removed by optimization still holds.
 
 A call of a `cold=yes` function marks its block as rare, like a block that
 reaches a `return=noreturn` call; a `likely` or `unlikely` prediction marks

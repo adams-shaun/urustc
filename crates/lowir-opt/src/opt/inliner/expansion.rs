@@ -93,6 +93,8 @@ const kWrapperCap: u32 = 32;
 // callee's larger).
 const kAllowance: u32 = 45;
 const kHintAllowance: u32 = 65;
+// An unrolled loop of straight steps leaves its callee with few blocks.
+const kUnrolledBlocks: u32 = 8;
 // Late copies of short reference-forwarding helpers can expose slots to
 // scalar promotion when their callers in turn go inline.
 const kReferenceHintAllowance: u32 = 76;
@@ -1575,7 +1577,12 @@ impl<'a> InlineWaveRunner<'a> {
             let past_budget = self.options_.level >= 2
                 && *charge <= kSpentBudgetCharge
                 && self.shape(self.caller_).size <= kSpentBudgetCaller;
-            let added = self.unrolled(callee);
+            // The steps of an unrolled loop merge with what the caller knows,
+            // but not where each has branches of its own.
+            let mut added = self.unrolled(callee);
+            if shape.blocks > kUnrolledBlocks {
+                added = added.min(limit);
+            }
             let judged = (*charge).saturating_sub(added).max(*charge / 8);
             if unpriced == 0 && (u64::from(*charge) <= self.budget_ || past_budget) {
                 if judged <= limit {

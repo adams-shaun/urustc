@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+count(load) <= 8 in @search_0
+count(load) <= 8 in @search_5
+none(call) in @change
+none(call) in @change_next

@@ -1,0 +1,291 @@
+function @first_free(%row : ptr, %limit : u32) -> u32 [binding=internal] {
+  block ^entry:
+    %t1 = load u32 %row
+    %t2 = cmp ult u32 %t1, %limit
+    branch %t2, ^unrolled_1, ^unrolled_2
+
+  block ^unrolled_1:
+    %t3 = index inbounds i8 %row, 256
+    %t4 = load u32 %t3
+    %t5 = binary xor u32 %t1, %t4
+    %t6 = binary mul u32 %limit, %t5
+    %t7 = binary ushr u32 %t6, 7
+    %t8 = binary add u32 %t4, %t7
+    store u32 %t8, %row
+    %t9 = cmp eq u32 %limit, %t8
+    branch %t9, ^unrolled_3, ^unrolled_2
+
+  block ^unrolled_2:
+    %t10 = index inbounds u32 %row, 1
+    %t11 = load u32 %t10
+    %t12 = cmp ult u32 %t11, %limit
+    branch %t12, ^unrolled_4, ^unrolled_5
+
+  block ^unrolled_3:
+    return u32 0
+
+  block ^unrolled_4:
+    %t13 = index inbounds u32 %row, 1
+    %t14 = index inbounds i8 %row, 260
+    %t15 = load u32 %t14
+    %t16 = binary xor u32 %t11, %t15
+    %t17 = binary mul u32 %limit, %t16
+    %t18 = binary ushr u32 %t17, 7
+    %t19 = binary add u32 %t15, %t18
+    store u32 %t19, %t13
+    %t20 = cmp eq u32 %limit, %t19
+    branch %t20, ^unrolled_6, ^unrolled_5
+
+  block ^unrolled_5:
+    %t21 = index inbounds u32 %row, 2
+    %t22 = load u32 %t21
+    %t23 = cmp ult u32 %t22, %limit
+    branch %t23, ^unrolled_7, ^unrolled_8
+
+  block ^unrolled_6:
+    return u32 1
+
+  block ^unrolled_7:
+    %t24 = index inbounds u32 %row, 2
+    %t25 = index inbounds i8 %row, 264
+    %t26 = load u32 %t25
+    %t27 = binary xor u32 %t22, %t26
+    %t28 = binary mul u32 %limit, %t27
+    %t29 = binary ushr u32 %t28, 7
+    %t30 = binary add u32 %t26, %t29
+    store u32 %t30, %t24
+    %t31 = cmp eq u32 %limit, %t30
+    branch %t31, ^unrolled_9, ^unrolled_8
+
+  block ^unrolled_8:
+    %t32 = index inbounds u32 %row, 3
+    %t33 = load u32 %t32
+    %t34 = cmp ult u32 %t33, %limit
+    branch %t34, ^unrolled_10, ^unrolled_11
+
+  block ^unrolled_9:
+    return u32 2
+
+  block ^unrolled_10:
+    %t35 = index inbounds u32 %row, 3
+    %t36 = index inbounds i8 %row, 268
+    %t37 = load u32 %t36
+    %t38 = binary xor u32 %t33, %t37
+    %t39 = binary mul u32 %limit, %t38
+    %t40 = binary ushr u32 %t39, 7
+    %t41 = binary add u32 %t37, %t40
+    store u32 %t41, %t35
+    %t42 = cmp eq u32 %limit, %t41
+    branch %t42, ^unrolled_12, ^unrolled_11
+
+  block ^unrolled_11:
+    %t43 = index inbounds u32 %row, 4
+    %t44 = load u32 %t43
+    %t45 = cmp ult u32 %t44, %limit
+    branch %t45, ^unrolled_13, ^unrolled_14
+
+  block ^unrolled_12:
+    return u32 3
+
+  block ^unrolled_13:
+    %t46 = index inbounds u32 %row, 4
+    %t47 = index inbounds i8 %row, 272
+    %t48 = load u32 %t47
+    %t49 = binary xor u32 %t44, %t48
+    %t50 = binary mul u32 %limit, %t49
+    %t51 = binary ushr u32 %t50, 7
+    %t52 = binary add u32 %t48, %t51
+    store u32 %t52, %t46
+    %t53 = cmp eq u32 %limit, %t52
+    branch %t53, ^unrolled_15, ^unrolled_14
+
+  block ^unrolled_14:
+    %t54 = index inbounds u32 %row, 5
+    %t55 = load u32 %t54
+    %t56 = cmp ult u32 %t55, %limit
+    branch %t56, ^unrolled_16, ^unrolled_17
+
+  block ^unrolled_15:
+    return u32 4
+
+  block ^unrolled_16:
+    %t57 = index inbounds u32 %row, 5
+    %t58 = index inbounds i8 %row, 276
+    %t59 = load u32 %t58
+    %t60 = binary xor u32 %t55, %t59
+    %t61 = binary mul u32 %limit, %t60
+    %t62 = binary ushr u32 %t61, 7
+    %t63 = binary add u32 %t59, %t62
+    store u32 %t63, %t57
+    %t64 = cmp eq u32 %limit, %t63
+    branch %t64, ^unrolled_18, ^unrolled_17
+
+  block ^unrolled_17:
+    %t65 = index inbounds u32 %row, 6
+    %t66 = load u32 %t65
+    %t67 = cmp ult u32 %t66, %limit
+    branch %t67, ^unrolled_19, ^unrolled_20
+
+  block ^unrolled_18:
+    return u32 5
+
+  block ^unrolled_19:
+    %t68 = index inbounds u32 %row, 6
+    %t69 = index inbounds i8 %row, 280
+    %t70 = load u32 %t69
+    %t71 = binary xor u32 %t66, %t70
+    %t72 = binary mul u32 %limit, %t71
+    %t73 = binary ushr u32 %t72, 7
+    %t74 = binary add u32 %t70, %t73
+    store u32 %t74, %t68
+    %t75 = cmp eq u32 %limit, %t74
+    branch %t75, ^unrolled_21, ^unrolled_20
+
+  block ^unrolled_20:
+    %t76 = index inbounds u32 %row, 7
+    %t77 = load u32 %t76
+    %t78 = cmp ult u32 %t77, %limit
+    branch %t78, ^unrolled_22, ^unrolled_23
+
+  block ^unrolled_21:
+    return u32 6
+
+  block ^unrolled_22:
+    %t79 = index inbounds u32 %row, 7
+    %t80 = index inbounds i8 %row, 284
+    %t81 = load u32 %t80
+    %t82 = binary xor u32 %t77, %t81
+    %t83 = binary mul u32 %limit, %t82
+    %t84 = binary ushr u32 %t83, 7
+    %t85 = binary add u32 %t81, %t84
+    store u32 %t85, %t79
+    %t86 = cmp eq u32 %limit, %t85
+    %t87 = select u32 %t86, 7, 8
+    return u32 %t87
+
+  block ^unrolled_23:
+    return u32 8
+}
+function @search_0(%row : ptr, %limit : u32) -> u32 {
+  block ^entry:
+    %found = call u32 @first_free(%row, %limit)
+    %mixed = binary xor u32 %found, 3
+    return u32 %mixed
+}
+function @search_1(%row : ptr, %limit : u32) -> u32 {
+  block ^entry:
+    %found = call u32 @first_free(%row, %limit)
+    %mixed = binary xor u32 %found, 4
+    return u32 %mixed
+}
+function @search_2(%row : ptr, %limit : u32) -> u32 {
+  block ^entry:
+    %found = call u32 @first_free(%row, %limit)
+    %mixed = binary xor u32 %found, 5
+    return u32 %mixed
+}
+function @search_3(%row : ptr, %limit : u32) -> u32 {
+  block ^entry:
+    %found = call u32 @first_free(%row, %limit)
+    %mixed = binary xor u32 %found, 6
+    return u32 %mixed
+}
+function @search_4(%row : ptr, %limit : u32) -> u32 {
+  block ^entry:
+    %found = call u32 @first_free(%row, %limit)
+    %mixed = binary xor u32 %found, 7
+    return u32 %mixed
+}
+function @search_5(%row : ptr, %limit : u32) -> u32 {
+  block ^entry:
+    %found = call u32 @first_free(%row, %limit)
+    %mixed = binary xor u32 %found, 8
+    return u32 %mixed
+}
+function @change(%row : ptr, %factor : u32) -> void {
+  block ^entry:
+    %t1 = load u32 %row
+    %t2 = binary mul u32 %factor, %t1
+    %t3 = binary xor u32 %t1, %t2
+    store u32 %t3, %row
+    %t4 = index inbounds u32 %row, 1
+    %t5 = load u32 %t4
+    %t6 = binary mul u32 %factor, %t5
+    %t7 = binary xor u32 %t5, %t6
+    store u32 %t7, %t4
+    %t8 = index inbounds u32 %row, 2
+    %t9 = load u32 %t8
+    %t10 = binary mul u32 %factor, %t9
+    %t11 = binary xor u32 %t9, %t10
+    store u32 %t11, %t8
+    %t12 = index inbounds u32 %row, 3
+    %t13 = load u32 %t12
+    %t14 = binary mul u32 %factor, %t13
+    %t15 = binary xor u32 %t13, %t14
+    store u32 %t15, %t12
+    %t16 = index inbounds u32 %row, 4
+    %t17 = load u32 %t16
+    %t18 = binary mul u32 %factor, %t17
+    %t19 = binary xor u32 %t17, %t18
+    store u32 %t19, %t16
+    %t20 = index inbounds u32 %row, 5
+    %t21 = load u32 %t20
+    %t22 = binary mul u32 %factor, %t21
+    %t23 = binary xor u32 %t21, %t22
+    store u32 %t23, %t20
+    %t24 = index inbounds u32 %row, 6
+    %t25 = load u32 %t24
+    %t26 = binary mul u32 %factor, %t25
+    %t27 = binary xor u32 %t25, %t26
+    store u32 %t27, %t24
+    %t28 = index inbounds u32 %row, 7
+    %t29 = load u32 %t28
+    %t30 = binary mul u32 %factor, %t29
+    %t31 = binary xor u32 %t29, %t30
+    store u32 %t31, %t28
+    return void
+}
+function @change_next(%row : ptr, %factor : u32) -> void {
+  block ^entry:
+    %next = index inbounds u32 %row, 8
+    %t2 = load u32 %next
+    %t3 = binary mul u32 %factor, %t2
+    %t4 = binary xor u32 %t2, %t3
+    store u32 %t4, %next
+    %t5 = index inbounds i8 %row, 36
+    %t6 = load u32 %t5
+    %t7 = binary mul u32 %factor, %t6
+    %t8 = binary xor u32 %t6, %t7
+    store u32 %t8, %t5
+    %t9 = index inbounds i8 %row, 40
+    %t10 = load u32 %t9
+    %t11 = binary mul u32 %factor, %t10
+    %t12 = binary xor u32 %t10, %t11
+    store u32 %t12, %t9
+    %t13 = index inbounds i8 %row, 44
+    %t14 = load u32 %t13
+    %t15 = binary mul u32 %factor, %t14
+    %t16 = binary xor u32 %t14, %t15
+    store u32 %t16, %t13
+    %t17 = index inbounds i8 %row, 48
+    %t18 = load u32 %t17
+    %t19 = binary mul u32 %factor, %t18
+    %t20 = binary xor u32 %t18, %t19
+    store u32 %t20, %t17
+    %t21 = index inbounds i8 %row, 52
+    %t22 = load u32 %t21
+    %t23 = binary mul u32 %factor, %t22
+    %t24 = binary xor u32 %t22, %t23
+    store u32 %t24, %t21
+    %t25 = index inbounds i8 %row, 56
+    %t26 = load u32 %t25
+    %t27 = binary mul u32 %factor, %t26
+    %t28 = binary xor u32 %t26, %t27
+    store u32 %t28, %t25
+    %t29 = index inbounds i8 %row, 60
+    %t30 = load u32 %t29
+    %t31 = binary mul u32 %factor, %t30
+    %t32 = binary xor u32 %t30, %t31
+    store u32 %t32, %t29
+    return void
+}
