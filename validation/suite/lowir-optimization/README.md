@@ -1183,6 +1183,12 @@ address itself is needed, as in `held`, or if it may wrap, as in `wraps`. When
 you split a copy or a wide access, as in `moved`, state that the parts are
 `inbounds`: they lie in the object that was accessed.
 
+In `766-counter-as-wide-as-an-address` (`tests/regression/o2`), an address has 32
+bits. Widen a counter for its indexes only where an address is wider than the
+counter. When you unroll a loop, spell the later addresses of a group as steps
+from the first one. That needs a counter as wide as an address, not one of 64
+bits.
+
 In `763-counters-end-with-their-loop` (`tests/regression/o3`), a loop moves on a
 position that the code around it uses too. An engine for WebAssembly gives the
 values that phis join one place, which can be in memory in a large function.

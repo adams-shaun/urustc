@@ -1318,6 +1318,7 @@ impl ShortLoopUnrolling<'_, '_> {
         by: &mut i64,
     ) -> bool {
         let body = self.body();
+        let address = 8 * body.pointer_type().pointer_bytes() as u32;
         let made_here = |v: Value| {
             let def = if v.is(ValueKind::Temp) && v.index >= body.parameter_count {
                 r!(body, temps, v.index).def
@@ -1344,7 +1345,7 @@ impl ShortLoopUnrolling<'_, '_> {
         let mut scale = 1i64;
         if def.op == Opcode::Binary
             && def.r#type.is_integer()
-            && super::lowir_types_h::integer_bits(def.r#type.kind()) == 64
+            && super::lowir_types_h::integer_bits(def.r#type.kind()) == address
             && def.ops[1].is(ValueKind::Integer)
             && made_here(def.ops[0]) != kNoId
         {
@@ -1389,7 +1390,7 @@ impl ShortLoopUnrolling<'_, '_> {
                 || if extended {
                     !held || phi.result != s.iv || bits < 32
                 } else {
-                    bits != 64
+                    bits != address
                 }
             {
                 return false;

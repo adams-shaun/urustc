@@ -1456,6 +1456,10 @@ pub static WIDEN_COUNTERS: PassFunction = PassFunction {
     run: widen_counters,
 };
 pub fn widen_counters(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
+    // An index needs the width of an address, which a counter of 32 bits has.
+    if context.body.pointer_type().pointer_bytes() == 4 {
+        return Ok(false);
+    }
     let mut pass = CounterWidening::new(context);
     pass.run()
 }

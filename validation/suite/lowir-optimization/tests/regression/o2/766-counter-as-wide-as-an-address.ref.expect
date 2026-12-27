@@ -1,0 +1,4 @@
+# explicit-outcomes
+
+none(/i64/) in @total
+count(/index \S+ i32 %numbers,/) == 2 in @total
