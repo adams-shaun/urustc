@@ -35,6 +35,7 @@ impl Cx<'_> {
         let Some(f) = self.out.traits.families.get(&u.member).cloned() else {
             return Ok(true);
         };
+        let b = u.binders;
         let skip = f.parent_params as usize;
         let params: Vec<super::generics::ParamDecl> =
             self.params_of(u.member).get(skip..).unwrap_or(&[]).to_vec();
@@ -58,11 +59,16 @@ impl Cx<'_> {
             } else {
                 0
             };
-            if bits | sized != 0 && !self.meets_builtin_of(owner, arg, bits | sized) {
+            if bits | sized == 0 || self.meets_builtin_of(owner, arg, bits | sized) {
+                continue;
+            }
+            // `where T::Item: Clone` is an assumption about a member. The
+            // parameters' own bounds do not have it, but `env` does.
+            let arg = self.outside_binders(arg, b);
+            if !self.meets_builtin_under(owner, env, arg, bits | sized, file, node)? {
                 return Ok(false);
             }
         }
-        let b = u.binders;
         for p in f.trefs(&self.out.traits.preds) {
             let goal = self.instantiate_pred(p, &u.targs, Some(&u.regions));
             let regions = self.instantiate_regions(p.args, Some(&u.regions));
@@ -98,6 +104,34 @@ impl Cx<'_> {
         }
         self.family_use_outlives(u);
         Ok(true)
+    }
+
+    /// `ty` as its owner names it, from under `binders` function pointer
+    /// binders. One that names a binder's region (`for<'a> fn(T::Out<&'a
+    /// u8>)`) stands for its form without regions: a built-in bound holds
+    /// for that form or for none.
+    fn outside_binders(&mut self, ty: TyId, binders: u32) -> TyId {
+        let types = &mut self.out.types;
+        if binders == 0 {
+            ty
+        } else if super::declproof::escapes_deep(types, ty, binders) {
+            super::declproof::erase_outer(types, ty, 0, &mut Default::default())
+        } else {
+            super::declproof::shift_out(types, ty, binders)
+        }
+    }
+
+    /// Whether family `member`'s contract can be refused while trait impl
+    /// `at` is checked: its own type parameters have built-in bounds, at
+    /// least `Sized`, which any later impl or clause may meet, and every
+    /// impl its clauses could select is indexed.
+    pub(super) fn family_bounds_settled(&self, at: u32, member: u32) -> bool {
+        let Some(f) = self.out.traits.families.get(&member) else {
+            return true;
+        };
+        let mut own = (self.params_of(member).iter()).skip(f.parent_params as usize);
+        (self.out.traits.all_indexed || own.all(|p| p.is_const()))
+            && (f.trefs(&self.out.traits.preds).iter()).all(|p| self.impls_settled(at, p.def))
     }
 
     /// Records the outlives clauses of the families each written type

@@ -1920,7 +1920,7 @@ impl Cx<'_> {
     /// static parameter bits (for example an impl parameter bounded on a
     /// member via `where T: Scalar`), proves it in `env`, preserving
     /// lifetime needs and propagating proof errors.
-    fn meets_builtin_under(
+    pub(super) fn meets_builtin_under(
         &mut self,
         owner: u32,
         env: &[TraitRef],

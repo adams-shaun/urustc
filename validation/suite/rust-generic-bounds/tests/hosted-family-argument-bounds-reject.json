@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-family-argument-bounds-reject/main.rs",
+  "source_sha256": "584760442e4116251da5c37e17a2ad3c05bdc45b6c87578c82ca1b7b372a90c8",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "associated type requires an unambiguous implementation"
+  }
+}

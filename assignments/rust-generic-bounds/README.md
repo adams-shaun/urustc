@@ -170,6 +170,16 @@ the family's own `X: Slot<Out = u8>` determines the first element.
 Use the resulting pair both when checking `Copy` at the definition
 and when a caller uses the selected type.
 
+Each written use of a family must also meet the bounds on the family's own
+parameters. For `type Buffer<T: Clone>`, prove them where the use stands, with
+the clauses of that item. In a generic impl,
+[`where T::Lane: Clone`](../../validation/suite/rust-generic-bounds/tests/spec/hosted-family-argument-bounds/main.rs)
+is what allows `Buffer<T::Lane>` in the header, in an associated type or in a
+field, while [`T: Clone`](../../validation/suite/rust-generic-bounds/tests/spec/hosted-family-argument-bounds-reject/main.rs)
+says nothing about `T::Lane`. If you check a header before you have read every
+impl, keep a use that fails and check it again at the end. The impl that
+proves its bound can come later in the file.
+
 Apply the pinned rules for required where clauses on GAT declarations, including
 requirements inferred from method uses, their intersection across multiple uses
 and propagation through associated result bounds. Do not assume every GAT needs

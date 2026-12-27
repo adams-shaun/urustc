@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-family-argument-bounds/main.rs",
+  "source_sha256": "9eff7e3592d5308ba90c4f35fc6e02e2bee0c63a9928b3ac4f9b8834af9dacf8",
+  "stdout": "[0, 5] [[0, 5], [1, 15], [2, 25]]\n[7, 8]\nff8000 000020\n42\n"
+}

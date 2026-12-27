@@ -1518,7 +1518,8 @@ impl Cx<'_> {
         let env = self.assumptions(self_def);
         for u in uses {
             debug_assert_eq!(u.owner, self_def);
-            let indexed = self.impls_settled(at, u.nominal.def);
+            let indexed = self.impls_settled(at, u.nominal.def)
+                && self.family_bounds_settled(at, u.nominal.member);
             let mark = self.out.types.mark();
             let node = NodeId::from_index(u.node);
             let regions = !u.nominal.regions.is_empty()
@@ -1596,7 +1597,7 @@ impl Cx<'_> {
     /// `trait_def` and of the traits its indexed impls' predicates name
     /// is indexed (impls from `at` on are indexed only if made ready
     /// early).
-    fn impls_settled(&self, at: u32, trait_def: u32) -> bool {
+    pub(super) fn impls_settled(&self, at: u32, trait_def: u32) -> bool {
         let traits = &self.out.traits;
         let mut named = vec![trait_def];
         for &i in traits
