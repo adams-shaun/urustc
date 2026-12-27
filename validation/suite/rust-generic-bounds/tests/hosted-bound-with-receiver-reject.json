@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-bound-with-receiver-reject/main.rs",
+  "source_sha256": "586644d785e09d345c71f183057f766087cea3051dbd06a59f5518d5bde32c35",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "nominal type argument must implement its declared trait"
+  }
+}

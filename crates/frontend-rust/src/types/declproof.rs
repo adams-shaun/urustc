@@ -222,6 +222,27 @@ pub struct DeclProofs {
     pub quantified_failure: bool,
 }
 
+impl DeclProofs {
+    /// Forgets what proofs found: a library trait declared at its first
+    /// need brings impls and supertraits with it. The uses that wait for
+    /// their check and the proof under way stay.
+    pub(super) fn forget(&mut self) {
+        self.supers = Default::default();
+        self.lang_supers = Default::default();
+        self.self_supers = Default::default();
+        self.provisional = Default::default();
+        self.auto_proved = Default::default();
+        self.auto_top = 0;
+        self.object_proved = Default::default();
+        self.alias_proved = Default::default();
+        self.alias_env = Vec::new();
+        self.alias_top = 0;
+        self.field_outlives = Default::default();
+        self.alias_self = Default::default();
+        self.self_outlives = Default::default();
+    }
+}
+
 /// `ty` with every region outside its own function binders `'static`
 /// and every binder count zero: the identity proofs compare.
 pub(super) fn erase_outer(

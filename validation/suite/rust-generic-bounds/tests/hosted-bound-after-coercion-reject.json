@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-bound-after-coercion-reject/main.rs",
+  "source_sha256": "9233b7a23e7a396c1f60cd3c58b42a0fa1c441df84f8739870ad33ae89a522c6",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "user trait obligation requires a matching assumption or implementation"
+  }
+}

@@ -2148,7 +2148,7 @@ impl Cx<'_> {
             self.settle_tails();
         }
         self.auto_frontiers = Default::default();
-        self.proofs = Default::default();
+        self.proofs.forget();
     }
 
     /// Decodes the body of imported `def` that a constant evaluation

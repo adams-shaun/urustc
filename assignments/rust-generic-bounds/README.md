@@ -129,6 +129,14 @@ determine the argument. Check it in the caller's scope, including any
 higher-ranked bounds on the caller. An implementation for `'static`
 alone cannot satisfy this requirement.
 
+If you declare a library trait when a body or a signature first needs it,
+its implementations can change what you proved so far. Forget those proofs,
+but keep the uses that still wait for their check. A method with the receiver
+[`self: Rc<Self>`](../../validation/suite/rust-generic-bounds/tests/spec/hosted-bound-with-receiver-reject/main.rs)
+must not hide a wrong `Need<String>` in an earlier signature, nor a
+[coercion of `&T`](../../validation/suite/rust-generic-bounds/tests/spec/hosted-bound-after-coercion-reject/main.rs)
+one in a later body.
+
 Use user-defined traits and scalar or reference programs to exercise these
 rules. Later assignments cover trait objects, closures, and library iterators.
 See the pinned

@@ -1152,6 +1152,8 @@
     "pa21/tests/hosted-nested-opaque-results.json",
     "pa21/tests/hosted-opaque-array-lifetime-reject.json",
     "pa21/tests/hosted-opaque-arrays.json",
+    "pa21/tests/hosted-bound-after-coercion-reject.json",
+    "pa21/tests/hosted-bound-with-receiver-reject.json",
     "pa21/tests/hosted-projected-output-reject.json",
     "pa23/tests/hosted-unwind-safe-pointee-reject.json",
     "pa24/tests/hosted-returned-closures-borrow-twice.json",
