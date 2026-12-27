@@ -3,7 +3,7 @@
 [run.py](run.py) builds a Cargo workspace cold with two or more compilers and
 compares what each compilation cost, with the linker it starts: its user-mode
 instructions, or its CPU time where `perf` has no hardware counters, and its peak
-memory. It needs Linux x86-64 and Cargo. The [hosted suite](#building-urustc-itself)
+memory. It needs Linux and Cargo. The [hosted suite](#building-urustc-itself)
 applies it to urustc's own workspace.
 
 ```sh
@@ -87,3 +87,35 @@ python3 tools/rust_benchmarks.py report target/rust-self-build --history-ref ori
 
 The comparison prefers a result from the same processor model. It gives ratios to
 rustc for any processor and CPU seconds for the same one. It never fails a run.
+
+### On Arm64
+
+The suite `rust-self-build-arm` is the same on a native Arm64 machine, with the command
+`self-build-arm`. rustc builds the tested urustc there, because the archive of tested tools
+is for x86-64. Its results have badges of their own.
+
+### For WASI
+
+The suite `rust-self-build-wasm` builds `urustc.wasm`, [the compiler as a WASI
+module](../../../../doc/wasm.md), with the script of the release but one codegen unit and
+`-O3`. At `-O0`, rustc needs more than 30 GB for the crate `urc-frontend-cpp` as one unit,
+so that level is not measured.
+
+* **Compile time.** The native rustc and urustc build it in turn, as above. There are no
+  builds with rustc's default units and no table of units.
+* **Generated code.** The two modules of the `-O3` builds build `urustc.wasm` again, in
+  paired blocks. Cargo starts Wasmtime for each crate. The module was compiled to machine
+  code before, so this time is not counted. The native urustc compiles the two build
+  scripts, which a module cannot link, and makes the libraries. Every library and the
+  module must be those that the native urustc wrote.
+
+It needs Wasmtime on the PATH, a WASI SDK, and rustc's libraries for the target:
+
+```sh
+rustup target add wasm32-wasip1
+perl validation/suite/scripts/install_wasm_tools.pl --prefix target/wasm-tools
+export PATH="$PWD/target/wasm-tools/bin:$PATH" WASI_SDK_PATH="$PWD/target/wasm-tools/wasi-sdk"
+python3 tools/rust_benchmarks.py self-build-wasm --compiler target/release/urustc \
+  --output target/rust-self-build-wasm --jobs 4
+python3 tools/rust_benchmarks.py report target/rust-self-build-wasm
+```

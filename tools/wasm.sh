@@ -12,7 +12,9 @@ test -f "$builtins" && test -f "$lib/libc-printscan-long-double.a" || {
 # Link the SDK's matching startup, libc and binary128 conversion routines.
 # Do not mix its long double archive with rustc's bundled libc.
 export CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS="-Lnative=$lib"
-export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=8 CARGO_PROFILE_RELEASE_OPT_LEVEL=2
+# The benchmark of this build sets another profile.
+: "${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:=8}" "${CARGO_PROFILE_RELEASE_OPT_LEVEL:=2}"
+export CARGO_PROFILE_RELEASE_CODEGEN_UNITS CARGO_PROFILE_RELEASE_OPT_LEVEL
 # Without arguments the C and C++ compiler alone, else the tools that are named.
 tools=${*:-urc}
 if [ "$tools" = --all-tools ]; then

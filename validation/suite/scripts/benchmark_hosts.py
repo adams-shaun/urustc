@@ -5,9 +5,16 @@ import subprocess
 
 # What the badges call each host. EPYC and hosted Intel are both CI runners.
 HOSTS = {'epyc': 'EPYC', 'intel': 'Intel', 'github-intel': 'Intel'}
+# The host of the suites that run on Arm64.
+ARM_HOSTS = {'github-arm': 'Arm64'}
 # A table can hold both Intel hosts.
-HOST_NAMES = {'epyc': 'EPYC', 'github-intel': 'Intel', 'intel': 'Intel (dedicated)'}
+HOST_NAMES = {'epyc': 'EPYC', 'github-intel': 'Intel', 'intel': 'Intel (dedicated)', **ARM_HOSTS}
 BACKEND_CAPTIONS = {'x86_64-linux-gnu': 'x86-64', 'wasm32-wasip1': 'WASI', 'aarch64-linux-gnu': 'Arm64'}
+
+
+def suite_hosts(suite):
+    """The hosts that a suite has badges for."""
+    return ARM_HOSTS if suite.endswith('-arm') else HOSTS
 
 
 def hosted_platform(cpu):
@@ -16,6 +23,8 @@ def hosted_platform(cpu):
         return 'epyc'
     if 'intel' in normalized:
         return 'github-intel'
+    if 'neoverse' in normalized:
+        return 'github-arm'
     raise ValueError(f'unrecognized hosted benchmark CPU: {cpu!r}')
 
 

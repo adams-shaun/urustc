@@ -1,16 +1,19 @@
-"""Use one Linux x86-64 linker for Rust benchmark builds, including Cargo's build scripts."""
+"""Use one linker for Rust benchmark builds on Linux, including Cargo's build scripts."""
 import copy
 from functools import cache
 import os
 from pathlib import Path
+import platform
 import subprocess
 
 import benchmark_timing as timing
 
+HOST = f'{platform.machine()}-unknown-linux-gnu'
+
 
 class Linker:
     def __init__(self, sysroot):
-        tools = sysroot / 'lib/rustlib/x86_64-unknown-linux-gnu/bin'
+        tools = sysroot / f'lib/rustlib/{HOST}/bin'
         driver, binary = tools / 'gcc-ld/ld.lld', tools / 'rust-lld'
         for path in (driver, binary):
             if not path.is_file() or not os.access(path, os.X_OK):

@@ -43,10 +43,14 @@ def default_units(document):
 
 
 def self_build(document):
-    measure = document['metadata']['measure']
-    lines = ['The workload is the clean release build of this repository’s compiler and stage tools '
-             '(`cargo build --release -p urc-c-api --bins`): no dependencies from outside the workspace, one codegen '
-             'unit, no LTO. `-O0` changes the optimization level alone.', '', '## Clean builds', '']
+    measure, module = document['metadata']['measure'], document['suite'].endswith('-wasm')
+    workload = ('clean build of `urustc.wasm`, the compiler as a module for WASI (`tools/wasm.sh urustc`)' if module else
+                'clean release build of this repository’s compiler and stage tools '
+                '(`cargo build --release -p urc-c-api --bins`)')
+    lines = [f'The workload is the {workload}: no dependencies from outside the workspace, one codegen '
+             'unit, no LTO. ' + ('`-O0` is not measured: there rustc needs more memory for one crate than the hosts '
+                                 'have.' if module else '`-O0` changes the optimization level alone.'),
+             '', '## Clean builds', '']
     rows = []
     for level, built in document.get('builds', {}).items():
         elapsed = built['elapsed']
@@ -59,13 +63,18 @@ def self_build(document):
               'alternate in ABBA/BAAB blocks, and repeated builds by urustc must be identical.', '']
     lines += default_units(document)
     if 'sysroot' in document:
-        lines += ['urustc also builds its standard library once per installation: '
+        lines += [f'urustc also builds its standard library {"for each target " if module else ""}once per installation'
+                  f'{", here for this computer" if module else ""}: '
                   f'{document["sysroot"]["cpu"]:.1f} CPU s, {document["sysroot"]["elapsed"]:.1f} s elapsed. '
                   'The table does not include that. rustc’s arrives compiled.', '']
     if paired := document.get('paired'):
-        lines += ['## The generated compiler', '',
-                  'urustc built by rustc and urustc built by urustc, both at `-O3`, each rebuild the workspace at '
-                  '`-O3`. All executables and libraries of every rebuild must be identical.', '',
+        what = ('Both modules of the builds at `-O3`, that of rustc and that of urustc, build `urustc.wasm` again. '
+                f'{document["metadata"]["host"]} runs them. It compiled them before, and that time is not counted. '
+                'A module cannot link, so the native urustc compiles the build scripts for both. The libraries and the '
+                'module of every rebuild must be those that the native urustc made.' if module else
+                'urustc built by rustc and urustc built by urustc, both at `-O3`, each rebuild the workspace at '
+                '`-O3`. All executables and libraries of every rebuild must be identical.')
+        lines += ['## The generated compiler', '', what, '',
                   *public.paired_details(paired, 'rustc', 'urustc'), '']
         if counted := paired.get('instructions'):
             seed, own = counted['total']['costs']

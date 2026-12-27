@@ -19,7 +19,7 @@ permissions:
 jobs:
   measure:
     name: ${{ inputs.suite }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.suite == 'rust-self-build-arm' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     container: ubuntu:26.04
     timeout-minutes: 240
     defaults:
@@ -42,12 +42,20 @@ jobs:
           ref: ${{ inputs.revision }}
           persist-credentials: false
       - uses: ./.github/actions/validation
+        if: inputs.suite != 'rust-self-build-arm'
         with:
           revision: ${{ inputs.revision }}
           run: ${{ inputs.run }}
       # The reference rustc, and Cargo for the workspace that both compilers build.
       - uses: ./.github/actions/rust
         if: startsWith(inputs.suite, 'rust-')
+      # The tested archive has x86-64 tools. On Arm64 rustc builds the same revision.
+      - name: Build the compiler for Arm64
+        if: inputs.suite == 'rust-self-build-arm'
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          cargo build --release --locked --workspace --bins
+          python3 tools/validation.py --bin-dir target/release --stage target/validation
       - name: Cache pinned public sources
         if: inputs.suite == 'public'
         uses: actions/cache@v4

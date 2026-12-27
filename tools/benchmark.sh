@@ -26,6 +26,14 @@ rust_report() {
   python3 ../../tools/rust_benchmarks.py report "$1" --summary "$GITHUB_STEP_SUMMARY" "${history[@]}"
 }
 
+# Wasmtime, a WASI SDK and the reference rustc's libraries for modules.
+wasm_tools() {
+  apt-get install -y --no-install-recommends xz-utils
+  perl scripts/install_wasm_tools.pl --prefix obj/wasm-tools
+  export PATH="$PWD/obj/wasm-tools/bin:$PATH" WASI_SDK_PATH="$PWD/obj/wasm-tools/wasi-sdk"
+  rustup target add wasm32-wasip1
+}
+
 case "$1" in
   public)
     evidence <<'FILES'
@@ -251,18 +259,21 @@ FILES
       --details obj/self-build-benchmarks/details.md \
       --badges obj/self-build-benchmarks/badges
     ;;
-  rust-self-build)
-    evidence <<'FILES'
-obj/rust-self-build/*.json
-obj/rust-self-build/*.jsonl
-obj/rust-self-build/*.md
-obj/rust-self-build/logs/
+  rust-self-build|rust-self-build-arm|rust-self-build-wasm)
+    evidence <<FILES
+obj/$1/*.json
+obj/$1/*.jsonl
+obj/$1/*.md
+obj/$1/logs/
 FILES
     rustup component add rust-src
+    if [[ $1 == rust-self-build-wasm ]]; then
+      wasm_tools
+    fi
     status=0
-    python3 ../../tools/rust_benchmarks.py self-build --compiler dev/urustc \
-      --output obj/rust-self-build --jobs "$(nproc)" || status=$?
-    rust_report obj/rust-self-build
+    python3 ../../tools/rust_benchmarks.py "${1#rust-}" --compiler dev/urustc \
+      --output "obj/$1" --jobs "$(nproc)" || status=$?
+    rust_report "obj/$1"
     exit "$status"
     ;;
   rust-codegen)
@@ -291,10 +302,7 @@ FILES
     if [[ $1 == rust-std ]]; then
       jobs=()
     elif [[ $1 == rust-wasm ]]; then
-      apt-get install -y --no-install-recommends xz-utils
-      perl scripts/install_wasm_tools.pl --prefix obj/wasm-tools
-      export PATH="$PWD/obj/wasm-tools/bin:$PATH" WASI_SDK_PATH="$PWD/obj/wasm-tools/wasi-sdk"
-      rustup target add wasm32-wasip1
+      wasm_tools
     fi
     status=0
     python3 ../../tools/rust_benchmarks.py "${1#rust-}" --compiler dev/urustc \

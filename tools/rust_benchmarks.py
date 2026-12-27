@@ -1,6 +1,8 @@
 """Measure urustc's Rust compiler for the benchmark queue.
 
 self-build  Build this workspace with rustc and with urustc, then with the two compilers they made.
+self-build-arm   The same on Arm64, for a suite of its own.
+self-build-wasm  Build urustc as a module for WASI, then in Wasmtime with the two modules they made.
 codegen     Compile and run the programs of benchmarks/rust-codegen.
 std         Build the standard library with rustc and with urustc.
 crates      Compile the well-known crates of rustc-perf.
@@ -12,12 +14,14 @@ report      Write a result's report, with the change since the last published re
 publish     Put a result on the badge branch.
 """
 import argparse
+import contextlib
 import datetime
 import importlib.util
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import statistics
 import subprocess
@@ -67,6 +71,8 @@ LARGEST, FURTHEST = 12, 8
 # A change below this is not listed: of a count, and of the CPU time of a single crate.
 NOTABLE, NOTABLE_TIME = 0.02, 0.1
 ARM, WASI = 'aarch64-unknown-linux-gnu', 'wasm32-wasip1'
+# What a module of urustc needs for its deepest functions. Wasmtime's default is 512 KiB.
+WASM_STACK = 16 << 20
 # Where the sources from rustc-perf stay between runs.
 CACHE = ROOT / 'target/rustc-perf'
 
@@ -80,11 +86,54 @@ def cargo_build(cargo, compiler, level, target, jobs, profile=()):
             '--offline', '--locked', *PACKAGE, '--jobs', str(jobs), '--target-dir', str(target)]
 
 
-class CargoRebuild(timing.Rebuild):
-    """Rebuild this workspace at -O3 with two executables of urustc over the same libraries."""
+class Workspace:
+    """What the self-build suites build: the compiler and its stage tools, for the computer that it runs on."""
 
-    def __init__(self, directory, jobs, seed, self_built, cargo, libraries):
-        self.cargo, self.libraries = cargo, libraries
+    # Whether rustc also builds with its default units.
+    default_units = True
+
+    def __init__(self, cargo, jobs):
+        self.cargo, self.jobs = cargo, jobs
+
+    def command(self, compiler, level, target, profile=()):
+        """A clean build into the folder `target`."""
+        return cargo_build(self.cargo, compiler, level, target, self.jobs, profile)
+
+    def product(self, target):
+        """The compiler that a build made."""
+        return target / 'release/urustc'
+
+    def outputs(self, target):
+        """The digests of everything that a build made, by name."""
+        return course.outputs(target)
+
+
+class Module(Workspace):
+    """`urustc.wasm`, by the script that makes the released one, but with the profile of the native build."""
+
+    default_units = False
+
+    def command(self, compiler, level, target, profile=()):
+        env = clean_environment(RUSTC=str(compiler), CARGO_INCREMENTAL='0', CARGO_PROFILE_RELEASE_OPT_LEVEL=level,
+                                CARGO_PROFILE_RELEASE_CODEGEN_UNITS='1', CARGO_TARGET_DIR=str(target),
+                                CARGO_BUILD_JOBS=str(self.jobs), CARGO_NET_OFFLINE='true')
+        env['PATH'] = f'{Path(self.cargo).parent}:{env["PATH"]}'
+        return ['env', '-i', *(f'{name}={value}' for name, value in env.items()), 'sh', 'tools/wasm.sh', 'urustc']
+
+    def product(self, target):
+        return target / WASI / 'release/urustc.wasm'
+
+    def outputs(self, target):
+        folder = target / WASI / 'release'
+        found = [folder / 'urustc.wasm', *(folder / 'deps').glob('*.rlib')]
+        return {str(path.relative_to(folder)): timing.sha(path) for path in found}
+
+
+class CargoRebuild(timing.Rebuild):
+    """Rebuild `work` at -O3 with two executables of urustc over the same libraries."""
+
+    def __init__(self, directory, jobs, seed, self_built, work, libraries):
+        self.work, self.libraries = work, libraries
         super().__init__(ROOT, directory, jobs, seed, self_built, public.measure)
         self.build = self.directory / 'target'
 
@@ -97,17 +146,51 @@ class CargoRebuild(timing.Rebuild):
         return self.build
 
     def command(self, compiler):
-        return cargo_build(self.cargo, compiler, '3', self.build, self.jobs)
+        return self.work.command(compiler, '3', self.build)
 
     def outputs(self):
-        produced = course.outputs(self.build)
-        return produced['urustc'], produced
+        produced = self.work.outputs(self.build)
+        return timing.sha(self.work.product(self.build)), produced
 
 
-def clean_builds(directory, compilers, level, args, cargo):
-    """Time clean builds by rustc and urustc in turn, and keep the compiler that urustc makes.
+class ModuleRebuild(CargoRebuild):
+    """Rebuild `urustc.wasm` with two modules of urustc, which Wasmtime compiled before.
 
-    Before and after them, rustc builds with its default units. Those builds are for the elapsed time.
+    A module cannot link the build scripts for this computer. The native `driver` compiles these for both, and the
+    modules use its libraries. They have to write what it wrote in the folder `build`.
+    """
+
+    limit = BUILD_TIMEOUT
+
+    def __init__(self, directory, jobs, seed, self_built, work, driver, runner, build, expected):
+        self.driver, self.runner = driver, runner
+        super().__init__(directory, jobs, seed, self_built, work, driver.parents[1] / 'lib')
+        self.build = build
+        self.expected, self.objects = expected['urustc.wasm'], expected
+
+    def install(self, label, source):
+        """A program that Cargo starts as its compiler. It names its module by digest."""
+        module, script = self.directory / f'{timing.sha(source)}.cwasm', self.directory / label / 'bin/urustc'
+        subprocess.run([self.runner, 'compile', '-o', module, source], check=True)
+        script.parent.mkdir(parents=True)
+        root = self.driver.parents[1]
+        folders = ['.', ROOT, self.directory.parent, os.environ['WASI_SDK_PATH']]
+        command = [self.runner, 'run', '--allow-precompiled', '-W', f'max-wasm-stack={WASM_STACK}', '-S', 'inherit-env=y',
+                   *(option for folder in folders for option in ('--dir', folder)), module, '--sysroot', root]
+        script.write_text(f'''#!/bin/sh
+case " $* " in
+*" --target {WASI} "*) exec {shlex.join(map(str, command))} "$@" ;;
+*) exec {shlex.quote(str(self.driver))} "$@" ;;
+esac
+''')
+        script.chmod(0o555)
+        return script
+
+
+def clean_builds(directory, compilers, level, args, work):
+    """Time clean builds of `work` by rustc and urustc in turn, and keep the compilers that they make.
+
+    Before and after them, rustc may build with its default units. Those builds are for the elapsed time.
     """
     made, target = [], directory / 'target'
 
@@ -115,8 +198,7 @@ def clean_builds(directory, compilers, level, args, cargo):
         shutil.rmtree(target, ignore_errors=True)
         log = args.output / 'logs' / f'O{level}-{block}{position}-{label}.log'
         units = label == 'rustc-units'
-        command = cargo_build(cargo, compilers['rustc' if units else label], level, target, args.jobs,
-                              DEFAULT_UNITS if units else ())
+        command = work.command(compilers['rustc' if units else label], level, target, DEFAULT_UNITS if units else ())
         started = time.monotonic()
         with log.open('wb') as output:
             row = public.measure(command, ROOT, BUILD_TIMEOUT, log.with_suffix('.stderr'), stdout=output)
@@ -126,20 +208,24 @@ def clean_builds(directory, compilers, level, args, cargo):
         if row['code'] or row['timed_out']:
             raise RuntimeError(f'the -O{level} build by {label} failed: '
                                + public.first_error(log.with_suffix('.stderr')))
+        if not units:
+            shutil.copy2(work.product(target), directory / f'{label}-O{level}')
         if label == 'urustc':
-            shutil.copy2(target / 'release/urustc', directory / f'urustc-O{level}')
-            made.append(course.outputs(target))
+            made.append(work.outputs(target))
             if different := course.differing(made[0], made[-1]):
                 raise RuntimeError(f'two clean -O{level} builds by urustc differ: {", ".join(different)}')
         return row
 
-    units = [run('rustc-units', 'units', 0, 0)]
+    before = [run('rustc-units', 'units', 0, 0)] if work.default_units else []
     rows = timing.observations(run, 'rustc', 'urustc', args.blocks)
-    units.append(run('rustc-units', 'units', 0, 1))
+    units = [*before, run('rustc-units', 'units', 0, 1)] if before else []
     shutil.rmtree(target)
     elapsed = {label: statistics.mean(row['elapsed'] for row in rows if row['label'] == label) for label in compilers}
-    default = {name: statistics.mean(row[name] for row in units) for name in ('cpu', 'elapsed')}
-    return dict(timing.summarize(rows), elapsed=elapsed, samples=rows, units=dict(default, samples=units))
+    built = dict(timing.summarize(rows), elapsed=elapsed, samples=rows)
+    if units:
+        built['units'] = {name: statistics.mean(row[name] for row in units) for name in ('cpu', 'elapsed')}
+        built['units']['samples'] = units
+    return built, made[0]
 
 
 def unit_costs(directory, compilers, level, args):
@@ -202,32 +288,67 @@ def measured(args):
         raise SystemExit(document['status'])
 
 
-def self_build(args, document, directory, pinned):
-    sources = course.frozen(pinned.cargo, ROOT)
-    driver, document['sysroot'] = installed(args, directory)
-    compilers = dict(rustc=pinned.rustc, urustc=driver)
-    document['builds'], document['units'], document['speeds'] = {}, {}, {}
-    for level in LEVELS:
-        built = document['builds'][level] = clean_builds(directory, compilers, level, args, pinned.cargo)
-        document['speeds'][f'compile-O{level}'] = 1 / built['ratio']
-        document['speeds'][f'elapsed-O{level}'] = built['units']['elapsed'] / built['elapsed']['urustc']
-        document['units'][level] = unit_costs(directory, [driver, pinned.rustc], level, args)
-    paired = directory / 'paired'
+@contextlib.contextmanager
+def unchanged_workspace(cargo):
+    """The builds in this context have to be of the same sources."""
+    sources = course.frozen(cargo, ROOT)
+    yield
+    if course.frozen(cargo, ROOT) != sources:
+        raise RuntimeError('the workspace changed during the measurement')
+
+
+def compare_compilers(args, document, paired, make):
+    """Times the two compilers of the rebuild that `make` returns, and keeps its logs."""
     paired.mkdir()
     try:
-        rebuild = CargoRebuild(paired, args.jobs, driver, directory / 'urustc-O3', pinned.cargo,
-                               driver.parents[1] / 'lib')
+        rebuild = make(paired)
         document['paired'] = public.compare_rebuilds(rebuild, args.paired_blocks, 'rustc-built urustc')
         document['speeds']['runtime'] = 1 / document['paired']['comparison']['ratio']
         for row in document['paired']['samples']:
             del row['command'], row['object_sha256']
-        if args.measure == 'instructions':
-            document['paired']['instructions'] = unit_costs(directory, list(rebuild.binaries.values()), '3', args)
     finally:
         for path in [*paired.glob('*.jsonl'), *paired.glob('*.log'), *paired.glob('*.stderr')]:
             shutil.copy2(path, args.output / 'logs' / f'paired-{path.name}')
-    if course.frozen(pinned.cargo, ROOT) != sources:
-        raise RuntimeError('the workspace changed during the measurement')
+    return rebuild
+
+
+def self_build(args, document, directory, pinned):
+    work = Workspace(pinned.cargo, args.jobs)
+    with unchanged_workspace(pinned.cargo):
+        driver, document['sysroot'] = installed(args, directory)
+        compilers = dict(rustc=pinned.rustc, urustc=driver)
+        document['builds'], document['units'], document['speeds'] = {}, {}, {}
+        for level in LEVELS:
+            built, _ = clean_builds(directory, compilers, level, args, work)
+            document['builds'][level] = built
+            document['speeds'][f'compile-O{level}'] = 1 / built['ratio']
+            document['speeds'][f'elapsed-O{level}'] = built['units']['elapsed'] / built['elapsed']['urustc']
+            document['units'][level] = unit_costs(directory, [driver, pinned.rustc], level, args)
+        rebuild = compare_compilers(args, document, directory / 'paired', lambda paired: CargoRebuild(
+            paired, args.jobs, driver, directory / 'urustc-O3', work, driver.parents[1] / 'lib'))
+        if args.measure == 'instructions':
+            document['paired']['instructions'] = unit_costs(directory, list(rebuild.binaries.values()), '3', args)
+
+
+def self_build_arm(args, document, directory, pinned):
+    if os.uname().machine != 'aarch64':
+        raise ValueError('this suite compares compilers that run on Arm64')
+    self_build(args, document, directory, pinned)
+
+
+def self_build_wasm(args, document, directory, pinned):
+    """The same for `urustc.wasm`. Both native compilers make it, and the two modules make it again.
+    At -O0, rustc takes over 30 GB for one crate as one codegen unit for this target."""
+    runner, work = wasmtime(document), Module(pinned.cargo, args.jobs)
+    with unchanged_workspace(pinned.cargo):
+        driver, document['sysroot'] = installed(args, directory)
+        install_for(args.compiler.resolve(), Target(WASI, (), ()), directory / 'toolchains')
+        compilers = dict(rustc=pinned.rustc, urustc=driver)
+        built, expected = clean_builds(directory, compilers, '3', args, work)
+        document['builds'], document['speeds'] = {'3': built}, {'compile-O3': 1 / built['ratio']}
+        compare_compilers(args, document, directory / 'paired', lambda paired: ModuleRebuild(
+            paired, args.jobs, directory / 'rustc-O3', directory / 'urustc-O3', work, driver, runner,
+            directory / 'target', expected))
 
 
 def codegen(args, document, directory, pinned):
@@ -300,12 +421,18 @@ def runtime(args, document, directory, pinned, *options):
     judge_programs(document)
 
 
-def wasm(args, document, directory, pinned):
-    """The same for modules, which Wasmtime compiles before their clock starts."""
+def wasmtime(document):
+    """The program that runs modules. The result names its version."""
     if not os.environ.get('WASI_SDK_PATH'):
         raise ValueError('modules need the C library of a WASI SDK, which WASI_SDK_PATH names')
     runner, *_ = cross.tool(WASI, 'RUNNER', cross.RUNNERS[WASI])
     document['metadata']['host'] = subprocess.check_output([runner, '--version'], text=True).strip()
+    return runner
+
+
+def wasm(args, document, directory, pinned):
+    """The same for modules, which Wasmtime compiles before their clock starts."""
+    runner = wasmtime(document)
     install_for(args.compiler.resolve(), Target(WASI, (), ()), directory / 'toolchains')
     runtime(args, document, directory, pinned, '--target', WASI, f'--runner={runner} run')
 
@@ -361,6 +488,10 @@ def cpu_ratios(rows, kind):
 # What runs a suite, its title, what chooses how it counts, and its part of the report.
 SUITES = {
     'rust-self-build': (self_build, 'Building urustc with rustc and with urustc', unit_measure, reports.self_build),
+    'rust-self-build-arm': (self_build_arm, 'Building urustc on Arm64 with rustc and with urustc', unit_measure,
+                            reports.self_build),
+    'rust-self-build-wasm': (self_build_wasm, 'Building urustc for WASI with rustc and with urustc', lambda: 'cpu',
+                             reports.self_build),
     'rust-codegen': (codegen, 'Rust code generation against rustc', programs.usual_method, reports.codegen),
     'rust-std': (standard_library, 'Building Rust’s standard library', unit_measure, reports.standard_library),
     'rust-crates': (crates, 'Compiling well-known crates', unit_measure, reports.crates),
@@ -488,7 +619,7 @@ def markdown(document):
              f'Measured compiler: urustc at `{data["revision"][:9]}`{" with local changes" if data["dirty"] else ""}. '
              f'Reference: {data["rustc"]}. CPU: {data["cpu"]}. Jobs: {data["jobs"]}.', '']
     if linker := data.get('linker'):
-        who = 'Both compilers use' if document['suite'] != 'rust-wasm' else 'urustc links modules itself. rustc uses'
+        who = 'Both compilers use' if not document['suite'].endswith('-wasm') else 'urustc links modules itself. rustc uses'
         lines += [f'{who} `{linker["version"]}` (rust-lld SHA-256 `{linker["sha256"]}`).', '']
     if built_on := data.get('built_on'):
         lines += [f'The programs were compiled on {built_on}, which is what the cost of compiling refers to.', '']
@@ -561,7 +692,7 @@ def main():
         command.add_argument('--compiler', type=Path, required=True, help='the tested urustc')
         command.add_argument('--output', type=Path, required=True, help='a new folder for results and logs')
         command.set_defaults(suite=name)
-        if name == 'rust-self-build':
+        if name.startswith('rust-self-build'):
             command.add_argument('--jobs', type=int, required=True)
             command.add_argument('--blocks', type=int, default=1, help='blocks of four clean builds per level')
             command.add_argument('--paired-blocks', type=int, default=2, help='blocks of four rebuilds')

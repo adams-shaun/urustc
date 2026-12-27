@@ -15,6 +15,8 @@ RUST_SPEEDS = ('compile-O0', 'compile-O3', 'runtime')
 # Results up to v0.17.1 do not have these, and a host may keep one for long.
 ELAPSED_SPEEDS = ('elapsed-O0', 'elapsed-O3')
 RUST = {'rust-self-build': ('Building urustc with rustc and with urustc', RUST_SPEEDS + ELAPSED_SPEEDS),
+        'rust-self-build-arm': ('Building urustc on Arm64', RUST_SPEEDS + ELAPSED_SPEEDS),
+        'rust-self-build-wasm': ('Building urustc for WASI', ('compile-O3', 'runtime')),
         'rust-codegen': ('Rust code generation', RUST_SPEEDS),
         'rust-std': ('Building Rust’s standard library', ('compile-O3',)),
         'rust-crates': ('Compiling well-known crates', ('compile-O0', 'compile-O3')),
@@ -186,7 +188,7 @@ def library_badges(directory, workload):
              for phase in (compile_phase, 'runtime') for ref in ('gcc', 'clang')]
     if workload in RUST:
         names = [name + '-rustc' for name in RUST[workload][1]]
-    for host, caption in HOSTS.items():
+    for host, caption in benchmark_hosts.suite_hosts(workload).items():
         path = directory / host / 'results.json'
         values, provenance, moved, document = {}, '', {}, {}
         if path.is_file():

@@ -172,8 +172,8 @@ class Reports(TestCase):
             linker = Mock(**{'cargo.return_value': {}})
             with (patch.object(rust.public, 'measure', measure), patch.object(rust.course, 'outputs', lambda _: {}),
                   patch.object(rust.rust_linker, 'bundled', lambda _: linker)):
-                built = rust.clean_builds(folder, compilers, '3', argparse.Namespace(output=folder, jobs=4, blocks=1),
-                                          folder / 'cargo')
+                built, _ = rust.clean_builds(folder, compilers, '3', argparse.Namespace(output=folder, blocks=1),
+                                             rust.Workspace(folder / 'cargo', 4))
         units = [(Path(env['RUSTC']).name, env.get('CARGO_PROFILE_RELEASE_CODEGEN_UNITS'),
                   env.get('CARGO_PROFILE_RELEASE_LTO')) for env in seen]
         default, one, own = ('rustc', '16', 'false'), ('rustc', None, None), ('urustc', None, None)
@@ -365,6 +365,33 @@ class Publication(TestCase):
         past = rust.changes(document, [dict(document)])
         self.assertIn(['Generated code at `-O3`', '1.250×', '1.250×', '+0.0%'], past['rows'])
 
+    def test_the_compiler_on_arm64_and_as_a_module_are_suites_of_their_own(self):
+        document = dict(with_units(self_build(cpu='Arm Neoverse N2 (implementer 0x41, part 0xd49, r0p0)')),
+                        suite='rust-self-build-arm')
+        self.assertIn('--bins', rust.markdown(document))
+        self.publish(document)
+        arm = self.target / 'rust-self-build-arm'
+        self.assertIn('0.80×', (arm / 'github-arm-runtime-rustc.svg').read_text())
+        self.assertIn('1.20×', (arm / 'github-arm-elapsed-O3-rustc.svg').read_text())
+        self.assertFalse((arm / 'epyc-runtime-rustc.svg').exists())
+        self.assertIn('| Arm64 | Arm Neoverse N2', (arm / 'report.md').read_text())
+        ages = benchmark_freshness.refresh(self.target, 'b' * 40, 'urustc/urustc', lambda *_: dict(
+            commits_behind=12, status='ahead', measured_at='2026-12-23T00:00:00Z'))
+        self.assertEqual([(row['workload'], row['host']) for row in ages], [('rust-self-build-arm', 'github-arm')])
+        self.assertIn('0.80×*', (arm / 'github-arm-runtime-rustc.svg').read_text())
+
+        document = dict(self_build(), suite='rust-self-build-wasm')
+        document['metadata'] = dict(document['metadata'], host='wasmtime 1.2.3')
+        del document['units'], document['speeds']['compile-O0']
+        text = rust.markdown(document)
+        self.assertIn('wasmtime 1.2.3 runs them', text)
+        self.assertNotIn('--bins', text)
+        self.publish(document)
+        module = self.target / 'rust-self-build-wasm'
+        self.assertIn('0.80×', (module / 'epyc-runtime-rustc.svg').read_text())
+        self.assertFalse((module / 'epyc-elapsed-O3-rustc.svg').exists())
+        self.assertFalse((module / 'github-arm-runtime-rustc.svg').exists())
+
     def test_a_program_that_compiles_and_then_fails_counts_as_compiled(self):
         document = rust_runtime(failed=False)
         svg = next(row for row in document['programs'] if row['name'] == 'svg' and row['level'] == '3')
@@ -407,7 +434,7 @@ class Measurements(TestCase):
 
     def test_direct_and_cargo_links_use_the_same_driver_including_spaces(self):
         root = self.folder / 'tool chain'
-        tools = root / 'lib/rustlib/x86_64-unknown-linux-gnu/bin'
+        tools = root / f'lib/rustlib/{rust.rust_linker.HOST}/bin'
         (tools / 'gcc-ld').mkdir(parents=True)
         for name in ('gcc-ld/ld.lld', 'rust-lld'):
             (tools / name).write_text('#!/bin/sh\necho LLD\n')
@@ -442,8 +469,8 @@ class Measurements(TestCase):
         (self.folder / 'lib').mkdir()
         paired = self.folder / 'paired'
         paired.mkdir()
-        rebuild = rust.CargoRebuild(paired, 3, self.folder / 'seed.exe', self.folder / 'self.exe', 'cargo',
-                                    self.folder / 'lib')
+        rebuild = rust.CargoRebuild(paired, 3, self.folder / 'seed.exe', self.folder / 'self.exe',
+                                    rust.Workspace('cargo', 3), self.folder / 'lib')
         self.assertEqual((paired / 'self/lib').resolve(), self.folder / 'lib')
         self.assertIn(f'RUSTC={paired}/self/bin/urustc', rebuild.command(rebuild.binaries['self']))
         made = iter([b'one', b'one', b'two'])
@@ -460,6 +487,50 @@ class Measurements(TestCase):
         rebuild.run('self', 'AB', 0, 1)
         with self.assertRaisesRegex(RuntimeError, 'changed compiler output'):
             rebuild.run('self', 'AB', 0, 2)
+
+    def test_modules_rebuild_what_the_native_compiler_wrote(self):
+        def program(path, text):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f'#!/bin/sh\n{text}\n')
+            path.chmod(0o755)
+            return path
+
+        # The runner shows its arguments, and `compile -o OUT MODULE` copies the module.
+        runner = program(self.folder / 'wasmtime', '[ "$1" = compile ] && exec cp "$4" "$3"\necho module "$@"')
+        driver = program(self.folder / 'tools/bin/urustc', 'echo native "$@"')
+        (self.folder / 'tools/lib').mkdir()
+        modules = {name: program(self.folder / f'{name}-O3', name) for name in ('rustc', 'urustc')}
+        (self.folder / 'paired').mkdir()
+        work, build = rust.Module(self.folder / 'cargo', 3), self.folder / 'target'
+        release = build / 'wasm32-wasip1/release'
+        made = {'urustc.wasm': rust.timing.sha(modules['rustc'])}
+        with patch.dict(rust.os.environ, WASI_SDK_PATH='/a sdk'), contextlib.redirect_stdout(io.StringIO()):
+            rebuild = rust.ModuleRebuild(self.folder / 'paired', 3, modules['rustc'], modules['urustc'], work, driver,
+                                         runner, build, made)
+        own = rebuild.binaries['self']
+
+        def compiled(*arguments):
+            return rust.subprocess.check_output([own, *arguments], text=True).split()
+
+        self.assertEqual(compiled('--crate-name', 'build_script_build'), ['native', '--crate-name', 'build_script_build'])
+        found = compiled('--target', 'wasm32-wasip1', 'lib.rs')
+        self.assertEqual((found[:2], found[-3:]), (['module', 'run'], ['--target', 'wasm32-wasip1', 'lib.rs']))
+        self.assertIn(f'{self.folder}/paired/{rust.timing.sha(modules["urustc"])}.cwasm', found)
+        self.assertNotEqual(rebuild.hashes['seed'], rebuild.hashes['self'])
+        command = rebuild.command(own)
+        self.assertEqual(command[-3:], ['sh', 'tools/wasm.sh', 'urustc'])
+        self.assertTrue({f'RUSTC={own}', 'CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1'} <= set(command))
+        texts = iter([modules['rustc'].read_bytes(), b'another'])
+
+        def measure(*_, **__):
+            (release / 'deps').mkdir(parents=True)
+            (release / 'urustc.wasm').write_bytes(next(texts))
+            return dict(cpu=1.0, code=0, timed_out=False)
+
+        rebuild.measure = measure
+        rebuild.run('seed', 'AB', 0, 0)
+        with self.assertRaisesRegex(RuntimeError, 'changed compiler output'):
+            rebuild.run('self', 'AB', 0, 1)
 
     def test_cargo_costs_without_counters_are_cpu_times(self):
         package = self.folder / 'package'

@@ -78,6 +78,9 @@ def retain(path, row):
 
 class Rebuild:
     """Recompile identical PA35 inputs with two fixed compiler binaries."""
+    # Seconds that a rebuild may take.
+    limit = 900
+
     def __init__(self, root, directory, jobs, seed, self_built, measure, host='g++'):
         self.host = host
         self.root, self.directory = Path(root), Path(directory)
@@ -125,7 +128,7 @@ class Rebuild:
         command = self.command(self.binaries[label])
         log = self.directory / f'{len(self.samples):03}-{phase}-{label}.log'
         with log.open('wb') as output:
-            result = self.measure(command, self.root, 900, log.with_suffix('.stderr'),
+            result = self.measure(command, self.root, self.limit, log.with_suffix('.stderr'),
                                   stdout=output)
         row = dict(result, command=command, label=label, phase=phase,
                    block=block, position=position)

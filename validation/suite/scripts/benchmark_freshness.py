@@ -8,11 +8,11 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 
-from benchmark_hosts import BACKEND_CAPTIONS, HOST_NAMES
+from benchmark_hosts import ARM_HOSTS, BACKEND_CAPTIONS, HOST_NAMES, suite_hosts
 from library_benchmark_badges import HOSTS, RUST, rust_badges
 from publish_benchmark_badges import badge_svg
 
-CAPTIONS = {**HOSTS, **BACKEND_CAPTIONS}
+CAPTIONS = {**HOSTS, **ARM_HOSTS, **BACKEND_CAPTIONS}
 NAMES = {**HOST_NAMES, **BACKEND_CAPTIONS}
 STALE_COMMITS = 10
 HIDDEN_COMMITS = 100
@@ -29,6 +29,11 @@ def comparison(repo, measured, main):
                 status=status, measured_at=data['base_commit']['commit']['committer']['date'])
 
 
+def library(target, workload, host):
+    directory = target / workload
+    return workload, host, directory / host / 'metadata.json', directory.glob(host + '-*.svg'), directory / host / 'report.md'
+
+
 def groups(target):
     for host in HOSTS:
         directory = target / host
@@ -38,9 +43,11 @@ def groups(target):
                   ('self-compile', 'self-built', 'self-compile-clang', 'self-built-clang')]
         yield 'Public programs', host, directory / 'provenance.json', (p for p in public if p.exists()), directory / 'report.md'
         yield 'cppgm', host, directory / 'self-build-provenance.json', (p for p in builds if p.exists()), directory / 'self-build.md'
-        for workload in ('index-cpp', 'simdjson', 'godot', 'boost/o3', 'internal', 'wasm', 'wasm-selfbuild', *RUST):
-            directory = target / workload
-            yield workload, host, directory / host / 'metadata.json', directory.glob(host + '-*.svg'), directory / host / 'report.md'
+        for workload in ('index-cpp', 'simdjson', 'godot', 'boost/o3', 'internal', 'wasm', 'wasm-selfbuild'):
+            yield library(target, workload, host)
+    for workload in RUST:
+        for host in suite_hosts(workload):
+            yield library(target, workload, host)
 
     for backend in BACKEND_CAPTIONS:
         directory = target / 'backend' / backend
