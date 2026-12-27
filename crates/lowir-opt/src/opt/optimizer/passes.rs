@@ -1886,6 +1886,23 @@ fn join_checked_moves(
     Ok(changed)
 }
 
+fn join_tests(
+    context: &mut FunctionContext,
+    options: &OptimizerOptions,
+) -> Result<bool, StringError> {
+    let join = if options.level >= 3 && !options.minimize_size {
+        &JOIN_BRANCH_TESTS_O3
+    } else {
+        &JOIN_BRANCH_TESTS
+    };
+    if !run_pass(context, join, c"join_branch_tests")? {
+        return Ok(false);
+    }
+    run_pass(context, &CLEANUP_CFG, c"cleanup_cfg")?;
+    run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+    Ok(true)
+}
+
 fn finish_optimization_passes(
     context: &mut FunctionContext<'_>,
     options: &OptimizerOptions,
@@ -2009,6 +2026,9 @@ fn finish_optimization_passes(
         run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
         changed = true;
     }
+    // Sinking leaves an address on each of the two edges that joined tests
+    // would share, but it also empties the block between other tests.
+    changed = options.level >= 3 && join_tests(context, options)? || changed;
     let sink = if options.level >= 3 && context.program().target == Target::Linux {
         &super::code_sinking_cpp::SINK_BRANCH_VALUES
     } else {
@@ -2060,16 +2080,7 @@ fn finish_optimization_passes(
         run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
         changed = true;
     }
-    let join_tests = if options.level >= 3 && !options.minimize_size {
-        &JOIN_BRANCH_TESTS_O3
-    } else {
-        &JOIN_BRANCH_TESTS
-    };
-    if options.level >= 2 && run_pass(context, join_tests, c"join_branch_tests")? {
-        run_pass(context, &CLEANUP_CFG, c"cleanup_cfg")?;
-        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
-        changed = true;
-    }
+    changed = options.level >= 2 && join_tests(context, options)? || changed;
     if options.level >= 3
         && !options.minimize_size
         && copies_code(context)

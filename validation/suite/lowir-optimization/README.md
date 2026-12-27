@@ -858,6 +858,13 @@ zero and then for one. At O3, test it once. The block of the second test
 also makes a pointer that the next block loads through, so keep that value
 when you skip the block.
 
+In `773-two-tests-in-each-step` (`tests/regression/o3`), each step of an
+unrolled search has two tests that lead to the same place. In `first_shown`,
+both values are known before the first test: combine them with `or` and test
+once, in every step and not just in the first. The address that the place
+receives is the same from both tests. In `first_match` the second value may only
+be loaded once the first test has passed, so both tests stay.
+
 In `714-a-field-of-a-packed-field`, a record of small fields travels in one
 integer, with a smaller record inside it. At O3, read a field of the inner
 record with one shift of the whole, so that in `spaces` the byte is compared

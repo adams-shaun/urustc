@@ -10,7 +10,7 @@ use super::lowir_model_h::IF_NONNULL;
 use super::lowir_program_h::FunctionBody;
 use super::lowir_types_h::*;
 use super::passes_h::{FunctionContext, HeldBody, HeldFunction, PassFunction};
-use super::scalar_fold_h::{literal_constant, normalize_integer};
+use super::scalar_fold_h::{literal_constant, normalize_integer, same_literal};
 use super::target_model_h::is_i386;
 use crate::compat::{BadAlloc, vector};
 const kTestInstructions: usize = 3;
@@ -19,6 +19,9 @@ const kBitInstructions: u32 = 3;
 const kMaskTerms: usize = 8;
 const kMaskSteps: u32 = 4;
 const kChainBlocks: usize = 8;
+// Marks of blocks for which the control flow graph is out of date.
+const kRewritten: u8 = 1;
+const kLostInput: u8 = 2;
 #[derive(Clone, Copy, PartialEq)]
 enum TestKind {
     Run,
@@ -331,6 +334,19 @@ fn analyze_run_chain(runs: &[Test], allow_64: bool) -> Option<ChainPlan> {
     })
 }
 
+/// Whether `block` gets the same values from its predecessors `a` and `b`.
+fn same_inputs(body: &FunctionBody, block: BlockId, a: BlockId, b: BlockId) -> bool {
+    let mut i = body.blocks[block as usize].first;
+    while i != kNoId && body.instructions[i as usize].op == Opcode::Phi {
+        let phi = &body.instructions[i as usize];
+        let (x, y) = (phi_incoming(body, phi, a), phi_incoming(body, phi, b));
+        if x != y && !same_literal(body, phi.r#type, x, y) {
+            return false;
+        }
+        i = phi.next;
+    }
+    true
+}
 fn duplicate_phi_incoming(
     body: &mut FunctionBody,
     block: BlockId,
@@ -1235,15 +1251,7 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
             {
                 break;
             }
-            let mut agree = true;
-            let body = self.body();
-            let mut i = body.blocks[shared as usize].first;
-            while i != kNoId && body.instructions[i as usize].op == Opcode::Phi && agree {
-                let phi = body.instructions[i as usize];
-                agree = phi_incoming(body, &phi, e) == phi_incoming(body, &phi, cur);
-                i = phi.next;
-            }
-            if !agree {
+            if !same_inputs(self.body(), shared, e, cur) {
                 break;
             }
             let mut t_cur = Test::default();
@@ -1587,13 +1595,8 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
             {
                 return Ok(false);
             }
-            let mut phi_i = body.blocks[shared as usize].first;
-            while phi_i != kNoId && body.instructions[phi_i as usize].op == Opcode::Phi {
-                let phi = &body.instructions[phi_i as usize];
-                if phi_incoming(body, phi, e) != phi_incoming(body, phi, next) {
-                    return Ok(false);
-                }
-                phi_i = phi.next;
+            if !same_inputs(body, shared, e, next) {
+                return Ok(false);
             }
             // Inspect next: allow optional single-use Copy, one Compare, and optional Trunc i1.
             let mut copy_temp = kNoId;
@@ -1740,9 +1743,7 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
         let end = &mut body.instructions[last as usize];
         end.op = Opcode::Unreachable;
         end.ops = [Value::none(); 3];
-        for b in [e, next, shared, rest] {
-            self.touched[b as usize] = 1;
-        }
+        self.merged_into(e, next, shared, rest);
         #[cfg(not(feature = "telemetry-off"))]
         {
             let stats = self.c.stats_mut();
@@ -1933,13 +1934,8 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
             {
                 return Ok(false);
             }
-            let mut phi_i = body.blocks[shared as usize].first;
-            while phi_i != kNoId && body.instructions[phi_i as usize].op == Opcode::Phi {
-                let phi = &body.instructions[phi_i as usize];
-                if phi_incoming(body, phi, e) != phi_incoming(body, phi, next) {
-                    return Ok(false);
-                }
-                phi_i = phi.next;
+            if !same_inputs(body, shared, e, next) {
+                return Ok(false);
             }
             // Verify `next` contains only pure single-use extraction/compare instructions.
             let mut cur = body.blocks[next as usize].first;
@@ -2075,9 +2071,7 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
         let end = &mut body.instructions[last as usize];
         end.op = Opcode::Unreachable;
         end.ops = [Value::none(); 3];
-        for b in [e, next, shared, rest] {
-            self.touched[b as usize] = 1;
-        }
+        self.merged_into(e, next, shared, rest);
         #[cfg(not(feature = "telemetry-off"))]
         {
             let stats = self.c.stats_mut();
@@ -2106,7 +2100,7 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
         for side in 0..2 {
             let next = branch.ops[1 + side].index;
             let shared = branch.ops[2 - side].index;
-            if shared == e || self.touched[shared as usize] != 0 {
+            if shared == e || self.touched[shared as usize] & kRewritten != 0 {
                 continue;
             }
             if self.chains
@@ -2141,14 +2135,7 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
             {
                 continue;
             }
-            let mut agree = true;
-            let mut i = body.blocks[shared as usize].first;
-            while i != kNoId && body.instructions[i as usize].op == Opcode::Phi && agree {
-                let phi = body.instructions[i as usize];
-                agree = phi_incoming(body, &phi, e) == phi_incoming(body, &phi, next);
-                i = body.instructions[i as usize].next;
-            }
-            if !agree {
+            if !same_inputs(body, shared, e, next) {
                 continue;
             }
             let (mut first, mut second, mut merged) =
@@ -2192,9 +2179,7 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
             let end = &mut body.instructions[last as usize];
             end.op = Opcode::Unreachable;
             end.ops = [Value::none(); 3];
-            for b in [e, next, shared, rest] {
-                self.touched[b as usize] = 1;
-            }
+            self.merged_into(e, next, shared, rest);
             #[cfg(not(feature = "telemetry-off"))]
             {
                 let stats = self.c.stats_mut();
@@ -2207,6 +2192,14 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
             return Ok(true);
         }
         Ok(false)
+    }
+    /// Records that the tests of `e` and `next` became one. Further tests can
+    /// lead to `shared`, which only lost an input.
+    fn merged_into(&mut self, e: BlockId, next: BlockId, shared: BlockId, rest: BlockId) {
+        self.touched[shared as usize] |= kLostInput;
+        for b in [e, next, rest] {
+            self.touched[b as usize] |= kRewritten;
+        }
     }
     fn joined_block(&self, b: BlockId, from: BlockId) -> bool {
         let body_ref = self.body();
@@ -2723,9 +2716,7 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
             let end = &mut (&mut body_ref.instructions)[last as usize];
             end.op = Opcode::Unreachable;
             end.ops = [Value::none(); 3];
-            for b in [e, next, shared, rest] {
-                self.touched[b as usize] = 1;
-            }
+            self.merged_into(e, next, shared, rest);
             #[cfg(not(feature = "telemetry-off"))]
             {
                 let stats = self.c.stats_mut();

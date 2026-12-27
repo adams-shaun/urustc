@@ -1,0 +1,217 @@
+function @first_shown(%row : ptr) -> u32 {
+  block ^entry:
+    %t1 = index inbounds u8 %row, 3
+    %t2 = load u8 %t1
+    branch %t2, ^unrolled_2, ^unrolled_1
+
+  block ^unrolled_1:
+    %t3 = load u8 %row
+    %t4 = binary ushr u8 %t3, 7
+    %t5 = index inbounds u8 %row, 1
+    %t6 = load u8 %t5
+    %t7 = binary ushr u8 %t6, 7
+    %t8 = binary or u8 %t4, %t7
+    branch %t8, ^found, ^unrolled_2
+
+  block ^unrolled_2:
+    %t9 = index inbounds i8 %row, 7
+    %t10 = load u8 %t9
+    branch %t10, ^unrolled_5, ^unrolled_3
+
+  block ^unrolled_3:
+    %t11 = index inbounds i32 %row, 1
+    %t12 = load u8 %t11
+    %t13 = binary ushr u8 %t12, 7
+    %t14 = index inbounds i8 %row, 5
+    %t15 = load u8 %t14
+    %t16 = binary ushr u8 %t15, 7
+    %t17 = binary or u8 %t13, %t16
+    branch %t17, ^split_4, ^unrolled_5
+
+  block ^split_4:
+    %t18 = index inbounds i32 %row, 1
+    jump ^found
+
+  block ^unrolled_5:
+    %t19 = index inbounds i8 %row, 11
+    %t20 = load u8 %t19
+    branch %t20, ^unrolled_8, ^unrolled_6
+
+  block ^unrolled_6:
+    %t21 = index inbounds i32 %row, 2
+    %t22 = load u8 %t21
+    %t23 = binary ushr u8 %t22, 7
+    %t24 = index inbounds i8 %row, 9
+    %t25 = load u8 %t24
+    %t26 = binary ushr u8 %t25, 7
+    %t27 = binary or u8 %t23, %t26
+    branch %t27, ^split_7, ^unrolled_8
+
+  block ^split_7:
+    %t28 = index inbounds i32 %row, 2
+    jump ^found
+
+  block ^unrolled_8:
+    %t29 = index inbounds i8 %row, 15
+    %t30 = load u8 %t29
+    branch %t30, ^unrolled_11, ^unrolled_9
+
+  block ^unrolled_9:
+    %t31 = index inbounds i32 %row, 3
+    %t32 = load u8 %t31
+    %t33 = binary ushr u8 %t32, 7
+    %t34 = index inbounds i8 %row, 13
+    %t35 = load u8 %t34
+    %t36 = binary ushr u8 %t35, 7
+    %t37 = binary or u8 %t33, %t36
+    branch %t37, ^split_10, ^unrolled_11
+
+  block ^split_10:
+    %t38 = index inbounds i32 %row, 3
+    jump ^found
+
+  block ^unrolled_11:
+    %t39 = index inbounds i8 %row, 19
+    %t40 = load u8 %t39
+    branch %t40, ^unrolled_14, ^unrolled_12
+
+  block ^unrolled_12:
+    %t41 = index inbounds i32 %row, 4
+    %t42 = load u8 %t41
+    %t43 = binary ushr u8 %t42, 7
+    %t44 = index inbounds i8 %row, 17
+    %t45 = load u8 %t44
+    %t46 = binary ushr u8 %t45, 7
+    %t47 = binary or u8 %t43, %t46
+    branch %t47, ^split_13, ^unrolled_14
+
+  block ^split_13:
+    %t48 = index inbounds i32 %row, 4
+    jump ^found
+
+  block ^unrolled_14:
+    %t49 = index inbounds i8 %row, 23
+    %t50 = load u8 %t49
+    branch %t50, ^unrolled_17, ^unrolled_15
+
+  block ^unrolled_15:
+    %t51 = index inbounds i32 %row, 5
+    %t52 = load u8 %t51
+    %t53 = binary ushr u8 %t52, 7
+    %t54 = index inbounds i8 %row, 21
+    %t55 = load u8 %t54
+    %t56 = binary ushr u8 %t55, 7
+    %t57 = binary or u8 %t53, %t56
+    branch %t57, ^split_16, ^unrolled_17
+
+  block ^split_16:
+    %t58 = index inbounds i32 %row, 5
+    jump ^found
+
+  block ^unrolled_17:
+    %t59 = index inbounds i8 %row, 27
+    %t60 = load u8 %t59
+    branch %t60, ^unrolled_20, ^unrolled_18
+
+  block ^unrolled_18:
+    %t61 = index inbounds i32 %row, 6
+    %t62 = load u8 %t61
+    %t63 = binary ushr u8 %t62, 7
+    %t64 = index inbounds i8 %row, 25
+    %t65 = load u8 %t64
+    %t66 = binary ushr u8 %t65, 7
+    %t67 = binary or u8 %t63, %t66
+    branch %t67, ^split_19, ^unrolled_20
+
+  block ^split_19:
+    %t68 = index inbounds i32 %row, 6
+    jump ^found
+
+  block ^unrolled_20:
+    %t69 = index inbounds i8 %row, 31
+    %t70 = load u8 %t69
+    branch %t70, ^unrolled_23, ^unrolled_21
+
+  block ^unrolled_21:
+    %t71 = index inbounds i32 %row, 7
+    %t72 = load u8 %t71
+    %t73 = binary ushr u8 %t72, 7
+    %t74 = index inbounds i8 %row, 29
+    %t75 = load u8 %t74
+    %t76 = binary ushr u8 %t75, 7
+    %t77 = binary or u8 %t73, %t76
+    branch %t77, ^split_22, ^unrolled_23
+
+  block ^split_22:
+    %t78 = index inbounds i32 %row, 7
+    jump ^found
+
+  block ^unrolled_23:
+    return u32 99
+
+  block ^found:
+    %t79 = phi i64 [^unrolled_1: 0, ^split_4: 1, ^split_7: 2, ^split_10: 3, ^split_13: 4, ^split_16: 5, ^split_19: 6, ^split_22: 7]
+    %t80 = phi ptr [^unrolled_1: %row, ^split_4: %t18, ^split_7: %t28, ^split_10: %t38, ^split_13: %t48, ^split_16: %t58, ^split_19: %t68, ^split_22: %t78]
+    %t81 = phi u8 [^unrolled_1: %t4, ^split_4: %t13, ^split_7: %t23, ^split_10: %t33, ^split_13: %t43, ^split_16: %t53, ^split_19: %t63, ^split_22: %t73]
+    %t82 = phi u8 [^unrolled_1: %t7, ^split_4: %t16, ^split_7: %t26, ^split_10: %t36, ^split_13: %t46, ^split_16: %t56, ^split_19: %t66, ^split_22: %t76]
+    %h2 = binary shl u8 %t82, 1
+    %x = binary or u8 %h2, %t81
+    %pal = index inbounds u8 %t80, 2
+    %p = load u8 %pal
+    %y = binary xor u8 %x, %p
+    %shown = convert zext u32 u8 %y
+    %first = cmp eq i64 %t79, 0
+    %flag = convert trunc u32 i64 %first
+    %high = binary shl u32 %flag, 8
+    %r = binary or u32 %shown, %high
+    return u32 %r
+}
+function @first_match(%links : ptr, %key : u32) -> u32 {
+  block ^entry:
+    %t1 = load ptr %links
+    %t2 = cmp eq ptr %t1, 0
+    branch %t2, ^out, ^unrolled_1
+
+  block ^unrolled_1:
+    %t3 = load u32 %t1
+    %t4 = cmp ne u32 %key, %t3
+    branch %t4, ^unrolled_2, ^out
+
+  block ^unrolled_2:
+    %t5 = index inbounds ptr %links, 1
+    %t6 = load ptr %t5
+    %t7 = cmp eq ptr %t6, 0
+    branch %t7, ^out, ^unrolled_3
+
+  block ^unrolled_3:
+    %t8 = load u32 %t6
+    %t9 = cmp ne u32 %key, %t8
+    branch %t9, ^unrolled_4, ^out
+
+  block ^unrolled_4:
+    %t10 = index inbounds ptr %links, 2
+    %t11 = load ptr %t10
+    %t12 = cmp eq ptr %t11, 0
+    branch %t12, ^out, ^unrolled_5
+
+  block ^unrolled_5:
+    %t13 = load u32 %t11
+    %t14 = cmp ne u32 %key, %t13
+    branch %t14, ^unrolled_6, ^out
+
+  block ^unrolled_6:
+    %t15 = index inbounds ptr %links, 3
+    %t16 = load ptr %t15
+    %t17 = cmp eq ptr %t16, 0
+    branch %t17, ^out, ^unrolled_7
+
+  block ^unrolled_7:
+    %t18 = load u32 %t16
+    %t19 = cmp ne u32 %key, %t18
+    %t20 = select u32 %t19, 9, 3
+    jump ^out
+
+  block ^out:
+    %t21 = phi u32 [^entry: 9, ^unrolled_1: 0, ^unrolled_2: 9, ^unrolled_3: 1, ^unrolled_4: 9, ^unrolled_5: 2, ^unrolled_6: 9, ^unrolled_7: %t20]
+    return u32 %t21
+}

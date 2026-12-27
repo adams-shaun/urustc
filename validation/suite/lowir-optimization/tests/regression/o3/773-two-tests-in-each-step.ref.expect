@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+count(branch) <= 16 in @first_shown
+count(load) == 25 in @first_shown
+count(branch) >= 7 in @first_match
+count(load) == 8 in @first_match
