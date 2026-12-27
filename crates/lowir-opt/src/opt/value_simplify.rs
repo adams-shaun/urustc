@@ -1477,6 +1477,15 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             self.changed = true;
             return Ok(Some(id));
         }
+        let rounded = match op {
+            Opcode::Compare => self.compare_with_multiple(block, prev, id)?,
+            Opcode::Select => self.round_up_quotient(block, prev, id)?,
+            _ => false,
+        };
+        if rounded {
+            self.changed = true;
+            return Ok(Some(id));
+        }
         if pointer_distance {
             let (ir, _, mut facts) = self.pattern_parts();
             if simplify_pointer_distance(ir, &mut facts, block, prev, id)? {
@@ -1865,5 +1874,8 @@ mod pieces;
 mod repeated_bytes;
 #[path = "value_simplify/replacements.rs"]
 mod replacements;
+#[path = "value_simplify/rounding.rs"]
+mod rounding;
+pub(crate) use rounding::rounded_quotient;
 #[path = "value_simplify/walks.rs"]
 mod walks;

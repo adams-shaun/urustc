@@ -39,8 +39,33 @@ impl Simplifier<'_, '_> {
         };
         vector::push(&mut self.bounds, (value.index, most))
     }
+    /// Records what the edge says where the branch tests two comparisons at
+    /// once: `a & b` holds with both, and `a | b` fails with both.
+    pub(super) fn bounds_of_both(&mut self, test: Value, taken: bool) -> Result<(), BadAlloc> {
+        let joined = if taken { BinaryOp::And } else { BinaryOp::Or };
+        let Some(both) = self
+            .producer_view(test)
+            .filter(|def| def.op == Opcode::Binary && BinaryOp(def.sub) == joined)
+        else {
+            return Ok(());
+        };
+        for part in [both.ops[0], both.ops[1]] {
+            let Some(test) = self
+                .producer_view(part)
+                .filter(|def| def.op == Opcode::Compare && def.ops[1].is(ValueKind::Integer))
+                .copied()
+            else {
+                continue;
+            };
+            let pred = ComparePredicate(test.sub);
+            let pred = if taken { pred } else { inverted(pred) };
+            let limit = self.body().literals[test.ops[1].index as usize].low;
+            self.bound_at_edge(test.r#type, pred, test.ops[0], limit)?;
+        }
+        Ok(())
+    }
     /// The most `v` can be in the current block.
-    fn upper_bound(&self, v: Value, r#type: Type) -> u64 {
+    pub(super) fn upper_bound(&self, v: Value, r#type: Type) -> u64 {
         let tested = self.bounds.iter().rev().take(kBounds);
         tested
             .filter(|bound| v.is(ValueKind::Temp) && bound.0 == v.index)

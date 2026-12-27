@@ -1,0 +1,53 @@
+function @class(%size : i64, %align : i64) -> i64 {
+  block ^entry:
+    %small = cmp ule i64 %size, 1024
+    %low = cmp ule i64 %align, 16
+    %both = binary and i1 %small, %low
+    branch %both, ^inline_entry_1, ^out
+
+  block ^inline_entry_1:
+    %t4 = binary add i64 %size, 15
+    %t5 = binary udiv i64 %t4, 16
+    return i64 %t5
+
+  block ^out:
+    return i64 0
+}
+function @thirds(%n : i32) -> i64 {
+  block ^entry:
+    %wide = convert zext i64 i32 %n
+    %t2 = binary add i64 %wide, 2
+    %t3 = binary udiv i64 %t2, 3
+    return i64 %t3
+}
+function @any(%n : i64) -> i64 {
+  block ^entry:
+    %whole_1 = binary udiv i64 %n, 16
+    %t2 = binary and i64 %n, 15
+    %next_3 = binary add i64 %whole_1, 1
+    %t4 = select i64 %t2, %next_3, %whole_1
+    return i64 %t4
+}
+function @either(%size : i64, %align : i64) -> i64 {
+  block ^entry:
+    %small = cmp ule i64 %size, 1024
+    %low = cmp ule i64 %align, 16
+    %one = binary or i1 %small, %low
+    branch %one, ^inline_entry_1, ^out
+
+  block ^inline_entry_1:
+    %whole_4 = binary udiv i64 %size, 16
+    %t5 = binary and i64 %size, 15
+    %next_6 = binary add i64 %whole_4, 1
+    %t7 = select i64 %t5, %next_6, %whole_4
+    return i64 %t7
+
+  block ^out:
+    return i64 0
+}
+function @whole(%n : i64) -> i1 {
+  block ^entry:
+    %t1 = binary and i64 %n, 63
+    %whole = cmp eq i64 %t1, 0
+    return i1 %whole
+}

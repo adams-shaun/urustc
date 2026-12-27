@@ -2205,6 +2205,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             self.equal_count = self.equal_count.wrapping_add(1);
             crate::compat::cpp_try!(vector::push(&mut self.equal_undo, x.index));
         }
+        self.bounds_of_both(ops[0], taken)?;
         let Some(def) = self
             .producer_view(ops[0])
             .filter(|def| def.op == Opcode::Compare)

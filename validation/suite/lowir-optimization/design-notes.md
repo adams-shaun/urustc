@@ -88,6 +88,14 @@ zero-extended 32-bit values. Facts can prove the same for any count: an
 `770-distance-within-an-object` then expects the count itself, also a negated
 one. Without both facts an unbounded 64-bit count keeps its multiply and shift.
 
+A quotient rounded up, `n / c` and one more if there is a rest, is
+`(n + c - 1) / c` when that sum cannot wrap. What proves it may be a test on
+the way, also one half of `a && b`, or the width `n` was extended from. In
+`774-a-quotient-rounded-up`, `any` and `either` have no such proof and keep the
+test of the rest. There the divisor became known only by inlining, after the
+rest had been expressed by the quotient: `n != n / 16 * 16` is a test of the
+low bits of `n` again.
+
 Promoting scalar storage to SSA removes loads and stores, but requires proving
 that all its accesses are understood. Splitting an aggregate may expose more
 promotable fields. Preserve padding, bit-fields, volatile members, alignment

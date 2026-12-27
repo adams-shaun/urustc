@@ -1,0 +1,12 @@
+# explicit-outcomes
+
+none(select) in @class
+count(/binary (udiv|ushr)/) == 1 in @class
+none(/umod|and i64|mul/) in @class
+none(select) in @thirds
+count(/binary (udiv|ushr)/) == 1 in @thirds
+none(/binary mul/) in @any
+none(/binary add i64 %n/) in @any
+none(/binary add i64 %size/) in @either
+none(/binary (udiv|ushr|mul)/) in @whole
+count(/binary (and|umod)/) == 1 in @whole

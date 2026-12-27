@@ -1619,6 +1619,8 @@ fn form_late_selects(context: &mut FunctionContext) -> Result<bool, StringError>
                         && ((inst.ops[1].is(ValueKind::Integer)
                             && (inst.ops[2].is(ValueKind::Integer) || inst.ops[2] == inst.ops[0]))
                             || super::value_simplify_cpp::tagged_payload(&context.body, inst)
+                                .is_some()
+                            || super::value_simplify_cpp::rounded_quotient(&context.body, inst)
                                 .is_some())
                 })
             && run_pass(context, &SIMPLIFY_VALUES, c"simplify_values")?
