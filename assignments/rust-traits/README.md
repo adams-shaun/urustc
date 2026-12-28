@@ -105,6 +105,11 @@ recursive solver caching belong to rust-trait-solving.
 A header's bounds can leave a type to another impl. If an array is `Plain`
 only when its elements are, `impl<T: Plain> Sample for T` does not cover
 [`[bool; 2]`](../../validation/suite/rust-traits/tests/spec/hosted-overlap-of-arrays/main.rs): `bool` is not `Plain`.
+Rely on a missing impl only if no other crate may add it. `Box<T>`, `Pin<T>`,
+`&T` and `&mut T` count as the `T` inside them, so another crate may implement
+your trait `Local` for a `Box` of its own type. `impl<T: Local> Name for T` and
+[`impl<T> Name for Box<T>`](../../validation/suite/rust-traits/tests/spec/hosted-coherence-behind-fundamental-types/main.rs) therefore
+overlap, while the same impl for `Vec<Box<T>>` is fine.
 
 A checked `min_specialization` request permits nonoverlapping `default fn`
 methods on trait and inherent impls. Retain the keyword and the method body,

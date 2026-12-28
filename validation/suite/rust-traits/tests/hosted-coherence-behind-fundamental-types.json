@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-coherence-behind-fundamental-types/main.rs",
+  "source_sha256": "0001788d511e51c9bb8f3e4b78b8685883c9b45fd3b3c5538ec343906d7cea50",
+  "opponents": [
+    {
+      "cfg": "boxed",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "pinned",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "own_box",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "same_argument",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    }
+  ],
+  "stdout": "local\nvector of boxes\nboxed class\nas a class\nas itself\nadds a class a reference\n"
+}

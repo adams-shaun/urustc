@@ -340,7 +340,7 @@ impl Cx<'_> {
         let imported = self.library_trait(tref.def).is_none();
         let foreign = !imported || self.k.imported.contains(tref.def);
         let inputs = self.out.types.list(tref.targs).iter().copied();
-        let message = match self.first_input(inputs) {
+        let message = match self.first_input(inputs, &|t| t) {
             _ if !foreign => self.auto_subject(self_def, tref, false),
             Orphan::Local => self.auto_subject(self_def, tref, true),
             Orphan::Uncovered if !imported => Some(UNCOVERED),
@@ -378,39 +378,57 @@ impl Cx<'_> {
     }
 
     /// The class of the first of a trait application's `inputs` that is
-    /// local or uncovered, if one is.
-    fn first_input(&self, inputs: impl Iterator<Item = TyId>) -> Orphan {
+    /// local or uncovered, if one is, what `resolve` binds resolved.
+    fn first_input(
+        &self,
+        inputs: impl Iterator<Item = TyId>,
+        resolve: &dyn Fn(TyId) -> TyId,
+    ) -> Orphan {
         inputs
-            .map(|t| self.orphan_class(t))
+            .map(|t| self.orphan_class(self.behind_fundamental(t, resolve)))
             .find(|&class| class != Orphan::Foreign)
             .unwrap_or(Orphan::Foreign)
     }
 
     /// Whether the orphan rule lets the crate implement a foreign trait
-    /// for `inputs`, so no other crate may.
-    pub(super) fn local_header(&self, inputs: impl Iterator<Item = TyId>) -> bool {
-        self.first_input(inputs) == Orphan::Local
+    /// for `inputs`, what `resolve` binds resolved, so no other crate may.
+    pub(super) fn local_header(
+        &self,
+        inputs: impl Iterator<Item = TyId>,
+        resolve: &dyn Fn(TyId) -> TyId,
+    ) -> bool {
+        self.first_input(inputs, resolve) == Orphan::Local
     }
 
-    /// Whether implementation input `t` is local, an uncovered parameter
-    /// or neither.
-    fn orphan_class(&self, mut t: TyId) -> Orphan {
+    /// What implementation input `t` is behind references and
+    /// `#[fundamental]` types (`Pin`, `Box`), each as local as its first
+    /// argument, what `resolve` binds resolved on the way.
+    pub(super) fn behind_fundamental(&self, t: TyId, resolve: &dyn Fn(TyId) -> TyId) -> TyId {
+        let mut t = resolve(t);
         loop {
-            match self.out.types.kind(t) {
-                TyKind::Reference { referent, .. } => t = referent,
-                // A `#[fundamental]` type (`Pin`, `Box`) is as local as
-                // its first argument.
-                TyKind::Adt { def, targs, .. } => match self.out.types.list(targs).first() {
-                    Some(&inner) if self.k.imported.fundamental(def) => t = inner,
-                    _ => return self.local_def(def),
-                },
-                TyKind::Foreign { def, .. } => return self.local_def(def),
-                TyKind::Dynamic { shape, .. } => {
-                    return self.local_def(self.out.types.dyn_shape(shape).principal);
+            t = resolve(match self.out.types.kind(t) {
+                TyKind::Reference { referent, .. } => referent,
+                TyKind::Adt { def, targs, .. } if self.k.imported.fundamental(def) => {
+                    match self.out.types.list(targs).first() {
+                        Some(&inner) => inner,
+                        None => return t,
+                    }
                 }
-                TyKind::Param { .. } => return Orphan::Uncovered,
-                _ => return Orphan::Foreign,
+                _ => return t,
+            });
+        }
+    }
+
+    /// Whether implementation input `t`, behind no `#[fundamental]` type,
+    /// is local, an uncovered parameter or neither.
+    fn orphan_class(&self, t: TyId) -> Orphan {
+        match self.out.types.kind(t) {
+            TyKind::Adt { def, .. } | TyKind::Foreign { def, .. } => self.local_def(def),
+            TyKind::Dynamic { shape, .. } => {
+                self.local_def(self.out.types.dyn_shape(shape).principal)
             }
+            TyKind::Param { .. } => Orphan::Uncovered,
+            _ => Orphan::Foreign,
         }
     }
 

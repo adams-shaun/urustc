@@ -472,17 +472,26 @@ impl Cx<'_> {
 
     /// Whether no other crate may implement goal `goal` of trait `def`
     /// (rustc's `trait_ref_is_knowable`): one that a downstream crate could
-    /// (an unresolved parameter in an input, through references) and one of
+    /// (an unresolved parameter or a projection as an input, through
+    /// references and `#[fundamental]` types: `Box<T>` may be one of a
+    /// downstream crate's type) and one of
     /// a remote trait are ambiguous, never refuted. A library trait's goal
-    /// is knowable when the crate alone may implement it
+    /// is knowable when the crate alone may implement it (a const parameter
+    /// ranges over values, never another crate's types)
     /// (`iteration/explicit-into-iterator`'s `Seq: Iterator`; alloc's `&str:
     /// From<&ByteString>`). A `#[fundamental]` trait's impls are its crate's
     /// to add as a breaking change alone.
     fn goal_known(&self, def: u32, goal: &[TyId], subst: &FxMap<u32, TyId>) -> bool {
         let resolve = |t: TyId| self.resolve_param(t, subst);
         let library = self.k.defs[def as usize].file == NONE && !self.k.imported.fundamental(def);
-        (!library || self.local_header(goal.iter().map(|&t| resolve(t))))
-            && knowable(&self.out.types, goal, &resolve)
+        (!library || self.local_header(goal.iter().copied(), &resolve))
+            && goal.iter().all(|&t| {
+                let input = self.behind_fundamental(t, &resolve);
+                !matches!(
+                    self.out.types.kind(input),
+                    TyKind::Param { .. } | TyKind::Projection { .. }
+                )
+            })
     }
 
     /// The impls of trait `def` whose header may match `goal`, a known one
@@ -712,22 +721,6 @@ impl Cx<'_> {
 /// How many matching impls deep [`Cx::where_disjoint`] refutes a
 /// where-clause through their own where-clauses.
 const REFUTE_DEPTH: u32 = 4;
-
-/// Whether no input of `goal` (through references) is an unresolved type
-/// parameter or a projection: no downstream crate could implement it. A
-/// const parameter ranges over values, never downstream local types.
-fn knowable(types: &Types, goal: &[TyId], resolve: &dyn Fn(TyId) -> TyId) -> bool {
-    goal.iter().all(|&t| {
-        let mut t = resolve(t);
-        while let TyKind::Reference { referent, .. } = types.kind(t) {
-            t = resolve(referent);
-        }
-        !matches!(
-            types.kind(t),
-            TyKind::Param { .. } | TyKind::Projection { .. }
-        )
-    })
-}
 
 /// Outcome of unifying an impl header against a trait goal.
 #[derive(Debug, PartialEq, Eq)]

@@ -1304,6 +1304,7 @@
     "pa18/tests/hosted-variance-and-lifetime-freshening.json",
     "pa18/tests/hosted-empty-generic-enums.json",
     "pa18/tests/hosted-projected-defaults.json",
+    "pa19/tests/hosted-coherence-behind-fundamental-types.json",
     "pa20/tests/hosted-hrtb-and-projection-inference.json",
     "pa20/tests/hosted-alternative-methods.json",
     "pa20/tests/hosted-auto-trait-box-reject.json",
