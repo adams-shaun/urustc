@@ -48,6 +48,8 @@ pub(super) const FOREIGN_IMPL: &str = "implementation requires a trait declarati
 pub(super) const HIGHER_RANKED: &str =
     "higher-ranked trait bounds require advanced generic relationships";
 pub const MISSING_METHOD: &str = "implementation is missing a required trait method";
+pub(super) const NONE_OF: &str =
+    "implementation writes none of the methods of which its trait requires one";
 pub(super) const RECEIVER_PRESENCE: &str =
     "implementation method receiver presence disagrees with trait";
 pub(super) const ARITY: &str = "implementation method generic parameter arity mismatch";
@@ -489,6 +491,9 @@ pub struct Traits {
     /// The trait members a const context may not call
     /// (`#[rustc_non_const_trait_method]`).
     pub nonconst_members: FxMap<u32, ()>,
+    /// Each trait's members of which an impl must write one
+    /// (`#[rustc_must_implement_one_of]`).
+    pub one_of: FxMap<u32, Vec<u32>>,
     /// The source functions whose bodies the const checker skips
     /// (`#[rustc_do_not_const_check]`, core's `ptr_guaranteed_cmp`
     /// compares its raw pointers).
@@ -582,7 +587,7 @@ census!(Traits {
         of_self member_of member_named members_by_name impls impl_of impl_member const_named
         consts_by_name assoc_ty assoc_of assoc_named assoc_outlives assoc_where_outlives
         constraint_outlives self_outlives impl_assoc families by_trait by_head by_arg by_self
-        open_head blanket negative reserved reserved_of const_items nonconst_members
+        open_head blanket negative reserved reserved_of const_items nonconst_members one_of
         unchecked_const comptime_fns fallback_intrinsics const_inherent imported_flags
         deny_explicit library_autos negative_head negative_blanket selfs pred_range preds
         imported_constness spec_parent quantified quantified_refs quantified_extras equated
@@ -851,6 +856,31 @@ impl Cx<'_> {
                 {
                     self.out.traits.fallback_intrinsics.insert(def as u32, ());
                 }
+            }
+        }
+    }
+
+    /// Notes the members that the source traits'
+    /// `#[rustc_must_implement_one_of(..)]` list ([`Traits::one_of`]).
+    pub(super) fn find_alternatives(&mut self) {
+        if !self.features.any(Feature::RustcAttrs) {
+            return;
+        }
+        let k = self.k;
+        for t in 0..self.out.traits.decls.len() {
+            let decl = &self.out.traits.decls[t];
+            let Some((source, attrs)) = self.item_attributes(decl.def) else {
+                continue;
+            };
+            let listed = |m: &u32| {
+                let name = k.name(k.defs[*m as usize].name);
+                let attribute = "rustc_must_implement_one_of";
+                crate::names::walk::lists_word(&source.ast, &source.text, &attrs, attribute, name)
+            };
+            let members: Vec<u32> = decl.members.iter().copied().filter(listed).collect();
+            if !members.is_empty() {
+                let def = decl.def;
+                self.out.traits.one_of.insert(def, members);
             }
         }
     }

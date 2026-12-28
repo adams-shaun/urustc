@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-alternative-methods/main.rs",
+  "source_sha256": "be4f554ebc19862c568880802f9f6988b70fb63bc6d3fd7335af04bc1b52cdcd",
+  "opponents": [
+    {
+      "cfg": "neither",
+      "oracle": "implementation writes none of the methods of which its trait requires one"
+    },
+    {
+      "cfg": "other",
+      "oracle": "implementation writes none of the methods of which its trait requires one"
+    }
+  ],
+  "stdout": "[5, 4, 3, 2, 1]\n[8, 6, 4]\n"
+}

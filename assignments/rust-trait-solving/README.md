@@ -700,6 +700,11 @@ With an undecided argument, each turn of that cycle asks about a new variable.
 Compare such questions up to the names of their variables, and stop at the
 first one that is its own ancestor. The answer is an ambiguity, not a proof.
 
+`#[rustc_must_implement_one_of(read_buf, read)]` on `std::io::Read` lists two
+provided methods that call each other. Reject an implementation that
+[writes neither](../../validation/suite/rust-trait-solving/tests/spec/hosted-alternative-methods/main.rs).
+Record the listed methods in the crate's metadata.
+
 Traverse recursive obligations iteratively, with explicit pending, active and
 completed states and bounded work. An inductive cycle is not a proof. A cycle
 cutoff is also not a reusable negative answer for its ancestors. Cache only

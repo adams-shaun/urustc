@@ -88,6 +88,7 @@ impl Cx<'_> {
                     .insert(self.k.imported.def_of(c, m), ());
             }
         }
+        self.note_alternatives(def, c, &flagged);
         if is_const {
             self.out.traits.const_items.insert(def, ());
         }
@@ -282,6 +283,18 @@ impl Cx<'_> {
         self.out.decoding.stated_traits.push(def);
         self.out.decoding.stated_heads.push(def);
         Ok(())
+    }
+
+    /// Notes which of trait `def`'s members, `flagged` by crate `c`, an
+    /// impl must write one of ([`super::traits::Traits::one_of`]).
+    fn note_alternatives(&mut self, def: u32, c: u32, flagged: &[(u32, u8)]) {
+        let marked = flagged
+            .iter()
+            .filter(|(_, flags)| flags & crate::metadata::MEMBER_ONE_OF != 0);
+        let one_of: Vec<u32> = marked.map(|&(m, _)| self.k.imported.def_of(c, m)).collect();
+        if !one_of.is_empty() {
+            self.out.traits.one_of.insert(def, one_of);
+        }
     }
 
     /// States the impls that wait: a declared trait's whose `Self` has no

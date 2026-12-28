@@ -3031,6 +3031,7 @@ fn check_items(
     cx.declare_library();
     cx.find_traits();
     cx.find_const_attrs();
+    cx.find_alternatives();
     cx.declare_params()?;
     let library_start = cx.out.types.len() as u32;
     cx.declare_library_adts()?;

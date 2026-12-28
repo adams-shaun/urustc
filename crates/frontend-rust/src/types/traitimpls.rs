@@ -902,6 +902,16 @@ impl Cx<'_> {
             }
         }
         self.out.traits.impls[at as usize].members = mapped;
+        // A specializing impl may take one from its ancestor.
+        let self_def = self.out.traits.impls[at as usize].self_def;
+        let traits = &self.out.traits;
+        if let Some(alternatives) = traits.one_of.get(&trait_def)
+            && !alternatives.iter().any(|m| chosen.contains_key(m))
+            && !traits.negative.contains_key(&at)
+            && self.specialization_of(self_def) == 0
+        {
+            return Err(self.missing_error(at, super::traits::NONE_OF));
+        }
         Ok(())
     }
 

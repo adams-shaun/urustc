@@ -286,7 +286,9 @@
 //! state their lines.
 //!
 //! Version 53: an erased function pointer or object states where its binder's
-//! lifetimes were ([`Binder`]), which tell it from others.
+//! lifetimes were ([`Binder`]), which tell it from others. A trait's member
+//! is marked when an impl must write it or another marked one
+//! ([`MEMBER_ONE_OF`]).
 //!
 //! A source core's roles bind its language and diagnostic items to its
 //! own declarations: a role naming another crate's declaration is
@@ -1265,6 +1267,9 @@ pub const MEMBER_NONCONST: u8 = 8;
 /// A trait member with a default body (version 46): a client declares it
 /// at its first use.
 pub const MEMBER_PROVIDED: u8 = 16;
+/// A trait member that `#[rustc_must_implement_one_of]` lists (version
+/// 53).
+pub const MEMBER_ONE_OF: u8 = 32;
 
 /// One binding of a published module: a fixed [`BINDING_BYTES`] record
 /// of the namespace section, `MODULE:u32 NAME:u32 CRATE:u32 ORDINAL:u32`
@@ -2293,7 +2298,7 @@ impl Artifact {
                         || !params.iter().all(|p| hidden(p.ordinal))
                         || !members
                             .iter()
-                            .all(|&(m, flags)| function(m) && flags < 2 * MEMBER_PROVIDED)
+                            .all(|&(m, flags)| function(m) && flags < 2 * MEMBER_ONE_OF)
                         || !verdict_ok
                     {
                         return Err(Malformed("invalid metadata trait"));

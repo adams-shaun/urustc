@@ -2108,6 +2108,7 @@ impl Encoder<'_> {
         let wheres = self.pred_records(rest, lowered)?;
         let outlives = self.header_outlives(def)?;
         let k = self.k;
+        let alternatives = (traits.one_of.get(&def)).map_or(&[][..], Vec::as_slice);
         let members = members
             .iter()
             .map(|&m| {
@@ -2126,7 +2127,12 @@ impl Encoder<'_> {
                 } else {
                     0
                 };
-                let flags = crate::types::finals::member_flags(k, m) | optout | nonconst | provided;
+                let one_of = match alternatives.contains(&m) {
+                    true => super::MEMBER_ONE_OF,
+                    false => 0,
+                };
+                let flags = crate::types::finals::member_flags(k, m)
+                    | (optout | nonconst | provided | one_of);
                 self.published
                     .ordinal
                     .get(&m)
