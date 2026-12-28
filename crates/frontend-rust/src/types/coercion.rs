@@ -374,7 +374,7 @@ impl<'c, 'a> Body<'c, 'a> {
             self.open_source = self.open_result(from);
         }
         from = self.settle_source(from, Some(to))?;
-        if from == T::canon(ty::NEVER) {
+        if from == T::canon(ty::NEVER) && self.reads_never(node) {
             self.inf.mark_diverging(to);
             self.adjust(node, AdjustKind::Never, to);
             return Ok(());

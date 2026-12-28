@@ -143,8 +143,8 @@ impl Lower<'_> {
             }
             PTR_WRITE_BYTES => {
                 let (byte, count) = (bits_of(&get(1)?) as u8, bits_of(&get(2)?));
-                // rustc's `write_bytes_intrinsic` checks no alignment.
                 let bytes = byte_count(count, size, self.platform).ok_or(Stop::Fault(FILL_SIZE))?;
+                self.check_align(first, align, COUNTED_UNALIGNED)?;
                 if bytes == 0 {
                     return Ok(unit);
                 }

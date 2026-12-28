@@ -2004,6 +2004,12 @@ impl Body<'_, '_> {
         if let View::Var(var) = self.view(self_ty)
             && self.inf.var_kind(var) == super::infer::VarKind::General
         {
+            // (A smart pointer's pointee of a sized type to be known.)
+            if self.unsizing_open
+                && let Some(outcome) = self.unsize_outcome(trait_def, targs)
+            {
+                return Ok(outcome);
+            }
             return self.pending_alias_bound_outcome(trait_def, targs, depth);
         }
         // An opaque `Self` meets its published bounds first; a

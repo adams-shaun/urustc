@@ -17,6 +17,7 @@ use crate::types::foreign::{BodyLint, UnsafeLint};
 
 const UNSAFE_OP: &str = "unsafe operation in unsafe function requires an explicit unsafe block";
 const LEAKING: &str = "conflicting implementations but for bound lifetimes";
+const NEVER_RECEIVER: &str = "method call on a diverging inference variable";
 const BESIDE_LATE: &str =
     "lifetime arguments for a function that also has late-bound lifetime parameters";
 const FFI_FOREIGN: &str = "call to foreign function with FFI-unwind ABI";
@@ -76,6 +77,18 @@ pub fn leaking_overlap(
     let levels = site_levels(linter, bodies, site)?;
     let error = LintError::new(site.file, site.offset, LEAKING);
     linter.report(&levels, Lint::CoherenceLeakCheck, error)
+}
+
+/// Reports `method_call_on_diverging_infer_var` at a method call whose
+/// receiver is a value of `!`.
+pub fn never_receiver(
+    linter: &mut Linter<'_>,
+    bodies: &mut Bodies,
+    site: &UnsafeLint,
+) -> LResult<()> {
+    let levels = site_levels(linter, bodies, site)?;
+    let error = LintError::new(site.file, site.offset, NEVER_RECEIVER);
+    linter.report(&levels, Lint::MethodCallOnDivergingInferVar, error)
 }
 
 /// Where the expression at `site` starts for rustc: at the outermost of the

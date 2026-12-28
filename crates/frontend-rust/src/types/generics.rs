@@ -775,7 +775,7 @@ impl Cx<'_> {
         for (at, param) in params.iter().enumerate().skip(written.len()) {
             if infer_all || at >= explicit {
                 let infer = lower.infer.as_mut().expect("value paths are in bodies");
-                args.push(infer.new_var(VarKind::General));
+                args.push(infer.param_var(&self.out.types, &self.out.records, param));
                 continue;
             }
             if param.default == NONE {

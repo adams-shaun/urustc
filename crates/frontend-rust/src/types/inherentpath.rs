@@ -396,9 +396,7 @@ impl Body<'_, '_> {
         if k.defs[def as usize].kind == DefKind::Const {
             self.cx.ensure_item_type(def)?;
         }
-        let vars: Vec<T> = (0..self.cx.params_of(def).len())
-            .map(|_| self.inf.new_var(super::infer::VarKind::General))
-            .collect();
+        let vars = self.param_vars(def);
         let own = self
             .inf
             .instantiate(&mut self.cx.out.types, template, &vars);

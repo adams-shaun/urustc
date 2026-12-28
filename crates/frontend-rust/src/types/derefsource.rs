@@ -736,7 +736,7 @@ impl Body<'_, '_> {
     pub(super) fn known_receiver(&mut self, node: NodeId, recv: T, name: &str) -> TResult<()> {
         if recv.as_canon().is_some()
             || self.has_pending_family_projection(recv)
-            || !self.derefs_unknown(recv)?
+            || self.derefs_unknown(recv)?.is_none()
         {
             return Ok(());
         }
@@ -746,8 +746,13 @@ impl Body<'_, '_> {
         if self.inf.has_projection_work() {
             self.normalize_projections()?;
         }
-        if !self.derefs_unknown(recv)? {
+        let Some(open) = self.derefs_unknown(recv)? else {
             return Ok(());
+        };
+        if self.inf.is_diverging(open) {
+            let never = T::canon(super::ty::NEVER);
+            self.never_receiver(node)?;
+            return self.unify(node, open, never);
         }
         let general = self.is_general(recv);
         let message = match general && !self.lexical_members(name, false).is_empty() {
@@ -762,9 +767,23 @@ impl Body<'_, '_> {
         Err(self.error(node, message))
     }
 
-    /// Whether the dereferences of `t` end at an undecided type. Nothing
-    /// this infers stays.
-    fn derefs_unknown(&mut self, t: T) -> TResult<bool> {
+    /// Reports the call `node` of a method on a value of `!` that has been
+    /// given an undecided type, for the lint
+    /// `method_call_on_diverging_infer_var`.
+    fn never_receiver(&mut self, node: NodeId) -> TResult<()> {
+        let site = super::foreign::UnsafeLint {
+            file: self.file,
+            def: self.def,
+            root: self.root.index(),
+            node: node.index(),
+            offset: self.ast.node(node).span.lo,
+        };
+        self.cx.site_lint(site, super::SiteLint::NeverReceiver)
+    }
+
+    /// The undecided type the dereferences of `t` end at, if they do.
+    /// Nothing this infers stays.
+    fn derefs_unknown(&mut self, t: T) -> TResult<Option<T>> {
         self.inf.probe();
         let unknown = self.ends_unknown(t);
         self.inf.rollback();
@@ -774,24 +793,25 @@ impl Body<'_, '_> {
     /// [`Body::derefs_unknown`]'s walk. A raw pointer is dereferenced too,
     /// except that edition 2015 only warns of an undecided pointee
     /// (rustc's `tyvar_behind_raw_pointer`).
-    fn ends_unknown(&mut self, mut t: T) -> TResult<bool> {
+    fn ends_unknown(&mut self, mut t: T) -> TResult<Option<T>> {
         for _ in 0..MAX_DEREFS {
             t = match self.view(t) {
                 View::Var(_) => {
-                    return Ok(self.is_general(t) && !self.has_pending_family_projection(t));
+                    let open = self.is_general(t) && !self.has_pending_family_projection(t);
+                    return Ok(open.then_some(t));
                 }
                 View::Reference(_, _, referent) => referent,
                 View::Pointer(_, pointee) if self.cx.k.edition_of(self.file) != Edition::E2015 => {
                     pointee
                 }
-                _ if !self.has_vars(t) => return Ok(false),
+                _ if !self.has_vars(t) => return Ok(None),
                 _ => match self.deref_referent(t)? {
                     Some(target) => target,
-                    None => return Ok(false),
+                    None => return Ok(None),
                 },
             };
         }
-        Ok(false)
+        Ok(None)
     }
 
     /// `<t as Deref>::Target` of a type that implements a source core's

@@ -421,6 +421,9 @@ pub struct Body<'c, 'a> {
     /// The use whose bound the coercion being made leaves unmet when it
     /// fails ([`Body::open_result`]).
     pub(super) open_source: Option<NodeId>,
+    /// The unsizing goal being selected is of a pointee of an unknown
+    /// sized type ([`Body::struct_unsizing`]).
+    pub(super) unsizing_open: bool,
     /// The patterns that shaped a pending projection's variable
     /// ([`Body::pattern_mismatch`]).
     pub(super) pattern_shapes: Vec<(T, super::pattern::PatShape)>,
@@ -954,6 +957,7 @@ impl<'c, 'a> Body<'c, 'a> {
             open_results_at: FxMap::default(),
             result_projections: Vec::new(),
             open_source: None,
+            unsizing_open: false,
             pattern_shapes: Vec::new(),
             open_definition: None,
             partial: Vec::new(),
@@ -1741,7 +1745,7 @@ impl<'c, 'a> Body<'c, 'a> {
         self.dead = outer_dead;
         let t = t?;
         self.record(node, t);
-        if self.is_never(t) {
+        if self.diverges(node, t) {
             self.div = true;
         }
         self.div |= old;
@@ -2098,7 +2102,7 @@ impl<'c, 'a> Body<'c, 'a> {
             self.sem.consumer = outer;
             let value = value?;
             self.ref_mut_scrutinee(init, &[stmt.pat])?;
-            if self.is_never(value) {
+            if self.diverges(init, value) {
                 t = T::canon(ty::NEVER);
             }
             if stmt.ty.is_none() {

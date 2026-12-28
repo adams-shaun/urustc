@@ -578,7 +578,7 @@ impl Rx<'_> {
                 self.decls.adts.insert(def, AdtDecl { preds });
             }
         }
-        self.rt.opaque_alive = alive::opaques(typed, &self.rt.opaque_bounds, &self.decls.adts);
+        self.rt.opaque_alive = alive::opaques(typed, &self.decls.adts);
         // A family application's well-formedness is its outlives
         // contract.
         for (&def, f) in &typed.traits.families {

@@ -16,6 +16,7 @@ use super::open::Match;
 use super::rty::{self, RTy, RTypes};
 use super::{AdtDecl, Rx};
 use crate::names::FxMap;
+use crate::types::opaque::Opaque;
 use crate::types::quantified::{is_local, local_slot};
 use crate::types::traits::{TraitPred, TraitRef};
 use crate::types::ty::{List, Region, TyId, TyKind};
@@ -150,10 +151,20 @@ pub(super) fn under(r: Region, space: &[Option<Region>]) -> Option<Region> {
     }
 }
 
+/// What a bound says of the values of its type: they outlive every lifetime
+/// if they outlive a `for<..>` one. (The bounds a declaration states prove
+/// no `'static` this way, as in rustc. Those the environment has do.)
+pub(super) fn every(bound: Region) -> Region {
+    match is_local(bound) {
+        true => Region::STATIC,
+        false => bound,
+    }
+}
+
 /// Gives `f` the bounds on `Self` of trait `def` applied to `args`, and
 /// those of its supertraits (`trait Forever: 'static`). One of a `for<..>`
-/// lifetime (`for<'a> Outlives<'a>`, a `trait Outlives<'a>: 'a`) is
-/// `'static`: every lifetime.
+/// lifetime (`for<'a> Outlives<'a>`, a `trait Outlives<'a>: 'a`) stays one:
+/// see [`every`].
 pub(super) fn trait_bounds(
     typed: &Typed,
     def: u32,
@@ -173,7 +184,7 @@ pub(super) fn trait_bounds(
         seen.push(t);
         for &r in traits.self_outlives.get(&t).map_or(&[][..], Vec::as_slice) {
             if let Some(r) = under(r, &args) {
-                f(if is_local(r) { Region::STATIC } else { r });
+                f(r);
             }
         }
         for p in traits.supers_of(t) {
@@ -184,41 +195,43 @@ pub(super) fn trait_bounds(
     }
 }
 
-/// Each opaque declaration's lifetime bounds as capture positions: its own
-/// (`impl Copy + 'a`) and, through its trait bounds and their supertraits,
-/// their bounds on `Self` (rustc's elaborated item bounds). A bound naming
-/// no capture is dropped (the fallback, every capture, is the conservative
-/// one).
+/// Each opaque declaration's lifetime bounds ([`stated_bounds`]).
 pub fn opaque_bounds(typed: &Typed) -> Vec<Bounds> {
     let decls = typed.opaques.decls.iter();
-    decls
-        .map(|d| {
-            let TyKind::Opaque { args, .. } = typed.types.kind(d.app) else {
-                return Vec::new();
-            };
-            let captures = typed.types.list(args);
-            let at = |r: Region| match r == Region::STATIC {
-                true => Some(None),
-                false => captures
-                    .iter()
-                    .position(|&c| c == r.raw())
-                    .map(|k| Some(k as u32)),
-            };
-            let mut bounds: Bounds = d.outlives.iter().filter_map(|&r| at(r)).collect();
-            let own = |t: &&TraitRef| typed.types.list(t.targs).first() == Some(&d.app);
-            for t in d.refs.iter().filter(own) {
-                let args = typed.types.list(t.args).iter();
-                let args = args.map(|&raw| Some(Region::from_raw(raw))).collect();
-                trait_bounds(typed, t.def, args, &mut |r| bounds.extend(at(r)));
-            }
-            bounds
-        })
-        .collect()
+    decls.map(|d| stated_bounds(typed, d, |r| r)).collect()
+}
+
+/// The lifetime bounds of opaque declaration `d` as capture positions: its
+/// own (`impl Copy + 'a`) and, through its trait bounds and their
+/// supertraits, their bounds on `Self` (rustc's elaborated item bounds),
+/// each as `read`. A bound naming no capture is dropped (the fallback, every
+/// capture, is the conservative one).
+fn stated_bounds(typed: &Typed, d: &Opaque, read: fn(Region) -> Region) -> Bounds {
+    let TyKind::Opaque { args, .. } = typed.types.kind(d.app) else {
+        return Vec::new();
+    };
+    let captures = typed.types.list(args);
+    let at = |r: Region| match read(r) {
+        Region::STATIC => Some(None),
+        r => {
+            let capture = captures.iter().position(|&c| c == r.raw());
+            capture.map(|k| Some(k as u32))
+        }
+    };
+    let mut bounds: Bounds = d.outlives.iter().filter_map(|&r| at(r)).collect();
+    let own = |t: &&TraitRef| typed.types.list(t.targs).first() == Some(&d.app);
+    for t in d.refs.iter().filter(own) {
+        let args = typed.types.list(t.args).iter();
+        let args = args.map(|&raw| Some(Region::from_raw(raw))).collect();
+        trait_bounds(typed, t.def, args, &mut |r| bounds.extend(at(r)));
+    }
+    bounds
 }
 
 /// The bounds of associated type `def` of trait `owner` whose arguments
 /// are `space`: those it is declared with, then those its trait's
-/// where-clauses give it.
+/// where-clauses give it. The first can be of `for<..>` lifetimes
+/// ([`every`]).
 pub(super) fn declared_bounds(
     typed: &Typed,
     (def, owner): (u32, u32),
@@ -245,27 +258,26 @@ pub(super) fn declared_bounds(
             Some(TyKind::Projection { def: d, targs: t, .. })
             if d == def && typed.types.list(t).first().copied() == self_term)
     };
-    for (of, out) in [def, owner].into_iter().zip(&mut out) {
+    let read: [fn(Region) -> Region; 2] = [|r| r, every];
+    for ((of, out), read) in [def, owner].into_iter().zip(&mut out).zip(read) {
         for p in traits.preds_of(of).iter().filter(on_def) {
             let args = typed.types.list(p.tref.args).iter();
             let args = args.map(|&raw| under(Region::from_raw(raw), space));
-            trait_bounds(typed, p.tref.def, args.collect(), &mut |r| out.push(r));
+            trait_bounds(typed, p.tref.def, args.collect(), &mut |r| {
+                out.push(read(r))
+            });
         }
     }
     out
 }
 
-/// Each opaque declaration's [`Alive`] by its `bounds`, `contracts` those
-/// of the aggregates.
-pub fn opaques(
-    typed: &Typed,
-    bounds: &[Bounds],
-    contracts: &FxMap<u32, AdtDecl>,
-) -> Vec<Option<Alive>> {
-    let decls = typed.opaques.decls.iter().zip(bounds);
+/// Each opaque declaration's [`Alive`], `contracts` those of the
+/// aggregates.
+pub fn opaques(typed: &Typed, contracts: &FxMap<u32, AdtDecl>) -> Vec<Option<Alive>> {
+    let decls = typed.opaques.decls.iter();
     decls
-        .map(|(d, bounds)| {
-            Alive::new(bounds, || {
+        .map(|d| {
+            Alive::new(&stated_bounds(typed, d, every), || {
                 let TyKind::Opaque { args, .. } = typed.types.kind(d.app) else {
                     return None;
                 };
@@ -309,7 +321,8 @@ pub(super) fn associated(typed: &Typed, def: u32) -> Option<Alive> {
     };
     let space: Vec<Option<Region>> = (0..count).map(|k| Some(Region::bound(0, k))).collect();
     let bounds = declared_bounds(typed, (def, owner), &space).concat();
-    let bounds: Bounds = bounds.iter().map(|r| r.as_bound().map(|b| b.1)).collect();
+    let bounds = bounds.iter().map(|&r| every(r).as_bound().map(|b| b.1));
+    let bounds: Bounds = bounds.collect();
     Alive::new(&bounds, || {
         let mut longer = Longer::default();
         longer.predicates(typed, family.map_or(&[][..], |family| &family.outlives));

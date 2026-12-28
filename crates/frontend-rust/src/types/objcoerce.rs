@@ -1045,7 +1045,12 @@ impl Body<'_, '_> {
             };
             if let Some(object) = object {
                 return match self.view(x) {
-                    View::Var(var) if self.inf.var_kind(var) == VarKind::General => None,
+                    View::Var(var)
+                        if self.inf.var_kind(var) == VarKind::General
+                            && !self.inf.is_sized_var(x) =>
+                    {
+                        None
+                    }
                     _ => Some((pairs, x, object)),
                 };
             }

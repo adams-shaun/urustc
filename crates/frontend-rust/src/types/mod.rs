@@ -107,6 +107,7 @@ mod indexsource;
 mod lanelimits;
 mod leaks;
 mod leftover;
+mod neverplace;
 mod littype;
 mod maydrop;
 pub mod niche;
@@ -2689,6 +2690,9 @@ pub enum SiteLint {
     /// An impl that only bound lifetimes keep apart from another
     /// (`coherence_leak_check`).
     LeakCheck,
+    /// A method call on a value of `!` whose coercion nothing gives a type
+    /// (`method_call_on_diverging_infer_var`).
+    NeverReceiver,
     /// The statement (`true`) or tail expression after control has left
     /// its block (`unreachable_code`).
     Unreachable(bool),

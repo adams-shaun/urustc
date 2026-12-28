@@ -185,7 +185,8 @@ impl Body<'_, '_> {
     /// it before the test; one that stays unknown is no primitive either:
     /// `|a, b| a + b` calls the trait of whatever the operands become
     /// ([`Body::open_operators`]), and a pending projection is rigid
-    /// (`bits >> n` for `bits: <F as Float>::Int`).
+    /// (`bits >> n` for `bits: <F as Float>::Int`). `!` is none, too: core
+    /// implements `Not` for it, and nothing else.
     pub(super) fn source_overload(
         &mut self,
         lang: usize,
@@ -201,7 +202,7 @@ impl Body<'_, '_> {
             }
         }
         let primitive = |b: &mut Self, t: T| match b.view(t) {
-            View::Prim | View::Never => true,
+            View::Prim => true,
             View::Var(var) => b.inf.var_kind(var) != VarKind::General,
             _ => false,
         };
@@ -734,11 +735,11 @@ impl Body<'_, '_> {
 
     /// Whether `t` is a scalar or an open number, whose operators are
     /// builtin. `str` is none: it compares through its `PartialEq` impl, as
-    /// rustc's (`text[a] == text[b]`, `*x == *y` for `x: &str`).
+    /// rustc's (`text[a] == text[b]`, `*x == *y` for `x: &str`), and so
+    /// does `!`.
     pub(super) fn is_scalar(&mut self, t: T) -> bool {
         match self.view(t) {
             View::Prim => self.inf.shallow(t).as_canon() != Some(super::ty::STR),
-            View::Never => true,
             View::Var(var) => self.inf.var_kind(var) != VarKind::General,
             _ => false,
         }

@@ -186,9 +186,12 @@ pub enum Lint {
     UnconditionalPanic,
     /// Warn by default ([`unsafeops`]).
     CoherenceLeakCheck,
+    /// Warn by default (typing reports the call as it reaches it,
+    /// [`unsafeops`]).
+    MethodCallOnDivergingInferVar,
 }
 
-const LINTS: [Lint; 42] = [
+const LINTS: [Lint; 43] = [
     Lint::UnusedMustUse,
     Lint::UnusedAttributes,
     Lint::MisplacedDiagnosticAttributes,
@@ -231,6 +234,7 @@ const LINTS: [Lint; 42] = [
     Lint::ArithmeticOverflow,
     Lint::UnconditionalPanic,
     Lint::CoherenceLeakCheck,
+    Lint::MethodCallOnDivergingInferVar,
 ];
 
 impl Lint {
@@ -278,6 +282,7 @@ impl Lint {
             Lint::ArithmeticOverflow => "arithmetic_overflow",
             Lint::UnconditionalPanic => "unconditional_panic",
             Lint::CoherenceLeakCheck => "coherence_leak_check",
+            Lint::MethodCallOnDivergingInferVar => "method_call_on_diverging_infer_var",
         }
     }
 
@@ -320,6 +325,7 @@ fn named(name: &str) -> &'static [Lint] {
             Lint::LateBoundLifetimeArguments,
             Lint::NoLinkAttributes,
             Lint::CoherenceLeakCheck,
+            Lint::MethodCallOnDivergingInferVar,
         ],
         "unreachable_patterns" => &[Lint::UnreachablePatterns],
         "static_mut_refs" => &[Lint::StaticMutRefs],
@@ -364,6 +370,7 @@ fn named(name: &str) -> &'static [Lint] {
         "arithmetic_overflow" => &[Lint::ArithmeticOverflow],
         "unconditional_panic" => &[Lint::UnconditionalPanic],
         "coherence_leak_check" => &[Lint::CoherenceLeakCheck],
+        "method_call_on_diverging_infer_var" => &[Lint::MethodCallOnDivergingInferVar],
         _ => &[],
     }
 }
@@ -430,6 +437,7 @@ impl Levels {
             Level::Allow,
             Level::Deny,
             Level::Deny,
+            Level::Warn,
             Level::Warn,
         ],
         group_forbid: 0,

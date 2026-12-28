@@ -1608,6 +1608,20 @@ impl Body<'_, '_> {
         )
     }
 
+    /// Whether `operand` (parentheses aside) is a block, an `if` or a
+    /// `match`, whose value is that of an expression in it.
+    fn block_like(&self, operand: NodeId) -> bool {
+        matches!(
+            self.ast.node(self.ungrouped(operand)).kind,
+            Kind::Block {
+                flavor: crate::syntax::BlockFlavor::Plain | crate::syntax::BlockFlavor::Unsafe,
+                tail: Some(_),
+                ..
+            } | Kind::If { .. }
+                | Kind::Match { .. }
+        )
+    }
+
     /// `&operand` or `&mut operand`: a reference through a fresh region.
     /// An expected reference gives the operand its referent, as rustc's
     /// `check_expr_addr_of` does for sized referents.
@@ -1653,7 +1667,17 @@ impl Body<'_, '_> {
         if lazy_let {
             self.let_borrow = NONE;
         }
-        let t = t?;
+        let mut t = t?;
+        // A block's tail or a branch meets the referent itself, unless it
+        // is unsized: `&{ boxed }` is no `&i32` (rustc's `CoerceMany`).
+        if let Expect::Has(referent) = hint
+            && self.block_like(operand)
+            && !self.inf.is_var(referent)
+            && !self.unsized_tail(referent)
+        {
+            self.coerce(operand, t, referent)?;
+            t = referent;
+        }
         if mutable && !self.place_calls_empty() {
             self.index_mutably(operand)?;
         }
@@ -1824,7 +1848,7 @@ impl Body<'_, '_> {
             head_mark = step_mark;
             head_projections = step_projections;
             self.record(step, t);
-            if self.is_never(t) {
+            if self.diverges(step, t) {
                 self.div = true;
             }
             head = step;
@@ -2381,6 +2405,10 @@ impl Body<'_, '_> {
         tv: T,
         target: T,
     ) -> TResult<()> {
+        // `!` as any type is its coercion.
+        if self.is_never(tv) && !self.is_never(target) {
+            return self.coerce(super::refcast::cast_operand(self.ast, value), tv, target);
+        }
         // A function item cast to another target than a function pointer
         // is classified with the other pointer casts
         // ([`super::ptrcast`]). A C-ABI item casts only to a pointer of

@@ -360,7 +360,7 @@ impl Body<'_, '_> {
         for &(at, len) in lengths.iter().rev() {
             self.assignee_length(&entries, at, len)?;
         }
-        let never = self.is_never(value);
+        let never = self.diverges(right, value);
         let t = T::canon(if never { ty::NEVER } else { ty::UNIT });
         self.record(node, t);
         self.div |= never || old;

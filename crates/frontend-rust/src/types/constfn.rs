@@ -203,7 +203,8 @@ struct Check<'a> {
 type Violation = (&'static str, Option<NodeId>);
 
 impl Typed {
-    /// Whether the expression at `node` has type `!`.
+    /// Whether the expression at `node` has type `!`, a place that no
+    /// expression reads included.
     pub(super) fn diverges(&self, file: u32, node: NodeId) -> bool {
         self.node_types[file as usize].get(node.index() as usize) == Some(&ty::NEVER)
     }

@@ -892,7 +892,7 @@ fn contracts(
 
 /// One `on_unimplemented` attribute of trait `def` at `at`: its form and
 /// option warnings, its templates' parameter names, and its merge into
-/// an earlier attribute of the trait (two internal ones are an error).
+/// an earlier attribute of the trait.
 fn on_unimplemented(
     linter: &Linter<'_>,
     levels: &Levels,
@@ -905,7 +905,6 @@ fn on_unimplemented(
     let forest = source.ast.attr_forest();
     let mut problems = Vec::new();
     let parsed = unimplemented::parse(forest, &source.text, input, rustc, &mut problems);
-    let mut multiple = false;
     if let Some(parsed) = &parsed {
         let params = trait_params(linter.k, def);
         if parsed.names_unknown(&params) {
@@ -913,9 +912,7 @@ fn on_unimplemented(
         }
     }
     match (first.as_mut(), parsed) {
-        (Some(first), Some(parsed)) => {
-            multiple = unimplemented::merge(first, parsed, &mut problems)
-        }
+        (Some(first), Some(parsed)) => unimplemented::merge(first, parsed, &mut problems),
         (None, parsed) => *first = parsed,
         (Some(_), None) => {}
     }
@@ -925,13 +922,6 @@ fn on_unimplemented(
             _ => Lint::MalformedDiagnosticAttributes,
         };
         linter.report(levels, lint, LintError::new(file, at, problem.message()))?;
-    }
-    if multiple {
-        return Err(LintError::new(
-            file,
-            at,
-            "multiple rustc_on_unimplemented contracts are not supported",
-        ));
     }
     Ok(())
 }

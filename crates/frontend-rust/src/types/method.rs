@@ -1285,6 +1285,16 @@ impl Body<'_, '_> {
         self.receiver_vars(method, adjusted, bound).is_some()
     }
 
+    /// Fresh variables for the type and const parameters of `def` (a
+    /// member's follow its impl's or trait's), each knowing whether its
+    /// type must be sized.
+    pub(super) fn param_vars(&mut self, def: u32) -> Vec<T> {
+        let out = &self.cx.out;
+        (out.params_of(def).iter())
+            .map(|p| self.inf.param_var(&out.types, &out.records, p))
+            .collect()
+    }
+
     /// The fresh arguments of `method` under which its receiver unifies
     /// with `adjusted`.
     pub(super) fn receiver_vars(
@@ -1293,8 +1303,7 @@ impl Body<'_, '_> {
         adjusted: T,
         bound: Option<TraitRef>,
     ) -> Option<Vec<T>> {
-        let n = self.cx.params_of(method).len();
-        let vars: Vec<T> = (0..n).map(|_| self.inf.new_var(VarKind::General)).collect();
+        let vars = self.param_vars(method);
         if let Some(a) = bound {
             let items: Vec<TyId> = self.cx.out.types.list(a.targs).to_vec();
             for (at, t) in items.into_iter().enumerate() {

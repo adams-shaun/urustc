@@ -280,10 +280,9 @@ fn filter(forest: &Forest, src: &str, element: (u32, u32)) -> Option<Filter> {
 }
 
 /// Merges a later attribute of the same trait into `first`: a repeated
-/// `message` or `label` keeps the first; notes accumulate. Returns
-/// whether either is the internal form (which allows only one).
-pub fn merge(first: &mut Directive, later: Directive, problems: &mut Vec<Problem>) -> bool {
-    let internal = first.rustc || later.rustc;
+/// `message` or `label` keeps the first; notes accumulate.
+pub fn merge(first: &mut Directive, later: Directive, problems: &mut Vec<Problem>) {
+    first.rustc |= later.rustc;
     for (slot, value) in [
         (&mut first.message, later.message),
         (&mut first.label, later.label),
@@ -294,7 +293,6 @@ pub fn merge(first: &mut Directive, later: Directive, problems: &mut Vec<Problem
     }
     first.notes.extend(later.notes);
     first.filters.extend(later.filters);
-    internal
 }
 
 /// The `{Name}` arguments of a template.

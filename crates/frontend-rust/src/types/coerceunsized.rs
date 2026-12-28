@@ -48,7 +48,8 @@ impl Body<'_, '_> {
         if a != b {
             return Ok(false);
         }
-        if self.referents_unify(from, to) {
+        let open = self.open_pointee(from, to);
+        if !open && self.referents_unify(from, to) {
             self.demand_same_shape_coerce_unsized(from, to);
             return Ok(false);
         }
@@ -67,7 +68,9 @@ impl Body<'_, '_> {
             }
         }
         self.inf.probe();
+        self.unsizing_open = open;
         let outcome = self.select_goal(trait_def, &[from, to], 0, None);
+        self.unsizing_open = false;
         self.inf.rollback();
         match outcome? {
             Outcome::Proved => {}
@@ -99,7 +102,7 @@ impl Body<'_, '_> {
         if a != b {
             return Ok(false);
         }
-        if self.referents_unify(from, to) {
+        if !self.open_pointee(from, to) && self.referents_unify(from, to) {
             self.demand_same_shape_coerce_unsized(from, to);
             return Ok(false);
         }
@@ -160,6 +163,35 @@ impl Body<'_, '_> {
         matches!(view, View::Var(var) if self.inf.var_kind(var) == VarKind::General)
     }
 
+    /// Whether struct value `from`'s pointee is of a sized type that is not
+    /// known yet, and `to`'s an object: no such type is the object itself,
+    /// so the coercion unsizes whatever it becomes (`let b = Box::new(x);
+    /// let d: Box<dyn Debug> = b; let _: u32 = x;`, rustc's
+    /// `type_var_is_sized`).
+    fn open_pointee(&mut self, from: T, to: T) -> bool {
+        let (View::Adt(a, cx), View::Adt(b, cy)) = (self.view(from), self.view(to)) else {
+            return false;
+        };
+        if a != b || from.as_canon().is_some() {
+            return false;
+        }
+        let types = &self.cx.out.types;
+        let n = (self.inf.child_count(cx, types)).min(self.inf.child_count(cy, types));
+        (0..n).any(|at| {
+            let types = &self.cx.out.types;
+            let (x, y) = (self.inf.child(cx, types, at), self.inf.child(cy, types, at));
+            self.open_object_pair(x, y) || self.open_pointee(x, y)
+        })
+    }
+
+    /// Whether `x` is of an unknown sized type and `y` an object.
+    fn open_object_pair(&mut self, x: T, y: T) -> bool {
+        self.inf.is_sized_var(x)
+            && !self.inf.pending_projection_var(x)
+            && (self.inf.object_targs(y, &self.cx.out.types).is_some()
+                || self.known_object(y).is_some())
+    }
+
     /// The pointees of struct values `x` and `y`, two applications of one
     /// smart pointer ([`Body::unsized_leaf`]'s walk): a source and an
     /// object over pending arguments.
@@ -197,7 +229,8 @@ impl Body<'_, '_> {
                     for at in 0..n {
                         let types = &self.cx.out.types;
                         let (p, q) = (self.inf.child(cx, types, at), self.inf.child(cy, types, at));
-                        if changed.is_none() && !self.referents_unify(p, q) {
+                        let open = self.open_object_pair(p, q) || self.open_pointee(p, q);
+                        if changed.is_none() && (open || !self.referents_unify(p, q)) {
                             changed = Some((p, q));
                         } else {
                             self.unify(node, p, q)?;
@@ -225,7 +258,7 @@ impl Body<'_, '_> {
                 // numeric, whatever it is (a reference, a function item,
                 // a parameter, an opaque type); a pair of parameters
                 // holds by its assumption.
-                (source, View::Rigid) if !self.is_open(source) => {
+                (source, View::Rigid) if !self.is_open(source) || self.open_object_pair(x, y) => {
                     return self.pointee_unsizing(node, x, y);
                 }
                 _ => return Ok(()),
@@ -277,7 +310,9 @@ impl Body<'_, '_> {
         }
         let (a, b) = (self.inf.shallow(targs[0]), self.inf.shallow(targs[1]));
         let general = |this: &mut Self, t: T| matches!(this.view(t), View::Var(var) if this.inf.var_kind(var) == VarKind::General);
-        if general(self, a) || general(self, b) {
+        if general(self, a) && !(self.unsizing_open && self.open_object_pair(a, b))
+            || general(self, b)
+        {
             return Some(Outcome::Ambiguous);
         }
         if let (Some(x), Some(y)) = (self.resolve(a), self.resolve(b)) {

@@ -13,6 +13,8 @@
 mod decision;
 mod projection;
 
+use super::adt::Adts;
+use super::generics::ParamDecl;
 use super::ty::{List, Region, TyId, TyKind, Types};
 use crate::names::{FxMap, NONE};
 use crate::short::Short;
@@ -122,6 +124,8 @@ struct Var {
     kind: VarKind,
     /// The target of a never coercion: falls back to `!`.
     diverging: bool,
+    /// A call's argument for a type parameter that must be sized.
+    sized: bool,
     value: Option<T>,
     /// The goal serial when the variable was created, lowered to a bound
     /// variable's when a binding puts it in that variable's value (a
@@ -973,6 +977,7 @@ impl Infer {
             parent: id,
             kind,
             diverging: false,
+            sized: false,
             value: None,
             born: self.goal_serial,
             watched: false,
@@ -2297,6 +2302,46 @@ impl Infer {
         }
     }
 
+    /// A variable for a call's type argument that must be sized.
+    fn new_sized_var(&mut self) -> T {
+        let t = self.new_var(VarKind::General);
+        if let Some(var) = self.vars.last_mut() {
+            var.sized = true;
+        }
+        t
+    }
+
+    /// A variable for the argument of parameter `param`.
+    pub fn param_var(&mut self, types: &Types, adts: &Adts, param: &ParamDecl) -> T {
+        match !param.is_const() && super::tails::sized_param(types, adts, param.def) {
+            true => self.new_sized_var(),
+            false => self.new_var(VarKind::General),
+        }
+    }
+
+    /// Whether `t` is an unbound variable of a sized type
+    /// ([`Infer::new_sized_var`]).
+    pub fn is_sized_var(&mut self, t: T) -> bool {
+        match self.view_shallow_var(t) {
+            View::Var(var) => {
+                let root = self.root(var);
+                self.vars[root as usize].sized
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `t` is an unbound variable that a never coercion targets.
+    pub fn is_diverging(&mut self, t: T) -> bool {
+        match self.view_shallow_var(t) {
+            View::Var(var) => {
+                let root = self.root(var);
+                self.vars[root as usize].diverging
+            }
+            _ => false,
+        }
+    }
+
     fn view_shallow_var(&mut self, t: T) -> View {
         let t = self.shallow(t);
         match t.as_canon() {
@@ -2654,6 +2699,7 @@ impl Infer {
         }
         self.vars[x as usize].kind = kind;
         self.vars[x as usize].diverging = diverging;
+        self.vars[x as usize].sized |= self.vars[y as usize].sized;
         self.vars[x as usize].born = born;
         Ok(())
     }
