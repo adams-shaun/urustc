@@ -364,7 +364,9 @@ impl Typed {
             }
             let types: Vec<TyId> = self.types.list(r.targs).to_vec();
             let regions = self.region_list(r.args);
+            let slots = super::quantified::local_count(&self.types, &r);
             for p in supers {
+                let p = super::quantified::after_slots(&mut self.types, p, slots);
                 let sup = self.applied_ref(p, &types, &regions);
                 if !out.contains(&sup) {
                     out.push(sup);

@@ -64,6 +64,12 @@ method on a generic `F` with no such implementation or caller bound. When
 the bound holds, keep the shared method in the usual lookup order
 (`tests/spec/binders/method-lookup/`).
 
+When a quantified bound's trait has a supertrait with a binder of its own,
+[keep the two binders apart](../../validation/suite/rust-generic-bounds/tests/spec/hosted-nested-quantified-supertraits/main.rs):
+`T: for<'b> Reads<'b>` with `trait Reads<'b>: for<'a> Joins<'a, 'b>` gives
+`T: for<'a, 'b> Joins<'a, 'b>`. Numbering the lifetimes of each binder from
+zero would give `Joins<'x, 'x>` instead.
+
 A [supertrait](../../validation/suite/rust-generic-bounds/tests/spec/contracts/projected-supertrait-inputs/) can
 supply `for<'a> Accept<&'a Self::Input>`. When an inherited equality
 fixes `Input = Self`, a receiver of type `T` accepts `&T` at each

@@ -129,7 +129,7 @@ type Moved = crate::names::FxMap<(TyId, u32), TyId>;
 
 /// A quantified supertrait's own region after `shift` of an enclosing
 /// binder's; another as it is.
-fn moved(shift: u32) -> impl Fn(Region, u32) -> Region {
+pub(super) fn moved(shift: u32) -> impl Fn(Region, u32) -> Region {
     use super::quantified::{QDEPTH, local_slot};
     move |r, depth| match local_slot(r, depth) {
         Some(j) => Region::bound(QDEPTH + depth, j + shift),

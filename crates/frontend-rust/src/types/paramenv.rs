@@ -6,6 +6,7 @@
 
 use super::Cx;
 use super::extent::census;
+use super::quantified::ref_has_local;
 use super::traits::TraitRef;
 use super::ty::{List, Region, Subst, TyId, TyKind, Types};
 use crate::names::{DefKind, FxHasher, FxMap, NONE};
@@ -1112,7 +1113,12 @@ impl Cx<'_> {
                     .iter()
                     .map(|&x| Region::from_raw(x)),
             );
+            let slots = match supers.iter().any(|s| ref_has_local(&self.out.types, s)) {
+                true => super::quantified::local_count(&self.out.types, &r),
+                false => 0,
+            };
             for &s in &supers {
+                let s = super::quantified::after_slots(&mut self.out.types, s, slots);
                 items.clear();
                 items.extend_from_slice(self.out.types.list(s.targs));
                 subst.clear();
@@ -1147,7 +1153,7 @@ impl Cx<'_> {
                     // unlike a supertrait quantified by its own
                     // (`supertrait-bound`).
                     if let Some(&n) = self.out.traits.quantified_refs.get(&r)
-                        && !super::quantified::ref_has_local(&self.out.types, &s)
+                        && !ref_has_local(&self.out.types, &s)
                     {
                         self.out.traits.quantified_refs.entry(new).or_insert(n);
                     }

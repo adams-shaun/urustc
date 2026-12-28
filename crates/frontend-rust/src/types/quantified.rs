@@ -776,6 +776,33 @@ pub fn local_count(types: &Types, r: &TraitRef) -> u32 {
     own.chain(items).max().unwrap_or(0)
 }
 
+/// Quantified predicate `r` (environment form) with its own regions after
+/// `shift` others: those of the application whose supertrait it is, since
+/// the two binders are one there (`T: for<'b> Q<'b>` with `trait Q<'b>:
+/// for<'a> P<'a, 'b>` gives `T: for<'b, 'a> P<'a, 'b>`).
+pub(super) fn after_slots(types: &mut Types, r: TraitRef, shift: u32) -> TraitRef {
+    if shift == 0 || !ref_has_local(types, &r) {
+        return r;
+    }
+    map_ref(types, r, &super::objcoerce::moved(shift))
+}
+
+/// Trait reference `r` with each region (some binders down) mapped.
+fn map_ref(types: &mut Types, r: TraitRef, map: &impl Fn(Region, u32) -> Region) -> TraitRef {
+    let own = types.list(r.args).iter();
+    let raws: Vec<u32> = own.map(|&a| map(Region::from_raw(a), 0).raw()).collect();
+    let mut memo = FxMap::default();
+    let mut items: Vec<TyId> = types.list(r.targs).to_vec();
+    for t in &mut items {
+        *t = super::declproof::map_outer::<true, true>(types, *t, 0, map, &mut memo);
+    }
+    TraitRef {
+        def: r.def,
+        args: types.intern_list(&raws),
+        targs: types.intern_list(&items),
+    }
+}
+
 /// Whether quantified predicate `r` (environment form) names its own
 /// regions only inside its type arguments (`for<'a> T: Read<&'a u8>`).
 pub fn type_local(types: &Types, r: &TraitRef) -> bool {

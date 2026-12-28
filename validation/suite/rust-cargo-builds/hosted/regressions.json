@@ -1326,6 +1326,7 @@
     "pa21/tests/hosted-bounds-of-bounded-types.json",
     "pa21/tests/hosted-later-blanket-impls.json",
     "pa21/tests/hosted-method-clauses-of-the-trait.json",
+    "pa21/tests/hosted-nested-quantified-supertraits.json",
     "pa21/tests/hosted-opaque-bounds.json",
     "pa21/tests/hosted-projection-through-own-impl.json",
     "pa21/tests/hosted-projections-in-hidden-types.json",
