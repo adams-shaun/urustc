@@ -4449,6 +4449,146 @@
       ]
     },
     {
+      "name": "compiled-object-equalities",
+      "files": [
+        "compiled/pipe_input.rs",
+        "compiled/pipe_output.rs",
+        "compiled/pipes.rs",
+        "compiled/use_pipes.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/pipe_input.rs",
+            "--crate-type=lib",
+            "-Cpanic=abort"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/pipe_output.rs",
+            "--crate-type=lib",
+            "-Cpanic=abort"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/pipes.rs",
+            "--crate-type=lib",
+            "--extern",
+            "pipe_input=libpipe_input.rlib",
+            "--extern",
+            "pipe_output=libpipe_output.rlib",
+            "-L",
+            "dependency=.",
+            "-Cpanic=abort"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_pipes.rs",
+            "--extern",
+            "pipe_output=libpipe_output.rlib",
+            "--extern",
+            "pipe_input=libpipe_input.rlib",
+            "--extern",
+            "pipes=libpipes.rlib",
+            "-L",
+            "dependency=.",
+            "-Cpanic=abort"
+          ],
+          "status": 0
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "use_pipes",
+          "status": 0,
+          "stdout": "true reader\nfalse\nread sent\n"
+        }
+      ]
+    },
+    {
+      "name": "compiled-object-equalities-optimized",
+      "files": [
+        "compiled/pipe_input.rs",
+        "compiled/pipe_output.rs",
+        "compiled/pipes.rs",
+        "compiled/use_pipes.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/pipe_input.rs",
+            "--crate-type=lib",
+            "-Cpanic=abort",
+            "-Copt-level=3"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/pipe_output.rs",
+            "--crate-type=lib",
+            "-Cpanic=abort",
+            "-Copt-level=3"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/pipes.rs",
+            "--crate-type=lib",
+            "--extern",
+            "pipe_input=libpipe_input.rlib",
+            "--extern",
+            "pipe_output=libpipe_output.rlib",
+            "-L",
+            "dependency=.",
+            "-Cpanic=abort",
+            "-Copt-level=3"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_pipes.rs",
+            "--extern",
+            "pipe_output=libpipe_output.rlib",
+            "--extern",
+            "pipe_input=libpipe_input.rlib",
+            "--extern",
+            "pipes=libpipes.rlib",
+            "-L",
+            "dependency=.",
+            "-Cpanic=abort",
+            "-Copt-level=3"
+          ],
+          "status": 0
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "use_pipes",
+          "status": 0,
+          "stdout": "true reader\nfalse\nread sent\n"
+        }
+      ]
+    },
+    {
       "name": "compiled-cdylib-shared-static",
       "files": [
         "compiled/cdylib_common.rs",

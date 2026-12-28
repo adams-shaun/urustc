@@ -1003,8 +1003,9 @@ impl Cx<'_> {
         equalities.sort_unstable_by_key(|e| e.0);
         let assoc: Vec<u32> = equalities.iter().map(|e| e.0).collect();
         targs.extend(equalities.iter().map(|e| e.1));
+        let named = |(krate, ordinal)| self.k.imported.def_in(c, krate, ordinal);
         let types = &mut self.out.types;
-        let binders = types.binder_of(&binders);
+        let binders = types.binder_of(&binders, named);
         let shape = types.intern_dyn_shape(principal.unwrap_or(NONE), binders, &assoc, &autos);
         let args: Vec<Region> = args.into_iter().map(Region::from_raw).collect();
         Ok(self
@@ -1492,7 +1493,8 @@ impl Cx<'_> {
             } => {
                 let params = self.import_types(c, &params)?;
                 let result = self.import_type(c, result)?;
-                let binders = self.out.types.binder_of(&binders);
+                let named = |(krate, ordinal)| self.k.imported.def_in(c, krate, ordinal);
+                let binders = self.out.types.binder_of(&binders, named);
                 self.out.types.intern(TyKind::Function {
                     binders,
                     is_unsafe,

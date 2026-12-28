@@ -1325,6 +1325,7 @@
     "pa26/tests/hosted-box-borrows.json",
     "pa26/tests/hosted-boxed-callable-objects.json",
     "pa27/tests/hosted-transparent-dst-and-transmute.json",
+    "pa29/tests/hosted-projected-lifetime-identities.json",
     "pa41/tests/hosted-macro-semicolon-and-path-forwarding.json",
     "pa41/tests/hosted-unsafe-attributes.json",
     "pa44/tests/hosted-generic-async-block-send.json"

@@ -111,8 +111,12 @@ fn word(hash: &mut u128, w: u32) {
 }
 
 /// Folds the binder of callable type `t`.
-fn binder(types: &Types, hash: &mut u128, t: TyId) {
-    types.binding(t).into_iter().for_each(|w| word(hash, w));
+fn binder(types: &Types, hash: &mut u128, t: TyId, scope: Scope<'_>) {
+    let words = match scope.shared {
+        true => types.binding_by(t, |def| scope.def(def)),
+        false => types.binding(t),
+    };
+    words.into_iter().for_each(|w| word(hash, w));
 }
 
 /// Folds object type `object` over `shape` and `targs` as every crate that
@@ -132,7 +136,7 @@ fn shared_object(
     ([OBJECT].into_iter().chain(scope.def(shape.principal)))
         .chain(lengths)
         .for_each(|w| word(hash, w));
-    binder(types, hash, object);
+    binder(types, hash, object, scope);
     for &t in targs {
         fold(types, t, hash, scope);
     }
@@ -221,14 +225,14 @@ fn fold(types: &Types, t: TyId, hash: &mut u128, scope: Scope<'_>) {
     word(hash, tag);
     words.into_iter().for_each(|w| word(hash, w));
     match kind {
-        TyKind::Function { .. } => binder(types, hash, t),
+        TyKind::Function { .. } => binder(types, hash, t, scope),
         // An object's identity words are its principal, equalities and auto
         // traits.
         TyKind::Dynamic { shape, .. } => {
             let shape = types.dyn_shape(shape);
             let words = [shape.principal, shape.assoc.len() as u32];
             (words.iter().chain(shape.assoc).chain(shape.autos)).for_each(|&w| word(hash, w));
-            binder(types, hash, t);
+            binder(types, hash, t, scope);
         }
         _ => {}
     }

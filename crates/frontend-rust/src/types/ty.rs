@@ -14,7 +14,7 @@ use crate::literal::{FloatTy, IntTy};
 use crate::names::FxMap;
 
 mod binding;
-pub use binding::Binders;
+pub use binding::{Binders, Link, Places, Step};
 pub mod carry;
 mod erase;
 mod listing;
@@ -1238,7 +1238,6 @@ impl Types {
         }
     }
 
-    /// The identity words of trait object shape `shape`.
     /// How many lifetimes object type `ty`'s own binder declares (0 for
     /// another type).
     pub fn dyn_binders(&self, ty: TyId) -> u32 {
@@ -1260,6 +1259,7 @@ impl Types {
         }
     }
 
+    /// The identity words of trait object shape `shape`.
     pub fn dyn_shape(&self, shape: List) -> DynShape<'_> {
         let words = self.list(shape);
         let count = words[2] as usize;

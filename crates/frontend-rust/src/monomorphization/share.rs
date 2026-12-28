@@ -27,7 +27,7 @@ use crate::metadata::pack::{Lanes, hash};
 use crate::metadata::{DeclKind, ROOT};
 use crate::names::{Crate, DefKind, FxMap, NONE};
 use crate::types::Typed;
-use crate::types::ty::{List, Region, TyId, TyKind};
+use crate::types::ty::{Binders, Link, List, Region, Step, TyId, TyKind};
 
 /// An instance that a library of the graph has compiled.
 #[derive(Clone, Copy, Debug)]
@@ -75,12 +75,6 @@ fn region(key: &mut Lanes, r: Region) {
     key.add(word.map_or(0, |(depth, index)| {
         u64::from(depth + 1) << 32 | u64::from(index)
     }));
-}
-
-/// Adds a callable type's binder by its words.
-fn binder(key: &mut Lanes, words: &[u32]) {
-    key.add(words.len() as u64);
-    words.iter().for_each(|&word| key.add(u64::from(word)));
 }
 
 impl Sharing {
@@ -148,6 +142,34 @@ impl Sharing {
         key.add(u64::from(number));
         *last = (*last).max(c);
         true
+    }
+
+    /// Adds a callable type's binder `word`; whether the associated types it
+    /// leads through have identities.
+    fn binder(
+        &self,
+        k: &Crate,
+        typed: &Typed,
+        (key, last): (&mut Lanes, &mut u32),
+        word: Binders,
+    ) -> bool {
+        let nodes = typed.types.binder_places(word).map_or(vec![], |p| p.nodes);
+        key.add(nodes.len() as u64);
+        nodes.iter().all(|node| {
+            key.add(node.len() as u64);
+            node.iter().all(|&(step, link)| {
+                let (tag, to) = match link {
+                    Link::Node(at) => (0, at),
+                    Link::Lifetime(number) => (1, number),
+                };
+                key.add(tag << 32 | u64::from(to));
+                match step {
+                    Step::Part(at) => key.add(u64::from(at)),
+                    Step::Value(of) => return self.def(k, typed, (&mut *key, &mut *last), of),
+                }
+                true
+            })
+        })
     }
 
     /// Adds the keys of `items` and their count; whether each has one.
@@ -235,8 +257,8 @@ impl Sharing {
                 result,
             } => {
                 tag(7, u64::from(is_unsafe) << 8 | c_abi as u64);
-                binder(key, types.binder_words(binders));
-                return self.list(k, typed, (key, last), types.list(params))
+                return self.binder(k, typed, (key, last), binders)
+                    && self.list(k, typed, (key, last), types.list(params))
                     && self.list(k, typed, (key, last), &[result]);
             }
             TyKind::FnItem { def, targs, .. } => {
@@ -261,16 +283,16 @@ impl Sharing {
             } => {
                 let shape = types.dyn_shape(shape);
                 tag(11, 0);
-                binder(key, types.binder_words(shape.word));
                 key.add((shape.assoc.len() as u64) << 32 | shape.autos.len() as u64);
                 for &r in types.list(args) {
                     region(key, Region::from_raw(r));
                 }
                 let principal = (shape.principal != NONE).then_some(shape.principal);
-                return (principal.iter())
-                    .chain(shape.assoc)
-                    .chain(shape.autos)
-                    .all(|&def| self.def(k, typed, (key, last), def))
+                return self.binder(k, typed, (key, last), shape.word)
+                    && (principal.iter())
+                        .chain(shape.assoc)
+                        .chain(shape.autos)
+                        .all(|&def| self.def(k, typed, (key, last), def))
                     && self.list(k, typed, (key, last), types.list(targs));
             }
             TyKind::ConstValue { ty, value } if crate::types::ty::is_scalar_param(ty) => {

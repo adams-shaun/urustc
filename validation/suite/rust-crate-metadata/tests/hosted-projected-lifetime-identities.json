@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-projected-lifetime-identities/inputs.rs": "2ed55e8ccfcfc56d4bff75c088b3bfad7b6602a11f4d5a26bc9dc481f5d4b9a8",
+    "spec/hosted-projected-lifetime-identities/main.rs": "bc6711532aba62fd7a0d7ccd4dc9ee946ef8c21786ef66a9d60f8a8a582d96ad",
+    "spec/hosted-projected-lifetime-identities/pipes.rs": "32ea446e6473058556e8432994c791d0420243e2a7cb86e3afa0ee110dfc9ec2"
+  },
+  "guests": [
+    {
+      "name": "inputs",
+      "edition": "2024",
+      "source": "spec/hosted-projected-lifetime-identities/inputs.rs"
+    },
+    {
+      "name": "pipes",
+      "edition": "2024",
+      "source": "spec/hosted-projected-lifetime-identities/pipes.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-projected-lifetime-identities/main.rs"
+    }
+  ],
+  "stdout": "borrows lasts\ntrue\ntrue\nsent true\nfalse\nfalse\nread sent\nfalse\ntrue\n"
+}

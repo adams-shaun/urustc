@@ -5,19 +5,168 @@
 //! impl of its own, and `Any` tells them apart, or a value could leave with
 //! a longer lifetime than it came with. So an erased function pointer or
 //! object says in its binder word what the lifetimes no longer do. The word
-//! names the list of
+//! names the [`Places`] of the binder's lifetimes.
 //!
-//! - how many of its lifetimes the binder uses, then
-//! - for each part that names one, the path to that part (its length, then
-//!   which part of the part before) and the lifetime's number, in the order
-//!   the parts are met.
-//!
-//! The path leads through the type as it is written, so that what a type
-//! parameter stands for moves nothing.
+//! The places lead through the type as it is written, so that what a type
+//! parameter stands for moves nothing. They are a graph and not a list of
+//! paths: a type that names another one twice at each of thirty levels has
+//! too many paths to list.
+
+use std::convert::Infallible;
+use std::hash::Hash;
 
 use crate::metadata::Binder;
+use crate::names::{FxMap, NONE};
 
 use super::{List, Region, TyId, TyKind, Types};
+
+/// A step from a type to one of its parts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Step<D> {
+    /// The part of this number: the lifetimes, then the types.
+    Part(u32),
+    /// The value of an object's equality, by its associated type. Each crate
+    /// lists the equalities in the order of its own numbers.
+    Value(D),
+}
+
+/// Where a [`Step`] ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Link {
+    Lifetime(u32),
+    Node(u32),
+}
+
+/// Where a callable type names its binder's lifetimes. A node has the steps
+/// from one of its types to the parts that name one, and to the lifetimes
+/// themselves. The last node is the callable type, and each comes after those
+/// that it leads to. `D` names an associated type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Places<D> {
+    pub nodes: Vec<Vec<(Step<D>, Link)>>,
+}
+
+/// The nodes that [`Places::ordered`] has reached.
+struct Ordered<'a, D> {
+    from: &'a [Vec<(Step<D>, Link)>],
+    /// The new number of each node.
+    seen: Vec<u32>,
+    lifetimes: FxMap<u32, u32>,
+    nodes: Vec<Vec<(Step<D>, Link)>>,
+}
+
+impl<D: Copy> Places<D> {
+    /// The places with other names of the associated types.
+    pub fn renamed<E, X>(&self, mut name: impl FnMut(D) -> Result<E, X>) -> Result<Places<E>, X> {
+        let mut step = |&(step, link): &(Step<D>, Link)| {
+            Ok(match step {
+                Step::Part(at) => (Step::Part(at), link),
+                Step::Value(of) => (Step::Value(name(of)?), link),
+            })
+        };
+        let nodes = (self.nodes.iter())
+            .map(|node| node.iter().map(&mut step).collect())
+            .collect::<Result<_, X>>()?;
+        Ok(Places { nodes })
+    }
+
+    /// The places as words: how many lifetimes they name, then each node with
+    /// the number of its steps.
+    fn words(&self, mut value: impl FnMut(D, &mut Vec<u32>)) -> Vec<u32> {
+        let lifetime = |&(_, link): &(Step<D>, Link)| match link {
+            Link::Lifetime(number) => number + 1,
+            Link::Node(_) => 0,
+        };
+        let count = self.nodes.iter().flatten().map(lifetime).max();
+        let mut out = vec![count.unwrap_or(0)];
+        for node in &self.nodes {
+            out.push(node.len() as u32);
+            for &(step, link) in node {
+                match step {
+                    Step::Part(at) => out.push(at),
+                    Step::Value(of) => value(of, &mut out),
+                }
+                out.push(match link {
+                    Link::Node(at) => at << 1,
+                    Link::Lifetime(number) => number << 1 | 1,
+                });
+            }
+        }
+        out
+    }
+}
+
+impl<D: Copy + Ord> Places<D> {
+    /// The places with the steps of each node in order, and nodes and
+    /// lifetimes numbered as a walk in that order meets them: equal for two
+    /// types that name their lifetimes in the same places.
+    pub fn ordered(mut self) -> Places<D> {
+        for node in &mut self.nodes {
+            node.sort_unstable_by_key(|&(step, _)| step);
+        }
+        let mut ordered = Ordered {
+            from: &self.nodes,
+            seen: vec![NONE; self.nodes.len()],
+            lifetimes: FxMap::default(),
+            nodes: Vec::with_capacity(self.nodes.len()),
+        };
+        if let Some(last) = self.nodes.len().checked_sub(1) {
+            ordered.node(last as u32);
+        }
+        Places {
+            nodes: ordered.nodes,
+        }
+    }
+}
+
+impl<D: Copy> Ordered<'_, D> {
+    fn node(&mut self, at: u32) -> u32 {
+        if self.seen[at as usize] != NONE {
+            return self.seen[at as usize];
+        }
+        let mut node = self.from[at as usize].clone();
+        for (_, link) in &mut node {
+            *link = match *link {
+                Link::Node(to) => Link::Node(self.node(to)),
+                Link::Lifetime(own) => {
+                    let next = self.lifetimes.len() as u32;
+                    Link::Lifetime(*self.lifetimes.entry(own).or_insert(next))
+                }
+            };
+        }
+        self.nodes.push(node);
+        self.seen[at as usize] = self.nodes.len() as u32 - 1;
+        self.seen[at as usize]
+    }
+}
+
+impl Places<u32> {
+    /// The places that `words` list.
+    fn read(words: &[u32]) -> Places<u32> {
+        let mut nodes = Vec::new();
+        let mut rest = words.get(1..).unwrap_or(&[]);
+        while let [count, more @ ..] = rest {
+            let (node, after) = more.split_at(2 * *count as usize);
+            let step = |&[step, link]: &[u32; 2]| {
+                let step = match step & VALUE {
+                    0 => Step::Part(step),
+                    _ => Step::Value(step & !VALUE),
+                };
+                let link = match link & 1 {
+                    0 => Link::Node(link >> 1),
+                    _ => Link::Lifetime(link >> 1),
+                };
+                (step, link)
+            };
+            nodes.push(node.as_chunks().0.iter().map(step).collect());
+            rest = after;
+        }
+        Places { nodes }
+    }
+}
+
+/// The bit of a word for a [`Step::Value`].
+const VALUE: u32 = 1 << 31;
 
 /// The bit of a binder word that names a list. Another word is the number
 /// of lifetimes its binder declares, named by the type's regions.
@@ -55,16 +204,15 @@ impl Binders {
     }
 }
 
-/// The most parts that a type's lifetimes are looked for in.
-const PARTS: u32 = 1 << 12;
+/// A node being found: its steps, to lifetimes by the binder's own numbers.
+type Node = Vec<(Step<u32>, Link)>;
 
 struct Walk<'a> {
     types: &'a Types,
-    left: u32,
-    path: Vec<u32>,
-    /// The binder's lifetimes in the order met.
-    met: Vec<u32>,
-    out: Vec<u32>,
+    /// The node of each type met so many binders down, if it has one.
+    found: FxMap<(TyId, u32), Option<u32>>,
+    /// The nodes by what they say.
+    nodes: FxMap<Node, u32>,
 }
 
 impl Types {
@@ -76,7 +224,7 @@ impl Types {
         }
     }
 
-    /// The words that tell binder word `word` from others in any crate.
+    /// The words that tell binder word `word` from others in this crate.
     pub fn binder_words(&self, word: Binders) -> &[u32] {
         match word.is_listed() {
             false => &[],
@@ -84,11 +232,20 @@ impl Types {
         }
     }
 
-    /// The word of a crate's binder.
-    pub fn binder_of(&mut self, binder: &Binder) -> Binders {
+    /// The places of binder word `word`; `None` if the type's regions tell.
+    pub fn binder_places(&self, word: Binders) -> Option<Places<u32>> {
+        (word.is_listed()).then(|| Places::read(self.binder_words(word)))
+    }
+
+    /// The word of another crate's binder, whose associated type `name`
+    /// finds.
+    pub fn binder_of(&mut self, binder: &Binder, name: impl Fn((u32, u32)) -> u32) -> Binders {
         match binder {
             &Binder::Declared(count) => Binders::declared(count),
-            Binder::Places(places) => self.intern_binder(places),
+            Binder::Places(places) => {
+                let Ok(places) = places.renamed(|of| Ok::<_, Infallible>(name(of)));
+                self.intern_binder(&places.ordered().words(value))
+            }
         }
     }
 
@@ -193,95 +350,88 @@ impl Types {
         x.len() == y.len() && x[0] == y[0] && x[2..] == y[2..] && self.same_binding(a, b)
     }
 
-    /// The list of `ty`'s binder ([the module's](self)).
+    /// The words of `ty`'s binder ([`Places::words`]).
     pub fn binding(&self, ty: TyId) -> Vec<u32> {
         let word = self.binder(ty);
         if word.is_listed() {
             return self.binder_words(word).to_vec();
         }
+        self.places(ty, word).words(value)
+    }
+
+    /// The words of `ty`'s binder with other names of the associated types,
+    /// which every crate that gives them the same names finds alike.
+    pub fn binding_by<const N: usize>(&self, ty: TyId, name: impl Fn(u32) -> [u32; N]) -> Vec<u32> {
+        let word = self.binder(ty);
+        let places = (self.binder_places(word)).unwrap_or_else(|| self.places(ty, word));
+        let Ok(places) = places.renamed(|of| Ok::<_, Infallible>(name(of)));
+        places.ordered().words(|of, out| {
+            out.push(VALUE);
+            out.extend(of);
+        })
+    }
+
+    /// The places of callable type `ty` with its regions, whose binder is
+    /// `word`.
+    fn places(&self, ty: TyId, word: Binders) -> Places<u32> {
+        if word.is_none() {
+            return Places { nodes: Vec::new() };
+        }
         let mut walk = Walk {
             types: self,
-            left: PARTS,
-            path: Vec::new(),
-            met: Vec::new(),
-            out: vec![0],
+            found: FxMap::default(),
+            nodes: FxMap::default(),
         };
-        if !word.is_none() {
-            walk.callable(ty);
+        let whole = walk.parts(ty, None);
+        let mut nodes = vec![Node::new(); walk.nodes.len()];
+        for (node, at) in walk.nodes {
+            nodes[at as usize] = node;
         }
-        walk.out[0] = walk.met.len() as u32;
-        walk.out
+        nodes.extend((!whole.is_empty()).then_some(whole));
+        Places { nodes }.ordered()
     }
 }
 
+/// Adds the word of a [`Step::Value`].
+fn value(of: u32, out: &mut Vec<u32>) {
+    out.push(VALUE | of);
+}
+
 impl Walk<'_> {
-    /// The parts of callable type `ty` under its binder.
-    fn callable(&mut self, ty: TyId) {
-        match self.types.kind(ty) {
-            TyKind::Function { params, result, .. } => {
-                let count = self.each(0, params, 0);
-                self.part(count, result, 0);
-            }
-            TyKind::Dynamic { args, targs, .. } => {
-                let count = self.regions(args, 0);
-                self.each(count, targs, 0);
-            }
-            _ => {}
+    /// The node of type `t`, `depth` binders down.
+    fn node(&mut self, t: TyId, depth: u32) -> Option<u32> {
+        if !self.types.has_regions(t) {
+            return None;
         }
+        if let Some(&done) = self.found.get(&(t, depth)) {
+            return done;
+        }
+        let node = self.parts(t, Some(depth));
+        let next = self.nodes.len() as u32;
+        let at = (!node.is_empty()).then(|| *self.nodes.entry(node).or_insert(next));
+        self.found.insert((t, depth), at);
+        at
     }
 
-    /// The parts `list`, the first of which is number `from`; the number
-    /// after the last.
-    fn each(&mut self, from: u32, list: List, depth: u32) -> u32 {
-        let list = self.types.list(list);
-        for (at, &t) in list.iter().enumerate() {
-            self.part(from + at as u32, t, depth);
-        }
-        from + list.len() as u32
-    }
-
-    fn regions(&mut self, list: List, depth: u32) -> u32 {
-        let list = self.types.list(list);
-        for (at, &raw) in list.iter().enumerate() {
-            self.region(at as u32, Region::from_raw(raw), depth);
-        }
-        list.len() as u32
-    }
-
-    /// Part `at` of the type at the path, region `r`, `depth` binders down.
-    fn region(&mut self, at: u32, r: Region, depth: u32) {
-        let Some((_, own)) = r.as_bound().filter(|&(up, _)| up == depth) else {
-            return;
-        };
-        let number = match self.met.iter().position(|&i| i == own) {
-            Some(number) => number,
-            None => {
-                self.met.push(own);
-                self.met.len() - 1
-            }
-        };
-        self.out.push(self.path.len() as u32 + 1);
-        self.out.extend_from_slice(&self.path);
-        self.out.extend([at, number as u32]);
-    }
-
-    /// Part `at` of the type at the path, type `t`, `depth` binders down.
-    fn part(&mut self, at: u32, t: TyId, depth: u32) {
-        if self.left == 0 || !self.types.has_regions(t) {
-            return;
-        }
-        self.left -= 1;
-        self.path.push(at);
-        match self.types.kind(t) {
+    /// The steps from type `t`, `depth` binders down, or the callable type
+    /// itself.
+    fn parts(&mut self, t: TyId, depth: Option<u32>) -> Node {
+        let mut out = Node::new();
+        let types = self.types;
+        let outer = depth.unwrap_or(0);
+        let below = |levels: u32| depth.map_or(0, |depth| depth + levels);
+        match types.kind(t) {
             TyKind::Reference {
                 region, referent, ..
             } => {
-                self.region(0, region, depth);
-                self.part(1, referent, depth);
+                lifetime(&mut out, 0, region, outer);
+                self.part(&mut out, Step::Part(1), referent, outer);
             }
             TyKind::Function { params, result, .. } => {
-                let count = self.each(0, params, depth + 1);
-                self.part(count, result, depth + 1);
+                let params = types.list(params);
+                self.each(&mut out, 0, params, below(1));
+                let count = params.len() as u32;
+                self.part(&mut out, Step::Part(count), result, below(1));
             }
             TyKind::Dynamic {
                 shape,
@@ -289,26 +439,33 @@ impl Walk<'_> {
                 targs,
                 region,
             } => {
-                let inner = depth + self.types.object_level(self.types.list(shape));
-                let count = self.regions(args, inner);
-                let count = self.each(count, targs, inner);
-                self.region(count, region, depth);
+                let inner = below(types.object_level(types.list(shape)));
+                let assoc = types.dyn_shape(shape).assoc;
+                let targs = types.list(targs);
+                let (targs, values) = targs.split_at(targs.len() - assoc.len());
+                let count = lifetimes(&mut out, types.list(args), inner);
+                self.each(&mut out, count, targs, inner);
+                for (&of, &t) in assoc.iter().zip(values) {
+                    self.part(&mut out, Step::Value(of), t, inner);
+                }
+                if depth.is_some() {
+                    lifetime(&mut out, count + targs.len() as u32, region, outer);
+                }
             }
             TyKind::Adt { args, targs, .. } => {
-                let count = self.regions(args, depth);
-                self.each(count, targs, depth);
+                let count = lifetimes(&mut out, types.list(args), outer);
+                self.each(&mut out, count, types.list(targs), outer);
             }
-            TyKind::FnItem { targs, .. } | TyKind::Closure { targs, .. } => {
-                self.each(0, targs, depth);
-            }
-            TyKind::Tuple(items) => {
-                self.each(0, items, depth);
-            }
+            TyKind::FnItem { targs: items, .. }
+            | TyKind::Closure { targs: items, .. }
+            | TyKind::Tuple(items) => self.each(&mut out, 0, types.list(items), outer),
             TyKind::Array { elem, .. }
             | TyKind::ArrayN { elem, .. }
             | TyKind::Slice(elem)
             | TyKind::Pattern { base: elem, .. }
-            | TyKind::Pointer { pointee: elem, .. } => self.part(0, elem, depth),
+            | TyKind::Pointer { pointee: elem, .. } => {
+                self.part(&mut out, Step::Part(0), elem, outer);
+            }
             // What a projection is, its lifetimes do not tell.
             TyKind::Projection { .. }
             | TyKind::Opaque { .. }
@@ -319,6 +476,34 @@ impl Walk<'_> {
             | TyKind::ConstParam { .. }
             | TyKind::ConstValue { .. } => {}
         }
-        self.path.pop();
+        out
+    }
+
+    fn part(&mut self, out: &mut Node, step: Step<u32>, t: TyId, depth: u32) {
+        out.extend(self.node(t, depth).map(|node| (step, Link::Node(node))));
+    }
+
+    /// The parts `list`, the first of which is number `from`.
+    fn each(&mut self, out: &mut Node, from: u32, list: &[TyId], depth: u32) {
+        for (at, &t) in (from..).zip(list) {
+            self.part(out, Step::Part(at), t, depth);
+        }
+    }
+}
+
+/// The steps to those of the regions `list` that are the binder's, `depth`
+/// binders down; how many regions the list has.
+fn lifetimes(out: &mut Node, list: &[u32], depth: u32) -> u32 {
+    for (at, &raw) in (0..).zip(list) {
+        lifetime(out, at, Region::from_raw(raw), depth);
+    }
+    list.len() as u32
+}
+
+fn lifetime(out: &mut Node, at: u32, region: Region, depth: u32) {
+    if let Some((up, own)) = region.as_bound()
+        && up == depth
+    {
+        out.push((Step::Part(at), Link::Lifetime(own)));
     }
 }

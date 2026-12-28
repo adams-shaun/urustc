@@ -163,6 +163,12 @@ Design the artifact and reader so separate compilation scales to `core`:
   borrowed result would outlive its input. Code generation, which erases
   lifetimes, must keep these types apart as well
   ([test](../../validation/suite/rust-crate-metadata/tests/spec/hosted-bound-lifetime-identities/)).
+  [Three more places](../../validation/suite/rust-crate-metadata/tests/spec/hosted-projected-lifetime-identities/)
+  where one is easily lost: a result such as `<T as Pick<'a>>::Out`, whose value
+  is only known in an instance, an equality of an object type, and a type so
+  large that you would rather not list each place. A second crate may number the
+  associated types of an object's equalities
+  [in another order](../../validation/suite/rust-cargo-builds/tests/direct/compiled/use_pipes.rs).
 - **Carry the full generic and callable frame.** Record early-bound versus
   late-bound lifetimes and distinguish impl- or trait-captured lifetimes from a
   method's own lifetimes so concrete dispatch reconstructs method arguments

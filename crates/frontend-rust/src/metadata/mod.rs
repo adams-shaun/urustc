@@ -338,6 +338,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use crate::configuration::Platform;
+use crate::types::ty::{Link, Places, Step};
 use extent::Extent;
 pub use graph::{Entry, Extern, Graph};
 pub use profiles::{
@@ -561,37 +562,49 @@ pub mod tag {
     pub const OPAQUE: u8 = 20;
 }
 
-/// One decoded type record; type operands are record indices.
 /// A function pointer's or object's binder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Binder {
     /// The number of lifetimes it declares.
     Declared(u32),
     /// Where they are in an erased type
-    /// ([`crate::types::ty::Types::binder_words`], version 53).
-    Places(Vec<u32>),
+    /// ([`crate::types::ty::Types::binder_places`], version 53), an
+    /// associated type by its crate and ordinal.
+    Places(Places<(u32, u32)>),
 }
 
-/// The word before a binder's list of places: more than the lifetimes that
-/// any binder declares.
+/// The word before a binder's places: more than the lifetimes that any
+/// binder declares.
 pub const PLACES: u32 = 1 << 16;
 
-/// Reads a binder: its number of lifetimes, or [`PLACES`] and its list.
+/// Reads a binder: its number of lifetimes, or [`PLACES`] and its nodes. A
+/// node leads only to those before it.
 fn read_binder(r: &mut Reader<'_>) -> WResult<Binder> {
     match r.vu32()? {
         PLACES => {
-            let n = r.vcount(1)?;
-            let places = r.list(n, |r| r.vu32())?;
-            match places.first() {
-                Some(1..PLACES) => Ok(Binder::Places(places)),
-                _ => Err(BAD_TYPE),
+            let mut nodes = Vec::new();
+            for at in 0..r.vcount(1)? {
+                let steps = r.vcount(2)?;
+                nodes.push(r.list(steps, |r| {
+                    let step = match r.vu32()? {
+                        0 => Step::Value((r.vu32()?, r.vu32()?)),
+                        part => Step::Part(part - 1),
+                    };
+                    match r.vu32()? {
+                        link if link & 1 == 1 => Ok((step, Link::Lifetime(link >> 1))),
+                        link if link >> 1 < at => Ok((step, Link::Node(link >> 1))),
+                        _ => Err(BAD_TYPE),
+                    }
+                })?);
             }
+            Ok(Binder::Places(Places { nodes }))
         }
         count @ 0..PLACES => Ok(Binder::Declared(count)),
         _ => Err(BAD_TYPE),
     }
 }
 
+/// One decoded type record; type operands are record indices.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TypeRecord {
     Never,

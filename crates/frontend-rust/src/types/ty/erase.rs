@@ -448,7 +448,8 @@ mod tests {
         });
         let bounds = types.intern_list(&[bound]);
         let sig = types.function_abi(Binders::declared(1), &[bound], held, false, Conv::Rust);
-        let shape = types.intern_list(&[9, 1, 5]);
+        // A principal with one lifetime of its own, no equality, an auto trait.
+        let shape = types.intern_list(&[9, 1, 0, 5]);
         let kinds = [
             TyKind::Tuple(one),
             TyKind::array(held, 2),

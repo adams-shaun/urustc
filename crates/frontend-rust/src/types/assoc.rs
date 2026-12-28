@@ -1680,6 +1680,7 @@ impl Cx<'_> {
             imp: None,
             env: Some(env),
             regions: false,
+            bound: false,
             binders: 0,
         };
         self.with_records(|out| out.normalize_at(ty, nx, &mut Work::new(), 0))
@@ -1697,6 +1698,7 @@ impl Cx<'_> {
             imp: None,
             env: Some(env),
             regions: true,
+            bound: false,
             binders: 0,
         };
         // While a proof records lifetime needs, a closure's output is its
@@ -1729,6 +1731,7 @@ impl Cx<'_> {
             imp: None,
             env: Some(env),
             regions: keep.is_some(),
+            bound: false,
             binders: 0,
         };
         self.with_records(|typed| match keep {
@@ -1806,7 +1809,8 @@ impl Cx<'_> {
 /// nodes visited) and the types it already normalized.
 struct Work {
     budget: u32,
-    memo: crate::names::FxMap<TyId, TyId>,
+    /// By type, and whether its value keeps the goal's regions.
+    memo: crate::names::FxMap<(TyId, bool), TyId>,
 }
 
 impl Work {
@@ -1826,6 +1830,10 @@ struct Norm<'e> {
     env: Option<&'e [TraitRef]>,
     /// Whether selected definitions keep the goal's regions.
     regions: bool,
+    /// Whether they do below a binder: an instance's callable type is told
+    /// by where its binder's regions are ([`super::ty::Types::keep_erased`]),
+    /// also in `for<'a> fn(&'a u8) -> <T as Pick<'a>>::Out`.
+    bound: bool,
     /// How many function and object binders the goal is under, counted where
     /// an impl's own lifetimes are kept ([`Norm::below`]).
     binders: u32,
@@ -1836,6 +1844,7 @@ impl Norm<'_> {
     fn below(self, levels: u32) -> Self {
         let counted = self.regions && self.imp.is_some();
         Norm {
+            regions: self.regions || self.bound && levels > 0,
             binders: self.binders + if counted { levels } else { 0 },
             ..self
         }
@@ -2166,6 +2175,7 @@ impl super::Typed {
                 imp,
                 env: None,
                 regions: false,
+                bound: self.types.keeps_binders(),
                 binders: 0,
             },
             &mut Work::new(),
@@ -2196,6 +2206,7 @@ impl super::Typed {
             imp,
             env,
             regions: true,
+            bound: false,
             binders: 0,
         };
         self.normalize_at(ty, nx, &mut Work::new(), 0)
@@ -2226,7 +2237,7 @@ impl super::Typed {
         }
         // A value under more binders names the impl's lifetimes otherwise.
         let shared = nx.binders == 0;
-        if shared && let Some(&done) = w.memo.get(&ty) {
+        if shared && let Some(&done) = w.memo.get(&(ty, nx.regions)) {
             return done;
         }
         if w.budget == 0 {
@@ -2237,7 +2248,7 @@ impl super::Typed {
         let before = std::mem::replace(&mut self.normalize_overflow, false);
         let out = self.normalize_kind(ty, nx, w, depth);
         if shared && !self.normalize_overflow {
-            w.memo.insert(ty, out);
+            w.memo.insert((ty, nx.regions), out);
         }
         self.normalize_overflow |= before;
         out
@@ -2389,15 +2400,24 @@ impl super::Typed {
     /// value in the crate or in its bodies ([`super::settled`]): its
     /// application is settled, or steady where regions are erased, and no
     /// assumption could decide it.
-    fn keeps_value(&self, (def, owner): (u32, u32), targs: List, nx: Norm<'_>) -> bool {
+    fn keeps_value(&mut self, (def, owner): (u32, u32), targs: List, nx: Norm<'_>) -> bool {
         let assumed =
             |a: &TraitRef| (a.def == def || a.def == owner) && self.types.is_closed_assumption(a);
         self.keeps_answers()
             && (self.types.list(targs).iter())
                 .all(|&t| self.types.is_settled(t) || !nx.regions && self.types.is_steady(t))
-            && !(nx.regions && self.types.settled.instances)
             && nx.imp.is_none()
             && !nx.env.is_some_and(|env| env.iter().any(assumed))
+            && (!(nx.regions && self.types.settled.instances) || self.are_erased(targs))
+    }
+
+    /// Whether no type of `targs` names a region but `'static`, so that its
+    /// application's value names no other either.
+    fn are_erased(&mut self, targs: List) -> bool {
+        (0..self.types.list(targs).len()).all(|at| {
+            let ty = self.types.list(targs)[at];
+            self.types.erase_regions(ty) == ty
+        })
     }
 
     /// Whether selection's answers are kept: the crate's impls and predicates
@@ -3008,6 +3028,7 @@ impl super::Typed {
             imp: None,
             env: None,
             regions: false,
+            bound: self.types.keeps_binders(),
             binders: 0,
         };
         self.bind_equalities_at(self_def, params, out, nx, (&mut Work::new(), 1));
