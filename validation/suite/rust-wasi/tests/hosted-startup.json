@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "wasm32-wasip1",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/startup/main.rs",
+  "source_sha256": "9c6098362c74ac5e224c9886dbe9b8159665a9a78fd9bce02c30a0161fe82f2d",
+  "stdout": "1234\n"
+}

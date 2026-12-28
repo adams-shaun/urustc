@@ -159,6 +159,12 @@ A module has one program's code, so there are no shared objects. Link the startu
 `crt1-command.o`, your objects and archives, and `libc.a` from the SDK. Leave out what
 nothing refers to, but keep `#[used]` statics and exported functions.
 
+A static in the section `.init_array` is not data here. The object lists the functions
+that it names, and the linker calls them before `main`: those of `.init_array.101` before
+those of `.init_array.200`, and those without a number last. There is no `.fini_array`.
+[`startup`](../../validation/suite/rust-wasi/tests/spec/startup/main.rs) has a static with
+one function, a table and a struct around a pointer.
+
 A `cdylib` has no `main`. Link it with `crt1-reactor.o`. The host calls `_initialize` first and
 then any `#[no_mangle]` function:
 
