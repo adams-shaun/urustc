@@ -125,6 +125,14 @@ pointer layout boundary; nominal fields containing sized byte-array references
 can be inspected. C-string values await the library type assignment. Text value
 execution does not bypass reference lowering, region or loan proofs.
 
+A constant can be declared with an associated type, as in
+`const UNIT: <Bytes<1> as Tag>::Int = 2;`. Normalize that type before the
+pattern's input is equated with it, as for a use of the constant in an
+expression
+([test](../../validation/suite/rust-pattern-matching/tests/spec/hosted-constants-of-projected-types/main.rs)).
+The input can stay a `u8`, and a constant whose type turns out to be `&str`
+matches a `&str` as a whole.
+
 Apply the Reference's automatic dereferencing rule when a constant's type
 is a non-reference type. For example, the course pattern view accepts a
 non-reference constant `C` when matching its corresponding reference input.

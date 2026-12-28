@@ -601,7 +601,8 @@ impl Body<'_, '_> {
     }
 
     /// Whether `pat` names a constant of reference type, which matches a
-    /// reference input itself.
+    /// reference input itself. (So does one declared through a projection,
+    /// whatever that selects, as every constant does for rustc.)
     fn reference_constant(&self, pat: NodeId) -> bool {
         let reference = |def: u32| {
             self.cx.k.defs[def as usize].kind == DefKind::Const
@@ -612,7 +613,7 @@ impl Body<'_, '_> {
                 )
         };
         match self.cx.reference(self.file, pat, Ns::Value) {
-            Some(def) => reference(def),
+            Some(def) => reference(def) || self.projected_item(def),
             // An associated constant of that name with a reference type
             // (its use is selected only when typed).
             None if self.assoc_path(pat) => self.assoc_name(pat).is_some_and(|name| {
@@ -632,6 +633,15 @@ impl Body<'_, '_> {
             }),
             None => false,
         }
+    }
+
+    /// Whether `def` is a named constant declared through a projection.
+    fn projected_item(&self, def: u32) -> bool {
+        let ty = self.cx.out.def_ty[def as usize];
+        self.cx.k.defs[def as usize].kind == DefKind::Const
+            && ty != NONE
+            && self.cx.out.types.has_projections(ty)
+            && !self.cx.out.traits.member_of.contains_key(&def)
     }
 
     /// Whether `pat` is an associated constant path, typed as such, whose
@@ -1549,6 +1559,12 @@ impl Body<'_, '_> {
         if ty == NONE {
             return Err(self.error(node, UNSUPPORTED));
         }
+        // One declared through a projection (`const C: <() as A>::Out`) has
+        // the type that selects, as its uses in expressions do.
+        let ty = match self.cx.out.types.has_projections(ty) {
+            true => self.cx.normalize_in_kept(ty),
+            false => ty,
+        };
         self.record(node, T::canon(ty));
         self.unify_value(node, input, ty)?;
         Ok(ty)
