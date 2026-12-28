@@ -2619,6 +2619,11 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                     .analyze(self.function.context(), self.function.body())
             );
         }
+        if self.function.context().level >= 2 && self.part_pairs()? {
+            rewritten = true;
+            self.analysis
+                .analyze(self.function.context(), self.function.body())?;
+        }
         if self.function.context().level >= 2 && self.part_words()? {
             rewritten = true;
             self.analysis

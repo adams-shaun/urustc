@@ -1,0 +1,123 @@
+global @tokens : obj<64x8> [binding=internal] = {
+  i64 3
+  u32 1025
+  u32 9
+  i64 4
+  u32 1538
+  u32 9
+  i64 5
+  u32 2051
+  u32 9
+  i64 77
+  u32 11
+  u32 9
+}
+
+function @next(%cursor : ptr) -> i128 [no_inline=yes] {
+  block ^entry:
+    %at = load i64 %cursor
+    %after = binary add i64 %at, 1
+    store i64 %after, %cursor
+    %tokens = addr @tokens
+    %offset = binary mul i64 %at, 16
+    %token = index i8 %tokens, %offset
+    %number = load i64 %token
+    %place = index i8 %token, 8
+    %tag = load u32 %place
+    %t9 = convert zext i64 u32 %tag
+    %t10 = convert zext i128 i64 %number
+    %t11 = convert zext i128 i64 %t9
+    %t12 = binary shl i128 %t11, 64
+    %t13 = binary or i128 %t10, %t12
+    return i128 %t13
+}
+function @sum(%cursor : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    jump ^loop
+
+  block ^loop:
+    %t1 = phi i64 [^entry: 0, ^token: %more]
+    %result = call i128 @next(%cursor)
+    %t3 = convert trunc i64 i128 %result
+    %t4 = binary ushr i128 %result, 64
+    %t5 = convert trunc i64 i128 %t4
+    %tag_6 = convert trunc u8 i64 %t5
+    %some_7 = cmp ne u8 %tag_6, 11
+    branch %some_7, ^token_2, ^error
+
+  block ^token_2:
+    %t8 = convert trunc u32 i64 %t5
+    %tag = convert trunc u8 u32 %t8
+    %some = cmp ne u8 %tag, 11
+    branch %some, ^token, ^error
+
+  block ^token:
+    %t11 = convert zext i64 u32 %t8
+    %t12 = binary ushr i64 %t11, 8
+    %t13 = convert trunc u8 i64 %t12
+    %wide = convert zext i64 u8 %t13
+    %product = binary mul i64 %wide, %t3
+    %more = binary add i64 %t1, %product
+    jump ^loop
+
+  block ^error:
+    %all = binary add i64 %t1, %t3
+    return i64 %all
+}
+function @token(%index : i64, %known : i1) -> i128 [no_inline=yes] {
+  block ^entry:
+    branch %known, ^copy, ^join
+
+  block ^copy:
+    %tokens = addr @tokens
+    %offset = binary mul i64 %index, 16
+    %from = index i8 %tokens, %offset
+    %t4 = load i64 %from
+    %t5 = index i8 [projection=field] %from, 8
+    %t6 = load u32 %t5
+    %t7 = convert zext i64 u32 %t6
+    jump ^join
+
+  block ^join:
+    %t8 = phi i64 [^copy: %t7, ^entry: 11]
+    %t9 = phi i64 [^copy: %t4, ^entry: 7]
+    %t10 = convert zext i128 i64 %t9
+    %t11 = convert zext i128 i64 %t8
+    %t12 = binary shl i128 %t11, 64
+    %t13 = binary or i128 %t10, %t12
+    return i128 %t13
+}
+function @main() -> i32 [role=entry] {
+  slot $cursor : i64
+
+  block ^entry:
+    store i64 0, $cursor
+    %cursor = addr $cursor
+    %sum = call i64 @sum(%cursor)
+    %wrong = cmp ne i64 %sum, 153
+    branch %wrong, ^bad, ^tokens
+
+  block ^tokens:
+    %third = call i128 @token(2, 1)
+    %t5 = convert trunc i64 i128 %third
+    %t6 = binary ushr i128 %third, 64
+    %rest = convert trunc u32 i128 %t6
+    %wide = convert zext i64 u32 %rest
+    %one = binary add i64 %wide, %t5
+    %wrong2 = cmp ne i64 %one, 2056
+    branch %wrong2, ^bad, ^nothing
+
+  block ^nothing:
+    %none = call i128 @token(2, 0)
+    %t12 = convert trunc i64 i128 %none
+    %t13 = binary ushr i128 %none, 64
+    %rest2 = convert trunc u32 i128 %t13
+    %wide2 = convert zext i64 u32 %rest2
+    %two = binary add i64 %wide2, %t12
+    %wrong3 = cmp ne i64 %two, 18
+    %t18 = convert trunc i32 i64 %wrong3
+    return i32 %t18
+
+  block ^bad:
+    return i32 1
+}

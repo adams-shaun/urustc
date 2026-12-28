@@ -101,6 +101,18 @@ fn words_cut(facts: &SlotFacts) -> u64 {
     })
 }
 
+/// Whether a copy begins or ends in the middle of an eightbyte that is part of
+/// an `i128`.
+fn pair_cut(facts: &SlotFacts, size: u64) -> bool {
+    let cuts = |f: &Field| {
+        let mut ends = facts.spans.iter().flat_map(|&(first, end)| [first, end]);
+        ends.any(|at| !at.is_multiple_of(8) && f.offset < at && at < f.offset + 16)
+    };
+    facts.candidate.get()
+        && facts.indexed.is_empty()
+        && (facts.fields.iter()).any(|f| split_wide(*f, size) && cuts(f))
+}
+
 fn words_refused(facts: &SlotFacts, size: u64) -> u64 {
     if !facts.indexed.is_empty() || size > 8 * u64::from(kMaxFields) {
         return u64::MAX;
@@ -211,6 +223,28 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
             }
         }
         self.move_halves(&words)
+    }
+
+    /// Moves the two eightbytes of an `i128` one by one where a copy begins or
+    /// ends in the middle of one of them.
+    ///
+    /// An object of twelve bytes is passed and returned as one `i128`, and
+    /// copied as twelve bytes. The slot can only have a field that ends where
+    /// the copy does if nothing covers more than an eightbyte.
+    pub(super) fn part_pairs(&mut self) -> Result<bool, BadAlloc> {
+        let mut parted = Vec::new();
+        let slots = &self.function.body().slots;
+        for (at, (facts, slot)) in self.analysis.facts.iter().zip(slots).enumerate() {
+            if pair_cut(facts, storage_bytes(slot.r#type)) {
+                vector::push(&mut parted, at as SlotId)?;
+            }
+        }
+        if parted.is_empty() {
+            return Ok(false);
+        }
+        self.move_parts(TypeKind::I128, |place| {
+            place.offset % 8 == 0 && parted.binary_search(&place.slot).is_ok()
+        })
     }
 
     /// Where a load or store reads or writes in a slot.
@@ -361,6 +395,19 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
     }
 
     fn move_halves(&mut self, words: &[Words]) -> Result<bool, BadAlloc> {
+        self.move_parts(TypeKind::I64, |place| {
+            place.offset % 8 == 0
+                && words[place.slot as usize].parted >> (place.offset / 8) & 1 != 0
+        })
+    }
+
+    /// Moves every value of type `whole` that is at one of the `parted` places
+    /// as two halves.
+    fn move_parts(
+        &mut self,
+        whole: TypeKind,
+        parted: impl Fn(&SlotAddress) -> bool,
+    ) -> Result<bool, BadAlloc> {
         let mut changed = false;
         for at in 0..self.function.body().layout.len() {
             let block = self.function.body().layout[at];
@@ -368,20 +415,19 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
             let mut i = self.function.body().blocks[block as usize].first;
             while i != kNoId {
                 let inst = self.function.body().instructions[i as usize];
-                let zero = scalar_zero(&inst) && inst.immediate == 8;
-                let word = inst.r#type.kind() == TypeKind::I64 && inst.flags & IF_VOLATILE.0 == 0;
+                let zero = whole == TypeKind::I64 && scalar_zero(&inst) && inst.immediate == 8;
+                let word = inst.r#type.kind() == whole && inst.flags & IF_VOLATILE.0 == 0;
                 let address = match inst.op {
                     Opcode::Load if word => inst.ops[0],
                     Opcode::Store if word => inst.ops[1],
                     Opcode::ZeroInit if zero => inst.ops[0],
                     _ => Value::none(),
                 };
-                let place = self.place_in_slot(address).filter(|place| {
-                    place.offset % 8 == 0
-                        && words[place.slot as usize].parted >> (place.offset / 8) & 1 != 0
-                });
-                if let Some(place) = place {
-                    let types = self.types_of_halves(&place);
+                if let Some(place) = self.place_in_slot(address).filter(&parted) {
+                    let types = match whole {
+                        TypeKind::I128 => [Type::scalar(TypeKind::I64); 2],
+                        _ => self.types_of_halves(&place),
+                    };
                     if inst.op == Opcode::Load {
                         self.load_halves(block, &mut prev, i, types)?;
                     } else {
@@ -429,6 +475,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
     ) -> Result<(), BadAlloc> {
         let whole = self.function.body().instructions[id as usize];
         let word = whole.r#type;
+        let bytes = storage_bytes(types[0]) as i64;
         let mut halves = [Value::none(); 2];
         for (side, value) in halves.iter_mut().enumerate() {
             let half = types[side];
@@ -436,7 +483,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
             let address = whole.ops[0];
             load.ops[0] = match side {
                 0 => address,
-                _ => self.pointer_at(block, prev, address, 4, whole.location)?,
+                _ => self.pointer_at(block, prev, address, bytes, whole.location)?,
             };
             load.location = whole.location;
             let loaded = self.then(block, prev, load)?;
@@ -450,7 +497,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
         let mut shift = make_instruction(Opcode::Binary, word);
         shift.sub = BinaryOp::Shl.0;
         shift.ops[0] = halves[1];
-        shift.ops[1] = integer_value(self.function.body_mut(), integer_literal(32))?;
+        shift.ops[1] = integer_value(self.function.body_mut(), integer_literal(8 * bytes))?;
         shift.location = whole.location;
         let high = self.then(block, prev, shift)?;
         let mut join = make_instruction(Opcode::Binary, word);
@@ -473,13 +520,21 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
         types: [Type; 2],
     ) -> Result<(), BadAlloc> {
         let whole = self.function.body().instructions[id as usize];
-        let word = Type::scalar(TypeKind::I64);
+        let bytes = storage_bytes(types[0]) as i64;
+        let word = match whole.op {
+            Opcode::ZeroInit => Type::scalar(TypeKind::I64),
+            _ => whole.r#type,
+        };
         let value = whole.ops[0];
         let address = whole.ops[usize::from(whole.op == Opcode::Store)];
         let constant = match whole.op {
-            Opcode::ZeroInit => Some(0),
+            Opcode::ZeroInit => Some([0; 2]),
             _ if value.is(ValueKind::Integer) => {
-                Some(self.function.body().literals[value.index as usize].low)
+                let Literal { low, high } = self.function.body().literals[value.index as usize];
+                Some(match bytes {
+                    8 => [low, high],
+                    _ => [low & 0xffff_ffff, low >> 32],
+                })
             }
             _ => None,
         };
@@ -488,7 +543,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
             store.location = whole.location;
             store.ops[0] = if let Some(bits) = constant {
                 let half = Literal {
-                    low: bits >> (32 * side) & 0xffff_ffff,
+                    low: bits[side],
                     high: 0,
                 };
                 let half = normalize_integer(types[side], half);
@@ -499,7 +554,8 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                     let mut shift = make_instruction(Opcode::Binary, word);
                     shift.sub = BinaryOp::UShr.0;
                     shift.ops[0] = value;
-                    shift.ops[1] = integer_value(self.function.body_mut(), integer_literal(32))?;
+                    let count = integer_literal(8 * bytes);
+                    shift.ops[1] = integer_value(self.function.body_mut(), count)?;
                     shift.location = whole.location;
                     from = self.then(block, prev, shift)?;
                 }
@@ -514,7 +570,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                 store.ops[1] = address;
                 *prev = self.emit(block, *prev, store, Type::scalar(TypeKind::Void))?;
             } else {
-                store.ops[1] = self.pointer_at(block, prev, address, 4, whole.location)?;
+                store.ops[1] = self.pointer_at(block, prev, address, bytes, whole.location)?;
                 store.next = self.function.body().instructions[id as usize].next;
                 self.function.body_mut().instructions[id as usize] = store;
             }

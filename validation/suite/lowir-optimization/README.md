@@ -822,6 +822,15 @@ twelve bytes comes back from a call in one `i128`, and the store covers the
 copy of its fields. Once the `i128` is two halves, look at the slot again: it
 has a store for each half now, and the copy ends in the middle of the second.
 
+Do not wait that long where only the slot is in the way. In
+`791-a-pair-with-a-short-copy` (`tests/regression/o2`), an `i128` is stored in a
+slot, a byte of it is tested, and a copy takes twelve bytes. No field can end
+where the copy ends as long as one access covers all sixteen. Before the slot is
+split, load and store each half of such an `i128` by itself, constants included;
+an `i128` that no copy cuts can stay whole. When this comes only after inlining
+and the scalar rounds, a slot in a loop keeps the bytes of the round before
+beside a new tag, and the loop carries them (`sum`).
+
 In `675-slot-sharing-cold-traps-and-wide-literals`, propagate `cold=yes`
 across wrappers of cold callees (`cold_wrapper`) without marking warm
 callers (`warm_caller`), merge duplicate cold `abort()` tail blocks

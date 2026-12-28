@@ -1,0 +1,9 @@
+# explicit-outcomes
+
+count(/ = phi /) == 1 in @sum
+none(/ = select /) in @sum
+none(/ = binary and /) in @sum
+none(slot) in @sum
+none(copyobj) in @sum
+none(slot) in @token
+none(copyobj) in @token
