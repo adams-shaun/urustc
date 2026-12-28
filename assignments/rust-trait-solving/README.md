@@ -652,6 +652,15 @@ An implementation is chosen again when a generic function is compiled for
 concrete types. That choice must see the same difference, although lifetimes are
 erased by then.
 
+Auto traits have a stricter rule. A crate implements another crate's `Send`,
+`Sync` or `Unpin` for
+[its own structs, enums and unions](../../validation/suite/rust-trait-solving/tests/spec/hosted-auto-trait-subjects/main.rs),
+and not for a reference, a tuple or a
+[`Box` of one](../../validation/suite/rust-trait-solving/tests/spec/hosted-auto-trait-box-reject/main.rs).
+No implementation covers a trait object, whichever crate declares the auto trait:
+an object has exactly the auto traits its type names. Otherwise safe code could
+[pin a value that can still move](../../validation/suite/rust-trait-solving/tests/spec/hosted-auto-trait-object-reject/main.rs).
+
 Coherence asks whether headers can coexist, separately from whether a particular
 caller proves their predicates. Missing implementations in the current registry
 are not general negative evidence about other compatible implementations. Preserve

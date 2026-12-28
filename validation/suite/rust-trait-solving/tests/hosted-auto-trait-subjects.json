@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-auto-trait-subjects/main.rs",
+  "source_sha256": "ce0825d1f0c3b877ee3b3336b1aec47e3e2f70308fc31dbacbd3fc8715d97015",
+  "stdout": "15 18\n"
+}

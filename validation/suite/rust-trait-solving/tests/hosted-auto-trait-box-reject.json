@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-auto-trait-box-reject/main.rs",
+  "source_sha256": "3c93565562b628e53fcb6be2e8e6f330c23c4deee47c18987957879ec1fb2869",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "auto trait of another crate requires a type of this crate"
+  }
+}

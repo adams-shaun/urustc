@@ -338,17 +338,43 @@ impl Cx<'_> {
         // An imported crate's trait is as foreign as the library's (the
         // reference reports its uncovered parameter as an orphan).
         let imported = self.library_trait(tref.def).is_none();
-        if imported && !self.k.imported.contains(tref.def) {
-            return Ok(());
-        }
+        let foreign = !imported || self.k.imported.contains(tref.def);
         let inputs = self.out.types.list(tref.targs).iter().copied();
         let message = match self.first_input(inputs) {
-            Orphan::Local => return Ok(()),
-            Orphan::Uncovered if !imported => UNCOVERED,
-            _ => ORPHAN,
+            _ if !foreign => self.auto_subject(self_def, tref, false),
+            Orphan::Local => self.auto_subject(self_def, tref, true),
+            Orphan::Uncovered if !imported => Some(UNCOVERED),
+            _ => Some(ORPHAN),
+        };
+        let Some(message) = message else {
+            return Ok(());
         };
         let (file, node, _) = self.item_of(self_def);
         Err(self.error(file, node, message))
+    }
+
+    /// The error of implementing auto trait application `tref`, one of
+    /// another crate's traits when `foreign`, for its `Self` (E0321).
+    ///
+    /// An object has exactly the auto traits its type names, and a type
+    /// built into the language those its parts have. Other code relies on
+    /// both, so an implementation may not say otherwise: only the crate's
+    /// own aggregates implement a foreign auto trait, and no object or
+    /// unsized parameter any.
+    fn auto_subject(&mut self, owner: u32, tref: TraitRef, foreign: bool) -> Option<&'static str> {
+        if !self.out.traits.is_auto(tref.def) && self.builtin_auto(tref.def).is_none() {
+            return None;
+        }
+        let &subject = self.out.types.list(tref.targs).first()?;
+        match self.out.types.kind(subject) {
+            TyKind::Adt { def, .. } | TyKind::Foreign { def, .. } if foreign => {
+                (self.local_def(def) != Orphan::Local).then_some(AUTO_FOREIGN)
+            }
+            _ if foreign => Some(AUTO_FOREIGN),
+            TyKind::Dynamic { .. } => Some(AUTO_UNSIZED),
+            TyKind::Param { .. } if !self.sized_in(owner, subject) => Some(AUTO_UNSIZED),
+            _ => None,
+        }
     }
 
     /// The class of the first of a trait application's `inputs` that is
@@ -378,6 +404,7 @@ impl Cx<'_> {
                     Some(&inner) if self.k.imported.fundamental(def) => t = inner,
                     _ => return self.local_def(def),
                 },
+                TyKind::Foreign { def, .. } => return self.local_def(def),
                 TyKind::Dynamic { shape, .. } => {
                     return self.local_def(self.out.types.dyn_shape(shape).principal);
                 }
@@ -436,6 +463,11 @@ pub(super) const ORPHAN: &str = "library trait implementation requires a local t
 /// E0210: an uncovered type parameter precedes the first local input.
 pub(super) const UNCOVERED: &str =
     "uncovered parameter precedes the first local implementation type";
+
+/// E0321: a foreign auto trait for another type than a local aggregate.
+const AUTO_FOREIGN: &str = "auto trait of another crate requires a type of this crate";
+/// E0321: an auto trait for an object or a parameter that may be one.
+const AUTO_UNSIZED: &str = "auto trait implementation cannot cover a trait object";
 
 /// The `Output` of the library's implementation of operator trait `kind`
 /// for primitive `self_ty` with right operand `rhs` (`None` for `Neg`
