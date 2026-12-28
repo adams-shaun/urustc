@@ -15,7 +15,7 @@ use super::Lower;
 use super::consteval::{EResult, Stop};
 use super::func::Frame;
 use crate::lowered::{Term, Ty};
-use crate::names::NONE;
+use crate::names::{FxMap, NONE};
 use crate::types::ty::{self, TyId, TyKind};
 
 const UNINHABITED: &str = "attempted to instantiate an uninhabited type";
@@ -51,7 +51,7 @@ impl Lower<'_> {
             "assert_mem_uninitialized_valid" => (1, InitFault::Uninitialized),
             _ => return None,
         };
-        (!self.init_valid(t, fill)).then_some(fault)
+        (!self.init_valid(t, fill, &mut FxMap::default())).then_some(fault)
     }
 
     /// Check `name` of type `t` in a constant.
@@ -88,8 +88,12 @@ impl Lower<'_> {
     }
 
     /// Whether memory of type `t` whose bytes are all `fill`, 0 or 1, is
-    /// taken for a valid value.
-    fn init_valid(&self, t: TyId, fill: u8) -> bool {
+    /// taken for a valid value. The first type that is not ends the walk, and
+    /// a type it has `seen` is not looked at again.
+    fn init_valid(&self, t: TyId, fill: u8, seen: &mut FxMap<TyId, ()>) -> bool {
+        if seen.insert(t, ()).is_some() {
+            return true;
+        }
         let (types, layouts) = (&self.typed.types, &self.typed.layouts);
         let layout = layouts.get(t);
         if !layout.is_inhabited() {
@@ -98,7 +102,7 @@ impl Lower<'_> {
         match types.kind(t) {
             TyKind::Reference { referent, .. } => fill != 0 && self.dangles(referent),
             TyKind::Pattern { base, .. } => {
-                self.scalar_valid(t, fill) && self.init_valid(base, fill)
+                self.scalar_valid(t, fill) && self.init_valid(base, fill, seen)
             }
             // An enum with a tag, whose fields are not looked at.
             TyKind::Adt { .. } if self.only_variant(t).is_none() => self.tag_valid(t, fill),
@@ -107,9 +111,9 @@ impl Lower<'_> {
                 let boxed = self.boxed(t);
                 boxed.is_none_or(|boxed| fill != 0 && self.dangles(boxed))
                     && match self.vector_shape(t) {
-                        Some((lane, count)) => count == 0 || self.init_valid(lane, fill),
+                        Some((lane, count)) => count == 0 || self.init_valid(lane, fill, seen),
                         None => (self.only_variant(t).into_iter().flatten())
-                            .all(|(field, _)| self.init_valid(field, fill)),
+                            .all(|(field, _)| self.init_valid(field, fill, seen)),
                     }
             }
             _ => self.scalar_valid(t, fill),

@@ -5,10 +5,12 @@
 //! Such a place neither ends its block nor coerces to another type
 //! (rustc's `expr_guaranteed_to_constitute_read_for_never`).
 //!
-//! The parents are searched only for a place found to have type `!`.
+//! The body's parents are listed once a place is found to have type `!`.
 
 use super::body::Body;
 use super::infer::T;
+use crate::names::FxMap;
+use crate::names::walk;
 use crate::syntax::{Ast, BinOp, Kind, NodeId, PatFlavor, UnOp};
 
 impl Body<'_, '_> {
@@ -21,25 +23,24 @@ impl Body<'_, '_> {
     /// Whether evaluating `node`, of type `!`, yields its value.
     pub(super) fn reads_never(&mut self, node: NodeId) -> bool {
         let inner = self.ungrouped(node);
-        !self.is_place(inner) || reads(self.ast, inner)
+        if !self.is_place(inner) {
+            return true;
+        }
+        let (ast, root) = (self.ast, self.root);
+        let parents = (self.sem.parents).get_or_insert_with(|| walk::parents(ast, root));
+        reads(ast, parents, inner)
     }
 }
 
-/// Whether the parent of place `node` reads it.
-pub(super) fn reads(ast: &Ast, mut node: NodeId) -> bool {
-    // A parent follows its operands, but for one that stands in a macro
-    // call's node.
-    let nodes = ast.nodes();
-    let mut left = nodes.len();
-    let mut at = node.index() as usize;
-    while left > 0 {
-        left -= 1;
-        at = if at + 1 == nodes.len() { 0 } else { at + 1 };
-        let holder = NodeId::from_index(at as u32);
-        match nodes[at].kind {
-            Kind::Group(inner) | Kind::Attributed { owned: inner, .. } if inner == node => {
-                node = holder;
-                left = nodes.len();
+/// Whether the parent of place `node` reads it, by the `parents` of the
+/// body's nodes.
+fn reads(ast: &Ast, parents: &FxMap<u32, u32>, mut node: NodeId) -> bool {
+    while let Some(&parent) = parents.get(&node.index()) {
+        let parent = NodeId::from_index(parent);
+        match ast.node(parent).kind {
+            Kind::Group(_) | Kind::Attributed { .. } => {
+                node = parent;
+                continue;
             }
             Kind::Unary {
                 op: UnOp::Borrow | UnOp::BorrowMut | UnOp::RawConst | UnOp::RawMut,
@@ -72,6 +73,7 @@ pub(super) fn reads(ast: &Ast, mut node: NodeId) -> bool {
             }
             _ => {}
         }
+        break;
     }
     true
 }

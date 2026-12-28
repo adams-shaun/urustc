@@ -36,9 +36,10 @@ pub struct Alive {
 }
 
 impl Alive {
-    /// What `bounds` leave live, where `longer` pairs the arguments known
-    /// to outlive others; `None` for every argument.
-    fn new(bounds: &Bounds, longer: impl FnOnce() -> Option<Vec<(u32, u32)>>) -> Option<Alive> {
+    /// What `bounds` leave live, where `longer` gives the lifetimes known to
+    /// outlive others and which of the lifetimes each argument is; `None` for
+    /// every argument.
+    fn new(bounds: &Bounds, longer: impl FnOnce() -> Option<(Longer, Vec<u32>)>) -> Option<Alive> {
         let &first = bounds.first()?;
         if bounds.contains(&None) {
             return Some(Alive::default());
@@ -50,25 +51,26 @@ impl Alive {
                 untyped: false,
             });
         }
-        let longer = longer()?;
-        let mut args: Option<Vec<u32>> = None;
-        for &bound in bounds.iter().flatten() {
-            let mut outliving = vec![bound];
-            let mut at = 0;
-            while let Some(&short) = outliving.get(at) {
-                at += 1;
-                for &(long, _) in longer.iter().filter(|p| p.1 == short) {
-                    if !outliving.contains(&long) {
-                        outliving.push(long);
-                    }
+        let (longer, lifetimes) = longer()?;
+        let mut longs: FxMap<u32, Vec<u32>> = FxMap::default();
+        for (long, short) in longer.0 {
+            longs.entry(short).or_default().push(long);
+        }
+        let mut distinct: Vec<u32> = bounds.iter().flatten().copied().collect();
+        distinct.sort_unstable();
+        distinct.dedup();
+        let mut args: Vec<u32> = (0..lifetimes.len() as u32).collect();
+        for bound in distinct {
+            // (Through a lifetime that is no argument, too.)
+            let mut outliving = FxMap::default();
+            let mut next = vec![lifetimes[bound as usize]];
+            while let Some(short) = next.pop() {
+                if outliving.insert(short, ()).is_none() {
+                    next.extend(longs.get(&short).into_iter().flatten());
                 }
             }
-            match &mut args {
-                Some(args) => args.retain(|a| outliving.contains(a)),
-                None => args = Some(outliving),
-            }
+            args.retain(|&a| outliving.contains_key(&lifetimes[a as usize]));
         }
-        let args = args.unwrap_or_default();
         Some(Alive {
             args,
             untyped: true,
@@ -87,8 +89,9 @@ pub(super) enum Kept {
 impl RTypes {
     /// What a value of `ty` keeps live. `clauses` are the body's
     /// assumptions of associated types for every lifetime (`for<'a>
-    /// T::Out<'a>: 'static`). One bound is enough: all the value holds
-    /// outlives it.
+    /// T::Out<'a>: 'static`). One bound is enough, since all the value holds
+    /// outlives it: `'static` before another, and a declared one before one
+    /// assumed.
     pub(super) fn kept(&self, ty: RTy, clauses: &[Clause]) -> Kept {
         let (declared, args, targs) = match self.t.kind(ty) {
             TyKind::Opaque { id, args, targs } => {
@@ -100,6 +103,19 @@ impl RTypes {
             } => (self.assoc_alive.get(&def), args, targs),
             _ => return Kept::All,
         };
+        let mut assumed = None;
+        for &(subject, bound) in clauses {
+            let mut met = Match::default();
+            if self.agree(subject, ty, 0, &mut met)
+                && let Some(way) = met.way(bound)
+                && way.equal.is_empty()
+            {
+                if way.bound == STATIC {
+                    return Kept::Args(Vec::new());
+                }
+                assumed.get_or_insert(way.bound);
+            }
+        }
         let typed = || self.t.list(targs).iter().any(|&t| self.t.has_regions(t));
         if let Some(alive) = declared
             && (!alive.untyped || !typed())
@@ -108,17 +124,7 @@ impl RTypes {
             let kept = alive.args.iter().map(|&k| args[k as usize]);
             return Kept::Args(kept.map(Region::from_raw).collect());
         }
-        for &(subject, bound) in clauses {
-            let mut met = Match::default();
-            if self.agree(subject, ty, 0, &mut met)
-                && let Some(way) = met.way(bound)
-                && way.equal.is_empty()
-            {
-                let kept = (way.bound != STATIC).then(|| rty::region(way.bound));
-                return Kept::Args(kept.into_iter().collect());
-            }
-        }
-        Kept::All
+        assumed.map_or(Kept::All, |bound| Kept::Args(vec![rty::region(bound)]))
     }
 }
 
@@ -297,12 +303,13 @@ pub fn opaques(typed: &Typed, contracts: &FxMap<u32, AdtDecl>) -> Vec<Option<Ali
                 for &ty in header.iter().chain(member) {
                     longer.formed((typed, contracts), ty, 0);
                 }
-                let at = |r: u32| {
-                    let r = Region::bound(0, r).raw();
-                    captures.iter().position(|&c| c == r).map(|k| k as u32)
+                // (A capture that is no lifetime of the function's has a
+                // number of its own.)
+                let own = |(at, &raw): (u32, &u32)| match Region::from_raw(raw).as_bound() {
+                    Some((0, k)) => k,
+                    _ => u32::MAX - at,
                 };
-                // (Through one that is not captured, too.)
-                Some(longer.closed(at))
+                Some((longer, (0..).zip(captures).map(own).collect()))
             })
         })
         .collect()
@@ -327,7 +334,7 @@ pub(super) fn associated(typed: &Typed, def: u32) -> Option<Alive> {
         let mut longer = Longer::default();
         longer.predicates(typed, family.map_or(&[][..], |family| &family.outlives));
         longer.predicates(typed, typed.generics_of(owner).1);
-        Some(longer.closed(Some))
+        Some((longer, (0..count).collect()))
     })
 }
 
@@ -391,39 +398,16 @@ impl Longer {
             | TyKind::Pattern { base: elem, .. }
             | TyKind::Pointer { pointee: elem, .. } => vec![elem],
             _ => {
+                // Each outlives the next, and the last the first.
                 let all = named(typed, ty, depth);
-                for &long in &all {
-                    self.0.extend(all.iter().map(|&short| (long, short)));
-                }
+                let next = all.iter().cycle().skip(1);
+                self.0.extend(all.iter().copied().zip(next.copied()));
                 return;
             }
         };
         for item in items {
             self.formed(with, item, depth);
         }
-    }
-
-    /// The pairs and what follows from them, of the lifetimes that have a
-    /// position `at`.
-    fn closed(mut self, at: impl Fn(u32) -> Option<u32>) -> Vec<(u32, u32)> {
-        self.0.sort_unstable();
-        self.0.dedup();
-        let mut from = 0;
-        while from < self.0.len() {
-            let (long, short) = self.0[from];
-            for k in 0..self.0.len() {
-                let (l, s) = self.0[k];
-                let more = [(l == short, (long, s)), (s == long, (l, short))];
-                for (follows, pair) in more {
-                    if follows && !self.0.contains(&pair) {
-                        self.0.push(pair);
-                    }
-                }
-            }
-            from += 1;
-        }
-        let pairs = self.0.iter();
-        pairs.filter_map(|&(l, s)| Some((at(l)?, at(s)?))).collect()
     }
 }
 
@@ -432,11 +416,9 @@ fn named(typed: &Typed, ty: TyId, depth: u32) -> Vec<u32> {
     let mut out = Vec::new();
     let mut budget = u32::MAX;
     rty::visit_free(&typed.types, ty, depth, &mut budget, &mut |r| {
-        if let Some((0, k)) = r.as_bound()
-            && !out.contains(&k)
-        {
-            out.push(k);
-        }
+        out.extend(r.as_bound().filter(|r| r.0 == 0).map(|r| r.1));
     });
+    out.sort_unstable();
+    out.dedup();
     out
 }

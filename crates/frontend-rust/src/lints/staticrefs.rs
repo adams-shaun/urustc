@@ -28,9 +28,10 @@
 //! bodies. Only the bodies of a file holding a finding are walked.
 
 use super::nullargs::NULL_ARGUMENT;
-use super::patterns::{node_levels, parents, report_arms};
+use super::patterns::{node_levels, report_arms};
 use super::provenance::{Candidates, Found};
 use super::{LResult, Level, Lint, LintError, Linter};
+use crate::names::walk::parents;
 use crate::names::{FxMap, walk};
 use crate::syntax::{Ast, BlockFlavor, Kind, NodeId, UnOp};
 use crate::types::foreign::UnsafeQueue;

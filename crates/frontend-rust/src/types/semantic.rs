@@ -226,6 +226,9 @@ pub struct Arguments {
 /// inference ends.
 #[derive(Default)]
 pub struct Pending {
+    /// The parents of the body's nodes, once asked for
+    /// ([`super::neverplace`]).
+    pub parents: Option<crate::names::FxMap<u32, u32>>,
     /// The body's assumptions are its owner's own, without result
     /// contracts ([`Body::declaration_goals`]).
     pub direct_env: bool,

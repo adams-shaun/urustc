@@ -28,7 +28,10 @@ pub fn check_unreachable(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> 
         }
         if body.as_ref().is_none_or(|b| b.0 != (m.file, m.root)) {
             let ast = &linter.k.files[m.file as usize].ast;
-            body = Some(((m.file, m.root), parents(ast, NodeId::from_index(m.root))));
+            body = Some((
+                (m.file, m.root),
+                walk::parents(ast, NodeId::from_index(m.root)),
+            ));
         }
         report_arms(linter, typed, m, &body.as_ref().expect("the arm's body").1)?;
     }
@@ -62,22 +65,6 @@ pub(super) fn report_arms(
         )?;
     }
     Ok(())
-}
-
-/// The parent of every node below `root`.
-pub(super) fn parents(ast: &crate::syntax::Ast, root: NodeId) -> FxMap<u32, u32> {
-    let mut parent: FxMap<u32, u32> = FxMap::default();
-    let mut stack = vec![root];
-    let mut children = Vec::new();
-    while let Some(node) = stack.pop() {
-        children.clear();
-        walk::children(ast, node, &mut children);
-        for &child in &children {
-            parent.insert(child.index(), node.index());
-        }
-        stack.extend_from_slice(&children);
-    }
-    parent
 }
 
 /// The levels at `target` inside the body rooted at `root` of `def`: the

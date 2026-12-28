@@ -5,6 +5,7 @@ use crate::attr::{self, AttrInput, AttrKind};
 use crate::configuration::{AttrEffect, Captured, Config, Configurer, Effect, captured_str};
 use crate::lexer::{Token, TokenKind};
 use crate::literal::{self, Literal};
+use crate::names::FxMap;
 use crate::syntax::config::Configured;
 use crate::syntax::{Ast, ItemKind, Kind, ListId, NodeId, UnOp};
 use crate::tree::NodeKind;
@@ -74,6 +75,22 @@ pub fn chain_head(ast: &Ast, node: NodeId) -> Option<NodeId> {
         } => Some(operand),
         _ => None,
     }
+}
+
+/// The parent of every node below `root`.
+pub fn parents(ast: &Ast, root: NodeId) -> FxMap<u32, u32> {
+    let mut parent: FxMap<u32, u32> = FxMap::default();
+    let mut stack = vec![root];
+    let mut below = Vec::new();
+    while let Some(node) = stack.pop() {
+        below.clear();
+        children(ast, node, &mut below);
+        for &child in &below {
+            parent.insert(child.index(), node.index());
+        }
+        stack.extend_from_slice(&below);
+    }
+    parent
 }
 
 /// Pushes the children of `node` in source order. Attributed nodes yield

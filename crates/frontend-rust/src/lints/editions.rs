@@ -190,7 +190,7 @@ fn bare_objects(k: &crate::names::Crate) -> (Vec<Bare>, Parents) {
         let ast = &k.files[file as usize].ast;
         let parent = parents
             .entry(file)
-            .or_insert_with(|| super::patterns::parents(ast, ast.root()));
+            .or_insert_with(|| crate::names::walk::parents(ast, ast.root()));
         rewrap_params(ast, parent, node);
         let defs = items.entry(file).or_insert_with(|| item_defs(k, file));
         bares.push(place(k, (file, node), parent, defs));

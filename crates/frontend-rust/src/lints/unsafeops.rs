@@ -9,9 +9,10 @@
 //! the operation. A nested item is a body of its own, whose levels start
 //! from its lint parent whatever unsafe block surrounds it.
 
-use super::patterns::{node_levels, parents};
+use super::patterns::node_levels;
 use super::{LResult, Lint, LintError, Linter};
 use crate::names::FxMap;
+use crate::names::walk::parents;
 use crate::syntax::{Kind, NodeId};
 use crate::types::foreign::{BodyLint, UnsafeLint};
 

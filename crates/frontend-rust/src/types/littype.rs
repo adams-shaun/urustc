@@ -7,6 +7,7 @@ use super::infer::{T, VarKind, View};
 use super::ty::{self, TyId, TyKind};
 use super::{Bits, INCOMPATIBLE, Scalar, TResult, UNSUPPORTED};
 use crate::literal::IntTy;
+use crate::names::FxMap;
 use crate::syntax::{Kind, LitId, LitValue, NodeId, UnOp};
 
 const INT_RANGE: &str = "integer literal is out of range for its type";
@@ -91,6 +92,18 @@ impl Body<'_, '_> {
                 _ => None,
             })
             .collect();
+        if sources.is_empty() {
+            return Ok(());
+        }
+        // The first literal of each unknown type.
+        let mut literals: FxMap<u32, u32> = FxMap::default();
+        for &(node, ref fact) in self.facts.iter() {
+            if let PFact::Literal { ty, .. } = fact
+                && let Some(root) = self.inf.var_root(*ty)
+            {
+                literals.entry(root).or_insert(node);
+            }
+        }
         for source in sources {
             // (An earlier goal of the same literal decides it.)
             let source = self.inf.shallow(source);
@@ -100,10 +113,8 @@ impl Body<'_, '_> {
             if self.inf.var_kind(var) != VarKind::Float {
                 continue;
             }
-            let literal = self.facts.iter().find_map(|&(node, ref fact)| match fact {
-                PFact::Literal { ty, .. } if self.inf.shallow(*ty) == source => Some(node),
-                _ => None,
-            });
+            let root = self.inf.var_root(source);
+            let literal = root.and_then(|root| literals.get(&root).copied());
             self.unify(self.root, source, T::canon(ty::F32))?;
             if let Some(node) = literal {
                 self.site_lint(NodeId::from_index(node), super::SiteLint::SingleFloat)?;

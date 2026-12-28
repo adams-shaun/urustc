@@ -211,7 +211,6 @@ impl Names<'_> {
         }
     }
 
-    /// What `print` appends to an empty name.
     /// A printer of a part of this one's name.
     fn part(&self) -> Self {
         Names {
