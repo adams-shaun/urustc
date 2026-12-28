@@ -1,0 +1,4 @@
+# explicit-outcomes
+# At least one short call should fold. Later attempts may exhaust the budget.
+has(call @side) in @user
+count(call @fold) <= 17 in @user

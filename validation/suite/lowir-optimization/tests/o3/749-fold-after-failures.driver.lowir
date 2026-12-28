@@ -1,0 +1,17 @@
+# Two short calls and sixteen chains of 44 increments must add 706.
+function @side(%v : i32) -> i32 {
+  block ^entry:
+    %next = binary add i32 %v, 1
+    return i32 %next
+}
+
+function @main() -> i32 {
+  block ^entry:
+    %result = call i32 @user(0)
+    %wrong = cmp ne i32 %result, 706
+    branch %wrong, ^bad, ^good
+  block ^bad:
+    return i32 1
+  block ^good:
+    return i32 0
+}

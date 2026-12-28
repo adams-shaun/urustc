@@ -1075,6 +1075,13 @@ Each thread has its own copy of the variables, so none of these addresses is
 the same in the whole program. Do not put them in a table or in the initial
 value of a global: compute them in the thread that uses them.
 
+In `749-fold-after-failures`, the first and last calls to `fold` both pass
+zero. Each can shrink to a single call to `side`. The sixteen calls between
+them each leave a long chain of calls. If you limit how often you try a
+large function, check the limit even when you have seen the arguments before.
+Compare the output with one worker and several. A worker that looks ahead
+must make the same decision as one that visits the calls in order.
+
 The guarded-publication fixture (`600-guarded-record-publication`) asks
 `publish` to write the result without a whole-object staging copy. One
 approach writes the final fields directly on the fast arm and initializes

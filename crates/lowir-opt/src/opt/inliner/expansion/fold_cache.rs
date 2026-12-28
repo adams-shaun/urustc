@@ -57,6 +57,8 @@ pub(super) struct Asked {
     request: Request,
     /// None if it took the callee for one that has failed too often.
     folded: Option<Arc<Folded>>,
+    /// After this failure the task reused a successful earlier answer.
+    reused_after: bool,
 }
 
 /// The copies of one callee up to the wave's turn, for the threads ahead.
@@ -431,14 +433,26 @@ impl InlineWaveRunner<'_> {
         request: Request,
         call: &Instruction,
     ) -> Result<Option<Arc<Folded>>, BadAlloc> {
-        let ahead = self.ahead_.as_ref().expect("a thread ahead of the turn");
-        if let Some(asked) = ahead.asked.iter().find(|asked| asked.request == request) {
-            return Ok(asked.folded.clone());
-        }
-        let failed = |asked: &&Asked| {
+        let ahead = self.ahead_.as_mut().expect("a thread ahead of the turn");
+        let failed = |asked: &Asked| {
             asked.request.callee == request.callee && !is_usable(asked.folded.as_ref())
         };
-        let failures = ahead.asked.iter().filter(failed).count() as u32;
+        if let Some(at) = ahead
+            .asked
+            .iter()
+            .position(|asked| asked.request == request)
+        {
+            let folded = ahead.asked[at].folded.clone();
+            // Even a hit needs room under the failure limit. Only the last
+            // intervening failure of this callee needs a check in the turn.
+            if is_usable(folded.as_ref())
+                && let Some(last) = ahead.asked[at + 1..].iter_mut().rev().find(|a| failed(a))
+            {
+                last.reused_after = true;
+            }
+            return Ok(folded);
+        }
+        let failures = ahead.asked.iter().filter(|a| failed(a)).count() as u32;
         let known = {
             let known = ahead.known_folds(request.callee);
             let mut copies = known.copies.iter().filter(|_| known.settled);
@@ -460,6 +474,7 @@ impl InlineWaveRunner<'_> {
         ahead.asked.push(Asked {
             request,
             folded: folded.clone(),
+            reused_after: false,
         });
         Ok(folded)
     }
@@ -468,7 +483,12 @@ impl InlineWaveRunner<'_> {
     /// Whether all answers are the thread's; if not, nothing is asked.
     pub(super) fn confirm(&mut self, asked: &[Asked]) -> bool {
         let kept = self.folded_entries_.len();
-        for Asked { request, folded } in asked {
+        for Asked {
+            request,
+            folded,
+            reused_after,
+        } in asked
+        {
             let mut missed = false;
             let answer = self.answer(request, |_| {
                 missed = folded.is_none();
@@ -479,7 +499,10 @@ impl InlineWaveRunner<'_> {
                 Ok(_) => !missed && !is_usable(folded.as_ref()),
                 Err(BadAlloc) => false,
             };
-            if !same {
+            if !same
+                || (*reused_after
+                    && self.folded_failures_[request.callee as usize] >= kFoldedFailures)
+            {
                 self.forget_folds(kept);
                 return false;
             }

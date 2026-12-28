@@ -203,3 +203,40 @@ fn a_program_is_the_same_on_any_number_of_threads() {
         }
     }
 }
+
+#[test]
+fn a_repeated_fold_obeys_the_failure_limit_on_every_thread() {
+    // A zero mode leaves one call. Each other mode makes a different
+    // oversized copy. The last zero is a cache hit only below the limit.
+    let mut helper = String::from(
+        "declare function @side(%v : i32) -> i32
+function @fold(%s0 : i32, %mode : i32) -> i32 {
+  block ^entry:
+    %bits = binary and i32 %mode, 31
+    %zero = cmp eq i32 %bits, 0
+    branch %zero, ^short, ^long
+  block ^short:
+    %q = call i32 @side(%s0)
+    return i32 %q
+  block ^long:
+",
+    );
+    for n in 1..=44 {
+        writeln!(helper, "    %s{n} = call i32 @side(%s{})", n - 1).unwrap();
+    }
+    helper.push_str("    return i32 %s44\n}\n");
+    for failures in [15, 16] {
+        let mut source = helper.clone();
+        source.push_str("function @user(%v0 : i32) -> i32 {\n  block ^entry:\n");
+        for (i, mode) in (0..=failures).chain([0]).enumerate() {
+            writeln!(source, "    %v{} = call i32 @fold(%v{i}, {mode})", i + 1).unwrap();
+        }
+        writeln!(source, "    return i32 %v{}\n}}", failures + 2).unwrap();
+        let one = optimize_on(&source, Threads::ONE);
+        let calls = body_of(&one, "user").matches("call i32 @fold(").count();
+        assert_eq!(calls, if failures == 15 { 15 } else { 17 });
+        for count in [2, 8, 32] {
+            assert_eq!(optimize_on(&source, Threads::exactly(count)), one);
+        }
+    }
+}
