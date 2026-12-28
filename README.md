@@ -25,7 +25,7 @@ urustc is a fast C, C++ and Rust compiler written in Rust.
 
 Higher is faster. Each cell stacks GitHub-hosted AMD EPYC and Intel measurements; `n/m` means unmeasured. Click any badge for the full report, host details and measured revision.
 
-### Rust (vs rustc 1.98.0)
+### Rust (vs rustc 1.101.0)
 
 | Rust workload | Compile&nbsp;at&nbsp;O0 | Compile&nbsp;at&nbsp;O3 | Runtime&nbsp;at&nbsp;O3 |
 | --- | :---: | :---: | :---: |
@@ -81,7 +81,7 @@ including the calling thread. On Linux they borrow available GNU Make jobserver 
 Without a jobserver each compiler uses its own CPU allowance, so limit concurrent
 compilations accordingly. Only `auto` opts in. The default and `-O0` stay single-threaded.
 
-`target/release/urustc` accepts rustc options and builds the standard library from `rust-src`; see [compile Rust](doc/releases.md#compile-rust-on-linux). `cargo urc build` then builds a Cargo workspace and [reuses what an edit leaves as it was](doc/incremental-builds.md). Prebuilt binaries and source archives are published on the [v0.17.1 release](https://github.com/urustc/urustc/releases/tag/v0.17.1) (see the [release guide](doc/releases.md)). Build the static and shared [LowIR C library](crates/c-api/include/lowir_interface.h) (ABI 8) with `make library`, or run the compiler in Wasmtime/browsers via the [WASI guide](doc/wasm.md).
+`target/release/urustc` accepts rustc options and builds the standard library from `rust-src`; see [compile Rust](doc/releases.md#compile-rust-on-linux). `cargo urc build` then builds a Cargo workspace and [reuses what an edit leaves as it was](doc/incremental-builds.md). Prebuilt binaries and source archives are published on the [v0.18.0 release](https://github.com/urustc/urustc/releases/tag/v0.18.0) (see the [release guide](doc/releases.md)). Build the static and shared [LowIR C library](crates/c-api/include/lowir_interface.h) (ABI 8) with `make library`, or run the compiler in Wasmtime/browsers via the [WASI guide](doc/wasm.md).
 
 More documents:
 
