@@ -14,6 +14,9 @@ mod inlining;
 #[path = "tests/scans.rs"]
 mod scans;
 
+#[path = "tests/simplification.rs"]
+mod simplification;
+
 #[path = "tests/threads.rs"]
 mod threads;
 

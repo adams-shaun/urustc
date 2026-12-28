@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+# The byte is the argument itself.
+none(/convert trunc/) in @first_of_eight
+count(/convert zext i64 u8/) == 4 in @first_of_eight

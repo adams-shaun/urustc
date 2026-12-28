@@ -689,6 +689,9 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         product.ops[0] = q;
         product.ops[1] = remainder.ops[1];
         product.location = remainder.location;
+        if Self::canonical_form(&product, &self.body().literals).0 {
+            product.ops.swap(0, 1);
+        }
         let body = self.body_mut();
         let at = append_instruction(&mut *body, product)?;
         let temp = append_temp(body, remainder.r#type, at)?;

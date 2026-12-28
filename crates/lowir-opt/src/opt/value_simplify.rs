@@ -121,6 +121,19 @@ struct DomFrame {
     bound_mark: usize,
 }
 
+/// What became of an instruction that was visited.
+enum Visit {
+    Kept,
+    /// It computes the same value in another way.
+    Rewritten,
+    /// Another value takes its place.
+    Replaced,
+}
+
+/// How often one instruction is rewritten in a run. Every rule that applies
+/// brings the instruction nearer to its source, but chains can be long.
+const kRewrites: u32 = 8;
+
 // The reference members retain raw owner identities. Instruction parameters
 // that can be edited are IDs: reacquire the slot for each write, and keep only
 // Copy snapshots across nested demands and vector growth.
@@ -1002,6 +1015,8 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             id = self.c.body.blocks.get(block_idx).must().first;
         }
         let mut prev = kNoId;
+        // The instruction that was rewritten last, and how often.
+        let mut again = (kNoId, 0);
         // `inst` views the walked instruction. A view of the body's slot lasts
         // until the next call that may edit the body; every such call that
         // returns here is followed by a fresh view, and the calls between two
@@ -1033,9 +1048,17 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                     id = resume;
                     continue;
                 }
-                if self.rewrite_and_fold(block, prev, id, before_fatal_exit)? {
-                    id = next;
-                    continue;
+                match self.rewrite_and_fold(block, prev, id, before_fatal_exit)? {
+                    Visit::Replaced => {
+                        id = next;
+                        continue;
+                    }
+                    // What it reads now may be rewritten in turn.
+                    Visit::Rewritten if again.0 != id || again.1 < kRewrites => {
+                        again = (id, if again.0 == id { again.1 + 1 } else { 1 });
+                        continue;
+                    }
+                    Visit::Rewritten | Visit::Kept => {}
                 }
             } else if !matches!(op, Opcode::Load | Opcode::Store) {
                 prev = id;
@@ -1160,7 +1183,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         prev: InstId,
         id: InstId,
         before_fatal_exit: &mut dyn FnMut(),
-    ) -> Result<bool, BadAlloc> {
+    ) -> Result<Visit, BadAlloc> {
         let mut inst = Self::inst_in(&self.c.body, id);
         let mut held: Instruction;
         let (mut op, mut sub) = (inst.op, inst.sub);
@@ -1358,10 +1381,14 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                 self.c.stats.folded.pre_increment();
             }
             self.changed = true;
-            return Ok(true);
+            return Ok(Visit::Replaced);
         }
 
-        Ok(false)
+        Ok(if rewritten {
+            Visit::Rewritten
+        } else {
+            Visit::Kept
+        })
     }
 
     fn zero_vector(&self, value: Value) -> bool {

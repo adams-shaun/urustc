@@ -1282,6 +1282,13 @@ only a byte of its second half is needed. The half is a word that already lies i
 a register. A byte cut from the `i128` needs the shift of all 128 bits first, and
 most processors have no register to do that in.
 
+In `797-a-part-below-many-others` (`tests/regression/o2`), a word is put together
+from eight bytes and its first byte is read again. A rule that takes one other
+byte away has to be applied seven times. Look at an instruction again when you
+have rewritten it, with a limit, and not only in the next run of the pass: a run
+that finishes what it starts leaves nothing to a second one, which you can leave
+out then. Give instructions that you insert their final form for the same reason.
+
 In `750-a-variant-found-by-a-mask`, the number of an enum's variant is computed
 from a tag without a branch: `tag - 250` where that is below 2, and 2 anywhere
 else. This is a function in a few pieces, each of them a constant or the tag

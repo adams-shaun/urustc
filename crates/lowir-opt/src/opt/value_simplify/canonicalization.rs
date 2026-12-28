@@ -2416,6 +2416,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             emit(body, index, ptr_ty, prev)
         };
 
+        let emitted = self.body().instructions.len() as InstId;
         let mut loaded = [Value::none(); 4];
         let last_store_dst = {
             let body = &mut *self.c.body;
@@ -2449,6 +2450,11 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             }
         };
         self.grow_facts()?;
+        for at in emitted..self.body().instructions.len() as InstId {
+            if self.inst(at).op == Opcode::Index {
+                self.merge_index_candidate(at)?;
+            }
+        }
         if from.is(ValueKind::Temp) && count > 1 {
             let u = &mut self.uses[from.index as usize];
             if *u != kManyReaders {

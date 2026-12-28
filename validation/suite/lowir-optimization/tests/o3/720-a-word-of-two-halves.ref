@@ -111,14 +111,14 @@ function @smaller_piece(%start : i64, %rounds : i32) -> i64 [no_inline=yes] {
     branch %t1, ^loop_preheader_2, ^wide_tail_5
 
   block ^loop_preheader_2:
-    %t2 = binary sub i32 %rounds, %t1
+    %t2 = binary and i32 %rounds, 1
     %t3 = copy i64 -4294967296
     %t4 = copy i64 281474976710655
     jump ^unrolled_3
 
   block ^unrolled_3:
-    %t5 = phi i32 [^loop_preheader_2: %rounds, ^unrolled_3: %t29]
-    %t6 = phi i64 [^loop_preheader_2: %start, ^unrolled_3: %t28]
+    %t5 = phi i32 [^loop_preheader_2: %rounds, ^unrolled_3: %t28]
+    %t6 = phi i64 [^loop_preheader_2: %start, ^unrolled_3: %t27]
     %t7 = convert trunc i32 i64 %t6
     %t8 = binary add i32 %t7, 1
     %t9 = binary and i64 %t6, %t3
@@ -131,49 +131,48 @@ function @smaller_piece(%start : i64, %rounds : i32) -> i64 [no_inline=yes] {
     %t16 = convert zext i64 u16 %t14
     %t17 = binary shl i64 %t16, 48
     %t18 = binary or i64 %t15, %t17
-    %t19 = convert trunc i32 i64 %t15
-    %t20 = binary add i32 %t19, 1
-    %t21 = binary and i64 %t18, %t3
-    %t22 = convert zext i64 i32 %t20
-    %t23 = binary or i64 %t21, %t22
-    %t24 = binary add u16 %t13, 2
-    %t25 = binary and i64 %t23, %t4
-    %t26 = convert zext i64 u16 %t24
-    %t27 = binary shl i64 %t26, 48
-    %t28 = binary or i64 %t25, %t27
-    %t29 = binary sub i32 %t5, 2
-    %t30 = cmp ne i32 %t2, %t29
-    branch %t30, ^unrolled_3, ^loop_exit_4
+    %t19 = binary add i32 %t7, 2
+    %t20 = binary and i64 %t18, %t3
+    %t21 = convert zext i64 i32 %t19
+    %t22 = binary or i64 %t20, %t21
+    %t23 = binary add u16 %t13, 2
+    %t24 = binary and i64 %t22, %t4
+    %t25 = convert zext i64 u16 %t23
+    %t26 = binary shl i64 %t25, 48
+    %t27 = binary or i64 %t24, %t26
+    %t28 = binary sub i32 %t5, 2
+    %t29 = cmp ne i32 %t2, %t28
+    branch %t29, ^unrolled_3, ^loop_exit_4
 
   block ^loop_exit_4:
-    branch %t29, ^wide_tail_5, ^done
+    branch %t28, ^wide_tail_5, ^done
 
   block ^wide_tail_5:
-    %t31 = phi i32 [^loop_preheader_1: %rounds, ^loop_exit_4: %t29]
-    %t32 = phi i64 [^loop_preheader_1: %start, ^loop_exit_4: %t28]
+    %t30 = phi i32 [^loop_preheader_1: %rounds, ^loop_exit_4: %t28]
+    %t31 = phi i64 [^loop_preheader_1: %start, ^loop_exit_4: %t27]
     jump ^body
 
   block ^body:
-    %t33 = phi i32 [^body: %less, ^wide_tail_5: %t31]
-    %t34 = phi i64 [^body: %t46, ^wide_tail_5: %t32]
-    %low = convert trunc i32 i64 %t34
+    %t32 = phi i32 [^body: %less, ^wide_tail_5: %t30]
+    %t33 = phi i64 [^body: %t45, ^wide_tail_5: %t31]
+    %low = convert trunc i32 i64 %t33
     %next = binary add i32 %low, 1
-    %t37 = binary and i64 %t34, -4294967296
-    %t38 = convert zext i64 i32 %next
-    %t39 = binary or i64 %t37, %t38
-    %t40 = binary ushr i64 %t34, 48
-    %piece = convert trunc u16 i64 %t40
+    %t36 = binary and i64 %t33, -4294967296
+    %t37 = convert zext i64 i32 %next
+    %t38 = binary or i64 %t36, %t37
+    %t39 = binary ushr i64 %t33, 48
+    %piece = convert trunc u16 i64 %t39
     %more = binary add u16 %piece, 1
-    %t43 = binary and i64 %t39, 281474976710655
-    %t44 = convert zext i64 u16 %more
-    %t45 = binary shl i64 %t44, 48
-    %t46 = binary or i64 %t43, %t45
-    %less = binary sub i32 %t33, 1
+    %t42 = binary and i64 %t38, 281474976710655
+    %t43 = convert zext i64 u16 %more
+    %t44 = binary shl i64 %t43, 48
+    %t45 = binary or i64 %t42, %t44
+    %less = binary sub i32 %t32, 1
     branch %less, ^body, ^done
 
   block ^done:
-    %t48 = phi i64 [^entry: %start, ^body: %t46, ^loop_exit_4: %t28]
-    return i64 %t48
+    %t47 = phi i64 [^entry: %start, ^body: %t45, ^loop_exit_4: %t27]
+    return i64 %t47
 }
 function @main() -> i32 [role=entry] {
   block ^entry:
