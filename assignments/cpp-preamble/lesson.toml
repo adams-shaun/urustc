@@ -1,6 +1,6 @@
 id = "cpp-preamble"
 title = "Reuse declarations and type facts across C++ translation units"
-revision = 11
+revision = 12
 prerequisites = "Rust iterators, bit operations and C++ declaration specifiers"
 implements = ["portable-type-facts", "declaration-match"]
 editable = ["src/preamble_facts.rs", "src/declaration_match.rs"]

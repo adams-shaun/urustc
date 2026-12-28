@@ -38,6 +38,12 @@ EXPR EMPTY
 
 Which expansion needs token pasting? Which needs a second scan? Verify that the expanded expression contains two eights. Check that an empty expansion preserves separation between adjacent words. Measure the single-token and object-like versions separately with the same headers.
 
+### Measure the cost of recording header tokens
+
+Generate two clients with a shared header, then give each client a different header of the same size. Repeat with four clients. Compare preprocessing alone with compiling objects. Count the tokens recorded and replayed, and compare the output of each client with a separate invocation. Which cost does a client pay when its header is never used again?
+
+Limit the recording to a short prefix. Use a dense array initializer followed by a macro that each client defines differently. When the prefix ends, the scanner must resume at the next byte. Check that each client sees its own macro value. Then overwrite the header in place with the same number of bytes and a different initializer. Explain why a file identity and a byte count cannot prove a hit.
+
 ## PA5 exercise in matching a complete declaration
 
 The parser has already accepted a run of simple declarations in one file. One entry describes this prototype, including its final semicolon.
@@ -55,9 +61,11 @@ Implement `matches_declaration` in **src/declaration_match.rs**. The caller supp
 3. Return `Ok(false)` on the first mismatch, or propagate the first error unchanged. Never demand a later token in either case. Return `Ok(true)` only after matching the whole slice. Stop before the next declaration.
 4. Explain how the caller can handle a run of three declarations when the middle one changes. Draw where ordinary parsing resumes and where the next lookup is allowed. A different token count can change the next starting offset.
 
-Run `cargo test --offline --locked sequence_cases` for seven checks. They cover a complete prototype, the identifier slot, a changed terminator, input errors, bad metadata and a changed middle declaration and a name after two specifiers. A matcher that always declines reuse fails the successful matches.
+Run `cargo test --offline --locked sequence_cases` for seven checks. They cover a complete prototype, the identifier slot, a changed terminator, input errors, bad metadata, a changed middle declaration and a name after two specifiers. A matcher that always declines reuse fails the successful matches.
 
 On a hit the compiler can skip the grammar decisions for that declaration. It still builds local nodes, uses the current token positions and visibility pragma, binds the local identifier, and checks the result semantically. A type containing a client-defined name goes through the ordinary grammar. The PA6 exercise below is independent.
+
+For an optional timing experiment, give the first client 2,000 prototypes with client-defined parameter types. Compare the work of trying every declaration with stopping after 128 unsuccessful candidates. Next, give two more clients the same short header containing two eligible prototypes. The first client must finish parsing, the second must still be able to record a run, and the third should replay it. Check the hit count as well as the output.
 
 ### Optional PA5 exercise in avoiding a speculative parse
 
