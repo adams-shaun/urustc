@@ -1,9 +1,9 @@
 //! The symbol map: which source function each `rg.N` is.
 //!
 //! A profile of generated code names procedures by their LowIR symbols,
-//! `rg.N` and `rg.N.iK` for definition `N`. The map has one line per
-//! function definition of the unit's crates: the number, the function's
-//! name, its file's number and the offset of its item in that file, and the
+//! `rg.N` and `rg.N.iK`, or `p$N` for one that other crates call. The map has
+//! one line per function definition of the unit's crates: that number, the
+//! function's name, its file's number and the offset of its item there, and the
 //! start of the item's first line. A line per instance follows, `iK` (`g$K`
 //! for one that the unit shares with its clients) and its function's path
 //! with its type arguments. No other output depends on it.
@@ -19,6 +19,7 @@ use crate::types::Typed;
 /// The map of `k`, with the instances in `mono`, which `program` numbers.
 pub fn render(k: &Crate, typed: &Typed, mono: &Mono, program: &Program) -> String {
     let mut out = String::new();
+    let declarations = crate::metadata::numbers::in_symbols(k, typed);
     for (def, d) in k.defs.iter().enumerate() {
         if d.kind != DefKind::Function || d.file == NONE {
             continue;
@@ -33,7 +34,8 @@ pub fn render(k: &Crate, typed: &Typed, mono: &Mono, program: &Program) -> Strin
         let line = rest.lines().next().unwrap_or("");
         let shown: String = line.chars().take(96).collect();
         let name = k.names.get(d.name);
-        let _ = writeln!(out, "{def}\t{name}\t{}\t{at}\t{shown}", d.file);
+        let number = declarations.map_or(def as u32, |all| all.number(def as u32));
+        let _ = writeln!(out, "{number}\t{name}\t{}\t{at}\t{shown}", d.file);
     }
     for (i, (instance, symbol)) in mono
         .instances

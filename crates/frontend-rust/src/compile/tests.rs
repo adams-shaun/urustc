@@ -116,11 +116,21 @@ fn library(
 
 /// [`library`], or what is wrong with it.
 fn try_library(
+    source: (&str, String),
+    role: SourceRole,
+    graph: Graph,
+    level: u32,
+) -> Result<(Vec<u8>, String), String> {
+    mapped_library(source, role, graph, level).map(|(metadata, text, _)| (metadata, text))
+}
+
+/// [`try_library`] and the map of its symbols.
+fn mapped_library(
     (name, text): (&str, String),
     source: SourceRole,
     graph: Graph,
     level: u32,
-) -> Result<(Vec<u8>, String), String> {
+) -> Result<(Vec<u8>, String, String), String> {
     // (A core is an installed library.)
     let client = matches!(source, SourceRole::Client { .. });
     let path = PathBuf::from("lib.rs");
@@ -152,6 +162,7 @@ fn try_library(
         wants: Wants {
             metadata: true,
             text: true,
+            symbols: true,
             ..Wants::default()
         },
         threads: Default::default(),
@@ -162,9 +173,10 @@ fn try_library(
     let before = diagnostics::install(Some(Box::new(Errors(errors.clone()))));
     let compiled = compile(root, &request, &mut library, &mut text);
     diagnostics::install(before);
-    compiled.map_err(|_| errors.take())?;
+    let compiled = compiled.map_err(|_| errors.take())?;
     assert!(!library.0.is_empty());
-    Ok((library.0, String::from_utf8(text).expect("text")))
+    let map = compiled.symbols.expect("a map");
+    Ok((library.0, String::from_utf8(text).expect("text"), map))
 }
 
 /// The metadata of the toolchain's core whose source goes on as `rest`.
@@ -291,6 +303,34 @@ fn symbols_do_not_change_with_a_new_item_in_a_dependency() {
         assert!(before.len() > 3, "{before:?}");
         let new = format!("fn hidden() -> u32 {{ run(|m| m) }}\nstruct Hidden(u32);\n{bottom}");
         assert_eq!(before, defined(&new, level), "-O{level}");
+    }
+}
+
+/// The map tells a function by the number that its symbol ends in.
+#[test]
+fn the_symbol_map_has_the_numbers_of_the_symbols() {
+    let top = "#![feature(no_core)]\n#![no_core]\nuse core::{Copy, Sized, Sync};\n\
+         pub fn ordinary(one: u32, two: u32) -> u32 { let kept = one; kept }\n\
+         #[inline(never)] fn hidden(one: u32) -> u32 { one }\n\
+         pub fn last(one: u32) -> u32 { ordinary(one, hidden(one)) }\n";
+    let core = hosted("pub fn before(one: u32) -> u32 { one }\n", 0);
+    let graph = Graph::of(&[("core", core.as_slice())]);
+    let made = mapped_library(("top", top.into()), of_core(), graph, 0);
+    let (_, text, map) = made.expect("a library");
+    let own = |line: &&str| line.starts_with("function @rgc$3_746f70");
+    let symbols: Vec<&str> = text.lines().filter(own).collect();
+    assert_eq!(symbols.len(), 3, "{symbols:?}");
+    for name in ["ordinary", "hidden", "last"] {
+        let mut lines = map.lines().map(|line| line.split('\t').collect::<Vec<_>>());
+        let line = lines.find(|line| line.get(1) == Some(&name));
+        let number = line.expect("a line of the map")[0];
+        let ends = [format!("$p${number}("), format!(".{number}(")];
+        let named = |symbol: &&&str| ends.iter().any(|end| symbol.contains(end));
+        assert_eq!(
+            symbols.iter().filter(named).count(),
+            1,
+            "{name}: {symbols:?}"
+        );
     }
 }
 
