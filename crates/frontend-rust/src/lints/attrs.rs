@@ -505,6 +505,31 @@ fn check_no_link(
     Ok(())
 }
 
+/// Checks attribute `track_caller` at `at` on `def`, a function of Rust's
+/// convention, which it records.
+fn check_track_caller(
+    linter: &mut Linter<'_>,
+    (file, at): (u32, u32),
+    input: AttrInput,
+    target: Target,
+    def: u32,
+) -> LResult<()> {
+    let problem = match input {
+        AttrInput::Word if target != Target::Function => Some(TRACK_OWNER),
+        AttrInput::Word if def != NONE && !is_rust_abi_fn(linter.k, def) => Some(TRACK_ABI),
+        AttrInput::Word if !linter.source_core && !linter.k.hosted => Some(TRACK_SOURCE),
+        AttrInput::Word => None,
+        _ => Some(POLICY_WORD),
+    };
+    if let Some(message) = problem {
+        return Err(LintError::new(file, at, message));
+    }
+    if def != NONE {
+        linter.tracked.insert(def, ());
+    }
+    Ok(())
+}
+
 /// Checks one owner's attributes; `def` is a function, type or trait whose `#[must_use]`
 /// message is recorded, or [`NONE`]; `owner_at` is the owner's offset.
 fn contracts(
@@ -788,21 +813,7 @@ fn contracts(
             // A caller-tracking function: a word attribute of a
             // Rust-ABI function of a source core.
             (Some("track_caller"), None, _) => {
-                if !matches!(item.input, AttrInput::Word) {
-                    return error(POLICY_WORD);
-                }
-                if target != Target::Function {
-                    return error(TRACK_OWNER);
-                }
-                if def != NONE && !is_rust_abi_fn(k, def) {
-                    return error(TRACK_ABI);
-                }
-                if !linter.source_core && !k.hosted {
-                    return error(TRACK_SOURCE);
-                }
-                if def != NONE {
-                    linter.tracked.insert(def, ());
-                }
+                check_track_caller(linter, (file, at), item.input, target, def)?;
             }
             (Some("rustc_legacy_const_generics"), None, _) => {
                 super::legacy::attribute(linter, (file, at), def, item.input, (forest, src))?;

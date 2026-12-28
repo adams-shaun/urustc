@@ -11,10 +11,9 @@
 //! on every binding.
 
 mod decision;
+mod flags;
 mod projection;
 
-use super::adt::Adts;
-use super::generics::ParamDecl;
 use super::ty::{List, Region, TyId, TyKind, Types};
 use crate::names::{FxMap, NONE};
 use crate::short::Short;
@@ -2293,55 +2292,6 @@ impl Infer {
         self.vars[root as usize].kind
     }
 
-    /// Marks the variable as the target of a never coercion.
-    pub fn mark_diverging(&mut self, t: T) {
-        if let View::Var(var) = self.view_shallow_var(t) {
-            let root = self.root(var);
-            self.save(root);
-            self.vars[root as usize].diverging = true;
-        }
-    }
-
-    /// A variable for a call's type argument that must be sized.
-    fn new_sized_var(&mut self) -> T {
-        let t = self.new_var(VarKind::General);
-        if let Some(var) = self.vars.last_mut() {
-            var.sized = true;
-        }
-        t
-    }
-
-    /// A variable for the argument of parameter `param`.
-    pub fn param_var(&mut self, types: &Types, adts: &Adts, param: &ParamDecl) -> T {
-        match !param.is_const() && super::tails::sized_param(types, adts, param.def) {
-            true => self.new_sized_var(),
-            false => self.new_var(VarKind::General),
-        }
-    }
-
-    /// Whether `t` is an unbound variable of a sized type
-    /// ([`Infer::new_sized_var`]).
-    pub fn is_sized_var(&mut self, t: T) -> bool {
-        match self.view_shallow_var(t) {
-            View::Var(var) => {
-                let root = self.root(var);
-                self.vars[root as usize].sized
-            }
-            _ => false,
-        }
-    }
-
-    /// Whether `t` is an unbound variable that a never coercion targets.
-    pub fn is_diverging(&mut self, t: T) -> bool {
-        match self.view_shallow_var(t) {
-            View::Var(var) => {
-                let root = self.root(var);
-                self.vars[root as usize].diverging
-            }
-            _ => false,
-        }
-    }
-
     fn view_shallow_var(&mut self, t: T) -> View {
         let t = self.shallow(t);
         match t.as_canon() {
@@ -2702,22 +2652,6 @@ impl Infer {
         self.vars[x as usize].sized |= self.vars[y as usize].sized;
         self.vars[x as usize].born = born;
         Ok(())
-    }
-
-    /// Notes that `t`, unknown before, is what the other operand of an
-    /// operator is: the operator's trait may take another type, so a bound
-    /// it must meet decides nothing yet.
-    pub fn guess(&mut self, t: T) {
-        if let Some(root) = self.var_root(t) {
-            self.save(root);
-            self.vars[root as usize].guessed = true;
-        }
-    }
-
-    /// Whether `var`'s class was guessed ([`Infer::guess`]).
-    pub fn is_guessed(&mut self, var: u32) -> bool {
-        let root = self.root(var);
-        self.vars[root as usize].guessed
     }
 
     /// The goal serial when `var`'s class was created.
