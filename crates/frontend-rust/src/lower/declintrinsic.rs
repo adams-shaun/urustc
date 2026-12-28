@@ -1074,8 +1074,8 @@ impl Lower<'_> {
 }
 
 /// The operation that states that the result of `op` on integers of LowIR
-/// type `ty` fits the source's type. An `i64` is signed in that statement,
-/// so there is none for a `u64` or `usize`.
+/// type `ty` fits the source's type. An `i64` is signed in the statement for
+/// sums, so there is none for those of a `u64` or `usize`.
 fn fits(op: BinOp, ty: Ty, signed: bool) -> BinOp {
     let stated = match ty {
         Ty::I8 | Ty::I16 | Ty::I32 | Ty::I64 | Ty::I128 => signed,
@@ -1086,6 +1086,7 @@ fn fits(op: BinOp, ty: Ty, signed: bool) -> BinOp {
         BinOp::Add if stated => BinOp::AddNoWrap,
         BinOp::Sub if stated => BinOp::SubNoWrap,
         BinOp::Mul if stated => BinOp::MulNoWrap,
+        BinOp::Mul if !signed && matches!(ty, Ty::I64 | Ty::I128) => BinOp::MulExact,
         _ => op,
     }
 }

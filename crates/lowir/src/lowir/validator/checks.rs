@@ -97,12 +97,13 @@ fn misplaced_fact(inst: &Instruction) -> Option<&'static CStr> {
         }
         if (inst.flags & IF_EXACT.0) != 0
             && !(integer
-                && (op == BinaryOp::Div
+                && (op == BinaryOp::Mul
+                    || op == BinaryOp::Div
                     || op == BinaryOp::UDiv
                     || op == BinaryOp::Shr
                     || op == BinaryOp::UShr))
         {
-            return Some(c"exact requires an integer div, udiv, shr or ushr");
+            return Some(c"exact requires an integer mul, div, udiv, shr or ushr");
         }
     }
     if inst.op == Opcode::Convert

@@ -912,6 +912,13 @@ the product does not wrap. `words` divides by 8 and becomes one product by 3,
 and `is_empty` tests the count. In `wraps` the product carries no such fact,
 and in `pairs` the shift does not divide 24, so both keep their product.
 
+In `794-a-product-that-keeps-its-bits` (`tests/regression/o2`), the product is
+[`exact`](../lowir/lowir.md#instruction-facts): it fits as an unsigned number. A
+buffer with elements is then not empty in bytes either, so `release` needs one
+test, and `fits` and `words` ask the count. The product in `release_wrapping`
+can be zero for a count that is not. A change of the operands of a product, or a
+move to where it did not run, has to drop `exact` as it drops `nowrap`.
+
 In `717-two-counters`, `at` counts up from zero in `filled` while `left`
 counts down from `count`, and the loop goes on while `left` is not zero. The
 two always add up to `count`, so at O3 `at < count` needs no test in the

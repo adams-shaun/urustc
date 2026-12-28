@@ -52,6 +52,7 @@ pub fn binary(op: BinOp) -> (u8, u8) {
         BinOp::AddNoWrap => return (BinaryOp::Add.0, IF_NO_WRAP.0),
         BinOp::SubNoWrap => return (BinaryOp::Sub.0, IF_NO_WRAP.0),
         BinOp::MulNoWrap => return (BinaryOp::Mul.0, IF_NO_WRAP.0),
+        BinOp::MulExact => return (BinaryOp::Mul.0, IF_EXACT.0),
         BinOp::DivExact => return (BinaryOp::Div.0, IF_EXACT.0),
         BinOp::ShrExact => return (BinaryOp::Shr.0, IF_EXACT.0),
     };

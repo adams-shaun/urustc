@@ -52,6 +52,13 @@ fn unchecked(a: i32, b: i32, c: u64, d: u64) -> (i32, u64) {
     unsafe { (a.unchecked_add(b), c.unchecked_add(d)) }
 }
 
+/// The bytes of so many elements fit a `usize`, but not always an `isize`.
+#[unsafe(no_mangle)]
+#[inline(never)]
+fn scaled(count: usize) -> usize {
+    unsafe { count.unchecked_mul(12) }
+}
+
 fn main() {
     let rows = black_box([Wide([1, 2, 3]), Wide([4, 5, 6]), Wide([7, 8, 9])]);
     let first = rows.as_ptr();
@@ -69,4 +76,5 @@ fn main() {
     println!("{} {}", distance(end, first), distance(first, end));
     println!("{} {}", length(&[]), length(black_box(&[1; 7])));
     println!("{:?}", unchecked(-5, 3, u64::MAX / 2, 9));
+    println!("{} {}", scaled(3), scaled(black_box(1 << 60)));
 }

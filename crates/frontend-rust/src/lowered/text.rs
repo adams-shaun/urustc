@@ -1478,6 +1478,7 @@ fn bin_name(op: BinOp) -> &'static str {
         BinOp::AddNoWrap => "add nowrap",
         BinOp::SubNoWrap => "sub nowrap",
         BinOp::MulNoWrap => "mul nowrap",
+        BinOp::MulExact => "mul exact",
         BinOp::DivExact => "div exact",
         BinOp::ShrExact => "shr exact",
     }

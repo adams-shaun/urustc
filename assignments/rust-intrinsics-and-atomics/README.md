@@ -159,7 +159,9 @@ at most `isize::MAX` bytes. State that the product does not wrap and that
 the address is in bounds. `arith_offset` gives no such promise. The distance
 of two pointers into one array is an exact multiple of the element's size.
 `unchecked_add` does not wrap in the signedness of its type, so state that
-only where the operation in the listing has the same signedness.
+only where the operation in the listing has the same signedness. For a product
+there is an unsigned statement too: write that of `unchecked_mul` on a `usize`
+as `mul exact`. A vector computes the bytes it gives back in this way.
 
 A [part of a value](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-field-addresses/main.rs)
 lies in the value's allocation too: a field, the payload or tag of an enum,

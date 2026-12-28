@@ -1452,7 +1452,9 @@ store typed i32 %n, %count
   (for `shl`, the operand times two to the count) is representable in the
   operation's type at the type's signedness. `i8`, `i16`, `i32`, `i64` and
   `i128` are signed; `u8`, `u16` and `u32` are unsigned.
-- `exact`, on an integer `div` or `udiv`: the dividend is a multiple of the
+- `exact`, on an integer `mul`: no bit of the product is lost, which is that
+  the product of the operands, read as unsigned numbers, is representable in
+  the operation's width; on `div` or `udiv`: the dividend is a multiple of the
   divisor; on `shr` or `ushr`: no set bit is shifted out.
 
 A fact holds every time its instruction runs. A program in which one does

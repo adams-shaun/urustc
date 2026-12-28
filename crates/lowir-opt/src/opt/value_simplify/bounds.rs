@@ -130,8 +130,9 @@ impl Simplifier<'_, '_> {
         }
         let unsigned = matches!(op, BinaryOp::UDiv | BinaryOp::UShr);
         let fits = product.flags & IF_NO_WRAP.0 != 0 && unsigned == is_unsigned(ty.kind());
-        let within =
-            unsigned && ty.kind() == TypeKind::I64 && self.product_fits(product.ops[0], ty, factor);
+        let within = unsigned
+            && ty.kind() == TypeKind::I64
+            && (product.flags & IF_EXACT.0 != 0 || self.product_fits(product.ops[0], ty, factor));
         if !(fits || within) {
             return Ok(false);
         }
@@ -142,7 +143,8 @@ impl Simplifier<'_, '_> {
         let less = self.literal(integer_constant(ty, less))?;
         let slot = self.inst_mut(id);
         slot.ops[0] = product.ops[0];
-        slot.flags = if fits { IF_NO_WRAP.0 } else { 0 };
+        // A smaller part of a product keeps its bits as well.
+        slot.flags = product.flags & IF_EXACT.0 | if fits { IF_NO_WRAP.0 } else { 0 };
         if factor == by {
             slot.op = Opcode::Copy;
             slot.sub = 0;
@@ -180,7 +182,8 @@ impl Simplifier<'_, '_> {
         // A signed product that fits is in order with `n` as far as a limit
         // that is not negative.
         let signed = product.flags & IF_NO_WRAP.0 != 0 && (factor | limit) >> 63 == 0;
-        if factor == 0 || !(signed || self.product_fits(product.ops[0], ty, factor)) {
+        let fits = signed || product.flags & IF_EXACT.0 != 0;
+        if factor == 0 || !(fits || self.product_fits(product.ops[0], ty, factor)) {
             return Ok(false);
         }
         let limit = match ComparePredicate(test.sub) {

@@ -1561,7 +1561,7 @@ impl BlockLanes<'_, '_> {
             let inst = &mut self.c.body.instructions[id as usize];
             inst.ops[0] = carry;
             inst.ops[1] = part;
-            inst.flags &= !IF_NO_WRAP.0;
+            inst.flags &= !(IF_NO_WRAP.0 | IF_EXACT.0);
             return Ok(true);
         }
         Ok(false)

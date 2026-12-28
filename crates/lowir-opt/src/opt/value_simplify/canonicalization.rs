@@ -2662,7 +2662,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                     || self.c.body.literals[def.ops[1].index as usize].high != 0)
                 && matches!(
                     BinaryOp(def.sub),
-                    BinaryOp::Div | BinaryOp::UDiv | BinaryOp::Shr | BinaryOp::UShr
+                    BinaryOp::Mul | BinaryOp::Div | BinaryOp::UDiv | BinaryOp::Shr | BinaryOp::UShr
                 )
             {
                 let t = self

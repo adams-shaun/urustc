@@ -657,6 +657,9 @@ pub enum BinOp {
     AddNoWrap,
     SubNoWrap,
     MulNoWrap,
+    /// `mul exact`: the product of the operands, read as unsigned numbers, fits
+    /// the type.
+    MulExact,
     /// `div exact` and `shr exact`: a division without a remainder.
     DivExact,
     ShrExact,
