@@ -1,8 +1,61 @@
 //! What a rustc command line asks of the checker for the unit it compiles,
 //! beyond the crate's configuration.
 
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+
 use crate::lints::commandline::CommandLine;
 use crate::metadata::link::NativeLibrary;
+
+/// `--remap-path-prefix`: what files are called where the compiler names
+/// them. It opens and searches for them by their own paths.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Renames {
+    /// Each folder or file and what it is called, in order. The last one
+    /// that fits counts.
+    pub prefixes: Vec<(PathBuf, PathBuf)>,
+    /// Whether they apply to what the crate's code can see (`file!()` and the
+    /// locations of calls), and to messages.
+    pub code: bool,
+    pub messages: bool,
+}
+
+impl Default for Renames {
+    fn default() -> Renames {
+        Renames {
+            prefixes: Vec::new(),
+            code: true,
+            messages: true,
+        }
+    }
+}
+
+impl Renames {
+    /// What the file at `path` is called.
+    pub fn name<'p>(&self, path: &'p str) -> Cow<'p, str> {
+        for (from, to) in self.prefixes.iter().rev() {
+            if path.is_empty() {
+                break;
+            }
+            if let Ok(rest) = Path::new(path).strip_prefix(from) {
+                let name = match rest.as_os_str().is_empty() {
+                    true => to.clone(),
+                    false => to.join(rest),
+                };
+                return Cow::Owned(name.to_string_lossy().into_owned());
+            }
+        }
+        Cow::Borrowed(path)
+    }
+
+    /// Its name in the crate's code.
+    pub fn in_code<'p>(&self, path: &'p str) -> Cow<'p, str> {
+        match self.code {
+            true => self.name(path),
+            false => Cow::Borrowed(path),
+        }
+    }
+}
 
 /// What a program starts in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -38,6 +91,7 @@ pub struct Session {
     /// Whether the crate is one of the installed libraries, which are
     /// compiled once, for clients of every optimization level.
     pub installed: bool,
+    pub renames: Renames,
 }
 
 impl Session {

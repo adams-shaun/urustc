@@ -1150,6 +1150,36 @@
       ]
     },
     {
+      "name": "embed-metadata",
+      "stdin": "emit_names.rs",
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=link,metadata",
+        "-Cembed-metadata=yes",
+        "--out-dir",
+        "out",
+        "-"
+      ],
+      "status": 0,
+      "compare": "files"
+    },
+    {
+      "name": "embed-metadata-value",
+      "stdin": "emit_names.rs",
+      "args": [
+        "--crate-type",
+        "lib",
+        "-Cembed-metadata=maybe",
+        "-"
+      ],
+      "status": 1,
+      "compare": "files"
+    },
+    {
       "name": "remap-path-prefix",
       "stdin": "emit_names.rs",
       "directories": [
@@ -1166,12 +1196,55 @@
         "-"
       ],
       "status": 0,
-      "compare": "status",
-      "difference": {
-        "status": 1,
-        "names": "--remap-path-prefix",
-        "class": "later"
-      }
+      "compare": "files"
+    },
+    {
+      "name": "remap-path-prefix-without-name",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--remap-path-prefix",
+        "a",
+        "-"
+      ],
+      "stdin": "emit_names.rs",
+      "status": 1,
+      "compare": "files"
+    },
+    {
+      "name": "remap-path-scope-unknown",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--remap-path-prefix",
+        "a=b",
+        "--remap-path-scope",
+        "macro,messages",
+        "-"
+      ],
+      "stdin": "emit_names.rs",
+      "status": 1,
+      "compare": "files"
+    },
+    {
+      "name": "remap-path-scope-twice",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--remap-path-prefix",
+        "a=b",
+        "--remap-path-scope",
+        "macro",
+        "--remap-path-scope",
+        "all",
+        "-"
+      ],
+      "stdin": "emit_names.rs",
+      "status": 1,
+      "compare": "files"
     },
     {
       "name": "unstable-z-bootstrap",
@@ -3913,6 +3986,128 @@
           ]
         }
       ]
+    },
+    {
+      "name": "renamed-paths",
+      "files": [
+        "renamed_library.rs",
+        "renamed_paths.rs",
+        "renamed/inner.rs",
+        "renamed/inner.txt"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--crate-name",
+            "library",
+            "--remap-path-prefix=renamed_library.rs=/library/source.rs",
+            "renamed_library.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--extern",
+            "library=liblibrary.rlib",
+            "--remap-path-prefix=renamed=/first",
+            "--remap-path-prefix=renamed=/second/",
+            "--remap-path-prefix",
+            "renamed_paths.rs=a=b",
+            "renamed_paths.rs",
+            "-o",
+            "named"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--crate-name",
+            "library",
+            "--remap-path-prefix=renamed_library.rs=/x",
+            "--remap-path-scope=macro",
+            "renamed_library.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--extern",
+            "library=liblibrary.rlib",
+            "--remap-path-prefix=renamed=",
+            "--remap-path-scope=diagnostics,object",
+            "renamed_paths.rs",
+            "-o",
+            "object"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--crate-name",
+            "library",
+            "--remap-path-prefix=renamed_library.rs=/x",
+            "--remap-path-scope=debuginfo,coverage,diagnostics",
+            "renamed_library.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--extern",
+            "library=liblibrary.rlib",
+            "--remap-path-prefix=renam=/x",
+            "--remap-path-prefix=/=/x",
+            "renamed_paths.rs",
+            "-o",
+            "kept"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "named",
+          "status": 101
+        },
+        {
+          "program": "named",
+          "args": [
+            "equal"
+          ],
+          "status": 101
+        },
+        {
+          "program": "object",
+          "status": 101
+        },
+        {
+          "program": "object",
+          "args": [
+            "equal"
+          ],
+          "status": 101
+        },
+        {
+          "program": "kept",
+          "status": 101
+        },
+        {
+          "program": "kept",
+          "args": [
+            "equal"
+          ],
+          "status": 101
+        }
+      ]
     }
   ],
   "diagnostics": [
@@ -4524,6 +4719,41 @@
         "constants.rs"
       ],
       "status": 1
+    },
+    {
+      "name": "renamed-file",
+      "files": [
+        "renamed.rs"
+      ],
+      "format": "json",
+      "position": "/source/file.rs:4:23",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--error-format=json",
+        "--remap-path-prefix=renamed.rs=/source/file.rs",
+        "renamed.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "renamed-code-only",
+      "files": [
+        "renamed.rs"
+      ],
+      "format": "json",
+      "position": "renamed.rs:4:23",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--error-format=json",
+        "--remap-path-prefix=renamed.rs=/source/file.rs",
+        "--remap-path-scope=object",
+        "renamed.rs"
+      ],
+      "status": 1
     }
   ],
   "workspaces": [
@@ -4652,6 +4882,20 @@
         {
           "name": "app",
           "status": 0
+        }
+      ]
+    },
+    {
+      "name": "trimmed",
+      "path": "workspaces/trimmed",
+      "command": [
+        "build"
+      ],
+      "status": 0,
+      "programs": [
+        {
+          "name": "app",
+          "status": 101
         }
       ]
     }

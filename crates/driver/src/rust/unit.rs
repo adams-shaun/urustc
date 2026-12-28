@@ -24,7 +24,7 @@ use urc_frontend_rust::metadata::link::Link;
 use urc_frontend_rust::metadata::profiles::SourceRole;
 use urc_frontend_rust::metadata::{Graph, host};
 use urc_frontend_rust::names::RootSource;
-use urc_frontend_rust::session::{Entrance, Session};
+use urc_frontend_rust::session::{Entrance, Renames, Session};
 use urc_frontend_rust::source::{self, Input};
 
 use super::files::{Files, Root, Sources, Trace};
@@ -79,6 +79,7 @@ pub struct Unit {
     /// `-C metadata`'s words, which tell it from another crate of its
     /// name.
     pub words: Vec<String>,
+    pub renames: Renames,
     pub wants: Wants,
     /// Where its metadata goes, when it is asked for.
     pub metadata: Option<PathBuf>,
@@ -167,6 +168,7 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
             .map(|used| used.name.clone())
             .collect(),
         tells_externs: unit.tells_externs,
+        renames: unit.renames.clone(),
         ..Session::default()
     };
     let library = unit.wants.library;

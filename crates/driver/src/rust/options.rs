@@ -1,4 +1,4 @@
-//! rustc's command line: the options of rustc 1.98's stable channel in
+//! rustc's command line: the options of rustc 1.101's stable channel in
 //! getopts' grammar, `@file` arguments expanded first. The names it
 //! knows are the census's ([`super::census`]).
 
@@ -13,6 +13,7 @@ use urc_frontend_rust::configuration::checkcfg::Expected;
 use urc_frontend_rust::configuration::{CfgOption, Platform, parse_option};
 use urc_frontend_rust::edition::Edition;
 pub use urc_frontend_rust::metadata::link::NativeLibrary;
+use urc_frontend_rust::session::Renames;
 
 /// Why a command line is refused: rustc's exit status 1 and an error
 /// without a source position.
@@ -208,6 +209,8 @@ pub struct Options {
     pub test: bool,
     pub codegen: Codegen,
     pub rendering: Rendering,
+    /// `--remap-path-prefix` and `--remap-path-scope`.
+    pub renames: Renames,
     /// `--urustc-build-sysroot`: prepare the installed libraries.
     pub build_sysroot: bool,
     /// `--urustc-last-library=NAME`: end `--urustc-build-sysroot` with this
@@ -254,7 +257,7 @@ const LONG: &[(&str, Arity)] = &[
     ("out-dir", Single),
     ("print", Many),
     ("remap-path-prefix", Many),
-    ("remap-path-scope", Many),
+    ("remap-path-scope", Single),
     ("urustc-build-library", Single),
     ("urustc-build-sysroot", Flag),
     ("urustc-last-library", Single),
@@ -497,9 +500,36 @@ impl Parser {
             }
             "codegen" => self.codegen(&value)?,
             "explain" => return Err(unsupported("--explain")),
-            "remap-path-prefix" => return Err(unsupported("--remap-path-prefix")),
-            "remap-path-scope" => return Err(unsupported("--remap-path-scope")),
+            "remap-path-prefix" => {
+                let (from, to) = value.rsplit_once('=').ok_or_else(|| {
+                    String::from("--remap-path-prefix must contain '=' between FROM and TO")
+                })?;
+                options.renames.prefixes.push((from.into(), to.into()));
+            }
+            "remap-path-scope" => self.renamed(&value)?,
             _ => return Err("the option `Z` is only accepted on the nightly compiler".into()),
+        }
+        Ok(())
+    }
+
+    /// Reads where files are called what `--remap-path-prefix` says. There
+    /// is no debug information and no coverage map to name one.
+    fn renamed(&mut self, scopes: &str) -> Result<(), Refusal> {
+        let renames = &mut self.options.renames;
+        (renames.code, renames.messages) = (false, false);
+        for scope in scopes.split(',') {
+            match scope {
+                "macro" | "object" => renames.code = true,
+                "diagnostics" => renames.messages = true,
+                "debuginfo" | "coverage" => {}
+                "all" => (renames.code, renames.messages) = (true, true),
+                "documentation" => {
+                    return Err("remapping `documentation` path scope requested but `-Zunstable-options` not specified".into());
+                }
+                _ => {
+                    return Err("argument for `--remap-path-scope` must be a comma separated list of scopes: `macro`, `diagnostics`, `documentation`, `debuginfo`, `coverage`, `object`, `all`".into());
+                }
+            }
         }
         Ok(())
     }
@@ -645,7 +675,8 @@ impl Parser {
             }
             "incremental" => codegen.incremental = Some(PathBuf::from(string()?)),
             "prefer-dynamic" => codegen.prefer_dynamic = boolean()?,
-            "rpath" | "embed-bitcode" => drop(boolean()?),
+            // A library file always has its whole metadata.
+            "rpath" | "embed-bitcode" | "embed-metadata" => drop(boolean()?),
             "debuginfo" => one_of(
                 &[
                     "0",

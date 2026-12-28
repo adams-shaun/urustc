@@ -262,6 +262,14 @@ because Cargo and build scripts parse them.
   A program leaves `<crate><extra>`. A procedural macro or `cdylib` leaves
   `lib<crate><extra>.so`. Report each `.rmeta` and `.rlib` with a JSON
   artifact message on standard error when Cargo asks for `--json=artifacts`.
+- **File names.** Cargo passes `--remap-path-prefix=FROM=TO` for the profile
+  option `trim-paths`. A path that starts with the folders of FROM is
+  [called TO and the rest](../../validation/suite/rust-cargo-builds/tests/direct/renamed_paths.rs),
+  and the last option that fits counts. `--remap-path-scope` says where: in
+  the code, which has `file!()` and the locations of panics, or in messages.
+  Look for modules and included files by their own paths, and write those
+  paths to dep-info. A generic function keeps the names that its own crate
+  was compiled with.
 - **Unused externs.** Cargo asks for `--json=unused-externs-silent` on every
   build. When the lint `unused_crate_dependencies` is on, write one JSON
   message that names each [`--extern` crate the source does not use](../../validation/suite/rust-cargo-builds/tests/options/uses_extern.rs),

@@ -1,4 +1,4 @@
-//! The option census: every name rustc 1.98's stable command line knows,
+//! The option census: every name rustc 1.101's stable command line knows,
 //! with what this compiler does for it. A name with an entry in that is
 //! not implemented yet is rejected by name; a name rustc does not know
 //! is rustc's own error.
@@ -31,6 +31,7 @@ pub const CODEGEN: &[(&str, Class)] = &[
     ("dlltool", Rejected),
     ("dwarf-version", Rejected),
     ("embed-bitcode", Accepted),
+    ("embed-metadata", Accepted),
     ("extra-filename", Accepted),
     ("force-frame-pointers", Rejected),
     ("force-unwind-tables", Rejected),
@@ -61,6 +62,7 @@ pub const CODEGEN: &[(&str, Class)] = &[
     ("passes", Rejected),
     ("prefer-dynamic", Accepted),
     ("profile-generate", Rejected),
+    ("profile-sample-use", Rejected),
     ("profile-use", Rejected),
     ("relocation-model", Rejected),
     ("relro-level", Rejected),
@@ -104,6 +106,7 @@ pub const PRINT: &[(&str, Class)] = &[
     ("target-spec-json", Unstable),
     ("target-spec-json-schema", Unstable),
     ("tls-models", Rejected),
+    ("wasm-proc-macro-tuple", Unstable),
 ];
 
 /// `--emit` kinds.

@@ -145,7 +145,7 @@ impl Session<'_> {
         let (physical, offset) = state.physical(file, lo);
         let (line, column) = state.position(k, physical, offset, &mut self.harness.lines);
         let end = column + name.chars().count() as u32;
-        let shown = super::requested_path(&state.files, file, lo);
+        let shown = state.shown_path(file, lo);
         // rustc's kind of a test, from the folder the crate's root is in.
         let root = k.modules[k.root_of_crate(self.krate_now) as usize].file;
         let root = std::path::Path::new(&state.files[root as usize].path);

@@ -263,8 +263,8 @@ impl Session<'_> {
                         (format!("{column}u32"), TokenKind::Integer)
                     }
                     _ => {
-                        let path = super::requested_path(&state.files, cause_file, cause_lo);
-                        (string_literal(path), TokenKind::Str)
+                        let path = state.shown_path(cause_file, cause_lo);
+                        (string_literal(&path), TokenKind::Str)
                     }
                 }
             }

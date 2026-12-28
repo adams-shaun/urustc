@@ -514,6 +514,6 @@ impl Lower<'_> {
         let (path, line, column) =
             self.expansion?
                 .caller_location(self.k, (file, node), call, &mut self.lines);
-        Some((path.to_owned(), line, column))
+        Some((path.into_owned(), line, column))
     }
 }

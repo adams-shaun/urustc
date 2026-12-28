@@ -6,6 +6,7 @@
 //! here while one is open. A diagnostic is written when the next one
 //! starts, for its notes follow it.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -20,6 +21,7 @@ use urc_frontend_rust::diagnostics::{self, EXIT_ERROR, Place, Sink};
 use urc_frontend_rust::lints::externs::UnusedExterns;
 use urc_frontend_rust::metadata::pack::hash;
 use urc_frontend_rust::names::FxMap;
+use urc_frontend_rust::session::Renames;
 
 /// `--error-format`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -66,6 +68,8 @@ struct Report {
     sources: Option<Rc<Sources>>,
     /// Where the installed libraries' sources are, if anywhere.
     library: PathBuf,
+    /// What the files that messages are in are called.
+    renames: Renames,
     /// The requested path of each source unit seen so far.
     units: Vec<Box<str>>,
     /// Where the unit's crate caused the location reported last, when
@@ -114,6 +118,11 @@ pub fn compile(sources: &Rc<Sources>) {
 /// in.
 pub fn library(folder: PathBuf) {
     with(|report| report.library = folder);
+}
+
+/// Calls files what `renames` says, if messages are in its scope.
+pub fn rename(renames: Renames) {
+    with(|report| report.renames = renames);
 }
 
 /// Hands the frontend's diagnostics to the thread's report.
@@ -167,7 +176,8 @@ impl Sink for Reporter {
 pub fn error_in_root(code: &'static str, (lo, hi): (u32, u32), message: &str) {
     with(|report| {
         let path = report.root();
-        let span = (report.text(&path)).map(|text| Span::new(&path, &text, lo, Some(hi)));
+        let text = report.text(&path);
+        let span = text.map(|text| Span::new(&report.shown(&path), &text, lo, Some(hi)));
         report.start(Diagnostic {
             level: Level::Error,
             code: Some(code),
@@ -420,7 +430,7 @@ impl Report {
             Some((from, None)) if from == at => {
                 let path = self.root();
                 let text = self.text(&path)?;
-                return Some(Span::new(&path, &text, u32::MAX, None));
+                return Some(Span::new(&self.shown(&path), &text, u32::MAX, None));
             }
             _ => at,
         };
@@ -437,7 +447,15 @@ impl Report {
             }
         };
         let text = self.text(&path)?;
-        Some(Span::new(&path, &text, offset, None))
+        Some(Span::new(&self.shown(&path), &text, offset, None))
+    }
+
+    /// What messages call the file at `path`.
+    fn shown<'p>(&self, path: &'p str) -> Cow<'p, str> {
+        match self.renames.messages {
+            true => self.renames.name(path),
+            false => Cow::Borrowed(path),
+        }
     }
 
     fn root(&self) -> Box<str> {

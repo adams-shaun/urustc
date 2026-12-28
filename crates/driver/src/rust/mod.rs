@@ -67,6 +67,7 @@ pub fn main(args: &[OsString]) -> ExitCode {
     });
     let done = parsed.and_then(|options| {
         report::open(options.rendering.clone());
+        report::rename(options.renames.clone());
         run(&options, args.is_empty())
     });
     match done {
@@ -230,6 +231,7 @@ fn build(
         lints: lints(options),
         externs: options.externs.clone(),
         tells_externs: options.rendering.unused_externs.is_some(),
+        renames: options.renames.clone(),
         search: options.crate_search.clone(),
         native: options.native.clone(),
         words: options.codegen.metadata.clone(),

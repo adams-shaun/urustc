@@ -304,7 +304,7 @@ rustc's errors for unstable and removed options stay errors.
 | `-g` | difference | required | As `-C debuginfo=2` |
 | `-C`, `--codegen` | per setting | required | See [codegen settings](#codegen-settings) |
 | `--explain` | same | later | Explain each error code you report |
-| `--remap-path-prefix`, `--remap-path-scope` | same | later | Also changes `file!()` and panic locations |
+| `--remap-path-prefix`, `--remap-path-scope` | same | required | Cargo passes both for the profile option `trim-paths`. `macro` and `object` cover `file!()` and panic locations, `diagnostics` covers messages; without debug information the other scopes have no effect |
 | `-Z` | rejected | — | Rejected by name, even with `RUSTC_BOOTSTRAP` |
 
 ### Crate types
@@ -341,7 +341,7 @@ rustc's errors for unstable and removed options stay errors.
 | `link-args` | same | later | The host link command you run |
 | `deployment-target` | same | later | An Apple-only error, as in rustc |
 | `native-static-libs` | same | stage B | |
-| `all-target-specs-json`, `backend-has-mnemonic`, `backend-has-zstd`, `check-cfg`, `crate-root-lint-levels`, `supported-crate-types`, `target-spec-json`, `target-spec-json-schema` | rejected | — | Unstable in rustc too |
+| `all-target-specs-json`, `backend-has-mnemonic`, `backend-has-zstd`, `check-cfg`, `crate-root-lint-levels`, `supported-crate-types`, `target-spec-json`, `target-spec-json-schema`, `wasm-proc-macro-tuple` | rejected | — | Unstable in rustc too |
 
 ### Codegen settings
 
@@ -356,6 +356,7 @@ rustc's errors for unstable and removed options stay errors.
 | `prefer-dynamic` | same | required | Required for procedural-macro units; elsewhere stage B |
 | `debuginfo`, `split-debuginfo` | difference | required | The backend emits no debug information |
 | `embed-bitcode`, `linker-plugin-lto` | difference | required | There is no bitcode; Cargo sends these for every unit and for an LTO build's dependencies |
+| `embed-metadata` | difference | required | A library file always has its whole metadata; accept the setting |
 | `lto` | difference | required | Accept the setting. Cross-object optimization is outside this assignment |
 | `collapse-macro-debuginfo`, `dwarf-version` | difference | later | No debug information |
 | `jump-tables`, `no-prepopulate-passes`, `no-vectorize-loops`, `no-vectorize-slp`, `remark` | difference | later | LLVM pass controls with no effect |
@@ -368,7 +369,7 @@ rustc's errors for unstable and removed options stay errors.
 | `target-cpu`, `target-feature` | same | later | They change `cfg(target_feature)` |
 | `save-temps`, `help`, `unsafe-allow-abi-mismatch` | same | later | |
 | `llvm-args`, `passes` | rejected | — | They pass text to LLVM |
-| `instrument-coverage`, `profile-generate`, `profile-use` | rejected | — | They need LLVM's profiling runtime |
+| `instrument-coverage`, `profile-generate`, `profile-use`, `profile-sample-use` | rejected | — | They need LLVM's profiling runtime |
 | `ar`, `inline-threshold`, `no-stack-check`, `soft-float` | same | — | Removed options: errors, as in rustc |
 
 ### Environment

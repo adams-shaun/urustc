@@ -1,0 +1,10 @@
+[workspace]
+members = ["app", "paths"]
+resolver = "3"
+
+# Cargo passes `--remap-path-prefix` and `--remap-path-scope` for these.
+[profile.dev]
+trim-paths = "all"
+
+[profile.dev.package.paths]
+trim-paths = "object"

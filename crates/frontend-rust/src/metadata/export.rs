@@ -2633,7 +2633,7 @@ impl Encoder<'_> {
         let mut lines = self.lines.borrow_mut();
         let (path, line, column) =
             (self.expansion).caller_location(k, (file, node), call, &mut lines);
-        Some((self.site_files[self.side()].number(path), line, column))
+        Some((self.site_files[self.side()].number(&path), line, column))
     }
 
     /// The inherent member records of `owner`'s impls (a nominal type's,

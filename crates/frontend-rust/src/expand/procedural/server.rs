@@ -1789,11 +1789,12 @@ impl Server for Callbacks<'_> {
             Question::File | Question::LocalFile => {
                 let rec = self.read_span(request)?;
                 let at = self.located(rec);
-                let path = self.state.files[at.file as usize].path.clone();
-                if question == Question::File {
-                    reply.text(&path);
-                } else {
-                    reply.optional_text(Some(&path));
+                let path = &self.state.files[at.file as usize].path;
+                let session = self.state.config.session.as_deref();
+                match (question, session) {
+                    (Question::LocalFile, _) => reply.optional_text(Some(path)),
+                    (_, Some(session)) => reply.text(&session.renames.name(path)),
+                    (_, None) => reply.text(path),
                 }
             }
             Question::Join => {

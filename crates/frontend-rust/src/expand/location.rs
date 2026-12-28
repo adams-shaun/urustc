@@ -4,6 +4,8 @@
 //! syntax (rustc's `expansion_cause`), its requested path, its 1-based
 //! line and its 1-based column in characters.
 
+use std::borrow::Cow;
+
 use super::{INHERIT, State, syntax_context};
 use crate::lexer::{Lexer, Punct, TokenKind};
 use crate::names::{Crate, FxMap};
@@ -83,16 +85,22 @@ impl State {
         (file, node): (u32, NodeId),
         call: bool,
         lines: &mut Lines,
-    ) -> (&'s str, u32, u32) {
+    ) -> (Cow<'s, str>, u32, u32) {
         let unit = &k.files[file as usize];
         let (cause_file, cause_lo) = self.cause_of(&unit.ast, &unit.text, (file, node), call);
         let (physical, offset) = self.physical(cause_file, cause_lo);
         let (line, column) = self.position(k, physical, offset, lines);
-        (
-            super::requested_path(&self.files, cause_file, cause_lo),
-            line,
-            column,
-        )
+        (self.shown_path(cause_file, cause_lo), line, column)
+    }
+
+    /// What the crate's code sees as the path of the source that holds
+    /// `offset` of unit `file`.
+    pub(super) fn shown_path(&self, file: u32, offset: u32) -> Cow<'_, str> {
+        let path = super::requested_path(&self.files, file, offset);
+        match self.config.session.as_deref() {
+            Some(session) => session.renames.in_code(path),
+            None => Cow::Borrowed(path),
+        }
     }
 
     /// The cause of the expression at `node` of unit `file`. An operand a
