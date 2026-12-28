@@ -1,0 +1,32 @@
+struct Block {
+  int word[32];
+};
+
+// Two stores of four bytes have just written the first eight bytes that the
+// copy reads. The other 120 bytes can move sixteen at a time.
+extern "C" __attribute__((noinline)) void fill(Block *to, Block *from, int first) {
+  from->word[0] = first;
+  from->word[1] = first + 1;
+  *to = *from;
+}
+
+// The written bytes lie in the middle, and are eight wide.
+extern "C" __attribute__((noinline)) void patch(Block *to, Block *from, long both) {
+  *reinterpret_cast<long *>(&from->word[14]) = both;
+  *to = *from;
+}
+
+extern "C" int printf(const char *, ...);
+
+int main() {
+  Block a, b, c;
+  for (int i = 0; i < 32; ++i)
+    a.word[i] = 3 * i, b.word[i] = -1, c.word[i] = -1;
+  fill(&b, &a, 100);
+  patch(&c, &a, (201L << 32) | 200);
+  int sum = 0;
+  for (int i = 0; i < 32; ++i)
+    sum = sum * 5 % 9973 + b.word[i] + 2 * c.word[i];
+  printf("%d %d %d %d %d %d\n", b.word[0], b.word[1], b.word[31], c.word[14],
+         c.word[15], sum);
+}

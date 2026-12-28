@@ -62,9 +62,51 @@ fn low_cond(pred: ComparePredicate) -> Cond {
         _ => CC_AE,
     }
 }
+/// Bytes of a copy's source, counted from its start, that stores of `width`
+/// bytes have just written. A block copy or fill in `steps` wrote sixteen at
+/// a time from its first byte on.
+#[derive(Clone, Copy, Default)]
+struct RecentWrite {
+    first: i32,
+    past: i32,
+    width: u32,
+    steps: bool,
+}
+
+#[derive(Default)]
+struct RecentWrites {
+    writes: [RecentWrite; RecentWrites::LIMIT],
+    count: usize,
+}
+
+impl RecentWrites {
+    const LIMIT: usize = 16;
+
+    fn push(&mut self, write: RecentWrite) {
+        self.writes[self.count] = write;
+        self.count += 1;
+    }
+
+    /// Whether a load of `width` bytes at `offset` would wait for one.
+    fn delays(&self, offset: u32, width: u32) -> bool {
+        let (first, past) = (offset as i32, (offset + width) as i32);
+        let one_step = |w: &RecentWrite| {
+            w.steps && w.first <= first && past <= w.past && (first - w.first) % 16 == 0
+        };
+        self.writes[..self.count]
+            .iter()
+            .any(|w| w.width < width && first < w.past && w.first < past && !one_step(w))
+    }
+}
+
 impl<'q> Emitting<'q> {
-    pub(crate) fn copy_chunk_limit(&self, src: &Operand, bytes: u32) -> u32 {
-        let kWindow = 16;
+    /// What the instructions just before a copy of `bytes` bytes wrote into
+    /// its source. The processor hands a store's bytes to a load that reads
+    /// no more than the store wrote; a wider one waits until the store has
+    /// reached the cache.
+    fn recent_writes(&self, src: &Operand, bytes: u32) -> RecentWrites {
+        let kWindow = RecentWrites::LIMIT as u32;
+        let mut recent = RecentWrites::default();
         let base = if src.kind == OperandKind::Reg || src.kind == OperandKind::Mem {
             src.reg
         } else {
@@ -73,14 +115,13 @@ impl<'q> Emitting<'q> {
         if base == kNoReg
             || (src.kind == OperandKind::Mem && (src.symbol != kNoId || src.index != kNoReg))
         {
-            return 16;
+            return recent;
         }
         let disp = if src.kind == OperandKind::Mem {
             src.disp
         } else {
             0
         };
-        let mut limit = 16;
         let stop = if self.inst_index_ > self.block_first_.wrapping_add(kWindow) {
             self.inst_index_ - kWindow
         } else {
@@ -117,12 +158,16 @@ impl<'q> Emitting<'q> {
                 crate::type_kinds_h::register_bytes(prior.r#type)
             };
             let extent = if bulk { prior.aux as i32 } else { width as i32 };
-            if width < limit && at.disp < disp + bytes as i32 && disp < at.disp + extent {
-                limit = if width < 4 { 4 } else { width };
+            if at.disp < disp + bytes as i32 && disp < at.disp + extent {
+                recent.push(RecentWrite {
+                    first: at.disp - disp,
+                    past: at.disp - disp + extent,
+                    width: width.max(4),
+                    steps: bulk && direct_copy(u64::from(prior.aux), 1, true),
+                });
             }
-            continue;
         }
-        limit
+        recent
     }
     pub(crate) fn bulk_register(&mut self) -> Reg {
         if self.bulk_ != kNoReg {
@@ -177,83 +222,61 @@ impl<'q> Emitting<'q> {
         if direct_copy(bytes as u64, align as u64, self.function().wide_bulk) {
             let mut to = crate::compat::cpp_try!(location(self, dst));
             let mut from = crate::compat::cpp_try!(location(self, src));
-            let mut offset = 0;
             let limit = if self.i386() {
                 4
             } else if !self.code_options_.sse2 {
                 8
-            } else if self.function().wide_bulk {
-                self.copy_chunk_limit(src, bytes)
             } else {
                 16
             };
-            let x = if limit >= 16 {
-                self.bulk_register()
+            let recent = if limit == 16 && self.function().wide_bulk {
+                self.recent_writes(src, bytes)
             } else {
-                kNoReg
+                RecentWrites::default()
             };
-            while limit >= 16 && bytes - offset >= 16 {
-                crate::compat::cpp_try!(self.asm_.sse(
-                    0,
-                    0x10,
-                    x,
-                    &from.displaced(offset as i32),
-                    false,
-                ));
-                crate::compat::cpp_try!(self.asm_.sse_store(
-                    0,
-                    0x11,
-                    &to.displaced(offset as i32),
-                    x,
-                ));
-                offset += 16;
-            }
-            if offset == bytes {
-                return Ok(());
-            }
+            let mut x = kNoReg;
             let mut s = kNoReg;
-            let candidates = [self.emit_scratch(), self.select_scratch()];
-            let mut c = 0;
-            while c < 2 && s == kNoReg {
-                if !to.uses(candidates[c]) && !from.uses(candidates[c]) {
-                    s = candidates[c];
+            let mut saved = false;
+            let mut offset = 0;
+            while offset < bytes {
+                // Only the pieces that a recent store reaches into are cut.
+                let mut width = limit;
+                while width > bytes - offset || recent.delays(offset, width) {
+                    width /= 2;
                 }
-                c += 1;
-            }
-            let saved = s == kNoReg;
-            if saved {
-                let spares = [RAX, RCX, RDX];
-                let mut c = 0;
-                while c < 3 && s == kNoReg {
-                    if !to.uses(spares[c]) && !from.uses(spares[c]) {
-                        s = spares[c];
+                if width == 16 {
+                    if x == kNoReg {
+                        x = self.bulk_register();
                     }
-                    c += 1;
+                    let from = from.displaced(offset as i32);
+                    crate::compat::cpp_try!(self.asm_.sse(0, 0x10, x, &from, false));
+                    let to = to.displaced(offset as i32);
+                    crate::compat::cpp_try!(self.asm_.sse_store(0, 0x11, &to, x));
+                    offset += width;
+                    continue;
                 }
-                crate::compat::cpp_try!(self.asm_.push(s));
-                if to.base == RSP {
-                    to.disp += if self.i386() { 4 } else { 8 };
+                if s == kNoReg {
+                    let free = |r: &Reg| !to.uses(*r) && !from.uses(*r);
+                    let scratch = [self.emit_scratch(), self.select_scratch()];
+                    s = scratch.into_iter().find(free).unwrap_or(kNoReg);
+                    saved = s == kNoReg;
+                    if saved {
+                        s = [RAX, RCX, RDX].into_iter().find(free).unwrap_or(kNoReg);
+                        crate::compat::cpp_try!(self.asm_.push(s));
+                        let word = if self.i386() { 4 } else { 8 };
+                        if to.base == RSP {
+                            to.disp += word;
+                        }
+                        if from.base == RSP {
+                            from.disp += word;
+                        }
+                    }
                 }
-                if from.base == RSP {
-                    from.disp += if self.i386() { 4 } else { 8 };
-                }
-            }
-            let widths = [8, 4, 2, 1];
-            for width_entry in widths.iter() {
-                while *width_entry <= limit && bytes - offset >= *width_entry {
-                    crate::compat::cpp_try!(self.asm_.mov_load(
-                        s,
-                        &from.displaced(offset as i32),
-                        *width_entry,
-                        false,
-                    ));
-                    crate::compat::cpp_try!(self.asm_.mov_store(
-                        &to.displaced(offset as i32),
-                        s,
-                        *width_entry,
-                    ));
-                    offset += *width_entry;
-                }
+                let from = from.displaced(offset as i32);
+                crate::compat::cpp_try!(self.asm_.mov_load(s, &from, width, false));
+                let to = to.displaced(offset as i32);
+                crate::compat::cpp_try!(self.asm_.mov_store(&to, s, width));
+                offset += width;
             }
             if saved {
                 crate::compat::cpp_try!(self.asm_.pop(s));

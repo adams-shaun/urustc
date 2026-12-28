@@ -1,0 +1,4 @@
+fill_moves_are_few yes
+fill_reads_that_wait 0
+patch_moves_are_few yes
+patch_reads_that_wait 0

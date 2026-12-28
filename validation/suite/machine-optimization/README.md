@@ -234,6 +234,17 @@ can go, unless one of the numbers changes in between (`between`). In `other_side
 a comparison's result is negated: its register holds 0 or 1, so one XOR does it.
 Test an argument of type `i1` instead, as its upper bits are unknown (`negate`).
 
+A fixed copy of up to 256 bytes runs as a row of moves, sixteen bytes each if
+nothing speaks against it. A store that has not reached the cache yet does: the
+processor can hand its bytes to a later load, but only to one that reads no
+more than the store wrote. A wider load waits until the store is through. So
+look at the stores just before the copy that write into its source, and cut
+only the pieces that read those bytes. In
+`801-copy-around-recent-stores` ([`host-objects`](../host-objects/README.md)),
+`fill` stores two words of four bytes and copies 128: two moves of four bytes,
+then wide ones. An earlier copy into the source counts too, but its own pieces
+are sixteen bytes wide, so one that reads exactly such a piece need not wait.
+
 In `530-vectors-of-32-bytes` (`tests/o1`) and `531-32-bytes-across-a-call`
 (`tests/o3`), functions with `avx2=yes` hold [`v256`](../lowir/lowir.md#vectors-of-32-bytes)
 values. In such a function encode every vector instruction with a VEX prefix,
