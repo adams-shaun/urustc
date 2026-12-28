@@ -65,6 +65,12 @@ unsafe fn close(file: c_int) -> c_int {
 unsafe extern "C" {
     fn realloc(memory: *mut c_void, size: usize);
 }
+// A level counts at the block, whose items share it.
+#[cfg(level)]
+unsafe extern "C" {
+    #[allow(invalid_runtime_symbol_definitions)]
+    fn realloc(memory: *mut c_void);
+}
 #[cfg(variadic)]
 unsafe extern "C" {
     fn open(path: *const c_char, flags: c_int) -> c_int;

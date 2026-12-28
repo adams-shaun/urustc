@@ -136,7 +136,10 @@ pub fn check(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
         let message = format!(
             "{kind} definition of the runtime `{name}` symbol used by the standard library"
         );
-        let levels = linter.levels(def)?;
+        let levels = match foreign {
+            true => linter.block_levels(def)?,
+            false => linter.levels(def)?,
+        };
         linter.report(&levels, lint, LintError::new(d.file, node.span.lo, message))?;
     }
     Ok(())

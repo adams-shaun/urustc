@@ -10,7 +10,7 @@ use std::{
     ptr,
 };
 
-unsafe extern "unadjusted" {
+unsafe extern "llvm-intrinsic" {
     #[link_name = "llvm.prefetch.p0"]
     fn cache_hint(address: *const i8, access: i32, locality: i32, cache: i32);
 }

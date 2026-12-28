@@ -1928,7 +1928,7 @@
   "test": "rust-target-features/tests/spec/hosted-prefetch/main.rs",
   "path": "rust-target-features/tests/hosted-prefetch.json",
   "before": "4ab375b15c8822a4e60cd240e1c4e19454abc6d4",
-  "after": "240496d38012dedb0dedfcc8dee384b6b2592685",
+  "after": "52b8aff05ecdcc68213bc3b69da3a76feba472c7",
   "reason": "Rust 1.101 has no feature `abi_unadjusted`. The program does not need it."
  },
  {
@@ -1942,7 +1942,7 @@
   "test": "rust-target-features/tests/spec/hosted-prefetch/main.rs",
   "path": "rust-target-features/tests/spec/hosted-prefetch/main.rs",
   "before": "d0dd10d93e7e1eed71519f4d51b6ed373a2ff61d",
-  "after": "a8718af9ea742ce2f5e6c03f7125d721caddb6aa",
+  "after": "2e9317dbf83d7e452f7851db31f770df4ca4275b",
   "reason": "Rust 1.101 has no feature `abi_unadjusted`. The program does not need it."
  },
  {

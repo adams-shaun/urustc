@@ -13,8 +13,9 @@ use crate::names::{Crate, FxMap, walk};
 /// attribute among them.
 #[derive(Clone, Copy)]
 pub(super) enum Feature {
-    /// `link_llvm_intrinsics`, or `abi_unadjusted` up to Rust 1.98.
     LlvmIntrinsics,
+    /// The convention's feature up to Rust 1.98.
+    AbiUnadjusted,
     /// `self: *const Self` ([`super::receiver`]).
     ArbitrarySelfTypesPointers,
     /// `asm!` for a target where its form is not settled.
@@ -63,7 +64,8 @@ pub(super) enum Feature {
 /// The feature `#![feature(word)]` requests.
 fn requested(word: &str) -> Option<Feature> {
     Some(match word {
-        "abi_unadjusted" | "link_llvm_intrinsics" => Feature::LlvmIntrinsics,
+        "abi_unadjusted" => Feature::AbiUnadjusted,
+        "link_llvm_intrinsics" => Feature::LlvmIntrinsics,
         "arbitrary_self_types_pointers" => Feature::ArbitrarySelfTypesPointers,
         "asm_experimental_arch" => Feature::AsmExperimentalArch,
         "asm_goto_with_outputs" => Feature::AsmGotoWithOutputs,

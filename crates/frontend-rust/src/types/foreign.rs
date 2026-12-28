@@ -427,12 +427,14 @@ impl Cx<'_> {
             None => Ok(ty::Conv::C),
             Some(abi) if self.is_rust_abi(file, abi) => Ok(ty::Conv::Rust),
             // stdarch's LLVM intrinsic declarations, for a crate that asks
-            // for the feature: Rust's convention for typing. Rust 1.98 named
-            // it `"unadjusted"`.
+            // for the feature: Rust's convention for typing. Up to Rust 1.98
+            // it was `"unadjusted"`, of another feature.
             Some(abi)
-                if (self.is_abi_named(file, abi, "llvm-intrinsic")
-                    || self.is_abi_named(file, abi, "unadjusted"))
-                    && self.feature_of(def, Feature::LlvmIntrinsics) =>
+                if self.is_abi_named(file, abi, "llvm-intrinsic")
+                    && (self.feature_of(def, Feature::LlvmIntrinsics)
+                        || self.feature_of(def, Feature::AbiUnadjusted))
+                    || self.is_abi_named(file, abi, "unadjusted")
+                        && self.feature_of(def, Feature::AbiUnadjusted) =>
             {
                 Ok(ty::Conv::Rust)
             }

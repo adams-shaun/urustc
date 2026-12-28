@@ -87,7 +87,8 @@ with C's signature. A different convention, number of parameters or variadic
 tail, or a missing result, reports `invalid_runtime_symbol_definitions`, an
 error by default. Any other difference is the warning
 `suspicious_runtime_symbol_definitions`. The names of std's symbols are free in
-a crate that does not link it.
+a crate that does not link it. For a declaration the level of the `extern` block
+counts, not one that the item sets.
 
 `#[link(name = "...")]` on an `extern` block says which library has the
 symbols. Its `kind` is `dylib` unless it says `static`. `modifiers` has words

@@ -18,8 +18,8 @@ from cargo_suite import Pinned
 from installed import (HERE, Failure, clean_environment, digest, execute, install,
                        installed_files, prune, shown, work_folder)
 
-# What a compiler prints for something that it left unproven or gave a stub.
 BUILD_SCRIPT = 'build_script_build'
+# What a compiler prints for something that it left unproven or gave a stub.
 RECORD = re.compile(rb'(?m)^bringup-[a-z]+\t.*$')
 # A command that Cargo ran: its environment, then the program.
 RUNNING = re.compile(r'(?ms)^ +Running `(.*?)`$')

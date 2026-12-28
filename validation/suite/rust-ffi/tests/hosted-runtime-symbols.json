@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-runtime-symbols/main.rs",
-  "source_sha256": "f4f7acfb759c66da4f38e254e55a07f140082372d89ebc3df9da35502d7eee0d",
+  "source_sha256": "7a450162bb00d751590e8ad99218747dfc723534821e5d5215355ee9d449a0b2",
   "opponents": [
     {
       "cfg": "parameters",
@@ -17,6 +17,10 @@
     },
     {
       "cfg": "result",
+      "oracle": "invalid definition of the runtime `realloc` symbol used by the standard library"
+    },
+    {
+      "cfg": "level",
       "oracle": "invalid definition of the runtime `realloc` symbol used by the standard library"
     },
     {
