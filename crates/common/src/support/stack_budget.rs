@@ -1,6 +1,12 @@
 #[cfg(not(target_os = "wasi"))]
 use crate::compat::resource::{RLIM_INFINITY, RLIMIT_STACK, read_limit};
 
+/// The bytes that nested input may take before a phase refuses it: three
+/// quarters of the stack's limit. The rest is for the callers, for what a phase
+/// does between two checks and for the error.
+///
+/// A compiler can need twice the frames of another one for the same functions,
+/// and 512 nested `constexpr` calls have to fit in any case.
 pub fn stack_budget_bytes() -> usize {
     #[cfg(target_os = "wasi")]
     {
@@ -13,10 +19,10 @@ pub fn stack_budget_bytes() -> usize {
         let Some(limit) = read_limit(RLIMIT_STACK) else {
             return kFallback;
         };
-        if limit.rlim_cur == RLIM_INFINITY || limit.rlim_cur / 2 > kCap as u64 {
+        if limit.rlim_cur == RLIM_INFINITY || limit.rlim_cur / 4 * 3 > kCap as u64 {
             return kCap;
         }
-        (limit.rlim_cur / 2) as usize
+        (limit.rlim_cur / 4 * 3) as usize
     }
 }
 
