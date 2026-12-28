@@ -696,6 +696,12 @@ impl Cx<'_> {
         // lifetimes (rustc's `compare_impl_method` of the synthesized
         // associated type's item bounds).
         requirements.extend(self.trait_result_outlives(declared, own, &region));
+        self.trait_result_needs(
+            (declared, own),
+            tref,
+            &region_map.regions,
+            &mut requirements,
+        );
         let implementations = self.contract_implementations(declared, own, &region);
         if params == mine
             && result == my_result

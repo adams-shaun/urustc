@@ -190,6 +190,8 @@ pub struct FamilyRecord {
     pub params: Vec<ParamRecord>,
     pub preds: Vec<PredRecord>,
     pub outlives: Vec<(OutlivesSubject, u32)>,
+    /// The outlives predicates that its result bounds' constraints write.
+    pub constraints: Vec<(OutlivesSubject, u32)>,
 }
 
 pub fn write_family(w: &mut Writer, family: Option<&FamilyRecord>) {
@@ -199,6 +201,7 @@ pub fn write_family(w: &mut Writer, family: Option<&FamilyRecord>) {
         super::write_params(w, &f.params);
         super::write_preds(w, &f.preds);
         write_outlives(w, &f.outlives);
+        write_outlives(w, &f.constraints);
     }
 }
 
@@ -211,6 +214,7 @@ pub fn read_family(r: &mut Reader<'_>) -> WResult<Option<FamilyRecord>> {
         params: read_params(r)?,
         preds: read_preds(r)?,
         outlives: read_outlives(r)?,
+        constraints: read_outlives(r)?,
     }))
 }
 

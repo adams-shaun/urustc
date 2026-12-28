@@ -2228,6 +2228,7 @@ impl Artifact {
                 } => {
                     if let Some(f) = family {
                         self.check_outlives(1 << 16, &f.outlives)?;
+                        self.check_outlives(1 << 16, &f.constraints)?;
                         (f.preds.iter())
                             .try_for_each(|p| p.targs.iter().try_for_each(|&t| ty_ok(t)))?;
                     }

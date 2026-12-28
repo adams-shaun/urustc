@@ -2019,6 +2019,10 @@ impl Encoder<'_> {
                 outlives: (decl.outlives.iter())
                     .map(|&r| self.region_word(r))
                     .collect::<Result<_, _>>()?,
+                constraints: match typed.opaques.constraints.get(&id) {
+                    Some(own) => self.outlives_of(own)?,
+                    None => Vec::new(),
+                },
                 hidden,
             });
         }
@@ -2260,6 +2264,10 @@ impl Encoder<'_> {
                 params: self.family_params(def, lowered)?,
                 preds: self.pred_records(f.preds.0..f.preds.1, lowered)?,
                 outlives: self.outlives_of(&f.outlives)?,
+                constraints: match traits.constraint_outlives.get(&owner) {
+                    Some(own) => self.outlives_of(own.of_family(def))?,
+                    None => Vec::new(),
+                },
             }),
             None => None,
         };

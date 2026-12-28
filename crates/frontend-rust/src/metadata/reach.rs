@@ -21,7 +21,7 @@ use crate::names::{Crate, DefKind, FxMap, NONE, Ns, PUBLIC};
 use crate::syntax::{AsmDir, ItemKind, Kind, NodeId};
 use crate::types::traits::TraitRef;
 use crate::types::ty::{List, TyId, TyKind, Types};
-use crate::types::{Subject, Typed};
+use crate::types::{Predicate, Subject, Typed};
 
 /// The most values of a function whose calls an optimized crate may expand
 /// in the bodies that it publishes ([`super::inlining`]): about twice what
@@ -442,6 +442,7 @@ impl<'a> Walk<'a> {
                 self.ty(traits.assoc_ty.get(&def).copied().unwrap_or(NONE));
                 if let Some(family) = traits.families.get(&def) {
                     self.bounds(family.preds);
+                    self.outlives(&family.outlives);
                 }
             }
             _ => {}
@@ -477,10 +478,13 @@ impl<'a> Walk<'a> {
         let own = &typed.predicates[g.predicates.0 as usize..g.predicates.1 as usize];
         let header = typed.header_outlives.get(&def).into_iter().flatten();
         let constraints = typed.traits.constraint_outlives.get(&def);
-        let constraints = constraints
-            .into_iter()
-            .flat_map(|own| own.supers.iter().chain(&own.results));
-        for pred in own.iter().chain(header).chain(constraints) {
+        let constraints = constraints.into_iter().flat_map(|own| own.all());
+        self.outlives(own.iter().chain(header).chain(constraints));
+    }
+
+    /// Reaches the types whose lifetimes `preds` bound.
+    fn outlives<'p>(&mut self, preds: impl IntoIterator<Item = &'p Predicate>) {
+        for pred in preds {
             if let Subject::Type(ty) = pred.subject {
                 self.ty(ty);
             }
@@ -514,6 +518,7 @@ impl<'a> Walk<'a> {
             let decl = &typed.opaques.decls[id as usize];
             self.ty(decl.app);
             decl.refs.iter().for_each(|&tref| self.bound(tref));
+            self.outlives(typed.opaques.constraints.get(&id).into_iter().flatten());
             let hidden = typed.opaques.published.get(&id).copied();
             let hidden = hidden.or_else(|| typed.opaques.hidden_regions(&typed.types, id));
             self.ty(hidden.unwrap_or(NONE));

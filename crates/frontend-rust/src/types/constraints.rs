@@ -25,6 +25,28 @@ pub struct TraitConstraints {
     /// Those of its associated types' bounds (`type D: A<Out: 'static>`),
     /// which it does not.
     pub results: Vec<Predicate>,
+    /// Those of its generic associated types' bounds, over the frame of
+    /// each ([`super::family::Family::frame`]).
+    pub families: Vec<(u32, Vec<Predicate>)>,
+}
+
+impl TraitConstraints {
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        self.supers.is_empty() && self.results.is_empty() && self.families.is_empty()
+    }
+
+    /// Those of generic associated type `def`'s bounds.
+    pub fn of_family(&self, def: u32) -> &[Predicate] {
+        let own = self.families.iter().find(|f| f.0 == def);
+        own.map_or(&[], |f| &f.1)
+    }
+
+    /// Every one.
+    pub fn all(&self) -> impl Iterator<Item = &Predicate> {
+        let families = self.families.iter().flat_map(|f| &f.1);
+        self.supers.iter().chain(&self.results).chain(families)
+    }
 }
 
 impl Cx<'_> {
@@ -453,16 +475,19 @@ impl Cx<'_> {
         let (self_def, term, assoc) = (decl.self_def, decl.self_term, decl.assoc.clone());
         let supers = self.self_bounds(def);
         let mut results: Vec<(TyId, u32, NodeId)> = Vec::new();
+        let mut families: Vec<(u32, TyId, u32, NodeId)> = Vec::new();
         for d in assoc {
-            // (The bounds of a generic one are its implementations'.)
             let (file, _, item) = self.item_of(d);
             let proj = self.out.def_ty[d as usize];
             if let ItemKind::TypeAlias { bounds, .. } = item.kind
                 && proj != crate::names::NONE
-                && !Self::is_family_item(&item)
             {
                 let bounds = self.k.files[file as usize].ast.list(bounds).iter();
-                results.extend(bounds.map(|&b| (proj, file, NodeId::from_index(b))));
+                let bounds = bounds.map(|&b| NodeId::from_index(b));
+                match Self::is_family_item(&item) {
+                    true => families.extend(bounds.map(|b| (d, proj, file, b))),
+                    false => results.extend(bounds.map(|b| (proj, file, b))),
+                }
             }
         }
         let constrained = |cx: &Self, file, bound| {
@@ -489,6 +514,23 @@ impl Cx<'_> {
                 false => &mut found.results,
             };
             self.constraint_outlives(&mut lower, subject, bound, out);
+        }
+        for (def, proj, file, bound) in families {
+            if !constrained(self, file, bound) {
+                continue;
+            }
+            let Some(frame) = self.out.traits.families.get(&def).map(|f| f.frame.clone()) else {
+                continue;
+            };
+            let mut nodes = Vec::new();
+            let mut lower = Lower::new(file, Mode::Signature, None, &mut nodes);
+            lower.declare(frame);
+            let mut own = Vec::new();
+            self.constraint_outlives(&mut lower, proj, bound, &mut own);
+            match found.families.last_mut() {
+                Some(last) if last.0 == def => last.1.append(&mut own),
+                _ => found.families.push((def, own)),
+            }
         }
         let found = std::sync::Arc::new(found);
         self.proofs.trait_constraints.insert(def, found.clone());

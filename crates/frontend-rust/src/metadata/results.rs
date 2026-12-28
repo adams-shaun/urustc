@@ -8,6 +8,7 @@
 //! implementation is selected. A client states each declaration again as
 //! its own ([`crate::types::Cx`]'s import) and uses it as one it wrote.
 
+use super::nominal::{OutlivesSubject, read_outlives, write_outlives};
 use super::wire::{Malformed, Reader, WResult, Writer};
 use super::{Artifact, BAD_TYPE, PredRecord, TypeRecord};
 
@@ -27,6 +28,8 @@ pub struct ResultRecord {
     pub quantified: Vec<(u32, u32, u32)>,
     /// Its lifetime bounds (raw regions).
     pub outlives: Vec<u32>,
+    /// The outlives predicates that its bounds' constraints write.
+    pub constraints: Vec<(OutlivesSubject, u32)>,
     /// The body's result in its place, with its lifetimes and naming no
     /// other function's: a trait method's default body's.
     pub hidden: Option<u32>,
@@ -34,7 +37,7 @@ pub struct ResultRecord {
 
 /// Reads a function's opaque results.
 pub(super) fn read(r: &mut Reader<'_>) -> WResult<Vec<ResultRecord>> {
-    let n = r.count(22)?;
+    let n = r.count(26)?;
     let result = |r: &mut Reader<'_>| -> WResult<ResultRecord> {
         let (app, bits) = (r.u32()?, r.u8()?);
         let preds = super::read_preds(r)?;
@@ -50,6 +53,7 @@ pub(super) fn read(r: &mut Reader<'_>) -> WResult<Vec<ResultRecord>> {
             preds,
             quantified,
             outlives: super::read_regions(r)?,
+            constraints: read_outlives(r)?,
             hidden: if r.bool()? { Some(r.u32()?) } else { None },
         })
     };
@@ -68,6 +72,7 @@ pub fn write(w: &mut Writer, results: &[ResultRecord]) {
             [count, from, to].into_iter().for_each(|word| w.u32(word));
         }
         super::write_regions(w, &result.outlives);
+        write_outlives(w, &result.constraints);
         w.u8(u8::from(result.hidden.is_some()));
         result.hidden.into_iter().for_each(|t| w.u32(t));
     }
@@ -90,6 +95,7 @@ impl Artifact {
             if !own || !types {
                 return Err(BAD_TYPE);
             }
+            self.check_outlives(1 << 16, &result.constraints)?;
         }
         Ok(())
     }

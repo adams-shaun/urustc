@@ -81,6 +81,11 @@ impl Cx<'_> {
                 .map(|(tref, _)| tref.def)
                 .collect();
             decl.refs = trefs.into_iter().map(|(tref, _)| tref).collect();
+            if !result.constraints.is_empty() {
+                let (from, to) = self.import_outlives(c, result.constraints.clone())?;
+                let own = self.out.predicates[from as usize..to as usize].to_vec();
+                self.out.opaques.constraints.insert(id, own);
+            }
         }
         Ok(())
     }

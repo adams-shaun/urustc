@@ -196,7 +196,10 @@ impl Cx<'_> {
                 {
                     targs = own;
                 }
-                if !family.preds.is_empty() || !family.outlives.is_empty() {
+                let empty = family.preds.is_empty()
+                    && family.outlives.is_empty()
+                    && family.constraints.is_empty();
+                if !empty {
                     contracts.push((a, family));
                 }
             }
@@ -264,6 +267,13 @@ impl Cx<'_> {
             let outlives = self.out.predicates[from as usize..to as usize].to_vec();
             if let Some(f) = self.out.traits.families.get_mut(&a) {
                 (f.preds, f.outlives) = (preds, outlives);
+            }
+            if !family.constraints.is_empty() {
+                let (from, to) = self.import_outlives(c, family.constraints)?;
+                let own = self.out.predicates[from as usize..to as usize].to_vec();
+                let all = &mut self.out.traits.constraint_outlives;
+                let all = std::sync::Arc::make_mut(all.entry(def).or_default());
+                all.families.push((a, own));
             }
         }
         // A provided method waits until something names it: `Iterator` has

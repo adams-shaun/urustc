@@ -820,6 +820,115 @@ impl Cx<'_> {
         out
     }
 
+    /// What the trait bounds of trait method `declared`'s trait results
+    /// require of the lifetimes of impl method `own`'s implementations, in
+    /// its contract's coordinates (`regions`: the trait method's): `fn
+    /// f<'a>(x: &'a u8) -> &'a u8` for `-> impl Get<'static>` needs `'a:
+    /// 'static`. [`Cx::keeps_trait_results`] proves them up to regions.
+    pub(super) fn trait_result_needs(
+        &mut self,
+        (declared, own): (u32, u32),
+        tref: TraitRef,
+        regions: &[super::ty::Region],
+        out: &mut Vec<super::Predicate>,
+    ) {
+        use super::Subject;
+        use super::declregions::RNode;
+        use super::ty::Region;
+        let ids = self.trait_results(declared);
+        let Some(&at) = self.out.traits.impl_member.get(&own) else {
+            return;
+        };
+        if ids.is_empty() {
+            return;
+        }
+        let self_def = self.out.traits.impls[at as usize].self_def;
+        let args = self.trait_args_for(own, tref);
+        let (file, node, _) = self.item_of(own);
+        let place = Subst {
+            regions: Some(regions),
+            types: &args,
+        };
+        let assumed: Vec<TraitRef> = (self.out.traits.preds_of(self_def).iter())
+            .chain(self.out.traits.preds_of(own))
+            .map(|p| p.tref)
+            .collect();
+        let assumed = self.close_supers(assumed);
+        for id in ids {
+            let Some(template) =
+                (self.out.opaques.implementation(self_def, id)).map(|m| m.template)
+            else {
+                continue;
+            };
+            let (app, refs) = {
+                let d = &self.out.opaques.decls[id as usize];
+                (d.app, d.refs.clone())
+            };
+            let mut env = assumed.clone();
+            if matches!(self.out.types.kind(template), TyKind::Opaque { .. }) {
+                env.extend(self.out.opaque_refs(template));
+            }
+            let saved = (self.proofs.needs.replace(Vec::new()), self.proofs.site);
+            self.proofs.site = (file, node.index(), "");
+            for r in refs {
+                let goal: Vec<TyId> = self.out.types.list(r.targs).to_vec();
+                let goal: Vec<TyId> = goal
+                    .into_iter()
+                    .map(|t| match t == app {
+                        true => template,
+                        false => {
+                            let t = self.out.types.subst(t, place);
+                            self.implemented_values(self_def, t)
+                        }
+                    })
+                    .collect();
+                let args: Vec<Region> = (self.out.types.list(r.args).iter())
+                    .map(|&r| Region::from_raw(r))
+                    .map(|r| match r.as_bound() {
+                        Some((0, i)) => regions.get(i as usize).copied().unwrap_or(r),
+                        _ => r,
+                    })
+                    .collect();
+                let before = self.proofs.needs.as_ref().map_or(0, Vec::len);
+                let proved = self.proves(&env, r.def, &goal, &args, 0, file, node);
+                if !matches!(proved, Ok(true))
+                    && let Some(needs) = self.proofs.needs.as_mut()
+                {
+                    needs.truncate(before);
+                }
+            }
+            let needs = std::mem::replace(&mut self.proofs.needs, saved.0).unwrap_or_default();
+            self.proofs.site = saved.1;
+            let constraints = self.out.opaques.constraints.get(&id).cloned();
+            for p in constraints.unwrap_or_default() {
+                let Subject::Type(subject) = p.subject else {
+                    continue;
+                };
+                let subject = self.out.types.subst(subject, place);
+                let subject = self.implemented_values(self_def, subject);
+                let subject = Subject::Type(self.normalize_keeping(subject, &env));
+                let bound = match p.bound.as_bound() {
+                    Some((0, i)) => regions.get(i as usize).copied().unwrap_or(p.bound),
+                    _ => p.bound,
+                };
+                out.push(super::Predicate { subject, bound });
+            }
+            for n in &*super::declregions::chained(&needs) {
+                let RNode::Region(bound) = n.short else {
+                    continue;
+                };
+                let subject = match n.long {
+                    RNode::Region(r) => Subject::Region(r),
+                    RNode::Param(t) => Subject::Type(t),
+                    RNode::Held(_) | RNode::Meets(_) => continue,
+                };
+                if n.long != n.short {
+                    out.push(super::Predicate { subject, bound });
+                }
+            }
+        }
+    }
+
     /// Impl method `own`'s implementations of trait method `declared`'s
     /// trait results in its contract's coordinates: the regions of the
     /// trait method's lifetimes by `region`, the impl method's early

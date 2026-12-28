@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-lifetimes-of-declared-bounds/main.rs",
+  "source_sha256": "7fde8666376a659a8a776616715416af83fd0e7c24f8cea7f2f208b22ecf902f",
+  "opponents": [
+    {
+      "cfg": "family",
+      "oracle": "associated family lifetime contract is not satisfied: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "value",
+      "oracle": "associated family lifetime contract is not satisfied: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "constraint",
+      "oracle": "associated family lifetime contract is not satisfied: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "method",
+      "oracle": "implementation method lifetime contract does not satisfy trait: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "output",
+      "oracle": "implementation method lifetime contract does not satisfy trait: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "limit",
+      "oracle": "implementation method lifetime contract does not satisfy trait: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "exclusive",
+      "oracle": "associated family lifetime contract is not satisfied: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "parameter",
+      "oracle": "associated family lifetime contract is not satisfied: required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "(\"fixed\", (\"kept\", \"loaded\"))\none\ntwo\n[\"one\", \"two\"]\n[\"one\"]\n"
+}

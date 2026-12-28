@@ -1044,7 +1044,7 @@ impl Cx<'_> {
             }
             if self.out.traits.of_def.contains_key(&owner) {
                 let own = self.trait_constraints(owner);
-                if !own.supers.is_empty() || !own.results.is_empty() {
+                if !own.is_empty() {
                     self.out.traits.constraint_outlives.insert(owner, own);
                 }
             }

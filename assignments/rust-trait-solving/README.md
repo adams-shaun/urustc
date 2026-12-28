@@ -746,6 +746,13 @@ Into<u8>`, `key.into()` is a `u8`, although `impl<T> From<T> for T` matches too.
 A nested bound such as `Iterator<Item: Copy>` counts as well. Two declared
 bounds on one trait leave its argument open.
 
+Check these bounds at each implementation
+[with the lifetimes that they name](../../validation/suite/rust-trait-solving/tests/spec/hosted-lifetimes-of-declared-bounds/main.rs).
+`type Kept<'a>: Get<'static>` rejects `type Kept<'a> = &'a str`, although
+`&'a str` implements `Get<'a>`. The same holds for the `impl Get<'static>` that
+a trait's method returns. A proof that ignores lifetimes is not enough: a
+generic caller could keep a reference to a freed value.
+
 A method's extra clause is local to that method. Check
 [its sibling](../../validation/suite/rust-trait-solving/tests/spec/associated-types/sibling-copy-reject.rs) in the
 sibling's own environment. A bound on an associated type

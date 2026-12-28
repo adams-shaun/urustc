@@ -381,6 +381,7 @@ impl Cx<'_> {
             }
             (Ok(false), _) => Some(CONTRACT),
             (Ok(true), Some((owner, assumed))) => {
+                let needs = super::declregions::chained(&needs);
                 let pairs: Vec<(RNode, RNode)> = needs.iter().map(|n| (n.long, n.short)).collect();
                 (!self.pairs_hold(owner, assumed, &pairs)).then_some(LIFETIME_CONTRACT)
             }
@@ -511,13 +512,17 @@ impl Cx<'_> {
             true => under_own.clone(),
             false => Vec::new(),
         };
-        let mut failed = self.family_goals_fail(under_own.clone(), &goals, None, file, node)?;
+        let env_of_definition = under_own.clone();
+        // (With the lifetimes the bounds name: a use relies on `type D<'a>:
+        // Get<'static>`.)
+        let assumed = Some((self_def, &sides.written_assumed[..]));
+        let mut failed = self.family_goals_fail(under_own.clone(), &goals, assumed, file, node)?;
         // `type Out<'a>: Clone` defined as `Option<T::Item>` rests on
         // `where T::Item: Clone`.
         if failed.is_some() && self.out.types.has_projections(defined) {
             self.assume_definition_clauses(self_def, own);
             self.out.records.enter_body(own);
-            let again = self.family_goals_fail(under_own, &goals, None, file, node);
+            let again = self.family_goals_fail(under_own, &goals, assumed, file, node);
             self.out.records.enter_body(super::NONE);
             failed = again?;
         }
@@ -527,7 +532,32 @@ impl Cx<'_> {
         if self.semantics {
             self.definition_equalities(own, &goals, &env);
         }
-        self.check_family_regions(self_def, decl, sides, defined, &regions, (file, node))
+        // What the constraints of the result bounds say of the definition.
+        let owner = self.out.traits.assoc_of.get(&decl);
+        let owner = owner.map(|&at| self.out.traits.decls[at as usize].def);
+        let constraints = match owner {
+            Some(owner) => self.trait_constraints(owner).of_family(decl).to_vec(),
+            None => Vec::new(),
+        };
+        let mut constrained = Vec::new();
+        for p in constraints {
+            let place = Subst {
+                regions: Some(&regions),
+                types: &args,
+            };
+            if let Subject::Type(subject) = p.subject {
+                let subject = self.out.types.subst(subject, place);
+                let subject = self.normalize_keeping(subject, &env_of_definition);
+                constrained.push((subject, p.bound));
+            }
+        }
+        self.check_family_regions(
+            (self_def, decl),
+            sides,
+            (defined, constrained),
+            &regions,
+            (file, node),
+        )
     }
 
     /// Records what the clauses of impl `self_def` and of its family
@@ -633,10 +663,9 @@ impl Cx<'_> {
     /// formed and meets the declaration's outlives bounds under its own.
     fn check_family_regions(
         &mut self,
-        self_def: u32,
-        decl: u32,
+        (self_def, decl): (u32, u32),
         sides: OutlivesSides,
-        defined: TyId,
+        (defined, constrained): (TyId, Vec<(TyId, Region)>),
         regions: &[Region],
         (file, node): (u32, NodeId),
     ) -> TResult<()> {
@@ -653,10 +682,11 @@ impl Cx<'_> {
             .get(&decl)
             .cloned()
             .unwrap_or_default();
-        for r in bounds {
+        let bounds = bounds.into_iter().map(|r| (defined, r));
+        for (subject, r) in bounds.chain(constrained) {
             components(
                 &self.out.types,
-                defined,
+                subject,
                 0,
                 RNode::Region(map(r)),
                 &mut needs,
