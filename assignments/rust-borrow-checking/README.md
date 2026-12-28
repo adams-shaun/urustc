@@ -91,6 +91,11 @@ a field of it and a [pattern that takes it apart](../../validation/suite/rust-bo
 The loans still end with the [last use](../../validation/suite/rust-borrow-checking/tests/spec/hosted-borrows-from-boxes/main.rs)
 of that value.
 
+An operator [reborrows a right operand](../../validation/suite/rust-borrow-checking/tests/spec/hosted-operators-reborrow-mutable-operands/main.rs)
+of type `&mut T`. After `total += part`, `part` is usable again. A result that
+holds the reference, as `scaled = factor * field` may, keeps the loan until its
+last use.
+
 What a trait declares of an associated type is known of
 [a trait object's output](../../validation/suite/rust-borrow-checking/tests/spec/hosted-bound-of-object-output/main.rs). For
 `&dyn Wide<'a, Output = X>` with `type Output: 'a`, `X: 'a` holds.

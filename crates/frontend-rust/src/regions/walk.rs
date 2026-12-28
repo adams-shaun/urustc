@@ -3154,7 +3154,15 @@ impl<'r, 'a> Walk<'r, 'a> {
             // body block.
             self.site = Site::at(self.peeled(arg)).of(arg);
             self.site.argument = moving.is_none() || known || wrote || method;
-            let v = if binary {
+            // (A mutable reference is reborrowed there as well: `total +=
+            // part` leaves `part: &mut String` to its owner.)
+            let own = binary && {
+                let typed = self.rx.typed;
+                !super::node_type(typed, self.file, arg).is_some_and(|t| {
+                    matches!(typed.types.kind(t), TyKind::Reference { mutable: true, .. })
+                })
+            };
+            let v = if own {
                 let v = self.eval(arg, None);
                 let from = self.rx.g.edges.len();
                 self.rx.relate(v.ty, input, Variance::Co, site.index());
