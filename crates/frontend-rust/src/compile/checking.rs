@@ -127,6 +127,7 @@ pub(super) fn type_crate(
             };
             unsafeops::report(linter, &mut unsafe_bodies, kind, lint).map_err(static_type_error)
         };
+    let own_deprecated = deprecations.is_some_and(Deprecations::has_own);
     let mut deprecated = deprecations
         .filter(|_| shared.borrow().is_some())
         .map(deprecation::Reporter::new);
@@ -218,7 +219,7 @@ pub(super) fn type_crate(
             Ok(())
         },
         &mut unsafe_lints,
-        reports_sites.then_some(&mut site_lints),
+        (reports_sites.then_some(&mut site_lints), own_deprecated),
         threads,
     );
     (shared.into_inner(), checked, entry)

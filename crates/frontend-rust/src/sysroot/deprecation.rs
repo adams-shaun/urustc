@@ -318,6 +318,11 @@ impl Deprecations {
         Some(deprecation.note.as_deref().unwrap_or(DEFAULT_NOTE))
     }
 
+    /// Whether the crate has a deprecated declaration.
+    pub fn has_own(&self) -> bool {
+        !self.own.is_empty()
+    }
+
     /// The first own attribute, by file and offset.
     pub fn first_attr(&self) -> Option<(u32, u32)> {
         self.own
@@ -518,7 +523,7 @@ impl<'a> Reporter<'a> {
 
 /// Whether any declaration of the crate or its graph is deprecated.
 pub fn any(k: &Crate, deprecations: &Deprecations) -> bool {
-    !deprecations.own.is_empty()
+    deprecations.has_own()
         || k.imported
             .graph
             .crates

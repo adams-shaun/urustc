@@ -65,7 +65,7 @@ fn lowered(
             Ok(())
         },
         &mut |_, _| Ok(()),
-        None,
+        (None, false),
         urc_common::compat::threads::Threads::ONE,
     )
     .map_err(|e| format!("{}: {}", e.offset, e.message))?;

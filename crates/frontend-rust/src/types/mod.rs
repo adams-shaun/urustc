@@ -2725,7 +2725,7 @@ pub enum SiteLint {
 
 /// The reporter of the lints typing finds at their sites: a site
 /// ([`foreign::UnsafeLint`]'s body, node and offset) and its lint.
-pub type DeprecatedUses<'a> = dyn FnMut(&foreign::UnsafeLint, SiteLint) -> TResult<()> + 'a;
+pub type SiteReport<'a> = dyn FnMut(&foreign::UnsafeLint, SiteLint) -> TResult<()> + 'a;
 
 /// The lints of value uses and patterns that typing found and
 /// [`check_crate`] has yet to report.
@@ -2734,6 +2734,8 @@ pub(crate) struct SiteLints {
     found: Vec<(foreign::UnsafeLint, SiteLint)>,
     /// The nodes that have one, with its kind.
     seen: FxMap<(u64, std::mem::Discriminant<SiteLint>), ()>,
+    /// Whether a declaration of the crate itself may be deprecated.
+    own_deprecated: bool,
 }
 
 impl SiteLints {
@@ -2744,12 +2746,20 @@ impl SiteLints {
     /// Adds those that another thread found, at the nodes that have none of
     /// their kind.
     fn add(&mut self, found: Vec<(foreign::UnsafeLint, SiteLint)>) {
-        let seen = &mut self.seen;
-        let new = |(site, lint): &(foreign::UnsafeLint, SiteLint)| {
-            let key = (node_key(site.file, site.node), std::mem::discriminant(lint));
-            seen.insert(key, ()).is_none()
-        };
-        self.found.extend(found.into_iter().filter(new));
+        found
+            .into_iter()
+            .for_each(|(site, lint)| self.note(site, lint));
+    }
+
+    /// Adds `lint` at `site`, unless its node has one of that kind.
+    fn note(&mut self, site: foreign::UnsafeLint, lint: SiteLint) {
+        let key = (
+            node_key(site.file, site.node),
+            std::mem::discriminant(&lint),
+        );
+        if self.seen.insert(key, ()).is_none() {
+            self.found.push((site, lint));
+        }
     }
 }
 
@@ -2789,15 +2799,20 @@ impl Cx<'_> {
 
 impl Cx<'_> {
     /// Reports the value path or method call at `site` naming `target`,
-    /// once per node.
+    /// once per node, if that may be deprecated: few declarations are.
     pub(crate) fn deprecated_use(&mut self, site: foreign::UnsafeLint, target: u32) -> TResult<()> {
-        self.site_lint(site, SiteLint::Deprecated(target))
+        let own = (self.deprecated.as_ref()).is_some_and(|lints| lints.own_deprecated);
+        let imported = &self.k.imported;
+        match imported.deprecation(target).is_some() || own && imported.origin(target).is_none() {
+            true => self.site_lint(site, SiteLint::Deprecated(target)),
+            false => Ok(()),
+        }
     }
 
     /// Reports `lint` at `site`, once per node.
     pub(crate) fn site_lint(&mut self, site: foreign::UnsafeLint, lint: SiteLint) -> TResult<()> {
         if let Some(lints) = &mut self.deprecated {
-            lints.add(vec![(site, lint)]);
+            lints.note(site, lint);
         }
         Ok(())
     }
@@ -2915,7 +2930,7 @@ pub fn check_crate(
         &dyn Fn(u32) -> Option<TyId>,
     ) -> TResult<()>,
     unsafe_lints: &mut dyn FnMut(foreign::BodyLint, &foreign::UnsafeLint) -> TResult<()>,
-    deprecated: Option<&mut DeprecatedUses<'_>>,
+    (mut deprecated, own_deprecated): (Option<&mut SiteReport<'_>>, bool),
     threads: Threads,
 ) -> TResult<(Typed, Option<witness::Held<'static>>)> {
     let k = &expanded.krate;
@@ -2924,8 +2939,10 @@ pub fn check_crate(
         asm::check_static(k, expanded.state.config.platform)?;
     }
     let mut cx = Cx::new(k, &expanded.state);
-    cx.deprecated = deprecated.is_some().then(SiteLints::default);
-    let mut deprecated = deprecated;
+    cx.deprecated = deprecated.is_some().then(|| SiteLints {
+        own_deprecated,
+        ..SiteLints::default()
+    });
     // Bodies may be typed on several threads, and this one reports.
     let mut report = |cx: &mut Cx<'_>| -> TResult<()> {
         let found = cx.deprecated.as_mut().map(SiteLints::take);
