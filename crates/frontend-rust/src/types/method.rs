@@ -30,7 +30,7 @@ use super::infer::{Shape, T, VarKind, View};
 use super::semantic::Arguments;
 use super::solve::ScopeSet;
 use super::traits::TraitRef;
-use super::ty::{Binders, Region, Subst, TyId, TyKind};
+use super::ty::{Region, Subst, TyId, TyKind};
 use super::unstable::{Named, Unready};
 use super::{Cx, TResult, UNSUPPORTED};
 use crate::metadata::{HEAD_SKIP_ARRAY, HEAD_SKIP_BOXED_SLICE};
@@ -251,13 +251,7 @@ impl Body<'_, '_> {
         let signature = super::elab::signature_of(types, item);
         closed
             && !self.projected_result(item)
-            && matches!(
-                types.kind(signature),
-                TyKind::Function {
-                    binders: Binders::NONE,
-                    ..
-                }
-            )
+            && matches!(types.kind(signature), TyKind::Function { binders, .. } if binders.is_none())
     }
 
     /// Whether the signature of function item type `item` results in a

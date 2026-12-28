@@ -3072,18 +3072,14 @@ impl Cx<'_> {
         // The normalized signature and item come first and are the
         // definition's type, the written one normalizes to it.
         let Callable { c_abi, is_unsafe } = callable;
-        let normal_sig = normal.as_ref().map(|(ps, r)| {
-            self.out
-                .types
-                .function_abi(Binders::declared(binders), ps, *r, is_unsafe, c_abi)
-        });
-        let signature = self.out.types.function_abi(
-            Binders::declared(binders),
-            &param_types,
-            result,
-            is_unsafe,
-            c_abi,
-        );
+        let of = Binders::declared(binders);
+        let normal_sig = normal
+            .as_ref()
+            .map(|(ps, r)| self.out.types.function_abi(of, ps, *r, is_unsafe, c_abi));
+        let signature = self
+            .out
+            .types
+            .function_abi(of, &param_types, result, is_unsafe, c_abi);
         // A header elaboration its bounds deferred follows the function
         // type, before its early view ([`Cx::run_bound_step`]; `fn f<'a,
         // T: A<'a>>(y: &'a u8)` interns `for<'a> fn(&'a u8)`, the implied

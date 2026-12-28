@@ -31,6 +31,7 @@ pub mod editions;
 pub mod expect;
 pub mod externs;
 pub mod globs;
+pub mod inline;
 pub mod interface;
 pub mod internal;
 pub mod knownpanics;

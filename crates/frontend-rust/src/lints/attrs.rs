@@ -38,7 +38,6 @@ const MUST_USE_FORM: &str =
     "must_use attribute requires no arguments or one string literal message";
 const MUST_USE_MESSAGE: &str = "must_use message requires a string literal";
 const MUST_USE_OWNER: &str = "must_use attribute requires a function, nominal type or trait";
-const INLINE_UNSAFE: &str = "inline attribute cannot use an unsafe wrapper";
 const COLD_CUSTOM: &str = "an `extern \"custom\"` function cannot be marked `#[cold]`";
 const NAKED: &str = "invalid naked function attribute";
 const BESIDE: &str = "attribute incompatible with `#[unsafe(naked)]`";
@@ -51,13 +50,10 @@ const NO_LINK: &str = "use of deprecated `no_link` attribute";
 const NO_LINK_FORM: &str = "malformed `no_link` attribute input";
 const NO_LINK_OWNER: &str = "the `no_link` attribute can only be applied to extern crates";
 const PATH_UNUSED: &str = "`#[path]` is unused on an inline module";
-const INLINE_FORM: &str = "inline attribute requires exactly always or never";
-const INLINE_EXPORTED: &str = "`#[inline]` is ignored on externally exported functions";
-const INLINE_OWNER: &str = "inline attribute requires a function or closure";
 
 /// What an attribute is applied to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Target {
+pub enum Target {
     /// A function or method.
     Function,
     /// A struct, union or enum.
@@ -657,9 +653,9 @@ fn contracts(
     let forest = source.ast.attr_forest();
     let src = source.text.as_str();
     let mut must_use = false;
-    let mut inline = false;
-    // Where the function asks to be inlined, and whether it is exported.
-    let (mut inlined, mut exported) = (None, false);
+    let mut inline = super::inline::Inline::default();
+    // Whether an attribute exports the owner.
+    let mut exported = false;
     let mut naked = false;
     let mut no_link = false;
     let mut optimize = super::optimize::Optimize::default();
@@ -721,45 +717,7 @@ fn contracts(
                 }
             }
             (Some("inline"), None, _) => {
-                if item.safety == Safety::Unsafe {
-                    return error(INLINE_UNSAFE);
-                }
-                match item.input {
-                    AttrInput::Word => {}
-                    AttrInput::Group(group) if !super::is_paren(forest, group) => {
-                        return error(super::LIST_PARENS);
-                    }
-                    AttrInput::Group(group) if super::is_inline_list(forest, src, group) => {}
-                    _ => return error(INLINE_FORM),
-                }
-                match target {
-                    Target::Function if is_bodiless(k, def) => {
-                        let ignored =
-                            unused("inline attribute on a function without a body has no effect");
-                        linter.report(levels, Lint::UnusedAttributes, ignored)?;
-                    }
-                    Target::Function | Target::Closure => {}
-                    Target::AssocConst => {
-                        linter.report(levels, Lint::UnusedAttributes, unused(INLINE_OWNER))?;
-                    }
-                    _ => return error(INLINE_OWNER),
-                }
-                if std::mem::replace(&mut inline, true) {
-                    let duplicate = unused("duplicate inline attribute");
-                    linter.report(levels, Lint::UnusedAttributes, duplicate)?;
-                } else if matches!(target, Target::Function) && def != NONE {
-                    // The first one takes effect (the target feature
-                    // conflict, and what the backend is asked).
-                    let hint = match item.input {
-                        AttrInput::Group(group) if super::is_inline_always(forest, src, group) => {
-                            linkage::HINT_ALWAYS
-                        }
-                        AttrInput::Group(_) => linkage::HINT_NEVER,
-                        _ => linkage::HINT_INLINE,
-                    };
-                    *linter.linkage.hints.entry(def).or_default() |= hint;
-                    inlined = (hint != linkage::HINT_NEVER).then_some((at, levels));
-                }
+                inline.attribute(linter, (file, at), (def, target), &item, levels)?;
             }
             (Some("cold"), None, _) if matches!(target, Target::Function) && def != NONE => {
                 if declared_abi(k, def) == "custom" && !is_bodiless(k, def) {
@@ -1027,9 +985,8 @@ fn contracts(
             _ => {}
         }
     }
-    if let Some((at, levels)) = inlined.filter(|_| exported) {
-        let ignored = LintError::new(file, at, INLINE_EXPORTED);
-        linter.report(levels, Lint::UnusedAttributes, ignored)?;
+    if exported {
+        inline.check_exported(linter, file)?;
     }
     match def {
         NONE => Ok(()),
@@ -1149,7 +1106,7 @@ pub fn generic_names(k: &crate::names::Crate, def: u32, lifetimes: bool) -> Vec<
 
 /// Whether a function definition has no body (a required trait method
 /// or a foreign function).
-fn is_bodiless(k: &crate::names::Crate, def: u32) -> bool {
+pub fn is_bodiless(k: &crate::names::Crate, def: u32) -> bool {
     if def == NONE {
         return false;
     }
