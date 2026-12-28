@@ -48,6 +48,7 @@ pub const UNIT: TyId = 1;
 pub const BOOL: TyId = 2;
 pub const CHAR: TyId = 3;
 pub const STR: TyId = 4;
+pub const I8: TyId = 5;
 pub const I32: TyId = 7;
 pub const U8: TyId = 11;
 pub const U32: TyId = 13;

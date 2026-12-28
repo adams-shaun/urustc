@@ -70,6 +70,16 @@ incompatible signatures, conflicting bodies, and function/global kind
 collisions. An exported definition remains a lowering root even when
 ordinary Rust calls do not reach it.
 
+The libraries call `memcpy`, `memmove`, `memset`, `memcmp`, `bcmp` and `strlen`
+by name, and std also `malloc`, `realloc`, `free`, `exit`, `open`, `read`,
+`write` and `close`. Compare every definition and declaration of
+[these symbols](../../validation/suite/rust-ffi/tests/spec/hosted-runtime-symbols/main.rs)
+with C's signature. A different convention, number of parameters or variadic
+tail, or a missing result, reports `invalid_runtime_symbol_definitions`, an
+error by default. Any other difference is the warning
+`suspicious_runtime_symbol_definitions`. The names of std's symbols are free in
+a crate that does not link it.
+
 Retain a foreign static's type, mutability, and access safety. An imported
 object is a declaration of external storage. Exported storage keeps its
 initializer and the callbacks or other symbols it reaches. Forming an

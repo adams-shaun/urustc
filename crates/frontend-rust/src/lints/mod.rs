@@ -45,6 +45,7 @@ pub mod optimize;
 pub mod packed;
 pub mod patterns;
 pub mod provenance;
+pub mod runtimesymbols;
 pub mod staticrefs;
 pub mod syntaxgates;
 pub mod targetfeatures;
@@ -204,9 +205,12 @@ pub enum Lint {
     /// Deny by default ([`crate::sysroot::unstable_paths`]).
     UnstableImports,
     FloatLiteralF32Fallback,
+    /// Deny by default ([`runtimesymbols`]).
+    InvalidRuntimeSymbolDefinitions,
+    SuspiciousRuntimeSymbolDefinitions,
 }
 
-const LINTS: [Lint; 49] = [
+const LINTS: [Lint; 51] = [
     Lint::UnusedMustUse,
     Lint::UnusedAttributes,
     Lint::MisplacedDiagnosticAttributes,
@@ -256,6 +260,8 @@ const LINTS: [Lint; 49] = [
     Lint::UninhabitedStatic,
     Lint::UnstableImports,
     Lint::FloatLiteralF32Fallback,
+    Lint::InvalidRuntimeSymbolDefinitions,
+    Lint::SuspiciousRuntimeSymbolDefinitions,
 ];
 
 impl Lint {
@@ -310,6 +316,8 @@ impl Lint {
             Lint::UninhabitedStatic => "uninhabited_static",
             Lint::UnstableImports => "unstable_imports",
             Lint::FloatLiteralF32Fallback => "float_literal_f32_fallback",
+            Lint::InvalidRuntimeSymbolDefinitions => "invalid_runtime_symbol_definitions",
+            Lint::SuspiciousRuntimeSymbolDefinitions => "suspicious_runtime_symbol_definitions",
         }
     }
 
@@ -409,6 +417,8 @@ fn named(name: &str) -> &'static [Lint] {
         "uninhabited_static" => &[Lint::UninhabitedStatic],
         "unstable_imports" => &[Lint::UnstableImports],
         "float_literal_f32_fallback" => &[Lint::FloatLiteralF32Fallback],
+        "invalid_runtime_symbol_definitions" => &[Lint::InvalidRuntimeSymbolDefinitions],
+        "suspicious_runtime_symbol_definitions" => &[Lint::SuspiciousRuntimeSymbolDefinitions],
         _ => &[],
     }
 }
@@ -481,6 +491,8 @@ impl Levels {
             Level::Deny,
             Level::Deny,
             Level::Deny,
+            Level::Deny,
+            Level::Warn,
             Level::Deny,
             Level::Warn,
         ],
