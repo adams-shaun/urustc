@@ -9,11 +9,23 @@ use crate::compat::{BadAlloc, vector};
 /// through pointers that are based on it: those that are computed from it,
 /// and, once it was stored or passed to a function that may keep it, any that is
 /// read from memory or returned by a call.
-#[derive(Default)]
 pub struct Borrowed {
     /// A bit for each exclusive parameter that a value can be based on. Most
     /// questions are about two steps from one parameter and do not need it.
     based: std::cell::OnceCell<Vec<u64>>,
+    /// The last addresses asked about, one as `a` and one as `b`, and what
+    /// they are certainly steps from. A write is compared with many reads.
+    roots: [std::cell::Cell<(Value, Value)>; 2],
+}
+
+impl Default for Borrowed {
+    fn default() -> Self {
+        let none = std::cell::Cell::new((Value::none(), Value::none()));
+        Self {
+            based: std::cell::OnceCell::new(),
+            roots: [none.clone(), none],
+        }
+    }
 }
 
 /// How far back a pointer is followed to its parameter. Code that nothing
@@ -199,7 +211,13 @@ impl Borrowed {
         a: Value,
         b: Value,
     ) -> bool {
-        let [x, y] = [a, b].map(|v| Self::root(body, v));
+        let root = |v: Value, last: &std::cell::Cell<(Value, Value)>| {
+            if last.get().0 != v {
+                last.set((v, Self::root(body, v)));
+            }
+            last.get().1
+        };
+        let (x, y) = (root(a, &self.roots[0]), root(b, &self.roots[1]));
         if x == y {
             return false;
         }
