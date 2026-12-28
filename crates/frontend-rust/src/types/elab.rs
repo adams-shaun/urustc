@@ -42,7 +42,6 @@ pub const ARRAY_LENGTH: &str = "array length must be usize";
 pub(super) const PAREN_ARGS: &str = "parenthesized generic arguments require a callable trait";
 const ITEM_TYPE: &str = "constant and static types must be well-formed and sized";
 pub const NO_DEFINITION: &str = "item requires a definition";
-const NEVER_POSITION: &str = "the never type can only appear in function return types";
 const IMPL_BOUND: &str = "impl Trait requires at least one trait bound";
 /// A trait object omits a parameter whose default names `Self` (rustc
 /// E0393): the object erases `Self`.
@@ -1038,12 +1037,7 @@ impl Cx<'_> {
                 lower.object_default = object_default;
                 self.lower(lower, inner)?
             }
-            Kind::NeverType => {
-                if lower.result != Some(node) && !self.allows_never(file, node) {
-                    return Err(self.error(file, node, NEVER_POSITION));
-                }
-                T::canon(ty::NEVER)
-            }
+            Kind::NeverType => T::canon(ty::NEVER),
             Kind::InferType => match lower.mode {
                 Mode::Body => lower
                     .infer

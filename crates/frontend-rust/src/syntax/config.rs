@@ -301,12 +301,7 @@ fn configure_owners(
                 .apply_until_disabled(attr, &mut scratch)
                 .map_err(SourceError::from)?;
             candidate |= unfit
-                && crate::expand::attrs::has_candidate(
-                    view.attr_forest(),
-                    src,
-                    &scratch,
-                    config.no_prelude,
-                );
+                && crate::expand::attrs::has_candidate(view.attr_forest(), src, &scratch, config);
             for effect in &scratch {
                 if effect.effect == Effect::Keep
                     && crate::configuration::is_link(view.attr_forest(), src, &effect.attr)

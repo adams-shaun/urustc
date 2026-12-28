@@ -22,10 +22,16 @@
 //! - `fadd_algebraic` and its kind, whose operations may be regrouped, are
 //!   the plain operators ([`crate::types::constintrinsic::algebraic`]).
 //!
+//! Rust 1.101 has one generic function for all types of such a kernel,
+//! `floor::<f64>`, which is known here by its older name
+//! ([`crate::types::constintrinsic::float_name`]).
+//!
 //! In a constant ([`const_float`]), core's `const fn` float methods
 //! evaluate as rustc's interpreter computes them: `abs`, `copysign`,
 //! `min` and `max` (const since Rust 1.85), the rounding methods (1.90)
 //! and `mul_add` (1.94).
+
+use std::borrow::Cow;
 
 use super::ahead::Want;
 use super::func::Frame;
@@ -37,8 +43,17 @@ use crate::lowered::{
     BinOp, FLOAT_KERNELS, Inst, LitKind, Operand, Pred, SYM_FLOAT, Sym, Term, Ty, UnOp,
 };
 use crate::names::NONE;
-use crate::types::constintrinsic::algebraic;
+use crate::types::constintrinsic::{algebraic, float_name};
 use crate::types::ty::{TyId, as_float};
+
+/// Intrinsic `name` over `targs` as this module knows it
+/// ([`crate::types::constintrinsic::float_name`]).
+pub(super) fn known_name<'n>(name: &'n str, targs: &[TyId]) -> Cow<'n, str> {
+    match targs {
+        [t] => as_float(*t).map_or(Cow::Borrowed(name), |float| float_name(name, float)),
+        _ => Cow::Borrowed(name),
+    }
+}
 
 /// Float intrinsic `name` over argument bits `args` at compile time: its
 /// result's bits and byte width, or `None` for another intrinsic or an

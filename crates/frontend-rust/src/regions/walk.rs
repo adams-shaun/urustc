@@ -1615,9 +1615,26 @@ impl<'r, 'a> Walk<'r, 'a> {
             else {
                 break;
             };
-            view = Val {
+            let place = view.place;
+            // What a box owns is at the box's place: the reference to one
+            // reaches it.
+            let owned = self.boxed_value(Val {
                 ty: referent,
-                place: self.deref_place(view.place, region, mutable),
+                place,
+            });
+            view = match owned {
+                Some(owned) => Val {
+                    ty: self.rx.rt.t.intern(TyKind::Reference {
+                        mutable,
+                        region,
+                        referent: owned.ty,
+                    }),
+                    place,
+                },
+                None => Val {
+                    ty: referent,
+                    place: self.deref_place(place, region, mutable),
+                },
             };
         }
         view

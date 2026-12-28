@@ -38,11 +38,12 @@ const FINAL_MEMBER: &str = "specializing method overrides a final parent member"
 const FINAL_TYPE: &str = "specializing implementation overrides a final parent associated type";
 const ENDPOINT: &str = "source specialization endpoint is not a positive trait implementation";
 
-/// Whether sourced definition `def`'s item has the `default` modifier.
+/// Whether definition `def`'s item, of this crate or another, has the
+/// `default` modifier.
 pub fn is_default(k: &Crate, def: u32) -> bool {
     let d = &k.defs[def as usize];
     if d.file == NONE {
-        return false;
+        return k.imported.specializable(def);
     }
     let ast = &k.files[d.file as usize].ast;
     match ast.node(NodeId::from_index(d.node)).kind {
@@ -584,9 +585,12 @@ impl Cx<'_> {
             || (self.k.imported).trait_mark(def, crate::metadata::HEAD_SPECIALIZATION)
     }
 
-    /// Whether trait `def` is `#[rustc_unsafe_specialization_marker]`.
+    /// Whether trait `def` is
+    /// `#[unsafe(rustc_allow_lifetime_dependent_specialization)]`, which was
+    /// `#[rustc_unsafe_specialization_marker]` up to Rust 1.98.
     fn is_specialization_marker(&self, def: u32) -> bool {
-        self.has_attr_word(def, "rustc_unsafe_specialization_marker")
+        self.has_attr_word(def, "rustc_allow_lifetime_dependent_specialization")
+            || self.has_attr_word(def, "rustc_unsafe_specialization_marker")
             || (self.k.imported).trait_mark(def, crate::metadata::HEAD_SPECIALIZATION_MARKER)
     }
 

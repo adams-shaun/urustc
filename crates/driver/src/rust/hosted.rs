@@ -14,12 +14,12 @@ use super::files::Root;
 pub const ALLOCATOR: &str = "urustc_allocator";
 
 /// The disambiguator of `core`.
-pub const CORE: &str = "core_1_98_88d9";
+pub const CORE: &str = "core_1_101_4fe8";
 
 /// The folder of the Rust sources in the paths that a compiled library
 /// keeps, as rustc's own release has it. The libraries are the same
 /// wherever the sources they were compiled from are.
-pub const RELEASED: &str = "/rustc/88d9e12ae178fab0fb5cc050a94da85685d449ea";
+pub const RELEASED: &str = "/rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25";
 
 /// The file that `path`, a library's, names in the Rust sources `folder`.
 pub fn released(folder: &Path, path: &Path) -> Option<PathBuf> {
@@ -83,8 +83,13 @@ const fn own(name: &'static str, source: fn() -> String) -> Library {
     }
 }
 
+const LIBC: Library = Library {
+    features: &["align", "rustc-dep-of-std", "rustc-std-workspace-core"],
+    ..library("libc", Edition::E2021, "vendor/libc-0.2.191/src/lib.rs")
+};
+
 /// Every library, `core` first.
-static LIBRARIES: [Library; 23] = {
+static LIBRARIES: [Library; 24] = {
     use Edition::{E2015, E2018, E2021, E2024};
     [
         library("core", E2024, "core/src/lib.rs"),
@@ -137,9 +142,13 @@ static LIBRARIES: [Library; 23] = {
             ..library("hashbrown", E2024, "vendor/hashbrown-0.17.1/src/lib.rs")
         },
         Library {
-            features: &["align", "rustc-dep-of-std", "rustc-std-workspace-core"],
-            options: &["freebsd12"],
-            ..library("libc", E2021, "vendor/libc-0.2.185/src/lib.rs")
+            options: &["linux_time_bits64"],
+            part: Part::Linux,
+            ..LIBC
+        },
+        Library {
+            part: Part::Wasi,
+            ..LIBC
         },
         Library {
             features: &["alloc", "core", "rustc-dep-of-std"],
@@ -166,7 +175,7 @@ static LIBRARIES: [Library; 23] = {
             ..library(
                 "rustc_demangle",
                 E2015,
-                "vendor/rustc-demangle-0.1.27/src/lib.rs",
+                "vendor/rustc-demangle-0.1.28/src/lib.rs",
             )
         },
         library("std_detect", E2024, "std_detect/src/lib.rs"),

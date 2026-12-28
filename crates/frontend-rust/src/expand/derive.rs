@@ -326,6 +326,10 @@ struct With {
     foreign_core: Option<u32>,
 }
 
+/// From how many variants on the names of an enum without fields are one
+/// text, which its `Debug` indexes (rustc's threshold).
+const JOINED_NAMES: usize = 5;
+
 const DISCRS: &str = "let __self_discr = ::core::intrinsics::discriminant_value(self); \
     let __arg1_discr = ::core::intrinsics::discriminant_value(other);";
 const DYN_DEBUG: &str = "&dyn ::core::fmt::Debug";
@@ -621,6 +625,25 @@ impl Target {
         match self.cases.as_slice() {
             [] => "match *self {}".to_owned(),
             [case] if case.fields.is_empty() => case.debug(&[]),
+            cases
+                if cases.len() >= JOINED_NAMES
+                    && cases.iter().all(|case| case.fields.is_empty()) =>
+            {
+                let mut names = String::new();
+                let mut arms = Vec::with_capacity(cases.len());
+                for case in cases {
+                    if !names.is_empty() {
+                        names.push(' ');
+                    }
+                    let at = names.len();
+                    arms.push(format!("{} => {at}usize,", case.pattern("__self")));
+                    names.push_str(&case.name);
+                }
+                format!(
+                    "::core::fmt::Formatter::debug_c_like_enum_write_str(f, \"{names}\", match self {{ {} }})",
+                    arms.join(" ")
+                )
+            }
             cases if cases.iter().all(|case| case.fields.is_empty()) => {
                 let arms: Vec<String> = cases
                     .iter()
@@ -939,51 +962,35 @@ impl Case {
 
     /// The `Debug` body over the field expressions `exprs` (rustc's
     /// `show_substructure`: the last one borrowed once more; past five
-    /// fields, `names`/`values` slices).
+    /// fields, a slice of them). A record's text is its name and those of
+    /// its fields, which the library splits at the spaces.
     fn debug(&self, exprs: &[String]) -> String {
-        let name = &self.name;
         let n = exprs.len();
-        let record = self.shape == Shape::Record;
         if n == 0 {
-            return format!("::core::fmt::Formatter::write_str(f, \"{name}\")");
+            return format!("::core::fmt::Formatter::write_str(f, \"{}\")", self.name);
         }
-        let values: Vec<String> = (exprs.iter().enumerate())
-            .map(|(i, e)| {
-                if i + 1 < n {
-                    e.clone()
-                } else {
-                    format!("&{e}")
-                }
-            })
-            .collect();
-        let names: Vec<String> = self
-            .fields
-            .iter()
-            .map(|f| format!("\"{}\"", unraw(&f.name)))
-            .collect();
-        let kind = if record { "struct" } else { "tuple" };
+        let record = self.shape == Shape::Record;
+        let mut names = self.name.clone();
+        if record {
+            for field in &self.fields {
+                names.push(' ');
+                names.push_str(unraw(&field.name));
+            }
+        }
+        let mut values = exprs.join(", ");
+        values.insert(values.len() - exprs[n - 1].len(), '&');
         if n <= 5 {
-            let args: Vec<String> = match record {
-                true => names
-                    .iter()
-                    .zip(&values)
-                    .map(|(n, v)| format!("{n}, {v}"))
-                    .collect(),
-                false => values,
-            };
             return format!(
-                "::core::fmt::Formatter::debug_{kind}_field{n}_finish(f, \"{name}\", {})",
-                args.join(", ")
+                "::core::fmt::Formatter::debug_struct_field{n}_finish(f, \"{names}\", {values})"
             );
         }
-        let values = format!("let values: &[{DYN_DEBUG}] = &[{}];", values.join(", "));
+        let values = format!("let values: &[{DYN_DEBUG}] = &[{values}];");
         match record {
             true => format!(
-                "{{ let names: &'static _ = &[{}]; {values} ::core::fmt::Formatter::debug_struct_fields_finish(f, \"{name}\", names, values) }}",
-                names.join(", ")
+                "{{ let names: &'static _ = \"{names}\"; {values} ::core::fmt::Formatter::debug_struct_fields_finish(f, names, values) }}"
             ),
             false => format!(
-                "{{ {values} ::core::fmt::Formatter::debug_tuple_fields_finish(f, \"{name}\", values) }}"
+                "{{ {values} ::core::fmt::Formatter::debug_struct_fields_finish(f, \"{names}\", values) }}"
             ),
         }
     }

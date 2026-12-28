@@ -58,6 +58,8 @@
 //! constant execution is not implemented". Faults are placed at the root
 //! of the body executing the call, as the machine's own are.
 
+use std::borrow::Cow;
+
 use super::constlayout::{
     DANGLING, INVALID_BOOL, INVALID_CHAR, INVALID_DISCR, Image, LErr, NICHE_PROFILE, PATTERN_RANGE,
     SYMBOLIC, UNINIT,
@@ -452,6 +454,7 @@ impl Eval<'_, '_> {
             (_, &[a, b]) if let Some(op) = algebraic(name) => self.combine(file, node, op, a, b),
             (_, &[Value::Float(_, float @ (FloatTy::F32 | FloatTy::F64)), ..]) => {
                 let wide = float == FloatTy::F64;
+                let name = &float_name(name, float);
                 let bits = values.iter().map(|v| match *v {
                     Value::Float(x, f) if f == float && wide => Some(u128::from(x.to_bits())),
                     Value::Float(x, f) if f == float => Some(u128::from((x as f32).to_bits())),
@@ -1363,6 +1366,48 @@ impl Eval<'_, '_> {
     }
 }
 
+/// The float intrinsics that are generic since Rust 1.101 (`floor::<f64>`)
+/// and were a function of each type before (`floorf64`).
+pub(crate) const GENERIC_FLOATS: [&str; 17] = [
+    "ceil",
+    "cos",
+    "exp",
+    "exp2",
+    "floor",
+    "fma",
+    "fmuladd",
+    "log",
+    "log10",
+    "log2",
+    "powf",
+    "powi",
+    "round",
+    "round_ties_even",
+    "sin",
+    "sqrt",
+    "trunc",
+];
+
+/// Intrinsic `name` over `float` by the name that the type gives it:
+/// `floorf64` for `floor::<f64>`, and the name itself for any other.
+pub(crate) fn float_name(name: &str, float: FloatTy) -> Cow<'_, str> {
+    if GENERIC_FLOATS.binary_search(&name).is_err() {
+        return Cow::Borrowed(name);
+    }
+    let (name, joint) = match name {
+        "powf" => ("pow", ""),
+        "round_ties_even" => (name, "_"),
+        _ => (name, ""),
+    };
+    let suffix = match float {
+        FloatTy::F16 => "f16",
+        FloatTy::F32 => "f32",
+        FloatTy::F64 => "f64",
+        FloatTy::F128 => "f128",
+    };
+    Cow::Owned(format!("{name}{joint}{suffix}"))
+}
+
 /// The operator of algebraic float intrinsic `name` (`fadd_algebraic`).
 pub(crate) fn algebraic(name: &str) -> Option<BinOp> {
     Some(match name.strip_suffix("_algebraic")? {
@@ -1560,6 +1605,17 @@ mod tests {
         assert_eq!(op_of("wrapping_sub"), BinOp::Sub);
         assert_eq!(op_of("unchecked_rem"), BinOp::Rem);
         assert_eq!(op_of("mul_with_overflow"), BinOp::Mul);
+    }
+
+    #[test]
+    fn names_of_generic_float_intrinsics() {
+        assert!(GENERIC_FLOATS.is_sorted());
+        assert_eq!(float_name("floor", FloatTy::F64), "floorf64");
+        assert_eq!(float_name("powf", FloatTy::F32), "powf32");
+        assert_eq!(float_name("powi", FloatTy::F16), "powif16");
+        let even = float_name("round_ties_even", FloatTy::F128);
+        assert_eq!(even, "round_ties_even_f128");
+        assert_eq!(float_name("fabsf64", FloatTy::F64), "fabsf64");
     }
 
     #[test]

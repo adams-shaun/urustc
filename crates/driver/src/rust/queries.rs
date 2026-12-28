@@ -8,17 +8,17 @@ use super::sysroot::Sysroot;
 use urc_frontend_rust::configuration::Config;
 use urc_frontend_rust::lints::targetfeatures::Table;
 
-/// The language version implemented: rustc 1.98.0's own identity, which
+/// The language version implemented: rustc 1.101.0's own identity, which
 /// Cargo and build scripts parse.
-const RELEASE: &str = "1.98.0";
-const COMMIT: &str = "88d9e12ae178fab0fb5cc050a94da85685d449ea";
-const DATE: &str = "2026-08-18";
+const RELEASE: &str = "1.101.0";
+const COMMIT: &str = "4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25";
+const DATE: &str = "2026-12-22";
 
 pub const USAGE: &str = "\
 Usage: urustc [OPTIONS] INPUT
 
 Compiles the Rust crate rooted at INPUT (`-` for standard input) as
-rustc 1.98 does. `@PATH` reads arguments from a file, one per line.
+rustc 1.101 does. `@PATH` reads arguments from a file, one per line.
 
 Options:
     -h, --help              Display this message

@@ -139,7 +139,8 @@ impl Lower<'_> {
             let value = float_binary(op, bytes, x, y, bytes);
             return value.ok_or(Stop::Unsupported);
         }
-        if let Some((bits, bytes)) = super::floatintrinsic::const_float(name, &targs, &args) {
+        let float = super::floatintrinsic::known_name(name, &targs);
+        if let Some((bits, bytes)) = super::floatintrinsic::const_float(&float, &targs, &args) {
             return Ok(Value::scalar(bits, bytes));
         }
         match (name, targs.as_slice(), args.as_slice()) {

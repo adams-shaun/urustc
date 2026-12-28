@@ -17,6 +17,7 @@ use super::options::Emit;
 use super::render::{self, Diagnostic, Level, Span};
 use super::reuse::record::{Event, Output};
 use urc_frontend_rust::diagnostics::{self, EXIT_ERROR, Place, Sink};
+use urc_frontend_rust::lints::externs::UnusedExterns;
 use urc_frontend_rust::metadata::pack::hash;
 use urc_frontend_rust::names::FxMap;
 
@@ -54,6 +55,9 @@ pub struct Rendering {
     pub json_short: bool,
     /// `--json=diagnostic-rendered-ansi`: it has terminal colors.
     pub json_color: bool,
+    /// `--json=unused-externs`, whose denied lint is an error, or
+    /// `unused-externs-silent`, whose is not.
+    pub unused_externs: Option<bool>,
 }
 
 #[derive(Default)]
@@ -195,6 +199,17 @@ pub fn artifact(path: &Path, emit: &str) {
             write(&render::artifact(&path.display().to_string(), emit));
         }
     });
+}
+
+/// Reports the crates of `--extern` that the source does not use. Whether
+/// that is no error.
+pub fn unused_externs(unused: &UnusedExterns) -> bool {
+    with(|report| {
+        report.flush();
+        report.say(render::unused_externs(unused.level, &unused.names));
+        !(unused.denied && report.rendering.unused_externs == Some(true))
+    })
+    .unwrap_or(true)
 }
 
 /// Starts to keep what is written, for the unit that is compiled next.
@@ -340,6 +355,11 @@ impl Report {
                 render::human(diagnostic, color, rendering.width)
             }
         };
+        self.say(text);
+    }
+
+    /// Writes `text`, and keeps it for a unit that may be used again.
+    fn say(&mut self, text: String) {
         write(&text);
         if let Some(kept) = &mut self.kept {
             match kept.last_mut() {

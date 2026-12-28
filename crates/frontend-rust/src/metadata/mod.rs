@@ -52,8 +52,8 @@
 //! trait impl under its trait and under its `Self`'s nominal head, with
 //! its specialization parent; the member owners
 //! ([`section::MEMBER_OWNERS`]) list each trait member and inherent
-//! member under its ordinal ([`index`]). A bodiless declared intrinsic's
-//! head says so ([`HEAD_INTRINSIC`]).
+//! member under its ordinal ([`index`]). A declared intrinsic whose calls
+//! are expanded has a head that says so ([`HEAD_INTRINSIC`]).
 //!
 //! Version 40: what a client pays for a provider it barely uses. The
 //! templates are the file's last bytes ([`section::physical`]) and each
@@ -77,8 +77,8 @@
 //! templates area ([`template`]), or 2 and the capability its body
 //! needs that the profile lacks, then (version 8) its type parameters:
 //! each one's ordinal (a hidden generic head) and whether it is sized,
-//! and whether it is a declared intrinsic (a bodiless `#[rustc_intrinsic]`,
-//! 1; version 33: one with a fallback body, 2).
+//! and whether it is a declared intrinsic (a `#[rustc_intrinsic]` whose
+//! calls are expanded, 1; version 33: one whose fallback body is called, 2).
 //! A parameter type record names that ordinal and its index.
 //!
 //! A struct's payload is its derives, `#[must_use]` contract, (version 7) its
@@ -733,8 +733,8 @@ pub const HEAD_PROVIDED: u8 = 16;
 /// A function the constant evaluator may run: `const fn`, compile-time
 /// only, promotable or a const impl's member.
 pub const HEAD_CONST: u8 = 32;
-/// A source core's bodiless declared intrinsic (version 39): its
-/// payload's intrinsic byte is 1.
+/// A source core's declared intrinsic whose calls are expanded (version
+/// 39): its payload's intrinsic byte is 1.
 pub const HEAD_INTRINSIC: u8 = 64;
 /// A `default` member of an implementation (version 46; the bit is a
 /// variant's other): one that specializes it in another crate may override
@@ -745,7 +745,7 @@ pub const HEAD_DEFAULT: u8 = 4;
 /// for known.
 pub const HEAD_FUNDAMENTAL: u8 = 128;
 /// A trait's `#[rustc_specialization_trait]` and
-/// `#[rustc_unsafe_specialization_marker]` (version 41; the bits are a
+/// `#[unsafe(rustc_allow_lifetime_dependent_specialization)]` (version 41; the bits are a
 /// function's others): a minimal specialization may add its bound.
 pub const HEAD_SPECIALIZATION: u8 = 16;
 pub const HEAD_SPECIALIZATION_MARKER: u8 = 32;

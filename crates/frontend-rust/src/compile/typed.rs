@@ -9,7 +9,7 @@ use crate::bodies;
 use crate::configuration::Platform;
 use crate::drops::Plan;
 use crate::expand::Expanded;
-use crate::lints::Linter;
+use crate::lints::{self, Linter};
 use crate::loans;
 use crate::lower::LResult;
 use crate::lowered::Program;
@@ -55,6 +55,12 @@ pub(super) fn compile(
     let deprecations = found
         .map_err(|error| report::lint(expanded, error))?
         .flatten();
+    let mut unused = None;
+    if let (Some(linter), Some(session)) = (&mut linter, request.session.as_deref()) {
+        let name = request.crate_name.as_deref().unwrap_or_default();
+        unused = lints::externs::check(linter, session, name)
+            .map_err(|error| report::lint(expanded, error))?;
+    }
     if view == View::Layouts {
         linter = None;
     }
@@ -85,6 +91,9 @@ pub(super) fn compile(
         view,
         request.library(),
     )?;
+    if unused.is_some_and(|unused| !host.unused_externs(&unused)) {
+        return Err(Stopped::Error);
+    }
     if view == View::Regions {
         let checked = regions::check_crate(k, &typed);
         let checked = checked.map_err(|e| located(e.file, e.offset, e.message))?;

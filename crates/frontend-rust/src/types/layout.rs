@@ -85,7 +85,6 @@ pub const GENERIC: u8 = 32;
 const RECURSIVE: &str = "recursive type has infinite size";
 const RECURSIVE_FRAME: &str = "recursion in a generated body requires boxing";
 const TRANSPARENT: &str = "transparent aggregate has more than one nontrivial field";
-const PACKED_ALIGNED: &str = "packed aggregate transitively contains an explicitly aligned type";
 
 /// The layout of one type: 32 bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1152,15 +1151,6 @@ fn aggregate(
         if nontrivial > 1 {
             return Err(adt_error(adts, k, adt, TRANSPARENT));
         }
-    }
-    // rustc checks a packed definition, not its instances: `P<A>` of
-    // `struct P<T> { b: T }` holds an aligned `A` but is permitted.
-    if repr.packed != 0
-        && let TyKind::Adt { def, .. } = types.kind(a.ty)
-        && adts.of_def.get(&def) == Some(&adt)
-        && adts.reaches_aligned(types, def)
-    {
-        return Err(adt_error(adts, k, adt, PACKED_ALIGNED));
     }
     let explicit = if a.drop != NONE { NEEDS_DROP } else { 0 };
     // A union's fields all start at offset zero.

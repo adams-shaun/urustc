@@ -278,7 +278,7 @@ pub fn provided(
                 && !typed.naked.contains_key(&def)
                 && !linkage.is_exported(def)
                 && !k.is_intrinsic_fn(def)
-                && !super::declared_intrinsic(k, def)
+                && !super::declared_intrinsic(k, typed, def)
                 && !typed.fn_features.contains_key(&def)
         })
         .map(|body| body.def)

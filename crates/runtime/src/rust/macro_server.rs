@@ -183,7 +183,7 @@ impl Tokens {
             },
             TokenTree::Ident(ident) => Tree::Ident {
                 sym: ident.sym,
-                raw: ident.is_raw,
+                raw: matches!(ident.kind, bridge::IdentKind::Raw),
                 span: ident.span,
             },
             TokenTree::Literal(literal) => {
@@ -233,7 +233,10 @@ fn from_wire(tree: Tree) -> TokenTree<Tokens, u32, Rc<str>> {
         Tree::Punct { ch, joint, span } => TokenTree::Punct(bridge::Punct { ch, joint, span }),
         Tree::Ident { sym, raw, span } => TokenTree::Ident(bridge::Ident {
             sym,
-            is_raw: raw,
+            kind: match raw {
+                true => bridge::IdentKind::Raw,
+                false => bridge::IdentKind::Normal,
+            },
             span,
         }),
         Tree::Literal(literal) => TokenTree::Literal(literal_from_wire(literal)),
@@ -377,11 +380,6 @@ impl Server for Compilation<'_> {
 
     fn with_symbol_string(symbol: &Rc<str>, f: impl FnOnce(&str)) {
         f(symbol);
-    }
-
-    /// No option of the compiler sets a variable for macros alone.
-    fn injected_env_var(&mut self, _: &str) -> Option<String> {
-        None
     }
 
     fn track_env_var(&mut self, var: &str, value: Option<&str>) {

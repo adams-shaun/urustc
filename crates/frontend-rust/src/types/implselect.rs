@@ -1144,7 +1144,7 @@ impl super::Typed {
             let inherits = self.traits.spec_parent.contains_key(&found);
             return (!inherits).then_some(item);
         }
-        if super::specialize::is_default(k, member) || k.imported.specializable(member) {
+        if super::specialize::is_default(k, member) {
             return None;
         }
         out.extend_from_slice(&args[n..]);

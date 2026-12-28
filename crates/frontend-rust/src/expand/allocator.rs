@@ -18,7 +18,7 @@
 
 use super::attrs::AttrWork;
 use super::derive::{at_attribute, unwrapped_entry};
-use super::{ExpandError, InvPos, Pending, Session};
+use super::{ExpandError, Session};
 use crate::names::{NONE, NameError};
 use crate::syntax::generated::{Grammar, ItemContext};
 use crate::syntax::{ItemKind, Kind};
@@ -126,17 +126,7 @@ impl Session<'_> {
         self.state().allocators.push((krate, file, at));
         let id = self.record_derive(w, mac, NONE);
         self.append_derived(w, item, (&[(shims(&global), id, at_attribute(w))], false));
-        let p = Pending {
-            ctx: w.ctx,
-            node: w.outer,
-            pos: InvPos::Items(ItemContext::Module),
-            textual: w.textual,
-            text_node: w.text_node,
-            parent: w.parent,
-            depth: w.depth,
-            waiter: NONE,
-            found: Default::default(),
-        };
+        let p = w.pending();
         self.c.krate.files[file as usize]
             .configured
             .keep_slot(w.outer.index());
@@ -175,17 +165,7 @@ impl Session<'_> {
              {{ unsafe {{ {handler}(::core::alloc::Layout::from_size_align_unchecked(size, align)) }} }} }};"
         );
         self.append_derived(w, item, (&[(shim, id, at_attribute(w))], false));
-        let p = Pending {
-            ctx: w.ctx,
-            node: w.outer,
-            pos: InvPos::Items(ItemContext::Module),
-            textual: w.textual,
-            text_node: w.text_node,
-            parent: w.parent,
-            depth: w.depth,
-            waiter: NONE,
-            found: Default::default(),
-        };
+        let p = w.pending();
         self.c.krate.files[file as usize]
             .configured
             .keep_slot(w.outer.index());

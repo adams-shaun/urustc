@@ -715,7 +715,7 @@ impl Builder<'_> {
 
     /// The type a builtin receiver or reborrow step from `ty` reaches: a
     /// reference's referent or alloc's `Box`'s pointee.
-    fn stepped_referent(&self, ty: TyId) -> TyId {
+    pub(super) fn stepped_referent(&self, ty: TyId) -> TyId {
         match self.typed.types.kind(ty) {
             TyKind::Reference { referent, .. } => referent,
             TyKind::Adt { def, targs, .. } if def == self.k.owned_box_def() => {

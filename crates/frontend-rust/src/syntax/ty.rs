@@ -361,9 +361,7 @@ impl Parser<'_> {
         let mut abi = None;
         if self.eat_kw(Keyword::Extern)? {
             is_extern = true;
-            if self.at_abi()? {
-                abi = Some(self.literal()?);
-            }
+            abi = self.opt_abi()?;
         }
         let tok = self.tok()?;
         if !tok.is_kw(Keyword::Fn) {
@@ -430,12 +428,27 @@ impl Parser<'_> {
         Ok(self.node(lo, Kind::FunctionType(ty)))
     }
 
-    /// Whether the current token is an ABI string.
-    pub(super) fn at_abi(&mut self) -> PResult<bool> {
-        Ok(matches!(
-            self.tok()?.kind,
-            Some(TokenKind::Str | TokenKind::RawStr)
-        ))
+    /// Whether `tok` is an ABI string: a string literal, or a `literal` or
+    /// `expr` fragment that is one.
+    pub(super) fn is_abi(&self, tok: &Tok) -> bool {
+        use super::Fragment as F;
+        match tok.kind {
+            Some(TokenKind::Str | TokenKind::RawStr) => true,
+            Some(TokenKind::Opaque) => self.opaque_at(*tok).is_some_and(|found| {
+                matches!(found.fragment, F::Literal | F::Expr) && self.opaque_string(&found)
+            }),
+            _ => false,
+        }
+    }
+
+    /// The ABI string at the current token, if one is there.
+    pub(super) fn opt_abi(&mut self) -> PResult<Option<NodeId>> {
+        let tok = self.tok()?;
+        Ok(match self.is_abi(&tok) {
+            true if tok.kind == Some(TokenKind::Opaque) => Some(self.install_opaque(tok)?),
+            true => Some(self.literal()?),
+            false => None,
+        })
     }
 
     /// The macro invocation `path!(...)` at `!` after its path.

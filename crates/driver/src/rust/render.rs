@@ -300,6 +300,20 @@ pub fn artifact(path: &str, emit: &str) -> String {
     out
 }
 
+/// rustc's message about the crates `names` of `--extern` that the source
+/// does not use, whose lint is at `level`.
+pub fn unused_externs(level: &str, names: &[String]) -> String {
+    let mut out = format!(
+        r#"{{"$message_type":"unused_extern","lint_level":"{level}","unused_extern_names":["#
+    );
+    for (at, name) in names.iter().enumerate() {
+        out.push_str(if at == 0 { "" } else { "," });
+        quote(&mut out, name);
+    }
+    out.push_str("]}\n");
+    out
+}
+
 /// Appends `text` as a JSON string.
 pub fn quote(out: &mut String, text: &str) {
     out.push('"');

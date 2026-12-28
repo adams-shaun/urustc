@@ -66,6 +66,8 @@ pub enum TokenKind {
     Ident,
     /// `r#ident`.
     RawIdent,
+    /// `k#ident`, a keyword in every edition from 2021 on.
+    ForcedKeyword,
     /// `'ident`, also `'9abc`, which later phases reject.
     Lifetime,
     /// `'r#ident`.
@@ -641,6 +643,12 @@ impl<'src> Lexer<'src> {
                 b'r' => return self.after_r(start),
                 b'b' => return self.byte_or_c_prefix(start, true),
                 b'c' => return self.byte_or_c_prefix(start, false),
+                b'k' if !self.legacy && self.byte(end) == b'#' => {
+                    if let Some(c) = self.char_at(end + 1).filter(|&c| is_id_start(c)) {
+                        self.pos = self.id_continue_end(end + 1 + c.len_utf8());
+                        return Ok(TokenKind::ForcedKeyword);
+                    }
+                }
                 _ => {}
             }
         } else if len == 2 && bytes[start + 1] == b'r' {

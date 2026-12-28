@@ -112,6 +112,42 @@ impl SourceGate {
     }
 }
 
+/// The tools beyond rustc's own that a crate root registers: the
+/// attributes `#[TOOL::..]` and the lints `TOOL::..` are theirs, and the
+/// compiler passes over them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tools {
+    pub attrs: Vec<Box<str>>,
+    pub lints: Vec<Box<str>>,
+}
+
+impl Tools {
+    /// Whether the crate registers `tool` for lints.
+    pub fn lints(&self, tool: &str) -> bool {
+        self.lints.iter().any(|name| **name == *tool)
+    }
+
+    /// Whether the crate registers `tool` for attributes.
+    pub fn attrs(&self, tool: &str) -> bool {
+        self.attrs.iter().any(|name| **name == *tool)
+    }
+
+    /// The tools of a crate root whose attributes `name(..)` list the words
+    /// `listed(name)`. Rust 1.101 can register a tool for one of the two.
+    pub fn registered<'s>(listed: impl Fn(&str) -> Vec<&'s str>) -> Tools {
+        let of = |own: &str| {
+            let both = listed("register_tool").into_iter().chain(listed(own));
+            // A raw identifier names the tool without its prefix.
+            both.map(|name| Box::from(name.strip_prefix("r#").unwrap_or(name)))
+                .collect()
+        };
+        Tools {
+            attrs: of("register_attribute_tool"),
+            lints: of("register_lint_tool"),
+        }
+    }
+}
+
 /// A set of configuration options: bare flags and key/value pairs. A key
 /// can have several values, and a key/value does not set the bare flag.
 #[derive(Clone, Debug, Default)]
@@ -123,6 +159,8 @@ pub struct Config {
     pub gate_cfgs: bool,
     /// The gates whose feature the crate root enables, by bit.
     pub cfg_features: u8,
+    /// The tools that the crate root registers.
+    pub tools: Tools,
     /// The expanded crate is only listed (`--emit-expanded-crate`): its
     /// type and const parameters are numbered where they are declared,
     /// not after the items.

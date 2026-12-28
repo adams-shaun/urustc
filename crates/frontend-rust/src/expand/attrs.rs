@@ -30,17 +30,21 @@
 use std::sync::OnceLock;
 
 use super::values::{expanding, expands_value};
-use super::{ExpandError, MacroKind, MacroRec, Resolved, Session, State};
+use super::{ExpandError, InvPos, MacroKind, MacroRec, Pending, Resolved, Session, State};
 use crate::attr::{Attr, AttrInput, AttrKind, Safety};
+use crate::configuration::Config;
 use crate::diagnostics::SourceError;
 use crate::lexer::{Punct, Span};
-use crate::names::collect::Ctx;
+use crate::names::collect::{Assoc, Ctx};
 use crate::names::intern::NameId;
 use crate::names::{FxMap, NONE, NameError, PUBLIC};
-use crate::syntax::{Ast, Kind, NodeId};
+use crate::syntax::generated::ItemContext;
+use crate::syntax::{Ast, ItemKind, Kind, NodeId};
 use crate::tree::{Forest, Style, ident_name};
 
 const TEST_UNSAFE: &str = "test is not an unsafe attribute";
+const SKIP_BODY_FORM: &str = "`rustdoc_skip_body` doesn't take arguments";
+const SKIP_BODY_OWNER: &str = "`rustdoc_skip_body` can only be used on functions";
 const TEST_FORM: &str = "test attribute requires word syntax";
 const TEST_OWNER: &str = "test attribute requires a free function";
 const UNRESOLVED: &str = "unresolved attribute macro is not in path scope";
@@ -48,7 +52,8 @@ const INNER: &str = "an attribute macro must be an outer attribute";
 const NOT_ITEM: &str = "an attribute macro applies only to an item";
 
 /// rustc 1.98's builtin attribute names, sorted by byte.
-const BUILTIN_ATTRS: [&str; 197] = [
+// rust_tables: start
+const BUILTIN_ATTRS: [&str; 208] = [
     "allow",
     "allow_internal_unsafe",
     "allow_internal_unstable",
@@ -125,6 +130,8 @@ const BUILTIN_ATTRS: [&str; 197] = [
     "profiler_runtime",
     "recursion_limit",
     "reexport_test_harness_main",
+    "register_attribute_tool",
+    "register_lint_tool",
     "register_tool",
     "repr",
     "rustc_abi",
@@ -135,10 +142,14 @@ const BUILTIN_ATTRS: [&str; 197] = [
     "rustc_allocator_zeroed_variant",
     "rustc_allow_const_fn_unstable",
     "rustc_allow_incoherent_impl",
+    "rustc_allow_lifetime_dependent_specialization",
     "rustc_allowed_through_unstable_modules",
+    "rustc_always_gca",
     "rustc_as_ptr",
+    "rustc_assert_variance",
     "rustc_autodiff",
     "rustc_builtin_macro",
+    "rustc_canonical_symbol",
     "rustc_capture_analysis",
     "rustc_clean",
     "rustc_coherence_is_core",
@@ -155,9 +166,11 @@ const BUILTIN_ATTRS: [&str; 197] = [
     "rustc_deny_explicit_impl",
     "rustc_deprecated_safe_2024",
     "rustc_diagnostic_item",
+    "rustc_diagnostic_opaque",
     "rustc_do_not_const_check",
     "rustc_doc_primitive",
     "rustc_dummy",
+    "rustc_dump_clauses",
     "rustc_dump_def_parents",
     "rustc_dump_def_path",
     "rustc_dump_generics",
@@ -207,6 +220,7 @@ const BUILTIN_ATTRS: [&str; 197] = [
     "rustc_objc_selector",
     "rustc_offload_kernel",
     "rustc_on_unimplemented",
+    "rustc_panics_when_zero",
     "rustc_paren_sugar",
     "rustc_partition_codegened",
     "rustc_partition_reused",
@@ -221,6 +235,7 @@ const BUILTIN_ATTRS: [&str; 197] = [
     "rustc_reservation_impl",
     "rustc_scalable_vector",
     "rustc_should_not_be_called_on_const_items",
+    "rustc_show_spans",
     "rustc_simd_monomorphize_lane_limit",
     "rustc_skip_during_method_dispatch",
     "rustc_specialization_trait",
@@ -230,6 +245,7 @@ const BUILTIN_ATTRS: [&str; 197] = [
     "rustc_test_marker",
     "rustc_then_this_would_need",
     "rustc_trivial_field_reads",
+    "rustc_unchecked_type_alias",
     "rustc_unroll",
     "rustc_unsafe_specialization_marker",
     "sanitize",
@@ -247,6 +263,7 @@ const BUILTIN_ATTRS: [&str; 197] = [
     "warn",
     "windows_subsystem",
 ];
+// rust_tables: end
 
 /// The attribute macros of rustc 1.98's `core::prelude::v1` other than
 /// `test`, sorted: later assignments implement them, so they stay inert.
@@ -333,6 +350,30 @@ pub(crate) struct AttrWork {
     pub(crate) depth: u32,
 }
 
+impl AttrWork {
+    /// The pending installation of the entry the candidate removed, in its
+    /// item list.
+    pub(super) fn pending(&self) -> Pending {
+        let owner = match self.ctx.assoc {
+            Assoc::None => ItemContext::Module,
+            Assoc::Impl | Assoc::TraitImpl => ItemContext::Impl,
+            Assoc::Trait(_) => ItemContext::Trait,
+            Assoc::Extern(_) => ItemContext::Extern,
+        };
+        Pending {
+            ctx: self.ctx,
+            node: self.outer,
+            pos: InvPos::Items(owner),
+            textual: self.textual,
+            text_node: self.text_node,
+            parent: self.parent,
+            depth: self.depth,
+            waiter: NONE,
+            found: Default::default(),
+        }
+    }
+}
+
 /// How an attribute's path classifies it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Class {
@@ -361,7 +402,7 @@ fn inert_words() -> &'static FxMap<&'static str, Class> {
 /// Classifies an attribute path from its first node `lo`; `multi` tells
 /// whether a `::` follows it. Without a prelude (`no_core`), a prelude
 /// attribute macro's name is a candidate that must resolve.
-fn classify_path(forest: &Forest, src: &str, lo: u32, multi: bool, no_prelude: bool) -> Class {
+fn classify_path(forest: &Forest, src: &str, lo: u32, multi: bool, config: &Config) -> Class {
     let first = forest.node(lo);
     if first.is_punct(Punct::PathSep) {
         return Class::Candidate;
@@ -370,7 +411,7 @@ fn classify_path(forest: &Forest, src: &str, lo: u32, multi: bool, no_prelude: b
         return Class::Inert;
     };
     if multi {
-        return if TOOLS.contains(&name) {
+        return if TOOLS.contains(&name) || config.tools.attrs(name) {
             Class::Inert
         } else {
             Class::Candidate
@@ -382,19 +423,19 @@ fn classify_path(forest: &Forest, src: &str, lo: u32, multi: bool, no_prelude: b
         // function; the attribute stays on it for the type checker
         // (std's type-alias `impl Trait`s).
         "define_opaque" => Class::Inert,
-        _ if no_prelude && INERT_MACROS.binary_search(&name).is_ok() => Class::Candidate,
+        _ if config.no_prelude && INERT_MACROS.binary_search(&name).is_ok() => Class::Candidate,
         _ => (inert_words().get(name).copied()).unwrap_or(Class::Candidate),
     }
 }
 
-fn classify(forest: &Forest, src: &str, attr: &Attr, no_prelude: bool) -> Class {
+fn classify(forest: &Forest, src: &str, attr: &Attr, config: &Config) -> Class {
     match attr.kind {
         AttrKind::Normal(item) => classify_path(
             forest,
             src,
             item.path.lo,
             item.path.hi > item.path.lo + 1,
-            no_prelude,
+            config,
         ),
         AttrKind::Doc(_) => Class::Inert,
     }
@@ -457,11 +498,11 @@ pub(crate) fn has_candidate(
     forest: &Forest,
     src: &str,
     effects: &[crate::configuration::AttrEffect],
-    no_prelude: bool,
+    config: &Config,
 ) -> bool {
     effects
         .iter()
-        .any(|effect| classify(forest, src, &effect.attr, no_prelude) == Class::Candidate)
+        .any(|effect| classify(forest, src, &effect.attr, config) == Class::Candidate)
 }
 
 /// Whether `name` is one of rustc's builtin attributes.
@@ -509,7 +550,7 @@ pub(crate) fn demands(
             let Some((lo, multi)) = peek_path(forest, src, c.first, c.after) else {
                 continue;
             };
-            let class = classify_path(forest, src, lo, multi, config.no_prelude);
+            let class = classify_path(forest, src, lo, multi, config);
             entry |= !multi && marks(lo);
             expands |= class != Class::Inert
                 || course && !multi && ident_name(src, forest.node(lo)) == Some(("derive", false));
@@ -526,7 +567,7 @@ pub(crate) fn demands(
                     if item.path.hi == item.path.lo + 1 && marks(item.path.lo))
             });
             let candidate = |attr: &Attr| {
-                (classify(forest, src, attr, config.no_prelude) == Class::Candidate
+                (classify(forest, src, attr, config) == Class::Candidate
                     || course && state.course_derive(forest, src, file, attr))
                     && !state.is_helper(forest, src, file, attr)
             };
@@ -538,7 +579,7 @@ pub(crate) fn demands(
                     gated: None,
                 });
             }
-            let gates = |attr: &Attr| classify(forest, src, attr, false) == Class::Gated;
+            let gates = |attr: &Attr| classify(forest, src, attr, config) == Class::Gated;
             gated = gated.or_else(|| {
                 let kept = effects.iter().map(|effect| effect.attr);
                 kept.into_iter().find(gates)
@@ -721,6 +762,7 @@ impl Session<'_> {
                     | Declared::DeriveConst
                     | Declared::GlobalAllocator
                     | Declared::AllocErrorHandler
+                    | Declared::SkipBody
                     | Declared::Test
             )
         );
@@ -885,6 +927,35 @@ impl Session<'_> {
         state.unexpanded[w.ctx.module as usize] -= 1;
     }
 
+    /// Applies `#[rustdoc_skip_body]` (bound builtin `mac`) at `w`: the
+    /// function stays as it is written. Under `cfg(doc)`, rustdoc's, its
+    /// body would be `loop {}` instead.
+    fn apply_skip_body(&mut self, w: &AttrWork, mac: u32) -> Result<(), ExpandError> {
+        let file = w.ctx.file;
+        let ast = &self.c.krate.files[file as usize].ast;
+        let item = super::derive::unwrapped_entry(ast, w.outer);
+        let function = matches!(ast.node(item).kind, Kind::Item(id)
+            if matches!(ast.item(id).kind, ItemKind::Function(_)));
+        let word = matches!(w.attr.kind, AttrKind::Normal(item)
+            if matches!(item.input, AttrInput::Word));
+        let refused = match (word, function) {
+            (false, _) => Some(SKIP_BODY_FORM),
+            (_, false) => Some(SKIP_BODY_OWNER),
+            _ if self.state().config.has_flag("doc") => Some(super::declared::UNIMPLEMENTED),
+            _ => None,
+        };
+        if let Some(message) = refused {
+            return Err(self.name_error(NameError::new(file, w.attr.span.lo, message)));
+        }
+        let id = self.record_derive(w, mac, NONE);
+        self.append_derived(w, item, (&[], false));
+        let p = w.pending();
+        self.c.krate.files[file as usize]
+            .configured
+            .keep_slot(w.outer.index());
+        self.install(&p, id, p.pos.grammar())
+    }
+
     /// Applies the attribute macro a candidate resolved to.
     pub(super) fn apply_attr(&mut self, w: &AttrWork, mac: u32) -> Result<(), ExpandError> {
         match self.state().declared.get(&mac) {
@@ -893,6 +964,9 @@ impl Session<'_> {
             }
             Some(&(super::declared::Declared::AllocErrorHandler, _)) => {
                 return self.apply_alloc_error_handler(w, mac);
+            }
+            Some(&(super::declared::Declared::SkipBody, _)) => {
+                return self.apply_skip_body(w, mac);
             }
             // A source core's `test` (serde_core's `#[test]`).
             Some(&(super::declared::Declared::Test, _)) => {

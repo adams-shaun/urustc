@@ -13,7 +13,10 @@ use crate::names::{Crate, FxMap, walk};
 /// attribute among them.
 #[derive(Clone, Copy)]
 pub(super) enum Feature {
-    AbiUnadjusted,
+    /// `link_llvm_intrinsics`, or `abi_unadjusted` up to Rust 1.98.
+    LlvmIntrinsics,
+    /// `self: *const Self` ([`super::receiver`]).
+    ArbitrarySelfTypesPointers,
     /// `asm!` for a target where its form is not settled.
     AsmExperimentalArch,
     /// `asm!` may have both label operands and outputs.
@@ -26,8 +29,6 @@ pub(super) enum Feature {
     /// `#![rustc_coherence_is_core]`: inherent impls of primitive types
     /// ([`super::inherent::primitive_owner`]).
     CoherenceIsCore,
-    /// Functions may be defined with a variadic tail.
-    CVariadic,
     ConstClosures,
     ConstDestruct,
     DiagnosticOnConst,
@@ -40,7 +41,6 @@ pub(super) enum Feature {
     MinSpecialization,
     /// A source core source providers.
     NegativeImpls,
-    NeverType,
     OffsetOfEnum,
     /// A function may be `#[rustc_comptime]`.
     RustcAttrs,
@@ -63,12 +63,12 @@ pub(super) enum Feature {
 /// The feature `#![feature(word)]` requests.
 fn requested(word: &str) -> Option<Feature> {
     Some(match word {
-        "abi_unadjusted" => Feature::AbiUnadjusted,
+        "abi_unadjusted" | "link_llvm_intrinsics" => Feature::LlvmIntrinsics,
+        "arbitrary_self_types_pointers" => Feature::ArbitrarySelfTypesPointers,
         "asm_experimental_arch" => Feature::AsmExperimentalArch,
         "asm_goto_with_outputs" => Feature::AsmGotoWithOutputs,
         "adt_const_params" | "min_adt_const_params" => Feature::AdtConstParams,
         "auto_traits" => Feature::AutoTraits,
-        "c_variadic" => Feature::CVariadic,
         "const_closures" => Feature::ConstClosures,
         "const_destruct" => Feature::ConstDestruct,
         "diagnostic_on_const" => Feature::DiagnosticOnConst,
@@ -79,7 +79,6 @@ fn requested(word: &str) -> Option<Feature> {
         "inherent_associated_types" => Feature::InherentAssociatedTypes,
         "min_specialization" => Feature::MinSpecialization,
         "negative_impls" => Feature::NegativeImpls,
-        "never_type" => Feature::NeverType,
         "offset_of_enum" => Feature::OffsetOfEnum,
         "rustc_attrs" => Feature::RustcAttrs,
         "simd_ffi" => Feature::SimdFfi,

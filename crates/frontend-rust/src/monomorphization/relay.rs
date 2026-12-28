@@ -278,7 +278,7 @@ impl Walk<'_> {
                 self.k.defs[def as usize].kind == DefKind::Function
                     && !self.typed.traits.member_of.contains_key(&def)
                     && !self.k.is_intrinsic_fn(def)
-                    && !crate::lower::declared_intrinsic(self.k, def)
+                    && !crate::lower::declared_intrinsic(self.k, self.typed, def)
                     && def != self.typed.drop_glue
             }
         }

@@ -47,8 +47,6 @@ pub const FOREIGN_STATIC: &str = "foreign static access requires an unsafe conte
 pub const FOREIGN_VALUE: &str = "foreign static value is unavailable during constant evaluation";
 pub const EXEC_FOREIGN_VALUE: &str = "constant execution cannot read external static contents";
 pub const VARIADIC_CONVENTION: &str = "variadic signatures require the C calling convention";
-pub const VARIADIC_DEFINITION: &str =
-    "variadic definition requires its actual language feature request";
 pub const VARIADIC_LIST: &str = "requires `va_list` lang_item";
 pub const VARIADIC_PROMOTION: &str = "variadic argument requires an explicit C promotion cast";
 pub const VARIADIC_ITEM: &str = "variadic function item requires an explicit function pointer cast";
@@ -424,12 +422,13 @@ impl Cx<'_> {
         match abi {
             None => Ok(ty::Conv::C),
             Some(abi) if self.is_rust_abi(file, abi) => Ok(ty::Conv::Rust),
-            // stdarch's LLVM intrinsic declarations (rustc's
-            // `abi_unadjusted` gate, the declaring crate's): Rust's
-            // convention for typing.
+            // stdarch's LLVM intrinsic declarations, for a crate that asks
+            // for the feature: Rust's convention for typing. Rust 1.98 named
+            // it `"unadjusted"`.
             Some(abi)
-                if self.is_abi_named(file, abi, "unadjusted")
-                    && self.feature_of(def, Feature::AbiUnadjusted) =>
+                if (self.is_abi_named(file, abi, "llvm-intrinsic")
+                    || self.is_abi_named(file, abi, "unadjusted"))
+                    && self.feature_of(def, Feature::LlvmIntrinsics) =>
             {
                 Ok(ty::Conv::Rust)
             }

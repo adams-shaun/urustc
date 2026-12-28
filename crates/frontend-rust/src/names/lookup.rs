@@ -163,10 +163,12 @@ impl Crate {
             && let Some(&binding) = self.binding(prelude, Ns::Type, name)
         {
             self.imported.name_root(binding.def);
+            self.used_externs.insert(name);
             return Some(binding);
         }
         // A procedural macro crate.
         if let Some(root) = self.procedural_root(module, name) {
+            self.used_externs.insert(name);
             return Some(Binding {
                 scope: self.ensure_extern_prelude_of(module),
                 name,

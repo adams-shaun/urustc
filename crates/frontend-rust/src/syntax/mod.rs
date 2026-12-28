@@ -1137,6 +1137,9 @@ pub struct Ast {
     attributed_params: Vec<ListId>,
     /// Call argument lists holding an attributed argument, likewise.
     attributed_args: Vec<ListId>,
+    /// The attributed call arguments that configuration keeps, ascending
+    /// ([`Ast::settle_params`]).
+    kept_args: Vec<u32>,
     root: Option<NodeId>,
 }
 
@@ -1197,6 +1200,7 @@ impl Ast {
             impl_generics: Vec::new(),
             attributed_params: Vec::new(),
             attributed_args: Vec::new(),
+            kept_args: Vec::new(),
             qualified_patterns: Vec::new(),
             unfit: Vec::new(),
             root: None,
@@ -1239,6 +1243,7 @@ impl Ast {
             impl_generics: Vec::new(),
             attributed_params: Vec::new(),
             attributed_args: Vec::new(),
+            kept_args: Vec::new(),
             root: None,
         }
     }
@@ -1437,17 +1442,29 @@ impl Ast {
             .map(|l| (l, false));
         let lists: Vec<(ListId, bool)> = params.chain(args).collect();
         let mut kept = Vec::new();
+        let mut kept_args = Vec::new();
         for (list, unwrap) in lists {
             kept.clear();
             for &raw in self.list(list) {
                 if let Some(node) = active(self, NodeId::from_index(raw)) {
                     kept.push(if unwrap { node.index() } else { raw });
+                    if !unwrap && node.index() != raw {
+                        kept_args.push(raw);
+                    }
                 }
             }
             let at = list.0 as usize;
             self.lists[at] = kept.len() as u32;
             self.lists[at + 1..at + 1 + kept.len()].copy_from_slice(&kept);
         }
+        kept_args.sort_unstable();
+        self.kept_args = kept_args;
+    }
+
+    /// Whether `node` is a call argument with attributes, which
+    /// configuration may remove.
+    pub(crate) fn is_attributed_arg(&self, node: NodeId) -> bool {
+        self.kept_args.binary_search(&node.index()).is_ok()
     }
 
     /// Whether inclusive range pattern `node` was written with the
@@ -1695,6 +1712,11 @@ impl Ast {
         self.nodes
             .iter()
             .any(|n| matches!(n.kind, Kind::Range { .. }))
+    }
+
+    /// Whether some function, or function pointer, has a variadic tail.
+    pub fn has_variadics(&self) -> bool {
+        self.nodes.iter().any(|n| n.kind == Kind::Variadic)
     }
 
     /// Whether some expression is a `for` loop.

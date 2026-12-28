@@ -20,6 +20,7 @@ pub use view::View;
 use crate::configuration::{CfgOption, Platform};
 use crate::edition::Edition;
 use crate::expand::{ExpandProvider, Guest, procedural};
+use crate::lints::externs::UnusedExterns;
 use crate::metadata::Graph;
 use crate::metadata::link::Link;
 use crate::metadata::profiles::SourceRole;
@@ -43,6 +44,11 @@ pub trait Host: ExpandProvider {
     fn generator(&self) -> Generator;
     /// The crate's names are resolved: what it reads is known.
     fn resolved(&mut self) {}
+    /// Takes the crates the source does not use, when the session asks for
+    /// them and the crate has no error. Whether to go on.
+    fn unused_externs(&mut self, _unused: &UnusedExterns) -> bool {
+        true
+    }
 }
 
 /// The sources of a crate and the crates it is compiled against.

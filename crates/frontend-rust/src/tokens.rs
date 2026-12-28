@@ -51,6 +51,7 @@ pub fn label(kind: TokenKind) -> &'static str {
         TokenKind::InnerBlockDoc => "inner-block-doc",
         TokenKind::Ident => "identifier",
         TokenKind::RawIdent => "raw-identifier",
+        TokenKind::ForcedKeyword => "forced-keyword",
         TokenKind::Lifetime => "lifetime",
         TokenKind::RawLifetime => "raw-lifetime",
         TokenKind::UnknownPrefix | TokenKind::UnknownPrefixLifetime => "unknown-prefix",

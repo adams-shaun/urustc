@@ -30,7 +30,6 @@ pub const LITERAL: &str = "target_feature requires a string literal";
 pub const INVALID: &str = "target feature is invalid or forbidden for this target";
 pub const GATE: &str = "target feature requires its actual crate language gate";
 pub const SAFE_TRAIT: &str = "target_feature cannot be applied to a safe trait method";
-pub const INLINE_ALWAYS: &str = "cannot use `#[inline(always)]` with `#[target_feature]`";
 pub const CALL: &str = "call requires an unsafe context or the callee's target features";
 
 /// Whether a feature may be enabled by the attribute.

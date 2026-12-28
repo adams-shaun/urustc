@@ -92,9 +92,7 @@ impl Builder<'_> {
             } else {
                 Place::Projection(p)
             };
-            if let TyKind::Reference { referent, .. } = self.typed.types.kind(ty) {
-                ty = referent;
-            }
+            ty = self.stepped_referent(ty);
         }
         let TyKind::Function { params, result, .. } = self.typed.types.kind(signature) else {
             unreachable!("a step's signature");

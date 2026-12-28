@@ -236,7 +236,7 @@ impl Cx<'_> {
             }
         }
         // A variadic definition's arguments ([`Cx::va_list`]).
-        if self.features.any(super::features::Feature::CVariadic) {
+        if k.files.iter().any(|f| f.ast.has_variadics()) {
             demanded.extend(
                 k.imported
                     .source_role(crate::metadata::LANG_ROLE, "va_list"),

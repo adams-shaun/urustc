@@ -388,9 +388,7 @@ fn variadic_definition(
     let state = &linter.expanded.state;
     let requests =
         |feature| linter.requests(file, feature) || state.allows_internal(file, at, feature);
-    let (at, message) = if !requests("c_variadic") {
-        (at, crate::types::foreign::VARIADIC_DEFINITION)
-    } else if !of_c {
+    let (at, message) = if !of_c {
         (tail, crate::types::foreign::VARIADIC_CONVENTION)
     } else if sig.is_async {
         (at, VARIADIC_ASYNC)

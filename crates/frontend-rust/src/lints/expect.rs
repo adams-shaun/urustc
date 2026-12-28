@@ -30,9 +30,10 @@ use crate::syntax::{Kind, NodeId};
 use crate::tree::{Delim, Forest, NodeKind};
 
 /// The lints and groups the reference may find, so an expectation of one
-/// may hold (sorted): its verdict on each lint and group rustc 1.98 lists
+/// may hold (sorted): its verdict on each lint and group rustc 1.101 lists
 /// (`rustc -W help`).
-pub(super) const EXPECTABLE: [&str; 43] = [
+pub(super) const EXPECTABLE: [&str; 46] = [
+    "aligned_fields_in_packed",
     "ambiguous_derive_helpers",
     "anonymous_parameters",
     "bare_trait_objects",
@@ -59,6 +60,7 @@ pub(super) const EXPECTABLE: [&str; 43] = [
     "missing_debug_implementations",
     "missing_docs",
     "multiple_supertrait_upcastable",
+    "no_link_attributes",
     "non_camel_case_types",
     "overflowing_literals",
     "private_bounds",
@@ -74,6 +76,7 @@ pub(super) const EXPECTABLE: [&str; 43] = [
     "unreachable_pub",
     "unsafe_op_in_unsafe_fn",
     "unused_attributes",
+    "unused_crate_dependencies",
     "unused_must_use",
     "unused_visibilities",
 ];

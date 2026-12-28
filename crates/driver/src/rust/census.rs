@@ -126,8 +126,8 @@ pub const JSON: &[(&str, Class)] = &[
     ("diagnostic-short", Accepted),
     ("future-incompat", Accepted),
     ("timings", Rejected),
-    ("unused-externs", Rejected),
-    ("unused-externs-silent", Rejected),
+    ("unused-externs", Accepted),
+    ("unused-externs-silent", Accepted),
 ];
 
 /// The class of `name` in `table`.

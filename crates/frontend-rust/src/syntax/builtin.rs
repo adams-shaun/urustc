@@ -1,5 +1,6 @@
-//! Builtin expression syntax: `builtin # offset_of(..)` and the
-//! `builtin # asm(..)` that `asm!` expands to.
+//! Builtin expression syntax: `k#offset_of(..)`, its older spelling
+//! `builtin # offset_of(..)` and the `builtin # asm(..)` that `asm!`
+//! expands to.
 
 use super::cursor::Tok;
 use super::error::ErrorKind;
@@ -11,7 +12,17 @@ use crate::lexer::{Keyword, Punct, Span, TokenKind};
 use crate::literal::IntLit;
 
 impl Parser<'_> {
-    /// `builtin # NAME ( .. )` (rustc's `parse_expr_builtin`):
+    /// An expression that starts with a forced keyword:
+    /// `k#offset_of(TYPE, FIELDS)`.
+    pub(super) fn forced_keyword_expr(&mut self, tok: Tok) -> PResult<NodeId> {
+        if self.spelling(tok) != b"k#offset_of" {
+            return Err(self.error_at(tok, ErrorKind::ExpectedExpression));
+        }
+        self.bump()?;
+        self.offset_of(tok.span.lo)
+    }
+
+    /// `builtin # NAME ( .. )`, which rustc read before 1.101:
     /// `offset_of(TYPE, FIELDS)` and the generated `asm(ARGS)`.
     pub(super) fn builtin_expr(&mut self, tok: Tok) -> PResult<NodeId> {
         let lo = tok.span.lo;

@@ -606,6 +606,8 @@ pub struct Crate {
     /// The root module of each procedural macro crate the command line
     /// names.
     pub procedural_crates: Vec<u32>,
+    /// The extern crates that the source names.
+    pub used_externs: FxSet<NameId>,
     /// Those crates as extern crates: the root by the crate that has it,
     /// or [`NONE`] for every crate of the session, and its name there.
     pub procedural_externs: FxMap<(u32, NameId), u32>,
@@ -722,6 +724,7 @@ impl Crate {
             graph_externs: FxMap::default(),
             procedural_crates: Vec::new(),
             procedural_externs: FxMap::default(),
+            used_externs: FxSet::default(),
             def_site_items: FxMap::default(),
             def_site_scopes: FxMap::default(),
             def_site_modules: FxMap::default(),

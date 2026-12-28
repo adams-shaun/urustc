@@ -26,7 +26,7 @@ use super::{
     lint_path,
 };
 use crate::attr::{AttrInput, AttrItem, AttrKind, Safety};
-use crate::configuration::{AttrEffect, Captured};
+use crate::configuration::{AttrEffect, Captured, Tools};
 use crate::lexer::{Punct, Token, TokenKind};
 use crate::names::{Crate, NONE};
 use crate::syntax::generated::OpaqueRoot;
@@ -112,7 +112,12 @@ pub fn collection_error(
             continue;
         };
         let checked = (forest, src, ext.captured.as_ref());
-        if let Some(message) = attr_error(checked, &item, level, (cap, hosted)) {
+        if let Some(message) = attr_error(
+            checked,
+            &item,
+            level,
+            (cap.then_some(&state.config.tools), hosted),
+        ) {
             return Some((effect.attr.span.lo, message));
         }
     }
@@ -124,9 +129,9 @@ fn attr_error(
     (forest, src, captured): (&Forest, &str, Option<&Captured<'_>>),
     item: &AttrItem,
     level: Level,
-    (cap, hosted): (bool, bool),
+    (cap, hosted): (Option<&Tools>, bool),
 ) -> Option<&'static str> {
-    if cap && item.safety == Safety::Unsafe {
+    if cap.is_some() && item.safety == Safety::Unsafe {
         return Some(CAPPED_UNSAFE);
     }
     let AttrInput::Group(group) = item.input else {
@@ -139,8 +144,8 @@ fn attr_error(
                 None => continue,
             }
         }
-        if cap {
-            if let Some(message) = capped_path_error(forest, src, element, captured) {
+        if let Some(tools) = cap {
+            if let Some(message) = capped_path_error(forest, src, element, captured, tools) {
                 return Some(message);
             }
         } else if level == Level::Expect && !hosted && !expectable(forest, src, element) {
@@ -164,6 +169,7 @@ fn capped_path_error(
     src: &str,
     element: Element,
     captured: Option<&Captured<'_>>,
+    tools: &Tools,
 ) -> Option<&'static str> {
     let ident =
         |id: u32| id < element.end && crate::tree::ident_name(src, forest.node(id)).is_some();
@@ -194,7 +200,7 @@ fn capped_path_error(
     }
     let tool = crate::tree::ident_name(src, forest.node(element.start)).map(|(name, _)| name);
     match tool {
-        Some(tool) if LINT_TOOLS.contains(&tool) => None,
+        Some(tool) if LINT_TOOLS.contains(&tool) || tools.lints(tool) => None,
         _ => Some(CAPPED_TOOL),
     }
 }
@@ -309,8 +315,17 @@ pub fn forbidden(k: &Crate, state: &crate::expand::State) -> Vec<(u32, LintError
         };
         let forest = ast.attr_forest();
         for effect in effects.iter() {
-            if let Err(error) = apply_to(&mut current, forest, src, link.file, effect, None, false)
-            {
+            let tools = &state.config.tools;
+            if let Err(error) = apply_to(
+                &mut current,
+                forest,
+                src,
+                link.file,
+                effect,
+                tools,
+                None,
+                false,
+            ) {
                 errors.push((at as u32, error));
                 break;
             }

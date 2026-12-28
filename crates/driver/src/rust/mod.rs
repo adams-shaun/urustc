@@ -229,6 +229,7 @@ fn build(
         opt_level: options.codegen.opt_level,
         lints: lints(options),
         externs: options.externs.clone(),
+        tells_externs: options.rendering.unused_externs.is_some(),
         search: options.crate_search.clone(),
         native: options.native.clone(),
         words: options.codegen.metadata.clone(),

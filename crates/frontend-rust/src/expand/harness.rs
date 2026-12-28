@@ -13,7 +13,7 @@
 use super::attrs::AttrWork;
 use super::derive::{at_attribute, unwrapped_entry};
 use super::location::Lines;
-use super::{ExpandError, InvPos, Pending, Session};
+use super::{ExpandError, Session};
 use crate::attr::{AttrInput, AttrKind};
 use crate::configuration::Config;
 use crate::names::NONE;
@@ -199,7 +199,7 @@ impl Session<'_> {
             "mod __urustc_tests {{ pub(crate) extern crate test; \
              pub(crate) trait Case {{ fn case() -> self::test::TestDescAndFn; }} \
              pub(crate) struct Slot<const N: usize>; }} \
-             fn {ENTRY}() {{ {LIBRARY}::test_main_static(&[{}]) }}",
+             fn {ENTRY}() -> {LIBRARY}::ExitCode {{ {LIBRARY}::test_main_env_args(&[{}]) }}",
             cases.join(", ")
         );
         self.append_after(&w, mac, entry)?;
@@ -213,17 +213,7 @@ impl Session<'_> {
         let item = unwrapped_entry(&self.c.krate.files[file as usize].ast, w.outer);
         let id = self.record_derive(w, mac, NONE);
         self.append_derived(w, item, (&[(text, id, at_attribute(w))], false));
-        let p = Pending {
-            ctx: w.ctx,
-            node: w.outer,
-            pos: InvPos::Items(ItemContext::Module),
-            textual: w.textual,
-            text_node: w.text_node,
-            parent: w.parent,
-            depth: w.depth,
-            waiter: NONE,
-            found: Default::default(),
-        };
+        let p = w.pending();
         self.c.krate.files[file as usize]
             .configured
             .keep_slot(w.outer.index());

@@ -1446,18 +1446,15 @@ impl Encoder<'_> {
                 }
                 // What the constant evaluator may run keeps its template.
                 let evaluated = mode != 0 || self.typed.const_callable(k, def);
-                // A source core's bodiless module function is a declared
-                // intrinsic (the parser admits no other): 1; one written
-                // with a fallback body is 2 (version 33).
-                let bodiless = k.no_core
-                    && !k.foreign.contains_key(&def)
-                    && crate::lower::module_level(k, def)
-                    && !has_body(k, def);
+                // A source core's declared intrinsic whose calls are
+                // expanded is 1; one written with a fallback body that is
+                // called is 2 (version 33).
+                let declared = crate::lower::declared_intrinsic(k, self.typed, def);
                 let provided = provided
                     || self.published.row_zero && self.published.defines(k, self.typed, def);
                 let head = (u8::from(provided) * super::HEAD_PROVIDED)
                     | (u8::from(evaluated) * super::HEAD_CONST)
-                    | (u8::from(bodiless) * super::HEAD_INTRINSIC)
+                    | (u8::from(declared) * super::HEAD_INTRINSIC)
                     | (u8::from(crate::types::is_default(k, def)) * super::HEAD_DEFAULT);
                 let hints = lowered.linkage.hints.get(&def).copied().unwrap_or(0);
                 let mut marks = lowered
@@ -1491,7 +1488,7 @@ impl Encoder<'_> {
                 // than those it or what it calls inherited (version 41).
                 let at = (self.body_of.get(&def))
                     .filter(|_| !k.foreign.contains_key(&def) && !lowered.linkage.is_exported(def))
-                    .filter(|_| !provided || evaluated || copied || follows)
+                    .filter(|_| !declared && (!provided || evaluated || copied || follows))
                     .filter(|_| self.whole);
                 match (at, &lowered.templates) {
                     (Some(&at), Some(templates)) => {
@@ -1517,7 +1514,7 @@ impl Encoder<'_> {
                 self.fn_flags.insert(def, (head, marks));
                 super::write_params(w, &params);
                 let fallback = self.typed.traits.fallback_intrinsics.contains_key(&def);
-                w.u8(if bodiless { 1 } else { 2 * u8::from(fallback) });
+                w.u8(if declared { 1 } else { 2 * u8::from(fallback) });
                 super::write_preds(w, &preds);
                 nominal::write_item_regions(w, &regions);
                 if !results.is_empty() {

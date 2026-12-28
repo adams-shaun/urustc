@@ -22,7 +22,8 @@ for word; do
 done
 exec cc "$@"
 '''
-OUTPUT = re.compile(r'(?:lib)?(\w+)-[0-9a-f]{16}(?:\.so)?')
+# (Cargo gives a program without tests no hash.)
+OUTPUT = re.compile(r'(?:lib)?(\w+)(?:-[0-9a-f]{16})?(?:\.so)?')
 REPORTED = {'crate': str, 'test': bool, 'action': str, 'linked': bool, 'reason': str}
 
 

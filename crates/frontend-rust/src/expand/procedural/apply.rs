@@ -27,11 +27,9 @@ use crate::attr::{AttrInput, AttrItem, AttrKind};
 use crate::configuration::{AttrEffect, Effect};
 use crate::expand::attrs::{AttrWork, peek_name};
 use crate::expand::derive::{unwrapped, unwrapped_entry};
-use crate::expand::{ExpandError, InvPos, MacroKind, Pending, Session};
+use crate::expand::{ExpandError, MacroKind, Session};
 use crate::lexer::{Punct, Span};
-use crate::names::collect::Assoc;
 use crate::names::{NONE, NameError};
-use crate::syntax::generated::ItemContext;
 use crate::syntax::{Ast, AttrCapture, ItemKind, Kind, NodeId};
 use crate::tree::Style;
 
@@ -89,7 +87,7 @@ impl Session<'_> {
                 return Err(self.expansion_error(id, file, w.attr.span.lo, message.into()));
             }
         };
-        let p = entry_pending(w);
+        let p = w.pending();
         let lo = self.c.krate.files[file as usize].text.len() as u32 + 1;
         self.spell_output(&p, id, &output, false)?;
         // Derive helpers in scope at the attribute stay in scope in its
@@ -123,7 +121,7 @@ impl Session<'_> {
         entries: &[(u32, Span)],
     ) -> Result<(), ExpandError> {
         let file = w.ctx.file;
-        let p = entry_pending(w);
+        let p = w.pending();
         for &(mac, path) in entries {
             let MacroKind::Procedural { krate, entry, .. } = self.state().macros[mac as usize].kind
             else {
@@ -280,28 +278,6 @@ fn file_module(ast: &Ast, outer: NodeId) -> Option<u32> {
         }
         _ => None,
     })
-}
-
-/// The pending installation of the entry attribute candidate `w`
-/// removed, in its item list.
-fn entry_pending(w: &AttrWork) -> Pending {
-    let owner = match w.ctx.assoc {
-        Assoc::None => ItemContext::Module,
-        Assoc::Impl | Assoc::TraitImpl => ItemContext::Impl,
-        Assoc::Trait(_) => ItemContext::Trait,
-        Assoc::Extern(_) => ItemContext::Extern,
-    };
-    Pending {
-        ctx: w.ctx,
-        node: w.outer,
-        pos: InvPos::Items(owner),
-        textual: w.textual,
-        text_node: w.text_node,
-        parent: w.parent,
-        depth: w.depth,
-        waiter: NONE,
-        found: Default::default(),
-    }
 }
 
 /// The attribute captures of attributed entry `node`, outermost layer

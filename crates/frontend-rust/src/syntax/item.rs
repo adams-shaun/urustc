@@ -535,7 +535,7 @@ impl<'src> Parser<'src> {
                 || t.is_kw(Keyword::Extern)
         };
         let next = self.peek(1)?;
-        if tok.is_kw(Keyword::Extern) && self.at_abi_ahead(&next) {
+        if tok.is_kw(Keyword::Extern) && self.is_abi(&next) {
             return Ok(self.peek(2)?.is_kw(Keyword::Fn));
         }
         if !(qualifier(&tok) || self.is_word(tok, b"safe")) {
@@ -552,10 +552,6 @@ impl<'src> Parser<'src> {
         Ok(true)
     }
 
-    fn at_abi_ahead(&self, tok: &Tok) -> bool {
-        matches!(tok.kind, Some(TokenKind::Str | TokenKind::RawStr))
-    }
-
     /// At `extern` after `unsafe`: whether an external block follows
     /// (`extern {` or `extern "ABI" {`).
     fn at_foreign_block(&mut self) -> PResult<bool> {
@@ -563,7 +559,7 @@ impl<'src> Parser<'src> {
         if next.is(Punct::OpenBrace) {
             return Ok(true);
         }
-        Ok(self.at_abi_ahead(&next) && self.peek(2)?.is(Punct::OpenBrace))
+        Ok(self.is_abi(&next) && self.peek(2)?.is(Punct::OpenBrace))
     }
 
     /// `pub`, `pub(crate)`, `pub(self)`, `pub(super)` or `pub(in PATH)`.
@@ -639,9 +635,7 @@ impl<'src> Parser<'src> {
         }
         if self.eat_kw(Keyword::Extern)? {
             front.is_extern = true;
-            if self.at_abi()? {
-                front.abi = Some(self.literal()?);
-            }
+            front.abi = self.opt_abi()?;
         }
         let tok = self.tok()?;
         if !tok.is_kw(Keyword::Fn) {
@@ -1476,11 +1470,7 @@ impl<'src> Parser<'src> {
         inner: &mut Attrs,
     ) -> PResult<Item> {
         self.bump()?;
-        let abi = if self.at_abi()? {
-            Some(self.literal()?)
-        } else {
-            None
-        };
+        let abi = self.opt_abi()?;
         let open = self.tok()?;
         if !open.is(Punct::OpenBrace) {
             return Err(self.error_at(open, ErrorKind::ItemQualifier));

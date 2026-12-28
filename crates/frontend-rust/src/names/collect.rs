@@ -20,7 +20,7 @@ use super::intern::NameId;
 use super::load::{self, Body, Loaded};
 use super::walk::{self, chain_head, node_id};
 use super::{
-    Crate, DEF_OPEN, DEF_THREAD_LOCAL, DEF_TUPLE, DEF_UNIT, DefKind, FxMap, Module, NONE,
+    Crate, DEF_OPEN, DEF_THREAD_LOCAL, DEF_TUPLE, DEF_UNIT, DefKind, FxMap, FxSet, Module, NONE,
     NameError, Ns, PRIMITIVES, PUBLIC, ScopeKind, node_key,
 };
 use crate::diagnostics::SourceError;
@@ -181,6 +181,7 @@ pub fn collect(loaded: Loaded) -> Result<Crate, NameError> {
         graph_externs: FxMap::default(),
         procedural_crates: Vec::new(),
         procedural_externs: FxMap::default(),
+        used_externs: FxSet::default(),
         def_site_items: FxMap::default(),
         def_site_scopes: FxMap::default(),
         def_site_modules: FxMap::default(),
@@ -309,6 +310,7 @@ pub(crate) fn expansion_collector(
         graph_externs: FxMap::default(),
         procedural_crates: Vec::new(),
         procedural_externs: FxMap::default(),
+        used_externs: FxSet::default(),
         def_site_items: FxMap::default(),
         def_site_scopes: FxMap::default(),
         def_site_modules: FxMap::default(),
@@ -1969,6 +1971,7 @@ impl Collector {
             ),
             None => (crate_id, false),
         };
+        self.krate.used_externs.insert(crate_id);
         // A source client's `--extern core=` is its source core.
         let graph_root = self.krate.imported.extern_root(&crate_name);
         if let Some(root) = graph_root {

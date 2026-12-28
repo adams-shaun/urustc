@@ -249,6 +249,9 @@ pub(super) fn between(
         let error = (e.file, e.offset, e.message);
         return Err(after_lints(expanded, linter.as_deref_mut(), typed, error));
     }
+    if let Some(linter) = linter.as_deref_mut() {
+        lints::packed::check(linter, typed).map_err(|error| report::lint(expanded, error))?;
+    }
     if view == View::Patterns {
         let mut linter = Linter::new(expanded);
         lints::patterns::check_unreachable(&mut linter, typed)

@@ -24,7 +24,7 @@ Target = namedtuple('Target', 'name linking runner abort', defaults=(-signal.SIG
 HOST = Target(f'{platform.machine()}-unknown-linux-gnu', (), ())
 # The target that the programs of most lessons declare.
 TARGET = 'x86_64-unknown-linux-gnu'
-RUST = '1.98.0'
+RUST = '1.101.0'
 KEPT = 2
 IDLE = 3600
 

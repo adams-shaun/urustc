@@ -29,6 +29,7 @@ pub mod discard;
 pub mod docattrs;
 pub mod editions;
 pub mod expect;
+pub mod externs;
 pub mod globs;
 pub mod interface;
 pub mod internal;
@@ -39,6 +40,8 @@ pub mod lintattrs;
 pub mod longeval;
 pub mod naming;
 pub mod nullargs;
+pub mod optimize;
+pub mod packed;
 pub mod patterns;
 pub mod provenance;
 pub mod staticrefs;
@@ -52,7 +55,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::attr::{AttrInput, AttrKind};
-use crate::configuration::AttrEffect;
+use crate::configuration::{AttrEffect, Tools};
 use crate::expand::{ExpandError, Expanded};
 use crate::lexer::{Punct, TokenKind};
 use crate::names::{Crate, DefKind, FxMap, NONE, ScopeKind, node_key};
@@ -79,6 +82,17 @@ impl Level {
             "forbid" => Level::Forbid,
             _ => return None,
         })
+    }
+
+    /// The level as an attribute and an option spell it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Level::Allow => "allow",
+            Level::Expect => "expect",
+            Level::Warn => "warn",
+            Level::Deny => "deny",
+            Level::Forbid => "forbid",
+        }
     }
 }
 
@@ -159,9 +173,15 @@ pub enum Lint {
     LateBoundLifetimeArguments,
     /// Allow by default, warn on rustc's command line ([`interface`]).
     PrivateBounds,
+    /// Deny by default ([`packed`]).
+    AlignedFieldsInPacked,
+    /// Deny by default: `#[no_link]`.
+    NoLinkAttributes,
+    /// Allow by default ([`externs`]).
+    UnusedCrateDependencies,
 }
 
-const LINTS: [Lint; 36] = [
+const LINTS: [Lint; 39] = [
     Lint::UnusedMustUse,
     Lint::UnusedAttributes,
     Lint::MisplacedDiagnosticAttributes,
@@ -198,6 +218,9 @@ const LINTS: [Lint; 36] = [
     Lint::VarargsWithoutPattern,
     Lint::LateBoundLifetimeArguments,
     Lint::PrivateBounds,
+    Lint::AlignedFieldsInPacked,
+    Lint::NoLinkAttributes,
+    Lint::UnusedCrateDependencies,
 ];
 
 impl Lint {
@@ -239,6 +262,9 @@ impl Lint {
             Lint::VarargsWithoutPattern => "varargs_without_pattern",
             Lint::LateBoundLifetimeArguments => "late_bound_lifetime_arguments",
             Lint::PrivateBounds => "private_bounds",
+            Lint::AlignedFieldsInPacked => "aligned_fields_in_packed",
+            Lint::NoLinkAttributes => "no_link_attributes",
+            Lint::UnusedCrateDependencies => "unused_crate_dependencies",
         }
     }
 
@@ -279,6 +305,7 @@ fn named(name: &str) -> &'static [Lint] {
             Lint::ConflictingReprHints,
             Lint::VarargsWithoutPattern,
             Lint::LateBoundLifetimeArguments,
+            Lint::NoLinkAttributes,
         ],
         "unreachable_patterns" => &[Lint::UnreachablePatterns],
         "static_mut_refs" => &[Lint::StaticMutRefs],
@@ -317,6 +344,9 @@ fn named(name: &str) -> &'static [Lint] {
         "varargs_without_pattern" => &[Lint::VarargsWithoutPattern],
         "late_bound_lifetime_arguments" => &[Lint::LateBoundLifetimeArguments],
         "private_bounds" => &[Lint::PrivateBounds],
+        "aligned_fields_in_packed" => &[Lint::AlignedFieldsInPacked],
+        "no_link_attributes" => &[Lint::NoLinkAttributes],
+        "unused_crate_dependencies" => &[Lint::UnusedCrateDependencies],
         _ => &[],
     }
 }
@@ -378,6 +408,9 @@ impl Levels {
             Level::Deny,
             Level::Warn,
             Level::Allow,
+            Level::Deny,
+            Level::Deny,
+            Level::Allow,
         ],
         group_forbid: 0,
         forced: 0,
@@ -411,7 +444,7 @@ impl Levels {
 
     #[inline]
     pub fn level(&self, lint: Lint) -> Level {
-        if self.forced & (1u64 << (lint as u8)) != 0 {
+        if self.is_forced(lint) {
             return Level::Warn;
         }
         let level = match self.levels[lint as usize] {
@@ -419,6 +452,11 @@ impl Levels {
             level => level,
         };
         level.min(self.cap)
+    }
+
+    /// Whether `--force-warn` decides `lint`'s level.
+    pub fn is_forced(&self, lint: Lint) -> bool {
+        self.forced & (1u64 << (lint as u8)) != 0
     }
 
     /// Whether `lint` is allowed or expected here, so reporting it would
@@ -620,9 +658,6 @@ pub struct Linter<'a> {
     /// The items' `#[target_feature]` attributes in contract order,
     /// checked after the other contracts ([`targetfeatures`]).
     pub target_attrs: Vec<targetfeatures::Pending>,
-    /// Each function's first `#[inline]` when it is `#[inline(always)]`:
-    /// its unit and offset.
-    pub inline_always: FxMap<u32, (u32, u32)>,
     /// Whether some item's levels ask for `dead_code`.
     pub asks_dead_code: bool,
     /// Whether some attribute may ask for `unreachable_code`.
@@ -710,7 +745,6 @@ impl<'a> Linter<'a> {
             source_core: false,
             tracked: FxMap::default(),
             target_attrs: Vec::new(),
-            inline_always: FxMap::default(),
             asks_dead_code: false,
             asks_unreachable: false,
             expectations: Vec::new(),
@@ -1159,6 +1193,7 @@ impl<'a> Linter<'a> {
             &source.text,
             file,
             effect,
+            &self.expanded.state.config.tools,
             Some(&mut sink),
             true,
         )? {
@@ -1196,6 +1231,7 @@ impl Linter<'_> {
                     &source.text,
                     at.file,
                     effect,
+                    &state.config.tools,
                     Some(&mut sink),
                     false,
                 );
@@ -1231,6 +1267,7 @@ pub fn chain_level(
                 &source.text,
                 at.file,
                 effect,
+                &state.config.tools,
                 None,
                 false,
             );
@@ -1251,6 +1288,7 @@ fn apply_to(
     src: &str,
     file: u32,
     effect: &AttrEffect,
+    tools: &Tools,
     mut sink: Option<&mut expect::Sink<'_>>,
     strict: bool,
 ) -> LResult<Option<LintError>> {
@@ -1302,7 +1340,7 @@ fn apply_to(
             let lint_name = match path {
                 LintPath::Name(lint_name) => lint_name,
                 // A tool lint `tool::name` is not ours.
-                LintPath::Tool(tool) if LINT_TOOLS.contains(&tool) => continue,
+                LintPath::Tool(tool) if LINT_TOOLS.contains(&tool) || tools.lints(tool) => continue,
                 // The reference ignores another tool's lint, which
                 // `--cap-lints` rejects.
                 LintPath::Tool(_) if levels.cap == Level::Forbid => continue,

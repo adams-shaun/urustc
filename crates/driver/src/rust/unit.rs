@@ -71,6 +71,8 @@ pub struct Unit {
     pub lints: CommandLine,
     /// `--extern`, and the folders `-L` adds to find crates in.
     pub externs: Vec<Extern>,
+    /// Whether the client asks which of them the crate does not use.
+    pub tells_externs: bool,
     pub search: Vec<PathBuf>,
     /// `-l`'s libraries.
     pub native: Vec<NativeLibrary>,
@@ -160,6 +162,11 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
         identity: library_identity(&unit.name, &disambiguator),
         program: unit.program,
         libraries: unit.native.clone(),
+        externs: (unit.externs.iter())
+            .filter(|used| used.path.is_some())
+            .map(|used| used.name.clone())
+            .collect(),
+        tells_externs: unit.tells_externs,
         ..Session::default()
     };
     let library = unit.wants.library;

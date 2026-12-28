@@ -243,7 +243,8 @@ struct Docs<'l, 'a> {
     linter: &'l Linter<'a>,
     /// Each module file to its `mod name;` item, `node_key(unit, node)`.
     declared: FxMap<u32, u64>,
-    /// The modules whose primitive documentation was seen, by item.
+    /// The modules and constants whose primitive documentation was seen, by
+    /// item.
     documented: FxMap<u64, ()>,
     /// The `invalid_doc_attributes` sites so far ([`Scan::masked`]).
     masked: Vec<(u32, NodeId, u32)>,
@@ -286,8 +287,8 @@ pub fn first_error(linter: &Linter<'_>) -> Scan {
             let mut segments = item.path.segments(forest, src);
             match (segments.next(), segments.next()) {
                 (Some("rustc_doc_primitive"), None) => {
-                    let module = docs.module(file, owner);
-                    docs.primitive(file, &effect.attr, item, module)?;
+                    let page = docs.page(file, owner);
+                    docs.primitive(file, &effect.attr, item, page)?;
                 }
                 (Some("doc"), None) => docs.options((file, owner), &effect.attr, item)?,
                 _ => {}
@@ -303,8 +304,10 @@ pub fn first_error(linter: &Linter<'_>) -> Scan {
 }
 
 impl Docs<'_, '_> {
-    /// The module an owner layer's attributes document, by item.
-    fn module(&self, file: u32, owner: NodeId) -> Option<u64> {
+    /// The module or constant an owner layer's attributes document, by item:
+    /// the library's pages for the primitive types were empty modules up to
+    /// Rust 1.99 and are `const _: () = ();` since.
+    fn page(&self, file: u32, owner: NodeId) -> Option<u64> {
         let ast = &self.linter.k.files[file as usize].ast;
         if owner == ast.root() {
             return self.declared.get(&file).copied();
@@ -314,7 +317,12 @@ impl Docs<'_, '_> {
             item = owned;
         }
         match ast.node(item).kind {
-            Kind::Item(id) if matches!(ast.item(id).kind, ItemKind::Module { .. }) => {
+            Kind::Item(id)
+                if matches!(
+                    ast.item(id).kind,
+                    ItemKind::Module { .. } | ItemKind::Const { .. }
+                ) =>
+            {
                 Some(node_key(file, item.index()))
             }
             _ => None,
@@ -364,17 +372,17 @@ impl Docs<'_, '_> {
         file: u32,
         attr: &Attr,
         item: AttrItem,
-        module: Option<u64>,
+        page: Option<u64>,
     ) -> LResult<()> {
         let at = attr.span.lo;
         let fail = |message| Err(LintError::at_unit(file, at, message));
-        let Some(module) = module else {
+        let Some(page) = page else {
             return fail(PRIMITIVE_OWNER);
         };
         if !self.allowed(file, at, "rustc_attrs") {
             return fail(PRIMITIVE_GATE);
         }
-        if self.documented.insert(module, ()).is_some() {
+        if self.documented.insert(page, ()).is_some() {
             return fail(PRIMITIVE_DUPLICATE);
         }
         let AttrInput::Value { first, after } = item.input else {

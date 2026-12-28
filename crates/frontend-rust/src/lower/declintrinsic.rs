@@ -61,14 +61,24 @@ use crate::types::transmute::TRANSMUTE_SIZES;
 
 /// Whether function `def` is the declared intrinsic `caller_location`.
 pub fn caller_location(k: &Crate, def: u32) -> bool {
-    k.name(k.defs[def as usize].name) == "caller_location" && declared_intrinsic(k, def)
+    k.name(k.defs[def as usize].name) == "caller_location" && bodiless_intrinsic(k, def)
+}
+
+/// Whether function `def` is a source core's declared intrinsic whose calls
+/// are expanded, never made: a bodiless one, or one whose fallback body
+/// has no use ([`crate::sysroot::intrinsics::is_expanded`]). An imported
+/// one is known by its record's flag.
+pub fn declared_intrinsic(k: &Crate, typed: &crate::types::Typed, def: u32) -> bool {
+    bodiless_intrinsic(k, def)
+        || typed.traits.fallback_intrinsics.contains_key(&def)
+            && crate::sysroot::intrinsics::is_expanded(k.name(k.defs[def as usize].name))
 }
 
 /// Whether function `def` is a source core's bodiless declared intrinsic:
 /// an imported one by its record's flag, a local one by its item (a
 /// bodiless module function of a `no_core` crate, which the parser admits
 /// only as an intrinsic).
-pub fn declared_intrinsic(k: &Crate, def: u32) -> bool {
+fn bodiless_intrinsic(k: &Crate, def: u32) -> bool {
     let d = &k.defs[def as usize];
     if d.kind != crate::names::DefKind::Function {
         return false;
@@ -96,7 +106,7 @@ pub fn declared_intrinsic(k: &Crate, def: u32) -> bool {
 /// declaration by its intrinsic role (`tcx.is_intrinsic`), whatever its
 /// body.
 pub fn intrinsic_decl(k: &Crate, typed: &crate::types::Typed, def: u32) -> bool {
-    if declared_intrinsic(k, def) {
+    if declared_intrinsic(k, typed, def) {
         return true;
     }
     if k.imported.contains(def) {
@@ -164,7 +174,7 @@ impl Lower<'_> {
             }
         }
         // Two are selected by their role, bodied or not.
-        if !declared_intrinsic(self.k, def)
+        if !declared_intrinsic(self.k, self.typed, def)
             && !super::evalselect::is_eval_select(self.k, self.typed, def)
             && !is_overflow_checks(self.k, self.typed, def)
         {
@@ -193,7 +203,8 @@ impl Lower<'_> {
             return Ok(Some((value, NONE)));
         }
         // The float math intrinsics ([`super::floatintrinsic`]).
-        if let Some(lowered) = self.float_intrinsic_call(frame, (name, &targs), &values, node)? {
+        let float = super::floatintrinsic::known_name(name, &targs);
+        if let Some(lowered) = self.float_intrinsic_call(frame, (&float, &targs), &values, node)? {
             return Ok(Some(lowered));
         }
         // The memory, bit and float intrinsics
@@ -351,7 +362,7 @@ impl Lower<'_> {
                 (Some(Operand::Temp(dst)), NONE)
             }
             // The diverging call's block ends unreachable.
-            ("abort" | "unreachable", &[], 0) => (None, NONE),
+            ("abort" | "abort_immediate" | "unreachable", &[], 0) => (None, NONE),
             _ => return Err(unsupported(self)),
         };
         Ok(Some(lowered))
@@ -559,7 +570,7 @@ impl Lower<'_> {
         if self.slice_len == Some(def) && self.whole_graph() {
             return Some(0);
         }
-        if !declared_intrinsic(self.k, def)
+        if !declared_intrinsic(self.k, self.typed, def)
             && !super::evalselect::is_eval_select(self.k, self.typed, def)
             && !is_overflow_checks(self.k, self.typed, def)
         {

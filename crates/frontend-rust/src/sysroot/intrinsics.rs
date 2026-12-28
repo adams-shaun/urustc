@@ -1,7 +1,8 @@
 //! Declared intrinsics: a source core's free `#[rustc_intrinsic]`
 //! functions, bodiless or with a fallback body, bound by name to the
-//! pinned rust-1.98.0 declarations ([`PINNED`], generated from
-//! `library/core/src/intrinsics` by).
+//! pinned declarations ([`PINNED`], which `tools/rust_tables.py` generates
+//! from the library of Rust 1.101 and of 1.98; an intrinsic that changed
+//! has a row for each and may be declared either way).
 //!
 //! Binding follows name resolution and the feature checks and precedes
 //! the attribute contracts. Each declaration, in definition order, at its
@@ -81,6 +82,19 @@ pub fn is_declared(k: &Crate, def: u32, has_attr: impl FnOnce(&str) -> bool) -> 
         && has_attr("rustc_intrinsic")
 }
 
+/// Whether every call of intrinsic `name` is expanded, so that the fallback
+/// body it may be written with is never compiled. The bodies of the float
+/// intrinsics of Rust 1.101 are for backends without them: they call `libm`
+/// functions that a platform need not have (`floorf16`).
+pub fn is_expanded(name: &str) -> bool {
+    use crate::types::constintrinsic::GENERIC_FLOATS;
+    GENERIC_FLOATS.binary_search(&name).is_ok()
+        || matches!(
+            name,
+            "fabs" | "copysignf16" | "copysignf32" | "copysignf64" | "copysignf128"
+        )
+}
+
 /// Binds the `no_core` crate's declared intrinsics (see the module docs).
 pub fn check(linter: &Linter<'_>) -> LResult<()> {
     let k = linter.k;
@@ -153,10 +167,8 @@ fn bind(k: &Crate, types: &FxMap<u64, u32>, gated: bool, def: u32) -> LResult<()
         return Ok(());
     };
     let name = k.name(d.name);
-    let Ok(at) = PINNED.binary_search_by(|p| p.name.cmp(name)) else {
-        return error(UNSUPPORTED);
-    };
-    let pinned = &PINNED[at];
+    let start = PINNED.partition_point(|p| p.name < name);
+    let forms = PINNED[start..].iter().take_while(|p| p.name == name);
     // The type and const parameters, by definition.
     let mut kinds = String::new();
     let mut generics: FxMap<u32, usize> = FxMap::default();
@@ -172,57 +184,66 @@ fn bind(k: &Crate, types: &FxMap<u64, u32>, gated: bool, def: u32) -> LResult<()
         generics.insert(raw, kinds.len());
         kinds.push(kind);
     }
-    if kinds.len() != pinned.kinds.len() {
-        return error(COUNTS);
-    }
-    if kinds != pinned.kinds {
-        return error(KINDS);
-    }
     let rust = !sig.is_extern
         || sig.abi.is_some_and(|abi| {
             matches!(ast.node(abi).kind, Kind::Literal(lit)
                 if matches!(ast.literal_value(&source.text, lit), crate::literal::Literal::Str("Rust")))
         });
-    if !rust {
-        return error(CONVENTION);
-    }
-    if (sig.safety == Safety::Unsafe) != pinned.is_unsafe {
-        return error(SAFETY);
-    }
     let params = ast.list(sig.params);
-    let expected: Vec<&str> = pinned
-        .params
-        .split(" , ")
-        .filter(|p| !p.is_empty())
-        .collect();
-    if params.len() != expected.len() {
-        return error(ARITY);
-    }
     let render = Render {
         k,
         types,
         generics: &generics,
         file: d.file,
     };
+    let is_unsafe = sig.safety == Safety::Unsafe;
     let mut written = Vec::new();
-    for (&raw, expected) in params.iter().zip(&expected) {
+    let mut fault = |pinned: &Pinned| {
+        if kinds.len() != pinned.kinds.len() {
+            return Some(COUNTS);
+        }
+        if kinds != pinned.kinds {
+            return Some(KINDS);
+        }
+        if !rust {
+            return Some(CONVENTION);
+        }
+        if is_unsafe != pinned.is_unsafe {
+            return Some(SAFETY);
+        }
+        let expected: Vec<&str> = pinned
+            .params
+            .split(" , ")
+            .filter(|p| !p.is_empty())
+            .collect();
+        if params.len() != expected.len() {
+            return Some(ARITY);
+        }
+        for (&raw, expected) in params.iter().zip(&expected) {
+            written.clear();
+            if let Kind::Parameter { ty: Some(ty), .. } = ast.node(NodeId::from_index(raw)).kind {
+                render.ty(ty, 0, &mut written);
+            }
+            if !matches(expected, &written) {
+                return Some(SIGNATURE);
+            }
+        }
         written.clear();
-        if let Kind::Parameter { ty: Some(ty), .. } = ast.node(NodeId::from_index(raw)).kind {
-            render.ty(ty, 0, &mut written);
+        match sig.result {
+            Some(result) => render.ty(result, 0, &mut written),
+            None => written.push("(0".into()),
         }
-        if !matches(expected, &written) {
-            return error(SIGNATURE);
+        (!matches(pinned.result, &written)).then_some(SIGNATURE)
+    };
+    let mut first = Some(UNSUPPORTED);
+    for (at, form) in forms.enumerate() {
+        match fault(form) {
+            None => return Ok(()),
+            found if at == 0 => first = found,
+            _ => {}
         }
     }
-    written.clear();
-    match sig.result {
-        Some(result) => render.ty(result, 0, &mut written),
-        None => written.push("(0".into()),
-    }
-    if !matches(pinned.result, &written) {
-        return error(SIGNATURE);
-    }
-    Ok(())
+    first.map_or(Ok(()), error)
 }
 
 /// Renders written types in the pinned prefix form.

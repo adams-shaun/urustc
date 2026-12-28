@@ -683,6 +683,8 @@ impl Parser {
                 "artifacts" => rendering.artifacts = true,
                 "diagnostic-short" => rendering.json_short = true,
                 "diagnostic-rendered-ansi" => rendering.json_color = true,
+                "unused-externs" => rendering.unused_externs = Some(true),
+                "unused-externs-silent" => rendering.unused_externs = Some(false),
                 // No lint of this compiler is a future incompatibility
                 // report.
                 _ => {}

@@ -1586,7 +1586,7 @@ impl Walk<'_> {
         // A raw memory lowering intrinsic is no instance: lowering names
         // its procedure; nor is a declared one: lowering expands its
         // kernel.
-        if self.k.is_intrinsic_fn(def) || crate::lower::declared_intrinsic(self.k, def) {
+        if self.k.is_intrinsic_fn(def) || crate::lower::declared_intrinsic(self.k, self.typed, def) {
             if used && self.k.name(self.k.defs[def as usize].name) == "type_id" {
                 self.type_id(frame, v);
             }

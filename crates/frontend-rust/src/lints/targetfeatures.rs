@@ -49,7 +49,7 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
     // Each crate's own gate requests (a whole-graph guest's).
     let mut requested_of: FxMap<u32, Vec<String>> = FxMap::default();
     let mut safe_trait = None;
-    for (i, p) in pending.iter().enumerate() {
+    for p in &pending {
         let source = &k.files[p.file as usize];
         let (forest, src) = (source.ast.attr_forest(), source.text.as_str());
         let error = |at: u32, message: &'static str| LintError::new(p.file, at, message);
@@ -91,10 +91,6 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
         }
         if table.restrict_calls() && safe_trait.is_none() && safe_trait_member(linter, p.def) {
             safe_trait = Some((p.file, p.at));
-        }
-        let last = pending.get(i + 1).is_none_or(|next| next.def != p.def);
-        if last && let Some(&(file, at)) = linter.inline_always.get(&p.def) {
-            return Err(LintError::new(file, at, features::INLINE_ALWAYS));
         }
     }
     match safe_trait {

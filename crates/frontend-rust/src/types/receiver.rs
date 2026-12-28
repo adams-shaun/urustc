@@ -4,7 +4,9 @@
 //! chain: a reference is read through, and any other step type `R` holds
 //! `R: LegacyReceiver` and `R: Deref`, whose `Target` is the next step
 //! ([`Cx::check_source_receiver`]). A step without its implementations,
-//! or a chain that ends elsewhere, is an error at the parameter.
+//! or a chain that ends elsewhere, is an error at the parameter. Under
+//! `arbitrary_self_types_pointers`, a raw pointer is read through as well:
+//! core declares `AtomicU8::load_volatile(self: *const Self, ..)`.
 //!
 //! The plain types view lists what the reference interns for it and for
 //! the signature's `Sized` requirements, per function in definition
@@ -19,6 +21,7 @@
 //!   sibling's first, outer before inner) under the next `n` regions,
 //!   then each erased.
 
+use super::features::Feature;
 use super::traits::{Lang, TraitRef, head_key};
 use super::ty::{List, Region, Subst, TyId, TyKind, Types};
 use super::{Cx, TResult};
@@ -191,11 +194,14 @@ impl Cx<'_> {
         // The step under the signature's binder.
         let mut declared = receiver;
         let mut proofs = Proofs::default();
+        let pointers = self.feature(file, Feature::ArbitrarySelfTypesPointers);
         for _ in 0..STEPS {
-            while !self.is_own(declared, own)
-                && let TyKind::Reference { referent, .. } = self.out.types.kind(declared)
-            {
-                declared = referent;
+            while !self.is_own(declared, own) {
+                declared = match self.out.types.kind(declared) {
+                    TyKind::Reference { referent, .. } => referent,
+                    TyKind::Pointer { pointee, .. } if pointers => pointee,
+                    _ => break,
+                };
             }
             if self.is_own(declared, own) {
                 return Ok(proofs.next);

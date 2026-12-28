@@ -17,6 +17,7 @@ use urc_frontend_rust::expand::ExpandProvider;
 use urc_frontend_rust::expand::procedural::host::{Failure, MacroHost};
 use urc_frontend_rust::expand::procedural::wire::Access;
 use urc_frontend_rust::expand::reads::Reads;
+use urc_frontend_rust::lints::externs::UnusedExterns;
 use urc_frontend_rust::metadata::pack::hash;
 use urc_frontend_rust::names::{Provided, SourceProvider};
 
@@ -438,5 +439,9 @@ impl compile::Host for Files<'_> {
 
     fn resolved(&mut self) {
         self.resolved = true;
+    }
+
+    fn unused_externs(&mut self, unused: &UnusedExterns) -> bool {
+        super::report::unused_externs(unused)
     }
 }

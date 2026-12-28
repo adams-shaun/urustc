@@ -19,6 +19,7 @@ from installed import (HERE, Failure, clean_environment, digest, execute, instal
                        installed_files, prune, shown, work_folder)
 
 # What a compiler prints for something that it left unproven or gave a stub.
+BUILD_SCRIPT = 'build_script_build'
 RECORD = re.compile(rb'(?m)^bringup-[a-z]+\t.*$')
 # A command that Cargo ran: its environment, then the program.
 RUNNING = re.compile(r'(?ms)^ +Running `(.*?)`$')
@@ -57,8 +58,8 @@ def outputs(target):
     """The executables, libraries and macro crates of a build, by name."""
     release = target / 'release'
     found = [path for path in release.iterdir() if path.is_file() and os.access(path, os.X_OK)]
-    found += [path for path in (release / 'deps').iterdir() if path.suffix in ('.rlib', '.so')]
-    found += release.glob('build/*/build-script-build')
+    found += [path for path in release.glob('build/*/*/out/*')
+              if path.suffix in ('.rlib', '.so') or path.name == BUILD_SCRIPT]
     return {str(path.relative_to(release)): digest(path.read_bytes()) for path in found}
 
 
@@ -81,7 +82,7 @@ def check_log(log, driver):
         raise Failure(f'a unit left a bring-up record: {shown(record[0])}')
     programs = [program(command) for command in RUNNING.findall(log.decode(errors='replace'))]
     other = {name for name in programs
-             if name != str(driver) and Path(name).name != 'build-script-build'}
+             if name != str(driver) and Path(name).name != BUILD_SCRIPT}
     if other or str(driver) not in programs:
         raise Failure(f'the stage also ran {", ".join(sorted(other)) or "no compiler"}')
 

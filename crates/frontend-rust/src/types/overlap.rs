@@ -97,25 +97,32 @@ impl Cx<'_> {
                     return Err(self.error(file, node, super::quantified::REQUIRED));
                 }
                 None if unified => {
-                    // Under specialization, two source impls one of
-                    // whose headers is an instance of the other's are
-                    // ordered ([`super::specialize`]).
-                    let source = !library && self.k.defs[other_def as usize].file != NONE;
+                    // Under specialization, two impls one of whose headers
+                    // is an instance of the other's are ordered
+                    // ([`super::specialize`]), another crate's among them
+                    // (alloc's `SizeHint for BufReader<T>` beside core's
+                    // `impl<T: ?Sized> SizeHint for T`).
+                    let source = |def: u32| self.k.defs[def as usize].file != NONE;
+                    let known = |def: u32| source(def) || self.k.imported.contains(def);
+                    // An overlap with another crate's is an error at this
+                    // crate's (`iteration/overlap-iterator-last`).
+                    let site = if source(self_def) {
+                        self_def
+                    } else {
+                        other_def
+                    };
                     let ordered = !negative && !self.out.traits.negative.contains_key(&other);
-                    if source && ordered && self.specialization_of(self_def) != 0 {
+                    if known(self_def)
+                        && known(other_def)
+                        && ordered
+                        && self.specialization_of(site) != 0
+                    {
                         let Err(message) = self.order_overlap(at, other) else {
                             continue;
                         };
-                        let (file, node, _) = self.item_of(self_def);
+                        let (file, node, _) = self.item_of(site);
                         return Err(self.error(file, node, message));
                     }
-                    // A library impl overlaps at the source one
-                    // (`iteration/overlap-iterator-last`).
-                    let site = if self.k.defs[self_def as usize].file == NONE {
-                        other_def
-                    } else {
-                        self_def
-                    };
                     let (file, node, _) = self.item_of(site);
                     return Err(self.error(file, node, OVERLAP));
                 }

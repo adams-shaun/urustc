@@ -43,14 +43,19 @@ census!(ItemBounds {
 
 impl Typed {
     /// Whether projection `s` is a family application, projects one or an
-    /// opaque type, or lies deeper than the scope's assumptions hold: no
-    /// scope assumes its item bounds.
+    /// opaque type, lies deeper than the scope's assumptions hold, or is of
+    /// the built-in `DiscriminantKind`, which every type meets without an
+    /// assumption: no scope assumes its item bounds.
     fn unassumed_bounds(&self, mut s: TyId) -> bool {
         let mut levels = 0;
-        while let TyKind::Projection { def, targs, .. } = self.types.kind(s) {
+        while let TyKind::Projection {
+            def, owner, targs, ..
+        } = self.types.kind(s)
+        {
             levels += 1;
             // (One found before was unassumed.)
             if levels > ASSUMED_LEVELS
+                || super::pointee::is_discriminant_kind(&self.traits, owner)
                 || self.types.family_counts(def) != (0, 0)
                 || self.traits.families.contains_key(&def)
                 || self.item_bounds.of.contains_key(&s)

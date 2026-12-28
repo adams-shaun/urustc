@@ -53,6 +53,8 @@ pub struct Loaded {
     /// The gated options' features the crate root enables
     /// ([`Config::cfg_features`]).
     pub cfg_features: u8,
+    /// The tools the crate root registers.
+    pub tools: crate::configuration::Tools,
     /// The crate's edition.
     pub edition: crate::edition::Edition,
     /// What loading the modules of generated syntax resumes from.
@@ -264,7 +266,7 @@ impl RootHead {
     pub fn read(text: &str, config: &Config) -> Option<RootHead> {
         let mut ast = syntax::parse_crate_head(text, config.edition).ok()?;
         let mut config = std::borrow::Cow::Borrowed(config);
-        authorize_predicates(&mut config, &ast, text).ok()?;
+        read_root(&mut config, &ast, text).ok()?;
         let configured = syntax::config::configure(&mut ast, text, &config).ok()?;
         if walk::active(&ast, &configured, ast.root()).is_none() {
             return Some(RootHead {
@@ -284,16 +286,21 @@ impl RootHead {
 }
 
 /// Lets `config` answer the predicates that the features of crate root `ast`
-/// authorize, everywhere in the crate.
-fn authorize_predicates(
+/// authorize, everywhere in the crate, and know the tools it registers.
+fn read_root(
     config: &mut std::borrow::Cow<'_, Config>,
     ast: &syntax::Ast,
     text: &str,
 ) -> Result<(), crate::diagnostics::SourceError> {
+    let attrs = walk::effective_attrs(ast, text, config, ast.root())?;
+    let listed = |name: &str| walk::listed_words(ast, text, &attrs, name);
+    let tools = crate::configuration::Tools::registered(listed);
+    if tools != config.tools {
+        config.to_mut().tools = tools;
+    }
     if !config.gate_cfgs {
         return Ok(());
     }
-    let attrs = walk::effective_attrs(ast, text, config, ast.root())?;
     let features = crate::configuration::cfg_features(|feature| {
         walk::lists_word(ast, text, &attrs, "feature", feature)
     });
@@ -408,6 +415,7 @@ pub fn load(
         no_std,
         no_core,
         cfg_features: loader.config.cfg_features,
+        tools: loader.config.tools.clone(),
         edition: config.edition,
         resume,
     })
@@ -481,7 +489,7 @@ impl Loader<'_> {
             intern_parse_names(&mut self.names, &ast, &text);
         }
         if id == 0 {
-            authorize_predicates(&mut self.config, &ast, &text)
+            read_root(&mut self.config, &ast, &text)
                 .map_err(|error| NameError::new(id, error.offset, error.message))?;
         }
         let configured = syntax::config::configure(&mut ast, &text, &self.config)
@@ -624,8 +632,9 @@ impl Loader<'_> {
             }
             let attrs = self.attrs_of(file, node)?;
             let source = &self.files[file as usize];
-            let (forest, no_prelude) = (source.ast.attr_forest(), self.config.no_prelude);
-            removed = crate::expand::attrs::has_candidate(forest, &source.text, &attrs, no_prelude);
+            let forest = source.ast.attr_forest();
+            removed =
+                crate::expand::attrs::has_candidate(forest, &source.text, &attrs, &self.config);
             at -= 1;
         }
         for (_, known) in &mut self.owners[at..] {
@@ -667,9 +676,8 @@ impl Loader<'_> {
         // declares what replaces it: a module planned for it would never
         // exist and misnumber every module after it.
         let forest = ast.attr_forest();
-        let no_prelude = self.config.no_prelude;
         if self.expanding
-            && crate::expand::attrs::has_candidate(forest, &source.text, &attrs, no_prelude)
+            && crate::expand::attrs::has_candidate(forest, &source.text, &attrs, &self.config)
         {
             return Ok(None);
         }

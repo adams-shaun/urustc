@@ -2,7 +2,7 @@
 //! `#[rustc_builtin_macro(NAME)]` (with an optional derive helper list,
 //! `#[rustc_builtin_macro(Default, attributes(default))]`) bind a source
 //! core's macro definition to the compiler's builtin of that name, the
-//! definition's own name by default. The names are rustc 1.98's
+//! definition's own name by default. The names are rustc 1.101's
 //! `register_builtin_macros` table; a binding is checked as collection
 //! reaches its definition (the reference's order: before a later
 //! invocation's resolution and before any typing).
@@ -25,11 +25,13 @@ use crate::syntax::generated::{Grammar, Opaques, after_branch, parse_generated};
 use crate::syntax::{Ast, Kind, NodeId, Tok};
 use crate::tree::NodeKind;
 
-/// rustc 1.98's `register_builtin_macros` names, sorted (bang, attribute
+/// rustc 1.101's `register_builtin_macros` names, sorted (bang, attribute
 /// and derive macros, `quote` and the contract attributes).
-const REGISTERED: [&str; 61] = [
+// rust_tables: start
+const REGISTERED: [&str; 67] = [
     "Clone",
     "CoercePointee",
+    "CoerceShared",
     "ConstParamTy",
     "Copy",
     "Debug",
@@ -40,6 +42,7 @@ const REGISTERED: [&str; 61] = [
     "Ord",
     "PartialEq",
     "PartialOrd",
+    "Reborrow",
     "alloc_error_handler",
     "asm",
     "assert",
@@ -68,6 +71,7 @@ const REGISTERED: [&str; 61] = [
     "file",
     "format_args",
     "format_args_nl",
+    "gca",
     "global_allocator",
     "global_asm",
     "include",
@@ -82,14 +86,18 @@ const REGISTERED: [&str; 61] = [
     "option_env",
     "pattern_type",
     "quote",
+    "rustdoc_skip_body",
     "std_panic",
     "stringify",
     "test",
+    "test_binder_constraints",
     "test_case",
     "trace_macros",
     "unreachable",
     "unsafe_eii",
+    "view_type",
 ];
+// rust_tables: end
 
 const NOT_SOURCE_CORE: &str = "builtin macro binding requires an explicit source-core provider";
 const DUPLICATE: &str = "duplicate source builtin macro claim";
@@ -132,6 +140,9 @@ pub enum Declared {
     /// `alloc_error_handler`: the attribute macro defining `__rg_oom`
     /// over a function ([`super::allocator`]).
     AllocErrorHandler,
+    /// `rustdoc_skip_body`: the attribute macro that gives a function
+    /// another body for rustdoc.
+    SkipBody,
     /// `test`: the attribute macro that removes a free function outside
     /// test builds, attribute checking's `#[test]` reached through a
     /// source prelude.
@@ -183,6 +194,7 @@ impl Declared {
             "derive_const" => return Declared::DeriveConst,
             "global_allocator" => return Declared::GlobalAllocator,
             "alloc_error_handler" => return Declared::AllocErrorHandler,
+            "rustdoc_skip_body" => return Declared::SkipBody,
             "test" => return Declared::Test,
             _ => {}
         }
@@ -304,6 +316,7 @@ impl Session<'_> {
             | Declared::Derivable(_)
             | Declared::GlobalAllocator
             | Declared::AllocErrorHandler
+            | Declared::SkipBody
             | Declared::Test
             | Declared::Other => {
                 let lo = self.c.krate.files[p.ctx.file as usize]

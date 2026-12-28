@@ -2493,18 +2493,6 @@ impl<'a> Cx<'a> {
             )
     }
 
-    /// Whether the never type may be written at `node` outside a function
-    /// result: with the `never_type` crate feature or an
-    /// `#[allow_internal_unstable]` of the expansion that produced it.
-    pub fn allows_never(&self, file: u32, node: NodeId) -> bool {
-        self.feature(file, Feature::NeverType)
-            || self.expansion.allows(
-                file,
-                self.span(file, node).lo,
-                crate::expand::Allowance::NEVER,
-            )
-    }
-
     /// Whether a `super let` statement may be written at `node`: with
     /// the `super_let` crate feature or an `#[allow_internal_unstable]`
     /// of the expansion that produced its keyword.

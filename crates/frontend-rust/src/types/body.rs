@@ -45,6 +45,7 @@ const PRIVATE_TYPE: &str = "semantic type or associated item is private";
 const UNSIZED_LOCAL: &str = "local bindings must be sized";
 const SUPER_LET: &str = "super let requires super_let";
 pub(super) const ILL_FORMED_BODY: &str = "body uses an ill-formed type";
+const CFG_POSITION: &str = "`cfg` is not supported in this position";
 pub(super) const UNARY: &str = "unary operator is not defined for this scalar type";
 const BINARY: &str = "binary operator is not defined for these scalar types";
 const COMPOUND: &str = "compound assignment is not defined for these types";
@@ -257,6 +258,9 @@ pub struct Body<'c, 'a> {
     /// The leading [`Body::bindings`] that are parameters an
     /// `unsized_fn_params` crate may leave unsized.
     unsized_params: usize,
+    /// The expression typed next that its block holds as a statement or its
+    /// tail, which configuration may remove.
+    optional: u32,
     pub(super) locals: &'c mut FxMap<u32, T>,
     /// The body's pattern selections.
     pub(super) pp: &'c mut super::pattern::Pending,
@@ -877,7 +881,6 @@ impl<'c, 'a> Body<'c, 'a> {
         scratch.infer.clear();
         scratch.infer.defer_projections = cx.semantics;
         scratch.infer.keeps_outer = cx.semantics;
-        scratch.infer.unit_fallback = !k.edition_of(file).at_least_2024();
         scratch.nodes.clear();
         scratch.facts.clear();
         scratch.bindings.clear();
@@ -899,6 +902,7 @@ impl<'c, 'a> Body<'c, 'a> {
             generated: None,
             root,
             frames: Vec::new(),
+            optional: NONE,
             div: false,
             div_reported: false,
             dead: false,
@@ -1751,7 +1755,14 @@ impl<'c, 'a> Body<'c, 'a> {
             Kind::Name | Kind::Path { .. } | Kind::Qualified { .. } => self.path(node),
             Kind::Group(inner) => self.expr(inner, expect),
             Kind::Attributed { .. } => match walk::active(ast, self.configured, node) {
-                Some(owned) if owned != node => self.expr(owned, expect),
+                Some(owned) if owned != node => {
+                    self.required(node)?;
+                    self.expr(owned, expect)
+                }
+                None if self.optional != node.index() => {
+                    self.required(node)?;
+                    Err(self.error(node, UNSUPPORTED))
+                }
                 _ => Err(self.error(node, UNSUPPORTED)),
             },
             Kind::Tuple(items) if ast.list(items).is_empty() => {
@@ -1874,6 +1885,14 @@ impl<'c, 'a> Body<'c, 'a> {
         match tail {
             Some(tail) => {
                 let reported = self.unreachable(tail, false)?;
+                // A statement that became the tail is a group of its
+                // expression ([`crate::syntax::Ast::settle_tails`]).
+                self.optional = match ast.node(tail).kind {
+                    Kind::Group(inner) if ast.node(inner).span.lo == ast.node(tail).span.lo => {
+                        inner.index()
+                    }
+                    _ => tail.index(),
+                };
                 let t = self.expr(tail, expect);
                 self.div_reported |= reported;
                 t
@@ -1939,6 +1958,25 @@ impl<'c, 'a> Body<'c, 'a> {
         }
     }
 
+    /// Rejects a `cfg` on expression `node`, which stands where the syntax
+    /// needs one, whether its predicate holds or not.
+    fn required(&self, node: NodeId) -> TResult<()> {
+        if self.optional == node.index() || self.ast.is_attributed_arg(node) {
+            return Ok(());
+        }
+        let source = &self.cx.k.files[self.file as usize];
+        let effects = (self.cx.expansion).attr_effects(self.ast, &source.text, self.file, node);
+        let forest = self.ast.attr_forest();
+        let cfg = effects.iter().flatten().find(|effect| {
+            matches!(effect.attr.kind, crate::attr::AttrKind::Normal(item)
+                if item.path.is_word(forest, &source.text, "cfg"))
+        });
+        match cfg {
+            Some(effect) => Err(TypeError::new(self.file, effect.attr.span.lo, CFG_POSITION)),
+            None => Ok(()),
+        }
+    }
+
     fn stmt(&mut self, node: NodeId) -> TResult<()> {
         let ast = self.ast;
         let t = match ast.node(node).kind {
@@ -1949,6 +1987,7 @@ impl<'c, 'a> Body<'c, 'a> {
                 if walk::active(ast, self.configured, inner).is_none() {
                     return Ok(());
                 }
+                self.optional = inner.index();
                 if semi {
                     self.expr(inner, Expect::None)?
                 } else {

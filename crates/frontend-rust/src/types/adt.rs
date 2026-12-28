@@ -548,12 +548,12 @@ impl Adts {
         }
     }
 
-    /// Whether struct `def`'s fields reach a `repr(align)` struct through
-    /// fields whose declared type is a struct, followed at their
-    /// definitions (rustc's `check_packed_inner`, E0588: array, tuple,
+    /// Whether struct `def`'s fields reach a `repr(C, align)` struct
+    /// through fields whose declared type is a `repr(C)` struct, followed
+    /// at their definitions (rustc's `check_packed_inner`: array, tuple,
     /// enum, reference and parameter fields are not followed, so `[A;
-    /// 2]` or `W<A>` inside a packed struct is permitted, while `A4 {
-    /// t: [u8] }` reaches its alignment whatever its size). Memoized per
+    /// 2]` or `W<A>` inside a packed struct has none, while `A4 { t: [u8]
+    /// }` reaches its alignment whatever its size). Memoized per
     /// definition; an iterative post-order, a by-value cycle (rejected
     /// by layouts) contributing nothing.
     pub fn reaches_aligned(&self, types: &Types, def: u32) -> bool {
@@ -571,8 +571,8 @@ impl Adts {
             (self.variant_fields(a.first).iter())
                 .filter_map(|f| match types.kind(f.ty) {
                     TyKind::Adt { def: inner, .. } => {
-                        let &at = self.of_def.get(&inner)?;
-                        (!self.adts[at as usize].is_enum).then_some(inner)
+                        let inside = self.adts[*self.of_def.get(&inner)? as usize];
+                        (inside.repr.c && !inside.is_enum).then_some(inner)
                     }
                     _ => None,
                 })

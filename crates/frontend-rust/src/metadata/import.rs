@@ -216,8 +216,8 @@ impl Imported {
         }
     }
 
-    /// Whether `def` is a source core's bodiless declared intrinsic
-    /// ([`super::HEAD_INTRINSIC`]).
+    /// Whether `def` is a source core's declared intrinsic whose calls are
+    /// expanded ([`super::HEAD_INTRINSIC`]).
     pub fn intrinsic(&self, def: u32) -> bool {
         self.head_flags(def) & super::HEAD_INTRINSIC != 0
     }

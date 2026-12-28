@@ -144,6 +144,10 @@ impl Walk<'_, '_> {
         let mut records = Vec::with_capacity(steps.len());
         for (k, &(callee, _, derefs)) in steps.iter().enumerate() {
             for _ in 0..derefs {
+                if let Some(pointee) = self.boxed_value(v) {
+                    v = pointee;
+                    continue;
+                }
                 let TyKind::Reference {
                     mutable,
                     region,
@@ -206,6 +210,10 @@ impl Walk<'_, '_> {
         let mut records = Vec::with_capacity(steps.len());
         for (k, &(callee, derefs)) in steps.iter().enumerate() {
             for _ in 0..derefs {
+                if let Some(pointee) = self.boxed_value(v) {
+                    v = pointee;
+                    continue;
+                }
                 let TyKind::Reference {
                     mutable,
                     region,

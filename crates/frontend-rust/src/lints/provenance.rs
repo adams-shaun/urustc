@@ -156,7 +156,7 @@ fn pointer_transmute(
     let TyKind::FnItem { def, targs, .. } = typed.types.kind(callee) else {
         return false;
     };
-    if Some(k.defs[def as usize].name) != name || !declared_intrinsic(k, def) {
+    if Some(k.defs[def as usize].name) != name || !declared_intrinsic(k, typed, def) {
         return false;
     }
     match typed.types.list(targs) {

@@ -38,6 +38,11 @@ const MUST_USE_OWNER: &str = "must_use attribute requires a function, nominal ty
 const INLINE_UNSAFE: &str = "inline attribute cannot use an unsafe wrapper";
 const NAKED: &str = "invalid naked function attribute";
 const NAKED_DUPLICATE: &str = "duplicate naked function attribute";
+const NO_LINK: &str = "use of deprecated `no_link` attribute";
+const NO_LINK_FORM: &str = "malformed `no_link` attribute input";
+const NO_LINK_OWNER: &str = "the `no_link` attribute can only be applied to extern crates";
+const PATH_UNUSED: &str = "`#[path]` is unused on an inline module";
+const ATTR_VALUE: &str = "attribute value must be a literal";
 const INLINE_FORM: &str = "inline attribute requires exactly always or never";
 const INLINE_OWNER: &str = "inline attribute requires a function or closure";
 
@@ -70,6 +75,18 @@ const POLICY_WORD: &str = "caller and intrinsic const policy require word attrib
 const TRACK_OWNER: &str = "caller policy requires a function";
 const TRACK_ABI: &str = "track_caller requires the Rust ABI";
 const TRACK_SOURCE: &str = "ordinary caller tracking requires a checked source header";
+
+/// Whether definition `def` is a module written with its items.
+fn is_inline_module(k: &crate::names::Crate, def: u32) -> bool {
+    let d = k.defs[def as usize];
+    let ast = &k.files[d.file as usize].ast;
+    let mut node = NodeId::from_index(d.node);
+    while let Kind::Attributed { owned, .. } = ast.node(node).kind {
+        node = owned;
+    }
+    matches!(ast.node(node).kind,
+        Kind::Item(id) if matches!(ast.item(id).kind, ItemKind::Module { items: Some(_) }))
+}
 
 /// Whether function `def` is declared `const`.
 fn is_const_fn(linter: &Linter<'_>, def: u32) -> bool {
@@ -442,6 +459,16 @@ pub fn check_invocation(
         if matches!(name, "cfg" | "cfg_attr") || !crate::expand::attrs::is_builtin_attr(name) {
             continue;
         }
+        if name == "doc"
+            && let AttrInput::Value { first, after } = item.input
+        {
+            let state = &linter.expanded.state;
+            let value = state.attr_string(&source.ast, src, file, (first, after));
+            if value.is_none() {
+                let at = forest.node(first).span.lo;
+                return Err(LintError::new(file, at, ATTR_VALUE));
+            }
+        }
         let message = format!("{name} attribute on a macro invocation has no effect");
         let unused = LintError::new(file, effect.attr.span.lo, message);
         linter.report(levels, Lint::UnusedAttributes, unused)?;
@@ -467,6 +494,8 @@ fn contracts(
     let mut must_use = false;
     let mut inline = false;
     let mut naked = false;
+    let mut no_link = false;
+    let mut optimize = super::optimize::Optimize::default();
     let owner = match (def, target) {
         (NONE, _)
         | (
@@ -556,7 +585,6 @@ fn contracts(
                     // conflict, and what the backend is asked).
                     let hint = match item.input {
                         AttrInput::Group(group) if super::is_inline_always(forest, src, group) => {
-                            linter.inline_always.insert(def, (file, at));
                             linkage::HINT_ALWAYS
                         }
                         AttrInput::Group(_) => linkage::HINT_NEVER,
@@ -567,6 +595,35 @@ fn contracts(
             }
             (Some("cold"), None, _) if matches!(target, Target::Function) && def != NONE => {
                 *linter.linkage.hints.entry(def).or_default() |= linkage::HINT_COLD;
+            }
+            (Some("optimize"), None, _) => {
+                let compiled = match target {
+                    Target::Function => !is_bodiless(k, def),
+                    target => target == Target::Closure,
+                };
+                optimize.attribute((forest, src), (file, at), &item, compiled)?;
+            }
+            (Some("no_link"), None, _) => {
+                if !matches!(item.input, AttrInput::Word) {
+                    return error(NO_LINK_FORM);
+                }
+                match (def != NONE).then(|| k.defs[def as usize].kind) {
+                    Some(DefKind::ExternCrate) => {
+                        linter.report(levels, Lint::NoLinkAttributes, unused(NO_LINK))?;
+                    }
+                    Some(DefKind::Macro) => {
+                        linter.report(levels, Lint::UnusedAttributes, unused(NO_LINK_OWNER))?;
+                    }
+                    _ => return error(NO_LINK_OWNER),
+                }
+                if std::mem::replace(&mut no_link, true) {
+                    let duplicate = unused("duplicate no_link attribute");
+                    linter.report(levels, Lint::UnusedAttributes, duplicate)?;
+                }
+            }
+            // An inline module's file is its parent's.
+            (Some("path"), None, _) if def != NONE && is_inline_module(k, def) => {
+                linter.report(levels, Lint::UnusedAttributes, unused(PATH_UNUSED))?;
             }
             // `#[unsafe(naked)]` on a function, its only form (the
             // reference's one message).
@@ -741,6 +798,7 @@ fn contracts(
             (
                 Some(
                     word @ ("fundamental"
+                    | "rustc_allow_lifetime_dependent_specialization"
                     | "rustc_specialization_trait"
                     | "rustc_unsafe_specialization_marker"),
                 ),
@@ -817,7 +875,10 @@ fn contracts(
             _ => {}
         }
     }
-    Ok(())
+    match def {
+        NONE => Ok(()),
+        def => optimize.settle(linter, file, def),
+    }
 }
 
 /// One `on_unimplemented` attribute of trait `def` at `at`: its form and

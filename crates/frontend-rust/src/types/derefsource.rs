@@ -536,7 +536,8 @@ impl Body<'_, '_> {
     /// `x`) to `to` (whose referent is `y`) through a source core's
     /// `Deref` (rustc's `coerce_borrowed_pointer` over `Autoderef`'s
     /// overloaded steps): from `x`, builtin dereferences of references
-    /// (mutable ones toward a mutable target) and overloaded steps until a
+    /// (mutable ones toward a mutable target) and of alloc's `Box`, and
+    /// overloaded steps until a
     /// step has `y`'s shape, each step a [`PFact::CoerceStep`] (`deref_mut`
     /// toward a mutable target), then the reborrow of the last step's
     /// referent. Whether it coerced: `false` when no step reaches `y`, which
@@ -614,6 +615,16 @@ impl Body<'_, '_> {
                 match self.view(current) {
                     View::Reference(m, _, inner) if (m || !mutable) && derefs < u8::MAX => {
                         current = inner;
+                        derefs += 1;
+                    }
+                    // A builtin step: `Box`'s own `deref` is this coercion
+                    // of `self`.
+                    View::Adt(def, targs)
+                        if def == self.cx.k.owned_box_def()
+                            && derefs < u8::MAX
+                            && self.inf.child_count(targs, &self.cx.out.types) > 0 =>
+                    {
+                        current = self.inf.child(targs, &self.cx.out.types, 0);
                         derefs += 1;
                     }
                     _ => break,

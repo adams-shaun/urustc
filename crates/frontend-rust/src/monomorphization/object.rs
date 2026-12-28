@@ -505,7 +505,7 @@ impl Walk<'_> {
         if let Some(kind) = kind {
             if let Some(&app) = self.table_apps.1.get(app as usize) {
                 let targs: Vec<TyId> = self.typed.types.list(app).to_vec();
-                if let Some(slot) = self.owning_slot(method, &targs, kind)? {
+                if let Some(slot) = self.member_slot(method, &targs, kind)? {
                     return Ok(slot);
                 }
             }

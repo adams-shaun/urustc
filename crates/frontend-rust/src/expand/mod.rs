@@ -143,16 +143,14 @@ impl Allowance {
     pub const ATOMIC: Allowance = Allowance(1);
     pub const F16: Allowance = Allowance(2);
     pub const F128: Allowance = Allowance(4);
-    pub const NEVER: Allowance = Allowance(8);
-    pub const INHERENT_TYPES: Allowance = Allowance(16);
-    pub const SUPER_LET: Allowance = Allowance(32);
-    pub const RELIABLE_FLOATS: Allowance = Allowance(64);
-    pub const THREAD_LOCAL_CFG: Allowance = Allowance(128);
-    const FEATURES: [(&'static str, Allowance); 8] = [
+    pub const INHERENT_TYPES: Allowance = Allowance(8);
+    pub const SUPER_LET: Allowance = Allowance(16);
+    pub const RELIABLE_FLOATS: Allowance = Allowance(32);
+    pub const THREAD_LOCAL_CFG: Allowance = Allowance(64);
+    const FEATURES: [(&'static str, Allowance); 7] = [
         ("cfg_target_has_atomic", Allowance::ATOMIC),
         ("f16", Allowance::F16),
         ("f128", Allowance::F128),
-        ("never_type", Allowance::NEVER),
         ("inherent_associated_types", Allowance::INHERENT_TYPES),
         ("super_let", Allowance::SUPER_LET),
         (
@@ -1770,6 +1768,7 @@ pub fn expand_crate(
     let mut loaded = names::load::load(root, own, provider, &config, true).map_err(plain)?;
     loaded.no_core |= own.is_some();
     config.cfg_features = loaded.cfg_features;
+    config.tools = loaded.tools.clone();
     config.no_prelude = loaded.no_core;
     // Names follow the walk: the crate, the root's parse names, the builtin
     // prelude, then what collection reaches (module names and module files'

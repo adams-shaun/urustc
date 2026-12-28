@@ -305,7 +305,12 @@ impl Parser<'_> {
         } else {
             None
         };
+        // An initializer that is a macro fragment is grouped as if in
+        // parentheses.
+        let mut grouped = false;
         let init = if self.eat(Punct::Eq)? {
+            grouped =
+                self.tok()?.kind == Some(TokenKind::Opaque) && self.peek(1)?.is_kw(Keyword::Else);
             Some(self.expr()?)
         } else {
             None
@@ -314,10 +319,11 @@ impl Parser<'_> {
             let Some(init) = init else {
                 return Err(let_error(ErrorKind::LetElseInit));
             };
-            if matches!(self.owned_kind(init), Kind::Binary { op, .. } if op.is_lazy()) {
+            let lazy = matches!(self.owned_kind(init), Kind::Binary { op, .. } if op.is_lazy());
+            if lazy && !grouped {
                 return Err(let_error(ErrorKind::LetElseLazy));
             }
-            if self.ends_with_brace(init) {
+            if !grouped && self.ends_with_brace(init) {
                 return Err(let_error(ErrorKind::LetElseBrace));
             }
             self.bump()?;

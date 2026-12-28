@@ -280,7 +280,12 @@ pub fn can_begin_expr(tok: &Tok) -> bool {
                     )
             }
         },
-        Some(TokenKind::RawIdent | TokenKind::Lifetime | TokenKind::RawLifetime) => true,
+        Some(
+            TokenKind::RawIdent
+            | TokenKind::ForcedKeyword
+            | TokenKind::Lifetime
+            | TokenKind::RawLifetime,
+        ) => true,
         Some(TokenKind::Punct(punct)) => matches!(
             punct,
             Punct::OpenParen
@@ -971,6 +976,7 @@ impl Parser<'_> {
                 Some(kw) => return self.keyword_expr(kw, tok, res),
             },
             Some(TokenKind::RawIdent) if tok.kw.is_none() => self.path_expr(res)?,
+            Some(TokenKind::ForcedKeyword) => self.forced_keyword_expr(tok)?,
             Some(TokenKind::RawIdent) => {
                 return Err(self.error_at(tok, ErrorKind::ExpectedPathSegment));
             }

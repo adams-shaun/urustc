@@ -598,10 +598,6 @@ pub struct Infer {
     /// where a function pointer's binder is around the variable, as the
     /// semantic view records it.
     pub keeps_outer: bool,
-    /// Diverging variables fall back to `()`, not `!`: the body belongs to
-    /// a crate before edition 2024 (rustc's `DivergingFallbackBehavior::
-    /// ToUnit` by the session edition).
-    pub unit_fallback: bool,
     /// The deferred values by projection (index into `projections`).
     deferred: FxMap<u32, Vec<T>>,
     /// The opaque applications instantiated over pending arguments: each
@@ -2890,10 +2886,8 @@ impl Infer {
             let fallback = match self.vars[var as usize].kind {
                 VarKind::Int => super::ty::I32,
                 VarKind::Float => super::ty::F64,
-                VarKind::General if self.vars[var as usize].diverging => match self.unit_fallback {
-                    true => super::ty::UNIT,
-                    false => super::ty::NEVER,
-                },
+                // In every edition, since Rust 1.100.
+                VarKind::General if self.vars[var as usize].diverging => super::ty::NEVER,
                 VarKind::General => {
                     unresolved = true;
                     continue;

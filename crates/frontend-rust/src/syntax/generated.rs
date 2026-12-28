@@ -563,6 +563,22 @@ impl Parser<'_> {
         }
     }
 
+    /// Whether opaque fragment `found` is a string literal.
+    pub(super) fn opaque_string(&self, found: &OpaqueRef) -> bool {
+        let OpaqueRoot::Nodes { last, .. } = found.root else {
+            return false;
+        };
+        match self.opaque_node(last).kind {
+            Kind::Literal(lit) => {
+                matches!(self.opaque_ast().literal(lit), super::LitValue::Str(_))
+            }
+            Kind::DeferredLiteral(kind) => {
+                matches!(kind, TokenKind::Str | TokenKind::RawStr)
+            }
+            _ => false,
+        }
+    }
+
     /// The arena that holds the opaque fragments.
     pub(super) fn opaque_ast(&self) -> &Ast {
         match self.opaques.and_then(|opaques| opaques.source.as_ref()) {
