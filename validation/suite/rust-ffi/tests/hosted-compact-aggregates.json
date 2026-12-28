@@ -10,7 +10,7 @@
   "lowir_checks": [
     "@pass_index has ^function @pass_index\\(%p0 : u32\\) -> u32",
     "@pass_real has ^function @pass_real\\(%p0 : f64\\) -> f64",
-    "@pass_flag has ^function @pass_flag\\(%p0 : u8\\) -> u8",
+    "@pass_flag has ^function @pass_flag\\(%p0 : u8(?: \\[below=2\\])?\\) -> u8",
     "@pass_pair has ^function @pass_pair\\(%p0 : u16\\) -> u16",
     "@pass_padded has ^function @pass_padded\\(%p0 : i64\\) -> i64",
     "@pass_tagged has ^function @pass_tagged\\(%p0 : i64\\) -> i64",

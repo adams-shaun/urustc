@@ -2383,8 +2383,8 @@
     "test": "rust-ffi/tests/spec/hosted-compact-aggregates/main.rs",
     "path": "rust-ffi/tests/hosted-compact-aggregates.json",
     "before": "036c8d14cc0e01e27b14b496b7d61aaec852f28c",
-    "after": "b9470e2e85d9f3550bfa02eb8833bbf1c707b4d7",
-    "reason": "A mutable reference and an object passed by value in memory state `alias=exclusive`, which says more than `alias=noalias`: no pointer from another source reaches the object either. The program's output is the same."
+    "after": "ecd5968def8057d37fbfd9e6eb579dfd141e9908",
+    "reason": "A mutable reference and an object passed by value in memory state `alias=exclusive`, which says more than `alias=noalias`: no pointer from another source reaches the object either. A `bool` that crosses a call as a byte may state that it is less than 2. The program's output is the same."
   },
   {
     "test": "rust-intrinsics-and-atomics/tests/spec/hosted-parameter-facts/main.rs",
@@ -2418,8 +2418,8 @@
     "test": "rust-core-bootstrap/tests/spec/hosted-compact-layouts/main.rs",
     "path": "rust-core-bootstrap/tests/hosted-compact-layouts.json",
     "before": "14a289d9a20d99c4379b40a9da3a60aac24f8bd6",
-    "after": "899a576d5a977ecd0a5691330c6ad344d98123ee",
-    "reason": "The address of a field is now stated to lie inside its object, as `index inbounds u8`. The check of the offset accepts both forms."
+    "after": "fa79624376fbf7affd2a69db488d88cc8e7f69d2",
+    "reason": "The address of a field is now stated to lie inside its object, as `index inbounds u8`. The check of the offset accepts both forms. The load of a compact object may state what it is less than, and the check of the load accepts that."
   },
   {
     "test": "lowir-optimization/tests/regression/o3/785-ranges-where-paths-join.t",
