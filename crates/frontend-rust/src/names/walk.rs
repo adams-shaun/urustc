@@ -259,7 +259,7 @@ pub fn children(ast: &Ast, node: NodeId, out: &mut Vec<NodeId>) {
                     out.extend(ty);
                     list(out, item.where_clause);
                 }
-                ItemKind::Module { items } => {
+                ItemKind::Module { items, .. } => {
                     if let Some(items) = items {
                         list(out, items);
                     }

@@ -805,7 +805,8 @@ impl Copier<'_> {
                 bounds: self.list(to, bounds),
                 ty: self.opt(ty),
             },
-            ItemKind::Module { items } => ItemKind::Module {
+            ItemKind::Module { unsafety, items } => ItemKind::Module {
+                unsafety: self.opt_span(unsafety),
                 items: items.map(|items| self.list(to, items)),
             },
             ItemKind::Use(tree) => ItemKind::Use(self.node(tree)),

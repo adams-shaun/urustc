@@ -674,7 +674,7 @@ impl Loader<'_> {
             unreachable!("a module item");
         };
         let item = *ast.item(item_id);
-        let ItemKind::Module { items } = item.kind else {
+        let ItemKind::Module { items, .. } = item.kind else {
             unreachable!("a module item");
         };
         let name_span = item.name.get().expect("a module has a name");

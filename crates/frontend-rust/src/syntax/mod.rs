@@ -890,6 +890,8 @@ pub enum ItemKind {
     },
     /// An inline module's items, or `None` for `mod name;`.
     Module {
+        /// The `unsafe` before `mod`, which only a macro may take.
+        unsafety: OptSpan,
         items: Option<ListId>,
     },
     Use(NodeId),

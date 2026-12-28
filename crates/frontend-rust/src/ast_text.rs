@@ -797,8 +797,11 @@ fn write_item<W: Write>(w: &mut Writer<'_, '_, '_, W>, id: syntax::ItemId) -> io
             w.list(bounds);
             w.opt(ty);
         }
-        ItemKind::Module { items } => {
+        ItemKind::Module { unsafety, items } => {
             w.word("module");
+            if unsafety.get().is_some() {
+                w.word("unsafe");
+            }
             match items {
                 Some(items) => w.list(items),
                 None => w.word("external"),

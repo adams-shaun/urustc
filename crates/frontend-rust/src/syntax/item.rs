@@ -393,7 +393,10 @@ impl<'src> Parser<'src> {
             vis,
             generics: ListId::EMPTY,
             where_clause: ListId::EMPTY,
-            kind: ItemKind::Module { items: None },
+            kind: ItemKind::Module {
+                unsafety: OptSpan::NONE,
+                items: None,
+            },
         };
         if tok.is_kw(Keyword::Use) {
             self.bump()?;
@@ -489,7 +492,7 @@ impl<'src> Parser<'src> {
         if self.is_word(tok, b"union") && next.is_name() {
             return self.union_item(item);
         }
-        if tok.is_kw(Keyword::Mod) {
+        if tok.is_kw(Keyword::Mod) || (tok.is_kw(Keyword::Unsafe) && next.is_kw(Keyword::Mod)) {
             return self.module(item, inner);
         }
         if self.is_word(tok, b"macro_rules") && next.is(Punct::Not) {
@@ -1306,9 +1309,16 @@ impl<'src> Parser<'src> {
 
     // ----- modules and imports ----------------------------------------------
 
-    /// `mod NAME;` or `mod NAME { inner attributes, items }`.
+    /// `[unsafe] mod NAME;` or `[unsafe] mod NAME { inner attributes, items }`.
     fn module(&mut self, mut item: Item, inner: &mut Attrs) -> PResult<Item> {
-        self.bump()?;
+        let first = self.bump()?;
+        let unsafety = match first.is_kw(Keyword::Unsafe) {
+            true => {
+                self.bump()?;
+                OptSpan::some(first.span)
+            }
+            false => OptSpan::NONE,
+        };
         item.name = OptSpan::some(self.ident()?);
         let tok = self.tok()?;
         let items = if tok.is(Punct::Semi) {
@@ -1321,7 +1331,7 @@ impl<'src> Parser<'src> {
         } else {
             return Err(self.error_at(tok, ErrorKind::ExpectedPunctuation));
         };
-        item.kind = ItemKind::Module { items };
+        item.kind = ItemKind::Module { unsafety, items };
         Ok(item)
     }
 

@@ -29,6 +29,10 @@ jointness across host token conversions.
   For example, an attribute can consume an `extern` block containing
   `type Handle<T>;`. Reject that generic foreign type if the macro
   returns the block unchanged.
+  A module with a file is [part of the input](../../validation/suite/rust-cargo-builds/tests/direct/module_input_user.rs)
+  as `mod name;`. Read the file only if the output still declares the module.
+  The grammar also has `unsafe mod`, which a macro may take. It is an error
+  where it is still there after expansion.
 - **Derives.** A procedural derive keeps its item and appends each member's
   output after it, in list order. The derive sees the item configured: a field
   or variant whose `cfg` fails is gone with its comma, and nested `cfg_attr`s

@@ -41,6 +41,7 @@ const VIS_HERE: &str = "visibility qualifiers are not permitted here";
 const DEFAULT_GATE: &str =
     "default declaration requires its specialization feature or exact token allowance";
 const EXTERN_TYPE_GATE: &str = "foreign type requires extern_types or exact token allowance";
+const UNSAFE_MODULE: &str = "module cannot be declared unsafe";
 const DEFAULT_VALUE: &str = "default associated value specialization semantics are not implemented";
 const DEFAULT_IMPL: &str = "default impl specialization graph semantics are not implemented";
 const DEFAULT_BODY: &str = "default function requires its actual defining body";
@@ -679,7 +680,9 @@ impl Collector {
                     unreachable!("an inline module item");
                 };
                 match self.ast(ctx.file).item(id).kind {
-                    ItemKind::Module { items: Some(list) } => list,
+                    ItemKind::Module {
+                        items: Some(list), ..
+                    } => list,
                     _ => return Ok(()),
                 }
             }
@@ -1439,7 +1442,10 @@ impl Collector {
                 self.bind_item(ctx, def, false, span.lo)?;
                 self.krate.defs[def as usize].scope = ctx.scope;
             }
-            ItemKind::Module { .. } => {
+            ItemKind::Module { unsafety, .. } => {
+                if let Some(unsafety) = unsafety.get() {
+                    return Err(NameError::new(ctx.file, unsafety.lo, UNSAFE_MODULE));
+                }
                 self.module_item(ctx, outer, node, item, access, source, span.lo)?;
             }
             ItemKind::Use(tree) => {
@@ -1829,7 +1835,7 @@ impl Collector {
         item: crate::syntax::Item,
     ) -> Result<u32, NameError> {
         let span = self.ast(ctx.file).node(node).span;
-        if !matches!(item.kind, ItemKind::Module { items: Some(_) }) {
+        if !matches!(item.kind, ItemKind::Module { items: Some(_), .. }) {
             return Err(NameError::new(
                 ctx.file,
                 span.lo,

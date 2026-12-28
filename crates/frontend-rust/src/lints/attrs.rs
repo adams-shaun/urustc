@@ -94,7 +94,32 @@ fn is_inline_module(k: &crate::names::Crate, def: u32) -> bool {
         node = owned;
     }
     matches!(ast.node(node).kind,
-        Kind::Item(id) if matches!(ast.item(id).kind, ItemKind::Module { items: Some(_) }))
+        Kind::Item(id) if matches!(ast.item(id).kind, ItemKind::Module { items: Some(_), .. }))
+}
+
+/// Whether a module directly in inline module `def`, or in one of those, has
+/// a file or a `#[path]` of its own.
+fn holds_paths(linter: &Linter<'_>, def: u32) -> LResult<bool> {
+    let k = linter.k;
+    let mut around = vec![k.defs[def as usize].members];
+    while let Some(scope) = around.pop() {
+        for module in &k.modules {
+            if module.def == NONE || k.defs[module.def as usize].scope != scope {
+                continue;
+            }
+            let source = &k.files[k.defs[module.def as usize].file as usize];
+            let attrs = linter.item_attrs(module.def)?;
+            if matches!(module.body, crate::names::load::Body::FileRoot)
+                || walk::named_attrs(&source.ast, &source.text, &attrs, "path")
+                    .next()
+                    .is_some()
+            {
+                return Ok(true);
+            }
+            around.push(module.scope);
+        }
+    }
+    Ok(false)
 }
 
 /// Whether function `def` is declared `const`.
@@ -745,8 +770,11 @@ fn contracts(
             (Some("no_link"), None, _) => {
                 check_no_link(linter, (file, at), (item.input, &mut no_link), levels, def)?;
             }
-            // An inline module's file is its parent's.
-            (Some("path"), None, _) if def != NONE && is_inline_module(k, def) => {
+            // An inline module's file is its parent's, and the path the
+            // folder of the modules in it.
+            (Some("path"), None, _)
+                if def != NONE && is_inline_module(k, def) && !holds_paths(linter, def)? =>
+            {
                 linter.report(levels, Lint::UnusedAttributes, unused(PATH_UNUSED))?;
             }
             // `#[unsafe(naked)]` on a function, its only form (the

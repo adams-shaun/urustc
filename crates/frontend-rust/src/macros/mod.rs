@@ -578,8 +578,8 @@ impl Session {
                         self.define(ast, node, capture)?;
                         continue;
                     }
-                    ItemKind::Module { items: None } => continue,
-                    ItemKind::Module { items: Some(_) } => true,
+                    ItemKind::Module { items: None, .. } => continue,
+                    ItemKind::Module { items: Some(_), .. } => true,
                     _ => false,
                 },
                 Kind::Block { .. } => true,

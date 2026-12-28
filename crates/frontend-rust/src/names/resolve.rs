@@ -578,7 +578,9 @@ impl Resolver<'_> {
                     return (ctx, Vec::new());
                 };
                 match self.ast(m.file).item(id).kind {
-                    ItemKind::Module { items: Some(list) } => self.list(m.file, list),
+                    ItemKind::Module {
+                        items: Some(list), ..
+                    } => self.list(m.file, list),
                     _ => Vec::new(),
                 }
             }

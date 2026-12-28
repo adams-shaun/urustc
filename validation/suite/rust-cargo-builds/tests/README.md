@@ -48,6 +48,10 @@ failing case keeps its folders for diagnosis.
     whose [procedural macros](direct/macro_items.rs) write a `pub` item and the
     braces of another. In the diagnostic case `macro-item-lints-own` the
     program writes the item itself.
+  - `macro-module-input` gives [attribute macros](direct/module_input.rs)
+    [items with module files](direct/module_input_user.rs) in them, and an
+    `unsafe mod` that the macro replaces. Only the compiled source may not
+    declare one.
   - `compiled-std` uses a sysroot with installed artifacts and no library
     sources. Build ordinary programs with both panic strategies and run a
     test harness over the original `test` crate.

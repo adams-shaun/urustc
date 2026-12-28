@@ -1543,6 +1543,37 @@
       }
     },
     {
+      "name": "macro-module-input",
+      "files": [
+        "module_input.rs",
+        "module_input_file.rs",
+        "module_input_user.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=proc-macro",
+            "module_input.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "module_input_user.rs",
+            "--extern",
+            "module_input=libmodule_input.so"
+          ],
+          "status": 0
+        }
+      ],
+      "run": {
+        "program": "module_input_user",
+        "status": 0
+      }
+    },
+    {
       "name": "checked-constants",
       "base": "diagnostics",
       "files": [
@@ -4232,6 +4263,38 @@
             "macro_items_user.rs",
             "--extern",
             "macro_items=libmacro_items.so"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
+      "name": "macro-module-input-unsafe",
+      "base": "direct",
+      "files": [
+        "module_input.rs",
+        "module_input_file.rs",
+        "module_input_user.rs"
+      ],
+      "format": "human",
+      "position": "module_input_user.rs:33:1",
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=proc-macro",
+            "module_input.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--cfg",
+            "plain",
+            "module_input_user.rs",
+            "--extern",
+            "module_input=libmodule_input.so"
           ],
           "status": 1
         }

@@ -33,8 +33,6 @@ use crate::names::{NONE, NameError};
 use crate::syntax::{Ast, AttrCapture, ItemKind, Kind, NodeId};
 use crate::tree::Style;
 
-const FILE_MODULE: &str = "file modules in proc macro input are unstable";
-
 /// A change the configured view of a derive's item makes to its tokens.
 struct Edit {
     lo: u32,
@@ -64,9 +62,6 @@ impl Session<'_> {
         entry: u32,
     ) -> Result<(), ExpandError> {
         let file = w.ctx.file;
-        if let Some(at) = file_module(&self.c.krate.files[file as usize].ast, w.outer) {
-            return Err(self.name_error(NameError::new(file, at, FILE_MODULE)));
-        }
         let id = self.record_derive(w, mac, NONE);
         self.begin_expansion(file, w.attr.span, id);
         let item = self.item_input(w, false)?;
@@ -264,20 +259,6 @@ impl Session<'_> {
         }
         Ok(out)
     }
-}
-
-/// The offset of the first file module (`mod name;`) in attributed item
-/// `outer`, which an attribute macro may not receive (rustc's
-/// `gate_proc_macro_input`): its file is never loaded.
-fn file_module(ast: &Ast, outer: NodeId) -> Option<u32> {
-    let start = ast.owner_start(outer).unwrap_or(outer.index()) as usize;
-    let nodes = &ast.nodes()[start..=outer.index() as usize];
-    nodes.iter().find_map(|node| match node.kind {
-        Kind::Item(id) if matches!(ast.item(id).kind, ItemKind::Module { items: None }) => {
-            Some(node.span.lo)
-        }
-        _ => None,
-    })
 }
 
 /// The attribute captures of attributed entry `node`, outermost layer
