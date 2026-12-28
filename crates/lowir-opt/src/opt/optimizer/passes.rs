@@ -782,6 +782,7 @@ fn run_pass(context: &mut FunctionContext, pass: Pass, name: &CStr) -> Result<bo
         if context.verify {
             crate::compat::cpp_try!(verify_kept_analyses(context, name));
         }
+        context.promoted |= std::ptr::eq(pass, &PROMOTE_SLOTS);
         // What was settled is about the body before, except that the values
         // which nothing needed say nothing about memory.
         let dead_values = std::ptr::eq(pass, &REMOVE_DEAD_CODE) && context.dead_values_only;
@@ -1687,6 +1688,7 @@ fn finish_function(
             });
             context.set_return_table_names(Some(return_table_names));
             context.float_selects = options.level >= 3;
+            context.finishing = true;
             enable_verify(context, options);
             // Rotation itself excludes loops containing an indirect entry.
             if addressed {

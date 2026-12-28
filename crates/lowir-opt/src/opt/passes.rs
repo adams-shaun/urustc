@@ -355,6 +355,10 @@ pub struct FunctionContext<'a> {
     ///
     /// [`FORM_SWITCHES`]: super::switch_formation_cpp::FORM_SWITCHES
     pub switches_ahead: bool,
+    /// The last passes run, those over loops and those after them.
+    pub finishing: bool,
+    /// Slots became values since packed phis were last looked for.
+    pub promoted: bool,
     /// The last dead code removal took nothing that memory forwarding reads.
     pub dead_values_only: bool,
 }
@@ -626,6 +630,8 @@ impl<'a> FunctionContext<'a> {
             uses_size: 0,
             left_ordered: false,
             switches_ahead: false,
+            finishing: false,
+            promoted: false,
             dead_values_only: false,
         }
     }

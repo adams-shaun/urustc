@@ -1137,10 +1137,14 @@ pub fn split_packed_phis(context: &mut FunctionContext) -> Result<bool, BadAlloc
     if context.level < 3 || context.body.layout.len() <= 1 {
         return Ok(false);
     }
+    // Late in a function, only the promotion of slots makes more of them.
+    if context.finishing && !std::mem::take(&mut context.promoted) {
+        return Ok(false);
+    }
     split_pairs(context)
 }
 
-/// The same for the late passes, whose context has another level.
+/// The same for the late passes.
 pub(super) fn split_pairs(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
     let mut changed = false;
     for _ in 0..MAX_ROUNDS {
