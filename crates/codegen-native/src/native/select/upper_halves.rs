@@ -197,17 +197,15 @@ impl HalfStep<'_> {
         mut wanted: u32,
         rewrite: bool,
     ) -> u32 {
-        // Keep the old record for all original operand reads. Rewrites
-        // target only its distinct current slot, not the suffix.
-        let inst = *current;
-        let a = inst.ops[0];
-        let b = inst.ops[1];
+        // Every arm reads the operands before it rewrites the instruction.
+        let inst = &*current;
+        let (a, b) = (&inst.ops[0], &inst.ops[1]);
         for op in &inst.ops[..inst.nops as usize] {
             if op.kind == OperandKind::Label {
                 wanted |= entry(self.inputs, op.symbol);
             }
         }
-        let to_gpr = inst.nops >= 1 && plain_gpr(&a);
+        let to_gpr = inst.nops >= 1 && plain_gpr(a);
         let d = if to_gpr { bit(a.reg) } else { 0 };
         let op = inst.opcode();
         match op {
@@ -231,7 +229,8 @@ impl HalfStep<'_> {
                     return wanted;
                 }
                 if rewrite && b.is_imm() && wanted & d == 0 && (b.imm < 0 || b.imm > 0xffffffff) {
-                    current.ops[1].imm = b.imm as u32 as i64;
+                    let low = b.imm as u32 as i64;
+                    current.ops[1].imm = low;
                     *self.narrowed = self.narrowed.wrapping_add(1);
                 }
                 wanted & !d
@@ -240,6 +239,7 @@ impl HalfStep<'_> {
                 if !to_gpr {
                     return kEvery;
                 }
+                let base = address_regs(b);
                 if rewrite
                     && wanted & d == 0
                     && (inst.r#type == TypeKind::I32
@@ -249,11 +249,11 @@ impl HalfStep<'_> {
                     current.r#type = TypeKind::U32;
                     *self.narrowed = self.narrowed.wrapping_add(1);
                 }
-                (wanted & !d) | address_regs(&b)
+                (wanted & !d) | base
             }
             Op::Store => {
                 wanted
-                    | address_regs(&a)
+                    | address_regs(a)
                     | if b.kind == OperandKind::Reg && register_bytes(inst.r#type) == 8 {
                         bit(b.reg)
                     } else {
@@ -273,7 +273,7 @@ impl HalfStep<'_> {
                     || b.reg >= 16
                     || (b.index != kNoReg && b.index >= 16)
                 {
-                    return (wanted & !d) | address_regs(&b);
+                    return (wanted & !d) | address_regs(b);
                 }
                 if rewrite {
                     current.r#type = TypeKind::I32;
@@ -298,16 +298,16 @@ impl HalfStep<'_> {
                 if register_bytes(inst.r#type) != 8
                     || (op == Op::Test && b.is_imm() && b.imm >= 0 && b.imm <= 0x7fffffff)
                 {
-                    return wanted | address_regs(&a) | address_regs(&b);
+                    return wanted | address_regs(a) | address_regs(b);
                 }
-                wanted | named_regs(&inst)
+                wanted | named_regs(inst)
             }
             Op::Cmov => {
                 if !to_gpr {
                     return kEvery;
                 }
                 wanted
-                    | address_regs(&b)
+                    | address_regs(b)
                     | if wanted & d != 0 && b.kind == OperandKind::Reg {
                         bit(b.reg)
                     } else {
@@ -354,13 +354,13 @@ impl HalfStep<'_> {
             }
             Op::Idiv | Op::Div => {
                 if inst.r#type == TypeKind::I32 {
-                    return (wanted & !(bit(RAX) | bit(RDX))) | address_regs(&a);
+                    return (wanted & !(bit(RAX) | bit(RDX))) | address_regs(a);
                 }
-                wanted | bit(RAX) | bit(RDX) | named_regs(&inst)
+                wanted | bit(RAX) | bit(RDX) | named_regs(inst)
             }
-            Op::MulWide | Op::ImulWide => (wanted & !bit(RDX)) | bit(RAX) | named_regs(&inst),
-            Op::Call | Op::TailJump => self.call(&inst, wanted),
-            Op::Asm => self.assembly(&inst, wanted),
+            Op::MulWide | Op::ImulWide => (wanted & !bit(RDX)) | bit(RAX) | named_regs(inst),
+            Op::Call | Op::TailJump => self.call(inst, wanted),
+            Op::Asm => self.assembly(inst, wanted),
             Op::Ret => {
                 if inst.nops == 0 {
                     return bit(RAX) | bit(RDX);
@@ -372,7 +372,7 @@ impl HalfStep<'_> {
                 }
             }
             Op::JumpTable | Op::IndirectJump => {
-                wanted = named_regs(&inst);
+                wanted = named_regs(inst);
                 let mut k = inst.aux;
                 while k < inst.aux.wrapping_add(inst.aux2) && (k as usize) < self.jump_targets.len()
                 {
@@ -385,7 +385,7 @@ impl HalfStep<'_> {
                 if inst.flags & MF_COPY_DYNAMIC.0 != 0 {
                     kEvery
                 } else {
-                    wanted | named_regs(&inst)
+                    wanted | named_regs(inst)
                 }
             }
             Op::FMov
@@ -396,7 +396,7 @@ impl HalfStep<'_> {
             | Op::FNeg
             | Op::FAbs
             | Op::FCmp
-            | Op::Vector => wanted | named_regs(&inst),
+            | Op::Vector => wanted | named_regs(inst),
             _ => kEvery,
         }
     }

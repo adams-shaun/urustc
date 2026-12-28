@@ -88,6 +88,12 @@ impl PressureTree {
     pub fn max_call(&self, first: u32, last: u32) -> i32 {
         self.max(first, last)
     }
+    /// Whether more than `limit` values are live at once in the range. The
+    /// root has the most of the whole function, which is often enough.
+    #[inline]
+    pub fn above(&self, first: u32, last: u32, limit: i32) -> bool {
+        self.max_.get(1).is_none_or(|&most| most > limit) && self.max_call(first, last) > limit
+    }
     #[inline]
     pub fn add(&mut self, first: u32, last: u32, delta: i32, regs: u32) {
         if BinaryTreeSpace::try_with_quad_parents_mut(

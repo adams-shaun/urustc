@@ -329,11 +329,8 @@ fn split_choice(
             if *known == 0 {
                 *clobbers = s.register_clobbers(lo + 1, hi - 1) | s.register_early(lo + 1, hi);
                 *taken_regs = pressure.regs_call(lo as u32, hi as u32);
-                *known = if pressure.max_call(lo as u32, hi as u32) + 1 > capacity {
-                    2
-                } else {
-                    1
-                };
+                let full = pressure.above(lo as u32, hi as u32, capacity - 1);
+                *known = 1 + u8::from(full);
             }
             let taken = (*taken_regs >> reg) & 1 != 0;
             let clobbered = (*clobbers >> reg) & 1 != 0;
@@ -1079,18 +1076,17 @@ impl<'q> Selecting<'q> {
             } else {
                 &self.state_.ra_xmm_pressure_
             };
-            if tree.max_call(s as u32, e as u32) + 1
-                > if gpr {
-                    (if self.state_.i386_ {
-                        self.state_.allocatable_gprs_.count_ones() as i32
-                    } else {
-                        kGprCapacity
-                    }) + i32::from(self.state_.rbp_free_)
-                        - i32::from(reserved_gprs(self.output()) != 0)
+            let capacity = if gpr {
+                (if self.state_.i386_ {
+                    self.state_.allocatable_gprs_.count_ones() as i32
                 } else {
-                    kXmmCapacity
-                }
-            {
+                    kGprCapacity
+                }) + i32::from(self.state_.rbp_free_)
+                    - i32::from(reserved_gprs(self.output()) != 0)
+            } else {
+                kXmmCapacity
+            };
+            if tree.above(s as u32, e as u32, capacity - 1) {
                 return kNoReg;
             }
             forbid |= tree.regs_call(s as u32, e as u32);
