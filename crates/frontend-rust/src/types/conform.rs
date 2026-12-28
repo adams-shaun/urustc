@@ -107,33 +107,33 @@ impl Cx<'_> {
         }
         let args = self.trait_to_impl(own, tref);
         self.method_condition_rule(declared, own, tref, &args)?;
-        let mark = self.out.types.mark();
-        let (mut same, mut projected, mut binders) = self.same_signature(declared, own, tref, None);
-        self.out.types.rollback(mark);
-        // The readied impls' types stay (a mark after their readiness).
-        if !same && projected && self.ready_later_selections(declared, own, tref)? {
-            let mark = self.out.types.mark();
-            (same, projected, binders) = self.same_signature(declared, own, tref, None);
-            self.out.types.rollback(mark);
-        }
-        // An impl parameter only an associated equality fixes is bound
-        // under the impl's and the trait member's predicates, as rustc
-        // normalizes in the comparison's environment (core's `impl<'a, I, T: 'a>
-        // DoubleEndedIterator for Cloned<I> where I:
-        // DoubleEndedIterator<Item = &'a T>`: `Self::Item` selects
-        // `Cloned`'s `Iterator` impl, whose `T` the equality binds). Then
-        // with what the bounds of associated types say, too (ndarray's
-        // `type Ptr: Offset<Stride = Self::Stride>`).
-        for results in [false, true] {
-            if same || !projected {
+        let (mut same, mut projected, mut binders) =
+            self.scratch_signature(declared, own, tref, None);
+        for blankets in [false, true] {
+            // The readied impls' types stay (a mark after their readiness).
+            if !same && projected && self.ready_later_selections((declared, own), tref, blankets)? {
+                (same, projected, binders) = self.scratch_signature(declared, own, tref, None);
+            } else if blankets {
                 break;
             }
-            let self_def =
-                self.out.traits.impls[self.out.traits.impl_member[&own] as usize].self_def;
-            let env = self.promised_env(self_def, (declared, own), tref, &args, results);
-            let mark = self.out.types.mark();
-            (same, projected, binders) = self.same_signature(declared, own, tref, Some(&env));
-            self.out.types.rollback(mark);
+            // An impl parameter only an associated equality fixes is bound
+            // under the impl's and the trait member's predicates, as rustc
+            // normalizes in the comparison's environment (core's `impl<'a,
+            // I, T: 'a> DoubleEndedIterator for Cloned<I> where I:
+            // DoubleEndedIterator<Item = &'a T>`: `Self::Item` selects
+            // `Cloned`'s `Iterator` impl, whose `T` the equality binds). Then
+            // with what the bounds of associated types say, too (ndarray's
+            // `type Ptr: Offset<Stride = Self::Stride>`).
+            for results in [false, true] {
+                if same || !projected {
+                    break;
+                }
+                let traits = &self.out.traits;
+                let self_def = traits.impls[traits.impl_member[&own] as usize].self_def;
+                let env = self.promised_env(self_def, (declared, own), tref, &args, results);
+                (same, projected, binders) =
+                    self.scratch_signature(declared, own, tref, Some(&env));
+            }
         }
         // A rigid projection's arguments are equal types: their pointer
         // binders bind the same positions, and as many
@@ -215,14 +215,40 @@ impl Cx<'_> {
         found
     }
 
+    /// The traits of `ty`'s projections, once each, also of those on a
+    /// parameter.
+    fn every_projection_owner(&self, ty: TyId) -> Vec<u32> {
+        let types = &self.out.types;
+        let (mut owners, mut stack) = (Vec::new(), vec![ty]);
+        while let Some(t) = stack.pop() {
+            if types.has_projections(t) {
+                if let TyKind::Projection { owner, .. } = types.kind(t) {
+                    owners.push(owner);
+                }
+                types.parts(t, &mut stack);
+            }
+        }
+        owners.sort_unstable();
+        owners.dedup();
+        owners
+    }
+
     /// Makes ready the source impls checked after member `own`'s impl
     /// that the trait signature's closed projections under the impl's
     /// application may select (rustc normalizes on demand: `impl B0 for
     /// &F`'s `fn b(&self) -> F::Out` against `<&F as A0>::Out`, defined
     /// by the later `impl A0 for &F`; core's `impl Fn<A> for &F` before
     /// `impl FnOnce<A> for &F`), as an early evaluation readies them.
-    /// Whether any was.
-    fn ready_later_selections(&mut self, declared: u32, own: u32, tref: TraitRef) -> TResult<bool> {
+    /// With `blankets`, also those for a projection on a parameter, which no
+    /// predicate gave a definition (hyper-util's `impl<S> Connect for S`,
+    /// whose `<Self::_Svc as ConnectSvc>::Future` a later `impl<S>
+    /// ConnectSvc for S` defines). Whether any was.
+    fn ready_later_selections(
+        &mut self,
+        (declared, own): (u32, u32),
+        tref: TraitRef,
+        blankets: bool,
+    ) -> TResult<bool> {
         let (Some(&current), TyKind::FnItem { sig, .. }) = (
             self.out.traits.impl_member.get(&own),
             self.out.types.kind(self.out.def_ty[declared as usize]),
@@ -248,7 +274,10 @@ impl Cx<'_> {
             if round > 0 {
                 theirs = self.with_records(|out| out.normalize_with(theirs, None));
             }
-            let owners = self.projection_owners(theirs);
+            let owners = match blankets {
+                true => self.every_projection_owner(theirs),
+                false => self.projection_owners(theirs),
+            };
             self.out.types.rollback(mark);
             let mut more = false;
             for owner in owners {
@@ -278,6 +307,20 @@ impl Cx<'_> {
         let mut args: Vec<TyId> = self.out.types.list(tref.targs).to_vec();
         args.extend(self.own_params(own).iter().map(|p| p.term));
         args
+    }
+
+    /// [`Self::same_signature`], keeping none of the types it forms.
+    fn scratch_signature(
+        &mut self,
+        declared: u32,
+        own: u32,
+        tref: TraitRef,
+        env: Option<&[TraitRef]>,
+    ) -> (bool, bool, Option<super::infer::Mismatch>) {
+        let mark = self.out.types.mark();
+        let compared = self.same_signature(declared, own, tref, env);
+        self.out.types.rollback(mark);
+        compared
     }
 
     /// Whether the trait method's signature under the impl's application

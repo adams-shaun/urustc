@@ -185,6 +185,10 @@ says nothing about `T::Lane`. If you check a header before you have read every
 impl, keep a use that fails and check it again at the end. The impl that
 proves its bound can come later in the file.
 
+Compare an impl method's signature with the trait's
+[after every impl header is read](../../validation/suite/rust-generic-bounds/tests/spec/hosted-later-blanket-impls/main.rs). The trait may say
+`<Self::Service as Call>::Future`, and the impl that gives this type may stand
+further down. The method's clauses may name
 Apply the pinned rules for required where clauses on GAT declarations, including
 requirements inferred from method uses, their intersection across multiple uses
 and propagation through associated result bounds. Do not assume every GAT needs

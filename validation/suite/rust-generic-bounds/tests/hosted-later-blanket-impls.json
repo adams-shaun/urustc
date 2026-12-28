@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-later-blanket-impls/main.rs",
+  "source_sha256": "8cfa2d8aac76f7afabac1d591c2e3f32fe32ac44a01c484189cff77887647129",
+  "opponents": [
+    {
+      "cfg": "other_future",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "client 7\n"
+}
