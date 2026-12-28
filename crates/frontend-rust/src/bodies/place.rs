@@ -11,7 +11,7 @@
 //! of a place expression projects that place without reading it.
 
 use super::build::{Builder, Task};
-use super::{Place, ProjKind, Projection, Rvalue, Stmt, StmtKind};
+use super::{HoldRec, Place, ProjKind, Projection, Protect, Rvalue, Stmt, StmtKind};
 use crate::names::{DefKind, NONE};
 use crate::regions::facts::operand_node;
 use crate::syntax::{Kind, NodeId, UnOp};
@@ -28,6 +28,17 @@ use crate::types::{AdjustKind, Fact};
 enum Direct {
     Local(u32),
     Place(Place),
+}
+
+/// An index in progress that may write to what its base goes through
+/// ([`Builder::hold_base`]).
+pub struct OpenHold {
+    /// Its record in [`super::Bodies::holds`], or [`NONE`].
+    hold: u32,
+    /// The base's projections to evaluate after the index.
+    late: Vec<Stmt>,
+    /// Whether the base is projected again after the index.
+    again: bool,
 }
 
 impl Builder<'_> {
@@ -241,6 +252,11 @@ impl Builder<'_> {
                 self.operand_place(operand);
             }
             Kind::Index { value, index } => {
+                let holds =
+                    matches!(self.direct_place(value), Some(Err(_))) && self.may_write(index);
+                if holds {
+                    self.push(Task::HoldEnd(node));
+                }
                 if self.loans_view() {
                     self.push(Task::IndexLate);
                     self.push(Task::Expr(index));
@@ -248,10 +264,211 @@ impl Builder<'_> {
                 } else {
                     self.push(Task::Expr(index));
                 }
+                if holds {
+                    self.push(Task::HoldBase);
+                }
                 self.operand_place(value);
             }
             _ => unreachable!("a projection node"),
         }
+    }
+
+    /// Whether evaluating index `node` may write to memory: anything but a
+    /// built-in operator over names, literals, fields and elements.
+    fn may_write(&self, node: NodeId) -> bool {
+        let mut work = vec![node];
+        while let Some(node) = work.pop() {
+            match self.ast.node(node).kind {
+                Kind::Group(inner) => work.push(inner),
+                Kind::Name | Kind::Path { .. } | Kind::Literal(_) => {}
+                _ if self.overloaded(node) => return true,
+                Kind::Field { value, .. } | Kind::Cast { value, .. } => work.push(value),
+                Kind::Unary { operand, .. } => work.push(operand),
+                Kind::Binary { left, right, .. } => work.extend([left, right]),
+                Kind::Index { value, index } => work.extend([value, index]),
+                _ => return true,
+            }
+        }
+        false
+    }
+
+    /// Prepares for an index that may write to what its base, the last
+    /// place, goes through. A place is read where it is used, after the
+    /// index, but the bounds of the elements it selects are compared
+    /// before. So the references before the last indexed slice must stay
+    /// ([`HoldRec`]); what follows the last element waits for the index, and
+    /// an element of an array behind a reference is selected again.
+    pub(super) fn hold_base(&mut self) {
+        let mut open = OpenHold {
+            hold: NONE,
+            late: Vec::new(),
+            again: false,
+        };
+        if !self.live() {
+            self.open_holds.push(open);
+            return;
+        }
+        let base = *self.s.places.last().expect("an index's base");
+        let first = self.out.protects.len() as u32;
+        let (mut place, mut selected, mut indexed) = (base, false, false);
+        let (mut waits, mut last) = (false, 0);
+        while let Place::Projection(p) = place {
+            let Some(proj) = self.projection(p) else {
+                break;
+            };
+            match proj.kind {
+                ProjKind::Deref { .. } if indexed => {
+                    let step = self.out.protect_steps.len() as u32;
+                    self.out.protects.push(Protect {
+                        base: proj.base,
+                        first: step,
+                        end: step,
+                        source: NONE,
+                    });
+                }
+                ProjKind::Deref { .. } => {
+                    let changes = self.may_change(proj.base);
+                    waits |= changes && !selected;
+                    open.again |= changes && selected;
+                }
+                ProjKind::Field(_) => {}
+                _ => {
+                    selected = true;
+                    indexed |= self.of_slice(proj.base);
+                }
+            }
+            last += u32::from(!selected);
+            place = proj.base;
+        }
+        let end = self.out.protects.len() as u32;
+        if self.loans_view() {
+            open.again = false;
+        } else if waits && !open.again {
+            open.late = self.take_projections(base, last);
+        }
+        if first != end {
+            let at = self.out.stmts.len() as u32;
+            open.hold = self.out.holds.len() as u32;
+            self.out.holds.push(HoldRec {
+                body: self.out.bodies.len() as u32 - 1,
+                stmts: (at, at),
+                block: NONE,
+                places: (first, end),
+            });
+        }
+        self.open_holds.push(open);
+    }
+
+    /// Takes back the statements that project `place`, at most its last
+    /// `count` projections.
+    fn take_projections(&mut self, mut place: Place, count: u32) -> Vec<Stmt> {
+        let mut from = self.out.stmts.len();
+        for _ in 0..count {
+            let Place::Projection(p) = place else {
+                break;
+            };
+            let emitted = from.checked_sub(1).map(|at| self.out.stmts[at].kind);
+            if !matches!(emitted, Some(StmtKind::Project(q)) if q == p) {
+                break;
+            }
+            from -= 1;
+            place = self.out.projections[(self.base_projection + p) as usize].base;
+        }
+        self.out.stmts.split_off(from)
+    }
+
+    /// Whether the reference at `place` may be another one after a write:
+    /// a mutable binding's, or one behind a reference or pointer that
+    /// allows writes.
+    fn may_change(&self, mut place: Place) -> bool {
+        let mut writes = false;
+        loop {
+            match place {
+                Place::Projection(p) => {
+                    let Some(proj) = self.projection(p) else {
+                        return true;
+                    };
+                    if let ProjKind::Deref { mutable, .. } = proj.kind {
+                        match self.place_type(proj.base).map(|ty| self.typed.types.kind(ty)) {
+                            Some(TyKind::Reference { .. }) if !mutable => return false,
+                            Some(TyKind::Adt { .. }) => {}
+                            _ => writes = true,
+                        }
+                    }
+                    place = proj.base;
+                }
+                Place::Local(local) => {
+                    let at = (self.base_local + local) as usize;
+                    return writes || self.out.locals.get(at).is_none_or(|l| l.mutable);
+                }
+                Place::Temporary(_) => return writes,
+                Place::Static(_) => return true,
+            }
+        }
+    }
+
+    fn place_type(&self, place: Place) -> Option<TyId> {
+        match place {
+            Place::Projection(p) => self.projection(p).map(|proj| proj.ty),
+            Place::Local(l) => {
+                let local = self.out.locals.get((self.base_local + l) as usize);
+                local.map(|local| local.ty)
+            }
+            Place::Temporary(v) => Some(self.value_ty(v)),
+            Place::Static(_) => None,
+        }
+    }
+
+    /// Whether `place` is a slice.
+    fn of_slice(&self, place: Place) -> bool {
+        self.place_type(place)
+            .is_some_and(|ty| matches!(self.typed.types.kind(ty), TyKind::Slice(_)))
+    }
+
+    /// Projection `p` of the body, unless it is one of an unreachable or
+    /// pending place.
+    fn projection(&self, p: u32) -> Option<Projection> {
+        let at = self.base_projection.checked_add(p)?;
+        self.out.projections.get(at as usize).copied()
+    }
+
+    /// Ends the last hold at `node`: its index is evaluated.
+    pub(super) fn hold_end(&mut self, node: NodeId) {
+        let open = self.open_holds.pop().expect("an index's hold");
+        if !self.live() {
+            return;
+        }
+        if open.hold != NONE {
+            let block = self.cursor;
+            let hold = &mut self.out.holds[open.hold as usize];
+            hold.stmts.1 = self.out.stmts.len() as u32;
+            hold.block = block;
+        }
+        self.out.stmts.extend(open.late);
+        if open.again {
+            let base = self.pop_place();
+            let base = self.project_again(base, node);
+            self.push_place(base);
+        }
+    }
+
+    /// Projects `place` anew at `node`, from its last indexed slice.
+    fn project_again(&mut self, place: Place, node: NodeId) -> Place {
+        let (mut at, mut steps) = (place, Vec::new());
+        while let Place::Projection(p) = at
+            && let Some(proj) = self.projection(p)
+        {
+            let selects = !matches!(proj.kind, ProjKind::Deref { .. } | ProjKind::Field(_));
+            if selects && self.of_slice(proj.base) {
+                break;
+            }
+            steps.push(proj);
+            at = proj.base;
+        }
+        for proj in steps.into_iter().rev() {
+            at = Place::Projection(self.push_projection(proj.ty, at, proj.kind, node));
+        }
+        at
     }
 
     /// The loans view's reference projects an index's base before a plain

@@ -435,6 +435,21 @@ pub struct GuardRec {
     pub commit: (u32, u32),
 }
 
+/// References that must stay while an index is evaluated: those through
+/// which an indexed slice is reached that the index's own base selects from
+/// (`x[i][{ .. }]` with a slice `*x`). Its bounds were compared before
+/// (rustc's fake borrows of an index's base).
+#[derive(Clone, Copy, Debug)]
+pub struct HoldRec {
+    pub body: u32,
+    /// The statements (in the crate's arena) that evaluate the index, and
+    /// the body-relative block in which it is complete.
+    pub stmts: (u32, u32),
+    pub block: u32,
+    /// A range of `protects`.
+    pub places: (u32, u32),
+}
+
 /// An arm in a run of arms that all test the tag of one place first, after
 /// or at a guarded one: the values (in the crate's arena) of its decision
 /// and captures, and the run's first guard. rustc's decision tree reads that
@@ -545,6 +560,8 @@ pub struct Bodies {
     pub ext_links: Vec<ExtLink>,
     /// Guard regions in body order.
     pub guards: Vec<GuardRec>,
+    /// In body order.
+    pub holds: Vec<HoldRec>,
     /// By value.
     pub tag_runs: Vec<TagRun>,
     pub protects: Vec<Protect>,
@@ -581,6 +598,7 @@ pub struct Marks {
     temp_ends: usize,
     ext_links: usize,
     guards: usize,
+    holds: usize,
     tag_runs: usize,
     protects: usize,
     protect_steps: usize,
@@ -607,6 +625,7 @@ impl Marks {
             temp_ends: b.temp_ends.len(),
             ext_links: b.ext_links.len(),
             guards: b.guards.len(),
+            holds: b.holds.len(),
             tag_runs: b.tag_runs.len(),
             protects: b.protects.len(),
             protect_steps: b.protect_steps.len(),
@@ -627,6 +646,7 @@ impl Marks {
         b.temp_ends.truncate(self.temp_ends);
         b.ext_links.truncate(self.ext_links);
         b.guards.truncate(self.guards);
+        b.holds.truncate(self.holds);
         b.tag_runs.truncate(self.tag_runs);
         b.protects.truncate(self.protects);
         b.protect_steps.truncate(self.protect_steps);

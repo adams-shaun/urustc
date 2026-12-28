@@ -14,18 +14,25 @@
 //! a by-value use of a non-`Copy` binding; a pattern capture through a view
 //! reads the viewed place itself.
 //!
+//! While an index is evaluated, the references through which its base
+//! reaches an indexed slice are protected shallowly too: the slice's bounds
+//! were compared before.
+//!
 //! Places are compared by their selections from a common root local:
 //! distinct fields and disjoint constant element ranges are disjoint, a
 //! dynamic index may be any element, and a dereference is the same place
 //! as another of the same reference.
 
-use crate::bodies::{Bodies, GuardRec, Place, ProjKind, Role, Rvalue, StmtKind, Term};
+use crate::bodies::{
+    Block, Bodies, GuardRec, HoldRec, Place, ProjKind, Role, Rvalue, StmtKind, Term,
+};
 use crate::names::{Crate, FxMap, NONE};
 use crate::syntax::{Kind, NodeId};
 use crate::types::Typed;
 use crate::types::ty::{TyId, TyKind};
 
 const PROTECTED: &str = "cannot modify a place protected by a live match guard";
+const HELD: &str = "cannot modify a place that an index expression in progress goes through";
 const BORROW_VIEW: &str = "cannot mutably borrow a guard binding";
 const ASSIGN_VIEW: &str = "cannot assign through a guard binding";
 const MOVE_VIEW: &str = "cannot move a non-Copy value out of a guard binding";
@@ -116,6 +123,7 @@ impl Protection<'_> {
 
     /// Reports each violation's statement source and message.
     pub fn check(&self, s: &mut GuardScratch, report: &mut dyn FnMut(u32, &'static str)) {
+        self.check_holds(s, report);
         let guards = &self.b.guards;
         let first = guards.partition_point(|g| (g.body as usize) < self.at);
         let end = guards.partition_point(|g| (g.body as usize) <= self.at);
@@ -128,6 +136,58 @@ impl Protection<'_> {
         for g in &guards[first..end] {
             self.check_guard(g, s, report);
         }
+    }
+
+    /// Rejects a write, while an index is evaluated, to a reference its
+    /// base goes through ([`HoldRec`]), unless the index does not complete
+    /// after it.
+    fn check_holds(&self, s: &mut GuardScratch, report: &mut dyn FnMut(u32, &'static str)) {
+        let holds = &self.b.holds;
+        let first = holds.partition_point(|h| (h.body as usize) < self.at);
+        let of_body = holds[first..]
+            .iter()
+            .take_while(|h| h.body as usize == self.at);
+        for hold in of_body {
+            self.protections(hold.places, &mut s.deep);
+            let mut place = Resolved::default();
+            for at in hold.stmts.0..hold.stmts.1 {
+                let stmt = self.b.stmts[at as usize];
+                if let Some((target, ..)) = self.modification(stmt.kind)
+                    && self.resolve(target, &mut place)
+                    && s.deep.iter().any(|p| {
+                        (p.root, p.temp) == (place.root, place.temp)
+                            && conflicts(&place.sels, &p.sels, false)
+                    })
+                    && self.completes(hold, at)
+                {
+                    report(stmt.source, HELD);
+                }
+            }
+        }
+    }
+
+    /// Whether the index of `hold` can complete after its statement `at`.
+    /// A path that leaves the index comes back only through its start.
+    fn completes(&self, hold: &HoldRec, at: u32) -> bool {
+        let blocks = &self.b.blocks[self.blocks..self.blocks + self.block_count];
+        let holds = |b: &Block| (b.first..b.end).contains(&at);
+        let Some(from) = blocks.iter().position(holds) else {
+            return false;
+        };
+        let mut seen = vec![false; blocks.len()];
+        let mut stack = vec![from as u32];
+        while let Some(block) = stack.pop() {
+            if block == hold.block {
+                return true;
+            }
+            for next in self.successors(block) {
+                let inside = blocks[next as usize].first >= hold.stmts.0;
+                if inside && !std::mem::replace(&mut seen[next as usize], true) {
+                    stack.push(next);
+                }
+            }
+        }
+        false
     }
 
     fn check_guard(

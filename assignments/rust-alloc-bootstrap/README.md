@@ -39,6 +39,12 @@ The functions that the attribute expands to belong to the compiler. A crate
 that [denies a lint](../../validation/suite/rust-alloc-bootstrap/tests/spec/hosted-allocator-attribute-lints/main.rs)
 of unsafe operations gets no report about them.
 
+Since Rust 1.100 a program can give a `Box` or a `Vec` an
+[allocator of its own](../../validation/suite/rust-alloc-bootstrap/tests/spec/hosted-custom-allocators/main.rs).
+The container holds the allocator beside its pointer, so a box is no longer one
+pointer wide by definition. Unsizing and raw round trips keep the allocator, and
+destruction passes the original layout to it after the contents are dropped.
+
 Use [rust-ffi](../rust-ffi/README.md) to validate the native ABI at the provider
 boundary. The pinned source requires compiler-generated `__rust_*` shims
 with Rust ABI, typed `Alignment` and `NonNull` arguments, and an

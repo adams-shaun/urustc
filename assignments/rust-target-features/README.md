@@ -22,6 +22,16 @@ body](../../validation/suite/rust-target-features/tests/spec/target-features/joi
 pointer [without those features](../../validation/suite/rust-target-features/tests/spec/target-features/join-disabled.rs)
 requires an unsafe context.
 
+[`#[inline(always)]`](../../validation/suite/rust-target-features/tests/spec/hosted-inlined-feature-functions/main.rs)
+may stand on a function with `#[target_feature]` since Rust 1.101. Inline it into
+callers that have all of its features. Any other caller gets a call, for the
+instructions of the body are not available there.
+
+[`#[optimize(size)]`, `#[optimize(speed)]` and `#[optimize(none)]`](../../validation/suite/rust-target-features/tests/spec/hosted-optimize-attribute/main.rs)
+ask for a trade-off in one function with a body. Check the single argument and the
+owner, and reject `none` together with `#[inline]`. The attribute is a hint and
+cannot change what the program does.
+
 ## Broader target closure
 
 Complete the target configurations, operand and modifier forms, explicit

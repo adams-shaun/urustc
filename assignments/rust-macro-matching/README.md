@@ -53,6 +53,10 @@ The parser takes a `literal` or `expr` fragment as
 [the convention after `extern`](../../validation/suite/rust-macro-matching/tests/spec/hosted-abi-fragments/main.rs): in functions, methods,
 foreign blocks and function-pointer types. It must hold a string literal.
 
+An `expr` fragment is one operand, whatever tokens it holds. For example, `let ... else`
+rejects an initializer that ends in a brace or has `&&` outside parentheses, but
+[accepts a fragment](../../validation/suite/rust-macro-matching/tests/spec/hosted-else-after-fragments/main.rs) of either kind.
+
 Reject reserved prefixes before trying rules. A `tt` fragment or repetition
 can consume arbitrary valid tokens. It cannot make `word"text"` legal in
 Rust 2024. Compare [the repetition case](../../validation/suite/rust-macro-matching/tests/spec/rules/reserved-hash-joint.rs)

@@ -174,6 +174,11 @@ pub(super) enum Task {
     /// once the base is a place, and once the index is evaluated.
     IndexBase(NodeId),
     IndexLate,
+    /// Around an index that may write to what its projected base goes
+    /// through: once the base is a place, and once the index is evaluated
+    /// ([`Builder::hold_base`]).
+    HoldBase,
+    HoldEnd(NodeId),
     /// Reads a dereference's place.
     ReadPlace(NodeId),
     BorrowEnd(NodeId),
@@ -392,6 +397,9 @@ pub(super) struct Builder<'a> {
     /// The loans view's open indexes: the projections of each one's base
     /// that follow its index ([`Self::index_base`]).
     pub late_bases: Vec<Vec<Stmt>>,
+    /// The indexes in progress that may write to what their bases go
+    /// through.
+    pub(super) open_holds: Vec<super::place::OpenHold>,
     /// Whether the arm being decided has declared its bindings.
     pub declared: bool,
     /// Whether bindings are being viewed for a guard rather than bound.
@@ -639,6 +647,7 @@ impl<'a> Builder<'a> {
             let_declare: false,
             deferred_live: None,
             late_bases: Vec::new(),
+            open_holds: Vec::new(),
             declared: false,
             view_mode: false,
             lazy_locals: false,
@@ -1025,6 +1034,8 @@ impl<'a> Builder<'a> {
             Task::Project(node) => self.project_end(node),
             Task::IndexBase(node) => self.index_base(node),
             Task::IndexLate => self.index_late(),
+            Task::HoldBase => self.hold_base(),
+            Task::HoldEnd(node) => self.hold_end(node),
             Task::MethodCallee(node) => self.method_callee(node),
             Task::MethodReceiver(node) => self.method_receiver(node),
             Task::OperandBorrow(node) => self.operand_borrow(node),

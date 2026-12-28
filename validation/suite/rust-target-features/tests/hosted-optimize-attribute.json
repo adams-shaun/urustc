@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-optimize-attribute/main.rs",
+  "source_sha256": "26ec714c2285c7dfe5ff57700be951b2c96b6955a6f87d0ada0632a44004d1b1",
+  "opponents": [
+    {
+      "cfg": "unknown",
+      "oracle": "malformed `optimize`"
+    },
+    {
+      "cfg": "empty",
+      "oracle": "malformed `optimize`"
+    },
+    {
+      "cfg": "twice",
+      "oracle": "malformed `optimize`"
+    },
+    {
+      "cfg": "owner",
+      "oracle": "can only be applied to functions"
+    },
+    {
+      "cfg": "inlined",
+      "oracle": "cannot be used with `#[inline]`"
+    }
+  ],
+  "stdout": "10 30 42\n7 8 provided\nReady(5)\n"
+}

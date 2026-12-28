@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-else-after-fragments/main.rs",
+  "source_sha256": "2adede98fa34e3ab9e92cf5aa14137ec41dca5f9f76010ce6f4934d460c2eeaa",
+  "opponents": [
+    {
+      "cfg": "operator",
+      "oracle": "lazy boolean initializer"
+    },
+    {
+      "cfg": "brace",
+      "oracle": "initializer ending in a brace"
+    }
+  ],
+  "stdout": "then else\nthen else\nthen else\n10 8 7\n3\n"
+}

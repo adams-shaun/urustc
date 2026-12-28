@@ -82,6 +82,8 @@ existing LowIR backend contract.
   supertraits, associated constants, unrestricted generic methods, required
   generic associated types and forbidden uses of `Self`. Respect `Self: Sized`
   opt-outs. By-value `Self` methods cannot be invoked through borrowed objects.
+  Check a [written object type](../../validation/suite/rust-trait-objects/tests/spec/hosted-written-object-types/main.rs)
+  too, behind a raw pointer or in a function pointer's signature.
 - Prove concrete-to-object coercions and object upcasts through the ordinary
   trait, equality and lifetime machinery. Upcasts require the principal's own
   supertrait evidence; an unrelated implementation for an object is insufficient.

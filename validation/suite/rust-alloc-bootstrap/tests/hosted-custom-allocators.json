@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-custom-allocators/main.rs",
+  "source_sha256": "16f3a9eeef9eaf527d3114a82bf9ed2729d15bfd70346827a37db76763ca847b",
+  "stdout": "1 8\n[1, 2] 24\nboxed 2 true\n3\ndrop boxed\n0 live\n[1, 2, 3] true\n7 5\nsystem\n"
+}

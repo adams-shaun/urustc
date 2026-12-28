@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-written-object-types/main.rs",
+  "source_sha256": "b03aa62e8a5f873c36a0090a39a213ed7697aaaccef63d1c59bcccb53ee9cf9e",
+  "opponents": [
+    {
+      "cfg": "signature",
+      "oracle": "not dyn compatible"
+    },
+    {
+      "cfg": "pointer",
+      "oracle": "not dyn compatible"
+    },
+    {
+      "cfg": "argument",
+      "oracle": "not dyn compatible"
+    },
+    {
+      "cfg": "captured",
+      "oracle": "expected path segment"
+    }
+  ],
+  "stdout": "4\n"
+}

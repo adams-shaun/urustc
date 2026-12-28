@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-guard-assignments/main.rs",
+  "source_sha256": "17bc11e697b41c83f8777b278e8b23782279da086b1c59350f4c9c39f9063e8f",
+  "opponents": [
+    {
+      "cfg": "field",
+      "oracle": "live match guard"
+    },
+    {
+      "cfg": "parent",
+      "oracle": "live match guard"
+    },
+    {
+      "cfg": "payload",
+      "oracle": "live match guard"
+    },
+    {
+      "cfg": "index",
+      "oracle": "index expression in progress"
+    },
+    {
+      "cfg": "element",
+      "oracle": "index expression in progress"
+    },
+    {
+      "cfg": "third",
+      "oracle": "index expression in progress"
+    }
+  ],
+  "stdout": "5\n1\n6\n2 3\n6\n8\n"
+}

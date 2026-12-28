@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-inlined-feature-functions/main.rs",
+  "source_sha256": "91d166da7803755dfaafc649b5580a9f1ae69b7793ee642f35bbb322bed199bd",
+  "required_cpu_features": [
+    "avx2",
+    "bmi1"
+  ],
+  "opponents": [
+    {
+      "cfg": "safe",
+      "oracle": "requires an unsafe context"
+    }
+  ],
+  "stdout": "[3, 6, 9, 12, 15, 18, 21, 24]\n144\n72\n"
+}

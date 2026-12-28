@@ -191,6 +191,14 @@ A guard must preserve the facts used to select an arm. In an uncalled
 function, compare a [write through an alias](../../validation/suite/rust-borrow-checking/tests/spec/loans/guard-alias-write.rs)
 with a read and a write to an unrelated local. Track the tested place through
 the guard, including mutations that could change which pattern matched.
+A write to a part of a tested place, or to a place that contains it, is a
+[mutation too](../../validation/suite/rust-borrow-checking/tests/spec/hosted-guard-assignments/main.rs).
+
+Protect the same way what an index in progress relies on. In `rows[1][{ .. }]`
+the bounds of the slice `*rows` are compared before the second index runs, so a
+write to `rows` in it is an error if the index can still complete. A write to an
+element does not change the bounds and is accepted, as is a write to a reference
+to an array. A plain `rows[{ rows = other; 0 }]` compares nothing before its index.
 
 For a `ref mut` pattern, including one inferred from a mutable reference,
 start the borrow when the pattern binds. The guard sees a read-only view

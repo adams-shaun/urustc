@@ -39,6 +39,15 @@ also evaluates the right side before reading/updating the place:
 `let mut x=1; x += { x=10; 3 };` leaves x equal to 13. Overloaded/generic
 compound assignment needs its later semantic selections.
 
+In `base[index]` the index is evaluated before the place `base` is read. If the
+index gives a reference in the base another value, the element comes from the new
+one: `table[1][{ table = &two; 0 }]` reads `two`. A pointer loaded early may name
+freed memory, as in `self.row.cells[self.renew()]` when `renew` replaces the box
+`self.row`. Bounds inside the base are still compared first, so a failure of
+`table[at]` comes before any effect of the next index. The
+[index program](../../validation/suite/rust-typed-bodies/tests/spec/hosted-index-base-order/main.rs)
+covers both.
+
 `&&`/`||` branch and evaluate the right operand only on the required path.
 Branches preserve the predicate's true/false sense. Scalar branch/loop results
 merge through a local: producing paths store it and the join reads it. Unit
