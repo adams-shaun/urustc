@@ -53,6 +53,15 @@ pub(super) enum Branch {
     Later,
 }
 
+/// What the dereferences of a method call's receiver end at.
+#[derive(Clone, Copy)]
+enum Receiver {
+    Known,
+    Unknown,
+    /// This undecided type, given to a value of `!`.
+    Never(T),
+}
+
 impl Body<'_, '_> {
     /// Overloaded dereference `node` of `base` (below `derefs` references)
     /// through a source core's `Deref`: the call's referent, or `None`
@@ -736,7 +745,7 @@ impl Body<'_, '_> {
     pub(super) fn known_receiver(&mut self, node: NodeId, recv: T, name: &str) -> TResult<()> {
         if recv.as_canon().is_some()
             || self.has_pending_family_projection(recv)
-            || self.derefs_unknown(recv)?.is_none()
+            || matches!(self.derefs_unknown(recv)?, Receiver::Known)
         {
             return Ok(());
         }
@@ -746,13 +755,13 @@ impl Body<'_, '_> {
         if self.inf.has_projection_work() {
             self.normalize_projections()?;
         }
-        let Some(open) = self.derefs_unknown(recv)? else {
-            return Ok(());
-        };
-        if self.inf.is_diverging(open) {
-            let never = T::canon(super::ty::NEVER);
-            self.never_receiver(node)?;
-            return self.unify(node, open, never);
+        match self.derefs_unknown(recv)? {
+            Receiver::Known => return Ok(()),
+            Receiver::Unknown => {}
+            Receiver::Never(open) => {
+                self.never_receiver(node)?;
+                return self.unify(node, open, T::canon(super::ty::NEVER));
+            }
         }
         let general = self.is_general(recv);
         let message = match general && !self.lexical_members(name, false).is_empty() {
@@ -781,37 +790,59 @@ impl Body<'_, '_> {
         self.cx.site_lint(site, super::SiteLint::NeverReceiver)
     }
 
-    /// The undecided type the dereferences of `t` end at, if they do.
-    /// Nothing this infers stays.
-    fn derefs_unknown(&mut self, t: T) -> TResult<Option<T>> {
+    /// Whether the dereferences of `t` end at an undecided type. Nothing
+    /// this infers stays.
+    fn derefs_unknown(&mut self, t: T) -> TResult<Receiver> {
         self.inf.probe();
-        let unknown = self.ends_unknown(t);
+        let found = self.ends_unknown(t);
         self.inf.rollback();
-        unknown
+        let found = found?;
+        if !matches!(found, Receiver::Never(_)) {
+            return Ok(found);
+        }
+        // The probe's variables end with it: the one of `t` that the
+        // walk's stands for.
+        let mut own = Vec::new();
+        self.unbound_vars(t, &mut own);
+        let own: Vec<T> = own.iter().map(|&var| self.inf.var_t(var)).collect();
+        self.inf.probe();
+        let never = match self.ends_unknown(t) {
+            Ok(Receiver::Never(end)) => {
+                let end = self.inf.shallow(end);
+                (own.iter().copied()).find(|&var| self.inf.shallow(var) == end)
+            }
+            _ => None,
+        };
+        self.inf.rollback();
+        Ok(never.map_or(Receiver::Unknown, Receiver::Never))
     }
 
     /// [`Body::derefs_unknown`]'s walk. A raw pointer is dereferenced too,
     /// except that edition 2015 only warns of an undecided pointee
     /// (rustc's `tyvar_behind_raw_pointer`).
-    fn ends_unknown(&mut self, mut t: T) -> TResult<Option<T>> {
+    fn ends_unknown(&mut self, mut t: T) -> TResult<Receiver> {
         for _ in 0..MAX_DEREFS {
             t = match self.view(t) {
                 View::Var(_) => {
                     let open = self.is_general(t) && !self.has_pending_family_projection(t);
-                    return Ok(open.then_some(t));
+                    return Ok(match open {
+                        true if self.inf.is_diverging(t) => Receiver::Never(t),
+                        true => Receiver::Unknown,
+                        false => Receiver::Known,
+                    });
                 }
                 View::Reference(_, _, referent) => referent,
                 View::Pointer(_, pointee) if self.cx.k.edition_of(self.file) != Edition::E2015 => {
                     pointee
                 }
-                _ if !self.has_vars(t) => return Ok(None),
+                _ if !self.has_vars(t) => return Ok(Receiver::Known),
                 _ => match self.deref_referent(t)? {
                     Some(target) => target,
-                    None => return Ok(None),
+                    None => return Ok(Receiver::Known),
                 },
             };
         }
-        Ok(None)
+        Ok(Receiver::Known)
     }
 
     /// `<t as Deref>::Target` of a type that implements a source core's

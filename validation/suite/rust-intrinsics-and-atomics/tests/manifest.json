@@ -12357,7 +12357,7 @@
   {
    "path": "tests/spec/byte-fill/numeric-misaligned-zero.rs",
    "source_sha256": "bcef5cee9e40c472864e70e61e8c0470aaca874756c68b20320d1c59a08db8d5",
-   "exit_status": 0,
+   "exit_status": 1,
    "input": "file",
    "features": [
     "pa28.byte-fill"
@@ -12367,12 +12367,8 @@
    ],
    "rustc": {
     "kind": "program",
-    "status": 0,
+    "status": 1,
     "emit": "obj"
-   },
-   "native": {
-    "kind": "codegen",
-    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
    }
   },
   {
@@ -12420,7 +12416,7 @@
   {
    "path": "tests/spec/byte-fill/packed-field-counted-sentinels.rs",
    "source_sha256": "40509cd2cfe06531b791a786c5ca88e5c3dd055ca0b0b310a7c8531a9b6cb72a",
-   "exit_status": 0,
+   "exit_status": 1,
    "input": "file",
    "cap_lints": "allow",
    "features": [
@@ -12431,18 +12427,13 @@
    ],
    "rustc": {
     "kind": "program",
-    "status": 0
-   },
-   "native": {
-    "kind": "execute",
-    "outcome": "pass",
-    "stdout": ""
+    "status": 1
    }
   },
   {
    "path": "tests/spec/byte-fill/packed-field-one.rs",
    "source_sha256": "852f2802a8e1f6a604cd2c1fdacb5b84b39879edfb7ef40d7b76f16e7d7d6144",
-   "exit_status": 0,
+   "exit_status": 1,
    "input": "file",
    "features": [
     "pa28.byte-fill"
@@ -12452,18 +12443,14 @@
    ],
    "rustc": {
     "kind": "program",
-    "status": 0,
+    "status": 1,
     "emit": "obj"
-   },
-   "native": {
-    "kind": "codegen",
-    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
    }
   },
   {
    "path": "tests/spec/byte-fill/packed-field-zero.rs",
    "source_sha256": "49c2f4609c252c4476ca4594428a6efdc40ad150707678365b4365b35df3b542",
-   "exit_status": 0,
+   "exit_status": 1,
    "input": "file",
    "features": [
     "pa28.byte-fill"
@@ -12473,12 +12460,8 @@
    ],
    "rustc": {
     "kind": "program",
-    "status": 0,
+    "status": 1,
     "emit": "obj"
-   },
-   "native": {
-    "kind": "codegen",
-    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
    }
   },
   {

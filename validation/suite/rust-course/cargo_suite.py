@@ -154,6 +154,12 @@ class Suite:
             same('standard output', expected['steps'][-1][1], found['steps'][-1][1])
         elif case['compare'] == 'files':
             same('the files left', expected['files'], found['files'])
+        elif case['compare'] == 'unused-externs':
+            theirs, ours = ([message for message in map(json.loads, side['steps'][-1][2].splitlines())
+                             if message['$message_type'] == 'unused_extern'] for side in (expected, found))
+            if not theirs:
+                raise Failure('rustc names no unused crate')
+            same('the unused crates', theirs, ours)
 
     def compare_direct(self, case, expected, found):
         same('the files left', expected['files'], found['files'])

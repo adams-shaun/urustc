@@ -259,6 +259,11 @@ because Cargo and build scripts parse them.
   A program leaves `<crate><extra>`. A procedural macro or `cdylib` leaves
   `lib<crate><extra>.so`. Report each `.rmeta` and `.rlib` with a JSON
   artifact message on standard error when Cargo asks for `--json=artifacts`.
+- **Unused externs.** Cargo asks for `--json=unused-externs-silent` on every
+  build. When the lint `unused_crate_dependencies` is on, write one JSON
+  message that names each [`--extern` crate the source does not use](../../validation/suite/rust-cargo-builds/tests/options/uses_extern.rs),
+  with the lint's level. Under `deny` the build fails for `unused-externs`
+  and succeeds for `unused-externs-silent`, where Cargo itself decides.
 - **Sysroot.** Keep the std sources and the hosted configuration in a
   sysroot laid out as rustc's, `lib/rustlib` beside your compiler's `bin`.
   `--sysroot` overrides it, and `--print sysroot` names it.

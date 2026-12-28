@@ -118,7 +118,7 @@
         "tests/spec/hosted-packed-shifts/main.rs": "04f5c0bedfec8b6bd8cf76e01d4e72736b8b96e84d86bfe7c4e9f44a8d1545a5",
         "tests/spec/hosted-packed-shuffles/main.rs": "dcb4f204d6c5da91734484735cd2621b27f6bdbc7add73a037e904eade60773f",
         "tests/spec/hosted-packed-strings/main.rs": "38a15a79359abf49f7654da1a07823744fe1d92c2376329e6961781b2f119312",
-        "tests/spec/hosted-prefetch/main.rs": "c3ea7a5b5f323032d7b49df6c41810082a1becfb441d1025c3fb7567b546ffc4",
+        "tests/spec/hosted-prefetch/main.rs": "d4ed90abe8e3c01be56f394a6574444ffc507ba54b473cd3edf85dfa9acbe212",
         "tests/spec/hosted-processor-reads/main.rs": "0ad77e1c2b87861919efab4961cc2aba9f030cb5273620a642617db9a3fd493f",
         "tests/spec/hosted-quoted-assembly/main.rs": "986ff3035b6968881cf8964d0b39519400aa3f2d8f2a35832c01b8b29266cdff",
         "tests/spec/hosted-reciprocal/main.rs": "ddea914bde3bc5c5ecffab50540d415c866f8456933698c7a779bd9b061ca4f4",

@@ -18081,13 +18081,13 @@
     {
       "path": "tests/spec/trait-diagnostics/diagnostic-duplicate.rs",
       "source_sha256": "d6ae2dbfc7dbf5b26ce44a5087ffc18b65cd6b41e1d087ef926b54657efacf48",
-      "exit_status": 1,
+      "exit_status": 0,
       "features": [
         "pa19.trait-diagnostics"
       ],
       "rustc": {
         "kind": "program",
-        "status": 1,
+        "status": 0,
         "default_lints": true
       },
       "maintainer_origin": "dev/tests/diagnostic_contracts.rs",

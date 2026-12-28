@@ -9059,7 +9059,7 @@
     },
     {
       "path": "tests/spec/diagnostic-directives/macro-custom-mismatch.rs",
-      "source_sha256": "aea95f2d2c189b31c2a17364bb16f29a2982a8da1e9e57ac8f3fa970ecd0a05d",
+      "source_sha256": "747acd7120834e288716d646a71669dcbff783329cd3cdd17b2a8f3efaf290d0",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -9091,7 +9091,7 @@
     },
     {
       "path": "tests/spec/diagnostic-directives/macro-custom-mismatch-capped.rs",
-      "source_sha256": "aea95f2d2c189b31c2a17364bb16f29a2982a8da1e9e57ac8f3fa970ecd0a05d",
+      "source_sha256": "747acd7120834e288716d646a71669dcbff783329cd3cdd17b2a8f3efaf290d0",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -9212,7 +9212,7 @@
     },
     {
       "path": "tests/spec/diagnostic-directives/move-custom-failure.rs",
-      "source_sha256": "d6637bf70ac89d118daa23014ceff62670160dcd0630e223545b0fe71a45fa69",
+      "source_sha256": "fb53a0ef785bb96f5647c4da5da3ec9038390b5905f7847ab1ef092d1bdb086f",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -9243,7 +9243,7 @@
     },
     {
       "path": "tests/spec/diagnostic-directives/move-branch.rs",
-      "source_sha256": "dad4e2b1bfb401158b25de9e2dcd2f906947ddfb7d51b08a0c78aa6b76a54497",
+      "source_sha256": "73aaf1e8e2d526316aecc61d7942f376ba6003b808f7a742422352050610978d",
       "exit_status": 1,
       "input": "file",
       "features": [

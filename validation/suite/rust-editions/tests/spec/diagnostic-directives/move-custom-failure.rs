@@ -1,7 +1,7 @@
 #![feature(diagnostic_on_move)]
 #![allow(internal_features)]
 #[diagnostic::on_move(
-    message = "ownership of {This} was transferred",
+    message = "ownership of {this} was transferred",
     label = "this value already moved",
     note = "take a reference to share it",
 )]

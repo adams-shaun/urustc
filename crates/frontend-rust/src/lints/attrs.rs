@@ -30,6 +30,9 @@ use crate::syntax::{ItemKind, Kind, NodeId, Shape};
 use crate::tree::{Forest, NodeKind};
 use crate::types::repr;
 
+const UNKNOWN_DIAGNOSTIC: &str = "unknown diagnostic attribute";
+const UNSTABLE_DIAGNOSTIC: &str = "unknown diagnostic attribute: it needs an unstable feature";
+const MISPLACED_DIAGNOSTIC: &str = "this item does not take that diagnostic attribute";
 const MUST_USE_UNSAFE: &str = "must_use attribute cannot use an unsafe wrapper";
 const MUST_USE_FORM: &str =
     "must_use attribute requires no arguments or one string literal message";
@@ -881,12 +884,55 @@ fn contracts(
                     )?;
                 }
             }
+            (Some("diagnostic"), Some(word), None) => {
+                diagnostic_attribute(linter, levels, (file, at, def), word)?;
+            }
             _ => {}
         }
     }
     match def {
         NONE => Ok(()),
         def => optimize.settle(linter, file, def),
+    }
+}
+
+/// Whether the compiler knows `#[diagnostic::WORD]` at `at`, the crate
+/// requests the feature it needs, and it belongs on `def` (an item other
+/// than an implementation).
+fn diagnostic_attribute(
+    linter: &Linter<'_>,
+    levels: &Levels,
+    (file, at, def): (u32, u32, u32),
+    word: &str,
+) -> LResult<()> {
+    let kind = (def != NONE).then(|| linter.k.defs[def as usize].kind);
+    let aggregate = matches!(kind, Some(DefKind::Struct | DefKind::Enum));
+    let (feature, belongs) = match word {
+        "do_not_recommend" => ("", false),
+        "on_const" => ("diagnostic_on_const", false),
+        "on_move" => ("diagnostic_on_move", aggregate),
+        "on_type_error" => ("diagnostic_on_type_error", aggregate),
+        "on_unknown" => (
+            "diagnostic_on_unknown",
+            matches!(kind, None | Some(DefKind::Module)),
+        ),
+        "on_unmatched_args" => ("diagnostic_on_unmatched_args", kind == Some(DefKind::Macro)),
+        "opaque" => ("diagnostic_opaque", kind == Some(DefKind::Macro)),
+        _ => {
+            let unknown = LintError::new(file, at, UNKNOWN_DIAGNOSTIC);
+            return linter.report(levels, Lint::UnknownDiagnosticAttributes, unknown);
+        }
+    };
+    if !feature.is_empty() && !linter.requests(file, feature) {
+        let unknown = LintError::new(file, at, UNSTABLE_DIAGNOSTIC);
+        return linter.report(levels, Lint::UnknownDiagnosticAttributes, unknown);
+    }
+    match belongs {
+        true => Ok(()),
+        false => {
+            let misplaced = LintError::new(file, at, MISPLACED_DIAGNOSTIC);
+            linter.report(levels, Lint::MisplacedDiagnosticAttributes, misplaced)
+        }
     }
 }
 
@@ -910,6 +956,9 @@ fn on_unimplemented(
         if parsed.names_unknown(&params) {
             problems.push(unimplemented::Problem::UnknownParameter);
         }
+        if parsed.formats() {
+            problems.push(unimplemented::Problem::Format);
+        }
     }
     match (first.as_mut(), parsed) {
         (Some(first), Some(parsed)) => unimplemented::merge(first, parsed, &mut problems),
@@ -918,7 +967,9 @@ fn on_unimplemented(
     }
     for problem in problems {
         let lint = match problem {
-            unimplemented::Problem::UnknownParameter => Lint::MalformedDiagnosticFormatLiterals,
+            unimplemented::Problem::UnknownParameter | unimplemented::Problem::Format => {
+                Lint::MalformedDiagnosticFormatLiterals
+            }
             _ => Lint::MalformedDiagnosticAttributes,
         };
         linter.report(levels, lint, LintError::new(file, at, problem.message()))?;
@@ -928,6 +979,12 @@ fn on_unimplemented(
 
 /// The names of a trait's type and const parameters, in order.
 pub fn trait_params(k: &crate::names::Crate, def: u32) -> Vec<&str> {
+    generic_names(k, def, false)
+}
+
+/// The names of a source item's lifetime parameters, or of its type and
+/// const ones, in order.
+pub fn generic_names(k: &crate::names::Crate, def: u32, lifetimes: bool) -> Vec<&str> {
     let d = k.defs[def as usize];
     let source = &k.files[d.file as usize];
     let ast = &source.ast;
@@ -940,7 +997,7 @@ pub fn trait_params(k: &crate::names::Crate, def: u32) -> Vec<&str> {
             continue;
         };
         if let Kind::Generic(g) = ast.node(node).kind
-            && ast.generic(g).kind != crate::syntax::GenericKind::Lifetime
+            && (ast.generic(g).kind == crate::syntax::GenericKind::Lifetime) == lifetimes
         {
             let name = &source.text[ast.generic(g).name.range()];
             out.push(name.strip_prefix("r#").unwrap_or(name));

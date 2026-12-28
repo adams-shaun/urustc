@@ -7,7 +7,7 @@ pub trait Lookup {}
 #[diagnostic::on_const(message = "could not evaluate {Self}", note = "use a runtime call")]
 impl Lookup for u8 {}
 
-#[cfg_attr(not(empty), diagnostic::on_unmatched_args(note = "call {This} with no arguments"))]
+#[cfg_attr(not(empty), diagnostic::on_unmatched_args(note = "call {this} with no arguments"))]
 #[cfg_attr(empty, diagnostic::on_unmatched_args())]
 macro_rules! answer {
     () => { 34u8 };

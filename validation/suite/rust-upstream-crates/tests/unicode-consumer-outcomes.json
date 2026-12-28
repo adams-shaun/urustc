@@ -48,7 +48,7 @@
         "stream-safe and CJK variants"
       ],
       "source_sha256": "a8642556fdd403529538e131cf6fa342e54c30b936be705794001478bf9ebcb5",
-      "stdout_sha256": "919ad39fc7188010434a44f783680e396e5b5ad4ea3faac95ca0da389cb28498"
+      "stdout_sha256": "8a91baf722d6d4a9ddf47aa34f60c5ef573b1e11623e56210863305433d5da67"
     },
     {
       "name": "identifiers",

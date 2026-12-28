@@ -1,4 +1,4 @@
-#![feature(abi_unadjusted, link_llvm_intrinsics, prfchw_target_feature)]
+#![feature(link_llvm_intrinsics, prfchw_target_feature)]
 #![allow(internal_features)]
 
 use std::{

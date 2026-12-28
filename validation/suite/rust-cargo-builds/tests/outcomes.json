@@ -1004,27 +1004,150 @@
     },
     {
       "name": "json-unused-externs",
-      "stdin": "emit_names.rs",
-      "directories": [
-        "out"
+      "files": [
+        "emit_names.rs",
+        "uses_extern.rs"
       ],
-      "args": [
-        "--crate-type",
-        "lib",
-        "--emit=metadata",
-        "--error-format=json",
-        "--json=unused-externs",
-        "--out-dir",
-        "out",
-        "-"
+      "compare": "unused-externs",
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--crate-name",
+            "used",
+            "emit_names.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--crate-name",
+            "unused",
+            "emit_names.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--error-format=json",
+            "--json=unused-externs",
+            "-W",
+            "unused-crate-dependencies",
+            "--extern",
+            "unused=libunused.rmeta",
+            "--extern",
+            "used=libused.rmeta",
+            "uses_extern.rs"
+          ],
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "json-unused-externs-denied",
+      "files": [
+        "emit_names.rs",
+        "uses_extern.rs"
       ],
-      "status": 0,
-      "compare": "status",
-      "difference": {
-        "status": 1,
-        "names": "--json=unused-externs",
-        "class": "later"
-      }
+      "compare": "unused-externs",
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--crate-name",
+            "used",
+            "emit_names.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--crate-name",
+            "unused",
+            "emit_names.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--error-format=json",
+            "--json=unused-externs",
+            "-D",
+            "unused-crate-dependencies",
+            "--extern",
+            "unused=libunused.rmeta",
+            "--extern",
+            "used=libused.rmeta",
+            "uses_extern.rs"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
+      "name": "json-unused-externs-silent",
+      "files": [
+        "emit_names.rs",
+        "uses_extern.rs"
+      ],
+      "compare": "unused-externs",
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--crate-name",
+            "used",
+            "emit_names.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--crate-name",
+            "unused",
+            "emit_names.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "--error-format=json",
+            "--json=unused-externs-silent",
+            "-D",
+            "unused-crate-dependencies",
+            "--extern",
+            "unused=libunused.rmeta",
+            "--extern",
+            "used=libused.rmeta",
+            "uses_extern.rs"
+          ],
+          "status": 0
+        }
+      ]
     },
     {
       "name": "remap-path-prefix",

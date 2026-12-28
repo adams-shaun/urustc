@@ -1,5 +1,5 @@
 //! The storage of a `#[thread_local]` static ends with its thread, so a
-//! borrow of it ends with the function that takes it.
+//! borrow of it is no `'static` one.
 #![feature(thread_local)]
 
 use std::cell::Cell;
@@ -13,10 +13,10 @@ fn inside() -> u32 {
     level.get()
 }
 
-fn returned() -> &'static Cell<u32> {
-    &LEVEL
+fn forever<T: 'static>(kept: T) -> T {
+    kept
 }
 
 fn main() {
-    println!("{} {}", inside(), returned().get());
+    println!("{} {}", inside(), forever(&LEVEL).get());
 }

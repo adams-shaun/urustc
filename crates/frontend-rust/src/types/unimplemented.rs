@@ -281,21 +281,46 @@ impl Body<'_, '_> {
                 .collect(),
             false => crate::lints::attrs::trait_params(k, def),
         };
-        // A pinned trait's `{This}` is its name, as rustc's trimmed path
-        // prints it (`box-not-display.rs`: "`NotDisplay` doesn't
-        // implement `Display`").
+        // A pinned trait's `{this}` (`{This}` before Rust 1.99) is its
+        // name, as rustc's trimmed path prints it (`box-not-display.rs`:
+        // "`NotDisplay` doesn't implement `Display`"), `{this:path}` with
+        // its parameters and `{this:resolved}` with the goal's arguments.
         let this = directive
             .rustc
-            .then(|| self.cx.k.name(self.cx.k.defs[def as usize].name).to_owned());
+            .then(|| self.cx.k.name(self.cx.k.defs[def as usize].name));
+        // (No library trait with a directive has lifetimes.)
+        let lifetimes = match k.imported.contains(def) {
+            true => Vec::new(),
+            false => crate::lints::attrs::generic_names(k, def, true),
+        };
         let arg = |name: &str| match name {
             "Self" => args.first().cloned(),
-            "This" => this.clone(),
+            "this" | "This" => this.map(str::to_owned),
+            "this:path" => {
+                let names = lifetimes.iter().chain(&params);
+                this.map(|name| applied(name, names.map(|&p| p.to_owned())))
+            }
+            "this:resolved" => this.map(|name| {
+                let given = args.iter().skip(1).cloned();
+                match k.callable_kind(def) {
+                    Some(_) => format!("{name}{}", args.get(1).map_or("()", |a| a)),
+                    None => applied(name, lifetimes.iter().map(|_| "'_".to_owned()).chain(given)),
+                }
+            }),
             name => params
                 .iter()
                 .position(|p| *p == name)
                 .and_then(|at| args.get(at + 1).cloned()),
         };
         unimplemented::custom_text(directive.eval(&arg), base)
+    }
+}
+
+/// Trait `name` applied to `args`.
+fn applied(name: &str, args: impl Iterator<Item = String>) -> String {
+    match args.collect::<Vec<_>>().as_slice() {
+        [] => name.to_owned(),
+        args => format!("{name}<{}>", args.join(", ")),
     }
 }
 

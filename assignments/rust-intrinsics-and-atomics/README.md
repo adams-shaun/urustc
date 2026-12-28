@@ -27,7 +27,10 @@ reified calls must select the same typed operation.
   as counted transfers. Evaluate their operands once, preserve source
   bytes when the regions overlap in `copy`, and leave overwritten storage
   undropped. A transfer of zero bytes performs no load or store. Preserve
-  the address and alignment rules for the selected operation. The
+  the address and alignment rules for the selected operation. In a constant,
+  every counted pointer must be aligned for its type, that of `write_bytes`
+  [for a count of zero](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/byte-fill/packed-field-zero.rs)
+  too. The
   [union copy](../../validation/suite/rust-intrinsics-and-atomics/tests/overlapping-memory-native/nonoverlap-invalid-bool-control.rs)
   copies a byte through pointers to `bool` and inspects the result as a
   byte. Loading it as a Boolean would lose bits.

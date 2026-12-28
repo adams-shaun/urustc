@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-prefetch/main.rs",
-  "source_sha256": "c3ea7a5b5f323032d7b49df6c41810082a1becfb441d1025c3fb7567b546ffc4",
+  "source_sha256": "d4ed90abe8e3c01be56f394a6574444ffc507ba54b473cd3edf85dfa9acbe212",
   "required_cpu_features": [
     "sse2"
   ],

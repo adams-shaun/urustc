@@ -291,7 +291,7 @@ rustc's errors for unstable and removed options stay errors.
 | `-A`, `-W`, `--force-warn`, `-D`, `-F` and long forms | same | required | Tool lints such as `clippy::` are accepted, as rustc accepts them |
 | `--cap-lints` | same | required | |
 | `--error-format` | same | required | `human`, `json`, `short` |
-| `--json` | same | required | `diagnostic-short`, `diagnostic-rendered-ansi`, `artifacts`, `future-incompat` required; `unused-externs`, `unused-externs-silent`, `timings` later |
+| `--json` | same | required | `diagnostic-short`, `diagnostic-rendered-ansi`, `artifacts`, `future-incompat`, `unused-externs`, `unused-externs-silent` required; `timings` later |
 | `--color` | same | required | |
 | `--diagnostic-width` | same | required | |
 | `--test` | same | required | The generated harness of the handout's **Tests** requirement |

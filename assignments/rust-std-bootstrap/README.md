@@ -53,8 +53,11 @@ Each thread has its own copy of a `#[thread_local]` static. The attribute needs
 the [feature `thread_local`](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-thread-local-feature-reject/main.rs),
 which the library enables. The static's type needs no `Sync`. The copy ends
 with the thread, so a [borrow of it](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-thread-local-borrow-reject/main.rs)
-ends with the function or closure that takes it. A `static mut` and a foreign
-static are reached through a raw pointer, whose borrows nothing bounds. A
+ends with the function or closure that takes it. rustc 1.101 lets a function
+[return such a borrow](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-thread-local-returned-borrow-reject/main.rs)
+for `'static`, which another thread can then read after this one has ended.
+Reject it: safe code must not reach storage that is gone. A `static mut` and a
+foreign static are reached through a raw pointer, whose borrows nothing bounds. A
 constant and the [initial value of a static](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-thread-local-constant-reject/main.rs)
 are the same in every thread and cannot name such a static. The attribute
 belongs on [nothing but a static](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-thread-local-owner-reject/main.rs).

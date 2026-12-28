@@ -24,6 +24,8 @@ pub enum Problem {
     Malformed,
     Duplicate,
     UnknownParameter,
+    /// `{}`, `{0}` or a format specifier (`{Self:?}`).
+    Format,
 }
 
 impl Problem {
@@ -33,6 +35,9 @@ impl Problem {
             Problem::Duplicate => "duplicate on_unimplemented option",
             Problem::UnknownParameter => {
                 "on_unimplemented template names an unknown trait parameter"
+            }
+            Problem::Format => {
+                "on_unimplemented template takes named arguments without format specifiers"
             }
         }
     }
@@ -295,8 +300,15 @@ pub fn merge(first: &mut Directive, later: Directive, problems: &mut Vec<Problem
     first.filters.extend(later.filters);
 }
 
-/// The `{Name}` arguments of a template.
+/// The names a template's `{Name}` arguments give.
 fn arguments(template: &str) -> impl Iterator<Item = &str> {
+    placeholders(template)
+        .map(|argument| argument.split(':').next().unwrap_or(argument))
+        .filter(|name| !name.is_empty())
+}
+
+/// What is between the braces of each argument of a template.
+fn placeholders(template: &str) -> impl Iterator<Item = &str> {
     let mut rest = template;
     std::iter::from_fn(move || {
         loop {
@@ -307,11 +319,11 @@ fn arguments(template: &str) -> impl Iterator<Item = &str> {
                 continue;
             }
             let close = after.find('}')?;
-            let name = &after[..close];
+            let argument = &after[..close];
             rest = &after[close + 1..];
-            let name = name.split(':').next().unwrap_or(name);
-            if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                return Some(name);
+            let name = argument.split(':').next().unwrap_or(argument);
+            if name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                return Some(argument);
             }
         }
     })
@@ -330,14 +342,27 @@ impl Directive {
             .chain(self.notes.iter())
     }
 
+    /// Whether a template has a positional argument or a format specifier,
+    /// which diagnostics do not take (the internal form's `{this:path}`
+    /// and `{this:resolved}` are names).
+    pub fn formats(&self) -> bool {
+        let formats = |argument: &str| match argument.split_once(':') {
+            Some(("this", "path" | "resolved")) if self.rustc => false,
+            Some(_) => true,
+            None => argument.chars().all(|c| c.is_ascii_digit()),
+        };
+        self.templates().any(|t| placeholders(t).any(formats))
+            || self.filters.iter().any(|(_, d)| d.formats())
+    }
+
     /// Whether a template names something other than `Self` or one of
-    /// the trait's parameters (`ItemContext` and `This` in the internal
-    /// form).
+    /// the trait's parameters (`item_context` and `this` in the internal
+    /// form, `ItemContext` and `This` before Rust 1.99).
     pub fn names_unknown(&self, params: &[&str]) -> bool {
         let known = |name: &str| {
             name == "Self"
                 || params.contains(&name)
-                || (self.rustc && matches!(name, "This" | "ItemContext"))
+                || (self.rustc && matches!(name, "this" | "item_context" | "This" | "ItemContext"))
         };
         let own = self
             .templates()
@@ -396,8 +421,10 @@ fn format(template: &str, arg: &dyn Fn(&str) -> Option<String>) -> String {
         if let Some(stripped) = tail.strip_prefix('{')
             && let Some(close) = stripped.find('}')
         {
-            let name = stripped[..close].split(':').next().unwrap_or("");
-            match arg(name) {
+            // (`arg` knows the internal form's `this:path`.)
+            let argument = &stripped[..close];
+            let name = argument.split(':').next().unwrap_or("");
+            match arg(argument).or_else(|| arg(name)) {
                 Some(value) => out.push_str(&value),
                 None => out.push_str(&tail[..close + 2]),
             }

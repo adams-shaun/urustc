@@ -105,6 +105,9 @@ pub enum Lint {
     MisplacedDiagnosticAttributes,
     MalformedDiagnosticAttributes,
     MalformedDiagnosticFormatLiterals,
+    /// Warn by default (one behind a feature gate the crate does not
+    /// request is unknown too).
+    UnknownDiagnosticAttributes,
     /// Deny by default.
     ConflictingReprHints,
     UnreachablePatterns,
@@ -191,12 +194,13 @@ pub enum Lint {
     MethodCallOnDivergingInferVar,
 }
 
-const LINTS: [Lint; 43] = [
+const LINTS: [Lint; 44] = [
     Lint::UnusedMustUse,
     Lint::UnusedAttributes,
     Lint::MisplacedDiagnosticAttributes,
     Lint::MalformedDiagnosticAttributes,
     Lint::MalformedDiagnosticFormatLiterals,
+    Lint::UnknownDiagnosticAttributes,
     Lint::ConflictingReprHints,
     Lint::UnreachablePatterns,
     Lint::StaticMutRefs,
@@ -245,6 +249,7 @@ impl Lint {
             Lint::MisplacedDiagnosticAttributes => "misplaced_diagnostic_attributes",
             Lint::MalformedDiagnosticAttributes => "malformed_diagnostic_attributes",
             Lint::MalformedDiagnosticFormatLiterals => "malformed_diagnostic_format_literals",
+            Lint::UnknownDiagnosticAttributes => "unknown_diagnostic_attributes",
             Lint::ConflictingReprHints => "conflicting_repr_hints",
             Lint::UnreachablePatterns => "unreachable_patterns",
             Lint::StaticMutRefs => "static_mut_refs",
@@ -306,6 +311,7 @@ fn named(name: &str) -> &'static [Lint] {
         "misplaced_diagnostic_attributes" => &[Lint::MisplacedDiagnosticAttributes],
         "malformed_diagnostic_attributes" => &[Lint::MalformedDiagnosticAttributes],
         "malformed_diagnostic_format_literals" => &[Lint::MalformedDiagnosticFormatLiterals],
+        "unknown_diagnostic_attributes" => &[Lint::UnknownDiagnosticAttributes],
         "unused" => &[
             Lint::UnusedMustUse,
             Lint::UnusedAttributes,
@@ -317,6 +323,7 @@ fn named(name: &str) -> &'static [Lint] {
             Lint::MisplacedDiagnosticAttributes,
             Lint::MalformedDiagnosticAttributes,
             Lint::MalformedDiagnosticFormatLiterals,
+            Lint::UnknownDiagnosticAttributes,
         ],
         "conflicting_repr_hints" => &[Lint::ConflictingReprHints],
         "future_incompatible" => &[
@@ -396,6 +403,7 @@ pub struct Levels {
 impl Levels {
     const DEFAULT: Levels = Levels {
         levels: [
+            Level::Warn,
             Level::Warn,
             Level::Warn,
             Level::Warn,

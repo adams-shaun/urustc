@@ -8,7 +8,7 @@ use crate::syntax::{Kind, NodeId};
 impl Session<'_> {
     /// The custom message of an invocation of `macro_rules!` macro `mac`
     /// that no rule matches: its definition's
-    /// `#[diagnostic::on_unmatched_args]` directive with `{This}` its
+    /// `#[diagnostic::on_unmatched_args]` directive with `{this}` its
     /// name, when the definition's crate requests
     /// `diagnostic_on_unmatched_args`
     /// (`diagnostic-directives/macro-custom-mismatch`; without the
@@ -44,7 +44,7 @@ impl Session<'_> {
             "on_unmatched_args",
         )?;
         let name = k.name(rec.name).to_owned();
-        let rendered = directive.eval(&|arg| (arg == "This").then(|| name.clone()));
+        let rendered = directive.eval(&|arg| (arg == "this").then(|| name.clone()));
         crate::lints::unimplemented::custom_text(rendered, crate::macros::msg::NO_RULE)
     }
 }

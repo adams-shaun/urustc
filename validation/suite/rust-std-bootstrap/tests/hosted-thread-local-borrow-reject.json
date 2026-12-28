@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-thread-local-borrow-reject/main.rs",
-  "source_sha256": "516cbb835e300878eae23be5538293aaeabd849f498fda03176b127e96fed232",
+  "source_sha256": "3b0222baba6fd4a39838cd9d347fe90b0e433794b3003a1bc7d29c80bd0c2a08",
   "rustc_bootstrap": true,
   "compile_error": {
     "rustc_status": 1,

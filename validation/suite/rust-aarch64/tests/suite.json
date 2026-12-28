@@ -77,6 +77,8 @@
       "pa42/vector-lane-moves",
       "pa42/vector-mask-asm",
       "pa42/vector-operations",
+      "pa42/vector-packs-and-shifts",
+      "pa42/vector-packs-and-shifts-avx512",
       "pa42/vnni",
       "pa42/vpclmul",
       "pa42/wide-division",

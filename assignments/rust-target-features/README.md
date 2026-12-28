@@ -125,6 +125,13 @@ can check AVX-512 code generation. A second machine with the required flags
 also checks its behavior. The runner counts the programs that it only compiled. A failed
 build or a mismatch on a supported case fails the check.
 
+The library calls LLVM's intrinsics for
+[packs, averages, high products and shifts by a count per lane](../../validation/suite/rust-target-features/tests/spec/hosted-vector-packs-and-shifts/main.rs).
+Each is one instruction. A pack saturates and works on every 128-bit part by
+itself. A shift by the lane's width or more leaves zero, or the sign of an
+arithmetic one. The program compares each result with the same operation on
+scalars, also [in AVX-512](../../validation/suite/rust-target-features/tests/hosted-vector-packs-and-shifts-avx512.json).
+
 The [timestamp intrinsic](../../validation/suite/rust-target-features/tests/spec/hosted-timestamp-pair/main.rs)
 produces a 64-bit counter and a separate 32-bit auxiliary value.
 Preserve both outputs when the wrapper is called through a function

@@ -61,9 +61,7 @@
       "llvm.x86.tilestored64",
       "llvm.x86.tilestored64.internal",
       "llvm.x86.tilezero",
-      "llvm.x86.tilezero.internal",
-      "llvm.x86.tmmultf32ps",
-      "llvm.x86.tmmultf32ps.internal"
+      "llvm.x86.tilezero.internal"
     ],
     "avx-ne-convert": [
       "llvm.x86.vbcstnebf162ps128",

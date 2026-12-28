@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-vector-packs-and-shifts/main.rs",
+  "source_sha256": "55de4b7fde3b7d8366badc9b439981c7b513f8cbcb59d6912cf1d2d229beff6f",
+  "required_cpu_features": [
+    "avx2",
+    "sse4_1"
+  ],
+  "stdout": "26 operations of 128 and 256 bits agree with their scalars\n"
+}

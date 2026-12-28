@@ -698,8 +698,8 @@ impl<'a> Analysis<'a> {
     /// aggregate with a `#[diagnostic::on_move]` directive
     /// (`diagnostic-directives/move-custom-failure`, `move-branch`; a
     /// local that was never initialized keeps `base`,
-    /// `move-uninitialized`): its message with `{This}` the aggregate's
-    /// name and its type parameters by name, label and notes.
+    /// `move-uninitialized`): its message with `{this}` and `{Self}` the
+    /// aggregate's name and its type parameters by name, label and notes.
     fn on_move_message(&self, local: u32, base: &'static str) -> Option<&'static str> {
         let ty = self.b.locals[self.locals + local as usize].ty;
         let types = &self.typed.types;
@@ -712,7 +712,7 @@ impl<'a> Analysis<'a> {
         let args = types.list(targs);
         let render = |t| crate::types::unimplemented::render_type(self.k, self.typed, t);
         let arg = |n: &str| match n {
-            "This" => Some(name.clone()),
+            "this" | "Self" => Some(name.clone()),
             n => params
                 .iter()
                 .position(|p| *p == n)
