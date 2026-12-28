@@ -44,6 +44,7 @@ pub(super) const UNINIT: &str = "constant union scalar read uses uninitialized b
 pub(super) const INVALID_BOOL: &str = "constant union scalar read has invalid bool representation";
 pub(super) const INVALID_CHAR: &str = "constant union scalar read has invalid char representation";
 pub(super) const INVALID_DISCR: &str = "constant enum read has an invalid discriminant";
+pub(crate) const NO_VALUE: &str = "constant value has an uninhabited type";
 pub(super) const PATTERN_RANGE: &str = "value is outside its scalar pattern range";
 pub(super) const DANGLING: &str = "constant reference is dangling without allocation provenance";
 pub(super) const SYMBOLIC: &str =
@@ -1282,6 +1283,7 @@ impl Eval<'_, '_> {
                 Some(c) => Value::Char(u32::from(c)),
                 None => return Err(INVALID_CHAR.into()),
             },
+            ty::NEVER => return Err(NO_VALUE.into()),
             _ => match ty::as_float(t) {
                 Some(FloatTy::F32) => Value::Float(
                     f64::from(f32::from_bits(image.read(at, 4)? as u32)),
@@ -1362,7 +1364,7 @@ impl Eval<'_, '_> {
             return fields_of(adt.first, run);
         }
         match self.enum_form(a, env, depth)? {
-            Form::Empty => Err(NOT_CONSTANT.into()),
+            Form::Empty => Err(NO_VALUE.into()),
             Form::Compact(e) => {
                 let v = self.compact_variant(a, &e, image, at)?;
                 let offsets = &e.offsets[self.first_field(a, v)..];

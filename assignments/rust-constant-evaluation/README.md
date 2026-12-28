@@ -66,6 +66,11 @@ evaluating checked constant bodies, and inspecting the resulting values.
   [zero size](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-zero-sized-assertions/main.rs)
   whose value is discarded: `const CHECK: () = assert!(..)` is how a generic
   type states [what its arguments must satisfy](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-zero-sized-assertion-reject/main.rs).
+- Reject a constant that would be a value of [a type without values](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-uninhabited-values/main.rs),
+  however it is made: `transmute::<(), Void>(())` ends the evaluation. A
+  constant of type `Option<Void>` or `[Void; 0]` has a value, and so has one
+  whose evaluation avoids the call. No static may have such a type, not even a
+  foreign one (`uninhabited_static`, an error by default).
 - Preserve ownership and cleanup obligations. A const function can transfer
   an owned result to its caller. A value that needs runtime destruction
   cannot be discarded during constant evaluation. Check the source rule

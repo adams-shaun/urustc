@@ -49,6 +49,7 @@ use crate::bodies::{Place, Role, Rvalue, StmtKind, Term};
 use crate::lints::longeval;
 use crate::names::{FxMap, NONE};
 use crate::syntax::NodeId;
+use crate::types::NO_VALUE;
 use crate::types::layout::NULL_CARRIER;
 use crate::types::ty::{TyId, TyKind};
 
@@ -641,11 +642,12 @@ impl Lower<'_> {
                 let value = top.e.vals.get(value).ok_or(Stop::Unsupported)?;
                 return Ok(Flow::Return(Value::clone(value)));
             }
-            Term::Unreachable
-            | Term::Open
-            | Term::Resume
-            | Term::Suspend { .. }
-            | Term::Cancelled => return Err(Stop::Unsupported),
+            // After a call that made a value of a type without one, by a
+            // transmute or through a raw pointer.
+            Term::Unreachable => return Err(Stop::Fault(NO_VALUE)),
+            Term::Open | Term::Resume | Term::Suspend { .. } | Term::Cancelled => {
+                return Err(Stop::Unsupported);
+            }
         };
         top.block = next as usize;
         top.at = self.b.blocks[top.e.frame.blocks + top.block].first;

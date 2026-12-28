@@ -49,6 +49,7 @@ pub mod staticrefs;
 pub mod syntaxgates;
 pub mod targetfeatures;
 pub mod unimplemented;
+pub mod uninhabited;
 pub mod unreachable;
 pub mod unsafeops;
 
@@ -193,10 +194,12 @@ pub enum Lint {
     /// Warn by default (typing reports the call as it reaches it,
     /// [`unsafeops`]).
     MethodCallOnDivergingInferVar,
+    /// Deny by default ([`uninhabited`]).
+    UninhabitedStatic,
     FloatLiteralF32Fallback,
 }
 
-const LINTS: [Lint; 45] = [
+const LINTS: [Lint; 46] = [
     Lint::UnusedMustUse,
     Lint::UnusedAttributes,
     Lint::MisplacedDiagnosticAttributes,
@@ -241,6 +244,7 @@ const LINTS: [Lint; 45] = [
     Lint::UnconditionalPanic,
     Lint::CoherenceLeakCheck,
     Lint::MethodCallOnDivergingInferVar,
+    Lint::UninhabitedStatic,
     Lint::FloatLiteralF32Fallback,
 ];
 
@@ -291,6 +295,7 @@ impl Lint {
             Lint::UnconditionalPanic => "unconditional_panic",
             Lint::CoherenceLeakCheck => "coherence_leak_check",
             Lint::MethodCallOnDivergingInferVar => "method_call_on_diverging_infer_var",
+            Lint::UninhabitedStatic => "uninhabited_static",
             Lint::FloatLiteralF32Fallback => "float_literal_f32_fallback",
         }
     }
@@ -337,6 +342,7 @@ fn named(name: &str) -> &'static [Lint] {
             Lint::NoLinkAttributes,
             Lint::CoherenceLeakCheck,
             Lint::MethodCallOnDivergingInferVar,
+            Lint::UninhabitedStatic,
             Lint::FloatLiteralF32Fallback,
         ],
         "unreachable_patterns" => &[Lint::UnreachablePatterns],
@@ -383,6 +389,7 @@ fn named(name: &str) -> &'static [Lint] {
         "unconditional_panic" => &[Lint::UnconditionalPanic],
         "coherence_leak_check" => &[Lint::CoherenceLeakCheck],
         "method_call_on_diverging_infer_var" => &[Lint::MethodCallOnDivergingInferVar],
+        "uninhabited_static" => &[Lint::UninhabitedStatic],
         "float_literal_f32_fallback" => &[Lint::FloatLiteralF32Fallback],
         _ => &[],
     }
@@ -453,6 +460,7 @@ impl Levels {
             Level::Deny,
             Level::Warn,
             Level::Warn,
+            Level::Deny,
             Level::Warn,
         ],
         group_forbid: 0,

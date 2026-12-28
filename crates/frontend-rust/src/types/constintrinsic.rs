@@ -61,8 +61,8 @@
 use std::borrow::Cow;
 
 use super::constlayout::{
-    DANGLING, INVALID_BOOL, INVALID_CHAR, INVALID_DISCR, Image, LErr, NICHE_PROFILE, PATTERN_RANGE,
-    SYMBOLIC, UNINIT,
+    DANGLING, INVALID_BOOL, INVALID_CHAR, INVALID_DISCR, Image, LErr, NICHE_PROFILE, NO_VALUE,
+    PATTERN_RANGE, SYMBOLIC, UNINIT,
 };
 use super::consttype::MTy;
 use super::discr::{
@@ -108,6 +108,7 @@ pub(super) fn is_fault(message: &str) -> bool {
             | INVALID_BOOL
             | INVALID_CHAR
             | INVALID_DISCR
+            | NO_VALUE
             | PATTERN_RANGE
             | DANGLING
             | SYMBOLIC

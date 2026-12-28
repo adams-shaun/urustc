@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-uninhabited-values/main.rs",
+  "source_sha256": "fa9645fc288517d7bad69787dbbe51d2031af5d119fac0fd33db4225215cffb6",
+  "opponents": [
+    {
+      "cfg": "constant",
+      "oracle": "constant value has an uninhabited type"
+    },
+    {
+      "cfg": "field",
+      "oracle": "constant value has an uninhabited type"
+    },
+    {
+      "cfg": "chosen",
+      "oracle": "constant value has an uninhabited type"
+    },
+    {
+      "cfg": "unreachable",
+      "oracle": "constant evaluation enters unreachable code"
+    },
+    {
+      "cfg": "statics",
+      "oracle": "static of uninhabited type"
+    }
+  ],
+  "stdout": "None [] [] 5 2\n0\n"
+}

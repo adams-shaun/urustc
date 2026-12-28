@@ -39,6 +39,9 @@ use crate::types::ty::{TyId, TyKind};
 /// The reference's fault for a field ordinal past the variant's.
 const FIELD_BOUNDS: &str = "source offset_of field ordinal is out of bounds";
 
+/// `unreachable_unchecked()` called.
+const REACHED: &str = "constant evaluation enters unreachable code";
+
 impl Lower<'_> {
     /// The value of call `id` of `e`'s body, a call of the declared
     /// intrinsic function item `item`.
@@ -70,6 +73,7 @@ impl Lower<'_> {
             ("copy", _) => return self.ev_ptr_call(e, id, PTR_COPY),
             ("copy_nonoverlapping", _) => return self.ev_ptr_call(e, id, PTR_COPY_NONOVERLAPPING),
             ("write_bytes", _) => return self.ev_ptr_call(e, id, PTR_WRITE_BYTES),
+            ("unreachable", _) => return Err(Stop::Fault(REACHED)),
             ("offset" | "arith_offset", &[ptr, count]) => {
                 let list = self.typed.types.list(targs);
                 let t = *list.first().ok_or(Stop::Unsupported)?;

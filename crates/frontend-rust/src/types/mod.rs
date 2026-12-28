@@ -129,6 +129,7 @@ mod targetfeatures;
 pub(crate) mod transmute;
 pub mod typeid;
 mod valuewf;
+pub(crate) use constlayout::NO_VALUE;
 pub use cstr::check_late;
 mod ahead;
 mod cmplib;
