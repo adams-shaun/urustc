@@ -1259,6 +1259,7 @@
     "pa27/tests/hosted-raw-static-cycles.json",
     "pa27/tests/hosted-str-cell-tail.json",
     "pa41/tests/hosted-drop-and-derive-lints.json",
+    "pa41/tests/hosted-forced-keywords.json",
     "pa20/tests/hosted-quantified-assoc-lifetimes.json",
     "pa20/tests/hosted-composite-copy-fields.json",
     "pa20/tests/hosted-const-supertrait-outlives.json",

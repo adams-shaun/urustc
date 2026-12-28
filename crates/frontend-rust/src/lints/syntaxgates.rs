@@ -1,7 +1,8 @@
 //! The unstable syntax rustc's `rustc_ast_passes::feature_gate` refuses
 //! and no other rule here does: const traits and their bounds, `async`
-//! trait bounds, `final` trait functions, `X..` patterns in slices and
-//! the `Fn` family's arguments without their parentheses.
+//! trait bounds, `final` trait functions, `X..` patterns in slices, the
+//! `Fn` family's arguments without their parentheses, and `k#` before a
+//! word wherever a file has it.
 //!
 //! The reference gates none of them, and the course's `no_core` fixtures
 //! write const traits without the request. So only the hosted
@@ -10,6 +11,7 @@
 //! Each is one pass over its syntax.
 
 use super::{LResult, LintError, Linter};
+use crate::lexer::{Lexer, TokenKind};
 use crate::names::{Crate, NONE, Ns, Target, walk};
 use crate::syntax::{Ast, BOUND_PLAIN, ItemKind, Kind, ModifierKind, NodeId, PatFlavor};
 
@@ -23,6 +25,7 @@ const SLICE_RANGES: (&str, &str) = (
     "half_open_range_patterns_in_slices",
     "`X..` patterns in slices are experimental",
 );
+const FORCED_KEYWORDS: (&str, &str) = ("forced_keywords", "forced keywords are experimental");
 const ANGLE_ARGS: (&str, &str) = (
     "unboxed_closures",
     "angle-bracket call trait bounds require unboxed_closures",
@@ -58,6 +61,11 @@ pub fn check(linter: &Linter<'_>) -> LResult<()> {
         }
         for file in files {
             let source = &k.files[file as usize];
+            if let Some(at) = forced_keyword(linter, file)
+                && !linter.requests(file, FORCED_KEYWORDS.0)
+            {
+                return Err(LintError::new(file, at, FORCED_KEYWORDS.1));
+            }
             for id in 0..source.ast.nodes().len() as u32 {
                 let id = NodeId::from_index(id);
                 let Some((at, (feature, message))) = gated(&source.ast, &source.text, id) else {
@@ -73,6 +81,35 @@ pub fn check(linter: &Linter<'_>) -> LResult<()> {
         }
     }
     angle_args(linter)
+}
+
+/// The first `k#word` in the text that unit `file` was read with. rustc
+/// refuses it as it lexes, so also in a macro's input and in an item that
+/// `cfg` removes.
+fn forced_keyword(linter: &Linter<'_>, file: u32) -> Option<u32> {
+    let k = linter.k;
+    let state = &linter.expanded.state;
+    // Another crate's macro was read there, with that crate's features.
+    if state.imported_unit(file).is_some() {
+        return None;
+    }
+    let text = &k.files[file as usize].text;
+    let own = state.files[file as usize].src_len as usize;
+    let text = &text[..own.min(text.len())];
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    while let Some(sign) = crate::source::find_byte(bytes, at, b'#') {
+        if sign > 0 && bytes[sign - 1] == b'k' {
+            let mut lexer = Lexer::new(text);
+            lexer.set_legacy(!k.edition_of(file).at_least_2021());
+            return lexer
+                .map_while(Result::ok)
+                .find(|token| token.kind == TokenKind::ForcedKeyword)
+                .map(|token| token.span.lo);
+        }
+        at = sign + 1;
+    }
+    None
 }
 
 /// A callable trait of an ordinary hosted crate's path with angle

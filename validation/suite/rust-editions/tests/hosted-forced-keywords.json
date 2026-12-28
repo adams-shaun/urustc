@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-forced-keywords/input.rs": "a9a0733a6241c93e6d738dbd52f577180a0929c23ff6d162bdb24a610a0a831c",
+    "spec/hosted-forced-keywords/main.rs": "a65f3852004b4450bf53b4e775afaccafc87f5c6450850618c40a691a706eaa0",
+    "spec/hosted-forced-keywords/output.rs": "0863a9dd19954580ab7dd3be60efdcc68f830a31a266c3fb8af0dfadf8299d14",
+    "spec/hosted-forced-keywords/removed.rs": "5a83430f053e1fb08cd7b40833908601ee61dbd91583275e77232d05266741ac"
+  },
+  "guests": [
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-forced-keywords/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "input",
+      "oracle": "forced keywords are experimental"
+    },
+    {
+      "cfg": "output",
+      "oracle": "forced keywords are experimental"
+    },
+    {
+      "cfg": "removed",
+      "oracle": "forced keywords are experimental"
+    }
+  ],
+  "stdout": "k#fn 3\n0\n"
+}

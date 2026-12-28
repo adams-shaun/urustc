@@ -114,7 +114,7 @@ The rows marked "own" were added later. At import, the file column counts tracke
 | PA38 | [rust-proc-macro-host](rust-proc-macro-host/README.md) | 88 | — | Host tools and procedural macro execution |
 | PA39 | [rust-derive-and-attributes](rust-derive-and-attributes/README.md) | 46 | — | Derive and attribute macro expansion |
 | PA40 | [rust-panic-unwinding](rust-panic-unwinding/README.md) | 82 | 9 | Panic strategies, cleanup and runtime interfaces |
-| PA41 | [rust-editions](rust-editions/README.md) | 1,962 | 460 | Edition differences and remaining attribute semantics |
+| PA41 | [rust-editions](rust-editions/README.md) | 1,967 | 460 | Edition differences and remaining attribute semantics |
 | PA42 | [rust-target-features](rust-target-features/README.md) | 1,075 | 78 | Target configuration, SIMD, assembly and ABI obligations |
 | PA43 | [rust-async-lowering](rust-async-lowering/README.md) | 259 | 22 | Suspension, liveness and future state machines |
 | PA44 | [rust-async-ownership](rust-async-ownership/README.md) | 322 | 12 | Pinning, cancellation and borrowing across suspension |
@@ -123,4 +123,4 @@ The rows marked "own" were added later. At import, the file column counts tracke
 | own | [rust-aarch64](rust-aarch64/README.md) | 53 | — | A second target: calls, NEON, assembly and Cargo builds for Arm64 Linux |
 | own | [rust-wasi](rust-wasi/README.md) | 36 | — | A target with 32-bit words and no operating system: calls, imports, vectors and Cargo builds for WASI |
 | PA46 | [rust-frontend-acceptance](rust-frontend-acceptance/README.md) | 52 | 10 | Cross-feature programs, hosted execution and full self-hosting |
-| **Total** | **49 groups** | **82,846** | **15,817** | 38 case manifests and 12 suite descriptors, including both for PA46 |
+| **Total** | **49 groups** | **82,851** | **15,817** | 38 case manifests and 12 suite descriptors, including both for PA46 |

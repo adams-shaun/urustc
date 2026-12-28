@@ -189,6 +189,9 @@ with [2021](../../validation/suite/rust-editions/tests/spec/edition-tokens/reser
 source edition determines when an unknown prefix is reserved. Diagnose
 it before choosing a macro rule, even when the matcher accepts either
 token. Inserting a space keeps the two tokens separate in both editions.
+From 2021 on `k#fn` is one token, and an experimental one. Refuse it where you
+[read the file](../../validation/suite/rust-editions/tests/spec/hosted-forced-keywords/main.rs),
+as no later step may see the input of a macro or an item that `cfg` removes.
 
 Use paired programs that differ only in edition or attribute placement.
 Cover capture, drop scope, macro fragments, inherited lint levels,
