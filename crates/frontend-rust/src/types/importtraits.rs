@@ -15,8 +15,12 @@ use super::imported::bad_import;
 use super::traits::{ImplDecl, TraitDecl, TraitPred, TraitRef};
 use super::ty::List;
 use super::{Cx, TResult};
+use crate::metadata::nominal::{FamilyRecord, OutlivesSubject};
 use crate::metadata::{Decl, DeclKind, ParamRecord, PredRecord};
 use crate::names::NONE;
+
+/// The outlives predicates of a declaration's record.
+type Outlives = Vec<(OutlivesSubject, u32)>;
 
 impl Cx<'_> {
     /// Declares imported trait `def` (crate `c`), its members and every
@@ -244,38 +248,14 @@ impl Cx<'_> {
         if !outlives.is_empty() {
             self.import_trait_outlives(c, def, outlives)?;
         }
-        if constraints.iter().any(|own| !own.is_empty()) {
-            let [supers, results] = constraints;
-            let mut own = super::constraints::TraitConstraints::default();
-            for (from, to) in [(supers, &mut own.supers), (results, &mut own.results)] {
-                let (from, end) = self.import_outlives(c, from)?;
-                to.extend_from_slice(&self.out.predicates[from as usize..end as usize]);
-            }
-            (self.out.traits.constraint_outlives).insert(def, own.into());
-        }
+        self.import_constraints(c, def, constraints)?;
         // Its associated types' user-trait bounds, once it is declared.
         for (a, preds) in bounded {
             let range = self.import_preds(c, &preds)?;
             self.out.traits.pred_range.insert(a, range);
             self.note_nested_bounds(a);
         }
-        // The generic ones' contracts, which a client's impl must meet
-        // (version 41; alloc's `AsyncFnMut for Box<F>`).
-        for (a, family) in contracts {
-            let preds = self.import_preds(c, &family.preds)?;
-            let (from, to) = self.import_outlives(c, family.outlives)?;
-            let outlives = self.out.predicates[from as usize..to as usize].to_vec();
-            if let Some(f) = self.out.traits.families.get_mut(&a) {
-                (f.preds, f.outlives) = (preds, outlives);
-            }
-            if !family.constraints.is_empty() {
-                let (from, to) = self.import_outlives(c, family.constraints)?;
-                let own = self.out.predicates[from as usize..to as usize].to_vec();
-                let all = &mut self.out.traits.constraint_outlives;
-                let all = std::sync::Arc::make_mut(all.entry(def).or_default());
-                all.families.push((a, own));
-            }
-        }
+        self.import_contracts(c, def, contracts)?;
         // A provided method waits until something names it: `Iterator` has
         // 70 whose types are 30 adapters with all their impls. The crate
         // does by a name it writes (a call, a path, an impl's own method)
@@ -303,6 +283,54 @@ impl Cx<'_> {
         // it is a head too, its objects' principal.
         self.out.decoding.stated_traits.push(def);
         self.out.decoding.stated_heads.push(def);
+        Ok(())
+    }
+
+    /// Imports the lifetime predicates that the constraints of trait `def`'s
+    /// supertraits and of its methods' results write
+    /// ([`Cx::trait_constraints`]).
+    fn import_constraints(
+        &mut self,
+        c: u32,
+        def: u32,
+        [supers, results]: [Outlives; 2],
+    ) -> TResult<()> {
+        if supers.is_empty() && results.is_empty() {
+            return Ok(());
+        }
+        let mut own = super::constraints::TraitConstraints::default();
+        for (from, to) in [(supers, &mut own.supers), (results, &mut own.results)] {
+            let (from, end) = self.import_outlives(c, from)?;
+            to.extend_from_slice(&self.out.predicates[from as usize..end as usize]);
+        }
+        (self.out.traits.constraint_outlives).insert(def, own.into());
+        Ok(())
+    }
+
+    /// Imports the contracts of trait `def`'s generic associated types, which
+    /// a client's impl must meet (version 41; alloc's `AsyncFnMut for
+    /// Box<F>`).
+    fn import_contracts(
+        &mut self,
+        c: u32,
+        def: u32,
+        contracts: Vec<(u32, FamilyRecord)>,
+    ) -> TResult<()> {
+        for (a, family) in contracts {
+            let preds = self.import_preds(c, &family.preds)?;
+            let (from, to) = self.import_outlives(c, family.outlives)?;
+            let outlives = self.out.predicates[from as usize..to as usize].to_vec();
+            if let Some(f) = self.out.traits.families.get_mut(&a) {
+                (f.preds, f.outlives) = (preds, outlives);
+            }
+            if !family.constraints.is_empty() {
+                let (from, to) = self.import_outlives(c, family.constraints)?;
+                let own = self.out.predicates[from as usize..to as usize].to_vec();
+                let all = &mut self.out.traits.constraint_outlives;
+                let all = std::sync::Arc::make_mut(all.entry(def).or_default());
+                all.families.push((a, own));
+            }
+        }
         Ok(())
     }
 
@@ -562,12 +590,7 @@ impl Cx<'_> {
     /// Records the outlives predicates of trait `def`'s header, those of
     /// `Self` ([`super::traits::Traits::self_outlives`]) and of its
     /// associated types (`where Self::Out: 'a`) as a source trait's.
-    fn import_trait_outlives(
-        &mut self,
-        c: u32,
-        def: u32,
-        outlives: Vec<(crate::metadata::nominal::OutlivesSubject, u32)>,
-    ) -> TResult<()> {
+    fn import_trait_outlives(&mut self, c: u32, def: u32, outlives: Outlives) -> TResult<()> {
         let (from, to) = self.import_outlives(c, outlives)?;
         self.out.generics.entry(def).or_default().predicates = (from, to);
         let decl = &self.out.traits.decls[self.out.traits.of_def[&def] as usize];

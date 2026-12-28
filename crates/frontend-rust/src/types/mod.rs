@@ -163,6 +163,7 @@ pub mod inlineconst;
 pub mod instances;
 mod intrinsics;
 mod itembounds;
+mod itempreds;
 mod itemview;
 mod knownpick;
 pub mod layout;

@@ -5,14 +5,15 @@
 //! a committed auto condition that repeats a committed ancestor holds,
 //! and a chain that never repeats overflows at rustc's recursion limit.
 
-use super::TResult;
 use super::body::Body;
+use super::declproof::assumes_global;
 use super::infer::{T, View};
 use super::provisional::AutoGoal;
 use super::settled::Lifetimes;
 use super::solve::{Commit, EXHAUSTED, Outcome, UNPROVED};
 use super::traits::TraitRef;
-use super::ty::{Region, Subst, TyId, TyKind};
+use super::ty::{Region, Subst, TyId, TyKind, Types};
+use super::{Cx, TResult};
 use crate::names::{FxMap, NONE};
 use crate::syntax::NodeId;
 
@@ -808,5 +809,225 @@ impl Body<'_, '_> {
         let types = &self.cx.out.types;
         t.as_canon()
             .is_some_and(|c| !types.has_params(c) && !types.has_regions(c))
+    }
+}
+
+impl Cx<'_> {
+    /// Whether auto trait `trait_def` has an impl that may name `ty`'s
+    /// head (rustc's relevant impls): a blanket one, or one of that head.
+    pub(super) fn relevant_auto_impl(&mut self, trait_def: u32, ty: TyId) -> TResult<bool> {
+        let head = super::traits::head_key(&self.out.types, ty);
+        self.ready_trait_for(trait_def, head)?;
+        Ok(self.out.traits.relevant(trait_def, head))
+    }
+
+    /// Auto trait `trait_def` of `ty`, a type no relevant impl names:
+    /// rustc's structural candidate (the body solver's
+    /// `auto_components`). Each component meets it: elements, referents,
+    /// pointees and an aggregate's fields under its regions and types,
+    /// so a component's impl requires what it says of them (`impl A for
+    /// W<'static>` makes `S<'a>(W<'a>)` need `'a: 'static`); one an impl
+    /// may name, a parameter or a projection is a goal of its own.
+    pub(super) fn auto_proves(
+        &mut self,
+        env: &[TraitRef],
+        trait_def: u32,
+        ty: TyId,
+        depth: u32,
+        file: u32,
+        node: NodeId,
+    ) -> TResult<bool> {
+        let outer = self.proofs.cycles.take();
+        let held = self.auto_walk(env, trait_def, ty, depth, file, node);
+        self.proofs.cycles = match (outer, self.proofs.cycles) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        held
+    }
+
+    /// [`Cx::auto_proves`]' walk. A component overflows rustc's
+    /// recursion limit as the body solver's does: a global goal is one
+    /// query, so a global component of another one starts afresh. A
+    /// proof that holds settles its global components for later ones
+    /// (`struct G{i}(W<S{i}>)` over a chain of N aggregates is linear).
+    fn auto_walk(
+        &mut self,
+        env: &[TraitRef],
+        trait_def: u32,
+        ty: TyId,
+        depth: u32,
+        file: u32,
+        node: NodeId,
+    ) -> TResult<bool> {
+        let keep = self.proofs.needs.is_some();
+        let global = |types: &Types, t: TyId| {
+            !types.has_params(t) && !types.has_regions(t) && !types.has_projections(t)
+        };
+        self.forget_rolled();
+        let first = if global(&self.out.types, ty) {
+            AUTO_DEPTH
+        } else {
+            AUTO_DEPTH + 1
+        };
+        let mut seen: FxMap<TyId, ()> = FxMap::default();
+        let mut stack = vec![(ty, first)];
+        let mut kids: Vec<TyId> = Vec::new();
+        let waits = self.leaks.found.len();
+        let closure_waits = self.closure_owed.waits;
+        // The heads of the types the assumptions say meet the trait: a
+        // component of such a head is a goal of its own, which an
+        // assumption may decide (`where W<T>: Send` proves `(W<T>,)`).
+        let assumed: Vec<u64> = {
+            let types = &self.out.types;
+            env.iter()
+                .filter(|a| a.def == trait_def)
+                .filter_map(|a| {
+                    types
+                        .list(a.targs)
+                        .first()
+                        .and_then(|&s| super::traits::head_key(types, s))
+                })
+                .collect()
+        };
+        while let Some((t, room)) = stack.pop() {
+            if room == 0 || seen.len() > AUTO_COMPONENTS {
+                return Ok(false);
+            }
+            if seen.insert(t, ()).is_some()
+                || self.proofs.step.is_none()
+                    && self.proofs.auto_proved.contains(&(t, trait_def))
+                    && !self.asks_captures(t)
+            {
+                continue;
+            }
+            let kind = self.out.types.kind(t);
+            // No impl names a pattern type: it has its base's traits.
+            if let TyKind::Pattern { base, .. } = kind {
+                stack.push((base, room));
+                continue;
+            }
+            let rigid = matches!(kind, TyKind::Param { .. } | TyKind::Projection { .. });
+            // A pointer a library implementation of a builtin auto trait
+            // decides is a goal of its own, decided by that rule.
+            let rule = self
+                .builtin_auto(trait_def)
+                .and_then(|i| super::autotraits::library_rule(i, kind));
+            let named = !assumed.is_empty()
+                && super::traits::head_key(&self.out.types, t)
+                    .is_some_and(|k| assumed.contains(&k));
+            if t != ty
+                && (rigid || rule.is_some() || named || self.relevant_auto_impl(trait_def, t)?)
+            {
+                if !self.proves(env, trait_def, &[t], &[], depth + 1, file, node)? {
+                    return Ok(false);
+                }
+                continue;
+            }
+            if let Some(rule) = rule {
+                use super::autotraits::Rule;
+                let held = match rule {
+                    Rule::Fails => false,
+                    Rule::Holds => true,
+                    Rule::Pointee(index) => {
+                        let pointee = super::autotraits::pointee(kind);
+                        let other = self.auto_def(index);
+                        self.proves(env, other, &[pointee], &[], depth + 1, file, node)?
+                    }
+                };
+                if !held {
+                    return Ok(false);
+                }
+                continue;
+            }
+            kids.clear();
+            if let TyKind::Closure { id, targs, .. } = self.out.types.kind(t) {
+                self.need_captures(trait_def, t, id);
+                kids = self.closure_components(id, targs);
+            }
+            let types = &self.out.types;
+            match types.kind(t) {
+                TyKind::Tuple(list) => kids.extend_from_slice(types.list(list)),
+                TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } | TyKind::Slice(elem) => {
+                    kids.push(elem)
+                }
+                TyKind::Pointer { pointee: e, .. } | TyKind::Reference { referent: e, .. } => {
+                    kids.push(e)
+                }
+                TyKind::Adt { def, targs, .. } if def == self.out.records.phantom_data => {
+                    kids.extend_from_slice(types.list(targs));
+                }
+                TyKind::Adt { def, args, targs } => {
+                    let Some(&at) = self.out.records.of_def.get(&def) else {
+                        continue;
+                    };
+                    let regions: Vec<Region> = types
+                        .list(args)
+                        .iter()
+                        .map(|&r| Region::from_raw(r))
+                        .collect();
+                    let targs: Vec<TyId> = types.list(targs).to_vec();
+                    let a = self.out.records.adts[at as usize];
+                    for v in a.first..a.first + a.count {
+                        kids.extend(self.out.records.variant_fields(v).iter().map(|f| f.ty));
+                    }
+                    for f in kids.iter_mut() {
+                        *f = self.out.types.subst(
+                            *f,
+                            Subst {
+                                regions: Some(&regions),
+                                types: &targs,
+                            },
+                        );
+                        if self.out.types.has_projections(*f) {
+                            *f = match keep {
+                                true => self.normalize_keeping(*f, env),
+                                false => self.normalize_assuming(*f, env),
+                            };
+                        }
+                    }
+                }
+                TyKind::Param { .. } | TyKind::Projection { .. } => return Ok(false),
+                // An opaque type meets it as its hidden type does.
+                TyKind::Opaque { id, args, targs } => {
+                    match self.leaked_hidden(trait_def, id, (args, targs)) {
+                        super::autotraits::Leaked::Hidden(hidden) => kids.push(hidden),
+                        super::autotraits::Leaked::Fails => return Ok(false),
+                        super::autotraits::Leaked::Holds => {}
+                    }
+                }
+                TyKind::Dynamic { .. } if !self.out.object_meets_auto(trait_def, t) => {
+                    return Ok(false);
+                }
+                _ => {}
+            }
+            if self.records_parts(trait_def, &kids) {
+                continue;
+            }
+            let types = &self.out.types;
+            let parent = global(types, t);
+            for &k in kids.iter().rev() {
+                let fresh = !parent && global(types, k);
+                stack.push((k, if fresh { AUTO_DEPTH } else { room - 1 }));
+            }
+        }
+        // Held under no unfinished goal and no assumption of a global
+        // type (which could decide a global component).
+        let own = self.proofs.stack.len().saturating_sub(1);
+        let assumed = assumes_global(&self.out.types, env);
+        if self.proofs.cycles.is_none_or(|c| c >= own)
+            && self.proofs.step.is_none()
+            && !assumed
+            && self.leaks.found.len() == waits
+            && self.closure_owed.waits == closure_waits
+        {
+            self.forget_rolled();
+            let types = &self.out.types;
+            for t in seen.into_keys().filter(|&t| global(types, t)) {
+                self.proofs.auto_top = self.proofs.auto_top.max(t);
+                self.proofs.auto_proved.insert((t, trait_def));
+            }
+        }
+        Ok(true)
     }
 }
