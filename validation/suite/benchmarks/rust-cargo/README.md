@@ -53,7 +53,7 @@ The `rust-self-build` suite of the [benchmark queue](../../../../.github/workflo
 measures the clean release build of this repository's compiler and stage tools
 (`cargo build --release -p urc-c-api --bins`). It has three parts:
 
-* **Compile time.** rustc 1.98.0 and the tested urustc build the workspace in turn
+* **Compile time.** rustc 1.101.0 and the tested urustc build the workspace in turn
   (ABBA) at `-O0` and `-O3`. The report gives the CPU seconds of all processes, the
   elapsed seconds, and what this folder's `run.py` finds per unit. Building
   urustc's standard library is reported separately.
@@ -65,7 +65,7 @@ measures the clean release build of this repository's compiler and stage tools
   `-O3`, rebuild the workspace in paired ABBA/BAAB blocks after an A/A calibration.
   Every rebuild must produce identical executables and libraries.
 
-To run it, install Rust 1.98.0 with `rust-src`, build the compiler and choose a new
+To run it, install Rust 1.101.0 with `rust-src`, build the compiler and choose a new
 output folder:
 
 ```sh

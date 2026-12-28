@@ -1,6 +1,6 @@
 # Compiling well-known crates
 
-[run.py](run.py) compiles 20 crates with urustc and with rustc 1.98.0. They are the
+[run.py](run.py) compiles 20 crates with urustc and with rustc 1.101.0. They are the
 "Primary" compile-time benchmarks of [rustc-perf](https://github.com/rust-lang/rustc-perf),
 with which the Rust project measures its own compiler. The
 [benchmark queue](../../../../.github/workflows/benchmark-queue.yml) runs it as the suite

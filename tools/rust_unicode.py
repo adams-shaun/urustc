@@ -15,7 +15,7 @@ import sys
 VERSION = '17.0.0'
 SOURCE = Path('crates/frontend-rust/src')
 LICENSE = 'crates/common/src/support/unicode/LICENSE-UNICODE.txt'
-FORMATTER = ['rustup', 'run', '1.98.0', 'rustfmt', '--config-path', 'rustfmt.toml', '--emit', 'stdout']
+FORMATTER = ['rustup', 'run', '1.101.0', 'rustfmt', '--config-path', 'rustfmt.toml', '--emit', 'stdout']
 
 
 def rows(path):

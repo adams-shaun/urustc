@@ -17,10 +17,10 @@ import public_benchmarks as public
 import rust_linker
 import validate_perf_regression as frozen
 
-# SHA-256 of the Rust 1.98.0 rust-src library tree (relative paths and file hashes),
+# SHA-256 of the Rust 1.101.0 rust-src library tree (relative paths and file hashes),
 # and of the two rust-codegen inputs. Change the workload separately from a compiler change.
 RUST_INPUTS = {
-    'library': 'c92cfbe0191d7057e64160246684e268c6a7d934b9d6eb7d452c9931436c147a',
+    'library': 'e7115657508a6aeab259753ab07485e3a7a89497d98bad0d61c61fb43d0bdd84',
     'models.rs': '7f39be5ec659248b411c07833e8980d104308a7af22692ea40b4ad056329bf81',
     'bench.rs': '0d909b573f4e086cf18988a510ea8ae982e11395d61ae886556b7fd13597f6a2',
 }

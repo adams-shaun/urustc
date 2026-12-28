@@ -1,6 +1,6 @@
 # Compiling and running programs of well-known crates
 
-[run.py](run.py) builds 12 programs with urustc and with rustc 1.98.0 and compares what
+[run.py](run.py) builds 12 programs with urustc and with rustc 1.101.0 and compares what
 compiling them costs and the speed of the generated code. They are the runtime benchmarks of
 [rustc-perf](https://github.com/rust-lang/rustc-perf). The
 [benchmark queue](../../../../.github/workflows/benchmark-queue.yml) runs it as the suite

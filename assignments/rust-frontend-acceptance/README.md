@@ -89,7 +89,7 @@ error in expansion can abort the host before it returns a diagnostic.
 
 ## Reproducible builds
 
-Your compiler, built by the pinned Rust 1.98.0 toolchain, is the seed. The
+Your compiler, built by the pinned Rust 1.101.0 toolchain, is the seed. The
 [runner](../../validation/suite/rust-course/bootstrap.py) gives it to Cargo as
 `RUSTC` and builds your compiler's own workspace, offline and with the
 `release` profile. These are its checks, by their names for `CASE`:

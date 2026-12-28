@@ -97,7 +97,7 @@ processes. Without Valgrind, only CPU time is shown. `--measure` chooses the met
 The hosted suite measures both `-O0` and `-O3` and compares the result with the last
 published one. Its speeds are geometric means of CPU time ratios. The compile
 mean covers the library and all six executables once each. Only the runtime mean
-omits `minimal` and `table`, which end within milliseconds. To run it, install Rust 1.98.0 with
+omits `minimal` and `table`, which end within milliseconds. To run it, install Rust 1.101.0 with
 `rust-src` and build urustc:
 
 ```sh

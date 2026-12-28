@@ -1,6 +1,6 @@
 # Building the compiler for Broadwell
 
-The default release build uses Rust 1.98.0 and Cargo’s normal CPU target. The [experimental configuration](../tools/broadwell.toml) is for running the compiler on x86-64 GNU/Linux hosts with Broadwell instructions. The compiler still generates code for the target and optimization level you request.
+The default release build uses Rust 1.101.0 and Cargo’s normal CPU target. The [experimental configuration](../tools/broadwell.toml) is for running the compiler on x86-64 GNU/Linux hosts with Broadwell instructions. The compiler still generates code for the target and optimization level you request.
 
 **Use the ordered benchmark build for performance comparisons.** Its largest mean slowdown relative to the ledger freeze was 0.93%. The ordinary Cargo variant beats the default release on this host, but several layout measurements exceeded the 2% budget. Both variants remain opt-in.
 
@@ -17,7 +17,7 @@ The script uses the Cargo config with a static runtime and a fixed linker order.
 
 ## Try the ordinary Cargo build
 
-Use a clean shell without `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS`. Run from the workspace root with the pinned Rust 1.98.0 toolchain.
+Use a clean shell without `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS`. Run from the workspace root with the pinned Rust 1.101.0 toolchain.
 
 ```sh
 cargo --config tools/broadwell.toml build --locked --profile tuned -p urc-c-api --bin urc

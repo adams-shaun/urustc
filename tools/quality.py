@@ -19,7 +19,7 @@ PARSER = Parser(Language(tree_sitter_rust.language()))
 LIMITS = {'implementation': 3000, 'interface': 2400, 'model': 1800}
 DEFINITIONS = {'function_item', 'closure_expression', 'macro_definition'}
 COMMENTS = {'line_comment', 'block_comment'}
-FORMATTER = ['rustup', 'run', '1.98.0', 'rustfmt', '--config-path', 'rustfmt.toml',
+FORMATTER = ['rustup', 'run', '1.101.0', 'rustfmt', '--config-path', 'rustfmt.toml',
              '--config', 'skip_children=true', '--color', 'never']
 
 

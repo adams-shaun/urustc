@@ -1,7 +1,7 @@
 # Building Rust's standard library
 
 [run.py](run.py) compiles the crates of the standard library with urustc and with
-rustc 1.98.0, and compares what each crate cost: CPU time, elapsed time, user-mode
+rustc 1.101.0, and compares what each crate cost: CPU time, elapsed time, user-mode
 instructions where `perf` has hardware counters, peak memory, and the size of the
 machine code. The crates are `core`, `alloc`, `std`, `proc_macro`, `test` and the ones
 they need. The [benchmark queue](../../../../.github/workflows/benchmark-queue.yml) runs
