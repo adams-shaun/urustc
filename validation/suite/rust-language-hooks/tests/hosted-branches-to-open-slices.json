@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-branches-to-open-slices/main.rs",
+  "source_sha256": "595c50f27c1195363b06d9b91154984e3c5402d33f3a3a79502d3ea278377d71",
+  "opponents": [
+    {
+      "cfg": "element",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "moved",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "held",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "held_only",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "replaced",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "[\"one\", \"two\"] [3, 40, 5]\n3\n0 0\n11 15\n12 0\n[12, 2, 11, 15, 12] [15, 6]\n7 9\n16 14\n[1, 7] [3, 9, 5]\n"
+}

@@ -466,8 +466,11 @@ impl Body<'_, '_> {
         let start = self.facts.len();
         let joined = (self.join_types(node, a, b, expect))
             .map_err(|e| self.branch_error((node, expect), e, [a, b]))?;
-        if let Some(plain) = plain {
-            self.join_arms(node, (a, b, joined), earlier, start, plain)?;
+        match (plain, self.is_never(a.1), self.is_never(b.1)) {
+            (Some(plain), ..) => self.join_arms(node, (a, b, joined), earlier, start, plain)?,
+            (None, true, false) => self.only_value(node, b),
+            (None, false, true) => self.only_value(node, a),
+            (None, ..) => {}
         }
         if self.cx.semantics {
             for at in from..self.deferred_count() {
@@ -475,6 +478,20 @@ impl Body<'_, '_> {
             }
         }
         Ok(joined)
+    }
+
+    /// Records `value`, the only branch of `node` with one, its type `t`, as
+    /// the join's: a coercion of a reference at `node` is the branch's, as
+    /// one of several is, so the borrow checker sees `*v` reborrowed by `let
+    /// s: &mut [u8] = if c { v } else { return };`.
+    pub(super) fn only_value(&mut self, node: NodeId, (value, t): (NodeId, T)) {
+        if matches!(self.view(t), View::Reference(..)) {
+            let joined = Joined {
+                branches: vec![(value, t)],
+                facts: Vec::new(),
+            };
+            self.joins.insert(node.index(), joined);
+        }
     }
 
     /// rustc's `CoerceMany` over a match's arms: a later arm that moves
@@ -1142,7 +1159,8 @@ impl Body<'_, '_> {
             if (dx == dy || open_x || open_y)
                 && !unsizing
                 && (self.referents_unify(x, y)
-                    || (self.deref_target_branch((m1, rx), (m2, ry))?).is_none())
+                    || (self.deref_target_branch((m1, rx), (m2, ry))?).is_none()
+                        && !self.deref_to_expected((rx, ry), expect))
             {
                 self.unify(node, x, y)?;
             }

@@ -35,7 +35,7 @@
 //! ([`Body::overloaded_coercion`], rustc's `coerce_borrowed_pointer`);.
 
 use super::TResult;
-use super::body::{Body, PFact};
+use super::body::{Body, Expect, PFact};
 use super::infer::{Projection, T, VarKind, View};
 use super::method::{MAX_DEREFS, NO_METHOD};
 use super::solve::{self, Outcome};
@@ -715,24 +715,59 @@ impl Body<'_, '_> {
         self.inf.probe();
         let found = self.deref_steps_meet(x, y, mutable);
         self.inf.rollback();
-        found
+        Ok(found?.is_some())
     }
 
-    fn deref_steps_meet(&mut self, mut at: T, y: T, mutable: bool) -> TResult<bool> {
+    /// The first dereference of `at` that reaches `y`.
+    fn deref_steps_meet(&mut self, mut at: T, y: T, mutable: bool) -> TResult<Option<T>> {
         for _ in 0..STEP_COERCE {
             at = match self.view(at) {
                 View::Reference(m, _, inner) if m || !mutable => inner,
-                View::Reference(..) | View::Var(_) => return Ok(false),
+                View::Reference(..) | View::Var(_) => return Ok(None),
                 _ => match self.deref_referent(at)? {
                     Some(target) => target,
-                    None => return Ok(false),
+                    None => return Ok(None),
                 },
             };
             if self.same_shape(at, y) || self.referents_unify(at, y) {
-                return Ok(true);
+                return Ok(Some(at));
             }
         }
-        Ok(false)
+        Ok(None)
+    }
+
+    /// Settles what a deref coercion of a branch's value `t` to `target`
+    /// makes equal, if it is one: the dereference that reaches the expected
+    /// referent, and that referent (`&Vec<u8>` as `&[_]` gives the element).
+    /// An object is reached by unsizing first.
+    pub(super) fn settle_deref(&mut self, t: T, target: T) -> TResult<()> {
+        let (View::Reference(m, _, x), View::Reference(mutable, _, y)) =
+            (self.view(t), self.view(target))
+        else {
+            return Ok(());
+        };
+        if (m || !mutable)
+            && self.inf.object_targs(y, &self.cx.out.types).is_none()
+            && self.derefs_toward(x, y)
+            && self.derefs_onto(x, y, mutable)?
+            && let Some(reached) = self.deref_steps_meet(x, y, mutable)?
+        {
+            self.unify_pairs(&[(y, reached)]);
+        }
+        Ok(())
+    }
+
+    /// Whether one of reference branches of referents `x` and `y` derefs
+    /// toward the referent of the type expected of both, which inference
+    /// has not decided: each coerces to it.
+    pub(super) fn deref_to_expected(&mut self, (x, y): (T, T), expect: Expect) -> bool {
+        let Expect::Has(target) = expect else {
+            return false;
+        };
+        match self.view(target) {
+            View::Reference(_, _, r) => self.derefs_toward(x, r) || self.derefs_toward(y, r),
+            _ => false,
+        }
     }
 
     /// Whether lexical candidate `method` of `trait_def` certainly fails

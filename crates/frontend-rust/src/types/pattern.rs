@@ -344,6 +344,11 @@ impl Body<'_, '_> {
         }
         let t = match joined {
             Some((_, t)) => {
+                if let [(body, _, t)] = plain[..]
+                    && !self.joins.contains_key(&node.index())
+                {
+                    self.only_value(node, (body, t));
+                }
                 for body in nevers {
                     self.adjust(body, super::AdjustKind::Never, t);
                 }

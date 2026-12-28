@@ -1364,6 +1364,7 @@
     "pa26/tests/hosted-dyn-alias-and-unsized-coercion.json",
     "pa26/tests/hosted-box-borrows.json",
     "pa26/tests/hosted-boxed-callable-objects.json",
+    "pa26/tests/hosted-branches-to-open-slices.json",
     "pa26/tests/hosted-coerced-arms.json",
     "pa26/tests/hosted-drop-that-tracks-its-caller.json",
     "pa27/tests/hosted-transparent-dst-and-transmute.json",

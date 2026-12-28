@@ -286,9 +286,10 @@ impl<'c, 'a> Body<'c, 'a> {
         self.inf.probe();
         let met = self.unify_pairs(&pairs);
         self.inf.rollback();
-        if met {
-            self.unify_pairs(&pairs);
+        if !met {
+            return self.settle_deref(t, target);
         }
+        self.unify_pairs(&pairs);
         Ok(())
     }
 

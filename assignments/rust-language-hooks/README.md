@@ -1432,6 +1432,15 @@ In a [match on a borrowed option](../../validation/suite/rust-language-hooks/tes
 target, require `DerefMut` and keep the resulting loan active through the
 last use.
 
+The [common target may have an open part](../../validation/suite/rust-language-hooks/tests/spec/hosted-branches-to-open-slices/main.rs),
+as in `let out: &[_] = match list { Some(ref v) => v, None => &[] }` with a
+vector `v`. Dereference the arm until it fits the target's shape, which
+decides the element type. Each arm is a coercion of its own and borrows the
+place that its value refers to, also when it is the only arm with a value
+because the others return. Where no type is expected, a branch in braces is
+typed before it is coerced. After `let s = if c { a } else { b };` the block
+has moved `a`, even if `s` is no longer used.
+
 A [struct update](../../validation/suite/rust-language-hooks/tests/spec/hosted-inherited-copy/main.rs) reads each
 inherited field. Determine whether that field implements `Copy` with
 the same bounds as an explicit read. A pointer like `NonNull<T::Output>`

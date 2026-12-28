@@ -230,7 +230,8 @@ pub struct Walk<'r, 'a> {
     /// A function-pointer target coerced around the next evaluated
     /// expression: the shape of the joins inside it.
     hint: Option<RTy>,
-    /// The target an `if` whose value is coerced as a whole joins toward.
+    /// The target an `if` or `match` whose value is coerced as a whole
+    /// joins toward, or an annotation with inferred parts.
     join_target: Option<RTy>,
     /// The initializer's value node an annotated `let` coerces, which
     /// reborrows even a reference of the annotation's own region.
@@ -729,7 +730,7 @@ impl<'r, 'a> Walk<'r, 'a> {
             Kind::If { .. } => self.if_chain(node, target, ext, (hint, join_target)),
             Kind::Match { scrutinee, arms } => {
                 self.leaves_moved(node, target);
-                self.match_expr(node, (scrutinee, arms), target, (ext, hint))
+                self.match_expr(node, (scrutinee, arms), target, ext, (hint, join_target))
             }
             Kind::Loop(body) => {
                 self.leaves_moved(node, target);
@@ -1082,6 +1083,7 @@ impl<'r, 'a> Walk<'r, 'a> {
                 self.in_place = self.matched_in_place(stmt.pat, stmt.init);
                 let ty = match stmt.init {
                     Some(init) if hole => {
+                        self.join_target = Some(template);
                         let v = self.let_init(init, None, &stmt);
                         if v.ty == NEVER {
                             self.reachable = false;
@@ -1089,8 +1091,9 @@ impl<'r, 'a> Walk<'r, 'a> {
                         } else {
                             let filled = self.fill_holes(template, v.ty);
                             self.rx.require_wf(filled, ty_node.index());
-                            self.note_coerced(init, filled);
-                            self.coerce(init, v, filled, true);
+                            let value = self.value_leaf(init);
+                            self.note_coerced(value, filled);
+                            self.coerce(value, v, filled, true);
                             if v.place == Place::Const || self.in_place(init) {
                                 place = v.place;
                             }

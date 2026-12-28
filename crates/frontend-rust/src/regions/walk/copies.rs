@@ -508,6 +508,12 @@ impl Walk<'_, '_> {
         }
     }
 
+    /// Whether the walk is a program's loan check, not a view of its
+    /// regions or loans.
+    pub(super) fn outside_views(&self) -> bool {
+        self.rx.rec.is_some() && !self.rx.view
+    }
+
     /// Relates the value of type `ty` of branch `node` to its join's type
     /// `joined`. A mutable reference is reborrowed at its leaf, and what it
     /// refers to is the join's as a `whole` branch, an `if`'s block, moves
@@ -528,8 +534,7 @@ impl Walk<'_, '_> {
         ) = (self.rx.rt.kind(ty), self.rx.rt.kind(joined))
             && whole
             && ty != joined
-            && self.rx.rec.is_some()
-            && !self.rx.view
+            && self.outside_views()
             && let (Some(x), Some(y)) = (rty::rg(x), rty::rg(y))
         {
             self.require(x, y, at);
@@ -689,6 +694,15 @@ impl Walk<'_, '_> {
             node = self.peeled(tail);
         }
         node
+    }
+
+    /// Where a coercion of the value of `node` reborrows it: its
+    /// [`Walk::tail_leaf`], but the node in the views.
+    pub(super) fn value_leaf(&self, node: NodeId) -> NodeId {
+        match self.outside_views() {
+            true => self.tail_leaf(node),
+            false => node,
+        }
     }
 
     /// The body block, or `node` within a closure's body.
