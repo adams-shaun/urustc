@@ -36,7 +36,7 @@ impl Retained {
             slots.push((future.opaque, own));
         }
         for (id, slots) in slots {
-            let hidden = typed.opaques.decls[id as usize].hidden;
+            let hidden = typed.opaques.decls[id as usize].bound_hidden;
             if hidden == NONE {
                 continue;
             }

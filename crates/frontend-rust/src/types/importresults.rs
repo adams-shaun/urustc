@@ -71,8 +71,9 @@ impl Cx<'_> {
                 let hidden = self.import_type(c, hidden)?;
                 self.out.opaques.regional.insert(id, hidden);
                 let erased = self.out.types.erase_regions(hidden);
+                let bound = super::opaque::erase_free(&mut self.out.types, hidden);
                 let decl = &mut self.out.opaques.decls[id as usize];
-                (decl.hidden, decl.bound_hidden, decl.view_hidden) = (erased, erased, erased);
+                (decl.hidden, decl.bound_hidden, decl.view_hidden) = (erased, bound, erased);
             }
             let decl = &mut self.out.opaques.decls[id as usize];
             decl.const_traits = (trefs.iter())

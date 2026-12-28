@@ -258,7 +258,7 @@ impl RegionFold for FreeErased {
 }
 
 /// `ty` as [`Opaque::bound_hidden`] holds it.
-fn erase_free(types: &mut Types, ty: TyId) -> TyId {
+pub(super) fn erase_free(types: &mut Types, ty: TyId) -> TyId {
     match types.has_regions(ty) {
         true => fold_regions(types, ty, 0, &mut FreeErased),
         false => ty,

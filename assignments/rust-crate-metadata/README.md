@@ -193,6 +193,9 @@ opaque declaration with its bounds, its captures and its hidden type. A
 [client](../../validation/suite/rust-crate-metadata/tests/spec/hosted-library-opaque-results/main.rs)
 type-checks against the declaration. It [cannot use the hidden type](../../validation/suite/rust-crate-metadata/tests/spec/hosted-library-opaque-type-reject/main.rs),
 and the result [keeps every captured loan](../../validation/suite/rust-crate-metadata/tests/spec/hosted-library-opaque-loan-reject/main.rs).
+The hidden type can [bind lifetimes of its own](../../validation/suite/rust-crate-metadata/tests/spec/hosted-library-opaque-pointers/main.rs),
+as `for<'r> fn(&'r u8)` does. Publish it with its binders: the client gives
+the captured lifetimes to the other regions only.
 Read the hidden type for auto traits such as `Send`, and again for layout,
 drop glue and calls once the client's bodies are checked. It may name a type
 that the client cannot, or the result of another library's function.

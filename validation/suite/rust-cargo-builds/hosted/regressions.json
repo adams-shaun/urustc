@@ -1361,6 +1361,7 @@
     "pa27/tests/hosted-transparent-dst-and-transmute.json",
     "pa29/tests/hosted-imported-constants-that-drop.json",
     "pa29/tests/hosted-imported-projected-fields.json",
+    "pa29/tests/hosted-library-opaque-pointers.json",
     "pa29/tests/hosted-projected-lifetime-identities.json",
     "pa30/tests/hosted-startup-tables.json",
     "pa31/tests/hosted-empty-tuple-assignees.json",

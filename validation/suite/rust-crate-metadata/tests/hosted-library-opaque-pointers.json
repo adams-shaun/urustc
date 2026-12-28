@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-library-opaque-pointers/main.rs": "d3a0ebfd8a2db78586fd26c6b6e6eb155fb3294f9043a9deef99fc9fc5b06b06",
+    "spec/hosted-library-opaque-pointers/shapes.rs": "440983a976824579a11bf4b2a4d2e2ee2c6caaa7c916b9fe31f29c25852582e0"
+  },
+  "guests": [
+    {
+      "name": "shapes",
+      "edition": "2024",
+      "source": "spec/hosted-library-opaque-pointers/shapes.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-library-opaque-pointers/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "loan",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "iterator",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "pair",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "6 8\n15\n[1, 2, 3]\n[2, 3]\n[3, 2, 1]\n11\n"
+}
