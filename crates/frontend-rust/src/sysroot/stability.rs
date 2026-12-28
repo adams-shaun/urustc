@@ -44,7 +44,8 @@ pub struct Stability {
     /// The library features its stability attributes define, in first
     /// appearance order.
     pub defined: Vec<String>,
-    /// Each `#[unstable]` declaration's policy, in definition order.
+    /// The policy of each declaration marked `#[unstable]`, or of the
+    /// nearest that encloses it, in definition order.
     pub unstable: Vec<(u32, Unstable)>,
     /// Each `#[rustc_const_unstable]` function's and trait's, whose calls
     /// in const contexts need the feature.
@@ -61,6 +62,8 @@ pub struct Stability {
 #[derive(Clone, Debug, Default)]
 pub struct Policies {
     pub used: Option<Unstable>,
+    /// `#[stable]`.
+    pub stable: bool,
     pub constant: Option<Unstable>,
     /// `#[rustc_const_stable]`.
     pub const_stable: bool,
@@ -69,7 +72,7 @@ pub struct Policies {
 impl Policies {
     /// Whether the attributes state any.
     fn any(&self) -> bool {
-        self.used.is_some() || self.constant.is_some() || self.const_stable
+        self.used.is_some() || self.stable || self.constant.is_some() || self.const_stable
     }
 
     /// The policies attributes `attrs` of a unit's forest and text state.
@@ -81,6 +84,14 @@ impl Policies {
         let mut policies = Policies::default();
         attrs_policy(forest, src, attrs, &mut Defined::default(), &mut policies);
         policies
+    }
+}
+
+impl Stability {
+    /// The policy of own declaration `def`.
+    pub fn policy(&self, def: u32) -> Option<&Unstable> {
+        let at = self.unstable.binary_search_by_key(&def, |&(def, _)| def);
+        at.ok().map(|at| &self.unstable[at].1)
     }
 }
 
@@ -442,6 +453,8 @@ fn collect(linter: &Linter<'_>) -> LResult<Stability> {
     let mut read: FxMap<u64, u32> = FxMap::default();
     let mut stated = vec![Policies::default()];
     let mut defined = Defined::default();
+    // Each declaration and the index of what it states.
+    let mut owns = Vec::new();
     // The crate's own feature (`#![unstable(feature = ..)]`) is defined,
     // not a declaration's policy.
     attrs_of(linter, k.root_def, &mut defined)?;
@@ -476,9 +489,7 @@ fn collect(linter: &Linter<'_>) -> LResult<Stability> {
             }
         };
         let policies = &stated[at as usize];
-        if let Some(policy) = &policies.used {
-            stability.unstable.push((def, policy.clone()));
-        }
+        owns.push((def, at));
         match d.kind {
             DefKind::Trait if policies.const_stable => stability.const_stable.push(def),
             DefKind::SelfType if super::impl_stability::is_const_impl(linter, def) => {
@@ -499,7 +510,47 @@ fn collect(linter: &Linter<'_>) -> LResult<Stability> {
         }
     }
     stability.defined = defined.order;
+    if stated.iter().any(|policies| policies.used.is_some()) {
+        stability.unstable = unstable(linter, &owns, &stated);
+    }
     Ok(stability)
+}
+
+/// The policy of each unstable declaration of `owns`, whose own attributes
+/// say what `stated` holds at its index. One that has neither `#[stable]`
+/// nor `#[unstable]` is as unstable as what encloses it (core's
+/// `intrinsics`, whose functions state nothing).
+fn unstable(linter: &Linter<'_>, owns: &[(u32, u32)], stated: &[Policies]) -> Vec<(u32, Unstable)> {
+    let k = linter.k;
+    let own: FxMap<u32, u32> = owns.iter().copied().collect();
+    // Each owner's policy as an index into `stated` (0 for none).
+    let mut passed: FxMap<u32, u32> = FxMap::from_iter([(k.root_def, 0)]);
+    let mut out = Vec::new();
+    let mut path = Vec::new();
+    for &(def, at) in owns {
+        let mut owner = def;
+        let used = loop {
+            if let Some(&at) = passed.get(&owner) {
+                break at;
+            }
+            path.push(owner);
+            match own.get(&owner).copied().unwrap_or(0) {
+                at if stated[at as usize].stable => break 0,
+                at if stated[at as usize].used.is_some() => break at,
+                _ => owner = linter.enclosing(owner),
+            }
+        };
+        for owner in path.drain(..) {
+            passed.insert(owner, used);
+        }
+        // An impl block without an attribute only passes a policy on.
+        if let Some(policy) = &stated[used as usize].used
+            && (used == at || k.defs[def as usize].kind != DefKind::SelfType)
+        {
+            out.push((def, policy.clone()));
+        }
+    }
+    out
 }
 
 /// The defined features in first appearance order, each once.
@@ -583,6 +634,10 @@ fn attrs_policy(
         let policy = match attr {
             "unstable" => &mut policies.used,
             "rustc_const_unstable" => &mut policies.constant,
+            "stable" => {
+                policies.stable = true;
+                continue;
+            }
             "rustc_const_stable" => {
                 policies.const_stable = true;
                 continue;
@@ -725,13 +780,30 @@ fn check_uses(linter: &Linter<'_>, requests: &[String]) -> LResult<()> {
         let b = &k.bindings[at as usize];
         if b.origin == Origin::Import
             && b.import != NONE
-            && let Some(policy) = k.imported.unstable(b.def)
+            && let Some(policy) =
+                (k.imported.unstable(b.def)).or_else(|| state.unstable_macro_def(b.def))
         {
             let import = &k.imports[b.import as usize];
             if granted(policy) || unstable_reexport(linter, import)? {
                 continue;
             }
             note(import.file, import.offset, policy);
+        }
+    }
+    // Globs, for the module or type they name.
+    for &(import, def) in &k.imported_globs {
+        let import = &k.imports[import as usize];
+        if let Some(policy) = k.imported.unstable(def)
+            && !granted(policy)
+            && !unstable_reexport(linter, import)?
+        {
+            note(import.file, import.offset, policy);
+        }
+    }
+    // Macros' invocations.
+    for inv in &state.invocations {
+        if let Some(policy) = state.unstable_macro(inv.mac) {
+            note(inv.file, inv.original.lo, policy);
         }
     }
     match first {

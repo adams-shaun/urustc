@@ -28,6 +28,7 @@
 use super::wire::{Malformed, Reader, WResult, Writer};
 use crate::edition::Edition;
 use crate::expand::procedural::interface::EntryKind;
+use crate::sysroot::stability::Unstable;
 use crate::tree::{Forest, NodeKind};
 
 /// An exported `macro_rules!` definition.
@@ -43,6 +44,8 @@ pub struct MacroDecl {
     pub allow: u8,
     /// Its deprecation in effect and note.
     pub deprecated: Option<Option<String>>,
+    /// The policy of its uses, when it is unstable (version 53).
+    pub unstable: Option<Unstable>,
     /// The builtin its `#[rustc_builtin_macro]` binds, or empty (version
     /// 18).
     pub builtin: String,
@@ -217,6 +220,10 @@ pub fn write(
         if let Some(note) = &m.deprecated {
             write_note(w, note);
         }
+        w.u8(u8::from(m.unstable.is_some()));
+        if let Some(policy) = &m.unstable {
+            policy.write(w);
+        }
         w.str(&m.builtin);
         w.u32(m.features.len() as u32);
         for feature in &m.features {
@@ -266,6 +273,7 @@ pub fn read(
         let local_inner = r.bool()?;
         let allow = r.u8()?;
         let deprecated = if r.bool()? { Some(read_note(r)?) } else { None };
+        let unstable = r.bool()?.then(|| Unstable::read(r)).transpose()?;
         let builtin = r.str()?.to_owned();
         let f = r.count(4)?;
         let features = (0..f)
@@ -290,6 +298,7 @@ pub fn read(
             local_inner,
             allow,
             deprecated,
+            unstable,
             builtin,
             features,
             entry,
@@ -368,6 +377,7 @@ mod tests {
                 local_inner: false,
                 allow: 0,
                 deprecated: None,
+                unstable: None,
                 builtin: String::new(),
                 features: Vec::new(),
                 entry: None,
@@ -378,6 +388,11 @@ mod tests {
                 local_inner: true,
                 allow: 2,
                 deprecated: Some(Some("n".into())),
+                unstable: Some(Unstable {
+                    feature: "g".into(),
+                    implied_by: Some("h".into()),
+                    old_name: None,
+                }),
                 builtin: "line".into(),
                 features: vec!["f".into()],
                 entry: None,

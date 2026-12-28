@@ -5,11 +5,27 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-unstable-names/main.rs",
-  "source_sha256": "b21735339e85915cfc4851431a0bab5fa2fead7bcb32e6d5fa6955e38e99336d",
+  "source_sha256": "87a886adc5dc95df972813a1db5d7cb2fbccdb9b449e041233876ab2e193373a",
   "opponents": [
     {
       "cfg": "import",
       "oracle": "use of deprecated import through accidentally stabilized module `intrinsics`"
+    },
+    {
+      "cfg": "intrinsic",
+      "oracle": "use of unstable library API requires feature `core_intrinsics`"
+    },
+    {
+      "cfg": "glob",
+      "oracle": "use of unstable library API requires feature `core_intrinsics`"
+    },
+    {
+      "cfg": "imported_macro",
+      "oracle": "use of unstable library API requires feature `io_const_error`"
+    },
+    {
+      "cfg": "called_macro",
+      "oracle": "use of unstable library API requires feature `format_args_nl`"
     },
     {
       "cfg": "option",

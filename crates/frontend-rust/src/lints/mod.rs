@@ -1087,6 +1087,16 @@ impl<'a> Linter<'a> {
         self.apply_each(levels, attrs.iter().map(|effect| (file, effect)))
     }
 
+    /// The levels of the `extern` block of foreign item `def`.
+    pub fn block_levels(&mut self, def: u32) -> LResult<Levels> {
+        let around = match self.lint_parent(def) {
+            NONE => self.k.root_def,
+            parent => parent,
+        };
+        let levels = self.levels(around)?;
+        self.foreign_levels(levels, def)
+    }
+
     /// `levels`, those around foreign item `def`, under the attributes of
     /// its `extern` block, which its items share.
     fn foreign_levels(&mut self, levels: Levels, def: u32) -> LResult<Levels> {
@@ -1148,6 +1158,12 @@ impl<'a> Linter<'a> {
     /// function, impl or trait block, enum or module (imports).
     pub(crate) fn scope_owner(&self, scope: u32) -> u32 {
         self.parent_from(scope, NONE)
+    }
+
+    /// The declaration that encloses `def`: its module, block, type or
+    /// function; the root's is itself.
+    pub(crate) fn enclosing(&self, def: u32) -> u32 {
+        self.parent_from(self.k.defs[def as usize].scope, def)
     }
 
     /// The attribute wrapper of item node `(file, node)`.

@@ -30,6 +30,20 @@ fn main() {
 #[cfg(import)]
 use core::intrinsics::write_bytes as fill;
 
+// What an unstable module of the library holds is as unstable as it is, and a
+// glob names the module.
+#[cfg(intrinsic)]
+const LIKELY: fn(bool) -> bool = std::intrinsics::likely;
+
+#[cfg(glob)]
+use std::intrinsics::*;
+
+#[cfg(imported_macro)]
+use std::io::const_error;
+
+#[cfg(called_macro)]
+const NOTE: std::fmt::Arguments<'static> = std::format_args_nl!("note");
+
 #[cfg(option)]
 #[cfg(overflow_checks)]
 fn checked() {}

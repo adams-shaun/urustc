@@ -69,13 +69,7 @@ impl Stability {
         };
         let tables = [number(used), number(constant)];
         w.u32(policies.len() as u32);
-        for policy in policies {
-            w.str(&policy.feature);
-            for name in [&policy.implied_by, &policy.old_name] {
-                w.u8(u8::from(name.is_some()));
-                name.iter().for_each(|name| w.str(name));
-            }
-        }
+        policies.iter().for_each(|policy| policy.write(w));
         for rows in tables {
             w.u32(rows.len() as u32);
             for (ordinal, policy) in rows {
@@ -91,7 +85,7 @@ impl Stability {
         let features = (0..n).map(|_| r.str().map(str::to_owned));
         let features = features.collect::<WResult<_>>()?;
         let n = r.count(6)?;
-        let policies = r.list(n, |r| read_policy(r))?;
+        let policies = r.list(n, |r| Unstable::read(r))?;
         let mut rows = || -> WResult<Rows> {
             let rows = read_rows(r)?;
             match rows.iter().all(|&(ordinal, at)| ordinal < decls && at < n) {
@@ -111,19 +105,29 @@ impl Stability {
 const BAD_STABILITY: Malformed = Malformed("invalid metadata stability record");
 const BAD_LEGACY: Malformed = Malformed("invalid metadata legacy const function");
 
-fn read_policy(r: &mut Reader<'_>) -> WResult<Unstable> {
-    let feature = r.str()?.to_owned();
-    let mut name = || -> WResult<Option<String>> {
-        Ok(match r.bool()? {
-            true => Some(r.str()?.to_owned()),
-            false => None,
+impl Unstable {
+    pub(super) fn write(&self, w: &mut Writer) {
+        w.str(&self.feature);
+        for name in [&self.implied_by, &self.old_name] {
+            w.u8(u8::from(name.is_some()));
+            name.iter().for_each(|name| w.str(name));
+        }
+    }
+
+    pub(super) fn read(r: &mut Reader<'_>) -> WResult<Unstable> {
+        let feature = r.str()?.to_owned();
+        let mut name = || -> WResult<Option<String>> {
+            Ok(match r.bool()? {
+                true => Some(r.str()?.to_owned()),
+                false => None,
+            })
+        };
+        Ok(Unstable {
+            feature,
+            implied_by: name()?,
+            old_name: name()?,
         })
-    };
-    Ok(Unstable {
-        feature,
-        implied_by: name()?,
-        old_name: name()?,
-    })
+    }
 }
 
 /// Counted rows, whose ordinals must increase.

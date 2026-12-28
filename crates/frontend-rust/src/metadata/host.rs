@@ -31,6 +31,7 @@ pub fn interface(
             local_inner: false,
             allow: 0,
             deprecated: None,
+            unstable: None,
             builtin: String::new(),
             features: Vec::new(),
             entry: Some(EntryDecl {

@@ -319,6 +319,7 @@ impl State {
                 .deprecated
                 .get(&mac)
                 .map(|dep| dep.note.as_deref().map(str::to_owned)),
+            unstable: None,
             builtin: self
                 .declared
                 .get(&mac)
@@ -383,6 +384,9 @@ impl Session<'_> {
                             late: false,
                         },
                     );
+                }
+                if let Some(policy) = &m.unstable {
+                    state.unstable.insert(mac, policy.clone());
                 }
                 if !m.builtin.is_empty() {
                     state.declared.insert(

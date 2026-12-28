@@ -231,6 +231,7 @@ pub fn resolve_imports_in(
         visited: Vec::new(),
     };
     k.import_sources = vec![(NONE, NameId(0)); count];
+    k.imported_globs.clear();
     for import in &k.imports {
         *w.pending_total.entry(import.scope).or_default() += 1;
         match import.kind {
@@ -814,6 +815,9 @@ fn import_from(
             }
             w.glob_source[id as usize] = source;
             k.import_sources[id as usize] = (source, NameId(0));
+            if k.imported.contains(container.def) {
+                k.imported_globs.push((id, container.def));
+            }
             w.edges.entry(source).or_default().push((import.scope, id));
             let into = w.into.entry(import.scope).or_default();
             let at = into.partition_point(|&glob| glob < id);

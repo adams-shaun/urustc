@@ -1,6 +1,6 @@
 # Editions and attributes
 
-[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-editions/tests/) · [458 cases](../../validation/suite/rust-editions/tests/manifest.json)
+[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-editions/tests/) · [460 cases](../../validation/suite/rust-editions/tests/manifest.json)
 
 > This lesson also runs programs over the original standard library. [Set up its sources](../rustgm.md#original-sources) first.
 
@@ -138,6 +138,10 @@ wherever it writes them:
   crate's own `#![feature]` opens it, also for the attributes of its root.
 - A foreign item whose linker name starts with `llvm.` needs
   `link_llvm_intrinsics`.
+- An item of the library is unstable if its attribute says so. An item without
+  one is as unstable as the nearest module, type or block around it that has
+  one: no function of `core::intrinsics` has its own. The rule covers macros,
+  by their path or in a `use`, and a glob of an unstable module.
 - `transmute`, `copy`, `copy_nonoverlapping` and `write_bytes` are stable in
   `mem` and `ptr`. A path to them through `core::intrinsics` reports
   `unstable_imports`, an error that a lint attribute can lower.

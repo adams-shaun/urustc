@@ -583,6 +583,8 @@ pub struct State {
     /// the note came from a deferred attribute value (a macro call), which
     /// only other crates see.
     deprecated: FxMap<u32, DeprecatedMacro>,
+    /// The unstable macros of other crates, by record.
+    unstable: FxMap<u32, crate::sysroot::stability::Unstable>,
     /// `#![feature(staged_api)]`.
     pub staged: bool,
     /// `#![feature(deprecated_suggestion)]`.
@@ -812,6 +814,16 @@ impl State {
             self.macros[mac as usize].kind,
             MacroKind::Builtin(_) | MacroKind::Attr(_)
         ) || self.features_of(mac).iter().any(|f| &**f == feature)
+    }
+
+    /// The policy of record `mac`, an unstable macro of another crate.
+    pub fn unstable_macro(&self, mac: u32) -> Option<&crate::sysroot::stability::Unstable> {
+        self.unstable.get(&mac)
+    }
+
+    /// The policy of macro definition `def` of another crate.
+    pub fn unstable_macro_def(&self, def: u32) -> Option<&crate::sysroot::stability::Unstable> {
+        self.unstable_macro(*self.rec_of_def.get(&def)?)
     }
 
     /// The note of macro definition `def`'s `#[deprecated]` in effect,
@@ -1867,6 +1879,7 @@ pub fn expand_crate(
         textual_cache: FxMap::default(),
         lint_chain: Vec::new(),
         deprecated: FxMap::default(),
+        unstable: FxMap::default(),
         staged: false,
         deprecated_suggestion: false,
         decl_macro: false,

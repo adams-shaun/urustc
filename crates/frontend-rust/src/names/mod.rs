@@ -636,6 +636,9 @@ pub struct Crate {
     /// import's first bound binding's scope and name, a glob's source
     /// scope (any name), or [`NONE`].
     pub import_sources: Vec<(u32, NameId)>,
+    /// Each resolved glob of another crate's module or type, by import, and
+    /// that definition.
+    pub imported_globs: Vec<(u32, u32)>,
     /// `(file, node)` of each type written as a trait without `dyn`, in
     /// resolution order: a type path naming a trait, or a bare trait
     /// type ([`crate::syntax::Ast::is_bare_object`]).
@@ -731,6 +734,7 @@ impl Crate {
             def_site_members: FxMap::default(),
             import_sites: FxMap::default(),
             import_sources: Vec::new(),
+            imported_globs: Vec::new(),
             bare_objects: Vec::new(),
             graph_dollar: FxMap::default(),
             generated: FxMap::default(),

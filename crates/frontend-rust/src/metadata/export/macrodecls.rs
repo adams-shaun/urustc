@@ -19,7 +19,11 @@ impl Published {
         let mut decls = self
             .macros
             .iter()
-            .map(|&def| Ok((def, lowered.expansion.exported_macro(k, def)?)))
+            .map(|&def| {
+                let mut decl = lowered.expansion.exported_macro(k, def)?;
+                decl.unstable = lowered.stability.and_then(|s| s.policy(def)).cloned();
+                Ok((def, decl))
+            })
             .collect::<Result<Vec<_>, Refused>>()?;
         // A client's macro units follow this order, which is the
         // reference's: exported `macro_rules!` by name, then `macro` items
