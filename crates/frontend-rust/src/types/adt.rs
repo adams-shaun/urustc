@@ -776,11 +776,7 @@ impl Adts {
         let a = &self.adts[adt as usize];
         let int = self.discr_ty(adt);
         let variants = (a.first..a.first + a.count).filter(|&v| a.repr.c || exists(v));
-        let values: Option<Vec<i128>> = variants
-            .map(|v| discriminant(self.discrs[v as usize], int, on))
-            .collect();
-        // (Without any, that of one variant.)
-        Some(Range::of(values?.into_iter()).unwrap_or_else(|| Range::declared(1)))
+        Range::of(variants.map(|v| discriminant(self.discrs[v as usize], int, on)))
     }
 
     /// The source enums' explicit discriminants as bodies: each is an

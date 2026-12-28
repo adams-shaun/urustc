@@ -17,13 +17,25 @@ type Rows = Vec<(u32, u32)>;
 /// declaration and of each const-unstable function and trait.
 #[derive(Debug, Default)]
 pub struct Stability {
-    pub features: Vec<String>,
+    /// The features as written: a library defines hundreds, and only a
+    /// crate that requests one reads them ([`Stability::features`]).
+    features: Box<[u8]>,
     policies: Vec<Unstable>,
     used: Rows,
     constant: Rows,
 }
 
 impl Stability {
+    /// The library features the crate defines.
+    pub fn features(&self) -> WResult<Vec<&str>> {
+        let mut r = Reader::new(&self.features, 0);
+        let mut features = Vec::new();
+        while !r.is_done() {
+            features.push(r.str()?);
+        }
+        Ok(features)
+    }
+
     /// The policy of uses of declaration `ordinal`.
     pub fn used(&self, ordinal: u32) -> Option<&Unstable> {
         at(&self.used, ordinal).map(|policy| &self.policies[policy as usize])
@@ -82,8 +94,11 @@ impl Stability {
     /// Reads the section of a crate of `decls` declarations.
     pub fn read(r: &mut Reader<'_>, decls: u32) -> WResult<Stability> {
         let n = r.count(4)?;
-        let features = (0..n).map(|_| r.str().map(str::to_owned));
-        let features = features.collect::<WResult<_>>()?;
+        let written = r.rest();
+        for _ in 0..n {
+            r.bytes()?;
+        }
+        let features = written[..written.len() - r.rest().len()].into();
         let n = r.count(6)?;
         let policies = r.list(n, |r| Unstable::read(r))?;
         let mut rows = || -> WResult<Rows> {
@@ -303,7 +318,8 @@ mod tests {
         let tables = [vec![(1, &a), (4, &b), (6, &a)], vec![(4, &a)]];
         Stability::write(&["f".into()], tables, &mut w);
         let read = Stability::read(&mut Reader::new(&w.buf, 0), 7).expect("a section");
-        assert_eq!((read.features.len(), read.policies.len()), (1, 2));
+        assert_eq!(read.features().ok(), Some(vec!["f"]));
+        assert_eq!(read.policies.len(), 2);
         assert_eq!([read.used(6), read.used(4)], [Some(&a), Some(&b)]);
         assert_eq!([read.used(5), read.constant(4)], [None, Some(&a)]);
         assert!(Stability::read(&mut Reader::new(&w.buf, 0), 6).is_err());

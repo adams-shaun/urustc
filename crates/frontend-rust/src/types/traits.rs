@@ -36,6 +36,10 @@ use crate::syntax::{ItemKind, Kind, ListId, NodeId};
 /// binder region count and the user-trait bounds written before it.
 pub type QuantifiedExtra = (TyId, Option<super::ty::Region>, u32, u32);
 
+/// About how many trait impls the smallest client of the library states:
+/// what a table of 2,048 slots holds.
+pub(super) const LIBRARY_IMPLS: usize = 1792;
+
 const AUTO_EXPERIMENTAL: &str = "auto traits are experimental and possibly buggy";
 const AUTO_GENERICS: &str = "auto traits cannot have generic parameters";
 const AUTO_ITEMS: &str = "auto traits cannot have associated items";
@@ -2975,6 +2979,17 @@ pub(super) fn insert_sorted(list: &mut Vec<u32>, at: u32) {
 }
 
 impl Traits {
+    /// Makes room for the impls that a client of the library states before
+    /// it states its own, so that no table of them grows step by step.
+    pub(super) fn expect_library(&mut self) {
+        self.impls.reserve(LIBRARY_IMPLS);
+        self.impl_of.reserve(LIBRARY_IMPLS);
+        self.selfs.reserve(LIBRARY_IMPLS);
+        self.pred_range.reserve(LIBRARY_IMPLS);
+        self.impl_member.reserve(LIBRARY_IMPLS);
+        self.by_head.reserve(LIBRARY_IMPLS);
+    }
+
     /// Indexes impl `at` of `trait_def` by its `Self` template
     /// `self_ty`'s head and first argument's head, in impl order.
     pub fn index_head(&mut self, types: &Types, trait_def: u32, at: u32, self_ty: TyId) {

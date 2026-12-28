@@ -120,14 +120,21 @@ impl Range {
         }
     }
 
-    /// That of these discriminants, `None` for an enum without any.
-    pub fn of(values: impl Iterator<Item = i128> + Clone) -> Option<Range> {
-        let ends = |(least, most): (i128, i128), value: i128| (least.min(value), most.max(value));
-        let first = values.clone().next()?;
-        let (least, most) = values.clone().fold((first, first), ends);
+    /// That of these discriminants, of one variant's for an enum without
+    /// any; `None` if one is.
+    pub fn of(values: impl Iterator<Item = Option<i128>> + Clone) -> Option<Range> {
+        let mut ends = None;
+        for value in values.clone() {
+            let value = value?;
+            let (least, most) = ends.unwrap_or((value, value));
+            ends = Some((value.min(least), value.max(most)));
+        }
+        let Some((least, most)) = ends else {
+            return Some(Range::declared(1));
+        };
         // At most half the values of a byte leave as many beyond the ends.
         let gap = (most.wrapping_sub(least) as u128 > 1 << 7).then(|| {
-            let mut sorted: Vec<i128> = values.collect();
+            let mut sorted: Vec<i128> = values.flatten().collect();
             sorted.sort_unstable();
             let neighbors = sorted.windows(2).map(|pair| (pair[0], pair[1]));
             neighbors.max_by_key(|&(below, above)| above.wrapping_sub(below) as u128)
@@ -544,7 +551,7 @@ mod tests {
     use super::*;
 
     fn enumerate(variants: &[Vec<Part>], (lo, hi): (i128, i128), min_align: u64) -> Enum {
-        let range = Range::of([lo, hi].into_iter()).unwrap();
+        let range = Range::of([Some(lo), Some(hi)].into_iter()).unwrap();
         super::enumerate(variants, range, min_align, Platform::default())
     }
 

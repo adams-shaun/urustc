@@ -681,7 +681,7 @@ impl Eval<'_, '_> {
                 }
             }
             if declared {
-                values.push(i128::from(v - adt.first));
+                values.push(Some(i128::from(v - adt.first)));
                 continue;
             }
             let d = compactlayout::discriminant(
@@ -689,11 +689,9 @@ impl Eval<'_, '_> {
                 adts.discr_ty(a),
                 self.cx.platform(),
             );
-            values.push(d.ok_or(NOT_CONSTANT)?);
+            values.push(d);
         }
-        // (Without any, that of one variant.)
-        let range = compactlayout::Range::of(values.into_iter());
-        Ok(range.unwrap_or_else(|| compactlayout::Range::declared(1)))
+        compactlayout::Range::of(values.into_iter()).ok_or(NOT_CONSTANT.into())
     }
 
     /// Default-representation enum `a`'s compact layout under `env`.

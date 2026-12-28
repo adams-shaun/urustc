@@ -69,6 +69,9 @@ pub fn caller_location(k: &Crate, def: u32) -> bool {
 /// has no use ([`crate::sysroot::intrinsics::is_expanded`]). An imported
 /// one is known by its record's flag.
 pub fn declared_intrinsic(k: &Crate, typed: &crate::types::Typed, def: u32) -> bool {
+    if k.imported.contains(def) {
+        return k.imported.intrinsic(def);
+    }
     bodiless_intrinsic(k, def)
         || typed.traits.fallback_intrinsics.contains_key(&def)
             && crate::sysroot::intrinsics::is_expanded(k.name(k.defs[def as usize].name))

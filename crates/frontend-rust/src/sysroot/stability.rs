@@ -655,7 +655,7 @@ fn check_requests(linter: &Linter<'_>, requests: &[String]) -> LResult<()> {
     if requests.is_empty() {
         return Ok(());
     }
-    let imported = || linter.k.imported.graph.crates.iter().map(|c| c.stability());
+    let imported = || linter.k.imported.graph.crates.iter();
     let own = &linter.stability;
     // Each former name's replacement (the first policy naming it), and
     // the defined features, read for a request that is no language's.
@@ -664,7 +664,7 @@ fn check_requests(linter: &Linter<'_>, requests: &[String]) -> LResult<()> {
         .unstable
         .iter()
         .map(|(_, policy)| policy)
-        .chain(imported().flat_map(|provider| provider.unstable().map(|(_, policy)| policy)))
+        .chain(imported().flat_map(|c| c.stability().unstable().map(|(_, policy)| policy)))
     {
         if let Some(old) = &policy.old_name {
             renamed
@@ -682,9 +682,10 @@ fn check_requests(linter: &Linter<'_>, requests: &[String]) -> LResult<()> {
             continue;
         }
         let defined = defined.get_or_insert_with(|| {
-            let features = imported().flat_map(|provider| &provider.features);
-            (own.defined.iter().chain(features))
-                .map(|feature| (feature.as_str(), ()))
+            let features = imported().flat_map(|provider| provider.library_features());
+            (own.defined.iter().map(String::as_str))
+                .chain(features)
+                .map(|feature| (feature, ()))
                 .collect()
         });
         if !defined.contains_key(name.as_str()) {
@@ -766,7 +767,7 @@ fn check_uses(linter: &Linter<'_>, requests: &[String]) -> LResult<()> {
     };
     // The imported definitions known to be stable: a crate names most of
     // those it uses many times.
-    let mut stable = vec![false; (k.imported.end - k.imported.start) as usize];
+    let mut stable = vec![0u64; (k.imported.end - k.imported.start) as usize / 64 + 1];
     for r in &k.refs {
         let Target::Def(def) = r.target else {
             continue;
@@ -774,12 +775,13 @@ fn check_uses(linter: &Linter<'_>, requests: &[String]) -> LResult<()> {
         if !k.imported.contains(def) {
             continue;
         }
-        let stable = &mut stable[(def - k.imported.start) as usize];
-        if *stable {
+        let at = def - k.imported.start;
+        let (stable, bit) = (&mut stable[at as usize / 64], 1 << (at % 64));
+        if *stable & bit != 0 {
             continue;
         }
         let Some(policy) = k.imported.unstable(def) else {
-            *stable = true;
+            *stable |= bit;
             continue;
         };
         let source = &k.files[r.file as usize];

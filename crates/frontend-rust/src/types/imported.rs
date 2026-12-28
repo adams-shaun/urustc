@@ -159,6 +159,12 @@ impl Cx<'_> {
         if k.imported.is_empty() {
             return Ok(());
         }
+        self.out.traits.expect_library();
+        self.ready.impls.reserve(super::traits::LIBRARY_IMPLS);
+        self.out
+            .decoding
+            .types
+            .reserve(super::traits::LIBRARY_IMPLS);
         // The operator and `sync` language traits its source cores
         // declare ([`super::opcall::SOURCE_LANGS`]).
         if k.no_core {

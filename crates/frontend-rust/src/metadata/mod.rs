@@ -1831,7 +1831,7 @@ impl Artifact {
 
     /// Checks every record that admission leaves to the client's use.
     fn verify(&self) -> WResult<()> {
-        self.decode_stability()?;
+        self.decode_stability()?.features()?;
         self.decode_site_files()?;
         self.decode_primitive_members()?;
         self.decode_legacy()?;
@@ -1904,6 +1904,12 @@ impl Artifact {
         self.decoded(&self.legacy, section::LEGACY, |r| {
             marks::Legacy::read(r, self)
         })
+    }
+
+    /// The library features the crate defines.
+    pub fn library_features(&self) -> Vec<&str> {
+        let features = self.stability().features();
+        features.unwrap_or_else(|error| refuse(error))
     }
 
     pub fn stability(&self) -> &marks::Stability {
