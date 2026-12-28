@@ -10,6 +10,7 @@
 //! are evaluated once the bodies are checked ([`super::discr`]) and layouts
 //! after that ([`super::layout`]), so no layout sees a partial declaration.
 
+use super::compactlayout::{Range, discriminant};
 use super::elab::{Lower, Mode};
 use super::extent::census;
 use super::features::Feature;
@@ -738,15 +739,15 @@ impl Adts {
     }
 
     /// The range enum `adt`'s discriminants lie in; `None` past `i128`.
-    pub fn discr_range(&self, adt: u32, on: Platform) -> Option<(i128, i128)> {
+    pub fn discr_range(&self, adt: u32, on: Platform) -> Option<Range> {
         let a = &self.adts[adt as usize];
         let int = self.discr_ty(adt);
-        let mut range: Option<(i128, i128)> = None;
-        for v in a.first..a.first + a.count {
-            let d = super::compactlayout::discriminant(self.discrs[v as usize], int, on)?;
-            range = Some(range.map_or((d, d), |(lo, hi)| (lo.min(d), hi.max(d))));
+        let discrs = &self.discrs[a.first as usize..(a.first + a.count) as usize];
+        let values = discrs.iter().map(|&bits| discriminant(bits, int, on));
+        match values.clone().all(|value| value.is_some()) {
+            true => Range::of(values.flatten()),
+            false => None,
         }
-        range
     }
 
     /// The source enums' explicit discriminants as bodies: each is an

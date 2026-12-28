@@ -44,10 +44,10 @@
 //! the state.
 
 use super::adt::Adts;
-use super::compactlayout::{self, Carrier, Order, Part, Tag};
+use super::compactlayout::{self, Carrier, Order, Part, Range, Tag};
 use super::extent::census;
 use super::maydrop::{MayDrop, Sources};
-use super::niche::{NicheKind, range_niche};
+use super::niche::{NicheKind, range_niche, width_mask};
 use super::ty::{self, TyId, TyKind, Types};
 use super::{TResult, TypeError};
 use crate::configuration::Platform;
@@ -1320,6 +1320,7 @@ fn null_carrier(
             payload: 1,
             start: 0,
             others: 1,
+            last: width_mask(payload.size as u8),
         },
     );
     Some(Layout {
@@ -1524,7 +1525,7 @@ fn compact_enum(
     }
     let range = adts
         .discr_range(adt, types.platform)
-        .unwrap_or((0, i128::from(i64::MAX)));
+        .unwrap_or_else(|| Range::declared(a.count));
     let e = compactlayout::enumerate(
         &variants,
         range,
@@ -1627,6 +1628,7 @@ fn source_pair(
                     payload: payload - a.first,
                     start: value,
                     others: 1,
+                    last: width_mask(niche.width),
                 },
             );
             out.niches.insert(

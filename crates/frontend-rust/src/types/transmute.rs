@@ -634,7 +634,7 @@ impl Cx<'_> {
                 .out
                 .records
                 .discr_range(adt, self.platform())
-                .unwrap_or((0, i128::from(a.count) - 1));
+                .unwrap_or_else(|| compactlayout::Range::declared(a.count));
             let e = compactlayout::enumerate(&parts, range, min_align, self.platform());
             let inhabited = variants.iter().any(|v| v.iter().all(|f| f.inhabited));
             return Some(KnownLay {

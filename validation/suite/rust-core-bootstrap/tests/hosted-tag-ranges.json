@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-tag-ranges/main.rs",
+  "source_sha256": "809b9ee7d63e9e37e3cff5b5e01f9abe517d8dc2ac49c3c2c8c2862108f2557b",
+  "stdout": "byte: 1 2 2, 0 wrong\nends: 1 1 1, 0 wrong\nbelow: 1 1 1, 0 wrong\nmiddle: 2 2 2, 0 wrong\nXA0 32640\n1 [\"start\", \"go most\", \"turn\", \"stop\"]\nStart is start; Go(Most) is go most; Turn is turn; Stop is stop; None\n"
+}

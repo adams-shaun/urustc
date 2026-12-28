@@ -196,7 +196,7 @@ impl Lower<'_> {
     fn tag_valid(&self, t: TyId, fill: u8) -> bool {
         let (types, adts, layouts) = (&self.typed.types, &self.typed.adts, &self.typed.layouts);
         let layout = layouts.get(t);
-        let Some(a) = adts.of_ty(types, t).map(|a| &adts.adts[a as usize]) else {
+        let Some(adt) = adts.of_ty(types, t) else {
             return true;
         };
         let size = layouts.get(layout.tag).size;
@@ -209,17 +209,7 @@ impl Lower<'_> {
                 || (self.fields_at(t, carrier.payload).into_iter())
                     .all(|(field, at)| self.part_valid((field, at), layout.tag_offset, fill));
         }
-        // The tag's range is that from its least to its greatest value.
-        let signed = ty::as_int(layout.tag).is_some_and(|int| int.is_signed());
-        let shift = 128 - 8 * size as u32;
-        let order = |value: u128| match signed {
-            true => (value << shift).cast_signed() >> shift,
-            false => (value << shift >> shift).cast_signed(),
-        };
-        let discrs = &adts.discrs[a.first as usize..(a.first + a.count) as usize];
-        let values = discrs.iter().map(|&d| order(d));
-        let range = values.clone().min()..=values.max();
-        range.contains(&Some(order(bits)))
+        (adts.discr_range(adt, self.platform)).is_none_or(|range| range.holds(size as u8, bits))
     }
 
     /// Whether the scalar at offset `at` may be `fill` in each byte, unless

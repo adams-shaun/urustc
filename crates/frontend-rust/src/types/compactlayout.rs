@@ -100,6 +100,68 @@ pub fn discriminant(bits: u128, int: IntTy, on: Platform) -> Option<i128> {
     })
 }
 
+/// What an enum's discriminants say about the values of its tag.
+#[derive(Clone, Copy, Debug)]
+pub struct Range {
+    pub least: i128,
+    pub most: i128,
+    /// The two neighbors furthest apart, where a tag can have more room
+    /// than beyond both ends.
+    gap: Option<(i128, i128)>,
+}
+
+impl Range {
+    /// That of `count` variants in declaration order.
+    pub fn declared(count: u32) -> Range {
+        Range {
+            least: 0,
+            most: i128::from(count.saturating_sub(1)),
+            gap: None,
+        }
+    }
+
+    /// That of these discriminants, `None` for an enum without any.
+    pub fn of(values: impl Iterator<Item = i128> + Clone) -> Option<Range> {
+        let ends = |(least, most): (i128, i128), value: i128| (least.min(value), most.max(value));
+        let first = values.clone().next()?;
+        let (least, most) = values.clone().fold((first, first), ends);
+        // At most half the values of a byte leave as many beyond the ends.
+        let gap = (most.wrapping_sub(least) as u128 > 1 << 7).then(|| {
+            let mut sorted: Vec<i128> = values.collect();
+            sorted.sort_unstable();
+            let neighbors = sorted.windows(2).map(|pair| (pair[0], pair[1]));
+            neighbors.max_by_key(|&(below, above)| above.wrapping_sub(below) as u128)
+        });
+        Some(Range {
+            least,
+            most,
+            gap: gap.flatten(),
+        })
+    }
+
+    /// The bits of the first and the last valid value of a `width`-byte
+    /// tag: from one to the other, past the greatest to zero when that is
+    /// shorter, lie all discriminants (rustc's
+    /// `WrappingRange::smallest_range_containing`).
+    fn valid(&self, width: u8) -> (u128, u128) {
+        let mask = width_mask(width);
+        let past = |below: i128, above: i128| above.wrapping_sub(below).wrapping_sub(1) as u128;
+        let beyond = past(self.most, self.least) & mask;
+        let (first, last) = match self.gap {
+            Some((below, above)) if past(below, above) > beyond => (above, below),
+            _ => (self.least, self.most),
+        };
+        (first as u128 & mask, last as u128 & mask)
+    }
+
+    /// Whether `bits` are a valid value of a `width`-byte tag.
+    pub fn holds(&self, width: u8, bits: u128) -> bool {
+        let (first, last) = self.valid(width);
+        let mask = width_mask(width);
+        bits.wrapping_sub(first) & mask <= last.wrapping_sub(first) & mask
+    }
+}
+
 /// How the end of a type's storage may lack a size.
 enum End {
     Sized,
@@ -253,6 +315,8 @@ pub struct Carrier {
     pub start: u128,
     /// How many the others are.
     pub others: u32,
+    /// The greatest value, which zero follows.
+    pub last: u128,
 }
 
 impl Carrier {
@@ -262,6 +326,7 @@ impl Carrier {
             payload,
             start: 0,
             others: 0,
+            last: 0,
         }
     }
 
@@ -273,17 +338,17 @@ impl Carrier {
     /// The value of the variant at index `v`; `None` for the payload's,
     /// and for every one beside a sole one.
     pub fn value(&self, v: u32) -> Option<u128> {
-        (v != self.payload && !self.is_sole())
-            .then(|| self.start + u128::from(v - u32::from(v > self.payload)))
+        (v != self.payload && !self.is_sole()).then(|| {
+            let at = u128::from(v - u32::from(v > self.payload));
+            self.start.wrapping_add(at) & self.last
+        })
     }
 
     /// The index of the variant whose value `bits` are, the payload's
     /// when they are none's.
     pub fn variant(&self, bits: u128) -> u32 {
-        match bits.checked_sub(self.start) {
-            Some(at) if at < u128::from(self.others) => {
-                at as u32 + u32::from(at as u32 >= self.payload)
-            }
+        match bits.wrapping_sub(self.start) & self.last {
+            at if at < u128::from(self.others) => at as u32 + u32::from(at as u32 >= self.payload),
             _ => self.payload,
         }
     }
@@ -301,20 +366,15 @@ pub struct Enum {
 }
 
 /// The layout of a default-representation enum of at least two variants,
-/// each its fields, whose discriminants lie in `lo..=hi`.
-pub fn enumerate(
-    variants: &[Vec<Part>],
-    (lo, hi): (i128, i128),
-    min_align: u64,
-    on: Platform,
-) -> Enum {
+/// each its fields, whose discriminants lie in `range`.
+pub fn enumerate(variants: &[Vec<Part>], range: Range, min_align: u64, on: Platform) -> Enum {
     let mut present = (0..variants.len()).filter(|&v| !absent(&variants[v]));
     match (present.next(), present.next()) {
         (Some(v), None) => return sole(variants, v, min_align),
         (None, _) => return sole(variants, 0, min_align),
         _ => {}
     }
-    let tagged = tagged(variants, (lo, hi), min_align, on);
+    let tagged = tagged(variants, range, min_align, on);
     match carried(variants, min_align) {
         Some(carried) => {
             let left = |e: &Enum| e.niche.map_or(0, |n| n.kind.available(n.used));
@@ -350,8 +410,9 @@ fn sole(variants: &[Vec<Part>], v: usize, min_align: u64) -> Enum {
     }
 }
 
-/// The smallest integer of at least `bytes` bytes that holds `lo..=hi`.
-fn tag_of((lo, hi): (i128, i128), bytes: u64, on: Platform) -> IntTy {
+/// The smallest integer of at least `bytes` bytes that holds `range`.
+fn tag_of(range: Range, bytes: u64, on: Platform) -> IntTy {
+    let (lo, hi) = (range.least, range.most);
     let unsigned = [IntTy::U8, IntTy::U16, IntTy::U32, IntTy::U64];
     let signed = [IntTy::I8, IntTy::I16, IntTy::I32, IntTy::I64];
     let holds = |int: &&IntTy| {
@@ -367,20 +428,12 @@ fn tag_of((lo, hi): (i128, i128), bytes: u64, on: Platform) -> IntTy {
     among.iter().find(holds).copied().unwrap_or(widest)
 }
 
-/// The invalid values of tag `int`, whose valid ones lie in `lo..=hi`.
-pub fn tag_niche(int: IntTy, (lo, hi): (i128, i128), on: Platform) -> Option<Niche> {
+/// The invalid values of tag `int`, whose discriminants lie in `range`.
+pub fn tag_niche(int: IntTy, range: Range, on: Platform) -> Option<Niche> {
     let width = (int.bits(on) / 8) as u8;
-    let start = (hi + 1) as u128 & width_mask(width);
-    // Up to the first negative one's bits, or the last value.
-    let end = match lo < 0 {
-        true => lo as u128 & width_mask(width),
-        false => width_mask(width).wrapping_add(1),
-    };
-    let count = match (lo < 0, width) {
-        (false, 16..) => return None,
-        _ if hi < 0 => return None,
-        _ => end.checked_sub(start)?,
-    };
+    let (first, last) = range.valid(width);
+    let start = last.wrapping_add(1) & width_mask(width);
+    let count = first.wrapping_sub(start) & width_mask(width);
     (count != 0).then_some(Niche {
         offset: 0,
         width,
@@ -391,7 +444,7 @@ pub fn tag_niche(int: IntTy, (lo, hi): (i128, i128), on: Platform) -> Option<Nic
 }
 
 /// The layout with a tag first.
-fn tagged(variants: &[Vec<Part>], range: (i128, i128), min_align: u64, on: Platform) -> Enum {
+fn tagged(variants: &[Vec<Part>], range: Range, min_align: u64, on: Platform) -> Enum {
     let narrow = tag_of(range, 1, on);
     let start = u64::from(narrow.bits(on) / 8);
     let mut offsets = Vec::new();
@@ -435,7 +488,9 @@ fn carried(variants: &[Vec<Part>], min_align: u64) -> Option<Enum> {
     let align = runs.iter().fold(min_align, |a, (_, run)| a.max(run.align));
     let payload = (0..runs.len()).max_by_key(|&v| runs[v].1.end)?;
     let niche = runs[payload].1.niche?;
-    let (start, left) = niche.take(others)?;
+    // Rustc keeps a value for the payload's place between the others.
+    let between = payload != 0 && payload as u32 != others;
+    let (start, left) = niche.take(others + u32::from(between))?;
     let size = round_up(runs[payload].1.end, align);
     let (lo, hi) = (
         u64::from(niche.offset),
@@ -457,6 +512,7 @@ fn carried(variants: &[Vec<Part>], min_align: u64) -> Option<Enum> {
         payload: payload as u32,
         start,
         others,
+        last: width_mask(niche.width),
     };
     Some(Enum {
         size,
@@ -471,7 +527,8 @@ fn carried(variants: &[Vec<Part>], min_align: u64) -> Option<Enum> {
 mod tests {
     use super::*;
 
-    fn enumerate(variants: &[Vec<Part>], range: (i128, i128), min_align: u64) -> Enum {
+    fn enumerate(variants: &[Vec<Part>], (lo, hi): (i128, i128), min_align: u64) -> Enum {
+        let range = Range::of([lo, hi].into_iter()).unwrap();
         super::enumerate(variants, range, min_align, Platform::default())
     }
 
@@ -610,6 +667,7 @@ mod tests {
             payload: 1,
             start: 2,
             others: 2,
+            last: 255,
         };
         assert_eq!((carrier.value(0), carrier.value(2)), (Some(2), Some(3)));
         assert_eq!(

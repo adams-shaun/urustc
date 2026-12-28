@@ -660,7 +660,7 @@ impl Eval<'_, '_> {
 
     /// The range enum `a`'s discriminants lie in: a default enum's with
     /// a field are its declaration order.
-    fn discr_range(&self, a: u32) -> LResult<(i128, i128)> {
+    fn discr_range(&self, a: u32) -> LResult<compactlayout::Range> {
         let adts = &self.cx.out.records;
         let adt = adts.adts[a as usize];
         let variants = adt.first..adt.first + adt.count;
@@ -669,19 +669,18 @@ impl Eval<'_, '_> {
                 .clone()
                 .any(|v| adts.variants[v as usize].count != 0)
         {
-            return Ok((0, i128::from(adt.count) - 1));
+            return Ok(compactlayout::Range::declared(adt.count));
         }
-        let (mut lo, mut hi) = (i128::MAX, i128::MIN);
+        let mut values = Vec::with_capacity(adt.count as usize);
         for v in variants {
             let d = compactlayout::discriminant(
                 self.discriminant(v)?,
                 adts.discr_ty(a),
                 self.cx.platform(),
             );
-            let d = d.ok_or(NOT_CONSTANT)?;
-            (lo, hi) = (lo.min(d), hi.max(d));
+            values.push(d.ok_or(NOT_CONSTANT)?);
         }
-        Ok((lo, hi))
+        compactlayout::Range::of(values.into_iter()).ok_or_else(|| NOT_CONSTANT.into())
     }
 
     /// Default-representation enum `a`'s compact layout under `env`.
@@ -1653,10 +1652,7 @@ impl Eval<'_, '_> {
             Form::Compact(e) => match e.tag {
                 Tag::Discriminant(int) => {
                     let bits = pattern(width(int)) & super::discr::mask(int, self.cx.platform());
-                    let d = compactlayout::discriminant(bits, int, self.cx.platform())
-                        .ok_or(NOT_CONSTANT)?;
-                    let (lo, hi) = self.discr_range(a)?;
-                    (lo..=hi).contains(&d)
+                    self.discr_range(a)?.holds(width(int) as u8, bits)
                 }
                 Tag::Sole(v) => fields_valid(adt.first + v)?,
                 Tag::Niche(niche, carrier) => {

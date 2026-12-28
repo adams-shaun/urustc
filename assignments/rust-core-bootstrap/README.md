@@ -148,6 +148,13 @@ must stand for `None`. For [a nonzero character](../../validation/suite/rust-cor
 the values above `char::MAX` are invalid too and must not be chosen
 instead. An enum with several other variants can use those.
 
+Find the free values of [an enum's own tag](../../validation/suite/rust-core-bootstrap/tests/spec/hosted-tag-ranges/main.rs)
+on a circle, where zero follows the greatest value of the tag's integer. The
+discriminants divide the circle into arcs, and the longest arc without one is
+the niche. It may lie between two discriminants, as 2 to 254 do for the tags 1
+and 255, or pass zero. An enum of 256 variants has none in a byte. Its `Option`
+needs a second one, or `None` would be equal to one of the variants.
+
 Start with a client that imports core and calls one method. Grow the number
 of unused methods in a small provider, then vary the number of calls on a
 fixed receiver. Compare the bodies actually loaded and the work per call.

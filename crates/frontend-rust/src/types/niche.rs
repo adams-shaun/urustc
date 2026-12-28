@@ -26,8 +26,8 @@ pub enum NicheKind {
         start: u128,
         count: u128,
     },
-    /// Invalid `start..start + count`, taken in order (the compact
-    /// model's).
+    /// Invalid from `start` on, `count` of them, taken in order (the
+    /// compact model's). Zero follows the greatest value.
     Run {
         start: u128,
         count: u128,
@@ -48,7 +48,9 @@ impl NicheKind {
             NicheKind::ZeroAndRun { start, count } => {
                 (used <= count).then(|| start + (count - used))
             }
-            NicheKind::Run { start, count } => (used < count).then(|| start + used),
+            NicheKind::Run { start, count } => {
+                (used < count).then(|| start.wrapping_add(used) & width_mask(width))
+            }
             NicheKind::Unsupported => None,
         }
     }
