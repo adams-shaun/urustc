@@ -1,0 +1,84 @@
+global @table : obj<40x4> = {
+  u32 3
+  u32 4
+  u32 5
+  u32 6
+  u32 7
+  u32 8
+  u32 9
+  u32 10
+  u32 11
+  u32 12
+}
+
+function @range(%p : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %none = cmp eq ptr %p, 0
+    branch %none, ^use, ^full
+
+  block ^full:
+    %t2 = index i8 [projection=field] %p, 12
+    %t3 = load u32 %t2
+    %t4 = index i8 [projection=field] %p, 16
+    %t5 = load u32 %t4
+    jump ^use
+
+  block ^use:
+    %end = phi u32 [^full: %t5, ^entry: 1]
+    %from = phi u32 [^full: %t3, ^entry: 2]
+    %more = binary mul u32 %from, 100
+    %sum = binary add u32 %end, %more
+    %wide = convert zext i64 u32 %sum
+    return i64 %wide
+}
+function @given(%p : ptr, %v : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %none = cmp eq ptr %p, 0
+    branch %none, ^empty, ^full
+
+  block ^empty:
+    %t2 = convert trunc u32 i64 %v
+    %t3 = binary ushr i64 %v, 32
+    %t4 = convert trunc u32 i64 %t3
+    jump ^use
+
+  block ^full:
+    %t5 = index i8 [projection=field] %p, 12
+    %t6 = load u32 %t5
+    %t7 = index i8 [projection=field] %p, 16
+    %t8 = load u32 %t7
+    jump ^use
+
+  block ^use:
+    %end = phi u32 [^empty: %t4, ^full: %t8]
+    %from = phi u32 [^empty: %t2, ^full: %t6]
+    %more = binary mul u32 %from, 100
+    %sum = binary add u32 %end, %more
+    %wide = convert zext i64 u32 %sum
+    %t14 = convert zext i64 u32 %from
+    %t15 = convert zext i64 u32 %end
+    %t16 = binary shl i64 %t15, 32
+    %whole = binary or i64 %t14, %t16
+    %result = binary xor i64 %wide, %whole
+    return i64 %result
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %table = addr @table
+    %second = index inbounds u8 %table, 20
+    %a = call i64 @range(%table)
+    %b = call i64 @range(%second)
+    %c = call i64 @range(0)
+    %ab = binary mul i64 %a, 10000
+    %abb = binary add i64 %b, %ab
+    %abc = binary mul i64 %abb, 1000
+    %all = binary add i64 %c, %abc
+    %d = call i64 @given(0, 12884901892)
+    %e = call i64 @given(%second, 12884901892)
+    %de = binary mul i64 %d, 10000
+    %dee = binary add i64 %e, %de
+    %every = binary xor i64 %all, %dee
+    %wrong = cmp ne i64 %every, 128906629991626
+    %status = convert zext i32 i1 %wrong
+    return i32 %status
+}

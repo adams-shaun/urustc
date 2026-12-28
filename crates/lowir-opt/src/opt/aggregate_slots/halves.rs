@@ -101,6 +101,23 @@ fn words_cut(facts: &SlotFacts) -> u64 {
     })
 }
 
+/// The offsets, by fours, of the values of eight bytes that cover a half.
+fn words_over_halves(facts: &SlotFacts) -> u128 {
+    if !facts.candidate.get() || !facts.indexed.is_empty() {
+        return 0;
+    }
+    let (mut wholes, mut halves) = (0u128, 0u128);
+    for f in facts.fields.iter().filter(|f| f.offset < 512) {
+        let at = 1 << (f.offset / 4);
+        if is_half(f) {
+            halves |= at;
+        } else if f.r#type.kind() == TypeKind::I64 && f.offset.is_multiple_of(4) {
+            wholes |= at;
+        }
+    }
+    wholes & (halves | halves >> 1)
+}
+
 /// Whether a copy begins or ends in the middle of an eightbyte that is part of
 /// an `i128`.
 fn pair_cut(facts: &SlotFacts, size: u64) -> bool {
@@ -244,6 +261,47 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
         }
         self.move_parts(TypeKind::I128, |place| {
             place.offset % 8 == 0 && parted.binary_search(&place.slot).is_ok()
+        })
+    }
+
+    /// Moves a word as two halves if the slot is used by the halves and nothing
+    /// is gained by the whole word: it begins between two eightbytes, so that
+    /// it is no register of a call, or only constants are written to it.
+    ///
+    /// The default of a struct, for one, is written in the widest pieces that
+    /// fit, wherever the fields are.
+    pub(super) fn part_loose_words(&mut self) -> Result<bool, BadAlloc> {
+        if (self.analysis.facts.iter()).all(|facts| words_over_halves(facts) == 0) {
+            return Ok(false);
+        }
+        let mut parted = Vec::new();
+        vector::reserve(&mut parted, self.analysis.facts.len())?;
+        for facts in &self.analysis.facts {
+            vector::push(&mut parted, words_over_halves(facts))?;
+        }
+        let body = self.function.body();
+        for &block in &body.layout {
+            let mut i = body.blocks[block as usize].first;
+            while let Some(inst) = body.instructions.get(i as usize) {
+                i = inst.next;
+                let address = match inst.op {
+                    Opcode::Load => inst.ops[0],
+                    Opcode::Store if !inst.ops[0].is(ValueKind::Integer) => inst.ops[1],
+                    _ => continue,
+                };
+                if inst.r#type.kind() == TypeKind::I64
+                    && let Some(place) = self.place_in_slot(address)
+                    && place.offset % 8 == 0
+                {
+                    parted[place.slot as usize] &= !(1 << (place.offset / 4));
+                }
+            }
+        }
+        if parted.iter().all(|&words| words == 0) {
+            return Ok(false);
+        }
+        self.move_parts(TypeKind::I64, |place| {
+            place.offset % 4 == 0 && parted[place.slot as usize] >> (place.offset / 4) & 1 != 0
         })
     }
 

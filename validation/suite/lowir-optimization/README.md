@@ -831,6 +831,14 @@ an `i128` that no copy cuts can stay whole. When this comes only after inlining
 and the scalar rounds, a slot in a loop keeps the bytes of the round before
 beside a new tag, and the loop carries them (`sum`).
 
+A default value has the same effect. In `793-a-default-in-wide-pieces`
+(`tests/regression/o2`), one path copies an object out of an option and the
+other writes its default with stores of eight bytes, which begin between the
+fields. The slot is read by its fields. Such a word is never what a register
+carries through a call, so load and store its halves one by one (`given`), and
+the copies then move the fields that are used. A constant can be cut wherever it
+is stored.
+
 In `675-slot-sharing-cold-traps-and-wide-literals`, propagate `cold=yes`
 across wrappers of cold callees (`cold_wrapper`) without marking warm
 callers (`warm_caller`), merge duplicate cold `abort()` tail blocks

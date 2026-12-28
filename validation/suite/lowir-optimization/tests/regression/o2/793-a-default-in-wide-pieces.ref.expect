@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+none(/\$(?:option|taken)/) in @range
+none(/ = binary (?:shl|ushr|or) /) in @range
+count(/ = load u32 /) == 2 in @range
+none(/\$(?:option|taken)/) in @given
