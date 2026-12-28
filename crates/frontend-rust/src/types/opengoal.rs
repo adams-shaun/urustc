@@ -9,6 +9,12 @@
 //! repeats an active one undecided. (A closed goal's repetition is an
 //! inductive cycle, [`Body::active`].)
 //!
+//! A goal to commit whose only implementation asks for the goal itself, of
+//! the same variables, is such a cycle whatever they are: it is left
+//! undecided too. Its conditions would be goals that ask for it again
+//! (`impl<V> Trait<V> for A where A: Trait<V>, B: Trait<V>` for `A:
+//! Trait<_>`), twice as many with every round.
+//!
 //! The active open goals' shapes lie in one arena, pushed and popped with
 //! the evaluation: a goal's cost is its own size and a comparison with
 //! the active goals of its trait.
@@ -33,6 +39,16 @@ pub(super) struct OpenGoals {
     shapes: Vec<u32>,
     /// The numbers of the shape being written.
     numbers: FxMap<u32, u32>,
+    /// The goal whose candidates a commit evaluates.
+    root: Option<Root>,
+}
+
+/// An open goal to commit.
+pub(super) struct Root {
+    def: u32,
+    targs: Box<[T]>,
+    /// Whether an evaluation below it asked for the goal itself.
+    again: bool,
 }
 
 impl OpenGoals {
@@ -45,10 +61,51 @@ impl OpenGoals {
 }
 
 impl Body<'_, '_> {
+    /// Makes the open goal of trait `def` over `targs` the one to commit
+    /// and returns the one before it.
+    pub(super) fn enter_open_root(&mut self, def: u32, targs: &[T]) -> Option<Root> {
+        let root = Root {
+            def,
+            targs: targs.into(),
+            again: false,
+        };
+        self.open_goals.root.replace(root)
+    }
+
+    /// Ends [`Self::enter_open_root`]: whether the goal asked for itself.
+    pub(super) fn leave_open_root(&mut self, before: Option<Root>) -> bool {
+        let root = std::mem::replace(&mut self.open_goals.root, before);
+        root.is_some_and(|root| root.again)
+    }
+
+    /// Notes that the open goal of trait `def` over `targs` is the one to
+    /// commit, if it is: their shapes are the same with the variables
+    /// numbered as one's.
+    fn note_open_root(&mut self, def: u32, targs: &[T]) {
+        let goals = &mut self.open_goals;
+        let Some(root) = goals.root.take_if(|root| root.def == def && !root.again) else {
+            return;
+        };
+        let start = goals.shapes.len();
+        goals.numbers.clear();
+        for &t in &root.targs {
+            self.push_shape(t);
+        }
+        let middle = self.open_goals.shapes.len();
+        for &t in targs {
+            self.push_shape(t);
+        }
+        let shapes = &mut self.open_goals.shapes;
+        let again = shapes[start..middle] == shapes[middle..];
+        shapes.truncate(start);
+        self.open_goals.root = Some(Root { again, ..root });
+    }
+
     /// Makes the open goal of trait `def` over `targs` active, to be
     /// dropped with [`OpenGoals::pop`]; `false` (and nothing to drop) if
     /// it repeats an active one.
     pub(super) fn enter_open_goal(&mut self, def: u32, targs: &[T]) -> bool {
+        self.note_open_root(def, targs);
         let start = self.open_goals.shapes.len();
         self.open_goals.numbers.clear();
         for &t in targs {

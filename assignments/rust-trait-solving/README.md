@@ -695,6 +695,11 @@ An equality such as `T: Deref<Target = C>` decides `C` only if `T: Deref` holds.
 Check that before [an earlier condition on `C`](../../validation/suite/rust-trait-solving/tests/spec/hosted-conditions-ask-again/main.rs),
 which could ask for the same implementation again.
 
+Two implementations can [require each other](../../validation/suite/rust-trait-solving/tests/spec/hosted-mutual-impls-reject/main.rs).
+With an undecided argument, each turn of that cycle asks about a new variable.
+Compare such questions up to the names of their variables, and stop at the
+first one that is its own ancestor. The answer is an ambiguity, not a proof.
+
 Traverse recursive obligations iteratively, with explicit pending, active and
 completed states and bounded work. An inductive cycle is not a proof. A cycle
 cutoff is also not a reusable negative answer for its ancestors. Cache only

@@ -2127,25 +2127,21 @@ impl Body<'_, '_> {
         if open && !self.enter_open_goal(trait_def, targs) {
             return Ok(Outcome::Ambiguous);
         }
-        let mut viable: Vec<(u32, Outcome)> = Vec::new();
-        for imp in impls {
-            self.inf.probe();
-            let mark = self.inf.projections.len();
-            let outcome = match self.match_impl(imp, targs) {
-                Some(_) if !self.header_projections_hold(mark) => Outcome::Failed,
-                Some(vars) => self.impl_conditions(imp, &vars, depth + 1)?,
-                None => Outcome::Failed,
-            };
-            self.inf.rollback();
-            if outcome != Outcome::Failed {
-                viable.push((imp, outcome));
-            }
-        }
+        // A cycle of auto trait goals holds.
+        let rooted = key.is_none() && commit.is_some() && !self.cx.out.traits.is_auto(trait_def);
+        let before = rooted.then(|| self.enter_open_root(trait_def, targs));
+        let found = self.viable_impls(&impls, targs, depth);
         if let Some(entered) = entered {
-            self.leave_goal(entered, matches!(viable[..], [(_, Outcome::Proved)]));
+            let proved = matches!(found.as_deref(), Ok([(_, Outcome::Proved)]));
+            self.leave_goal(entered, proved);
         }
         if open {
             self.open_goals.pop();
+        }
+        let again = before.is_some_and(|before| self.leave_open_root(before));
+        let mut viable = found?;
+        if again && viable.len() == 1 {
+            return Ok(Outcome::Ambiguous);
         }
         // Several: an impl whose sized parameter takes a type whose
         // completed storage tail is unsized does not apply, its sized bit
@@ -2198,6 +2194,31 @@ impl Body<'_, '_> {
             }
             _ => Ok(Outcome::Ambiguous),
         }
+    }
+
+    /// Those of `impls` that may meet the goal over `targs`, each with the
+    /// outcome of its conditions.
+    fn viable_impls(
+        &mut self,
+        impls: &[u32],
+        targs: &[T],
+        depth: u32,
+    ) -> TResult<Vec<(u32, Outcome)>> {
+        let mut viable = Vec::new();
+        for &imp in impls {
+            self.inf.probe();
+            let mark = self.inf.projections.len();
+            let outcome = match self.match_impl(imp, targs) {
+                Some(_) if !self.header_projections_hold(mark) => Outcome::Failed,
+                Some(vars) => self.impl_conditions(imp, &vars, depth + 1)?,
+                None => Outcome::Failed,
+            };
+            self.inf.rollback();
+            if outcome != Outcome::Failed {
+                viable.push((imp, outcome));
+            }
+        }
+        Ok(viable)
     }
 
     /// The body's assumption candidate for goal `trait_def` over `targs`

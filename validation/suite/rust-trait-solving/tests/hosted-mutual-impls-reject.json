@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-mutual-impls-reject/main.rs",
+  "source_sha256": "68d1c92f8be68686b9ebb143caa1059273a42a2df248a1a2e51a90002814f7c3",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}
