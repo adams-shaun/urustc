@@ -60,6 +60,7 @@ pub(super) fn x86_code_option(
         b"-fjump-tables" | b"-fno-jump-tables" => {
             invocation.x86_code.jump_tables = spelling == b"-fjump-tables";
         }
+        b"-fplt" | b"-fno-plt" => invocation.x86_code.got_calls = spelling == b"-fno-plt",
         _ if starts_with(arg, b"-mregparm=") => {
             if spelling.len() != 11 || !matches!(spelling[10], b'0'..=b'3') {
                 return Err(Failure::invocation(
@@ -102,6 +103,12 @@ pub(super) fn x86_code_option(
     Ok(true)
 }
 pub(super) fn configure_x86_code_options(invocation: &mut Invocation) -> Result<(), Failure> {
+    // Mach-O has its own stubs, the kernel has no global offset table, and a
+    // call through one is an indirect branch.
+    let code = &mut invocation.x86_code;
+    code.got_calls &= !is_darwin(invocation.target)
+        && !code.kernel_model
+        && code.indirect_branch == IndirectBranch::Keep;
     if !invocation.x86_code_explicit {
         return Ok(());
     }

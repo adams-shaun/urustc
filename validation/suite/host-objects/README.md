@@ -234,6 +234,12 @@ transfer. With `-mindirect-branch-cs-prefix`, prefix transfers through
 `r8` to `r15` with the CS prefix. With `-mindirect-branch-register`,
 use a register target even for ordinary indirect transfers.
 `-fno-jump-tables` suppresses switch jump tables.
+`-fno-plt` calls a function that the object does not define through its slot in
+the global offset table (`call *f@GOTPCREL(%rip)`, relocation
+`R_X86_64_GOTPCRELX`) and not through a stub that jumps there. A linker may turn
+it into a direct call where it finds the function in the program. The last of
+`-fplt` and `-fno-plt` counts. Such a call is an indirect branch, so with
+`-mindirect-branch=thunk-extern` or `thunk-inline` keep the direct one.
 `-mindirect-branch=thunk-inline` emits the thunk in the calling function.
 Preserve the original call or jump's stack behavior and describe the thunk's
 temporary stack changes in unwind information.

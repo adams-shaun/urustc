@@ -55,11 +55,11 @@ The [maintainer check](../validation/suite/rust-course/maintainer/round_trip.py)
 
 1. Compile directly with observation disabled.
 2. Compile again with `URUSTC_LOWIR_PROGRAM=PATH` to save the program passed to the backend.
-3. Compile that saved program with `urc -c`.
-4. Compile the public `--emit-lowir --object-view` listing with `urc -c`.
-5. Rewrite the public listing with `lowiropt -O0` and compile the result with `urc -c`.
+3. Compile that saved program with `urc -fno-plt -c`.
+4. Compile the public `--emit-lowir --object-view` listing with `urc -fno-plt -c`.
+5. Rewrite the public listing with `lowiropt -O0` and compile the result with `urc -fno-plt -c`.
 
-Every byte must agree, including relocations, bindings and unwind tables. Each replay runs in a separate process. Pass the same level to both Rust invocations and to the native backend because from `-O1` a unit repeats small bodies of the crates it calls. The check also compares the default level with `-O0`, changes a live return value at each level and checks that malformed LowIR produces no object.
+Every byte must agree, including relocations, bindings and unwind tables. Each replay runs in a separate process. `-fno-plt` is needed because `urustc`, like `rustc`, calls functions of other objects through the global offset table, which is a choice of the code generator and not a fact of the program. Pass the same level to both Rust invocations and to the native backend because from `-O1` a unit repeats small bodies of the crates it calls. The check also compares the default level with `-O0`, changes a live return value at each level and checks that malformed LowIR produces no object.
 
 ~~~sh
 cargo build --release --locked -p urc-c-api --bin urustc --bin urc --bin lowiropt

@@ -1,0 +1,11 @@
+extern "C" int provided(int);
+extern "C" int (*callback)(int);
+
+__attribute__((noinline)) int own(int n) { return n + 1; }
+
+int main()
+{
+  if (provided(own(33)) != 42)
+    return 1;
+  return callback(34) != 42;
+}

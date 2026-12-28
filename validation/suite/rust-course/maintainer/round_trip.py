@@ -89,7 +89,9 @@ def reproduce(tools, case, stage, cwd, folder, env, levels, against):
             same(previous.read_bytes(), public)
         for text in public, program, rewrite(tools, dest, env, public):
             replayed = text.with_suffix('.o')
-            grade.run([tools / 'urc', f'-O{level}', '-c', text, '-o', replayed], dest, env, timeout=120)
+            # urustc always calls other objects through the global offset table.
+            grade.run([tools / 'urc', f'-O{level}', '-fno-plt', '-c', text, '-o', replayed], dest, env,
+                      timeout=120)
             same(expected, replayed)
 
 
