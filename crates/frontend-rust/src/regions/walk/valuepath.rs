@@ -85,9 +85,15 @@ impl Walk<'_, '_> {
             }
             DefKind::Static => Val {
                 ty: self.node_type(node),
-                place: match typed.is_threads_own(self.rx.k, def) {
-                    true => Place::Local,
-                    false => Place::Static,
+                place: if typed.is_threads_own(self.rx.k, def) {
+                    Place::Local
+                } else if self.rx.k.foreign.contains_key(&def)
+                    || self.rx.k.imported.foreign_static(def)
+                {
+                    // No evaluation reads it, not even a static's.
+                    Place::StaticBase
+                } else {
+                    Place::Static
                 },
             },
             // A function item is a constant (zero-sized) value.
