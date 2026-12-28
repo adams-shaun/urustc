@@ -605,8 +605,8 @@
     "test": "lowir-optimization/tests/o3/712-paired-running-sums.t",
     "path": "lowir-optimization/tests/regression/o3/500-vectorize-backward.ref",
     "before": "cb317dd356c62194b0f686788c22359d0bbcbd6e",
-    "after": "751c07ca927a8f6e7237dd9b120672c16ea5ff31",
-    "reason": "An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. The sum of the loop that walks down gains a wide phi. The order of its accesses is unchanged."
+    "after": "1171a62ed149f301eacd151e87a868f1fab09462",
+    "reason": "An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. The sum of the loop that walks down gains a wide phi. The loop that shifts down tests its count against four once and masks what is left over, in place of two tests and a subtraction. The order of all accesses is unchanged."
   },
   {
     "test": "lowir-optimization/tests/o3/712-paired-running-sums.t",
@@ -2420,5 +2420,33 @@
     "before": "14a289d9a20d99c4379b40a9da3a60aac24f8bd6",
     "after": "899a576d5a977ecd0a5691330c6ad344d98123ee",
     "reason": "The address of a field is now stated to lie inside its object, as `index inbounds u8`. The check of the offset accepts both forms."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o3/785-ranges-where-paths-join.t",
+    "path": "lowir-optimization/tests/regression/o2/500-counter-products.ref",
+    "before": "3b5fd0c12719c80f268314aa441059b9d15ada47",
+    "after": "816f204a694b0edf6974fba8fa5f3bbe3b144408",
+    "reason": "The count left after the unrolled rounds is one mask, `n & 3`, in place of a subtraction. A count of at least four is asked once before the loop, where two tests stood. The rounds and their loads are the same."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o3/785-ranges-where-paths-join.t",
+    "path": "lowir-optimization/tests/regression/o2/500-tail-recursion.ref",
+    "before": "15ee9848c5c31ccd8aaa2d5ac2d8a97ff4610745",
+    "after": "7a36f49db660572f51bca1e0a72bd264938c3859",
+    "reason": "The part that the unrolled rounds leave over is one mask, `n & 7`, in place of the count minus its multiple of eight. The rounds are the same."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o3/785-ranges-where-paths-join.t",
+    "path": "lowir-optimization/tests/regression/o2/600-nonzero-phis.ref",
+    "before": "a12f159bc791cbebfd908556983d1ff32d9dc00d",
+    "after": "a7672c0dfb6b99bf26665f47832ef0572c80336a",
+    "reason": "The part that the unrolled rounds leave over is one mask, `n & 7`, in place of the count minus its multiple of eight. The rounds are the same."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o3/785-ranges-where-paths-join.t",
+    "path": "lowir-optimization/tests/regression/o3/500-loop-loads-of-their-own-loop.ref",
+    "before": "cf3dfe69dd3056703e74964922ff4fd5d7b1f42e",
+    "after": "3bbc8643ed688b11d4fa39d427ddb6b8637e2f43",
+    "reason": "The number of rounds is known to be positive where the paths join, so one test of the count against eight stands in front of the unrolled loop. The loads and stores keep their order."
   }
 ]

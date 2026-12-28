@@ -9,7 +9,7 @@ function @sum(%m : i64) -> i64 [binding=strong, no_inline=yes] {
     branch %t1, ^loop_preheader_2, ^wide_tail_5
 
   block ^loop_preheader_2:
-    %t2 = binary sub i64 %m, %t1
+    %t2 = binary and i64 %m, 7
     jump ^unrolled_3
 
   block ^unrolled_3:

@@ -1655,7 +1655,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             return Ok(true);
         }
         if op == BinaryOp::And && integral && r#type.kind() != TypeKind::I128 {
-            let possible = self.possible_bits(x, r#type, 0);
+            let possible = self.possible_bits(x, r#type, 0) & self.bits_of_sum(x, r#type)?;
             if possible & !bits.low == 0 {
                 *out = x;
                 return Ok(true);

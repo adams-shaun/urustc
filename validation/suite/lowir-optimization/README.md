@@ -973,6 +973,16 @@ result can wrap, its range is not known (`may_wrap`). Take in what the branches
 on the way here say (`past_a_test`), but not for the operands of a phi. They are
 from the round before (`a_round_ago`).
 
+In `785-ranges-where-paths-join` (`tests/regression/o3`), a number is bounded on
+every path to a phi: it is a constant, or a branch on that way tested it. The
+phi is then in the range that covers all of them. That is worth a look where a
+sum with it is masked (`sum`). A test of a signed number says nothing about it as
+an unsigned one (`signed`), and one path without a test is enough to know
+nothing (`open`). Write `x - (x & 7)` as `x & ~7` (`whole`), whose range is
+easier to see. With ranges you can also tell that a loop ends after its first
+round, whatever a later one would do (`once`): take the value that the counter
+starts with for the phi.
+
 In `778-sums-under-a-mask` (`tests/regression/o3`), a mask keeps the low bits
 of a sum. No carry comes down, so leave out a constant that has none of these
 bits, also below another sum (`palette_index`). `15 - x` has the low four bits

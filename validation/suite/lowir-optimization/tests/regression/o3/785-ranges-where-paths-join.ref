@@ -1,0 +1,211 @@
+global @__vector_literal_00000000000000010000000000000000 : obj<16x16> [storage=readonly, binding=internal] = {
+  i64 0
+  i64 1
+}
+global @__vector_literal_00000000000000020000000000000002 : obj<16x16> [storage=readonly, binding=internal] = {
+  i64 2
+  i64 2
+}
+
+function @joined(%n : i64, %data : ptr, %count : ptr) -> u8 [no_inline=yes] {
+  block ^entry:
+    %few = cmp ult i64 %n, 8
+    branch %few, ^join, ^many
+
+  block ^many:
+    store i32 1, %count
+    jump ^join
+
+  block ^join:
+    %k = phi i64 [^entry: %n, ^many: 8]
+    %at = index i8 %data, %k
+    %byte = load u8 %at
+    return u8 %byte
+}
+function @open(%n : i64, %data : ptr, %count : ptr) -> u8 [no_inline=yes] {
+  block ^entry:
+    %few = cmp ult i64 %n, 8
+    branch %few, ^read, ^many
+
+  block ^many:
+    store i32 1, %count
+    %half = binary ushr i64 %n, 1
+    %inside = cmp ult i64 %half, 16
+    branch %inside, ^read, ^outside
+
+  block ^read:
+    %t4 = phi i64 [^many: %half, ^entry: %n]
+    %at = index i8 %data, %t4
+    %byte = load u8 %at
+    return u8 %byte
+
+  block ^outside:
+    return u8 255
+}
+function @signed(%n : i64, %data : ptr, %count : ptr) -> u8 [no_inline=yes] {
+  block ^entry:
+    %few = cmp lt i64 %n, 8
+    branch %few, ^split_1, ^many
+
+  block ^split_1:
+    %inside = cmp ult i64 %n, 16
+    branch %inside, ^read, ^outside
+
+  block ^many:
+    store i32 1, %count
+    jump ^read
+
+  block ^read:
+    %t3 = phi i64 [^many: 8, ^split_1: %n]
+    %at = index i8 %data, %t3
+    %byte = load u8 %at
+    return u8 %byte
+
+  block ^outside:
+    return u8 255
+}
+function @sum(%n : i64, %count : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %few = cmp ult i64 %n, 8
+    branch %few, ^join, ^many
+
+  block ^many:
+    store i32 1, %count
+    jump ^join
+
+  block ^join:
+    %k = phi i64 [^entry: %n, ^many: 8]
+    %s = binary add i64 %k, 4
+    return i64 %s
+}
+function @difference(%n : i64, %count : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %few = cmp ult i64 %n, 8
+    branch %few, ^join, ^many
+
+  block ^many:
+    store i32 1, %count
+    jump ^join
+
+  block ^join:
+    %k = phi i64 [^entry: %n, ^many: 8]
+    %s = binary sub i64 %k, 4
+    %low = binary and i64 %s, 15
+    return i64 %low
+}
+function @whole(%n : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %whole = binary and i64 %n, -8
+    return i64 %whole
+}
+function @once(%n : i64, %data : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %word = load i64 %data
+    return i64 %word
+}
+function @twice(%n : i64, %data : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %k = binary and i64 %n, 15
+    jump ^loop
+
+  block ^loop:
+    %i = phi i64 [^entry: 0, ^loop: %next]
+    %sum = phi i64 [^entry: 0, ^loop: %new]
+    %at = index i8 %data, %i
+    %word = load i64 %at
+    %new = binary add i64 %sum, %word
+    %next = binary add i64 %i, 8
+    %more = cmp ult i64 %next, %k
+    branch %more, ^loop, ^done
+
+  block ^done:
+    %t9 = phi i64 [^loop: %new]
+    return i64 %t9
+}
+function @main() -> i32 [role=entry] {
+  slot $data : obj<32x8>
+  slot $count : i32
+
+  block ^entry:
+    %d = addr $data
+    %c = addr $count
+    %t3 = vector pzero
+    %t4 = addr @__vector_literal_00000000000000010000000000000000
+    %t5 = load v128 %t4
+    %t6 = vector paddq %t3, %t5
+    %t7 = vector fromi32 255
+    %t8 = vector pshuflw %t7, 0
+    %t9 = vector pshufd %t8, 0
+    %t10 = addr @__vector_literal_00000000000000020000000000000002
+    %t11 = load v128 %t10
+    jump ^unrolled_1
+
+  block ^unrolled_1:
+    %t12 = phi v128 [^unrolled_1: %t34, ^entry: %t6]
+    %t13 = phi i64 [^unrolled_1: %t33, ^entry: 0]
+    %t14 = index i8 %d, %t13
+    %t15 = vector pshufd %t12, 8
+    %t16 = vector pslldi %t15, 16
+    %t17 = vector psradi %t16, 16
+    %t18 = vector packssdw %t17, %t17
+    %t19 = vector pand %t18, %t9
+    %t20 = vector packuswb %t19, %t19
+    %t21 = vector toi32 %t20
+    %t22 = convert trunc i16 i32 %t21
+    store i16 %t22, %t14
+    %t23 = vector paddq %t12, %t11
+    %t24 = index i8 %t14, 2
+    %t25 = vector pshufd %t23, 8
+    %t26 = vector pslldi %t25, 16
+    %t27 = vector psradi %t26, 16
+    %t28 = vector packssdw %t27, %t27
+    %t29 = vector pand %t28, %t9
+    %t30 = vector packuswb %t29, %t29
+    %t31 = vector toi32 %t30
+    %t32 = convert trunc i16 i32 %t31
+    store i16 %t32, %t24
+    %t33 = binary add nowrap i64 %t13, 4
+    %t34 = vector paddq %t23, %t11
+    %t35 = cmp ne i64 %t33, 32
+    branch %t35, ^unrolled_1, ^loop
+
+  block ^loop:
+    %n = phi i64 [^loop: %n1, ^unrolled_1: 0]
+    %h = phi i64 [^loop: %h8, ^unrolled_1: 7]
+    %less = binary sub i64 %n, 3
+    %r1 = call u8 @joined(%n, %d, %c)
+    %r2 = call u8 @open(%n, %d, %c)
+    %r3 = call u8 @signed(%less, %d, %c)
+    %r4 = call i64 @sum(%n, %c)
+    %r5 = call i64 @difference(%n, %c)
+    %r6 = call i64 @whole(%n)
+    %r7 = call i64 @once(%n, %d)
+    %r8 = call i64 @twice(%n, %d)
+    %w1 = convert zext i64 u8 %r1
+    %w2 = convert zext i64 u8 %r2
+    %w3 = convert zext i64 u8 %r3
+    %m1 = binary mul i64 %h, 31
+    %h1 = binary add i64 %w1, %m1
+    %m2 = binary mul i64 %h1, 31
+    %h2 = binary add i64 %w2, %m2
+    %m3 = binary mul i64 %h2, 31
+    %h3 = binary add i64 %w3, %m3
+    %m4 = binary mul i64 %h3, 31
+    %h4 = binary add i64 %r4, %m4
+    %m5 = binary mul i64 %h4, 31
+    %h5 = binary add i64 %r5, %m5
+    %m6 = binary mul i64 %h5, 31
+    %h6 = binary add i64 %r6, %m6
+    %m7 = binary mul i64 %h6, 31
+    %h7 = binary add i64 %r7, %m7
+    %m8 = binary mul i64 %h7, 31
+    %h8 = binary add i64 %r8, %m8
+    %n1 = binary add i64 %n, 1
+    %again = cmp ult i64 %n1, 40
+    branch %again, ^loop, ^done
+
+  block ^done:
+    %t68 = cmp ne i64 %h8, -8852558520269989518
+    %t69 = convert trunc i32 i64 %t68
+    return i32 %t69
+}

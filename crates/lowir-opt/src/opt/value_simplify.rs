@@ -2,7 +2,9 @@ use super::cfg_cleanup_cpp::{phi_same_for_succ, restore_definition_order};
 use super::flat_map_h::{FlatMap, FlatMapHash};
 use super::function_ir_h::*;
 use super::integer_patterns_h::*;
-use super::known_integer_h::{Tested, known_integer, known_integer_compare, known_integer_differs};
+use super::known_integer_h::{
+    Tested, known_integer, known_integer_compare, known_integer_differs, unsigned_range,
+};
 use super::loops_cpp::{locate, locate_offset};
 use super::lowir_builder_cpp::{integer_literal, make_instruction};
 use super::lowir_instruction_h::*;
@@ -933,6 +935,9 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             .is_some_and(|inst| inst.op == Opcode::Phi)
         {
             self.process_phis(block)?;
+            if self.c.level >= 2 {
+                self.bound_phis(block)?;
+            }
             id = self.c.body.blocks.get(block_idx).must().first;
         }
         let mut prev = kNoId;
@@ -1146,7 +1151,9 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                                     BinaryOp::Div | BinaryOp::UDiv | BinaryOp::Shr | BinaryOp::UShr
                                 )
                                 && self.undo_scaling(id)?)
-                            || (sub_op == BinaryOp::Sub && !rhs_lit && self.cancel_sub(id))
+                            || (sub_op == BinaryOp::Sub
+                                && !rhs_lit
+                                && (self.cancel_sub(id) || self.clear_rest(id)?))
                             || (matches!(sub_op, BinaryOp::Div | BinaryOp::UDiv) && {
                                 let mut edit = *Self::inst_in(&self.c.body, id);
                                 let result = merge_divisions(&mut self.c.body, &mut edit);
@@ -1868,6 +1875,8 @@ pub fn simplify_values(context: &mut FunctionContext) -> Result<bool, BadAlloc> 
 mod bounds;
 #[path = "value_simplify/canonicalization.rs"]
 mod canonicalization;
+#[path = "value_simplify/edge_ranges.rs"]
+mod edge_ranges;
 #[path = "value_simplify/identities.rs"]
 mod identities;
 #[path = "value_simplify/masked_sums.rs"]

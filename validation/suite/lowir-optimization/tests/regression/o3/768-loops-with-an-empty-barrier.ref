@@ -21,7 +21,7 @@ function @observe(%value : ptr, %times : u32) -> void {
     branch %t1, ^loop_preheader_2, ^wide_tail_5
 
   block ^loop_preheader_2:
-    %t3 = binary sub u32 %times, %t1
+    %t3 = binary and u32 %times, 7
     jump ^unrolled_3
 
   block ^unrolled_3:
@@ -98,7 +98,7 @@ function @observe_each(%values : ptr, %count : u32) -> void {
     branch %t16, ^unrolled_2, ^loop_exit_3
 
   block ^loop_exit_3:
-    %t17 = cmp ne u32 %count, %t1
+    %t17 = binary and u32 %count, 3
     branch %t17, ^wide_tail_4, ^done
 
   block ^wide_tail_4:

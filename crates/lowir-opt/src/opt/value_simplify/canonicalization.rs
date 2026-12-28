@@ -229,7 +229,13 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             let slot = self.inst(id);
             (x, y) = (slot.ops[0], slot.ops[1]);
         }
-        if let Some(truth) = self.truth_of_walks(pred, x, y) {
+        let truth = match self.truth_of_walks(pred, x, y) {
+            None if self.c.level >= 2 && r#type.is_integer() => {
+                self.leaves_at_once(self.inst(id), (pred, x, y))?
+            }
+            truth => truth,
+        };
+        if let Some(truth) = truth {
             *out = self.literal(truth_constant(truth))?;
             return Ok(true);
         }

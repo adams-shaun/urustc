@@ -432,49 +432,45 @@ function @shift_up(%d : ptr, %n : i64) -> void [no_inline=yes] {
 }
 function @shift_down(%d : ptr, %n : i64) -> void [no_inline=yes] {
   block ^entry:
-    %t1 = cmp gt i64 %n, 0
-    branch %t1, ^loop_preheader_1, ^wide_tail_5
+    %t1 = cmp ge i64 %n, 4
+    branch %t1, ^loop_preheader_1, ^wide_tail_4
 
   block ^loop_preheader_1:
-    %t2 = binary and i64 %n, -4
-    branch %t2, ^loop_preheader_2, ^wide_tail_5
+    %t2 = binary and i64 %n, 3
+    jump ^unrolled_2
 
-  block ^loop_preheader_2:
-    %t3 = binary sub i64 %n, %t2
-    jump ^unrolled_3
+  block ^unrolled_2:
+    %t3 = phi i64 [^loop_preheader_1: %n, ^unrolled_2: %t16]
+    %t4 = index i32 %d, %t3
+    %t5 = index i8 %t4, -4
+    %t6 = load typed i32 %t4
+    store typed i32 %t6, %t5
+    %t7 = index i32 %t4, -1
+    %t8 = index i8 %t4, -8
+    %t9 = load typed i32 %t7
+    store typed i32 %t9, %t8
+    %t10 = index i32 %t4, -2
+    %t11 = index i8 %t4, -12
+    %t12 = load typed i32 %t10
+    store typed i32 %t12, %t11
+    %t13 = index i32 %t4, -3
+    %t14 = index i8 %t4, -16
+    %t15 = load typed i32 %t13
+    store typed i32 %t15, %t14
+    %t16 = binary sub nowrap i64 %t3, 4
+    %t17 = cmp ne i64 %t2, %t16
+    branch %t17, ^unrolled_2, ^loop_exit_3
 
-  block ^unrolled_3:
-    %t4 = phi i64 [^loop_preheader_2: %n, ^unrolled_3: %t17]
-    %t5 = index i32 %d, %t4
-    %t6 = index i8 %t5, -4
-    %t7 = load typed i32 %t5
-    store typed i32 %t7, %t6
-    %t8 = index i32 %t5, -1
-    %t9 = index i8 %t5, -8
-    %t10 = load typed i32 %t8
-    store typed i32 %t10, %t9
-    %t11 = index i32 %t5, -2
-    %t12 = index i8 %t5, -12
-    %t13 = load typed i32 %t11
-    store typed i32 %t13, %t12
-    %t14 = index i32 %t5, -3
-    %t15 = index i8 %t5, -16
-    %t16 = load typed i32 %t14
-    store typed i32 %t16, %t15
-    %t17 = binary sub nowrap i64 %t4, 4
-    %t18 = cmp ne i64 %t3, %t17
-    branch %t18, ^unrolled_3, ^loop_exit_4
+  block ^loop_exit_3:
+    %t18 = cmp gt i64 %t16, 0
+    branch %t18, ^wide_tail_4, ^done
 
-  block ^loop_exit_4:
-    %t19 = cmp gt i64 %t17, 0
-    branch %t19, ^wide_tail_5, ^done
-
-  block ^wide_tail_5:
-    %t20 = phi i64 [^entry: %n, ^loop_exit_4: %t17, ^loop_preheader_1: %n]
+  block ^wide_tail_4:
+    %t19 = phi i64 [^entry: %n, ^loop_exit_3: %t16]
     jump ^body
 
   block ^body:
-    %i = phi i64 [^wide_tail_5: %t20, ^body: %next]
+    %i = phi i64 [^wide_tail_4: %t19, ^body: %next]
     %p = index i32 %d, %i
     %q = index i8 %p, -4
     %v = load typed i32 %p

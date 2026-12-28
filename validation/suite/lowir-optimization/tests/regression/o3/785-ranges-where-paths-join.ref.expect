@@ -1,0 +1,17 @@
+# explicit-outcomes
+
+# The index is in range on both paths.
+count(/ cmp /) == 1 in @joined
+# One path says nothing, or only something about a signed number.
+count(/ cmp /) == 2 in @open
+count(/ cmp /) == 2 in @signed
+# The mask clears nothing in the sum, but may in the difference.
+none(/binary and/) in @sum
+count(/binary and/) == 1 in @difference
+# One mask instead of a mask and a subtraction.
+none(/binary sub/) in @whole
+count(/binary and/) == 1 in @whole
+# A loop of one round is no loop.
+none(/ phi /) in @once
+none(/ cmp /) in @once
+count(/ cmp /) == 1 in @twice

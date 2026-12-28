@@ -377,6 +377,23 @@ pub fn known_integer(
     Ok(true)
 }
 
+/// The least and the greatest that `value` can be as an unsigned number, if
+/// that says anything.
+pub fn unsigned_range(
+    body: &FunctionBody,
+    value: Value,
+    ty: Type,
+    tested: &[Tested],
+) -> Result<Option<(u64, u64)>, BadAlloc> {
+    let width = integer_bits(ty.kind());
+    if width == 0 || width > 64 {
+        return Ok(None);
+    }
+    let known = IntegerFacts::new(body, tested).get(value, ty)?;
+    let range = (known.least, known.most);
+    Ok((range != (0, mask(width))).then_some(range))
+}
+
 pub fn known_integer_differs(
     body: &FunctionBody,
     value: Value,

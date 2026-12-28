@@ -60,48 +60,44 @@ function @count(%n : i32) -> i32 [no_inline=yes] {
 
   block ^split_10:
     %t16 = load i32 %q
-    %t17 = cmp gt i32 %t16, 0
-    branch %t17, ^loop_preheader_11, ^wide_tail_15
+    %t17 = cmp ge i32 %t16, 8
+    branch %t17, ^loop_preheader_11, ^wide_tail_14
 
   block ^loop_preheader_11:
-    %t18 = binary and i32 %t16, -8
-    branch %t18, ^loop_preheader_12, ^wide_tail_15
+    %t18 = binary and i32 %t16, 7
+    jump ^unrolled_12
 
-  block ^loop_preheader_12:
-    %t19 = binary sub i32 %t16, %t18
-    jump ^unrolled_13
+  block ^unrolled_12:
+    %t19 = phi i32 [^loop_preheader_11: %t16, ^unrolled_12: %t21]
+    %t20 = phi i32 [^loop_preheader_11: 0, ^unrolled_12: %t22]
+    %t21 = binary sub nowrap i32 %t19, 8
+    %t22 = binary add i32 %t20, 8
+    %t23 = cmp ne i32 %t18, %t21
+    branch %t23, ^unrolled_12, ^loop_exit_13
 
-  block ^unrolled_13:
-    %t20 = phi i32 [^loop_preheader_12: %t16, ^unrolled_13: %t22]
-    %t21 = phi i32 [^loop_preheader_12: 0, ^unrolled_13: %t23]
-    %t22 = binary sub nowrap i32 %t20, 8
-    %t23 = binary add i32 %t21, 8
-    %t24 = cmp ne i32 %t19, %t22
-    branch %t24, ^unrolled_13, ^loop_exit_14
+  block ^loop_exit_13:
+    %t24 = cmp gt i32 %t21, 0
+    branch %t24, ^wide_tail_14, ^loop_exit_16
 
-  block ^loop_exit_14:
-    %t25 = cmp gt i32 %t22, 0
-    branch %t25, ^wide_tail_15, ^loop_exit_17
-
-  block ^wide_tail_15:
-    %t26 = phi i32 [^split_10: %t16, ^loop_exit_14: %t22, ^loop_preheader_11: %t16]
-    %t27 = phi i32 [^split_10: 0, ^loop_exit_14: %t23, ^loop_preheader_11: 0]
+  block ^wide_tail_14:
+    %t25 = phi i32 [^split_10: %t16, ^loop_exit_13: %t21]
+    %t26 = phi i32 [^split_10: 0, ^loop_exit_13: %t22]
     jump ^drain
 
   block ^drain:
-    %v = phi i32 [^wide_tail_15: %t26, ^drain: %v1]
-    %t = phi i32 [^wide_tail_15: %t27, ^drain: %t1]
+    %v = phi i32 [^wide_tail_14: %t25, ^drain: %v1]
+    %t = phi i32 [^wide_tail_14: %t26, ^drain: %t1]
     %v1 = binary sub i32 %v, 1
     %t1 = binary add i32 %t, 1
     %more = cmp gt i32 %v1, 0
-    branch %more, ^drain, ^loop_exit_17
+    branch %more, ^drain, ^loop_exit_16
 
-  block ^loop_exit_17:
-    %t33 = phi i32 [^drain: %v1, ^loop_exit_14: %t22]
-    %t34 = phi i32 [^drain: %t1, ^loop_exit_14: %t23]
-    store i32 %t33, %q
+  block ^loop_exit_16:
+    %t32 = phi i32 [^drain: %v1, ^loop_exit_13: %t21]
+    %t33 = phi i32 [^drain: %t1, ^loop_exit_13: %t22]
+    store i32 %t32, %q
     call void @free(%q)
-    return i32 %t34
+    return i32 %t33
 
   block ^zero:
     return i32 0

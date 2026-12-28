@@ -6,7 +6,7 @@ function @sum_down(%n : i64, %total : i64) -> i64 [no_inline=yes] {
     branch %t1, ^loop_preheader_1, ^wide_tail_3
 
   block ^loop_preheader_1:
-    %t2 = binary sub i64 %n, %t1
+    %t2 = binary and i64 %n, 7
     jump ^unrolled_2
 
   block ^unrolled_2:
@@ -72,7 +72,7 @@ function @walk(%p : ptr, %n : i64) -> void [no_inline=yes] {
     branch %t1, ^loop_preheader_1, ^wide_tail_3
 
   block ^loop_preheader_1:
-    %t2 = binary sub i64 %n, %t1
+    %t2 = binary and i64 %n, 7
     jump ^unrolled_2
 
   block ^unrolled_2:
