@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-assignee-lifetimes/main.rs",
+  "source_sha256": "172811866764b2712f984dd9ce2514391468e0e907f003aedc072ec34a7c036e",
+  "opponents": [
+    {
+      "cfg": "DANGLING",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "MUTABLE",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "NESTED",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "SHORT",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "WRITTEN",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "outer 1\ninner 2\nouter 2\nouter 3\nouter text! outer\n"
+}

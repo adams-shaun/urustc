@@ -91,6 +91,11 @@ Check the same order when a destructor or an index panics.
 is an assignee too, as in `() = run()?;`: it takes a unit value and stores
 nothing.
 
+A constructor's type has the lifetimes of its declaration, even if its path does
+not write them. Give them to [the assignee's type](../../validation/suite/rust-library-bindings/tests/spec/hosted-assignee-lifetimes/main.rs);
+otherwise a reference that `Entry { name, .. } = entry` stores may outlive what
+it points to. Lifetimes that the path writes hold as in a pattern.
+
 ## Source runtime
 
 Reuse the constant machines, operator and iteration hooks, pointer and

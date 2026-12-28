@@ -2056,8 +2056,36 @@ impl Body<'_, '_> {
             Err(error) => return Err(error),
         };
         let adt = self.cx.out.records.variants[variant as usize].adt;
-        Ok((self.cx.out.records.adts[adt as usize].count == 1)
-            .then(|| (input, selected.into_iter().map(|s| s.2).collect())))
+        if self.cx.out.records.adts[adt as usize].count != 1 {
+            return Ok(None);
+        }
+        let t = self.with_lifetimes(input);
+        Ok(Some((t, selected.into_iter().map(|s| s.2).collect())))
+    }
+
+    /// Aggregate type `t` with its declaration's lifetimes, which a path
+    /// leaves out, so that the region check relates those of the values
+    /// that an assignee of this type takes apart.
+    fn with_lifetimes(&mut self, t: T) -> T {
+        let shallow = self.inf.shallow(t);
+        let View::Adt(def, given) = self.view(shallow) else {
+            return t;
+        };
+        let count = self.cx.out.generics_of(def).0.len() as u32;
+        if count == 0 {
+            return t;
+        }
+        let known = &self.cx.out.types;
+        let given: Vec<T> = (0..self.inf.child_count(given, known))
+            .map(|at| self.inf.child(given, known, at))
+            .collect();
+        let own: Vec<u32> = (0..count).map(|i| ty::Region::bound(0, i).raw()).collect();
+        let args = self.cx.out.types.intern_list(&own);
+        let targs = self.cx.identity_targs(def);
+        let aggregate = ty::TyKind::Adt { def, args, targs };
+        let aggregate = self.cx.out.types.intern(aggregate);
+        self.inf
+            .instantiate(&mut self.cx.out.types, aggregate, &given)
     }
 
     /// The variant that `path` names in `pat`, `Path { field: sub, .. }`

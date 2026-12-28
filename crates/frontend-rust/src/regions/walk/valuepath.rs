@@ -1111,6 +1111,12 @@ impl Walk<'_, '_> {
             | Kind::StructPattern { path, .. } => path,
             _ => pat,
         };
+        self.ascribed(pat, path, own)
+    }
+
+    /// [`Self::written_pattern`] of a constructor pattern or assignee `pat`
+    /// whose path is `path`.
+    pub(super) fn ascribed(&mut self, pat: NodeId, path: NodeId, own: RTy) -> Option<RTy> {
         if !self.writes_lifetime(path) {
             return None;
         }

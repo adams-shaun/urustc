@@ -52,7 +52,15 @@ impl Walk<'_, '_> {
                     }
                 }
             };
-            types.push(ty);
+            // The lifetimes that a constructor's path writes, as a pattern's.
+            let path = match e.kind {
+                AssigneeKind::Constructor { path, .. } | AssigneeKind::Record { path, .. } => {
+                    Some(path)
+                }
+                _ => None,
+            };
+            let written = path.and_then(|path| self.ascribed(e.node, path, ty));
+            types.push(written.unwrap_or(ty));
             if e.kind != AssigneeKind::Place {
                 continue;
             }
