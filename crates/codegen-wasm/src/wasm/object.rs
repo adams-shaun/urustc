@@ -11,9 +11,12 @@ pub use super::wasm_object_validation_cpp::validate_object;
 pub use super::wasm_object_writer_cpp::{relocation_addend, write_object};
 pub use super::wasm_runtime_inputs_cpp::add_runtime_inputs;
 use super::{
-    wasm_bytes_h::Bytes, wasm_mir_h::Relocation, wasm_model_h::ValueType, wasm_module_h::Signature,
+    wasm_bytes_h::Bytes,
+    wasm_mir_h::{Error, Relocation},
+    wasm_model_h::ValueType,
+    wasm_module_h::Signature,
 };
-use crate::compat::byte_string::ByteString;
+use crate::compat::{byte_string::ByteString, vector};
 
 pub struct ObjectSymbol {
     pub kind: u8,
@@ -96,6 +99,39 @@ impl Default for ObjectData {
     }
 }
 
+/// The bytes that an object adds to a custom section of the module. They are
+/// not part of the memory, and no symbol stands for them.
+pub struct ObjectCustom {
+    pub name: ByteString,
+    pub contents: Bytes,
+}
+
+impl ObjectCustom {
+    /// The custom section `name` among `sections`, which gets it if need be.
+    pub fn named<'a>(sections: &'a mut Vec<Self>, name: &[u8]) -> Result<&'a mut Bytes, Error> {
+        let known = sections.iter().position(|s| s.name.as_bytes() == name);
+        let at = known.unwrap_or(sections.len());
+        if known.is_none() {
+            let section = Self {
+                name: ByteString::from_bytes(name)?,
+                contents: Bytes::default(),
+            };
+            vector::push(sections, section)?;
+        }
+        Ok(&mut sections[at].contents)
+    }
+
+    /// Whether the linker keeps custom section `name` of an object: it reads
+    /// or replaces the others, and leaves out the debug information.
+    pub fn kept(name: &[u8]) -> bool {
+        !matches!(
+            name,
+            b"linking" | b"target_features" | b"producers" | b"name"
+        ) && !name.starts_with(b"reloc.")
+            && !name.starts_with(b".debug_")
+    }
+}
+
 pub struct ObjectGroup {
     pub members: Vec<(u8, u32)>,
     pub name: ByteString,
@@ -162,6 +198,7 @@ pub struct Object {
     pub initializers: Vec<(u32, u32)>,
     pub symbols: Vec<ObjectSymbol>,
     pub data: Vec<ObjectData>,
+    pub customs: Vec<ObjectCustom>,
     pub tags: Vec<ObjectTag>,
     pub functions: Vec<ObjectFunction>,
     pub types: Vec<Signature>,
@@ -178,6 +215,7 @@ impl Default for Object {
             functions: Vec::new(),
             tags: Vec::new(),
             data: Vec::new(),
+            customs: Vec::new(),
             symbols: Vec::new(),
             initializers: Vec::new(),
             groups: Vec::new(),

@@ -5,7 +5,8 @@ use super::{
     wasm_module_h::Signature,
     wasm_object_cursor_h::Cursor,
     wasm_object_h::{
-        Object, ObjectData, ObjectExport, ObjectFunction, ObjectGlobal, ObjectTag, validate_object,
+        Object, ObjectCustom, ObjectData, ObjectExport, ObjectFunction, ObjectGlobal, ObjectTag,
+        validate_object,
     },
     wasm_object_reader_h::{
         read_global_definitions, read_link_file, read_object_customs, read_object_elements,
@@ -291,7 +292,11 @@ fn parse_object_bytes(bytes: &Bytes, object: &mut Object) -> Result<(), Error> {
                     let custom = (contents, ByteString::from_bytes(name.as_bytes())?);
                     vector::push(&mut customs, custom)?;
                 } else {
-                    section.bytes()?;
+                    let contents = section.bytes()?;
+                    if ObjectCustom::kept(name.as_bytes()) {
+                        ObjectCustom::named(&mut object.customs, name.as_bytes())?
+                            .append(&contents)?;
+                    }
                 }
             }
             1 => types(&mut section, object)?,

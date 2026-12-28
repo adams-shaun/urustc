@@ -556,6 +556,19 @@ pub fn write_assembly(object: &Object, text: &mut ByteString) -> Result<(), Erro
         line.push_back(b'\n')?;
         text.append(line.as_bytes())?;
     }
+    for section in &object.customs {
+        let mut line = ByteString::concat(b".custom_section.", section.name.as_bytes())?;
+        line = name(line.as_bytes())?;
+        line.insert_prefix(b"\t.section ")?;
+        line.append(b",\"\",@\n")?;
+        text.append(line.as_bytes())?;
+        for chunk in section.contents.data.chunks(64) {
+            let mut line = quoted(chunk)?;
+            line.insert_prefix(b"\t.ascii ")?;
+            line.push_back(b'\n')?;
+            text.append(line.as_bytes())?;
+        }
+    }
     text.append(b"\t.section .custom_section.target_features,\"\",@\n")?;
     let mut features = Bytes::default();
     features.unsigned_leb(object.features.len() as u64)?;

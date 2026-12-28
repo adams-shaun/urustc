@@ -1,0 +1,3 @@
+{"reference_assembly":["400-custom-sections.s"],"assembly_roundtrip":true,"llvm_link":true,
+ "custom_sections":{"notes":"one\ntwo\nthree\n","any name:1.0":"1111","zeros":"\u0000\u0000\u0000","a-b":"\u0001\u0002"},
+ "calls":[{"export":"observe","result":"7"}]}

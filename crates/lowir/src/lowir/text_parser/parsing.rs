@@ -55,7 +55,8 @@ macro_rules! prefix_message { ($prefix:expr, $owned:expr $(, $rest:expr)* $(,)?)
 }}; }
 pub(super) use {message, prefix_message};
 
-fn is_section_char(c: u8) -> bool {
+/// Whether a section name may have `c` without quotes, as in every object format.
+pub fn is_section_char(c: u8) -> bool {
     c.is_ascii_digit() || c.is_ascii_lowercase() || c.is_ascii_uppercase() || c == b'_' || c == b'.'
 }
 fn is_power_of_two(value: u64) -> bool {
@@ -1583,6 +1584,16 @@ impl Parse<'_> {
                     .fail(ByteString::from_bytes(b"object name must not be empty")?.as_bytes());
             }
             symbol.object = self.token().name;
+            crate::compat::cpp_try!(self.advance());
+            return Ok(());
+        }
+        // The validator restricts such names to WebAssembly's custom sections.
+        if key == MetadataKey::Section && self.at(TokenKind::String) {
+            if self.token().name == 0 {
+                return self
+                    .fail(ByteString::from_bytes(b"section name must not be empty")?.as_bytes());
+            }
+            symbol.section = self.token().name;
             crate::compat::cpp_try!(self.advance());
             return Ok(());
         }

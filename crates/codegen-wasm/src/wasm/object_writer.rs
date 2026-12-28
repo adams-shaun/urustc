@@ -15,7 +15,7 @@ pub fn relocation_addend(kind: RelocationKind) -> bool {
         || kind == RelocationKind::MemoryAddressI64
 }
 
-fn custom(output: &mut Bytes, name: &[u8], contents: &Bytes) -> Result<(), Error> {
+pub fn custom(output: &mut Bytes, name: &[u8], contents: &Bytes) -> Result<(), Error> {
     let mut section = Bytes::default();
     section.string(name)?;
     section.append(contents)?;
@@ -277,6 +277,9 @@ pub fn write_object(object: &Object, output: &mut Bytes) -> Result<(), Error> {
         append_chunk(&segment.contents, &mut data, &mut data_relocations)?;
     }
     output.section(11, &data)?;
+    for section in &object.customs {
+        custom(output, section.name.as_bytes(), &section.contents)?;
+    }
     linking_section(object, output)?;
     relocation_section(
         output,

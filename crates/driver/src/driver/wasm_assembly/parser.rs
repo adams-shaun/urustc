@@ -9,7 +9,7 @@ use super::{
     },
     wasm_mir_h::{Error, Function, ValueType, WasmError, spelling_value_type as spelling},
     wasm_module_h::Signature,
-    wasm_object_h::Object,
+    wasm_object_h::{Object, ObjectCustom},
 };
 use crate::compat::{byte_string::ByteString, vector};
 use crate::token_input::RetainedTokens;
@@ -241,28 +241,39 @@ impl<'a> Parser<'a, '_> {
         } else if name == b".text" || name == b".globals" {
             self.section.assign(name)?;
         } else if name == b".section" {
-            self.section = line.word()?;
+            // A custom section may have any name.
+            let quoted = line.token()?.record().kind == PPTokenKind::StringLiteral;
+            self.section = match quoted {
+                true => line.string()?,
+                false => line.word()?,
+            };
             if line.accept(b",")? {
                 line.string()?;
                 line.expect(b",")?;
                 line.expect(b"@")?;
             }
-        } else if name == b".int8" && self.section.as_bytes() == b".custom_section.target_features"
+        } else if matches!(name, b".int8" | b".ascii")
+            && let Some(custom) = (self.section.as_bytes()).strip_prefix(b".custom_section.")
         {
+            let contents = match custom {
+                b"target_features" => &mut self.features,
+                _ => ObjectCustom::named(&mut self.customs, custom)?,
+            };
+            if name == b".ascii" {
+                let text = line.string()?;
+                vector::insert_copy(&mut contents.data, text.as_bytes())?;
+                return Ok(());
+            }
             loop {
                 let byte = line.integer()?;
                 if byte > 255 {
-                    return Err(WasmError::from_literal(b"overflowing target feature byte")?.into());
+                    return Err(WasmError::from_literal(b"overflowing custom section byte")?.into());
                 }
-                self.features.byte(byte as u8)?;
+                contents.byte(byte as u8)?;
                 if !line.accept(b",")? {
                     break;
                 }
             }
-        } else if name == b".ascii" && self.section.as_bytes() == b".custom_section.target_features"
-        {
-            let text = line.string()?;
-            vector::insert_copy(&mut self.features.data, text.as_bytes())?;
         } else if (if self.wide_addresses {
             matches!(name, b".int64" | b".quad")
         } else {

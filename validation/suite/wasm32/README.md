@@ -64,6 +64,13 @@ symbol relocations and constructor priorities through linking. A LowIR global
 in such a section gives constructors too, also as an
 [object with several entries](tests/module/100-startup-table.t).
 
+A LowIR global with `storage=metadata` is a part of the
+[custom section](tests/objects/400-custom-sections.t) that its `section=`
+names, and not of the linear memory. The parts of one name form one section in
+the order of the linked objects, also with those of a `.custom_section.<name>`
+section of an assembly source. A module has no empty one. The section holds
+bytes only: refuse an address in it and a reference to it.
+
 Wasm invocations of `lowir2native` may also take relocatable object and
 archive inputs, including the supplied arithmetic/runtime libraries.
 
@@ -266,7 +273,9 @@ declared by the inputs themselves. `export_names` checks the complete public
 function-name set, while `abi` checks parameter/result types. Exported global
 types and mutability can be checked with `global_abi`. Import/export
 names and signatures are interface requirements, independent of instruction
-selection or optimization strategy.
+selection or optimization strategy. `custom_sections` lists the names and the
+contents of all custom sections of the linked modules, except those that tools
+add.
 An export call with `trap: true` must trap at runtime. `trap: "fuel"`
 requires fuel exhaustion specifically, using the call's per-level `fuel` budgets.
 Fuel-limited calls use segment initialization so host memory-image mapping does

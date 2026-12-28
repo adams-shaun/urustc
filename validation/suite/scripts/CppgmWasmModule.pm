@@ -3,7 +3,7 @@ package CppgmWasmModule;
 use strict;
 use warnings;
 use Exporter 'import';
-our @EXPORT_OK = qw(export_signatures export_tag_signatures export_global_types sequence_module redirect_wasi_exit);
+our @EXPORT_OK = qw(custom_sections export_signatures export_tag_signatures export_global_types sequence_module redirect_wasi_exit);
 
 # Read only the public core-module type/index/export sections. Instruction
 # choices, local allocation and control structure are deliberately unobserved.
@@ -234,6 +234,26 @@ sub module_sizes {
         bytes($reader, $payload);
     }
     return \%size;
+}
+
+# The contents of a module's custom sections by name, without those that tools add.
+sub custom_sections {
+    my ($path) = @_;
+    open(my $file, '<:raw', $path) or die "Cannot read $path: $!\n";
+    local $/;
+    my $reader = {data => scalar(<$file>), offset => 0};
+    bytes($reader, 8) eq "\0asm\1\0\0\0" or die "Expected core module\n";
+    my %sections;
+    while ($reader->{offset} < length($reader->{data})) {
+        my $id = byte($reader);
+        my $section = {data => bytes($reader, number($reader)), offset => 0};
+        next if $id;
+        my $name = bytes($section, number($section));
+        next if $name =~ /\A(?:name|producers|target_features|\.debug_.*)\z/;
+        die "Duplicate custom section $name\n" if exists $sections{$name};
+        $sections{$name} = substr($section->{data}, $section->{offset});
+    }
+    return \%sections;
 }
 
 sub export_signatures { my ($functions, $tags) = export_interfaces(@_); return $functions; }

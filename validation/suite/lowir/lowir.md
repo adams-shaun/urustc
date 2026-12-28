@@ -305,6 +305,8 @@ objects. Typed producers can supply them with internal names and
 linker's loadable image excludes them; host object emission preserves them.
 An untyped empty structured initializer is permitted for these forms and
 contributes zero bytes with byte alignment, rather than a minimum-sized object.
+On WebAssembly such a global is a part of the module's custom section that
+`section=` names. It holds no address, and nothing refers to it.
 
 `storage=readonly` means that no code writes the object once it is statically
 initialized; a program that writes it has undefined behavior. A back end may
@@ -320,8 +322,10 @@ the symbol's `st_other` field.
 
 `section=<name>` names the ELF section for a function or global. An emitted
 function uses an executable section. `<name>` must be nonempty and contain
-only ASCII letters, digits, `_`, and `.`. All annotated declarations of the
-same symbol must agree on the section name before LowIR is produced.
+only ASCII letters, digits, `_`, and `.`. A WebAssembly custom section may have
+any other name too, written as a quoted string as for `object`. All annotated
+declarations of the same symbol must agree on the section name before LowIR is
+produced.
 
 A global in section `.init_array` or `.init_array.<priority>` is a table of
 functions that run before the entry function, and one in `.fini_array` of

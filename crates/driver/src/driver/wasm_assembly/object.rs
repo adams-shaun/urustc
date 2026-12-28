@@ -279,6 +279,7 @@ impl Parser<'_, '_> {
             }
         }
         object.data = std::mem::take(&mut self.data);
+        object.customs = std::mem::take(&mut self.customs);
         object.memory_count = module.memory_count;
         if !self.features.data.is_empty() {
             let mut cursor = Cursor::from_bytes(&self.features);

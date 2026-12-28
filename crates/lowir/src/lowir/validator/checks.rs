@@ -7,6 +7,7 @@ use super::lowir_instruction_h::*;
 use super::lowir_local_kinds_h::{BlockKind, SlotKind, TempKind};
 use super::lowir_name_table_h::NameId;
 use super::lowir_program_h::*;
+use super::lowir_text_parser_cpp::is_section_char;
 use super::lowir_types_h::*;
 use super::lowir_validator_h::Diagnostic;
 use super::target_model_h as target;
@@ -676,6 +677,9 @@ impl<'a> Validator<'a> {
             if function && metadata.facts.storage != GSM_DEFAULT {
                 return Ok(self.fail(c"storage metadata on non-global", symbol.name));
             }
+            if let Some(problem) = self.section_problem(symbol) {
+                return Ok(self.fail(problem, symbol.name));
+            }
             if function
                 && metadata.section != 0
                 && target::describe(self.program_.target).object_format != target::ObjectFormat::Elf
@@ -715,6 +719,35 @@ impl<'a> Validator<'a> {
             alias_seen[alias.object as usize / 64] |= 1u64 << (alias.object % 64);
         }
         self.check_equivalent_entries()
+    }
+    /// What is wrong with the section of `symbol`. On WebAssembly a metadata
+    /// global is part of a custom section, which may have any name and holds
+    /// bytes only.
+    fn section_problem(&self, symbol: &Symbol) -> Option<&'static CStr> {
+        let metadata = &symbol.metadata;
+        let custom = target::is_wasm(self.program_.target)
+            && matches!(metadata.facts.storage, GSM_METADATA | GSM_METADATA_STRINGS);
+        if !custom {
+            let name = name_bytes(self.program_, metadata.section);
+            return (metadata.section != 0 && !name.iter().all(|&c| is_section_char(c)))
+                .then_some(c"only a custom section may have such a name");
+        }
+        if metadata.section == 0 {
+            return Some(c"metadata storage requires a named section");
+        }
+        if symbol.kind != SymbolKind::GlobalDefinition {
+            return Some(c"a custom section requires a definition");
+        }
+        let global = &self.program_.globals[symbol.detail as usize];
+        let first = global.first_item as usize;
+        let address = match global.init {
+            GlobalInit::Address => true,
+            GlobalInit::Data => self.program_.data_items[first..first + global.item_count as usize]
+                .iter()
+                .any(DataItem::has_address),
+            _ => false,
+        };
+        address.then_some(c"a custom section cannot hold an address")
     }
     fn check_equivalent_entries(&mut self) -> Result<bool, BadAlloc> {
         if self.program_.equivalent_entries.is_empty() {

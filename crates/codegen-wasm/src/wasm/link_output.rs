@@ -4,6 +4,8 @@ use super::{
     wasm_linker_h::{Linker, ObjectRef, kAbsent},
     wasm_mir_h::{Error, WasmError},
     wasm_module_h::Signature,
+    wasm_object_h::ObjectCustom,
+    wasm_object_writer_cpp::custom,
 };
 use crate::compat::{byte_string::ByteString, ordered_map::OrderedMap, vector};
 
@@ -329,7 +331,29 @@ impl Linker<'_> {
             code.append(&body)?;
         }
         output.section(10, &code)?;
-        self.data_section(output)
+        self.data_section(output)?;
+        self.custom_sections(output)
+    }
+
+    /// The custom sections of the linked objects. Those of one name are one
+    /// section, in the order of the objects. An empty one is left out.
+    fn custom_sections(&self, output: &mut Bytes) -> Result<(), Error> {
+        let mut sections = Vec::new();
+        for (i, object) in self.objects.iter().enumerate() {
+            if self.active.get(i) {
+                let kept = |section: &&ObjectCustom| {
+                    !section.contents.data.is_empty() && ObjectCustom::kept(section.name.as_bytes())
+                };
+                for section in object.customs.iter().filter(kept) {
+                    ObjectCustom::named(&mut sections, section.name.as_bytes())?
+                        .append(&section.contents)?;
+                }
+            }
+        }
+        for section in &sections {
+            custom(output, section.name.as_bytes(), &section.contents)?;
+        }
+        Ok(())
     }
 
     fn data_section(&self, output: &mut Bytes) -> Result<(), Error> {

@@ -11,7 +11,7 @@ use JSON::PP qw(decode_json);
 use lib $FindBin::Bin;
 use CppgmBatchWorker qw(run_command_capture);
 use CppgmBackendFixture qw(backend_tests backend_expectation fixture_units);
-use CppgmWasmModule qw(export_signatures export_tag_signatures export_global_types sequence_module redirect_wasi_exit);
+use CppgmWasmModule qw(custom_sections export_signatures export_tag_signatures export_global_types sequence_module redirect_wasi_exit);
 use CppgmWasmFixture qw(mutate_object);
 use CppgmWasmQuality qw(check_quality);
 use CppgmWasmGlobals qw(initialize_globals metadata_first group_object);
@@ -552,6 +552,17 @@ for my $level (@{$expect->{levels} // [0, 1, 2, 3]}) {
                 join(', ', sort @{$expect->{export_names}}) . '], got [' . join(', ', sort keys %$actual) . "]\n"
                 if scalar(keys %$actual) != scalar(@{$expect->{export_names}}) ||
                    join("\0", sort keys %$actual) ne join("\0", sort @{$expect->{export_names}});
+        }
+        if ($expect->{custom_sections}) {
+            my $actual = custom_sections($run_module);
+            my %expected = %{$expect->{custom_sections}};
+            my ($wanted, $found) = map { join(', ', sort keys %$_) } \%expected, $actual;
+            die "$test: custom sections differ in $run_module: expected [$wanted], got [$found]\n"
+                if $wanted ne $found;
+            for my $name (sort keys %expected) {
+                die "$test: custom section $name has the wrong contents in $run_module\n"
+                    if $actual->{$name} ne $expected{$name};
+            }
         }
         check_quality($run_module, $expect->{quality}, $level) if $expect->{quality};
         if ($expect->{global_abi}) {

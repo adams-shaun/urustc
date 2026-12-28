@@ -2,8 +2,8 @@ use super::{
     backend_options_h::Options,
     call_graph_h::prune_unreachable,
     ir_symbol_model_h::{
-        GSM_READONLY, SBM_INTERNAL, SBM_WEAK, SF_OBJECT_ROOT, SF_REPLACEABLE, SR_ENTRY, SR_INIT,
-        SV_HIDDEN, SV_INTERNAL,
+        GSM_METADATA, GSM_METADATA_STRINGS, GSM_READONLY, SBM_INTERNAL, SBM_WEAK, SF_OBJECT_ROOT,
+        SF_REPLACEABLE, SR_ENTRY, SR_INIT, SV_HIDDEN, SV_INTERNAL,
     },
     lowir_instruction_h::{Instruction, Value, kNoId},
     lowir_program_h::{
@@ -25,7 +25,8 @@ use super::{
     wasm_nonlocal_jumps_h::append_nonlocal_objects,
     wasm_object_cursor_h::Cursor,
     wasm_object_h::{
-        Object, ObjectData, ObjectExport, ObjectGlobal, ObjectGroup, ObjectSymbol, ObjectTag,
+        Object, ObjectCustom, ObjectData, ObjectExport, ObjectGlobal, ObjectGroup, ObjectSymbol,
+        ObjectTag,
     },
     wasm_object_h::{
         adapt_wasi_entry, append_object_aliases, append_startup_functions, write_assembly_body,
@@ -679,6 +680,29 @@ pub fn make_object(
     )
 }
 
+/// Adds metadata global `source` to the custom section it names. Nothing
+/// refers to it, so the object has no symbol for it.
+fn append_custom_section(
+    program: &Program,
+    source: &Symbol,
+    object: &mut Object,
+) -> Result<(), Error> {
+    let global = &program.globals[source.detail as usize];
+    let empty = !global.typed && global.init == GlobalInit::Data && global.item_count == 0;
+    let size = match empty {
+        true => 0,
+        false => global_size(program, global, &mut 1) as usize,
+    };
+    let mut contents = Vec::new();
+    vector::resize(&mut contents, size, 0)?;
+    // The validator refused addresses, which would leave fixups.
+    write_global(program, global, &mut contents, 0, &mut Vec::new())?;
+    let name = program.spelling_cstr(source.metadata.section).to_bytes();
+    let section = ObjectCustom::named(&mut object.customs, name)?;
+    vector::insert_copy(&mut section.data, &contents)?;
+    Ok(())
+}
+
 fn append_program_symbols(
     program: &Program,
     module: &Module<'_>,
@@ -696,6 +720,13 @@ fn append_program_symbols(
             continue;
         }
         if module.object_symbols[id] != id as u32 || module.alias_targets[id] != kNoId {
+            continue;
+        }
+        if matches!(
+            source.metadata.facts.storage,
+            GSM_METADATA | GSM_METADATA_STRINGS
+        ) {
+            append_custom_section(program, source, object)?;
             continue;
         }
         let mut symbol = ObjectSymbol::default();

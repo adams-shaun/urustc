@@ -5,6 +5,7 @@ use super::lowir_literals_h::*;
 use super::lowir_local_names_h::LocalNames;
 use super::lowir_name_table_h::NameId;
 use super::lowir_program_h::*;
+use super::lowir_text_parser_cpp::is_section_char;
 use super::lowir_text_writer_h::DefinitionStream;
 use super::lowir_types_h::*;
 use super::target_model_h as target_model;
@@ -434,12 +435,12 @@ impl<'a> Writer<'a> {
             }
             if s.section != 0 {
                 let text = self.program_.spelling_cstr(s.section);
-                crate::compat::cpp_try!(Self::item(
-                    self.out_,
-                    &mut open,
-                    MetadataKey::Section,
-                    text,
-                ));
+                Self::key(self.out_, &mut open, MetadataKey::Section)?;
+                if text.to_bytes().iter().all(|&c| is_section_char(c)) && bare_object_name(text) {
+                    Self::text(self.out_, text)?;
+                } else {
+                    self.debug_name(s.section)?;
+                }
             }
             if s.facts.role.0 != 0 {
                 crate::compat::cpp_try!(Self::item(

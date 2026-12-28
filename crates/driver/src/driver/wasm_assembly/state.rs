@@ -6,7 +6,7 @@ use super::{
     wasm_bytes_h::Bytes,
     wasm_mir_h::{Error, Function, ValueType},
     wasm_module_h::Signature,
-    wasm_object_h::ObjectData,
+    wasm_object_h::{ObjectCustom, ObjectData},
 };
 use crate::compat::{
     BadAlloc,
@@ -94,6 +94,7 @@ pub(super) struct Parser<'a, 'state> {
     pub(super) pending_label: u32,
     pub(super) section: ByteString,
     pub(super) features: Bytes,
+    pub(super) customs: Vec<ObjectCustom>,
     pub(super) initializers: Vec<(u32, u32)>,
     pub(super) sections: OrderedMap<ByteString, u32>,
     pub(super) data: Vec<ObjectData>,
@@ -130,6 +131,7 @@ impl<'a, 'state> Parser<'a, 'state> {
             pending_label: kNoId,
             section,
             features: Bytes::default(),
+            customs: Vec::new(),
             initializers: Vec::new(),
             sections: OrderedMap::new(),
             data: Vec::new(),
