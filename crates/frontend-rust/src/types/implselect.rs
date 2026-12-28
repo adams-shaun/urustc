@@ -746,37 +746,54 @@ impl super::Typed {
         }
     }
 
-    /// Whether assumption type `l` is a rigid projection of a parameter
-    /// (`S::Iter`), which no assumption of `env` equates, and so not the
-    /// type `r` of another kind: `S::Iter: Iterator` gives no `Map<S>:
-    /// Iterator` (litemap's `impl<S: Store> IntoIterator for &mut Map<S>`
-    /// beside the blanket `impl<I: Iterator> IntoIterator for I`).
+    /// Whether assumption type `l` is a rigid projection, which no
+    /// assumption of `env` equates, and so not the type `r` of another
+    /// kind: `S::Iter: Iterator` gives no `Map<S>: Iterator` (litemap's
+    /// `impl<S: Store> IntoIterator for &mut Map<S>` beside the blanket
+    /// `impl<I: Iterator> IntoIterator for I`). A parameter's is rigid, and
+    /// so is one whose application `env` states (`<&mut T as
+    /// IntoIterator>::IntoIter` where `&mut T: IntoIterator`).
     fn rigid_apart(&self, l: TyId, r: TyId, env: &[TraitRef]) -> bool {
         let types = &self.types;
+        let same = |x: &[TyId], y: &[TyId]| {
+            x.len() == y.len()
+                && (x.iter().zip(y)).all(|(&x, &y)| super::assoc::same_erased(types, x, y))
+        };
         let mut at = l;
-        while let TyKind::Projection { def, targs, .. } = types.kind(at) {
+        while let TyKind::Projection {
+            def, owner, targs, ..
+        } = types.kind(at)
+        {
             // (An equality about another application says nothing of this
             // one: `<T::Dim as Dimension>::Pattern: IntoDimension<Dim =
             // T::Dim>` gives `<T as IntoDimension>::Dim` no value.)
             let own = types.list(targs);
             let decided = |a: &TraitRef| {
                 a.def == def
-                    && (types.list(a.targs).split_last()).is_some_and(|(_, inputs)| {
-                        inputs.len() == own.len()
-                            && (inputs.iter().zip(own))
-                                .all(|(&x, &y)| super::assoc::same_erased(types, x, y))
-                    })
+                    && (types.list(a.targs).split_last())
+                        .is_some_and(|(_, inputs)| same(inputs, own))
             };
             if env.iter().any(decided) {
                 return false;
             }
-            match types.list(targs).first() {
+            let states = |a: &TraitRef| {
+                a.def == owner
+                    && !types.is_global(a.args, a.targs)
+                    && same(types.list(a.targs), own)
+            };
+            if env.iter().any(states) {
+                break;
+            }
+            match own.first() {
                 Some(&inner) => at = inner,
                 None => return false,
             }
         }
-        at != l
-            && matches!(types.kind(at), TyKind::Param { .. })
+        matches!(types.kind(l), TyKind::Projection { .. })
+            && matches!(
+                types.kind(at),
+                TyKind::Param { .. } | TyKind::Projection { .. }
+            )
             && !matches!(
                 types.kind(r),
                 TyKind::Projection { .. } | TyKind::Param { .. } | TyKind::Opaque { .. }

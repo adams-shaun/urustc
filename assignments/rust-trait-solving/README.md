@@ -669,6 +669,11 @@ caller proves their predicates. Missing implementations in the current registry
 are not general negative evidence about other compatible implementations. Preserve
 the existing special rules for builtin traits, derives and Drop conformance.
 
+An impl's condition can rule out a type that
+[only looks like a match](../../validation/suite/rust-trait-solving/tests/spec/hosted-impls-for-borrowed-wrappers/main.rs). The library's
+`impl<I: Iterator> IntoIterator for I` says nothing of `&mut Wrapper<T>` as long
+as `Wrapper<T>` is no iterator, and no other crate can make it one.
+
 Relate both headers before resolving a [projected argument](../../validation/suite/rust-trait-solving/tests/spec/coherence/projected-arguments/closed.rs)
 such as `Emit<T::Part> for Bag<T>`. A second header for `Bag<Row>` fixes
 `T` to `Row`. If `Row::Part` is `u8`, an implementation for `u16` can
