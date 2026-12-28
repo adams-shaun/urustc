@@ -318,9 +318,12 @@ impl Lower<'_> {
                     if let Err(stop) = self.turn(budget, at) {
                         return Err(self.halt(top.body, top.node, stop));
                     }
-                    let location = match self.body_tracks(body) {
-                        true => Some(self.machine_location(stack.last().expect("a caller"))?),
-                        false => None,
+                    let caller = stack.last().expect("a caller");
+                    let location = match (self.body_tracks(body), dst) {
+                        (false, _) => None,
+                        // (Its caller is the drop glue.)
+                        (true, NONE) => Some(self.machine_glue_location(caller, body)?),
+                        (true, _) => Some(self.machine_location(caller)?),
                     };
                     stack.push(Activation {
                         location,
@@ -433,6 +436,15 @@ impl Lower<'_> {
             return Ok(Value::clone(location));
         }
         match self.location_pointer(top.e.frame.file, top.node) {
+            Ok(writes) => Ok(Value::new(writes)),
+            Err(message) => Err(self.halt(top.body, top.node, Stop::Fault(message))),
+        }
+    }
+
+    /// The caller location that destructor body `body`, run by activation
+    /// `top`, takes.
+    fn machine_glue_location(&mut self, top: &Activation, body: usize) -> Result<Value, Halt> {
+        match self.glue_pointer(self.b.bodies[body].def) {
             Ok(writes) => Ok(Value::new(writes)),
             Err(message) => Err(self.halt(top.body, top.node, Stop::Fault(message))),
         }

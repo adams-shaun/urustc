@@ -248,6 +248,16 @@ impl Lower<'_> {
         Ok(())
     }
 
+    /// The definition whose location destructor method `def` takes when it
+    /// tracks its caller: core's `drop_glue`, which rustc's drop shims are
+    /// placed at; without one, the method's own.
+    pub(super) fn glue_caller(&self, def: u32) -> u32 {
+        match self.typed.drop_glue {
+            NONE => self.sym_def(def),
+            glue => glue,
+        }
+    }
+
     /// The address of definition `def`'s location global (its item's
     /// site), shared with calls located there.
     pub(super) fn definition_location(&mut self, def: u32) -> LResult<Operand> {
@@ -262,27 +272,37 @@ impl Lower<'_> {
 
     /// The location global of definition `def`.
     pub(super) fn definition_site(&mut self, def: u32) -> LResult<u32> {
-        // An imported one's is its provider's, by its definition.
-        let d = &self.k.defs[def as usize];
-        let imported = self.k.imported.contains(def);
-        let key = match imported {
-            true => (NONE, def),
-            false => (d.file, d.node),
-        };
+        let key = self.definition_key(def);
         if let Some(&global) = self.data.site_globals.get(&key) {
             return Ok(global);
         }
-        let at = match imported {
-            true => self.k.imported.definition_site(def),
-            false => self.locate(key.0, key.1, true),
-        };
         let writes = self
-            .located_value(at)
+            .definition_value(key)
             .map_err(|m| super::LowerError::new(0, 0, m))?;
         let value = super::consteval::Value::new(writes);
         let global = self.shared_global(value, self.typed.callers.location);
         self.data.site_globals.insert(key, global);
         Ok(global)
+    }
+
+    /// The site that stands for definition `def`: an imported one's is its
+    /// provider's, by its definition.
+    fn definition_key(&self, def: u32) -> (u32, u32) {
+        let d = &self.k.defs[def as usize];
+        match self.k.imported.contains(def) {
+            true => (NONE, def),
+            false => (d.file, d.node),
+        }
+    }
+
+    /// The `Location` value of the definition at site `key`
+    /// ([`Self::definition_key`]).
+    fn definition_value(&mut self, key: (u32, u32)) -> Result<Vec<Write>, &'static str> {
+        let at = match key {
+            (NONE, def) => self.k.imported.definition_site(def),
+            (file, node) => self.locate(file, node, true),
+        };
+        self.located_value(at)
     }
 
     /// Whether function item type `item` is the `caller_location`
@@ -402,18 +422,33 @@ impl Lower<'_> {
         file: u32,
         node: u32,
     ) -> Result<Vec<Write>, &'static str> {
+        self.object_pointer((file, node), |me| me.location_value(file, node, true))
+    }
+
+    /// [`Self::location_pointer`] for what destructor method `def` takes
+    /// ([`Self::glue_caller`]).
+    pub(super) fn glue_pointer(&mut self, def: u32) -> Result<Vec<Write>, &'static str> {
+        let key = self.definition_key(self.glue_caller(def));
+        self.object_pointer(key, |me| me.definition_value(key))
+    }
+
+    fn object_pointer(
+        &mut self,
+        key: (u32, u32),
+        value: impl FnOnce(&mut Self) -> Result<Vec<Write>, &'static str>,
+    ) -> Result<Vec<Write>, &'static str> {
         if self.refuse() {
             return Err(UNSUPPORTED);
         }
-        let target = match self.data.site_objects.get(&(file, node)) {
+        let target = match self.data.site_objects.get(&key) {
             Some(&target) => target,
             None => {
-                let value = self.location_value(file, node, true)?;
+                let value = value(self)?;
                 let target = self.target(Target::Object(
                     super::consteval::Value::new(value),
                     self.typed.callers.location,
                 ));
-                self.data.site_objects.insert((file, node), target);
+                self.data.site_objects.insert(key, target);
                 target
             }
         };

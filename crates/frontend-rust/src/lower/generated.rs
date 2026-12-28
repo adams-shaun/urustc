@@ -203,7 +203,7 @@ impl<'a> Lower<'a> {
             els: resumed,
         });
         self.start(captures);
-        self.glue_value(n);
+        self.glue_value(n)?;
         self.terminate(Term::ReturnVoid);
         self.start(resumed);
         if !cancels.is_empty() {

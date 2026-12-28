@@ -1420,7 +1420,7 @@ impl Encoder<'_> {
                 let called = (traits.member_of.get(&def))
                     .and_then(|&t| traits.lang_of(traits.decls[t as usize].def))
                     .is_some_and(|lang| lang.callable_kind().is_some());
-                let sited = match called || tracked != 0 {
+                let sited = match called || tracked != 0 || self.typed.drop_glue == def {
                     true => super::SITED,
                     false => 0,
                 };

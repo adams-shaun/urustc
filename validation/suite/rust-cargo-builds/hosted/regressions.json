@@ -1338,6 +1338,7 @@
     "pa26/tests/hosted-box-borrows.json",
     "pa26/tests/hosted-boxed-callable-objects.json",
     "pa26/tests/hosted-coerced-arms.json",
+    "pa26/tests/hosted-drop-that-tracks-its-caller.json",
     "pa27/tests/hosted-transparent-dst-and-transmute.json",
     "pa29/tests/hosted-imported-constants-that-drop.json",
     "pa29/tests/hosted-projected-lifetime-identities.json",

@@ -273,6 +273,14 @@ On success, borrow it and coerce the borrow to `&CStr` for the call.
 On failure, return the error before calling `f`. Apply the same rule
 when the producer returns a `String` and the callback takes `&str`.
 
+## Destructors
+
+`Drop::drop` may be [`#[track_caller]`](../../validation/suite/rust-language-hooks/tests/spec/hosted-drop-that-tracks-its-caller/main.rs).
+No source expression calls it: a scope, an assignment, a `Box` of a trait object
+or a slice does. Pass every such call one location, the same for all of them and
+none in the user's file. A table of virtual functions has one entry for a
+destructor, so its signature cannot depend on the attribute.
+
 ## Iteration
 
 Lower a `for` loop through separately selected `IntoIterator::into_iter` and

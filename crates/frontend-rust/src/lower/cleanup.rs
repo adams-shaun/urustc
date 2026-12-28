@@ -507,7 +507,7 @@ impl Lower<'_> {
                 offset,
                 recipe,
             } => self.glue_field((outer, field), offset, value, recipe),
-            Step::Destructor(def) => self.call_proc(def, value),
+            Step::Destructor(def) => self.call_proc(def, value)?,
             Step::Variants(n) => self.glue_variants(n),
             Step::Elements(at) => {
                 let elements = lists.loops[at as usize].expect("a lowered loop");

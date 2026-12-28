@@ -181,7 +181,7 @@ impl Lower<'_> {
                     unreachable!("a box's aggregate recipe");
                 };
                 let mut parts = self.plan.recipes.parts_of(recipe).iter();
-                self.glue_adt(recipe, adt, pointee, ptr, (&mut parts, false));
+                self.glue_adt(recipe, adt, pointee, ptr, (&mut parts, false))?;
                 self.flag_join(join);
             }
         }
@@ -642,10 +642,20 @@ impl Lower<'_> {
         self.destructor_call(Operand::Sym(SYM_DROP + recipe), 1, u32::MAX);
     }
 
-    pub(super) fn call_proc(&mut self, def: u32, ptr: Operand) {
+    /// Calls destructor method `def` on `ptr`. One that tracks its caller
+    /// (`#[track_caller] fn drop`) takes the location of the drop glue, as
+    /// each destruction calls it from there.
+    pub(super) fn call_proc(&mut self, def: u32, ptr: Operand) -> LResult<()> {
         self.demand_destructor(def);
+        let location = match self.tracks(def) {
+            true => Some(self.definition_location(self.glue_caller(def))?),
+            false => None,
+        };
         self.p.args.push(ptr);
-        self.destructor_call(Operand::Sym(def), 1, u32::MAX);
+        self.p.args.extend(location);
+        let count = 1 + u32::from(location.is_some());
+        self.destructor_call(Operand::Sym(def), count, u32::MAX);
+        Ok(())
     }
 
     /// The address `offset` bytes past pointer `base`.
@@ -744,7 +754,7 @@ impl Lower<'_> {
             self.p.types.push(self.meta_ty(recipe.ty));
         }
         let count = self.p.types.len() as u32 - params;
-        self.glue_value(n);
+        self.glue_value(n)?;
         self.terminate(Term::ReturnVoid);
         self.finish_lists(None)?;
         self.f.in_glue = false;
@@ -753,7 +763,7 @@ impl Lower<'_> {
     }
 
     /// Destroys the value of glue `n` at the procedure's parameter.
-    pub(super) fn glue_value(&mut self, n: u32) {
+    pub(super) fn glue_value(&mut self, n: u32) -> LResult<()> {
         let recipe = self.plan.recipes.list[n as usize];
         let base = Operand::Param(0);
         let ty = recipe.ty;
@@ -778,8 +788,8 @@ impl Lower<'_> {
                 }
                 self.glue_fields(ty, &fields, 0, base, &mut parts);
             }
-            RecipeKind::Adt(adt) => self.glue_adt(n, adt, ty, base, (&mut parts, true)),
-            RecipeKind::Tailed(adt) => self.glue_tailed(n, adt, ty, &mut parts),
+            RecipeKind::Adt(adt) => self.glue_adt(n, adt, ty, base, (&mut parts, true))?,
+            RecipeKind::Tailed(adt) => self.glue_tailed(n, adt, ty, &mut parts)?,
             RecipeKind::Array => {
                 if shared {
                     self.f.eh.rest = self.loop_list(NONE);
@@ -805,6 +815,7 @@ impl Lower<'_> {
         if shared {
             self.f.eh.group = Group::None;
         }
+        Ok(())
     }
 
     /// Whether glue `n`'s calls are the steps of a shared cleanup
@@ -945,7 +956,7 @@ impl Lower<'_> {
         ty: TyId,
         base: Operand,
         (parts, pointee): (&mut std::slice::Iter<'_, u32>, bool),
-    ) {
+    ) -> LResult<()> {
         let shared = self.f.eh.group == Group::Shared;
         if shared {
             self.f.eh.rest = self.adt_list(n, adt, ty, parts.as_slice());
@@ -965,9 +976,10 @@ impl Lower<'_> {
         let adts = &self.typed.adts;
         let a = adts.adts[adt as usize];
         if a.drop != NONE {
-            self.call_proc(self.destructor_of(n, a.drop), base);
+            self.call_proc(self.destructor_of(n, a.drop), base)?;
         }
         self.glue_arms(adt, ty, base, parts);
+        Ok(())
     }
 
     /// The fields of enum glue `n`'s value once its destructor unwound.
@@ -1072,7 +1084,13 @@ impl Lower<'_> {
     /// fields and its tail. An object tail is destroyed through its table,
     /// at the offset the table's alignment gives it; any other by its own
     /// recipe, with the metadata.
-    fn glue_tailed(&mut self, n: u32, adt: u32, ty: TyId, parts: &mut std::slice::Iter<'_, u32>) {
+    fn glue_tailed(
+        &mut self,
+        n: u32,
+        adt: u32,
+        ty: TyId,
+        parts: &mut std::slice::Iter<'_, u32>,
+    ) -> LResult<()> {
         let typed = self.typed;
         let (base, meta) = (Operand::Param(0), Operand::Param(1));
         let a = typed.adts.adts[adt as usize];
@@ -1096,12 +1114,12 @@ impl Lower<'_> {
                 true => self.load_ptr(self.wide_scalar(), at),
                 false => at,
             };
-            self.call_proc(self.destructor_of(n, a.drop), receiver);
+            self.call_proc(self.destructor_of(n, a.drop), receiver)?;
         }
         // (Laid out under their erased types, as the recipe found them.)
         let erased = |t: TyId| typed.types.find_erased(t).unwrap_or(t);
         let Some((tail, prefix)) = typed.adts.variant_fields(a.first).split_last() else {
-            return;
+            return Ok(());
         };
         for (at, f) in prefix.iter().enumerate() {
             if typed.layouts.get(erased(f.ty)).needs_drop() {
@@ -1116,7 +1134,7 @@ impl Lower<'_> {
             crate::types::ty::TyKind::Dynamic { .. }
         );
         if !object && !Recipes::destroys(typed, tail) {
-            return;
+            return Ok(());
         }
         let ptr = match prefix.len().checked_sub(1) {
             None => base,
@@ -1134,6 +1152,7 @@ impl Lower<'_> {
             let recipe = *parts.next().expect("a constructed tail recipe");
             self.call_wide_glue(recipe, ptr, meta);
         }
+        Ok(())
     }
 
     fn glue_array(&mut self, ty: TyId, base: Operand, parts: &mut std::slice::Iter<'_, u32>) {

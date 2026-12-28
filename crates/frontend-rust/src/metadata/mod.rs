@@ -395,8 +395,8 @@ pub const TRACKED: u8 = 0x10;
 /// A function mode byte's flag: its target features follow (version 34).
 pub const TARGET_FEATURES: u8 = 0x20;
 /// A function mode byte's flag: where it is defined follows (version
-/// 41), as a call through a pointer to it reports. A tracked function
-/// and the callable traits' members have it.
+/// 41), as a call through a pointer to it reports. A tracked function,
+/// the callable traits' members and core's `drop_glue` have it.
 pub const SITED: u8 = 0x40;
 /// A function mode byte's flag: its result names opaque types of its own,
 /// its record ending with them (a trait method's since version 41, any
