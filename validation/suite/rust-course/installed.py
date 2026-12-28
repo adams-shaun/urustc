@@ -208,6 +208,35 @@ def run_program(program, spec, stdout, repeats=1, target=HOST):
             raise Failure(f'the program left {left}')
 
 
+def custom_sections(module):
+    """The contents of a module's custom sections by name, without those that tools add."""
+    data, at, sections = module.read_bytes(), 8, {}
+
+    def number():
+        nonlocal at
+        value = shift = 0
+        while True:
+            byte = data[at]
+            at += 1
+            value |= (byte & 127) << shift
+            shift += 7
+            if byte < 128:
+                return value
+
+    while at < len(data):
+        kind = data[at]
+        at += 1
+        size = number()
+        end = at + size
+        if kind == 0:
+            size = number()
+            name = data[at:at + size].decode()
+            if name not in ('name', 'producers', 'target_features') and not name.startswith('.debug_'):
+                sections[name] = data[at + size:end].decode('latin-1')
+        at = end
+    return sections
+
+
 DEFINITION = re.compile(r'^(?:declare )?function (@[^\s(]+)\(')
 NAMED = re.compile(r'@[^\s(),]+')
 
@@ -298,6 +327,10 @@ def hosted(driver, path, folder, target=HOST, stdout=None):
         if runs:
             run_program(folder / 'main', {'status': 'abort' if spec.get('expected_abort') else 0},
                         (stdout or spec['stdout']).encode(), target=target)
+        if 'custom_sections' in spec:
+            found = custom_sections(folder / 'main')
+            if found != spec['custom_sections']:
+                raise Failure(f'the custom sections differ: {found}')
         # They name the parameters that the calling convention of the declared target makes.
         if level and 'lowir_checks' in spec and spec['target'] == target.name:
             text = folder / 'main.ll'

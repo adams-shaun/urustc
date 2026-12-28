@@ -184,12 +184,17 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         }
         (program.declare_global(symbol, kind, &global)).map_err(memory)?;
         let facts = &mut program.symbols[symbol as usize].metadata.facts;
+        let custom = p.customs.contains_key(&id);
         facts.binding = match (g.declare, g.weak) {
             (true, true) => ir::SBM_WEAK,
-            (false, _) if p.private_global(g) => ir::SBM_INTERNAL,
+            (false, _) if p.private_global(g) || custom => ir::SBM_INTERNAL,
             _ => ir::SBM_DEFAULT,
         };
+        if custom {
+            facts.flags |= ir::SF_OBJECT_ROOT.0;
+        }
         facts.storage = match (g.thread_local, g.writable) {
+            _ if custom => ir::GSM_METADATA,
             (true, _) => ir::GSM_THREAD_LOCAL,
             (false, true) => ir::GSM_DEFAULT,
             (false, false) => ir::GSM_READONLY,

@@ -37,6 +37,10 @@ use super::func::Frame;
 use super::machine::{Halt, Run};
 use super::{LResult, Lower, LowerError, UNSUPPORTED};
 
+/// rustc's message for a pointer in a custom section.
+const INDIRECT_SECTION: &str = "statics with a custom `#[link_section]` must be a simple list of \
+    bytes on the wasm target with no extra levels of indirection such as references";
+
 /// A constant's read of an imported static whose value the artifact does
 /// not carry (only plain scalar, array, tuple and struct values travel).
 pub(super) const IMPORTED_VALUE: &str =
@@ -562,9 +566,11 @@ impl Lower<'_> {
             self.p.globals[id as usize].thread_local = true;
         }
         // An empty static adds nothing to the section it names, where the
-        // byte that gives it an address would.
+        // byte that gives it an address would. A name for a custom section
+        // only is none for memory.
         if let Some(section) = self.p.sections.get(&def)
             && self.typed.layouts.get(t).size != 0
+            && crate::lints::linkage::plain_section(section)
         {
             self.p.global_sections.insert(id, section.clone());
         }
@@ -577,6 +583,33 @@ impl Lower<'_> {
         }
         self.data.of_def.insert(def, id);
         Ok(id)
+    }
+
+    /// The contents of static `def` with a `#[link_section]` are a part of
+    /// that custom section of a WebAssembly module as well, whether the
+    /// program uses the static or not (rustc's `check_link_section`).
+    pub(super) fn custom_section(&mut self, def: u32) -> LResult<()> {
+        if self.platform != Platform::Wasm32Wasi {
+            return Ok(());
+        }
+        let Some(section) = self.p.sections.get(&def).cloned() else {
+            return Ok(());
+        };
+        if section.starts_with(".init_array") || !self.data.values.contains_key(&def) {
+            return Ok(());
+        }
+        let value = Value::clone(&self.data.values[&def]);
+        if value.iter().any(|write| write.pointer().is_some()) {
+            return Err(self.def_error(def, INDIRECT_SECTION));
+        }
+        let t = self.static_ty(def);
+        if self.typed.layouts.get(t).size != 0 {
+            let id = self.data_global(value.into_writes(), t);
+            self.p.globals[id as usize].writable = false;
+            self.p.global_sections.insert(id, section);
+            self.p.customs.insert(id, ());
+        }
+        Ok(())
     }
 
     /// Foreign static `def`'s global: the global its linker name already

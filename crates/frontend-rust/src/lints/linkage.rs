@@ -208,6 +208,12 @@ pub fn attribute(
     Ok(())
 }
 
+/// Whether `name` can be a section in every object format.
+pub fn plain_section(name: &str) -> bool {
+    name.bytes()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.'))
+}
+
 /// Checks a `#[link_section]` of `def` (a function or static when
 /// `item_owner`) at `at` and records its name. Elsewhere, as on a foreign
 /// declaration, it is inert (rustc's `unused_attributes`).
@@ -231,12 +237,14 @@ pub fn section(
     let Some(name) = state.attr_string(ast, src, file, (first, after)) else {
         return error(STRING);
     };
-    // What an object section's name can be in the public program text.
-    let spelled = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.');
-    if name.is_empty() || !name.bytes().all(spelled) {
+    // A custom section of a WebAssembly module may have any name.
+    let is_static = item_owner && linter.k.defs[def as usize].kind == DefKind::Static;
+    // Its functions are all in one section.
+    let wasm = state.config.platform == Platform::Wasm32Wasi;
+    if name.is_empty() || name.contains('\0') || !(wasm || plain_section(&name)) {
         return error(SECTION);
     }
-    if item_owner && !linter.k.foreign.contains_key(&def) {
+    if item_owner && !linter.k.foreign.contains_key(&def) && (is_static || !wasm) {
         let sections = &mut linter.linkage.sections;
         sections.entry(def).or_insert_with(|| name.into());
     }

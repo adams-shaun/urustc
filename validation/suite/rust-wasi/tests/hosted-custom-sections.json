@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "target": "wasm32-wasip1",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "guests": [
+    {
+      "name": "parts",
+      "edition": "2024",
+      "source": "spec/custom-sections/parts.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/custom-sections/main.rs"
+    }
+  ],
+  "sources": {
+    "spec/custom-sections/parts.rs": "65a0cb147be45af785b148eb9cd5ec8a45a566dc2b76ccb582e4fda393e4d21a",
+    "spec/custom-sections/main.rs": "b7b9e827c0334eb84befc23755d2608949fdae2912c42fbb31f0fe519f6fa948"
+  },
+  "opponents": [
+    {
+      "cfg": "reference",
+      "oracle": "statics with a custom `#[link_section]` must be a simple list of bytes on the wasm target"
+    },
+    {
+      "cfg": "function_pointer",
+      "oracle": "statics with a custom `#[link_section]` must be a simple list of bytes on the wasm target"
+    },
+    {
+      "cfg": "nested",
+      "oracle": "statics with a custom `#[link_section]` must be a simple list of bytes on the wasm target"
+    }
+  ],
+  "custom_sections": {
+    "notes": "one\ntwo\nthree\n",
+    "component-type:example:1.0/\"x\"": "0012",
+    "before": "abc",
+    "record": "r\u0000vw\u0000\u0000\u0000\u0000"
+  },
+  "stdout": "[111, 110, 101, 10] 0x32313030 6\n[120, 98, 99]\n114 30582 true\n0\n"
+}

@@ -792,6 +792,7 @@ impl Lower<'_> {
                     if error.message == UNSUPPORTED || error.message == data::IMPORTED_VALUE => {}
                 evaluated => evaluated?,
             }
+            self.custom_section(def)?;
         }
         Ok(module_asms)
     }

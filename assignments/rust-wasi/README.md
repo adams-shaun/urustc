@@ -171,6 +171,17 @@ A `staticlib` is an archive for the SDK's Clang, whose program has the startup f
 Leave out your own `libc.a`: the program is linked with the SDK's. The index of the archive is the same
 as for ELF. Take the names from the objects' symbol tables, not from their exports.
 
+A static with a `#[link_section]` is in memory as usual, and its initial bytes are also a part of
+that [custom section](../../validation/suite/rust-wasi/tests/spec/custom-sections/main.rs) of the
+module. Tools read those, as the ones that describe a component's interface do, so
+
+- write the part even if nothing uses the static
+- accept any name, not just one that an ELF section may have
+- refuse a pointer in the value: a section can't have relocations
+- treat `.init_array` as before, since its functions run before `main`
+
+State the part in LowIR as a second global with `storage=metadata`.
+
 ## Required implementation
 
 - **Option.** `--target wasm32-wasip1`, with `--print cfg` and `--print target-features` for it.
@@ -200,8 +211,9 @@ export CARGO_TARGET_WASM32_WASIP1_RUNNER="wasmtime run --dir=."
 
 It checks that
 
-- the nine programs of this lesson print what those of the pinned rustc print, with and
+- the ten programs of this lesson print what those of the pinned rustc print, with and
   without optimization
+- the module has the custom sections that a program's manifest lists
 - a library for one target is refused for the other
 - a C program that the SDK's Clang compiles can use a static library
 - the [workspace](../../validation/suite/rust-wasi/tests/workspace/) with a build script and a

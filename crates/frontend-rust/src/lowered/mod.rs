@@ -1272,6 +1272,9 @@ pub struct Program {
     /// that has one, and for the globals of the statics among them.
     pub sections: crate::names::FxMap<u32, Box<str>>,
     pub global_sections: crate::names::FxMap<u32, Box<str>>,
+    /// The globals that are a part of a WebAssembly module's custom section,
+    /// the one [`Program::global_sections`] names, and not of its memory.
+    pub customs: crate::names::FxMap<u32, ()>,
     /// The declarations calls of a memory function ([`MEMORY_KERNELS`])
     /// reach: their C linkage makes the name the C library's to the
     /// backend, which then expands a call of a length it finds constant,

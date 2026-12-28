@@ -448,18 +448,9 @@ impl<W: Write> Writer<'_, '_, W> {
     /// ` [object="NAME"]` of a linker name spelled by its object: `"`,
     /// `\`, tab, newline and carriage return escaped, other bytes raw.
     fn object_name(&mut self, name: &str) {
-        self.push(" [object=\"");
-        for &b in name.as_bytes() {
-            match b {
-                b'"' => self.push("\\\""),
-                b'\\' => self.push("\\\\"),
-                b'\t' => self.push("\\t"),
-                b'\n' => self.push("\\n"),
-                b'\r' => self.push("\\r"),
-                _ => self.buf.push(b),
-            }
-        }
-        self.push("\"]");
+        self.push(" [object=");
+        self.quoted(name);
+        self.push("]");
     }
 
     /// A data global's symbol: `@rg.data.N` by its place, or a vtable's
@@ -514,14 +505,22 @@ impl<W: Write> Writer<'_, '_, W> {
         if let Some(section) = self.p.global_sections.get(&id) {
             self.push(before);
             self.push("section=");
-            self.push(section);
+            match crate::lints::linkage::plain_section(section) {
+                true => self.push(section),
+                false => self.quoted(section),
+            }
             before = ", ";
         }
+        let custom = self.p.customs.contains_key(&id);
         for (stated, spelled) in [
             (g.weak, "binding=weak"),
-            (self.p.private_global(g), "binding=internal"),
+            (self.p.private_global(g) || custom, "binding=internal"),
             (g.thread_local, "storage=thread_local"),
-            (!g.writable && !g.thread_local, "storage=readonly"),
+            (custom, "storage=metadata, object_root=yes"),
+            (
+                !g.writable && !g.thread_local && !custom,
+                "storage=readonly",
+            ),
         ] {
             if stated {
                 self.push(before);

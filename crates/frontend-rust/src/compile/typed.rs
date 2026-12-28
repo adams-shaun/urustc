@@ -9,6 +9,7 @@ use crate::bodies;
 use crate::configuration::Platform;
 use crate::drops::Plan;
 use crate::expand::Expanded;
+use crate::lints::linkage::Linkage;
 use crate::lints::{self, Linter};
 use crate::loans;
 use crate::lower::LResult;
@@ -223,11 +224,15 @@ pub(super) fn compile(
         built.drop_checked_only();
         // Constants and statics are evaluated and the result of `main`
         // checked whether a program is made or not. No function is a root.
+        let linkage = Linkage {
+            sections: linter.linkage.sections.clone(),
+            ..Linkage::default()
+        };
         lowering::lower_program(
             expanded,
             &mut typed,
             built,
-            (entry, &Default::default(), &[]),
+            (entry, &linkage, &[]),
             request,
             (plan, &mut promoted, retained),
         )?;
