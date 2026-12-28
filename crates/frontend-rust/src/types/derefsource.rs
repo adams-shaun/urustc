@@ -780,6 +780,11 @@ impl Body<'_, '_> {
     /// given an undecided type, for the lint
     /// `method_call_on_diverging_infer_var`.
     fn never_receiver(&mut self, node: NodeId) -> TResult<()> {
+        self.site_lint(node, super::SiteLint::NeverReceiver)
+    }
+
+    /// Records `lint` of expression `node`.
+    pub(super) fn site_lint(&mut self, node: NodeId, lint: super::SiteLint) -> TResult<()> {
         let site = super::foreign::UnsafeLint {
             file: self.file,
             def: self.def,
@@ -787,7 +792,7 @@ impl Body<'_, '_> {
             node: node.index(),
             offset: self.ast.node(node).span.lo,
         };
-        self.cx.site_lint(site, super::SiteLint::NeverReceiver)
+        self.cx.site_lint(site, lint)
     }
 
     /// Whether the dereferences of `t` end at an undecided type. Nothing

@@ -71,6 +71,47 @@ impl Body<'_, '_> {
         Ok(t)
     }
 
+    /// Makes an unsuffixed float whose value is yet to convert to an `f32`
+    /// (`f32: From<{float}>`) an `f32`, before the others default to `f64`:
+    /// `f16` converts too, so that `impl Into<f32>` alone does not say which
+    /// the argument `1.0` is. rustc keeps this for older programs, with the
+    /// lint `float_literal_f32_fallback`.
+    pub(super) fn default_single_floats(&mut self) -> TResult<()> {
+        if self.goals.is_empty() {
+            return Ok(());
+        }
+        let imported = &self.cx.k.imported;
+        let Some(from) = imported.source_role(crate::metadata::LANG_ROLE, "From") else {
+            return Ok(());
+        };
+        let sources: Vec<T> = (self.goals.iter())
+            .filter(|goal| goal.def == from)
+            .filter_map(|goal| match goal.targs[..] {
+                [target, source] if self.inf.shallow(target) == T::canon(ty::F32) => Some(source),
+                _ => None,
+            })
+            .collect();
+        for source in sources {
+            // (An earlier goal of the same literal decides it.)
+            let source = self.inf.shallow(source);
+            let View::Var(var) = self.view(source) else {
+                continue;
+            };
+            if self.inf.var_kind(var) != VarKind::Float {
+                continue;
+            }
+            let literal = self.facts.iter().find_map(|&(node, ref fact)| match fact {
+                PFact::Literal { ty, .. } if self.inf.shallow(*ty) == source => Some(node),
+                _ => None,
+            });
+            self.unify(self.root, source, T::canon(ty::F32))?;
+            if let Some(node) = literal {
+                self.site_lint(NodeId::from_index(node), super::SiteLint::SingleFloat)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Whether the type of value `node` waits for an unsuffixed literal
     /// that is it, its operand or its element. Decides when a listed
     /// borrow's types intern ([`Body::borrow`]).

@@ -71,6 +71,10 @@ annotations share declaration elaboration, while incomplete shapes become
 inference constraints. General, integer and floating variables are distinct.
 Apply i32/f64 numeric defaults only after constraints. An unconstrained general
 variable is an error, except at a site where `!` was coerced: there it becomes `!`.
+A [float literal that must convert to an `f32`](../../validation/suite/rust-type-inference/tests/spec/hosted-single-precision-literals/main.rs)
+is an `f32` itself. Look for `f32: From<T>` with an undecided float `T` among
+the open obligations before applying the defaults. An `f16` would convert too,
+and an `f64` would not. Report `float_literal_f32_fallback` at the literal.
 
 Coercions include never-to-expected-type and function-item reification at an
 expected function-pointer type. Compatible different function items can join

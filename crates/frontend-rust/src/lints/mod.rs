@@ -193,9 +193,10 @@ pub enum Lint {
     /// Warn by default (typing reports the call as it reaches it,
     /// [`unsafeops`]).
     MethodCallOnDivergingInferVar,
+    FloatLiteralF32Fallback,
 }
 
-const LINTS: [Lint; 44] = [
+const LINTS: [Lint; 45] = [
     Lint::UnusedMustUse,
     Lint::UnusedAttributes,
     Lint::MisplacedDiagnosticAttributes,
@@ -240,6 +241,7 @@ const LINTS: [Lint; 44] = [
     Lint::UnconditionalPanic,
     Lint::CoherenceLeakCheck,
     Lint::MethodCallOnDivergingInferVar,
+    Lint::FloatLiteralF32Fallback,
 ];
 
 impl Lint {
@@ -289,6 +291,7 @@ impl Lint {
             Lint::UnconditionalPanic => "unconditional_panic",
             Lint::CoherenceLeakCheck => "coherence_leak_check",
             Lint::MethodCallOnDivergingInferVar => "method_call_on_diverging_infer_var",
+            Lint::FloatLiteralF32Fallback => "float_literal_f32_fallback",
         }
     }
 
@@ -334,6 +337,7 @@ fn named(name: &str) -> &'static [Lint] {
             Lint::NoLinkAttributes,
             Lint::CoherenceLeakCheck,
             Lint::MethodCallOnDivergingInferVar,
+            Lint::FloatLiteralF32Fallback,
         ],
         "unreachable_patterns" => &[Lint::UnreachablePatterns],
         "static_mut_refs" => &[Lint::StaticMutRefs],
@@ -379,6 +383,7 @@ fn named(name: &str) -> &'static [Lint] {
         "unconditional_panic" => &[Lint::UnconditionalPanic],
         "coherence_leak_check" => &[Lint::CoherenceLeakCheck],
         "method_call_on_diverging_infer_var" => &[Lint::MethodCallOnDivergingInferVar],
+        "float_literal_f32_fallback" => &[Lint::FloatLiteralF32Fallback],
         _ => &[],
     }
 }
@@ -446,6 +451,7 @@ impl Levels {
             Level::Allow,
             Level::Deny,
             Level::Deny,
+            Level::Warn,
             Level::Warn,
             Level::Warn,
         ],

@@ -726,6 +726,7 @@ pub fn check_function(cx: &mut Cx<'_>, scratch: &mut Scratch, def: u32) -> TResu
         // defaults, the others after.
         body.process_goals()?;
         let met = body.meet_opaque_bounds(vars)?;
+        body.default_single_floats()?;
         body.inf.apply_defaults();
         body.owe_opaque_bounds(vars, &met)?;
     }
@@ -2429,6 +2430,7 @@ impl<'c, 'a> Body<'c, 'a> {
         }
         self.refused_projection()?;
         self.numeric_casts();
+        self.default_single_floats()?;
         self.inf.apply_defaults();
         // A default decides the operator of a cast's operand (`(&42u8 >>
         // 4) as usize`), as rustc selects before its cast checks.

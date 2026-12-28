@@ -18,6 +18,8 @@ use crate::types::foreign::{BodyLint, UnsafeLint};
 const UNSAFE_OP: &str = "unsafe operation in unsafe function requires an explicit unsafe block";
 const LEAKING: &str = "conflicting implementations but for bound lifetimes";
 const NEVER_RECEIVER: &str = "method call on a diverging inference variable";
+const SINGLE_FLOAT: &str =
+    "falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied";
 const BESIDE_LATE: &str =
     "lifetime arguments for a function that also has late-bound lifetime parameters";
 const FFI_FOREIGN: &str = "call to foreign function with FFI-unwind ABI";
@@ -89,6 +91,17 @@ pub fn never_receiver(
     let levels = site_levels(linter, bodies, site)?;
     let error = LintError::new(site.file, site.offset, NEVER_RECEIVER);
     linter.report(&levels, Lint::MethodCallOnDivergingInferVar, error)
+}
+
+/// Reports `float_literal_f32_fallback` at an unsuffixed float.
+pub fn single_float(
+    linter: &mut Linter<'_>,
+    bodies: &mut Bodies,
+    site: &UnsafeLint,
+) -> LResult<()> {
+    let levels = site_levels(linter, bodies, site)?;
+    let error = LintError::new(site.file, site.offset, SINGLE_FLOAT);
+    linter.report(&levels, Lint::FloatLiteralF32Fallback, error)
 }
 
 /// Where the expression at `site` starts for rustc: at the outermost of the

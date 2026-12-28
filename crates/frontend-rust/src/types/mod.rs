@@ -2703,6 +2703,9 @@ pub enum SiteLint {
     /// A method call on a value of `!` whose coercion nothing gives a type
     /// (`method_call_on_diverging_infer_var`).
     NeverReceiver,
+    /// An unsuffixed float that is an `f32` only as nothing else converts to
+    /// one (`float_literal_f32_fallback`).
+    SingleFloat,
     /// The statement (`true`) or tail expression after control has left
     /// its block (`unreachable_code`).
     Unreachable(bool),
