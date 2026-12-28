@@ -33,7 +33,7 @@ const MISMATCH: &str =
 const CONST_STABLE: &str = "const impls cannot be marked const-stable";
 
 /// The calling conventions a function pointer may name on stable Rust.
-const STABLE_ABIS: [&str; 20] = [
+const STABLE_ABIS: [&str; 21] = [
     "Rust",
     "C",
     "C-unwind",
@@ -54,6 +54,7 @@ const STABLE_ABIS: [&str; 20] = [
     "sysv64",
     "sysv64-unwind",
     "efiapi",
+    "custom",
 ];
 
 /// Reports each ineffective `#[unstable]` trait impl of a staged crate.

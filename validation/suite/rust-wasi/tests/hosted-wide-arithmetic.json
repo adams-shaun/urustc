@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "wasm32-wasip1",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/wide/main.rs",
+  "source_sha256": "777b534d2115b1c3fbceaf95d5a950f6b1879ba767a1982377d319cd94cbc20b",
+  "opponents": [
+    {
+      "cfg": "thread_feature",
+      "oracle": "target feature requires its actual crate language gate"
+    }
+  ],
+  "stdout": "0 0 0 0 0 1 100000001 ffffffffffffffff 0 100000001 10000000200000001 100000000fffffffeffffffff 0 ffffffffffffffff 100000000fffffffeffffffff fffffffffffffffe0000000000000001 \n[(170141183460469231713240559642174554112, true), (-18446744073709551617, false), (0, false), (170141183460469231713240559642174554111, false)]\n"
+}

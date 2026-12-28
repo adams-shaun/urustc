@@ -47,6 +47,10 @@ wasmtime hello.wasm
 A feature belongs to the module, not to a function: a host refuses the module if it
 doesn't know one of its instructions. So `is_x86_feature_detected!` has no counterpart.
 
+Since Rust 1.101, `wide-arithmetic` is a stable name for `-C target-feature` and `cfg`.
+It [only permits](../../validation/suite/rust-wasi/tests/spec/wide/main.rs) the 128-bit
+additions and multiplications: results are the same without them.
+
 ## Words
 
 Look for every 8, 64 and `u64` in your frontend that means a word. A width that is 64

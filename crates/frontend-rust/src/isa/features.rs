@@ -1,6 +1,6 @@
 //! `#[target_feature]` requests.
 //!
-//! [`X86`], [`AARCH64`] and [`WASM`] are rustc 1.98's tables
+//! [`X86`], [`AARCH64`] and [`WASM`] are rustc 1.101's tables
 //! (`rustc_target::target_features`): each feature's stability (stable, unstable behind a
 //! language gate, or forbidden to toggle) and the features it implies. A
 //! function's enabled set ([`Features`]) holds its requested features
@@ -85,7 +85,7 @@ const WASM: &[Row] = &[
     ("sign-ext", Stable, &[]),
     ("simd128", Stable, &[]),
     ("tail-call", Stable, &[]),
-    ("wide-arithmetic", WASM_GATE, &[]),
+    ("wide-arithmetic", Stable, &[]),
 ];
 
 /// The AArch64 features.
@@ -193,7 +193,7 @@ const AARCH64: &[Row] = &[
     ("v9.3a", ARM_VERSION, &["v9.2a", "v8.8a"]),
     ("v9.4a", ARM_VERSION, &["v9.3a", "v8.9a"]),
     ("v9.5a", ARM_VERSION, &["v9.4a"]),
-    ("v9a", ARM_VERSION, &["v8.5a", "sve2"]),
+    ("v9a", ARM_VERSION, &["v8.5a"]),
     ("vh", Stable, &[]),
     ("wfxt", ARM, &[]),
 ];
@@ -209,7 +209,6 @@ const X86: &[Row] = &[
     ("amx-fp16", AMX, &["amx-tile"]),
     ("amx-int8", AMX, &["amx-tile"]),
     ("amx-movrs", AMX, &["amx-tile"]),
-    ("amx-tf32", AMX, &["amx-tile"]),
     ("amx-tile", AMX, &[]),
     ("apxf", Unstable("apx_target_feature"), &[]),
     ("avx", Stable, &["sse4.2"]),
@@ -253,6 +252,8 @@ const X86: &[Row] = &[
     ("lahfsahf", Unstable("lahfsahf_target_feature"), &[]),
     ("lzcnt", Stable, &[]),
     ("movbe", Stable, &[]),
+    ("movdir64b", Unstable("movdir64b_target_feature"), &[]),
+    ("movdiri", Unstable("movdiri_target_feature"), &[]),
     ("movrs", Unstable("movrs_target_feature"), &[]),
     ("pclmulqdq", Stable, &["sse2"]),
     ("popcnt", Stable, &[]),
@@ -527,17 +528,17 @@ mod tests {
         let arm = Table::of(Platform::AArch64Linux);
         let newest = arm.enabled(arm.index("v9.5a").unwrap());
         assert!(
-            ["neon", "sve2", "lse", "wfxt"]
+            ["neon", "lse", "wfxt"]
                 .iter()
                 .all(|name| arm.has(newest, name))
         );
-        assert!(!arm.has(newest, "sme"));
+        assert!(!arm.has(newest, "sve") && !arm.has(newest, "sme"));
         assert_eq!(arm.index("sse2"), None);
     }
 
     #[test]
     fn supported_names_are_unique_and_non_forbidden() {
-        for (platform, known) in Platform::ALL.into_iter().zip([78, 93, 15]) {
+        for (platform, known) in Platform::ALL.into_iter().zip([79, 93, 15]) {
             let table = Table::of(platform);
             assert!(table.rows().len() <= 128);
             let mut names: Vec<&str> = table.supported_names().chain(["crt-static"]).collect();
