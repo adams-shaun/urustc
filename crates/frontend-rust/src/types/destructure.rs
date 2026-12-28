@@ -146,8 +146,8 @@ pub(super) fn is_rest(ast: &Ast, node: NodeId) -> bool {
     )
 }
 
-/// Whether assignment `node` destructures: its left operand is a
-/// non-empty tuple, an array, a call of a path, a struct expression or `_`,
+/// Whether assignment `node` destructures: its left operand is a tuple,
+/// an array, a call of a path, a struct expression or `_`,
 /// under groups.
 pub fn destructures(ast: &Ast, node: NodeId) -> Option<(NodeId, NodeId)> {
     let Kind::Binary {
@@ -159,9 +159,8 @@ pub fn destructures(ast: &Ast, node: NodeId) -> Option<(NodeId, NodeId)> {
         return None;
     };
     match ast.node(ungroup(ast, left)).kind {
-        Kind::Tuple(items) if !ast.list(items).is_empty() => Some((left, right)),
         // (A group left is `(..)`.)
-        Kind::Array(_) | Kind::Struct { .. } | Kind::Wildcard | Kind::Group(_) => {
+        Kind::Tuple(_) | Kind::Array(_) | Kind::Struct { .. } | Kind::Wildcard | Kind::Group(_) => {
             Some((left, right))
         }
         Kind::Call { callee, .. } if names_constructor(ast, callee) => Some((left, right)),

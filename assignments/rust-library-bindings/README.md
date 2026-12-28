@@ -87,6 +87,9 @@ record assignee is `..` alone. Drop the right operand's temporaries and the
 parts without a place [before the first store](../../validation/suite/rust-library-bindings/tests/spec/hosted-destructuring-order/main.rs).
 A temporary whose lifetime the operand extends ends after the last one.
 Check the same order when a destructor or an index panics.
+[The empty tuple](../../validation/suite/rust-library-bindings/tests/spec/hosted-empty-tuple-assignees/main.rs)
+is an assignee too, as in `() = run()?;`: it takes a unit value and stores
+nothing.
 
 ## Source runtime
 
