@@ -1997,14 +1997,19 @@ impl<'c, 'a> Body<'c, 'a> {
                     return Ok(());
                 }
                 self.optional = inner.index();
-                if semi {
+                let goals = self.inf.goal_serial;
+                let t = if semi {
                     self.expr(inner, Expect::None)?
                 } else {
                     let unit = T::canon(ty::UNIT);
                     let t = self.expr(inner, Expect::Has(unit))?;
                     self.coerce(inner, t, unit)?;
                     t
+                };
+                if !self.cx.semantics {
+                    self.progress_calls(goals)?;
                 }
+                t
             }
             Kind::Item(_) | Kind::EmptyStatement => T::canon(ty::UNIT),
             Kind::Attributed { owned, .. } => {
@@ -2035,7 +2040,31 @@ impl<'c, 'a> Body<'c, 'a> {
         if self.inf.goal_serial == goals {
             return Ok(());
         }
+        self.progress_goals_at(self.goals_since(goals))
+    }
+
+    /// Progresses the goals the calls of a statement added, since serial
+    /// `goals`: what `names.extend(more)` says of `names` is known to a
+    /// later coercion of a part (`show(&names[0])`), as rustc selects a
+    /// call's obligations with its arguments. An operator's wait (`slot ==
+    /// Just("yes")` leaves the text's lifetime in `slot` to what is stored
+    /// there).
+    fn progress_calls(&mut self, goals: u32) -> TResult<()> {
+        if self.inf.goal_serial == goals {
+            return Ok(());
+        }
         let start = self.goals_since(goals);
+        let operator = |goal: &super::solve::Goal| {
+            let kind = self.ast.node(goal.node).kind;
+            matches!(kind, Kind::Binary { .. } | Kind::Unary { .. })
+        };
+        let calls = self.goals[start..].iter().position(|g| !operator(g));
+        calls.map_or(Ok(()), |at| self.progress_goals_at(start + at))
+    }
+
+    /// Progresses the goals from index `start` on, holding back what a
+    /// failed one reports.
+    fn progress_goals_at(&mut self, start: usize) -> TResult<()> {
         if start == self.goals.len() {
             return Ok(());
         }

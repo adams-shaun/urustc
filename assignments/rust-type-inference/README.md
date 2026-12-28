@@ -119,6 +119,12 @@ meets a closure that returns an `i32`, and one that only panics returns `!`.
 is no error at the cast. The code after it can decide the type, as in
 `&Vec::new() as *const _` where a `*const Vec<i32>` is expected.
 
+A statement leaves behind [what its calls decide](../../validation/suite/rust-type-inference/tests/spec/hosted-statements-decide-later-coercions/main.rs).
+After `parts.extend(vec![String::from("two")])`, the elements of `parts` are
+`String`s, and `&parts[0]` coerces to a `&str` in the next statement. Work on
+the calls' open obligations at the end of each expression statement. An
+operator with an operand that is still open can wait.
+
 Assignments can decide [the type of a pattern](../../validation/suite/rust-type-inference/tests/spec/hosted-uninitialized-patterns/main.rs)
 that has neither a type nor an initializer. Check at the end of the body that
 this type is well formed: after `let (ref a, b);`, an assignment of a `&str` to
