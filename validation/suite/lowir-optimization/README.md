@@ -960,6 +960,9 @@ In `721-zero-behind-an-address`, the comparison `0 > byte` of `620-byte-mask`
 finds its zero through the address of a constant. Recognize it there too, in
 `signs` and in the loop of `count_signs`. The constant that `further_on`
 loads lies behind the zeros, and `main` writes the global of `below_limit`.
+In `792-signs-against-an-exported-zero` (`tests/regression/o2`), other modules
+can name the zero as well. That it is read-only is enough in `where_seven`. In
+`signs` the definition is replaceable, and another module can have other bytes.
 
 In `722-a-large-object-on-its-way`, an object is copied into a slot, a test
 follows, and the slot is copied to its last place. Where the program declares

@@ -1,0 +1,48 @@
+global @zero : obj<16x16> [storage=readonly] = {
+  zero 16
+}
+global @replaced : obj<16x16> [storage=readonly, binding=weak, replaceable=yes] = {
+  zero 16
+}
+global @bytes : obj<16x16> = {
+  u8 7
+  u8 1
+  u8 7
+  u8 200
+  u8 7
+  zero 11
+}
+global @__vector_literal_07070707070707070707070707070707 : obj<16x16> [storage=readonly, binding=internal] = {
+  i64 506381209866536711
+  i64 506381209866536711
+}
+
+function @where_seven(%p : ptr) -> i32 [no_inline=yes] {
+  block ^entry:
+    %t1 = addr @__vector_literal_07070707070707070707070707070707
+    %sevens = load v128 %t1
+    %bytes = load v128 %p
+    %same = vector pcmpeqb %bytes, %sevens
+    %mask = vector pmovmskb %same
+    return i32 %mask
+}
+function @signs(%p : ptr) -> i32 [no_inline=yes] {
+  block ^entry:
+    %bytes = load v128 %p
+    %at = addr @replaced
+    %zero = load v128 %at
+    %below = vector pcmpgtb %zero, %bytes
+    %mask = vector pmovmskb %below
+    return i32 %mask
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %bytes = addr @bytes
+    %seven = call i32 @where_seven(%bytes)
+    %signs = call i32 @signs(%bytes)
+    %high = binary shl i32 %signs, 8
+    %both = binary or i32 %seven, %high
+    %wrong = cmp ne i32 %both, 2069
+    %status = convert zext i32 i1 %wrong
+    return i32 %status
+}

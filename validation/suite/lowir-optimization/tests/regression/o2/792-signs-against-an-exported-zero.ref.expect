@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+none(/ = vector pcmpgtb /) in @where_seven
+none(/ = load v128 %at/) in @where_seven
+count(/ = vector pcmpgtb /) == 1 in @signs

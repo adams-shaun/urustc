@@ -1312,8 +1312,6 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
     }
 
     fn zero_vector(&self, value: Value) -> bool {
-        use super::ir_symbol_model_h::SBM_INTERNAL;
-
         let Some(def) = self.producer_view(value) else {
             return false;
         };
@@ -1335,8 +1333,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         let program = self.c.program();
         let symbol = from.index;
         let entry = &program.symbols[symbol as usize];
-        if entry.metadata.facts.binding != SBM_INTERNAL || !constant_contents(program, symbol, None)
-        {
+        if !constant_contents(program, symbol, None) {
             return false;
         }
         let global = &program.globals[entry.detail as usize];
