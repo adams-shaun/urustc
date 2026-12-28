@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-items-that-outlive-their-loan/main.rs",
+  "source_sha256": "dd85e79b864c39aa3c0dd4185a3490dcf9392b7d331dce5c09502a89cf2b647b",
+  "opponents": [
+    {
+      "cfg": "declared_bound",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "static_owner",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "one_lifetime",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "[1, 6]\nSome(4) 0\n"
+}

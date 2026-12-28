@@ -106,6 +106,13 @@ What a trait declares of an associated type is known of
 [a trait object's output](../../validation/suite/rust-borrow-checking/tests/spec/hosted-bound-of-object-output/main.rs). For
 `&dyn Wide<'a, Output = X>` with `type Output: 'a`, `X: 'a` holds.
 
+[An item of `next`](../../validation/suite/rust-borrow-checking/tests/spec/hosted-items-that-outlive-their-loan/main.rs)
+with the type `S::Item<'a>` keeps the source borrowed for `'a`. The clause
+`for<'x> S::Item<'x>: 'static` ends that: the item needs none of its lifetimes,
+and the source is free again. Look for such a clause before you use the bound
+that the trait declares, `type Item<'a>: 'a`, which says less. A clause about
+`S::Item<'c>` at one lifetime does not help.
+
 [The target of `value as _`](../../validation/suite/rust-borrow-checking/tests/spec/hosted-inferred-casts-keep-lifetimes/main.rs)
 is the type that type checking found, with lifetimes of its own. Relate the
 operand to it as in a cast to a written type. `line as _` can make a
