@@ -5,9 +5,13 @@
 //! and the unsizing's metadata (the object's vtable the monomorphizer
 //! selected for the value, or the array's constant length); an object
 //! pointer keeps its pair, its vtable the upcast table when the target
-//! object differs.
+//! object differs. A constant's value is rebuilt likewise
+//! ([`Lower::ev_unsize`]).
 
 use super::aggr::{Addr, At, Repr};
+use super::consteval::{EResult, Eval, Stop};
+use super::constvalue::Value;
+use super::data::Write;
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
 use crate::lowered::{Operand, Ty};
@@ -152,6 +156,60 @@ impl Lower<'_> {
                 self.unsize_into(frame, value, (x, src), (y, dst), node)
             }
             _ => Err(self.error(frame, node, UNSUPPORTED)),
+        }
+    }
+
+    /// Appends the writes of constant struct value `x` of type `from`,
+    /// the operand of value `v` of `e`'s body, as type `to` at offset
+    /// `base` ([`Self::unsize_into`]).
+    pub(super) fn ev_unsize(
+        &mut self,
+        e: &Eval,
+        v: u32,
+        (from, to): (TyId, TyId),
+        x: &Value,
+        base: u64,
+        out: &mut Vec<Write>,
+    ) -> EResult<()> {
+        let types = &self.typed.types;
+        match (types.kind(from), types.kind(to)) {
+            (TyKind::Adt { def, .. }, TyKind::Adt { def: d, .. }) if def == d => {
+                let adts = &self.typed.adts;
+                let adt = *adts.of_def.get(&def).ok_or(Stop::Unsupported)?;
+                let a = adts.adts[adt as usize];
+                let fields = adts.variants[a.first as usize];
+                if a.is_enum {
+                    return Err(Stop::Unsupported);
+                }
+                for at in 0..fields.count {
+                    let types = &self.typed.types;
+                    let field = |t| self.typed.adts.field_in(types, t, fields.first + at);
+                    let (f, g) = field(from).zip(field(to)).ok_or(Stop::Unsupported)?;
+                    let layouts = &self.typed.layouts;
+                    let part = x
+                        .part(layouts.offset(from, at), layouts.get(f).size)
+                        .ok_or(Stop::Unsupported)?;
+                    let base = base + layouts.offset(to, at);
+                    self.ev_unsize(e, v, (f, g), &part, base, out)?;
+                }
+                Ok(())
+            }
+            (TyKind::Pattern { base: f, .. }, TyKind::Pattern { base: g, .. }) => {
+                self.ev_unsize(e, v, (f, g), x, base, out)
+            }
+            (kind, _) => {
+                let pointer = matches!(kind, TyKind::Reference { .. } | TyKind::Pointer { .. });
+                let changed = match pointer && from != to {
+                    true => self.ev_metadata(e, v, (from, to), x)?,
+                    false => None,
+                };
+                let writes = changed.as_deref().unwrap_or(x);
+                out.extend(writes.iter().map(|w| Write {
+                    offset: base + w.offset,
+                    ..*w
+                }));
+                Ok(())
+            }
         }
     }
 

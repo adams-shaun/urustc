@@ -1322,6 +1322,7 @@
     "pa25/tests/hosted-pointer-distances.json",
     "pa25/tests/hosted-trait-call-in-length-reject.json",
     "pa25/tests/hosted-uninhabited-values.json",
+    "pa25/tests/hosted-unsized-pointer-structs.json",
     "pa25/tests/hosted-zero-sized-assertion-reject.json",
     "pa25/tests/hosted-zero-sized-assertions.json",
     "pa26/tests/hosted-generic-slice-and-hidden-drop.json",

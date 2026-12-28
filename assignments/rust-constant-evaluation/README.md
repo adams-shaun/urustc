@@ -118,6 +118,10 @@ constant's type can depend on such a number, so both of your evaluators need
 it. A reference to a type without bytes may be any aligned address but null,
 and reading through it reads nothing.
 
+A constant can [unsize a struct around a pointer](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-unsized-pointer-structs/main.rs),
+such as a `NonNull<[T; 2]>` that becomes a `NonNull<[T]>`. Rebuild it field
+by field at the target's offsets, and give the pointer its length or vtable.
+
 A constant may view one value as a slice: `slice::from_raw_parts(&raw const x, 1)`
 of [a local, a field or an array's elements](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-slices-of-locals/main.rs).
 Unless a cast changed the pointee, the storage has the type that the pointer names.

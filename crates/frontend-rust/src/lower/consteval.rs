@@ -375,7 +375,7 @@ impl Lower<'_> {
     /// with the metadata an unsizing retyping adds or an upcast replaces:
     /// the array's length, or the object's vtable; `None` when it keeps
     /// its own.
-    fn ev_metadata(
+    pub(super) fn ev_metadata(
         &mut self,
         e: &Eval,
         v: u32,
@@ -538,6 +538,15 @@ impl Lower<'_> {
             Rvalue::Binary { op, left, right } => {
                 let (l, r) = (get(left)?, get(right)?);
                 return self.ev_binary(op, (ty_of(left), value.ty), &l, &r, e.machine);
+            }
+            Rvalue::Cast {
+                kind: CastKind::Unsize,
+                value: o,
+            } => {
+                let (from, inner) = (ty_of(o), get(o)?);
+                let mut out = Vec::new();
+                self.ev_unsize(e, v, (from, value.ty), &inner, 0, &mut out)?;
+                out
             }
             Rvalue::Cast { kind, value: o } => {
                 let from = (e.frame.values + o as usize, ty_of(o));
@@ -1369,8 +1378,8 @@ impl Lower<'_> {
                 let address = x.iter().filter(|w| w.offset < self.word_size()).copied();
                 return Ok(Value::new(address.collect()));
             }
-            // The const checker rejects exposing an address; a constant
-            // struct unsizing is outside the evaluator.
+            // The const checker rejects exposing an address; a struct's
+            // unsizing is its value's ([`Self::ev_unsize`]).
             CastKind::PointerToInteger | CastKind::Unsize => return Err(Stop::Unsupported),
         };
         Ok(Value::scalar(out, to_bytes))
