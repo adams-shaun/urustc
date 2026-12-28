@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-auto-traits-of-captures/main.rs",
-  "source_sha256": "49bc14c40e25d76220f49707a70e46a05a1fa3702ff7721c6378d1a07d7498ca",
+  "source_sha256": "ae9859cf81613627c38f89122430b937cd03e9c0d4ced3f84a9a4fca588a32a1",
   "opponents": [
     {
       "cfg": "pinned",

@@ -13,7 +13,8 @@ fn unpinned<R>(mut call: impl FnMut() -> R + Unpin) -> R {
 }
 
 fn sent<R: Send + 'static>(call: impl FnOnce() -> R + Send + 'static) -> R {
-    std::thread::spawn(call).join().unwrap()
+    let call: Box<dyn FnOnce() -> R + Send> = Box::new(call);
+    call()
 }
 
 struct Held<T> {
