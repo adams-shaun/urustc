@@ -44,6 +44,11 @@ impl Infer {
             true => !param.is_const(),
             false => tails::sized_param(types, adts, param.def),
         };
+        self.new_var_sized(sized)
+    }
+
+    /// A variable for a type argument, which must be sized if `sized`.
+    pub fn new_var_sized(&mut self, sized: bool) -> T {
         match sized {
             true => self.new_sized_var(),
             false => self.new_var(VarKind::General),

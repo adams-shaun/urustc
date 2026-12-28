@@ -779,8 +779,13 @@ impl Cx<'_> {
         let infer_all = omitted == Omitted::Infer && written.is_empty();
         for (at, param) in params.iter().enumerate().skip(written.len()) {
             if infer_all || at >= explicit {
+                let alias = self.k.defs[def as usize].kind == DefKind::Alias;
+                let sized = alias.then(|| self.alias_sizes(def, param.term));
                 let infer = lower.infer.as_mut().expect("value paths are in bodies");
-                args.push(infer.param_var(&self.out.types, &self.out.records, param));
+                args.push(match sized {
+                    Some(sized) => infer.new_var_sized(sized),
+                    None => infer.param_var(&self.out.types, &self.out.records, param),
+                });
                 continue;
             }
             if param.default == NONE {

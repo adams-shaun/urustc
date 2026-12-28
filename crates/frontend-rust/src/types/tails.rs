@@ -351,6 +351,64 @@ impl super::Typed {
 }
 
 impl Cx<'_> {
+    /// Whether the type that `alias`, elaborated before, stands for has its
+    /// parameter `param` where a type must be sized. A bound of the alias
+    /// itself counts for nothing: rustc checks the type that a path names
+    /// after expanding the alias (`C::new()` for a `C<dyn Tr>` of `type C<T>
+    /// = S<T>` with `struct S<T: ?Sized>`).
+    pub(super) fn alias_sizes(&self, alias: u32, param: TyId) -> bool {
+        let (types, adts) = (&self.out.types, &self.out.records);
+        let mut work = vec![(self.out.def_ty[alias as usize], false)];
+        while let Some((t, sized)) = work.pop() {
+            if t == param && sized {
+                return true;
+            }
+            if t == param || !types.has_params(t) {
+                continue;
+            }
+            match types.kind(t) {
+                TyKind::Adt { def, targs, .. } => {
+                    let tail = types.tail_param(def).filter(|_| sized);
+                    let places = self
+                        .params_of(def)
+                        .iter()
+                        .zip(types.list(targs))
+                        .enumerate();
+                    work.extend(places.map(|(at, (p, &arg))| {
+                        let sized = tail == Some(at as u32) || sized_param(types, adts, p.def);
+                        (arg, sized)
+                    }));
+                }
+                TyKind::Projection { owner, targs, .. } => {
+                    let places = self.params_of(owner).iter().zip(types.list(targs));
+                    work.extend(places.map(|(p, &arg)| (arg, sized_param(types, adts, p.def))));
+                }
+                TyKind::Dynamic { targs, .. } => {
+                    work.extend(types.list(targs).iter().map(|&arg| (arg, true)));
+                }
+                TyKind::Slice(elem) | TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } => {
+                    work.push((elem, true));
+                }
+                TyKind::Tuple(list) => {
+                    if let Some((&last, init)) = types.list(list).split_last() {
+                        work.extend(init.iter().map(|&item| (item, true)));
+                        work.push((last, sized));
+                    }
+                }
+                TyKind::Pointer { pointee: inner, .. }
+                | TyKind::Reference {
+                    referent: inner, ..
+                } => work.push((inner, false)),
+                TyKind::Function { params, result, .. } => {
+                    work.extend(types.list(params).iter().map(|&item| (item, false)));
+                    work.push((result, false));
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
     /// `ty`'s completed storage tail ([`Tail`]).
     pub(super) fn storage_tail(&mut self, ty: TyId) -> Tail {
         self.tail_walk(ty, true)

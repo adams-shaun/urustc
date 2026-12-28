@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-aliases-of-unsized-parameters/main.rs",
+  "source_sha256": "a2d65959c85db4ccfd79e68c88f9543a34c43ec61e3d584babf95720832027bd",
+  "opponents": [
+    {
+      "cfg": "sized",
+      "oracle": "nominal type argument must be sized"
+    },
+    {
+      "cfg": "element",
+      "oracle": "nominal type argument must be sized"
+    },
+    {
+      "cfg": "twice",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "written",
+      "oracle": "no applicable inherent method for this prefix"
+    }
+  ],
+  "stdout": "Ok(())\nOk(())\nErr(\"6 is over 5\")\nNone\nSome(\"7\")\nNone\n0 [1, 2, 3]\nNone\nSome(4)\n"
+}

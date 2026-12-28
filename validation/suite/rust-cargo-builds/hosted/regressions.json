@@ -1190,6 +1190,7 @@
     "pa16/tests/hosted-inferred-casts-keep-lifetimes.json",
     "pa16/tests/hosted-items-that-outlive-their-loan.json",
     "pa16/tests/hosted-operators-reborrow-mutable-operands.json",
+    "pa18/tests/hosted-aliases-of-unsized-parameters.json",
     "pa19/tests/hosted-copy-without-clone-reject.json",
     "pa19/tests/hosted-lifetimes-beside-late-bound.json",
     "pa19/tests/hosted-lifetimes-given-to-methods.json",

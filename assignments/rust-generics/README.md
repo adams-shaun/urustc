@@ -63,6 +63,10 @@ A record pattern must also honor the alias's arguments. For example,
 a borrowed `Stored<u8, u32>` and rejects `Stored<u8, u16>`. Infer missing
 arguments through the alias body even when it reverses their order
 (`tests/spec/aliases/record-alias/`).
+An inferred argument must be sized only where [the alias's target](../../validation/suite/rust-generics/tests/spec/hosted-aliases-of-unsized-parameters/main.rs)
+needs a sized type. With `struct Scoped<T: ?Sized>` and `type Handler<T> =
+Scoped<T>`, `Handler::new(f)` can be a `Handler<dyn FnMut(u32)>`, though the
+alias doesn't say `?Sized`.
 
 Since Rust 1.101 a default can [name an associated type](../../validation/suite/rust-generics/tests/spec/hosted-projected-defaults/main.rs)
 of an earlier parameter as `V = S::Item`. Search the bounds of `S`, the `where` clauses
