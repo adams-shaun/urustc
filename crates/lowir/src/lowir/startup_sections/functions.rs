@@ -71,11 +71,8 @@ pub fn startup_functions(
             Ok(true)
         };
         let global = &program.globals[source.detail as usize];
-        if global.typed && global.r#type.is_pointer() && global.init == GlobalInit::Address {
-            if !add(global.address, global.addend)? {
-                return Ok(false);
-            }
-        } else if !global.typed && global.init == GlobalInit::Data {
+        // The entries of a table without a type, or of an object.
+        if global.init == GlobalInit::Data {
             for i in 0..global.item_count {
                 let item = &program.data_items[global.first_item.wrapping_add(i) as usize];
                 if !item.has_address() {
@@ -85,6 +82,10 @@ pub fn startup_functions(
                 if !add(item.address, item.amount)? {
                     return Ok(false);
                 }
+            }
+        } else if global.typed && global.r#type.is_pointer() && global.init == GlobalInit::Address {
+            if !add(global.address, global.addend)? {
+                return Ok(false);
             }
         } else {
             error.assign(invalid_table)?;

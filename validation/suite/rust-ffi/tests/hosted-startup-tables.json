@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-startup-tables/main.rs",
+  "source_sha256": "c555e5f789547797c63072ab3929287459cfe28b08cba76dc98c05f7a643cb35",
+  "stdout": "1234\n"
+}

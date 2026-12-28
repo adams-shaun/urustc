@@ -108,7 +108,11 @@ address and loading a foreign value keep their distinct checks.
 A [startup or exit hook](../../validation/suite/rust-ffi/tests/spec/hosted-exit-hooks/main.rs)
 is a static that no code names. Lower every `#[used]` static as a root and
 give it a name that the final link asks for, so that neither an archive nor
-section garbage collection drops it. `#[used]` on
+section garbage collection drops it. A
+[startup table](../../validation/suite/rust-ffi/tests/spec/hosted-startup-tables/main.rs)
+can be a function pointer, an array of them or an `Option` of one. It works for
+WebAssembly too, where the linker calls the functions of `.init_array`
+sections in the order of their priorities. `#[used]` on
 [anything but a static](../../validation/suite/rust-ffi/tests/spec/hosted-used-function-reject/main.rs) is an error.
 `link_section` places the definition of a function or static. State the
 section on its LowIR symbol. The section of an empty static gets no bytes.

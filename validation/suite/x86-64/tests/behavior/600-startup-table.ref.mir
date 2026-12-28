@@ -1,0 +1,116 @@
+machine_ir x86_64 linux
+
+startup
+    call @first [args=()]
+    call @second [args=()]
+    call @third [args=()]
+    call @last [args=()]
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+global @order
+  storage scalar i32
+  init i32 0
+
+global @one readonly
+  storage scalar ptr
+  init addr @last
+
+global @items readonly
+  storage data
+  item ptr addr @third
+
+global @table readonly
+  storage data
+  item ptr addr @first
+  item ptr addr @second
+
+function @note
+  abi
+    param %digit -> rdi : i32
+    return void -> void
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues shared
+
+  block ^entry
+    load.i32 r8, @order
+    imul.i32 r8, 10
+    sext.i32 r8
+    add.i32 r8, rdi
+    store.i32 @order, r8
+    ret
+
+function @first
+  abi
+    return void -> void
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues shared
+
+  block ^entry
+    mov rdi, 1
+    call @note [args=(rdi)]
+    ret
+
+function @second
+  abi
+    return void -> void
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues shared
+
+  block ^entry
+    mov rdi, 2
+    call @note [args=(rdi)]
+    ret
+
+function @third
+  abi
+    return void -> void
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues shared
+
+  block ^entry
+    mov rdi, 3
+    call @note [args=(rdi)]
+    ret
+
+function @last
+  abi
+    return void -> void
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues shared
+
+  block ^entry
+    mov rdi, 4
+    call @note [args=(rdi)]
+    ret
+
+function @main
+  abi
+    return i32 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues shared
+
+  block ^entry
+    cmp.i32 @order, 1234
+    setne rax
+    movzx rax, rax
+    ret rax

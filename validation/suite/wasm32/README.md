@@ -60,7 +60,9 @@ floating constants, memory size/growth and bulk-memory operations. These are
 the forms used by the SDK's memcpy and stack-management sources. Diagnose
 unsupported directives and operand forms; this is not a general GNU assembler
 profile. Validate instruction stacks before writing objects, and preserve
-symbol relocations and constructor priorities through linking.
+symbol relocations and constructor priorities through linking. A LowIR global
+in such a section gives constructors too, also as an
+[object with several entries](tests/module/100-startup-table.t).
 
 Wasm invocations of `lowir2native` may also take relocatable object and
 archive inputs, including the supplied arithmetic/runtime libraries.

@@ -323,6 +323,14 @@ function uses an executable section. `<name>` must be nonempty and contain
 only ASCII letters, digits, `_`, and `.`. All annotated declarations of the
 same symbol must agree on the section name before LowIR is produced.
 
+A global in section `.init_array` or `.init_array.<priority>` is a table of
+functions that run before the entry function, and one in `.fini_array` of
+functions that run at exit. The global is a `ptr`, or has data items, with an
+object type or without a type. Each entry is the address of a function without
+parameters and result. Functions with a lower priority start first, those of a
+section without one last. A WebAssembly object names the startup functions and
+their priorities in its linking section.
+
 `storage=thread_local` is semantic TLS storage intent. Backend-specific descriptor
 sections and relocation forms are lower-layer object-format details. When a thread-local
 object needs a named ABI wrapper function surface, that surface appears as an ordinary
