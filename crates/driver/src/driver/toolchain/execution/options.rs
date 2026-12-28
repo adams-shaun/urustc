@@ -598,7 +598,10 @@ pub fn parse(args: &[ByteString], base: &PreprocessorOptions) -> Result<Invocati
             .inputs
             .iter()
             .filter(|input| input.kind == InputKind::Source && !input.inferred_c)
-            .nth(1)
+            // With preprocessing alone, one possible replay often costs
+            // less than recording the first inclusion. Keep declaration
+            // and type reuse available even to two compilation clients.
+            .nth(if invocation.preprocess_only { 2 } else { 1 })
             .is_some()
     {
         invocation.preprocessor.enable_header_reuse();

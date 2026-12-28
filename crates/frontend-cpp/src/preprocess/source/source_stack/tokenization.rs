@@ -507,7 +507,11 @@ impl<'env, 'tu> SourceStack<'env, 'tu> {
                     if (flags & kStartOfLine) != 0 {
                         frame.at_line_start().set(false);
                         if lexed.punctuator == kHashPunctuator {
-                            return Ok(SourceTextExit::Directive(lexed.begin));
+                            let begin = lexed.begin;
+                            if let Some(start) = record {
+                                lexer.record_header_token(start, space);
+                            }
+                            return Ok(SourceTextExit::Directive(begin));
                         }
                     }
                     let guard = frame.guard_state().get();

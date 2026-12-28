@@ -132,6 +132,7 @@ impl Drop for Cursor {
 }
 
 impl PPLexer<'_, '_> {
+    #[inline(always)]
     fn replay_header_token(&mut self, start: u32) -> Option<Word> {
         // Earlier conditionals may have skipped a different set of lines.
         let cursor = self.header_.as_mut()?;
@@ -191,7 +192,7 @@ impl PPLexer<'_, '_> {
         Ok((record, self.skip_space()?, self.next_lexed()?))
     }
 
-    #[inline(never)]
+    #[inline(always)]
     pub fn record_header_token(&mut self, start: u32, space: u8) {
         let token = self.token_.record();
         let kind = token.kind;
