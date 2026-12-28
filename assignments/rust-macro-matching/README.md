@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-macro-matching/tests/) · [187 cases](../../validation/suite/rust-macro-matching/tests/manifest.json)
 
 Build on [rust-name-resolution](../rust-name-resolution/README.md) to check `macro_rules!` definitions, match
-rules in order, and transcribe one expansion step. Use Rust 1.98.0, edition
+rules in order, and transcribe one expansion step. Use Rust 1.101.0, edition
 2024, on Linux x86-64.
 
 ## Command-line interface

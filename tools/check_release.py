@@ -158,7 +158,7 @@ def check(root, name, cc, cxx):
         require('main' in (root / 'sample.lowir').read_text(), 'Missing WASI LowIR')
         require('alpha' in run('wasmtime', 'bin/pptoken.wasm', input='alpha\n'), 'WASI tokenizer')
         command = ['wasmtime', '--dir', '.', 'bin/urustc.wasm']
-        require(run(*command, '--version').startswith('rustc 1.98.0 ('), 'Wrong WASI urustc version')
+        require(run(*command, '--version').startswith('rustc 1.101.0 ('), 'Wrong WASI urustc version')
         (root / 'words.rs').write_text(RUST)
         require(run(*command, '--print', 'file-names', 'words.rs') == 'words\n', 'WASI Rust query')
         linked = subprocess.run([*command, 'words.rs'], cwd=root, stderr=subprocess.PIPE, text=True)
@@ -170,7 +170,7 @@ def check(root, name, cc, cxx):
         path = root / 'bin' / tool
         check_machine(path, name)
         require(os.access(path, os.X_OK), f'{tool} is not executable')
-    require(run('bin/urustc', '--version').startswith('rustc 1.98.0 ('), 'Wrong urustc version')
+    require(run('bin/urustc', '--version').startswith('rustc 1.101.0 ('), 'Wrong urustc version')
     require('--explain-reuse' in run('bin/cargo-urc', 'urc', '--help'), 'Wrong cargo-urc help')
     for alias in ('urc', 'cppgm'):
         cmd = 'bin/' + alias

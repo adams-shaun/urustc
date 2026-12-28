@@ -1,7 +1,7 @@
 //! The language features a crate may request with `#![feature(..)]`: every
-//! active and accepted feature rustc 1.98 knows, as the reference's
-//! requests do (probed over all 565 names). A removed name is refused like
-//! an undefined library feature.
+//! active and accepted feature that rustc 1.101 knows, or that rustc 1.98,
+//! which older cases follow, knew. A removed name is refused like an
+//! undefined library feature.
 
 /// Active and accepted language features. Sorted.
 // rust_tables: start

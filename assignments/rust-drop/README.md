@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-drop/tests/) · [228 cases](../../validation/suite/rust-drop/tests/manifest.json)
 
 Extend [rust-borrow-checking](../rust-borrow-checking/README.md) to check and lower implicit destruction.
-Use Rust 1.98.0, edition 2024, on Linux x86-64 with aborting panics.
+Use Rust 1.101.0, edition 2024, on Linux x86-64 with aborting panics.
 
 ## Required implementation
 

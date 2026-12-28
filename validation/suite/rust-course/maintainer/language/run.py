@@ -3,7 +3,7 @@
 
 usage: run.py URUSTC|--oracle [NAME...]
 
-URUSTC is installed with its own libraries first unless they are beside it. `--oracle` checks the inputs with rustc 1.98.0
+URUSTC is installed with its own libraries first unless they are beside it. `--oracle` checks the inputs with rustc 1.101.0
 instead, for which the text of messages is not compared. NAME selects tables and programs by their file name.
 
 `rules/NAME.txt` has one library crate a line: `ok CRATE` is accepted and `no CRATE` refused with a message that holds the

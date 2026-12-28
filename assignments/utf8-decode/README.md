@@ -2,7 +2,7 @@
 
 A lexer reads a byte buffer one character at a time. It may receive only part of a character, and its caller needs to distinguish incomplete input from malformed input. Implement `DecodeUtf8` in **src/decode.rs**. Leave the supplied types and tests unchanged. Use safe Rust and the standard library. No other compiler stage is required.
 
-Use Rust 1.98.0 and run `cargo test --locked --offline`. The starter compiles and returns `Truncated` for every call. Submit just `src/decode.rs` once all six tests pass.
+Use Rust 1.101.0 and run `cargo test --locked --offline`. The starter compiles and returns `Truncated` for every call. Submit just `src/decode.rs` once all six tests pass.
 
 ## Contract
 

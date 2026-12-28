@@ -15,7 +15,7 @@
 
 urustc is a fast C, C++ and Rust compiler written in Rust.
 
-- **Rust 1.98.0.** Compiles Rust programs for Linux on x86-64 and Arm64 and for WebAssembly (WASI) with the original standard library and serves Cargo as a drop-in compiler.
+- **Rust 1.101.0.** Compiles Rust programs for Linux on x86-64 and Arm64 and for WebAssembly (WASI) with the original standard library and serves Cargo as a drop-in compiler.
 - **C and C++.** Compiles C and C++ programs for x86-64, AArch64 and WebAssembly (WASI).
 - **Course and suite.** Includes the [component lessons](assignments/), [Rust course](assignments/rustgm.md) and [compliance and benchmark suite](validation/).
 
@@ -61,7 +61,7 @@ In compiler build rows, runtime measures the generated compiler rebuilding itsel
 
 ## Caveats
 
-- Rust compilation targets Linux on x86-64 and Arm64 and WASI Preview 1, not yet macOS, and requires the pinned Rust 1.98.0 `rust-src` component to build its standard library.
+- Rust compilation targets Linux on x86-64 and Arm64 and WASI Preview 1, not yet macOS, and requires the pinned Rust 1.101.0 `rust-src` component to build its standard library.
 - C and C++ support covers a documented profile (with partial C++20, [C++23](doc/cpp23.md) and C17 support) and uses the host's C++ standard library.
 - The compiler can contain bugs, and generated code can be slow for program shapes outside the benchmark suites.
 

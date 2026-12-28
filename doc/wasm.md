@@ -38,7 +38,7 @@ to exist:
 
 ```sh
 mkdir -p lib/rustlib/src
-sources="$(rustc +1.98.0 --print sysroot)/lib/rustlib/src/rust"
+sources="$(rustc +1.101.0 --print sysroot)/lib/rustlib/src/rust"
 wasmtime --dir . --dir "$sources::lib/rustlib/src/rust" urustc.wasm --urustc-build-sysroot
 wasmtime --dir . urustc.wasm --edition=2024 --crate-type=lib -O example.rs
 ```

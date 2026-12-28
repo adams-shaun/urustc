@@ -51,7 +51,8 @@ const UNRESOLVED: &str = "unresolved attribute macro is not in path scope";
 const INNER: &str = "an attribute macro must be an outer attribute";
 const NOT_ITEM: &str = "an attribute macro applies only to an item";
 
-/// rustc 1.98's builtin attribute names, sorted by byte.
+/// The builtin attribute names of rustc 1.101, and of the 1.98 that older
+/// cases follow, sorted by byte.
 // rust_tables: start
 const BUILTIN_ATTRS: [&str; 208] = [
     "allow",
@@ -265,7 +266,7 @@ const BUILTIN_ATTRS: [&str; 208] = [
 ];
 // rust_tables: end
 
-/// The attribute macros of rustc 1.98's `core::prelude::v1` other than
+/// The attribute macros of rustc 1.101's `core::prelude::v1` other than
 /// `test`, sorted: later assignments implement them, so they stay inert.
 const INERT_MACROS: [&str; 14] = [
     "alloc_error_handler",

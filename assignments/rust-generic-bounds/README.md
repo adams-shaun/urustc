@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-generic-bounds/tests/) · [1,142 cases](../../validation/suite/rust-generic-bounds/tests/manifest.json)
 
 Build on [rust-trait-solving](../rust-trait-solving/README.md) to check higher-ranked bounds, generic
-associated types, opaque types, and generic destruction. Use Rust 1.98.0,
+associated types, opaque types, and generic destruction. Use Rust 1.101.0,
 edition 2024, on Linux x86-64 with aborting panics, checked arithmetic,
 and disabled debug assertions.
 

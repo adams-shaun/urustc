@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-intrinsics-and-atomics/tests/) · [633 cases](../../validation/suite/rust-intrinsics-and-atomics/tests/manifest.json)
 
 Extend the typed places and safety checks from [rust-unsafe-semantics](../rust-unsafe-semantics/README.md)
-with memory intrinsics, volatile access, and `AtomicU32`. Use Rust 1.98.0,
+with memory intrinsics, volatile access, and `AtomicU32`. Use Rust 1.101.0,
 edition 2024, on Linux x86-64 with checked arithmetic and aborting panics.
 The [rust-intrinsics-and-atomics manifest](../../validation/suite/rust-intrinsics-and-atomics/tests/manifest.json) defines the memory and atomic
 kernels. rust-frontend-acceptance carries the broader intrinsic families and symbolic transport

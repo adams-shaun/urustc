@@ -4,7 +4,7 @@
 
 Use [rust-unsafe-semantics](../rust-unsafe-semantics/README.md)'s unsafe checking and
 [rust-crate-metadata](../rust-crate-metadata/README.md)'s declaration identities to call C code and make
-Rust declarations available to it. Use Rust 1.98.0, edition 2024, on
+Rust declarations available to it. Use Rust 1.101.0, edition 2024, on
 Linux x86-64 with checked arithmetic and aborting panics.
 
 [The rust-ffi manifest](../../validation/suite/rust-ffi/tests/manifest.json) covers the local C ABI, foreign

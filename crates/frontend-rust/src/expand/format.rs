@@ -1,5 +1,5 @@
 //! `format_args!`, `const_format_args!` and `format_args_nl!` bound in a
-//! source core: rustc 1.98's builtin — `rustc_parse_format`'s template
+//! source core: rustc 1.101's builtin — `rustc_parse_format`'s template
 //! grammar and `rustc_builtin_macros::format`'s argument rules — lowered
 //! as `rustc_ast_lowering::format` lowers it (display literals inlined,
 //! the template encoded as `core::fmt`'s byte code, one `Argument` per

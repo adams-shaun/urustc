@@ -4,7 +4,7 @@
 
 Use the typed control flow and selections from [rust-pattern-matching](../rust-pattern-matching/README.md) to
 check moves, definite initialization, and assignment permissions. Use Rust
-1.98.0, edition 2024, on Linux x86-64. Later assignments check lifetimes,
+1.101.0, edition 2024, on Linux x86-64. Later assignments check lifetimes,
 loans, and destruction.
 
 ## Required implementation

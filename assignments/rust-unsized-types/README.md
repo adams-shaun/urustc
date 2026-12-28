@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-unsized-types/tests/) · [439 cases](../../validation/suite/rust-unsized-types/tests/manifest.json)
 
 Build on [rust-generic-bounds](../rust-generic-bounds/README.md) to support dynamically sized storage
-tails and their pointer metadata. Use Rust 1.98.0, edition 2024, on
+tails and their pointer metadata. Use Rust 1.101.0, edition 2024, on
 Linux x86-64. rust-crate-builds adds edition 2021 and rust-editions covers the remaining editions.
 
 ## Required implementation

@@ -532,7 +532,7 @@ fn link_cfg_arguments() {
     );
 }
 
-/// rustc 1.98.0's `--print cfg --target wasm32-wasip1`, but for
+/// rustc 1.101.0's `--print cfg --target wasm32-wasip1`, but for
 /// `debug_assertions`, which the driver sets.
 #[test]
 fn the_options_of_wasi() {

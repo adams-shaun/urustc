@@ -1,6 +1,6 @@
 # Tokenize Rust source
 
-Implement the pull lexer in `src/lexer.rs` for Rust 1.98.0, edition 2024. You need Rust, Cargo, Make and Perl with its standard modules. Start with the exported lesson directory and run the following commands.
+Implement the pull lexer in `src/lexer.rs` for Rust 1.101.0, edition 2024. You need Rust, Cargo, Make and Perl with its standard modules. Start with the exported lesson directory and run the following commands.
 
 ~~~sh
 make test CASE=tests/spec/100-no-final-newline.rs

@@ -4,7 +4,7 @@
 
 Extend the ownership checks from [rust-moves](../rust-moves/README.md), loan checks
 from [rust-borrow-checking](../rust-borrow-checking/README.md), and closure captures from
-[rust-closures](../rust-closures/README.md) with unsafe operations. Use Rust 1.98.0, edition
+[rust-closures](../rust-closures/README.md) with unsafe operations. Use Rust 1.101.0, edition
 2024, on Linux x86-64 with checked arithmetic and aborting panics.
 
 [The rust-unsafe-semantics manifest](../../validation/suite/rust-unsafe-semantics/tests/manifest.json) covers unsafe permissions, raw and

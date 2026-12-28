@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-name-resolution/tests/) · [272 cases](../../validation/suite/rust-name-resolution/tests/manifest.json)
 
 Use the [rust-items-and-patterns crate parser](../rust-items-and-patterns/README.md) to load modules and resolve names.
-The fixed profile is Rust 1.98.0, edition 2024, on Linux x86-64. Later
+The fixed profile is Rust 1.101.0, edition 2024, on Linux x86-64. Later
 assignments expand macros, check types, and lower executable code.
 
 ## Command-line interface

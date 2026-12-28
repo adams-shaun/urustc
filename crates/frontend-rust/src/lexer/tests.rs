@@ -1,5 +1,5 @@
 //! Lexer boundary cases beyond the shipped fixtures. Expected boundaries
-//! follow the pinned rustc 1.98.0 `rustc_lexer`.
+//! follow the pinned rustc 1.101.0 `rustc_lexer`.
 
 use super::*;
 

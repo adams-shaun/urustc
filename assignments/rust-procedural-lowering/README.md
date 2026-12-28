@@ -4,7 +4,7 @@
 
 Build on [rust-typed-bodies](../rust-typed-bodies/README.md) to lower scalar Rust programs to
 [LowIR](../../validation/suite/rust-course/shared/lowir.md) and run them through the CPPGM backend.
-Use Rust 1.98.0, edition 2024, on Linux x86-64 with checked integer
+Use Rust 1.101.0, edition 2024, on Linux x86-64 with checked integer
 arithmetic and aborting panics.
 
 ## Required implementation

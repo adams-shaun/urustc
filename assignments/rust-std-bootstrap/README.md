@@ -4,13 +4,13 @@
 
 > The checks compile the original Rust sources. [Set them up](../rustgm.md#original-sources) first.
 
-Run `make validation FEATURES=rust-std-bootstrap` to grade the original Rust 1.98.0 `std` crate graph
+Run `make validation FEATURES=rust-std-bootstrap` to grade the original Rust 1.101.0 `std` crate graph
 in strict mode (zero bring-up records) across all 15 native consumers
 (`validation/suite/rust-std-bootstrap/tests/std-consumer-outcomes.json`, covering stdout/stderr, `HashMap`,
 `env::args`, filesystem I/O, stdin, exit codes, TLS/sync, paths/time, panic
 hooks, float math, and threads) plus deterministic LowIR reproducibility.
 
-Build the original Rust 1.98.0 standard library for Linux x86-64 with
+Build the original Rust 1.101.0 standard library for Linux x86-64 with
 aborting panics. Use [rust-core-bootstrap's core](../rust-core-bootstrap/README.md) and
 [rust-alloc-bootstrap's alloc](../rust-alloc-bootstrap/README.md), plus the selected dependency graph
 and build inputs from [rust-crate-builds](../rust-crate-builds/README.md).

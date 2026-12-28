@@ -2,7 +2,7 @@
 //!
 //! The contents are the bytes between the quotes of a lexer token, after
 //! the lexer normalized CRLF to LF, so every remaining CR is bare. Errors
-//! follow the order of the Rust 1.98.0 escaper (`rustc-literal-escaper`
+//! follow the order of the Rust 1.101.0 escaper (`rustc-literal-escaper`
 //! 0.0.8): units are decoded left to right and the first invalid one is
 //! reported. Within a `\u{...}` escape, syntax errors come before value
 //! errors.

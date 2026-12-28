@@ -36,10 +36,10 @@ In the ordered export, use `make -C 02-rust-literals test` and `perl rust-course
 
 ## Original sources
 
-The lessons from `rust-core-bootstrap` on compile the library sources of Rust 1.98.0, and `rust-upstream-crates` and `rust-cargo-builds` locked crates from crates.io. Get both once.
+The lessons from `rust-core-bootstrap` on compile the library sources of Rust 1.101.0, and `rust-upstream-crates` and `rust-cargo-builds` locked crates from crates.io. Get both once.
 
 ~~~sh
-rustup toolchain install 1.98.0 --profile minimal --component rust-src
+rustup toolchain install 1.101.0 --profile minimal --component rust-src
 python3 validation/suite/rust-course/graphs.py --fetch
 ~~~
 

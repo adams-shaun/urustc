@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-traits/tests/) · [1,370 cases](../../validation/suite/rust-traits/tests/manifest.json)
 
 Build on [rust-generics](../rust-generics/README.md) to resolve inherent and user-trait
-methods, prove trait requirements, and lower static calls. Use Rust 1.98.0,
+methods, prove trait requirements, and lower static calls. Use Rust 1.101.0,
 edition 2024, on Linux x86-64 with aborting panics, checked arithmetic,
 and disabled debug assertions.
 

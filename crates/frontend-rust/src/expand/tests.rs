@@ -1,6 +1,6 @@
 //! Crate expansion through an in-memory provider: the rules the course
 //! fixtures leave uncovered. Accept/reject and expanded values were checked
-//! against rustc 1.98 (`-Zunpretty=hir` and `-Zunpretty=expanded`); see
+//! against rustc (`-Zunpretty=hir` and `-Zunpretty=expanded`); see
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -426,7 +426,7 @@ fn path_fragments_continue_where_rustc_parses_a_path() {
 
 #[test]
 fn test_attributes_remove_free_functions_through_imports() {
-    // Accepted by rustc 1.98 without `--test`: the removed function's
+    // Accepted by rustc 1.101 without `--test`: the removed function's
     // body and signature are never resolved, and its name stays free.
     for source in [
         "#[test] fn gone(value: Missing) { missing!(); }\npub fn gone() {}\n",

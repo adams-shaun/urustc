@@ -149,7 +149,7 @@ impl Body<'_, '_> {
         // rustc's `check_expr_tuple` reads the expectation through
         // `resolve_vars_with_obligations`: the pending goals may make an
         // open one a tuple, whose elements are then coerced (`S.take((r,))`
-        // with `impl A<(&mut u8,)> for S` reborrows `r`; rustc 1.98 accepts
+        // with `impl A<(&mut u8,)> for S` reborrows `r`; rustc 1.101 accepts
         // a later use of `r`).
         let open = matches!(expect, Expect::Has(t) if matches!(self.view(t), View::Var(_)));
         if let (true, Expect::Has(t)) = (open, expect) {

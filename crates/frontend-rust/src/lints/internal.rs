@@ -1,4 +1,4 @@
-//! Attribute permissions: a builtin attribute rustc 1.98 declares
+//! Attribute permissions: a builtin attribute rustc 1.101 declares
 //! unstable (`rustc_attr_parsing`'s `AttributeStability`) needs its
 //! feature, requested by the crate that spells it or allowed by the
 //! macro whose expansion does (rustc's `Span::allows_unstable`; a

@@ -4,7 +4,7 @@
 
 Build on rust-generics's generic bodies, rust-trait-solving's associated items, and
 [rust-closures](../rust-closures/README.md) to evaluate the course's const-function subset.
-Use Rust 1.98.0, edition 2024, on Linux x86-64 with checked arithmetic and
+Use Rust 1.101.0, edition 2024, on Linux x86-64 with checked arithmetic and
 aborting panics.
 
 ## Assignment scope

@@ -3,7 +3,7 @@
 //! statics, type aliases, modules, use trees, extern crates and blocks,
 //! and macro definitions and invocations.
 //!
-//! Item kinds follow rustc 1.98's `parse_item_kind`. Qualifiers are read
+//! Item kinds follow rustc 1.101's `parse_item_kind`. Qualifiers are read
 //! incrementally, so the three-token cursor decides `unsafe extern "C" {`
 //! against `unsafe extern "C" fn` after consuming `unsafe`. The owner of
 //! an item list decides which kinds it admits and whether a definition is

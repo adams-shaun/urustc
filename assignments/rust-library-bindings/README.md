@@ -7,7 +7,7 @@ local declarations, lint policies, cross-crate metadata, and native
 transport checks.
 
 Connect the compiler's typed language operations to declarations in the
-selected source sysroot. Use the pinned Rust 1.98.0 source for Linux x86-64
+selected source sysroot. Use the pinned Rust 1.101.0 source for Linux x86-64
 with aborting panics. Complete the declaration work before integrating
 the source bodies that use those declarations.
 

@@ -4,14 +4,14 @@
 
 > The checks compile the original Rust sources. [Set them up](../rustgm.md#original-sources) first.
 
-Run `make validation FEATURES=rust-alloc-bootstrap` to grade the original Rust 1.98.0 `alloc` crate in
+Run `make validation FEATURES=rust-alloc-bootstrap` to grade the original Rust 1.101.0 `alloc` crate in
 strict mode (zero bring-up records) across all 14 `no_std` consumers
 (`validation/suite/rust-alloc-bootstrap/tests/alloc-consumer-outcomes.json`), including leak-tracking
 `#[global_allocator]` verification and deterministic LowIR reproducibility.
 A separate case compiles a program that links `alloc` without a provider
 and checks that compilation fails before native linking.
 
-Build the original Rust 1.98.0 `alloc` crate against the
+Build the original Rust 1.101.0 `alloc` crate against the
 [`core` artifact from rust-core-bootstrap](../rust-core-bootstrap/README.md). Use the same pinned source
 revision and target configuration. Compile every selected target Rust
 dependency with RustGM.

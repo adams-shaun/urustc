@@ -4,7 +4,7 @@
 
 > This lesson also runs programs over the original standard library. [Set up its sources](../rustgm.md#original-sources) first.
 
-Qualify the complete configured Rust 1.98.0 frontend for Linux x86-64.
+Qualify the complete configured Rust 1.101.0 frontend for Linux x86-64.
 Exercise combinations of language features through checked LowIR, native
 execution, hosted `std` runs (`panic=abort` and `panic=unwind`), cross-crate
 artifacts, and full self-hosting. All previously carried rust-constant-evaluation–rust-upstream-crates requirements

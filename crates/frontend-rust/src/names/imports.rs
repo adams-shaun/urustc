@@ -860,7 +860,7 @@ fn import_from(
                 return Attempt::Failed(err("private import or widened visibility"));
             }
             // Associated items need qualified paths; importing a trait's
-            // is unstable in Rust 1.98 (`import_trait_associated_functions`).
+            // is unstable in Rust 1.101 (`import_trait_associated_functions`).
             if kind == DefKind::Trait && !found.is_empty() {
                 return Attempt::Failed(err("`use` of trait associated items is unstable"));
             }

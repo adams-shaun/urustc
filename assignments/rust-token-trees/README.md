@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-token-trees/tests/) · [93 cases](../../validation/suite/rust-token-trees/tests/manifest.json)
 
 Build on [rust-literals](../rust-literals/README.md) to group tokens, read attributes, and evaluate
-conditional compilation predicates. Use Rust 1.98.0, edition 2024, with the
+conditional compilation predicates. Use Rust 1.101.0, edition 2024, with the
 `x86_64-unknown-linux-gnu` target, baseline x86-64 features, aborting panics,
 and disabled debug assertions. The profile covers ordinary libraries and
 binaries. Consult the pinned Rust Reference on
@@ -43,7 +43,7 @@ relexing a synthetic string.
 Evaluate `cfg` predicates using flags, string-valued options, `true`, `false`,
 `all`, `any` and unary `not`. Empty all/any are true/false. Validate every
 operand even when the result is already known. Accept trailing commas in
-predicate lists, including Rust 1.98's `cfg(unix,)` and `not(unix,)` forms.
+predicate lists, including the `cfg(unix,)` and `not(unix,)` forms.
 A name/value predicate requires a rust-literals-valid ordinary or raw string without a
 suffix. Unsupported operators, wrong arity and malformed arguments are errors.
 Predicate and `cfg_attr` nesting each have an explicit limit of 128 levels.

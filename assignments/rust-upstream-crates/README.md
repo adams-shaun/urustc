@@ -11,7 +11,7 @@ and the pinned CPPGM backend.
 ## Required upstream crate graphs
 
 This assignment grades three unmodified upstream crate groups for the
-Rust 1.98.0 Linux x86-64 panic-abort profile (including RustGM-built `build.rs`
+Rust 1.101.0 Linux x86-64 panic-abort profile (including RustGM-built `build.rs`
 scripts where present):
 
 - `core-crates` (`no_std` over `core` + `compiler_builtins`):

@@ -3,9 +3,10 @@
 //! validated once, on every enabled attribute owner, and its
 //! declarations bound before typing.
 //!
-//! The language items are rustc 1.98.0's `language_item_table!`
-//! (`rustc_hir::lang_items`): each name's declaration target and generic
-//! requirement. In order ([`bind`]):
+//! The language items are those of rustc 1.101's `language_item_table!`
+//! (`rustc_hir::lang_items`), and of 1.98's, which older cases follow:
+//! each name's declaration target and generic requirement. In order
+//! ([`bind`]):
 //!
 //! - every `lang` attribute, in source order, needs a string literal
 //!   naming an item in the table (not rustc's experimental
@@ -65,7 +66,7 @@ pub enum Generics {
 use Generics as G;
 use Target as T;
 
-/// rustc 1.98.0's language items: name, target and generic requirement.
+/// The language items: name, target and generic requirement.
 // rust_tables: start
 pub const LANG_ITEMS: [(&str, Target, Generics); 230] = [
     ("AsyncGenFinished", T::AssocConst, G::Exact(1)),
@@ -335,7 +336,7 @@ const UNWIND_ROLE: &str =
     "unwind safety diagnostic identity requires its actual safe module auto trait";
 const SEND_ROLE: &str = "Send requires its actual unsafe module auto trait";
 
-/// rustc 1.98's weak language items (`weak_lang_items!`). A foreign
+/// rustc 1.101's weak language items (`weak_lang_items!`). A foreign
 /// declaration of one names the definition another crate provides and
 /// binds nothing (rustc's `CollectWeak::Ignore`: core declares
 /// `panic_impl` in two functions' extern blocks).

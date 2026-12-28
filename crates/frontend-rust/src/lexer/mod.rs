@@ -5,7 +5,7 @@
 //! spelling is always `&src[span]`, so tokens never own strings. The lexer
 //! retains no token stream: callers pull one token at a time.
 //!
-//! Token boundaries follow the Rust 1.98.0 lexer. Literal contents, suffixes,
+//! Token boundaries follow the Rust 1.101.0 lexer. Literal contents, suffixes,
 //! reserved prefixes and edition rules are validated by later phases, so
 //! spellings such as `0b9`, `'ab'` or `'9abc` are tokens here.
 

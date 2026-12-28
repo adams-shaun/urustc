@@ -4,7 +4,7 @@
 //! An `impl Bounds` node in a type alias's target is an opaque
 //! declaration ([`super::opaque::Opaque`]) over the alias's lifetimes. Its
 //! defining function is the one whose `#[define_opaque(Alias)]` names the
-//! alias (rustc 1.98's rule: only such a function constrains it). That
+//! alias (rustc 1.101's rule: only such a function constrains it). That
 //! function owns the declaration as it owns its result's opaque types, so
 //! its body checks against the hidden type and every other use sees the
 //! bounds. Alias uses substitute the alias's lifetimes into the

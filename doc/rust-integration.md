@@ -1,6 +1,6 @@
 # Integrating Rust into urustc
 
-The [frontend-rust](../crates/frontend-rust/) crate compiles Rust 1.98.0 for Linux on x86-64 and Arm64 and for WASI Preview 1, and `urustc` takes the options of rustc. It began as a separate project, v1opus. This page records what was imported, where its parts live now, which decisions shape them and how the result is checked. The [course](../assignments/rustgm.md) is the contract. For the other two targets the evidence is the lessons [rust-aarch64](../assignments/rust-aarch64/README.md) and [rust-wasi](../assignments/rust-wasi/README.md), which also run the programs of all other lessons there. Other targets need their own.
+The [frontend-rust](../crates/frontend-rust/) crate compiles Rust 1.101.0 for Linux on x86-64 and Arm64 and for WASI Preview 1, and `urustc` takes the options of rustc. It began as a separate project, v1opus. This page records what was imported, where its parts live now, which decisions shape them and how the result is checked. The [course](../assignments/rustgm.md) is the contract. For the other two targets the evidence is the lessons [rust-aarch64](../assignments/rust-aarch64/README.md) and [rust-wasi](../assignments/rust-wasi/README.md), which also run the programs of all other lessons there. Other targets need their own.
 
 ## What was imported
 

@@ -23,9 +23,9 @@ bin/urustc --edition=2024 --cap-lints=allow -Cpanic=abort consumer.rs -o consume
 
 The next lessons end the same command with `alloc`, and then with nothing for all libraries.
 
-Build the complete upstream `core` crate for Rust 1.98.0 on Linux x86-64
+Build the complete upstream `core` crate for Rust 1.101.0 on Linux x86-64
 with aborting panics. Use the original sources at
-`88d9e12ae178fab0fb5cc050a94da85685d449ea`.
+`4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25`.
 
 Check [the client attributes](../../validation/suite/rust-core-bootstrap/tests/spec/client-attributes/cases.json)
 against the same standalone core. A reference to `str` can be a parameter.

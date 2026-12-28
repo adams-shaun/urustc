@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-lifetimes/tests/) · [269 cases](../../validation/suite/rust-lifetimes/tests/manifest.json)
 
 Build on [rust-moves](../rust-moves/README.md) to check lifetime contracts using the
-canonical type and body facts. Use Rust 1.98.0, edition 2024, on Linux x86-64.
+canonical type and body facts. Use Rust 1.101.0, edition 2024, on Linux x86-64.
 
 ## Required implementation
 

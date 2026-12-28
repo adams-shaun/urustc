@@ -1,5 +1,5 @@
 //! `builtin # offset_of(T, path)` ([`crate::types`]'s `offsetof`):
-//! rustc 1.98's desugaring, one call of the `offset_of` language
+//! rustc 1.101's desugaring, one call of the `offset_of` language
 //! intrinsic per step of the path (`offset_of::<C>(variant, field)`,
 //! its two arguments constants), summed left to right. The constant
 //! machine and the lowering evaluate each call by kernel.

@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-type-inference/tests/) · [207 cases](../../validation/suite/rust-type-inference/tests/manifest.json)
 
 Build on [rust-macro-expansion](../rust-macro-expansion/README.md) to elaborate types and infer the types of
-scalar expressions and bodies. Use Rust 1.98.0, edition 2024, on Linux x86-64.
+scalar expressions and bodies. Use Rust 1.101.0, edition 2024, on Linux x86-64.
 
 ## Required implementation
 

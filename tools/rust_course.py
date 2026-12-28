@@ -162,7 +162,7 @@ def original_sources():
 
 def course_index(rows):
     lines = ['# Rust compiler course', '',
-             'Use Rust 1.98.0 for Linux x86-64. Set `RUST_COMPILER` to the absolute path of your '
+             'Use Rust 1.101.0 for Linux x86-64. Set `RUST_COMPILER` to the absolute path of your '
              'compiler and `BIN_DIR` to the directory containing `urc`, `lowir` and `lowir2native`.',
              '', 'Run `make -C DIRECTORY test` from here. Use `test-manifest` to run just the '
              'manifest in a lesson with additional checks, and `test-hosted` for its programs over '

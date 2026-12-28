@@ -2,7 +2,7 @@
 
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-tokens/tests/) · [51 cases](../../validation/suite/rust-tokens/tests/manifest.json)
 
-Implement a lexer for the Rust 1.98.0 source profile, edition 2024. It reads
+Implement a lexer for the Rust 1.101.0 source profile, edition 2024. It reads
 source bytes and emits tokens with their original spelling and byte spans.
 Later assignments interpret the tokens as Rust syntax and literal values.
 The pinned Rust Reference describes [input format](../../validation/suite/rust-course/reference/src/input-format.md)

@@ -1,7 +1,7 @@
 //! Name resolution through an in-memory source provider: module path
 //! ownership, and the scope, pattern, generic and import rules that the
 //! course fixtures leave uncovered. Each rule was checked against rustc
-//! 1.98 (`-Zunpretty=hir`, which resolves names without type checking);
+//! (`-Zunpretty=hir`, which resolves names without type checking);
 //! see
 
 use std::collections::HashMap;

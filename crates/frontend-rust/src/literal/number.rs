@@ -1,7 +1,7 @@
 //! Integer and floating-point literal spellings, and the typed integer
 //! conversion.
 //!
-//! Checks follow rustc 1.98.0's order (`rustc_parse` lexer, then
+//! Checks follow rustc 1.101.0's order (`rustc_parse` lexer, then
 //! `rustc_ast::util::literal`): missing digits, digits outside the radix,
 //! the suffix, then the `u128` magnitude. For a decimal float, the exponent
 //! digits come before the suffix.

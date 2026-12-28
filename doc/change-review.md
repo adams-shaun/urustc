@@ -44,7 +44,7 @@ of compiling `core` cannot hide a regression on small crates.
 | Suite | Frozen work, one result per row and level |
 | --- | --- |
 | `cpp` | Compile [semantic_overload.cpp and its 51 headers](../validation/suite/benchmarks/self_compile/stable/FROZEN_HEADERS.md) to an object at O0 and O3. |
-| `rust` | Build the pinned Rust 1.98.0 `core` metadata and archive with the hosted abort profile at O3. |
+| `rust` | Build the pinned Rust 1.101.0 `core` metadata and archive with the hosted abort profile at O3. |
 | `rust` | Compile [models.rs](../validation/suite/benchmarks/rust-codegen/models.rs) to an rlib, then compile and link [bench.rs](../validation/suite/benchmarks/rust-codegen/bench.rs) against it. Measure each command separately at O0 and O3. |
 
 Build both revisions with the same toolchain and unmodified release profile

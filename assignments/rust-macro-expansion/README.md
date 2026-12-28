@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-macro-expansion/tests/) · [192 cases](../../validation/suite/rust-macro-expansion/tests/manifest.json)
 
 Build on [rust-macro-matching](../rust-macro-matching/README.md) to expand macros throughout a crate and
-resolve ordinary names after expansion. The profile is Rust 1.98.0, edition
+resolve ordinary names after expansion. The profile is Rust 1.101.0, edition
 2024, on Linux x86-64. rust-type-inference begins type inference. Later assignments cover
 library hooks, procedural macros, older editions, and the remaining
 attribute and lint behavior.
@@ -216,7 +216,7 @@ float spellings keep their decoded decimal text without suffixes or underscores.
 A trailing comma is allowed. Parenthesized literals, blocks, arbitrary constant
 expressions, bytes, byte strings and C strings are rejected. `compile_error!`
 requires one eagerly expanded string and diagnoses its contents. Both preserve
-ordinary macro shadowing. `concat_bytes!` remains unstable in Rust 1.98.0 and is
+ordinary macro shadowing. `concat_bytes!` remains unstable in Rust 1.101.0 and is
 outside this stable-language profile. Library-dependent builtin expansion is
 owned by the later language/library hooks rather than fabricated external names.
 

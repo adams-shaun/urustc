@@ -1,6 +1,6 @@
 //! Two reference rules on impl conditions whose subject is a family
 //! projection (`assoc-bounds`). The course manifest declares both
-//! rejections; rustc 1.98 accepts both programs. Probes: against the
+//! rejections; rustc 1.101 accepts both programs. Probes: against the
 //! pinned reference.
 //!
 //! - `elaborated-premises/elaborated-projection-argument`: an impl

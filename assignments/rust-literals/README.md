@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-literals/tests/) · [142 cases](../../validation/suite/rust-literals/tests/manifest.json)
 
 Build on the [rust-tokens lexer](../rust-tokens/course.md) to decode literal expressions and
-convert numeric values in safe Rust. Use Rust 1.98.0, edition 2024, with a fixed
+convert numeric values in safe Rust. Use Rust 1.101.0, edition 2024, with a fixed
 x86-64 target and 64-bit `usize` and `isize`. The pinned Rust Reference describes
 [tokens](../../validation/suite/rust-course/reference/src/tokens.md) and
 [literal expressions](../../validation/suite/rust-course/reference/src/expressions/literal-expr.md).

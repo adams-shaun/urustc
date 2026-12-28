@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-aggregate-layout/tests/) · [149 cases](../../validation/suite/rust-aggregate-layout/tests/manifest.json)
 
 Extend [rust-procedural-lowering](../rust-procedural-lowering/README.md) with concrete aggregate types and a layout
-inspection command. Use Rust 1.98.0, edition 2024, on Linux x86-64 with
+inspection command. Use Rust 1.101.0, edition 2024, on Linux x86-64 with
 checked integer arithmetic by default and aborting panics.
 
 In the [wrapping arithmetic program](../../validation/suite/rust-aggregate-layout/tests/spec/arithmetic/wrapping.rs)

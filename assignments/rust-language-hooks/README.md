@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-language-hooks/tests/) · [996 cases](../../validation/suite/rust-language-hooks/tests/manifest.json)
 
 Extend [rust-closures](../rust-closures/README.md) and [rust-constant-evaluation](../rust-constant-evaluation/README.md) with operators,
-indexing, library values, and iteration. Use Rust 1.98.0, edition 2024, on
+indexing, library values, and iteration. Use Rust 1.101.0, edition 2024, on
 Linux x86-64 with checked arithmetic and aborting panics. The
 [rust-language-hooks manifest](../../validation/suite/rust-language-hooks/tests/manifest.json) covers the operator, indexing, iteration,
 question-mark/residual control flow, built-in derive, and formatting kernels

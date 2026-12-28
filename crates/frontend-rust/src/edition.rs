@@ -20,7 +20,7 @@ pub enum Edition {
 }
 
 impl Edition {
-    /// The edition of Rust 1.98's library crates, which declare the
+    /// The edition of Rust 1.101's library crates, which declare the
     /// builtin macros.
     pub const LIBRARY: Edition = Edition::E2024;
 

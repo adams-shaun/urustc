@@ -1,7 +1,7 @@
 //! Macro matching on rules the course fixtures leave uncovered: fragment
 //! memo sharing across rules, split compound tokens, desugared
 //! documentation comments, transcription errors and identifier
-//! normalization. Each expectation was checked against rustc 1.98 with a
+//! normalization. Each expectation was checked against rustc with a
 //! `const` assertion per rule (see and).
 
 use super::emit_expanded;
@@ -320,7 +320,7 @@ fn run_in(text: &str, edition: crate::edition::Edition) -> Result<String, String
 fn pat_and_expr_fragments_follow_the_edition() {
     use crate::edition::Edition::{E2018, E2021, E2024};
     // Before 2021 `pat` is a `pat_param`: no top-level `|`, which may
-    // follow it, and its records still name it `pat` (rustc 1.98).
+    // follow it, and its records still name it `pat`.
     let single = "macro_rules! m {($a:pat)=>{}} m!(0 | 1);";
     assert!(
         run_in(single, E2018)

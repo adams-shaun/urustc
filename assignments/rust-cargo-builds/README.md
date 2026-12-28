@@ -215,7 +215,7 @@ The [rebuild checks](../../validation/suite/rust-cargo-builds/tests/README.md#fa
 
 ## Required implementation
 
-Make your compiler a replacement for rustc 1.98 on
+Make your compiler a replacement for rustc 1.101 on
 `x86_64-unknown-linux-gnu`. Given no course mode (`--emit-MODE` or
 `--count-MODE`), it must accept the command lines that Cargo, build scripts
 and people give rustc. Course modes stay your own extensions. `-vV` and
@@ -333,7 +333,7 @@ Extend the source-graph options of [rust-crate-builds](../rust-crate-builds/READ
 ## Grading
 
 Run `make validation FEATURES=rust-cargo-builds`. The [runner](../../validation/suite/rust-course/cargo_suite.py) runs every case
-twice: first with the pinned rustc 1.98.0 and its Cargo, then with your
+twice: first with the pinned rustc 1.101.0 and its Cargo, then with your
 compiler as rustc, and compares the results. The pinned toolchain's results
 are saved, so it only runs again after its inputs change. See
 [`tests/README.md`](../../validation/suite/rust-cargo-builds/tests/README.md) for the details. The families are:

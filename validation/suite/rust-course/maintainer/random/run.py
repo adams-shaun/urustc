@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the Rust frontend with rustc 1.98.0 on generated programs.
+"""Compare the Rust frontend with rustc 1.101.0 on generated programs.
 
 usage: run.py URUSTC [KIND...] [--first N] [--count N] [--jobs N] [--keep DIR]
 

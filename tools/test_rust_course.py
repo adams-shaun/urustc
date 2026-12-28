@@ -75,7 +75,7 @@ class RustCourse(TestCase):
 
     def test_missing_sources_and_incorrect_compiler_fail(self):
         for feature, flags, error in [
-            ('rust-core-bootstrap', [], 'has no Rust 1.98.0 sources'),
+            ('rust-core-bootstrap', [], 'has no Rust 1.101.0 sources'),
             ('rust-literals', ['--case', 'unknown.rs'], 'no case has that name'),
             ('rust-literals', ['--hosted-only'], 'has no such checks'),
             ('rust-literals', [], 'differs'),

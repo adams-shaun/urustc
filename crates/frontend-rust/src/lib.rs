@@ -6,7 +6,7 @@
 //! [`compile::Host`]. The frontend starts no process and writes no file.
 //!
 //! In comments, "the reference" is the compiler that produced the Rust
-//! course's expected outputs, "rustc" is the pinned Rust 1.98, and a name such
+//! course's expected outputs, "rustc" is the pinned Rust 1.101, and a name such
 //! as `binders/nested/predicate` is a course fixture or a reduction of one.
 
 mod ast_text;

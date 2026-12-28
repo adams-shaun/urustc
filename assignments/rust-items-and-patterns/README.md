@@ -4,7 +4,7 @@
 
 Build on the [rust-expressions parser](../rust-expressions/README.md) to parse a crate, give each item
 a typed owner, and determine which syntax is active under the selected
-configuration. Use Rust 1.98.0, edition 2024, on Linux x86-64. Keep rust-expressions's
+configuration. Use Rust 1.101.0, edition 2024, on Linux x86-64. Keep rust-expressions's
 standalone expression mode.
 
 ## Command-line interface

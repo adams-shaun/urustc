@@ -4,7 +4,7 @@
 
 Build on [rust-lifetimes](../rust-lifetimes/README.md) to prove that borrows remain live only
 while their storage is available and that loan accesses are compatible.
-Use Rust 1.98.0, edition 2024, on Linux x86-64.
+Use Rust 1.101.0, edition 2024, on Linux x86-64.
 
 ## Required implementation
 

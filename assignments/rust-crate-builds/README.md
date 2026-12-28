@@ -9,7 +9,7 @@ cases covering Rust 2018/2021/2024 semantics and host-graph closure, plus the
 host `build.rs` generated-source, `rustc-cfg`/`rustc-env`, mixed-edition, and
 replay check in `validation/suite/rust-crate-builds/tests/build-driver/`).
 
-Implement reproducible crate builds for the course's Rust 1.98.0 graph.
+Implement reproducible crate builds for the course's Rust 1.101.0 graph.
 Extend [rust-core-bootstrap](../rust-core-bootstrap/README.md)'s build preparation to dependency graphs.
 Start with small library and client graphs using [rust-crate-metadata](../rust-crate-metadata/README.md)'s
 artifact and dependency identities.

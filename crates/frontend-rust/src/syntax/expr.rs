@@ -2,7 +2,7 @@
 //! postfix operators, and the primary forms.
 //!
 //! Binary operators of one precedence level are parsed in a loop, so a
-//! flat left chain costs no recursion. Restrictions follow rustc 1.98:
+//! flat left chain costs no recursion. Restrictions follow rustc 1.101:
 //! statement position ends at an expression with a block, conditions and
 //! scrutinees exclude struct literals, and only the operands of a
 //! condition's top-level `&&` chain may be `let`. A block statement that

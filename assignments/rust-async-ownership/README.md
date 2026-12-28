@@ -88,8 +88,6 @@ Run the hosted programs alone with
 `make -C validation/suite/rust-async-ownership test-hosted`, and the separate
 [provider and consumer](../../validation/suite/rust-async-ownership/tests/spec/source-borrowed-transport/)
 with `CASE=tests/spec/source-borrowed-transport`. Each manifest declares the
-output. To try a program with rustc, use 1.98.0 for all but the suspending
-array. Rust 1.98.0 can restart a suspended array element instead of resuming
-it, and 1.100.0 has the declared output.
+output.
 
 Adapted from the RustGM handout under Apache-2.0. Copyright 2026 The RustGM Authors.

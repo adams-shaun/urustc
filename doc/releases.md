@@ -43,14 +43,14 @@ to the `lib/` directory, pass `-Llib -lurc_c_api` and add
 
 ### Compile Rust on Linux
 
-`bin/urustc` takes the options of rustc 1.98.0 and compiles for the computer it
+`bin/urustc` takes the options of rustc 1.101.0 and compiles for the computer it
 runs on, x86-64 or Arm64. It builds its own `core`, `alloc` and `std` from the
 sources of that toolchain. Do this once, in the unpacked directory:
 
 ```sh
-rustup toolchain install 1.98.0 --profile minimal --component rust-src
+rustup toolchain install 1.101.0 --profile minimal --component rust-src
 mkdir -p lib/rustlib/src
-ln -s "$(rustc +1.98.0 --print sysroot)/lib/rustlib/src/rust" lib/rustlib/src/rust
+ln -s "$(rustc +1.101.0 --print sysroot)/lib/rustlib/src/rust" lib/rustlib/src/rust
 bin/urustc --urustc-build-sysroot
 ```
 

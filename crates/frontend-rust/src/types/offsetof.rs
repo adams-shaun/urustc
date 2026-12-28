@@ -1,5 +1,5 @@
 //! `builtin # offset_of(T, path)`, the expansion of `offset_of!`: rustc
-//! 1.98 desugars it to calls of the `offset_of` language intrinsic
+//! 1.101 desugars it to calls of the `offset_of` language intrinsic
 //! (`offset_of::<C>(variant, field)`, one per step of the path, the field
 //! of variant `variant` of container `C`, summed). The expression is a
 //! `usize`; each step is recorded as an [`Fact::OffsetStep`] at the node,

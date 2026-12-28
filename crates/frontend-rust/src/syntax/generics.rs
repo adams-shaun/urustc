@@ -400,7 +400,7 @@ impl Parser<'_> {
             has_binder = true;
             binders = self.binder()?;
         }
-        // `[const]` (rustc 1.98's maybe-const bound), which a `?` cannot
+        // `[const]` (rustc 1.101's maybe-const bound), which a `?` cannot
         // follow.
         let tok = self.tok()?;
         let mut constness = super::BOUND_PLAIN;

@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-generics/tests/) · [590 cases](../../validation/suite/rust-generics/tests/manifest.json)
 
 Extend [rust-drop](../rust-drop/README.md) with type and const parameters and concrete
-instances of generic bodies. Use Rust 1.98.0, edition 2024, on Linux x86-64
+instances of generic bodies. Use Rust 1.101.0, edition 2024, on Linux x86-64
 with aborting panics, checked arithmetic, and disabled debug assertions.
 
 ## Required implementation

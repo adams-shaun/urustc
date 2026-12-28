@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-expressions/tests/) · [205 cases](../../validation/suite/rust-expressions/tests/manifest.json)
 
 Build on [rust-token-trees](../rust-token-trees/README.md) to parse one Rust expression fragment,
-including a block containing statements. Use Rust 1.98.0, edition 2024, on
+including a block containing statements. Use Rust 1.101.0, edition 2024, on
 Linux x86-64. rust-items-and-patterns adds a separate entry point for items and crates. Keep
 this expression mode available for the rust-expressions tests.
 

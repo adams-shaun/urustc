@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-pattern-matching/tests/) · [830 cases](../../validation/suite/rust-pattern-matching/tests/manifest.json)
 
 Build on [rust-aggregate-layout](../rust-aggregate-layout/README.md) to select pattern bindings, check
-exhaustiveness and usefulness, and lower owned patterns. Use Rust 1.98.0,
+exhaustiveness and usefulness, and lower owned patterns. Use Rust 1.101.0,
 edition 2024, on Linux x86-64. rust-crate-builds adds edition 2021 and rust-editions covers the
 remaining editions.
 
@@ -128,7 +128,7 @@ execution does not bypass reference lowering, region or loan proofs.
 Apply the Reference's automatic dereferencing rule when a constant's type
 is a non-reference type. For example, the course pattern view accepts a
 non-reference constant `C` when matching its corresponding reference input.
-Rust 1.98.0's compiler requires an explicit `&C` pattern for these cases.
+Rust 1.101.0's compiler requires an explicit `&C` pattern for these cases.
 
 ## Selected-pattern output
 

@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-typed-bodies/tests/) · [96 cases](../../validation/suite/rust-typed-bodies/tests/manifest.json)
 
 Build on [rust-type-inference](../rust-type-inference/README.md) to construct typed control-flow bodies.
-Use Rust 1.98.0, edition 2024, on Linux x86-64.
+Use Rust 1.101.0, edition 2024, on Linux x86-64.
 
 ## Required implementation
 

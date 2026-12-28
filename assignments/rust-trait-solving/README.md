@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-trait-solving/tests/) · [2,056 cases](../../validation/suite/rust-trait-solving/tests/manifest.json)
 
 Build on [rust-traits](../rust-traits/README.md) to resolve associated items, normalize
-types, and check the coherence of trait implementations. Use Rust 1.98.0,
+types, and check the coherence of trait implementations. Use Rust 1.101.0,
 edition 2024, on Linux x86-64 with aborting panics, checked arithmetic,
 and disabled debug assertions.
 

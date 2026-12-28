@@ -3,7 +3,7 @@
 [Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-crate-metadata/tests/) · [342 cases](../../validation/suite/rust-crate-metadata/tests/manifest.json)
 
 Build on [rust-generics](../rust-generics/README.md) to compile libraries and consume their
-typed declarations and generic bodies in a separate client. Use Rust 1.98.0,
+typed declarations and generic bodies in a separate client. Use Rust 1.101.0,
 edition 2024, on Linux x86-64 with checked arithmetic and aborting panics.
 
 [The rust-crate-metadata manifest](../../validation/suite/rust-crate-metadata/tests/manifest.json) lists the graded cases. Start with
