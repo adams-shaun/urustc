@@ -1,0 +1,13 @@
+# explicit-outcomes
+
+# Both cases take one test. A digit still takes its own.
+count(/cmp/) == 1 in @letter
+count(/binary or u8/) == 1 in @letter
+count(/cmp/) == 2 in @word
+count(/binary or u8/) == 1 in @word
+# The block with the store keeps its test for a capital letter.
+count(/cmp/) == 3 in @counted
+none(/binary or u8/) in @counted
+# These ranges do not differ in one bit alone.
+count(/cmp/) == 2 in @crossing
+none(/binary or u8/) in @crossing

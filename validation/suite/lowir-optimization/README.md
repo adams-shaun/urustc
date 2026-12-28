@@ -534,6 +534,12 @@ element of one range to the corresponding element of the other.
 In `cross` only the starts have this property. Check all 256 byte
 values to see why the same rewrite would be wrong there.
 
+The two ranges can also be tested by two branches, as in
+`784-letters-of-either-case` (`tests/regression/o3`). In `word` the second branch
+asks for a digit as well: test both letter ranges first, and leave only the digit
+to the second block. That block then runs less often, so it may only compute
+values. In `counted` it stores something, and the tests stay.
+
 Use one comparison for the signed interval in `window`, including
 when the input is the smallest or largest signed integer. In `wide`
 the select tests whether the whole condition is nonzero. Even the

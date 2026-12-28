@@ -997,16 +997,19 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
         }
         Ok(true)
     }
+    /// Whether `from` is the only way to the block `b`, which nothing changed.
+    fn only_from(&self, b: BlockId, from: BlockId) -> bool {
+        let cfg = &self.c.context().cfg;
+        b != from
+            && self.touched[b as usize] == 0
+            && (cfg.flags[b as usize] & (BF_HANDLER | BF_EH)) == 0
+            && cfg.pred_count(b) == 1
+            && cfg.pred.targets()[cfg.pred.offsets()[b as usize] as usize] == from
+    }
     fn second_block(&self, b: BlockId, from: BlockId) -> bool {
         let body_ref = self.body();
         {
-            let cfg = &self.c.context().cfg;
-            if b == from
-                || self.touched[b as usize] != 0
-                || (cfg.flags[b as usize] & (BF_HANDLER | BF_EH)) != 0
-                || cfg.pred_count(b) != 1
-                || cfg.pred.targets()[cfg.pred.offsets()[b as usize] as usize] != from
-            {
+            if !self.only_from(b, from) {
                 return false;
             }
             let last = (&body_ref.blocks)[b as usize].last;
@@ -1292,7 +1295,20 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
             }
         }
         let Some((k, plan)) = chosen else {
-            return Ok(false);
+            // The chain after the first test may still become one mask.
+            let twin = (1..n).find(|&j| boolean::matching_bit(&first, &runs[j]).is_some());
+            let Some(j) = twin.filter(|&j| {
+                (j.max(2)..n).all(|k| analyze_run_chain(&runs[1..=k], allow_64).is_none())
+            }) else {
+                return Ok(false);
+            };
+            let after = if keep_last && j == n - 1 {
+                last_jump_target
+            } else {
+                tails[j]
+            };
+            self.test_twins(head, (first, runs[j]), (next, shared), (blocks[j], after))?;
+            return Ok(true);
         };
         self.emit_run_chain(
             head,
@@ -1302,6 +1318,43 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
             (keep_last && k == n).then_some(last_jump_target),
             plan,
         )
+    }
+    /// Tests for both runs of `pair`, which differ in one bit, where the first
+    /// one is tested. The block `twin` of the second test goes on to `after`.
+    fn test_twins(
+        &mut self,
+        (e, term, branch): (BlockId, InstId, Instruction),
+        pair: (Test, Test),
+        (next, shared): (BlockId, BlockId),
+        (twin, after): (BlockId, BlockId),
+    ) -> Result<(), BadAlloc> {
+        let mut at = previous_in_block(self.body(), e, term);
+        let both = self.without_bit(e, &mut at, pair, branch.location)?;
+        let test = self.emit(e, &mut at, &both, branch.location)?;
+        let condition = self.add(e, &mut at, test, Type::scalar(TypeKind::I64))?;
+        let body = self.body_mut();
+        let out = &mut body.instructions[term as usize];
+        out.ops = [condition, Value::block(shared), Value::block(next)];
+        out.sub = BranchPrediction::None.0;
+        remove_phi_incoming(body, shared, twin);
+        let last = body.blocks[twin as usize].last;
+        let end = &mut body.instructions[last as usize];
+        end.op = Opcode::Jump;
+        end.sub = 0;
+        end.ops = [Value::block(after), Value::none(), Value::none()];
+        for b in [e, twin, shared, after] {
+            self.touched[b as usize] = 1;
+        }
+        #[cfg(not(feature = "telemetry-off"))]
+        {
+            let stats = self.c.stats_mut();
+            stats.branches_folded = stats.branches_folded.wrapping_add(1);
+        }
+        #[cfg(feature = "telemetry-off")]
+        {
+            self.c.stats_mut().branches_folded.pre_increment();
+        }
+        Ok(())
     }
     fn emit_run_chain(
         &mut self,
@@ -2110,6 +2163,16 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
                 return Ok(true);
             }
             let tests = dying && self.second_block(next, e);
+            if dying && !tests && self.only_from(next, e) {
+                let body = self.body();
+                if same_inputs(body, shared, e, next)
+                    && self.test_twin_of_either((e, term, branch), side, (next, shared))?
+                {
+                    self.touched[e as usize] |= kRewritten;
+                    self.touched[next as usize] |= kRewritten;
+                    return Ok(true);
+                }
+            }
             if !tests && !(self.join && self.joined_block(next, e)) {
                 continue;
             }
@@ -2204,13 +2267,7 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
     fn joined_block(&self, b: BlockId, from: BlockId) -> bool {
         let body_ref = self.body();
         {
-            let cfg = &self.c.context().cfg;
-            if b == from
-                || self.touched[b as usize] != 0
-                || (cfg.flags[b as usize] & (BF_HANDLER | BF_EH)) != 0
-                || cfg.pred_count(b) != 1
-                || cfg.pred.targets()[cfg.pred.offsets()[b as usize] as usize] != from
-            {
+            if !self.only_from(b, from) {
                 return false;
             }
             let last = (&body_ref.blocks)[b as usize].last;

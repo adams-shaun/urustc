@@ -2,7 +2,7 @@ use super::*;
 
 // Only compare ranges wholly within one half of a bit period. The
 // second interval then differs by precisely that bit at every point.
-fn matching_bit(a: &Test, b: &Test) -> Option<u64> {
+pub(super) fn matching_bit(a: &Test, b: &Test) -> Option<u64> {
     let bit = a.low ^ b.low;
     (a.kind == TestKind::Run
         && b.kind == TestKind::Run
@@ -160,6 +160,103 @@ impl TestMerging<'_, '_> {
         Ok(true)
     }
 
+    /// One test for two runs that differ in one bit: that of the higher run,
+    /// after the bit was set.
+    pub(super) fn without_bit(
+        &mut self,
+        block: BlockId,
+        at: &mut InstId,
+        (a, b): (Test, Test),
+        location: u32,
+    ) -> Result<Test, BadAlloc> {
+        let bit = a.low ^ b.low;
+        let mut or = make_instruction(Opcode::Binary, a.r#type);
+        or.location = location;
+        or.sub = BinaryOp::Or.0;
+        or.ops[0] = a.value;
+        or.ops[1] = integer_value(
+            self.body_mut(),
+            normalize_integer(a.r#type, Literal { low: bit, high: 0 }),
+        )?;
+        let mut both = a;
+        both.value = self.add(block, at, or, a.r#type)?;
+        both.low |= bit;
+        Ok(both)
+    }
+
+    /// `first || x || y`, where the block `next` tests `x | y` and the run of
+    /// `x` differs from the first one in one bit: `e` tests for both, and
+    /// `next` for `y` alone.
+    pub(super) fn test_twin_of_either(
+        &mut self,
+        (e, term, branch): (BlockId, InstId, Instruction),
+        side: usize,
+        (next, shared): (BlockId, BlockId),
+    ) -> Result<bool, BadAlloc> {
+        let body = self.body();
+        let (from, last) = (
+            body.blocks[next as usize].first,
+            body.blocks[next as usize].last,
+        );
+        if last == kNoId {
+            return Ok(false);
+        }
+        let inner = body.instructions[last as usize];
+        if inner.op != Opcode::Branch
+            || inner.ops[1].index != shared
+            || inner.ops[2].index == shared
+            || !self.used_once(inner.ops[0])
+        {
+            return Ok(false);
+        }
+        let Some(or) = self.producer(inner.ops[0]) else {
+            return Ok(false);
+        };
+        if or.op != Opcode::Binary
+            || BinaryOp(or.sub) != BinaryOp::Or
+            || or.r#type.kind() != TypeKind::I1
+        {
+            return Ok(false);
+        }
+        let mut first = Test::default();
+        if !self.test_of(branch.ops[0], true, &mut first) {
+            return Ok(false);
+        }
+        if side == 0 {
+            first = complement(first);
+        }
+        let mut found = None;
+        for k in 0..2 {
+            if let Some(twin) = self.bool_test(or.ops[k])
+                && matching_bit(&first, &twin).is_some()
+            {
+                found = Some((twin, or.ops[1 - k]));
+            }
+        }
+        let Some((twin, rest)) = found else {
+            return Ok(false);
+        };
+        // The block runs less often then, so it may only compute values.
+        let mut id = from;
+        while id != last {
+            let inst = &self.body().instructions[id as usize];
+            if inst.op == Opcode::Phi || !is_pure(inst) || inst.flags & IF_VOLATILE.0 != 0 {
+                return Ok(false);
+            }
+            id = inst.next;
+        }
+        let mut at = previous_in_block(self.body(), e, term);
+        let both = self.without_bit(e, &mut at, (first, twin), branch.location)?;
+        let test = self.emit(e, &mut at, &both, branch.location)?;
+        let condition = self.add(e, &mut at, test, Type::scalar(TypeKind::I64))?;
+        let body = self.body_mut();
+        body.instructions[last as usize].ops[0] = rest;
+        let out = &mut body.instructions[term as usize];
+        out.ops = [condition, Value::block(shared), Value::block(next)];
+        out.sub = BranchPrediction::None.0;
+        Ok(true)
+    }
+
     fn bool_test(&self, v: Value) -> Option<Test> {
         if !self.used_once(v) {
             return None;
@@ -220,20 +317,10 @@ impl TestMerging<'_, '_> {
             }
             combined = complement(combined);
         } else if !unite(&a, &b, &mut combined) {
-            let Some(bit) = matching_bit(&a, &b) else {
+            if matching_bit(&a, &b).is_none() {
                 return Ok(false);
-            };
-            let mut or = make_instruction(Opcode::Binary, a.r#type);
-            or.location = inst.location;
-            or.sub = BinaryOp::Or.0;
-            or.ops[0] = a.value;
-            or.ops[1] = integer_value(
-                self.body_mut(),
-                normalize_integer(a.r#type, Literal { low: bit, high: 0 }),
-            )?;
-            combined = a;
-            combined.value = self.add(block, &mut before, or, a.r#type)?;
-            combined.low |= bit;
+            }
+            combined = self.without_bit(block, &mut before, (a, b), inst.location)?;
         }
         let cmp = self.emit(block, &mut before, &combined, inst.location)?;
         let word = Type::scalar(TypeKind::I64);
