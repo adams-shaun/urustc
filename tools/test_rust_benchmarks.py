@@ -618,6 +618,17 @@ class Measurements(TestCase):
                                           ('std', '0', 'rlib', '', 't', 1): {}, ('test', '0', 'rlib', '', 't', 1): {}},
                                          [], 'rustc')
 
+    def test_std_crates_are_found_in_both_layouts_of_cargo(self):
+        find = rust.load('rust_std_runner', 'benchmarks/rust-std/run.py').built_crates
+        for layout in ('deps', 'build/panic_abort/0ac9ddf8e6080ea6/out'):
+            with self.subTest(layout):
+                profile = self.folder / layout.partition('/')[0]
+                crate = profile / layout / 'libpanic_abort-0ac9ddf8e6080ea6.rlib'
+                crate.parent.mkdir(parents=True)
+                for file in (crate, crate.with_suffix('.rmeta'), profile / 'libclient.rlib'):
+                    file.touch()
+                self.assertEqual(find(profile), {'panic_abort': crate})
+
     def test_crate_runner_validates_cold_vs_single_rebuild_and_full_unit_identity(self):
         crates_mod = rust.load('rust_crates_runner', 'benchmarks/rust-crates/run.py')
         src = self.folder / 'crate_src'

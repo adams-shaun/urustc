@@ -53,6 +53,11 @@ def sources(root):
     return {str(path.relative_to(library)): timing.sha(path) for path in library.rglob('*.rs')}
 
 
+def built_crates(folder):
+    """The libraries in a profile's folder by crate. Cargo 1.101 has each in a folder of its own, earlier ones in `deps`."""
+    return {path.name.rpartition('-')[0].removeprefix('lib'): path for path in folder.rglob('lib*-*.rlib')}
+
+
 REQUIRED_CRATES = frozenset({'core', 'alloc', 'std', 'test'})
 
 
@@ -108,8 +113,7 @@ class Library:
             validate_std_crates(done, failed, 'rustc')
         except RuntimeError as error:
             raise SystemExit(f'{error}\n{(folder / "log").read_text()[-3000:]}') from error
-        sizes = {path.name.rpartition('-')[0].removeprefix('lib'): code_size(path)
-                 for path in (folder / 'target' / TARGET / 'release/deps').glob('*.rlib')}
+        sizes = {name: code_size(path) for name, path in built_crates(folder / 'target' / TARGET / 'release').items()}
         found = {key[0]: dict(line, code=sizes[key[0]]) for key, line in done.items() if key[0] in sizes}
         validate_std_crates(found, [], 'rustc-artifacts')
         return found
