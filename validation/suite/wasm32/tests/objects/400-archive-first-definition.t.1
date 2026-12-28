@@ -1,0 +1,6 @@
+int library_configuration_for_selected_platform_width = 6;
+int library_configuration_for_selected_platform_height = 7;
+extern "C" int library_configuration_for_selected_platform() {
+    return library_configuration_for_selected_platform_width *
+           library_configuration_for_selected_platform_height;
+}

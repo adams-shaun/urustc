@@ -4,6 +4,7 @@ use super::{
     wasm_object_h::{Object, ObjectSymbol},
 };
 use crate::compat::{bit_vector::BitVector, byte_string::ByteString, ordered_map::OrderedMap};
+use std::collections::HashMap;
 
 pub(super) type ObjectRef = (u32, u32);
 pub(super) const kAbsent: u32 = u32::MAX;
@@ -43,8 +44,10 @@ pub(super) struct Linker<'a> {
     pub(super) typed_function_uses: Vec<Vec<u8>>,
     pub(super) active: BitVector,
     pub(super) groups: OrderedMap<ByteString, ()>,
-    pub(super) archive_index: OrderedMap<ByteString, ObjectRef>,
-    pub(super) definitions: OrderedMap<ByteString, ObjectRef>,
+    // Both indexes borrow names from the immutable objects. We only probe
+    // them by name, so input order still decides ties and emission order.
+    pub(super) archive_index: HashMap<&'a [u8], u32>,
+    pub(super) definitions: HashMap<&'a [u8], ObjectRef>,
     pub(super) options: &'a Options<'a>,
     pub(super) objects: &'a [Object],
 }
@@ -54,8 +57,8 @@ impl<'a> Linker<'a> {
         Self {
             objects,
             options,
-            definitions: OrderedMap::new(),
-            archive_index: OrderedMap::new(),
+            definitions: HashMap::new(),
+            archive_index: HashMap::new(),
             groups: OrderedMap::new(),
             active: BitVector::new(),
             typed_function_uses: Vec::new(),

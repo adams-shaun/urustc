@@ -79,7 +79,11 @@ impl Linker<'_> {
             Ok(())
         };
         for name in &self.options.exports {
-            let reference = self.definitions.find(name).unwrap_or((kAbsent, kAbsent));
+            let reference = self
+                .definitions
+                .get(name.as_bytes())
+                .copied()
+                .unwrap_or((kAbsent, kAbsent));
             add(self, name.as_bytes(), reference)?;
         }
         for (object, source) in self.objects.iter().enumerate() {
