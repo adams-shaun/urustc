@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-bounds-of-family-members/main.rs",
+  "source_sha256": "b7064d0c69dd349817bdf784ef9f359f980dfaeb9fb1810486129e841a3e7db3",
+  "opponents": [
+    {
+      "cfg": "not_copy",
+      "oracle": "local may be uninitialized or moved at this read"
+    },
+    {
+      "cfg": "not_declared",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "two_targets",
+      "oracle": "no applicable method for this receiver"
+    }
+  ],
+  "stdout": "7 24 48\n(8, 8)\n"
+}

@@ -154,7 +154,7 @@ impl CopyTable {
             TyKind::Param { def, .. } => adts.param_bound(def) & COPY != 0,
             // A rigid projection is Copy by its declaration's result
             // bounds or an assumption, as a parameter is.
-            TyKind::Projection { def, .. } => adts.projection_bits(def) & COPY != 0,
+            TyKind::Projection { def, .. } => adts.projection_implements(types, def, t, COPY),
             // An opaque type is Copy by its bounds.
             TyKind::Opaque { id, .. } => adts
                 .opaque_bits

@@ -2044,6 +2044,10 @@ impl Body<'_, '_> {
         if let Some(outcome) = self.assumption_candidate(trait_def, targs, commit) {
             return Ok(outcome);
         }
+        match self.alias_bound(trait_def, targs, depth)? {
+            Outcome::Failed => {}
+            outcome => return Ok(outcome),
+        }
         // The library's operator and comparison implementations.
         if let Some(outcome) = self.library_outcome(trait_def, targs, depth)? {
             return Ok(outcome);
@@ -2173,7 +2177,6 @@ impl Body<'_, '_> {
             });
         }
         match viable.as_slice() {
-            [] if self.alias_bound_holds(trait_def, targs, depth)? => Ok(Outcome::Proved),
             [] => Ok(Outcome::Failed),
             &[(imp, outcome)] => {
                 if depth == 0 {
@@ -2480,109 +2483,6 @@ impl Body<'_, '_> {
     }
 
     /// Unifies an assumption's canonical arguments with goal arguments.
-    /// Whether rigid projection `targs[0]` meets `trait_def` over `targs`
-    /// by an item bound of its associated type or a where-clause of its
-    /// trait on that type, its trait application holding in turn (rustc's
-    /// alias-bound candidate; [`Cx::alias_bound_proves`] for
-    /// declarations). The body's assumptions hold those two levels deep
-    /// ([`Cx::close_results`]); this proves longer chains, after every
-    /// other candidate failed (`let _x: Option<<<<<<T as A<'a>>::Out as
-    /// A<'a>>::Out as A<'a>>::Out as A<'a>>::Out as A<'a>>::Out>` for
-    /// `type Out: A<'a>`). Outside a probe the matched bound's arguments
-    /// are unified with `targs`.
-    pub(super) fn alias_bound_holds(
-        &mut self,
-        trait_def: u32,
-        targs: &[T],
-        depth: u32,
-    ) -> TResult<bool> {
-        let Some(s) = targs.first().and_then(|&t| self.inf.shallow(t).as_canon()) else {
-            return Ok(false);
-        };
-        let TyKind::Projection {
-            def,
-            owner,
-            args,
-            targs: inner,
-        } = self.cx.out.types.kind(s)
-        else {
-            return Ok(false);
-        };
-        let (bounds, applied) = self.cx.out.used_alias_bounds(s, trait_def);
-        if bounds.is_empty() {
-            return Ok(false);
-        }
-        let items: Vec<TyId> = self.cx.out.types.list(inner).to_vec();
-        let parent: Vec<Region> = self
-            .cx
-            .out
-            .types
-            .list(args)
-            .iter()
-            .map(|&r| Region::from_raw(r))
-            .collect();
-        let generation = self.cx.out.types.rollbacks();
-        if self.alias_proved.0 != generation {
-            self.alias_proved = (generation, FxMap::default());
-        }
-        let key: (u32, Box<[TyId]>) = (owner, items.as_slice().into());
-        let known = self.alias_proved.1.contains_key(&key);
-        for b in bounds {
-            let mut instance = match applied {
-                true => self.cx.out.types.list(b.targs).to_vec(),
-                false => self.cx.instantiate_pred(b, &items, Some(&parent)),
-            };
-            if instance.len() != targs.len() {
-                continue;
-            }
-            if instance[1..]
-                .iter()
-                .any(|&t| self.cx.out.types.has_projections(t))
-            {
-                let env = self.env();
-                for t in &mut instance[1..] {
-                    *t = self.cx.normalize_keeping(*t, &env);
-                }
-            }
-            self.inf.probe();
-            let fits = instance
-                .iter()
-                .zip(targs)
-                .all(|(&a, &b)| self.inf.unify(T::canon(a), b, &self.cx.out.types).is_ok());
-            self.inf.rollback();
-            if !fits {
-                continue;
-            }
-            // The parent's `Self` is the projection's own, strictly smaller:
-            // a chain recurses once per level at the same depth. Its goal
-            // is canonical and its proof probed, so a proved one holds
-            // for the body's other uses.
-            if !known {
-                // The parent goal is the trait part (a generic associated
-                // type's own arguments follow it, `<P as Pt>::S<u8>`).
-                let (_, own) = self.cx.out.types.family_counts(def);
-                let parts = items.len().saturating_sub(own);
-                let inner: Vec<T> = items[..parts].iter().map(|&t| T::canon(t)).collect();
-                self.inf.probe();
-                let parent_holds = self.select_goal(owner, &inner, depth, None);
-                self.inf.rollback();
-                if parent_holds? != Outcome::Proved {
-                    continue;
-                }
-                if self.cx.out.types.rollbacks() == generation {
-                    self.alias_proved.1.insert(key, ());
-                }
-            }
-            if !self.inf.probing() {
-                for (&a, &b) in instance.iter().zip(targs) {
-                    let _ = self.inf.unify(T::canon(a), b, &self.cx.out.types);
-                }
-            }
-            return Ok(true);
-        }
-        Ok(false)
-    }
-
     pub(super) fn unify_list(&mut self, list: super::ty::List, targs: &[T]) -> bool {
         let items: Vec<TyId> = self.cx.out.types.list(list).to_vec();
         if items.len() != targs.len() {

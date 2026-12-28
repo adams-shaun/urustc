@@ -151,6 +151,7 @@ impl Cx<'_> {
         match done {
             Ok(()) if end > start => {
                 self.out.traits.pred_range.insert(def, (start, end));
+                self.note_nested_bounds(def);
             }
             Ok(()) => {}
             Err(_) => self.drop_preds((start, end)),
@@ -2449,10 +2450,10 @@ impl super::Typed {
                 let n = self.normalize(ty);
                 if n != ty {
                     changed.push(n);
-                }
                     if self.types.has_regions(ty) {
                         self.adts.written.insert(at as u32, ty);
                     }
+                }
                 self.adts.fields[at].ty = n;
             }
         }

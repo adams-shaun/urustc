@@ -205,7 +205,7 @@ impl Adts {
                 }
                 // A rigid projection has its declaration's result bounds.
                 TyKind::Projection { def, .. } => {
-                    if self.projection_bits(def) & flag != flag {
+                    if !self.projection_implements(types, def, ty, flag) {
                         return false;
                     }
                 }
@@ -312,7 +312,7 @@ impl Adts {
                     stack.extend(owed.map(|(_, &t)| t));
                 }
                 TyKind::Projection { def, .. } => {
-                    if self.projection_bits(def) & COPY == 0 {
+                    if !self.projection_implements(types, def, ty, COPY) {
                         return false;
                     }
                 }

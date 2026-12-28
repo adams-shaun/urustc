@@ -39,6 +39,29 @@ impl Cx<'_> {
         traits.lang_trait(Lang::Copy).is_some() || traits.lang_trait(Lang::Clone).is_some()
     }
 
+    /// Notes what associated type `def`'s bounds say of `Copy` and `Clone`
+    /// for the types they project ([`super::adt::Adts::nested_bounds`]). No
+    /// environment states it for a generic one's applications.
+    pub(super) fn note_nested_bounds(&mut self, def: u32) {
+        let (traits, types) = (&self.out.traits, &self.out.types);
+        let nested = &mut self.out.records.nested_bounds;
+        for p in traits.preds_of(def) {
+            let flag = match traits.lang_of(p.tref.def) {
+                Some(Lang::Copy) => COPY | CLONE,
+                Some(Lang::Clone) => CLONE,
+                _ => continue,
+            };
+            let Some(&subject) = types.list(p.tref.targs).first() else {
+                continue;
+            };
+            if let TyKind::Projection { def: d, .. } = types.kind(subject)
+                && d != def
+            {
+                nested.entry(d).or_default().push((subject, flag));
+            }
+        }
+    }
+
     /// The types with parameters that `env` gives `Copy`, `Clone` or, a
     /// parameter aside, `Sized` and the built-in rules, asked within `def`,
     /// do not.

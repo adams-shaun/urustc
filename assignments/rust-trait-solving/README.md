@@ -727,6 +727,13 @@ that justify a normalization with any result you reuse.
 
 ### Where an associated bound applies
 
+What a trait declares of a generic associated type
+[holds for each of its uses](../../validation/suite/rust-trait-solving/tests/spec/hosted-bounds-of-family-members/main.rs), whatever the
+lifetime. Ask these bounds before the impls for every type: with `type Key<'a>:
+Into<u8>`, `key.into()` is a `u8`, although `impl<T> From<T> for T` matches too.
+A nested bound such as `Iterator<Item: Copy>` counts as well. Two declared
+bounds on one trait leave its argument open.
+
 A method's extra clause is local to that method. Check
 [its sibling](../../validation/suite/rust-trait-solving/tests/spec/associated-types/sibling-copy-reject.rs) in the
 sibling's own environment. A bound on an associated type

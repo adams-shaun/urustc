@@ -12,9 +12,12 @@ use super::extent::census;
 use std::sync::Arc;
 
 use super::assoc::same_erased;
+use super::body::Body;
+use super::infer::T;
+use super::solve::Outcome;
 use super::traits::TraitRef;
 use super::ty::{List, Region, Subst, TyId, TyKind};
-use super::{Cx, Typed};
+use super::{Cx, TResult, Typed};
 use crate::names::FxMap;
 
 /// The most bounds the supertraits of an application's give.
@@ -175,8 +178,46 @@ impl Typed {
         for r in &mut out {
             *r = self.applied_ref(*r, &items, &regions);
         }
+        self.enclosing_bounds(s, &mut out);
         self.close_applied(&mut out);
         out
+    }
+
+    /// Adds the bounds on projection `s` that the declarations of the
+    /// associated types it projects from state inside their own (rustc's
+    /// `item_non_self_bounds`): `<T::K<'x> as Iterator>::Item: Copy` of
+    /// `type K<'a>: Iterator<Item: Copy>`.
+    fn enclosing_bounds(&mut self, s: TyId, out: &mut Vec<TraitRef>) {
+        let mut inner = s;
+        while let TyKind::Projection { targs, .. } = self.types.kind(inner)
+            && let Some(&parent) = self.types.list(targs).first()
+            && let TyKind::Projection {
+                def, args, targs, ..
+            } = self.types.kind(parent)
+        {
+            inner = parent;
+            let nested: Vec<TraitRef> = (self.traits.preds_of(def).iter())
+                .map(|p| p.tref)
+                .filter(|r| {
+                    let subject = self.types.list(r.targs).first();
+                    subject.is_some_and(|&x| {
+                        matches!(self.types.kind(x), TyKind::Projection { def: d, .. } if d != def)
+                    })
+                })
+                .collect();
+            if nested.is_empty() {
+                continue;
+            }
+            let items: Vec<TyId> = self.types.list(targs).to_vec();
+            let regions = self.region_list(args);
+            for r in nested {
+                let r = self.applied_ref(r, &items, &regions);
+                let subject = self.types.list(r.targs)[0];
+                if same_erased(&self.types, subject, s) {
+                    out.push(r);
+                }
+            }
+        }
     }
 
     /// The item bounds of projection `s` of trait `trait_def`, and
@@ -342,5 +383,126 @@ impl Cx<'_> {
         if bounded && matches!(self.out.types.kind(defined), TyKind::Projection { .. }) {
             self.out.list_application_bounds(defined);
         }
+    }
+}
+
+impl Body<'_, '_> {
+    /// Whether rigid projection `targs[0]` meets `trait_def` over `targs`
+    /// by an item bound of its associated type or a where-clause of its
+    /// trait on that type, its trait application holding in turn (rustc's
+    /// alias-bound candidate; [`Cx::alias_bound_proves`] for
+    /// declarations). The body's assumptions hold those two levels deep
+    /// ([`Cx::close_results`]); this proves longer chains (`let _x:
+    /// Option<<<<<<T as A<'a>>::Out as A<'a>>::Out as A<'a>>::Out as
+    /// A<'a>>::Out as A<'a>>::Out>` for `type Out: A<'a>`) and generic
+    /// associated types' bounds. Like an assumption it comes before every
+    /// impl: `k.into()` of `type K<'a>: Into<u8>` is a `u8`, whatever
+    /// `impl<T, U: From<T>> Into<U> for T` offers. The matched bound's
+    /// arguments are unified with `targs`; where several fit what is open
+    /// the outcome is ambiguous.
+    pub(super) fn alias_bound(
+        &mut self,
+        trait_def: u32,
+        targs: &[T],
+        depth: u32,
+    ) -> TResult<Outcome> {
+        let Some(s) = targs.first().and_then(|&t| self.inf.shallow(t).as_canon()) else {
+            return Ok(Outcome::Failed);
+        };
+        let TyKind::Projection {
+            def,
+            owner,
+            args,
+            targs: inner,
+        } = self.cx.out.types.kind(s)
+        else {
+            return Ok(Outcome::Failed);
+        };
+        let (bounds, applied) = self.cx.out.used_alias_bounds(s, trait_def);
+        if bounds.is_empty() {
+            return Ok(Outcome::Failed);
+        }
+        let items: Vec<TyId> = self.cx.out.types.list(inner).to_vec();
+        let parent: Vec<Region> = self
+            .cx
+            .out
+            .types
+            .list(args)
+            .iter()
+            .map(|&r| Region::from_raw(r))
+            .collect();
+        let generation = self.cx.out.types.rollbacks();
+        if self.alias_proved.0 != generation {
+            self.alias_proved = (generation, FxMap::default());
+        }
+        let key: (u32, Box<[TyId]>) = (owner, items.as_slice().into());
+        let mut found: Option<Vec<TyId>> = None;
+        let mut several = false;
+        for b in bounds {
+            let mut instance = match applied {
+                true => self.cx.out.types.list(b.targs).to_vec(),
+                false => self.cx.instantiate_pred(b, &items, Some(&parent)),
+            };
+            if instance.len() != targs.len() {
+                continue;
+            }
+            if instance[1..]
+                .iter()
+                .any(|&t| self.cx.out.types.has_projections(t))
+            {
+                let env = self.env();
+                for t in &mut instance[1..] {
+                    *t = self.cx.normalize_keeping(*t, &env);
+                }
+            }
+            self.inf.probe();
+            let fits = instance
+                .iter()
+                .zip(targs)
+                .all(|(&a, &b)| self.inf.unify(T::canon(a), b, &self.cx.out.types).is_ok());
+            self.inf.rollback();
+            if !fits {
+                continue;
+            }
+            // What is open may be the arguments of each (`T::K<'a>:
+            // Into<_>` for `type K<'a>: Into<u8> + Into<u16>`).
+            match &found {
+                Some(first) => {
+                    let types = &self.cx.out.types;
+                    several |=
+                        (first.iter().zip(&instance)).any(|(&a, &b)| !same_erased(types, a, b));
+                }
+                None => found = Some(instance),
+            }
+        }
+        let Some(instance) = found else {
+            return Ok(Outcome::Failed);
+        };
+        // The parent's `Self` is the projection's own, strictly smaller:
+        // a chain recurses once per level at the same depth. Its goal
+        // is canonical and its proof probed, so a proved one holds
+        // for the body's other uses.
+        if !self.alias_proved.1.contains_key(&key) {
+            // The parent goal is the trait part (a generic associated
+            // type's own arguments follow it, `<P as Pt>::S<u8>`).
+            let (_, own) = self.cx.out.types.family_counts(def);
+            let parts = items.len().saturating_sub(own);
+            let inner: Vec<T> = items[..parts].iter().map(|&t| T::canon(t)).collect();
+            self.inf.probe();
+            let parent_holds = self.select_goal(owner, &inner, depth, None);
+            self.inf.rollback();
+            if parent_holds? != Outcome::Proved {
+                return Ok(Outcome::Failed);
+            }
+            if self.cx.out.types.rollbacks() == generation {
+                self.alias_proved.1.insert(key, ());
+            }
+        }
+        let list = self.cx.out.types.intern_list(&instance);
+        if several || self.awaits_pending_projection_arg(list, targs) {
+            return Ok(Outcome::Ambiguous);
+        }
+        self.unify_list(list, targs);
+        Ok(Outcome::Proved)
     }
 }

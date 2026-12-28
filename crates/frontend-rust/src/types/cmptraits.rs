@@ -141,7 +141,7 @@ impl Adts {
                     }
                 }
                 TyKind::Projection { def, .. } => {
-                    if self.projection_bits(def) & flag != flag {
+                    if !self.projection_implements(types, def, ty, flag) {
                         return false;
                     }
                 }

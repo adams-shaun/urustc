@@ -288,6 +288,11 @@ pub struct Adts {
     /// implement these, though an impl's definition is checked against
     /// the trait bound itself.
     pub assoc_supers: FxMap<u32, u8>,
+    /// Per associated type, the applications of it that the bounds of
+    /// other associated types give built-in bounds, over their traits'
+    /// parameters: `<Self::K<'a> as Iterator>::Item` of `type K<'a>:
+    /// Iterator<Item: Copy>` ([`Adts::nested_bits`]).
+    pub(super) nested_bounds: FxMap<u32, Vec<(TyId, u8)>>,
     /// Each opaque declaration's built-in Copy/Clone bits.
     pub opaque_bits: Vec<u8>,
     /// Per function, its composite subjects' built-in trait bounds.
@@ -364,7 +369,7 @@ census!(Adts {
         aligned_inside;
     numbers: adts variants fields discrs of_def variant_of by_name field_names template_of;
     guarded: recorded scanned inst_key inst_of def_site_fields written param_bounds member_bounds scoped_members drop_args blind lane_limits
-        assumptions assumption_nodes assumption_roots assoc_bits assoc_supers opaque_bits
+        assumptions assumption_nodes assumption_roots assoc_bits assoc_supers nested_bounds opaque_bits
         fn_bounds quantified_bounds impl_wheres_done owed_masks builtin_templates copy_impls
         copy_classified copy_bounds_synced conditional_copies conditional_clones lifetime_copies
         conditional_impls manually_drop unsafe_cell phantom_data dyn_metadata;
@@ -532,6 +537,7 @@ impl Adts {
             assumption_roots: 0,
             assoc_bits: FxMap::default(),
             assoc_supers: FxMap::default(),
+            nested_bounds: FxMap::default(),
             opaque_bits: Vec::new(),
             fn_bounds: FxMap::default(),
             quantified_bounds: FxMap::default(),
@@ -850,6 +856,26 @@ impl Adts {
     pub fn projection_bits(&self, def: u32) -> u8 {
         self.assoc_bits.get(&def).copied().unwrap_or(0)
             | self.assoc_supers.get(&def).copied().unwrap_or(0)
+    }
+
+    /// What projection `ty` of declaration `def` implements by the bounds
+    /// of the associated types it projects from
+    /// ([`Adts::nested_bounds`]).
+    fn nested_bits(&self, types: &Types, def: u32, ty: TyId) -> u8 {
+        let Some(bounds) = self.nested_bounds.get(&def) else {
+            return 0;
+        };
+        let given = bounds
+            .iter()
+            .filter(|&&(subject, _)| match_projection(types, subject, ty, &mut Short::new((0, 0))));
+        given.fold(0, |bits, &(_, flag)| bits | flag)
+    }
+
+    /// Whether rigid projection `ty` of declaration `def` implements
+    /// `flag` by a declared bound.
+    pub fn projection_implements(&self, types: &Types, def: u32, ty: TyId, flag: u8) -> bool {
+        self.projection_bits(def) & flag == flag
+            || (self.projection_bits(def) | self.nested_bits(types, def, ty)) & flag == flag
     }
 
     /// The built-in [`CLONE`] and [`COPY`] bounds declared on a type
@@ -2804,6 +2830,30 @@ pub struct BuiltinTemplate {
     pub exact: bool,
     pub subject: TyId,
     pub needs: Box<[(u32, u8)]>,
+}
+
+/// Matches template `tpl`, over a trait's and its associated type's
+/// parameters, against `ty` as [`match_template`], a projection only with
+/// one of the same associated type.
+fn match_projection(types: &Types, tpl: TyId, ty: TyId, binds: &mut Short<(u32, TyId), 8>) -> bool {
+    match (types.kind(tpl), types.kind(ty)) {
+        (
+            TyKind::Projection {
+                def: a, targs: x, ..
+            },
+            TyKind::Projection {
+                def: b, targs: y, ..
+            },
+        ) => {
+            let (x, y) = (types.list(x), types.list(y));
+            a == b
+                && x.len() == y.len()
+                && x.iter()
+                    .zip(y)
+                    .all(|(&p, &q)| match_projection(types, p, q, binds))
+        }
+        _ => !types.has_projections(tpl) && match_template(types, tpl, ty, binds),
+    }
 }
 
 /// Matches template `tpl` (over impl parameters) against `ty` up to

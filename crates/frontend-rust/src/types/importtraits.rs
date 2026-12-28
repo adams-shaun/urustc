@@ -244,6 +244,7 @@ impl Cx<'_> {
         for (a, preds) in bounded {
             let range = self.import_preds(c, &preds)?;
             self.out.traits.pred_range.insert(a, range);
+            self.note_nested_bounds(a);
         }
         // The generic ones' contracts, which a client's impl must meet
         // (version 41; alloc's `AsyncFnMut for Box<F>`).

@@ -1014,9 +1014,9 @@ impl Body<'_, '_> {
         // A rigid projection `Self` may meet the trait by an item bound.
         matched || {
             self.inf.probe();
-            let holds = self.alias_bound_holds(p.owner, trait_targs, 0);
+            let met = self.alias_bound(p.owner, trait_targs, 0);
             self.inf.rollback();
-            holds.unwrap_or(false)
+            met.is_ok_and(|met| met != super::solve::Outcome::Failed)
         }
     }
 
@@ -1360,7 +1360,7 @@ impl Body<'_, '_> {
         }
         // No impl: a rigid projection `Self` meeting the trait by an item
         // bound keeps the application rigid, as an assumption does
-        // ([`Body::alias_bound_holds`]).
+        // ([`Body::alias_bound`]).
         if viable.is_empty()
             && self_ty
                 .as_canon()
@@ -1371,11 +1371,9 @@ impl Body<'_, '_> {
                 items.push(self.complete(t)?);
             }
             self.inf.probe();
-            let holds = self
-                .alias_bound_holds(p.owner, trait_targs, 0)
-                .unwrap_or(false);
+            let met = self.alias_bound(p.owner, trait_targs, 0);
             self.inf.rollback();
-            if !holds {
+            if !met.is_ok_and(|met| met == super::solve::Outcome::Proved) {
                 return None;
             }
             let targs = self.cx.out.types.intern_list(&items);

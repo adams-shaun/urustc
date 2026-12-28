@@ -563,7 +563,7 @@ pub struct Body<'c, 'a> {
     /// reports the ambiguity.
     pub ambiguous_equality: bool,
     /// The canonical parent applications (trait, arguments)
-    /// [`Body::alias_bound_holds`] proved, while the type table counts
+    /// [`Body::alias_bound`] proved, while the type table counts
     /// the first number of rollbacks: N nested projections re-proved
     /// each one's chain, N^2 steps.
     pub alias_proved: (u32, ProvedParents),
