@@ -81,6 +81,9 @@ pub struct Unit {
     pub words: Vec<String>,
     pub renames: Renames,
     pub wants: Wants,
+    /// Whether a foreign linker gets its object, beside those of other
+    /// crates ([`super::staticlib`]): its private symbols name the crate.
+    pub named: bool,
     /// Where its metadata goes, when it is asked for.
     pub metadata: Option<PathBuf>,
 }
@@ -179,7 +182,7 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
         edition: unit.edition,
         crate_name: Some(unit.name.clone()),
         library: library.then(|| disambiguator.clone()),
-        object: None,
+        object: (unit.named && !library).then(|| (unit.name.clone(), disambiguator.clone())),
         source: SourceRole::Client {
             name: "core".to_owned(),
             disambiguator: core,

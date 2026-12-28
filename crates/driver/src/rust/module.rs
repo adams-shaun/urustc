@@ -91,7 +91,7 @@ pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, Strin
         let (name, bytes) = read(path.clone())?;
         module.archive(&name, &bytes, MEMBER, false)?;
     }
-    for library in inputs.native {
+    for library in inputs.native.iter().filter(|library| !library.is_argument) {
         let path = folders.library(library)?;
         let (name, bytes) = read(path)?;
         module.archive(&name, &bytes, MEMBER, library.whole_archive)?;

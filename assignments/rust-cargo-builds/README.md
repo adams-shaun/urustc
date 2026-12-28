@@ -451,10 +451,13 @@ Work through these with the [static library cases](../../validation/suite/rust-c
   defines something still missing, so the order of the members doesn't matter.
 - **Names.** Two crates can have objects of one name. Give each member a name
   that also says its crate. `ar x` would write one file over the other. A
-  name longer than 15 bytes goes to the member `//`.
+  name longer than 15 bytes goes to the member `//`. One C program can link
+  [two such libraries](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/both.c), so
+  the private symbols that you number need the crate's name as well.
 - **C libraries.** A library that a crate names with
   `#[link(kind = "static")]` is part of the archive, unless it has the modifier
   [`-bundle`](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/wrap.rs).
+  A thin archive (`ar rcsT`) only names its objects: put those files in.
   You can't add anything else, such as `libm.so`. For
   `--print=native-static-libs` write the linker arguments for the rest,
   in the order in which the linker needs them, after `native-static-libs: ` in a
@@ -476,7 +479,7 @@ The modifiers of `#[link]` and `-l` change what the linker does with a C library
 
 | Modifier | Effect |
 | --- | --- |
-| `-bundle` | An `.rlib` or `.a` doesn't contain the library. The last link step looks for it |
+| `-bundle` | A static library doesn't contain the C library. Whoever links it names both |
 | `+whole-archive` | Every object is linked, even one that [only registers itself](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/enrol.c) |
 | `+verbatim` | The name is a file name, without `lib` before it or `.a` after it |
 | `+export-symbols` | A `cdylib` [shows the library's functions](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/relay.rs) as its own |

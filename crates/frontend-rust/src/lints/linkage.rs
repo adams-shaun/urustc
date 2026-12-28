@@ -671,7 +671,8 @@ pub fn native_manifest(libraries: &[NativeLibrary], unwind: bool) -> String {
     } else {
         "{\"schema\":1,\"target\":\"x86_64-linux\",\"libraries\":["
     });
-    for (n, library) in libraries.iter().enumerate() {
+    let libraries = libraries.iter().filter(|library| !library.is_argument);
+    for (n, library) in libraries.enumerate() {
         if n > 0 {
             out.push(',');
         }

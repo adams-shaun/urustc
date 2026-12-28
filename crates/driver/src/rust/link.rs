@@ -319,6 +319,12 @@ pub fn arguments(options: &Options, inputs: &Inputs<'_>, object: &Path) -> Vec<O
 
 /// The linker's arguments for one native library.
 fn native(library: &NativeLibrary) -> Vec<String> {
+    if library.is_argument {
+        return vec![match library.verbatim {
+            true => library.name.clone(),
+            false => format!("-Wl,{}", library.name),
+        }];
+    }
     let name = match library.verbatim {
         true => format!("-l:{}", library.name),
         false => format!("-l{}", library.name),
@@ -360,6 +366,14 @@ mod tests {
             name: "m".into(),
             ..NativeLibrary::default()
         };
+        let option = |verbatim| NativeLibrary {
+            name: "--no-gc-sections".into(),
+            is_argument: true,
+            verbatim,
+            ..NativeLibrary::default()
+        };
+        assert_eq!(native(&option(false)), ["-Wl,--no-gc-sections"]);
+        assert_eq!(native(&option(true)), ["--no-gc-sections"]);
         let inputs = Inputs {
             output: "p".as_ref(),
             kind: CrateType::Bin,

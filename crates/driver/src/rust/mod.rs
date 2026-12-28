@@ -244,6 +244,7 @@ fn build(
             links: outputs.wants(Emit::Link) && *types != [CrateType::Rlib],
             trace: false,
         },
+        named: types.contains(&CrateType::Staticlib),
         metadata: (library && outputs.wants(Emit::Metadata)).then(|| outputs.metadata()),
     };
     let set = sysroot.set(options.platform, unit.unwind);
@@ -520,7 +521,6 @@ fn fail(message: String) -> Result<bool, String> {
     Ok(false)
 }
 
-/// Writes `text` to standard output.
 /// Gives the answers of `--print`.
 fn tell(answers: &[(Option<&Path>, String)]) -> Result<bool, String> {
     for (file, text) in answers {

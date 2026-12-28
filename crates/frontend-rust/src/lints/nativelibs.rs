@@ -7,6 +7,7 @@ use super::{LResult, LintError, Linter, elements};
 use crate::attr::{Attr, AttrInput, AttrKind};
 use crate::lexer::Punct;
 use crate::metadata::link::NativeLibrary;
+use crate::names::FxMap;
 use crate::session::Passed;
 use crate::tree::{Delim, ident_name};
 
@@ -33,7 +34,7 @@ pub enum Stated {
 }
 
 /// A native library as it is named.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Named {
     pub library: NativeLibrary,
     /// Whether modifiers say how it is linked.
@@ -46,11 +47,12 @@ enum Kind {
     Unstated,
     Static,
     Dylib,
+    /// An argument for the linker.
+    Argument,
 }
 
 /// Reads `attr` of unit `file`, a `#[link(..)]` attribute, and says what is
-/// wrong with it. `None` is the form `#[link = "dl"]`, which rustc only
-/// warns of.
+/// wrong with it. `None` is the form `#[link = "dl"]`, which names nothing.
 pub fn read(linter: &Linter<'_>, file: u32, attr: &Attr) -> LResult<Option<Stated>> {
     let source = &linter.k.files[file as usize];
     let (forest, src) = (source.ast.attr_forest(), &source.text);
@@ -116,12 +118,14 @@ pub fn read(linter: &Linter<'_>, file: u32, attr: &Attr) -> LResult<Option<State
             "dylib" => Kind::Dylib,
             "framework" => return Err(error(kind.place, FRAMEWORK)),
             "raw-dylib" => return Err(error(kind.place, RAW_DYLIB)),
+            "link-arg" if linter.requests(file, "link_arg_attribute") => Kind::Argument,
             "link-arg" => return Err(error(kind.place, LINK_ARG)),
             _ => return Err(form()),
         },
     };
     let mut library = NativeLibrary {
         is_static: kind == Kind::Static,
+        is_argument: kind == Kind::Argument,
         ..NativeLibrary::default()
     };
     if let Some(modifiers) = &arguments.modifiers {
@@ -231,6 +235,7 @@ pub fn check(
 pub fn named(linter: &Linter<'_>) -> LResult<Vec<Named>> {
     let k = linter.k;
     let mut found = Vec::new();
+    let mut seen: FxMap<Named, ()> = FxMap::default();
     for &(file, node, _) in &k.extern_blocks {
         let source = &k.files[file as usize];
         for effect in linter.wrapper_attrs(file, node)?.iter() {
@@ -240,7 +245,7 @@ pub fn named(linter: &Linter<'_>) -> LResult<Vec<Named>> {
             }
             if let Some(Stated::Library(library)) = read(linter, file, attr)?
                 && super::linkage::link_selected(linter, file, attr)
-                && !found.contains(&library)
+                && (library.library.is_argument || seen.insert(library.clone(), ()).is_none())
             {
                 found.push(library);
             }

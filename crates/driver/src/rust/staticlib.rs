@@ -19,28 +19,71 @@ pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, Strin
     for library in inputs.native.iter().filter(|library| is_bundled(library)) {
         files.push(link::find(options, inputs, library)?);
     }
-    let read = |path: &PathBuf| {
-        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
-    };
-    let archives = files.iter().map(read).collect::<Result<Vec<_>, _>>()?;
+    let sources = (files.iter().map(|path| Source::open(path))).collect::<Result<Vec<_>, _>>()?;
     let mut entries = vec![entry(
         options.platform,
         format!("{}.unit.o", stem(inputs.output)),
         inputs.object,
     )?];
-    for (path, bytes) in files.iter().zip(&archives) {
-        let explained = |why| format!("failed to add native library {}: {why}", path.display());
-        for (name, member) in archive::members(bytes).map_err(explained)? {
-            if name != MEMBER {
-                let name = format!("{}.{name}", stem(path));
-                entries.push(entry(options.platform, name, member).map_err(explained)?);
-            }
+    for (path, source) in files.iter().zip(&sources) {
+        for (name, member) in source.members().map_err(|why| failed(path, &why))? {
+            let name = format!("{}.{name}", stem(path));
+            entries.push(entry(options.platform, name, member).map_err(|why| failed(path, &why))?);
         }
     }
     let library = archive::write(&entries)?;
     super::reuse::store::replace(inputs.output, |path| std::fs::write(path, &library))
         .map_err(|error| format!("cannot write {}: {error}", inputs.output.display()))?;
+    let objects = sources.into_iter().flat_map(|source| source.objects);
+    files.extend(objects.map(|(path, _)| path));
     Ok(files)
+}
+
+/// An archive whose objects the library takes.
+struct Source {
+    bytes: Vec<u8>,
+    /// The objects of a thin archive, which only names them: other files.
+    objects: Vec<(PathBuf, Vec<u8>)>,
+}
+
+impl Source {
+    fn open(path: &Path) -> Result<Source, String> {
+        let read = |path: &Path| {
+            std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
+        };
+        let bytes = read(path)?;
+        let mut objects = Vec::new();
+        if let Some(names) = archive::thin_members(&bytes) {
+            for name in names.map_err(|why| failed(path, &why))? {
+                let object = path.with_file_name(name);
+                objects.push((object.clone(), read(&object)?));
+            }
+        }
+        Ok(Source { bytes, objects })
+    }
+
+    /// Its objects and their names, without a crate's metadata.
+    fn members(&self) -> Result<Vec<(String, &[u8])>, String> {
+        let name = |path: &Path| {
+            path.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into()
+        };
+        if archive::is_thin(&self.bytes) {
+            let objects = self.objects.iter();
+            return Ok(objects
+                .map(|(path, bytes)| (name(path), &**bytes))
+                .collect());
+        }
+        let mut members = archive::members(&self.bytes)?;
+        members.retain(|(name, _)| name != MEMBER);
+        Ok(members)
+    }
+}
+
+fn failed(path: &Path, why: &str) -> String {
+    format!("failed to add native library {}: {why}", path.display())
 }
 
 fn entry(platform: Platform, name: String, object: &[u8]) -> Result<Entry<'_>, String> {
@@ -79,7 +122,10 @@ pub fn tell(
         return Ok(());
     };
     let gnu = options.platform != Platform::Wasm32Wasi;
-    let others = crates.iter().chain(own).filter(|one| !is_bundled(one));
+    let others = crates
+        .iter()
+        .chain(own)
+        .filter(|one| !is_bundled(one) && !one.is_argument);
     let mut args: Vec<_> = others
         .map(|library| match gnu && library.verbatim {
             true => format!("-l:{}", library.name),

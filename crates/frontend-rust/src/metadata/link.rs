@@ -6,10 +6,12 @@
 use super::wire::{Malformed, Reader, WResult, Writer};
 
 /// A native library, as `#[link]` or `-l` names it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct NativeLibrary {
     pub name: String,
     pub is_static: bool,
+    /// Not a library: its name is an argument for the linker (`link-arg`).
+    pub is_argument: bool,
     /// Its name is a file's.
     pub verbatim: bool,
     /// All of a static library is linked, not what is needed of it.
@@ -130,7 +132,8 @@ impl Link {
                 | u8::from(library.whole_archive) << 2
                 | u8::from(library.as_needed) << 3
                 | u8::from(library.unbundled) << 4
-                | u8::from(library.export_symbols) << 5);
+                | u8::from(library.export_symbols) << 5
+                | u8::from(library.is_argument) << 6);
         }
         w.u32(self.exports.len() as u32);
         self.exports.iter().for_each(|name| w.str(name));
@@ -155,7 +158,7 @@ impl Link {
         for _ in 0..n {
             let name = r.str()?.to_owned();
             let bits = r.u8()?;
-            if bits > 63 {
+            if bits > 127 {
                 return Err(Malformed("invalid metadata native library"));
             }
             libraries.push(NativeLibrary {
@@ -166,6 +169,7 @@ impl Link {
                 as_needed: bits & 8 != 0,
                 unbundled: bits & 16 != 0,
                 export_symbols: bits & 32 != 0,
+                is_argument: bits & 64 != 0,
             });
         }
         let n = r.count(4)?;

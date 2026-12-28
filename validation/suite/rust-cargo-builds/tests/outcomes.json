@@ -2108,6 +2108,140 @@
       ]
     },
     {
+      "name": "staticlib-thin-library",
+      "files": [
+        "staticlib/inside.c",
+        "staticlib/beside.c",
+        "staticlib/wrap.rs",
+        "staticlib/wrapped.rs",
+        "staticlib/wrapped.c"
+      ],
+      "steps": [
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/inside.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcsT",
+            "libinside.a",
+            "inside.o"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/beside.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libbeside.a",
+            "beside.o"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "-Lnative=.",
+            "staticlib/wrap.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib",
+            "-Lnative=.",
+            "--extern=wrap=libwrap.rlib",
+            "--print=native-static-libs=needs",
+            "staticlib/wrapped.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/wrapped.c",
+            "libwrapped.a",
+            "-L.",
+            "@needs",
+            "-o",
+            "program"
+          ],
+          "status": 0,
+          "remove": [
+            "libinside.a",
+            "inside.o"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "program": "program",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "staticlib-beside-another",
+      "files": [
+        "staticlib/left.rs",
+        "staticlib/right.rs",
+        "staticlib/both.c"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib",
+            "staticlib/left.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib",
+            "-Copt-level=3",
+            "--print=native-static-libs=needs",
+            "staticlib/right.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/both.c",
+            "libleft.a",
+            "libright.a",
+            "@needs",
+            "-o",
+            "program"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "program",
+          "status": 0
+        }
+      ]
+    },
+    {
       "name": "staticlib-of-a-dylib",
       "files": [
         "staticlib/tally.rs",

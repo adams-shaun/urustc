@@ -145,9 +145,72 @@ pub fn members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
     Ok(found.iter().map(member).collect())
 }
 
+const THIN: &[u8] = b"!<thin>\n";
+
+pub fn is_thin(bytes: &[u8]) -> bool {
+    bytes.starts_with(THIN)
+}
+
+/// The files that the thin archive `bytes` names, relative to its folder: its
+/// headers follow each other without the members' bytes (`ar rcT`). `None`
+/// for any other file.
+pub fn thin_members(bytes: &[u8]) -> Option<Result<Vec<String>, String>> {
+    let mut rest = bytes.strip_prefix(THIN)?;
+    let mut read = || -> Option<Vec<String>> {
+        let (mut long, mut found) = (&[][..], Vec::new());
+        while !rest.is_empty() {
+            let (header, after) = rest.split_at_checked(HEADER)?;
+            let text = |field: &[u8]| Some(str::from_utf8(field).ok()?.trim_end().to_owned());
+            let (name, size) = (text(&header[..16])?, text(&header[48..58])?);
+            rest = after;
+            // The index and the table of names have their bytes.
+            if matches!(&*name, "/" | "//" | "/SYM64/") {
+                let size: usize = size.parse().ok()?;
+                let (table, after) = rest.split_at_checked(size.checked_next_multiple_of(2)?)?;
+                rest = after;
+                if name == "//" {
+                    long = table;
+                }
+                continue;
+            }
+            let name = match name.strip_prefix('/') {
+                Some(at) => {
+                    let tail = long.get(at.parse::<usize>().ok()?..)?;
+                    text(tail.split(|&byte| byte == b'\n').next()?)?
+                }
+                None => name,
+            };
+            found.push(name.strip_suffix('/')?.to_owned());
+        }
+        Some(found)
+    };
+    Some(read().ok_or_else(|| "malformed archive".to_owned()))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Entry, Platform, library, members, write};
+    use super::{Entry, Platform, library, members, thin_members, write};
+
+    #[test]
+    fn thin_archives_name_files() {
+        let header = |name: &str, size: usize| {
+            format!("{name:<16}{:<12}{:<6}{:<6}{:<8}{size:<10}`\n", 0, 0, 0, 644)
+        };
+        let text = [
+            "!<thin>\n".to_owned(),
+            header("/", 4),
+            "\0\0\0\0".to_owned(),
+            header("//", 17),
+            "a.o/\nfolder/b.o/\n\n".to_owned(),
+            header("/0", 900),
+            header("/5", 7),
+        ];
+        let bytes = text.concat().into_bytes();
+        let found = thin_members(&bytes).expect("a thin archive");
+        assert_eq!(found.expect("two members"), ["a.o", "folder/b.o"]);
+        assert!(thin_members(&bytes[..bytes.len() - 1]).is_some_and(|found| found.is_err()));
+        assert!(thin_members(b"!<arch>\n").is_none());
+    }
 
     #[test]
     fn members_are_even() {
