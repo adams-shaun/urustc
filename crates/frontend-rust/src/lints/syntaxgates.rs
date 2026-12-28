@@ -89,27 +89,17 @@ pub fn check(linter: &Linter<'_>) -> LResult<()> {
 fn forced_keyword(linter: &Linter<'_>, file: u32) -> Option<u32> {
     let k = linter.k;
     let state = &linter.expanded.state;
+    let source = &k.files[file as usize];
     // Another crate's macro was read there, with that crate's features.
-    if state.imported_unit(file).is_some() {
+    if !source.ast.forced_keywords || state.imported_unit(file).is_some() {
         return None;
     }
-    let text = &k.files[file as usize].text;
     let own = state.files[file as usize].src_len as usize;
-    let text = &text[..own.min(text.len())];
-    let bytes = text.as_bytes();
-    let mut at = 0;
-    while let Some(sign) = crate::source::find_byte(bytes, at, b'#') {
-        if sign > 0 && bytes[sign - 1] == b'k' {
-            let mut lexer = Lexer::new(text);
-            lexer.set_legacy(!k.edition_of(file).at_least_2021());
-            return lexer
-                .map_while(Result::ok)
-                .find(|token| token.kind == TokenKind::ForcedKeyword)
-                .map(|token| token.span.lo);
-        }
-        at = sign + 1;
-    }
-    None
+    let mut lexer = Lexer::new(&source.text[..own.min(source.text.len())]);
+    lexer.set_legacy(!k.edition_of(file).at_least_2021());
+    (lexer.map_while(Result::ok))
+        .find(|token| token.kind == TokenKind::ForcedKeyword)
+        .map(|token| token.span.lo)
 }
 
 /// A callable trait of an ordinary hosted crate's path with angle

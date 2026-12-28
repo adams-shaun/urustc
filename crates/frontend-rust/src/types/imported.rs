@@ -236,7 +236,7 @@ impl Cx<'_> {
             }
         }
         // A variadic definition's arguments ([`Cx::va_list`]).
-        if k.files.iter().any(|f| f.ast.has_variadics()) {
+        if k.files.iter().any(|f| f.ast.variadics) {
             demanded.extend(
                 k.imported
                     .source_role(crate::metadata::LANG_ROLE, "va_list"),

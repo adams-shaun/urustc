@@ -39,9 +39,9 @@ impl Cx<'_> {
         traits.lang_trait(Lang::Copy).is_some() || traits.lang_trait(Lang::Clone).is_some()
     }
 
-    /// Notes what associated type `def`'s bounds say of `Copy` and `Clone`
-    /// for the types they project ([`super::adt::Adts::nested_bounds`]). No
-    /// environment states it for a generic one's applications.
+    /// Notes what associated type `def`'s bounds say of the types they
+    /// project ([`super::adt::Adts::nested_bounds`]). No environment states
+    /// `Copy` and `Clone` for a generic one's applications.
     pub(super) fn note_nested_bounds(&mut self, def: u32) {
         let (traits, types) = (&self.out.traits, &self.out.types);
         let nested = &mut self.out.records.nested_bounds;
@@ -49,7 +49,7 @@ impl Cx<'_> {
             let flag = match traits.lang_of(p.tref.def) {
                 Some(Lang::Copy) => COPY | CLONE,
                 Some(Lang::Clone) => CLONE,
-                _ => continue,
+                _ => 0,
             };
             let Some(&subject) = types.list(p.tref.targs).first() else {
                 continue;

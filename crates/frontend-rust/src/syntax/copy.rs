@@ -130,6 +130,7 @@ pub fn copy_range(
         to.qualified_patterns
             .push(c.node(NodeId::from_index(id)).index());
     }
+    to.variadics |= from.ast.variadics;
     for &unfit in from.ast.unfit_from(first) {
         if unfit.node > last {
             break;

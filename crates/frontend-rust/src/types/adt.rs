@@ -289,9 +289,9 @@ pub struct Adts {
     /// the trait bound itself.
     pub assoc_supers: FxMap<u32, u8>,
     /// Per associated type, the applications of it that the bounds of
-    /// other associated types give built-in bounds, over their traits'
-    /// parameters: `<Self::K<'a> as Iterator>::Item` of `type K<'a>:
-    /// Iterator<Item: Copy>` ([`Adts::nested_bits`]).
+    /// other associated types bound, over their traits' parameters, with
+    /// the built-in bounds given: `<Self::K<'a> as Iterator>::Item` of
+    /// `type K<'a>: Iterator<Item: Copy>` ([`Adts::nested_bits`]).
     pub(super) nested_bounds: FxMap<u32, Vec<(TyId, u8)>>,
     /// Each opaque declaration's built-in Copy/Clone bits.
     pub opaque_bits: Vec<u8>,
@@ -865,9 +865,9 @@ impl Adts {
         let Some(bounds) = self.nested_bounds.get(&def) else {
             return 0;
         };
-        let given = bounds
-            .iter()
-            .filter(|&&(subject, _)| match_projection(types, subject, ty, &mut Short::new((0, 0))));
+        let given = bounds.iter().filter(|&&(subject, flag)| {
+            flag != 0 && match_projection(types, subject, ty, &mut Short::new((0, 0)))
+        });
         given.fold(0, |bits, &(_, flag)| bits | flag)
     }
 

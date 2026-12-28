@@ -291,5 +291,6 @@ impl Parser<'_> {
         self.ast.attr_forest = builder
             .finish(eof)
             .expect("every attribute capture is closed");
+        self.ast.forced_keywords |= self.cursor.met_forced_keyword();
     }
 }

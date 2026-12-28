@@ -73,6 +73,7 @@ impl<'src> Parser<'src> {
         let Some((whole, edition)) = self.appended.take() else {
             return false;
         };
+        self.ast.forced_keywords |= self.cursor.met_forced_keyword();
         self.cursor = Cursor::at(whole, self.src.len());
         self.cursor.set_edition(edition);
         self.src = whole;
@@ -715,6 +716,12 @@ impl<'src> Parser<'src> {
         Ok(list)
     }
 
+    /// The variadic tail `...` at `lo`.
+    pub(super) fn variadic(&mut self, lo: u32) -> NodeId {
+        self.ast.variadics = true;
+        self.node(lo, Kind::Variadic)
+    }
+
     /// One parameter, and whether it is variadic. A self parameter must
     /// be `first` (rustc's `recover_bad_self_param`).
     fn fn_param(&mut self, first: bool, anonymous: bool) -> PResult<(NodeId, bool)> {
@@ -722,7 +729,7 @@ impl<'src> Parser<'src> {
         let lo = tok.span.lo;
         if tok.is(Punct::DotDotDot) {
             self.bump()?;
-            return Ok((self.node(lo, Kind::Variadic), true));
+            return Ok((self.variadic(lo), true));
         }
         if anonymous && !self.at_self_param()? && !self.is_named_param()? {
             return self.anonymous_param(lo);
@@ -743,7 +750,7 @@ impl<'src> Parser<'src> {
         }
         if self.at(Punct::DotDotDot)? {
             self.bump()?;
-            let variadic = self.node(lo, Kind::Variadic);
+            let variadic = self.variadic(lo);
             let param = self.node(
                 lo,
                 Kind::Parameter {
@@ -789,7 +796,7 @@ impl<'src> Parser<'src> {
     fn anonymous_param(&mut self, lo: u32) -> PResult<(NodeId, bool)> {
         if self.at(Punct::DotDotDot)? {
             self.bump()?;
-            return Ok((self.node(lo, Kind::Variadic), true));
+            return Ok((self.variadic(lo), true));
         }
         let ty = self.ty()?;
         let pat = self.node(lo, Kind::Wildcard);

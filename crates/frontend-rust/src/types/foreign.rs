@@ -841,12 +841,16 @@ impl super::Typed {
     }
 
     /// Gives the settled signature of function `def` the hidden types of
-    /// its opaque ones, which decide how its linker name is called.
+    /// its opaque ones, which decide how its linker name is called. (A
+    /// projection may stand for one.)
     pub fn reveal_signature(&mut self, def: u32) {
         let Some(TyKind::FnItem { sig, .. }) = self.def_type(def).map(|ty| self.types.kind(ty))
         else {
             return;
         };
+        if !self.types.has_opaques(sig) && !self.types.has_projections(sig) {
+            return;
+        }
         let settled = self.settled_signature(sig);
         let revealed = self.reveal(settled);
         if revealed != settled {

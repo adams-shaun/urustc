@@ -1122,6 +1122,11 @@ pub struct Ast {
     /// Tuple and record patterns of a type-qualified path, in ascending
     /// node order: each needs a feature.
     pub(crate) qualified_patterns: Vec<u32>,
+    /// Whether the text read has a forced keyword (`k#word`), also where no
+    /// node shows it: in a macro's input.
+    pub(crate) forced_keywords: bool,
+    /// Whether some function, or function pointer, has a variadic tail.
+    pub(crate) variadics: bool,
     /// Items whose owner refuses their definition or its absence, in
     /// ascending node order: errors where configuration keeps them.
     pub(crate) unfit: Vec<Unfit>,
@@ -1209,6 +1214,8 @@ impl Ast {
             attributed_args: Vec::new(),
             kept_args: Vec::new(),
             qualified_patterns: Vec::new(),
+            forced_keywords: false,
+            variadics: false,
             unfit: Vec::new(),
             root: None,
         }
@@ -1244,6 +1251,8 @@ impl Ast {
             ellipsis_ranges: Vec::new(),
             operators: Vec::new(),
             qualified_patterns: Vec::new(),
+            forced_keywords: false,
+            variadics: false,
             unfit: Vec::new(),
             anonymous_params: Vec::new(),
             bare_objects: Vec::new(),
@@ -1730,11 +1739,6 @@ impl Ast {
         self.nodes
             .iter()
             .any(|n| matches!(n.kind, Kind::Range { .. }))
-    }
-
-    /// Whether some function, or function pointer, has a variadic tail.
-    pub fn has_variadics(&self) -> bool {
-        (self.nodes.iter()).any(|n| matches!(n.kind, Kind::Variadic))
     }
 
     /// Whether some expression is a `for` loop.

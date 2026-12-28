@@ -255,6 +255,11 @@ impl<'src> Cursor<'src> {
         Ok(tok)
     }
 
+    /// Whether the cursor lexed a forced keyword.
+    pub fn met_forced_keyword(&self) -> bool {
+        self.lexer.met_forced_keyword()
+    }
+
     /// The end of the last consumed token.
     pub fn prev_hi(&self) -> u32 {
         self.prev_hi

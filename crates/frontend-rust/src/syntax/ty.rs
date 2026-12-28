@@ -379,7 +379,7 @@ impl Parser<'_> {
             let tok = self.tok()?;
             if tok.is(Punct::DotDotDot) {
                 self.bump()?;
-                let variadic = self.node(tok.span.lo, Kind::Variadic);
+                let variadic = self.variadic(tok.span.lo);
                 let variadic = self.attributed(attrs, start, variadic);
                 self.push_item(variadic);
                 self.eat(Punct::Comma)?;

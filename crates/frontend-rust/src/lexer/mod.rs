@@ -319,6 +319,8 @@ pub struct Lexer<'src> {
     /// or raw lifetimes (`c"x"` is `c` and `"x"`, `'r#a` is `'r`, `#` and
     /// `a`).
     legacy: bool,
+    /// Whether a token was a forced keyword.
+    forced: bool,
 }
 
 type Scan = Result<TokenKind, LexError>;
@@ -377,12 +379,18 @@ impl<'src> Lexer<'src> {
             pos,
             done: false,
             legacy: false,
+            forced: false,
         }
     }
 
     /// Lexes by the rules of editions before 2021 when `legacy`.
     pub fn set_legacy(&mut self, legacy: bool) {
         self.legacy = legacy;
+    }
+
+    /// Whether one of the tokens so far was a forced keyword (`k#word`).
+    pub fn met_forced_keyword(&self) -> bool {
+        self.forced
     }
 
     /// The next token, `None` at end of input, or the first lexical error.
@@ -646,6 +654,7 @@ impl<'src> Lexer<'src> {
                 b'k' if !self.legacy && self.byte(end) == b'#' => {
                     if let Some(c) = self.char_at(end + 1).filter(|&c| is_id_start(c)) {
                         self.pos = self.id_continue_end(end + 1 + c.len_utf8());
+                        self.forced = true;
                         return Ok(TokenKind::ForcedKeyword);
                     }
                 }

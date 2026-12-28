@@ -188,6 +188,13 @@ impl Typed {
     /// `item_non_self_bounds`): `<T::K<'x> as Iterator>::Item: Copy` of
     /// `type K<'a>: Iterator<Item: Copy>`.
     fn enclosing_bounds(&mut self, s: TyId, out: &mut Vec<TraitRef>) {
+        let TyKind::Projection { def: bounded, .. } = self.types.kind(s) else {
+            return;
+        };
+        // Few associated types' bounds speak of another's applications.
+        if !self.records.nested_bounds.contains_key(&bounded) {
+            return;
+        }
         let mut inner = s;
         while let TyKind::Projection { targs, .. } = self.types.kind(inner)
             && let Some(&parent) = self.types.list(targs).first()
@@ -201,7 +208,8 @@ impl Typed {
                 .filter(|r| {
                     let subject = self.types.list(r.targs).first();
                     subject.is_some_and(|&x| {
-                        matches!(self.types.kind(x), TyKind::Projection { def: d, .. } if d != def)
+                        matches!(self.types.kind(x), TyKind::Projection { def: d, .. }
+                            if d == bounded && d != def)
                     })
                 })
                 .collect();
