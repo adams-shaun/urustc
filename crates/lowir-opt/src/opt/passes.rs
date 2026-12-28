@@ -35,6 +35,8 @@ pub struct Settled {
     pub pass: Option<Pass>,
     pub version: u32,
     pub reported: bool,
+    /// Whether a change by another pass can leave it settled.
+    pub lasting: bool,
 }
 
 /// Safe body accessor trait for pass records borrowing a `FunctionContext`.

@@ -9,10 +9,10 @@ function @give(%size : i64) -> void [no_inline=yes] {
 }
 function @release(%count : i64) -> void [no_inline=yes] {
   block ^entry:
-    %none = cmp eq i64 %count, 0
-    branch %none, ^done, ^some
+    %t1 = cmp eq i64 %count, 0
+    branch %t1, ^done, ^has
 
-  block ^some:
+  block ^has:
     %size = binary mul exact i64 %count, 12
     call void @give(%size)
     jump ^done

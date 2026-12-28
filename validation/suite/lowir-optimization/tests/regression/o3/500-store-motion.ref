@@ -185,7 +185,7 @@ function @through_pointer(%n : i64, %s : ptr, %q : ptr, %v : f64) -> void [no_in
 }
 function @nested(%n : i64, %m : i64) -> void [no_inline=yes] {
   block ^entry:
-    %t1 = load typed i64 @total
+    %t1 = load i64 @total
     %t2 = cmp ne i64 %m, 0
     %t3 = cmp uge i64 %m, 4
     %t4 = binary and i64 %t2, %t3

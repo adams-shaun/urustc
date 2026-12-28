@@ -241,8 +241,8 @@
     "test": "lowir-optimization/tests/o3/688-rotate-cond-latch-and-exit-step-sink.t",
     "path": "lowir-optimization/tests/regression/o3/500-store-motion.ref",
     "before": "f75e187b4272e2a2d320193d3ceb3b1f4012038b",
-    "after": "d9e66b54624c3d0a9903d1ab1936fade2f6bac3e",
-    "reason": "At O3 conditional-latch loop rotation splits the exit-before-store backedge so every body pass reaches the store before either exit, enabling safe store motion to the loop exit with identical observed results. An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. Three sums gain a wide phi and one addition after their loops."
+    "after": "ba6713dc30cfa4893ef4719dd520a64fd91bf102",
+    "reason": "At O3 conditional-latch loop rotation splits the exit-before-store backedge so every body pass reaches the store before either exit, enabling safe store motion to the loop exit with identical observed results. An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. Three sums gain a wide phi and one addition after their loops. The kept load in nested is the one without the typed mark, since memory forwarding does not run twice in a row."
   },
   {
     "test": "lowir-optimization/tests/o3/688-rotate-cond-latch-and-exit-step-sink.t",

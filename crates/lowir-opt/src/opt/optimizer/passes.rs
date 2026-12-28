@@ -747,7 +747,11 @@ fn enable_verify<'a>(context: &mut FunctionContext<'a>, options: &'a OptimizerOp
     context.set_verify_dump(dump);
 }
 
-fn run_pass(context: &mut FunctionContext, pass: Pass, name: &CStr) -> Result<bool, StringError> {
+pub(crate) fn run_pass(
+    context: &mut FunctionContext,
+    pass: Pass,
+    name: &CStr,
+) -> Result<bool, StringError> {
     if context.program().is_refused() {
         return Err(BadAlloc.into());
     }
@@ -784,20 +788,7 @@ fn run_pass(context: &mut FunctionContext, pass: Pass, name: &CStr) -> Result<bo
             crate::compat::cpp_try!(verify_kept_analyses(context, name));
         }
         context.promoted |= std::ptr::eq(pass, &PROMOTE_SLOTS);
-        // What was settled is about the body before, except that the values
-        // which nothing needed say nothing about memory.
-        let dead_values = std::ptr::eq(pass, &REMOVE_DEAD_CODE) && context.dead_values_only;
-        let version = context.version;
-        context.settled.retain_mut(|s| {
-            let memory = s.pass.is_some_and(|p| std::ptr::eq(p, &FORWARD_MEMORY));
-            let kept = dead_values && memory && s.version.wrapping_add(1) == version && !s.reported;
-            s.version = version;
-            kept
-        });
-        if std::ptr::eq(pass, &REMOVE_DEAD_CODE) {
-            // One run removes all that nothing needs.
-            settle(context, pass, false)?;
-        }
+        settle_after_change(context, pass)?;
         return Ok(true);
     }
     if context.verify {
@@ -805,20 +796,6 @@ fn run_pass(context: &mut FunctionContext, pass: Pass, name: &CStr) -> Result<bo
     }
     settle(context, pass, changed)?;
     Ok(changed)
-}
-
-// Another run of `pass` on the body as it is now would only report `reported`.
-fn settle(context: &mut FunctionContext, pass: Pass, reported: bool) -> Result<(), StringError> {
-    let version = context.version;
-    crate::compat::cpp_try!(vector::push(
-        &mut context.settled,
-        Settled {
-            pass: Some(pass),
-            version,
-            reported,
-        },
-    ));
-    Ok(())
 }
 
 // Fields through their own bytes, and what the narrower values simplify to.
@@ -3169,3 +3146,6 @@ pub fn describe_stats(s: &OptimizerStats) -> Result<ByteString, StringError> {
 #[path = "late_passes.rs"]
 mod late_passes;
 use late_passes::{end_counters, fold_loaded_constants, join_vector_halves, split_pairs};
+#[path = "settled.rs"]
+mod settled;
+use settled::{settle, settle_after_change};
