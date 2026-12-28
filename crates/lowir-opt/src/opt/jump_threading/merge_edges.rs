@@ -187,7 +187,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         let layout = crate::compat::cpp_try!(sequence::copy(&self.body().layout));
         for &s in &layout {
             self.loop_header = kNoId;
-            if self.literal_only && !self.joins_a_literal(s) {
+            if self.literal_only && !self.joins_a_constant(s) {
                 // The pass over constant inputs has nothing to decide in a
                 // block that no edge enters with one.
                 continue;
@@ -211,6 +211,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 on_true,
                 on_false,
                 x_phi,
+                narrowed,
                 preds_begin,
                 preds_end,
             }) = cand
@@ -271,14 +272,12 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 if self.literal_only {
                     // Only a constant input is decided here, and without
                     // the edge facts the first pass has already tried.
-                    let mut vc = EMPTY;
                     if x_phi != kNoId
                         && !is_pair
-                        && literal_constant(body, v, &mut vc)
-                        && vc.kind == ValueKind::Integer
+                        && let Some(bits) = Self::constant_input(body, narrowed, v)
                     {
                         let mut one = ValueSet::default();
-                        one.add(vc.bits.low & ones(qbits), vc.bits.low & ones(qbits));
+                        one.add(bits & ones(qbits), bits & ones(qbits));
                         let outcome = decide(one);
                         if outcome != kNoId && outcome != s {
                             crate::compat::cpp_try!(vector::push(&mut redirects, (p, outcome),));
@@ -412,13 +411,49 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         Ok(changed)
     }
 
+    /// The low bits of `v`, an input of a phi, if they are the same each time.
+    /// `narrowed` is the conversion that takes the tag out of the phi, if any:
+    /// then a payload above the tag may vary.
+    fn constant_input(body: &FunctionBody, narrowed: InstId, v: Value) -> Option<u64> {
+        let mut known = EMPTY;
+        if !literal_constant(body, v, &mut known) {
+            let tag = body.instructions.get(narrowed as usize)?;
+            known = truncated_mask(
+                tag,
+                v,
+                &body.temps,
+                &body.instructions,
+                &body.literals,
+                Some(&body.operands),
+            )?;
+        }
+        (known.kind == ValueKind::Integer).then_some(known.bits.low)
+    }
+
+    /// The conversion after the phis of a block, if it takes the low bits out
+    /// of one of them.
+    fn tag_of_a_phi(body: &FunctionBody, first: InstId) -> InstId {
+        let mut i = first;
+        while let Some(inst) = body.instructions.get(i as usize) {
+            if inst.op == Opcode::Phi {
+                i = inst.next;
+                continue;
+            }
+            let tag = inst.op == Opcode::Convert && ConvertOp(inst.sub) == ConvertOp::Trunc;
+            return if tag { i } else { kNoId };
+        }
+        kNoId
+    }
+
     // Whether some edge into the block brings an integer constant to one of
-    // its phis.
-    fn joins_a_literal(&self, s: BlockId) -> bool {
+    // its phis, or a word with a constant tag.
+    fn joins_a_constant(&self, s: BlockId) -> bool {
         let body = self.body();
         let Some(block) = body.blocks.get(s as usize) else {
             return false;
         };
+        let tag = Self::tag_of_a_phi(body, block.first);
+        let tagged = body.instructions.get(tag as usize).map(|tag| tag.ops[0]);
         let mut i = block.first;
         while let Some(inst) = body.instructions.get(i as usize) {
             if inst.op != Opcode::Phi {
@@ -426,12 +461,16 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             }
             let first = inst.extra_first as usize;
             let count = (inst.extra_count & !1) as usize;
+            let narrowed = match tagged {
+                Some(word) if word == Value::temp(inst.result) => tag,
+                _ => kNoId,
+            };
             if let Some(row) = body.operands.get(first..first + count)
                 && row
                     .as_chunks::<2>()
                     .0
                     .iter()
-                    .any(|pair| pair[1].is_literal() && pair[1].kind == ValueKind::Integer)
+                    .any(|pair| Self::constant_input(body, narrowed, pair[1]).is_some())
             {
                 return true;
             }
@@ -1087,6 +1126,18 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         if !switching && self.c.level >= 3 && copied != 0 {
             x = self.tested_copy(x, block.first, tail);
         }
+        // The pass over constant inputs looks at the word that holds the tag.
+        let mut narrowed = kNoId;
+        if self.literal_only && !switching && copied == 1 && pair_rhs.is(ValueKind::None) {
+            let tag = Self::tag_of_a_phi(body, block.first);
+            if let Some(inst) = instructions.get(tag as usize)
+                && x == Value::temp(inst.result)
+                && value_bits(inst.r#type) == qbits
+            {
+                narrowed = tag;
+                x = inst.ops[0];
+            }
+        }
         let on_true = if switching { kNoId } else { term.ops[1].index };
         let on_false = if switching { kNoId } else { term.ops[2].index };
         let Some((x_phi, pair_phi)) = Self::compared_phis(instructions, block.first, x, pair_rhs)
@@ -1113,6 +1164,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             on_true,
             on_false,
             x_phi,
+            narrowed,
             preds_begin,
             preds_end,
         }))

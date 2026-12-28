@@ -350,7 +350,7 @@ struct PhiCandidate {
 
 // On a particular incoming edge the high bits may carry a variable
 // payload while the low bits already determine the entire tag.
-fn truncated_mask(
+pub(super) fn truncated_mask(
     inst: &Instruction,
     input: Value,
     temps: &[Temp],

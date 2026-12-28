@@ -990,6 +990,14 @@ says so itself (`skip_zeros`). Where the mask is read again, keep it
 (`first_set`). Do this last, since few other passes have use for the type, and
 do not inline such a function into one without the fact.
 
+In `780-a-tag-below-its-payload` (`tests/regression/o3`), a result is one number
+with the tag in its low half and the value in the upper half. `x << 32` has the
+tag 0 whatever `x` is, so an edge that brings it to a test of the tag can go
+past the test, like one that brings a constant. In `walk` two joins ask for the
+tag of the same result, and only what `slow` returns has one to test. In
+`varying` the shift leaves a bit of the value in the low half, and the test
+stays.
+
 In `723-walks-of-one-loop`, several values move by a constant in every round:
 one counts up from zero, one counts down to zero, and a pointer walks to an
 end. Two that need the same number of rounds are at their ends in the same

@@ -579,6 +579,7 @@ struct CompareCandidate {
     on_true: BlockId,
     on_false: BlockId,
     x_phi: InstId,
+    narrowed: InstId,
     preds_begin: u32,
     preds_end: u32,
 }
@@ -2848,6 +2849,8 @@ fn split_masked_branch_compares(
 
 #[path = "jump_threading/branch_facts.rs"]
 mod branch_facts;
-use branch_facts::{add_nonzero_phi, entered_nonzero_dense, input_holds_nonzero, tested_dense};
+use branch_facts::{
+    add_nonzero_phi, entered_nonzero_dense, input_holds_nonzero, tested_dense, truncated_mask,
+};
 #[path = "jump_threading/merge_edges.rs"]
 mod merge_edges;

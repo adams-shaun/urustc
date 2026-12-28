@@ -1,0 +1,9 @@
+# explicit-outcomes
+
+# Only the answer of @slow has a tag to test, and it is tested once. The number
+# made in ^quick goes past the test.
+count(/convert trunc u32/) == 1 in @walk
+none(/convert trunc u32/) in @walk ^join
+none(/convert trunc u32/) in @walk ^value
+# Both ways to this test can have an odd tag.
+count(/convert trunc u32/) == 1 in @varying ^join
