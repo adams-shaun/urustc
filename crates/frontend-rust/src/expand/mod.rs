@@ -3016,9 +3016,10 @@ impl Session<'_> {
     fn config_error(&mut self, id: u32, file: u32, error: SourceError) -> ExpandError {
         let gates = &crate::configuration::CFG_GATES;
         if gates.iter().any(|gate| error.message == gate.message) {
+            let (file, offset) = self.state().physical(file, error.offset);
             return ExpandError {
                 file,
-                offset: error.offset,
+                offset,
                 message: error.message.into(),
                 notes: Vec::new(),
             };

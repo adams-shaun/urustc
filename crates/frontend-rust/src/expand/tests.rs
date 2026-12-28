@@ -507,6 +507,48 @@ fn removed_functions_take_their_definition_only_through_imports() {
     assert!(!view.lines().any(|line| bound(&line)));
 }
 
+/// An option that needs a feature is reported where it is written, also in a
+/// predicate that a macro passes on as a fragment.
+#[test]
+fn gated_options_are_reported_where_they_are_written() {
+    let gated =
+        "cfg(target_thread_local) requires cfg_target_thread_local or its actual macro allowance";
+    let at = |predicate: &str, argument: &str, option: &str| {
+        let matcher =
+            "macro_rules! m { ($e:FRAGMENT) => { #[cfg(PREDICATE)] fn f() {} } } m!(ARGUMENT);";
+        let source = |fragment| {
+            matcher
+                .replace("FRAGMENT", fragment)
+                .replace("PREDICATE", predicate)
+                .replace("ARGUMENT", argument)
+        };
+        for fragment in ["expr", "meta"] {
+            let source = source(fragment);
+            let offset = source.find(option).expect("the option");
+            let error = Err(format!("0: {offset}: {gated}"));
+            assert_eq!(crate_of(&source), error, "{source}");
+        }
+    };
+    at("target_thread_local", "unix", "target_thread_local");
+    at("$e", "target_thread_local", "target_thread_local");
+    at(
+        "$e",
+        "any(unix, target_thread_local)",
+        "target_thread_local",
+    );
+    at(
+        "any(unix, $e)",
+        "any(unix, target_thread_local)",
+        "target_thread_local",
+    );
+    // The first one of two counts.
+    at(
+        "any(target_thread_local, $e)",
+        "target_thread_local",
+        "target_thread_local",
+    );
+}
+
 #[test]
 fn attributed_statement_macros_expand_as_statements() {
     // rustc's `StmtKind::MacCall` keeps its attributes, and its output is

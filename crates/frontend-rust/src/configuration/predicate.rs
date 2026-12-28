@@ -362,23 +362,25 @@ impl Evaluator<'_> {
             },
             single: self.single,
             nested: true,
-            pending: self.pending.take(),
+            pending: None,
             gated: Vec::new(),
             demanded: self.demanded.is_some().then(Vec::new),
         };
         let nodes = forest.roots();
         let result = inner.predicate(nodes.start, nodes.end, 1);
         let (pending, gated, demanded) = (inner.pending, inner.gated, inner.demanded);
-        // What its parts report is at the fragment.
-        self.pending = pending.map(|gate| CfgError {
-            offset: start,
+        // What its parts report is at them. An earlier gate comes first.
+        self.pending = self.pending.take().or(pending.map(|gate| CfgError {
+            offset: root.lo + gate.offset,
             ..gate
-        });
-        let here = gated.into_iter().map(|(_, feature)| (start, feature));
+        }));
+        let here = gated
+            .into_iter()
+            .map(|(at, feature)| (root.lo + at, feature));
         self.gated.extend(here);
         if let (Some(all), Some(own)) = (&mut self.demanded, demanded) {
             let here = own.into_iter().map(|demand| Demand {
-                at: start,
+                at: root.lo + demand.at,
                 ..demand
             });
             all.extend(here);

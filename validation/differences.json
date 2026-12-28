@@ -2371,5 +2371,12 @@
   "before": "b32221fb5d8b88ff91343d77d584e166bdf2102d",
   "after": "bfd72e7ef800a3f1cfb9bfb9feef16c58bbd0d75",
   "reason": "Run the fixtures of `#[link]`, which no manifest named: the 56 imported ones, and 17 new ones for the other modifiers and forms."
+ },
+ {
+  "test": "rust-macro-expansion/tests/spec/bare-atomic/bare-macro-no-permission.rs",
+  "path": "rust-macro-expansion/tests/spec/bare-atomic/bare-macro-no-permission.rs.ref.stderr",
+  "before": "21c32f68befee2ec779d4c663afde92c73870919",
+  "after": "66f8300184501086c71cbfd40bc3ee53274bdb0b",
+  "reason": "A gated `cfg` option that a macro produces is reported where the macro writes it. The recorded offset, 205, was past the end of the file."
  }
 ]
