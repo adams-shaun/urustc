@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-auto-traits-of-closure-results/main.rs",
+  "source_sha256": "1b86a2b910e6a022744ef70bb69d6d24f2eb02d2fbb08f2b59bd87204551ed8d",
+  "opponents": [
+    {
+      "cfg": "SHARED",
+      "oracle": "`Worker<closure>` cannot be sent between threads safely"
+    },
+    {
+      "cfg": "OBJECT",
+      "oracle": "`Peekable<Map<Map<IntoIter<u32, 1>, fn(u32) -> Rc<u32, Global> {new}>, closure>>` cannot be sent between threads safely"
+    }
+  ],
+  "stdout": "Some(7) may be sent\nSome(1) 2\n[2, 4, 6]\n[\"<4>\", \"<6>\"]\n"
+}

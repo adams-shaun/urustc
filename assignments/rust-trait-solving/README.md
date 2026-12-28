@@ -672,6 +672,11 @@ an object has exactly the auto traits its type names. Otherwise safe code could
 
 A type without an implementation of its own has an auto trait when its parts do.
 A closure's parts are [the values it captures](../../validation/suite/rust-trait-solving/tests/spec/hosted-auto-traits-of-captures/main.rs).
+Its result is no part of it, but it can be the type of
+[a field elsewhere](../../validation/suite/rust-trait-solving/tests/spec/hosted-auto-traits-of-closure-results/main.rs):
+`Peekable<Map<I, F>>` keeps a value that `F` returned. While the function around
+the closure is still being typed, neither its captures nor its result may be
+known. Let the proof hold for now, and prove it again when they are.
 The pointer inside a `Vec` or a `NonNull` has a pattern type, which no
 implementation names: it has the auto traits of the pointer that it restricts.
 Every proof that walks through a type's parts needs this rule.

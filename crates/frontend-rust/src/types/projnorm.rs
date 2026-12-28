@@ -2364,7 +2364,7 @@ impl Body<'_, '_> {
 
 /// Whether a projection in `ty` is of a closure whose environment capture
 /// analysis has not stated ([`super::ty::Types::unstated_closure`]).
-fn projects_unstated(types: &super::ty::Types, ty: TyId) -> bool {
+pub(super) fn projects_unstated(types: &super::ty::Types, ty: TyId) -> bool {
     let mut stack = vec![ty];
     let mut seen: FxMap<TyId, ()> = FxMap::default();
     while let Some(t) = stack.pop() {

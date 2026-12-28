@@ -656,6 +656,13 @@ impl Body<'_, '_> {
                                 let env = self.env();
                                 f = self.cx.normalize_assuming(f, &env);
                                 pure = false;
+                                // The result of a closure whose signature is
+                                // still open (`Peekable<Map<I, F>>`): a wait.
+                                let types = &self.cx.out.types;
+                                if super::projnorm::projects_unstated(types, f) {
+                                    self.cx.closure_owed.waits += 1;
+                                    continue;
+                                }
                             }
                             kids.push(T::canon(f));
                         }
