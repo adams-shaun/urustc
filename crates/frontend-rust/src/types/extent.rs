@@ -113,6 +113,17 @@ pub(super) trait Counted {
     fn sizes(&self, to: &mut Vec<(&'static str, u64)>);
 }
 
+impl<C: Counted> Counted for Box<C> {
+    fn count(&self, census: &mut Census) {
+        C::count(self, census);
+    }
+
+    #[cfg(test)]
+    fn sizes(&self, to: &mut Vec<(&'static str, u64)>) {
+        C::sizes(self, to);
+    }
+}
+
 /// Places each field of a structure:
 /// - `carried`: a body's results, which [`super::ahead`] takes over;
 /// - `dropped`: answers that are found again where they are missing;

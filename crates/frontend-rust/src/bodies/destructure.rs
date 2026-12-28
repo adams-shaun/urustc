@@ -73,7 +73,7 @@ impl Builder<'_> {
                     let base = places[parent as usize];
                     let parent = &entries[parent as usize];
                     let input = self.ty(parent.outer);
-                    let known = (&self.typed.types, &self.typed.adts);
+                    let known = (&self.typed.types, &*self.typed.adts);
                     let part = e.part(parent, input, known, |init| {
                         Some(self.fact(init, |fact| match fact {
                             Fact::Field(field) => Some(field),

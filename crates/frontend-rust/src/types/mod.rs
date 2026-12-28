@@ -1047,15 +1047,15 @@ pub struct Typed {
     /// the definition, for the body phases that follow.
     pub refs: FxMap<u64, u32>,
     /// The struct and enum declarations.
-    pub adts: adt::Adts,
+    pub adts: Box<adt::Adts>,
     /// The struct and enum declarations under construction: typing's
     /// own, which [`Typed::adts`] receives once typing ends
     /// ([`witness::release`]; [`Cx::with_records`] lends them before).
-    pub records: adt::Adts,
+    pub records: Box<adt::Adts>,
     /// Every canonical type's layout.
     pub layouts: layout::Layouts,
     /// The selected patterns, matches and their coverage.
-    pub patterns: select::Patterns,
+    pub patterns: Box<select::Patterns>,
     /// The lifetime generics of each function, aggregate and alias with
     /// lifetime parameters or predicates, by definition.
     pub generics: FxMap<u32, Generics>,
@@ -1096,7 +1096,7 @@ pub struct Typed {
     /// The item bounds of the projections no scope assumes any of.
     item_bounds: itembounds::ItemBounds,
     /// The semantic view's inventories and selections.
-    pub semantic: semantic::Semantic,
+    pub semantic: Box<semantic::Semantic>,
     /// The trait view's result contracts and retained normalizations.
     pub assoc: assoc_view::AssocView,
     /// The values of the integer constant items named as a division's
@@ -2213,10 +2213,10 @@ impl Typed {
             node_types,
             facts: Vec::new(),
             refs: FxMap::default(),
-            adts: adt::Adts::new(k),
-            records: adt::Adts::new(k),
+            adts: Box::new(adt::Adts::new(k)),
+            records: Box::new(adt::Adts::new(k)),
             layouts: layout::Layouts::new(),
-            patterns: select::Patterns::default(),
+            patterns: Default::default(),
             generics: FxMap::default(),
             early_order: FxMap::default(),
             lifetimes: Vec::new(),
@@ -2233,7 +2233,7 @@ impl Typed {
             opaques: opaque::Opaques::default(),
             revealed: FxMap::default(),
             item_bounds: itembounds::ItemBounds::default(),
-            semantic: semantic::Semantic::default(),
+            semantic: Default::default(),
             assoc: assoc_view::AssocView::default(),
             layout_only: 0..0,
             view_only: Vec::new(),
