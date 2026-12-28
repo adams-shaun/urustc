@@ -1543,6 +1543,21 @@
       }
     },
     {
+      "name": "checked-constants",
+      "base": "diagnostics",
+      "files": [
+        "constants.rs"
+      ],
+      "args": [
+        "--edition=2024",
+        "--emit=metadata",
+        "--check-cfg",
+        "cfg(narrow)",
+        "constants.rs"
+      ],
+      "status": 0
+    },
+    {
       "name": "cdylib-and-rlib",
       "files": [
         "dual.rs",
@@ -4427,6 +4442,23 @@
       "args": [
         "--edition=2024",
         "transmuted.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "checked-constant-panics",
+      "files": [
+        "constants.rs"
+      ],
+      "format": "human",
+      "position": "constants.rs:33:15",
+      "args": [
+        "--edition=2024",
+        "--emit=metadata",
+        "--check-cfg",
+        "cfg(narrow)",
+        "--cfg=narrow",
+        "constants.rs"
       ],
       "status": 1
     }

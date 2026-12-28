@@ -117,6 +117,7 @@ pub(super) fn lower_program(
         unwind: expanded.state.config.unwind,
         overflow_checks: !request.wrapping,
         object_view: request.wants.program || request.wants.object_view,
+        values_only: request.until == super::Until::Checked,
         native: request.wants.program && !request.wants.text,
     };
     let mut plan = plan.unwrap_or_default();

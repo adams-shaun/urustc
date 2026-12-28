@@ -646,31 +646,14 @@ pub fn lower_crate(
     lower.link_exports(&unit.linkage.exported, |def| {
         unit.linkage.symbol(k, def).to_owned()
     })?;
-    // Every closed constant and static initializer is evaluated, used or
-    // not, in definition order (an unused one's fault is an error). One
-    // outside the machine (a pattern's constant the typer evaluated)
-    // waits for a use. A `global_asm!` constant is its block instead,
-    // lowered before the functions' blocks.
-    let mut module_asms = Vec::new();
-    for def in initialized {
-        if matches!(k.defs[def as usize].kind, DefKind::Const | DefKind::Static)
-            && lower.init_of[def as usize] != NONE
-            && !typed.is_assoc_const(k, def)
-        {
-            if lower.is_global_asm(def) {
-                module_asms.push(def);
-                continue;
-            }
-            match lower.evaluate(def) {
-                Err(error)
-                    if error.message == UNSUPPORTED || error.message == data::IMPORTED_VALUE => {}
-                evaluated => evaluated?,
-            }
-        }
-    }
+    let module_asms = lower.closed_values(initialized)?;
     lower.inherent_constants(unit);
     if let Err((def, message)) = lower.check_deferred() {
         return Err(lower.value_error(def, message));
+    }
+    // What functions ask of generic types' constants is the program's.
+    if unit.values_only {
+        return Ok(lower.p);
     }
     let first = k.defs.len() as u32;
     // A suppressed inline constant's value is never read but as a
@@ -771,6 +754,36 @@ pub fn lower_crate(
 }
 
 impl Lower<'_> {
+    /// Every closed constant and static initializer of `initialized` is
+    /// evaluated, used or not, in definition order (an unused one's fault
+    /// is an error). One outside the machine (a pattern's constant the
+    /// typer evaluated) waits for a use. A `global_asm!` constant is its
+    /// block instead, lowered before the functions' blocks: these are
+    /// returned.
+    fn closed_values(&mut self, initialized: Vec<u32>) -> LResult<Vec<u32>> {
+        let mut module_asms = Vec::new();
+        for def in initialized {
+            if !matches!(
+                self.k.defs[def as usize].kind,
+                DefKind::Const | DefKind::Static
+            ) || self.init_of[def as usize] == NONE
+                || self.typed.is_assoc_const(self.k, def)
+            {
+                continue;
+            }
+            if self.is_global_asm(def) {
+                module_asms.push(def);
+                continue;
+            }
+            match self.evaluate(def) {
+                Err(error)
+                    if error.message == UNSUPPORTED || error.message == data::IMPORTED_VALUE => {}
+                evaluated => evaluated?,
+            }
+        }
+        Ok(module_asms)
+    }
+
     /// Lowers the demanded procedures until none is left. Pending data
     /// relocations are materialized after the last procedure; a
     /// procedure their values name is lowered after them.

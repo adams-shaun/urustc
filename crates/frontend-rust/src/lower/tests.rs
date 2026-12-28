@@ -98,6 +98,7 @@ fn lowered(
         platform: Default::default(),
         overflow_checks: true,
         object_view: false,
+        values_only: false,
         native,
     };
     let promoted = crate::names::FxMap::default();

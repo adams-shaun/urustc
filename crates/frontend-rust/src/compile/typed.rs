@@ -219,6 +219,17 @@ pub(super) fn compile(
     }
     drop(held);
     if request.until == Until::Checked {
+        built.drop_checked_only();
+        // Constants and statics are evaluated whether a program is made or
+        // not. No function is a root.
+        lowering::lower_program(
+            expanded,
+            &mut typed,
+            built,
+            (None, &Default::default(), &[]),
+            request,
+            (plan, &mut promoted, retained),
+        )?;
         return kept(expanded, typed);
     }
     // No phase after the loan check reads the checked-only bodies; the

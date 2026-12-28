@@ -201,7 +201,10 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
 4. **Let Cargo decide when to rebuild.** Report the inputs of this unit in
    its dep-info. A change to a library must reach its dependents. A change
    confined to the program must leave its dependencies reusable.
-   `cargo check` can use metadata alone. A native link needs the corresponding
+   `cargo check` can use metadata alone. It makes no program, yet it
+   [evaluates each free constant and static](../../validation/suite/rust-cargo-builds/tests/diagnostics/constants.rs)
+   and reports one that panics. The constants of generic types wait for the
+   build that instantiates them. A native link needs the corresponding
    objects. Check that the provider is the build its dependents used,
    even when a later build reused the same crate name and output paths.
    Reject incompatible or incomplete artifacts with a diagnostic.
