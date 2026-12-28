@@ -731,7 +731,8 @@ impl Lower<'_> {
     /// `t`.
     fn load_of(&mut self, frame: Frame, (t, offset): (TyId, u32), ty: Ty, at: At) -> Operand {
         match at.addr {
-            Addr::Slot(_) | Addr::Global(_) => self.load_at(frame, ty, at),
+            Addr::Slot(slot) => self.load_valid((t, offset), ty, Operand::Slot(slot)),
+            Addr::Global(_) => self.load_at(frame, ty, at),
             _ => {
                 let ptr = self.ptr(frame, at);
                 self.load_valid((t, offset), ty, ptr)

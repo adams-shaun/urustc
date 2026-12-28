@@ -159,7 +159,9 @@ says so where it is read and where a function takes it. A `char` is below
 an `Option<bool>` is below 3. A type with a negative discriminant has no such
 limit, nor has a `NonZeroU8`, which can have every value but the lowest. A
 `MaybeUninit<Kind>` can hold any byte, so say nothing of it even though a
-`Kind` has the same size.
+`Kind` has the same size. A local variable needs it as much as a place behind a
+pointer: a `match` on a copy of a value tests the tag in the copy, and the
+optimizer replaces that read by one of the original.
 
 An [element's address](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-element-addresses/main.rs)
 is the array's address plus the index times the element's size. For a

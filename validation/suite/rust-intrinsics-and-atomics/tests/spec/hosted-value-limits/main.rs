@@ -28,7 +28,7 @@ enum Signed {
 }
 
 /// The tag stands before the fields.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 enum Step {
     Field(u32),
     Elements(u64, u64),
@@ -78,6 +78,18 @@ fn length(step: &Step) -> u64 {
     }
 }
 
+/// The tag that decides is the one in the copy.
+#[unsafe(no_mangle)]
+#[inline(never)]
+fn length_of_copy(steps: &[Step], at: usize) -> u64 {
+    let step = steps[at];
+    match step {
+        Step::Field(at) => u64::from(at),
+        Step::Elements(from, to) => to - from,
+        Step::Deref => 0,
+        Step::Slice(parts) => u64::from(parts[4]),
+    }
+}
 #[unsafe(no_mangle)]
 #[inline(never)]
 fn any_byte(byte: &u8) -> u32 {
@@ -117,6 +129,10 @@ fn main() {
     for step in black_box(&steps) {
         println!("{step:?} {}", length(step));
     }
+    for at in 0..steps.len() {
+        print!("{} ", length_of_copy(black_box(&steps), at));
+    }
+    println!();
     println!("{}", any_byte(&black_box(255)));
     let most = NonZeroU8::MAX;
     println!("{}", given_others(black_box(255), black_box(most), black_box(Signed::Down)));

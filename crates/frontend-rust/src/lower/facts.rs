@@ -150,8 +150,8 @@ impl Lower<'_> {
         (start + count >= end && limit < end).then_some(limit as u64)
     }
 
-    /// Loads the integer of type `ty` at `ptr`, byte `offset` of a value of
-    /// type `t`.
+    /// Loads the integer of type `ty` at `ptr`, an address or a slot that holds
+    /// byte `offset` of a value of type `t`.
     pub(super) fn load_valid(&mut self, (t, offset): (TyId, u32), ty: Ty, ptr: Operand) -> Operand {
         let limit = self.limit_at(t, offset, ty).and_then(Limit::new);
         let dst = self.temp();
@@ -162,7 +162,10 @@ impl Lower<'_> {
                 ptr,
                 limit,
             },
-            None => Inst::LoadPtr { dst, ty, ptr },
+            None => match ptr {
+                Operand::Slot(slot) => Inst::Load { dst, ty, slot },
+                ptr => Inst::LoadPtr { dst, ty, ptr },
+            },
         });
         Operand::Temp(dst)
     }

@@ -1216,6 +1216,17 @@ impl Lower<'_> {
             Inst::Load { dst, ty, slot } if let Some(ptr) = self.slot_param(slot) => {
                 Inst::LoadPtr { dst, ty, ptr }
             }
+            Inst::LoadBelow {
+                dst,
+                ty,
+                ptr: Operand::Slot(slot),
+                limit,
+            } if let Some(ptr) = self.slot_param(slot) => Inst::LoadBelow {
+                dst,
+                ty,
+                ptr,
+                limit,
+            },
             Inst::Store { ty, value, slot } if let Some(ptr) = self.slot_param(slot) => {
                 Inst::StorePtr { ty, value, ptr }
             }

@@ -629,6 +629,17 @@ impl<'a> Lower<'a> {
                 let ptr = self.frame_address(at);
                 Inst::LoadPtr { dst, ty, ptr }
             }
+            Inst::LoadBelow {
+                dst,
+                ty,
+                ptr: Operand::Slot(slot),
+                limit,
+            } if let Some(at) = offset(slot) => Inst::LoadBelow {
+                dst,
+                ty,
+                ptr: self.frame_address(at),
+                limit,
+            },
             Inst::Store { ty, value, slot } if let Some(at) = offset(slot) => {
                 let ptr = self.frame_address(at);
                 Inst::StorePtr { ty, value, ptr }
