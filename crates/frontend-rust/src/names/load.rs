@@ -133,6 +133,7 @@ pub fn load_generated(
         generated: Some((at.file, ext)),
         expanding: true,
         owners: Vec::new(),
+        gone: FxMap::default(),
     };
     let ctx = Ctx {
         module: at.module,
@@ -183,6 +184,7 @@ pub fn load_guest(
         generated: None,
         expanding: true,
         owners: Vec::new(),
+        gone: FxMap::default(),
     };
     let result = loader.guest_root(root);
     *parts.names = loader.names;
@@ -249,6 +251,9 @@ struct Loader<'p> {
     /// items aside, and whether an attribute macro takes it or something
     /// around it, once a module in it asked.
     owners: Vec<(NodeId, Option<bool>)>,
+    /// Per file being walked: its `mod` items to remove, whose own files
+    /// are not configured.
+    gone: FxMap<u32, Vec<std::ops::Range<u32>>>,
 }
 
 /// What the inner attributes of a crate's root say of the crate.
@@ -347,6 +352,7 @@ pub fn load(
         generated: None,
         expanding,
         owners: Vec::new(),
+        gone: FxMap::default(),
     };
     let krate = loader.names.intern("crate");
     loader.parse_file(root.text, own)?;
@@ -531,6 +537,7 @@ impl Loader<'_> {
 
     /// Walks the items under `root` depth-first.
     fn walk_from(&mut self, ctx: Ctx, root: NodeId) -> Result<(), NameError> {
+        let file = ctx.file;
         let mut contexts = vec![ctx];
         let mut stack = vec![Step::Node(root, 0)];
         let mut scratch = Vec::new();
@@ -539,6 +546,7 @@ impl Loader<'_> {
                 Step::Node(node, at) => (node, at),
                 Step::Leave(file) => {
                     self.active[file as usize] -= 1;
+                    self.settle(file);
                     continue;
                 }
                 Step::LeaveOwner => {
@@ -602,7 +610,16 @@ impl Loader<'_> {
             walk::children(&source.ast, owned, &mut scratch);
             stack.extend(scratch.iter().rev().map(|&child| Step::Node(child, next)));
         }
+        self.settle(file);
         Ok(())
+    }
+
+    /// Removes from `file`, which the walk leaves, the `mod` items whose
+    /// files are not configured.
+    fn settle(&mut self, file: u32) {
+        if let Some(gone) = self.gone.remove(&file) {
+            self.files[file as usize].configured.remove(gone);
+        }
     }
 
     /// The configured attributes of `node` in file `file`.
@@ -816,12 +833,14 @@ impl Loader<'_> {
         if walk::active(&own.ast, &own.configured, own.ast.root()).is_none() {
             let key = super::node_key(ctx.unit, item_node.index());
             self.plan_of.remove(&key);
-            self.children.retain(|_, child| *child != module);
-            let parent = &mut self.files[file_id as usize];
+            if self.children.get(&(ctx.module, name)) == Some(&module) {
+                self.children.remove(&(ctx.module, name));
+            }
+            let parent = &self.files[file_id as usize];
             let outer = attributed.unwrap_or(item_node);
             let first = parent.ast.owner_start(outer).unwrap_or(outer.index());
-            parent.configured.remove_later(first..outer.index() + 1);
-            parent.configured.settle_removed();
+            let gone = self.gone.entry(file_id).or_default();
+            gone.push(first..outer.index() + 1);
             return Ok(None);
         }
         let source = &self.files[file as usize];

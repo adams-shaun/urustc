@@ -352,11 +352,15 @@ impl Linter<'_> {
             return Err(LintError::new(file, at, UNSUPPORTED));
         }
         let mut found = Vec::new();
+        let mut uncovered = None;
         for (p, &owner) in pending.into_iter().zip(&owners) {
             for lint in &p.lints {
                 let (offset, itself) = (lint.offset, lint.itself);
-                let known =
-                    lint.known && (!lint.dead || self.covers_dead_code(owner, p.file, p.owned));
+                let known = lint.known
+                    && (!lint.dead
+                        || !uncovered
+                            .get_or_insert_with(|| self.uncovered())
+                            .within(self.k, owner, p.file, p.owned));
                 // rustc's place, which its command line's report states.
                 let at = if hosted { offset } else { p.at };
                 let (file, reason) = (p.file, p.reason.clone());

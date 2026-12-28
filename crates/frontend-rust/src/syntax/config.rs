@@ -129,10 +129,16 @@ impl Configured {
     /// disabled subtrees they contain, so the list stays sorted and
     /// disjoint without shifting it once per removal.
     pub fn settle_removed(&mut self) {
-        if self.removed.is_empty() {
+        let removed = std::mem::take(&mut self.removed);
+        self.remove(removed);
+    }
+
+    /// Disables the subtrees `removed`, as [`Configured::settle_removed`]
+    /// the queued ones.
+    pub fn remove(&mut self, mut removed: Vec<Range<u32>>) {
+        if removed.is_empty() {
             return;
         }
-        let mut removed = std::mem::take(&mut self.removed);
         for range in &removed {
             self.mark_disabled(range.clone());
         }

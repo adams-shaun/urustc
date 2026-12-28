@@ -118,41 +118,71 @@ pub fn check(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
     Ok(())
 }
 
-impl Linter<'_> {
-    /// Whether the lint covers all that rustc's may report for an attribute
-    /// on `node` of unit `file`, whose levels are definition `owner`'s: all
-    /// that the crate, a module, an item or a variant declares.
-    pub(super) fn covers_dead_code(&self, owner: u32, file: u32, node: NodeId) -> bool {
-        let k = self.k;
+/// The crate's definitions that rustc's lint may report and this one does
+/// not.
+pub(super) struct Uncovered {
+    /// The modules that hold one, themselves or in a module within.
+    modules: FxMap<u32, ()>,
+    /// The file and the span of each.
+    spans: Vec<(u32, u32, u32)>,
+}
+
+impl Uncovered {
+    /// Whether any is in the module, item or variant of an attribute on
+    /// `node` of unit `file`, whose levels are definition `owner`'s; a
+    /// field counts as one.
+    pub(super) fn within(&self, k: &Crate, owner: u32, file: u32, node: NodeId) -> bool {
         let ast = &k.files[file as usize].ast;
-        let span = match ast.node(node).kind {
-            Kind::FieldDef(_) => return false,
-            _ => ast.node(node).span,
+        if matches!(ast.node(node).kind, Kind::FieldDef(_)) {
+            return true;
+        }
+        if owner == k.root_def || k.defs[owner as usize].kind == DefKind::Module {
+            return self.modules.contains_key(&owner);
+        }
+        // Nodes nest: the first that starts within the span ends in it,
+        // but for one around it that starts where it does.
+        let span = ast.node(node).span;
+        let holds = |from: usize| {
+            (self.spans.get(from))
+                .is_some_and(|&(f, lo, hi)| f == file && span.lo <= lo && hi <= span.hi)
         };
-        let d = k.defs[owner as usize];
-        let module = (d.kind == DefKind::Module)
-            .then(|| k.modules.iter().position(|m| m.def == owner))
-            .flatten();
-        let holds = |inner: &Def| match module {
-            Some(module) => {
-                let mut at = match inner.scope {
-                    NONE => return false,
-                    scope => k.scopes[scope as usize].module,
+        let at = |lo: u32| self.spans.partition_point(|s| (s.0, s.1) < (file, lo));
+        holds(at(span.lo)) || holds(at(span.lo + 1))
+    }
+}
+
+impl Linter<'_> {
+    /// The crate's definitions the lint does not cover.
+    pub(super) fn uncovered(&self) -> Uncovered {
+        let k = self.k;
+        let mut out = Uncovered {
+            modules: FxMap::default(),
+            spans: Vec::new(),
+        };
+        for def in k.own_defs() {
+            let d = &k.defs[def as usize];
+            if self.covers(d) {
+                continue;
+            }
+            if d.scope != NONE {
+                let mut at = k.scopes[d.scope as usize].module;
+                let def = |module| match k.module_def(module) {
+                    NONE => k.root_def,
+                    def => def,
                 };
-                while at != NONE && at as usize != module {
+                while at != NONE && out.modules.insert(def(at), ()).is_none() {
                     at = k.modules[at as usize].parent;
                 }
-                at != NONE
             }
-            None if inner.file != file || inner.node == NONE => false,
-            None => {
-                let inner = ast.node(NodeId::from_index(inner.node)).span;
-                span.lo <= inner.lo && inner.hi <= span.hi
+            if d.file != NONE && d.node != NONE {
+                let node = k.files[d.file as usize]
+                    .ast
+                    .node(NodeId::from_index(d.node));
+                out.spans.push((d.file, node.span.lo, node.span.hi));
             }
-        };
-        (k.own_defs())
-            .map(|def| k.defs[def as usize])
-            .all(|inner| !holds(&inner) || self.covers(&inner))
+        }
+        out.spans.sort_unstable();
+        out
     }
 
     /// Whether the lint would report definition `d`, or rustc's never does.
