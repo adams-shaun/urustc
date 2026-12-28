@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+# The marks travel alone, without the rest of the word.
+none(/65536/) in @sum_marked
+none(/binary or/) in @sum_marked
+count(/phi u16/) == 2 in @sum_marked
+none(/phi i32/) in @sum_marked

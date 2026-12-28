@@ -1,0 +1,123 @@
+global @groups : obj<8x8> = {
+  i64 -9223370799904194551
+}
+
+function @sum_marked(%groups : ptr, %marks0 : u16, %rest0 : u16, %count : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %none = cmp eq i64 %count, 0
+    branch %none, ^done, ^next
+
+  block ^next:
+    %t2 = phi u16 [^entry: %marks0, ^take: %without]
+    %left = phi i64 [^entry: %count, ^take: %fewer]
+    %sum = phi i64 [^entry: 0, ^take: %more]
+    %at = phi ptr [^entry: %groups, ^take: %here]
+    %empty = cmp eq u16 %t2, 0
+    branch %empty, ^search, ^take
+
+  block ^search:
+    %from = phi ptr [^next: %at, ^search: %to]
+    %to = index i8 %from, 2
+    %group = load u16 %to
+    %still = cmp eq u16 %group, 0
+    branch %still, ^search, ^take
+
+  block ^take:
+    %t11 = phi u16 [^next: %t2, ^search: %group]
+    %here = phi ptr [^next: %at, ^search: %to]
+    %set32 = convert zext u32 u16 %t11
+    %place = unary ctz u32 %set32
+    %less = binary sub u16 %t11, 1
+    %without = binary and u16 %less, %t11
+    %p64 = convert zext i64 u32 %place
+    %more = binary add i64 %sum, %p64
+    %fewer = binary sub i64 %left, 1
+    %end = cmp eq i64 %fewer, 0
+    branch %end, ^done, ^next
+
+  block ^done:
+    %result = phi i64 [^entry: 0, ^take: %more]
+    return i64 %result
+}
+function @last_word(%groups : ptr, %marks0 : u16, %rest0 : u16, %count : i64, %out : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    %low0 = convert zext i32 u16 %marks0
+    %wide0 = convert zext i32 u16 %rest0
+    %high0 = binary shl i32 %wide0, 16
+    %start = binary or i32 %low0, %high0
+    %t5 = binary and i64 %count, -4
+    branch %t5, ^loop_preheader_1, ^wide_tail_4
+
+  block ^loop_preheader_1:
+    %t6 = binary and i64 %count, 3
+    jump ^unrolled_2
+
+  block ^unrolled_2:
+    %t7 = phi i64 [^loop_preheader_1: %count, ^unrolled_2: %t26]
+    %t8 = phi ptr [^loop_preheader_1: %groups, ^unrolled_2: %t25]
+    %t9 = phi i32 [^loop_preheader_1: %start, ^unrolled_2: %t24]
+    %t10 = convert trunc u16 i32 %t9
+    %t11 = load u16 %t8
+    %t12 = binary xor u16 %t10, %t11
+    %t13 = binary and i32 %t9, -65536
+    %t14 = index i8 %t8, 2
+    %t15 = load u16 %t14
+    %t16 = binary xor u16 %t12, %t15
+    %t17 = index i8 %t8, 4
+    %t18 = load u16 %t17
+    %t19 = binary xor u16 %t16, %t18
+    %t20 = index i8 %t8, 6
+    %t21 = load u16 %t20
+    %t22 = binary xor u16 %t19, %t21
+    %t23 = convert zext i32 u16 %t22
+    %t24 = binary or i32 %t13, %t23
+    %t25 = index i8 %t8, 8
+    %t26 = binary sub i64 %t7, 4
+    %t27 = cmp ne i64 %t6, %t26
+    branch %t27, ^unrolled_2, ^loop_exit_3
+
+  block ^loop_exit_3:
+    %t28 = cmp eq i64 %t26, 0
+    branch %t28, ^done, ^wide_tail_4
+
+  block ^wide_tail_4:
+    %t29 = phi i64 [^entry: %count, ^loop_exit_3: %t26]
+    %t30 = phi ptr [^entry: %groups, ^loop_exit_3: %t25]
+    %t31 = phi i32 [^entry: %start, ^loop_exit_3: %t24]
+    jump ^next
+
+  block ^next:
+    %left = phi i64 [^wide_tail_4: %t29, ^next: %fewer]
+    %at = phi ptr [^wide_tail_4: %t30, ^next: %to]
+    %word = phi i32 [^wide_tail_4: %t31, ^next: %new]
+    %marks = convert trunc u16 i32 %word
+    %group = load u16 %at
+    %both = binary xor u16 %marks, %group
+    %wide = convert zext i32 u16 %both
+    %upper = binary and i32 %word, -65536
+    %new = binary or i32 %upper, %wide
+    %to = index i8 %at, 2
+    %fewer = binary sub i64 %left, 1
+    %end = cmp eq i64 %fewer, 0
+    branch %end, ^done, ^next
+
+  block ^done:
+    %t44 = phi i32 [^next: %new, ^loop_exit_3: %t24]
+    store i32 %t44, %out
+    return void
+}
+function @main() -> i64 [role=entry, binding=strong] {
+  slot $out : i32
+
+  block ^entry:
+    %p = addr @groups
+    %o = addr $out
+    %a = call i64 @sum_marked(%p, 6, 4660, 5)
+    call void @last_word(%p, 1, 4661, 4, %o)
+    %w = load i32 %o
+    %a1 = cmp eq i64 %a, 31
+    %w1 = cmp eq i32 %w, 305496360
+    %both = binary and i64 %a1, %w1
+    %bad = cmp eq i64 %both, 0
+    return i64 %bad
+}

@@ -440,33 +440,53 @@ fn narrows(inst: &Instruction) -> bool {
     }
 }
 
-// Does the `and` instruction `id` only keep a part of `phi` for its next value?
-// Its one reader joins that part with a new one, and only `phi` reads the join.
-// The parts then replace all three. `uses` is counted when first asked.
-fn keeps_a_part(
-    body: &FunctionBody,
-    phi: InstId,
-    id: InstId,
-    uses: &mut Vec<u32>,
-) -> Result<bool, BadAlloc> {
-    let phi = &body.instructions[phi as usize];
-    let kept = Value::temp(body.instructions[id as usize].result);
-    let first = phi.extra_first as usize;
-    let row = &body.operands[first..first + (phi.extra_count & !1) as usize];
-    let join = row.as_chunks::<2>().0.iter().find_map(|pair| {
-        producer_inst(body, pair[1]).filter(|join| {
-            join.op == Opcode::Binary
-                && BinaryOp(join.sub) == BinaryOp::Or
-                && join.ops[..2].contains(&kept)
-        })
-    });
-    let Some(join) = join else {
-        return Ok(false);
-    };
-    if uses.is_empty() {
-        count_uses(body, uses)?;
+/// A part of a phi that an `and` keeps, for the next value of a candidate.
+struct Kept {
+    part: TempId,
+    /// Joins the part with a new one.
+    join: TempId,
+    reader: u32,
+}
+
+fn kept_parts(body: &FunctionBody, cands: &[Candidate]) -> Result<Vec<Kept>, BadAlloc> {
+    let mut kept = Vec::new();
+    for (reader, cand) in cands.iter().enumerate() {
+        for v in arms(body, &body.instructions[cand.phi_id as usize]) {
+            let Some(join) = producer_inst(body, v)
+                .filter(|join| join.op == Opcode::Binary && BinaryOp(join.sub) == BinaryOp::Or)
+            else {
+                continue;
+            };
+            for part in &join.ops[..2] {
+                if producer_inst(body, *part).is_some_and(|def| {
+                    def.op == Opcode::Binary && BinaryOp(def.sub) == BinaryOp::And
+                }) {
+                    vector::push(
+                        &mut kept,
+                        Kept {
+                            part: part.index,
+                            join: join.result,
+                            reader: reader as u32,
+                        },
+                    )?;
+                }
+            }
+        }
     }
-    Ok(uses[kept.index as usize] == 1 && uses[join.result as usize] == 1)
+    kept.sort_unstable_by_key(|kept| kept.part);
+    Ok(kept)
+}
+
+/// The places in `kept` of the part `part`, if only the next values of
+/// candidates read it. The parts of those then replace the `and` and the join.
+fn only_kept(kept: &[Kept], uses: &[u32], part: TempId) -> std::ops::Range<usize> {
+    let first = kept.partition_point(|kept| kept.part < part);
+    let count = kept[first..].partition_point(|kept| kept.part == part);
+    let once = uses[part as usize] == 1
+        && kept[first..]
+            .first()
+            .is_some_and(|kept| uses[kept.join as usize] == count as u32);
+    first..first + if once { count } else { 0 }
 }
 
 // Does an instruction read a part of any of these phis? In few bodies one does,
@@ -497,7 +517,9 @@ fn classify_packed_uses(
     if !any_narrowed(body, cand_of) {
         return Ok(false);
     }
+    // Both are made when the first `and` asks.
     let mut uses = Vec::new();
+    let mut kept = Vec::new();
     // Candidates no use has ruled out yet.
     let mut open = cands.len();
     for &b in &body.layout {
@@ -551,9 +573,19 @@ fn classify_packed_uses(
                 } else if inst.op == Opcode::Binary
                     && BinaryOp(inst.sub) == BinaryOp::And
                     && inst.ops[1].is(ValueKind::Integer)
-                    && keeps_a_part(body, cands[ci].phi_id, i, &mut uses)?
+                    && let readers = {
+                        if uses.is_empty() {
+                            count_uses(body, &mut uses)?;
+                            kept = kept_parts(body, cands)?;
+                        }
+                        only_kept(&kept, &uses, inst.result)
+                    }
+                    && !readers.is_empty()
                 {
-                    // Nothing is left that reads it.
+                    // Nothing is left that reads it, unless a reader stays whole.
+                    for kept in &kept[readers] {
+                        vector::push(&mut cands[kept.reader as usize].dependents, ci as u32)?;
+                    }
                 } else if inst.op == Opcode::Phi && cand_of[inst.result as usize] != kNoId {
                     let reader = cand_of[inst.result as usize] as usize;
                     vector::push(&mut cands[reader].dependents, ci as u32)?;

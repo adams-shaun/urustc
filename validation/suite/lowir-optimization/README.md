@@ -1295,6 +1295,12 @@ three moves. Load both at once if they lie next to each other and nothing betwee
 the two loads can write there. The store into the private copy cannot (`signs`),
 but a store through another pointer can (`signs_between`).
 
+In `799-a-mask-between-three-phis` (`tests/regression/o3`), the marks of a group
+share a word with a half that nothing reads. Give them phis of their own as in
+`662-packed-phi`, although the rest of the word passes through several phis before
+it comes back to the first one. If one of these phis is read as a whole, the
+others stay whole as well (`last_word`).
+
 In `750-a-variant-found-by-a-mask`, the number of an enum's variant is computed
 from a tag without a branch: `tag - 250` where that is below 2, and 2 anywhere
 else. This is a function in a few pieces, each of them a constant or the tag
