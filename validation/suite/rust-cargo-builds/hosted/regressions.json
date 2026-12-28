@@ -1328,6 +1328,7 @@
     "pa24/tests/hosted-closure-type-tests.json",
     "pa24/tests/hosted-deferred-closure-captures.json",
     "pa24/tests/hosted-if-let-captures.json",
+    "pa24/tests/hosted-impls-over-own-closures.json",
     "pa24/tests/hosted-nested-captures-2018.json",
     "pa25/tests/hosted-const-projected-alignment.json",
     "pa25/tests/hosted-foreign-static-borrows.json",

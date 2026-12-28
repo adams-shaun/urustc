@@ -88,7 +88,20 @@ impl Body<'_, '_> {
                 targs,
             });
             let normal = self.cx.normalize_assuming(ty, &env);
-            if !same_erased(&self.cx.out.types, normal, value) {
+            if same_erased(&self.cx.out.types, normal, value) {
+                continue;
+            }
+            // Only the body knows the signatures of its closures (`impl<F:
+            // Future> Future for Flat<F, F::Output>` for an `F` that calls
+            // one).
+            let known = match self.cx.out.types.has_projections(normal) {
+                true => self.normalize_one(&p),
+                false => None,
+            };
+            let agrees = known.is_some_and(|t| {
+                (self.complete(t)).is_none_or(|t| same_erased(&self.cx.out.types, t, value))
+            });
+            if !agrees {
                 return false;
             }
         }

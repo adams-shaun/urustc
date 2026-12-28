@@ -933,6 +933,14 @@ For a [closure parameter with an open field](../../validation/suite/rust-closure
 apply the enclosing type's bounds to reads and writes in the body.
 An unused closure still needs a well-typed parameter and body.
 
+### Closures in the types of an impl
+
+An impl may match by a [projection from a type that holds a closure](../../validation/suite/rust-closures/tests/spec/hosted-impls-over-own-closures/main.rs).
+In `impl<S: Step<Output = Result<T, E>>, T, E> TryStep for S`, `T` and `E` come
+from the result of a step, and a step may be a closure of the function you are
+checking. The closure's signature is known there before its body is finished.
+Prove such a header from the signature, and leave open what it leaves open.
+
 ### Callback arguments and results
 
 A callback that accepts any input lifetime can be

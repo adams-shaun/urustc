@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-impls-over-own-closures/main.rs",
+  "source_sha256": "a22354d5602b19c2f4b2d768669872ad945ebdae324686d699b7f59b2a76629d",
+  "opponents": [
+    {
+      "cfg": "other_error",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    }
+  ],
+  "stdout": "Ok(10)\nErr(\"no text\")\n"
+}
