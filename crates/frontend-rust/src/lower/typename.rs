@@ -21,6 +21,8 @@ struct Names<'a> {
     k: &'a Crate,
     typed: &'a Typed,
     out: String,
+    /// Whether paths leave out the crate's own name, as a diagnostic's do.
+    brief: bool,
 }
 
 /// What a scope's definitions are declared in.
@@ -58,6 +60,14 @@ pub fn place_name(k: &Crate, typed: &Typed, place: Place) -> String {
 /// Concrete type `t`'s name.
 pub fn type_name(k: &Crate, typed: &Typed, t: TyId) -> String {
     Names::of(k, typed).rendered(|names| names.ty(t, &[]))
+}
+
+/// Concrete type `t`'s name in a message, where the crate's own types have
+/// no crate name.
+pub fn message_type_name(k: &Crate, typed: &Typed, t: TyId) -> String {
+    let mut names = Names::of(k, typed);
+    names.brief = true;
+    names.rendered(|names| names.ty(t, &[]))
 }
 
 impl Names<'_> {
@@ -196,10 +206,19 @@ impl Names<'_> {
             k,
             typed,
             out: String::new(),
+            brief: false,
         }
     }
 
     /// What `print` appends to an empty name.
+    /// A printer of a part of this one's name.
+    fn part(&self) -> Self {
+        Names {
+            out: String::new(),
+            ..*self
+        }
+    }
+
     fn rendered(mut self, print: impl FnOnce(&mut Self)) -> String {
         print(&mut self);
         self.out
@@ -273,7 +292,7 @@ impl Names<'_> {
         env: &[TyId],
     ) {
         let args: Vec<TyId> = args.iter().map(|&t| self.given(t, env)).collect();
-        let name = |t: TyId| Names::of(self.k, self.typed).rendered(|n| n.ty(t, env));
+        let name = |t: TyId| self.part().rendered(|n| n.ty(t, env));
         let mut items = vec!["'_".to_owned(); regions];
         items.extend(args[skip..].iter().map(|&t| name(t)));
         let params = self.typed.generics.get(&def).map_or((0, 0), |g| g.params);
@@ -284,7 +303,7 @@ impl Names<'_> {
                 _ => break,
             };
             // (A default may name the parameters before it.)
-            let given = Names::of(self.k, self.typed).rendered(|n| n.ty(default, &args));
+            let given = self.part().rendered(|n| n.ty(default, &args));
             if self.typed.params[at].default == NONE || items.last() != Some(&given) {
                 break;
             }
@@ -353,6 +372,7 @@ impl Names<'_> {
     /// `print_def_path`.
     fn path(&mut self, def: u32, regions: usize, args: &[TyId], env: &[TyId]) {
         let d = &self.k.defs[def as usize];
+        let start = self.out.len();
         let mut inherited = 0;
         match self.container(def) {
             Place::Type(owner) => {
@@ -368,7 +388,9 @@ impl Names<'_> {
             }
             place => self.place(place),
         }
-        self.out.push_str("::");
+        if self.out.len() > start {
+            self.out.push_str("::");
+        }
         self.out.push_str(self.k.name(d.name));
         if d.kind == DefKind::Trait {
             inherited = args.len().min(1);
@@ -454,6 +476,7 @@ impl Names<'_> {
             let m = &self.k.modules[at as usize];
             if m.parent == NONE {
                 let krate = match m.krate {
+                    0 if self.brief => break,
                     0 => &self.k.root_name,
                     _ => self.k.name(m.name),
                 };

@@ -21,9 +21,6 @@
 //!   length times the element's for a slice or `str`, the vtable's words
 //!   for an object; `needs_drop::<T>` its layout's flag (an object's
 //!   true, a slice's its element's; [`Lower::type_needs_drop`]);
-//!   `assert_zero_valid::<T>` of an inhabited `T` nothing (the typer's
-//!   machine refuses an invalid one in a constant; at runtime it is not
-//!   checked);
 //! - `saturating_add`/`saturating_sub::<T>`: the wrapped value, or the
 //!   bound in the overflow's direction, selected by masks;
 //! - `bswap::<T>`: the byte swap operation, of 128 bits one for each half;
@@ -44,7 +41,6 @@ use crate::lowered::{
     BinOp, ConvOp, Inst, MEMCMP, MEMCPY, MEMMOVE, MEMSET, Operand, Pred, SYM_MEMORY, Term, Ty, UnOp,
 };
 use crate::names::NONE;
-use crate::types::layout::INHABITED;
 use crate::types::ty::{self, TyId, TyKind};
 
 /// The largest constant count of units an overlapping copy, a fill or a
@@ -138,11 +134,6 @@ impl Lower<'_> {
                 ))),
                 NONE,
             ),
-            ("assert_zero_valid" | "assert_mem_uninitialized_valid", &[t], &[])
-                if self.typed.layouts.get(t).flags & INHABITED != 0 =>
-            {
-                (None, NONE)
-            }
             ("saturating_add" | "saturating_sub", &[t], &[x, y]) => {
                 let (x, y) = (self.operand(frame, x, node)?, self.operand(frame, y, node)?);
                 (

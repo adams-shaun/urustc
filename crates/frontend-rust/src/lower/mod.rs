@@ -63,6 +63,7 @@ mod helper;
 mod helperids;
 mod image;
 mod implcall;
+mod initvalid;
 mod intintrinsic;
 mod intrinsics;
 mod library;

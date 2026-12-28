@@ -26,8 +26,8 @@
 //! as two unsigned shifts by the amount modulo the width,
 //! `disjoint_bitor` as `|`, `ctlz_nonzero` and `cttz_nonzero` as the
 //! counts, `ptr_offset_from{,_unsigned}::<T>` as the addresses'
-//! difference divided by `T`'s size, and `assert_inhabited::<T>` of an
-//! inhabited `T` as nothing.
+//! difference divided by `T`'s size, and `assert_inhabited::<T>` and its
+//! kind as [`super::initvalid`] decides.
 
 use super::Lower;
 use super::aggr::Repr;
@@ -37,7 +37,6 @@ use super::func::Frame;
 use super::{LResult, UNSUPPORTED};
 use crate::lowered::{BinOp, ConvOp, Operand, Ty};
 use crate::types::compactlayout::Carrier;
-use crate::types::layout::INHABITED;
 use crate::types::ty::{self, TyId};
 
 /// An `exact_div` whose division has a remainder.
@@ -314,7 +313,8 @@ impl Lower<'_> {
             return Ok(None);
         };
         match (name, args) {
-            ("assert_inhabited", []) if self.typed.layouts.get(t).flags & INHABITED != 0 => {
+            (name, []) if super::initvalid::is_init_check(name) => {
+                self.init_check(frame, name, t);
                 return Ok(Some(None));
             }
             ("ptr_offset_from" | "ptr_offset_from_unsigned", &[a, b]) => {

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-uninhabited-constant-reject/main.rs",
+  "source_sha256": "04eec93e99a0862dacf506805af9796aa8da42bd1f534e93176286ebd27e39c6",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "attempted to instantiate an uninhabited type"
+  }
+}

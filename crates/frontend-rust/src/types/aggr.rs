@@ -657,8 +657,11 @@ impl Body<'_, '_> {
     ) -> TResult<T> {
         self.head_mismatch(node, Head::Array(None), expect)?;
         let elem = self.expected_elem(expect)?;
+        let before = self.div;
         let t = self.expr(value, Expect::Has(elem))?;
         self.coerce(value, t, elem)?;
+        let after = std::mem::replace(&mut self.div, before);
+        let constant = after && !before && self.is_constant_value(value);
         let mut length = count;
         while let Kind::Group(inner) = self.ast.node(length).kind {
             length = inner;
@@ -668,11 +671,16 @@ impl Body<'_, '_> {
             if !self.is_constant_path(value) {
                 self.require_copy(node, elem)?;
             }
+            // (The inferred length may be zero.)
+            self.div = after && !constant;
             let len = self.inf.new_var(super::infer::VarKind::General);
             return Ok(self.inf.shape(Shape::ArrayN(elem, len)));
         }
         let len = self.repeat_count(length)?;
         self.record(count, T::canon(ty::int_ty(IntTy::Usize)));
+        // No constant element of an empty array is evaluated, so one that
+        // panics does not diverge (`[const { panic!() } as !; 0]`).
+        self.div = after && !(constant && len == Some(0));
         if len == Some(0) && self.resolve(elem).is_none() {
             self.fact(node, PFact::OpenElement);
         }
@@ -768,6 +776,18 @@ impl Body<'_, '_> {
                 ..
             }
         ) || self.constant_path(node).is_some()
+    }
+
+    /// Whether an expression is a constant, a literal or a cast of one:
+    /// what an empty repeat does not evaluate.
+    fn is_constant_value(&self, mut node: NodeId) -> bool {
+        loop {
+            match self.ast.node(node).kind {
+                Kind::Group(inner) | Kind::Cast { value: inner, .. } => node = inner,
+                Kind::Literal(_) => return true,
+                _ => return self.is_constant_path(node),
+            }
+        }
     }
 
     /// The constant item an expression is a path to, parentheses aside.

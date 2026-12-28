@@ -14,8 +14,8 @@
 //! [`super::intintrinsic`]'s; `read_via_copy`, `write_via_move`, `copy`,
 //! `copy_nonoverlapping` and `write_bytes` the course `ptr` transfers
 //! ([`super::constptr`]); `assert_zero_valid`,
-//! `assert_mem_uninitialized_valid` and `assert_inhabited` of an inhabited
-//! type nothing; `simd_splat::<V, E>(x)` `x`'s bits in each lane;
+//! `assert_mem_uninitialized_valid` and `assert_inhabited` a fault or
+//! nothing ([`super::initvalid`]); `simd_splat::<V, E>(x)` `x`'s bits in each lane;
 //! `needs_drop::<T>()` whether destroying a `T` runs code; the `f32`/`f64`
 //! rounding, `fma`, `fabs`, `copysign` and number min/max kernels
 //! [`super::floatintrinsic::const_float`]'s; `offset::<P, D>(ptr, count)` and
@@ -34,7 +34,6 @@ use crate::names::library::{
     PTR_COPY, PTR_COPY_NONOVERLAPPING, PTR_READ, PTR_WRITE, PTR_WRITE_BYTES,
 };
 use crate::types::constintrinsic::algebraic;
-use crate::types::layout::INHABITED;
 use crate::types::ty::{TyId, TyKind};
 
 /// The reference's fault for a field ordinal past the variant's.
@@ -165,14 +164,10 @@ impl Lower<'_> {
                 };
                 Ok(Value::scalar(u128::from(count), 4))
             }
-            // A validity assertion of an inhabited type holds
-            // (`mem::zeroed`); an uninhabited one's is outside the
-            // machine.
-            (
-                "assert_zero_valid" | "assert_mem_uninitialized_valid" | "assert_inhabited",
-                &[t],
-                &[],
-            ) if self.typed.layouts.get(t).flags & INHABITED != 0 => Ok(Value::default()),
+            (name, &[t], &[]) if super::initvalid::is_init_check(name) => {
+                self.const_init_check(name, t)?;
+                Ok(Value::default())
+            }
             // A vector of one scalar lane value (core's `Simd::splat`
             // constants).
             ("simd_splat", &[v, lane], &[x]) => {

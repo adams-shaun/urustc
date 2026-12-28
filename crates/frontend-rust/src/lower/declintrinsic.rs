@@ -44,7 +44,7 @@
 //! - `abort` and `unreachable`: unreachable;
 //! - the integer division, shift, rotation, count and three-way
 //!   comparison intrinsics, the pointer distances and
-//!   `assert_inhabited`: their in-place expansions
+//!   `assert_inhabited` and its kind: their in-place expansions
 //!   ([`super::intintrinsic`]).
 //!
 //! Any other declared intrinsic, or an operand outside these shapes, is

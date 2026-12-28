@@ -830,7 +830,7 @@ impl Lower<'_> {
     }
 
     /// What a `Box` type's record holds a pointer to.
-    fn boxed(&self, ty: TyId) -> Option<TyId> {
+    pub(super) fn boxed(&self, ty: TyId) -> Option<TyId> {
         let types = &self.typed.types;
         match types.kind(ty) {
             TyKind::Adt { def, targs, .. } if Some(def) == self.plan.recipes.box_def => {

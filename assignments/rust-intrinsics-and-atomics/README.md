@@ -69,6 +69,15 @@ results their own bytes. Moving the input suppresses its destructor.
 The result still drops normally. Keep a callable body for a use that
 needs the intrinsic's address.
 
+Decide [`assert_inhabited`, `assert_zero_valid`](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-initialization-checks/main.rs)
+and `assert_mem_uninitialized_valid` for each instance's type. `mem::zeroed` and
+`MaybeUninit::assume_init` call them. A type that passes needs no code. For
+`!`, an empty enum or a reference, call core's `panic_nounwind` with a message
+that names the type, and end the block. Look into structs, tuples and an enum
+that can only hold one variant, but not into arrays, unions or the fields behind
+a tag. In a constant the same check is
+[an error](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-uninhabited-constant-reject/main.rs).
+
 Use the [rust-language-hooks helper naming rule](../rust-language-hooks/README.md#iteration) for emitted
 intrinsic bodies. Check a function address and a direct call to the same
 instance. Two units can both have a helper numbered zero. Inspect their

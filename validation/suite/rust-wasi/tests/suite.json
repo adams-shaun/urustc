@@ -128,6 +128,7 @@
       "pa28/atomic-retries",
       "pa28/atomics",
       "pa29/library-opaque-results",
+      "pa28/initialization-checks",
       "pa29/object-of-subtrait",
       "pa35/thread-local-destructors",
       "pa35/thread-local-statics",

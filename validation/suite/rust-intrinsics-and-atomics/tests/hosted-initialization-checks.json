@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-initialization-checks/main.rs",
+  "source_sha256": "9bd81713c15af87199708037110f055526364c32bd395024810df257141b23c3",
+  "stdout": "never: attempted to instantiate uninhabited type `!`\nnever, assumed: attempted to instantiate uninhabited type `!`\nempty enum: attempted to instantiate uninhabited type `Void`\nfield of it: attempted to instantiate uninhabited type `Entry<Void>`\narray of it: attempted to instantiate uninhabited type `[Void; 2]`\nno elements: ok\nreference: attempted to zero-initialize type `&u8`, which is invalid\nslice: attempted to zero-initialize type `Entry<&[u16]>`, which is invalid\nbox: attempted to zero-initialize type `alloc::boxed::Box<()>`, which is invalid\nfunction: attempted to zero-initialize type `fn(u8) -> u8`, which is invalid\nnon-null: attempted to zero-initialize type `core::ptr::non_null::NonNull<u8>`, which is invalid\nraw: ok\nraw slice: ok\nraw object: attempted to zero-initialize type `*const dyn core::marker::Send`, which is invalid\nnonzero: attempted to zero-initialize type `(u8, core::num::nonzero::NonZero<u64>)`, which is invalid\nbool: ok\nchar: ok\ntag: attempted to zero-initialize type `Direction`, which is invalid\noptional tag: ok\nsole variant: attempted to zero-initialize type `Reply<Void>`, which is invalid\ntwo variants: ok\noption: ok\noptional box: ok\nelements: ok\nunion: ok\n"
+}

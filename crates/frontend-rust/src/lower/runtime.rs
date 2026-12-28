@@ -15,7 +15,7 @@ use crate::lowered::{Inst, Operand, SYM_ABORT, Term, Ty};
 use crate::names::NONE;
 
 /// The runtime's panic functions, by [`Panic`]: core's language items.
-pub const RUNTIME_PANICS: [&str; 18] = [
+pub const RUNTIME_PANICS: [&str; 19] = [
     "panic_bounds_check",
     "panic_const_add_overflow",
     "panic_const_sub_overflow",
@@ -34,6 +34,7 @@ pub const RUNTIME_PANICS: [&str; 18] = [
     "panic_const_coroutine_resumed",
     "panic_const_coroutine_resumed_panic",
     "panic_const_gen_fn_none_panic",
+    "panic_nounwind",
 ];
 
 /// A runtime panic ([`RUNTIME_PANICS`]).
@@ -58,6 +59,8 @@ pub enum Panic {
     CoroutineReturned,
     CoroutineUnwound,
     GenUnwound,
+    /// A panic with a message of its own, which does not unwind.
+    Message,
 }
 
 /// What a failed check reports: an index out of its bound (the index
@@ -163,6 +166,29 @@ impl Lower<'_> {
         }
         let passed = (self.p.args.len() - start) as u32;
         let call = self.call_site(Operand::Sym(def), passed, u32::MAX, true);
+        self.emit(Inst::Call {
+            dst: 0,
+            ret: Ty::Void,
+            call,
+        });
+    }
+
+    /// The panic of the text `message`, which does not unwind.
+    pub(super) fn message_panic(&mut self, frame: Frame, message: &[u8]) {
+        let def = self.runtime_panic(Panic::Message);
+        if def == NONE || self.tracks(def) {
+            self.call_abort();
+            return;
+        }
+        let data = self.text_global(message);
+        let text = self.temp();
+        self.emit(Inst::DataAddr { dst: text, data });
+        let len = self.p.int(message.len() as u128);
+        let slot = self.wide(frame, Operand::Temp(text), len);
+        let whole = self.wide_scalar();
+        let passed = self.load(whole, slot);
+        self.p.args.push(passed);
+        let call = self.call_site(Operand::Sym(def), 1, u32::MAX, true);
         self.emit(Inst::Call {
             dst: 0,
             ret: Ty::Void,
