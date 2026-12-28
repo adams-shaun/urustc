@@ -36,6 +36,8 @@ pub const RAW_STRENGTHEN: &str = "raw pointer coercion cannot strengthen mutabil
 /// A `safe` or `unsafe` static outside an external block.
 pub const STATIC_SAFETY: &str = "static safety qualifier requires a foreign declaration";
 pub const CONVENTION: &str = "incompatible callable convention or safety";
+/// Reifying an intrinsic (rustc E0308).
+const INTRINSIC: &str = "cannot coerce intrinsics to function pointers";
 pub const MUT_STATIC: &str = "mutable static access requires an unsafe context";
 /// A convention that no target of this compiler has, or no stable program.
 const UNSUPPORTED_ABI: &str = "unsupported callable ABI";
@@ -569,12 +571,15 @@ impl Body<'_, '_> {
             } => (is_unsafe, c_abi),
             // A safe function with target features the body has reifies
             // safe.
-            View::FnItem(def, sig, _) => match self.view(sig) {
-                View::Function {
-                    is_unsafe, c_abi, ..
-                } => (is_unsafe && !self.reifies_safe(def), c_abi),
-                _ => return Ok(()),
-            },
+            View::FnItem(def, sig, _) => {
+                self.check_reified(node, def)?;
+                match self.view(sig) {
+                    View::Function {
+                        is_unsafe, c_abi, ..
+                    } => (is_unsafe && !self.reifies_safe(def), c_abi),
+                    _ => return Ok(()),
+                }
+            }
             View::Closure(_) => (false, super::ty::Conv::Rust),
             _ => return Ok(()),
         };
@@ -582,6 +587,18 @@ impl Body<'_, '_> {
             return Err(self.error(node, CONVENTION));
         }
         Ok(())
+    }
+
+    /// Rejects making function `def` a pointer at `node` when it is an
+    /// intrinsic (`mem::transmute`), which only a call can name.
+    pub(super) fn check_reified(&self, node: NodeId, def: u32) -> TResult<()> {
+        let (k, typed) = (self.cx.k, &self.cx.out);
+        match crate::lower::declintrinsic::declared_intrinsic(k, typed, def)
+            || typed.traits.fallback_intrinsics.contains_key(&def)
+        {
+            true => Err(self.error(node, INTRINSIC)),
+            false => Ok(()),
+        }
     }
 
     /// The function pointer that functions, function pointers or closures

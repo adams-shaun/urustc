@@ -50,7 +50,7 @@ mod constvalid;
 mod constvalue;
 mod ctor;
 mod data;
-mod declintrinsic;
+pub(crate) mod declintrinsic;
 mod direct;
 mod drops;
 mod evalselect;

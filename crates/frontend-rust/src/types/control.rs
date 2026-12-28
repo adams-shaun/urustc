@@ -18,7 +18,7 @@ use super::opcall::SOURCE_LANGS;
 use super::semantic::Arguments;
 use super::ty::{self, TyId, TyKind};
 use super::{AdjustKind, TResult, UNSUPPORTED};
-use crate::names::{DefKind, NONE, Ns, walk};
+use crate::names::{DefKind, FxMap, NONE, Ns, walk};
 use crate::syntax::{BinOp, Kind, ListId, NodeId, UnOp};
 
 /// The arguments' expected types and object hints, and the call's result
@@ -2409,6 +2409,9 @@ impl Body<'_, '_> {
         if self.is_never(tv) && !self.is_never(target) {
             return self.coerce(super::refcast::cast_operand(self.ast, value), tv, target);
         }
+        if let View::FnItem(def, ..) = self.view(tv) {
+            self.check_reified(value, def)?;
+        }
         // A function item cast to another target than a function pointer
         // is classified with the other pointer casts
         // ([`super::ptrcast`]). A C-ABI item casts only to a pointer of
@@ -2535,9 +2538,11 @@ impl Body<'_, '_> {
         else {
             return Ok(None);
         };
-        if d1 == d2 && self.referents_unify(elem, t) {
+        if d1 == d2 && self.referents_unify(elem, t) && !self.told_apart(elem, t) {
             return Ok(None);
         }
+        self.check_reified(item, d1)?;
+        self.check_reified(item, d2)?;
         if !self.referents_unify(s1, s2) {
             return Err(self.error(node, super::INCOMPATIBLE));
         }
@@ -2547,6 +2552,16 @@ impl Body<'_, '_> {
         }
         self.adjust(item, AdjustKind::FunctionPointer, s1);
         Ok(Some(s1))
+    }
+
+    /// Whether known items `a` and `b` differ in the lifetimes that a
+    /// binder of their arguments binds (`f::<fn(&u8)>` and
+    /// `f::<fn(&'static u8)>`).
+    fn told_apart(&mut self, a: T, b: T) -> bool {
+        let (Some(a), Some(b)) = (self.complete(a), self.complete(b)) else {
+            return false;
+        };
+        a != b && self.cx.headers_leak(&[a], &[b], &FxMap::default())
     }
 
     /// Constrains open general type variables in source pointee `x` from a

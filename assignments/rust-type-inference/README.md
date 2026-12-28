@@ -78,7 +78,10 @@ and an `f64` would not. Report `float_literal_f32_fallback` at the literal.
 
 Coercions include never-to-expected-type and function-item reification at an
 expected function-pointer type. Compatible different function items can join
-in `if` expressions. Propagate expected types through local initializers,
+in `if` expressions. So can [two instances of one function](../../validation/suite/rust-type-inference/tests/spec/hosted-item-joins/main.rs)
+whose arguments bind different lifetimes, such as `size::<fn(&u8)>` and
+`size::<fn(&'static u8)>`. An intrinsic such as `transmute` never becomes a
+pointer. Propagate expected types through local initializers,
 blocks, branches, returns, assignments and call arguments; in particular,
 function-item loop results may require an explicit function-pointer expectation.
 Coerce [each branch](../../validation/suite/rust-type-inference/tests/spec/hosted-branches-meet-expectation/main.rs) to the

@@ -102,6 +102,15 @@ impl Walk<'_, '_> {
                 TyKind::Adt {
                     args: s, targs: y, ..
                 },
+            )
+            // No header names one, but the arms of a `match` do.
+            | (
+                TyKind::FnItem {
+                    args: r, targs: x, ..
+                },
+                TyKind::FnItem {
+                    args: s, targs: y, ..
+                },
             ) => {
                 self.each((x, a.1), (y, b.1), binder);
                 self.any_leaks((r, a.1), (s, b.1), binder)

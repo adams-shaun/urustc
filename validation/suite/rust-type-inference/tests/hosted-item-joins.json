@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-item-joins/main.rs",
+  "source_sha256": "a776c0ac29744c1fecb2099c46b2277ac66a406d16fb7680aedcdafe40eda77d",
+  "opponents": [
+    {
+      "cfg": "coerced",
+      "oracle": "cannot coerce intrinsics to function pointers"
+    },
+    {
+      "cfg": "cast",
+      "oracle": "cannot coerce intrinsics to function pointers"
+    },
+    {
+      "cfg": "joined",
+      "oracle": "cannot coerce intrinsics to function pointers"
+    },
+    {
+      "cfg": "one",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "16 9\n16 8\n0 8\n0x3f800000 0\n"
+}
