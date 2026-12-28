@@ -8,6 +8,7 @@
 //! too: `dyn FnMut(&u8)` and the `dyn FnMut(A)` of an `A` that is `&u8` are
 //! two types, which may select two impls.
 
+use super::binding::Walk;
 use super::{Binders, List, REGIONS, Region, TyId, TyKind, Types};
 
 /// No erased type known ([`Erased`]).
@@ -25,6 +26,7 @@ pub(super) struct Erased {
     of: Vec<TyId>,
     /// The types of `of`'s entries, in the order found.
     log: Vec<TyId>,
+    walk: Walk,
 }
 
 impl Erased {
@@ -365,19 +367,24 @@ impl Types {
     /// The binder word of `ty`, whose own is `word`, with its regions
     /// erased: none for the typer ([`Types::keep_erased`]).
     fn erase_binder(&mut self, ty: TyId, word: Binders) -> Binders {
-        match self.erased_binder(ty) {
-            _ if !self.erased.on => Binders::NONE,
-            Some(binding) => self.intern_binder(&binding),
-            None => word,
+        if !self.erased.on {
+            return Binders::NONE;
         }
+        if !word.is_declared() {
+            return word;
+        }
+        let mut walk = std::mem::take(&mut self.erased.walk);
+        let erased = self.intern_binder(self.found_binding(ty, word, &mut walk));
+        self.erased.walk = walk;
+        erased
     }
 
     /// [`Types::erase_binder`] if its list is already interned.
     fn found_binder(&self, ty: TyId, word: Binders) -> Option<Binders> {
-        match self.erased_binder(ty) {
-            _ if !self.erased.on => Some(Binders::NONE),
-            Some(binding) => self.find_binder(&binding),
-            None => Some(word),
+        match self.erased.on {
+            false => Some(Binders::NONE),
+            true if word.is_declared() => self.find_binder(&self.binding(ty)),
+            true => Some(word),
         }
     }
 
