@@ -231,6 +231,9 @@ pub struct Adts {
     /// Record fields a procedural macro named with def-site spans: their
     /// expansion's context ([`super::Cx::hides_field`]).
     pub(super) def_site_fields: FxMap<u32, u32>,
+    /// The written type of each declared field that a projection naming a
+    /// lifetime gives its type ([`Adts::written_type`]).
+    pub(super) written: FxMap<u32, TyId>,
     /// Each field's interned name, or [`NONE`] for a tuple field.
     pub(super) field_names: Vec<u32>,
     /// The built-in bounds of each bounded type parameter.
@@ -360,7 +363,7 @@ census!(Adts {
     dropped: names copy_free tails unsizings
         aligned_inside;
     numbers: adts variants fields discrs of_def variant_of by_name field_names template_of;
-    guarded: recorded scanned inst_key inst_of def_site_fields param_bounds member_bounds scoped_members drop_args blind lane_limits
+    guarded: recorded scanned inst_key inst_of def_site_fields written param_bounds member_bounds scoped_members drop_args blind lane_limits
         assumptions assumption_nodes assumption_roots assoc_bits assoc_supers opaque_bits
         fn_bounds quantified_bounds impl_wheres_done owed_masks builtin_templates copy_impls
         copy_classified copy_bounds_synced conditional_copies conditional_clones lifetime_copies
@@ -511,6 +514,7 @@ impl Adts {
             names: Interner::new(),
             by_name: FxMap::default(),
             def_site_fields: FxMap::default(),
+            written: FxMap::default(),
             field_names: Vec::new(),
             param_bounds: FxMap::default(),
             inst_of: FxMap::default(),
@@ -705,6 +709,22 @@ impl Adts {
     pub fn variant_fields(&self, variant: u32) -> &[Field] {
         let v = &self.variants[variant as usize];
         &self.fields[v.first as usize..(v.first + v.count) as usize]
+    }
+
+    /// Field `field`'s type as its declaration writes it, for what reads
+    /// its lifetimes: [`Field::ty`] is the normal form once the fields
+    /// are normalized, whose lifetimes an impl's projection
+    /// (`<&'a M as IntoIterator>::IntoIter`) erased.
+    pub fn written_type(&self, field: u32) -> TyId {
+        let normal = self.fields[field as usize].ty;
+        self.written.get(&field).copied().unwrap_or(normal)
+    }
+
+    /// The types of `variant`'s fields as written
+    /// ([`Adts::written_type`]).
+    pub fn written_types(&self, variant: u32) -> impl Iterator<Item = TyId> + '_ {
+        let v = self.variants[variant as usize];
+        (v.first..v.first + v.count).map(|f| self.written_type(f))
     }
 
     /// Appends record field `name` of a declared library aggregate's

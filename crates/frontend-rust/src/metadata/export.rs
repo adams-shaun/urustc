@@ -825,7 +825,7 @@ fn field_records(k: &Crate, typed: &Typed, decls: &mut Vec<u32>) {
         };
         let variant = typed.adts.variants[typed.adts.adts[at as usize].first as usize];
         let mut stack: Vec<TyId> = (variant.first..variant.first + variant.count)
-            .map(|f| typed.adts.fields[f as usize].ty)
+            .map(|f| typed.adts.written_type(f))
             .collect();
         while let Some(ty) = stack.pop() {
             match types.kind(ty) {
@@ -2612,14 +2612,16 @@ impl Encoder<'_> {
     }
 
     /// Variant `v`'s fields: names (empty for a positional field), type
-    /// records and publicity.
+    /// records (as written, where a projection names a lifetime) and
+    /// publicity.
     fn variant_fields(&mut self, v: u32) -> Result<Vec<(String, u32, bool)>, Refused> {
         let variant = self.typed.adts.variants[v as usize];
         let mut fields = Vec::with_capacity(variant.count as usize);
         for f in variant.first..variant.first + variant.count {
             let field = self.typed.adts.fields[f as usize];
             let name = self.typed.adts.field_name(f).unwrap_or_default().to_owned();
-            fields.push((name, self.encode(field.ty)?, field.access == PUBLIC));
+            let ty = self.encode(self.typed.adts.written_type(f))?;
+            fields.push((name, ty, field.access == PUBLIC));
         }
         Ok(fields)
     }

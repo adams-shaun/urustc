@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-imported-projected-fields/main.rs": "0564fd4332d2dbf3810eec11a66e3481b054e6aef3524b610cd7c2d563cd17f9",
+    "spec/hosted-imported-projected-fields/map.rs": "c7244663e710035539b529073cbc54dae6014011f5258448c8773128a9bedb7e"
+  },
+  "guests": [
+    {
+      "name": "map",
+      "edition": "2024",
+      "source": "spec/hosted-imported-projected-fields/map.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-imported-projected-fields/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "static_read",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "static_pattern",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "static_literal",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "static_tuple",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "outlives\none\ntwo 2\n"
+}

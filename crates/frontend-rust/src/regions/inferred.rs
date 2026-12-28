@@ -78,8 +78,8 @@ impl Rx<'_> {
             }
             let mut fields = Vec::new();
             for v in a.first..a.first + a.count {
-                for f in adts.variant_fields(v) {
-                    fields.push(self.rt.import_same(&typed.types, f.ty));
+                for ty in adts.written_types(v) {
+                    fields.push(self.rt.import_same(&typed.types, ty));
                 }
             }
             let mut explicit = Vec::new();

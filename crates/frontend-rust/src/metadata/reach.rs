@@ -492,8 +492,8 @@ impl<'a> Walk<'a> {
         let adt = &adts.adts[at as usize];
         for at in adt.first..adt.first + adt.count {
             let variant = &adts.variants[at as usize];
-            for field in &adts.fields[variant.first as usize..][..variant.count as usize] {
-                self.ty(field.ty);
+            for field in variant.first..variant.first + variant.count {
+                self.ty(adts.written_type(field));
             }
             self.reach(variant.ctor);
             if let Some(&def) = self.variants.get(&at) {

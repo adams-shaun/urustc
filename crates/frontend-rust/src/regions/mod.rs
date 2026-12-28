@@ -1275,9 +1275,8 @@ impl Rx<'_> {
             _ => r,
         };
         let fields: Vec<RTy> = adts
-            .variant_fields(variant)
-            .iter()
-            .map(|f| self.rt.import(&typed.types, f.ty, &mut universal))
+            .written_types(variant)
+            .map(|ty| self.rt.import(&typed.types, ty, &mut universal))
             .collect();
         let raws: Vec<u32> = universals.iter().map(|&u| rty::region(u).raw()).collect();
         let args = self.rt.t.intern_list(&raws);

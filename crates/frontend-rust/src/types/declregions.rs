@@ -814,7 +814,7 @@ impl Cx<'_> {
         };
         let a = self.out.records.adts[adt as usize];
         (a.first..a.first + a.count)
-            .flat_map(|v| self.out.records.variant_fields(v).iter().map(|f| f.ty))
+            .flat_map(|v| self.out.records.written_types(v))
             .collect()
     }
 

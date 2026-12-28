@@ -280,6 +280,7 @@ impl Cx<'_> {
         let mark = self.out.types.listing_mark();
         let prev_types = self.out.types.len();
         let prev_adts = self.out.records.adts.len();
+        let prev_fields = self.out.records.fields.len();
         let mut demanded_any = false;
         while let Some(def) = worklist.pop() {
             if self.demandable(def) {
@@ -311,7 +312,7 @@ impl Cx<'_> {
         }
         if demanded_any {
             if self.out.records.adts.len() > prev_adts {
-                self.normalize_records(prev_adts);
+                self.normalize_records(prev_fields);
             }
             if self.out.types.len() > prev_types || self.out.records.adts.len() > prev_adts {
                 self.with_records(|out| out.instantiate_own_records())?;

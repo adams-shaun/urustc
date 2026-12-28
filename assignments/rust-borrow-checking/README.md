@@ -96,6 +96,12 @@ of type `&mut T`. After `total += part`, `part` is usable again. A result that
 holds the reference, as `scaled = factor * field` may, keeps the loan until its
 last use.
 
+The type of a field can be a [projection that names a lifetime](../../validation/suite/rust-borrow-checking/tests/spec/hosted-fields-keep-projected-lifetimes/main.rs),
+as in `inner: <&'a Map<T> as IntoIterator>::IntoIter`. Keep the lifetime when you
+normalize the field's type. Reading the field, building the struct and matching
+it all use the lifetime of the value at hand. If the projection is a `&'a T`, the
+struct also implies `T: 'a`.
+
 What a trait declares of an associated type is known of
 [a trait object's output](../../validation/suite/rust-borrow-checking/tests/spec/hosted-bound-of-object-output/main.rs). For
 `&dyn Wide<'a, Output = X>` with `type Output: 'a`, `X: 'a` holds.

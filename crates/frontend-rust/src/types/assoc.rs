@@ -2437,7 +2437,9 @@ impl super::Typed {
     /// definition. The normalization reads the records themselves (a
     /// built-in `DiscriminantKind` projection its enum's discriminant
     /// type). A closure's output is its result (`last:
-    /// Option<F::Output>`). Returns the normalized types that changed.
+    /// Option<F::Output>`). A field whose written type names a lifetime
+    /// keeps that too ([`super::adt::Adts::written_type`]). Returns the
+    /// normalized types that changed.
     pub fn normalize_fields(&mut self, from: usize) -> Vec<TyId> {
         let outer = std::mem::replace(&mut self.concrete_outputs, true);
         let mut changed = Vec::new();
@@ -2448,6 +2450,9 @@ impl super::Typed {
                 if n != ty {
                     changed.push(n);
                 }
+                    if self.types.has_regions(ty) {
+                        self.adts.written.insert(at as u32, ty);
+                    }
                 self.adts.fields[at].ty = n;
             }
         }

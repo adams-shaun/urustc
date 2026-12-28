@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-fields-keep-projected-lifetimes/main.rs",
+  "source_sha256": "742f16cdaf8217c03f33c5ddca794a0924b597e2cd377336d5b0ff12c83495b6",
+  "opponents": [
+    {
+      "cfg": "static_read",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "static_write",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "static_pattern",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "not_implied",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "Some(1) [1, 2, 3]\n2 3\noutlives\n"
+}
