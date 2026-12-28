@@ -972,9 +972,11 @@ impl Cx<'_> {
             return Ok(());
         }
         // An associated type's clauses hold under its trait's too (`trait
-        // T { type A: B; type C: D<S<Self::A>>; }` for `struct S<T: B>`).
+        // T { type A: B; type C: D<S<Self::A>>; }` for `struct S<T: B>`),
+        // and a trait's under what its associated types declare (`trait
+        // T: D<S<Self::A>> { type A: B; }`).
         let traits = &self.out.traits;
-        let of_trait = traits.assoc_of.contains_key(&owner)
+        let of_trait = (traits.assoc_of.contains_key(&owner) || traits.of_def.contains_key(&owner))
             && uses.iter().any(|u| !traits.preds_of(u.def).is_empty());
         let outer = of_trait.then(|| {
             let env = self.clause_assumptions(owner);

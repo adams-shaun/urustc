@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-supertraits-of-bounded-types/main.rs",
+  "source_sha256": "0714996a7cccf7d5cf3fedc141ec63ba95b2c0b8b3d4f3b1b893097fca3abf82",
+  "opponents": [
+    {
+      "cfg": "unbounded",
+      "oracle": "nominal type argument must implement Copy"
+    },
+    {
+      "cfg": "other_bound",
+      "oracle": "nominal type argument must implement its declared trait"
+    },
+    {
+      "cfg": "unequal",
+      "oracle": "nominal type argument must implement its declared trait"
+    },
+    {
+      "cfg": "other_trait",
+      "oracle": "nominal type argument must implement Copy"
+    }
+  ],
+  "stdout": "Id(2) c\n15\n[Entry { parent: Id(1), value: \"a\" }, Entry { parent: Id(2), value: \"b\" }, Entry { parent: Id(2), value: \"c\" }]\n"
+}

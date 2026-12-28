@@ -229,6 +229,12 @@ a reference to a freed value. In a trait's supertraits, as in `trait Lasting:
 Load<Out: 'static>`, check the constraint at each impl. The bound `T: Lasting`
 then implies it.
 
+The trait itself holds where you check its clauses, and with it all that its
+associated types declare. For `trait Table: Index<usize, Output =
+Entry<Self::Key>>`, the bound in `type Key: Key` proves what `Entry<K: Key>`
+asks for
+([supertraits, where clauses and parameters](../../validation/suite/rust-generic-bounds/tests/spec/hosted-supertraits-of-bounded-types/main.rs)).
+
 An impl's own projection has the bounds that the trait declares of it, even if
 its value is [a projection of a parameter](../../validation/suite/rust-generic-bounds/tests/spec/hosted-projection-through-own-impl/main.rs).
 In `type Error = I::Error;`, the bounds come from the trait's declaration of
