@@ -1,85 +1,85 @@
 # index-cpp benchmarks
 
-Compiler checkout: `42e8d622e1e56249f513ef5869c2fdfe64e2f1a9` · CPU: AMD EPYC 9V74 80-Core Processor
+Compiler checkout: `85cf165105eee76f4e46893aa9568dad063cc159` · CPU: AMD EPYC 9V74 80-Core Processor
 
 Unchanged upstream: `79e0b423094d420da37fb714f20c53fc35eeb2a3`. All 50 checksums pass with cppgm, GCC and Clang. Full runtime inputs, paired ABBA/BAAB blocks with A/A calibration. Speeds are reference time / cppgm time: higher is better. The aggregate gives all 50 workloads equal weight and is separate from the public suite.
 
 | Measurement | vs GCC | vs Clang |
 |---|---:|---:|
-| Generated code | 1.061× | 1.057× |
-| Compile CPU | 6.654× | 5.641× |
+| Generated code | 1.070× | 1.066× |
+| Compile CPU | 6.545× | 5.490× |
 
 | Compiler | Executable bytes | .text bytes | Compile peak RSS (KiB) |
 |---|---:|---:|---:|
-| cppgm | 597,512 | 304,530 | 235,174 |
-| gcc | 540,112 | 280,921 | 485,984 |
-| clang | 513,720 | 264,561 | 319,228 |
+| cppgm | 597,512 | 304,530 | 234,256 |
+| gcc | 540,112 | 280,921 | 486,096 |
+| clang | 513,720 | 264,561 | 319,318 |
 
 | Workload | cppgm seconds | GCC seconds | Clang seconds | vs GCC | vs Clang | A/A warning |
 |---|---:|---:|---:|---:|---:|---|
-| Base64::Decode | 1.216 | 0.961 | 1.002 | 0.791× | 0.825× | — |
-| Base64::Encode | 1.404 | 1.216 | 1.017 | 0.863× | 0.725× | — |
-| Binarytrees::Arena | 2.130 | 2.179 | 2.159 | 1.023× | 1.014× | — |
-| Binarytrees::Obj | 2.152 | 2.075 | 2.118 | 0.966× | 0.998× | — |
-| Brainfuck::Array | 2.104 | 2.141 | 1.652 | 1.044× | 0.761× | gcc, clang |
-| Brainfuck::Recursion | 1.011 | 1.176 | 1.148 | 1.166× | 1.150× | gcc, clang |
-| CLBG::Fannkuchredux | 0.912 | 0.972 | 0.913 | 1.052× | 0.993× | — |
-| CLBG::Mandelbrot | 1.232 | 1.171 | 1.115 | 0.950× | 0.905× | — |
-| CLBG::Nbody | 0.890 | 0.891 | 0.895 | 1.002× | 1.005× | — |
-| CLBG::Spectralnorm | 0.893 | 0.927 | 1.577 | 1.037× | 1.766× | — |
-| CSV::Parse | 0.869 | 0.827 | 0.904 | 0.955× | 1.044× | — |
-| Calculator::Ast | 0.789 | 0.750 | 0.790 | 0.952× | 1.006× | — |
-| Calculator::Interpreter | 1.314 | 1.197 | 1.335 | 0.885× | 1.054× | gcc |
-| Compress::ArithDecode | 0.846 | 0.812 | 1.396 | 0.960× | 1.651× | — |
-| Compress::ArithEncode | 0.883 | 0.855 | 0.952 | 0.968× | 1.076× | — |
-| Compress::BWTDecode | 0.548 | 0.543 | 0.562 | 0.990× | 1.031× | — |
-| Compress::BWTEncode | 0.905 | 0.857 | 0.984 | 0.944× | 1.089× | — |
-| Compress::HuffDecode | 0.473 | 0.598 | 0.413 | 1.256× | 0.873× | — |
-| Compress::HuffEncode | 0.726 | 0.775 | 0.917 | 1.068× | 1.264× | — |
-| Compress::LZWDecode | 0.596 | 0.627 | 0.566 | 1.048× | 0.955× | — |
-| Compress::LZWEncode | 0.998 | 0.979 | 0.996 | 0.980× | 0.997× | — |
-| Distance::Jaro | 1.064 | 1.050 | 0.978 | 0.987× | 0.919× | — |
-| Distance::NGram | 1.102 | 1.073 | 1.052 | 0.975× | 0.956× | — |
-| Etc::CacheSimulation | 0.889 | 0.877 | 0.895 | 0.987× | 1.001× | — |
-| Etc::GameOfLife | 1.423 | 1.394 | 1.244 | 0.866× | 0.978× | gcc, clang |
-| Etc::LogParser | 0.543 | 1.700 | 0.510 | 3.112× | 0.971× | clang |
-| Etc::NeuralNet | 0.970 | 0.944 | 0.826 | 0.883× | 0.862× | gcc, clang |
-| Etc::Sieve | 1.183 | 1.567 | 1.193 | 1.323× | 1.009× | — |
-| Etc::TextRaytracer | 0.831 | 0.882 | 1.061 | 1.063× | 1.280× | — |
-| Etc::Words | 1.008 | 0.972 | 1.014 | 0.958× | 1.007× | gcc |
-| Graph::AStar | 1.040 | 1.250 | 1.031 | 1.204× | 0.987× | — |
-| Graph::BFS | 1.722 | 1.372 | 1.249 | 0.795× | 0.729× | gcc |
-| Graph::DFS | 1.317 | 1.236 | 1.261 | 0.938× | 0.959× | — |
+| Base64::Decode | 1.214 | 0.957 | 1.000 | 0.788× | 0.824× | — |
+| Base64::Encode | 1.397 | 1.205 | 1.020 | 0.864× | 0.735× | — |
+| Binarytrees::Arena | 2.117 | 2.171 | 2.150 | 1.022× | 1.016× | — |
+| Binarytrees::Obj | 2.063 | 1.938 | 2.073 | 0.938× | 1.039× | gcc, clang |
+| Brainfuck::Array | 2.103 | 2.139 | 1.542 | 1.015× | 0.728× | — |
+| Brainfuck::Recursion | 1.010 | 1.176 | 1.147 | 1.167× | 1.117× | — |
+| CLBG::Fannkuchredux | 0.912 | 0.976 | 0.890 | 1.062× | 0.976× | — |
+| CLBG::Mandelbrot | 1.233 | 1.171 | 1.115 | 0.949× | 0.905× | — |
+| CLBG::Nbody | 0.890 | 0.891 | 0.895 | 1.002× | 1.006× | — |
+| CLBG::Spectralnorm | 0.892 | 0.927 | 1.578 | 1.039× | 1.768× | — |
+| CSV::Parse | 0.870 | 0.825 | 0.903 | 0.947× | 1.039× | — |
+| Calculator::Ast | 0.792 | 0.750 | 0.800 | 0.941× | 1.009× | — |
+| Calculator::Interpreter | 1.313 | 1.201 | 1.325 | 0.938× | 1.020× | gcc |
+| Compress::ArithDecode | 0.847 | 0.814 | 1.396 | 0.962× | 1.649× | — |
+| Compress::ArithEncode | 0.884 | 0.855 | 0.952 | 0.968× | 1.077× | — |
+| Compress::BWTDecode | 0.545 | 0.542 | 0.560 | 0.992× | 1.032× | — |
+| Compress::BWTEncode | 0.902 | 0.855 | 0.984 | 0.948× | 1.092× | — |
+| Compress::HuffDecode | 0.474 | 0.597 | 0.413 | 1.260× | 0.874× | — |
+| Compress::HuffEncode | 0.726 | 0.776 | 0.917 | 1.068× | 1.263× | — |
+| Compress::LZWDecode | 0.594 | 0.637 | 0.568 | 1.075× | 0.956× | — |
+| Compress::LZWEncode | 0.995 | 0.980 | 0.996 | 0.984× | 1.001× | — |
+| Distance::Jaro | 1.063 | 1.051 | 0.978 | 0.988× | 0.920× | — |
+| Distance::NGram | 1.101 | 1.075 | 1.051 | 0.975× | 0.957× | — |
+| Etc::CacheSimulation | 0.885 | 0.877 | 0.891 | 0.996× | 1.004× | — |
+| Etc::GameOfLife | 1.360 | 1.358 | 1.456 | 0.978× | 1.074× | clang |
+| Etc::LogParser | 0.540 | 1.782 | 0.523 | 3.335× | 0.973× | clang |
+| Etc::NeuralNet | 0.962 | 0.836 | 0.825 | 0.870× | 0.911× | — |
+| Etc::Sieve | 1.179 | 1.562 | 1.190 | 1.326× | 1.009× | — |
+| Etc::TextRaytracer | 0.831 | 0.881 | 1.059 | 1.059× | 1.275× | — |
+| Etc::Words | 1.008 | 0.967 | 1.012 | 0.966× | 1.007× | — |
+| Graph::AStar | 1.039 | 1.243 | 1.025 | 1.203× | 0.983× | gcc |
+| Graph::BFS | 1.723 | 1.362 | 1.253 | 0.788× | 0.724× | gcc, clang |
+| Graph::DFS | 1.312 | 1.236 | 1.261 | 0.945× | 0.954× | gcc |
 | Hash::CRC32 | 0.257 | 0.706 | 0.802 | 2.747× | 3.121× | — |
-| Hash::SHA256 | 0.383 | 1.171 | 1.176 | 3.054× | 3.070× | — |
-| Json::Generate | 0.782 | 0.778 | 0.788 | 0.994× | 1.008× | — |
-| Json::ParseDom | 0.955 | 0.927 | 0.902 | 0.966× | 0.953× | — |
-| Json::ParseMapping | 0.911 | 0.889 | 0.865 | 0.974× | 0.958× | — |
-| Matmul::Single | 1.188 | 1.185 | 1.186 | 0.998× | 0.998× | — |
-| Matmul::T16 | 2.329 | 2.346 | 2.318 | 1.005× | 0.996× | — |
-| Matmul::T4 | 1.164 | 1.168 | 1.163 | 1.004× | 0.999× | — |
-| Matmul::T8 | 1.203 | 1.205 | 1.200 | 1.002× | 0.997× | — |
-| Maze::AStar | 1.401 | 1.356 | 1.551 | 0.952× | 1.130× | clang |
-| Maze::BFS | 1.335 | 1.329 | 1.335 | 0.986× | 1.015× | clang |
-| Maze::Generator | 1.346 | 1.384 | 1.389 | 1.010× | 1.029× | — |
-| Sort::Merge | 0.738 | 0.989 | 0.880 | 1.337× | 1.193× | — |
-| Sort::Quick | 1.123 | 1.087 | 1.101 | 0.968× | 0.980× | — |
-| Sort::Self | 1.064 | 1.042 | 1.058 | 0.979× | 0.994× | — |
-| Template::Parse | 1.594 | 1.577 | 1.482 | 0.894× | 0.943× | gcc, clang |
-| Template::Regex | 1.312 | 1.387 | 1.392 | 1.011× | 1.101× | gcc, clang |
+| Hash::SHA256 | 0.384 | 1.169 | 1.177 | 3.051× | 3.074× | — |
+| Json::Generate | 0.782 | 0.786 | 0.787 | 1.001× | 1.009× | — |
+| Json::ParseDom | 0.951 | 0.934 | 0.909 | 0.980× | 0.955× | — |
+| Json::ParseMapping | 0.907 | 0.881 | 0.863 | 0.971× | 0.963× | — |
+| Matmul::Single | 1.184 | 1.188 | 1.187 | 1.002× | 1.002× | — |
+| Matmul::T16 | 2.319 | 2.312 | 2.324 | 0.991× | 1.008× | — |
+| Matmul::T4 | 1.164 | 1.168 | 1.163 | 1.004× | 1.000× | — |
+| Matmul::T8 | 1.202 | 1.205 | 1.201 | 1.005× | 0.996× | — |
+| Maze::AStar | 1.391 | 1.325 | 1.574 | 0.957× | 1.126× | gcc, clang |
+| Maze::BFS | 1.296 | 1.317 | 1.341 | 1.008× | 1.027× | gcc |
+| Maze::Generator | 1.337 | 1.388 | 1.378 | 1.032× | 1.022× | — |
+| Sort::Merge | 0.738 | 0.988 | 0.879 | 1.344× | 1.192× | — |
+| Sort::Quick | 1.123 | 1.087 | 1.100 | 0.968× | 0.980× | — |
+| Sort::Self | 1.063 | 1.041 | 1.058 | 0.978× | 0.995× | — |
+| Template::Parse | 1.389 | 1.453 | 1.599 | 0.973× | 1.180× | gcc, clang |
+| Template::Regex | 1.212 | 1.344 | 1.472 | 1.061× | 1.213× | gcc, clang |
 
 A/A warnings flag variation above 2%; no cases are dropped. Small timing differences need confirmation.
-Compile gcc A/A CPU ratio: 0.990×.
-Compile clang A/A CPU ratio: 1.001×.
+Compile gcc A/A CPU ratio: 1.005×.
+Compile clang A/A CPU ratio: 0.995×.
 
 Hardware counters: unavailable: perf is not installed on this host.
 
 ## Toolchains
 
-- **cppgm**: urc 0.17.1 (host configuration: /usr/bin/g++)
+- **cppgm**: urc 0.18.0 (host configuration: /usr/bin/g++)
 - **gcc**: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
 - **clang**: Ubuntu clang version 21.1.8 (6ubuntu1)
 
 [Results](results.json) · [Provenance and header hashes](metadata.json) · [Raw compile observations](compile-observations.jsonl) · [Raw runtime observations](runtime-observations.jsonl)
 
-[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52090319098)
+[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52360571449)
