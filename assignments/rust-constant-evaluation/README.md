@@ -61,7 +61,11 @@ evaluating checked constant bodies, and inspecting the resulting values.
 - Evaluate closed required initializers and repeat counts. Preserve typed
   identity across selected calls and initializer dependencies. Diagnose
   dependency cycles. Defer undemanded generic and associated initializers
-  that need additional arguments.
+  that need additional arguments. An instance evaluates every constant its
+  reachable code mentions, also one of
+  [zero size](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-zero-sized-assertions/main.rs)
+  whose value is discarded: `const CHECK: () = assert!(..)` is how a generic
+  type states [what its arguments must satisfy](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-zero-sized-assertion-reject/main.rs).
 - Preserve ownership and cleanup obligations. A const function can transfer
   an owned result to its caller. A value that needs runtime destruction
   cannot be discarded during constant evaluation. Check the source rule

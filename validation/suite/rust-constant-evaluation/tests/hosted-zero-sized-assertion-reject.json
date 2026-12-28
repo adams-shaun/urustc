@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-zero-sized-assertion-reject/main.rs",
+  "source_sha256": "530b9e544964733fa831f1076a87dbe0c57c3180a026eb76e0372043aff7163b",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "constant evaluation panicked: misaligned buffer"
+  }
+}

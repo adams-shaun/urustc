@@ -399,7 +399,7 @@ impl Lower<'_> {
     /// A use of constant `def` of type `t`: a snapshot of its data global
     /// in a fresh slot (returned), its literal, a procedure's address or
     /// the pointer it holds loaded from its global (the operand), or
-    /// nothing for a zero-sized value.
+    /// nothing for a zero-sized value, which is only evaluated.
     pub(super) fn constant(
         &mut self,
         frame: Frame,
@@ -418,7 +418,12 @@ impl Lower<'_> {
             });
         }
         let (size, align) = match self.repr_at(frame, t, node)? {
-            Repr::Zero => return Ok((None, NONE)),
+            // One without storage is evaluated too: its panic is an error
+            // (`const CHECK: () = assert!(..)`).
+            Repr::Zero => {
+                self.evaluate(def)?;
+                return Ok((None, NONE));
+            }
             // A wide float's value is its bits stored in a fresh slot, as
             // the reference stores a literal (`float-wide-bounds`).
             Repr::Obj { .. } if super::wide_float_ty(t).is_some() => {

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-zero-sized-assertions/main.rs",
+  "source_sha256": "902ef278a715713b3e024f1fc2b802efd42b7e0c89a491f60d95c995034cba92",
+  "stdout": "5 3 6\nMarker 1\n"
+}
