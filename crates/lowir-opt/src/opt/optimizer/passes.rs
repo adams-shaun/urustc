@@ -782,20 +782,19 @@ fn run_pass(context: &mut FunctionContext, pass: Pass, name: &CStr) -> Result<bo
         if context.verify {
             crate::compat::cpp_try!(verify_kept_analyses(context, name));
         }
+        // What was settled is about the body before, except that the values
+        // which nothing needed say nothing about memory.
+        let dead_values = std::ptr::eq(pass, &REMOVE_DEAD_CODE) && context.dead_values_only;
+        let version = context.version;
+        context.settled.retain_mut(|s| {
+            let memory = s.pass.is_some_and(|p| std::ptr::eq(p, &FORWARD_MEMORY));
+            let kept = dead_values && memory && s.version.wrapping_add(1) == version && !s.reported;
+            s.version = version;
+            kept
+        });
         if std::ptr::eq(pass, &REMOVE_DEAD_CODE) {
             // One run removes all that nothing needs.
             settle(context, pass, false)?;
-            if context.dead_values_only {
-                let version = context.version;
-                for s in &mut context.settled {
-                    if s.pass.is_some_and(|p| std::ptr::eq(p, &FORWARD_MEMORY))
-                        && s.version.wrapping_add(1) == version
-                        && !s.reported
-                    {
-                        s.version = version;
-                    }
-                }
-            }
         }
         return Ok(true);
     }
@@ -809,11 +808,6 @@ fn run_pass(context: &mut FunctionContext, pass: Pass, name: &CStr) -> Result<bo
 // Another run of `pass` on the body as it is now would only report `reported`.
 fn settle(context: &mut FunctionContext, pass: Pass, reported: bool) -> Result<(), StringError> {
     let version = context.version;
-    let mut settled = context.settled.iter_mut();
-    if let Some(s) = settled.find(|s| s.pass.is_some_and(|p| std::ptr::eq(p, pass))) {
-        (s.version, s.reported) = (version, reported);
-        return Ok(());
-    }
     crate::compat::cpp_try!(vector::push(
         &mut context.settled,
         Settled {
