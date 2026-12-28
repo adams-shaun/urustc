@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-bounds-of-bounded-types/main.rs",
+  "source_sha256": "b52cff9922c74ee6d738ccbcbbfeaa3cc89f31d361cd756d72bae77fb90b59f1",
+  "opponents": [
+    {
+      "cfg": "unbounded",
+      "oracle": "trait argument does not satisfy its declaration requirements"
+    }
+  ],
+  "stdout": "eax\n"
+}

@@ -204,6 +204,12 @@ For `fn view<'a>(&'a self) -> Self::View<'a, Self::Id<u16>>`, the
 outlives the borrow. The declaration of `View<'a, T>` therefore requires
 both `Self: 'a` and `T: 'a`.
 
+A declaration can need a bound that
+[another clause of it supplies](../../validation/suite/rust-generic-bounds/tests/spec/hosted-bounds-of-bounded-types/main.rs). If `Accumulator`
+requires `<Self as Radix>::Item: Register`, then `type Access:
+Accumulator<Item = Self::Memory>` needs `Memory: Register`, which the bound on
+`Memory` states.
+
 An impl's own projection has the bounds that the trait declares of it, even if
 its value is [a projection of a parameter](../../validation/suite/rust-generic-bounds/tests/spec/hosted-projection-through-own-impl/main.rs).
 In `type Error = I::Error;`, the bounds come from the trait's declaration of

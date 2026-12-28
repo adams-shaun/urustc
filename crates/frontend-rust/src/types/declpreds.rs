@@ -1126,20 +1126,20 @@ impl Cx<'_> {
                 };
                 return Err(self.error(p.file, node, message));
             }
-            // An associated type's bound of a trait of `Self` alone needs
-            // none of its trait's.
-            if env.is_none() && (goal.len() > 1 || !member) {
-                env = Some(self.clause_assumptions(owner));
+            // An associated type's bound of a trait of `Self` alone seldom
+            // needs its trait's assumptions, but may (`type Access:
+            // Access<Item = Self::Mem>` of `trait Access: Cell where
+            // <Self as Cell>::Item: Register`).
+            let (tref, file) = (p.tref, p.file);
+            let mut held = false;
+            if env.is_none() && goal.len() == 1 && member {
+                held = self.trait_requirements(owner, &[], tref, false, file, node)?;
             }
-            if !self.trait_requirements(
-                owner,
-                env.as_deref().unwrap_or(&[]),
-                p.tref,
-                false,
-                p.file,
-                node,
-            )? {
-                return Err(self.error(p.file, node, ARGUMENT));
+            if !held {
+                let env = env.get_or_insert_with(|| self.clause_assumptions(owner));
+                if !self.trait_requirements(owner, env, tref, false, file, node)? {
+                    return Err(self.error(file, node, ARGUMENT));
+                }
             }
         }
         // (A negative impl claims nothing of its trait: `impl !Sub for X`
