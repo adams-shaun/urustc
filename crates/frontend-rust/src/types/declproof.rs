@@ -2735,11 +2735,14 @@ impl Cx<'_> {
 
     /// What matching assumption `a` to `goal` (with region arguments
     /// `regions`) requires: the two equal region by region. At a use
-    /// (`alias`), an assumption on a projection is its alias bound
-    /// (rustc's `item_bounds` instantiated with the goal's own alias
-    /// arguments): the regions its projection names are the goal
-    /// projection's, the use's slots, which the region check ties to the
-    /// use's values (`projected-receivers/static-escape`: the receiver).
+    /// (`alias`), an assumption on a projection that the associated type's
+    /// declaration states is its alias bound (rustc's `item_bounds`
+    /// instantiated with the goal's own alias arguments): the regions its
+    /// projection names are the goal projection's, the use's slots, which
+    /// the region check ties to the use's values
+    /// (`projected-receivers/static-escape`: the receiver). A clause that
+    /// only a caller writes says nothing of other lifetimes (`where <T as
+    /// A<'y>>::Out: B` of `<T as A<'x>>::Out`).
     fn assumption_needs(&mut self, a: TraitRef, goal: &[TyId], regions: &[Region], alias: bool) {
         // A quantified assumption's own regions are the goal's.
         let a = self.instantiate_quantified(a, goal, regions);
@@ -2754,6 +2757,7 @@ impl Cx<'_> {
                 },
             ) = (self.out.types.kind(t), self.out.types.kind(g))
             && def == d
+            && !self.out.alias_bounds(g, a.def).0.is_empty()
         {
             let pairs = self.out.types.list(args).iter().zip(self.out.types.list(b));
             own = pairs

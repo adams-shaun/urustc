@@ -77,6 +77,12 @@ inferred argument must still meet the callee's other bounds, and one parameter
 cannot take two distinct caller results
 (`tests/spec/projections/equality-arguments/`).
 
+A clause about [a projection at one lifetime](../../validation/suite/rust-trait-solving/tests/spec/hosted-clauses-at-one-lifetime/main.rs)
+is a premise for that lifetime alone. Under
+`<T as Lend<'static>>::Item: Display`, showing a `<T as Lend<'x>>::Item` needs
+`'x == 'static`. The bounds that the trait declares, as in `type Item: Clone`,
+hold for every lifetime. Tell the two apart when a premise matches a goal.
+
 An [inferred collection](../../validation/suite/rust-trait-solving/tests/spec/projections/collection-inputs/empty.rs)
 can have a bound `C: Store<Self::Item>`. If the source already supplies
 a tuple containing a slice, a later insertion can coerce an array borrow

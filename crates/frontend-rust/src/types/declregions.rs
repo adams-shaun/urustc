@@ -571,8 +571,9 @@ impl Cx<'_> {
                         .zip(self.out.types.list(y).iter().copied());
                     pairs.extend(ts.map(|(p, q)| (p, q, inner)).collect::<Vec<_>>());
                 }
-                // One family's applications relate by their own
-                // arguments; the trait part is matched as the trait's.
+                // Two applications of one associated type relate by their
+                // arguments, the trait's among them: `<T as A<'static>>::Out:
+                // B` says nothing of `<T as A<'x>>::Out`.
                 (
                     TyKind::Projection {
                         def,
@@ -586,8 +587,7 @@ impl Cx<'_> {
                         targs: y,
                         ..
                     },
-                ) if def == e && self.out.types.family_counts(def) != (0, 0) => {
-                    let (nr, np) = self.out.types.family_split(def, r, x);
+                ) if def == e => {
                     let rs: Vec<(u32, u32)> = self
                         .out
                         .types
@@ -595,7 +595,6 @@ impl Cx<'_> {
                         .iter()
                         .copied()
                         .zip(self.out.types.list(s).iter().copied())
-                        .skip(nr)
                         .collect();
                     for (p, q) in rs {
                         self.relate_region(
@@ -611,8 +610,7 @@ impl Cx<'_> {
                         .list(x)
                         .iter()
                         .copied()
-                        .zip(self.out.types.list(y).iter().copied())
-                        .skip(np);
+                        .zip(self.out.types.list(y).iter().copied());
                     pairs.extend(ts.map(|(p, q)| (p, q, depth)).collect::<Vec<_>>());
                 }
                 (
