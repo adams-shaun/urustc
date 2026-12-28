@@ -670,6 +670,8 @@ fn erased_eq(types: &Types, a: TyId, b: TyId) -> bool {
 /// equality classes `reps`, mapping each locally quantified bound region
 /// slot consistently to one representative per binder across repeated
 /// occurrences (`for<'c> W<'c, 'c>: P` matches `W<'a, 'a>`, not `W<'a, 'b>`).
+/// A struct expression's type in `b` lists no lifetimes, which are the
+/// region check's to find: each is one that no other is known to equal.
 fn regions_match(
     types: &Types,
     (a, b): (TyId, TyId),
@@ -694,12 +696,12 @@ fn regions_match(
         _ => Ok(r),
     };
     let mut slot_reps: Short<((u32, u32), Region), 4> = Short::new(((0, 0), Region::STATIC));
-    let mut match_region = |r: Region, s: Region| -> bool {
-        let target = rep(s);
+    let mut match_region = |r: Region, s: Option<Region>| -> bool {
+        let target = s.map_or(Region::AUTOREF, rep);
         match classify(r) {
-            Ok(free_r) => rep(free_r) == target,
+            Ok(free_r) => s.is_some() && rep(free_r) == target,
             Err(slot) => match slot_reps.iter().find(|&&(k, _)| k == slot) {
-                Some(&(_, expected)) => expected == target,
+                Some(&(_, expected)) => s.is_some() && expected == target,
                 None => {
                     slot_reps.push((slot, target));
                     true
@@ -733,7 +735,7 @@ fn regions_match(
                 },
             ) => {
                 stack.push((t, u));
-                m == n && match_region(r, s)
+                m == n && match_region(r, Some(s))
             }
             (
                 TyKind::Adt {
@@ -749,11 +751,11 @@ fn regions_match(
             ) => {
                 let (r1, r2) = (types.list(a1), types.list(a2));
                 d == e
-                    && r1.len() == r2.len()
-                    && r1
-                        .iter()
-                        .zip(r2)
-                        .all(|(&p, &q)| match_region(Region::from_raw(p), Region::from_raw(q)))
+                    && (r1.len() == r2.len() || r2.is_empty())
+                    && r1.iter().enumerate().all(|(at, &p)| {
+                        let q = r2.get(at).map(|&q| Region::from_raw(q));
+                        match_region(Region::from_raw(p), q)
+                    })
                     && lists(t1, t2, &mut stack)
             }
             // A rigid projection under other region arguments (the semantic
@@ -777,10 +779,9 @@ fn regions_match(
                 d == e
                     && o == p
                     && r1.len() == r2.len()
-                    && r1
-                        .iter()
-                        .zip(r2)
-                        .all(|(&p, &q)| match_region(Region::from_raw(p), Region::from_raw(q)))
+                    && r1.iter().zip(r2).all(|(&p, &q)| {
+                        match_region(Region::from_raw(p), Some(Region::from_raw(q)))
+                    })
                     && lists(t1, t2, &mut stack)
             }
             (TyKind::Tuple(l), TyKind::Tuple(m)) => lists(l, m, &mut stack),

@@ -76,6 +76,12 @@ prevents the future from implementing `Send`. In a
 the saved receiver precedes the written arguments. A first poll must
 recover both the captured total and the increment.
 
+A future may hold [a value of a struct with lifetimes](../../validation/suite/rust-async-ownership/tests/spec/hosted-literals-held-in-futures/main.rs)
+across an await. `unsafe impl Send for Request<'_> {}` and
+`for<'a> <M as Service<Request<'a>>>::Call: Send` answer for the held
+`Request { bytes: &bytes, .. }` too, although its lifetime is known only to the
+region check.
+
 ## Check your implementation
 
 Cancel at each suspension state and observe the actual cleanup order.

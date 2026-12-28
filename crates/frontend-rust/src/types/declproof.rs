@@ -762,7 +762,13 @@ fn match_erased_in(
                     targs: y,
                 },
             ) if d == e => {
-                if types.list(r) != types.list(s) {
+                // (A struct expression's type lists no lifetimes, which
+                // are erased here.)
+                let erased = |r: List| {
+                    let mut regions = types.list(r).iter();
+                    regions.all(|&r| r == Region::STATIC.raw())
+                };
+                if r != s && !(types.list(s).is_empty() && erased(r)) {
                     return false;
                 }
                 pairs.extend(
