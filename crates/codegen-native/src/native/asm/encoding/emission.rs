@@ -881,22 +881,22 @@ pub fn encode_assembly(
         if address_override {
             out.byte(0x67)?;
         }
+        let first = out.fixups().len();
         if !encode_assembly_branch(out, &inst, &labels)? {
-            let first = out.fixups().len();
             encode_instruction(out, &inst)?;
-            for operand in &inst.operands {
-                if operand.kind == OperandKind::Memory
-                    && operand.address.relocation != Relocation::Address
-                {
-                    for fixup in &mut out.fixups()[first..] {
-                        fixup.kind = if operand.address.relocation == Relocation::Got {
-                            FixupKind::Got
-                        } else if operand.address.relocation == Relocation::GotTpOff {
-                            FixupKind::GotTpOff
-                        } else {
-                            FixupKind::Tlv
-                        };
-                    }
+        }
+        for operand in &inst.operands {
+            if operand.kind == OperandKind::Memory
+                && operand.address.relocation != Relocation::Address
+            {
+                for fixup in &mut out.fixups()[first..] {
+                    fixup.kind = if operand.address.relocation == Relocation::Got {
+                        FixupKind::Got
+                    } else if operand.address.relocation == Relocation::GotTpOff {
+                        FixupKind::GotTpOff
+                    } else {
+                        FixupKind::Tlv
+                    };
                 }
             }
         }

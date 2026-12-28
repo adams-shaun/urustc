@@ -340,6 +340,9 @@ within the template before creating any external reference.
 Preserve global/weak/local binding, hidden visibility, `.type`, `.size` and
 symbol aliases with `.set`/`.equ`. Support symbol addresses and constant addends,
 direct/conditional symbol branches, PLT references and calls to other objects.
+An [indirect branch](tests/source/200-module-got-branches.t) through
+`symbol@GOTPCREL` reads the symbol's slot of the global offset table, like any
+other memory operand.
 A weak definition must be replaceable even for a nearby call in its assembly
 buffer. Typed symbol pieces may define or reference linker symbols without
 reconstructing frontend names. Reject duplicate definitions, invalid section
