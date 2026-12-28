@@ -40,6 +40,7 @@ pub mod order;
 pub mod procedural;
 pub mod reads;
 mod search;
+mod selected;
 pub mod text;
 pub mod unexpected;
 mod unmatched;

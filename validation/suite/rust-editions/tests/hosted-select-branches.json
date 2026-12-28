@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-select-branches/main.rs",
+  "source_sha256": "da36859a3e7329c0e1186e45411b4f1cd445d72aca5f4ad5ac825ec80b75a260",
+  "opponents": [
+    {
+      "cfg": "after_wildcard",
+      "oracle": "unreachable configuration predicate"
+    },
+    {
+      "cfg": "asked_again",
+      "oracle": "unreachable configuration predicate"
+    },
+    {
+      "cfg": "both_ways",
+      "oracle": "unreachable configuration predicate"
+    },
+    {
+      "cfg": "not_a_predicate",
+      "oracle": "expected cfg predicate"
+    }
+  ],
+  "stdout": "not second 1 0\nyes\n"
+}

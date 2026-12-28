@@ -14,6 +14,7 @@
 //! diagnostics name where it is defined, as the reference's do. An
 //! exported binding travels with its macro (metadata version 18).
 
+use super::selected::Says;
 use super::{Builtin, ExpandError, InvPos, Pending, Session};
 use crate::attr::{AttrInput, AttrKind};
 use crate::configuration::AttrEffect;
@@ -339,7 +340,8 @@ impl Session<'_> {
         let id = self.commit(&p, mac, NONE, 1);
         let mut toks = std::mem::take(&mut self.toks);
         let mut demanded = Vec::new();
-        let branches = self.select_branches(&p, &mut toks, &mut demanded);
+        let mut said = Vec::new();
+        let branches = self.select_branches(&p, &mut toks, (&mut demanded, &mut said));
         let placed = branches.and_then(|branches| self.parse_branches(&p, &toks, &branches));
         self.toks = toks;
         let file = p.ctx.file;
@@ -347,6 +349,7 @@ impl Session<'_> {
         state.hold_unexpected(p.ctx.lint, file, Some(demanded));
         match placed {
             Ok((root, generated, first_node)) => {
+                state.hold_unreachable(p.ctx.lint, file, &said);
                 self.place(&p, id, root, generated, first_node, None)
             }
             Err(error) => Err(self.config_error(id, file, error)),
@@ -355,12 +358,16 @@ impl Session<'_> {
 
     /// The branches of `cfg_select!` invocation `p`: the source range of
     /// each and whether its predicate holds. `toks` becomes the input's
-    /// tokens, and `demanded` the options the predicates ask for.
+    /// tokens, `demanded` the options the predicates ask for, and `said`
+    /// what each predicate says.
     fn select_branches(
         &mut self,
         p: &Pending,
         toks: &mut Vec<Tok>,
-        demanded: &mut Vec<crate::configuration::Demand>,
+        (demanded, said): (
+            &mut Vec<crate::configuration::Demand>,
+            &mut Vec<(u32, Says)>,
+        ),
     ) -> Result<Vec<(bool, Span)>, SourceError> {
         let file = p.ctx.file;
         let (k, state) = self.parts();
@@ -412,6 +419,10 @@ impl Session<'_> {
             if arrow >= children.end || !forest.node(arrow).is_punct(Punct::FatArrow) {
                 return Err(SourceError::new(forest.offset(arrow), SELECT_ARROW));
             }
+            // A combination is where its operands are.
+            let operands = (at + 1 < arrow).then(|| forest.node(at + 1));
+            let place = operands.filter(|n| n.group().is_some()).unwrap_or(&node);
+            said.push((place.span.lo, Says::of(forest, &source.text, at, arrow)));
             let body = arrow + 1;
             if body >= children.end {
                 return Err(SourceError::new(forest.offset(body), SELECT_BRANCH));

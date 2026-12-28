@@ -208,9 +208,11 @@ pub enum Lint {
     /// Deny by default ([`runtimesymbols`]).
     InvalidRuntimeSymbolDefinitions,
     SuspiciousRuntimeSymbolDefinitions,
+    /// Warn by default (expansion reports it, [`crate::expand`]).
+    UnreachableCfgSelectPredicates,
 }
 
-const LINTS: [Lint; 51] = [
+const LINTS: [Lint; 52] = [
     Lint::UnusedMustUse,
     Lint::UnusedAttributes,
     Lint::MisplacedDiagnosticAttributes,
@@ -262,6 +264,7 @@ const LINTS: [Lint; 51] = [
     Lint::FloatLiteralF32Fallback,
     Lint::InvalidRuntimeSymbolDefinitions,
     Lint::SuspiciousRuntimeSymbolDefinitions,
+    Lint::UnreachableCfgSelectPredicates,
 ];
 
 impl Lint {
@@ -318,6 +321,7 @@ impl Lint {
             Lint::FloatLiteralF32Fallback => "float_literal_f32_fallback",
             Lint::InvalidRuntimeSymbolDefinitions => "invalid_runtime_symbol_definitions",
             Lint::SuspiciousRuntimeSymbolDefinitions => "suspicious_runtime_symbol_definitions",
+            Lint::UnreachableCfgSelectPredicates => "unreachable_cfg_select_predicates",
         }
     }
 
@@ -348,6 +352,7 @@ fn named(name: &str) -> &'static [Lint] {
             Lint::UnreachablePatterns,
             Lint::DeadCode,
             Lint::UnreachableCode,
+            Lint::UnreachableCfgSelectPredicates,
         ],
         "unknown_or_malformed_diagnostic_attributes" => &[
             Lint::MisplacedDiagnosticAttributes,
@@ -419,6 +424,7 @@ fn named(name: &str) -> &'static [Lint] {
         "float_literal_f32_fallback" => &[Lint::FloatLiteralF32Fallback],
         "invalid_runtime_symbol_definitions" => &[Lint::InvalidRuntimeSymbolDefinitions],
         "suspicious_runtime_symbol_definitions" => &[Lint::SuspiciousRuntimeSymbolDefinitions],
+        "unreachable_cfg_select_predicates" => &[Lint::UnreachableCfgSelectPredicates],
         _ => &[],
     }
 }
@@ -494,6 +500,7 @@ impl Levels {
             Level::Deny,
             Level::Warn,
             Level::Deny,
+            Level::Warn,
             Level::Warn,
         ],
         group_forbid: 0,

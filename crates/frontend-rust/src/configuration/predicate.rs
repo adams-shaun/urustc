@@ -13,7 +13,7 @@
 use std::ops::Range;
 
 use super::{CfgError, CfgErrorKind as E, Config, NESTING_LIMIT, error};
-use crate::lexer::{Keyword, Punct, Token, TokenKind, keyword};
+use crate::lexer::{Keyword, Punct, Span, Token, TokenKind, keyword};
 use crate::literal::{self, Literal, LiteralErrorKind};
 use crate::syntax::generated::{OpaqueRef, OpaqueRoot};
 use crate::syntax::{Ast, Fragment, Kind, NodeId};
@@ -343,6 +343,52 @@ impl Evaluator<'_> {
         Ok(())
     }
 
+    /// The value of an `expr` fragment in predicate position, which must
+    /// read as a predicate (`any(unix, windows)`): its spelling's.
+    fn expression(&mut self, start: u32, root: Span) -> Result<bool, CfgError> {
+        let text = &self.src[root.range()];
+        let invalid = error(start, E::ExpectedPredicate);
+        let Ok(forest) = Forest::build(text) else {
+            return Err(invalid);
+        };
+        let mut inner = Evaluator {
+            forest: &forest,
+            src: text,
+            config: self.config,
+            scratch: Vec::new(),
+            ext: Ext {
+                captured: None,
+                ..self.ext
+            },
+            single: self.single,
+            nested: true,
+            pending: self.pending.take(),
+            gated: Vec::new(),
+            demanded: self.demanded.is_some().then(Vec::new),
+        };
+        let nodes = forest.roots();
+        let result = inner.predicate(nodes.start, nodes.end, 1);
+        let (pending, gated, demanded) = (inner.pending, inner.gated, inner.demanded);
+        // What its parts report is at the fragment.
+        self.pending = pending.map(|gate| CfgError {
+            offset: start,
+            ..gate
+        });
+        let here = gated.into_iter().map(|(_, feature)| (start, feature));
+        self.gated.extend(here);
+        if let (Some(all), Some(own)) = (&mut self.demanded, demanded) {
+            let here = own.into_iter().map(|demand| Demand {
+                at: start,
+                ..demand
+            });
+            all.extend(here);
+        }
+        match result {
+            Ok((value, after)) if after == nodes.end => Ok(value),
+            _ => Err(invalid),
+        }
+    }
+
     /// The value of a `meta` fragment in predicate position: its captured
     /// tokens, evaluated where the invocation input holds them.
     fn meta(&mut self, node: &Node) -> Result<bool, CfgError> {
@@ -353,6 +399,15 @@ impl Evaluator<'_> {
         let found = captured.find(start);
         if let Some(value) = found.and_then(|found| captured_bool(self.src, &captured, found)) {
             return Ok(value);
+        }
+        if let Some(&OpaqueRef {
+            fragment: Fragment::Expr,
+            root: OpaqueRoot::Nodes { last, .. },
+            ..
+        }) = found
+        {
+            let root = captured.fragments.node(NodeId::from_index(last)).span;
+            return self.expression(start, root);
         }
         let Some(&OpaqueRef {
             fragment: Fragment::Meta,

@@ -99,6 +99,12 @@ that a pattern [leaves without a name](../../validation/suite/rust-editions/test
 also in an assignment such as `_ = table.read()`. `let_underscore_drop_guard` is
 the same for `std::mem::DropGuard`.
 
+A `cfg_select!` can have [branches that no configuration takes](../../validation/suite/rust-editions/tests/spec/hosted-select-branches/main.rs).
+Report each as `unreachable_cfg_select_predicates`, a lint of the group
+`unused`. After `_` or `true` that is every branch. Otherwise look only at
+options without a value and at `not` of one: a branch that asks for an option
+again is never taken, and neither is any after an option and its negation.
+
 Some names are [closed to a stable crate](../../validation/suite/rust-editions/tests/spec/hosted-unstable-names/main.rs)
 wherever it writes them:
 
