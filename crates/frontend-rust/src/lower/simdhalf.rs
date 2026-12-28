@@ -17,6 +17,8 @@ use super::simdintrinsic::Lanes;
 use super::simdkernel::{Lowered, MATH};
 use super::{LResult, Lower, UNSUPPORTED};
 use crate::configuration::Platform;
+use crate::isa::features::{FnFeatures, Table};
+use crate::lints::linkage::HINT_AVX2;
 use crate::literal::FloatTy;
 use crate::lowered::{BinOp, Operand, Ty};
 use crate::names::NONE;
@@ -239,6 +241,15 @@ impl Lower<'_> {
         Ok(self.load_ptr(Ty::U16, ptr))
     }
 
+    /// Notes that function `def` may use the 32-byte registers of AVX2, when
+    /// its `features` say so.
+    pub(super) fn widen(&mut self, def: u32, features: Option<FnFeatures>) {
+        let table = Table::of(self.platform);
+        if features.is_some_and(|f| table.has(f.set, "avx2")) {
+            *self.p.hints.entry(def).or_default() |= HINT_AVX2;
+        }
+    }
+
     /// Whether the function whose body this is enables target feature
     /// `name` for itself.
     pub(super) fn enables(&self, name: &str) -> bool {
@@ -252,7 +263,7 @@ impl Lower<'_> {
             },
             None => None,
         };
-        let table = crate::isa::features::Table::of(self.platform);
+        let table = Table::of(self.platform);
         features.is_some_and(|f| table.has(f.set, name))
     }
 

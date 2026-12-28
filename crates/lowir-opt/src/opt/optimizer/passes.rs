@@ -27,6 +27,7 @@ use super::target_model_h::Target;
 use super::test_merging_cpp::{
     JOIN_BRANCH_TESTS, JOIN_BRANCH_TESTS_O3, MERGE_VALUE_TESTS, MERGE_VALUE_TESTS_O3,
 };
+use super::vector_halves_cpp::{JOIN_VECTOR_HALVES, holds_wide_vectors};
 use super::vector_literals_cpp::LOAD_VECTOR_LITERALS;
 use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, vector};
@@ -917,6 +918,9 @@ fn simplify_function(
     return_table_names: &mut u32,
     unrolled: &mut Vec<u32>,
 ) -> Result<(), StringError> {
+    if holds_wide_vectors(program, symbol) {
+        return Ok(());
+    }
     let level = options.level;
     let mut owned_context = DetachedContext::new(program, symbol, stats, level);
     let addressed = !owned_context.body.code_labels.is_empty();
@@ -1666,7 +1670,9 @@ fn finish_function(
             .expect("finish_function: a definition's body")
             .code_labels
             .is_empty();
-        if addressed && (options.level < 3 || options.minimize_size) {
+        if addressed && (options.level < 3 || options.minimize_size)
+            || holds_wide_vectors(program, symbol)
+        {
             return Ok(());
         }
         let mut owned_context = DetachedContext::new(program, symbol, stats, options.level);
@@ -2157,6 +2163,9 @@ fn finish_optimization_passes(
     {
         changed = true;
     }
+    if join_vector_halves(context)? {
+        changed = true;
+    }
     if !changed {
         return Ok(());
     }
@@ -2167,6 +2176,22 @@ fn finish_optimization_passes(
     ));
     crate::compat::cpp_try!(context.compact_body());
     Ok(())
+}
+
+/// Vectors of 32 bytes, in the functions that may use AVX2. No pass after
+/// this one looks into them.
+fn join_vector_halves(context: &mut FunctionContext) -> Result<bool, StringError> {
+    let facts = &context.program().symbols[context.symbol as usize]
+        .metadata
+        .facts;
+    if !facts.avx2 || !super::target_model_h::is_x86_64(context.program().target) {
+        return Ok(false);
+    }
+    let joined = run_pass(context, &JOIN_VECTOR_HALVES, c"join_vector_halves")?;
+    if joined {
+        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+    }
+    Ok(joined)
 }
 
 /// The scalar passes, repeated while they change a small body.
@@ -2986,7 +3011,7 @@ fn finish_program_optimization(
             let Some(body) = program.functions[record.detail as usize].body.get() else {
                 continue;
             };
-            if !body.code_labels.is_empty() {
+            if !body.code_labels.is_empty() || holds_wide_vectors(program, symbol) {
                 continue;
             }
             {

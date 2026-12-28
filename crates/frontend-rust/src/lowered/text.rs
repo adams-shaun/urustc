@@ -784,7 +784,7 @@ impl<W: Write> Writer<'_, '_, W> {
     /// the backend ([`Program::hints_of`]), in the order of the backend's
     /// keys: one list.
     fn linkage(&mut self, section: Option<&str>, weak: bool, internal: bool, hints: u8) {
-        use crate::lints::linkage::{HINT_ALWAYS, HINT_COLD, HINT_INLINE, HINT_NEVER};
+        use crate::lints::linkage::{HINT_ALWAYS, HINT_AVX2, HINT_COLD, HINT_INLINE, HINT_NEVER};
         let mut before = " [";
         if let Some(section) = section {
             self.push(before);
@@ -794,6 +794,7 @@ impl<W: Write> Writer<'_, '_, W> {
         for (stated, spelled) in [
             (weak, "binding=weak"),
             (internal, "binding=internal"),
+            (hints & HINT_AVX2 != 0, "avx2=yes"),
             (hints & HINT_ALWAYS != 0, "force_inline=yes"),
             (hints & HINT_INLINE != 0, "inline_hint=yes"),
             (hints & HINT_NEVER != 0, "no_inline=yes"),

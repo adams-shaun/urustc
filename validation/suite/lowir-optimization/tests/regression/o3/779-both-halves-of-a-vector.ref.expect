@@ -1,0 +1,24 @@
+# explicit-outcomes
+
+# One load, one comparison and one mask for each 32 bytes, and no word to put
+# two masks together.
+count(/load v256/) == 1 in @find
+count(/vector v256 pcmpeqb/) == 1 in @find
+count(/vector v256 pmovmskb/) == 1 in @find
+none(/binary shl/) in @find
+none(/load v128/) in @find ^loop
+none(/store v128/) in @turn
+count(/store v256/) >= 1 in @turn
+none(/v128/) in @turn ^loop
+# The step across the halves takes one exchange.
+count(/vector v256 palignr/) == 1 in @doubled
+count(/vperm2i128/) == 1 in @doubled
+none(/load v128/) in @doubled
+count(/ptestz/) == 1 in @skip_zeros
+none(/pmovmskb|pcmpeqb/) in @skip_zeros
+count(/vector v256 pmovmskb/) == 1 in @first_set
+none(/load v128/) in @sum
+none(/v128/) in @sum ^loop
+none(/load v256/) in @written_between
+none(/v256/) in @apart
+none(/v256/) in @plain

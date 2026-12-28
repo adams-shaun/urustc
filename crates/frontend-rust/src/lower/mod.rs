@@ -653,6 +653,12 @@ pub fn lower_crate(
         if hints != 0 {
             lower.p.hints.insert(def, hints);
         }
+        if let Some((_, crate::metadata::Decl::Function { features, .. })) = k.imported.decl(def) {
+            lower.widen(def, features);
+        }
+    }
+    for (&def, &features) in &typed.fn_features {
+        lower.widen(def, Some(features));
     }
     lower.hint_futures();
     lower.p.object_view = unit.object_view;

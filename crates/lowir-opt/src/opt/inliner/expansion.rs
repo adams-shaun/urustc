@@ -1136,6 +1136,18 @@ impl<'a> InlineWaveRunner<'a> {
     fn loop_welcome(&self, _shape: &Shape) -> bool {
         true
     }
+    /// Whether the callee keeps registers of 32 bytes that the caller has no
+    /// use for. No pass over the caller would know such a vector. A loop of a
+    /// function with `avx2` is worth a call: its vectors become one register
+    /// each in the end, and halves in a caller that runs without AVX2. What
+    /// has no loop is mostly one operation, which can go anywhere.
+    fn needs_own_registers(&self, callee: SymbolId, r#loop: bool) -> bool {
+        let avx2 = |symbol: SymbolId| self.program_.symbols[symbol as usize].metadata.facts.avx2;
+        let into = self.graph_.functions[self.caller_ as usize];
+        avx2(callee)
+            && (r#loop && !avx2(into)
+                || super::vector_halves_cpp::holds_wide_vectors(self.program_, callee))
+    }
     fn compatible(&self, caller: &FunctionBody, call: &Instruction, callee: SymbolId) -> bool {
         let function =
             &self.program_.functions[self.program_.symbols[callee as usize].detail as usize];
@@ -2510,7 +2522,9 @@ impl<'a> InlineWaveRunner<'a> {
         let (cold_site, nest_site, level, copied_site, admitted) = {
             let body = guard.owner.get().expect("a call graph function has a body");
             let call_inst = &body.instructions[i as usize];
-            if !guard.runner.compatible(body, call_inst, callee) {
+            if !guard.runner.compatible(body, call_inst, callee)
+                || (guard.runner).needs_own_registers(callee, callee_shape.r#loop)
+            {
                 return Ok(None);
             }
             let cold_site = !guard.runner.source_required_

@@ -174,6 +174,8 @@ pub mod unsigned_ranges_cpp;
 pub mod value_reads_cpp;
 #[path = "opt/value_simplify.rs"]
 pub mod value_simplify_cpp;
+#[path = "opt/vector_halves.rs"]
+mod vector_halves_cpp;
 #[path = "opt/vector_lanes/construction.rs"]
 pub mod vector_lanes_cpp;
 #[path = "opt/vector_lanes.rs"]

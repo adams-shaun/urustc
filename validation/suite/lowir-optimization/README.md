@@ -974,6 +974,22 @@ of `x` inverted (`from_the_left`). Something else may read the sum, or ask for
 the same one later (`read_elsewhere`). Make a new sum for the mask then, rather
 than change the one that is there.
 
+In `779-both-halves-of-a-vector` (`tests/regression/o3`), functions with the
+fact `avx2=yes` do everything twice, for the lower and the upper 16 bytes of
+32. Make one [`v256`](../lowir/lowir.md#vectors-of-32-bytes) of the two halves.
+Start where both halves end in one place: two masks in one number (`find`),
+two stores side by side (`turn`) or two sums of a loop (`doubled`, `sum`). From
+there follow the operands as long as both halves do the same. Where they
+differ, a `pair` puts two halves together, which costs an instruction. So count
+what the whole group saves, more in a loop, and leave it alone if that is less
+(`plain`). Two loads become one only if they are neighbours and nothing writes
+between them (`written_between`, `apart`).
+
+A mask with every bit set of a comparison with zero needs no mask: `ptestz`
+says so itself (`skip_zeros`). Where the mask is read again, keep it
+(`first_set`). Do this last, since few other passes have use for the type, and
+do not inline such a function into one without the fact.
+
 In `723-walks-of-one-loop`, several values move by a constant in every round:
 one counts up from zero, one counts down to zero, and a pointer walks to an
 end. Two that need the same number of rounds are at their ends in the same

@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-registers-of-32-bytes/main.rs",
+  "source_sha256": "3bb318472c8d5ddd5d8302fa2b38e6fd08bd86f78d99e504ec7920d376723daa",
+  "stdout": "seven loops over 32 bytes at a time\n",
+  "required_cpu_features": [
+    "avx2"
+  ],
+  "lowir_checks": [
+    "@find has avx2=yes",
+    "@first_class has avx2=yes",
+    "@find_anywhere lacks avx2=yes"
+  ]
+}

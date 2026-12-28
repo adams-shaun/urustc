@@ -361,7 +361,9 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
             facts.flags |= ir::SF_COLD.0;
         }
         if !f.declare {
-            use crate::lints::linkage::{HINT_ALWAYS, HINT_COLD, HINT_INLINE, HINT_NEVER};
+            use crate::lints::linkage::{
+                HINT_ALWAYS, HINT_AVX2, HINT_COLD, HINT_INLINE, HINT_NEVER,
+            };
             let hints = p.hints_of(f.sym);
             for (hint, flag) in [
                 (HINT_ALWAYS, ir::SF_FORCE_INLINE),
@@ -373,6 +375,7 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
                     facts.flags |= flag.0;
                 }
             }
+            facts.avx2 = hints & HINT_AVX2 != 0;
             if let Some(section) = p.section_of(f.sym) {
                 let name = self.program.intern_name(section.as_bytes());
                 self.metadata(symbol).section = name.map_err(memory)?;

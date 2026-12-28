@@ -118,6 +118,8 @@ pub const HINT_NO_UNWIND: u8 = 16;
 /// `#[rustc_allocator]` and `#[rustc_allocator_zeroed]`: the result is new
 /// memory, or null.
 pub const HINT_ALLOCATES: u8 = 32;
+/// `#[target_feature]` enables AVX2: the function may use 32-byte registers.
+pub const HINT_AVX2: u8 = 64;
 
 impl Linkage {
     /// Whether function `def` is compiled where it is used: `#[inline]` or

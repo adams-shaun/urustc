@@ -186,6 +186,12 @@ uses three explicit YMM registers. Read the old destination before the
 write. Compute the product with the second operand and add the third
 operand in each of the eight lanes.
 
+The [loops over 32 bytes](../../validation/suite/rust-target-features/tests/spec/hosted-registers-of-32-bytes/main.rs)
+use AVX2 intrinsics in functions that enable the feature. Two operations on 16
+bytes give the right answer. If LowIR says which functions have the feature
+(`avx2=yes`), the optimizer can make one of the two. Code that does not enable
+the feature must not get such an instruction, also not by inlining.
+
 In the [wide SIMD memory operations](../../validation/suite/rust-target-features/tests/spec/simd-arithmetic/arithmetic.rs),
 temporaries of the same layout can share a stack slot when their live
 ranges are disjoint. Keep all vector lanes, masked memory effects and

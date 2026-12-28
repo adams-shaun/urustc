@@ -92,7 +92,7 @@ impl<W: Words> Encoding<'_, W> {
                 facts.visibility.0,
                 facts.flags,
                 facts.no_builtin as u8,
-                0,
+                facts.avx2 as u8,
             ]),
             symbol.metadata.section as u64,
             symbol.metadata.tls_for as u64,
