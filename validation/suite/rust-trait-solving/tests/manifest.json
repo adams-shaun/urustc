@@ -15595,8 +15595,7 @@
       "mode": "--emit-lowir",
       "native": {
         "outcome": "pass"
-      },
-      "source_sha256": "716fdbe8a4ae911532e44c57e70bb68bd2cb3a2a4fb1c5c44534278fc405f267"
+      }
     },
     {
       "path": "tests/spec/projections/shorthand/lowir/alias-invalid-use.rs",
@@ -15848,8 +15847,7 @@
       "mode": "--emit-lowir",
       "native": {
         "outcome": "pass"
-      },
-      "source_sha256": "1e97de636a798efb164c7c166e53c5755d0b6fa6c385438f61e79f4f29e6c19a"
+      }
     },
     {
       "path": "tests/spec/projections/shorthand/lowir/generic-default.rs",
@@ -15867,8 +15865,7 @@
       "mode": "--emit-lowir",
       "native": {
         "outcome": "pass"
-      },
-      "source_sha256": "58e1bdf326c530cd7cf392d554675fc7a592535ae720c74f0921fc5a205720ae"
+      }
     },
     {
       "path": "tests/spec/projections/shorthand/lowir/impl-captured-bound.rs",
@@ -16533,8 +16530,7 @@
         "default_lints": true,
         "emit": "obj"
       },
-      "maintainer_origin": "dev/tests/associated_declarations/shorthand.rs:160",
-      "source_sha256": "58e1bdf326c530cd7cf392d554675fc7a592535ae720c74f0921fc5a205720ae"
+      "maintainer_origin": "dev/tests/associated_declarations/shorthand.rs:160"
     },
     {
       "path": "tests/spec/projections/shorthand/semantics/impl-captured-bound.rs",

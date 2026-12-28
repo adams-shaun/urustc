@@ -830,7 +830,7 @@
   {
     "id": "index-field-missing",
     "input": "rust-language-hooks/index-field-missing.rs",
-    "sha256": "7c344fd074e6eaa46d6c1e694f80c3a50ede5a5001fcc2af320e1cacceabe5ec",
+    "sha256": "b04753d5021e887eff21fe96e8c64fdab874546c6215766945e27f08107ce548",
     "cfg": null,
     "exit": 1,
     "core": false,

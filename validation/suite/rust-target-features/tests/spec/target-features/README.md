@@ -20,3 +20,6 @@ inherent `inline-always-method.rs` are all rejected. `inline-hint.rs` and
 the combination. Its probe ran the frontend at `868d91e1` on the same bytes: the
 generic case was accepted, and the other four reached the library export fence
 with their controls' text.
+
+Rust 1.101 accepts the combination and inlines only into callers that have the
+features. The three graded cases have that outcome; the records keep 1.98's.

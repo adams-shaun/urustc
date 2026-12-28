@@ -3344,8 +3344,7 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
-      },
-      "source_sha256": "9fe7a6decc20af15a403d230f7c2a7aa8f3e711b56dcd8f4af0ec87ce28d413a"
+      }
     },
     {
       "path": "tests/spec/integration/packed-aligned-prefix.rs",

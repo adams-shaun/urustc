@@ -30682,9 +30682,13 @@
       ],
       "rustc": {
         "kind": "program",
-        "status": 1,
+        "status": 0,
         "emit": "obj",
         "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
       }
     },
     {

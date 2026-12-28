@@ -3429,7 +3429,7 @@
   {
    "path": "tests/spec/unions/packed-aligned-union.rs",
    "source_sha256": "3a061c17622a2eba3683bfb400c958af875ef9099392ef5bacc8481e50fdc6a7",
-   "exit_status": 1,
+   "exit_status": 0,
    "input": "file",
    "features": [
     "pa27.unions"
@@ -3439,14 +3439,14 @@
    ],
    "rustc": {
     "kind": "program",
-    "status": 1,
+    "status": 0,
     "emit": "obj"
    }
   },
   {
    "path": "tests/spec/unions/packed-aligned-union-container.rs",
    "source_sha256": "22e5517479322946880efb416d46db0a31e76c3ce1f9323c1eb9aaeed95eed35",
-   "exit_status": 1,
+   "exit_status": 0,
    "input": "file",
    "features": [
     "pa27.unions"
@@ -3456,7 +3456,7 @@
    ],
    "rustc": {
     "kind": "program",
-    "status": 1,
+    "status": 0,
     "emit": "obj"
    }
   },

@@ -50,6 +50,7 @@
       "pa42/half-lanes",
       "pa42/half-masks",
       "pa42/indexed-memory",
+      "pa42/inlined-feature-functions",
       "pa42/label-refusals",
       "pa42/masked-compaction",
       "pa42/masked-narrowing",
@@ -99,6 +100,7 @@
       "pa42/xstate"
     ],
     "a panic that unwinds": [
+      "pa10/index-base-order",
       "pa16/calls-without-return",
       "pa26/boxed-callable-objects",
       "pa26/trivial-clone-derive",

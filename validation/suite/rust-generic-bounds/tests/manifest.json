@@ -9648,7 +9648,7 @@
       "mode": "--emit-lowir"
     },
     {
-      "path": "tests/spec/opaque/guarantees/accepted/lowir/multiple-bounds-escape.rs",
+      "path": "tests/spec/opaque/guarantees/rejected/lowir/multiple-bounds-escape.rs",
       "exit_status": 0,
       "features": [
         "pa21.opaque"
@@ -18745,6 +18745,5 @@
         "outcome": "pass"
       }
     }
-  ],
-  "discovery": null
+  ]
 }

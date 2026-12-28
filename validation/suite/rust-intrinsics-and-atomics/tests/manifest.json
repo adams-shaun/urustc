@@ -3058,7 +3058,7 @@
    }
   },
   {
-   "path": "tests/spec/unaligned-memory/explicit-align-packed.rs",
+   "path": "tests/spec/unaligned-memory/explicit-align-packed-invalid.rs",
    "source_sha256": "8fea08915f5ca0e7eda7b8ce52a78e84d0acc73c60cd58ce4f8495b8e978ebea",
    "exit_status": 0,
    "input": "file",

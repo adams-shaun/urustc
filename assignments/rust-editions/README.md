@@ -37,7 +37,7 @@ reborrows through a captured shared reference.
 Validate the placement, form, owner, and required permissions of retained
 attributes. Separate documentation and advisory metadata from attributes
 that change semantic eligibility. For example, a primitive documentation
-label describes an item and leaves the type namespace and body checks
+label describes a constant such as `const _: () = ();` and leaves the type namespace and body checks
 unchanged.
 
 Extend [rust-library-bindings's source library diagnostics](../rust-library-bindings/README.md#source-declarations)

@@ -147,11 +147,10 @@ pointer cannot be patterns. Const evaluation cannot test an address pattern,
 even inside an aggregate constant, because it cannot compare pointers
 (`tests/spec/constants/pointer-patterns/`).
 
-Packed declaration containment is distinct from physical alignment. The pinned
-compiler permits aligned elements behind array/slice fields while rejecting a
-direct aligned struct field. Completed declaration checks authorize the same
-rule for sized and unsized layouts; a reference to an unaligned field still
-rejects, while its raw address can be formed.
+What a packed type may contain is distinct from physical alignment. A field with
+`align(N)` is permitted, directly or behind an array or slice, and the packing
+bounds its alignment. The same holds for sized and unsized layouts. A reference to
+an unaligned field still rejects, while its raw address can be formed.
 
 Carry type information into a partially specified raw pointer cast.
 [Matching structures](../../validation/suite/rust-unsized-types/tests/spec/casts/nominal-placeholder.rs) and

@@ -480,7 +480,7 @@
       "title": "Advanced generic relationships",
       "handout_blob": "f09c2c1698d1ba3b8b863538d195a41654217e6c",
       "test_files": 4527,
-      "cases": 1127,
+      "cases": 1142,
       "suite": null,
       "inputs": {
         "tests": "27d584e04e14aacc1b28041623b47513157c2ed5"
@@ -558,7 +558,7 @@
       "title": "Closures",
       "handout_blob": "7c22be9260d27092536cc3e7e0b351206d2396ef",
       "test_files": 6952,
-      "cases": 1715,
+      "cases": 1716,
       "suite": null,
       "inputs": {
         "tests": "004d040b3eaf585aee0e346e2e094b7b037ac6f5"
@@ -998,7 +998,7 @@
       "title": "Edition and attribute closure",
       "handout_blob": "0e140dcb1d6bec9186445f0bd20765ad5d9d6a2a",
       "test_files": 1908,
-      "cases": 458,
+      "cases": 460,
       "suite": null,
       "inputs": {
         "tests": "8578a3a035d3221857283260d16ebd9d73e4c705"

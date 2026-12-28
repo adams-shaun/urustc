@@ -11,7 +11,7 @@ controls add actual mixed inner/outer duplication and real two-field struct
 layout. The external-module case names an actual separate source file and records
 its hash, rather than using an inline module with an unused path annotation.
 
-Since Rust 1.100 the label belongs on a constant (`const _: () = ();`), and a
+In Rust 1.101 the label belongs on a constant (`const _: () = ();`), and a
 module is refused like every other item. The graded sources have that form; the
 records here keep the modules of Rust 1.98.
 

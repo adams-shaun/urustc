@@ -86,8 +86,10 @@ be an allowed alignment.
 
 Honor `repr(C)`, `repr(Rust)`, `repr(transparent)`, `repr(packed)`/`packed(N)`,
 `repr(align(N))` and integer enum representations. Validate applicable owners,
-conflicts, power-of-two limits, transparent fields and packed types containing
-explicitly aligned fields. C enum layout uses a tag followed by a maximally sized,
+conflicts, power-of-two limits and transparent fields. A packed type may hold one
+with `align(N)`, since Rust 1.100: the packing bounds that field's alignment too. If
+both are `repr(C)`, C compilers differ, and `aligned_fields_in_packed` reports the
+packed type as an error by default. C enum layout uses a tag followed by a maximally sized,
 aligned payload union. An integer-representation enum uses a union of per-variant
 structs with the tag first. Combined C/integer hints use C payload placement with
 the selected integer tag. The unoptimized default enum layout uses a 64-bit signed tag

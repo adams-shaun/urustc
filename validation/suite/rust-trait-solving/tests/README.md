@@ -132,7 +132,7 @@ Fixture families:
   aliases, nominal fields, callable signatures, nested results and repeated uses.
   Include method-local trait Self bounds versus trait-impl Self lookup, reordered
   projected where-subjects, duplicate versus distinct trait applications, captured
-  callable lifetimes, alias proof isolation and generic-default rejection.
+  callable lifetimes, alias proof isolation and defaults of generic parameters.
   `array-header-arguments` uses a projected input in an implementation
   header to infer an array element directly or through a type alias.
   An explicit mismatched element, unsatisfied bound and unsupported

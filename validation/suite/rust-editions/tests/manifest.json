@@ -8643,7 +8643,7 @@
       "mode": "--emit-loans"
     },
     {
-      "path": "tests/spec/primitive-documentation/multiple-constants.rs",
+      "path": "tests/spec/primitive-documentation/multiple-modules.rs",
       "source_sha256": "2bf3d5e518d0f9a6c6e1cb7a13d60d7c2f00a3d36cbc0a6643ab38e24f23142b",
       "exit_status": 0,
       "input": "file",
