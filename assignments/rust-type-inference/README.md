@@ -125,6 +125,13 @@ After `parts.extend(vec![String::from("two")])`, the elements of `parts` are
 the calls' open obligations at the end of each expression statement. An
 operator with an operand that is still open can wait.
 
+A bound such as `M: for<'a> Service<Stream<'a>>` covers
+[a value whose lifetime is not known yet](../../validation/suite/rust-type-inference/tests/spec/hosted-literals-of-quantified-services/main.rs).
+In `service.call(Stream { io: &io })`, the literal decides the type `Stream` and
+leaves its lifetime to the region check. Find the call's associated types
+without waiting for it. The outcome must not depend on whether a struct
+literal, a tuple constructor or a unit variant made the value.
+
 Assignments can decide [the type of a pattern](../../validation/suite/rust-type-inference/tests/spec/hosted-uninitialized-patterns/main.rs)
 that has neither a type nor an initializer. Check at the end of the body that
 this type is well formed: after `let (ref a, b);`, an assignment of a `&str` to

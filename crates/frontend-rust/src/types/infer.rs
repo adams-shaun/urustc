@@ -306,13 +306,15 @@ fn binder_walk(types: &Types, a: TyId, b: TyId, strict: bool) -> Option<Mismatch
             Some(base) => r.as_bound().filter(|&(d, _)| d < depth - base),
             None => None,
         };
+        // (A struct expression's type lists no lifetimes, which are the
+        // region check's to find: no binder inside the types has them.)
         let regions = |x: List, y: List| {
             let (x, y) = (types.list(x), types.list(y));
-            base.is_some()
-                && (x.len() != y.len()
-                    || x.iter()
-                        .zip(y)
-                        .any(|(&p, &q)| inner(Region::from_raw(p)) != inner(Region::from_raw(q))))
+            let bound = |list: &[u32], at: usize| {
+                let region = list.get(at).map(|&raw| Region::from_raw(raw));
+                region.and_then(inner)
+            };
+            base.is_some() && (0..x.len().max(y.len())).any(|at| bound(x, at) != bound(y, at))
         };
         let mut children = |x: List, y: List, depth: u32, base: Option<u32>| {
             stack.extend(

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-literals-of-quantified-services/main.rs",
+  "source_sha256": "fa58ea47b8b941818efbe11336c705a2035400d07bc452bed70a2d8213755e31",
+  "opponents": [
+    {
+      "cfg": "other_service",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "6 9\n[9, 13]\n"
+}
