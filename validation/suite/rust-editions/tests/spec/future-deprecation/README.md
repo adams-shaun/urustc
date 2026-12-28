@@ -14,7 +14,7 @@ metadata/object observations, with actual C/native stdout
 interfaces; it is an explicitly authored cutout, not an imported standard module.
 
 Exact decoded TBD is inactive even without staged_api. Numeric future versions
-(including1.98.1) are inactive only for actual staged_api: outside staged mode,
+(after 1.101.0) are inactive only for actual staged_api: outside staged mode,
 version strings are ordinary active annotations. Staged current/past versions and
 ordinary arbitrary strings still emit actual diagnostics. Malformed fields,
 missing staged since/note and invalid staged versions stay hard under capAllow.

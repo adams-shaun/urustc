@@ -4,7 +4,7 @@
 //! An attribute (a word, `= "note"`, or a list of `since = ".."` and
 //! `note = ".."`) is in effect unless its `since` is `"TBD"` (rustc's
 //! `DeprecatedSince::Future`) or, in a `staged_api` crate, a version
-//! later than 1.98.0. A definition without one inherits its nearest lint
+//! later than 1.101.0. A definition without one inherits its nearest lint
 //! parent's (module, impl or trait block, enum, function: rustc's
 //! annotator). A published declaration's travels in metadata (version
 //! 17, [`crate::metadata::macros`]); a re-export's own attribute does
@@ -258,7 +258,7 @@ fn staged_version(text: &str) -> bool {
         || numbers && matches!(text.split('.').count(), 2 | 3)
 }
 
-/// Whether a staged crate's `since` version is not after 1.98.0; an
+/// Whether a staged crate's `since` version is not after 1.101.0; an
 /// invalid version is in effect (rustc's `DeprecatedSince::Err`).
 fn version_in_effect(version: &str) -> bool {
     if version == "CURRENT_RUSTC_VERSION" {
@@ -266,8 +266,8 @@ fn version_in_effect(version: &str) -> bool {
     }
     let parts: Vec<Option<u32>> = version.split('.').map(|part| part.parse().ok()).collect();
     match parts[..] {
-        [Some(major), Some(minor)] => (major, minor, 0) <= (1, 98, 0),
-        [Some(major), Some(minor), Some(patch)] => (major, minor, patch) <= (1, 98, 0),
+        [Some(major), Some(minor)] => (major, minor, 0) <= (1, 101, 0),
+        [Some(major), Some(minor), Some(patch)] => (major, minor, patch) <= (1, 101, 0),
         _ => true,
     }
 }

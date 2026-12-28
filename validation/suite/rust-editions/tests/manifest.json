@@ -4935,9 +4935,9 @@
       }
     },
     {
-      "path": "tests/spec/future-deprecation/staged-1-98-1.rs",
-      "source_sha256": "8297c8222eb830a7b58a90fabb1210d825d57f5e3a32a45a0e1b49396b7b7845",
-      "exit_status": 0,
+      "path": "tests/spec/future-deprecation/staged-1-101-0.rs",
+      "source_sha256": "ed5676568e2c12a6967ce7c02541312a2f302383a237dd402e6c68d278b5cc42",
+      "exit_status": 1,
       "input": "file",
       "features": [
         "pa41.edition-closure"
@@ -4947,7 +4947,32 @@
       ],
       "rustc": {
         "kind": "library",
-        "status": 0,
+        "status": 1,
+        "default_lints": true
+      },
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_provider": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa41"
+      }
+    },
+    {
+      "path": "tests/spec/future-deprecation/staged-1-98-1.rs",
+      "source_sha256": "8297c8222eb830a7b58a90fabb1210d825d57f5e3a32a45a0e1b49396b7b7845",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 1,
         "default_lints": true
       },
       "environment": {
@@ -4987,6 +5012,31 @@
     {
       "path": "tests/spec/future-deprecation/staged-99-0-0.rs",
       "source_sha256": "436033f443f4d1dc0a79028b0ef71537e7a226c96ff4e0f70788db7435d99248",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      },
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_provider": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa41"
+      }
+    },
+    {
+      "path": "tests/spec/future-deprecation/staged-1-101-1.rs",
+      "source_sha256": "0fbc46bb3f187a1d3ad794ddd169eecbb42106a4f94e71e719d29c6666a0fedc",
       "exit_status": 0,
       "input": "file",
       "features": [

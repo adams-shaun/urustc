@@ -742,7 +742,12 @@ impl Cx<'_> {
     ) -> TResult<Vec<T>> {
         let file = lower.file;
         let path = lower.path_lifetimes.take();
-        let params: Vec<ParamDecl> = self.params_of(def)[prefix.len()..].to_vec();
+        // The type of a const parameter comes before the traits' parameters,
+        // and none depends on another parameter (`const N: T::Type`).
+        let Some(params) = self.params_of(def).get(prefix.len()..) else {
+            return Err(self.error(file, node, UNSUPPORTED));
+        };
+        let params = params.to_vec();
         let written = self.positional_args(file, written);
         // A synthetic parameter's argument is never written.
         let explicit = match omitted {
