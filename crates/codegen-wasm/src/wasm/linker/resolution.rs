@@ -11,9 +11,10 @@ use super::{
     wasm_object_h::{Object, ObjectChunk},
 };
 use crate::compat::{
-    algorithm::stable_partition, byte_string::ByteString, sequence, stable_sort::stable_sort,
-    vector,
+    BadAlloc, algorithm::stable_partition, byte_string::ByteString, sequence,
+    stable_sort::stable_sort, vector,
 };
+use std::collections::hash_map::Entry;
 
 impl<'a> Linker<'a> {
     pub(super) fn indexed_symbol(
@@ -35,7 +36,10 @@ impl<'a> Linker<'a> {
         if source.local() {
             return reference;
         }
-        self.definitions.find(&source.name).unwrap_or(reference)
+        self.definitions
+            .get(source.name.as_bytes())
+            .copied()
+            .unwrap_or(reference)
     }
 
     pub(super) fn host_import(&self, reference: ObjectRef) -> bool {
@@ -69,14 +73,12 @@ impl<'a> Linker<'a> {
         vector::resize_default(&mut self.typed_function_uses, self.objects.len())?;
         for (i, object) in self.objects.iter().enumerate() {
             if object.archive_member {
-                for (j, candidate) in object.symbols.iter().enumerate() {
+                for candidate in &object.symbols {
                     if !candidate.undefined() && !candidate.local() && candidate.kind != 3 {
-                        self.archive_index.emplace_copy(&candidate.name, || {
-                            Ok::<_, Error>((
-                                ByteString::from_bytes(candidate.name.as_bytes())?,
-                                (i as u32, j as u32),
-                            ))
-                        })?;
+                        self.archive_index.try_reserve(1).map_err(|_| BadAlloc)?;
+                        self.archive_index
+                            .entry(candidate.name.as_bytes())
+                            .or_insert(i as u32);
                     }
                 }
             }
@@ -90,21 +92,16 @@ impl<'a> Linker<'a> {
     }
 
     fn lookup(&mut self, name: &[u8]) -> Result<ObjectRef, Error> {
-        if self
-            .definitions
-            .find_ref_by(|key| key.as_bytes().cmp(name))
-            .is_none()
-            && let Some(member) = self
-                .archive_index
-                .find_ref_by(|key| key.as_bytes().cmp(name))
-        {
-            self.activate(member.0)?;
+        if let Some(&reference) = self.definitions.get(name) {
+            return Ok(reference);
         }
-        Ok(self
-            .definitions
-            .find_ref_by(|key| key.as_bytes().cmp(name))
-            .copied()
-            .unwrap_or((kAbsent, kAbsent)))
+        if let Some(&member) = self.archive_index.get(name) {
+            self.activate(member)?;
+            if let Some(&reference) = self.definitions.get(name) {
+                return Ok(reference);
+            }
+        }
+        Ok((kAbsent, kAbsent))
     }
 
     fn activate(&mut self, i: u32) -> Result<(), Error> {
@@ -166,23 +163,24 @@ impl<'a> Linker<'a> {
             {
                 continue;
             }
-            let (entry, inserted) = self.definitions.emplace_copy_entry(&candidate.name, || {
-                Ok::<_, Error>((
-                    ByteString::from_bytes(candidate.name.as_bytes())?,
-                    (i, j as u32),
-                ))
-            })?;
-            if !inserted {
-                let prior = &self.objects[entry.0 as usize].symbols[entry.1 as usize];
-                if prior.kind != candidate.kind || (!prior.weak() && !candidate.weak()) {
-                    return Err(WasmError::new(&ByteString::concat(
-                        b"duplicate or incompatible Wasm definition: ",
-                        candidate.name.as_bytes(),
-                    )?)?
-                    .into());
+            self.definitions.try_reserve(1).map_err(|_| BadAlloc)?;
+            match self.definitions.entry(candidate.name.as_bytes()) {
+                Entry::Vacant(entry) => {
+                    entry.insert((i, j as u32));
                 }
-                if prior.weak() && !candidate.weak() {
-                    *entry = (i, j as u32);
+                Entry::Occupied(mut entry) => {
+                    let &(object, symbol) = entry.get();
+                    let prior = &self.objects[object as usize].symbols[symbol as usize];
+                    if prior.kind != candidate.kind || (!prior.weak() && !candidate.weak()) {
+                        return Err(WasmError::new(&ByteString::concat(
+                            b"duplicate or incompatible Wasm definition: ",
+                            candidate.name.as_bytes(),
+                        )?)?
+                        .into());
+                    }
+                    if prior.weak() && !candidate.weak() {
+                        entry.insert((i, j as u32));
+                    }
                 }
             }
         }

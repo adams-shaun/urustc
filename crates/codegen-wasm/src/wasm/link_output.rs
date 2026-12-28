@@ -175,16 +175,13 @@ impl Linker<'_> {
                 add_export(
                     &mut exported,
                     name.as_bytes(),
-                    self.definitions.find(name).unwrap(),
+                    self.definitions.get(name.as_bytes()).copied().unwrap(),
                 )?;
             }
         }
         if self.options.target == Target::Wasi && !self.options.no_startfiles {
             let name = b"_start";
-            let reference = *self
-                .definitions
-                .find_ref_by(|key| key.as_bytes().cmp(name))
-                .unwrap();
+            let reference = *self.definitions.get(name.as_slice()).unwrap();
             add_export(&mut exported, name, reference)?;
         }
         let mut explicitly_named = OrderedMap::<ObjectRef, ()>::new();
