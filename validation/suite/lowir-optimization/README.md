@@ -1325,6 +1325,15 @@ address itself is needed, as in `held`, or if it may wrap, as in `wraps`. When
 you split a copy or a wide access, as in `moved`, state that the parts are
 `inbounds`: they lie in the object that was accessed.
 
+In `788-wasm-counters-in-step` (`tests/regression/o3`), two counters of a loop
+move by the same amount. In opposite directions their sum stays the same (`fill`),
+otherwise their difference does (`along`). If only an `==`, a `!=` or a branch
+reads one of them, compare the other one instead and find its end in front of
+the loop. This also holds where the numbers wrap, which `<` would not survive.
+A machine that sets flags in its subtraction has nothing to gain, but
+WebAssembly has no flags. Keep a counter that something else reads (`both_read`)
+or that takes other steps (`faster`).
+
 In `766-counter-as-wide-as-an-address` (`tests/regression/o2`), an address has 32
 bits. Widen a counter for its indexes only where an address is wider than the
 counter. When you unroll a loop, spell the later addresses of a group as steps

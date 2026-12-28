@@ -6,6 +6,7 @@ use super::lowir_instruction_h::*;
 use super::lowir_program_h::FunctionBody;
 use super::lowir_types_h::*;
 use super::passes_h::{FunctionContext, PassFunction};
+use super::target_model_h::is_wasm;
 use crate::compat::{BadAlloc, vector};
 
 const kCountersPerLoop: usize = 8;
@@ -149,7 +150,8 @@ fn step_insert_prev(
     prev
 }
 impl StrengthReduction<'_, '_> {
-    fn read_counters(&mut self, loop_id: u32) -> Result<(), BadAlloc> {
+    /// The counters of a loop, `u32` ones only if `unsigned`.
+    fn read_counters(&mut self, loop_id: u32, unsigned: bool) -> Result<(), BadAlloc> {
         {
             let body = &*self.c.body;
             let l = &self.forest.loops[loop_id as usize];
@@ -160,8 +162,10 @@ impl StrengthReduction<'_, '_> {
                 if phi.op != Opcode::Phi {
                     break;
                 }
+                let kind = phi.r#type.kind();
                 if phi.extra_count == 4
-                    && (phi.r#type.kind() == TypeKind::I32 || phi.r#type.kind() == TypeKind::I64)
+                    && (matches!(kind, TypeKind::I32 | TypeKind::I64)
+                        || (unsigned && kind == TypeKind::U32))
                 {
                     let start = phi_incoming(body, &phi, l.preheader);
                     let latch = if body.operands[phi.extra_first as usize].index == l.preheader {
@@ -477,7 +481,7 @@ impl StrengthReduction<'_, '_> {
         Ok(())
     }
     fn reduce(&mut self, loop_id: u32) -> Result<(), BadAlloc> {
-        crate::compat::cpp_try!(self.read_counters(loop_id));
+        crate::compat::cpp_try!(self.read_counters(loop_id, false));
         if self.counters.is_empty() {
             return Ok(());
         }
@@ -600,6 +604,10 @@ impl StrengthReduction<'_, '_> {
         let l = &self.forest.loops[loop_id as usize];
         if l.preheader != kNoId {
             return false;
+        }
+        if self.c.level >= 3 && is_wasm(self.c.program().target) && self.has_two_counters(l.header)
+        {
+            return true;
         }
         {
             let body = &*self.c.body;
@@ -1394,6 +1402,10 @@ impl StrengthReduction<'_, '_> {
                 crate::compat::cpp_try!(self.shift_counters(loop_id));
             }
             if self.c.level >= 3 {
+                let has_preheader = self.forest.loops[loop_id as usize].preheader != kNoId;
+                if has_preheader && is_wasm(self.c.program().target) {
+                    self.join_counters(loop_id)?;
+                }
                 self.count_passes_left(loop_id);
             }
         }
@@ -2109,3 +2121,6 @@ pub fn lower_wide_indexes(context: &mut FunctionContext) -> Result<bool, BadAllo
     }
     Ok(changed)
 }
+
+#[path = "strength_reduction/counters_in_step.rs"]
+mod counters_in_step;

@@ -1,0 +1,15 @@
+# explicit-outcomes
+
+# The sum of both counters is `%size`.
+count(/ = phi /) == 2 in @fill
+count(/ = cmp eq i32 (%size, %\w+|%\w+, %size)$/) == 1 in @fill
+count(/ = phi /) == 1 in @along
+count(/ = phi /) == 1 in @passes
+count(/ = phi /) == 1 in @down_to
+# The end is found once, in front of the loop.
+count(/ = binary (add|sub) /) == 1 in @along ^next
+count(/ = binary (add|sub) /) == 1 in @passes ^next
+count(/ = binary (add|sub) /) == 1 in @down_to ^next
+# A counter with another reader, and one with another step.
+count(/ = phi /) == 2 in @both_read
+count(/ = phi /) == 2 in @faster

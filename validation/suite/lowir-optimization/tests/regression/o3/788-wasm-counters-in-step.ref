@@ -1,0 +1,123 @@
+target wasi 1
+
+function @fill(%to : ptr, %from : i32, %size : i32, %most : i32) -> i32 [no_inline=yes] {
+  block ^entry:
+    jump ^loop
+
+  block ^loop:
+    %more = phi i32 [^entry: %most, ^next: %more1]
+    %at = phi i32 [^entry: %from, ^next: %at1]
+    %some = cmp gt i32 %more, 0
+    branch %some, ^next, ^done
+
+  block ^next:
+    %place = index i8 %to, %at
+    store volatile u8 7, %place
+    %at1 = binary add i32 %at, 1
+    %more1 = binary sub i32 %more, 1
+    %full = cmp eq i32 %at1, %size
+    branch %full, ^done, ^loop
+
+  block ^done:
+    return i32 0
+}
+function @along(%to : ptr, %from : u32, %count : u32) -> i32 [no_inline=yes] {
+  block ^entry:
+    branch %count, ^loop_preheader_1, ^done
+
+  block ^loop_preheader_1:
+    %t1 = binary add u32 %from, %count
+    jump ^loop
+
+  block ^loop:
+    %at = phi u32 [^loop_preheader_1: %from, ^next: %at1]
+    %place = index i8 %to, %at
+    %byte = load volatile u8 %place
+    branch %byte, ^next, ^done
+
+  block ^next:
+    %at1 = binary add u32 %at, 1
+    %again = cmp ne u32 %t1, %at1
+    branch %again, ^loop, ^done
+
+  block ^done:
+    return i32 0
+}
+function @passes(%to : ptr, %from : u32, %count : u32, %rest : u32) -> i32 [no_inline=yes] {
+  block ^entry:
+    %t1 = binary add u32 %from, %count
+    jump ^loop
+
+  block ^loop:
+    %at = phi u32 [^entry: %from, ^next: %at1]
+    %place = index i8 %to, %at
+    %byte = load volatile u8 %place
+    branch %byte, ^next, ^done
+
+  block ^next:
+    %at1 = binary add u32 %at, 1
+    %t6 = cmp ne u32 %at1, %t1
+    branch %t6, ^loop, ^done
+
+  block ^done:
+    return i32 0
+}
+function @down_to(%to : ptr, %from : u32, %count : u32, %rest : u32) -> i32 [no_inline=yes] {
+  block ^entry:
+    %t1 = binary sub u32 %count, %rest
+    %t2 = binary add u32 %from, %t1
+    jump ^loop
+
+  block ^loop:
+    %at = phi u32 [^entry: %from, ^next: %at1]
+    %place = index i8 %to, %at
+    %byte = load volatile u8 %place
+    branch %byte, ^next, ^done
+
+  block ^next:
+    %at1 = binary add u32 %at, 4
+    %again = cmp ne u32 %t2, %at1
+    branch %again, ^loop, ^done
+
+  block ^done:
+    return i32 0
+}
+function @both_read(%to : ptr, %from : u32, %count : u32) -> i32 [no_inline=yes] {
+  block ^entry:
+    jump ^loop
+
+  block ^loop:
+    %left = phi u32 [^entry: %count, ^next: %left1]
+    %at = phi u32 [^entry: %from, ^next: %at1]
+    %place = index i32 %to, %at
+    %word = load volatile u32 %place
+    %some = cmp ne u32 %left, %word
+    branch %some, ^next, ^done
+
+  block ^next:
+    %at1 = binary add u32 %at, 1
+    %left1 = binary sub u32 %left, 1
+    branch %left1, ^loop, ^done
+
+  block ^done:
+    return i32 0
+}
+function @faster(%to : ptr, %from : u32, %count : u32) -> i32 [no_inline=yes] {
+  block ^entry:
+    jump ^loop
+
+  block ^loop:
+    %left = phi u32 [^entry: %count, ^next: %left1]
+    %at = phi u32 [^entry: %from, ^next: %at1]
+    %place = index i8 %to, %at
+    %byte = load volatile u8 %place
+    branch %byte, ^next, ^done
+
+  block ^next:
+    %at1 = binary add u32 %at, 3
+    %left1 = binary sub u32 %left, 1
+    branch %left1, ^loop, ^done
+
+  block ^done:
+    return i32 0
+}
