@@ -138,13 +138,13 @@ impl Names<'_> {
                     Conv::Sysv64 | Conv::Sysv64Variadic => "extern \"sysv64\" ",
                     Conv::Sysv64Unwind | Conv::Sysv64UnwindVariadic => "extern \"sysv64-unwind\" ",
                     Conv::RustCall => "extern \"rust-call\" ",
-                    Conv::System => "extern \"system\" ",
-                    Conv::SystemUnwind => "extern \"system-unwind\" ",
+                    Conv::System | Conv::SystemVariadic => "extern \"system\" ",
+                    Conv::SystemUnwind | Conv::SystemUnwindVariadic => "extern \"system-unwind\" ",
                     Conv::Cdecl | Conv::CdeclVariadic => "extern \"cdecl\" ",
                     Conv::CdeclUnwind | Conv::CdeclUnwindVariadic => "extern \"cdecl-unwind\" ",
-                    Conv::Win64 => "extern \"win64\" ",
-                    Conv::Win64Unwind => "extern \"win64-unwind\" ",
-                    Conv::Efiapi => "extern \"efiapi\" ",
+                    Conv::Win64 | Conv::Win64Variadic => "extern \"win64\" ",
+                    Conv::Win64Unwind | Conv::Win64UnwindVariadic => "extern \"win64-unwind\" ",
+                    Conv::Efiapi | Conv::EfiapiVariadic => "extern \"efiapi\" ",
                     Conv::Custom => "extern \"custom\" ",
                 });
                 self.out.push_str("fn(");

@@ -2710,7 +2710,8 @@ impl<'a> Builder<'a> {
             self.push_result(v);
             return;
         }
-        if self.ty(node) == ty::NEVER {
+        let def = self.out.bodies.last().map_or(NONE, |body| body.def);
+        if !self.typed.call_returns(self.k, def, self.ty(node)) {
             self.terminate(Term::Unreachable, node);
             v = NONE;
         }

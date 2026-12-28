@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-variadic-conventions/main.rs",
+  "source_sha256": "f81f66ec20b6b00d9145fa5c31e3810a80105c0514063a28c4e12d0356093ed1",
+  "stdout": "tide: 3 of 4.25, c\ntide: -3 of 0.50, s\ntide: 9 of 1000.00, d\n1-2\nC system C-unwind\nunsafe extern \"system\" fn(u8, ...) -> i32\nfalse\n"
+}

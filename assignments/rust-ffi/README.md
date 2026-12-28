@@ -33,6 +33,20 @@ extra arguments independently. Require the applicable C promotions at the
 source boundary. For example, pass an `f64` in place of an `f32` variadic
 argument. Preserve left-to-right evaluation, borrow and move obligations,
 and the argument classification for direct and indirect calls.
+[Every C convention](../../validation/suite/rust-ffi/tests/spec/hosted-variadic-conventions/main.rs)
+takes a variadic tail, `"system"` and the unwinding forms included, and
+stays a type of its own.
+
+A [function you define](../../validation/suite/rust-ffi/tests/spec/hosted-variadic-definitions/main.rs)
+with a tail is `unsafe extern "C"` or `"C-unwind"`, and the tail has a pattern
+(`_: ...`). Other conventions are left to naked functions, whose
+assembly finds the arguments itself. A variadic method
+[keeps its trait from having objects](../../validation/suite/rust-ffi/tests/spec/hosted-variadic-method-object-reject/main.rs)
+unless it asks for `Self: Sized`.
+
+A program that aborts on a panic can call a function that unwinds, such as one
+of `extern "C-unwind"`. The caller's table then names the personality routine
+of `std`, so a library built to abort has to export that routine too.
 
 ## Symbols and storage
 

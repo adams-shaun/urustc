@@ -28,6 +28,8 @@ pub type Quantifier = (Vec<u32>, usize);
 
 pub const PLACEHOLDER: &str = "inference placeholders are not allowed in item signatures";
 pub(super) const CYCLE: &str = "recursive type alias";
+/// A path without the lifetimes of what it names where it needs `<'_>`.
+const HIDDEN_LIFETIME: &str = "implicit elided lifetime not allowed here";
 pub(super) const OUTPUT_LIFETIME: &str = "cannot infer an output lifetime from these parameters";
 const UNCONSTRAINED: &str = "function pointer output lifetime is unconstrained by its inputs";
 /// A callable bound's output names a binder lifetime its inputs do not
@@ -152,6 +154,9 @@ struct Frame {
     declared: bool,
     /// A function pointer type's binder.
     pointer: bool,
+    /// An associated constant's: a path has to show the lifetimes that it
+    /// leaves out, as `'_`.
+    shown: bool,
 }
 
 /// An aggregate a body writes over arguments it infers, `binders` function
@@ -628,10 +633,11 @@ impl<'l> Lower<'l> {
     }
 
     /// Makes the innermost (declaration) frame's elided lifetimes
-    /// `'static`.
+    /// `'static`, whose paths have to show them.
     pub fn elide_static(&mut self) {
         if let Some(frame) = self.frames.last_mut() {
             frame.elision = Elision::Region(RegionAt::Static);
+            frame.shown = true;
         }
     }
 
@@ -1744,6 +1750,9 @@ impl Cx<'_> {
         }
         let mut args = Vec::with_capacity(count);
         if written.is_empty() {
+            if count > 0 && lower.frames.last().is_some_and(|frame| frame.shown) {
+                return Err(self.error(file, node, HIDDEN_LIFETIME));
+            }
             for _ in 0..count {
                 args.push(self.region(lower, node, None)?);
             }
@@ -3679,6 +3688,7 @@ impl Frame {
             unconstrained: false,
             declared: false,
             pointer: false,
+            shown: false,
         }
     }
 

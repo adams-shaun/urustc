@@ -35,7 +35,10 @@
       "pa42/cache-flush-opt",
       "pa42/carry",
       "pa42/crypto",
+      "pa42/custom-call-reject",
       "pa42/custom-convention",
+      "pa42/custom-definition-reject",
+      "pa42/custom-signature-reject",
       "pa42/f16c-narrowing",
       "pa42/float-comparisons",
       "pa42/float-extrema",
@@ -50,7 +53,9 @@
       "pa42/label-refusals",
       "pa42/masked-compaction",
       "pa42/masked-narrowing",
+      "pa42/naked-const-reject",
       "pa42/naked-library",
+      "pa42/naked-variadic",
       "pa42/packed-conversions",
       "pa42/packed-float-integers",
       "pa42/packed-half-integers",
@@ -93,6 +98,7 @@
       "pa42/xstate"
     ],
     "a panic that unwinds": [
+      "pa16/calls-without-return",
       "pa26/trivial-clone-derive",
       "pa31/destructuring-order",
       "pa40/conditional-move",

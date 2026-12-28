@@ -29,6 +29,15 @@ reference, even when the new pointer was reborrowed from it. Check temporary,
 local and promoted storage ends, including edge-specific ends and diverging
 control flow.
 
+A call [does not return](../../validation/suite/rust-borrow-checking/tests/spec/hosted-calls-without-return/main.rs)
+when its result type has no values, whether the type is `!`, an enum without
+variants or a struct with such a field. End its block with the call: no
+variable needs a value after it, and no loan is live. Ask what the
+module of the caller can see. A type whose empty field is
+[private to another module](../../validation/suite/rust-borrow-checking/tests/spec/hosted-call-returning-private-reject/main.rs)
+could have values. Type checking still wants a result of the declared
+type from a body that ends with such a call, unless it is `!`.
+
 The [selected reference](../../validation/suite/rust-borrow-checking/tests/spec/loans/selected-borrows/basic.rs)
 can be borrowed again and used after another test. Retain the choice
 through that test, even when the paths [rejoin](../../validation/suite/rust-borrow-checking/tests/spec/loans/selected-borrows/rejoin.rs)

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-calls-without-return/main.rs",
+  "source_sha256": "a8a90a5078aac62bdcda223abd610d9bf38e0feece6dd7d6af7cfd678d90d1b4",
+  "stdout": "5 1\n7 102\n2 3\nready 204\n"
+}

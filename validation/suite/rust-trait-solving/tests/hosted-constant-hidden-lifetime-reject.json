@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-constant-hidden-lifetime-reject/main.rs",
+  "source_sha256": "12f547a5234877669bd64d32dfd5141be3008005a5b1b61dc988c76dfbc5f4d6",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "implicit elided lifetime not allowed here"
+  }
+}

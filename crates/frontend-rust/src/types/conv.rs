@@ -36,11 +36,16 @@ pub enum Conv {
     Win64Unwind,
     Efiapi,
     Custom,
+    SystemVariadic,
+    SystemUnwindVariadic,
+    Win64Variadic,
+    Win64UnwindVariadic,
+    EfiapiVariadic,
 }
 
 impl Conv {
     /// Every convention, by metadata byte.
-    pub const ALL: [Conv; 20] = [
+    pub const ALL: [Conv; 25] = [
         Conv::Rust,
         Conv::C,
         Conv::CVariadic,
@@ -61,6 +66,11 @@ impl Conv {
         Conv::Win64Unwind,
         Conv::Efiapi,
         Conv::Custom,
+        Conv::SystemVariadic,
+        Conv::SystemUnwindVariadic,
+        Conv::Win64Variadic,
+        Conv::Win64UnwindVariadic,
+        Conv::EfiapiVariadic,
     ];
 
     /// Whether this is of the C family (lowered by C's convention),
@@ -83,6 +93,11 @@ impl Conv {
                 | Conv::Sysv64UnwindVariadic
                 | Conv::CdeclVariadic
                 | Conv::CdeclUnwindVariadic
+                | Conv::SystemVariadic
+                | Conv::SystemUnwindVariadic
+                | Conv::Win64Variadic
+                | Conv::Win64UnwindVariadic
+                | Conv::EfiapiVariadic
         )
     }
 
@@ -97,7 +112,15 @@ impl Conv {
     /// Microsoft's x64 convention does.
     pub fn is_microsoft(self, platform: Platform) -> bool {
         platform == Platform::X86_64Linux
-            && matches!(self, Conv::Win64 | Conv::Win64Unwind | Conv::Efiapi)
+            && matches!(
+                self,
+                Conv::Win64
+                    | Conv::Win64Variadic
+                    | Conv::Win64Unwind
+                    | Conv::Win64UnwindVariadic
+                    | Conv::Efiapi
+                    | Conv::EfiapiVariadic
+            )
     }
 
     /// Whether `platform` has this convention: those named after x86-64
@@ -114,7 +137,9 @@ impl Conv {
                     | Conv::Sysv64Unwind
                     | Conv::Sysv64UnwindVariadic
                     | Conv::Win64
+                    | Conv::Win64Variadic
                     | Conv::Win64Unwind
+                    | Conv::Win64UnwindVariadic
             )
     }
 
@@ -128,24 +153,24 @@ impl Conv {
                 | Conv::Sysv64Unwind
                 | Conv::Sysv64UnwindVariadic
                 | Conv::SystemUnwind
+                | Conv::SystemUnwindVariadic
                 | Conv::CdeclUnwind
                 | Conv::CdeclUnwindVariadic
                 | Conv::Win64Unwind
+                | Conv::Win64UnwindVariadic
         )
     }
 
-    /// This convention with a variadic tail, which C's own forms take
+    /// This convention with a variadic tail, which every one of C takes
     /// (rustc's `supports_c_variadic`).
     pub fn variadic(self) -> Option<Conv> {
         match self {
-            Conv::Rust
-            | Conv::RustCall
-            | Conv::System
-            | Conv::SystemUnwind
-            | Conv::Win64
-            | Conv::Win64Unwind
-            | Conv::Efiapi
-            | Conv::Custom => None,
+            Conv::Rust | Conv::RustCall | Conv::Custom => None,
+            Conv::System | Conv::SystemVariadic => Some(Conv::SystemVariadic),
+            Conv::SystemUnwind | Conv::SystemUnwindVariadic => Some(Conv::SystemUnwindVariadic),
+            Conv::Win64 | Conv::Win64Variadic => Some(Conv::Win64Variadic),
+            Conv::Win64Unwind | Conv::Win64UnwindVariadic => Some(Conv::Win64UnwindVariadic),
+            Conv::Efiapi | Conv::EfiapiVariadic => Some(Conv::EfiapiVariadic),
             Conv::C | Conv::CVariadic => Some(Conv::CVariadic),
             Conv::CUnwind | Conv::CUnwindVariadic => Some(Conv::CUnwindVariadic),
             Conv::Sysv64 | Conv::Sysv64Variadic => Some(Conv::Sysv64Variadic),
@@ -182,13 +207,13 @@ impl Conv {
             Conv::Sysv64 | Conv::Sysv64Variadic => "Sysv64",
             Conv::Sysv64Unwind | Conv::Sysv64UnwindVariadic => "Sysv64Unwind",
             Conv::RustCall => "RustCall",
-            Conv::System => "System",
-            Conv::SystemUnwind => "SystemUnwind",
+            Conv::System | Conv::SystemVariadic => "System",
+            Conv::SystemUnwind | Conv::SystemUnwindVariadic => "SystemUnwind",
             Conv::Cdecl | Conv::CdeclVariadic => "Cdecl",
             Conv::CdeclUnwind | Conv::CdeclUnwindVariadic => "CdeclUnwind",
-            Conv::Win64 => "Win64",
-            Conv::Win64Unwind => "Win64Unwind",
-            Conv::Efiapi => "EfiApi",
+            Conv::Win64 | Conv::Win64Variadic => "Win64",
+            Conv::Win64Unwind | Conv::Win64UnwindVariadic => "Win64Unwind",
+            Conv::Efiapi | Conv::EfiapiVariadic => "EfiApi",
             Conv::Custom => "Custom",
             _ => "C",
         }

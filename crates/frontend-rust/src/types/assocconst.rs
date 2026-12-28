@@ -289,12 +289,8 @@ impl Cx<'_> {
             let mut lower = Lower::new(file, Mode::Static, None, &mut nodes);
             lower.nominal = Some(Vec::new());
             lower.declare(frame.lifetimes.clone());
-            // With no lifetime in scope, an elided one is `'static`
-            // (rustc's `StaticIfNoLifetimeInScope`); otherwise it is
-            // the deny-by-default `elided_lifetimes_in_associated_constant`.
-            if frame.lifetimes.is_empty() {
-                lower.elide_static();
-            }
+            // As in a free constant, whatever lifetimes the owner has.
+            lower.elide_static();
             if let (true, ConstOwner::Impl(i)) = (self.semantics, owner) {
                 lower.firsts = Some(super::elab::Firsts::new(Some(i), true));
             } else if self.semantics && matches!(owner, ConstOwner::Inherent(_)) {

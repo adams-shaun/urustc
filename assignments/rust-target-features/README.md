@@ -37,7 +37,8 @@ own crate compiles it once. A generic one's block goes into the metadata with it
 `const` and `sym` operands, and each instance has its own. Nothing can inline
 it, so [reject `#[inline]`](../../validation/suite/rust-target-features/tests/spec/hosted-naked-inline-reject/main.rs) and
 `#[track_caller]`, as well as a [`const`](../../validation/suite/rust-target-features/tests/spec/hosted-naked-const-reject/main.rs)
-one.
+one. It can take [variadic arguments](../../validation/suite/rust-target-features/tests/spec/hosted-naked-variadic/main.rs)
+by any convention of C.
 
 Functions of [`extern "custom"`](../../validation/suite/rust-target-features/tests/spec/hosted-custom-convention/main.rs) keep to a
 convention that only their assembly knows. Give the convention its own type

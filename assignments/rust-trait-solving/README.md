@@ -443,9 +443,12 @@ unique applicable implementation once the argument is known. Reject an
 [unresolved choice](../../validation/suite/rust-trait-solving/tests/spec/constants/inferred-self/ambiguous.rs)
 and a [receiver with no implementation](../../validation/suite/rust-trait-solving/tests/spec/constants/inferred-self/missing.rs).
 
-As in a free constant, an elided reference lifetime in an associated constant's
-type is `'static` when its trait or impl has no lifetime in scope
-(`tests/spec/constants/constant/lowir/elided-static.rs`).
+As in a free constant, an elided lifetime in an associated constant's type is
+`'static` (`tests/spec/constants/constant/lowir/elided-static.rs`),
+even when the trait or impl [declares lifetimes](../../validation/suite/rust-trait-solving/tests/spec/hosted-constant-elided-lifetimes/main.rs).
+The type has to show that it left one out: `&str` and `Label<'_>` do.
+A [bare `Label`](../../validation/suite/rust-trait-solving/tests/spec/hosted-constant-hidden-lifetime-reject/main.rs)
+is an error here, although a free constant accepts it.
 The type that an implementation gives a constant may be
 [a subtype](../../validation/suite/rust-trait-solving/tests/spec/hosted-constant-type-lifetimes/main.rs) of the declared one.
 

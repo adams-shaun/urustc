@@ -3211,7 +3211,14 @@ impl<'r, 'a> Walk<'r, 'a> {
         // A reference result's is its own signature's.
         match self.is_reference(result) {
             true => self.rx.require_known_wf(result, node.index()),
-            false => self.rx.require_wf(result, node.index()),
+            false => {
+                self.rx.require_wf(result, node.index());
+                // Nothing runs after a call that cannot return.
+                let typed = self.rx.typed;
+                self.reachable &= super::node_type(typed, self.file, node)
+                    .zip(self.owner)
+                    .is_none_or(|(ty, owner)| typed.call_returns(self.rx.k, owner, ty));
+            }
         }
         (result, all_constant)
     }

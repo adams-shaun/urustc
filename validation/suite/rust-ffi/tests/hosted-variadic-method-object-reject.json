@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-variadic-method-object-reject/main.rs",
+  "source_sha256": "6d616a7e7aae2c870310a808b5c49e9cfcda6954021f5a5725f9145ba2bc0040",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "is a C-variadic method"
+  }
+}

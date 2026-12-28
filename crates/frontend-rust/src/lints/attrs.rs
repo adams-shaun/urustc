@@ -848,15 +848,14 @@ fn contracts(
             {
                 linkage::internal_symbol(linter, def)
             }
-            // std's personality routine under `--panic=unwind` (macro
-            // hosts): the `eh_personality` language item keeps its
-            // identifier, `rust_eh_personality` (rustc's
+            // std's personality routine: the `eh_personality` language item
+            // keeps its identifier, `rust_eh_personality` (rustc's
             // `mangle_internal_symbol`), which the link step binds the
-            // object's unwind tables to.
+            // object's unwind tables to. A program that aborts on a panic
+            // has them too, around calls that a foreign unwind may leave.
             (Some("lang"), None, _)
                 if target == Target::Function
                     && def != NONE
-                    && linter.expanded.state.config.unwind
                     && matches!(item.input, AttrInput::Value { first, after }
                         if linter.expanded.state.attr_string(&source.ast, src, file, (first, after)).as_deref()
                             == Some("eh_personality")) =>

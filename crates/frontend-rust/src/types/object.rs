@@ -78,13 +78,16 @@ enum Violation {
     Receiverless,
     /// `Self` in a supertrait's arguments.
     SuperArgument,
+    /// A method with C's variadic arguments, which a function pointer made
+    /// from it could not pass on.
+    Variadic,
 }
 
 /// How many codes a stated verdict has ([`Violation::ALL`]).
 pub const VERDICTS: usize = Violation::ALL.len();
 
 impl Violation {
-    const ALL: [Violation; 10] = [
+    const ALL: [Violation; 11] = [
         Violation::SizedSelf,
         Violation::AssocConst,
         Violation::GenericAssoc,
@@ -95,6 +98,7 @@ impl Violation {
         Violation::SelfRequirement,
         Violation::Receiverless,
         Violation::SuperArgument,
+        Violation::Variadic,
     ];
 
     fn text(self) -> &'static str {
@@ -107,6 +111,7 @@ impl Violation {
             Violation::Receiver => "has a receiver that cannot be dispatched",
             Violation::SelfUse => "uses Self outside its receiver",
             Violation::SuperArgument => "uses Self as a supertrait argument",
+            Violation::Variadic => "is a C-variadic method",
             Violation::Opaque => "has a dispatchable opaque result",
             Violation::SelfRequirement => "method has an unsupported Self requirement",
         }
@@ -1062,9 +1067,18 @@ impl Cx<'_> {
         let TyKind::FnItem { sig, .. } = self.out.types.kind(item) else {
             return None;
         };
-        let TyKind::Function { params, result, .. } = self.out.types.kind(sig) else {
+        let TyKind::Function {
+            params,
+            result,
+            c_abi,
+            ..
+        } = self.out.types.kind(sig)
+        else {
             return None;
         };
+        if c_abi.is_variadic() {
+            return Some(Violation::Variadic);
+        }
         let receiver = self.out.types.list(params).first().copied()?;
         if receiver != self_term && !self.dispatches(receiver, self_term) {
             return Some(Violation::Receiver);

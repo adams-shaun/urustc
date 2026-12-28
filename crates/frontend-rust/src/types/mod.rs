@@ -1547,6 +1547,15 @@ impl Typed {
         inhabited
     }
 
+    /// Whether a call in the body of `def` with a result of type `ty` can
+    /// return: the type has values as far as the body's module can see.
+    pub fn call_returns(&self, k: &Crate, def: u32, ty: TyId) -> bool {
+        self.layouts.get(ty).is_inhabited()
+            || (k.defs.get(def as usize))
+                .map(|d| k.scopes[d.scope as usize].module)
+                .is_some_and(|module| self.inhabited_from(k, module, ty))
+    }
+
     /// [`Self::inhabited_from`] for a physically uninhabited `ty`.
     fn visible_inhabited(&self, k: &Crate, module: u32, ty: TyId) -> bool {
         let adts = &self.adts;

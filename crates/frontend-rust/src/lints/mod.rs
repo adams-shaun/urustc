@@ -169,8 +169,9 @@ pub enum Lint {
     UnreachableCode,
     /// Allow by default, warn on rustc's command line ([`naming`]).
     NonCamelCaseTypes,
-    /// Deny by default (a function defined with a bare `...`,
-    /// [`linkage`]).
+    /// Known but not reported: a function defined with a bare `...` is an
+    /// error ([`linkage`]), and rustc's lint adds those that expansion
+    /// discards.
     VarargsWithoutPattern,
     /// Warn by default (typing reports the arguments as it reaches them,
     /// [`unsafeops`]).
