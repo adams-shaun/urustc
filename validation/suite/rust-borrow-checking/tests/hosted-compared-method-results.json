@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-compared-method-results/main.rs",
+  "source_sha256": "5b7d850c0e5a4a95976b22410c9beb3c0b0b2e40bf33a7cc22582b9ee4f1ee5a",
+  "opponents": [
+    {
+      "cfg": "held",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "kept",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "both",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "drop a\ndrop a\n1 1\ndrop b\ndrop a\ntrue\ndrop m\ndrop c\nm c\ndrop xz+\ndrop x+\ndrop x++\ndrop xz++\nxz++ x++\ndrop k\ndrop k\ntrue\n"
+}

@@ -1184,6 +1184,7 @@
     "pa13/tests/hosted-byte-string-element.json",
     "pa13/tests/hosted-constants-of-projected-types.json",
     "pa16/tests/hosted-bound-of-object-output.json",
+    "pa16/tests/hosted-compared-method-results.json",
     "pa16/tests/hosted-fields-keep-projected-lifetimes.json",
     "pa16/tests/hosted-inferred-casts-keep-lifetimes.json",
     "pa16/tests/hosted-items-that-outlive-their-loan.json",

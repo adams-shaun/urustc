@@ -96,6 +96,14 @@ of type `&mut T`. After `total += part`, `part` is usable again. A result that
 holds the reference, as `scaled = factor * field` may, keeps the loan until its
 last use.
 
+A [comparison of two results](../../validation/suite/rust-borrow-checking/tests/spec/hosted-compared-method-results/main.rs),
+`old.key() != value.key()`, makes four loans: each call borrows its receiver, and
+the comparison borrows both results. Record each loan with a lifetime of its own.
+The results are temporaries that end one after the other, and a bound such as
+`type Key<'a>: Eq` gives them one lifetime. If the loan of the second result had
+the lifetime of its receiver's loan, it would still be live when that result
+ends, because the first result is dropped later.
+
 The type of a field can be a [projection that names a lifetime](../../validation/suite/rust-borrow-checking/tests/spec/hosted-fields-keep-projected-lifetimes/main.rs),
 as in `inner: <&'a Map<T> as IntoIterator>::IntoIter`. Keep the lifetime when you
 normalize the field's type. Reading the field, building the struct and matching

@@ -15,8 +15,8 @@ use super::graph::{Graph, Rg};
 use super::rty::{RTy, RTypes};
 use crate::names::{FxMap, NONE};
 use crate::syntax::{Ast, Kind, NodeId, UnOp};
-use crate::types::AdjustKind;
 use crate::types::ty::Region;
+use crate::types::{AdjustKind, Fact};
 
 pub const FLAG_RELATE: u8 = 1 << 0;
 pub const FLAG_CAST: u8 = 1 << 1;
@@ -26,18 +26,27 @@ pub const FLAG_CONST_REF: u8 = 1 << 4;
 pub const FLAG_MOVED: u8 = 1 << 5;
 
 /// The node that records the borrow an overloaded comparison makes of its
-/// right operand: the operand's own, unless a promoted borrow the operand
-/// makes itself has it (`s == 1.name()` borrows `1`). What the operand gives
-/// is a temporary that ends with the comparison then, so its borrow is
-/// recorded at the first node inside that has no promoted borrow.
-pub fn operand_node(
+/// right operand: the operand's own, unless the operand makes a borrow
+/// itself (`a == b.name()` borrows `b`). What the operand gives is a
+/// temporary that ends with the comparison then, whose loan has nothing to
+/// do with the other, so its borrow is recorded at the first node inside
+/// that makes none.
+pub fn operand_node<'a>(
     ast: &Ast,
     operand: NodeId,
-    mut promoted: impl FnMut(NodeId) -> bool,
+    facts: impl Fn(NodeId) -> &'a [(u64, Fact)],
 ) -> NodeId {
+    let borrows = |fact: &Fact| {
+        matches!(
+            fact,
+            Fact::Method { borrow: 1.., .. }
+                | Fact::Callable { borrow: 1.., .. }
+                | Fact::DerefStep { .. }
+        )
+    };
     let mut node = operand;
-    while promoted(node) {
-        node = match ast.node(node).kind {
+    loop {
+        let inner = match ast.node(node).kind {
             Kind::MethodCall(id) => ast.method(id).receiver,
             Kind::GenericMethodCall { receiver, .. } => receiver,
             Kind::Call { callee, .. } => callee,
@@ -46,10 +55,13 @@ pub fn operand_node(
                 op: UnOp::Deref,
                 operand,
             } => operand,
-            _ => break,
+            _ => return node,
         };
+        if !facts(node).iter().any(|(_, fact)| borrows(fact)) {
+            return node;
+        }
+        node = inner;
     }
-    node
 }
 
 /// The region facts of one expression node (20 bytes).

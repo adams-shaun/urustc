@@ -46,9 +46,7 @@ impl Walk<'_, '_> {
             self.reachable = false;
         }
         let pa9 = self.rx.typed.node_types[self.file as usize][right.index() as usize];
-        let at = crate::regions::facts::operand_node(self.ast, right, |node| {
-            self.note(node).is_some_and(|n| n.promoted())
-        });
+        let at = crate::regions::facts::operand_node(self.ast, right, |node| self.facts(node));
         let arg = self.autoref(at, (pa9, Some(right)), r, (false, true));
         self.sig_node = node.index();
         self.autoref_arg = Some(arg);

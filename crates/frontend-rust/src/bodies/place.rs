@@ -1163,25 +1163,9 @@ impl Builder<'_> {
             TyKind::Function { params, .. } => self.typed.types.list(params)[1],
             _ => unreachable!("a signature"),
         };
-        let source = self.operand_source(right);
+        let source = operand_node(self.ast, right, |node| self.facts(node));
         let v = self.value(formal, Rvalue::Borrow(place), source);
         self.push_result(v);
-    }
-
-    /// The node that records the borrow of comparison operand `right`.
-    fn operand_source(&self, right: NodeId) -> NodeId {
-        let own = self.facts(right).iter().any(|(_, fact)| {
-            matches!(
-                fact,
-                Fact::Method { borrow: 1.., .. }
-                    | Fact::Callable { borrow: 1.., .. }
-                    | Fact::DerefStep { .. }
-            )
-        });
-        match own {
-            true => operand_node(self.ast, right, |node| self.promoted_at(node)),
-            false => right,
-        }
     }
 
     /// The first formal of call `node`'s typed signature.
