@@ -246,6 +246,8 @@ impl Function {
         self.cold = false;
         self.omit_frame_pointer = false;
         self.shrink_wrapped = false;
+        self.vex = false;
+        self.wide_vectors = false;
         self.aligned_bytes = 0;
         self.aligned_base = self.aligned_bytes;
         self.aligned_disp = 0;

@@ -241,6 +241,12 @@ No call preserves the upper half of a register. A `v256` that is live over one
 needs a home of 32 bytes in the frame. Clear the upper halves with `vzeroupper`
 before a call and before a return if the function has a `v256`.
 
+The fact holds for one function. In `532-plain-code-after-avx` (`tests/o1`) the
+function before the one with `avx2=yes` and the one after it have the same body,
+and the program compares their machine code. A processor without AVX must be able
+to run both, so reset what you remember of a function's encoding with the rest of
+its state.
+
 When combining scaled arithmetic with an address calculation, preserve the
 operation width, wrapped bits, live intermediate values and any observed flags.
 Include both the base and index when considering reuse at a scalar load;
