@@ -839,6 +839,12 @@ impl super::Typed {
             if matches!(kind, TyKind::Dynamic { .. }) && self.object_meets_auto(def, t) {
                 continue;
             }
+            // No impl names a pattern type: it has its base's traits
+            // (`NonNull`'s field, a pointer that is not null).
+            if let TyKind::Pattern { base, .. } = kind {
+                stack.push((def, base));
+                continue;
+            }
             let head = super::traits::head_key(&self.types, t);
             if head.is_some() && self.traits.relevant(def, head) {
                 match self.auto_impl_holds(def, t, depth, &mut stack) {

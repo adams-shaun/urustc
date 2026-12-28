@@ -47,6 +47,12 @@ serves the whole program, with std and `alloc`. A
 [failed allocation](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-allocation-failure/main.rs)
 is reported and aborts the process. No destructor runs.
 
+A collection keeps the [auto traits](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-auto-traits-of-collections/main.rs) of what it
+holds down to the library's own pointers. The table of a `HashMap` is a
+`NonNull`, whose pointer has a type with a restricted range. Such a type has the
+auto traits of the type it restricts, also when a generic function chooses an
+impl by `T: Unpin` for concrete types.
+
 ### Thread-local statics
 
 Each thread has its own copy of a `#[thread_local]` static. The attribute needs
