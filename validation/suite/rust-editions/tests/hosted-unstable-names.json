@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-unstable-names/main.rs",
+  "source_sha256": "b21735339e85915cfc4851431a0bab5fa2fead7bcb32e6d5fa6955e38e99336d",
+  "opponents": [
+    {
+      "cfg": "import",
+      "oracle": "use of deprecated import through accidentally stabilized module `intrinsics`"
+    },
+    {
+      "cfg": "option",
+      "oracle": "cfg(overflow_checks) requires cfg_overflow_checks or its actual macro allowance"
+    },
+    {
+      "cfg": "option_value",
+      "oracle": "cfg(relocation_model) requires cfg_relocation_model or its actual macro allowance"
+    },
+    {
+      "cfg": "symbol",
+      "oracle": "linking to LLVM intrinsics is experimental"
+    }
+  ],
+  "stdout": "[1, 2, 3] [1, 2, 3]\n97\ntrue\n"
+}

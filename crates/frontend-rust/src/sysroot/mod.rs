@@ -33,3 +33,4 @@ pub mod language_features;
 pub mod reservation;
 pub mod roles;
 pub mod stability;
+pub mod unstable_paths;

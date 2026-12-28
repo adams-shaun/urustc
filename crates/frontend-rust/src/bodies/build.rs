@@ -36,6 +36,7 @@ use super::{ProjKind, Value, control::Arms};
 use crate::expand::Expanded;
 use crate::lints::Scope;
 use crate::lints::discard::{BodyLints, Discard};
+use crate::lints::underscore;
 use crate::names::{Crate, DefKind, FxMap, NONE, walk};
 use crate::regions::facts::Coercion;
 use crate::syntax::config::Configured;
@@ -546,7 +547,12 @@ pub fn build_crate_with(
     let anons = typed.anon_bodies(&expanded.krate);
     if !anons.is_empty() {
         builder.out.checked_only = Some(super::Marks::of(&builder.out));
-        let lints = (builder.lints.scopes.len(), builder.lints.discards.len());
+        let BodyLints {
+            scopes,
+            discards,
+            unbound,
+        } = &builder.lints;
+        let lints = (scopes.len(), discards.len(), unbound.len());
         let k = &expanded.krate;
         let span = |file: u32, node: u32| {
             k.files[file as usize]
@@ -571,6 +577,7 @@ pub fn build_crate_with(
         }
         builder.lints.scopes.truncate(lints.0);
         builder.lints.discards.truncate(lints.1);
+        builder.lints.unbound.truncate(lints.2);
     }
     (builder.out, builder.lints)
 }
@@ -2463,6 +2470,7 @@ impl<'a> Builder<'a> {
         let task = match op {
             And | Or => return self.short_start(node, left),
             Assign if crate::types::destructure::destructures(self.ast, node).is_some() => {
+                self.unbound(left);
                 return self.destructure_start(node, left, right);
             }
             Assign => Task::Assign(node),
@@ -2726,6 +2734,9 @@ impl<'a> Builder<'a> {
             Kind::Let(id) if ast.let_stmt(id).super_let => self.super_let(node, *ast.let_stmt(id)),
             Kind::Let(id) => {
                 let stmt = *ast.let_stmt(id);
+                if underscore::may_hold(ast, stmt.pat) {
+                    self.unbound(stmt.pat);
+                }
                 self.open_let(stmt.init.is_some());
                 self.temp_scope(node);
                 self.let_start(node, stmt);
@@ -2745,13 +2756,8 @@ impl<'a> Builder<'a> {
                     self.push(Task::Expr(expr));
                 }
                 if semi {
-                    let def = self.out.bodies.last().expect("the current body").def;
-                    self.lints.discards.push(Discard {
-                        def,
-                        file: self.file,
-                        expr,
-                        scope: self.s.scope,
-                    });
+                    let discard = self.discard(expr);
+                    self.lints.discards.push(discard);
                 }
             }
             Kind::Item(_) | Kind::EmptyStatement => {
@@ -2853,6 +2859,21 @@ impl<'a> Builder<'a> {
                 self.unit(node);
             }
         }
+    }
+
+    fn discard(&self, expr: NodeId) -> Discard {
+        Discard {
+            def: self.out.bodies.last().expect("the current body").def,
+            file: self.file,
+            expr,
+            scope: self.s.scope,
+        }
+    }
+
+    /// Records a pattern or assignee that may leave values unbound.
+    fn unbound(&mut self, node: NodeId) {
+        let unbound = self.discard(node);
+        self.lints.unbound.push(unbound);
     }
 
     fn let_end(&mut self, node: NodeId) {

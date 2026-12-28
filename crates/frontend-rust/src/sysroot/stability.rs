@@ -125,7 +125,8 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
     if !imported.any(|artifact| artifact.stability().has_unstable()) {
         return Ok(());
     }
-    check_uses(linter, &requests)
+    check_uses(linter, &requests)?;
+    super::unstable_paths::check(linter, &requests)
 }
 
 const WIDE_FLOAT: &str =

@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-lock-discards/main.rs",
+  "source_sha256": "402054d06fb85498b2b700a257224a9838a930df9aba47c0802eae0168730491",
+  "opponents": [
+    {
+      "cfg": "lock",
+      "oracle": "non-binding let on a synchronization lock"
+    },
+    {
+      "cfg": "assigned",
+      "oracle": "non-binding let on a synchronization lock"
+    },
+    {
+      "cfg": "guard",
+      "oracle": "non-binding let on a `DropGuard`"
+    }
+  ],
+  "stdout": "7 true\nfirst\nsecond\nlast\n"
+}

@@ -92,6 +92,25 @@ of its block, while the caller can still use the value of the block.
 When configuration removes the break, the tail is reachable and the
 expectation goes unfulfilled.
 
+`let _ = value` binds nothing, so it drops the value at once. For a lock that
+is rarely meant: `let_underscore_lock` is an error by default. Look for a guard
+of `Mutex` or `RwLock`, or a `Result` of taking one, at each part of a value
+that a pattern [leaves without a name](../../validation/suite/rust-editions/tests/spec/hosted-lock-discards/main.rs),
+also in an assignment such as `_ = table.read()`. `let_underscore_drop_guard` is
+the same for `std::mem::DropGuard`.
+
+Some names are [closed to a stable crate](../../validation/suite/rust-editions/tests/spec/hosted-unstable-names/main.rs)
+wherever it writes them:
+
+- A configuration option that belongs to a feature, such as `overflow_checks`,
+  is an error in `cfg`, `cfg_attr` and `cfg!`, whether it is set or not. The
+  crate's own `#![feature]` opens it, also for the attributes of its root.
+- A foreign item whose linker name starts with `llvm.` needs
+  `link_llvm_intrinsics`.
+- `transmute`, `copy`, `copy_nonoverlapping` and `write_bytes` are stable in
+  `mem` and `ptr`. A path to them through `core::intrinsics` reports
+  `unstable_imports`, an error that a lint attribute can lower.
+
 `arithmetic_overflow` and `unconditional_panic` are errors by default. They
 find an operation that overflows or panics each time it runs, in a body
 that has passed the borrow checker. Walk its control-flow graph from the

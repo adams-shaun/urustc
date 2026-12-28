@@ -19,7 +19,7 @@ use crate::names::{DefKind, walk};
 use crate::syntax::{Kind, NodeId, UnOp};
 use crate::types::{Typed, ty};
 
-/// A `;` statement's expression in the body of `def`.
+/// A `;` statement's expression, or a pattern, in the body of `def`.
 #[derive(Clone, Copy, Debug)]
 pub struct Discard {
     pub def: u32,
@@ -34,6 +34,9 @@ pub struct Discard {
 pub struct BodyLints {
     pub scopes: Vec<Scope>,
     pub discards: Vec<Discard>,
+    /// The patterns of `let` statements and the assignees of destructuring
+    /// assignments ([`super::underscore`]).
+    pub unbound: Vec<Discard>,
 }
 
 /// Lints every discarded expression, in body order, at its lint scope's

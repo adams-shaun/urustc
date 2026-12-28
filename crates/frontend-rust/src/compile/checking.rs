@@ -379,6 +379,7 @@ pub(super) fn check_bodies(
     }
     lints::knownpanics::check(linter, typed, built, compiles)?;
     lints::discard::check_discards(linter, typed, lints, &scoped)?;
+    lints::underscore::check(linter, typed, &lints.unbound, &scoped)?;
     lints::staticrefs::check_call_lints(linter, typed)?;
     lints::deadcode::check(linter, typed)?;
     Ok(linter.report_expectations()?)

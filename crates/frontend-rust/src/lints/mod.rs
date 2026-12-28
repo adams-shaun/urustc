@@ -48,6 +48,7 @@ pub mod provenance;
 pub mod staticrefs;
 pub mod syntaxgates;
 pub mod targetfeatures;
+pub mod underscore;
 pub mod unimplemented;
 pub mod uninhabited;
 pub mod unreachable;
@@ -194,12 +195,18 @@ pub enum Lint {
     /// Warn by default (typing reports the call as it reaches it,
     /// [`unsafeops`]).
     MethodCallOnDivergingInferVar,
+    /// Deny by default ([`underscore`]).
+    LetUnderscoreLock,
+    /// Deny by default ([`underscore`]).
+    LetUnderscoreDropGuard,
     /// Deny by default ([`uninhabited`]).
     UninhabitedStatic,
+    /// Deny by default ([`crate::sysroot::unstable_paths`]).
+    UnstableImports,
     FloatLiteralF32Fallback,
 }
 
-const LINTS: [Lint; 46] = [
+const LINTS: [Lint; 49] = [
     Lint::UnusedMustUse,
     Lint::UnusedAttributes,
     Lint::MisplacedDiagnosticAttributes,
@@ -244,7 +251,10 @@ const LINTS: [Lint; 46] = [
     Lint::UnconditionalPanic,
     Lint::CoherenceLeakCheck,
     Lint::MethodCallOnDivergingInferVar,
+    Lint::LetUnderscoreLock,
+    Lint::LetUnderscoreDropGuard,
     Lint::UninhabitedStatic,
+    Lint::UnstableImports,
     Lint::FloatLiteralF32Fallback,
 ];
 
@@ -295,7 +305,10 @@ impl Lint {
             Lint::UnconditionalPanic => "unconditional_panic",
             Lint::CoherenceLeakCheck => "coherence_leak_check",
             Lint::MethodCallOnDivergingInferVar => "method_call_on_diverging_infer_var",
+            Lint::LetUnderscoreLock => "let_underscore_lock",
+            Lint::LetUnderscoreDropGuard => "let_underscore_drop_guard",
             Lint::UninhabitedStatic => "uninhabited_static",
+            Lint::UnstableImports => "unstable_imports",
             Lint::FloatLiteralF32Fallback => "float_literal_f32_fallback",
         }
     }
@@ -343,6 +356,7 @@ fn named(name: &str) -> &'static [Lint] {
             Lint::CoherenceLeakCheck,
             Lint::MethodCallOnDivergingInferVar,
             Lint::UninhabitedStatic,
+            Lint::UnstableImports,
             Lint::FloatLiteralF32Fallback,
         ],
         "unreachable_patterns" => &[Lint::UnreachablePatterns],
@@ -389,7 +403,11 @@ fn named(name: &str) -> &'static [Lint] {
         "unconditional_panic" => &[Lint::UnconditionalPanic],
         "coherence_leak_check" => &[Lint::CoherenceLeakCheck],
         "method_call_on_diverging_infer_var" => &[Lint::MethodCallOnDivergingInferVar],
+        // The group `let_underscore` has no drop guards.
+        "let_underscore_lock" | "let_underscore" => &[Lint::LetUnderscoreLock],
+        "let_underscore_drop_guard" => &[Lint::LetUnderscoreDropGuard],
         "uninhabited_static" => &[Lint::UninhabitedStatic],
+        "unstable_imports" => &[Lint::UnstableImports],
         "float_literal_f32_fallback" => &[Lint::FloatLiteralF32Fallback],
         _ => &[],
     }
@@ -460,6 +478,9 @@ impl Levels {
             Level::Deny,
             Level::Warn,
             Level::Warn,
+            Level::Deny,
+            Level::Deny,
+            Level::Deny,
             Level::Deny,
             Level::Warn,
         ],
