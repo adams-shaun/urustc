@@ -86,25 +86,25 @@ The rows marked "own" were added later. At import, the file column counts tracke
 | PA10 | [rust-typed-bodies](rust-typed-bodies/README.md) | 392 | 96 | Control flow, places, temporaries and evaluation order |
 | PA11 | [rust-procedural-lowering](rust-procedural-lowering/README.md) | 780 | 194 | Procedural Rust to the shared LowIR model |
 | PA12 | [rust-aggregate-layout](rust-aggregate-layout/README.md) | 603 | 149 | Structs, enums and ABI layout. Reuse target data where compatible. |
-| PA13 | [rust-pattern-matching](rust-pattern-matching/README.md) | 3,331 | 830 | Pattern semantics and match lowering |
+| PA13 | [rust-pattern-matching](rust-pattern-matching/README.md) | 3,335 | 830 | Pattern semantics and match lowering |
 | PA14 | [rust-moves](rust-moves/README.md) | 514 | 128 | Move paths and definite initialization |
 | PA15 | [rust-lifetimes](rust-lifetimes/README.md) | 1,084 | 269 | Regions, elision and outlives contracts |
-| PA16 | [rust-borrow-checking](rust-borrow-checking/README.md) | 1,942 | 477 | Loans, reborrows and conflicts |
+| PA16 | [rust-borrow-checking](rust-borrow-checking/README.md) | 1,944 | 477 | Loans, reborrows and conflicts |
 | PA17 | [rust-drop](rust-drop/README.md) | 918 | 228 | Destruction, drop order and cleanup |
-| PA18 | [rust-generics](rust-generics/README.md) | 2,391 | 590 | Generic functions and instantiation |
+| PA18 | [rust-generics](rust-generics/README.md) | 2,393 | 590 | Generic functions and instantiation |
 | PA19 | [rust-traits](rust-traits/README.md) | 5,502 | 1,370 | Traits, methods and lookup |
-| PA20 | [rust-trait-solving](rust-trait-solving/README.md) | 8,453 | 2,056 | Obligations and resolution |
-| PA21 | [rust-generic-bounds](rust-generic-bounds/README.md) | 4,622 | 1,142 | Variance, higher-ranked bounds, associated and opaque types |
+| PA20 | [rust-trait-solving](rust-trait-solving/README.md) | 8,459 | 2,056 | Obligations and resolution |
+| PA21 | [rust-generic-bounds](rust-generic-bounds/README.md) | 4,632 | 1,142 | Variance, higher-ranked bounds, associated and opaque types |
 | PA22 | [rust-unsized-types](rust-unsized-types/README.md) | 1,767 | 439 | Slices, metadata and unsizing |
-| PA23 | [rust-trait-objects](rust-trait-objects/README.md) | 2,376 | 584 | Dynamic dispatch and trait object layout |
-| PA24 | [rust-closures](rust-closures/README.md) | 7,051 | 1,716 | Captures, calls and closure lowering |
-| PA25 | [rust-constant-evaluation](rust-constant-evaluation/README.md) | 2,689 | 534 | Const calls, statics and allocation provenance |
-| PA26 | [rust-language-hooks](rust-language-hooks/README.md) | 5,798 | 996 | Operators, indexing, iteration, derives and formatting |
+| PA23 | [rust-trait-objects](rust-trait-objects/README.md) | 2,378 | 584 | Dynamic dispatch and trait object layout |
+| PA24 | [rust-closures](rust-closures/README.md) | 7,055 | 1,716 | Captures, calls and closure lowering |
+| PA25 | [rust-constant-evaluation](rust-constant-evaluation/README.md) | 2,698 | 534 | Const calls, statics and allocation provenance |
+| PA26 | [rust-language-hooks](rust-language-hooks/README.md) | 5,800 | 996 | Operators, indexing, iteration, derives and formatting |
 | PA27 | [rust-unsafe-semantics](rust-unsafe-semantics/README.md) | 2,506 | 445 | Raw pointers, unions, packed access and validity |
 | PA28 | [rust-intrinsics-and-atomics](rust-intrinsics-and-atomics/README.md) | 3,852 | 633 | Memory operations, numeric intrinsics, atomics and volatile access |
-| PA29 | [rust-crate-metadata](rust-crate-metadata/README.md) | 2,502 | 415 | Crate identity, separate compilation and generic exports |
-| PA30 | [rust-ffi](rust-ffi/README.md) | 1,013 | 186 | Foreign interfaces and cross-language ABI checks |
-| PA31 | [rust-library-bindings](rust-library-bindings/README.md) | 11,097 | 78 | Source-declared language items, builtins and runtime services |
+| PA29 | [rust-crate-metadata](rust-crate-metadata/README.md) | 2,512 | 415 | Crate identity, separate compilation and generic exports |
+| PA30 | [rust-ffi](rust-ffi/README.md) | 1,019 | 186 | Foreign interfaces and cross-language ABI checks |
+| PA31 | [rust-library-bindings](rust-library-bindings/README.md) | 11,103 | 78 | Source-declared language items, builtins and runtime services |
 | PA32 | [rust-core-bootstrap](rust-core-bootstrap/README.md) | 70 | — | Pinned core and independent consumers |
 | PA33 | [rust-alloc-bootstrap](rust-alloc-bootstrap/README.md) | 60 | — | Allocator interfaces, alloc and containers |
 | PA34 | [rust-crate-builds](rust-crate-builds/README.md) | 715 | 76 | Crate graphs, features, editions and the reference-hosted build driver |
@@ -115,12 +115,12 @@ The rows marked "own" were added later. At import, the file column counts tracke
 | PA39 | [rust-derive-and-attributes](rust-derive-and-attributes/README.md) | 46 | — | Derive and attribute macro expansion |
 | PA40 | [rust-panic-unwinding](rust-panic-unwinding/README.md) | 82 | 9 | Panic strategies, cleanup and runtime interfaces |
 | PA41 | [rust-editions](rust-editions/README.md) | 1,967 | 460 | Edition differences and remaining attribute semantics |
-| PA42 | [rust-target-features](rust-target-features/README.md) | 1,075 | 78 | Target configuration, SIMD, assembly and ABI obligations |
+| PA42 | [rust-target-features](rust-target-features/README.md) | 1,077 | 78 | Target configuration, SIMD, assembly and ABI obligations |
 | PA43 | [rust-async-lowering](rust-async-lowering/README.md) | 259 | 22 | Suspension, liveness and future state machines |
 | PA44 | [rust-async-ownership](rust-async-ownership/README.md) | 324 | 12 | Pinning, cancellation and borrowing across suspension |
 | PA45 | [rust-cargo-builds](rust-cargo-builds/README.md) | 264 | — | Offline Cargo workspaces with the candidate as RUSTC |
 | own | [rust-incremental-builds](rust-incremental-builds/README.md) | 22 | — | Units that an edit leaves as they were |
 | own | [rust-aarch64](rust-aarch64/README.md) | 53 | — | A second target: calls, NEON, assembly and Cargo builds for Arm64 Linux |
-| own | [rust-wasi](rust-wasi/README.md) | 36 | — | A target with 32-bit words and no operating system: calls, imports, vectors and Cargo builds for WASI |
+| own | [rust-wasi](rust-wasi/README.md) | 39 | — | A target with 32-bit words and no operating system: calls, imports, vectors and Cargo builds for WASI |
 | PA46 | [rust-frontend-acceptance](rust-frontend-acceptance/README.md) | 52 | 10 | Cross-feature programs, hosted execution and full self-hosting |
-| **Total** | **49 groups** | **82,945** | **15,817** | 38 case manifests and 12 suite descriptors, including both for PA46 |
+| **Total** | **49 groups** | **83,013** | **15,817** | 38 case manifests and 12 suite descriptors, including both for PA46 |
