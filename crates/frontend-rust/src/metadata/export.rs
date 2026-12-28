@@ -2110,6 +2110,13 @@ impl Encoder<'_> {
         let rest = (from..to).filter(|at| !(a..b).contains(at) && !own.contains(at));
         let wheres = self.pred_records(rest, lowered)?;
         let outlives = self.header_outlives(def)?;
+        let constraints = match traits.constraint_outlives.get(&def) {
+            Some(own) => Some((
+                self.outlives_of(&own.supers)?,
+                self.outlives_of(&own.results)?,
+            )),
+            None => None,
+        };
         let k = self.k;
         let alternatives = (traits.one_of.get(&def)).map_or(&[][..], Vec::as_slice);
         let members = members
@@ -2163,7 +2170,8 @@ impl Encoder<'_> {
         w.u8(u8::from(self.typed.traits.const_items.contains_key(&def))
             | u8::from(deny) << 1
             | u8::from(directives.is_some()) << 2
-            | u8::from(must_use(lowered, def).is_some()) << 3);
+            | u8::from(must_use(lowered, def).is_some()) << 3
+            | u8::from(constraints.is_some()) << 4);
         w.u32(lifetimes);
         super::write_params(w, &params);
         super::write_preds(w, &supers);
@@ -2211,6 +2219,10 @@ impl Encoder<'_> {
         }
         if let Some(message) = must_use(lowered, def) {
             super::write_must_use(w, Some(message));
+        }
+        if let Some((supers, results)) = constraints {
+            nominal::write_outlives(w, &supers);
+            nominal::write_outlives(w, &results);
         }
         Ok(())
     }

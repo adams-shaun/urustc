@@ -1846,6 +1846,12 @@ impl Cx<'_> {
                 outlives.extend(self.alias_self_outlives(tref.def).iter().copied());
             }
         }
+        if supers {
+            // An implementation meets its trait's constraints; a bound
+            // implies those of the supertraits.
+            let own = self.trait_constraints(tref.def);
+            outlives.extend(own.supers.iter().chain(&own.results).copied());
+        }
         let mut pairs = Vec::new();
         self.predicate_pairs(&outlives, regions, args, 0, &mut pairs);
         if !supers {

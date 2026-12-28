@@ -1042,6 +1042,12 @@ impl Cx<'_> {
             if !preds.is_empty() {
                 self.out.header_outlives.insert(owner, preds);
             }
+            if self.out.traits.of_def.contains_key(&owner) {
+                let own = self.trait_constraints(owner);
+                if !own.supers.is_empty() || !own.results.is_empty() {
+                    self.out.traits.constraint_outlives.insert(owner, own);
+                }
+            }
         }
     }
 
@@ -1578,9 +1584,20 @@ impl Cx<'_> {
         let traits = &self.out.traits;
         let mut owners = vec![def];
         let mut roots: Vec<(TyId, u32, Vec<Option<Region>>)> = Vec::new();
+        let mut bounds: Vec<TraitRef> = Vec::new();
         if let Some(&t) = traits.member_of.get(&def) {
             let decl = &traits.decls[t as usize];
             owners.push(decl.def);
+            let (def, count) = (decl.def, decl.lifetimes);
+            let terms: Vec<u32> = self.params_of(def).iter().map(|p| p.term).collect();
+            let regions: Vec<u32> = (0..count).map(|i| Region::bound(0, i).raw()).collect();
+            bounds.push(TraitRef {
+                def,
+                args: self.out.types.intern_list(&regions),
+                targs: self.out.types.intern_list(&terms),
+            });
+            let traits = &self.out.traits;
+            let decl = &traits.decls[t as usize];
             roots.push((
                 decl.self_term,
                 decl.def,
@@ -1589,6 +1606,7 @@ impl Cx<'_> {
                     .collect(),
             ));
         }
+        let traits = &self.out.traits;
         if let Some(&i) = traits.impl_member.get(&def) {
             owners.push(traits.impls[i as usize].self_def);
         }
@@ -1602,6 +1620,7 @@ impl Cx<'_> {
                 if self.out.traits.is_equality(p.tref.def) {
                     continue;
                 }
+                bounds.push(p.tref);
                 let space = self
                     .out
                     .types
@@ -1613,6 +1632,9 @@ impl Cx<'_> {
             }
         }
         let mut out: Vec<Predicate> = Vec::new();
+        for tref in bounds {
+            self.implied_constraints(tref, &mut out);
+        }
         for (subject, t, space) in roots {
             for bound in self.supertrait_self_outlives(vec![(t, space)]) {
                 let p = Predicate {

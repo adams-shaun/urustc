@@ -448,10 +448,10 @@ pub struct Traits {
     /// The outlives bounds its trait's where-clauses give its projection
     /// (`where Self::Out: 'a`; implied by the trait, not declared).
     pub assoc_where_outlives: FxMap<u32, Vec<Region>>,
-    /// Per trait predicate (an index into [`Traits::preds`]), the
-    /// outlives bounds its associated constraints write (`T: A<Out:
-    /// 'a>`): the projection and the region.
-    pub constraint_outlives: FxMap<u32, Vec<(TyId, Region)>>,
+    /// Per trait whose bounds constrain an associated type by a lifetime,
+    /// the outlives predicates that an implementation must meet
+    /// ([`super::Cx::trait_constraints`]), for its metadata and of it.
+    pub constraint_outlives: FxMap<u32, std::sync::Arc<super::constraints::TraitConstraints>>,
     /// A trait's outlives bounds on `Self` (`trait A<'a>: 'a`, `where
     /// Self: 'static`) over its lifetimes; a projection whose trait
     /// bounds name the trait outlives them.
@@ -2546,7 +2546,7 @@ impl Cx<'_> {
 
     /// Closes the innermost predicate frame: its predicates as one
     /// contiguous range, moved after the blocks other recorders pushed
-    /// meanwhile when they interleave (with their constraint outlives).
+    /// meanwhile when they interleave.
     pub(super) fn close_preds(&mut self) -> (u32, u32) {
         let t = &mut self.out.traits;
         let own = t.frames.pop().expect("an open predicate frame");
@@ -2562,12 +2562,9 @@ impl Cx<'_> {
             return (first, last + 1);
         }
         let start = t.preds.len() as u32;
-        for (k, &i) in (0u32..).zip(&own) {
+        for &i in &own {
             let p = t.preds[i as usize];
             t.preds.push(p);
-            if let Some(outlives) = t.constraint_outlives.remove(&i) {
-                t.constraint_outlives.insert(start + k, outlives);
-            }
         }
         (start, start + n)
     }

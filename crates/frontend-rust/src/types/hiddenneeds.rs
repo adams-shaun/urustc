@@ -109,6 +109,25 @@ impl Cx<'_> {
                 holds &= nested_holds(made.iter().map(|n| (n.long, n.short)));
             }
         }
+        let own = self.out.opaques.constraints.get(&id).cloned();
+        let own = own.unwrap_or_default();
+        let mut constrained: Vec<(RNode, RNode)> = Vec::new();
+        for super::Predicate { subject, bound } in own {
+            let super::Subject::Type(subject) = subject else {
+                continue;
+            };
+            let open = |types: &mut Types, at: u32, ty: TyId, items: &[TyId]| match at == id {
+                true => Some(labeled),
+                false => labels(types, at, ty, items),
+            };
+            let subject = self.out.types.map_opaques(subject, &open, 1);
+            let subject = self.normalize_keeping(subject, env);
+            let mut pairs = Vec::new();
+            let bound = RNode::Region(bound);
+            super::declregions::components(&self.out.types, subject, 0, bound, &mut pairs);
+            holds &= nested_holds(pairs.iter().copied());
+            constrained.append(&mut pairs);
+        }
         self.out.marks_values = false;
         let needs = std::mem::replace(&mut self.proofs.needs, saved.0).unwrap_or_default();
         (self.proofs.site, self.proofs.use_site) = (saved.1, saved.2);
@@ -116,6 +135,7 @@ impl Cx<'_> {
         let pairs: Vec<(RNode, RNode)> = needs
             .into_iter()
             .map(|n| (n.long, n.short))
+            .chain(constrained)
             .filter(|&(l, s)| l != s)
             .collect();
         if !pairs.is_empty() {

@@ -1228,6 +1228,9 @@ pub enum Decl<'a> {
         directives: Vec<(bool, String)>,
         /// Its `#[must_use]` contract (version 46).
         must_use: MustUse<'a>,
+        /// The outlives predicates that the constraints of its supertraits
+        /// and of its associated types' bounds write (version 53).
+        constraints: [Vec<(nominal::OutlivesSubject, u32)>; 2],
     },
     /// A source core's trait impl: its application (`Self` first, its
     /// header's lifetimes bound regions `0:i`), whether it is negative,
@@ -2283,6 +2286,7 @@ impl Artifact {
                     supers,
                     wheres,
                     outlives,
+                    constraints,
                     lifetimes,
                     members,
                     assoc,
@@ -2302,6 +2306,9 @@ impl Artifact {
                         return Err(Malformed("invalid metadata trait"));
                     }
                     self.check_outlives(lifetimes, &outlives)?;
+                    for own in &constraints {
+                        self.check_outlives(lifetimes, own)?;
+                    }
                     let named = |&o: &u32| matches!(self.head_at(o).map(|h| self.decode(&h)), Some(Ok(Decl::AssocType { owner, .. })) if owner as usize == ordinal);
                     if !assoc.iter().all(named) {
                         return Err(Malformed("invalid metadata trait"));
@@ -2579,12 +2586,13 @@ impl Artifact {
                 let auto = r.bool()?;
                 let unsafety = r.bool()?;
                 // Its flags (version 16): `const`, deny explicit impls, and
-                // that `on_unimplemented` directives (version 41) and a
-                // `#[must_use]` contract (version 46) follow.
+                // that `on_unimplemented` directives (version 41), a
+                // `#[must_use]` contract (version 46) and its constraints'
+                // outlives predicates (version 53) follow.
                 let flags = r.u8()?;
                 let (is_const, deny_explicit) = (flags & 1 != 0, flags & 2 != 0);
                 let lifetimes = r.u32()?;
-                if lifetimes >= 1 << 16 || flags > 15 {
+                if lifetimes >= 1 << 16 || flags > 31 {
                     return Err(Malformed("invalid metadata trait"));
                 }
                 let params = read_params(&mut r)?;
@@ -2608,6 +2616,13 @@ impl Artifact {
                     true => read_must_use(&mut r)?,
                     false => None,
                 };
+                let constraints = match flags & 16 != 0 {
+                    true => [
+                        nominal::read_outlives(&mut r)?,
+                        nominal::read_outlives(&mut r)?,
+                    ],
+                    false => Default::default(),
+                };
                 Decl::Trait {
                     self_ordinal,
                     auto,
@@ -2626,6 +2641,7 @@ impl Artifact {
                     verdict,
                     directives,
                     must_use,
+                    constraints,
                 }
             }
             DeclKind::Impl => {

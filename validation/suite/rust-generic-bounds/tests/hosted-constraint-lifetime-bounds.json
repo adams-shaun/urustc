@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-constraint-lifetime-bounds/main.rs",
+  "source_sha256": "92ec21d91969b74360c78c0d83defa3466d43ac866dcc79faeba66542cc89d87",
+  "opponents": [
+    {
+      "cfg": "kept",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "field",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "method",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "implementation",
+      "oracle": "trait implementation lifetime requirement is not satisfied: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "item",
+      "oracle": "trait implementation lifetime requirement is not satisfied: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "result",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "argument",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "higher",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "stricter",
+      "oracle": "implementation method lifetime contract does not satisfy trait: required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "owned 1 literal\ntext\nSome(\"shelf\")\nSome(\"owned 2\")\nSome(\"owned 3\")\nitem\n4 text\n"
+}

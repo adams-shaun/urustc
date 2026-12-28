@@ -476,7 +476,11 @@ impl<'a> Walk<'a> {
         self.bounds(preds.copied().unwrap_or_default());
         let own = &typed.predicates[g.predicates.0 as usize..g.predicates.1 as usize];
         let header = typed.header_outlives.get(&def).into_iter().flatten();
-        for pred in own.iter().chain(header) {
+        let constraints = typed.traits.constraint_outlives.get(&def);
+        let constraints = constraints
+            .into_iter()
+            .flat_map(|own| own.supers.iter().chain(&own.results));
+        for pred in own.iter().chain(header).chain(constraints) {
             if let Subject::Type(ty) = pred.subject {
                 self.ty(ty);
             }

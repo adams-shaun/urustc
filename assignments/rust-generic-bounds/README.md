@@ -221,6 +221,14 @@ requires `<Self as Radix>::Item: Register`, then `type Access:
 Accumulator<Item = Self::Memory>` needs `Memory: Register`, which the bound on
 `Memory` states.
 
+A constraint can also bound an associated type by a lifetime. Treat
+[`T: Load<Out: 'static>`](../../validation/suite/rust-generic-bounds/tests/spec/hosted-constraint-lifetime-bounds/main.rs)
+as the clause `<T as Load>::Out: 'static`: the body assumes it, so check it at
+every use of the function, type or impl. Without that check, safe code can keep
+a reference to a freed value. In a trait's supertraits, as in `trait Lasting:
+Load<Out: 'static>`, check the constraint at each impl. The bound `T: Lasting`
+then implies it.
+
 An impl's own projection has the bounds that the trait declares of it, even if
 its value is [a projection of a parameter](../../validation/suite/rust-generic-bounds/tests/spec/hosted-projection-through-own-impl/main.rs).
 In `type Error = I::Error;`, the bounds come from the trait's declaration of

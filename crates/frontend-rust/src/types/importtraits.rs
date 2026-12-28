@@ -37,6 +37,7 @@ impl Cx<'_> {
                 mut supers,
                 wheres,
                 outlives,
+                constraints,
                 members: flagged,
                 assoc,
                 consts,
@@ -239,6 +240,15 @@ impl Cx<'_> {
         }
         if !outlives.is_empty() {
             self.import_trait_outlives(c, def, outlives)?;
+        }
+        if constraints.iter().any(|own| !own.is_empty()) {
+            let [supers, results] = constraints;
+            let mut own = super::constraints::TraitConstraints::default();
+            for (from, to) in [(supers, &mut own.supers), (results, &mut own.results)] {
+                let (from, end) = self.import_outlives(c, from)?;
+                to.extend_from_slice(&self.out.predicates[from as usize..end as usize]);
+            }
+            (self.out.traits.constraint_outlives).insert(def, own.into());
         }
         // Its associated types' user-trait bounds, once it is declared.
         for (a, preds) in bounded {

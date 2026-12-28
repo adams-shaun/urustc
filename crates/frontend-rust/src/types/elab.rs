@@ -3357,6 +3357,12 @@ impl Cx<'_> {
             {
                 for &bound in ast.list(generic.bounds) {
                     if self.is_trait_bound(file, NodeId::from_index(bound)) {
+                        self.constraint_outlives(
+                            lower,
+                            term,
+                            NodeId::from_index(bound),
+                            &mut predicates,
+                        );
                         continue;
                     }
                     // An argument-position `impl` type's parameter.
@@ -3414,6 +3420,12 @@ impl Cx<'_> {
                 Some(q) => lower.quantifier.replace(q),
                 None => lower.quantifier.take(),
             };
+            // What a trait's supertraits constrain it implies
+            // ([`Cx::trait_constraints`]).
+            let supertraits = matches!(item.kind, ItemKind::Trait { .. })
+                && (self.reference(file, subject, Ns::Type))
+                    .is_some_and(|d| self.k.defs[d as usize].kind == DefKind::SelfType);
+            let subject = (subject, supertraits);
             let done = self.where_predicates(lower, subject, bounds, &mut predicates);
             lower.quantifier = outer;
             done?;
@@ -3421,11 +3433,12 @@ impl Cx<'_> {
         Ok(predicates)
     }
 
-    /// The outlives predicates of where-clause `subject: bounds`.
+    /// The outlives predicates of where-clause `subject: bounds`, but for
+    /// the constraints of a trait's `supertraits`.
     fn where_predicates(
         &mut self,
         lower: &mut Lower<'_>,
-        subject: NodeId,
+        (subject, supertraits): (NodeId, bool),
         bounds: crate::syntax::ListId,
         predicates: &mut Vec<Predicate>,
     ) -> TResult<()> {
@@ -3434,11 +3447,21 @@ impl Cx<'_> {
             let ast = &self.k.files[file as usize].ast;
             let bounds: Vec<u32> = ast.list(bounds).to_vec();
             // Trait bounds are the parameters' built-in capabilities,
-            // recorded when the parameters are declared.
-            let bounds: Vec<u32> = bounds
+            // recorded when the parameters are declared, but for the
+            // lifetime bounds of their associated item constraints.
+            let (traits, bounds): (Vec<u32>, Vec<u32>) = bounds
                 .into_iter()
-                .filter(|&b| !self.is_trait_bound(file, NodeId::from_index(b)))
-                .collect();
+                .partition(|&b| self.is_trait_bound(file, NodeId::from_index(b)));
+            let constrained = |&b: &u32| self.constrains_lifetime(file, NodeId::from_index(b));
+            if !supertraits
+                && traits.iter().any(constrained)
+                && let Ok(t) = self.lower(lower, subject)
+                && let Some(t) = t.as_canon()
+            {
+                for b in traits {
+                    self.constraint_outlives(lower, t, NodeId::from_index(b), predicates);
+                }
+            }
             if bounds.is_empty() {
                 return Ok(());
             }

@@ -7,13 +7,25 @@ use super::infer::T;
 use super::quantified::{after_slots, ref_has_local};
 use super::traits::TraitRef;
 use super::ty::{Region, TyId, TyKind};
-use super::{Cx, TResult};
-use crate::syntax::{Kind, NodeId};
+use super::{Cx, Predicate, Subject, TResult};
+use crate::syntax::{ItemKind, Kind, NodeId};
 
 /// A quantified bound's equality whose value names a lifetime of the
 /// binder that the trait application's inputs do not (rustc's E0582).
 const UNNAMED_LIFETIME: &str =
     "bound lifetime in an associated type equality must appear in a trait input";
+
+/// The outlives predicates that the associated item constraints in a
+/// trait's bounds write ([`Cx::trait_constraints`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TraitConstraints {
+    /// Those of its supertraits (`trait O: A<Out: 'static>`), which a bound
+    /// `T: O` implies.
+    pub supers: Vec<Predicate>,
+    /// Those of its associated types' bounds (`type D: A<Out: 'static>`),
+    /// which it does not.
+    pub results: Vec<Predicate>,
+}
 
 impl Cx<'_> {
     /// Lowers the values of the `Out = X` constraints bound path `path`
@@ -193,7 +205,7 @@ impl Cx<'_> {
                 let count = super::quantified::local_count(&self.out.types, &app);
                 self.quantifier = Some(vec![crate::names::NONE; count as usize]);
             }
-            let pushed = self.push_nested_bounds(file, lifetimes, (at, proj), nested);
+            let pushed = self.push_nested_bounds(file, lifetimes, proj, nested);
             if inherited {
                 self.quantifier = None;
             }
@@ -209,13 +221,13 @@ impl Cx<'_> {
         Ok(())
     }
 
-    /// Pushes the bounds `nested` of an associated item constraint on its
-    /// projection `proj`; `at` is the predicate of the constraint's bound.
+    /// Pushes the trait bounds among the bounds `nested` of an associated
+    /// item constraint on its projection `proj`.
     fn push_nested_bounds(
         &mut self,
         file: u32,
         lifetimes: &[(u32, u32)],
-        (at, proj): (u32, TyId),
+        proj: TyId,
         nested: Vec<u32>,
     ) -> TResult<()> {
         for b in nested {
@@ -227,28 +239,9 @@ impl Cx<'_> {
             {
                 return Err(self.error(file, bound, super::headers::RELAXED_SUPER));
             }
-            if let Kind::Bound {
-                value,
-                maybe: false,
-                has_binder: false,
-                ..
-            } = self.k.files[file as usize].ast.node(bound).kind
-                && self.is_lifetime(file, value)
-            {
-                let mut scratch = Vec::new();
-                let mut lower = Lower::new(file, Mode::Signature, None, &mut scratch);
-                lower.declare(lifetimes.to_vec());
-                self.quantify(&mut lower);
-                // An unlowerable one is the signature checks' to report.
-                if let Ok(region) = self.region(&mut lower, value, Some(value)) {
-                    let (proj, region) = (self.env_ty(proj), self.env_region(region));
-                    self.out
-                        .traits
-                        .constraint_outlives
-                        .entry(at)
-                        .or_default()
-                        .push((proj, region));
-                }
+            // A lifetime is an outlives predicate
+            // ([`Cx::constraint_outlives`]).
+            if !self.is_trait_bound(file, bound) {
                 continue;
             }
             self.push_trait_bound_on(file, lifetimes, T::canon(proj), bound)?;
@@ -340,6 +333,248 @@ impl Cx<'_> {
             out.push((proj, value));
         }
         out
+    }
+
+    /// Whether an associated item constraint of trait bound `bound`, or of
+    /// one of its bounds in turn, writes a lifetime (`T: A<Out: 'a>`).
+    pub(super) fn constrains_lifetime(&self, file: u32, bound: NodeId) -> bool {
+        let ast = &self.k.files[file as usize].ast;
+        let mut stack = vec![bound];
+        while let Some(bound) = stack.pop() {
+            let Kind::Bound { value, .. } = ast.node(bound).kind else {
+                continue;
+            };
+            let Kind::Path { segments, .. } = ast.node(value).kind else {
+                continue;
+            };
+            let last = ast.list(segments).last().copied();
+            let Some(Kind::Applied { args, .. }) =
+                last.map(|last| ast.node(NodeId::from_index(last)).kind)
+            else {
+                continue;
+            };
+            for &arg in ast.list(args) {
+                let Kind::Constraint { bounds, .. } = ast.node(NodeId::from_index(arg)).kind else {
+                    continue;
+                };
+                for &b in ast.list(bounds) {
+                    let b = NodeId::from_index(b);
+                    if !self.is_trait_bound(file, b) {
+                        return true;
+                    }
+                    stack.push(b);
+                }
+            }
+        }
+        false
+    }
+
+    /// Adds the outlives predicates that the associated item constraints of
+    /// trait bound `bound` on `subject` write: `T: A<Out: 'a>` requires `<T
+    /// as A>::Out: 'a` as a where-clause would. An error is the trait
+    /// predicate's to report ([`Cx::push_constraints`]). The semantic views
+    /// list none.
+    pub(super) fn constraint_outlives(
+        &mut self,
+        lower: &mut Lower<'_>,
+        subject: TyId,
+        bound: NodeId,
+        predicates: &mut Vec<Predicate>,
+    ) {
+        let file = lower.file;
+        if self.semantics || !self.constrains_lifetime(file, bound) {
+            return;
+        }
+        let (Some(trait_def), Kind::Bound { value, .. }) = (
+            self.user_trait_of(file, bound),
+            self.k.files[file as usize].ast.node(bound).kind,
+        ) else {
+            return;
+        };
+        // A binder scopes the constraints too. (One inside another is an
+        // error.)
+        let own = self.scoping_binder(file, bound);
+        let opened = own.is_some() && lower.quantifier.is_none();
+        if opened {
+            lower.quantifier = own.map(|own| (own, lower.frame_depth()));
+        }
+        let active = lower.quantifier.as_ref().map(|q| q.0.clone());
+        let outer = self.open_quantifier(active);
+        if let Ok(tref) = self.trait_ref(lower, value, trait_def, T::canon(subject)) {
+            for arg in self.path_args(file, value) {
+                let Kind::Constraint { target, bounds, .. } =
+                    self.k.files[file as usize].ast.node(arg).kind
+                else {
+                    continue;
+                };
+                let bounds: Vec<u32> = self.k.files[file as usize].ast.list(bounds).to_vec();
+                if bounds.is_empty() {
+                    continue;
+                }
+                let Some((decl, app)) = self.constraint_target(file, target, tref) else {
+                    continue;
+                };
+                let Ok(app) = self.constraint_family(lower, target, decl, app) else {
+                    continue;
+                };
+                let proj = self.env_projection(decl, app);
+                for b in bounds {
+                    let b = NodeId::from_index(b);
+                    if self.is_trait_bound(file, b) {
+                        self.constraint_outlives(lower, proj, b, predicates);
+                    } else if let Ok(bound) = self.bound_region(lower, b) {
+                        let subject = Subject::Type(proj);
+                        predicates.push(Predicate { subject, bound });
+                    }
+                }
+            }
+        }
+        self.close_quantifier(outer);
+        if opened {
+            lower.quantifier = None;
+        }
+    }
+
+    /// The outlives predicates that the constraints in trait `def`'s own
+    /// bounds write, over its parameters. An implementation must meet them.
+    pub(super) fn trait_constraints(&mut self, def: u32) -> std::sync::Arc<TraitConstraints> {
+        if let Some(found) = self.proofs.trait_constraints.get(&def) {
+            return found.clone();
+        }
+        let none = std::sync::Arc::<TraitConstraints>::default();
+        let Some(&at) = self.out.traits.of_def.get(&def) else {
+            return none;
+        };
+        if self.semantics || self.k.defs[def as usize].file == crate::names::NONE {
+            let stated = self.out.traits.constraint_outlives.get(&def);
+            return stated.cloned().unwrap_or(none);
+        }
+        let decl = &self.out.traits.decls[at as usize];
+        let (self_def, term, assoc) = (decl.self_def, decl.self_term, decl.assoc.clone());
+        let supers = self.self_bounds(def);
+        let mut results: Vec<(TyId, u32, NodeId)> = Vec::new();
+        for d in assoc {
+            // (The bounds of a generic one are its implementations'.)
+            let (file, _, item) = self.item_of(d);
+            let proj = self.out.def_ty[d as usize];
+            if let ItemKind::TypeAlias { bounds, .. } = item.kind
+                && proj != crate::names::NONE
+                && !Self::is_family_item(&item)
+            {
+                let bounds = self.k.files[file as usize].ast.list(bounds).iter();
+                results.extend(bounds.map(|&b| (proj, file, NodeId::from_index(b))));
+            }
+        }
+        let constrained = |cx: &Self, file, bound| {
+            cx.is_trait_bound(file, bound) && cx.constrains_lifetime(file, bound)
+        };
+        let Some(frame) = self.impl_frames.get(&self_def) else {
+            return none;
+        };
+        let lifetimes = frame.lifetimes.clone();
+        let mut found = TraitConstraints::default();
+        let supers = supers.into_iter().map(|(file, bound)| (term, file, bound));
+        for (at, (subject, file, bound)) in supers
+            .map(|s| (true, s))
+            .chain(results.into_iter().map(|r| (false, r)))
+        {
+            if !constrained(self, file, bound) {
+                continue;
+            }
+            let mut nodes = Vec::new();
+            let mut lower = Lower::new(file, Mode::Signature, None, &mut nodes);
+            lower.declare(lifetimes.clone());
+            let out = match at {
+                true => &mut found.supers,
+                false => &mut found.results,
+            };
+            self.constraint_outlives(&mut lower, subject, bound, out);
+        }
+        let found = std::sync::Arc::new(found);
+        self.proofs.trait_constraints.insert(def, found.clone());
+        found
+    }
+
+    /// Whether trait `def` or one of its supertraits constrains a
+    /// supertrait's associated type by a lifetime.
+    fn implies_constraints(&mut self, def: u32) -> bool {
+        if let Some(&known) = self.proofs.implies_constraints.get(&def) {
+            return known;
+        }
+        let mut work = vec![def];
+        // Whether the headers of all of them are recorded.
+        let mut settled = true;
+        let mut at = 0;
+        while let Some(&t) = work.get(at) {
+            at += 1;
+            if !self.trait_constraints(t).supers.is_empty() {
+                self.proofs.implies_constraints.insert(def, true);
+                return true;
+            }
+            settled &=
+                self.out.traits.supers.contains_key(&t) || !self.out.traits.of_def.contains_key(&t);
+            for s in self.out.traits.supers_of(t) {
+                if !work.contains(&s.tref.def) {
+                    work.push(s.tref.def);
+                }
+            }
+        }
+        if settled {
+            self.proofs.implies_constraints.insert(def, false);
+        }
+        false
+    }
+
+    /// Adds the outlives predicates that bound `tref` implies of the
+    /// associated types its supertraits constrain (`T: O` with `trait O:
+    /// A<Out: 'static>` gives `<T as A>::Out: 'static`): every
+    /// implementation meets them.
+    pub(super) fn implied_constraints(&mut self, tref: TraitRef, out: &mut Vec<Predicate>) {
+        if self.semantics || !self.implies_constraints(tref.def) {
+            return;
+        }
+        for app in self.super_apps(tref) {
+            let own = self.trait_constraints(app.def);
+            for &p in &own.supers {
+                let p = self.applied_constraint(p, app);
+                if !out.contains(&p) {
+                    out.push(p);
+                }
+            }
+        }
+    }
+
+    /// Outlives predicate `p` of a trait's constraint under `app`.
+    fn applied_constraint(&mut self, p: Predicate, app: TraitRef) -> Predicate {
+        let Subject::Type(subject) = p.subject else {
+            return p;
+        };
+        let targs: Vec<TyId> = self.out.types.list(app.targs).to_vec();
+        let regions = self.out.types.list(app.args).iter();
+        let regions: Vec<Region> = regions.map(|&x| Region::from_raw(x)).collect();
+        // Its own binder's lifetimes follow those of the application.
+        let slots = super::quantified::local_count(&self.out.types, &app);
+        let moved = super::objcoerce::moved(slots);
+        let types = &mut self.out.types;
+        let subject = match slots {
+            0 => subject,
+            _ => {
+                let mut memo = crate::names::FxMap::default();
+                super::declproof::map_outer::<true, true>(types, subject, 0, &moved, &mut memo)
+            }
+        };
+        let bound = match moved(p.bound, 0).as_bound() {
+            Some((0, k)) => (regions.get(k as usize).copied()).unwrap_or(Region::STATIC),
+            _ => moved(p.bound, 0),
+        };
+        let s = super::ty::Subst {
+            regions: Some(&regions),
+            types: &targs,
+        };
+        Predicate {
+            subject: Subject::Type(types.subst(subject, s)),
+            bound,
+        }
     }
 
     /// The supertrait applications of `tref`, transitively, each once:

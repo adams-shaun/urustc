@@ -962,32 +962,6 @@ impl Rx<'_> {
             }
         }
         self.assume_implied(f.def, &universals, &mut pairs);
-        // Associated constraints' outlives bounds (`T: A<Out: 'a>`).
-        let (first, end) = typed
-            .traits
-            .pred_range
-            .get(&f.def)
-            .copied()
-            .unwrap_or((0, 0));
-        if !typed.traits.constraint_outlives.is_empty() {
-            for at in first..end {
-                for &(proj, r) in typed
-                    .traits
-                    .constraint_outlives
-                    .get(&at)
-                    .map_or(&[][..], Vec::as_slice)
-                {
-                    let bound = match crate::types::quantified::is_local(r) {
-                        true => Some(r),
-                        false => Self::param_region(r, &universals).map(rty::region),
-                    };
-                    if let Some(bound) = bound {
-                        let proj = self.rt.import(&typed.types, proj, &mut universal);
-                        self.proj_env.push((proj, bound));
-                    }
-                }
-            }
-        }
         if self.rec.is_some() && !self.proj_env.is_empty() {
             let clauses = self.live_clauses();
             self.rec

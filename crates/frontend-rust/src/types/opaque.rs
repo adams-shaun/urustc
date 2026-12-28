@@ -157,6 +157,9 @@ pub struct Opaques {
     /// ([`crate::regions::published`]); [`NONE`] where its lifetimes are
     /// not known.
     pub regional: FxMap<u32, TyId>,
+    /// The outlives predicates that the constraints in each declaration's
+    /// bounds write (`impl A<Out: 'a>`; [`Cx::constraint_outlives`]).
+    pub constraints: FxMap<u32, Vec<super::Predicate>>,
     /// The hidden type each function's opaque result publishes, naming no
     /// further one, with its lifetimes; [`NONE`] where they are not known
     /// ([`Typed::publish_hidden`]).
@@ -178,7 +181,7 @@ pub struct Opaques {
 
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
 census!(Opaques {
-    numbers: decls at owned;
+    numbers: decls at owned constraints;
     guarded: body_results implementations implemented regional published revealed concealing
         exported revealing;
 });
@@ -1236,6 +1239,12 @@ impl Cx<'_> {
             self.out.opaques.decls[id as usize].refs.len(),
         );
         let done = self.opaque_bound_in(lower, id, bound, value);
+        if done.is_ok() && self.constrains_lifetime(file, bound) {
+            let app = self.out.opaques.decls[id as usize].app;
+            let mut own = Vec::new();
+            self.constraint_outlives(lower, app, bound, &mut own);
+            (self.out.opaques.constraints.entry(id).or_default()).append(&mut own);
+        }
         let late = std::mem::replace(&mut lower.sugar, saved_sugar).map_or(0, |s| s.count);
         let count = match (named, late) {
             (None, 0) => None,

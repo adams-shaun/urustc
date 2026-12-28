@@ -185,6 +185,11 @@ pub struct DeclProofs {
     /// trait's declaration, and every bound use asks for them.
     pub alias_self: FxMap<u32, std::sync::Arc<[super::Predicate]>>,
     pub self_outlives: FxMap<u32, std::sync::Arc<[Region]>>,
+    /// Per trait with a declared frame, the outlives predicates of its
+    /// bounds' constraints ([`Cx::trait_constraints`]), and whether a
+    /// bound of it implies any ([`Cx::implied_constraints`]).
+    pub trait_constraints: FxMap<u32, std::sync::Arc<super::constraints::TraitConstraints>>,
+    pub implies_constraints: FxMap<u32, bool>,
     /// The existential regions a use's quantified obligation gave its
     /// impls' unconstrained lifetimes ([`super::quantified::EXISTENTIAL`]).
     pub existentials: u32,
@@ -230,6 +235,7 @@ census!(DeclProofs {
     guarded: queue dispatch ready supers lang_supers self_supers header_uses impls_of stack cycles step
         alias_proved alias_env alias_top needs site use_site annotation slot_statics slot_written
         exact_families env field_outlives const_types const_lifetimes alias_self self_outlives
+        trait_constraints implies_constraints
         existentials owner closed_goal condition method_predicates probing assumed_free
         quantified_failure;
 });
@@ -252,6 +258,8 @@ impl DeclProofs {
         self.field_outlives = Default::default();
         self.alias_self = Default::default();
         self.self_outlives = Default::default();
+        self.trait_constraints = Default::default();
+        self.implies_constraints = Default::default();
     }
 }
 
