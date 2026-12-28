@@ -35,6 +35,7 @@
       "pa42/bmi",
       "pa42/cache-flush-opt",
       "pa42/carry",
+      "pa42/checksum-state",
       "pa42/crypto",
       "pa42/custom-convention",
       "pa42/f16c-narrowing",
@@ -66,6 +67,7 @@
       "pa42/processor-reads",
       "pa42/quoted-assembly",
       "pa42/reciprocal",
+      "pa42/registers-of-32-bytes",
       "pa42/scalar-conversions",
       "pa42/scalar-status",
       "pa42/sha",
@@ -95,6 +97,9 @@
       "pa42/x86-control",
       "pa42/xcr",
       "pa42/xstate"
+    ],
+    "a program that starts itself, which an emulator does not run": [
+      "pa40/calls-without-cleanup"
     ],
     "the sign of the NaN that x86 computes": [
       "pa42/half-arithmetic"
