@@ -18,6 +18,9 @@ use std::sync::OnceLock;
 
 const WIDTH: usize = 24;
 const LIMIT: usize = 4096;
+// Stop looking for the first pair in an unproductive translation unit.
+// A later client starts its own search until one publishes a nonempty run.
+pub(super) const PROBE_LIMIT: usize = 128;
 
 #[derive(Default)]
 pub(crate) struct Cache(OnceLock<Vec<Plan>>);
@@ -201,6 +204,7 @@ impl<'a, E: ParserThrown, G: UnitDeps<'a, E>> Staged<'a, E, G> {
     ) -> Result<bool, ParserFailure<E>> {
         let mut rows = cache.0.get().map(Vec::as_slice);
         let mut recorder = Recorder::default();
+        let mut probes = 0;
         loop {
             this.st().failed_template_lists_.clear();
             this.st().angle_fences_.clear();
@@ -225,10 +229,14 @@ impl<'a, E: ParserThrown, G: UnitDeps<'a, E>> Staged<'a, E, G> {
             let Some(decl) = G::parse_declaration(this.rb(), DeclContext::Namespace, None)? else {
                 return Ok(false);
             };
+            list.push(Some(decl))?;
             if rows.is_none() {
                 recorder.record(decl, start, this.st().tokens().absolute_position());
+                probes += 1;
+                if probes == PROBE_LIMIT && recorder.plans.is_empty() {
+                    return Self::parse_declaration_seq(this, list, false, DeclContext::Namespace);
+                }
             }
-            list.push(Some(decl))?;
         }
     }
 

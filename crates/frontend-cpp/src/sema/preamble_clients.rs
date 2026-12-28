@@ -136,3 +136,25 @@ fn raw_tokens_require_an_unchanged_image() {
     assert_eq!(client("c.cpp", "short", &PreprocessorOptions::new()), 0);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn unsuccessful_search_does_not_block_later_clients() {
+    use crate::declaration_sequences::{HITS, PROBE_LIMIT};
+    let dir = std::env::temp_dir().join(format!("urc-probes-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let mut options = PreprocessorOptions::new();
+    options.enable_header_reuse();
+    let client = |file: &str, prefix: &str, expected| {
+        let path = dir.join(file);
+        std::fs::write(&path, format!("{prefix}int one(); int two();\n")).unwrap();
+        HITS.set(0);
+        analyze(&path, &options);
+        assert_eq!(HITS.get(), expected, "{file}");
+    };
+    let prefix = "extern int named(int x);\n".repeat(PROBE_LIMIT);
+    client("long.cpp", &prefix, 0);
+    client("long_again.cpp", &prefix, 0);
+    client("short.cpp", "", 0);
+    client("short_again.cpp", "", 2);
+    std::fs::remove_dir_all(dir).unwrap();
+}
