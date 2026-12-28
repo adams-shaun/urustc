@@ -421,7 +421,7 @@ impl Rx<'_> {
         self.universe += 1;
         let universe = self.universe;
         let binders = |this: &Self, ty: RTy| match this.rt.kind(ty) {
-            TyKind::Function { binders, .. } => binders,
+            TyKind::Function { binders, .. } => this.rt.t.binder_count(binders),
             _ => 0,
         };
         let placeholders: Vec<Option<Rg>> = (0..binders(self, bound))
@@ -470,7 +470,7 @@ impl Rx<'_> {
         self.universe += 1;
         let universe = self.universe;
         let binders = |this: &Self, ty: RTy| match this.rt.kind(ty) {
-            TyKind::Function { binders, .. } => binders,
+            TyKind::Function { binders, .. } => this.rt.t.binder_count(binders),
             _ => 0,
         };
         let placeholders: Vec<Option<Rg>> = (0..binders(self, sup))

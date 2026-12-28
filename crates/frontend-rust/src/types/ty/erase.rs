@@ -8,7 +8,7 @@
 //! too: `dyn FnMut(&u8)` and the `dyn FnMut(A)` of an `A` that is `&u8` are
 //! two types, which may select two impls.
 
-use super::{List, REGIONS, Region, TyId, TyKind, Types};
+use super::{Binders, List, REGIONS, Region, TyId, TyKind, Types};
 
 /// No erased type known ([`Erased`]).
 const UNKNOWN: TyId = TyId::MAX;
@@ -364,18 +364,18 @@ impl Types {
 
     /// The binder word of `ty`, whose own is `word`, with its regions
     /// erased: none for the typer ([`Types::keep_erased`]).
-    fn erase_binder(&mut self, ty: TyId, word: u32) -> u32 {
+    fn erase_binder(&mut self, ty: TyId, word: Binders) -> Binders {
         match self.erased_binder(ty) {
-            _ if !self.erased.on => 0,
+            _ if !self.erased.on => Binders::NONE,
             Some(binding) => self.intern_binder(&binding),
             None => word,
         }
     }
 
     /// [`Types::erase_binder`] if its list is already interned.
-    fn found_binder(&self, ty: TyId, word: u32) -> Option<u32> {
+    fn found_binder(&self, ty: TyId, word: Binders) -> Option<Binders> {
         match self.erased_binder(ty) {
-            _ if !self.erased.on => Some(0),
+            _ if !self.erased.on => Some(Binders::NONE),
             Some(binding) => self.find_binder(&binding),
             None => Some(word),
         }
@@ -384,7 +384,7 @@ impl Types {
     /// The shape `shape` of object `ty` with its binder's word erased.
     pub(super) fn erased_shape(&mut self, ty: TyId, shape: List) -> List {
         let word = self.list(shape)[1];
-        let erased = self.erase_binder(ty, word);
+        let erased = self.erase_binder(ty, Binders::from_raw(word)).raw();
         if erased == word {
             return shape;
         }
@@ -398,6 +398,34 @@ impl Types {
 mod tests {
     use super::super::{Conv, U8, UNIT};
     use super::*;
+
+    /// The word of an erased binder names a list: how many lifetimes that
+    /// is, the list says and not the word.
+    #[test]
+    fn erased_binders_are_counted() {
+        let mut types = Types::new();
+        types.keep_erased();
+        let [one, other] = [0, 1].map(|number| {
+            types.intern(TyKind::Reference {
+                mutable: false,
+                region: Region::bound(0, number),
+                referent: U8,
+            })
+        });
+        let binders = Binders::declared(2);
+        let sigs = [other, UNIT].map(|result| {
+            let sig = types.function(binders, &[one, other], result, false);
+            types.erase_regions(sig)
+        });
+        assert_ne!(sigs[0], sigs[1]);
+        for sig in sigs {
+            let TyKind::Function { binders, .. } = types.kind(sig) else {
+                panic!("a function type");
+            };
+            assert_ne!(binders, Binders::declared(2));
+            assert_eq!(types.binder_count(binders), 2);
+        }
+    }
 
     /// [`Types::find_erased`] finds what [`Types::erase_regions`] made,
     /// for a type of every kind over a lifetime.
@@ -419,7 +447,7 @@ mod tests {
             referent: U8,
         });
         let bounds = types.intern_list(&[bound]);
-        let sig = types.function_abi(1, &[bound], held, false, Conv::Rust);
+        let sig = types.function_abi(Binders::declared(1), &[bound], held, false, Conv::Rust);
         let shape = types.intern_list(&[9, 1, 5]);
         let kinds = [
             TyKind::Tuple(one),

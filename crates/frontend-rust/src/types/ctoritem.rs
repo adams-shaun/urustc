@@ -6,7 +6,7 @@
 use super::body::Body;
 use super::infer::T;
 use super::semantic::alias;
-use super::ty::{List, Region, Subst, TyId, TyKind};
+use super::ty::{Binders, List, Region, Subst, TyId, TyKind};
 use crate::names::NONE;
 use crate::syntax::NodeId;
 
@@ -35,6 +35,7 @@ impl Body<'_, '_> {
         else {
             return ty;
         };
+        let binders = self.cx.out.types.binder_count(binders);
         if binders == 0 {
             return ty;
         }
@@ -67,7 +68,7 @@ impl Body<'_, '_> {
             .map(|t| types.substitute(t, &regions))
             .collect();
         let result = types.substitute(result, &regions);
-        let sig = types.function(0, &items, result, is_unsafe);
+        let sig = types.function(Binders::NONE, &items, result, is_unsafe);
         let raws: Vec<u32> = regions.iter().map(|r| r.raw()).collect();
         let args = types.intern_list(&raws);
         types.intern(TyKind::FnItem {
@@ -162,7 +163,7 @@ impl Body<'_, '_> {
         else {
             return false;
         };
-        matches!(self.cx.out.types.kind(sig), TyKind::Function { binders, .. } if binders > 0)
+        matches!(self.cx.out.types.kind(sig), TyKind::Function { binders, .. } if !binders.is_none())
     }
 
     /// The semantic view's aggregate `def` of a struct expression under

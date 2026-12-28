@@ -26,7 +26,7 @@ use super::infer::T;
 use super::objcoerce::ObjectClosure;
 use super::solve::Outcome;
 use super::traits::TraitRef;
-use super::ty::{List, Region, Subst, TyId, TyKind, Types};
+use super::ty::{Binders, List, Region, Subst, TyId, TyKind, Types};
 use super::{Cx, TResult, UNSUPPORTED};
 use crate::names::NONE;
 use crate::syntax::{Kind, NodeId};
@@ -148,7 +148,7 @@ impl Cx<'_> {
             kind,
             self.out
                 .types
-                .function(binders, &params, items[n + at], false),
+                .function(Binders::declared(binders), &params, items[n + at], false),
         ))
     }
 
@@ -232,7 +232,10 @@ impl Cx<'_> {
         let view = self
             .types_view
             .then(|| self.callable_object_view(def, sig, mark));
-        let shape = self.out.types.intern_dyn_shape(def, 0, &[], autos);
+        let shape = self
+            .out
+            .types
+            .intern_dyn_shape(def, Binders::NONE, &[], autos);
         let ty = self.out.types.dynamic(shape, &[], &[sig], region);
         if let Some(Some(parts)) = view {
             self.out.callable_objects.insert(sig, parts);

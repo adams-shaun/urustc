@@ -20,7 +20,7 @@ use super::alive::{Alive, Bounds, Clause, Kept};
 use super::graph::{Rg, STATIC};
 use crate::names::FxMap;
 use crate::short::Short;
-use crate::types::ty::{self, List, Region, TyId, TyKind, Types};
+use crate::types::ty::{self, Binders, List, Region, TyId, TyKind, Types};
 
 /// A region type.
 pub type RTy = TyId;
@@ -288,7 +288,8 @@ impl RTypes {
                 // fn(_) -> _`).
                 let unbound = !is_own && self.fill_adts && !self.keep_unbound;
                 if unbound {
-                    self.unbound_binders.push((depth, binders));
+                    let count = self.t.binder_count(binders);
+                    self.unbound_binders.push((depth, count));
                 }
                 let mut params = list(self, params_id);
                 let mut changed = !is_own;
@@ -612,7 +613,8 @@ impl RTypes {
             .collect();
         let result = self.fold(Src::Own, result, 0, &mut f);
         let binders = renumber.len() as u32;
-        self.t.function(binders, &params, result, is_unsafe)
+        self.t
+            .function(Binders::declared(binders), &params, result, is_unsafe)
     }
 
     /// `ty` with each free region replaced by `fresh()`, in preorder.
@@ -914,7 +916,9 @@ impl RTypes {
                     .collect();
                 let result = self.instantiate_in(result, env, fresh);
                 env.pop();
-                return self.t.function_abi(0, &params, result, is_unsafe, c_abi);
+                return self
+                    .t
+                    .function_abi(Binders::NONE, &params, result, is_unsafe, c_abi);
             }
             TyKind::FnItem {
                 def,

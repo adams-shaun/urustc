@@ -11,7 +11,7 @@
 use super::TResult;
 use super::infer::{T, View};
 use super::traits::TraitRef;
-use super::ty::{List, Region, Subst, TyId, TyKind};
+use super::ty::{Binders, List, Region, Subst, TyId, TyKind};
 use crate::names::{DefKind, FxMap, NONE, Ns, node_key};
 use crate::syntax::{Kind, NodeId};
 
@@ -2838,7 +2838,7 @@ impl super::body::Body<'_, '_> {
             false => items.iter_mut().for_each(|t| *t = types.subst(*t, s)),
         }
         let result = types.subst(result, s);
-        let sig = types.function_abi(late, &items, result, is_unsafe, c_abi);
+        let sig = types.function_abi(Binders::declared(late), &items, result, is_unsafe, c_abi);
         let args = types.intern_list(&regions);
         types.intern(TyKind::FnItem {
             def,
@@ -2972,7 +2972,7 @@ impl super::body::Body<'_, '_> {
         }
         let types = &self.cx.out.types;
         let TyKind::Function {
-            binders: 0,
+            binders: Binders::NONE,
             is_unsafe,
             c_abi,
             params,
@@ -3018,7 +3018,7 @@ impl super::body::Body<'_, '_> {
         }
         let result = types.subst(result, applied);
         types.intern(TyKind::Function {
-            binders: 0,
+            binders: Binders::NONE,
             is_unsafe,
             c_abi,
             params,
@@ -3462,7 +3462,7 @@ impl super::body::Body<'_, '_> {
             };
             if !matches!(
                 self.cx.out.types.kind(sig),
-                TyKind::Function { binders: 1.., .. }
+                TyKind::Function { binders, .. } if !binders.is_none()
             ) {
                 continue;
             }
@@ -3892,7 +3892,7 @@ fn signature_projections(
                 binders,
                 ..
             } => {
-                scopes.push((depth + 1, binders));
+                scopes.push((depth + 1, types.binder_count(binders)));
                 stack.push((result, depth + 1));
                 stack.extend(types.list(params).iter().rev().map(|&p| (p, depth + 1)));
             }

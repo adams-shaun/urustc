@@ -372,7 +372,7 @@ impl Cx<'_> {
 
 /// Whether function type `sig` has a binder.
 fn binds(types: &super::ty::Types, sig: TyId) -> bool {
-    matches!(types.kind(sig), TyKind::Function { binders, .. } if binders > 0)
+    matches!(types.kind(sig), TyKind::Function { binders, .. } if !binders.is_none())
 }
 
 /// Whether type annotation `node` has an elided reference lifetime,

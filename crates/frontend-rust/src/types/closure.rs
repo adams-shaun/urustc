@@ -26,7 +26,7 @@ use super::quantified::{
 pub use super::quantified::{SlotArena, SlotNode, SlotPolicy};
 use super::solve::Outcome;
 use super::traits::{Lang, TraitRef};
-use super::ty::{ClosureShape, List, Region, TyId, TyKind, Types};
+use super::ty::{Binders, ClosureShape, List, Region, TyId, TyKind, Types};
 use super::{TResult, UNSUPPORTED};
 use crate::names::{FxMap, NONE, node_key};
 use crate::syntax::{Kind, NodeId};
@@ -1916,7 +1916,7 @@ impl Body<'_, '_> {
             inputs.push(self.inf.resolve_shifted(input, 1, types)?);
         }
         let result = self.inf.resolve_shifted(result, 1, types)?;
-        Some(types.function(binders, &inputs, result, false))
+        Some(types.function(Binders::declared(binders), &inputs, result, false))
     }
 
     /// Pending closure `p`'s signature once inference ends; one it left

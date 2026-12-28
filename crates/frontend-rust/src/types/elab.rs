@@ -16,7 +16,7 @@ use super::foreign::Callable;
 use super::generics::Omitted;
 use super::infer::{Infer, Shape, T};
 use super::sigprobe::{BoundStep, SigProbe};
-use super::ty::{self, List, Region, TyId, TyKind, Types};
+use super::ty::{self, Binders, List, Region, TyId, TyKind, Types};
 use super::{
     ALIAS_OPEN, Cx, Generics, LifetimeParam, Predicate, Subject, TResult, TypeError, UNSUPPORTED,
 };
@@ -949,7 +949,7 @@ impl Cx<'_> {
             if lower.firsts.is_some() {
                 let params = self.out.types.intern_list(&params);
                 let kind = TyKind::Function {
-                    binders,
+                    binders: Binders::declared(binders),
                     is_unsafe,
                     c_abi,
                     params,
@@ -957,11 +957,13 @@ impl Cx<'_> {
                 };
                 return T::canon(self.normal_first(lower, kind));
             }
-            return T::canon(
-                self.out
-                    .types
-                    .function_abi(binders, &params, result.0, is_unsafe, c_abi),
-            );
+            return T::canon(self.out.types.function_abi(
+                Binders::declared(binders),
+                &params,
+                result.0,
+                is_unsafe,
+                c_abi,
+            ));
         }
         lower
             .infer
@@ -3073,12 +3075,15 @@ impl Cx<'_> {
         let normal_sig = normal.as_ref().map(|(ps, r)| {
             self.out
                 .types
-                .function_abi(binders, ps, *r, is_unsafe, c_abi)
+                .function_abi(Binders::declared(binders), ps, *r, is_unsafe, c_abi)
         });
-        let signature =
-            self.out
-                .types
-                .function_abi(binders, &param_types, result, is_unsafe, c_abi);
+        let signature = self.out.types.function_abi(
+            Binders::declared(binders),
+            &param_types,
+            result,
+            is_unsafe,
+            c_abi,
+        );
         // A header elaboration its bounds deferred follows the function
         // type, before its early view ([`Cx::run_bound_step`]; `fn f<'a,
         // T: A<'a>>(y: &'a u8)` interns `for<'a> fn(&'a u8)`, the implied

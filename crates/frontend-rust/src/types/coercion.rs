@@ -906,7 +906,7 @@ impl<'c, 'a> Body<'c, 'a> {
         // the body ends (`dispatch-constant-borrowed-method`).
         let mut binders = matches!(
             self.cx.out.types.kind(sig),
-            TyKind::Function { binders: 1.., .. }
+            TyKind::Function { binders, .. } if !binders.is_none()
         );
         // The semantic view records the reification of an item
         // with regions in its arguments too, to the target

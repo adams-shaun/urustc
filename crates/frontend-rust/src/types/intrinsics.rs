@@ -24,7 +24,7 @@
 use super::adt::{Adt, Field};
 use super::drops::SelfInfo;
 use super::library::LIBRARY_PRIVATE;
-use super::ty::{self, List, Region, TyId, TyKind};
+use super::ty::{self, Binders, List, Region, TyId, TyKind};
 use super::{Cx, TResult};
 use crate::names::NONE;
 use crate::names::library::{ATOMIC_METHODS, PTR_FNS};
@@ -179,7 +179,7 @@ impl Cx<'_> {
         };
         let params = types.intern_list(&params);
         let sig = types.intern(TyKind::Function {
-            binders: 0,
+            binders: Binders::NONE,
             is_unsafe: true,
             c_abi: super::ty::Conv::Rust,
             params,

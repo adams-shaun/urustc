@@ -26,7 +26,7 @@ use super::declregions::{ALIAS_EQUATIONS, RNode};
 use super::infer::T;
 use super::regionfold::{RegionFold, fold_regions};
 use super::traits::TraitRef;
-use super::ty::{List, Region, Subst, TyId, TyKind};
+use super::ty::{Binders, List, Region, Subst, TyId, TyKind};
 use crate::names::{Crate, DefKind, FxMap, Ns};
 use crate::regions::rty;
 use crate::syntax::{Kind, NodeId};
@@ -124,7 +124,7 @@ impl Cx<'_> {
                 items.push(result);
                 for item in &mut items {
                     if labels.unbound {
-                        let mut unbound = Unbound(binders);
+                        let mut unbound = Unbound(self.out.types.binder_count(binders));
                         *item = fold_regions(&mut self.out.types, *item, 0, &mut unbound);
                     }
                     *item = self.label_with(*item, depth + 1, next, labels);
@@ -436,7 +436,9 @@ impl Cx<'_> {
     /// [`super::ty::NEVER`] ([`Self::projects_const`]).
     fn const_signature(&mut self, def: u32) -> TyId {
         match self.projects_const(def) {
-            true => (self.out.types).function(0, &[], self.out.def_ty[def as usize], false),
+            true => {
+                (self.out.types).function(Binders::NONE, &[], self.out.def_ty[def as usize], false)
+            }
             false => super::ty::NEVER,
         }
     }

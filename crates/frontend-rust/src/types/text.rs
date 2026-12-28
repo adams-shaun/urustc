@@ -463,7 +463,7 @@ fn write_dynamic(
         return;
     };
     let binders = match t.types.kind(sig) {
-        TyKind::Function { binders, .. } => binders,
+        TyKind::Function { binders, .. } => t.types.binder_count(binders),
         _ => 0,
     };
     let _ = write!(

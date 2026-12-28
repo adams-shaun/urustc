@@ -14,7 +14,7 @@ mod decision;
 mod flags;
 mod projection;
 
-use super::ty::{List, Region, TyId, TyKind, Types};
+use super::ty::{Binders, List, Region, TyId, TyKind, Types};
 use crate::names::{FxMap, NONE};
 use crate::short::Short;
 
@@ -1244,7 +1244,8 @@ impl Infer {
                         types.function_abi(binders, &items, result.0, is_unsafe, c_abi),
                     );
                 }
-                self.function_abi(binders, &params, result, is_unsafe, c_abi)
+                let count = types.binder_count(binders);
+                self.function_abi(count, &params, result, is_unsafe, c_abi)
             }
             TyKind::Adt {
                 def,
@@ -3014,7 +3015,7 @@ impl Infer {
             } => {
                 let items = list(self, params, depth + 1, types)?;
                 let result = self.shifted_at(result, depth + 1, types, fuel)?;
-                types.function_abi(binders, &items, result, is_unsafe, c_abi)
+                types.function_abi(Binders::declared(binders), &items, result, is_unsafe, c_abi)
             }
             Shape::Adt { def, args, targs } => {
                 let items = list(self, targs, depth, types)?;
@@ -3530,7 +3531,13 @@ impl Infer {
                     let shifted = self.resolve_shifted(result, 1, types);
                     output = shifted.unwrap_or(output);
                 }
-                let ty = types.function_abi(binders, &items, output, is_unsafe, c_abi);
+                let ty = types.function_abi(
+                    Binders::declared(binders),
+                    &items,
+                    output,
+                    is_unsafe,
+                    c_abi,
+                );
                 self.items = items;
                 return ty;
             }

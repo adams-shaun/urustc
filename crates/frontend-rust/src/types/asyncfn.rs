@@ -13,7 +13,7 @@
 use super::elab::Lower;
 use super::semantic::Bound;
 use super::traits::{Lang, TraitPred, TraitRef};
-use super::ty::{self, List, TyId, TyKind};
+use super::ty::{self, Binders, List, TyId, TyKind};
 use super::{Cx, TResult, TypeError};
 use crate::names::{DefKind, NONE, node_key};
 use crate::syntax::{FnSig, ItemKind, NodeId};
@@ -214,7 +214,9 @@ impl Cx<'_> {
     /// `params`. The types view lists the body's own signature first.
     pub(super) fn finish_future(&mut self, def: u32, id: u32, params: &[TyId], output: TyId) {
         if self.types_view {
-            self.out.types.function(0, params, output, false);
+            self.out
+                .types
+                .function(Binders::NONE, params, output, false);
         }
         self.out.types.closures[id as usize].fields = self.out.types.intern_list(params);
         let targs = self.identity_targs(def);

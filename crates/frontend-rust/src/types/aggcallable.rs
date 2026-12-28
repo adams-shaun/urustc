@@ -134,7 +134,7 @@ impl Cx<'_> {
         if self.proofs.needs.is_none() || !types.has_regions(sig) && !types.has_regions(actual) {
             return;
         }
-        let mut late: Vec<Option<Region>> = vec![None; binders as usize];
+        let mut late: Vec<Option<Region>> = vec![None; types.binder_count(binders) as usize];
         let inputs: Vec<(TyId, TyId)> = (types.list(params).iter().copied())
             .zip(types.list(wanted).iter().copied())
             .collect();

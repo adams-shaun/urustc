@@ -24,7 +24,7 @@ use crate::regions::rty::{self, RTy};
 use crate::syntax::NodeId;
 use crate::types::closure::{Capture, CaptureMode, Step};
 use crate::types::quantified::QDEPTH;
-use crate::types::ty::{self, Region, TyKind};
+use crate::types::ty::{self, Binders, Region, TyKind};
 
 impl Walk<'_, '_> {
     /// Closure expression `node`'s value.
@@ -251,6 +251,7 @@ impl Walk<'_, '_> {
         let TyKind::Function { binders, .. } = self.rx.rt.kind(imported) else {
             return;
         };
+        let binders = self.rx.rt.t.binder_count(binders);
         // Its bound regions are placeholders within the body's scope
         // (rustc checks the body with them free and local to it): they
         // outlive the body but no exterior region
@@ -864,6 +865,7 @@ impl Walk<'_, '_> {
         let TyKind::Function { binders, .. } = typed.types.kind(expected) else {
             return;
         };
+        let binders = typed.types.binder_count(binders);
         let mut count = binders;
         let g = &mut self.rx.g;
         let rt = &mut self.rx.rt;
@@ -891,10 +893,13 @@ impl Walk<'_, '_> {
                 ..
             } if count > binders => {
                 let params = self.rx.rt.list(params).to_vec();
-                self.rx
-                    .rt
-                    .t
-                    .function_abi(count, &params, result, is_unsafe, c_abi)
+                self.rx.rt.t.function_abi(
+                    Binders::declared(count),
+                    &params,
+                    result,
+                    is_unsafe,
+                    c_abi,
+                )
             }
             _ => ty,
         };
@@ -1003,7 +1008,7 @@ impl Walk<'_, '_> {
         let typed = self.rx.typed;
         let universals = if deduced { 0 } else { self.rx.g.universals };
         let (function, binders) = match typed.types.kind(sig) {
-            TyKind::Function { binders, .. } => (true, binders),
+            TyKind::Function { binders, .. } => (true, typed.types.binder_count(binders)),
             _ => (false, 0),
         };
         let mut count = binders;
@@ -1047,10 +1052,13 @@ impl Walk<'_, '_> {
                 ..
             } if count > binders => {
                 let params = self.rx.rt.list(params).to_vec();
-                self.rx
-                    .rt
-                    .t
-                    .function_abi(count, &params, result, is_unsafe, c_abi)
+                self.rx.rt.t.function_abi(
+                    Binders::declared(count),
+                    &params,
+                    result,
+                    is_unsafe,
+                    c_abi,
+                )
             }
             _ => ty,
         }
@@ -1149,6 +1157,7 @@ impl Walk<'_, '_> {
         else {
             return sig;
         };
+        let stated = self.rx.rt.t.binder_count(stated);
         if stated > 0 && rec.expected == crate::names::NONE {
             return sig;
         }
@@ -1176,6 +1185,7 @@ impl Walk<'_, '_> {
             else {
                 return sig;
             };
+            let binders = self.rx.rt.t.binder_count(binders);
             // A written part may state the expectation's lifetimes already
             // (`|n| -> Result<_, ()>`'s `_`): the other parts join them, as
             // those of a signature that keeps the expectation's binder do.
@@ -1259,7 +1269,7 @@ impl Walk<'_, '_> {
         self.rx
             .rt
             .t
-            .function_abi(count, &items, result, is_unsafe, c_abi)
+            .function_abi(Binders::declared(count), &items, result, is_unsafe, c_abi)
     }
 
     /// Result type `ty` as the closure body's returns meet it: each region

@@ -20,7 +20,7 @@ use crate::regions::rty::{self, RTy};
 use crate::syntax::{Kind, ListId, NodeId};
 use crate::types::quantified::QDEPTH;
 use crate::types::traits::{Lang, TraitRef};
-use crate::types::ty::{self, Region, TyKind};
+use crate::types::ty::{self, Binders, Region, TyKind};
 use crate::types::{Fact, FnRecord};
 
 impl Walk<'_, '_> {
@@ -126,6 +126,7 @@ impl Walk<'_, '_> {
         let TyKind::Function { binders, .. } = self.rx.rt.kind(sig) else {
             return;
         };
+        let binders = self.rx.rt.t.binder_count(binders);
         if binders == 0 {
             return;
         }
@@ -593,7 +594,10 @@ impl Walk<'_, '_> {
             return None;
         };
         let inputs = types.list(inputs).to_vec();
-        Some((kind, types.function(binders, &inputs, output, false)))
+        Some((
+            kind,
+            types.function(Binders::declared(binders), &inputs, output, false),
+        ))
     }
 
     /// The kind and signature of opaque type `id`'s strongest callable
@@ -637,7 +641,10 @@ impl Walk<'_, '_> {
             return None;
         };
         let inputs = types.list(inputs).to_vec();
-        Some((kind, types.function(binders, &inputs, output, false)))
+        Some((
+            kind,
+            types.function(Binders::declared(binders), &inputs, output, false),
+        ))
     }
 
     /// The regions application arguments `args` of opaque type `id` give

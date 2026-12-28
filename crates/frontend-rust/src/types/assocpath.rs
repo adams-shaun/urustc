@@ -652,7 +652,7 @@ impl Cx<'_> {
         let types = &self.out.types;
         let closed =
             lower.mode == Mode::Body && !super::sizecheck::names_bound(types, result, 0, 0);
-        if binders > 0 && !closed {
+        if !binders.is_none() && !closed {
             return Err(self.error(file, node, HIGHER_RANKED_SHORTHAND));
         }
         Ok(T::canon(super::declproof::shift_out_whole(

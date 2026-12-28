@@ -362,7 +362,7 @@ impl super::Cx<'_> {
             // The signature's binder opens at the arguments' regions, and
             // what it says of outer lifetimes is one binder less deep
             // (`type F: Fn(&'a u8)` defined `fn(&'a u8)`).
-            let mut late = vec![None; binders as usize];
+            let mut late = vec![None; self.out.types.binder_count(binders) as usize];
             late_regions(&self.out.types, (written, args), 0, &mut late);
             let late: Vec<Region> = (late.into_iter())
                 .map(|r| r.unwrap_or(Region::STATIC))
@@ -379,7 +379,7 @@ impl super::Cx<'_> {
         {
             let inputs = self.out.types.list(params).to_vec();
             let inputs = self.out.types.tuple(&inputs);
-            let mut late = vec![None; binders as usize];
+            let mut late = vec![None; self.out.types.binder_count(binders) as usize];
             self.relate(inputs, args, &[], &mut [], Some(&mut late));
         }
         Some(holds)
@@ -467,6 +467,7 @@ fn function_output(types: &mut Types, (subject, args): (TyId, TyId)) -> Option<T
     }
     let mut found = Vec::new();
     super::semantic::regions_of(types, result, &mut found);
+    let binders = types.binder_count(binders) as usize;
     if binders == 0
         && found
             .iter()
@@ -474,7 +475,7 @@ fn function_output(types: &mut Types, (subject, args): (TyId, TyId)) -> Option<T
     {
         return Some(result);
     }
-    let mut late: Vec<Option<Region>> = vec![None; binders as usize];
+    let mut late: Vec<Option<Region>> = vec![None; binders];
     let pairs: Vec<(TyId, TyId)> = own.iter().copied().zip(given.iter().copied()).collect();
     for (a, b) in pairs {
         late_regions(types, (a, b), 0, &mut late);
@@ -486,7 +487,7 @@ fn function_output(types: &mut Types, (subject, args): (TyId, TyId)) -> Option<T
         .iter()
         .filter_map(|r| r.as_bound())
         .map(|(_, i)| i as usize + 1)
-        .fold(binders as usize, usize::max);
+        .fold(binders, usize::max);
     let map: Vec<Region> = (0..width)
         .map(|i| match late.get(i) {
             Some(found) => found.unwrap_or(Region::STATIC),

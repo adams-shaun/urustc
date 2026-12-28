@@ -605,7 +605,7 @@ impl super::body::Body<'_, '_> {
         else {
             return Vec::new();
         };
-        let own: Vec<Region> = (0..binders)
+        let own: Vec<Region> = (0..types.binder_count(binders))
             .map(|_| match own {
                 Own::Proof(node) => self.fresh_region(*node, "quantified-proof"),
                 Own::Probe(next) => {
@@ -865,7 +865,7 @@ impl super::body::Body<'_, '_> {
             return None;
         }
         let n = match self.cx.out.types.kind(c.sig) {
-            TyKind::Function { binders, .. } => binders,
+            TyKind::Function { binders, .. } => self.cx.out.types.binder_count(binders),
             _ => return None,
         };
         let opened: Vec<Region> = (0..n)

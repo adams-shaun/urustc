@@ -16,7 +16,7 @@
 
 use super::generics::{ParamDecl, SIZED_BOUND};
 use super::traits::{TraitDecl, TraitPred, TraitRef};
-use super::ty::{List, Region, TyId, TyKind};
+use super::ty::{Binders, List, Region, TyId, TyKind};
 use super::{Cx, LifetimeParam};
 use crate::names::NONE;
 use crate::names::library::{ITER_INTO, ITER_ITERATOR, LibTrait, LibTraitKind, RANGE_INTS};
@@ -144,7 +144,7 @@ impl Cx<'_> {
         let types = &mut self.out.types;
         let params = types.intern_list(&[param]);
         let sig = types.intern(TyKind::Function {
-            binders,
+            binders: Binders::declared(binders),
             is_unsafe: false,
             c_abi: super::ty::Conv::Rust,
             params,
@@ -279,7 +279,7 @@ impl Cx<'_> {
             });
             let params = types.intern_list(&[receiver]);
             let sig = types.intern(TyKind::Function {
-                binders: 1,
+                binders: Binders::declared(1),
                 is_unsafe: false,
                 c_abi: super::ty::Conv::Rust,
                 params,
@@ -454,7 +454,7 @@ impl Cx<'_> {
             let types = &mut self.out.types;
             let params = types.intern_list(&[param_ty]);
             let sig = types.intern(TyKind::Function {
-                binders,
+                binders: Binders::declared(binders),
                 is_unsafe: false,
                 c_abi: super::ty::Conv::Rust,
                 params,

@@ -24,7 +24,7 @@ use super::regionnorm::bind_kept;
 use super::settled::Lifetimes;
 use super::solve::{DEPTH, EXHAUSTED};
 use super::traits::{TraitRef, match_concrete};
-use super::ty::{List, Region, Subst, TyId, TyKind, Types};
+use super::ty::{Binders, List, Region, Subst, TyId, TyKind, Types};
 use super::{Cx, TResult};
 use crate::names::{FxMap, NONE};
 use crate::short::Short;
@@ -395,7 +395,7 @@ pub(super) fn map_outer<const KEEP: bool, const DEEP: bool>(
                 .map(|t| map_outer::<KEEP, DEEP>(types, t, depth + 1, map, memo))
                 .collect();
             TyKind::Function {
-                binders: if KEEP { binders } else { 0 },
+                binders: if KEEP { binders } else { Binders::NONE },
                 is_unsafe,
                 c_abi,
                 params: types.intern_list(&items),

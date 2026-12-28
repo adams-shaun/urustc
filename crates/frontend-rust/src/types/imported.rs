@@ -607,7 +607,7 @@ impl Cx<'_> {
                 // each binder region is a late-bound lifetime.
                 let mut regions = regions;
                 if regions.early.is_empty() {
-                    regions.early = vec![false; binders as usize];
+                    regions.early = vec![false; self.out.types.binder_count(binders) as usize];
                 }
                 self.import_item_regions(c, def, regions)?;
                 self.member_by_def(def);

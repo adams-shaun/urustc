@@ -44,7 +44,7 @@ use super::infer::{T, VarKind, View};
 use super::regionfold::{RegionFold, fold_regions};
 use super::solve::Outcome;
 use super::traits::Lang;
-use super::ty::{self, List, Region, Subst, TyId, TyKind, Types};
+use super::ty::{self, Binders, List, Region, Subst, TyId, TyKind, Types};
 use super::{Cx, TResult, TypeError};
 use crate::names::{FxMap, NONE, node_key};
 use crate::syntax::{BlockFlavor, Kind, ListId, NodeId};
@@ -272,7 +272,7 @@ impl Types {
         // Nothing resumes a body of a source core without its protocol: its
         // checks read it as a function of its environment.
         let Some(protocol) = known.resumes(kind) else {
-            return self.function(0, &[ty], result, false);
+            return self.function(Binders::NONE, &[ty], result, false);
         };
         let mut inputs = vec![ty];
         let values = match kind {
@@ -297,7 +297,7 @@ impl Types {
             args: List::EMPTY,
             targs,
         });
-        self.function(0, &inputs, wrapped, false)
+        self.function(Binders::NONE, &inputs, wrapped, false)
     }
 
     /// The resume input of generated body type `ty`, `()` without one.
@@ -523,7 +523,9 @@ impl super::Typed {
         (mark.late, mark.at) = (&late[late.len().min(mark.at as usize)..], 0);
         mark.source = Err((id, Exchange::Completed));
         let result = fold_regions(&mut self.types, result, 0, &mut mark);
-        let sig = self.types.function(count, &params, result, false);
+        let sig = self
+            .types
+            .function(Binders::declared(count), &params, result, false);
         Some((id, targs, sig))
     }
 

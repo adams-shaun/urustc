@@ -46,7 +46,7 @@ use crate::lower::typename::{self, Place};
 use crate::names::{Crate, DefKind, FxMap, NONE, Ns, PUBLIC};
 use crate::types::Typed;
 use crate::types::adt::{CLONE, COPY, FREE_ARGS};
-use crate::types::ty::{TyId, TyKind};
+use crate::types::ty::{Binders, TyId, TyKind};
 use std::sync::{Arc, Mutex};
 
 /// A declaration outside the exported profile, named for the
@@ -3055,10 +3055,10 @@ impl Encoder<'_> {
 
 impl Encoder<'_> {
     /// Writes the binder of word `word` ([`super::Binder`]).
-    fn binder(&mut self, side: usize, word: u32) {
+    fn binder(&mut self, side: usize, word: Binders) {
         let places = self.typed.types.binder_words(word);
         if places.is_empty() {
-            return self.types[side].vu32(word);
+            return self.types[side].vu32(self.typed.types.binder_count(word));
         }
         self.types[side].vu32(super::PLACES);
         self.types[side].vu32(places.len() as u32);

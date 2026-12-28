@@ -22,7 +22,7 @@
 use super::body::Body;
 use super::infer::{Shape, T};
 use super::traits::TraitRef;
-use super::ty::{List, Region, TyId, TyKind, Types};
+use super::ty::{Binders, List, Region, TyId, TyKind, Types};
 use super::{Cx, INCOMPATIBLE, TResult};
 use crate::names::{FxMap, NONE};
 use crate::syntax::NodeId;
@@ -262,11 +262,13 @@ impl Body<'_, '_> {
             } => {
                 let params = list(self, b, params)?;
                 let result = self.user_type(result, b)?;
-                let ty = self
-                    .cx
-                    .out
-                    .types
-                    .function_abi(binders, &params, result, is_unsafe, c_abi);
+                let ty = self.cx.out.types.function_abi(
+                    Binders::declared(binders),
+                    &params,
+                    result,
+                    is_unsafe,
+                    c_abi,
+                );
                 b.memo.insert(t.0, ty);
                 return Some(ty);
             }

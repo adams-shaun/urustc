@@ -2661,7 +2661,7 @@ impl Body<'_, '_> {
         let ty = self.cx.out.def_ty.get(self.def as usize).copied();
         match ty.filter(|&t| t != NONE).map(|t| types.kind(t)) {
             Some(TyKind::FnItem { sig, .. }) => {
-                matches!(types.kind(sig), TyKind::Function { binders: 1.., .. })
+                matches!(types.kind(sig), TyKind::Function { binders, .. } if !binders.is_none())
             }
             _ => false,
         }
@@ -2899,7 +2899,7 @@ impl Body<'_, '_> {
             (Some(c), Some(r)) if c.bound == u64::MAX => {
                 let types = &mut self.cx.out.types;
                 let count = match types.kind(c.sig) {
-                    TyKind::Function { binders, .. } => binders as usize,
+                    TyKind::Function { binders, .. } => types.binder_count(binders) as usize,
                     _ => 0,
                 };
                 let own = vec![super::ty::Region::AUTOREF; count];

@@ -27,7 +27,7 @@
 
 use super::generics::ParamDecl;
 use super::traits::{TraitDecl, TraitPred, TraitRef};
-use super::ty::{self, List, Region, TyId, TyKind};
+use super::ty::{self, Binders, List, Region, TyId, TyKind};
 use super::{Cx, LifetimeParam};
 use crate::names::NONE;
 use crate::names::library::{LibTrait, LibTraitKind, OP_INDEX, OP_INDEX_MUT, OP_NEG, OP_NOT};
@@ -228,7 +228,7 @@ impl Cx<'_> {
         let types = &mut self.out.types;
         let params = types.intern_list(&params);
         let sig = types.intern(TyKind::Function {
-            binders,
+            binders: Binders::declared(binders),
             is_unsafe: false,
             c_abi: super::ty::Conv::Rust,
             params,

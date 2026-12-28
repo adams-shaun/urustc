@@ -3025,7 +3025,8 @@ impl<'r, 'a> Walk<'r, 'a> {
                 normalized.unwrap_or(instantiated)
             }
             TyKind::Function { binders, .. } => {
-                let map: Vec<Option<Rg>> = (0..binders).map(|_| Some(self.var())).collect();
+                let count = self.rx.rt.t.binder_count(binders);
+                let map: Vec<Option<Rg>> = (0..count).map(|_| Some(self.var())).collect();
                 let opened = self.rx.rt.open(c, &map);
                 self.alias_universals(opened)
             }

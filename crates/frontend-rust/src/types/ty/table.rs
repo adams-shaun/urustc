@@ -61,7 +61,7 @@ pub(super) fn kind_hash(kind: &TyKind) -> u64 {
         } => mix64(
             7 | (u64::from(is_unsafe) << 8)
                 | (u64::from(c_abi as u8) << 16)
-                | (u64::from(binders) << 32),
+                | (u64::from(binders.raw()) << 32),
             u64::from(params.0) | (u64::from(result) << 32),
         ),
         TyKind::FnItem {

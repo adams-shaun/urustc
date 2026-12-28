@@ -10,7 +10,7 @@ use crate::names::node_key;
 use crate::regions::graph::{self, Rg, STATIC};
 use crate::regions::rty::{self, RTy};
 use crate::syntax::NodeId;
-use crate::types::ty::{self, Region};
+use crate::types::ty::{self, Binders, Region};
 
 impl Walk<'_, '_> {
     /// The normalized signature of the call use at `node` whose item
@@ -27,7 +27,12 @@ impl Walk<'_, '_> {
         named.push(u.result);
         let types = self.use_types(node, full, (targs, u.slots), &named)?;
         let (&result, params) = types.split_last()?;
-        Some(self.rx.rt.t.function(0, params, result, u.is_unsafe))
+        Some(
+            self.rx
+                .rt
+                .t
+                .function(Binders::NONE, params, result, u.is_unsafe),
+        )
     }
 
     /// The callable bounds' signatures the use at `node` normalizes, each

@@ -13,7 +13,7 @@
 use super::TResult;
 use super::body::Body;
 use super::infer::{Projection, T, View};
-use super::ty::{List, Subst, TyId, TyKind};
+use super::ty::{Binders, List, Subst, TyId, TyKind};
 use crate::names::{DefKind, FxMap, NONE};
 
 /// Whether projection `p` is a use's own equality bound without
@@ -234,7 +234,7 @@ impl Body<'_, '_> {
         };
         match types.kind(sig) {
             TyKind::Function {
-                binders: 0,
+                binders: Binders::NONE,
                 params,
                 result,
                 ..

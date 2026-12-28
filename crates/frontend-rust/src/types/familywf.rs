@@ -14,7 +14,7 @@
 use super::RegionRecord;
 use super::body::Body;
 use super::infer::{T, View};
-use super::ty::{Region, Subst, TyId, TyKind};
+use super::ty::{Binders, Region, Subst, TyId, TyKind};
 use super::{Predicate, Subject, TResult};
 use crate::names::NONE;
 use crate::syntax::NodeId;
@@ -285,11 +285,11 @@ impl Body<'_, '_> {
         };
         let items: Vec<TyId> = items.into_iter().map(&mut open).collect();
         let result = open(result);
-        let opened = self
-            .cx
-            .out
-            .types
-            .function_abi(0, &items, result, is_unsafe, c_abi);
+        let opened =
+            self.cx
+                .out
+                .types
+                .function_abi(Binders::NONE, &items, result, is_unsafe, c_abi);
         self.aliases = aliases;
         Some(T::canon(opened))
     }

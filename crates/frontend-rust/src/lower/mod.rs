@@ -122,7 +122,7 @@ use crate::lowered::{
 use crate::names::{Crate, DefKind, FxMap, NONE, Ns};
 use crate::syntax::{Kind, ListId, NodeId};
 use crate::types::Typed;
-use crate::types::ty::{self, TyKind};
+use crate::types::ty::{self, Binders, TyKind};
 use ahead::Want;
 
 /// A lowering error at a unit offset.
@@ -475,7 +475,7 @@ pub fn entry(
             _ => None,
         });
     let Some(TyKind::Function {
-        binders: 0,
+        binders: Binders::NONE,
         is_unsafe: false,
         c_abi: ty::Conv::Rust,
         params,

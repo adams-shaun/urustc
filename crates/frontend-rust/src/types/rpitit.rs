@@ -15,7 +15,7 @@ use super::body::Body;
 use super::infer::T;
 use super::opaque::Implementation;
 use super::traits::TraitRef;
-use super::ty::{List, Subst, TyId, TyKind};
+use super::ty::{Binders, List, Subst, TyId, TyKind};
 use super::variance::push_children;
 use super::{Cx, TResult, Typed};
 use crate::names::{FxMap, NONE};
@@ -246,9 +246,13 @@ impl Cx<'_> {
         {
             let params: Vec<TyId> = params.into_iter().map(|t| printed(self, t)).collect();
             let result = printed(self, result);
-            self.out
-                .types
-                .function_abi(0, &params, result, callable.is_unsafe, callable.c_abi);
+            self.out.types.function_abi(
+                Binders::NONE,
+                &params,
+                result,
+                callable.is_unsafe,
+                callable.c_abi,
+            );
         }
         let regions = self.view_region_map(declared, own, tref);
         let mut quantified = Vec::new();

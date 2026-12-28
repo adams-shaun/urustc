@@ -42,7 +42,7 @@ use super::discr::Value;
 use super::drops::SelfInfo;
 use super::extent::census;
 use super::generics::{ParamDecl, SIZED_BOUND};
-use super::ty::{self, List, Region, TyId, TyKind};
+use super::ty::{self, Binders, List, Region, TyId, TyKind};
 use super::{Cx, LifetimeParam, TResult};
 use crate::configuration::Platform;
 use crate::literal::IntTy;
@@ -179,7 +179,7 @@ impl Cx<'_> {
         });
         let params = types.intern_list(&[receiver]);
         let sig = types.intern(TyKind::Function {
-            binders: 1,
+            binders: Binders::declared(1),
             is_unsafe: false,
             c_abi: super::ty::Conv::Rust,
             params,

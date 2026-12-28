@@ -43,7 +43,7 @@
 use super::Cx;
 use super::body::{Body, Expect};
 use super::infer::{T, View};
-use super::ty::{List, Region, Subst, TyId, TyKind};
+use super::ty::{Binders, List, Region, Subst, TyId, TyKind};
 use crate::names::{DefKind, FxMap, FxSet, NONE, Ns, ScopeKind};
 use crate::syntax::{Kind, NodeId};
 
@@ -787,7 +787,7 @@ impl Body<'_, '_> {
             let types = &mut self.cx.out.types;
             let params = types.intern_list(&normal);
             types.intern(TyKind::Function {
-                binders: 0,
+                binders: Binders::NONE,
                 is_unsafe: false,
                 c_abi: super::ty::Conv::Rust,
                 params,

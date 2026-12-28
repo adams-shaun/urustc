@@ -24,7 +24,7 @@ use super::adt::{Adt, Field, Repr};
 use super::generics::ParamDecl;
 use super::library::LIBRARY_PRIVATE;
 use super::traits::{ImplDecl, TraitRef};
-use super::ty::{self, List, Region, TyId, TyKind};
+use super::ty::{self, Binders, List, Region, TyId, TyKind};
 use super::{Cx, LifetimeParam};
 use crate::names::NONE;
 use crate::names::library::LibTrait;
@@ -158,7 +158,7 @@ impl Cx<'_> {
         });
         let params = types.intern_list(&[pointer]);
         let sig = types.intern(TyKind::Function {
-            binders: 0,
+            binders: Binders::NONE,
             is_unsafe: true,
             c_abi: super::ty::Conv::Rust,
             params,
@@ -258,7 +258,7 @@ impl Cx<'_> {
         let types = &mut self.out.types;
         let params = types.intern_list(params);
         let sig = types.intern(TyKind::Function {
-            binders,
+            binders: Binders::declared(binders),
             is_unsafe: false,
             c_abi: super::ty::Conv::Rust,
             params,

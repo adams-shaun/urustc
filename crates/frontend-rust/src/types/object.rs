@@ -26,7 +26,7 @@ use super::extent::census;
 use super::infer::T;
 use super::quantified::own_regions;
 use super::traits::TraitRef;
-use super::ty::{self, Region, TyId, TyKind, Types};
+use super::ty::{self, Binders, Region, TyId, TyKind, Types};
 use super::{Cx, TResult, UNSUPPORTED};
 use crate::names::{DefKind, FxMap, NONE, Ns};
 use crate::syntax::{Kind, ListId, NodeId};
@@ -323,7 +323,10 @@ impl Cx<'_> {
                 (None, Some(r)) => self.container_region(lower, node, r)?,
                 (None, None) => self.inferred_object_region(lower, node),
             };
-            let shape = self.out.types.intern_dyn_shape(NONE, 0, &[], &autos);
+            let shape = self
+                .out
+                .types
+                .intern_dyn_shape(NONE, Binders::NONE, &[], &autos);
             return Ok(T::canon(self.out.types.dynamic(shape, &[], &[], region)));
         };
         if self.k.callable_kind(def).is_some() {
@@ -377,10 +380,10 @@ impl Cx<'_> {
             true => number_lifetimes(&mut self.out.types, binders, &mut args, &mut targs),
             false => binders,
         };
-        let shape = self
-            .out
-            .types
-            .intern_dyn_shape(def, binders, &assoc, &autos);
+        let shape =
+            self.out
+                .types
+                .intern_dyn_shape(def, Binders::declared(binders), &assoc, &autos);
         // A binding naming a library trait's member, a library principal
         // or an alias's object over a library supertrait fails as it
         // lowers, unused aliases included; another source principal over

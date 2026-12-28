@@ -14,7 +14,7 @@ use super::compactlayout::{Range, discriminant};
 use super::elab::{Lower, Mode};
 use super::extent::census;
 use super::features::Feature;
-use super::ty::{self, TyId, TyKind, Types};
+use super::ty::{self, Binders, TyId, TyKind, Types};
 use super::{Cx, TResult, TypeError, UNSUPPORTED, repr};
 use crate::attr::{AttrInput, AttrKind};
 use crate::configuration::Platform;
@@ -2285,7 +2285,10 @@ impl Cx<'_> {
                     args,
                     targs,
                 });
-                let sig = self.out.types.function(count, &params, result, false);
+                let sig = self
+                    .out
+                    .types
+                    .function(Binders::declared(count), &params, result, false);
                 self.intern_constructor_view(count, &params, result);
                 let args = self.declared_item_args();
                 self.out.types.intern(TyKind::FnItem {

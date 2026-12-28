@@ -7,7 +7,7 @@
 use super::body::{Body, PFact, SELF_ARGS};
 use super::elab::{Lower, Mode};
 use super::infer::{T, View};
-use super::ty::{self, Region, TyId, TyKind};
+use super::ty::{self, Binders, Region, TyId, TyKind};
 use super::{Cx, RegionRecord, TResult, TypeError, UNSUPPORTED};
 use crate::names::{DefKind, NONE, Ns};
 use crate::syntax::{Kind, NodeId};
@@ -524,15 +524,16 @@ impl<'c, 'a> Body<'c, 'a> {
             if self.settle_opaques_of(opaques, node.index())?
                 && let Some(full) = self.complete(sig)
                 && let TyKind::Function {
-                    binders: 1..,
+                    binders,
                     is_unsafe,
                     c_abi,
                     params,
                     result,
                 } = self.cx.out.types.kind(full)
+                && !binders.is_none()
             {
                 self.cx.out.types.intern(TyKind::Function {
-                    binders: 0,
+                    binders: Binders::NONE,
                     is_unsafe,
                     c_abi,
                     params,

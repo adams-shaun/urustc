@@ -17,7 +17,7 @@
 
 use super::foreign::Callable;
 use super::traits::TraitRef;
-use super::ty::{List, Region, Subst, TyId, TyKind};
+use super::ty::{Binders, List, Region, Subst, TyId, TyKind};
 use super::{Cx, FxMap};
 
 /// Lifetime `r` of a signature's own binder as `s` maps it.
@@ -286,13 +286,13 @@ impl Cx<'_> {
                 pointee: self.applied_definitions(pointee, imp, s),
             },
             TyKind::Function {
-                binders: 0,
+                binders: Binders::NONE,
                 is_unsafe,
                 c_abi,
                 params,
                 result,
             } if !types.has_regions(ty) => TyKind::Function {
-                binders: 0,
+                binders: Binders::NONE,
                 is_unsafe,
                 c_abi,
                 params: self.applied_list(params, imp, s),
@@ -339,9 +339,13 @@ impl Cx<'_> {
         let params: Vec<TyId> = params.iter().map(|&t| self.out.types.subst(t, s)).collect();
         let result = self.out.types.subst(result, s);
         let Callable { c_abi, is_unsafe } = callable;
-        self.out
-            .types
-            .function_abi(binders, &params, result, is_unsafe, c_abi)
+        self.out.types.function_abi(
+            Binders::declared(binders),
+            &params,
+            result,
+            is_unsafe,
+            c_abi,
+        )
     }
 
     /// The parameters, result, calling convention and safety of function
@@ -514,7 +518,7 @@ impl Cx<'_> {
                 }
                 let result = self.applied_definitions(their_result, imp, s);
                 let Callable { c_abi, is_unsafe } = their_unsafe;
-                (self.out.types).function_abi(0, &params, result, is_unsafe, c_abi)
+                (self.out.types).function_abi(Binders::NONE, &params, result, is_unsafe, c_abi)
             }
             None => self.intern_view(0, &theirs, their_result, their_unsafe, &map, args),
         };

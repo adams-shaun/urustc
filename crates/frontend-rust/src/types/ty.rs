@@ -14,6 +14,7 @@ use crate::literal::{FloatTy, IntTy};
 use crate::names::FxMap;
 
 mod binding;
+pub use binding::Binders;
 pub mod carry;
 mod erase;
 mod listing;
@@ -322,7 +323,7 @@ pub enum TyKind {
     /// ([`Conv`]: Rust's, `extern "C"`, or C's with a variadic tail).
     Function {
         /// The lifetimes it declares ([`Types::binder_count`]).
-        binders: u32,
+        binders: Binders,
         is_unsafe: bool,
         c_abi: Conv,
         params: List,
@@ -449,7 +450,7 @@ pub struct DynShape<'a> {
     /// The region count of the object's `for<..>` binder.
     pub binders: u32,
     /// The binder's word ([`Types::binder_words`]).
-    pub word: u32,
+    pub word: Binders,
     /// The equated associated type declarations, sorted.
     pub assoc: &'a [u32],
     /// The auto traits, sorted and distinct.
@@ -1264,8 +1265,8 @@ impl Types {
         let count = words[2] as usize;
         DynShape {
             principal: words[0],
-            binders: self.binder_count(words[1]),
-            word: words[1],
+            binders: self.binder_count(Binders::from_raw(words[1])),
+            word: Binders::from_raw(words[1]),
             assoc: &words[3..3 + count],
             autos: &words[3 + count..],
         }
@@ -1291,12 +1292,12 @@ impl Types {
     pub fn intern_dyn_shape(
         &mut self,
         principal: u32,
-        binders: u32,
+        binders: Binders,
         assoc: &[u32],
         autos: &[u32],
     ) -> List {
         let mut words = Vec::with_capacity(3 + assoc.len() + autos.len());
-        words.extend_from_slice(&[principal, binders, assoc.len() as u32]);
+        words.extend_from_slice(&[principal, binders.raw(), assoc.len() as u32]);
         words.extend_from_slice(assoc);
         words.extend_from_slice(autos);
         self.intern_list(&words)
@@ -1348,7 +1349,7 @@ impl Types {
                 params,
                 result,
                 ..
-            } => own(binders != 0) | list(params) | bit(result),
+            } => own(!binders.is_none()) | list(params) | bit(result),
             TyKind::FnItem {
                 sig, args, targs, ..
             } => own(args != List::EMPTY) | bit(sig) | list(targs),
@@ -2016,7 +2017,7 @@ impl Types {
 
     pub fn function(
         &mut self,
-        binders: u32,
+        binders: Binders,
         params: &[TyId],
         result: TyId,
         is_unsafe: bool,
@@ -2027,7 +2028,7 @@ impl Types {
     /// [`Types::function`] with the calling convention.
     pub fn function_abi(
         &mut self,
-        binders: u32,
+        binders: Binders,
         params: &[TyId],
         result: TyId,
         is_unsafe: bool,
@@ -3029,7 +3030,7 @@ impl Types {
             } => {
                 let params = self.static_items(params);
                 let result = self.static_regions(result);
-                return self.function_abi(0, &params, result, is_unsafe, c_abi);
+                return self.function_abi(Binders::NONE, &params, result, is_unsafe, c_abi);
             }
             TyKind::Adt { def, args, targs } => {
                 let statics: Vec<u32> = vec![Region::STATIC.raw(); self.list(args).len()];
@@ -3419,7 +3420,8 @@ impl Types {
                 params,
                 result,
             } => {
-                let _ = write!(out, "function binders={binders} parameters=");
+                let count = self.binder_count(binders);
+                let _ = write!(out, "function binders={count} parameters=");
                 list(out, self.list(params));
                 let _ = write!(out, " result={} unsafe={is_unsafe}", id(result));
                 if c_abi != Conv::Rust {
@@ -3658,9 +3660,9 @@ mod tests {
         let b = types.tuple(&[U8, BOOL]);
         assert_eq!(a, b);
         assert_eq!(types.tuple(&[]), UNIT);
-        let f = types.function(0, &[a], UNIT, false);
-        assert_eq!(types.function(0, &[a], UNIT, false), f);
-        assert_ne!(types.function(1, &[a], UNIT, false), f);
+        let f = types.function(Binders::NONE, &[a], UNIT, false);
+        assert_eq!(types.function(Binders::NONE, &[a], UNIT, false), f);
+        assert_ne!(types.function(Binders::declared(1), &[a], UNIT, false), f);
     }
 
     #[test]
@@ -3672,7 +3674,7 @@ mod tests {
         assert!(types.is_well_formed(tail) && !types.is_sized(tail));
         let head = types.tuple(&[STR, U8]);
         assert!(!types.is_well_formed(head));
-        let f = types.function(0, &[STR], STR, false);
+        let f = types.function(Binders::NONE, &[STR], STR, false);
         assert!(types.is_well_formed(f) && types.is_sized(f));
     }
 
@@ -3683,7 +3685,7 @@ mod tests {
         let mut types = Types::new();
         let mut shared = types.tuple(&[U8, U8]);
         for _ in 0..64 {
-            shared = types.function(0, &[shared, shared], shared, false);
+            shared = types.function(Binders::NONE, &[shared, shared], shared, false);
         }
         assert!(types.is_well_formed(shared) && types.is_sized(shared));
         let mut tail = STR;

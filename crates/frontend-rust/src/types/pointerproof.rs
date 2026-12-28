@@ -19,7 +19,7 @@
 use super::body::Body;
 use super::infer::{T, View};
 use super::proofrows::{Block, Proof};
-use super::ty::{Region, Subst, TyId, TyKind};
+use super::ty::{Binders, Region, Subst, TyId, TyKind};
 use crate::names::FxMap;
 use crate::syntax::NodeId;
 
@@ -496,6 +496,7 @@ impl Body<'_, '_> {
             } => {
                 let id = w.scopes.len() as u32 + 1;
                 let parent = w.chain.last().copied().unwrap_or(0);
+                let binders = self.cx.out.types.binder_count(binders);
                 w.scopes.push((parent, binders, w.chain.len() as u32 + 1));
                 self.pointer_block(w, id);
                 let opened: Vec<Region> = (0..binders)
@@ -686,12 +687,13 @@ impl Body<'_, '_> {
                 let binders = self.inf.binders(t, &self.cx.out.types);
                 let params = children(self, params)?;
                 let result = self.subject_type(result)?;
-                Some(
-                    self.cx
-                        .out
-                        .types
-                        .function_abi(binders, &params, result, is_unsafe, c_abi),
-                )
+                Some(self.cx.out.types.function_abi(
+                    Binders::declared(binders),
+                    &params,
+                    result,
+                    is_unsafe,
+                    c_abi,
+                ))
             }
             View::Reference(mutable, region, referent) => {
                 let referent = self.subject_type(referent)?;

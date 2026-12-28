@@ -28,7 +28,7 @@
 use super::Cx;
 use super::elab::Lower;
 use super::traits::TraitRef;
-use super::ty::{Region, TyId, TyKind};
+use super::ty::{Binders, Region, TyId, TyKind};
 use crate::syntax::Kind;
 use crate::syntax::NodeId;
 
@@ -273,9 +273,13 @@ impl Cx<'_> {
                 .collect();
             if normal != parts {
                 let (result, params) = normal.split_last().expect("the result");
-                self.out
-                    .types
-                    .function_abi(binders, params, *result, is_unsafe, c_abi);
+                self.out.types.function_abi(
+                    Binders::declared(binders),
+                    params,
+                    *result,
+                    is_unsafe,
+                    c_abi,
+                );
             }
         }
         lower.probe = Some(p);

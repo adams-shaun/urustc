@@ -23,6 +23,38 @@ use super::{List, Region, TyId, TyKind, Types};
 /// of lifetimes its binder declares, named by the type's regions.
 const LISTED: u32 = 1 << 31;
 
+/// The binder word of a callable type. How many lifetimes it stands for is
+/// for [`Types::binder_count`] to say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Binders(u32);
+
+impl Binders {
+    pub const NONE: Binders = Binders(0);
+
+    /// The word of a binder that declares `count` lifetimes.
+    pub fn declared(count: u32) -> Binders {
+        debug_assert!(count & LISTED == 0);
+        Binders(count)
+    }
+
+    pub fn is_none(self) -> bool {
+        self == Binders::NONE
+    }
+
+    fn is_listed(self) -> bool {
+        self.0 & LISTED != 0
+    }
+
+    /// The word in an object shape's list.
+    pub(super) fn raw(self) -> u32 {
+        self.0
+    }
+
+    pub(super) fn from_raw(word: u32) -> Binders {
+        Binders(word)
+    }
+}
+
 /// The most parts that a type's lifetimes are looked for in.
 const PARTS: u32 = 1 << 12;
 
@@ -37,40 +69,40 @@ struct Walk<'a> {
 
 impl Types {
     /// How many lifetimes a binder with word `word` has.
-    pub fn binder_count(&self, word: u32) -> u32 {
-        match word & LISTED {
-            0 => word,
-            _ => self.list(List(word & !LISTED))[0],
+    pub fn binder_count(&self, word: Binders) -> u32 {
+        match word.is_listed() {
+            false => word.0,
+            true => self.binder_words(word)[0],
         }
     }
 
     /// The words that tell binder word `word` from others in any crate.
-    pub fn binder_words(&self, word: u32) -> &[u32] {
-        match word & LISTED {
-            0 => &[],
-            _ => self.list(List(word & !LISTED)),
+    pub fn binder_words(&self, word: Binders) -> &[u32] {
+        match word.is_listed() {
+            false => &[],
+            true => self.list(List(word.0 & !LISTED)),
         }
     }
 
     /// The word of a crate's binder.
-    pub fn binder_of(&mut self, binder: &Binder) -> u32 {
+    pub fn binder_of(&mut self, binder: &Binder) -> Binders {
         match binder {
-            &Binder::Declared(count) => count,
+            &Binder::Declared(count) => Binders::declared(count),
             Binder::Places(places) => self.intern_binder(places),
         }
     }
 
     /// Binder word `word` of table `from` in this table.
-    pub fn binder_from(&mut self, from: &Types, word: u32) -> u32 {
-        match word & LISTED {
-            0 => word,
-            _ => self.intern_binder(from.binder_words(word)),
+    pub fn binder_from(&mut self, from: &Types, word: Binders) -> Binders {
+        match word.is_listed() {
+            false => word,
+            true => self.intern_binder(from.binder_words(word)),
         }
     }
 
     /// Object shape `words` of table `from` in this table.
     pub fn shape_from(&mut self, from: &Types, words: &[u32]) -> List {
-        let binders = self.binder_from(from, words[1]);
+        let binders = self.binder_from(from, Binders(words[1])).0;
         if binders == words[1] {
             return self.intern_list(words);
         }
@@ -81,11 +113,11 @@ impl Types {
 
     /// The binder word of callable type `ty`: a function pointer's or an
     /// object's.
-    fn binder(&self, ty: TyId) -> u32 {
+    fn binder(&self, ty: TyId) -> Binders {
         match self.kind(ty) {
             TyKind::Function { binders, .. } => binders,
-            TyKind::Dynamic { shape, .. } => self.list(shape)[1],
-            _ => 0,
+            TyKind::Dynamic { shape, .. } => Binders(self.list(shape)[1]),
+            _ => Binders::NONE,
         }
     }
 
@@ -93,22 +125,22 @@ impl Types {
     /// has none or one already.
     pub(super) fn erased_binder(&self, ty: TyId) -> Option<Vec<u32>> {
         let word = self.binder(ty);
-        (word != 0 && word & LISTED == 0).then(|| self.binding(ty))
+        (!word.is_none() && !word.is_listed()).then(|| self.binding(ty))
     }
 
     /// Interns the list `binding` of an erased binder.
-    pub(super) fn intern_binder(&mut self, binding: &[u32]) -> u32 {
+    pub(super) fn intern_binder(&mut self, binding: &[u32]) -> Binders {
         match binding {
-            [0, ..] => 0,
-            _ => LISTED | self.intern_list(binding).0,
+            [0, ..] => Binders::NONE,
+            _ => Binders(LISTED | self.intern_list(binding).0),
         }
     }
 
     /// The word of the list `binding` if it is interned.
-    pub(super) fn find_binder(&self, binding: &[u32]) -> Option<u32> {
+    pub(super) fn find_binder(&self, binding: &[u32]) -> Option<Binders> {
         match binding {
-            [0, ..] => Some(0),
-            _ => self.find_list(binding).map(|list| LISTED | list.0),
+            [0, ..] => Some(Binders::NONE),
+            _ => self.find_list(binding).map(|list| Binders(LISTED | list.0)),
         }
     }
 
@@ -120,10 +152,10 @@ impl Types {
             return true;
         }
         let [x, y] = [a, b].map(|t| self.binder(t));
-        if x == y && (x == 0 || x & LISTED != 0) {
+        if x == y && (x.is_none() || x.is_listed()) {
             return true;
         }
-        if x & y & LISTED != 0 {
+        if x.is_listed() && y.is_listed() {
             return false;
         }
         // Where a projection is, its value's lifetimes are not known.
@@ -143,8 +175,9 @@ impl Types {
             return true;
         }
         let (x, y) = (self.list(s), self.list(t));
+        let (p, q) = (Binders(x[1]), Binders(y[1]));
         let binders = !self.keeps_binders()
-            || x[1] & y[1] & LISTED == 0 && self.binder_count(x[1]) == self.binder_count(y[1]);
+            || !(p.is_listed() && q.is_listed()) && self.binder_count(p) == self.binder_count(q);
         binders && x.len() == y.len() && x[0] == y[0] && x[2..] == y[2..]
     }
 
@@ -163,7 +196,7 @@ impl Types {
     /// The list of `ty`'s binder ([the module's](self)).
     pub fn binding(&self, ty: TyId) -> Vec<u32> {
         let word = self.binder(ty);
-        if word & LISTED != 0 {
+        if word.is_listed() {
             return self.binder_words(word).to_vec();
         }
         let mut walk = Walk {
@@ -173,7 +206,7 @@ impl Types {
             met: Vec::new(),
             out: vec![0],
         };
-        if word != 0 {
+        if !word.is_none() {
             walk.callable(ty);
         }
         walk.out[0] = walk.met.len() as u32;

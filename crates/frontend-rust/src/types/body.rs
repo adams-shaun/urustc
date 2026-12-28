@@ -19,7 +19,7 @@ use super::elab::NO_DEFINITION;
 use super::features::Feature;
 use super::infer::{Infer, Mismatch, T, VarKind, View};
 use super::leftover::Left;
-use super::ty::{self, Region, TyId, TyKind};
+use super::ty::{self, Binders, Region, TyId, TyKind};
 use super::writeback::DeferredBorrow;
 use super::{
     ANNOTATIONS_NEEDED, AdjustKind, Cx, Fact, FnRecord, INCOMPATIBLE, InitKind, InitRecord,
@@ -1176,11 +1176,11 @@ impl<'c, 'a> Body<'c, 'a> {
         };
         let items: Vec<TyId> = items.into_iter().map(&mut open).collect();
         let result = open(result);
-        let opened = self
-            .cx
-            .out
-            .types
-            .function_abi(0, &items, result, is_unsafe, c_abi);
+        let opened =
+            self.cx
+                .out
+                .types
+                .function_abi(Binders::NONE, &items, result, is_unsafe, c_abi);
         self.aliases = aliases;
         self.projection_rows(result);
         self.note_normal_forms(result);
@@ -1259,12 +1259,13 @@ impl<'c, 'a> Body<'c, 'a> {
             .instantiate_bound(&mut self.cx.out.types, result, vars, 0);
         let canon: Option<Vec<TyId>> = items.iter().map(|t| t.as_canon()).collect();
         match (canon, result.as_canon()) {
-            (Some(params), Some(result)) => T::canon(
-                self.cx
-                    .out
-                    .types
-                    .function_abi(0, &params, result, is_unsafe, c_abi),
-            ),
+            (Some(params), Some(result)) => T::canon(self.cx.out.types.function_abi(
+                Binders::NONE,
+                &params,
+                result,
+                is_unsafe,
+                c_abi,
+            )),
             _ => self.inf.function_abi(0, &items, result, is_unsafe, c_abi),
         }
     }

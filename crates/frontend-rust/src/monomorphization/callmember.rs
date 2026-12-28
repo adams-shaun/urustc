@@ -29,7 +29,7 @@ use crate::lower::{LResult, LowerError};
 use crate::names::NONE;
 use crate::types::CastKind;
 use crate::types::traits::Lang;
-use crate::types::ty::{self, List, Region, TyId, TyKind};
+use crate::types::ty::{self, Binders, List, Region, TyId, TyKind};
 
 /// The [`Walk::adapter_items`] kind of a slot for a call trait that is made
 /// here, past those of the closures' adapters.
@@ -174,7 +174,10 @@ impl Walk<'_> {
                     2 => maker.value(subject, Rvalue::Read(place)),
                     _ => maker.value(params[0], Rvalue::Borrow(place)),
                 };
-                let signature = self.typed.types.function(0, &items, result, false);
+                let signature = self
+                    .typed
+                    .types
+                    .function(Binders::NONE, &items, result, false);
                 let args = maker.args(&inputs);
                 let call = Rvalue::Call {
                     signature,
@@ -231,7 +234,10 @@ impl Walk<'_> {
         if let TyKind::Tuple(items) = self.typed.types.kind(params[1]) {
             inputs.extend_from_slice(self.typed.types.list(items));
         }
-        let signature = self.typed.types.function(0, &inputs, result, false);
+        let signature = self
+            .typed
+            .types
+            .function(Binders::NONE, &inputs, result, false);
         let source = self.k.defs[method as usize];
         let source = (source.file, source.node);
         let mut maker = Straight::new(self.b, (method, source), (signature, &inputs, result));
