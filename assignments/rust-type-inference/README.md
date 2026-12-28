@@ -115,6 +115,9 @@ check the signature. Other pointer casts and unsafe operations arrive later.
 Check casts after the defaults. A cast does not decide an operand's types as a
 coercion does: [`Box::new(|| 3) as Box<dyn Fn() -> u8>`](../../validation/suite/rust-type-inference/tests/spec/hosted-casts-after-fallback/main.rs)
 meets a closure that returns an `i32`, and one that only panics returns `!`.
+[A raw pointer's `_` or an operand that is still open](../../validation/suite/rust-type-inference/tests/spec/hosted-pointees-decided-later/main.rs)
+is no error at the cast. The code after it can decide the type, as in
+`&Vec::new() as *const _` where a `*const Vec<i32>` is expected.
 
 Assignments can decide [the type of a pattern](../../validation/suite/rust-type-inference/tests/spec/hosted-uninitialized-patterns/main.rs)
 that has neither a type nor an initializer. Check at the end of the body that

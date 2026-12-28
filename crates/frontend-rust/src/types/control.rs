@@ -2510,6 +2510,7 @@ impl Body<'_, '_> {
                 self.coercion_casts.push((value, x, y));
             } else if self.has_vars(x) && (m1 || !m2) {
                 self.constrain_ptr_source(value, reference, x, y);
+                self.coercion_casts.push((value, x, y));
             }
             let unsize = self.unsizes(x, y) || self.tail_unsizing(x, y).is_some();
             self.pointer_coercion(

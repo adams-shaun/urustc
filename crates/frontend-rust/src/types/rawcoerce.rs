@@ -193,7 +193,7 @@ impl Body<'_, '_> {
     }
 
     /// Whether the cast of a `from` value to `to` waits for later typing:
-    /// a fn item, reference or struct as `_` (`let f: fn(u8) -> u8 = id as
+    /// a fn item, pointer or struct as `_` (`let f: fn(u8) -> u8 = id as
     /// _`, `let b: Box<dyn Tr> = Box::new(x) as _`), an operand of unknown
     /// type as one a coercion may reach (`|key| key as &str`), a raw
     /// pointer whose pointee an inner cast leaves open as one to an object
@@ -202,7 +202,10 @@ impl Body<'_, '_> {
     /// (`vec![] as Vec<_>`).
     pub(super) fn is_open_cast(&mut self, from: T, to: T) -> bool {
         match (self.view(from), self.view(to)) {
-            (View::FnItem(..) | View::Reference(..) | View::Adt(..), View::Var(_)) => true,
+            (
+                View::FnItem(..) | View::Reference(..) | View::Pointer(..) | View::Adt(..),
+                View::Var(_),
+            ) => true,
             (
                 View::Var(var),
                 View::Reference(..)
@@ -274,29 +277,46 @@ impl Body<'_, '_> {
     /// later use shaped but left open (alloc's `back as *mut _`
     /// dereferenced into `Dropper(&mut *drop_back)` for `&mut [?T]`)
     /// meets the operand's the same way when it unifies, or through the
-    /// array's unsizing.
+    /// array's unsizing. One it decided decides the operand's (`let p: *const
+    /// Vec<u8> = &Vec::new() as *const _;`).
     fn coercion_casts(&mut self) -> TResult<()> {
         for (node, x, y) in std::mem::take(&mut self.coercion_casts) {
             if matches!(self.view(y), View::Var(_)) {
                 self.unify(node, x, y)?;
             } else if self.has_vars(y) && self.pending_tail(x, y).is_none() {
                 // (An object's open arguments are its pending goals'.)
-                let unsizing = match self.referents_unify(x, y) {
-                    true => None,
-                    false => self.tail_unsizing(x, y),
-                };
-                match unsizing {
-                    Some((pairs, e, f)) => {
-                        for (a, b) in pairs {
-                            self.unify(node, a, b)?;
-                        }
-                        self.unify(node, e, f)?;
-                    }
-                    None => self.unify(node, x, y)?,
+                self.meet_pointees(node, x, y)?;
+            } else if self.has_vars(x) && !self.has_vars(y) {
+                // The pointee became known, and decides the operand's.
+                let unsizes = self.tail_unsizing(x, y);
+                if self.referents_unify(x, y)
+                    || unsizes.is_some_and(|(pairs, e, f)| self.all_unify(&pairs, (e, f)))
+                {
+                    self.meet_pointees(node, x, y)?;
+                } else if let View::Array(e, _) = self.view(x)
+                    && self.referents_unify(e, y)
+                {
+                    // An array as a pointer to its elements.
+                    self.unify(node, e, y)?;
                 }
             }
         }
         Ok(())
+    }
+
+    /// Equates pointees `x` and `y` of a coercion, or what the unsizing of
+    /// `x` keeps of it.
+    fn meet_pointees(&mut self, node: NodeId, x: T, y: T) -> TResult<()> {
+        if self.referents_unify(x, y) {
+            return self.unify(node, x, y);
+        }
+        let Some((pairs, e, f)) = self.tail_unsizing(x, y) else {
+            return self.unify(node, x, y);
+        };
+        for (a, b) in pairs {
+            self.unify(node, a, b)?;
+        }
+        self.unify(node, e, f)
     }
 
     /// A known borrow `from` that becomes a raw pointer (coerced or cast)

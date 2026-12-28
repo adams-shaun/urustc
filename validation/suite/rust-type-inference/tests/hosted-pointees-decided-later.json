@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-pointees-decided-later/main.rs",
+  "source_sha256": "f5179842297747c4f9d73c314cf19268aa424abb100d0bda2c420c76419a1cd9",
+  "opponents": [
+    {
+      "cfg": "length",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "open",
+      "oracle": "type annotations needed"
+    }
+  ],
+  "stdout": "[]\n[]\n8\ntrue\nfalse\n1\n4\n1\n7\n2\n7\n"
+}

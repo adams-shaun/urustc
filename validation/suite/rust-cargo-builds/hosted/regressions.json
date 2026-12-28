@@ -1174,6 +1174,7 @@
     "pa9/tests/hosted-never-operands.json",
     "pa9/tests/hosted-open-scrutinees.json",
     "pa9/tests/hosted-open-unary-operands.json",
+    "pa9/tests/hosted-pointees-decided-later.json",
     "pa9/tests/hosted-single-precision-literals.json",
     "pa9/tests/hosted-uninitialized-patterns.json",
     "pa10/tests/hosted-module-in-attributed-item.json",
