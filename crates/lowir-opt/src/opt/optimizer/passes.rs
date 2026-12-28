@@ -27,7 +27,7 @@ use super::target_model_h::Target;
 use super::test_merging_cpp::{
     JOIN_BRANCH_TESTS, JOIN_BRANCH_TESTS_O3, MERGE_VALUE_TESTS, MERGE_VALUE_TESTS_O3,
 };
-use super::vector_halves_cpp::{JOIN_VECTOR_HALVES, holds_wide_vectors};
+use super::vector_halves_cpp::holds_wide_vectors;
 use super::vector_literals_cpp::LOAD_VECTOR_LITERALS;
 use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, vector};
@@ -1918,31 +1918,6 @@ fn join_tests(
     Ok(true)
 }
 
-/// Whether an instruction or a branch depends on nothing but constants.
-fn has_constant_result(body: &FunctionBody) -> bool {
-    body.layout.iter().any(|&block| {
-        let mut i = body.blocks[block as usize].first;
-        while i != kNoId {
-            let inst = &body.instructions[i as usize];
-            let inputs = match inst.op {
-                Opcode::Binary | Opcode::Compare => 2,
-                Opcode::Copy
-                | Opcode::Convert
-                | Opcode::Unary
-                | Opcode::Select
-                | Opcode::Branch
-                | Opcode::Switch => 1,
-                _ => 0,
-            };
-            if inputs != 0 && inst.ops[..inputs].iter().all(Value::is_literal) {
-                return true;
-            }
-            i = inst.next;
-        }
-        false
-    })
-}
-
 fn finish_optimization_passes(
     context: &mut FunctionContext<'_>,
     options: &OptimizerOptions,
@@ -1975,24 +1950,9 @@ fn finish_optimization_passes(
         crate::compat::cpp_try!(scalar_rounds(context));
         changed = true;
     }
-    if options.level >= 2
-        && super::target_model_h::is_wasm(context.program().target)
-        && context.body.pointer_type().pointer_bytes() == 4
-        && run_pass(context, &SPLIT_PAIRS, c"split_pairs")?
-    {
-        run_pass(context, &PROMOTE_SLOTS, c"promote_slots")?;
-        scalar_rounds(context)?;
-        changed = true;
-    }
+    changed = options.level >= 2 && split_pairs(context)? || changed;
     // The last forwarding above can leave constants to fold.
-    if context.constants_loaded
-        && has_constant_result(&context.body)
-        && run_pass(context, &SIMPLIFY_VALUES, c"simplify_values")?
-    {
-        run_pass(context, &CLEANUP_CFG, c"cleanup_cfg")?;
-        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
-        changed = true;
-    }
+    changed = fold_loaded_constants(context)? || changed;
     // Combine tests before forming selects or splitting the shared
     // word loads into separate field loads.
     if options.level >= 3
@@ -2173,19 +2133,8 @@ fn finish_optimization_passes(
         run_pass(context, &CLEANUP_CFG, c"cleanup_cfg")?;
         changed = true;
     }
-    if had_loops
-        && options.level >= 3
-        && !options.minimize_size
-        && super::target_model_h::is_wasm(context.program().target)
-        && run_pass(
-            context,
-            &super::loop_passes_cpp::END_COUNTERS,
-            c"end_counters",
-        )?
-    {
-        run_pass(context, &SIMPLIFY_VALUES, c"simplify_values")?;
-        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
-        changed = true;
+    if had_loops && options.level >= 3 && !options.minimize_size {
+        changed = end_counters(context)? || changed;
     }
     if had_loops
         && options.level >= 3
@@ -2197,9 +2146,7 @@ fn finish_optimization_passes(
     {
         changed = true;
     }
-    if join_vector_halves(context)? {
-        changed = true;
-    }
+    changed = join_vector_halves(context)? || changed;
     if !changed {
         return Ok(());
     }
@@ -2210,22 +2157,6 @@ fn finish_optimization_passes(
     ));
     crate::compat::cpp_try!(context.compact_body());
     Ok(())
-}
-
-/// Vectors of 32 bytes, in the functions that may use AVX2. No pass after
-/// this one looks into them.
-fn join_vector_halves(context: &mut FunctionContext) -> Result<bool, StringError> {
-    let facts = &context.program().symbols[context.symbol as usize]
-        .metadata
-        .facts;
-    if !facts.avx2 || !super::target_model_h::is_x86_64(context.program().target) {
-        return Ok(false);
-    }
-    let joined = run_pass(context, &JOIN_VECTOR_HALVES, c"join_vector_halves")?;
-    if joined {
-        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
-    }
-    Ok(joined)
 }
 
 /// The scalar passes, repeated while they change a small body.
@@ -3215,3 +3146,7 @@ pub fn describe_stats(s: &OptimizerStats) -> Result<ByteString, StringError> {
     let _ = s;
     out.str()
 }
+
+#[path = "late_passes.rs"]
+mod late_passes;
+use late_passes::{end_counters, fold_loaded_constants, join_vector_halves, split_pairs};

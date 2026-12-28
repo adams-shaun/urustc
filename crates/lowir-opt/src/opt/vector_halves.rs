@@ -636,7 +636,7 @@ impl<'a, 'ctx> VectorHalves<'a, 'ctx> {
         });
         incoming
             .map(|v| self.kept_half(v))
-            .fold(false, |any, half| any || matches!(half, Some((_, 1))))
+            .any(|half| matches!(half, Some((_, 1))))
     }
 
     fn form(&self, gather: &Gather) -> Form {

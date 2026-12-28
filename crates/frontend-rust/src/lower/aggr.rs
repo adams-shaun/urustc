@@ -142,7 +142,7 @@ impl Lower<'_> {
         if layout.flags & NULL_CARRIER != 0 {
             let pointer = layout.size == self.word_size()
                 && layout.tag_offset == 0
-                && self.tag_native(&layout) == Native::Scalar(Ty::Ptr);
+                && self.tag_native(layout) == Native::Scalar(Ty::Ptr);
             return Some(Repr::Obj {
                 size: layout.size,
                 align: layout.align,
@@ -183,7 +183,7 @@ impl Lower<'_> {
             // (`tag-i8`/`tag-fieldless`, `large-tags` and
             // `unit-variants`).
             (a.is_enum && a.repr.int.is_some() && layout.tag != NONE && fieldless)
-                .then(|| self.tag_native(&layout))
+                .then(|| self.tag_native(layout))
                 .and_then(|native| match native {
                     Native::Scalar(ty) => Some(ty),
                     _ => None,

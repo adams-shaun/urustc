@@ -209,6 +209,16 @@ pub(super) fn emission_layout_index_parts(
     Ok(index)
 }
 
+/// Whether another module may define the function that `callee` names.
+fn defined_elsewhere(program: &Program, callee: Value) -> bool {
+    callee.kind == ValueKind::Symbol
+        && !program.has_local_elf_visibility(callee.index)
+        && !match program.symbols[callee.index as usize].kind {
+            SymbolKind::Unresolved => program.forward_defined(callee.index),
+            kind => kind == SymbolKind::FunctionDefinition,
+        }
+}
+
 impl<'q> Selecting<'q> {
     pub fn argument_facts(&self, inst: u32, argument: u32, sig: Option<&Signature>) -> u8 {
         argument_facts(self.program(), self.body(), inst, argument, sig)
@@ -986,13 +996,8 @@ impl<'q> Selecting<'q> {
             0
         };
         if self.state_.got_calls_
-            && callee.kind == ValueKind::Symbol
             && target.kind == OperandKind::Symbol
-            && !program.has_local_elf_visibility(callee.index)
-            && !match program.symbols[callee.index as usize].kind {
-                SymbolKind::Unresolved => program.forward_defined(callee.index),
-                kind => kind == SymbolKind::FunctionDefinition,
-            }
+            && defined_elsewhere(program, callee)
         {
             target.access = SymbolAccess::Got;
         }

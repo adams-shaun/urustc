@@ -1652,10 +1652,9 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             let noalias_params = noalias_param_mask(program, self.c.symbol);
             let instructions = InstructionWindow::new(body);
             let (mut cleanup, mut end) = (false, false);
-            let mut quiet = true;
-            // Whether an instruction of the loop can write anything. Then only
+            // `opaque`: an instruction of the loop can write anything. Then only
             // bytes that nothing writes in the whole function stay the same.
-            let mut opaque = false;
+            let (mut quiet, mut opaque) = (true, false);
             for &b in &self.forest.loops[lp as usize].blocks {
                 let mut i = r!(body, blocks, b).first;
                 while let Some(inst) = instructions.link(i) {
@@ -1743,12 +1742,8 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                 }
                 opaque = true;
             }
-            if !writes.is_empty() && self.hoist_escaped.len() != body.slots.len() {
-                self.hoist_escaped = crate::compat::cpp_try!(escaped_slots(body, true));
-            }
-            if !writes.is_empty() && self.origins.get().is_none() {
-                let origins = Owned::try_new_with(|| AllocationOrigins::new(program, body));
-                self.origins.reset(Some(crate::compat::cpp_try!(origins)));
+            if !writes.is_empty() {
+                find_written_objects(&mut self.hoist_escaped, &mut self.origins, program, body)?;
             }
             let function =
                 &program.functions[program.symbols[self.c.symbol as usize].detail as usize];
@@ -1978,15 +1973,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                             bytes,
                         );
                     let unchanged = noalias_params.readonly
-                        && at.known
-                        && at.root.is(ValueKind::Temp)
-                        && unchanged_argument(
-                            program,
-                            self.c.symbol,
-                            at.root.index,
-                            at.offset,
-                            bytes,
-                        );
+                        && keeps_argument(program, self.c.symbol, &at, bytes);
                     let mut clobbered = opaque && !unchanged;
                     if !clobbered && !unchanged && !writes.is_empty() {
                         let origins = self.origins.get().expect("hoist_from origins");
@@ -2187,6 +2174,31 @@ fn step_root(body: &FunctionBody, root: Value) -> bool {
         || def.op == Opcode::Index
         || (def.op == Opcode::Copy && def.r#type.is_pointer())
 }
+/// What tells the objects that a loop writes from those that it reads.
+fn find_written_objects(
+    escaped: &mut Vec<u8>,
+    origins: &mut NullableOwned<AllocationOrigins>,
+    program: &Program,
+    body: &FunctionBody,
+) -> Result<(), BadAlloc> {
+    if escaped.len() != body.slots.len() {
+        *escaped = escaped_slots(body, true)?;
+    }
+    if origins.get().is_none() {
+        let found = Owned::try_new_with(|| AllocationOrigins::new(program, body))?;
+        origins.reset(Some(found));
+    }
+    Ok(())
+}
+
+/// Whether nothing writes the `bytes` at `at`, reached through a parameter,
+/// while the function runs.
+fn keeps_argument(program: &Program, symbol: SymbolId, at: &Located, bytes: u64) -> bool {
+    at.known
+        && at.root.is(ValueKind::Temp)
+        && unchanged_argument(program, symbol, at.root.index, at.offset, bytes)
+}
+
 fn may_overlap(
     (program, symbol, noalias_params): (&Program, SymbolId, &NoaliasParams),
     body: &FunctionBody,

@@ -280,9 +280,7 @@ impl<'q> Emitting<'q> {
                 let src = source(self, b)?;
                 let reg = u32::from(d.reg & 15);
                 self.asm_.vex_op(
-                    prefix,
-                    false,
-                    0x0f00 | u32::from(opcode),
+                    (prefix, false, 0x0f00 | u32::from(opcode)),
                     reg,
                     a.reg,
                     &src,

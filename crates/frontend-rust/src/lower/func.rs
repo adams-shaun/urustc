@@ -1618,10 +1618,7 @@ impl Lower<'_> {
         let count = self.b.args[args as usize] as usize;
         let start = self.p.args.len();
         // A call that may unwind runs in its handler region.
-        if self.never_unwinds(callee_ty) {
-            self.f.eh.target = NONE;
-        }
-        self.eh_begin();
+        self.eh_begin_for(callee_ty);
         if out_pointer {
             let address = self.slot_addr(out);
             self.p.args.push(address);

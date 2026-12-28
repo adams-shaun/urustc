@@ -241,7 +241,7 @@ impl<S: CodeSink> AssemblerCore<S> {
         rm: &RM,
         (byte_regs, imm_bytes): (bool, u32),
     ) -> Result<(), Error> {
-        if self.vex_op(prefix, rex_w, opcode, reg, kNoReg, rm, imm_bytes)? {
+        if self.vex_op((prefix, rex_w, opcode), reg, kNoReg, rm, imm_bytes)? {
             return Ok(());
         }
         self.op_bytes(

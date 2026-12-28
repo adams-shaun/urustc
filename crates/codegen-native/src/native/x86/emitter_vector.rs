@@ -1318,9 +1318,7 @@ impl<'q> Emitting<'q> {
                 self.asm_.sse(0, 0x10, to, &from, false)?;
                 let source = self.rm(b)?;
                 self.asm_.vex_op(
-                    e.prefix,
-                    false,
-                    e.opcode,
+                    (e.prefix, false, e.opcode),
                     u32::from(d & 15),
                     to,
                     &source,
@@ -1345,7 +1343,7 @@ impl<'q> Emitting<'q> {
             }
         };
         self.asm_
-            .vex_op(e.prefix, false, e.opcode, reg, second, &source, bytes)?;
+            .vex_op((e.prefix, false, e.opcode), reg, second, &source, bytes)?;
         self.vector_immediate(inst, op, immediate)
     }
     fn vector_immediate(

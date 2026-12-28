@@ -923,6 +923,20 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
 
         x
     }
+    /// The instruction that makes the tag `x` of `bits` bits out of a phi of
+    /// the block, and that phi.
+    fn word_of_a_tag(
+        body: &FunctionBody,
+        first: InstId,
+        x: Value,
+        bits: u32,
+    ) -> Option<(InstId, Value)> {
+        let tag = Self::tag_of_a_phi(body, first);
+        let inst = body.instructions.get(tag as usize)?;
+        (x == Value::temp(inst.result) && value_bits(inst.r#type) == bits)
+            .then_some((tag, inst.ops[0]))
+    }
+
     fn compare_candidate(&mut self, s: BlockId) -> Result<Option<CompareCandidate>, BadAlloc> {
         let body = &*self.c.body;
         let cfg = &self.c.cfg;
@@ -1128,15 +1142,13 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         }
         // The pass over constant inputs looks at the word that holds the tag.
         let mut narrowed = kNoId;
-        if self.literal_only && !switching && copied == 1 && pair_rhs.is(ValueKind::None) {
-            let tag = Self::tag_of_a_phi(body, block.first);
-            if let Some(inst) = instructions.get(tag as usize)
-                && x == Value::temp(inst.result)
-                && value_bits(inst.r#type) == qbits
-            {
-                narrowed = tag;
-                x = inst.ops[0];
-            }
+        if self.literal_only
+            && !switching
+            && copied == 1
+            && pair_rhs.is(ValueKind::None)
+            && let Some(word) = Self::word_of_a_tag(body, block.first, x, qbits)
+        {
+            (narrowed, x) = word;
         }
         let on_true = if switching { kNoId } else { term.ops[1].index };
         let on_false = if switching { kNoId } else { term.ops[2].index };

@@ -1,0 +1,84 @@
+//! Passes that run once near the end, each with what it needs after it.
+use super::super::loop_passes_cpp::END_COUNTERS;
+use super::super::target_model_h::{is_wasm, is_x86_64};
+use super::super::vector_halves_cpp::JOIN_VECTOR_HALVES;
+use super::*;
+
+/// A pair of 32-bit words in one `i64`, as two values where pointers have 32
+/// bits.
+pub(super) fn split_pairs(context: &mut FunctionContext) -> Result<bool, StringError> {
+    let split = is_wasm(context.program().target)
+        && context.body.pointer_type().pointer_bytes() == 4
+        && run_pass(context, &SPLIT_PAIRS, c"split_pairs")?;
+    if split {
+        run_pass(context, &PROMOTE_SLOTS, c"promote_slots")?;
+        scalar_rounds(context)?;
+    }
+    Ok(split)
+}
+
+/// Folds what reads a constant that was found in memory after the last
+/// simplification.
+pub(super) fn fold_loaded_constants(context: &mut FunctionContext) -> Result<bool, StringError> {
+    let folded = context.constants_loaded
+        && has_constant_result(&context.body)
+        && run_pass(context, &SIMPLIFY_VALUES, c"simplify_values")?;
+    if folded {
+        run_pass(context, &CLEANUP_CFG, c"cleanup_cfg")?;
+        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+    }
+    Ok(folded)
+}
+
+/// Whether an instruction or a branch depends on nothing but constants.
+fn has_constant_result(body: &FunctionBody) -> bool {
+    body.layout.iter().any(|&block| {
+        let mut i = body.blocks[block as usize].first;
+        while i != kNoId {
+            let inst = &body.instructions[i as usize];
+            let inputs = match inst.op {
+                Opcode::Binary | Opcode::Compare => 2,
+                Opcode::Copy
+                | Opcode::Convert
+                | Opcode::Unary
+                | Opcode::Select
+                | Opcode::Branch
+                | Opcode::Switch => 1,
+                _ => 0,
+            };
+            if inputs != 0 && inst.ops[..inputs].iter().all(Value::is_literal) {
+                return true;
+            }
+            i = inst.next;
+        }
+        false
+    })
+}
+
+/// Computes what a counter is after its loop from what it was before, for
+/// engines of WebAssembly.
+pub(super) fn end_counters(context: &mut FunctionContext) -> Result<bool, StringError> {
+    let ended =
+        is_wasm(context.program().target) && run_pass(context, &END_COUNTERS, c"end_counters")?;
+    if ended {
+        run_pass(context, &SIMPLIFY_VALUES, c"simplify_values")?;
+        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+    }
+    Ok(ended)
+}
+
+/// Vectors of 32 bytes, in the functions that may use AVX2. No pass after
+/// this one looks into them.
+pub(super) fn join_vector_halves(context: &mut FunctionContext) -> Result<bool, StringError> {
+    let facts = &context.program().symbols[context.symbol as usize]
+        .metadata
+        .facts;
+    if !facts.avx2 || !is_x86_64(context.program().target) {
+        return Ok(false);
+    }
+    let joined = run_pass(context, &JOIN_VECTOR_HALVES, c"join_vector_halves")?;
+    if joined {
+        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+    }
+    Ok(joined)
+}

@@ -650,14 +650,9 @@ pub fn lower_crate(
         .filter(|&def| k.imported.contains(def));
     for def in (mono.instances.iter().map(|i| i.def)).chain(imported) {
         let hints = k.imported.hints(def);
-        if hints != 0 {
-            lower.p.hints.insert(def, hints);
-        }
-        lower.widen(def, k.imported.features(def));
+        lower.take_hints(def, hints, k.imported.features(def));
     }
-    for (&def, &features) in &typed.fn_features {
-        lower.widen(def, Some(features));
-    }
+    lower.widen_own();
     lower.hint_futures();
     lower.p.object_view = unit.object_view;
     lower.p.private = unit.private;

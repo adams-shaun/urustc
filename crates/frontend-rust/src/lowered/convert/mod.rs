@@ -340,7 +340,7 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         // library's memory functions are.
         let library = f.declare && p.c_library.contains_key(&f.sym);
         let facts = (abi.is_some_and(|a| a.variadic), f.noreturn, ret);
-        let known = known | u8::from(library) * super::BOUNDARY_NO_UNWIND;
+        let known = known | (u8::from(library) * super::BOUNDARY_NO_UNWIND);
         let signature = self.signature(first, result, facts, known)?;
         self.declare(symbol, signature, !f.declare)?;
         let internal = !f.declare && (p.private_function(f) || self.names.binds_internally(f.sym));

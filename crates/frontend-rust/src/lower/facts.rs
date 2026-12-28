@@ -127,13 +127,21 @@ impl Lower<'_> {
 
     /// Whether a call of `callee` that has something to clean up never
     /// unwinds, by its attribute.
-    pub(super) fn never_unwinds(&self, callee: TyId) -> bool {
+    fn never_unwinds(&self, callee: TyId) -> bool {
         self.f.eh.target != crate::names::NONE
             && self.rich_lowering()
             && match self.typed.types.kind(callee) {
                 TyKind::FnItem { def, .. } => self.states_no_unwind(def),
                 _ => false,
             }
+    }
+
+    /// Begins the handler region of a call of `callee`, if that can unwind.
+    pub(super) fn eh_begin_for(&mut self, callee: TyId) {
+        if self.never_unwinds(callee) {
+            self.f.eh.target = crate::names::NONE;
+        }
+        self.eh_begin();
     }
 
     /// Whether function `def` has `#[rustc_nounwind]`: a panic that would

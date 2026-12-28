@@ -1327,7 +1327,7 @@ impl ShortLoopUnrolling<'_, '_> {
         by: &mut i64,
     ) -> bool {
         let body = self.body();
-        let address = 8 * body.pointer_type().pointer_bytes() as u32;
+        let address = 8 * body.pointer_type().pointer_bytes();
         let made_here = |v: Value| {
             let def = if v.is(ValueKind::Temp) && v.index >= body.parameter_count {
                 r!(body, temps, v.index).def

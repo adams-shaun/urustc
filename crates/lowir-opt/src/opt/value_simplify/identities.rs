@@ -697,6 +697,25 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         }
         Ok(false)
     }
+    /// Reads `low`, the lower word of `source`, in the instruction `id`. If it
+    /// has the type of the result, it is the result.
+    fn read_low_word(
+        &mut self,
+        id: InstId,
+        (source, low): (Value, Value),
+        out: &mut Value,
+    ) -> bool {
+        let r#type = self.inst(id).r#type;
+        if self.c.body.temps[low.index as usize].r#type == r#type {
+            *out = low;
+            return true;
+        }
+        self.inst_mut(id).ops[0] = low;
+        self.count_reader(source, low);
+        self.changed = true;
+        false
+    }
+
     pub(super) fn identity(
         &mut self,
         id: InstId,
@@ -808,14 +827,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                     && bytes == 4
                     && let Some(low) = self.low_word(source)
                 {
-                    if self.c.body.temps[low.index as usize].r#type == typ {
-                        *out = low;
-                        return Ok(true);
-                    }
-                    self.inst_mut(id).ops[0] = low;
-                    self.count_reader(source, low);
-                    self.changed = true;
-                    return Ok(false);
+                    return Ok(self.read_low_word(id, (source, low), out));
                 }
                 let loaded = if source.is(ValueKind::Temp) {
                     source.index

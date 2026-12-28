@@ -614,10 +614,8 @@ impl BlockLanes<'_, '_> {
                 continue;
             }
             let mut same = true;
-            for lane in 0..self.lanes as usize {
-                same = same
-                    && (made.lanes[lane] == lanes[lane]
-                        || self.reads_lane(lanes[lane], made.store, lane)?);
+            for (lane, &v) in lanes.iter().enumerate().take(self.lanes as usize) {
+                same = same && (made.lanes[lane] == v || self.reads_lane(v, made.store, lane)?);
             }
             if same {
                 return Ok(Some(made.vector));

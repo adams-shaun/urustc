@@ -243,11 +243,27 @@ impl Lower<'_> {
 
     /// Notes that function `def` may use the 32-byte registers of AVX2, when
     /// its `features` say so.
-    pub(super) fn widen(&mut self, def: u32, features: Option<FnFeatures>) {
+    fn widen(&mut self, def: u32, features: Option<FnFeatures>) {
         let table = Table::of(self.platform);
         if features.is_some_and(|f| table.has(f.set, "avx2")) {
             *self.p.hints.entry(def).or_default() |= HINT_AVX2;
         }
+    }
+
+    /// The same for the functions of this unit.
+    pub(super) fn widen_own(&mut self) {
+        let typed = self.typed;
+        for (&def, &features) in &typed.fn_features {
+            self.widen(def, Some(features));
+        }
+    }
+
+    /// Takes the hints and target features of `def` from its provider.
+    pub(super) fn take_hints(&mut self, def: u32, hints: u8, features: Option<FnFeatures>) {
+        if hints != 0 {
+            self.p.hints.insert(def, hints);
+        }
+        self.widen(def, features);
     }
 
     /// Whether the function whose body this is enables target feature

@@ -81,9 +81,7 @@ impl<S: CodeSink> AssemblerCore<S> {
     /// `rm`.
     pub(crate) fn vex_op(
         &mut self,
-        prefix: u8,
-        wide: bool,
-        opcode: u32,
+        (prefix, wide, opcode): (u8, bool, u32),
         reg: u32,
         second: Reg,
         rm: &RM,
