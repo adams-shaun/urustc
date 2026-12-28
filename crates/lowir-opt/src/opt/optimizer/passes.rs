@@ -409,6 +409,8 @@ const kScalarRounds: u32 = 4;
 // of it again for about one instruction in a hundred, most of which the round
 // after the next change finds as well.
 const kRepeatedBody: u64 = 200;
+/// A body with more blocks than this gets two such rounds in a row at most.
+const kRepeatedBlocks: usize = 512;
 // Rounds of jump threading over a body whose loops have just been finished.
 const kLateThreadRounds: u32 = 2;
 const kHoistRounds: u32 = 4;
@@ -2241,7 +2243,7 @@ fn scalar_rounds_of(context: &mut FunctionContext, rounds: u32) -> Result<(), St
         // On large graphs keep a first pass and a follow-up for the
         // opportunities it exposes before moving on to the next stage.
         for round in 0..rounds {
-            if round >= 2 && context.level >= 3 && context.large_scalar_graph() {
+            if round >= 2 && context.level >= 3 && context.body.layout.len() > kRepeatedBlocks {
                 break;
             }
             let mut changed = crate::compat::cpp_try!(run_pass(
