@@ -18,6 +18,7 @@ pub const UNSAFE: &str = "repr attribute cannot use an unsafe wrapper";
 pub const HINT: &str = "invalid representation hint";
 pub const ALIGN_LIMIT: &str = "alignment must be a power of two no greater than 2^29";
 pub const CONFLICT: &str = "conflicting representation hints";
+pub const REPEATED: &str = "`#[repr(..)]` attribute is specified more than once";
 pub const INT_STRUCT: &str = "integer representation requires an enum";
 pub const PACKED_ENUM: &str = "packed representation requires a struct";
 pub const OWNER: &str = "representation hints require a struct or enum";
@@ -111,6 +112,24 @@ pub fn parse(
         start = end + 1;
     }
     Ok(())
+}
+
+/// Where each hint of a well-formed `repr` attribute is written.
+pub fn sites(forest: &Forest, item: &AttrItem, out: &mut Vec<u32>) {
+    let AttrInput::Group(group) = item.input else {
+        return;
+    };
+    let children = forest.children(group);
+    let mut start = children.start;
+    while start < children.end {
+        out.push(forest.node(start).span.lo);
+        start = forest.find_sibling(start, children.end, Punct::Comma) + 1;
+    }
+}
+
+/// The first of `hints` that is there twice.
+pub fn repeated(hints: &[Hint]) -> Option<usize> {
+    (0..hints.len()).find(|&at| hints[at + 1..].contains(&hints[at]))
 }
 
 /// Whether a `repr` attribute is the empty list `repr()`.

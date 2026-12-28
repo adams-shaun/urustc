@@ -82,6 +82,11 @@ pub fn check(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
             NONE => !item.met,
             parent => marks.items[parent as usize].used == DEAD,
         };
+        // An expectation holds of such an item too, whatever its name.
+        if hidden && item.used != LIVE && !item.method {
+            let levels = linter.levels(item.def)?;
+            linter.fulfill(&levels, Lint::DeadCode);
+        }
         if item.used == LIVE
             || hidden
             || item.method

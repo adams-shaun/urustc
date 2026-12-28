@@ -53,7 +53,7 @@ l2::En::B::{{constructor}} l2::Tup::{{constructor}}
 <l2::Tup as core::clone::Clone>::clone fn()
 l2::Host::build::W
 <l2::Host as l2::Open>::open::Z
-alloc::rc::Rc<i32> core::result::Result<std::sync::poison::mutex::MutexGuard<'_, i32>, std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<'_, i32>>>
+alloc::rcs::rc::Rc<i32> core::result::Result<std::sync::poison::mutex::MutexGuard<'_, i32>, std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<'_, i32>>>
 core::slice::iter::Iter<'_, i32> core::iter::adapters::map::Map<core::str::iter::Chars<'_>, u2::main::{{closure}}>
 std::thread::functions::spawn<fn(), ()>
 <alloc::string::String as core::fmt::Display>::fmt

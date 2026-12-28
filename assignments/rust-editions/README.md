@@ -62,8 +62,8 @@ expectation unfulfilled.
 
 Do not report an unused item inside another unused item, even if the
 outer name begins with `_` or its lint is allowed. The [inner expectation](../../validation/suite/rust-editions/tests/spec/hosted-dead-code/nested.rs)
-then goes unfulfilled. A nested module or an unnamed constant remains
-live. For `non_camel_case_types`, check the [declared type name](../../validation/suite/rust-editions/tests/spec/hosted-type-names/naming.rs)
+holds all the same since Rust 1.100: the item is dead, and only its report
+is left out. A nested module or an unnamed constant remains live. For `non_camel_case_types`, check the [declared type name](../../validation/suite/rust-editions/tests/spec/hosted-type-names/naming.rs)
 before deciding whether its expectation was fulfilled.
 
 The installed compiler warns about type names by default. For a typed
@@ -108,6 +108,18 @@ of `Mutex` or `RwLock`, or a `Result` of taking one, at each part of a value
 that a pattern [leaves without a name](../../validation/suite/rust-editions/tests/spec/hosted-lock-discards/main.rs),
 also in an assignment such as `_ = table.read()`. `let_underscore_drop_guard` is
 the same for `std::mem::DropGuard`.
+
+`raw_borrows_via_references`, allowed by default, finds `&place as *const T`.
+The reference promises more than a pointer needs, and `&raw const place` makes
+none. The operand [has to be a place](../../validation/suite/rust-editions/tests/spec/hosted-reference-casts/main.rs):
+a variable, a static, a field, an element or a dereference, also in parentheses.
+The type has to be written as a pointer.
+
+A macro in place of an expression may leave a `;` behind it. If the macro is the
+crate's own, that is `semicolon_in_expressions_from_macros`, an error by default.
+For a [macro of another crate](../../validation/suite/rust-editions/tests/spec/hosted-last-semicolons/main.rs),
+which this one cannot change, `semicolon_in_expressions_from_non_local_macros`
+warns. Go by the crate that the macro is declared in, not by who wrote the `;`.
 
 A `cfg_select!` can have [branches that no configuration takes](../../validation/suite/rust-editions/tests/spec/hosted-select-branches/main.rs).
 Report each as `unreachable_cfg_select_predicates`, a lint of the group

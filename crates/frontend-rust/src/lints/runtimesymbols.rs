@@ -90,7 +90,8 @@ pub fn check(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
     let with_std = (0..)
         .zip(&k.imported.graph.crates)
         .any(|(c, library)| library.name == "std" && k.imported.is_linked(c));
-    for (def, d) in (0..).zip(&k.defs) {
+    for def in k.own_defs() {
+        let d = &k.defs[def as usize];
         if d.file == NONE || !matches!(d.kind, DefKind::Function | DefKind::Static) {
             continue;
         }

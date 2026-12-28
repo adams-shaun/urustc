@@ -15,6 +15,9 @@
 //!   closure or inline `const` block there, is "pointers cannot be
 //!   transmuted to integers during const evaluation". Warn by default.
 //!
+//! `raw_borrows_via_references`, allowed by default, goes with the casts:
+//! `&x as *const T` of a place, where the pointer type is written out.
+//!
 //! Each reports at its expression, at the levels there, so an `expect`
 //! over an actual cast or transmute holds. They run in
 //! [`super::staticrefs`]'s body pass, ordered as the reference orders
@@ -28,8 +31,8 @@
 
 use super::{Linter, expect::names_word};
 use crate::lower::declared_intrinsic;
-use crate::names::{FxMap, node_key};
-use crate::syntax::{Kind, NodeId};
+use crate::names::{DefKind, FxMap, NONE, node_key};
+use crate::syntax::{Kind, NodeId, TyFlavor, UnOp};
 use crate::types::{
     CastKind, Fact, Typed,
     ty::{self, TyKind},
@@ -37,6 +40,7 @@ use crate::types::{
 
 pub const POINTER_TO_INTEGER: &str = "pointer-to-integer cast uses exposed provenance";
 pub const INTEGER_TO_POINTER: &str = "integer-to-pointer cast uses exposed provenance";
+pub const REFERENCE: &str = "creating an intermediate reference implies aliasing requirements even when immediately cast to a raw pointers";
 pub const TRANSMUTE: &str = "pointers cannot be transmuted to integers during const evaluation";
 
 /// One finding's form.
@@ -46,6 +50,8 @@ pub enum Found {
     IntegerToPointer,
     /// A pointer-to-integer `transmute` call, linted in a const body.
     Transmute,
+    /// A reference that a cast makes a raw pointer at once.
+    Reference,
 }
 
 impl Found {
@@ -54,12 +60,14 @@ impl Found {
             Found::PointerToInteger => POINTER_TO_INTEGER,
             Found::IntegerToPointer => INTEGER_TO_POINTER,
             Found::Transmute => TRANSMUTE,
+            Found::Reference => REFERENCE,
         }
     }
 
     pub fn lint(self) -> super::Lint {
         match self {
             Found::Transmute => super::Lint::PtrToIntegerTransmuteInConsts,
+            Found::Reference => super::Lint::RawBorrowsViaReferences,
             _ => super::Lint::ImplicitProvenanceCasts,
         }
     }
@@ -106,8 +114,16 @@ impl Candidates {
             casts |= form != Found::Transmute;
             found.at.insert(key, form);
         }
-        if casts && !names_lint(linter) {
+        if casts && !names_lint(linter, "implicit_provenance_casts") {
             found.at.retain(|_, form| *form == Found::Transmute);
+        }
+        if names_lint(linter, "raw_borrows_via_references") {
+            for (file, source) in (0..).zip(&k.files) {
+                let nodes = (0..source.ast.nodes().len() as u32).map(NodeId::from_index);
+                let casts = nodes.filter(|&node| reference_cast(linter, typed, file, node));
+                let casts = casts.map(|node| (node_key(file, node.index()), Found::Reference));
+                found.at.extend(casts);
+            }
         }
         found.files = found.at.keys().map(|&key| (key >> 32) as u32).collect();
         found.files.sort_unstable();
@@ -150,7 +166,7 @@ fn pointer_transmute(
     else {
         return false;
     };
-    if callee == crate::names::NONE {
+    if callee == NONE {
         return false;
     }
     let TyKind::FnItem { def, targs, .. } = typed.types.kind(callee) else {
@@ -167,14 +183,63 @@ fn pointer_transmute(
     }
 }
 
-/// Whether an attribute of the crate names `implicit_provenance_casts`:
-/// without one the lint stays at `allow` everywhere.
-fn names_lint(linter: &Linter<'_>) -> bool {
-    linter.k.files.iter().any(|source| {
-        let (ast, src) = (&source.ast, source.text.as_str());
-        let forest = ast.attr_forest();
-        ast.attr_captures()
-            .iter()
-            .any(|c| names_word(forest, src, (c.first, c.after), "implicit_provenance_casts"))
-    })
+/// Whether `node` is a cast to a raw pointer, written as one, of a
+/// reference to a place.
+fn reference_cast(linter: &Linter<'_>, typed: &Typed, file: u32, node: NodeId) -> bool {
+    let k = linter.k;
+    let ast = &k.files[file as usize].ast;
+    let kind = |mut node: NodeId| loop {
+        match ast.node(node).kind {
+            Kind::Group(inner) => node = inner,
+            kind => return (node, kind),
+        }
+    };
+    let Kind::Cast { value, ty } = ast.node(node).kind else {
+        return false;
+    };
+    // What configuration removed has no type.
+    let typed_as =
+        (typed.node_types.get(file as usize)).and_then(|types| types.get(node.index() as usize));
+    if typed_as.is_none_or(|&ty| ty == NONE) {
+        return false;
+    }
+    let Kind::Unary {
+        op: UnOp::Borrow | UnOp::BorrowMut,
+        operand,
+    } = kind(value).1
+    else {
+        return false;
+    };
+    let pointer = matches!(
+        kind(ty).1,
+        Kind::Type {
+            flavor: TyFlavor::PointerConst | TyFlavor::PointerMut,
+            ..
+        }
+    );
+    pointer
+        && match kind(operand) {
+            (at, Kind::Name | Kind::Path { .. }) => typed.value_ref(file, at).is_some_and(|def| {
+                matches!(
+                    k.defs[def as usize].kind,
+                    DefKind::Local | DefKind::Parameter | DefKind::Static
+                )
+            }),
+            (_, Kind::Field { .. } | Kind::Index { .. }) => true,
+            (_, Kind::Unary { op, .. }) => op == UnOp::Deref,
+            _ => false,
+        }
+}
+
+/// Whether the command line or an attribute of the crate names `lint`:
+/// without one it stays at `allow` everywhere.
+fn names_lint(linter: &Linter<'_>, lint: &str) -> bool {
+    let session = linter.expanded.state.config.session.as_ref();
+    let mut specs = session.iter().flat_map(|session| &session.lints.specs);
+    specs.any(|(.., name)| name.replace('-', "_") == lint)
+        || linter.k.files.iter().any(|source| {
+            let (ast, src) = (&source.ast, source.text.as_str());
+            let forest = ast.attr_forest();
+            (ast.attr_captures().iter()).any(|c| names_word(forest, src, (c.first, c.after), lint))
+        })
 }

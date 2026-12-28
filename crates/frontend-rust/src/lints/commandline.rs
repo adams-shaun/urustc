@@ -17,7 +17,7 @@ const REPORTED_IN_FOREIGN_MACROS: [Lint; 6] = [
     Lint::UnusedMustUse,
     Lint::UnreachableCode,
     Lint::Deprecated,
-    Lint::ConflictingReprHints,
+    Lint::UnsafePanicHandlers,
 ];
 
 /// A command line's lint options.
@@ -108,6 +108,7 @@ impl Linter<'_> {
         let state = &self.expanded.state;
         state.config.session.is_some()
             && !REPORTED_IN_FOREIGN_MACROS.contains(&lint)
+            && !named("future_incompatible").contains(&lint)
             && state.in_foreign_macro(self.k, at)
     }
 

@@ -52,7 +52,8 @@ def reproduce(tools, case, stage, cwd, folder, env, levels, against):
     """Keep the Rust invocation fixed, including the level for imported bodies."""
     args, data, _ = grade.arguments(tools / 'urustc', dict(case, object_view=False), '--emit-lowir',
                                     stage, cwd, folder, env)
-    library = []
+    # Some of its programs fail each time they run, which is an error of a build.
+    library = lints = ['--cap-lints=allow']
 
     def compile_as(mode, output, *options, app=args[0], **extra):
         grade.run([app, mode, *args[2:], *library, *options, '-o', output], cwd,
@@ -66,7 +67,7 @@ def reproduce(tools, case, stage, cwd, folder, env, levels, against):
     except ValueError as error:
         if 'requires a root main' not in str(error):
             raise
-        library = ['--crate-type=lib']
+        library = ['--crate-type=lib', *lints]
         compile_as('--emit-object', default)
     object_bytes(default)
     for level in levels:

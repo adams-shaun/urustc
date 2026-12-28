@@ -14,10 +14,12 @@ use super::{FileInfo, INHERIT, MacroKind, Session, State, find_origin};
 use crate::attr::{AttrInput, AttrKind};
 use crate::edition::Edition;
 use crate::lexer::{Punct, keyword};
-use crate::lints::Level;
+use crate::lints::{Level, Lint};
 use crate::names::{Crate, NONE};
 use crate::syntax::NodeId;
 use crate::tree::{Delim, ident_name};
+
+const TRAILING_SEMI: &str = "trailing semicolon in macro used in expression position";
 
 /// Where a token's edition comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -235,21 +237,36 @@ impl State {
         })
     }
 
-    /// Whether a single trailing `;` in an expression-position macro expansion
-    /// (rustc's deny-by-default `semicolon_in_expressions_from_macros` lint,
-    /// issue #79813) is permitted at `(file, semi_lo)` under lint chain
-    /// `link`: allowed when the semicolon was written by an external macro, or
-    /// when the lint's effective level under `--cap-lints`, CLI flags and
-    /// enclosing lint attributes is below `deny`.
+    /// Whether expansion `id`, in place of an expression, may end with the
+    /// `;` at `(file, semi_lo)`. One of another crate's `macro_rules!` may,
+    /// with a lint of its own, and one of a procedural macro not. For the
+    /// crate's own it is `semicolon_in_expressions_from_macros`, an error
+    /// by default, whose level under `--cap-lints`, the command line and
+    /// the lint attributes around `link` decides.
     pub(super) fn allows_trailing_semi(
-        &self,
+        &mut self,
         k: &Crate,
-        file: u32,
-        semi_lo: u32,
+        (file, semi_lo): (u32, u32),
+        id: u32,
         link: u32,
     ) -> bool {
-        if self.in_foreign_macro(k, (file, semi_lo)) {
-            return true;
+        let mac = self.invocations[id as usize].mac;
+        match self.macros[mac as usize].kind {
+            MacroKind::Rules { file: unit, .. }
+                if self.imported_unit(unit).is_some()
+                    || k.crate_of_file(unit) != k.crate_of_file(file) =>
+            {
+                let lint = Lint::SemicolonInExpressionsFromNonLocalMacros;
+                self.hold_lint(link, lint, (file, semi_lo), TRAILING_SEMI.into());
+                return true;
+            }
+            MacroKind::Procedural { .. } => return false,
+            MacroKind::Rules { .. } => {}
+            MacroKind::Builtin(_) | MacroKind::Attr(_) => {
+                if self.in_foreign_macro(k, (file, semi_lo)) {
+                    return true;
+                }
+            }
         }
         let krate = k.crate_of_file(file);
         let cap = match &self.config.session {

@@ -8,9 +8,5 @@
   "cfg": [
     "expect_inner"
   ],
-  "compile_error": {
-    "rustc_status": 1,
-    "rustc": "this lint expectation is unfulfilled",
-    "rustgm": "this lint expectation is unfulfilled"
-  }
+  "stdout": ""
 }

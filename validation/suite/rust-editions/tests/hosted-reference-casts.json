@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-reference-casts/main.rs",
+  "source_sha256": "59a3779b2c029253b6bd0b6614a9160419b297d8862c89dcf2c2719ae2ad9077",
+  "opponents": [
+    {
+      "cfg": "field",
+      "oracle": "creating an intermediate reference"
+    },
+    {
+      "cfg": "parentheses",
+      "oracle": "creating an intermediate reference"
+    },
+    {
+      "cfg": "a_static",
+      "oracle": "creating an intermediate reference"
+    },
+    {
+      "cfg": "dereference",
+      "oracle": "creating an intermediate reference"
+    },
+    {
+      "cfg": "closure",
+      "oracle": "creating an intermediate reference"
+    }
+  ],
+  "stdout": "11 2\ntrue true\n9\n"
+}

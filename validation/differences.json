@@ -829,7 +829,7 @@
     "test": "rust-library-bindings/tests/spec/hosted-destructuring-order/main.rs",
     "path": "rust-cargo-builds/hosted/regressions.json",
     "before": "f0559303d2d6668854e8f4e2830d9b5209a93470",
-    "after": "93f6b6896e9c8a9c0e35744cda13ad4042a88e8b",
+    "after": "04cf4018f9eb94c477c012e371a5f48938dbb446",
     "reason": "Lists the programs over the standard library that urustc adds to earlier lessons. None of RustGM's is removed."
   },
   {
@@ -2336,5 +2336,12 @@
   "before": "beef90e6e3b0088bbb38bc04836f8a38d57a0515",
   "after": "55b03581bd60001e5e33f7412ae81ae6c14398c9",
   "reason": "Rust 1.101 accepts two programs with an aligned type in a packed one."
+ },
+ {
+  "test": "rust-editions/tests/spec/advisory-requests/both-default.rs",
+  "path": "rust-editions/tests/hosted-dead-code-nested-expect-inner.json",
+  "before": "07eaa7002e209851a73c376be6ba13cc8b9cfed2",
+  "after": "c597b90fede11393323f708ce5d70cc58e758de2",
+  "reason": "Since Rust 1.100 a dead item inside a dead one meets its expectation of `dead_code`, though it is not reported. The program is accepted."
  }
 ]

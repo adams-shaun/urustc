@@ -91,6 +91,9 @@ with `align(N)`, since Rust 1.100: the packing bounds that field's alignment too
 both are `repr(C)`, C compilers differ, and `aligned_fields_in_packed` reports the
 packed type as an error by default
 ([example](../../validation/suite/rust-aggregate-layout/tests/spec/hosted-aligned-in-packed/main.rs)).
+All `repr` attributes of a type make one list of hints. If one
+[is there twice](../../validation/suite/rust-aggregate-layout/tests/spec/hosted-repeated-hints/main.rs),
+`repeated_reprs` warns at the first; two alignments are different hints.
 C enum layout uses a tag followed by a maximally sized,
 aligned payload union. An integer-representation enum uses a union of per-variant
 structs with the tag first. Combined C/integer hints use C payload placement with

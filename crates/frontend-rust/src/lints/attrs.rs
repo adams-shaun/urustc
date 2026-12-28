@@ -391,6 +391,20 @@ fn repr_conflicts(
         let Some(at) = first else {
             continue;
         };
+        if let Some(repeated) = repr::repeated(&hints) {
+            let mut sites = Vec::new();
+            for effect in attrs.iter() {
+                if let AttrKind::Normal(item) = effect.attr.kind
+                    && item.path.is_word(forest, src, "repr")
+                {
+                    repr::sites(forest, &item, &mut sites);
+                }
+            }
+            let levels = linter.levels_with(def, &attrs)?;
+            let site = sites.get(repeated).copied().unwrap_or(at);
+            let lint = LintError::new(d.file, site, repr::REPEATED);
+            linter.report(&levels, Lint::RepeatedReprs, lint)?;
+        }
         let c_like = owner == repr::Owner::Enum && is_c_like(linter, d.file, d.node);
         match repr::conflict(&hints, c_like) {
             Some(repr::Conflict::Error) => {
@@ -858,7 +872,7 @@ fn contracts(
             // The panic handler is exported as the weak language item a
             // source core's extern blocks declare.
             (Some("panic_handler"), None, _) if target == Target::Function && def != NONE => {
-                linkage::panic_handler(linter, def)
+                linkage::panic_handler(linter, def)?
             }
             (Some("rustc_std_internal_symbol"), None, _)
                 if target == Target::Function && def != NONE =>

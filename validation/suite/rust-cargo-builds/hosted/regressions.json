@@ -8,6 +8,7 @@
     "pa9/tests/hosted-open-branch-values.json",
     "pa9/tests/hosted-open-reference-coercions.json",
     "pa12/tests/hosted-aligned-in-packed.json",
+    "pa12/tests/hosted-repeated-hints.json",
     "pa15/tests/hosted-empty-array-branches.json",
     "pa15/tests/hosted-function-pointer-cast-reject.json",
     "pa15/tests/hosted-function-pointer-casts.json",

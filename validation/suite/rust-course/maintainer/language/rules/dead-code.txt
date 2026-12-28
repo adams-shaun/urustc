@@ -13,9 +13,14 @@ ok pub fn f() { async fn _x() { fn b() {} } }
 ok macro_rules! m { () => { fn b() {} } } fn _a() { m!(); }
 ok #[expect(dead_code)] fn a() { fn b() {} b() }
 ok #[allow(dead_code)] fn a() { #[deny(dead_code)] fn b() {} }
+ok fn _a() { #[expect(dead_code)] fn b() {} }
+ok fn _a() { #[expect(dead_code)] fn _b() {} }
+ok #[allow(dead_code)] fn a() { #[expect(dead_code)] fn b() {} }
+ok fn _a() { enum E { #[expect(dead_code)] A } }
 = this lint expectation is unfulfilled
-no fn _a() { #[expect(dead_code)] fn b() {} }
-no #[allow(dead_code)] fn a() { #[expect(dead_code)] fn b() {} }
+no #[expect(dead_code)] fn _a() {}
+no pub fn a() { #[expect(dead_code)] fn b() {} b() }
+no pub fn a() { #[expect(dead_code)] fn _b() {} }
 # One inside a live item is.
 = function `b` is never used
 no pub fn a() { fn b() {} }

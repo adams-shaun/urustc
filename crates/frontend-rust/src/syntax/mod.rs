@@ -1734,7 +1734,7 @@ impl Ast {
 
     /// Whether some function, or function pointer, has a variadic tail.
     pub fn has_variadics(&self) -> bool {
-        self.nodes.iter().any(|n| n.kind == Kind::Variadic)
+        (self.nodes.iter()).any(|n| matches!(n.kind, Kind::Variadic))
     }
 
     /// Whether some expression is a `for` loop.

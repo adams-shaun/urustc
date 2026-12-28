@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-repeated-hints/main.rs",
+  "source_sha256": "c8d9afb49ed1f01ff6d3994ba419ab99d07405e0a93768c92eaea8428fcebc97",
+  "opponents": [
+    {
+      "cfg": "one_attribute",
+      "oracle": "specified more than once"
+    },
+    {
+      "cfg": "two_attributes",
+      "oracle": "specified more than once"
+    },
+    {
+      "cfg": "a_union",
+      "oracle": "specified more than once"
+    },
+    {
+      "cfg": "an_enum",
+      "oracle": "specified more than once"
+    }
+  ],
+  "stdout": "8 8\n16 16\n8 8\n6\n"
+}

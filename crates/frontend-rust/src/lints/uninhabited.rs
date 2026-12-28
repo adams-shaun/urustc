@@ -12,7 +12,8 @@ const MESSAGE: &str = "static of uninhabited type";
 /// Reports each such static of the crate, in definition order.
 pub fn check(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
     let k = linter.k;
-    for (def, d) in (0..).zip(&k.defs) {
+    for def in k.own_defs() {
+        let d = &k.defs[def as usize];
         if d.kind != DefKind::Static || d.file == NONE {
             continue;
         }

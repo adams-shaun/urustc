@@ -26,13 +26,13 @@
 //!   its impl's): it has no stable external argument identity;
 //! - an exported definition's symbol is not an earlier one's.
 
-use super::{LResult, LintError, Linter};
+use super::{LResult, Lint, LintError, Linter};
 use crate::attr::{AttrInput, Safety};
 use crate::configuration::Platform;
 use crate::literal::Literal;
 use crate::lowered::hostimport;
 use crate::names::{DefKind, FxMap, NONE, ScopeKind, walk};
-use crate::syntax::{GenericKind, Item, ItemKind, Kind, NodeId};
+use crate::syntax::{self, GenericKind, Item, ItemKind, Kind, NodeId};
 use crate::tree::Forest;
 use crate::types::ty::Conv;
 
@@ -45,6 +45,7 @@ pub const SECTION: &str = "link section name must be nonempty letters, digits, `
 pub const USED_OWNER: &str = "`#[used]` requires a static definition";
 pub const USED_FORM: &str = "`#[used]` takes no argument but `compiler` or `linker`";
 pub const USED_GATE: &str = "`#[used(compiler)]` and `#[used(linker)]` require used_with_arg";
+pub const UNSAFE_HANDLER: &str = "`#[panic_handler]` functions can't be `unsafe`";
 pub const COLLISION: &str = "multiple definitions export the same exact symbol";
 pub const GENERIC_EXPORT: &str =
     "generic function exports require a stable external argument identity";
@@ -300,8 +301,21 @@ pub fn import_linkage(linter: &mut Linter<'_>, file: u32, def: u32, input: AttrI
 
 /// Exports function `def`, a `#[panic_handler]`, under the name of the
 /// weak language item `panic_impl` a source core declares in its extern
-/// blocks: rustc binds those declarations to the handler.
-pub fn panic_handler(linter: &mut Linter<'_>, def: u32) {
+/// blocks: rustc binds those declarations to the handler. One that is
+/// `unsafe` is `unsafe_panic_handlers`, since nobody promises it anything.
+pub fn panic_handler(linter: &mut Linter<'_>, def: u32) -> LResult<()> {
+    let k = linter.k;
+    let d = k.defs[def as usize];
+    let ast = &k.files[d.file as usize].ast;
+    let node = ast.node(NodeId::from_index(d.node));
+    if let Kind::Item(id) = node.kind
+        && let ItemKind::Function(sig) = ast.item(id).kind
+        && sig.safety == syntax::Safety::Unsafe
+    {
+        let levels = linter.levels(def)?;
+        let error = LintError::new(d.file, node.span.lo, UNSAFE_HANDLER);
+        linter.report(&levels, Lint::UnsafePanicHandlers, error)?;
+    }
     let linkage = &mut linter.linkage;
     if linkage.exported.last() != Some(&def) {
         linkage.exported.push(def);
@@ -310,6 +324,7 @@ pub fn panic_handler(linter: &mut Linter<'_>, def: u32) {
         .names
         .entry(def)
         .or_insert_with(|| "panic_impl".into());
+    Ok(())
 }
 
 /// Exports function definition `def`, a `#[rustc_std_internal_symbol]`,

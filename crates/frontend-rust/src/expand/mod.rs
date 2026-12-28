@@ -3129,7 +3129,7 @@ impl Session<'_> {
         let grammar = match (grammar, toks.last()) {
             (Grammar::Expr, Some(last))
                 if last.is(crate::lexer::Punct::Semi)
-                    && state.allows_trailing_semi(k, file, last.span.lo, p.ctx.lint) =>
+                    && state.allows_trailing_semi(k, (file, last.span.lo), id, p.ctx.lint) =>
             {
                 Grammar::ExprAllowSemi
             }

@@ -210,9 +210,15 @@ pub enum Lint {
     SuspiciousRuntimeSymbolDefinitions,
     /// Warn by default (expansion reports it, [`crate::expand`]).
     UnreachableCfgSelectPredicates,
+    /// Warn by default (expansion reports it).
+    SemicolonInExpressionsFromNonLocalMacros,
+    RepeatedReprs,
+    RawBorrowsViaReferences,
+    /// Only the group `warnings` names it: rustc does not know its name.
+    UnsafePanicHandlers,
 }
 
-const LINTS: [Lint; 52] = [
+const LINTS: [Lint; 56] = [
     Lint::UnusedMustUse,
     Lint::UnusedAttributes,
     Lint::MisplacedDiagnosticAttributes,
@@ -265,6 +271,10 @@ const LINTS: [Lint; 52] = [
     Lint::InvalidRuntimeSymbolDefinitions,
     Lint::SuspiciousRuntimeSymbolDefinitions,
     Lint::UnreachableCfgSelectPredicates,
+    Lint::SemicolonInExpressionsFromNonLocalMacros,
+    Lint::RepeatedReprs,
+    Lint::RawBorrowsViaReferences,
+    Lint::UnsafePanicHandlers,
 ];
 
 impl Lint {
@@ -322,6 +332,12 @@ impl Lint {
             Lint::InvalidRuntimeSymbolDefinitions => "invalid_runtime_symbol_definitions",
             Lint::SuspiciousRuntimeSymbolDefinitions => "suspicious_runtime_symbol_definitions",
             Lint::UnreachableCfgSelectPredicates => "unreachable_cfg_select_predicates",
+            Lint::SemicolonInExpressionsFromNonLocalMacros => {
+                "semicolon_in_expressions_from_non_local_macros"
+            }
+            Lint::RepeatedReprs => "repeated_reprs",
+            Lint::RawBorrowsViaReferences => "raw_borrows_via_references",
+            Lint::UnsafePanicHandlers => "unsafe_panic_handlers",
         }
     }
 
@@ -353,6 +369,7 @@ fn named(name: &str) -> &'static [Lint] {
             Lint::DeadCode,
             Lint::UnreachableCode,
             Lint::UnreachableCfgSelectPredicates,
+            Lint::RepeatedReprs,
         ],
         "unknown_or_malformed_diagnostic_attributes" => &[
             Lint::MisplacedDiagnosticAttributes,
@@ -371,6 +388,7 @@ fn named(name: &str) -> &'static [Lint] {
             Lint::UninhabitedStatic,
             Lint::UnstableImports,
             Lint::FloatLiteralF32Fallback,
+            Lint::SemicolonInExpressionsFromNonLocalMacros,
         ],
         "unreachable_patterns" => &[Lint::UnreachablePatterns],
         "static_mut_refs" => &[Lint::StaticMutRefs],
@@ -425,6 +443,11 @@ fn named(name: &str) -> &'static [Lint] {
         "invalid_runtime_symbol_definitions" => &[Lint::InvalidRuntimeSymbolDefinitions],
         "suspicious_runtime_symbol_definitions" => &[Lint::SuspiciousRuntimeSymbolDefinitions],
         "unreachable_cfg_select_predicates" => &[Lint::UnreachableCfgSelectPredicates],
+        "semicolon_in_expressions_from_non_local_macros" => {
+            &[Lint::SemicolonInExpressionsFromNonLocalMacros]
+        }
+        "repeated_reprs" => &[Lint::RepeatedReprs],
+        "raw_borrows_via_references" => &[Lint::RawBorrowsViaReferences],
         _ => &[],
     }
 }
@@ -501,6 +524,10 @@ impl Levels {
             Level::Warn,
             Level::Deny,
             Level::Warn,
+            Level::Warn,
+            Level::Warn,
+            Level::Warn,
+            Level::Allow,
             Level::Warn,
         ],
         group_forbid: 0,

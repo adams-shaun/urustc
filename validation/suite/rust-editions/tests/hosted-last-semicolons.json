@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-last-semicolons/macros.rs": "3d1a264a52f72eacba12ae70e78224d723e1fc9522ea82d98a9c0128fbaa411e",
+    "spec/hosted-last-semicolons/main.rs": "64ed82a705e937fd88aede0839511915d9ce345a537c24a1b56d5df7b81649c5"
+  },
+  "guests": [
+    {
+      "name": "macros",
+      "edition": "2024",
+      "source": "spec/hosted-last-semicolons/macros.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-last-semicolons/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "another_crate",
+      "oracle": "trailing semicolon in macro"
+    },
+    {
+      "cfg": "this_crate",
+      "oracle": "unexpected token after macro expansion"
+    },
+    {
+      "cfg": "this_crate_passes_on",
+      "oracle": "unexpected token after macro expansion"
+    }
+  ],
+  "stdout": "1 2 3\n"
+}

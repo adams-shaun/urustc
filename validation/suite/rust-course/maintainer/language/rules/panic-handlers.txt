@@ -1,0 +1,11 @@
+# Nobody promises a panic handler anything, so `unsafe` has no meaning on it.
+#![no_std]
+#![deny(warnings)]
+#![allow(unknown_lints)]
+use core::panic::PanicInfo;
+ok #[panic_handler] fn handler(_: &PanicInfo<'_>) -> ! { loop {} }
+ok #[allow(warnings)] #[panic_handler] unsafe fn handler(_: &PanicInfo<'_>) -> ! { loop {} }
+= functions can't be `unsafe`
+no #[panic_handler] unsafe fn handler(_: &PanicInfo<'_>) -> ! { loop {} }
+# rustc does not know the lint by its name.
+no #[allow(unsafe_panic_handlers)] #[panic_handler] unsafe fn handler(_: &PanicInfo<'_>) -> ! { loop {} }
