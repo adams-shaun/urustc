@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-auto-traits-of-captures/main.rs",
+  "source_sha256": "49bc14c40e25d76220f49707a70e46a05a1fa3702ff7721c6378d1a07d7498ca",
+  "opponents": [
+    {
+      "cfg": "pinned",
+      "oracle": "`closure` cannot be unpinned"
+    },
+    {
+      "cfg": "shared",
+      "oracle": "`closure` cannot be sent between threads safely"
+    }
+  ],
+  "stdout": "3\n4\n4\nSome(4)\n7\ntrue\nsent\n"
+}

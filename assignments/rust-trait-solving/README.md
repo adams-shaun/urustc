@@ -670,6 +670,12 @@ No implementation covers a trait object, whichever crate declares the auto trait
 an object has exactly the auto traits its type names. Otherwise safe code could
 [pin a value that can still move](../../validation/suite/rust-trait-solving/tests/spec/hosted-auto-trait-object-reject/main.rs).
 
+A type without an implementation of its own has an auto trait when its parts do.
+A closure's parts are [the values it captures](../../validation/suite/rust-trait-solving/tests/spec/hosted-auto-traits-of-captures/main.rs).
+The pointer inside a `Vec` or a `NonNull` has a pattern type, which no
+implementation names: it has the auto traits of the pointer that it restricts.
+Every proof that walks through a type's parts needs this rule.
+
 Coherence asks whether headers can coexist, separately from whether a particular
 caller proves their predicates. Missing implementations in the current registry
 are not general negative evidence about other compatible implementations. Preserve

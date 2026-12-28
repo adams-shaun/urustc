@@ -1313,6 +1313,7 @@
     "pa20/tests/hosted-auto-trait-box-reject.json",
     "pa20/tests/hosted-auto-trait-object-reject.json",
     "pa20/tests/hosted-auto-trait-subjects.json",
+    "pa20/tests/hosted-auto-traits-of-captures.json",
     "pa20/tests/hosted-bounds-of-family-members.json",
     "pa20/tests/hosted-clauses-at-one-lifetime.json",
     "pa20/tests/hosted-constant-elided-lifetimes.json",

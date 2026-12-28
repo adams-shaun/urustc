@@ -2563,6 +2563,11 @@ impl Cx<'_> {
                 continue;
             }
             let kind = self.out.types.kind(t);
+            // No impl names a pattern type: it has its base's traits.
+            if let TyKind::Pattern { base, .. } = kind {
+                stack.push((base, room));
+                continue;
+            }
             let rigid = matches!(kind, TyKind::Param { .. } | TyKind::Projection { .. });
             // A pointer a library implementation of a builtin auto trait
             // decides is a goal of its own, decided by that rule.
