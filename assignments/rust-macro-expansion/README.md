@@ -50,6 +50,11 @@ For a [macro invoked through `self::super`](../../validation/suite/rust-macro-ex
 start in the module selected by hygiene and climb one level per `super`
 before resolving the macro name.
 
+Remove a [disabled operand](../../validation/suite/rust-macro-expansion/tests/spec/hosted-configured-operands/main.rs) of a call, a tuple, an array or
+a constructor before counting operands. `(#[cfg(no)] 1, 2,)` is still a tuple. After
+the disabled statements in front of it are gone, the last block or `if` of a
+macro's output gives the enclosing block its value.
+
 A macro can generate an [attribute path](../../validation/suite/rust-macro-expansion/tests/spec/expansion/cfg-crate-root/nested.rs)
 beginning with `$crate`. Preserve that token while checking the syntax
 of a disabled `cfg_attr` branch. A trailing `::` still needs a segment.

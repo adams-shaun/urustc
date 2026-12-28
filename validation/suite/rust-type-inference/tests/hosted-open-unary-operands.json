@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-open-unary-operands/main.rs",
+  "source_sha256": "9257aeeb3c78b67a4475ec18ce5cae94f7fa53c3aa69a054ef8aacc2880aa332",
+  "opponents": [
+    {
+      "cfg": "undecided",
+      "oracle": "trait obligation requires"
+    },
+    {
+      "cfg": "unsigned",
+      "oracle": "trait obligation requires"
+    },
+    {
+      "cfg": "text",
+      "oracle": "trait obligation requires"
+    }
+  ],
+  "stdout": "255\n0 [Meters(3)] -3\nFlags(255)\nfalse\nSome(true)\n-0.0 true\nfalse\n-4\n"
+}

@@ -38,6 +38,9 @@ module of the caller can see. A type whose empty field is
 could have values. Type checking still wants a result of the declared
 type from a body that ends with such a call, unless it is `!`.
 
+A place of type `!` ends its block only when its [value is read](../../validation/suite/rust-borrow-checking/tests/spec/hosted-unread-never-places/main.rs).
+The pattern `_`, a raw borrow and a `match` that binds nothing do not read it.
+
 The [selected reference](../../validation/suite/rust-borrow-checking/tests/spec/loans/selected-borrows/basic.rs)
 can be borrowed again and used after another test. Retain the choice
 through that test, even when the paths [rejoin](../../validation/suite/rust-borrow-checking/tests/spec/loans/selected-borrows/rejoin.rs)

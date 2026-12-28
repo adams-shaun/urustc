@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-never-operands/main.rs",
+  "source_sha256": "e1778f22e89bd4ec3b8e3597c44aa2bfbddcc1b56c6bc2a2c44aa8277acc9892",
+  "stdout": "3\nOk(4) 5\nDot(3) false Less\n3 1\ntrue false\n7\n"
+}

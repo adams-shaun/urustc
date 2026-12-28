@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-abi-fragments/main.rs",
+  "source_sha256": "ceb6993cc6e494fb04beee4466eb5d5d3f65723a10618ff90d0297282e805432",
+  "opponents": [
+    {
+      "cfg": "number",
+      "oracle": "unexpected item qualifier"
+    },
+    {
+      "cfg": "unknown",
+      "oracle": "ABI"
+    }
+  ],
+  "stdout": "2 3 4\n3 9\n6 9\n"
+}

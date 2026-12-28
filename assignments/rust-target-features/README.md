@@ -65,6 +65,9 @@ In a function that enables `f16c`, use its instruction for four or eight
 lanes to or from `f32`. [Compute each lane](../../validation/suite/rust-target-features/tests/spec/hosted-half-arithmetic/main.rs)
 as a single `f16`, and round each step of an ordered sum or product.
 
+Vector registers of `asm!` also hold [128-bit integers](../../validation/suite/rust-target-features/tests/spec/hosted-wide-assembly-operands/main.rs)
+since Rust 1.99. A general register has no form for them.
+
 ## Jumps out of assembly
 
 The template of `asm!` can jump to a `label` operand, whose block is code of the

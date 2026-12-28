@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-boxed-callable-objects/main.rs",
+  "source_sha256": "1db0e91b8296d7b165f4e1f2dba8de882d3c6bad9e0902c2fe623eaefe8d3ab2",
+  "stdout": "2 3\n4\n4\n10\nmoved four\ndrop moved\n4\ndrop never called\n[4, 7, 10] [12, 15, 18]\n(2, 1)\ndrop unwound\ntrue\n"
+}

@@ -84,6 +84,7 @@
       "pa42/vector-packs-and-shifts-avx512",
       "pa42/vnni",
       "pa42/vpclmul",
+      "pa42/wide-assembly-operands",
       "pa42/wide-division",
       "pa42/wide-division-overlap",
       "pa42/wide-float-predicates",

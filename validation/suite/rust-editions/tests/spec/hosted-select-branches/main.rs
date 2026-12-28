@@ -51,7 +51,7 @@ cfg_select! {
 const NONE: u8 = select!((first));
 
 fn main() {
-    let wide = select!(any(first, target_pointer_width = "64"));
+    let wide = select!(any(first, not(second)));
     println!("{} {} {}", chosen(), wide, select!(all(first, not(second))));
 
     #[allow(unreachable_cfg_select_predicates)]

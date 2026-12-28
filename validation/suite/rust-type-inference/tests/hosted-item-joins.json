@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-item-joins/main.rs",
-  "source_sha256": "a776c0ac29744c1fecb2099c46b2277ac66a406d16fb7680aedcdafe40eda77d",
+  "source_sha256": "786af7bb5027eab498ebdb8b30103c4a9f4a11b1ec37b065d265ab896564de86",
   "opponents": [
     {
       "cfg": "coerced",
@@ -24,5 +24,5 @@
       "oracle": "incompatible types"
     }
   ],
-  "stdout": "16 9\n16 8\n0 8\n0x3f800000 0\n"
+  "stdout": "2 1\n2 1\n0 1\n0x3f800000 0\n"
 }

@@ -49,6 +49,10 @@ opaque parsed fragments by identity; only `ident`, `lifetime` and `tt` remain
 transparent. An empty visibility capture requires a following eligible token;
 `($v:vis)` alone does not match an empty invocation.
 
+The parser takes a `literal` or `expr` fragment as
+[the convention after `extern`](../../validation/suite/rust-macro-matching/tests/spec/hosted-abi-fragments/main.rs): in functions, methods,
+foreign blocks and function-pointer types. It must hold a string literal.
+
 Reject reserved prefixes before trying rules. A `tt` fragment or repetition
 can consume arbitrary valid tokens. It cannot make `word"text"` legal in
 Rust 2024. Compare [the repetition case](../../validation/suite/rust-macro-matching/tests/spec/rules/reserved-hash-joint.rs)

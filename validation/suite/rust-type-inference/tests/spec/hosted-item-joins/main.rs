@@ -5,6 +5,8 @@
 
 use std::mem::{size_of_val, transmute};
 
+const POINTER: usize = size_of::<usize>();
+
 type Outer = for<'a> fn(&'static (), &'a ());
 type Inner = for<'a> fn(&'a (), &'static ());
 
@@ -20,20 +22,20 @@ fn choose(first: bool) -> usize {
     if !first {
         other = size::<u8>;
     }
-    size_of_val(&chosen) + other()
+    (size_of_val(&chosen) + other()) / POINTER
 }
 
 fn main() {
     println!("{} {}", choose(true), choose(false));
     let list = [size::<Outer>, size::<Inner>];
-    println!("{} {}", size_of_val(&list), list[1]());
+    println!("{} {}", size_of_val(&list) / POINTER, list[1]() / POINTER);
 
     // One type: its values have no size.
     let same = match list.len() {
         2 => size::<fn(&u8)>,
         _ => size::<for<'b> fn(&'b u8)>,
     };
-    println!("{} {}", size_of_val(&same), same());
+    println!("{} {}", size_of_val(&same), same() / POINTER);
 
     let bits = transmute::<f32, u32>;
     // SAFETY: an f32 has as many bits, and all make a u32.

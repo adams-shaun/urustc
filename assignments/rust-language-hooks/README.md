@@ -222,6 +222,11 @@ An explicit `Deref::deref` call and `Box::new` still require const calls. The re
 non-const methods and non-const user-defined dereference operations in
 every arm.
 
+The coercion from [`&Box<T>` to `&T`](../../validation/suite/rust-language-hooks/tests/spec/hosted-box-borrows/main.rs) borrows the place `**b`, also behind
+several boxes or in front of an `Rc`. It calls no `deref`. The loan is on the
+box, so it ends with the box, while the two fields of a boxed pair can be
+borrowed mutably at once.
+
 Support the declared integer `MAX` constants and slice length operations
 through the selected type or receiver. A const function can read a slice
 length when building an array passed to another const function in a static
@@ -584,6 +589,11 @@ In [calls through the closure traits](../../validation/suite/rust-language-hooks
 an adapter can pass the caller's return place through to the closure.
 Forward an owned argument at its last use when the callee may reuse its
 storage. Preserve the receiver and any value still needed by another call.
+
+A [boxed callable](../../validation/suite/rust-language-hooks/tests/spec/hosted-boxed-callable-objects/main.rs) is callable itself:
+`Box<F>` implements `FnOnce`, `FnMut` and `Fn` for an unsized `F` too. When such a box becomes a
+trait object, its vtable needs functions that call through the inner vtable. `call_once`
+consumes the storage of both boxes. If the call unwinds, the storage must be freed as well.
 
 When [erasing a boxed value](../../validation/suite/rust-language-hooks/tests/spec/hosted-box-markers/main.rs)
 to `Box<dyn Any + Send + Sync>`, prove both markers for the concrete

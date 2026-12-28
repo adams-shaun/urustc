@@ -28,6 +28,12 @@ Preserve the spelling and unwind permission in library metadata.
 rust-cargo-builds also checks metadata for `win64` and `efiapi`. Those signatures
 use Microsoft x64, which the native backend does not implement.
 
+Since Rust 1.101 a safe function of [any convention](../../validation/suite/rust-ffi/tests/spec/hosted-callable-conventions/main.rs) implements
+`Fn`, `FnMut` and `FnOnce`, as an item and as a pointer. The trait's method has Rust's
+convention, so its body has to call the function by the function's own. Unsafe and
+variadic functions implement none of these traits, and a closure still coerces only to a
+pointer with Rust's convention.
+
 For variadic C calls, apply normal coercions to fixed parameters and check
 extra arguments independently. Require the applicable C promotions at the
 source boundary. For example, pass an `f64` in place of an `f32` variadic

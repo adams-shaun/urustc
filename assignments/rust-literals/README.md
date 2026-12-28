@@ -53,6 +53,8 @@ determine the unary-negation context: `128i8` is the magnitude needed in
 conversion takes an integer type and a negative-context flag, returns masked
 two's-complement bits and an overflow fact, and rejects unsigned negation.
 For signed negatives the allowed magnitude includes the minimum value.
+Only the innermost sign belongs to the literal: [`-(-128i8)`](../../validation/suite/rust-literals/tests/spec/hosted-doubly-negated-literals/main.rs)
+negates the value -128, which overflows.
 `usize` and `isize` use 64 bits regardless of the compiler host. Type agreement,
 the default-deny `overflowing_literals` lint, and arithmetic on expressions
 belong to later semantic assignments. The conversion must expose overflow,

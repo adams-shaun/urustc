@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-unread-never-places/main.rs",
+  "source_sha256": "64d980fa0bb2766081d084b39cddc666b73d4011d962c85f221456536df970c9",
+  "opponents": [
+    {
+      "cfg": "discarded",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "borrowed",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "7\n"
+}

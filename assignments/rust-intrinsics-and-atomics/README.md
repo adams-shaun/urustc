@@ -85,6 +85,12 @@ object files with `nm -g` to check that neither exports the private helper.
 
 ## Lowering the hosted operations
 
+The library's [complex numbers](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-complex-helpers/main.rs) call `__mulhc3`,
+`__mulsc3`, `__muldc3`, `__multc3` and the matching `__div` functions, which a compiler's
+runtime supplies for C. Compute the plain formula first. Only if both parts are NaN,
+look at the operands: when one is infinite, replace infinities by signed ones and
+NaNs by signed zeros, and compute again.
+
 For [row sizes](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-row-sizes/main.rs), use the high word
 of the widened unsigned product as in [rust-procedural-lowering](../rust-procedural-lowering/README.md).
 An overflowing multiplication returns the low word and a flag, even

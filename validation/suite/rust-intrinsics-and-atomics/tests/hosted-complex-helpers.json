@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-complex-helpers/main.rs",
+  "source_sha256": "7fc58033b367d21255b70933e3e64dd32e16962d8e8312146f023705ef3a3822",
+  "stdout": "5 5\ntrue\nf16 16878 4f1f9ef430ca7311\nf32 16878 330061af9a084234\nf64 16878 af7eec9703ad0b18\n2 -2 7 1\n"
+}

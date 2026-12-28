@@ -17,7 +17,8 @@ pub trait Describe {
 
 impl Describe for Shape {
     fn describe(&self) -> String {
-        format!("{} of {}", module_path!(), self.size)
+        let module = module_path!().rsplit("::").next().unwrap_or_default();
+        format!("{module} of {}", self.size)
     }
 }
 

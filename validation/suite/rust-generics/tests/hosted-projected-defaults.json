@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-projected-defaults/main.rs",
+  "source_sha256": "58adf3b728f1dfdc0ecec3f490922743b69669f8b94e1ff7f3c9824a38136880",
+  "opponents": [
+    {
+      "cfg": "two_traits",
+      "oracle": "ambiguous shorthand associated type"
+    },
+    {
+      "cfg": "no_bound",
+      "oracle": "no associated type in the parameter's declared bounds"
+    }
+  ],
+  "stdout": "7!\n1 clause\n8\n1 {1: \"one\"}\n1!\nvalue\n3 9\n1 item -3\n"
+}

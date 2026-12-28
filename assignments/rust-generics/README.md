@@ -64,6 +64,11 @@ a borrowed `Stored<u8, u32>` and rejects `Stored<u8, u16>`. Infer missing
 arguments through the alias body even when it reverses their order
 (`tests/spec/aliases/record-alias/`).
 
+Since Rust 1.101 a default can [name an associated type](../../validation/suite/rust-generics/tests/spec/hosted-projected-defaults/main.rs)
+of an earlier parameter as `V = S::Item`. Search the bounds of `S`, the `where` clauses
+and the supertraits as you would in a field's type. Two traits with an `Item` are
+ambiguous, and a parameter without bounds has none.
+
 A default can name a type [declared later](../../validation/suite/rust-generics/tests/spec/hosted-later-parameter-default/main.rs)
 together with its lifetimes. Record every nominal type's lifetime
 parameters before you resolve the first default.

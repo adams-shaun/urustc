@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-doubly-negated-literals/main.rs",
+  "source_sha256": "d5742cba0fc492e7b365fdaf3c91cf36642eebabb349453418bc3c8c785f6faf",
+  "opponents": [
+    {
+      "cfg": "constant",
+      "oracle": "constant negation overflows"
+    },
+    {
+      "cfg": "operation",
+      "oracle": "this arithmetic operation will overflow"
+    },
+    {
+      "cfg": "borrowed",
+      "oracle": "this arithmetic operation will overflow"
+    },
+    {
+      "cfg": "out_of_range",
+      "oracle": "integer literal is out of range for its type"
+    }
+  ],
+  "stdout": "-128 -127 127 0\n-2147483648\n"
+}

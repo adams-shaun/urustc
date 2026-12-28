@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-callable-conventions/main.rs",
+  "source_sha256": "7e8fc56ff14e11e6046f887539c24fe0c93c64811896143381e366ba2219cedf",
+  "opponents": [
+    {
+      "cfg": "unsafe_function",
+      "oracle": "requires an unambiguous implementation"
+    },
+    {
+      "cfg": "closure",
+      "oracle": "incompatible"
+    },
+    {
+      "cfg": "convention",
+      "oracle": "incompatible callable convention or safety"
+    }
+  ],
+  "stdout": "-6 7\n-6 -6\n-6\n12.5\nBig { count: 2, sum: 2.0, bytes: [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2] } true\n5 9\n[3, 4]\n"
+}

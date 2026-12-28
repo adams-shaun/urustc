@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-borrowed-block-tails/main.rs",
+  "source_sha256": "ac47d05f11274b1a168a00af04802cd13c6c9b23bf26a0706eef52e16c26f569",
+  "opponents": [
+    {
+      "cfg": "boxed",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "3\n2\n7\n5\n4\n1 'a'\n1\nfalse true\n"
+}

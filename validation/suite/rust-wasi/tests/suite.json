@@ -89,6 +89,7 @@
       "pa42/vector-packs-and-shifts-avx512",
       "pa42/vnni",
       "pa42/vpclmul",
+      "pa42/wide-assembly-operands",
       "pa42/wide-division",
       "pa42/wide-division-overlap",
       "pa42/wide-float-predicates",
@@ -99,6 +100,7 @@
     ],
     "a panic that unwinds": [
       "pa16/calls-without-return",
+      "pa26/boxed-callable-objects",
       "pa26/trivial-clone-derive",
       "pa31/destructuring-order",
       "pa40/conditional-move",

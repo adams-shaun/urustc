@@ -90,6 +90,13 @@ existing LowIR backend contract.
   A [local upcast](../../validation/suite/rust-trait-objects/tests/spec/upcasts/inferred-equality/inherited.rs)
   may omit the associated result. Infer it from the source object's
   own or inherited equality before checking the full conversion.
+- The source of a coercion can have an [open type](../../validation/suite/rust-trait-objects/tests/spec/hosted-objects-of-open-types/main.rs),
+  as in `let x = Default::default(); let y: &dyn Debug = &x;`. Record the
+  conversion with the variable. Choose the vtable and prove the bounds once a
+  later use or a default decides the type.
+- A [provided method](../../validation/suite/rust-trait-objects/tests/spec/hosted-default-bodies-for-objects/main.rs) also has an
+  instance for `Self = dyn Trait`, called as `T::method(value)` with an unsized
+  `T`. Its body then calls the other methods through the vtable.
 - A forwarding impl can require `T: Erased<'a>` when its input is
   `&mut T` and `T` is `dyn Erased<'de>`. Use the principal's arguments
   to infer the required lifetime and prove the resulting equality.

@@ -76,6 +76,14 @@ is an `f32` itself. Look for `f32: From<T>` with an undecided float `T` among
 the open obligations before applying the defaults. An `f16` would convert too,
 and an `f64` would not. Report `float_literal_f32_fallback` at the literal.
 
+A [prefix operator](../../validation/suite/rust-type-inference/tests/spec/hosted-open-unary-operands/main.rs) works on an open operand too, since Rust 1.101. Record
+an obligation on `Neg` or `Not` and make the result that trait's `Output`. Once
+the operand's type is known, a primitive type gives its own operation back.
+
+The type `!` is an [operand like others](../../validation/suite/rust-type-inference/tests/spec/hosted-never-operands/main.rs). It converts to any type
+in a cast, `==` and `<` compare two of them, and a method can be found on it.
+The code after such an expression is unreachable but still needs its types.
+
 Coercions include never-to-expected-type and function-item reification at an
 expected function-pointer type. Compatible different function items can join
 in `if` expressions. So can [two instances of one function](../../validation/suite/rust-type-inference/tests/spec/hosted-item-joins/main.rs)
@@ -87,6 +95,11 @@ function-item loop results may require an explicit function-pointer expectation.
 Coerce [each branch](../../validation/suite/rust-type-inference/tests/spec/hosted-branches-meet-expectation/main.rs) to the
 expected type as soon as it is checked. What this decides is known in the next
 branch, and the branches need no common type.
+
+The tail of a [borrowed block](../../validation/suite/rust-type-inference/tests/spec/hosted-borrowed-block-tails/main.rs) is no coercion site for the
+borrow's target. With a parameter of type `&str`, `&{ String::new() }` makes a
+`&String` first, and the borrow coerces. If the target is sized, its type does reach
+the tail, where a `Box` of a closure becomes a `Box<dyn Fn()>`.
 
 Decide [the type of a scrutinee](../../validation/suite/rust-type-inference/tests/spec/hosted-open-scrutinees/main.rs)
 before its arms, as that of a stored value. `NonNull::from(&data)` belongs to

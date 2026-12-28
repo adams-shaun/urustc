@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-box-borrows/main.rs",
+  "source_sha256": "bd7b6f8c89eec5e75b523e608626324f12bc8537e383c8fd1295f70cf54cfff4",
+  "opponents": [
+    {
+      "cfg": "outlives",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "dropped",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "5 7\n15 15\ndeep\n16\n(2, \"a!\")\n"
+}

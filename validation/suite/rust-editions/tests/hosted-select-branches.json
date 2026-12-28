@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-select-branches/main.rs",
-  "source_sha256": "da36859a3e7329c0e1186e45411b4f1cd445d72aca5f4ad5ac825ec80b75a260",
+  "source_sha256": "8986327ace6497dd7cb65569f31642412a1e6c5fc64b7e403bef49f3b93a5e8a",
   "opponents": [
     {
       "cfg": "after_wildcard",
