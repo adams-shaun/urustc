@@ -982,9 +982,11 @@ fn simplify_function(
             let mut changed = level >= 3
                 && object_slots
                 && run_pass(context, &READ_PACKED_FIELDS, c"read_packed_fields")?;
-            // Before a copy of an object is split into words.
+            // Before a copy of an object is split into words, which the first
+            // round does.
             changed = level >= 3
                 && object_slots
+                && round == 1
                 && run_pass(context, &READ_ORIGINALS, c"read_originals")?
                 || changed;
             changed = crate::compat::cpp_try!(run_pass(
