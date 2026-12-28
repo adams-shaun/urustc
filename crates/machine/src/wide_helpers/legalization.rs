@@ -144,8 +144,8 @@ fn install_helper_call(
     symbol: SymbolId,
 ) -> Result<(), StringError> {
     let first = operands.len() as u32;
-    for i in 0..count as usize {
-        vector::push(operands, inst.ops[i])?;
+    for &op in &inst.ops[..count as usize] {
+        vector::push(operands, op)?;
     }
     let mut call = make_instruction(Opcode::Call, inst.r#type);
     call.ops[0] = Value::symbol(symbol);

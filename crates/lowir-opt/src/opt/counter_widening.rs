@@ -1035,8 +1035,8 @@ impl AccumulatorWidening<'_, '_> {
                 }
                 continue;
             }
-            for k in 0..if inst.op == Opcode::Unary { 1 } else { 2 } {
-                if !self.narrow_operand(loop_id, inst.ops[k], kNoId, &mut gain) {
+            for &operand in &inst.ops[..if inst.op == Opcode::Unary { 1 } else { 2 }] {
+                if !self.narrow_operand(loop_id, operand, kNoId, &mut gain) {
                     return false;
                 }
             }

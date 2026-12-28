@@ -1236,8 +1236,8 @@ impl ShortLoopUnrolling<'_, '_> {
                                 )
                             ));
                         } else {
-                            for o in 0..3 {
-                                inst.ops[o] = self.mapped(inst.ops[o]);
+                            for op in &mut inst.ops[..3] {
+                                *op = self.mapped(*op);
                             }
                         }
                         let result = inst.result;
@@ -1629,8 +1629,8 @@ impl ShortLoopUnrolling<'_, '_> {
             let mut on = self.mapped(s.truth);
             if s.compare != kNoId {
                 let mut test = r!(self.body(), instructions, s.compare);
-                for k in 0..2 {
-                    test.ops[k] = self.mapped(test.ops[k]);
+                for op in &mut test.ops[..2] {
+                    *op = self.mapped(*op);
                 }
                 let of = r!(self.body(), temps, test.result).r#type;
                 on = crate::compat::cpp_try!(self.emit(left, &mut x, test, of, false));
@@ -1639,9 +1639,9 @@ impl ShortLoopUnrolling<'_, '_> {
             let mut leave = r!(body, instructions, r!(body, blocks, s.latch).last);
             let tail = r!(body, instructions, r!(body, blocks, s.pre).last).ops[2].index;
             leave.ops[0] = on;
-            for k in 1..3 {
-                if leave.ops[k].index == s.header {
-                    leave.ops[k] = Value::block(tail);
+            for op in &mut leave.ops[1..3] {
+                if op.index == s.header {
+                    *op = Value::block(tail);
                 }
             }
             crate::compat::cpp_try!(self.emit(left, &mut x, leave, none, false));

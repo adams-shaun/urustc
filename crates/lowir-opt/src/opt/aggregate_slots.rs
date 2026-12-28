@@ -936,14 +936,8 @@ impl SlotAnalysis {
             .call_signature(inst)
             .filter(|sig| !program.parameter_address_is_null(sig));
         filled.clear();
-        for k in 0..3 {
-            escape(
-                tmps,
-                slots,
-                address_d.as_ref(),
-                facts_d.as_ref(),
-                inst.ops[k],
-            );
+        for &op in &inst.ops[..3] {
+            escape(tmps, slots, address_d.as_ref(), facts_d.as_ref(), op);
         }
         let mut read = |k, v: Value| -> Result<(), BadAlloc> {
             let is_indirect_result = sig.is_some_and(|sig| {
@@ -2357,12 +2351,12 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                     while width > bytes.wrapping_sub(offset) {
                         width /= 2;
                     }
-                    for side in 0..2 {
+                    for &op in &inst.ops[..2] {
                         let mut a = SlotAddress {
                             slot: kNoId,
                             offset: 0,
                         };
-                        if address(self, inst.ops[side], &mut a) && a.offset >= 0 {
+                        if address(self, op, &mut a) && a.offset >= 0 {
                             while width > 1
                                 && ((a.offset as u64).wrapping_add(offset) % 8).wrapping_add(width)
                                     > 8
@@ -2820,8 +2814,8 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                 }
             }
         }
-        for s in 0..self.first_field.len() {
-            if self.first_field[s] != kNoId {
+        for &entry in &self.first_field {
+            if entry != kNoId {
                 return true;
             }
         }

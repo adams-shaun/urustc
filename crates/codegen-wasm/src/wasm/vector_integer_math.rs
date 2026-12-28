@@ -45,8 +45,8 @@ impl Selector<'_> {
             self.value(inst.ops[1], vector)?;
             self.out_.emit(Op::I16x8Q15mulrSatS, &[])?;
             // SSE's sole overflow wraps, while Wasm's q15 operation saturates.
-            for i in 0..2 {
-                self.value(inst.ops[i], vector)?;
+            for &op in &inst.ops[..2] {
+                self.value(op, vector)?;
                 self.vector_constant(Literal {
                     low: 0x8000800080008000,
                     high: 0x8000800080008000,
@@ -57,8 +57,8 @@ impl Selector<'_> {
             self.out_.emit(Op::V128Xor, &[])?;
         } else if op == VectorOp::Pmuludq || op == VectorOp::Pmuldq {
             let even = [0, 1, 2, 3, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7];
-            for i in 0..2 {
-                self.vector_shuffle(inst.ops[i], inst.ops[i], &even)?;
+            for &op in &inst.ops[..2] {
+                self.vector_shuffle(op, op, &even)?;
             }
             self.out_.emit(
                 if op == VectorOp::Pmuldq {

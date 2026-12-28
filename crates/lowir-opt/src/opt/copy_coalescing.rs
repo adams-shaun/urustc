@@ -472,8 +472,8 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                 } else {
                     from_slot
                 };
-                for k in 0..self.pending.len() {
-                    if self.pending[k].slot == slot {
+                for (k, store) in self.pending.iter().enumerate() {
+                    if store.slot == slot {
                         waiting = k;
                     }
                 }

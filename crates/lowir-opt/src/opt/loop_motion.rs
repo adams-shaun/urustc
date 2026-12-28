@@ -743,8 +743,8 @@ impl LoopMotion<'_, '_> {
                     } else {
                         let (start, end) = self.chains[chain as usize - 1];
                         if self.order[end - 1] == i {
-                            for at in start..end {
-                                append(body, self.order[at]);
+                            for &block in self.order.iter().take(end).skip(start) {
+                                append(body, block);
                             }
                         }
                     }

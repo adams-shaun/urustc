@@ -146,9 +146,9 @@ impl<'q> Selecting<'q> {
             *f = f.wrapping_add(1);
         }
         let mut items = 0u64;
-        for b in 0..self.state_.blocks_.len() {
-            if self.state_.blocks_[b].reachable {
-                items = items.wrapping_add(self.state_.blocks_[b].count.wrapping_add(1) as u64);
+        for block in &self.state_.blocks_ {
+            if block.reachable {
+                items = items.wrapping_add(block.count.wrapping_add(1) as u64);
             }
         }
         let (stats, state) = self.stats_state();
@@ -272,8 +272,7 @@ impl<'q> Selecting<'q> {
                 return Ok(());
             }
             let mut candidates = Vec::new();
-            for t in 0..self.state_.temps_.len() {
-                let info = self.state_.temps_[t];
+            for (t, &info) in self.state_.temps_.iter().enumerate() {
                 if info.flags & TF_GLOBAL != 0
                     && info.flags & TF_DEFINED != 0
                     && info.flags & (TF_ALIAS | TF_DEAD | TF_LAZY) == 0

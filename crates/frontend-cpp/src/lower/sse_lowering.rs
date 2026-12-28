@@ -147,8 +147,8 @@ impl<'p, 'a, 'u> FunctionLowering<'p, 'a, 'u> {
         if form.vector_result && !crate::compat::cpp_try!(self.lowering_.register_vector(shape)) {
             return Ok(false);
         }
-        for i in 0..call.count as usize {
-            let arg_ty = call.types[i].must();
+        for ty in &call.types[..call.count as usize] {
+            let arg_ty = ty.must();
             if arg_ty.kind == SK::Vector
                 && !crate::compat::cpp_try!(self.lowering_.register_vector(arg_ty))
             {
@@ -160,8 +160,8 @@ impl<'p, 'a, 'u> FunctionLowering<'p, 'a, 'u> {
             form.floating = IsFloating(lane.unqualified_type());
             form.lane_bytes = crate::compat::cpp_try!(self.lowering_.size_of(lane, 0)) as u32;
         }
-        for i in 0..call.count as usize {
-            let source = call.types[i].must();
+        for ty in &call.types[..call.count as usize] {
+            let source = ty.must();
             if source.kind == SK::Vector {
                 let lane = source.element_type().must();
                 form.source_floating = IsFloating(lane.unqualified_type());

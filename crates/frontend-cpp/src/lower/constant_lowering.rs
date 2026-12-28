@@ -381,8 +381,7 @@ pub fn PreserveStaticOffsets(data: &mut StaticData, pointer_bytes: u8) -> Result
         &mut items,
         data.items.len().wrapping_add(16),
     ));
-    for i in first..data.items.len() {
-        let item = &data.items[i];
+    for item in data.items.iter().skip(first) {
         let mut align = 1;
         let size = DataItemBytes(item, &mut align, pointer_bytes);
         if item.kind == DataItemKind::Scalar && offset & align.wrapping_sub(1) != 0 {

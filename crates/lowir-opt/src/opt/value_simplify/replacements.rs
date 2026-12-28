@@ -896,8 +896,8 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             Opcode::Copy => def.r#type.is_integer() && self.boolean(def.ops[0], depth + 1),
             Opcode::Binary => {
                 if def.r#type.is_integer() && BinaryOp(def.sub) == BinaryOp::And {
-                    for k in 0..2 {
-                        if literal_constant(self.body(), def.ops[k], &mut c)
+                    for &op in &def.ops[..2] {
+                        if literal_constant(self.body(), op, &mut c)
                             && c.kind == ValueKind::Integer
                             && c.bits.low <= 1
                             && c.bits.high == 0

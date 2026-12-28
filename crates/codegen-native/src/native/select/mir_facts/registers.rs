@@ -112,8 +112,7 @@ pub fn simple_inst(inst: &Inst) -> bool {
         | Op::Nop => {}
         _ => return false,
     }
-    for k in 0..inst.nops as usize {
-        let op = &inst.ops[k];
+    for op in &inst.ops[..inst.nops as usize] {
         if (op.kind == OperandKind::Mem && op.symbol != kNoId)
             || op.kind == OperandKind::Symbol
             || (op.kind == OperandKind::Imm && op.imm as i32 as i64 != op.imm)

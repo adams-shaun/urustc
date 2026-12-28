@@ -2620,8 +2620,12 @@ impl<'q> Selecting<'q> {
             let body = self.body();
             let reads = |inst: &Inst| {
                 let mut read = 0u32;
-                for k in (if hoistable_move(inst) { 1 } else { 0 })..inst.nops as usize {
-                    let op = &inst.ops[k];
+                for op in inst
+                    .ops
+                    .iter()
+                    .take(inst.nops as usize)
+                    .skip(if hoistable_move(inst) { 1 } else { 0 })
+                {
                     if op.kind == OperandKind::Reg && op.reg < 32 {
                         read |= 1u32 << op.reg;
                     } else if op.kind == OperandKind::Mem {
@@ -2776,8 +2780,7 @@ impl<'q> Selecting<'q> {
                     continue;
                 }
                 let mut read = 0u32;
-                for k in 0..setter.nops as usize {
-                    let op = &setter.ops[k];
+                for op in &setter.ops[..setter.nops as usize] {
                     if op.kind == OperandKind::Reg && op.reg < 32 {
                         read |= 1u32 << op.reg;
                     } else if op.kind == OperandKind::Mem {

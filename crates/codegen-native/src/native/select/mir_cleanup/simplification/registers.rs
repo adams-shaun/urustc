@@ -16,8 +16,7 @@ fn mem_gprs(op: &Operand) -> u32 {
 
 fn inst_gprs_from(inst: &Inst, start: usize) -> u32 {
     let mut regs = 0u32;
-    for k in start..inst.nops as usize {
-        let op = &inst.ops[k];
+    for op in inst.ops.iter().take(inst.nops as usize).skip(start) {
         regs |= if op.kind == OperandKind::Reg {
             gpr_bit(op.reg)
         } else {
@@ -625,11 +624,9 @@ fn sink_lea_steps_across_jcc(function: &mut Function, live_in: &[u32], held: u32
                     falls = false;
                 }
                 Op::EhPush => {
-                    for k in 0..inst.nops as usize {
-                        if inst.ops[k].kind == OperandKind::Label
-                            && (inst.ops[k].symbol as usize) < n
-                        {
-                            let t = inst.ops[k].symbol as usize;
+                    for op in &inst.ops[..inst.nops as usize] {
+                        if op.kind == OperandKind::Label && (op.symbol as usize) < n {
+                            let t = op.symbol as usize;
                             pred_count[t] = pred_count[t].saturating_add(1);
                         }
                     }

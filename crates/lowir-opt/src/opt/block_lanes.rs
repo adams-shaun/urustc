@@ -411,13 +411,13 @@ impl BlockLanes<'_, '_> {
             }
         }
         for known in &self.nodes {
-            for lane in 0..if known.kind >= NodeKind::Loaded {
+            for &value in &known.lanes[..if known.kind >= NodeKind::Loaded {
                 self.lanes as usize
             } else {
                 0
-            } {
+            }] {
                 for other in 0..self.lanes as usize {
-                    if known.lanes[lane] == lanes[other] {
+                    if value == lanes[other] {
                         return self.add_gather(lanes);
                     }
                 }
@@ -642,9 +642,9 @@ impl BlockLanes<'_, '_> {
                     } else {
                         self.lanes as usize
                     };
-                    for lane in 0..packed {
-                        if !node.lanes[lane].is(ValueKind::Temp)
-                            || self.lane_type.is_integer() && self.same_block(b, node.lanes[lane])
+                    for value in &node.lanes[..packed] {
+                        if !value.is(ValueKind::Temp)
+                            || self.lane_type.is_integer() && self.same_block(b, *value)
                         {
                             gain = gain.wrapping_sub(1);
                         }

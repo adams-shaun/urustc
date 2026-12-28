@@ -1831,8 +1831,8 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                         return false;
                     }
                     let mut uses = false;
-                    for k in 0..3 {
-                        if is_slot(inst.ops[k], &tracked) {
+                    for &op in &inst.ops[..3] {
+                        if is_slot(op, &tracked) {
                             uses = true;
                         }
                     }

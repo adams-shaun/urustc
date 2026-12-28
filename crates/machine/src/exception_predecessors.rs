@@ -14,8 +14,7 @@ pub fn exception_predecessors(
     preds: &mut Vec<u32>,
 ) -> Result<bool, BadAlloc> {
     let mut landing = Vec::new();
-    for b in 0..eh.eh_landing_index_.len() {
-        let index = eh.eh_landing_index_[b];
+    for (b, &index) in eh.eh_landing_index_.iter().enumerate() {
         if index == kNoId {
             continue;
         }

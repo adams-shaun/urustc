@@ -490,8 +490,8 @@ fn compile_assembly_items(
         return Ok(false);
     }
     let mut link_stats = LinkStats::default();
-    if !options.output.is_empty()
-        && !link_executable(
+    let done = options.output.is_empty()
+        || link_executable(
             &mut objects,
             &options.output,
             error,
@@ -499,12 +499,9 @@ fn compile_assembly_items(
             options.target,
             true,
             true,
-        )?
-    {
-        return Ok(false);
-    }
+        )?;
     #[cfg(not(feature = "telemetry-off"))]
-    if let Some(stats_line) = stats_line {
+    if done && let Some(stats_line) = stats_line {
         let mut line = crate::compat::stream::DiagnosticStream::new();
         line.insert(b"native assembly_items=1 sections=");
         line.insert_size(object_stats.sections as usize);
@@ -512,5 +509,5 @@ fn compile_assembly_items(
         line.insert_size(object_stats.symbols as usize);
         stats_line.move_assign(line.str()?);
     }
-    Ok(true)
+    Ok(done)
 }

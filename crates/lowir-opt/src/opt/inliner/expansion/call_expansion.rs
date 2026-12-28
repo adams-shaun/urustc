@@ -60,9 +60,9 @@ pub(super) fn fold_high_products(
                         .wrapping_sub(kHighProductCost);
                 folded_d[shift_res] = 1;
                 folded_d[prod_res] = 2;
-                for k in 0..2 {
-                    if product.ops[k].is(ValueKind::Temp) {
-                        let op_t = tmps.expect(product.ops[k].index);
+                for op in &product.ops[..2] {
+                    if op.is(ValueKind::Temp) {
+                        let op_t = tmps.expect(op.index);
                         if uses_r[op_t] == 1 {
                             let def = insts.expect(temps_s[op_t].def);
                             saved = saved.wrapping_add(crate::compat::cpp_try!(

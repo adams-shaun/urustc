@@ -5,6 +5,8 @@
 //! forwarding it to the C library's allocator, so the request made from the
 //! start-up initializer list is seen.
 #![cfg(not(miri))]
+// Another `safe` or pointer type than std's declaration, for the same ABI.
+#![allow(suspicious_runtime_symbol_definitions)]
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 

@@ -227,7 +227,7 @@ fn aarch64_constraint(
             RegisterBank::Gpr,
             if link_register { 1 << 30 } else { 0x1fff_ffff },
         )?,
-        b'w' | b'x' | b'y' => registers(
+        b'w'..=b'y' => registers(
             packet,
             alt,
             RegisterBank::Vector,
@@ -242,7 +242,7 @@ fn aarch64_constraint(
         b'm' | b'o' | b'Q' => alt.locations |= AL_MEMORY,
         b'S' => alt.locations |= AL_SYMBOL,
         b'Z' => range(packet, alt, 0, 0)?,
-        b'I' | b'J' | b'K' | b'L' => {
+        b'I'..=b'L' => {
             let domain = Immediate {
                 kind: if code == b'I' {
                     ImmediateKind::ArmAdd

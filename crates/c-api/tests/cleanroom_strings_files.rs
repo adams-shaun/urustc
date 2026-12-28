@@ -18,6 +18,8 @@
 //! interposers work before the Rust runtime starts and while threads exit.
 //! The observed thread is named by its `pthread_self` value; one recording
 //! runs at a time.
+// Another `safe` or pointer type than std's declaration, for the same ABI.
+#![allow(suspicious_runtime_symbol_definitions)]
 
 use std::alloc::Layout;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};

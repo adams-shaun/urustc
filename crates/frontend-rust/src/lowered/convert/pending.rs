@@ -127,9 +127,14 @@ impl Bodies {
             patches: &mut self.patches,
             signatures: &mut self.signatures,
         };
-        for index in self.modules.len()..p.assembly_globals.len() {
+        for (index, &global) in p
+            .assembly_globals
+            .iter()
+            .enumerate()
+            .skip(self.modules.len())
+        {
             let first = writer.patches.len();
-            let parts = writer.assembly(p.assembly_globals[index], None);
+            let parts = writer.assembly(global, None);
             self.modules.push(Ready {
                 index,
                 blocks: 0,

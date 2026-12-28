@@ -16,8 +16,8 @@ fn transfer(inst: &Inst) -> bool {
         && simple_inst(inst)
 }
 fn names(inst: &Inst, r: Reg) -> bool {
-    for k in 0..inst.nops as usize {
-        if inst.ops[k].uses_reg(r) {
+    for op in &inst.ops[..inst.nops as usize] {
+        if op.uses_reg(r) {
             return true;
         }
     }

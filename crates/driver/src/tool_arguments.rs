@@ -121,10 +121,7 @@ pub(super) fn consume_joined_or_separate_option<E: From<BadAlloc> + From<StringE
         consume_required_option_argument(args, i, option, expected, error)?;
         return Ok(true);
     }
-    if starts_with(args[*i].as_bytes(), option) && args[*i].len() > option.len() {
-        return Ok(true);
-    }
-    Ok(false)
+    Ok(starts_with(args[*i].as_bytes(), option) && args[*i].len() > option.len())
 }
 pub(super) fn consume_emit_flag<E: From<BadAlloc> + From<StringError>>(
     args: &mut Vec<ByteString>,

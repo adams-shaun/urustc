@@ -532,8 +532,8 @@ fn reads_or_writes(inst: &Inst, r: Reg) -> bool {
         }
         _ => return true,
     }
-    for k in 0..inst.nops as usize {
-        if inst.ops[k].uses_reg(r) {
+    for op in &inst.ops[..inst.nops as usize] {
+        if op.uses_reg(r) {
             return true;
         }
     }
@@ -1765,8 +1765,8 @@ fn consumes_low32(inst: &Inst, r: Reg) -> bool {
     if !plain_gpr(&inst.ops[0]) || inst.ops[0].reg != r || !narrow_kind(inst.r#type) {
         return false;
     }
-    for k in 1..inst.nops as usize {
-        if inst.ops[k].kind != OperandKind::Imm && !plain_gpr(&inst.ops[k]) {
+    for op in inst.ops.iter().take(inst.nops as usize).skip(1) {
+        if op.kind != OperandKind::Imm && !plain_gpr(op) {
             return false;
         }
     }
@@ -1952,8 +1952,8 @@ impl FrameWrites {
                 || opcode(inst) == Op::Test
                 || opcode(inst) == Op::Bt
             {
-                for k in 0..inst.nops as usize {
-                    if frame_based(&inst.ops[k]) && !fixed_frame(&inst.ops[k]) {
+                for op in &inst.ops[..inst.nops as usize] {
+                    if frame_based(op) && !fixed_frame(op) {
                         this.all_ = true;
                     }
                 }
@@ -2089,10 +2089,10 @@ pub fn drop_repeated_compares(f: &mut Function) -> Result<u32, BadAlloc> {
             if opcode(inst) == Op::WideCmpBranch {
                 edge(inst.aux, mixed, &mut left, f);
             }
-            for k in 0..inst.nops as usize {
-                if inst.ops[k].kind == OperandKind::Label {
+            for op in &inst.ops[..inst.nops as usize] {
+                if op.kind == OperandKind::Label {
                     edge(
-                        inst.ops[k].symbol,
+                        op.symbol,
                         if tail && i + 2 >= end { end - 3 } else { mixed },
                         &mut left,
                         f,

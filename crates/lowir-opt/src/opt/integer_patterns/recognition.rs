@@ -221,16 +221,12 @@ impl<'a> IntegerPatterns<'a> {
             }
             return true;
         }
-        if def.op == Opcode::Binary
+        def.op == Opcode::Binary
             && BinaryOp(def.sub) == BinaryOp::Shl
             && self.constant(def.ops[0], r#type, &mut c)
             && is_integer(r#type, &c, 1)
             && (width == type_bits(r#type.kind())
                 || self.possible_bits(def.ops[1], r#type) < width as u64)
-        {
-            return true;
-        }
-        false
     }
     fn variable_power_division(
         &mut self,

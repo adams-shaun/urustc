@@ -30,8 +30,8 @@ fn frame_step_applies(inst: &Inst) -> bool {
     if inst.eh != 0 {
         return true;
     }
-    for k in 0..inst.nops as usize {
-        if frame_operand(&inst.ops[k]) {
+    for op in &inst.ops[..inst.nops as usize] {
+        if frame_operand(op) {
             return true;
         }
     }

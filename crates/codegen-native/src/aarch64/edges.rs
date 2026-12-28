@@ -97,8 +97,8 @@ impl EdgeQueries<'_> {
                 {
                     return Ok(false);
                 }
-                for i in 0..edge.count {
-                    if edge.moves[i].destination == dst {
+                for other in &edge.moves[..edge.count] {
+                    if other.destination == dst {
                         return Ok(false);
                     }
                 }
@@ -1041,8 +1041,8 @@ impl Selector<'_> {
         let end = self.out_.code.len() as u32;
         let mut ending = Vec::new();
         if self.out_.last_bound == end {
-            for label in 0..self.out_.labels.len() {
-                if self.out_.labels[label] == end {
+            for (label, &position) in self.out_.labels.iter().enumerate() {
+                if position == end {
                     vector::push(&mut ending, label as u32)?;
                 }
             }

@@ -603,8 +603,8 @@ impl<'q> Selecting<'q> {
             s.landing_sites_.clear();
             crate::compat::cpp_try!(vector::assign(&mut s.slot_offset_, body.slots.len(), 0,));
             s.extra_literals_.clear();
-            for i in 0..32 {
-                s.owner_[i] = kNoId;
+            for entry in &mut s.owner_[..32] {
+                *entry = kNoId;
             }
             s.occupied_ = 0;
             s.pinned_ = 0;

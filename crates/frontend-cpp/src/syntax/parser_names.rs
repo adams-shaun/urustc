@@ -1559,8 +1559,7 @@ impl<'a, E: ParserThrown, G> Staged<'a, E, G> {
         let state = &this.host().state;
         let j = templ.parameter_bases.get() as usize - 1;
         let bases = state.parameter_bases_.borrow();
-        for b in 0..bases[j].len() {
-            let base = bases[j][b];
+        for &base in &bases[j] {
             let index = base & !ParserState::<E>::kPackBase;
             let end = if base & ParserState::<E>::kPackBase != 0 {
                 arguments.len()

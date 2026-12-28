@@ -822,8 +822,7 @@ impl MirWriter<'_> {
             }
             crate::compat::cpp_try!(self.text_.push_back(b'\n'));
         }
-        for b in 0..f.bindings.len() {
-            let binding = &f.bindings[b];
+        for binding in &f.bindings {
             crate::compat::cpp_try!(self.text_.append(b"    "));
             crate::compat::cpp_try!(
                 self.text_

@@ -13,9 +13,9 @@ impl Selector<'_> {
         let predicate = self.vector_immediate(inst)? & 7;
         let vector = Type::scalar(TypeKind::V128);
         if predicate == 3 || predicate == 7 {
-            for i in 0..2 {
-                self.value(inst.ops[i], vector)?;
-                self.value(inst.ops[i], vector)?;
+            for &op in &inst.ops[..2] {
+                self.value(op, vector)?;
+                self.value(op, vector)?;
                 self.out_
                     .emit(if doubles { Op::F64x2Eq } else { Op::F32x4Eq }, &[])?;
             }

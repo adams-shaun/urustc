@@ -482,8 +482,8 @@ pub fn make_loop_latch(
     let id = crate::compat::cpp_try!(append_instruction(body, jump));
     insert_after(body, latch, kNoId, id);
     let mut last = 0;
-    for k in 0..body.layout.len() {
-        if in_loop(forest, r#loop, body.layout[k]) {
+    for (k, &block) in body.layout.iter().enumerate() {
+        if in_loop(forest, r#loop, block) {
             last = k;
         }
     }

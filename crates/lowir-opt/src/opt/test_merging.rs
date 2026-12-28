@@ -2610,10 +2610,8 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
             {
                 return false;
             }
-            for k in 0..2 {
-                if !inst.ops[k].is(ValueKind::None)
-                    && !self.invariant_value(r#loop, inst.ops[k], depth - 1)
-                {
+            for op in &inst.ops[..2] {
+                if !op.is(ValueKind::None) && !self.invariant_value(r#loop, *op, depth - 1) {
                     return false;
                 }
             }

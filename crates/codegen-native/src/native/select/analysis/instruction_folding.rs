@@ -871,11 +871,11 @@ impl<'q> Selecting<'q> {
                             && ctx.sunk_compare(&temp_info, id)
                         {
                             mark_fused_compare(&mut temp_info[res], stats);
-                            for k in 0..2 {
-                                if inst.ops[k].kind == ValueKind::None {
+                            for op in &inst.ops[..2] {
+                                if op.kind == ValueKind::None {
                                     continue;
                                 }
-                                let Some(vi) = resolve_temp(temps, ctx.alias, inst.ops[k]) else {
+                                let Some(vi) = resolve_temp(temps, ctx.alias, *op) else {
                                     continue;
                                 };
                                 let c = &mut temp_info[vi];

@@ -245,11 +245,9 @@ impl StrengthReduction<'_, '_> {
                 *extended = true;
                 temp = body.instructions[def as usize].ops[0].index;
             }
-            for k in 0..self.counters.len() {
-                if self.counters[k].phi == temp
-                    && (!*extended
-                        || (self.counters[k].no_wrap
-                            && self.counters[k].stride.kind == ValueKind::None))
+            for (k, counter) in self.counters.iter().enumerate() {
+                if counter.phi == temp
+                    && (!*extended || (counter.no_wrap && counter.stride.kind == ValueKind::None))
                 {
                     return k as i32;
                 }
@@ -1415,8 +1413,8 @@ impl StrengthReduction<'_, '_> {
                     }
                     cand.has_exit_target = true;
                 }
-                for k in 0..cand.used_latch_count as usize {
-                    if cand.used_latches[k] == use_block {
+                for &latch in &cand.used_latches[..cand.used_latch_count as usize] {
+                    if latch == use_block {
                         return;
                     }
                 }

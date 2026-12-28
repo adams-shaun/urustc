@@ -330,8 +330,8 @@ fn check_body(
     for unit in postorder(&s.units) {
         let lo = s.calls.partition_point(|f| f.0 < unit);
         let hi = s.calls.partition_point(|f| f.0 <= unit);
-        for k in lo..hi {
-            let (_, lint, node, at) = s.calls[k];
+        for &call in s.calls.iter().take(hi).skip(lo) {
+            let (_, lint, node, at) = call;
             let levels = node_levels(linter, def, file, (root, &parent), node)?;
             let message = match lint {
                 Lint::InvalidAtomicOrdering => super::atomics::INVALID,
@@ -362,8 +362,8 @@ fn check_body(
         }
         let lo = s.found.partition_point(|f| f.0 < unit);
         let hi = s.found.partition_point(|f| f.0 <= unit);
-        for k in lo..hi {
-            let (_, node, at) = s.found[k];
+        for &entry in s.found.iter().take(hi).skip(lo) {
+            let (_, node, at) = entry;
             let levels = node_levels(linter, def, file, (root, &parent), node)?;
             let message = match levels.level(Lint::StaticMutRefs) {
                 Level::Warn => DISCOURAGED,

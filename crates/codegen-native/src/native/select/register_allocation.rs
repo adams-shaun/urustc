@@ -786,10 +786,10 @@ impl<'q> Selecting<'q> {
                     let either = s.state_.level_ >= 3
                         && either_operand_ties(inst)
                         && s.resolve(inst.ops[0]) != s.resolve(inst.ops[1]);
-                    for k in 1..3 {
+                    for (k, &op) in inst.ops[..3].iter().enumerate().skip(1) {
                         crate::compat::cpp_try!(record(
                             s,
-                            inst.ops[k],
+                            op,
                             b,
                             early,
                             late,
@@ -866,9 +866,9 @@ impl<'q> Selecting<'q> {
         let n = state.blocks_.len();
         let mut segments = crate::compat::cpp_try!(SsaSegments::new(n as u32));
         let mut items = 0u64;
-        for b in 0..n {
-            if state.blocks_[b].reachable {
-                items = items.wrapping_add(state.blocks_[b].count.wrapping_add(1) as u64);
+        for block in &state.blocks_[..n] {
+            if block.reachable {
+                items = items.wrapping_add(block.count.wrapping_add(1) as u64);
             }
         }
         let mut walk =

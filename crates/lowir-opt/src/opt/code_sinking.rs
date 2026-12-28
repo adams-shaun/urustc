@@ -1223,8 +1223,8 @@ impl<'a, 'ctx> LatchSteps<'a, 'ctx> {
                 }
                 later = later || v.index == x;
                 read = read.wrapping_add(u32::from(v.index == y));
-                for k in 0..self.scaled.len() {
-                    if self.scaled[k].0 == v.index {
+                for (k, entry) in self.scaled.iter().enumerate() {
+                    if entry.0 == v.index {
                         read = read.wrapping_add(1);
                         multiple = k;
                     }
@@ -1322,8 +1322,8 @@ impl<'a, 'ctx> LatchSteps<'a, 'ctx> {
         while i != kNoId && body.instructions[i as usize].op == Opcode::Phi {
             let other = body.instructions[i as usize];
             let first = phi_incoming(body, &other, self.carriers[0]);
-            for k in 1..self.carriers.len() {
-                let next = phi_incoming(body, &other, self.carriers[k]);
+            for &carrier in self.carriers.iter().skip(1) {
+                let next = phi_incoming(body, &other, carrier);
                 if next != first && !same_literal(body, other.r#type, first, next) {
                     return Ok(false);
                 }
@@ -1378,17 +1378,17 @@ impl<'a, 'ctx> LatchSteps<'a, 'ctx> {
                 i = body.instructions[i as usize].next;
             }
             let mut last = 0;
-            for at in 0..body.layout.len() {
-                if self.carriers.contains(&body.layout[at]) {
+            for (at, block) in body.layout.iter().enumerate() {
+                if self.carriers.contains(block) {
                     last = at;
                 }
             }
             for &carrier in &self.carriers {
                 let term_id = body.blocks[carrier as usize].last;
                 let mut term = body.instructions[term_id as usize];
-                for k in 0..3 {
-                    if term.ops[k].is(ValueKind::Block) && term.ops[k].index == merge {
-                        term.ops[k] = Value::block(from);
+                for op in &mut term.ops[..3] {
+                    if op.is(ValueKind::Block) && op.index == merge {
+                        *op = Value::block(from);
                     }
                 }
                 body.instructions[term_id as usize] = term;

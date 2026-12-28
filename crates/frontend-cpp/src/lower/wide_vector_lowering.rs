@@ -41,8 +41,8 @@ impl<'p, 'a, 'u> FunctionLowering<'p, 'a, 'u> {
         if IsVector(call.result) {
             pieces = pieces.max(self.lowering_.size_of(call.result, 0)? / 16);
         }
-        for i in 0..call.count as usize {
-            let ty = call.types[i].must();
+        for argument in &call.types[..call.count as usize] {
+            let ty = argument.must();
             if IsVector(ty) {
                 pieces = pieces.max(self.lowering_.size_of(ty, 0)? / 16);
             }

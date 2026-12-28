@@ -13,8 +13,8 @@ impl Selector<'_> {
         let low = self.add_local(ValueType::I64)?;
         let high = self.add_local(ValueType::I64)?;
         let shift = self.add_local(ValueType::I64)?;
-        for i in 0..2 {
-            self.value(inst.ops[i], Type::scalar(TypeKind::V128))?;
+        for (i, &op) in inst.ops[..2].iter().enumerate() {
+            self.value(op, Type::scalar(TypeKind::V128))?;
             self.out_
                 .emit(Op::I64x2ExtractLane, &[((control >> (4 * i)) & 1).into()])?;
             self.out_

@@ -264,8 +264,7 @@ impl<'q> Selecting<'q> {
                 return def.extra_count != 0;
             }
             if def.op == Opcode::Select && depth < 4 {
-                for k in 1..3 {
-                    let v = def.ops[k];
+                for &v in &def.ops[1..3] {
                     if if v.kind == ValueKind::Integer {
                         self.literal(v).high != 0 || self.literal(v).low > 1
                     } else {
@@ -284,8 +283,7 @@ impl<'q> Selecting<'q> {
             {
                 let joined = BinaryOp(def.sub);
                 if joined == BinaryOp::And || joined == BinaryOp::Or || joined == BinaryOp::Xor {
-                    for k in 0..2 {
-                        let v = def.ops[k];
+                    for &v in &def.ops[..2] {
                         if if v.kind == ValueKind::Integer {
                             self.literal(v).high != 0 || self.literal(v).low > 1
                         } else {

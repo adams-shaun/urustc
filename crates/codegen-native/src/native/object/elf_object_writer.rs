@@ -623,8 +623,7 @@ impl<'a, const ELF32: bool> Encoder<'a, ELF32> {
                 self.shstrtab_
             } as u64,
         ));
-        for s in 1..self.sections_.len() {
-            let section = &self.sections_[s];
+        for section in self.sections_.iter().skip(1) {
             if section.r#type == kShtNobits {
                 continue;
             }

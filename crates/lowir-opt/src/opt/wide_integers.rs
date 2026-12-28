@@ -793,8 +793,8 @@ impl<'a, 'ctx> WideIntegers<'a, 'ctx> {
                         crate::compat::cpp_try!(self.compare(ComparePredicate::Ne, combined, zero));
                 }
             }
-            for k in 0..3 {
-                rewritten.ops[k] = crate::compat::cpp_try!(compose(self, rewritten.ops[k]));
+            for op in &mut rewritten.ops[..3] {
+                *op = crate::compat::cpp_try!(compose(self, *op));
             }
             let mut k = 0u32;
             while k < rewritten.extra_count {

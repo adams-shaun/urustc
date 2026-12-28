@@ -760,8 +760,8 @@ impl<'a> Wrapper<'a> {
                 }
             }
         }
-        for r in 0..32 {
-            self.rename_[r] = r as u32;
+        for (r, name) in self.rename_[..32].iter_mut().enumerate() {
+            *name = r as u32;
         }
         self.copies_.clear();
         for c in 19..=28 {
@@ -827,8 +827,8 @@ impl<'a> Wrapper<'a> {
         }
         vector::assign(&mut self.copy_unit_, blocks, 0)?;
         let mut work = Vec::new();
-        for b in 0..blocks {
-            if self.region_.region[b] != 0 {
+        for (b, &inside) in self.region_.region[..blocks].iter().enumerate() {
+            if inside != 0 {
                 vector::push(&mut work, b as u32)?;
             }
         }

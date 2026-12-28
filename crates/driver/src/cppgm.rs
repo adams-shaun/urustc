@@ -1063,16 +1063,16 @@ pub fn run_emit_ast_mode(
     let mut out = ClassicOutputStream::with_state(&mut file, state);
     out.insert_size(invocation.inputs.len());
     out.insert_bytes(b" translation units\n");
-    for i in 0..invocation.inputs.len() {
+    for (i, input) in invocation.inputs.iter().enumerate() {
         let result = (|| -> Result<i32, Failure> {
             let parse_start = host_metrics::steady_now();
-            let options = preprocessors.for_input(&invocation.inputs[i])?;
-            with_driver_source(options, &invocation.inputs[i], true, |unit| {
+            let options = preprocessors.for_input(input)?;
+            with_driver_source(options, input, true, |unit| {
                 if !unit.parsed() {
                     error_line(unit.error().as_bytes(), cout, cerr);
                     if stats {
                         report_ast_stats(
-                            &invocation.inputs[i],
+                            input,
                             &unit,
                             milliseconds_since(parse_start),
                             0.0,
@@ -1091,7 +1091,7 @@ pub fn run_emit_ast_mode(
                 out.insert_bytes(b"end translation unit\n");
                 if stats {
                     report_ast_stats(
-                        &invocation.inputs[i],
+                        input,
                         &unit,
                         parse_ms,
                         milliseconds_since(print_start),
@@ -1104,7 +1104,7 @@ pub fn run_emit_ast_mode(
         })();
         match result {
             Err(e @ Failure::Preprocess(_)) => {
-                path_error(&invocation.inputs[i], &e, cout, cerr);
+                path_error(input, &e, cout, cerr);
                 return Ok(1);
             }
             Ok(0) => {}
@@ -1153,11 +1153,11 @@ fn run_emit_analyzed_mode(
     let mut out = ClassicOutputStream::with_state(&mut file, state);
     out.insert_size(invocation.inputs.len());
     out.insert_bytes(b" translation units\n");
-    for i in 0..invocation.inputs.len() {
+    for (i, input) in invocation.inputs.iter().enumerate() {
         let result = (|| -> Result<i32, Failure> {
             let parse_start = host_metrics::steady_now();
-            let options = preprocessors.for_input(&invocation.inputs[i])?;
-            with_driver_source(options, &invocation.inputs[i], false, |unit| {
+            let options = preprocessors.for_input(input)?;
+            with_driver_source(options, input, false, |unit| {
                 if !unit.parsed() {
                     error_line(unit.error().as_bytes(), cout, cerr);
                     return Ok(1);
@@ -1189,19 +1189,14 @@ fn run_emit_analyzed_mode(
                     out.insert_bytes(b"end translation unit\n");
                     if stats {
                         report_types_stats(
-                            &invocation.inputs[i],
+                            input,
                             &unit,
                             &graph,
                             (parse_ms, analyze_ms, milliseconds_since(print_start)),
                             (cout, cerr),
                         );
                         if semantics {
-                            report_semantics_stats(
-                                &invocation.inputs[i],
-                                graph.graph(),
-                                cout,
-                                cerr,
-                            );
+                            report_semantics_stats(input, graph.graph(), cout, cerr);
                         }
                     }
                     Ok(0)
@@ -1210,7 +1205,7 @@ fn run_emit_analyzed_mode(
         })();
         match result {
             Err(e @ Failure::Preprocess(_)) => {
-                path_error(&invocation.inputs[i], &e, cout, cerr);
+                path_error(input, &e, cout, cerr);
                 return Ok(1);
             }
             Ok(0) => {}
@@ -1261,12 +1256,12 @@ pub fn run_emit_lowir_mode(
             });
             let mut front_ms = 0.0;
             let mut lower_ms = 0.0;
-            for i in 0..invocation.inputs.len() {
+            for input in &invocation.inputs {
                 let result = (|| -> Result<i32, Failure> {
                     let front_start = host_metrics::steady_now();
-                    let options = preprocessors.for_input(&invocation.inputs[i])?;
+                    let options = preprocessors.for_input(input)?;
                     lowering.set_exceptions(options.modes.exceptions);
-                    with_driver_source(options, &invocation.inputs[i], false, |unit| {
+                    with_driver_source(options, input, false, |unit| {
                         if !unit.parsed() {
                             error_line(unit.error().as_bytes(), cout, cerr);
                             return Ok(1);
@@ -1367,7 +1362,7 @@ pub fn run_emit_lowir_mode(
                 })();
                 match result {
                     Err(e @ Failure::Preprocess(_)) => {
-                        path_error(&invocation.inputs[i], &e, cout, cerr);
+                        path_error(input, &e, cout, cerr);
                         return Ok(std::ops::ControlFlow::Break(1));
                     }
                     Ok(0) => {}

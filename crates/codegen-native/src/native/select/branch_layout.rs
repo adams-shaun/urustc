@@ -119,10 +119,10 @@ fn hash_inst_mapped(hash: &mut u64, inst: &Inst, target: Option<&[u32]>) {
     add(inst.aux2 as u64);
     add(inst.eh as u64);
     add(inst.nops as u64);
-    for k in 0..inst.nops as usize {
+    for &operand in &inst.ops[..inst.nops as usize] {
         let op = match target {
-            Some(t) => shared_operand(inst.ops[k], t),
-            None => inst.ops[k],
+            Some(t) => shared_operand(operand, t),
+            None => operand,
         };
         add(op.kind.0 as u64);
         add(op.access.0 as u64);
@@ -1174,9 +1174,9 @@ impl<'q> Selecting<'q> {
                         if opcode(inst) == Op::WideCmpBranch {
                             crate::compat::cpp_try!(reach(live, work, inst.aux));
                         }
-                        for k in 0..inst.nops as usize {
-                            if inst.ops[k].kind == OperandKind::Label {
-                                crate::compat::cpp_try!(reach(live, work, inst.ops[k].symbol,));
+                        for op in &inst.ops[..inst.nops as usize] {
+                            if op.kind == OperandKind::Label {
+                                crate::compat::cpp_try!(reach(live, work, op.symbol,));
                             }
                         }
                     }

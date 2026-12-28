@@ -609,8 +609,8 @@ impl<'a> CTagComposite<'a> {
 
     fn propagate_reuse(&mut self) -> Result<(), BadAlloc> {
         let mut pending = Vec::new();
-        for i in 0..self.records.len() {
-            if self.records[i].reuse != Self::Either {
+        for (i, record) in self.records.iter().enumerate() {
+            if record.reuse != Self::Either {
                 vector::push(&mut pending, i as u32)?;
             }
         }

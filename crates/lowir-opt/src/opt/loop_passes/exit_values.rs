@@ -521,15 +521,14 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             } else {
                 kNoId
             };
-            if symbol != kNoId
-                && program.symbols[symbol as usize].kind != SymbolKind::Unresolved
-                && (!is_function_kind(program.symbols[symbol as usize].kind)
-                    || runtime == 0
-                    || program.symbols[symbol as usize].metadata.object != runtime)
-            {
-                return false;
+            if symbol == kNoId {
+                return true;
             }
-            true
+            let symbol = &program.symbols[symbol as usize];
+            symbol.kind == SymbolKind::Unresolved
+                || is_function_kind(symbol.kind)
+                    && runtime != 0
+                    && symbol.metadata.object == runtime
         }
     }
     pub(super) fn fill_available(&self) -> bool {
@@ -1237,8 +1236,8 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                             }
                         }
                     } else {
-                        for k in 0..3 {
-                            if loop_value(inst.ops[k]) {
+                        for (k, &op) in inst.ops[..3].iter().enumerate() {
+                            if loop_value(op) {
                                 crate::compat::cpp_try!(vector::push(&mut reads, (i, k as u32),));
                             }
                         }

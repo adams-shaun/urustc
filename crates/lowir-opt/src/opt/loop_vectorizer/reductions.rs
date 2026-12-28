@@ -996,8 +996,8 @@ impl LoopVectorizer<'_, '_> {
                         return Ok(false);
                     }
                 }
-                for j in 0..k {
-                    if locate(p, self.lane_cells[j].base).root == object {
+                for cell in &self.lane_cells[..k] {
+                    if locate(p, cell.base).root == object {
                         return Ok(false);
                     }
                 }
@@ -1610,8 +1610,9 @@ impl LoopVectorizer<'_, '_> {
                     let own = Value::temp(inst.result);
                     for &id in &self.code {
                         let user = r!(p, instructions, id);
-                        for k in if user.op == Opcode::Select { 1 } else { 0 }..3 {
-                            if user.ops[k] == own {
+                        let first = usize::from(user.op == Opcode::Select);
+                        for &operand in &user.ops[first..3] {
+                            if operand == own {
                                 return false;
                             }
                         }

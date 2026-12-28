@@ -512,8 +512,8 @@ impl Body<'_, '_> {
                 keep(receiver);
             }
         }
-        for at in 0..self.nodes.len() {
-            match ast.node(NodeId::from_index(self.nodes[at].0)).kind {
+        for entry in self.nodes.iter() {
+            match ast.node(NodeId::from_index(entry.0)).kind {
                 Kind::Unary {
                     op: UnOp::Deref | UnOp::Borrow | UnOp::BorrowMut | UnOp::RawConst | UnOp::RawMut,
                     operand: value,

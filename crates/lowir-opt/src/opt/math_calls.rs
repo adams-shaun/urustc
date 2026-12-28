@@ -295,8 +295,7 @@ impl<'a, 'ctx> SinCos<'a, 'ctx> {
                 if exited && reached.is_empty() {
                     crate::compat::cpp_try!(find_handler_reached(cfg, &mut reached));
                 }
-                for k in first + 1..self.calls.len() {
-                    let call = &self.calls[k];
+                for (k, call) in self.calls.iter().enumerate().skip(first + 1) {
                     if call.done
                         || call.x != head.x
                         || body.instructions[call.id as usize].r#type != r#type

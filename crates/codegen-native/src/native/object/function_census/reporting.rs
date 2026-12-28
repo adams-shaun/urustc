@@ -51,9 +51,9 @@ fn block_successors(
                 k = k.wrapping_add(1);
             }
         } else if op == Op::Jcc || op == Op::Jmp || op == Op::EhPush || op == Op::WideCmpBranch {
-            for k in 0..inst.nops as usize {
-                if inst.ops[k].kind == OperandKind::Label && inst.ops[k].symbol < count {
-                    crate::compat::cpp_try!(add_successor(successors, inst.ops[k].symbol));
+            for op in &inst.ops[..inst.nops as usize] {
+                if op.kind == OperandKind::Label && op.symbol < count {
+                    crate::compat::cpp_try!(add_successor(successors, op.symbol));
                 }
             }
             if op == Op::WideCmpBranch && inst.aux < count {
@@ -222,9 +222,8 @@ fn append_loops(
                 if (op >= Op::EhPush && op <= Op::CatchAll) || inst.eh != 0 {
                     eh = eh.wrapping_add(1);
                 }
-                for k in 0..inst.nops as usize {
-                    frame_operands =
-                        frame_operands.wrapping_add(frame_operand(&inst.ops[k]) as u64);
+                for op in &inst.ops[..inst.nops as usize] {
+                    frame_operands = frame_operands.wrapping_add(frame_operand(op) as u64);
                 }
                 i = i.wrapping_add(1);
             }

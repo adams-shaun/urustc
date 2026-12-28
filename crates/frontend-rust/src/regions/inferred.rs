@@ -123,8 +123,7 @@ impl Rx<'_> {
         while let Some(at) = queue.pop() {
             queued[at as usize] = false;
             if self.infer_pass(&mut nodes, &index, at) {
-                for i in 0..nodes[at as usize].users.len() {
-                    let user = nodes[at as usize].users[i];
+                for &user in &nodes[at as usize].users {
                     if !queued[user as usize] {
                         queued[user as usize] = true;
                         queue.push(user);

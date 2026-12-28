@@ -270,9 +270,6 @@ impl<'a, E: ParserThrown, G: ConstraintDeps<'a, E>> Staged<'a, E, G> {
                 }
             }
         }
-        if !this.st().expect(TokenKind::OP_SEMICOLON)? {
-            return Ok(false);
-        }
-        Ok(true)
+        this.st().expect(TokenKind::OP_SEMICOLON)
     }
 }

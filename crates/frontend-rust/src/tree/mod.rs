@@ -352,7 +352,7 @@ impl TreeBuilder {
             return Err(error);
         }
         let nodes = if self.nodes.len() < COPY_LIMIT {
-            let nodes = self.nodes.as_slice().to_vec();
+            let nodes = self.nodes.to_vec();
             self.nodes.clear();
             nodes
         } else {

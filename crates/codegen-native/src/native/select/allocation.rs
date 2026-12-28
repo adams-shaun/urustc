@@ -96,8 +96,7 @@ pub fn landing_edges(
     {
         let mut edges = Vec::new();
         let mut landing_block = Vec::new();
-        for b in 0..state.eh_.eh_landing_index_.len() {
-            let index = state.eh_.eh_landing_index_[b];
+        for (b, &index) in state.eh_.eh_landing_index_.iter().enumerate() {
             if index == kNoId {
                 continue;
             }

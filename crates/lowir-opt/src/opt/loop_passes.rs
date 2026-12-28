@@ -1484,8 +1484,8 @@ fn frees_one(
                 for j in 0..=steps.len() {
                     let y =
                         &body.instructions[if j < steps.len() { steps[j] } else { load } as usize];
-                    for q in 0..(if y.op == Opcode::Load { 1 } else { 3 }) {
-                        chain = chain.wrapping_add(u32::from(y.ops[q] == v));
+                    for &operand in &y.ops[..if y.op == Opcode::Load { 1 } else { 3 }] {
+                        chain = chain.wrapping_add(u32::from(operand == v));
                     }
                 }
                 frees = chain == loop_reads[v.index as usize];
@@ -1506,8 +1506,8 @@ fn movable_step(d: InstId, body: &FunctionBody, invariance: LoopInvariance<'_>) 
         return false;
     }
     let mut ok = true;
-    for k in 1..3 {
-        ok = ok && invariance.is_invariant(def.ops[k]);
+    for &op in &def.ops[1..3] {
+        ok = ok && invariance.is_invariant(op);
     }
     ok
 }

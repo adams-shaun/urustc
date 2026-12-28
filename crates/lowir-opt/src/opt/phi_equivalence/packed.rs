@@ -599,8 +599,8 @@ fn classify_packed_uses(
                         k += 2;
                     }
                 } else if matches!(inst.op, Opcode::Call | Opcode::Asm) {
-                    for k in first..end {
-                        classify(body.operands[k])?;
+                    for &operand in body.operands.iter().take(end).skip(first) {
+                        classify(operand)?;
                     }
                 }
             }
@@ -699,8 +699,8 @@ fn classify_packed_uses(
                                 k += 2;
                             }
                         } else if matches!(inst.op, Opcode::Call | Opcode::Asm) {
-                            for k in first..end {
-                                check_consumer(body.operands[k])?;
+                            for &operand in body.operands.iter().take(end).skip(first) {
+                                check_consumer(operand)?;
                             }
                         }
                     }

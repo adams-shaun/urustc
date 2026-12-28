@@ -463,13 +463,9 @@ impl<'p, 'a, 'u> UnitLowering<'p, 'a, 'u> {
                 end.max(size)
             });
         }
-        if !tables
-            && cls.dynamic.get()
-            && !crate::compat::cpp_try!(self.static_tables(cls, origin, out, first, cursor,))
-        {
-            return Ok(false);
-        }
-        Ok(true)
+        Ok(tables
+            || !cls.dynamic.get()
+            || crate::compat::cpp_try!(self.static_tables(cls, origin, out, first, cursor,)))
     }
     pub fn static_tables(
         &self,

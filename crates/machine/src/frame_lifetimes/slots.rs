@@ -176,8 +176,8 @@ pub fn call_result_copy_slot(body: &FunctionBody, call: &Instruction, reads: &[u
 
 pub fn sequential_copy_slots(program: &Program, body: &FunctionBody) -> Result<Vec<u32>, BadAlloc> {
     let mut lives = Vec::new();
-    for s in 0..body.slots.len() {
-        if body.slots[s].r#type.is_object() {
+    for (s, slot) in body.slots.iter().enumerate() {
+        if slot.r#type.is_object() {
             vector::push(&mut lives, CopyLife::new(s as u32))?;
         }
     }

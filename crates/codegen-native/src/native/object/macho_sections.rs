@@ -21,10 +21,10 @@ impl Encoder<'_> {
         name: &ByteString,
         flags: u32,
     ) -> Result<u32, StringError> {
-        for i in 0..self.sections_.len() {
-            if self.sections_[i].segment.as_bytes() == segment
-                && self.sections_[i].name.as_bytes() == name.as_bytes()
-                && self.sections_[i].flags == flags
+        for (i, section) in self.sections_.iter().enumerate() {
+            if section.segment.as_bytes() == segment
+                && section.name.as_bytes() == name.as_bytes()
+                && section.flags == flags
             {
                 return Ok(i as u32);
             }

@@ -72,8 +72,7 @@ fn scratch_safe_in_frameless(f: &Function, region: &[u8], copied: &[u8], sunk: &
             if !safe_op {
                 return false;
             }
-            for k in 0..inst.nops as usize {
-                let operand = &inst.ops[k];
+            for operand in &inst.ops[..inst.nops as usize] {
                 match operand.kind {
                     OperandKind::Symbol => return false,
                     OperandKind::Imm => {
@@ -171,8 +170,7 @@ fn frameless_inst(inst: &Inst) -> bool {
         }
         _ => return false,
     }
-    for k in 0..inst.nops as usize {
-        let op = &inst.ops[k];
+    for op in &inst.ops[..inst.nops as usize] {
         if op.kind == OperandKind::Reg && (op.reg >= 32 || op.reg == RSP) {
             return false;
         }
@@ -357,8 +355,8 @@ pub fn shrink_wrap(f: &mut Function) -> Result<bool, BadAlloc> {
             let block = &f.blocks[b];
             for i in block.first..block.first + block.count {
                 let inst = &f.insts[i as usize];
-                for k in 0..inst.nops as usize {
-                    names |= named(&inst.ops[k]);
+                for op in &inst.ops[..inst.nops as usize] {
+                    names |= named(op);
                 }
                 if inst.opcode() == Op::TailJump {
                     names |= inst.aux & 0xffff;
@@ -380,8 +378,8 @@ pub fn shrink_wrap(f: &mut Function) -> Result<bool, BadAlloc> {
             while i < block.first.wrapping_add(block.count) {
                 let inst = &f.insts[i as usize];
                 if to_exit[b] == 0 {
-                    for k in 0..inst.nops as usize {
-                        leaf_names |= named(&inst.ops[k]);
+                    for op in &inst.ops[..inst.nops as usize] {
+                        leaf_names |= named(op);
                     }
                     if inst.opcode() == Op::TailJump {
                         leaf_names |= inst.aux & 0xffff;
@@ -928,12 +926,12 @@ fn collect_sunk_stores(
             } else {
                 16
             };
-            for k in 0..other.nops as usize {
-                if other.ops[k].kind == OperandKind::Mem && other.ops[k].reg == kFrame {
+            for op in &other.ops[..other.nops as usize] {
+                if op.kind == OperandKind::Mem && op.reg == kFrame {
                     alone = alone
-                        && other.ops[k].index == kNoReg
-                        && (other.ops[k].disp.wrapping_add(width) <= inst.ops[0].disp
-                            || inst.ops[0].disp.wrapping_add(bytes) <= other.ops[k].disp);
+                        && op.index == kNoReg
+                        && (op.disp.wrapping_add(width) <= inst.ops[0].disp
+                            || inst.ops[0].disp.wrapping_add(bytes) <= op.disp);
                 }
             }
             j = j.wrapping_add(1);

@@ -325,8 +325,8 @@ impl<'a> ObjectCompiler<'a> {
             emit_options.rodata_jump_tables = true;
         }
         self.emitter_.set_code_options(&self.image_, emit_options);
-        for k in 0..kHostBuiltinCount {
-            self.host_builtins_[k] = (0, 0);
+        for builtin in &mut self.host_builtins_[..kHostBuiltinCount] {
+            *builtin = (0, 0);
         }
         crate::compat::cpp_try!(self.declare_symbols());
         if i386 && position_independent {

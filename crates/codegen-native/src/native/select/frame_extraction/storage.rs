@@ -12,8 +12,7 @@ pub fn has_direct_frame_read(function: &Function) -> bool {
         {
             continue;
         }
-        for k in 0..inst.nops as usize {
-            let operand = &inst.ops[k];
+        for operand in &inst.ops[..inst.nops as usize] {
             if operand.kind == OperandKind::Mem
                 && operand.reg == kFrame
                 && operand.index == kNoReg
@@ -190,8 +189,7 @@ pub fn removable_frame_storage(function: &Function, dead_stores: bool) -> bool {
         {
             continue;
         }
-        for k in 0..inst.nops as usize {
-            let operand = &inst.ops[k];
+        for operand in &inst.ops[..inst.nops as usize] {
             if (operand.kind == OperandKind::Mem
                 && (operand.reg == kFrame || operand.index == kFrame || operand.reg == RSP))
                 || operand.uses_reg(RSP)

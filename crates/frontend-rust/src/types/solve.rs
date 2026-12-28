@@ -836,8 +836,8 @@ impl Body<'_, '_> {
             if from == start {
                 break;
             }
-            for at in from..start {
-                stack.extend_from_slice(&self.goals[at].targs);
+            for goal in self.goals.iter().take(start).skip(from) {
+                stack.extend_from_slice(&goal.targs);
             }
             if let Some(b) = self.open_birth(&mut stack) {
                 mark = mark.min(b);

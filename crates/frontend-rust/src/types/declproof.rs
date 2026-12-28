@@ -1380,13 +1380,9 @@ impl Cx<'_> {
             }
         }
         // A family application's contract.
-        if u.projection != NONE
-            && u.member != NONE
-            && !self.family_use_holds(owner, env, file, node, u)?
-        {
-            return Ok(false);
-        }
-        Ok(true)
+        Ok(u.projection == NONE
+            || u.member == NONE
+            || self.family_use_holds(owner, env, file, node, u)?)
     }
 
     /// Whether two assumptions of `env` apart only by lifetimes (in

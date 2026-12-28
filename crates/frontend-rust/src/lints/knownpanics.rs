@@ -105,8 +105,7 @@ pub fn check(
     let mut scratch = Scratch::default();
     // A closure is under the levels of the function that holds it.
     let mut owner = None;
-    for at in 0..end {
-        let record = built.bodies[at];
+    for (at, &record) in built.bodies[..end].iter().enumerate() {
         if record.closure == NONE {
             owner = Some((record.def, record.source));
         }

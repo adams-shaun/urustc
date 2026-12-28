@@ -1230,8 +1230,8 @@ fn callee_param_does_not_escape(program: &Program, callee: SymbolId, arg_idx: us
             while i != kNoId {
                 let inst = &body.instructions[i as usize];
                 let mut uses = false;
-                for k in 0..3 {
-                    if is_tracked(inst.ops[k], &tracked) {
+                for &op in &inst.ops[..3] {
+                    if is_tracked(op, &tracked) {
                         uses = true;
                     }
                 }

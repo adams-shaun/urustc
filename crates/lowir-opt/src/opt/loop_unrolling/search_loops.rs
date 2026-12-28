@@ -423,8 +423,8 @@ impl ShortLoopUnrolling<'_, '_> {
                 let mut i = r!(body, blocks, b).first;
                 while i != kNoId {
                     let inst = r!(body, instructions, i);
-                    for k in 0..3 {
-                        read(inst.ops[k], b);
+                    for &op in &inst.ops[..3] {
+                        read(op, b);
                     }
                     for k in 0..inst.extra_count {
                         if inst.op != Opcode::Phi {

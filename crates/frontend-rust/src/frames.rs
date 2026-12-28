@@ -83,8 +83,7 @@ pub fn build(
     let mut work = 0;
     // The template of each closure's instances: its first body.
     let mut templates: FxMap<u32, u32> = FxMap::default();
-    for i in 0..mono.instances.len() {
-        let instance = mono.instances[i];
+    for (i, &instance) in mono.instances.iter().enumerate() {
         let (body, item) = (instance.body, instance.item);
         if body == NONE || item == NONE || typed.types.generated(item).is_none() {
             continue;

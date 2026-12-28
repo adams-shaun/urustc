@@ -594,9 +594,15 @@ impl Body<'_> {
         let mut two_phase = vec![false; nv];
         let mut autoref = vec![false; nv];
         let mut source = vec![NONE; nv];
-        for at in self.stmts..self.stmts + self.stmt_count() {
-            if let StmtKind::Value(v) = self.b.stmts[at].kind {
-                source[v as usize] = self.b.stmts[at].source;
+        for stmt in self
+            .b
+            .stmts
+            .iter()
+            .take(self.stmts + self.stmt_count())
+            .skip(self.stmts)
+        {
+            if let StmtKind::Value(v) = stmt.kind {
+                source[v as usize] = stmt.source;
             }
         }
         // A dot call's overloaded receiver steps' calls come first at its

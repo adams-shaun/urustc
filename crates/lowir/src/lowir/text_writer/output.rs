@@ -958,11 +958,11 @@ impl<'a> Writer<'a> {
         self.word(spelling_Keyword(Keyword::AssemblyGlobal))?;
         append_assembly_reference(self.out_, self.program_, item.definition)?;
         self.out_.push_back(b'(')?;
-        for i in 0..item.arguments.len() {
+        for (i, &argument) in item.arguments.iter().enumerate() {
             if i != 0 {
                 Self::text(self.out_, c", ")?;
             }
-            self.value(item.arguments[i])?;
+            self.value(argument)?;
         }
         Self::text(self.out_, c")\n")?;
         self.body_ = CurrentBody::None;
@@ -1189,13 +1189,13 @@ impl<'a> Writer<'a> {
                     TypeKind::V128
                 };
                 let mut separator = c" ";
-                for i in 0..3 {
-                    if inst.ops[i].is(ValueKind::None) {
+                for (i, op) in inst.ops[..3].iter().enumerate() {
+                    if op.is(ValueKind::None) {
                         continue;
                     }
                     crate::compat::cpp_try!(Self::text(self.out_, separator));
                     crate::compat::cpp_try!(self.operand(
-                        inst.ops[i],
+                        *op,
                         if i == 0 {
                             first
                         } else if i == 2

@@ -138,9 +138,9 @@ impl<'q> Emitting<'q> {
                 if inst.opcode() == Op::Call || inst.opcode() == Op::TailJump {
                     named |= inst.aux;
                 }
-                for k in 0..inst.nops as usize {
-                    if inst.ops[k].kind == OperandKind::Reg && is_xmm(inst.ops[k].reg) {
-                        named |= 1u32 << inst.ops[k].reg;
+                for op in &inst.ops[..inst.nops as usize] {
+                    if op.kind == OperandKind::Reg && is_xmm(op.reg) {
+                        named |= 1u32 << op.reg;
                     }
                 }
             }

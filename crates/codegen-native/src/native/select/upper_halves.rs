@@ -18,11 +18,11 @@ fn address_regs(op: &Operand) -> u32 {
 }
 fn named_regs(inst: &Inst) -> u32 {
     let mut regs = 0;
-    for k in 0..inst.nops as usize {
-        regs |= if inst.ops[k].kind == OperandKind::Reg {
-            bit(inst.ops[k].reg)
+    for op in &inst.ops[..inst.nops as usize] {
+        regs |= if op.kind == OperandKind::Reg {
+            bit(op.reg)
         } else {
-            address_regs(&inst.ops[k])
+            address_regs(op)
         };
     }
     regs
@@ -81,13 +81,13 @@ impl HalfStep<'_> {
         let reads_dst = !(op == Op::Imul && inst.nops == 3);
         let mut sources = 0;
         let mut addresses = 0;
-        for k in 1..inst.nops as usize {
-            sources |= if inst.ops[k].kind == OperandKind::Reg {
-                bit(inst.ops[k].reg)
+        for op in inst.ops.iter().take(inst.nops as usize).skip(1) {
+            sources |= if op.kind == OperandKind::Reg {
+                bit(op.reg)
             } else {
                 0
             };
-            addresses |= address_regs(&inst.ops[k]);
+            addresses |= address_regs(op);
         }
         if dst.kind != OperandKind::Reg {
             return wanted | address_regs(&dst) | addresses | if w == 8 { sources } else { 0 };
@@ -193,9 +193,9 @@ impl HalfStep<'_> {
         let inst = *current;
         let a = inst.ops[0];
         let b = inst.ops[1];
-        for k in 0..inst.nops as usize {
-            if inst.ops[k].kind == OperandKind::Label {
-                wanted |= entry(self.inputs, inst.ops[k].symbol);
+        for op in &inst.ops[..inst.nops as usize] {
+            if op.kind == OperandKind::Label {
+                wanted |= entry(self.inputs, op.symbol);
             }
         }
         let to_gpr = inst.nops >= 1 && plain_gpr(&a);

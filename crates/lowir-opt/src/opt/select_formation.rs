@@ -738,8 +738,8 @@ impl<'a, 'ctx> SelectFormation<'a, 'ctx> {
                 | Opcode::Unary
                 | Opcode::Convert
                 | Opcode::Copy => {
-                    for k in 0..3 {
-                        crate::compat::cpp_try!(follow(&mut work, inst.ops[k], step.loaded));
+                    for &op in &inst.ops[..3] {
+                        crate::compat::cpp_try!(follow(&mut work, op, step.loaded));
                     }
                 }
                 _ => {}
