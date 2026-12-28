@@ -5,7 +5,7 @@ use super::function_selector_h::Selecting;
 use super::lowir_instruction_h::kNoId;
 use super::mir_cleanup_h::*;
 use super::mir_h::*;
-use super::shrink_wrap_h::shrink_wrap;
+use super::shrink_wrap_h::{shrink_wrap, use_unsaved_registers};
 use crate::compat::{BadAlloc, vector};
 
 const kUnresolved: u32 = 0xffffffff;
@@ -933,6 +933,7 @@ impl<'q> Selecting<'q> {
             if comparisons >= 2 {
                 drop_repeated_compares(f)?;
             }
+            use_unsaved_registers(f)?;
             coalesce_return(f, 0, object_in_rax);
             f.branches_laid_out = true;
             let block = f.blocks[0];

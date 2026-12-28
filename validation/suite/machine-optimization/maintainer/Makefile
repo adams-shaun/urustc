@@ -67,6 +67,7 @@ test-regression: $(TEST_DEPS)
 	@perl ../scripts/run_cpphostinterop_tests_worker.pl $(CPPGM_DRIVER_APP) my $(SIMD_TEST_ROOT)
 	@../pa30/scripts/compare_results_link.pl ref my $(SIMD_TEST_ROOT)
 	$(call run_structural_control_bucket,$(STRUCTURAL_CONTROL_TEST_ROOT))
+	@perl ../scripts/test_platform.pl linux $(DRIVER_TEST_ROOT) 'x86-64 disassembly of a leaf function' -- $(MAKE) --no-print-directory test-leaf-registers
 	@if [ -d "$(NATIVE_CONTROL_TEST_ROOT)" ]; then \
 		perl ../scripts/check_pa24_native_contracts.pl $(LOWIR2NATIVE_APP) "$(NATIVE_CONTROL_TEST_ROOT)"; \
 	fi

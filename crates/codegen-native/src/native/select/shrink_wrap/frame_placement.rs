@@ -46,6 +46,7 @@ fn scratch_safe_in_frameless(f: &Function, region: &[u8], copied: &[u8], sunk: &
                     | Op::And
                     | Op::Or
                     | Op::Xor
+                    | Op::Imul
                     | Op::Neg
                     | Op::Not
                     | Op::Shl
@@ -76,7 +77,8 @@ fn scratch_safe_in_frameless(f: &Function, region: &[u8], copied: &[u8], sunk: &
                 match operand.kind {
                     OperandKind::Symbol => return false,
                     OperandKind::Imm => {
-                        if operand.imm_high != 0
+                        // (An upper half that repeats the sign says nothing more.)
+                        if (operand.imm_high != 0 && operand.imm_high != operand.imm >> 63)
                             || operand.imm < i64::from(i32::MIN)
                             || operand.imm > i64::from(i32::MAX)
                         {
@@ -283,7 +285,67 @@ fn needs_call_alignment(f: &Function) -> bool {
     false
 }
 
+/// Gives every saved register of a function the name of one that needs no
+/// saving, if there are enough. The selector and the emitter keep two registers
+/// for themselves. A function that only computes, loads and stores never needs
+/// them, and it needs no stack once nothing is saved.
+pub fn use_unsaved_registers(f: &mut Function) -> Result<bool, BadAlloc> {
+    let saved = f.preserve_mask.count_ones();
+    if saved == 0
+        || !f.omit_frame_pointer
+        || f.variadic
+        || f.eh_records_pushed
+        || f.preserve_mask & kCallerSavedGprs != 0
+        || f.stack_size != (8 * saved).next_multiple_of(16)
+        || !f.insts.iter().all(frameless_inst)
+    {
+        return Ok(false);
+    }
+    let (mut region, mut copied) = (Vec::new(), Vec::new());
+    vector::assign(&mut region, f.blocks.len(), 1u8)?;
+    vector::assign(&mut copied, f.blocks.len(), 0u8)?;
+    if !scratch_safe_in_frameless(f, &region, &copied, &[]) {
+        return Ok(false);
+    }
+    let parts = f.parts.iter().filter(|part| part.reg < 16);
+    let mut names = parts.fold(0, |names, part| names | 1u32 << part.reg);
+    for inst in &f.insts {
+        for op in &inst.ops[..inst.nops as usize] {
+            names |= named(op);
+        }
+    }
+    let mut free = kCallerSavedExt
+        .iter()
+        .filter(|&&r| names & (1u32 << r) == 0);
+    let mut rename: [Reg; 16] = std::array::from_fn(|r| r as Reg);
+    for c in kCalleeSaved {
+        if names & (1u32 << c) != 0 {
+            let Some(&other) = free.next() else {
+                return Ok(false);
+            };
+            rename[c as usize] = other;
+        }
+    }
+    for inst in &mut f.insts {
+        for op in &mut inst.ops[..inst.nops as usize] {
+            let uses = matches!(op.kind, OperandKind::Reg | OperandKind::Mem);
+            if uses && op.reg < 16 {
+                op.reg = rename[op.reg as usize];
+            }
+            if op.kind == OperandKind::Mem && op.index < 16 {
+                op.index = rename[op.index as usize];
+            }
+        }
+    }
+    f.preserve_mask = 0;
+    f.stack_size = 0;
+    Ok(true)
+}
+
 pub fn shrink_wrap(f: &mut Function) -> Result<bool, BadAlloc> {
+    if use_unsaved_registers(f)? {
+        return Ok(true);
+    }
     let n = f.blocks.len() as u32;
     if !can_shrink_wrap(f, n) {
         return Ok(false);
