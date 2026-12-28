@@ -66,6 +66,14 @@ bin/urustc --target aarch64-unknown-linux-gnu --urustc-build-sysroot
 bin/urustc --target aarch64-unknown-linux-gnu -Clinker=aarch64-linux-gnu-gcc hello.rs
 ```
 
+A `staticlib` is an archive for a C or C++ program. `--print` writes the
+system libraries that it needs to a file, which `cc` can read:
+
+```sh
+bin/urustc --crate-type=staticlib --print=native-static-libs=needs shelf.rs
+cc main.c libshelf.a @needs
+```
+
 For WebAssembly, `urustc` links the module itself. It takes the C library from a
 [WASI SDK](https://github.com/WebAssembly/wasi-sdk):
 
@@ -147,6 +155,16 @@ target/release/urc --version
 ```
 
 Use `-Icrates/c-api/include` to compile a C client from a source checkout.
+
+On Linux, an installed `urustc` with [its standard library](#compile-rust-on-linux) can
+build the same tools and libraries in place of rustc. Cargo still comes from the Rust
+toolchain:
+
+```sh
+export RUSTC=/path/to/urustc-<tag>/bin/urustc
+cargo build --release --locked --workspace --bins --offline
+make library
+```
 
 With `source-with-tests`, try the following on Linux with Python 3.12, Make
 and Perl installed. The [validation guide](validation.md) covers extra

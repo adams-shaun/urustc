@@ -234,8 +234,15 @@ jobs:
       - if: matrix.suite == 'LowIR'
         uses: ./.github/actions/rust
       - if: matrix.suite == 'LowIR'
+        name: Build the library for C with urustc
         run: |
-          make library
+          rustup component add rust-src
+          self="$RUNNER_TEMP/self"
+          mkdir -p "$self/bin" "$self/lib/rustlib"
+          cp "$RUNNER_TEMP/tested/urustc" "$self/bin/"
+          ln -s "$(rustc --print sysroot)/lib/rustlib/src" "$self/lib/rustlib/src"
+          "$self/bin/urustc" --urustc-build-sysroot
+          RUSTC="$self/bin/urustc" make library
           for ext in a so; do cp target/release/liburc_c_api.$ext target/validation/dev/libcppgm_lowir.$ext; done
       - name: Validate with the tested build
         working-directory: target/validation
