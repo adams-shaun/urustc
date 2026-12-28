@@ -90,7 +90,14 @@ pub fn check(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
     let with_std = (0..)
         .zip(&k.imported.graph.crates)
         .any(|(c, library)| library.name == "std" && k.imported.is_linked(c));
-    for def in k.own_defs() {
+    // Only a foreign item or an exported definition has a symbol of its own.
+    let foreign = k.foreign.keys().copied();
+    let mut defs: Vec<u32> = foreign
+        .chain(linter.linkage.exported.iter().copied())
+        .collect();
+    defs.sort_unstable();
+    defs.dedup();
+    for def in defs {
         let d = &k.defs[def as usize];
         if d.file == NONE || !matches!(d.kind, DefKind::Function | DefKind::Static) {
             continue;

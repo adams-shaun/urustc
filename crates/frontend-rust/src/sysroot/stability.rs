@@ -764,17 +764,27 @@ fn check_uses(linter: &Linter<'_>, requests: &[String]) -> LResult<()> {
             first = Some((file, offset, policy));
         }
     };
+    // The imported definitions known to be stable: a crate names most of
+    // those it uses many times.
+    let mut stable = vec![false; (k.imported.end - k.imported.start) as usize];
     for r in &k.refs {
-        if let Target::Def(def) = r.target
-            && let Some(policy) = k.imported.unstable(def)
-        {
-            let offset = k.files[r.file as usize]
-                .ast
-                .node(NodeId::from_index(r.node))
-                .span
-                .lo;
-            note(r.file, offset, policy);
+        let Target::Def(def) = r.target else {
+            continue;
+        };
+        if !k.imported.contains(def) {
+            continue;
         }
+        let stable = &mut stable[(def - k.imported.start) as usize];
+        if *stable {
+            continue;
+        }
+        let Some(policy) = k.imported.unstable(def) else {
+            *stable = true;
+            continue;
+        };
+        let source = &k.files[r.file as usize];
+        let path = source.ast.node(NodeId::from_index(r.node));
+        note(r.file, path.span.lo, policy);
     }
     for &at in &k.import_bindings {
         let b = &k.bindings[at as usize];

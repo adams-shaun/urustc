@@ -23,8 +23,9 @@ pub fn check(linter: &mut Linter<'_>, requested: &[String]) -> LResult<()> {
     if k.names.find(MODULE).is_none() || requested.iter().any(|name| name == FEATURE) {
         return Ok(());
     }
+    let stable = STABLE.map(|name| k.names.find(name));
     let stable =
-        |def: u32| k.imported.contains(def) && STABLE.contains(&k.name(k.defs[def as usize].name));
+        |def: u32| k.imported.contains(def) && stable.contains(&Some(k.defs[def as usize].name));
     let state = &linter.expanded.state;
     let mut found = Vec::new();
     let mut bodies = Bodies::default();

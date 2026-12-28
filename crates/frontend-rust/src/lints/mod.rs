@@ -728,7 +728,10 @@ pub struct Linter<'a> {
     pub k: &'a Crate,
     /// The attribute owner of each attributed item node.
     wrappers: FxMap<u64, NodeId>,
-    memo: FxMap<u32, Levels>,
+    /// The levels at each definition asked for, an index into `kept`: most
+    /// say nothing of lints and share those around them.
+    memo: FxMap<u32, u32>,
+    kept: Vec<Levels>,
     /// The file of each module definition whose items are a file root.
     module_files: FxMap<u32, u32>,
     /// Each impl or trait block's scope to its `Self` definition, whose
@@ -847,6 +850,7 @@ impl<'a> Linter<'a> {
             k,
             wrappers,
             memo: FxMap::default(),
+            kept: Vec::new(),
             module_files,
             blocks,
             foreign_block: None,
@@ -1218,8 +1222,8 @@ impl<'a> Linter<'a> {
     /// The levels at a definition, applying (and checking) the lint
     /// attributes of it and its unvisited lint parents, outermost first.
     pub fn levels(&mut self, def: u32) -> LResult<Levels> {
-        if let Some(&levels) = self.memo.get(&def) {
-            return Ok(levels);
+        if let Some(&at) = self.memo.get(&def) {
+            return Ok(self.kept[at as usize]);
         }
         let attrs = self.item_attrs(def)?;
         self.levels_with(def, &attrs)
@@ -1228,8 +1232,8 @@ impl<'a> Linter<'a> {
     /// [`Linter::levels`] of a definition whose configured attributes the
     /// caller already holds.
     pub fn levels_with(&mut self, def: u32, attrs: &[AttrEffect]) -> LResult<Levels> {
-        if let Some(&levels) = self.memo.get(&def) {
-            return Ok(levels);
+        if let Some(&at) = self.memo.get(&def) {
+            return Ok(self.kept[at as usize]);
         }
         let mut chain = Vec::new();
         let krate = match def == self.k.root_def {
@@ -1243,7 +1247,7 @@ impl<'a> Linter<'a> {
         };
         let mut levels = loop {
             if at == NONE {
-                break self.base_levels(krate);
+                break self.keep(self.base_levels(krate));
             }
             if let Some(&levels) = self.memo.get(&at) {
                 break levels;
@@ -1254,13 +1258,25 @@ impl<'a> Linter<'a> {
         while let Some(at) = chain.pop() {
             levels = self.apply_all(levels, at, &self.item_attrs(at)?)?;
         }
-        self.apply_all(levels, def, attrs)
+        let levels = self.apply_all(levels, def, attrs)?;
+        Ok(self.kept[levels as usize])
     }
 
-    /// Applies a definition's lint attributes over its parent's levels and
-    /// memoizes the result.
-    fn apply_all(&mut self, levels: Levels, def: u32, attrs: &[AttrEffect]) -> LResult<Levels> {
-        let levels = self.foreign_levels(levels, def)?;
+    fn keep(&mut self, levels: Levels) -> u32 {
+        self.kept.push(levels);
+        self.kept.len() as u32 - 1
+    }
+
+    /// Applies a definition's lint attributes over its parent's levels,
+    /// `around`, and memoizes the result.
+    fn apply_all(&mut self, around: u32, def: u32, attrs: &[AttrEffect]) -> LResult<u32> {
+        // An `extern` block's attributes count for its items.
+        let foreign = self.k.foreign.contains_key(&def);
+        let plain = |e: &AttrEffect| matches!(e.attr.kind, AttrKind::Doc(_));
+        if !foreign && attrs.iter().all(plain) {
+            self.memo.insert(def, around);
+            return Ok(around);
+        }
         let file = if def == self.k.root_def {
             0
         } else {
@@ -1281,9 +1297,28 @@ impl<'a> Linter<'a> {
         };
         let effects = attrs.iter().enumerate();
         let effects = effects.map(|(at, e)| (if at < outer { file } else { inner_file }, e));
-        let levels = self.apply_each(levels, effects)?;
+        let sets = |(file, effect): (u32, &AttrEffect)| self.sets_levels(file, effect);
+        let levels = match foreign || effects.clone().any(sets) {
+            true => {
+                let levels = self.foreign_levels(self.kept[around as usize], def)?;
+                let levels = self.apply_each(levels, effects)?;
+                self.keep(levels)
+            }
+            false => around,
+        };
         self.memo.insert(def, levels);
         Ok(levels)
+    }
+
+    /// Whether attribute `effect` of `file` may change lint levels, as those
+    /// of a level's name and `#[doc(hidden)]` do.
+    fn sets_levels(&self, file: u32, effect: &AttrEffect) -> bool {
+        let AttrKind::Normal(item) = effect.attr.kind else {
+            return false;
+        };
+        let source = &self.k.files[file as usize];
+        let word = item.path.word(source.ast.attr_forest(), &source.text);
+        word.is_some_and(|word| word == "doc" || Level::from_attr(word).is_some())
     }
 
     /// `levels` under the attributes of one item, each with its file.
