@@ -1653,7 +1653,8 @@ impl Walk<'_, '_> {
                 _ => self.consume(operand),
             },
             Kind::Binary { op, left, right } => {
-                if super::destructure::destructures(ast, node).is_some() {
+                use super::destructure::{destructures, names_unit};
+                if destructures(ast, node, |path| names_unit(self.facts(path))).is_some() {
                     self.destructure(left, right);
                 } else if op.assigns() {
                     if op == BinOp::Assign {
@@ -2040,7 +2041,8 @@ impl Walk<'_, '_> {
     /// desugaring), then each leaf mutated.
     fn destructure(&mut self, left: NodeId, right: NodeId) {
         let source = &self.cx.k.files[self.file as usize];
-        let entries = super::destructure::assignees(self.ast, &source.configured, left);
+        let unit = |path| super::destructure::names_unit(self.facts(path));
+        let entries = super::destructure::assignees(self.ast, &source.configured, left, unit);
         let leaves = || {
             entries
                 .iter()
@@ -2074,12 +2076,8 @@ impl Walk<'_, '_> {
                     let adts = &self.cx.out.records;
                     let types = &self.cx.out.types;
                     let input = place.ty;
-                    let part = e.part(&entries[parent as usize], input, (types, adts), |init| {
-                        (self.facts(init).iter()).find_map(|&(_, fact)| match fact {
-                            Fact::Field(field) => Some(field),
-                            _ => None,
-                        })
-                    });
+                    let facts = |node| self.facts(node);
+                    let part = e.part(&entries[parent as usize], input, (types, adts), facts);
                     let step = match part {
                         Some(FieldSel::Tuple(at)) => Step::Field(at),
                         Some(FieldSel::Nominal(field)) => {

@@ -11,13 +11,13 @@ use super::{Place, RTy, UNIT, Val, Walk};
 use crate::names::NONE;
 use crate::regions::relate::Variance;
 use crate::syntax::NodeId;
-use crate::types::Fact;
-use crate::types::destructure::{AssigneeKind, assignees};
+use crate::types::destructure::{AssigneeKind, assignees, names_unit};
 
 impl Walk<'_, '_> {
     /// A destructuring assignment of `right` to assignee `left`.
     pub(super) fn destructure(&mut self, left: NodeId, right: NodeId) -> Val {
-        let entries = assignees(self.ast, self.configured, left);
+        let unit = |path| names_unit(self.facts(path));
+        let entries = assignees(self.ast, self.configured, left, unit);
         let target = match crate::regions::node_type(self.rx.typed, self.file, left) {
             Some(t) => self.fresh_type(t),
             None => UNIT,
@@ -36,12 +36,8 @@ impl Walk<'_, '_> {
                     let typed = self.rx.typed;
                     let part =
                         crate::regions::node_type(typed, self.file, parent.outer).and_then(|t| {
-                            e.part(parent, t, (&typed.types, &typed.adts), |init| {
-                                (self.facts(init).iter()).find_map(|&(_, fact)| match fact {
-                                    Fact::Field(field) => Some(field),
-                                    _ => None,
-                                })
-                            })
+                            let known = (&typed.types, &*typed.adts);
+                            e.part(parent, t, known, |node| self.facts(node))
                         });
                     match part {
                         Some(part) => {
@@ -57,6 +53,7 @@ impl Walk<'_, '_> {
                 AssigneeKind::Constructor { path, .. } | AssigneeKind::Record { path, .. } => {
                     Some(path)
                 }
+                AssigneeKind::Unit => Some(e.node),
                 _ => None,
             };
             let written = path.and_then(|path| self.ascribed(e.node, path, ty));

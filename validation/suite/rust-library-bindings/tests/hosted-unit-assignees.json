@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-unit-assignees/main.rs",
+  "source_sha256": "d4a298ca31439b2af160fbf511b26a7a8313104551a05b185959006f2f127ece",
+  "opponents": [
+    {
+      "cfg": "CONSTANT",
+      "oracle": "assignment requires a local place"
+    },
+    {
+      "cfg": "VARIANT",
+      "oracle": "refutable binding; missing { $ = Level::High }"
+    },
+    {
+      "cfg": "NESTED",
+      "oracle": "refutable binding; missing { $ = Level::High }"
+    },
+    {
+      "cfg": "OPTION",
+      "oracle": "refutable binding; missing { $ = Option }"
+    },
+    {
+      "cfg": "TUPLE_PATH",
+      "oracle": "assignment requires a local place"
+    },
+    {
+      "cfg": "MISMATCH",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "start one\ndrop\nstart two\ndrop\n1 5\nheld\ndrop\nmarked\n7 moved\n4\ntext [7]\n"
+}

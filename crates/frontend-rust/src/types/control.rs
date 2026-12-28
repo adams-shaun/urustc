@@ -1822,7 +1822,8 @@ impl Body<'_, '_> {
     pub fn chain(&mut self, node: NodeId, expect: Expect) -> TResult<T> {
         let ast = self.ast;
         // A destructuring assignment types its assignee's leaves.
-        if let Some((left, right)) = super::destructure::destructures(ast, node) {
+        let unit = |path| self.takes_unit(path);
+        if let Some((left, right)) = super::destructure::destructures(ast, node, unit) {
             return self.destructure(node, left, right);
         }
         let mut spine = vec![node];

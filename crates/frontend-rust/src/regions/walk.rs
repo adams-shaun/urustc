@@ -65,6 +65,7 @@ use super::rty::{self, RTy};
 use crate::names::{DefKind, FxMap, NONE, Ns, node_key};
 use crate::syntax::config::Configured;
 use crate::syntax::{Ast, BinOp, Kind, ListId, NodeId, TyFlavor, UnOp};
+use crate::types::destructure::{destructures, names_unit};
 use crate::types::select::{Capture, FieldSel, PatKind};
 use crate::types::ty::{self, Region, TyKind};
 use crate::types::{AdjustKind, Fact};
@@ -2521,7 +2522,7 @@ impl<'r, 'a> Walk<'r, 'a> {
         };
         match op {
             BinOp::Assign => {
-                if crate::types::destructure::destructures(self.ast, node).is_some() {
+                if destructures(self.ast, node, |path| names_unit(self.facts(path))).is_some() {
                     return self.destructure(left, right);
                 }
                 if let Some(def) = self.take_deferred(left) {

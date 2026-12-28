@@ -90,6 +90,14 @@ Check the same order when a destructor or an index panics.
 [The empty tuple](../../validation/suite/rust-library-bindings/tests/spec/hosted-empty-tuple-assignees/main.rs)
 is an assignee too, as in `() = run()?;`: it takes a unit value and stores
 nothing.
+So is [a unit constructor](../../validation/suite/rust-library-bindings/tests/spec/hosted-unit-assignees/main.rs),
+as in `(n, Ready) = next();`. Its path looks like a variable's, so decide by what
+the path names, once, and let capture analysis, the region check and the body
+builder use that decision. A constant or a function is no assignee. The variant
+of an enum is one only if no other variant can have a value, which depends on
+the type found: `Ok(n) = parse()` needs an error type without values. Check
+this as for a `let`. An assignee that stores nothing neither reads nor moves
+the place on the right.
 
 A constructor's type has the lifetimes of its declaration, even if its path does
 not write them. Give them to [the assignee's type](../../validation/suite/rust-library-bindings/tests/spec/hosted-assignee-lifetimes/main.rs);

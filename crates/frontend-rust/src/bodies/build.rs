@@ -41,6 +41,7 @@ use crate::names::{Crate, DefKind, FxMap, NONE, walk};
 use crate::regions::facts::Coercion;
 use crate::syntax::config::Configured;
 use crate::syntax::{Ast, BinOp, ItemKind, Kind, LetStmt, NodeId, UnOp};
+use crate::types::destructure::{destructures, names_unit};
 use crate::types::ty::{self, TyId, TyKind};
 use crate::types::{AdjustKind, CastKind, Fact, FnRecord, InitRecord, Typed};
 
@@ -2476,11 +2477,17 @@ impl<'a> Builder<'a> {
         (!recorded).then_some(kind)
     }
 
+    /// Whether assignment `node` destructures.
+    fn destructures(&self, node: NodeId) -> bool {
+        let unit = |path| names_unit(self.facts(path));
+        destructures(self.ast, node, unit).is_some()
+    }
+
     fn binary_start(&mut self, node: NodeId, op: BinOp, left: NodeId, right: NodeId) {
         use BinOp::*;
         let task = match op {
             And | Or => return self.short_start(node, left),
-            Assign if crate::types::destructure::destructures(self.ast, node).is_some() => {
+            Assign if self.destructures(node) => {
                 self.unbound(left);
                 return self.destructure_start(node, left, right);
             }

@@ -1723,21 +1723,7 @@ impl Body<'_, '_> {
         children: &[NodeId],
         input: T,
     ) -> TResult<(u32, Vec<Selected>)> {
-        let (def, named) = match self.ast.node(path).kind {
-            Kind::Qualified { .. } => (self.qualified_def(node, path, input, Ns::Value)?, None),
-            _ => match self.cx.reference(self.file, path, Ns::Value) {
-                Some(def) => (def, Some((path, def))),
-                None => match self.relative_pattern(node, path, input, Ns::Value)? {
-                    Some(def) => (def, None),
-                    None => return Err(self.error(node, NOT_CONSTRUCTOR)),
-                },
-            },
-        };
-        let Some(variant) = self.variant_of_def(def) else {
-            return Err(self.error(node, NOT_CONSTRUCTOR));
-        };
-        let targs = self.constructor(node, variant, named, input)?;
-        self.constructor_form(node, variant, AdtShape::Tuple)?;
+        let (variant, targs) = self.named_constructor(node, path, input, AdtShape::Tuple)?;
         self.list_read_storage(input);
         let v = self.cx.out.records.variants[variant as usize];
         let mut selected = Vec::new();
@@ -1752,15 +1738,77 @@ impl Body<'_, '_> {
         Ok((variant, selected))
     }
 
+    /// The variant whose constructor, of the form `shape`, value path `path`
+    /// names in `node` for an input of type `input`, and its type arguments.
+    fn named_constructor(
+        &mut self,
+        node: NodeId,
+        path: NodeId,
+        input: T,
+        shape: AdtShape,
+    ) -> TResult<(u32, Vec<T>)> {
+        let (def, named) = match self.ast.node(path).kind {
+            Kind::Qualified { .. } => (self.qualified_def(node, path, input, Ns::Value)?, None),
+            _ => match self.cx.reference(self.file, path, Ns::Value) {
+                Some(def) => (def, Some((path, def))),
+                None => match self.relative_pattern(node, path, input, Ns::Value)? {
+                    Some(def) => (def, None),
+                    None => return Err(self.error(node, NOT_CONSTRUCTOR)),
+                },
+            },
+        };
+        let Some(variant) = self.variant_of_def(def) else {
+            return Err(self.error(node, NOT_CONSTRUCTOR));
+        };
+        let targs = self.constructor(node, variant, named, input)?;
+        self.constructor_form(node, variant, shape)?;
+        Ok((variant, targs))
+    }
+
+    /// The type of destructuring assignee `path`, a unit constructor's, for a
+    /// part of `value`, or `None` when it names another value.
+    pub(super) fn unit_assignee(&mut self, path: NodeId, value: NodeId) -> TResult<Option<T>> {
+        let input = self.inf.new_var(super::infer::VarKind::General);
+        match self.named_constructor(path, path, input, AdtShape::Unit) {
+            Ok((variant, _)) => {
+                self.assigned_variant(path, variant, input, value);
+                Ok(Some(self.with_lifetimes(input)))
+            }
+            Err(error) if error.message == NOT_CONSTRUCTOR => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Has assignee `node`, of variant `variant` of type `input`, for a part
+    /// of `value` checked as a `let`'s pattern is: no other variant of the
+    /// type may have a value.
+    fn assigned_variant(&mut self, node: NodeId, variant: u32, input: T, value: NodeId) {
+        let adt = self.cx.out.records.variants[variant as usize].adt;
+        let adt = &self.cx.out.records.adts[adt as usize];
+        if adt.count == 1 && !adt.may_grow(self.cx.k, self.module) {
+            return;
+        }
+        let at = self.pp.fields.len() as u32;
+        let pat = self.alloc_pats(1);
+        let kind = PKind::Product {
+            variant,
+            first: at,
+            end: at,
+        };
+        self.set(pat, node, input, kind);
+        let check = PCheck::Binding(node.index(), pat, false, value.index());
+        self.pp.checks.push(check);
+    }
+
     /// The type of destructuring assignee `node`, `Path(..)` of
-    /// `components`, and each component's, as the pattern's, or `None`
-    /// when `path` names no tuple constructor that every value of its type
-    /// has.
+    /// `components`, for a part of `value`, and each component's, as the
+    /// pattern's, or `None` when `path` names no tuple constructor.
     pub(super) fn constructor_assignee(
         &mut self,
         node: NodeId,
         path: NodeId,
         components: &[NodeId],
+        value: NodeId,
     ) -> TResult<Option<(T, Vec<T>)>> {
         let input = self.inf.new_var(super::infer::VarKind::General);
         let (variant, selected) = match self.tuple_struct_fields(node, path, components, input) {
@@ -1768,15 +1816,13 @@ impl Body<'_, '_> {
             Err(error) if error.message == NOT_CONSTRUCTOR => return Ok(None),
             Err(error) => return Err(error),
         };
+        self.assigned_variant(node, variant, input, value);
         let v = self.cx.out.records.variants[variant as usize];
-        if self.cx.out.records.adts[v.adt as usize].count > 1 {
-            return Ok(None);
-        }
         // The path is an expression's: the constructor's item, whose result
         // names the type's lifetimes.
         self.cx.ready_constructor(v.ctor)?;
-        let value = self.inf.shallow(input);
-        let args: Vec<T> = match self.view(value) {
+        let aggregate = self.inf.shallow(input);
+        let args: Vec<T> = match self.view(aggregate) {
             View::Adt(_, args) => {
                 let types = &self.cx.out.types;
                 let count = self.inf.child_count(args, types);
@@ -2040,14 +2086,13 @@ impl Body<'_, '_> {
     }
 
     /// The type of destructuring assignee `node`, `Path { .. }` of `fields`
-    /// (others ignored when `open`), and each field's, as the pattern's, or
-    /// `None` when `path` names no struct that every value of its type is.
+    /// (others ignored when `open`), for a part of `value`, and each field's,
+    /// as the pattern's, or `None` when `path` names no struct.
     pub(super) fn record_assignee(
         &mut self,
         node: NodeId,
-        path: NodeId,
-        fields: ListId,
-        open: bool,
+        (path, fields, open): (NodeId, ListId, bool),
+        value: NodeId,
     ) -> TResult<Option<(T, Vec<T>)>> {
         let input = self.inf.new_var(super::infer::VarKind::General);
         let (variant, selected) = match self.written_fields(node, path, fields, open, input) {
@@ -2055,10 +2100,7 @@ impl Body<'_, '_> {
             Err(error) if error.message == NOT_CONSTRUCTOR => return Ok(None),
             Err(error) => return Err(error),
         };
-        let adt = self.cx.out.records.variants[variant as usize].adt;
-        if self.cx.out.records.adts[adt as usize].count != 1 {
-            return Ok(None);
-        }
+        self.assigned_variant(node, variant, input, value);
         let t = self.with_lifetimes(input);
         Ok(Some((t, selected.into_iter().map(|s| s.2).collect())))
     }

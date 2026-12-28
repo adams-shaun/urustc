@@ -13,12 +13,18 @@ use super::{Place, Rvalue, StmtKind};
 use crate::names::NONE;
 use crate::syntax::NodeId;
 use crate::types::Fact;
-use crate::types::destructure::{AssigneeKind, assignees};
+use crate::types::destructure::{Assignee, AssigneeKind, assignees, names_unit};
 
 impl Builder<'_> {
+    /// The nodes of assignee `left`.
+    fn assignees(&self, left: NodeId) -> Vec<Assignee> {
+        let unit = |path| names_unit(self.facts(path));
+        assignees(self.ast, self.configured, left, unit)
+    }
+
     /// Starts destructuring assignment `node` of `right` to `left`.
     pub(super) fn destructure_start(&mut self, node: NodeId, left: NodeId, right: NodeId) {
-        let entries = assignees(self.ast, self.configured, left);
+        let entries = self.assignees(left);
         self.push(Task::DestructureEnd {
             node,
             depth: self.depth(),
@@ -52,7 +58,7 @@ impl Builder<'_> {
     /// the first leaf's value on top, and ends the operand's temporaries.
     pub(super) fn destructure_read(&mut self, node: NodeId, left: NodeId) {
         let place = self.pop_place();
-        let entries = assignees(self.ast, self.configured, left);
+        let entries = self.assignees(left);
         // Only a component holding a leaf is projected (the reference
         // forms no `_` component's place).
         let mut held = vec![false; entries.len()];
@@ -74,12 +80,7 @@ impl Builder<'_> {
                     let parent = &entries[parent as usize];
                     let input = self.ty(parent.outer);
                     let known = (&self.typed.types, &*self.typed.adts);
-                    let part = e.part(parent, input, known, |init| {
-                        Some(self.fact(init, |fact| match fact {
-                            Fact::Field(field) => Some(field),
-                            _ => None,
-                        }))
-                    });
+                    let part = e.part(parent, input, known, |node| self.facts(node));
                     let kind = self.field_kind(input, part.expect("a part of a typed assignee"));
                     let p = self.push_projection(self.ty(e.outer), base, kind, node);
                     if p == NONE {

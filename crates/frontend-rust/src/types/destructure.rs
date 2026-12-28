@@ -8,9 +8,14 @@
 //! whole:
 //!
 //! - an assignee is a tuple, an array, a tuple constructor's `Path(..)`, a
-//!   struct's `Path { field: .. }` or `_` (under groups), nested; its
-//!   leaves are places. Another leaf (a literal, a call, a variant of an
-//!   enum with others) is "assignment requires a place" at the assignment;
+//!   struct's `Path { field: .. }`, a unit constructor's path or `_` (under
+//!   groups), nested; its leaves are places. Another leaf (a literal, a
+//!   call) is "assignment requires a place" at the assignment;
+//! - a path is a unit constructor's by what it names: `X = value` stores if
+//!   `X` is a variable. Typing decides it and leaves the constructor's fact
+//!   at the path, by which the later phases tell ([`names_unit`]);
+//! - an enum's constructor is an assignee where a `let` could match it: no
+//!   other variant can have a value;
 //! - one `..` among its components ignores the parts they leave, as in a
 //!   pattern; `(..)` is a tuple's;
 //! - the leaves are typed as places left to right (an overloaded index
@@ -36,10 +41,10 @@ use super::body::{Body, Expect, PFact};
 use super::infer::{Shape, T, VarKind, View};
 use super::select::FieldSel;
 use super::ty::{TyId, TyKind, Types};
-use super::{TResult, UNSUPPORTED, ty};
-use crate::names::{NONE, walk};
+use super::{Fact, TResult, UNSUPPORTED, ty};
+use crate::names::{NONE, Ns, walk};
 use crate::syntax::config::Configured;
-use crate::syntax::{Ast, BinOp, Kind, ListId, NodeId};
+use crate::syntax::{Ast, BinOp, Kind, ListId, NodeId, Shape as AdtShape};
 
 /// The reference's error for a leaf that is not a place.
 const PLACE: &str = "assignment requires a place";
@@ -89,6 +94,8 @@ pub enum AssigneeKind {
         fields: ListId,
         base: Option<NodeId>,
     },
+    /// The unit constructor the path names.
+    Unit,
     Wildcard,
     /// A second `..` of one assignee.
     Rest,
@@ -97,26 +104,31 @@ pub enum AssigneeKind {
 }
 
 impl Assignee {
-    /// The part it takes of the value of `parent`, of type `ty`; `field` is
-    /// the field a struct's initializer names.
-    pub fn part(
+    /// The part it takes of the value of `parent`, of type `ty`; `facts` are
+    /// those typing left at a node.
+    pub fn part<'f>(
         &self,
         parent: &Assignee,
         ty: TyId,
         (types, adts): (&Types, &super::adt::Adts),
-        field: impl FnOnce(NodeId) -> Option<u32>,
+        facts: impl Fn(NodeId) -> &'f [(u64, Fact)],
     ) -> Option<FieldSel> {
         let position = |count: u32| match self.back {
             0 => self.at,
             back => count.saturating_sub(back),
         };
         Some(match (parent.kind, types.kind(ty)) {
-            (AssigneeKind::Record { .. }, _) => FieldSel::Nominal(field(self.written)?),
+            (AssigneeKind::Record { .. }, _) => {
+                let field = |&(_, fact): &(u64, Fact)| match fact {
+                    Fact::Field(field) => Some(field),
+                    _ => None,
+                };
+                FieldSel::Nominal(facts(self.written).iter().find_map(field)?)
+            }
             (_, TyKind::Tuple(items)) => FieldSel::Tuple(position(types.list(items).len() as u32)),
             (_, TyKind::Array { len_lo, .. }) => FieldSel::Index(position(len_lo)),
             (_, TyKind::Adt { .. }) => {
-                let adt = adts.adts[adts.template_of_ty(types, ty)? as usize];
-                let variant = adts.variants[adt.first as usize];
+                let variant = adts.variants[constructed(facts(parent.node))? as usize];
                 FieldSel::Nominal(variant.first + position(variant.count))
             }
             _ => return None,
@@ -146,10 +158,28 @@ pub(super) fn is_rest(ast: &Ast, node: NodeId) -> bool {
     )
 }
 
+/// The variant of the constructor that typing found at a node with `facts`.
+fn constructed(facts: &[(u64, Fact)]) -> Option<u32> {
+    facts.iter().find_map(|&(_, fact)| match fact {
+        Fact::Aggregate(variant) => Some(variant),
+        _ => None,
+    })
+}
+
+/// Whether a typed path with `facts` on the left of an assignment is a unit
+/// constructor's, not a place.
+pub fn names_unit(facts: &[(u64, Fact)]) -> bool {
+    constructed(facts).is_some()
+}
+
 /// Whether assignment `node` destructures: its left operand is a tuple,
-/// an array, a call of a path, a struct expression or `_`,
-/// under groups.
-pub fn destructures(ast: &Ast, node: NodeId) -> Option<(NodeId, NodeId)> {
+/// an array, a call of a path, a struct expression, `_` or a path that is a
+/// `unit` constructor's, under groups.
+pub fn destructures(
+    ast: &Ast,
+    node: NodeId,
+    unit: impl FnOnce(NodeId) -> bool,
+) -> Option<(NodeId, NodeId)> {
     let Kind::Binary {
         op: BinOp::Assign,
         left,
@@ -158,27 +188,36 @@ pub fn destructures(ast: &Ast, node: NodeId) -> Option<(NodeId, NodeId)> {
     else {
         return None;
     };
-    match ast.node(ungroup(ast, left)).kind {
+    let assignee = ungroup(ast, left);
+    match ast.node(assignee).kind {
         // (A group left is `(..)`.)
         Kind::Tuple(_) | Kind::Array(_) | Kind::Struct { .. } | Kind::Wildcard | Kind::Group(_) => {
             Some((left, right))
         }
-        Kind::Call { callee, .. } if names_constructor(ast, callee) => Some((left, right)),
+        Kind::Call { callee, .. } if is_path(ast, callee) => Some((left, right)),
+        _ if is_path(ast, assignee) && unit(assignee) => Some((left, right)),
         _ => None,
     }
 }
 
-/// Whether `callee`, a call's in an assignee, may name a constructor.
-fn names_constructor(ast: &Ast, callee: NodeId) -> bool {
+/// Whether `node`, an assignee or a call's callee in one, may name a
+/// constructor.
+fn is_path(ast: &Ast, node: NodeId) -> bool {
     matches!(
-        ast.node(callee).kind,
+        ast.node(node).kind,
         Kind::Name | Kind::Path { .. } | Kind::Qualified { .. }
     )
 }
 
 /// The nodes of assignee `left`, in pre-order (a parent before its
-/// components, which are in order).
-pub fn assignees(ast: &Ast, configured: &Configured, left: NodeId) -> Vec<Assignee> {
+/// components, which are in order); `unit` tells whether a path is a unit
+/// constructor's.
+pub fn assignees(
+    ast: &Ast,
+    configured: &Configured,
+    left: NodeId,
+    unit: impl Fn(NodeId) -> bool,
+) -> Vec<Assignee> {
     let mut out: Vec<Assignee> = Vec::new();
     // (written node, parent, ordinals), last to be visited first.
     let mut stack: Vec<(NodeId, u32, u32, u32)> = vec![(left, NONE, 0, 0)];
@@ -218,7 +257,7 @@ pub fn assignees(ast: &Ast, configured: &Configured, left: NodeId) -> Vec<Assign
                 let (count, open) = components(list);
                 AssigneeKind::Array { count, open }
             }
-            Kind::Call { callee, args } if names_constructor(ast, callee) => {
+            Kind::Call { callee, args } if is_path(ast, callee) => {
                 components(args);
                 AssigneeKind::Constructor { path: callee, args }
             }
@@ -228,6 +267,7 @@ pub fn assignees(ast: &Ast, configured: &Configured, left: NodeId) -> Vec<Assign
             }
             Kind::Wildcard => AssigneeKind::Wildcard,
             _ if parent != NONE && is_rest(ast, node) => AssigneeKind::Rest,
+            _ if is_path(ast, node) && unit(node) => AssigneeKind::Unit,
             _ => AssigneeKind::Place,
         };
         out.push(Assignee {
@@ -254,7 +294,9 @@ impl Body<'_, '_> {
     /// Destructuring assignment `node` of `right` to assignee `left` (the
     /// module's rules): `()`, or `!` when `right` diverges.
     pub(super) fn destructure(&mut self, node: NodeId, left: NodeId, right: NodeId) -> TResult<T> {
-        let entries = assignees(self.ast, self.configured, left);
+        let entries = assignees(self.ast, self.configured, left, |path| {
+            self.takes_unit(path)
+        });
         for e in &entries {
             match e.kind {
                 AssigneeKind::Rest => {
@@ -287,7 +329,7 @@ impl Body<'_, '_> {
                 AssigneeKind::Place => self.leaf_place(e.outer)?,
                 AssigneeKind::Constructor { path, args } => {
                     let components = self.active_list(args);
-                    let found = self.constructor_assignee(e.node, path, &components)?;
+                    let found = self.constructor_assignee(e.node, path, &components, right)?;
                     let Some((t, fields)) = found else {
                         return Err(self.error(node, PLACE));
                     };
@@ -295,13 +337,18 @@ impl Body<'_, '_> {
                     t
                 }
                 AssigneeKind::Record { path, fields, base } => {
-                    let found = self.record_assignee(e.node, path, fields, base.is_some())?;
+                    let written = (path, fields, base.is_some());
+                    let found = self.record_assignee(e.node, written, right)?;
                     let Some((t, fields)) = found else {
                         return Err(self.error(node, PLACE));
                     };
                     held = fields;
                     t
                 }
+                AssigneeKind::Unit => match self.unit_assignee(e.node, right)? {
+                    Some(t) => t,
+                    None => return Err(self.error(node, PLACE)),
+                },
                 AssigneeKind::Wildcard => self.inf.new_var(VarKind::General),
                 // Filled below.
                 AssigneeKind::Tuple { count, .. } | AssigneeKind::Array { count, .. } => {
@@ -364,6 +411,18 @@ impl Body<'_, '_> {
         self.record(node, t);
         self.div |= never || old;
         Ok(t)
+    }
+
+    /// Whether path `path`, an assignee, is not a place but may name a unit
+    /// constructor. One that names nothing by itself starts at a type
+    /// (`Self`, `Self::V`, `<E>::V`), which has no places.
+    pub(super) fn takes_unit(&self, path: NodeId) -> bool {
+        match self.cx.reference(self.file, path, Ns::Value) {
+            Some(def) => self.variant_of_def(def).is_some_and(|variant| {
+                self.cx.out.records.variants[variant as usize].shape == AdtShape::Unit
+            }),
+            None => true,
+        }
     }
 
     /// The type of assignee leaf `leaf`, a place it assigns.
