@@ -770,12 +770,15 @@ impl Body<'_, '_> {
         // `Self` normalizes first (rustc normalizes a call's result at
         // once): its normal form joins (`pending-joins`). So does a
         // reference to one (`&v[..]` with `&[2, 3]`, `v` a vector of
-        // integers).
+        // integers), and a struct that holds one, which may unsize
+        // (`p.as_mut()` of a `p: Pin<Box<dyn A + Send>>` with a `Pin<&mut
+        // dyn A>`).
         let pending = |this: &mut Self, t: T| match this.view(t) {
             View::Reference(_, _, r) => this.pending_projection(r),
+            View::Adt(..) => this.inf.holds_pending_projection(t, &this.cx.out.types),
             view => matches!(view, View::Var(_)),
         };
-        if (pending(self, ta) || pending(self, tb)) && self.inf.has_projection_work() {
+        if self.inf.has_projection_work() && (pending(self, ta) || pending(self, tb)) {
             self.normalize_projections()?;
         }
         let never_a = self.is_never(ta);

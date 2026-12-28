@@ -775,7 +775,7 @@ impl Body<'_, '_> {
                 }
                 self.object_upcast(node, xc, yc)?;
             }
-            Some(xc) if !self.cx.out.types.is_sized(xc) && !self.sized_by_clause(xc) => {
+            Some(xc) if !self.sized_source(xc) => {
                 return Err(self.error(node, UNSIZED_SOURCE));
             }
             _ => {
@@ -899,7 +899,7 @@ impl Body<'_, '_> {
             }
             // An unsized pointee is no unsizing source: its goal fails
             // (the reference's cast diagnostic).
-            if !dynamic && !self.cx.out.types.is_sized(xc) && !self.sized_by_clause(xc) {
+            if !dynamic && !self.sized_source(xc) {
                 return Err(self.error(operand, super::solve::UNPROVED));
             }
         }

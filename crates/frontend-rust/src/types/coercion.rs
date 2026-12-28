@@ -5,7 +5,7 @@
 //! the reborrows the region check relates.
 
 use super::body::{Body, Expect, PFact};
-use super::infer::{T, VarKind, View};
+use super::infer::{Children, T, VarKind, View};
 use super::ty::{self, Region, TyKind};
 use super::writeback::DeferredBorrow;
 use super::{AdjustKind, INCOMPATIBLE, RegionRecord, SHARED_TO_MUTABLE, TResult, TypeError};
@@ -293,13 +293,30 @@ impl<'c, 'a> Body<'c, 'a> {
         Ok(())
     }
 
-    /// Whether a coercion of reference `from` to `to` may unsize the value
-    /// of an associated type still pending, or a value that holds one.
+    /// Whether a coercion of `from` to `to` may unsize the value of an
+    /// associated type still pending, or a value that holds one: references,
+    /// or a struct that holds a pointer to it (`p.as_mut()` of a `p: Pin<Box<
+    /// dyn A + Send>>` is a `Pin<&mut <Box<..> as Deref>::Target>`, and
+    /// coerces to `Pin<&mut dyn A>`).
     fn unsizes_pending(&mut self, from: T, to: T) -> bool {
-        let (View::Reference(_, _, x), View::Reference(_, _, y)) = (self.view(from), self.view(to))
-        else {
-            return false;
-        };
+        match (self.view(from), self.view(to)) {
+            (View::Reference(_, _, x), View::Reference(_, _, y)) => self.pending_pointee_of(x, y),
+            (View::Adt(a, xs), View::Adt(b, ys)) if a == b && !matches!(xs, Children::Canon(_)) => {
+                let types = &self.cx.out.types;
+                let count = (self.inf.child_count(xs, types)).min(self.inf.child_count(ys, types));
+                (0..count).any(|at| {
+                    let types = &self.cx.out.types;
+                    let (x, y) = (self.inf.child(xs, types, at), self.inf.child(ys, types, at));
+                    self.pending_pointee_of(x, y) || self.unsizes_pending(x, y)
+                })
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `y` is unsized and `x` the value of an associated type still
+    /// pending, or one that holds such a value.
+    fn pending_pointee_of(&mut self, x: T, y: T) -> bool {
         (self.pending_projection(x) || self.inf.holds_pending_projection(x, &self.cx.out.types))
             && self.unsized_tail(y)
     }
@@ -863,7 +880,7 @@ impl<'c, 'a> Body<'c, 'a> {
         &mut self,
         node: NodeId,
         (from, to): (T, T),
-        (def, sig, targs): (u32, T, super::infer::Children),
+        (def, sig, targs): (u32, T, Children),
         is_unsafe: bool,
     ) -> TResult<()> {
         // A safe item reifies to an `unsafe` pointer as well (rustc's

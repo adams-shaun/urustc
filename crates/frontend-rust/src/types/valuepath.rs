@@ -1368,6 +1368,14 @@ impl<'c, 'a> Body<'c, 'a> {
         self.cx.out.types.sized_given(t, &sized)
     }
 
+    /// Whether a value of type `t` behind a pointer unsizes to an object:
+    /// it is sized, by a where clause if its type leaves that open, as is
+    /// what its last field ends in. An associated type declared `?Sized`,
+    /// `P::Target`, is not (rustc's `T: Sized` of `T: Unsize<dyn Tr>`).
+    pub(super) fn sized_source(&mut self, t: TyId) -> bool {
+        (self.cx.out.types.is_sized(t) || self.sized_by_clause(t)) && self.cx.tail_sized_here(t)
+    }
+
     /// Normalizes, in a probe, the projections from `mark` on that their
     /// `Self` decides (an unbound one stays a variable, deciding nothing).
     /// Whether each normal form agrees with what the projection's

@@ -102,6 +102,13 @@ existing LowIR backend contract.
   later use or a default decides the type. A type that has to be sized, as those
   of locals, tuple elements and `T` in `fn f<T>()` are, can't become `dyn Debug`
   itself. Mark its variable, so that every reference to it converts.
+- The source can also be [an associated type](../../validation/suite/rust-trait-objects/tests/spec/hosted-pinned-associated-objects/main.rs)
+  behind a smart pointer. `p.as_mut()` with `p: Pin<Box<dyn Source + Send>>`
+  is a `Pin<&mut <P as Deref>::Target>`. Normalize the target before you compare
+  the pointers, else it takes the expected `dyn Source` without a conversion.
+  In a generic body, a `P::Target` that is not known to be `Sized` can't become
+  an object. In an `if` with an expected type, convert each branch on its own,
+  so that the object lifetime of each may shorten.
 - A [provided method](../../validation/suite/rust-trait-objects/tests/spec/hosted-default-bodies-for-objects/main.rs) also has an
   instance for `Self = dyn Trait`, called as `T::method(value)` with an unsized
   `T`. Its body then calls the other methods through the vtable.

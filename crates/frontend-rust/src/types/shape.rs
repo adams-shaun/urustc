@@ -200,7 +200,7 @@ impl Body<'_, '_> {
                     return x != y;
                 }
                 (_, TyKind::Dynamic { .. }) => {
-                    return types.is_sized(a) || self.sized_by_clause(a);
+                    return self.sized_source(a);
                 }
                 // A const-generic length unsizes the same way (`&[T; N]`
                 // as `&[T]`).

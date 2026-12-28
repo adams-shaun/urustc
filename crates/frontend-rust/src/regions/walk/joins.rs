@@ -348,13 +348,18 @@ impl Walk<'_, '_> {
     /// Whether the branches join in the first one's type: an aggregate's
     /// that the join is expected to have, or whose regions the branch made
     /// itself (no other value holds them, so what the later branches give
-    /// them stays with the join).
+    /// them stays with the join). To another expected type each branch
+    /// coerces on its own, and an object's lifetime may shorten on the way
+    /// (`if c { p.as_mut() } else { q }` as a `Pin<&'a mut (dyn A + 'a)>`).
     fn joins_in_first(&self, branches: &[(NodeId, RTy)], own: Own<'_>) -> bool {
         let Some(&(_, first)) = branches.iter().find(|b| b.1 != NEVER) else {
             return false;
         };
         matches!(self.rx.rt.kind(first), TyKind::Adt { .. })
-            && (own.expected == Some(first) || self.made_since(first, own.first))
+            && match own.expected {
+                Some(expected) if expected == first || self.outside_views() => expected == first,
+                _ => self.made_since(first, own.first),
+            }
     }
 
     /// Whether each region of `ty` is a variable numbered from `first`.
