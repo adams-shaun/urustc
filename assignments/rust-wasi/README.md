@@ -166,6 +166,11 @@ then any `#[no_mangle]` function:
 wasmtime run --invoke scaled counter.wasm 5 0.5
 ```
 
+A `staticlib` is an archive for the SDK's Clang, whose program has the startup file. In
+[`from-c`](../../validation/suite/rust-wasi/tests/spec/from-c/main.c) both sides print and one calls the other.
+Leave out your own `libc.a`: the program is linked with the SDK's. The index of the archive is the same
+as for ELF. Take the names from the objects' symbol tables, not from their exports.
+
 ## Required implementation
 
 - **Option.** `--target wasm32-wasip1`, with `--print cfg` and `--print target-features` for it.
@@ -198,6 +203,7 @@ It checks that
 - the nine programs of this lesson print what those of the pinned rustc print, with and
   without optimization
 - a library for one target is refused for the other
+- a C program that the SDK's Clang compiles can use a static library
 - the [workspace](../../validation/suite/rust-wasi/tests/workspace/) with a build script and a
   macro runs and passes its tests under Cargo, and the host calls the functions of its module
   [`counter`](../../validation/suite/rust-wasi/tests/workspace/counter/src/lib.rs)

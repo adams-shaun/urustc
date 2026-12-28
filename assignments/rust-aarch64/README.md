@@ -184,6 +184,9 @@ up in a shared object. There it can't use the address computation of a program:
 A later pass of yours may know that `blr` ends the life of `x2` to `x18`. That is wrong for
 this one.
 
+A C program can also be [linked with a `staticlib`](../../validation/suite/rust-aarch64/tests/spec/from-c/main.c).
+There the C compiler puts records into registers and passes the address of a large result in `x8`.
+
 ## Required implementation
 
 - **Option.** `--target` takes both names. `--print cfg` and `--print target-features`
@@ -221,6 +224,7 @@ On an Arm64 computer it needs neither. It checks that
 - the 17 programs of this lesson print what those of the pinned rustc print, with and
   without optimization
 - a library for one target is refused for the other
+- a C program that the cross compiler makes can use a static library
 - the [workspace](../../validation/suite/rust-aarch64/tests/workspace/) with a build script and a
   macro runs and passes its tests under Cargo, and its program
   [`loader`](../../validation/suite/rust-aarch64/tests/workspace/app/src/bin/loader.rs) loads a

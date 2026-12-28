@@ -30,6 +30,7 @@ mod render;
 mod report;
 mod reuse;
 mod root;
+mod staticlib;
 mod sysroot;
 mod unit;
 
@@ -49,7 +50,7 @@ use urc_frontend_rust::session::Entrance;
 
 use files::Root;
 use libraries::Set;
-use options::{CrateType, Emit, Options};
+use options::{CrateType, Emit, NativeLibrary, Options};
 use outputs::Outputs;
 use reuse::{Found, Reuse};
 use sysroot::Sysroot;
@@ -103,10 +104,10 @@ fn run(options: &Options, empty: bool) -> Result<bool, String> {
         return install::one(&sysroot, options.platform, named);
     }
     let config = configuration(options, &options.crate_types);
-    if !options.print.is_empty() && !queries::needs_crate(options) {
+    if queries::any(options) && !queries::needs_crate(options) {
         let bootstrap = unstable(options.crate_name.as_deref());
         let answers = queries::answers(options, &sysroot, None, (&config, bootstrap));
-        return say(&answers);
+        return tell(&answers);
     }
     let root = match &options.input {
         None => return Err("no input filename given".into()),
@@ -138,10 +139,9 @@ fn run(options: &Options, empty: bool) -> Result<bool, String> {
     let mut name = root::crate_name(options, &attributes, &root);
     let mut types = root::crate_types(options, &attributes);
     // An error in the root's syntax comes before what its head is refused for.
-    if name.is_err() || types.iter().any(CrateType::is_refused) {
+    if name.is_err() {
         attributes = attributes.of_whole(&text, &config);
         name = root::crate_name(options, &attributes, &root);
-        types = root::crate_types(options, &attributes);
     }
     let name = match name {
         Ok(name) => name,
@@ -150,11 +150,11 @@ fn run(options: &Options, empty: bool) -> Result<bool, String> {
     root::drop_unsupported(options.platform, &mut types);
     let outputs = Outputs::new(options, &name, &types);
     let bootstrap = unstable(Some(&name));
-    if !options.print.is_empty() {
+    if queries::any(options) {
         let config = configuration(options, &types);
         let named = Some((name.as_str(), &outputs));
         let answers = queries::answers(options, &sysroot, named, (&config, bootstrap));
-        return say(&answers);
+        return tell(&answers);
     }
     build(options, &sysroot, (root, &name, &types), &outputs, |root| {
         if bootstrap {
@@ -176,15 +176,7 @@ fn build(
     outputs: &Outputs<'_>,
     gates: impl FnOnce(&Root) -> bool,
 ) -> Result<bool, String> {
-    for kind in types {
-        if kind.is_refused() {
-            return Err(format!(
-                "`--crate-type {}` is not supported by urustc",
-                kind.name()
-            ));
-        }
-    }
-    let linked = types.iter().find(|&&kind| kind != CrateType::Rlib);
+    let linked = types.iter().find(|kind| kind.starts_linker());
     if !platform::STARTS_PROGRAMS
         && !link::links_itself(options.platform)
         && let Some(kind) = linked.filter(|_| outputs.wants(Emit::Link))
@@ -249,7 +241,7 @@ fn build(
             },
             text: outputs.wants(Emit::Ir),
             library,
-            links: outputs.wants(Emit::Link) && linked.is_some(),
+            links: outputs.wants(Emit::Link) && *types != [CrateType::Rlib],
             trace: false,
         },
         metadata: (library && outputs.wants(Emit::Metadata)).then(|| outputs.metadata()),
@@ -315,7 +307,7 @@ fn write(outputs: &Outputs<'_>, types: &[CrateType], outcome: &Outcome) -> Resul
         outputs::write(&outputs.metadata(), &outcome.metadata, Emit::Metadata)?;
     }
     if outputs.wants(Emit::Link) && types.contains(&CrateType::Rlib) {
-        let archive = archive::library(outputs.platform(), &outcome.metadata, &outcome.code);
+        let archive = archive::library(outputs.platform(), &outcome.metadata, &outcome.code)?;
         outputs::write(&outputs.linked(CrateType::Rlib), &archive, Emit::Link)?;
     }
     Ok(())
@@ -340,7 +332,8 @@ fn link_all(
     Ok(())
 }
 
-/// Links `outcome`'s object with the archives/dylibs of the crates it uses.
+/// Links `outcome`'s object with the archives/dylibs of the crates it uses, or
+/// puts them in one archive.
 fn link(
     options: &Options,
     (path, kind): (&Path, CrateType),
@@ -354,8 +347,15 @@ fn link(
         &outcome.link.uses,
         outcome.graph_len,
         &options.crate_search,
-        options.codegen.prefer_dynamic,
+        options.codegen.prefer_dynamic && matches!(kind, CrateType::Bin | CrateType::Dylib),
     )?;
+    if kind == CrateType::Staticlib
+        && let Some(name) = plan.without_archive()
+    {
+        return Err(format!(
+            "crate `{name}` required to be available in rlib format, but was not found in this form"
+        ));
+    }
     let allocators = plan.needed.iter().filter(|krate| krate.link.allocates());
     let static_links = |name| {
         plan.static_crates
@@ -368,16 +368,33 @@ fn link(
         (0, _) | (1, false) => {}
         _ => return Err(allocator::MULTIPLE.into()),
     }
-    let mut native = outcome.link.libraries.clone();
-    native.extend(
-        plan.static_crates
-            .iter()
-            .flat_map(|&i| plan.needed[i].link.libraries.iter().cloned()),
-    );
-    let kept: Vec<String> = (std::iter::once(&outcome.link))
+    let own = &outcome.link.libraries;
+    let theirs = plan.static_crates.iter();
+    let theirs = theirs.flat_map(|&i| plan.needed[i].link.libraries.iter().cloned());
+    // A crate shows the symbols of its own libraries alone.
+    let theirs: Vec<_> = theirs
+        .map(|library| NativeLibrary {
+            export_symbols: false,
+            ..library
+        })
+        .collect();
+    let native = [own.as_slice(), &theirs].concat();
+    let mut kept: Vec<String> = (std::iter::once(&outcome.link))
         .chain(plan.static_crates.iter().map(|&i| &plan.needed[i].link))
         .flat_map(|link| link.kept.iter().cloned())
         .collect();
+    // A shared library for others shows what any of its crates exports by
+    // name, but for the sysroot's.
+    let mut exports = outcome.link.exports.clone();
+    if kind == CrateType::Cdylib {
+        let crates = plan.static_crates.iter().map(|&i| &plan.needed[i]);
+        let crates = crates.filter(|krate| !krate.path.starts_with(&set.folder));
+        let theirs: Vec<_> = crates
+            .flat_map(|krate| krate.link.exports.iter().cloned())
+            .collect();
+        kept.extend_from_slice(&theirs);
+        exports.extend(theirs);
+    }
     let dylib_meta = (kind == CrateType::Dylib)
         .then(|| {
             urc_frontend_rust::metadata::pack::with_dylib_deps(&outcome.metadata, &plan.dep_formats)
@@ -390,8 +407,8 @@ fn link(
     };
     let inputs = link::Inputs {
         output: path,
-        shared: matches!(kind, CrateType::Cdylib | CrateType::Dylib),
-        exports: (kind == CrateType::Cdylib).then_some(outcome.link.exports.as_slice()),
+        kind,
+        exports: (kind == CrateType::Cdylib).then_some(exports.as_slice()),
         object: &outcome.code,
         interface,
         archives: &plan.inputs,
@@ -409,8 +426,12 @@ fn link(
         && !options.codegen.prefer_dynamic
         && plan.inputs.iter().all(beside);
     match reuse {
-        Some(reuse) => reuse.link(options, &inputs, settled),
-        None => link::run(options, &inputs, false).map(drop),
+        Some(reuse) => reuse.link(options, &inputs, settled)?,
+        None => link::run(options, &inputs, false).map(drop)?,
+    }
+    match kind {
+        CrateType::Staticlib => staticlib::tell(options, &theirs, own),
+        _ => Ok(()),
     }
 }
 
@@ -500,6 +521,19 @@ fn fail(message: String) -> Result<bool, String> {
 }
 
 /// Writes `text` to standard output.
+/// Gives the answers of `--print`.
+fn tell(answers: &[(Option<&Path>, String)]) -> Result<bool, String> {
+    for (file, text) in answers {
+        match file {
+            None => say(text)?,
+            Some(path) => std::fs::write(path, text)
+                .map(|()| true)
+                .map_err(|error| format!("failed to write {}: {error}", path.display()))?,
+        };
+    }
+    Ok(true)
+}
+
 fn say(text: &str) -> Result<bool, String> {
     let mut out = std::io::stdout().lock();
     (out.write_all(text.as_bytes()).and_then(|()| out.flush()))

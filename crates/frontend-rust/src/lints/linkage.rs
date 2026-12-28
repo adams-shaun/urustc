@@ -26,11 +26,13 @@
 //!   its impl's): it has no stable external argument identity;
 //! - an exported definition's symbol is not an earlier one's.
 
+use super::nativelibs::{self, Stated};
 use super::{LResult, Lint, LintError, Linter};
 use crate::attr::{AttrInput, Safety};
 use crate::configuration::Platform;
 use crate::literal::Literal;
 use crate::lowered::hostimport;
+use crate::metadata::link::NativeLibrary;
 use crate::names::{DefKind, FxMap, NONE, ScopeKind, walk};
 use crate::syntax::{self, GenericKind, Item, ItemKind, Kind, NodeId};
 use crate::tree::Forest;
@@ -74,7 +76,6 @@ const RESERVED_NAMES: [(&str, &str, &str); 2] = [
         "linking to Enzyme intrinsics is experimental",
     ),
 ];
-pub const LINK_CFG_GATE: &str = "conditional native links require the link_cfg crate feature";
 
 /// The exact linker names the attributes select.
 #[derive(Default)]
@@ -570,94 +571,6 @@ fn generic_function(linter: &Linter<'_>, def: u32, file: u32, item: &Item) -> bo
         .is_some_and(|(file, _, item)| has_type_params(k, file, item))
 }
 
-/// One `#[link(name = "..", kind = "..")]` native library of an
-/// external block (the native link manifest).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NativeLibrary {
-    pub name: Box<str>,
-    /// `kind = "static"`; otherwise a dynamic library.
-    pub is_static: bool,
-}
-
-/// The native libraries the crate's external blocks link, in collection
-/// order, each name and kind once.
-pub fn native_libraries(linter: &Linter<'_>) -> LResult<Vec<NativeLibrary>> {
-    let k = linter.k;
-    let mut found: Vec<NativeLibrary> = Vec::new();
-    for &(file, node, _) in &k.extern_blocks {
-        for effect in linter.wrapper_attrs(file, node)?.iter() {
-            let (mut name, mut is_static) = (None, false);
-            let (mut library, mut module) = (false, false);
-            link_arguments(linter, file, &effect.attr, |key, value| match key {
-                "name" => (name, library) = (Some(value), true),
-                "kind" => (is_static, library) = (value == "static", true),
-                "wasm_import_module" => module = true,
-                _ => {}
-            });
-            if library && module {
-                let at = linter.k.files[file as usize]
-                    .ast
-                    .node(NodeId::from_index(node));
-                return Err(LintError::new(file, at.span.lo, IMPORT_MODULE));
-            }
-            let Some(name) = name.filter(|name| !name.is_empty()) else {
-                continue;
-            };
-            if !link_selected(linter, file, &effect.attr) {
-                continue;
-            }
-            let library = NativeLibrary {
-                name: name.into_boxed_str(),
-                is_static,
-            };
-            if !found.contains(&library) {
-                found.push(library);
-            }
-        }
-    }
-    Ok(found)
-}
-
-/// Gives `each` the `key = "value"` arguments of `attr` of unit `file`, if it
-/// is a `#[link(..)]`.
-fn link_arguments(
-    linter: &Linter<'_>,
-    file: u32,
-    attr: &crate::attr::Attr,
-    mut each: impl FnMut(&str, String),
-) {
-    let source = &linter.k.files[file as usize];
-    let forest = source.ast.attr_forest();
-    let src = &source.text;
-    let crate::attr::AttrKind::Normal(item) = attr.kind else {
-        return;
-    };
-    let AttrInput::Group(group) = item.input else {
-        return;
-    };
-    if !item.path.is_word(forest, src, "link") {
-        return;
-    }
-    let children = forest.children(group);
-    let mut start = children.start;
-    while start < children.end {
-        let end = forest.find_sibling(start, children.end, crate::lexer::Punct::Comma);
-        let key = crate::tree::ident_name(src, forest.node(start)).map(|(key, _)| key);
-        let value = (end > start + 2 && forest.node(start + 1).is_punct(crate::lexer::Punct::Eq))
-            .then(|| {
-                linter
-                    .expanded
-                    .state
-                    .attr_string(&source.ast, src, file, (start + 2, end))
-            })
-            .flatten();
-        if let (Some(key), Some(value)) = (key, value) {
-            each(key, value);
-        }
-        start = end + 1;
-    }
-}
-
 /// Names the functions of each external block that a WebAssembly module
 /// imports from the module `#[link(wasm_import_module = "..")]` states
 /// ([`hostimport`]). Another platform ignores the argument.
@@ -668,12 +581,14 @@ pub fn name_host_imports(linter: &mut Linter<'_>) -> LResult<()> {
     }
     let mut modules: FxMap<(u32, u32), String> = FxMap::default();
     for &(file, node, _) in &k.extern_blocks {
+        let source = &k.files[file as usize];
+        let (forest, src) = (source.ast.attr_forest(), &source.text);
         for effect in linter.wrapper_attrs(file, node)?.iter() {
-            link_arguments(linter, file, &effect.attr, |key, value| {
-                if key == "wasm_import_module" {
-                    modules.entry((file, node)).or_insert(value);
-                }
-            });
+            if crate::configuration::is_link(forest, src, &effect.attr)
+                && let Some(Stated::Module(module)) = nativelibs::read(linter, file, &effect.attr)?
+            {
+                modules.entry((file, node)).or_insert(module);
+            }
         }
     }
     if modules.is_empty() {
@@ -707,7 +622,7 @@ pub(super) fn crate_config(
 /// library: it has no `cfg(..)` argument, or the predicate holds in the
 /// configuration of the attribute's crate. Configuration checked the
 /// argument.
-fn link_selected(linter: &Linter<'_>, file: u32, attr: &crate::attr::Attr) -> bool {
+pub fn link_selected(linter: &Linter<'_>, file: u32, attr: &crate::attr::Attr) -> bool {
     let source = &linter.k.files[file as usize];
     let forest = source.ast.attr_forest();
     let Ok(Some(operands)) = crate::configuration::link_operands(forest, &source.text, attr) else {
@@ -723,32 +638,6 @@ fn link_selected(linter: &Linter<'_>, file: u32, attr: &crate::attr::Attr) -> bo
         .with_ext(ext)
         .predicate(operands.start, operands.end, 1)
         .is_ok_and(|(value, _)| value)
-}
-
-/// Rejects a `#[link(.., cfg(..))]` among `attrs` of unit `file` when
-/// its crate does not enable `#![feature(link_cfg)]`, at the attribute.
-pub fn check_link_cfg(
-    linter: &Linter<'_>,
-    file: u32,
-    attrs: &[crate::configuration::AttrEffect],
-) -> LResult<()> {
-    let k = linter.k;
-    let source = &k.files[file as usize];
-    let forest = source.ast.attr_forest();
-    for effect in attrs {
-        if !crate::configuration::is_link(forest, &source.text, &effect.attr)
-            || !matches!(
-                crate::configuration::link_operands(forest, &source.text, &effect.attr),
-                Ok(Some(_))
-            )
-        {
-            continue;
-        }
-        if !linter.requests(file, "link_cfg") {
-            return Err(LintError::new(file, effect.attr.span.lo, LINK_CFG_GATE));
-        }
-    }
-    Ok(())
 }
 
 /// `(unit, offset)` of every `#[link(.., cfg(..))]` that configuration

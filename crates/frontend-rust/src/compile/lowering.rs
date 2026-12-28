@@ -7,12 +7,12 @@ use crate::diagnostics;
 use crate::drops;
 use crate::expand::Expanded;
 use crate::lints::linkage::{self, Linkage};
-use crate::lints::{LResult, Linter};
+use crate::lints::{LResult, LintError, Linter, nativelibs};
 use crate::lower;
 use crate::lowered::Program;
 use crate::metadata::export;
 use crate::metadata::inlining;
-use crate::metadata::link::{Link, NativeLibrary};
+use crate::metadata::link::Link;
 use crate::metadata::macros::DOC_BODY;
 use crate::metadata::profiles::{ROW_ZERO_PROFILE, SourceRole};
 use crate::metadata::reach;
@@ -366,15 +366,9 @@ pub(super) fn link_contract(
     let session = request.session.as_deref();
     let k = &expanded.krate;
     let linkage = &linter.linkage;
-    let native = linkage::native_libraries(linter)?;
-    let mut libraries: Vec<_> = (native.into_iter())
-        .map(|library| NativeLibrary {
-            name: library.name.into(),
-            is_static: library.is_static,
-            ..Default::default()
-        })
-        .collect();
-    libraries.extend(session.iter().flat_map(|s| s.libraries.iter().cloned()));
+    let passed = session.map_or(&[][..], |session| &session.libraries);
+    let libraries = nativelibs::joined(nativelibs::named(linter)?, passed)
+        .map_err(|why| LintError::new(0, 0, why))?;
     let krate = session.map_or(0, |session| session.krate);
     let own = |&&def: &&u32| k.crate_of_def(def) == krate;
     let exports = linkage.exported.iter().filter(own);
@@ -397,7 +391,9 @@ pub(super) fn link_contract(
 
 /// The manifest of the native libraries the crate links.
 pub(super) fn native_links(expanded: &Expanded, linter: &Linter<'_>) -> LResult<String> {
-    let libraries = linkage::native_libraries(linter)?;
+    let libraries: Vec<_> = (nativelibs::named(linter)?.into_iter())
+        .map(|named| named.library)
+        .collect();
     let unwind = expanded.state.config.unwind;
     Ok(linkage::native_manifest(&libraries, unwind))
 }

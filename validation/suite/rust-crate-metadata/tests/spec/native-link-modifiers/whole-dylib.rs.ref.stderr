@@ -1,0 +1,1 @@
+ERROR: file 0: 55: linking modifier `whole-archive` is only compatible with `static` linking kind

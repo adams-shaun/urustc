@@ -158,8 +158,24 @@ fn module_before(length: usize) -> Vec<u8> {
     out
 }
 
+/// The names of the symbols that a shared library with `object` can show: the
+/// ones that it defines for others and does not hide.
+pub fn shown(object: &[u8]) -> Vec<Vec<u8>> {
+    const HIDDEN: [u8; 2] = [1, 2];
+    let names = selected(object, |other| !HIDDEN.contains(&(other & 3)));
+    names.into_iter().map(<[u8]>::to_vec).collect()
+}
+
 /// The names of the symbols `object` defines for others.
 pub fn definitions(object: &[u8]) -> Vec<&[u8]> {
+    selected(object, |_| true)
+}
+
+/// The definitions whose visibility `wanted` takes.
+fn selected(object: &[u8], wanted: impl Fn(u8) -> bool) -> Vec<&[u8]> {
+    /// Symbols for other objects: global, weak, and the GNU system's that a
+    /// process has once.
+    const BINDINGS: [u8; 3] = [1, 2, 10];
     const SYMBOL: usize = 24;
     let elf = Elf(object);
     let Some((symbols, names)) = elf.symbols() else {
@@ -169,7 +185,7 @@ pub fn definitions(object: &[u8]) -> Vec<&[u8]> {
     let mut found = Vec::new();
     for symbol in object[symbols].as_chunks::<SYMBOL>().0 {
         let (binding, section) = (symbol[4] >> 4, (symbol[6], symbol[7]));
-        let global = matches!(binding, 1 | 2) && section != (0, 0);
+        let global = BINDINGS.contains(&binding) && section != (0, 0) && wanted(symbol[5]);
         let at = u32::from_le_bytes([symbol[0], symbol[1], symbol[2], symbol[3]]) as usize;
         if let Some(name) = names.get(at..).filter(|_| global) {
             let end = name.iter().position(|&byte| byte == 0);

@@ -17,6 +17,8 @@ LINKERS = {'aarch64-unknown-linux-gnu': (
 RUNNERS = {'aarch64-unknown-linux-gnu': (['qemu-aarch64', '-L', '/usr/aarch64-linux-gnu'],),
            # The folder that a program starts in is the only one it may open.
            'wasm32-wasip1': (['wasmtime', 'run', '--dir=.'],)}
+# How a C program is compiled and linked for a target whose linker is no C compiler.
+COMPILERS = {'wasm32-wasip1': (['$WASI_SDK_PATH/bin/clang', '--target=wasm32-wasip1'],)}
 # Wasmtime's status for a module that a trap ended.
 ABORTS = {'wasm32-wasip1': 134}
 
@@ -53,6 +55,27 @@ def other_target(driver, target, folder):
     compile_program([driver, '--crate-type=rlib', 'part.rs'], folder)
     compile_program([driver, f'--target={known[1]}', '--extern=part=libpart.rlib', 'main.rs'], folder,
                     status=1, message=f"couldn't find crate `part` with expected target triple {known[1]}")
+
+
+def c_compiler(target):
+    if target == HOST:
+        return ['cc']
+    if target.name in COMPILERS:
+        return tool(target.name, 'CC', [[os.path.expandvars(word) for word in command]
+                                        for command in COMPILERS[target.name]])
+    return tool(target.name, 'LINKER', LINKERS[target.name])
+
+
+def static_library(driver, target, source, folder):
+    """A C program uses a static library, and is linked with what the compiler says that it needs."""
+    for level in '03':
+        compile_program([driver, f'--target={target.name}', '--edition=2024', '--crate-type=staticlib',
+                         f'-Copt-level={level}', '--print=native-static-libs=needs', source / 'lib.rs'], folder)
+        compile_program([*c_compiler(target), source / 'main.c', 'liblib.a', '@needs', '-o', 'program'], folder)
+        result = execute([*target.runner, folder / 'program', 'sea', 'river'], folder, clean_environment())
+        if result.returncode:
+            raise Failure(f'the C program exited {result.returncode}: {shown(result.stderr)}')
+        same(f'the C program at -O{level}', (source / 'expected.txt').read_text(), result.stdout.decode())
 
 
 def workspace(driver, target, source, folder):
@@ -93,6 +116,7 @@ def cross(lesson):
     for path in sorted(tests.glob('hosted-*.json')):
         yield str(path.relative_to(lesson.group)), lambda work, path=path: hosted(driver, path, work, target)
     yield 'another target', lambda work: other_target(driver, target, work)
+    yield 'tests/spec/from-c', lambda work: static_library(driver, target, tests / 'spec/from-c', work)
     yield 'tests/workspace', lambda work: workspace(driver, target, tests / 'workspace', work)
     left_out = {name for names in suite['left_out'].values() for name in names}
     outputs = suite.get('outputs', {})

@@ -1,0 +1,6 @@
+declare function @external() -> u8
+function @rgc$29_6f66665f6465636c61726174696f6e5f7374696c6c5f76697369626c65$29_6f66665f6465636c61726174696f6e5f7374696c6c5f76697369626c65$f$6_616e73776572$() -> u8 {
+  block ^b0:
+    %t0 = call u8 @external()
+    return u8 %t0
+}

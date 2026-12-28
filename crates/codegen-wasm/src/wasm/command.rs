@@ -137,6 +137,18 @@ impl Module {
     }
 }
 
+/// The names of the symbols that the object `bytes` defines for others.
+pub fn definitions(bytes: &[u8]) -> Result<Vec<Vec<u8>>, String> {
+    /// The kind of a symbol that names a section.
+    const SECTION: u8 = 3;
+    let mut object = Object::default();
+    let data = bytes.to_vec();
+    read_object_bytes(&Bytes { data }, &mut object).map_err(explained)?;
+    let symbols = object.symbols.iter();
+    let defined = symbols.filter(|one| !one.undefined() && !one.local() && one.kind != SECTION);
+    Ok(defined.map(|one| one.name.as_bytes().to_vec()).collect())
+}
+
 fn explained(error: Error) -> String {
     match error.into_kind() {
         ErrorKind::Wasm(failure) => failure.0.what().to_string_lossy().into_owned(),

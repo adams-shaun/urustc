@@ -1,0 +1,2 @@
+ERROR: file 0: 199: conditional native links require the link_cfg crate feature
+  in macro make at file 0: 278; defined at file 0: 176

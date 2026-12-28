@@ -1,0 +1,1 @@
+ERROR: file 0: 101: linking modifier `as-needed` is only compatible with `dylib`, `framework` and `raw-dylib` linking kinds

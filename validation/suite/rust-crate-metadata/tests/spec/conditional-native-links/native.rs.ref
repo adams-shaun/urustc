@@ -1,0 +1,15 @@
+function @rg.16() -> void {
+  block ^b0:
+    %t0 = call u8 @selected()
+    %t1 = call u8 @still_visible()
+    call void @observe(%t0, %t1)
+    return void
+}
+declare function @selected() -> u8
+declare function @still_visible() -> u8
+declare function @observe(%p0 : u8, %p1 : u8) -> void
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.16()
+    return i64 0
+}

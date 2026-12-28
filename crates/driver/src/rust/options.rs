@@ -12,7 +12,9 @@ use super::report::{Format, Rendering};
 use urc_frontend_rust::configuration::checkcfg::Expected;
 use urc_frontend_rust::configuration::{CfgOption, Platform, parse_option};
 use urc_frontend_rust::edition::Edition;
+use urc_frontend_rust::lints::nativelibs::{MODIFIER, Named, Wrong, modify};
 pub use urc_frontend_rust::metadata::link::NativeLibrary;
+pub use urc_frontend_rust::session::Passed;
 use urc_frontend_rust::session::Renames;
 
 /// Why a command line is refused: rustc's exit status 1 and an error
@@ -45,9 +47,9 @@ impl CrateType {
         })
     }
 
-    /// Whether building one is not supported.
-    pub fn is_refused(&self) -> bool {
-        matches!(self, CrateType::Staticlib)
+    /// Whether a linker makes it: the others are archives.
+    pub fn starts_linker(self) -> bool {
+        !matches!(self, CrateType::Rlib | CrateType::Staticlib)
     }
 
     pub fn name(self) -> &'static str {
@@ -101,6 +103,8 @@ pub enum Print {
     CrateName,
     FileNames,
     HostTuple,
+    /// What a static library is linked with, told once it is written.
+    NativeStaticLibs,
     SplitDebuginfo,
     Sysroot,
     TargetFeatures,
@@ -114,6 +118,7 @@ impl Print {
             "crate-name" => Print::CrateName,
             "file-names" => Print::FileNames,
             "host-tuple" => Print::HostTuple,
+            "native-static-libs" => Print::NativeStaticLibs,
             "split-debuginfo" => Print::SplitDebuginfo,
             "sysroot" => Print::Sysroot,
             "target-features" => Print::TargetFeatures,
@@ -187,7 +192,9 @@ pub struct Options {
     /// The requested outputs with their explicit paths, in
     /// [`Emit`]'s order.
     pub emit: Vec<(Emit, Option<PathBuf>)>,
-    pub print: Vec<Print>,
+    /// The answers asked for, each with the file that it goes to instead of
+    /// standard output.
+    pub print: Vec<(Print, Option<PathBuf>)>,
     pub output: Option<PathBuf>,
     pub out_dir: Option<PathBuf>,
     pub externs: Vec<Extern>,
@@ -196,7 +203,7 @@ pub struct Options {
     /// `-L dependency=`, `-L crate=`, `-L all=` and `-L PATH`: where
     /// crates are found.
     pub crate_search: Vec<PathBuf>,
-    pub native: Vec<NativeLibrary>,
+    pub native: Vec<Passed>,
     pub sysroot: Option<PathBuf>,
     /// `--target`: the host if it is not given.
     pub platform: Platform,
@@ -449,7 +456,18 @@ impl Parser {
             "crate-type" => self.crate_types(&value)?,
             "edition" => options.edition = edition(&value)?,
             "emit" => self.emit(&value)?,
-            "print" => options.print.push(print(&value)?),
+            "print" => {
+                let (print, file) = print(&value)?;
+                if let Some(path) = &file
+                    && options.print.iter().any(|(_, other)| *other == file)
+                {
+                    return Err(format!(
+                        "cannot print multiple outputs to the same path: {}",
+                        path.display()
+                    ));
+                }
+                options.print.push((print, file));
+            }
             "o" => options.output = Some(PathBuf::from(value)),
             "out-dir" => options.out_dir = Some(PathBuf::from(value)),
             "extern" => options.externs.push(external(&value)?),
@@ -758,16 +776,14 @@ fn edition(value: &str) -> Result<Edition, Refusal> {
     }
 }
 
-fn print(value: &str) -> Result<Print, Refusal> {
+/// `--print KIND[=FILE]`.
+fn print(value: &str) -> Result<(Print, Option<PathBuf>), Refusal> {
     let (name, file) = match value.split_once('=') {
         Some((name, file)) => (name, Some(file)),
         None => (value, None),
     };
     if let Some(print) = Print::parse(name) {
-        return match file {
-            None => Ok(print),
-            Some(_) => Err(unsupported(&format!("--print {value}"))),
-        };
+        return Ok((print, file.filter(|&file| file != "-").map(PathBuf::from)));
     }
     Err(match census::class(census::PRINT, name) {
         Some(Class::Unstable) => format!(
@@ -803,69 +819,79 @@ fn external(value: &str) -> Result<Extern, Refusal> {
     })
 }
 
-fn native(value: &str) -> Result<NativeLibrary, Refusal> {
-    let (kind, rest) = match value.split_once('=') {
-        Some((kind, rest)) => (kind, rest),
-        None => ("dylib", value),
+/// What is wrong with `-l`'s modifier `as-needed`, on a dynamic library and on
+/// another.
+const AS_NEEDED: [&str; 2] = [
+    "linking modifier `as-needed` is unstable and only accepted on the nightly compiler",
+    "linking modifier `as-needed` is only compatible with `dylib` and `framework` linking kinds",
+];
+
+/// `-l [KIND[:MODIFIERS]=]NAME[:RENAME]`.
+fn native(value: &str) -> Result<Passed, Refusal> {
+    let (kind, name) = match value.split_once('=') {
+        Some((kind, name)) => (Some(kind), name),
+        None => (None, value),
     };
-    let (kind, modifiers) = match kind.split_once(':') {
-        Some((kind, modifiers)) => (kind, modifiers),
-        None => (kind, ""),
+    let (kind, modifiers) = match kind.and_then(|kind| kind.split_once(':')) {
+        Some((kind, modifiers)) => (Some(kind), Some(modifiers)),
+        None => (kind, None),
     };
-    let is_static = match kind {
-        "static" => true,
-        "dylib" => false,
-        "framework" => {
+    let (name, renamed) = match name.split_once(':') {
+        Some((name, renamed)) => (name, Some(renamed.to_owned())),
+        None => (name, None),
+    };
+    let mut library = NativeLibrary {
+        name: name.to_owned(),
+        is_static: kind == Some("static"),
+        ..NativeLibrary::default()
+    };
+    match kind {
+        None | Some("static" | "dylib") => {}
+        Some("framework") => {
             return Err("library kind `framework` is only supported on Apple targets".into());
         }
-        _ => {
+        Some("link-arg") => {
+            return Err(
+                "library kind `link-arg` is unstable and only accepted on the nightly compiler"
+                    .into(),
+            );
+        }
+        Some(kind) => {
             return Err(format!(
                 "unknown library kind `{kind}`, expected one of: static, dylib, framework, link-arg"
             ));
         }
-    };
-    // `NAME:RENAME` renames a library its crate's `#[link]` names.
-    let name = rest.rsplit_once(':').map_or(rest, |(_, renamed)| renamed);
+    }
+    let mut seen = Vec::new();
+    for modifier in modifiers.iter().flat_map(|modifiers| modifiers.split(',')) {
+        let word = modifier.strip_prefix(['+', '-']).ok_or(MODIFIER)?;
+        if word == "as-needed" {
+            return Err(AS_NEEDED[usize::from(kind != Some("dylib"))].into());
+        }
+        modify(&mut library, false, word, modifier.starts_with('+')).map_err(
+            |wrong| match wrong {
+                Wrong::Unknown => format!(
+                    "unknown linking modifier `{word}`, expected one of: bundle, verbatim, whole-archive, as-needed, export-symbols"
+                ),
+                Wrong::Kind(message) => message,
+            },
+        )?;
+        if seen.contains(&word) {
+            return Err(format!(
+                "multiple `{word}` modifiers in a single `-l` option"
+            ));
+        }
+        seen.push(word);
+    }
     if name.is_empty() {
         return Err("library name must not be empty".into());
     }
-    let mut library = NativeLibrary {
-        name: name.to_owned(),
-        is_static,
-        verbatim: false,
-        whole_archive: false,
-        as_needed: false,
-    };
-    for modifier in modifiers.split(',').filter(|word| !word.is_empty()) {
-        let (on, word) = match modifier.split_at_checked(1) {
-            Some(("+", word)) => (true, word),
-            Some(("-", word)) => (false, word),
-            _ => {
-                return Err("invalid linking modifier syntax, expected '+' or '-' prefix before one of: bundle, verbatim, whole-archive, as-needed".into());
-            }
-        };
-        match word {
-            "verbatim" => library.verbatim = on,
-            "whole-archive" if is_static => library.whole_archive = on,
-            "as-needed" if !is_static => library.as_needed = on,
-            "bundle" if is_static => {}
-            "bundle" | "whole-archive" => {
-                return Err(format!(
-                    "linking modifier `{word}` is only compatible with `static` linking kind"
-                ));
-            }
-            "as-needed" => {
-                return Err(
-                    "linking modifier `as-needed` is only compatible with `dylib` linking kind"
-                        .into(),
-                );
-            }
-            _ => {
-                return Err(format!(
-                    "unknown linking modifier `{word}`, expected one of: bundle, verbatim, whole-archive, as-needed"
-                ));
-            }
-        }
-    }
-    Ok(library)
+    Ok(Passed {
+        named: Named {
+            library,
+            modified: modifiers.is_some(),
+        },
+        has_kind: kind.is_some(),
+        renamed,
+    })
 }

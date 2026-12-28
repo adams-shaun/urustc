@@ -190,9 +190,18 @@ pub fn error_in_root(code: &'static str, (lo, hi): (u32, u32), message: &str) {
 
 /// Reports a warning about the command line.
 pub fn warn(message: &str) {
+    say(Level::Warning, message);
+}
+
+/// Tells something about a build that has no fault.
+pub fn note(message: &str) {
+    say(Level::Note, message);
+}
+
+fn say(level: Level, message: &str) {
     with(|report| {
         report.start(Diagnostic {
-            level: Level::Warning,
+            level,
             code: None,
             message: message.to_owned(),
             span: None,
@@ -338,7 +347,7 @@ impl Report {
         match diagnostic.level {
             Level::Error => self.errors += 1,
             Level::Warning => self.warnings += 1,
-            Level::Note => {}
+            Level::Note | Level::FailureNote => {}
         }
         self.pending = Some(diagnostic);
     }
@@ -418,7 +427,7 @@ impl Report {
                 self.codes.join(", ")
             ),
         };
-        self.write(&plain(Level::Note, explained));
+        self.write(&plain(Level::FailureNote, explained));
     }
 
     /// The span at `at`, an offset of a source unit, moved to where the

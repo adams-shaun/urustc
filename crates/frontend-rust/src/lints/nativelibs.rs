@@ -1,0 +1,366 @@
+//! The native libraries a crate links: those that the `#[link]` attributes
+//! of its external blocks name, with the kind and the modifiers that say
+//! how, and what the command line's `-l` adds or changes.
+
+use super::linkage::IMPORT_MODULE;
+use super::{LResult, LintError, Linter, elements};
+use crate::attr::{Attr, AttrInput, AttrKind};
+use crate::lexer::Punct;
+use crate::metadata::link::NativeLibrary;
+use crate::session::Passed;
+use crate::tree::{Delim, ident_name};
+
+pub const LINK_CFG_GATE: &str = "conditional native links require the link_cfg crate feature";
+const FORM: &str = "malformed `link` attribute input";
+const NAMELESS: &str = "`#[link]` attribute requires a `name = \"string\"` argument";
+const EMPTY: &str = "link name must not be empty";
+const NUL: &str = "link name may not contain null characters";
+const FRAMEWORK: &str = "link kind `framework` is only supported on Apple targets";
+const RAW_DYLIB: &str = "link kind `raw-dylib` is only supported on Windows targets";
+const LINK_ARG: &str = "link kind `link-arg` is unstable";
+const IMPORT_NAME: &str = "import name type is only supported on x86";
+const AS_NEEDED: &str = "linking modifier `as-needed` is unstable";
+const AS_NEEDED_KIND: &str = "linking modifier `as-needed` is only compatible with `dylib`, `framework` and `raw-dylib` linking kinds";
+pub const MODIFIER: &str = "invalid linking modifier syntax, expected '+' or '-' prefix before one of: bundle, verbatim, whole-archive, as-needed, export-symbols";
+const OVERRIDE: &str = "overriding linking modifiers from command line is not supported";
+
+/// What a `#[link]` attribute states.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Stated {
+    Library(Named),
+    /// The module of a WebAssembly host that has the block's functions.
+    Module(String),
+}
+
+/// A native library as it is named.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named {
+    pub library: NativeLibrary,
+    /// Whether modifiers say how it is linked.
+    pub modified: bool,
+}
+
+/// Which libraries take a modifier.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Unstated,
+    Static,
+    Dylib,
+}
+
+/// Reads `attr` of unit `file`, a `#[link(..)]` attribute, and says what is
+/// wrong with it. `None` is the form `#[link = "dl"]`, which rustc only
+/// warns of.
+pub fn read(linter: &Linter<'_>, file: u32, attr: &Attr) -> LResult<Option<Stated>> {
+    let source = &linter.k.files[file as usize];
+    let (forest, src) = (source.ast.attr_forest(), &source.text);
+    let AttrKind::Normal(item) = attr.kind else {
+        return Ok(None);
+    };
+    let error = |at: u32, message: &'static str| LintError::new(file, at, message);
+    let form = || error(forest.offset(item.path.lo), FORM);
+    let string = |(first, end): (u32, u32)| {
+        (linter.expanded.state).attr_string(&source.ast, src, file, (first, end))
+    };
+    let group = match item.input {
+        AttrInput::Group(group) if forest.node(group).group() == Some(Delim::Paren) => group,
+        AttrInput::Value { first, after } if string((first, after)).as_deref() == Some("dl") => {
+            return Ok(None);
+        }
+        _ => return Err(form()),
+    };
+    let mut arguments = Arguments::default();
+    for element in elements(forest, group) {
+        if element.start >= element.end {
+            return Err(form());
+        }
+        let key = ident_name(src, forest.node(element.start)).map(|(key, _)| key);
+        let at = forest.offset(element.start);
+        if key == Some("cfg") {
+            // Configuration has checked its form.
+            if !linter.requests(file, "link_cfg") {
+                return Err(error(attr.span.lo, LINK_CFG_GATE));
+            }
+            arguments.other = true;
+            continue;
+        }
+        let slot = match key {
+            Some("name") => &mut arguments.name,
+            Some("kind") => &mut arguments.kind,
+            Some("modifiers") => &mut arguments.modifiers,
+            Some("wasm_import_module") => &mut arguments.module,
+            Some("import_name_type") => return Err(error(at, IMPORT_NAME)),
+            _ => return Err(form()),
+        };
+        let value = element.start + 2;
+        let written = value < element.end && forest.node(element.start + 1).is_punct(Punct::Eq);
+        let text = written.then(|| string((value, element.end))).flatten();
+        let (None, Some(text)) = (&slot, text) else {
+            return Err(form());
+        };
+        let place = forest.offset(value);
+        if key == Some("name") {
+            if text.contains('\0') {
+                return Err(error(place, NUL));
+            }
+            if text.is_empty() {
+                return Err(error(place, EMPTY));
+            }
+        }
+        *slot = Some(Argument { at, place, text });
+    }
+    let kind = match &arguments.kind {
+        None => Kind::Unstated,
+        Some(kind) => match kind.text.as_str() {
+            "static" => Kind::Static,
+            "dylib" => Kind::Dylib,
+            "framework" => return Err(error(kind.place, FRAMEWORK)),
+            "raw-dylib" => return Err(error(kind.place, RAW_DYLIB)),
+            "link-arg" => return Err(error(kind.place, LINK_ARG)),
+            _ => return Err(form()),
+        },
+    };
+    let mut library = NativeLibrary {
+        is_static: kind == Kind::Static,
+        ..NativeLibrary::default()
+    };
+    if let Some(modifiers) = &arguments.modifiers {
+        let unstable = !linter.requests(file, "native_link_modifiers_as_needed");
+        let mut seen = Vec::new();
+        for modifier in modifiers.text.split(',') {
+            let on = modifier.starts_with('+');
+            let Some(word) = modifier.strip_prefix(['+', '-']) else {
+                return Err(error(modifiers.place, MODIFIER));
+            };
+            if word == "as-needed" && kind == Kind::Dylib && unstable {
+                return Err(error(modifiers.place, AS_NEEDED));
+            }
+            modify(&mut library, kind == Kind::Dylib, word, on).map_err(|wrong| match wrong {
+                Wrong::Unknown => form(),
+                Wrong::Kind(message) => LintError::new(file, modifiers.place, message),
+            })?;
+            if seen.contains(&word) {
+                let message =
+                    format!("multiple `{word}` modifiers in a single `modifiers` argument");
+                return Err(LintError::new(file, modifiers.place, message));
+            }
+            seen.push(word);
+        }
+    }
+    if let Some(module) = arguments.module {
+        let others = [&arguments.name, &arguments.kind, &arguments.modifiers];
+        if arguments.other || others.iter().any(|other| other.is_some()) {
+            return Err(error(module.at, IMPORT_MODULE));
+        }
+        return Ok(Some(Stated::Module(module.text)));
+    }
+    let Some(name) = arguments.name else {
+        return Err(error(attr.span.lo, NAMELESS));
+    };
+    library.name = name.text;
+    Ok(Some(Stated::Library(Named {
+        library,
+        modified: arguments.modifiers.is_some(),
+    })))
+}
+
+/// The arguments of a `#[link(..)]` attribute, each written once.
+#[derive(Default)]
+struct Arguments {
+    name: Option<Argument>,
+    kind: Option<Argument>,
+    modifiers: Option<Argument>,
+    module: Option<Argument>,
+    /// Whether it has another one.
+    other: bool,
+}
+
+/// `key = "text"`, with the offsets of its key and of its value.
+struct Argument {
+    at: u32,
+    place: u32,
+    text: String,
+}
+
+/// What is wrong with a modifier.
+pub enum Wrong {
+    Unknown,
+    /// It is for libraries of another kind.
+    Kind(String),
+}
+
+/// Sets what modifier `word` is about in `library`, whose kind is `static`,
+/// `dylib` or not stated.
+pub fn modify(library: &mut NativeLibrary, dylib: bool, word: &str, on: bool) -> Result<(), Wrong> {
+    match word {
+        "verbatim" => library.verbatim = on,
+        "bundle" if library.is_static => library.unbundled = !on,
+        "whole-archive" if library.is_static => library.whole_archive = on,
+        "export-symbols" if library.is_static => library.export_symbols = on,
+        "as-needed" if dylib => library.as_needed = on,
+        "bundle" | "whole-archive" | "export-symbols" => {
+            return Err(Wrong::Kind(format!(
+                "linking modifier `{word}` is only compatible with `static` linking kind"
+            )));
+        }
+        "as-needed" => return Err(Wrong::Kind(AS_NEEDED_KIND.into())),
+        _ => return Err(Wrong::Unknown),
+    }
+    Ok(())
+}
+
+/// Rejects a `#[link(..)]` among `attrs` of unit `file` that is malformed,
+/// or that no stable crate may write.
+pub fn check(
+    linter: &Linter<'_>,
+    file: u32,
+    attrs: &[crate::configuration::AttrEffect],
+) -> LResult<()> {
+    let source = &linter.k.files[file as usize];
+    let forest = source.ast.attr_forest();
+    for effect in attrs {
+        if crate::configuration::is_link(forest, &source.text, &effect.attr) {
+            read(linter, file, &effect.attr)?;
+        }
+    }
+    Ok(())
+}
+
+/// The libraries that the crate's external blocks name, in their order, each
+/// once, but for those that a `cfg(..)` leaves out.
+pub fn named(linter: &Linter<'_>) -> LResult<Vec<Named>> {
+    let k = linter.k;
+    let mut found = Vec::new();
+    for &(file, node, _) in &k.extern_blocks {
+        let source = &k.files[file as usize];
+        for effect in linter.wrapper_attrs(file, node)?.iter() {
+            let attr = &effect.attr;
+            if !crate::configuration::is_link(source.ast.attr_forest(), &source.text, attr) {
+                continue;
+            }
+            if let Some(Stated::Library(library)) = read(linter, file, attr)?
+                && super::linkage::link_selected(linter, file, attr)
+                && !found.contains(&library)
+            {
+                found.push(library);
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// The libraries `named` as the command line's `passed` ones change them. One
+/// that both name is of the kind that the command line says and comes at its
+/// place there; the others follow.
+pub fn joined(mut named: Vec<Named>, passed: &[Passed]) -> Result<Vec<NativeLibrary>, String> {
+    let mut renames = Vec::new();
+    for library in passed {
+        let name = &library.named.library.name;
+        let Some(new) = &library.renamed else {
+            continue;
+        };
+        if new.is_empty() {
+            return Err(format!(
+                "an empty renaming target was specified for library `{name}`"
+            ));
+        }
+        if !named.iter().any(|known| known.library.name == *name) {
+            return Err(format!(
+                "renaming of the library `{name}` was specified, however this crate contains no `#[link(...)]` attributes referencing this library"
+            ));
+        }
+        if renames.contains(&name) {
+            return Err(format!(
+                "multiple renamings were specified for library `{name}`"
+            ));
+        }
+        renames.push(name);
+    }
+    for given in passed {
+        let one = &given.named.library;
+        let (mut known, others): (Vec<_>, Vec<_>) =
+            (named.into_iter()).partition(|known| known.library.name == one.name);
+        named = others;
+        if known.is_empty() {
+            known.push(given.named.clone());
+        } else {
+            for known in &mut known {
+                if known.modified || given.named.modified {
+                    return Err(OVERRIDE.into());
+                }
+                if given.has_kind {
+                    known.library.is_static = one.is_static;
+                }
+                known.library.name = given.renamed.as_ref().unwrap_or(&one.name).clone();
+            }
+        }
+        named.append(&mut known);
+    }
+    Ok(named.into_iter().map(|named| named.library).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Named, NativeLibrary, Passed, joined};
+
+    fn library(name: &str, is_static: bool) -> NativeLibrary {
+        NativeLibrary {
+            name: name.into(),
+            is_static,
+            ..NativeLibrary::default()
+        }
+    }
+
+    fn named(name: &str, is_static: bool) -> Named {
+        Named {
+            library: library(name, is_static),
+            modified: false,
+        }
+    }
+
+    fn passed(name: &str, kind: Option<bool>, renamed: Option<&str>) -> Passed {
+        Passed {
+            named: named(name, kind.unwrap_or_default()),
+            has_kind: kind.is_some(),
+            renamed: renamed.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn the_command_line_changes_what_the_source_names() {
+        let own = || vec![named("a", false), named("b", true), named("a", true)];
+        assert_eq!(
+            joined(
+                own(),
+                &[passed("c", Some(true), None), passed("b", None, None)]
+            ),
+            Ok(vec![
+                library("a", false),
+                library("a", true),
+                library("c", true),
+                library("b", true)
+            ])
+        );
+        assert_eq!(
+            joined(own(), &[passed("a", Some(false), Some("d"))]),
+            Ok(vec![
+                library("b", true),
+                library("d", false),
+                library("d", false)
+            ])
+        );
+        let twice = [passed("c", None, None), passed("c", Some(true), None)];
+        assert_eq!(joined(Vec::new(), &twice), Ok(vec![library("c", true)]));
+        for wrong in [
+            &[passed("c", None, Some("d"))][..],
+            &[passed("a", None, Some(""))],
+            &[passed("a", None, Some("d")), passed("a", None, Some("e"))],
+        ] {
+            assert!(joined(own(), wrong).is_err(), "{wrong:?}");
+        }
+        let mut modified = passed("a", Some(true), None);
+        modified.named.modified = true;
+        assert!(joined(own(), &[modified.clone()]).is_err());
+        assert!(joined(Vec::new(), &[modified]).is_ok());
+    }
+}

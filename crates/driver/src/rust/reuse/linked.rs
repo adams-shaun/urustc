@@ -25,7 +25,7 @@ use super::record::{read_stat, read_wide, stat, wide};
 use super::store::Store;
 
 /// The first bytes of a note. The last one is the format's version.
-const MAGIC: &[u8; 8] = b"urclink\x01";
+const MAGIC: &[u8; 8] = b"urclink\x02";
 
 /// Folders where a linker looks by itself. A new file in one can hide the
 /// library that it took before.
@@ -65,6 +65,7 @@ pub struct Plan {
     pub key: u128,
     pub archives: Vec<PathBuf>,
     pub kept: Vec<String>,
+    pub exports: Vec<String>,
     pub native: Vec<NativeLibrary>,
 }
 
@@ -95,13 +96,19 @@ pub fn parts(
     }
     let folder = std::env::current_dir().ok()?;
     let variables = VARIABLES.map(std::env::var_os);
-    let command = format!("{command:?} {folder:?} {variables:?} {:?}", inputs.exports);
-    let programs = link::programs(options);
+    let command = format!(
+        "{command:?} {folder:?} {variables:?} {:?} {:?}",
+        inputs.exports, inputs.native
+    );
+    let programs = match inputs.kind.starts_linker() {
+        true => link::programs(options),
+        false => Vec::new(),
+    };
     let programs: Vec<_> = programs.iter().map(|path| (path, state(path))).collect();
     let system = SYSTEM.map(|folder| state(Path::new(folder)));
     let provided = state(inputs.provided);
     let folders: Vec<_> = (options.native_search.iter())
-        .map(|folder| libraries(folder))
+        .map(|folder| libraries(folder, inputs.native))
         .collect();
     let text = |text: String| hash(&[text.as_bytes()]);
     let mut parts = vec![
@@ -164,13 +171,16 @@ fn state(path: &Path) -> Option<Stat> {
     Some(Stat::of(&fs::metadata(path).ok()?))
 }
 
-/// The names of the libraries in `folder`.
-fn libraries(folder: &Path) -> Vec<PathBuf> {
+/// The names of the libraries in `folder`: a linker may take one that has the
+/// usual ending, or one that `native` names in full.
+fn libraries(folder: &Path, native: &[NativeLibrary]) -> Vec<PathBuf> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let names = entries.map(|entry| PathBuf::from(entry.file_name()));
     let library = |name: &PathBuf| {
         name.extension()
             .is_some_and(|end| end == "a" || end == "so")
+            || (native.iter())
+                .any(|library| library.verbatim && name.as_os_str() == library.name.as_str())
     };
     let mut names: Vec<_> = names.filter(library).collect();
     names.sort();
@@ -249,6 +259,7 @@ impl Note {
             let contract = Link {
                 libraries: plan.native.clone(),
                 kept: plan.kept.clone(),
+                exports: plan.exports.clone(),
                 ..Link::default()
             };
             contract.write(&mut w);
@@ -286,6 +297,7 @@ impl Note {
                         key,
                         archives,
                         kept: contract.kept,
+                        exports: contract.exports,
                         native: contract.libraries,
                     })
                 }
@@ -381,7 +393,7 @@ mod tests {
         fn link(&self, mut reuse: Reuse, object: &str, args: &[&str]) -> Result<bool, String> {
             let inputs = Inputs {
                 output: &self.output,
-                shared: false,
+                kind: CrateType::Bin,
                 exports: None,
                 object: object.as_bytes(),
                 interface: None,
@@ -473,6 +485,24 @@ mod tests {
     }
 
     #[test]
+    fn a_library_that_is_named_in_full_is_seen() {
+        let bench = Bench::new("named");
+        for name in ["libz.a", "libz.so", "libz.so.1", "libz.so.2", "notes"] {
+            write(&bench.folder.join(name), "");
+        }
+        let library = |name: &str, verbatim| NativeLibrary {
+            name: name.into(),
+            verbatim,
+            ..NativeLibrary::default()
+        };
+        let seen = |native: &[NativeLibrary]| libraries(&bench.folder, native);
+        let native = [library("libz.so.1", true), library("notes", false)];
+        assert_eq!(seen(&[]), ["libz.a", "libz.so"].map(PathBuf::from));
+        let named = ["libz.a", "libz.so", "libz.so.1"].map(PathBuf::from);
+        assert_eq!(seen(&native), named);
+    }
+
+    #[test]
     fn a_note_is_read_as_it_was_written() {
         let note = Note {
             output: Stat {
@@ -486,6 +516,7 @@ mod tests {
                 key: 1 << 90,
                 archives: vec!["/deps/liba.rlib".into()],
                 kept: vec!["TABLE".into()],
+                exports: vec!["go".into()],
                 native: vec![NativeLibrary {
                     name: "z".into(),
                     as_needed: true,

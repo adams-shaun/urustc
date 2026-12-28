@@ -1,0 +1,6 @@
+[workspace]
+members = ["gauge", "scale"]
+resolver = "3"
+
+[profile.dev]
+panic = "abort"

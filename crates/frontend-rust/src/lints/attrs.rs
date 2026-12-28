@@ -20,7 +20,7 @@
 //! ([`repr_conflicts`]), with the SIMD lane limits
 //! ([`super::lanelimits`]) in item order.
 
-use super::{LResult, Levels, Lint, LintError, Linter, linkage, unimplemented};
+use super::{LResult, Levels, Lint, LintError, Linter, linkage, nativelibs, unimplemented};
 use crate::attr::{AttrInput, AttrKind, Safety};
 use crate::configuration::AttrEffect;
 use crate::lexer::{Token, TokenKind};
@@ -232,7 +232,7 @@ fn items(linter: &mut Linter<'_>, phase: Phase) -> LResult<()> {
     let gate = phase == Phase::MustUse;
     let mut blocks = k.extern_blocks.iter().peekable();
     if gate {
-        linkage::check_link_cfg(linter, 0, &root)?;
+        nativelibs::check(linter, 0, &root)?;
     }
     // Every other owner's (fields, parameters, generics, statements,
     // expressions, `use` and `impl` items): before the first checked
@@ -253,7 +253,7 @@ fn items(linter: &mut Linter<'_>, phase: Phase) -> LResult<()> {
     for def in k.own_defs() {
         while gate && let Some(&(file, node, _)) = blocks.next_if(|block| block.2 <= def) {
             let attrs = linter.wrapper_attrs(file, node)?;
-            linkage::check_link_cfg(linter, file, &attrs)?;
+            nativelibs::check(linter, file, &attrs)?;
         }
         let d = k.defs[def as usize];
         let target = match d.kind {
@@ -284,15 +284,15 @@ fn items(linter: &mut Linter<'_>, phase: Phase) -> LResult<()> {
                     .span
                     .lo
         {
-            return Err(LintError::new(d.file, at, linkage::LINK_CFG_GATE));
+            return Err(LintError::new(d.file, at, nativelibs::LINK_CFG_GATE));
         }
         // One configuration of the attributes serves levels and contracts;
         // a module file's inner attributes index that file's forest.
         let (attrs, inner) = linter.item_attr_files(def)?;
         if gate {
-            linkage::check_link_cfg(linter, d.file, &attrs)?;
+            nativelibs::check(linter, d.file, &attrs)?;
             if let Some((file, inner)) = &inner {
-                linkage::check_link_cfg(linter, *file, inner)?;
+                nativelibs::check(linter, *file, inner)?;
             }
         }
         let must_use = |linter: &Linter<'_>| {
@@ -323,10 +323,10 @@ fn items(linter: &mut Linter<'_>, phase: Phase) -> LResult<()> {
     }
     for &(file, node, _) in blocks.filter(|_| gate) {
         let attrs = linter.wrapper_attrs(file, node)?;
-        linkage::check_link_cfg(linter, file, &attrs)?;
+        nativelibs::check(linter, file, &attrs)?;
     }
     match ungated.first() {
-        Some(&(file, at)) => Err(LintError::new(file, at, linkage::LINK_CFG_GATE)),
+        Some(&(file, at)) => Err(LintError::new(file, at, nativelibs::LINK_CFG_GATE)),
         None => Ok(()),
     }
 }

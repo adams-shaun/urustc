@@ -24,8 +24,12 @@ libraries its dependencies produced.
   error. Write checked metadata at the requested `.rmeta` path and include
   both the metadata and a native object in its `.rlib`.
 - **C-compatible shared library.** Link a `cdylib` as a native shared
-  object and expose its `no_mangle` and `export_name` symbols. When Cargo
-  asks for both `cdylib` and `rlib`, produce both from the same compilation.
+  object and expose its `no_mangle` and `export_name` symbols, and
+  [those of the crates it uses](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/idle.rs).
+  When Cargo asks for both `cdylib` and `rlib`, produce both from the same
+  compilation.
+- **Static library.** Write a `staticlib` as one archive that a C program can
+  be linked with. See [libraries for C](#libraries-for-c).
 - **Procedural macro.** Build a host as in [rust-proc-macro-host](../rust-proc-macro-host/README.md) and
   [rust-derive-and-attributes](../rust-derive-and-attributes/README.md). Leave what your users need at the `.so` path.
 - **Program or build script.** Compile the root crate and link it with the
@@ -260,7 +264,7 @@ because Cargo and build scripts parse them.
   names. A library built with `--emit=dep-info,metadata,link` leaves
   `lib<crate><extra>.rlib`, `lib<crate><extra>.rmeta` and `<crate><extra>.d`.
   A program leaves `<crate><extra>`. A procedural macro or `cdylib` leaves
-  `lib<crate><extra>.so`. Report each `.rmeta` and `.rlib` with a JSON
+  `lib<crate><extra>.so`, and a `staticlib` leaves `lib<crate><extra>.a`. Report each `.rmeta` and `.rlib` with a JSON
   artifact message on standard error when Cargo asks for `--json=artifacts`.
 - **File names.** Cargo passes `--remap-path-prefix=FROM=TO` for the profile
   option `trim-paths`. A path that starts with the folders of FROM is
@@ -423,6 +427,63 @@ an item records what a dependent needs in order to compile a body with it:
 - [Statics marked `#[used]`](../../validation/suite/rust-cargo-builds/tests/spec/hosted-kept-statics/hooks.rs) reach the
   program when nothing else needs their object. Record their symbols and ask
   the linker for each. Without them the hooks at startup and exit never run.
+
+## Libraries for C
+
+A `cdylib` is linked, so it finds its own dependencies when it is loaded. A
+`staticlib` is not linked at all. The C program's linker sees only the archive:
+
+```sh
+rustgm --edition 2024 --crate-type=staticlib shelf.rs --print=native-static-libs=needs
+cc shelf.c libshelf.a @needs -o shelf
+```
+
+Work through these with the [static library cases](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/shelf.rs):
+
+- **Contents.** The archive has the objects of the crate, of every crate that
+  it uses, and of the standard library for the chosen panic strategy. C has no use for
+  `lib.rmeta`, so leave that member out. A dependency's
+  [`no_mangle` function](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/tally.rs)
+  is there for C even if your crate never calls it.
+- **Index.** A linker looks for symbols in the archive's first member, `/`.
+  List every global definition of every member with the member's offset, as
+  `ranlib` does. A linker reads the archive again as long as a member
+  defines something still missing, so the order of the members doesn't matter.
+- **Names.** Two crates can have objects of one name. Give each member a name
+  that also says its crate. `ar x` would write one file over the other. A
+  name longer than 15 bytes goes to the member `//`.
+- **C libraries.** A library that a crate names with
+  `#[link(kind = "static")]` is part of the archive, unless it has the modifier
+  [`-bundle`](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/wrap.rs).
+  You can't add anything else, such as `libm.so`. For
+  `--print=native-static-libs` write the linker arguments for the rest,
+  in the order in which the linker needs them, after `native-static-libs: ` in a
+  note on standard error. `--print=KIND=FILE` writes the arguments
+  to a file instead.
+- **No standard library.** With `#![no_std]` the C program supplies whatever
+  [the crate declares](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/plain.rs).
+- **Dynamic dependencies.** Refuse a crate that is there only as a `dylib`.
+
+A linker takes in whole members. If yours has all of `std`, then a function that
+nobody calls can still ask for `libm`. Always link with the printed arguments, and
+pass `-Wl,--gc-sections` for a small program.
+
+With `-C incremental` the archive is also [made again](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/rest.rs)
+when only a dependency changed. [rust-aarch64](../rust-aarch64/README.md) and
+[rust-wasi](../rust-wasi/README.md) have a C program for their targets.
+
+The modifiers of `#[link]` and `-l` change what the linker does with a C library:
+
+| Modifier | Effect |
+| --- | --- |
+| `-bundle` | An `.rlib` or `.a` doesn't contain the library. The last link step looks for it |
+| `+whole-archive` | Every object is linked, even one that [only registers itself](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/enrol.c) |
+| `+verbatim` | The name is a file name, without `lib` before it or `.a` after it |
+| `+export-symbols` | A `cdylib` [shows the library's functions](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/relay.rs) as its own |
+
+`-l static=NAME:OTHER` gives a library [another name](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/moved.rs)
+than the source does. It is an error if no `#[link]` has the first one. If the command line and
+the source name the same library, link it once.
 
 ## Check your implementation
 

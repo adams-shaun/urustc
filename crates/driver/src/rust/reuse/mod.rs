@@ -36,6 +36,7 @@ use super::libraries::{self, Set};
 use super::link;
 use super::options::{CrateType, Emit, Options};
 use super::outputs::Outputs;
+use super::queries;
 use super::unit::{Outcome, Unit};
 use linked::{Note, Plan};
 use record::{Event, Linkable, Record, Used};
@@ -94,6 +95,8 @@ impl Reuse {
         if unit.root.text.is_some()
             || unit.names_only
             || outputs.wants(Emit::Ir)
+            // A link that is left out tells nothing.
+            || queries::native_static_libs(options).is_some()
             || INSPECTED
                 .iter()
                 .any(|name| std::env::var_os(name).is_some())
@@ -244,8 +247,8 @@ impl Reuse {
             let plan = note.plan.as_ref().filter(|plan| plan.key == key)?;
             let inputs = link::Inputs {
                 output,
-                shared: *kind == CrateType::Cdylib,
-                exports: (*kind == CrateType::Cdylib).then_some(&link.contract.exports),
+                kind: *kind,
+                exports: (*kind == CrateType::Cdylib).then_some(&plan.exports),
                 object: &[],
                 interface: None,
                 archives: &plan.archives,
@@ -376,6 +379,7 @@ impl Reuse {
             key,
             archives: inputs.archives.to_vec(),
             kept: inputs.kept.to_vec(),
+            exports: inputs.exports.unwrap_or_default().to_vec(),
             native: inputs.native.to_vec(),
         });
         let note = self.store.link(output);

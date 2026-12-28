@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use crate::lints::commandline::CommandLine;
-use crate::metadata::link::NativeLibrary;
+use crate::lints::nativelibs::Named;
 
 /// `--remap-path-prefix`: what files are called where the compiler names
 /// them. It opens and searches for them by their own paths.
@@ -70,6 +70,16 @@ pub enum Entrance {
     Macros,
 }
 
+/// A native library that `-l` names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Passed {
+    pub named: Named,
+    /// Whether its kind is given.
+    pub has_kind: bool,
+    /// The name that it gives a library of the crate's `#[link]`.
+    pub renamed: Option<String>,
+}
+
 #[derive(Debug, Default)]
 pub struct Session {
     /// The unit's crate in the checker's graph
@@ -83,7 +93,7 @@ pub struct Session {
     /// Whether the crate has an entry.
     pub program: bool,
     /// `-l`'s libraries, which the crate's metadata states with its own.
-    pub libraries: Vec<NativeLibrary>,
+    pub libraries: Vec<Passed>,
     /// The names of `--extern NAME=PATH`, and whether the client asks which
     /// of them the source does not use instead of being warned of each.
     pub externs: Vec<String>,

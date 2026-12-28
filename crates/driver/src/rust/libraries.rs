@@ -390,6 +390,15 @@ pub struct LinkPlan {
     pub dep_formats: Vec<DepLink>,
 }
 
+impl LinkPlan {
+    /// The first crate that has no archive to link, if there is one.
+    pub fn without_archive(&self) -> Option<&str> {
+        let mut crates = self.needed.iter().enumerate();
+        let found = crates.find(|(at, _)| !self.static_crates.contains(at));
+        found.map(|(_, krate)| krate.id.name.as_str())
+    }
+}
+
 /// A dynamic library candidate together with its recorded dependency link table.
 #[derive(Clone)]
 struct DylibCandidate {

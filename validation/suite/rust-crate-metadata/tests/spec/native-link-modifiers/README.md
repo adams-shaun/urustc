@@ -10,8 +10,10 @@ The PA38 host graph needs these cases: the original libc names `-bundle`
 static libraries under `cfg(target_feature = "crt-static")` in its
 `rustc-dep-of-std` configuration. RustGM accepts `+bundle` and `-bundle` on
 static libraries. It applies rustc's rules for prefixes, duplicates, unknown
-words and the static kind. Bundling decides only what an rlib carries, and
-RustGM links each program whole, so neither form changes the native plan.
-The other modifiers fail closed until a graph needs them.
+words and the static kind.
 
-`sema::link_dependencies::tests::link_modifiers_follow_rustc` runs the table.
+The other fixtures of this folder were added with static libraries for C, which
+need every modifier. They have the verdicts of rustc 1.101.0. The lesson's
+[manifest](../../manifest.json) runs all of them. What the modifiers do
+is in the [`staticlib-*` and `link-*` cases](../../../../rust-cargo-builds/tests/direct/staticlib/)
+of rust-cargo-builds.

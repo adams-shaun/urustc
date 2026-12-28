@@ -1,6 +1,8 @@
 //! The questions a command line asks instead of a build: the version,
 //! the usage text and `--print`.
 
+use std::path::Path;
+
 use super::options::{Options, Print};
 use super::outputs::Outputs;
 use super::platform::HOST;
@@ -26,13 +28,14 @@ Options:
         --cfg SPEC          Set a configuration option
         --check-cfg SPEC    List expected configuration options
         --crate-name NAME   Name the crate
-        --crate-type TYPES  bin, lib, rlib, dylib, cdylib or proc-macro
+        --crate-type TYPES  bin, lib, rlib, dylib, cdylib, staticlib or
+                            proc-macro
         --edition YEAR      2015, 2018, 2021 or 2024 (rustc's default: 2015)
         --emit KINDS        link, metadata, dep-info or llvm-ir (LowIR text),
                             each with an optional =PATH
-        --print KINDS       cfg, crate-name, file-names, host-tuple,
-                            split-debuginfo, sysroot, target-features or
-                            target-libdir
+        --print KIND[=PATH] cfg, crate-name, file-names, host-tuple,
+                            native-static-libs, split-debuginfo, sysroot,
+                            target-features or target-libdir
     -o FILE, --out-dir DIR  Name the output or its folder
         --extern NAME=PATH  Use a compiled library
     -L [KIND=]PATH          Search a folder for libraries
@@ -64,20 +67,22 @@ pub fn version(verbose: bool) -> String {
 /// outputs.
 pub type Named<'n> = (&'n str, &'n Outputs<'n>);
 
-/// The answers of every `--print`, in order.
-pub fn answers(
-    options: &Options,
+/// The answers of every `--print`, in order, each with the file it is for.
+pub fn answers<'o>(
+    options: &'o Options,
     sysroot: &Sysroot,
     named: Option<Named<'_>>,
     (config, unstable): (&Config, bool),
-) -> String {
-    let mut out = String::new();
-    let mut line = |text: &str| {
-        out.push_str(text);
-        out.push('\n');
-    };
-    for print in &options.print {
+) -> Vec<(Option<&'o Path>, String)> {
+    let mut all = Vec::with_capacity(options.print.len());
+    for (print, file) in &options.print {
+        let mut out = String::new();
+        let mut line = |text: &str| {
+            out.push_str(text);
+            out.push('\n');
+        };
         match print {
+            Print::NativeStaticLibs => continue,
             Print::Cfg => config.list(unstable).iter().for_each(|cfg| line(cfg)),
             Print::HostTuple => line(HOST.name()),
             Print::SplitDebuginfo => ["off", "packed", "unpacked"]
@@ -102,11 +107,24 @@ pub fn answers(
                 .flat_map(|(_, outputs)| outputs.file_names())
                 .for_each(|name| line(&name)),
         }
+        all.push((file.as_deref(), out));
     }
-    out
+    all
+}
+
+/// Whether `options` ask for answers instead of a build.
+pub fn any(options: &Options) -> bool {
+    (options.print.iter()).any(|(print, _)| *print != Print::NativeStaticLibs)
+}
+
+/// Where to tell what a static library is linked with, if that is asked.
+pub fn native_static_libs(options: &Options) -> Option<Option<&Path>> {
+    let mut asked = options.print.iter();
+    let asked = asked.find(|(print, _)| *print == Print::NativeStaticLibs);
+    asked.map(|(_, file)| file.as_deref())
 }
 
 /// Whether a `--print` of `options` reads the crate.
 pub fn needs_crate(options: &Options) -> bool {
-    (options.print.iter()).any(|print| matches!(print, Print::CrateName | Print::FileNames))
+    (options.print.iter()).any(|(print, _)| matches!(print, Print::CrateName | Print::FileNames))
 }

@@ -1,0 +1,1 @@
+ERROR: file 0: 7: `wasm_import_module` is incompatible with other arguments in `#[link]` attributes

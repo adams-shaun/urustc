@@ -30,7 +30,7 @@ use urc_frontend_rust::source::{self, Input};
 use super::files::{Files, Root, Sources, Trace};
 use super::libraries::{self, Linked, Set};
 use super::object::{self, Code};
-use super::options::{Emit, Extern, NativeLibrary};
+use super::options::{Emit, Extern, Passed};
 use super::reuse::record::Used;
 use super::{inspect, outputs, report};
 
@@ -75,7 +75,7 @@ pub struct Unit {
     pub tells_externs: bool,
     pub search: Vec<PathBuf>,
     /// `-l`'s libraries.
-    pub native: Vec<NativeLibrary>,
+    pub native: Vec<Passed>,
     /// `-C metadata`'s words, which tell it from another crate of its
     /// name.
     pub words: Vec<String>,

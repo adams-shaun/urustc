@@ -693,7 +693,7 @@
       "title": "Crates and metadata",
       "handout_blob": "bc75392f2bc35524f8d3c234ebe83d6511f38319",
       "test_files": 2175,
-      "cases": 342,
+      "cases": 415,
       "suite": null,
       "inputs": {
         "tests": "8fcb0b8fc7ff5aa9455206eaae2fc17229438fba"

@@ -89,6 +89,16 @@ error by default. Any other difference is the warning
 `suspicious_runtime_symbol_definitions`. The names of std's symbols are free in
 a crate that does not link it.
 
+`#[link(name = "...")]` on an `extern` block says which library has the
+symbols. Its `kind` is `dylib` unless it says `static`. `modifiers` has words
+with `+` or `-`, separated by commas without spaces. Check all of it
+even if nothing is linked: [`kind` can follow the modifiers](../../validation/suite/rust-crate-metadata/tests/spec/native-link-modifiers/kind-after-modifiers.rs),
+`bundle`, `whole-archive` and `export-symbols` need `static`, and
+[no option or modifier](../../validation/suite/rust-crate-metadata/tests/spec/native-link-modifiers/cases.tsv)
+can be there twice. Keep the library, its kind and its modifiers in the crate's metadata, as
+the last link step needs them.
+[rust-cargo-builds](../rust-cargo-builds/README.md#libraries-for-c) gives them their effect.
+
 Retain a foreign static's type, mutability, and access safety. An imported
 object is a declaration of external storage. Exported storage keeps its
 initializer and the callbacks or other symbols it reaches. Forming an

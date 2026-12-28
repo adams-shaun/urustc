@@ -892,14 +892,14 @@
     "test": "rust-cargo-builds/tests/direct/configured_out_harness.rs",
     "path": "rust-cargo-builds/tests/README.md",
     "before": "786224a6e863e2bb3750aafb316d3ba145c22c44",
-    "after": "b254ac3d75e04b75ee8ecadb16bdae00c01f661d",
+    "after": "267b84405f10ef80b4721437ed62e9926403b18b",
     "reason": "Describes the added harness cases, the cases on lints in macro output and the case on clashing symbols. Describes the added case `compiled-private-path`. Count the options of Rust 1.101 and describe the renamed paths, the macro crates and the checked constants."
   },
   {
     "test": "rust-cargo-builds/tests/direct/configured_out_harness.rs",
     "path": "rust-cargo-builds/tests/outcomes.json",
     "before": "345570bf45bf4b89558ac364be78e3ef73d707ce",
-    "after": "5e1242c8fcd5d6ce4c464bf5bc4c7de2b835063d",
+    "after": "34dac31b313f1f4b1aa4be5788c9449ccb909656",
     "reason": "Declares the added cases `test-harness-configured-out`, `test-harness-repeated`, `test-harness-raw-names`, `macro-item-lints`, `macro-item-lints-own`, `compiled-edition2015-test`, `compiled-cross-crate-const-cell`, `compiled-cross-crate-const-cell-reject`, `compiled-extern-format-check`, `compiled-extern-format-reject`, `compiled-macro-crate-and-unused-extern`, `compiled-dylib-duplicate-std-reject`, `compiled-clashing-symbols`, `compiled-clashing-symbols-optimized`, `compiled-cdylib-shared-static` and `transmute-sizes`. The other cases are the same. Declares the added case `compiled-private-path`. Add the cases of Rust 1.101's command line: renamed paths, silent reports of unused crates, `embed-metadata`, module files in the input of macros, and constants of a checked program."
   },
   {
@@ -2343,5 +2343,33 @@
   "before": "07eaa7002e209851a73c376be6ba13cc8b9cfed2",
   "after": "c597b90fede11393323f708ce5d70cc58e758de2",
   "reason": "Since Rust 1.100 a dead item inside a dead one meets its expectation of `dead_code`, though it is not reported. The program is accepted."
+ },
+ {
+  "test": "rust-crate-metadata/tests/spec/native-link-modifiers/whole-archive.rs",
+  "path": "rust-crate-metadata/tests/manifest.json",
+  "before": "ee3084e764d082b282db2363c6009c6532859018",
+  "after": "3e7dd8a52c7d22ad1f543e0b5a29de721a2fc5c8",
+  "reason": "Run the fixtures of `#[link]`, which no manifest named: the 56 imported ones, and 17 new ones for the other modifiers and forms."
+ },
+ {
+  "test": "rust-crate-metadata/tests/spec/native-link-modifiers/whole-archive.rs",
+  "path": "rust-crate-metadata/tests/spec/conditional-native-links/README.md",
+  "before": "f6427d13e334f6c9282606032cd967e81b5fa8c6",
+  "after": "e8de5788d92e65475c5419eb6200361737666326",
+  "reason": "Every modifier has its effect now, and the manifest of the lesson runs the fixtures."
+ },
+ {
+  "test": "rust-crate-metadata/tests/spec/native-link-modifiers/whole-archive.rs",
+  "path": "rust-crate-metadata/tests/spec/native-link-modifiers/README.md",
+  "before": "268eb718abb6f2a94b750188d503222630d1c636",
+  "after": "330847f42b8f55fca9199734e5b4a901dd4a90a3",
+  "reason": "Every modifier has its effect now, and the manifest of the lesson runs the fixtures."
+ },
+ {
+  "test": "rust-crate-metadata/tests/spec/native-link-modifiers/whole-archive.rs",
+  "path": "rust-crate-metadata/tests/units/declarations.json",
+  "before": "b32221fb5d8b88ff91343d77d584e166bdf2102d",
+  "after": "bfd72e7ef800a3f1cfb9bfb9feef16c58bbd0d75",
+  "reason": "Run the fixtures of `#[link]`, which no manifest named: the 56 imported ones, and 17 new ones for the other modifiers and forms."
  }
 ]

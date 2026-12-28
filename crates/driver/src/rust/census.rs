@@ -93,7 +93,7 @@ pub const PRINT: &[(&str, Class)] = &[
     ("file-names", Accepted),
     ("host-tuple", Accepted),
     ("link-args", Rejected),
-    ("native-static-libs", Rejected),
+    ("native-static-libs", Accepted),
     ("relocation-models", Rejected),
     ("split-debuginfo", Accepted),
     ("stack-protector-strategies", Rejected),

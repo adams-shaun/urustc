@@ -7,15 +7,15 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::options::{NativeLibrary, Options, Strip};
+use super::options::{CrateType, NativeLibrary, Options, Strip};
 use super::platform;
 use urc_frontend_rust::configuration::Platform;
 
 /// What is linked besides the options' own libraries and arguments.
 pub struct Inputs<'i> {
     pub output: &'i Path,
-    /// Whether the link produces a shared object (`cdylib` or `dylib`).
-    pub shared: bool,
+    /// What is made of them.
+    pub kind: CrateType,
     /// The symbols a `cdylib` shared object shows via a version script;
     /// `None` keeps all global symbols (for a program or `dylib`).
     pub exports: Option<&'i [String]>,
@@ -27,11 +27,18 @@ pub struct Inputs<'i> {
     pub archives: &'i [PathBuf],
     /// The statics the crates keep with `#[used]`.
     pub kept: &'i [String],
-    /// The native libraries the crates' `#[link]` attributes name.
+    /// The native libraries that the crates name, dependents first.
     pub native: &'i [NativeLibrary],
     /// The folder of the libraries that come with the compiler
     /// ([`super::libraries::Set::provided`]).
     pub provided: &'i Path,
+}
+
+impl Inputs<'_> {
+    /// Whether the link produces a shared object.
+    pub fn shared(&self) -> bool {
+        matches!(self.kind, CrateType::Cdylib | CrateType::Dylib)
+    }
 }
 
 /// Links `inputs` as `options` say. `Err` explains a failure, with what
@@ -42,6 +49,9 @@ pub fn run(
     inputs: &Inputs<'_>,
     traced: bool,
 ) -> Result<Option<Vec<PathBuf>>, String> {
+    if inputs.kind == CrateType::Staticlib {
+        return super::staticlib::run(options, inputs).map(Some);
+    }
     if links_itself(options.platform) {
         return super::module::run(options, inputs).map(Some);
     }
@@ -66,7 +76,7 @@ pub fn run(
             write(&interface, &[&before, metadata, &after].concat())?;
             args.push(interface.clone().into());
         }
-        if let Some(exports) = shared_exports(inputs) {
+        if let Some(exports) = shared_exports(options, inputs)? {
             write(&script, version_script(&exports).as_bytes())?;
             push_linker_pair(&mut args, "--version-script", script.as_os_str());
         }
@@ -133,12 +143,15 @@ pub fn programs(options: &Options) -> Vec<PathBuf> {
 
 /// The symbol list a shared object's version script exports, or `None` for
 /// an executable.
-fn shared_exports<'a>(inputs: &'a Inputs<'a>) -> Option<Cow<'a, [String]>> {
-    if let Some(exports) = inputs.exports {
-        return Some(Cow::Borrowed(exports));
+fn shared_exports<'a>(
+    options: &Options,
+    inputs: &'a Inputs<'a>,
+) -> Result<Option<Cow<'a, [String]>>, String> {
+    if inputs.exports.is_some() {
+        return exports(options, inputs).map(Some);
     }
-    if !inputs.shared {
-        return None;
+    if !inputs.shared() {
+        return Ok(None);
     }
     // A Rust `dylib` exports every global symbol its own object defines while
     // keeping statically linked `rlib` dependencies local so their non-PIC
@@ -147,7 +160,59 @@ fn shared_exports<'a>(inputs: &'a Inputs<'a>) -> Option<Cow<'a, [String]>> {
         .into_iter()
         .filter_map(|name| std::str::from_utf8(name).ok().map(str::to_owned))
         .collect();
-    Some(Cow::Owned(owned))
+    Ok(Some(Cow::Owned(owned)))
+}
+
+/// The symbols that a `cdylib` shows: the crate's, and those of the static
+/// libraries that say so (`+export-symbols`).
+pub fn exports<'a>(options: &Options, inputs: &'a Inputs<'a>) -> Result<Cow<'a, [String]>, String> {
+    let mut all = Cow::Borrowed(inputs.exports.unwrap_or_default());
+    for library in inputs
+        .native
+        .iter()
+        .filter(|library| library.export_symbols)
+    {
+        let path = find(options, inputs, library)?;
+        let explained = |why: String| {
+            let name = &library.name;
+            format!("failed to process C static library `{name}`: {why}")
+        };
+        let bytes = std::fs::read(&path).map_err(|error| explained(error.to_string()))?;
+        for (_, member) in super::archive::members(&bytes).map_err(explained)? {
+            let names = match links_itself(options.platform) {
+                true => urc_codegen_wasm::command::definitions(member).map_err(explained)?,
+                false => super::object::shown(member),
+            };
+            let names = names
+                .into_iter()
+                .filter_map(|name| String::from_utf8(name).ok());
+            all.to_mut().extend(names);
+        }
+    }
+    Ok(all)
+}
+
+/// The file of the static `library`, in the folders that `-L` names or among
+/// the libraries that come with the compiler.
+pub fn find(
+    options: &Options,
+    inputs: &Inputs<'_>,
+    library: &NativeLibrary,
+) -> Result<PathBuf, String> {
+    let name = match library.verbatim {
+        true => library.name.clone(),
+        false => format!("lib{}.a", library.name),
+    };
+    let folders = options.native_search.iter().map(PathBuf::as_path);
+    let mut paths = folders
+        .chain([inputs.provided])
+        .map(|folder| folder.join(&name));
+    paths.find(|path| path.is_file()).ok_or_else(|| {
+        format!(
+            "could not find native static library `{}`, perhaps an -L flag is missing?",
+            library.name
+        )
+    })
 }
 
 /// Passes a linker flag and its unmodified OS argument without comma-splitting
@@ -207,7 +272,7 @@ fn spawn(options: &Options, args: Vec<OsString>) -> Result<(), String> {
 pub fn arguments(options: &Options, inputs: &Inputs<'_>, object: &Path) -> Vec<OsString> {
     let codegen = &options.codegen;
     let mut args: Vec<OsString> = Vec::new();
-    if inputs.shared {
+    if inputs.shared() {
         args.push("-shared".into());
         if inputs.exports.is_none()
             && let Some(name) = inputs.output.file_name()
@@ -245,8 +310,7 @@ pub fn arguments(options: &Options, inputs: &Inputs<'_>, object: &Path) -> Vec<O
         arg.push(folder);
         args.push(arg);
     }
-    // `-l` libraries before the crates', which the sysroot's end.
-    for library in options.native.iter().chain(inputs.native) {
+    for library in inputs.native {
         args.extend(native(library).into_iter().map(Into::into));
     }
     args.extend(codegen.link_args.iter().map(Into::into));
@@ -274,35 +338,37 @@ fn native(library: &NativeLibrary) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{Inputs, arguments, native};
-    use crate::rust::options::{NativeLibrary, parse};
+    use crate::rust::options::{CrateType, NativeLibrary, parse};
 
     #[test]
     fn arguments_keep_their_order() {
         let args = [
             "-Lnative=n",
-            "-lstatic:+whole-archive=z",
             "-Clink-arg=a",
             "-Clink-args=b c",
             "-Cstrip=symbols",
         ];
         let args: Vec<_> = args.iter().map(std::ffi::OsString::from).collect();
         let options = parse(&args).expect("a valid command line");
-        let own = NativeLibrary {
+        let whole = NativeLibrary {
+            name: "z".into(),
+            is_static: true,
+            whole_archive: true,
+            ..NativeLibrary::default()
+        };
+        let shared = NativeLibrary {
             name: "m".into(),
-            is_static: false,
-            verbatim: false,
-            whole_archive: false,
-            as_needed: false,
+            ..NativeLibrary::default()
         };
         let inputs = Inputs {
             output: "p".as_ref(),
-            shared: false,
+            kind: CrateType::Bin,
             exports: None,
             object: &[],
             interface: None,
             archives: &["l.rlib".into()],
             kept: &["k".into()],
-            native: std::slice::from_ref(&own),
+            native: &[whole, shared.clone()],
             provided: "".as_ref(),
         };
         let shown: Vec<_> = (arguments(&options, &inputs, "p.o".as_ref()).iter())
@@ -313,7 +379,7 @@ mod tests {
             shown.join(" "),
             "p.o -Wl,--start-group l.rlib -Wl,--end-group -o p -Wl,--gc-sections -Wl,-u,k -Wl,--strip-all -Ln -Wl,-Bstatic,--whole-archive -lz -Wl,--no-whole-archive,-Bdynamic -lm a b c"
         );
-        assert_eq!(native(&own), ["-lm"]);
+        assert_eq!(native(&shared), ["-lm"]);
     }
 
     #[test]
@@ -321,7 +387,7 @@ mod tests {
         let options = parse(&[]).expect("a valid command line");
         let inputs = Inputs {
             output: "dir,a/libdep,1.so".as_ref(),
-            shared: true,
+            kind: CrateType::Dylib,
             exports: None,
             object: &[],
             interface: None,

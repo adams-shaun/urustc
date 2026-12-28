@@ -112,13 +112,18 @@ class Suite:
         for step in self.steps(case):
             for name in step.get('remove', ()):
                 (folder / name).unlink()
-            result = execute([compiler, *extra, *step['args']], folder, env, stdin)
+            # Another program, as `cc`, makes what the compiler is given or uses what it made.
+            command = [step['tool']] if 'tool' in step else [compiler, *extra]
+            result = execute([*command, *step['args']], folder, env, stdin)
             lines = result.stdout.decode(errors='replace').replace(sysroot, 'SYSROOT').splitlines()
             steps.append([result.returncode,
                           [line for line in lines if not line.startswith('LLVM version: ')],
                           result.stderr.decode(errors='replace')])
+        # In a `private` folder each compiler keeps files of its own.
+        private = tuple(f'{name}/' for name in case.get('private', ()))
         left = sorted(str(path.relative_to(folder)) for path in folder.rglob('*') if path.is_file())
-        found = {'steps': steps, 'files': [name for name in left if name not in case.get('files', ())]}
+        found = {'steps': steps, 'files': [name for name in left if name not in case.get('files', ())
+                                           and not name.startswith(private)]}
         built = all(status == 0 for status, _, _ in steps)
         found['runs'] = [ran(folder / each['program'], each.get('args', ()), folder,
                              each.get('environment', {})) for each in self.runs(case) if built]

@@ -146,6 +146,18 @@ failing case keeps its folders for diagnosis.
     function remains callable and a direct call to its private helper fails.
   - a `cdylib` and `rlib` built together, with one client using the shared
     library's C functions and static and another using its Rust API
+  - `staticlib-*`: a [C program](direct/staticlib/shelf.c) is linked with a
+    static library, with the arguments that `--print=native-static-libs`
+    names. One of them no longer has the Rust sources. The same
+    program is linked with the `cdylib` of the same compilation. One library
+    has no `std`. One has a C library in it, and leaves
+    another to the program. One is made again with `-C incremental` after a
+    dependency changed
+  - `link-*`: an object that [only registers itself](direct/staticlib/enrol.c)
+    counts how much of an archive the program has under each modifier of
+    `#[link]` and `-l`, and `-l` gives a library another name
+  - `cdylib-shows-its-parts`: a C program calls functions of a dependency
+    and of a C library through a shared library
   - `-C overflow-checks`, `-C panic` and `-C debug-assertions`
   - `@file`
   - `--test`: a harness with top-level and nested tests, `#[ignore]`,
@@ -205,6 +217,8 @@ failing case keeps its folders for diagnosis.
   - `five`: a build script that writes code to `OUT_DIR` and sets
     `rustc-cfg` and `rustc-env`, a local crate named `hashbrown`, and a
     derive macro.
+  - `archive`: one crate is a `staticlib` and a `cdylib` at once. Its
+    dependency changes, and both are made again.
   - `native` compiles two C functions into separate sections of one
     archive member. The runner calls `shim_triple`. Linking succeeds
     only if the linker discards the unused function and its reference
@@ -286,11 +300,11 @@ rustc's errors for unstable and removed options stay errors.
 | `--crate-type` | same | required | See [crate types](#crate-types) |
 | `--edition` | same | required | 2015, 2018, 2021, 2024; `future` is an error, as in rustc |
 | `--emit` | per kind | required | See [emit kinds](#emit-kinds) |
-| `--print` | per kind | required | See [print kinds](#print-kinds) |
+| `--print KIND[=FILE]` | per kind | required | See [print kinds](#print-kinds). Two kinds can't have the same file |
 | `-o`, `--out-dir` | same | required | |
 | `--extern NAME[=PATH]` | same | required | A compiled library at `.rlib`/`.rmeta`, or a macro host at `.so`. The `priv:` and `noprelude:` modifiers are unstable errors |
 | `-L [KIND=]PATH` | same | required | `framework` is an Apple-only error, as in rustc |
-| `-l [KIND[:MODIFIERS]=]NAME[:RENAME]` | same | required | `static` and `dylib` with `bundle`, `verbatim`, `whole-archive`, `as-needed` reach the host link; `framework` is an error |
+| `-l [KIND[:MODIFIERS]=]NAME[:RENAME]` | same | required | `static` and `dylib` with `bundle`, `verbatim`, `whole-archive` and `export-symbols` reach the host link. `framework` is an error, and so is `as-needed` on the stable channel |
 | `--target` | same | required | Only `x86_64-unknown-linux-gnu`; reject any other tuple or target file by name |
 | `--sysroot` | same | required | Your RustGM sysroot |
 | `-A`, `-W`, `--force-warn`, `-D`, `-F` and long forms | same | required | Tool lints such as `clippy::` are accepted, as rustc accepts them |
@@ -313,7 +327,8 @@ rustc's errors for unstable and removed options stay errors.
 | --- | --- | --- | --- |
 | `bin`, `lib`, `rlib`, `proc-macro` | same | required | Both library files carry checked metadata. The `.rlib` also supplies native code |
 | `cdylib` | same | required | A native shared object, alone or together with `rlib` |
-| `dylib`, `staticlib` | same | stage B | `--print=file-names` already answers for them |
+| `staticlib` | same | required | An archive for a C program, alone or together with the others |
+| `dylib` | same | stage B | `--print=file-names` already answers for it |
 
 ### Emit kinds
 
@@ -340,7 +355,7 @@ rustc's errors for unstable and removed options stay errors.
 | `target-list`, `target-cpus`, `target-features`, `code-models`, `relocation-models`, `tls-models`, `stack-protector-strategies`, `calling-conventions` | same | later | What your compiler supports: one target, and the CPUs, features and models it can honour |
 | `link-args` | same | later | The host link command you run |
 | `deployment-target` | same | later | An Apple-only error, as in rustc |
-| `native-static-libs` | same | stage B | |
+| `native-static-libs` | same | required | The linker arguments that a `staticlib` needs beside it |
 | `all-target-specs-json`, `backend-has-mnemonic`, `backend-has-zstd`, `check-cfg`, `crate-root-lint-levels`, `supported-crate-types`, `target-spec-json`, `target-spec-json-schema`, `wasm-proc-macro-tuple` | rejected | — | Unstable in rustc too |
 
 ### Codegen settings

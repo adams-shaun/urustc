@@ -41,6 +41,7 @@ pub mod linkage;
 pub mod lintattrs;
 pub mod longeval;
 pub mod naming;
+pub mod nativelibs;
 pub mod nullargs;
 pub mod optimize;
 pub mod packed;

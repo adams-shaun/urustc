@@ -10,9 +10,17 @@ use super::wire::{Malformed, Reader, WResult, Writer};
 pub struct NativeLibrary {
     pub name: String,
     pub is_static: bool,
+    /// Its name is a file's.
     pub verbatim: bool,
+    /// All of a static library is linked, not what is needed of it.
     pub whole_archive: bool,
+    /// A dynamic library is linked only if something needs it.
     pub as_needed: bool,
+    /// A static library stays outside of an archive that has the crate's
+    /// code (`-bundle`).
+    pub unbundled: bool,
+    /// A shared library made of the crate shows a static one's symbols.
+    pub export_symbols: bool,
 }
 
 /// A library's link contract.
@@ -120,7 +128,9 @@ impl Link {
             w.u8(u8::from(library.is_static)
                 | u8::from(library.verbatim) << 1
                 | u8::from(library.whole_archive) << 2
-                | u8::from(library.as_needed) << 3);
+                | u8::from(library.as_needed) << 3
+                | u8::from(library.unbundled) << 4
+                | u8::from(library.export_symbols) << 5);
         }
         w.u32(self.exports.len() as u32);
         self.exports.iter().for_each(|name| w.str(name));
@@ -145,7 +155,7 @@ impl Link {
         for _ in 0..n {
             let name = r.str()?.to_owned();
             let bits = r.u8()?;
-            if bits > 15 {
+            if bits > 63 {
                 return Err(Malformed("invalid metadata native library"));
             }
             libraries.push(NativeLibrary {
@@ -154,6 +164,8 @@ impl Link {
                 verbatim: bits & 2 != 0,
                 whole_archive: bits & 4 != 0,
                 as_needed: bits & 8 != 0,
+                unbundled: bits & 16 != 0,
+                export_symbols: bits & 32 != 0,
             });
         }
         let n = r.count(4)?;
@@ -188,6 +200,7 @@ mod tests {
             name: "z".into(),
             is_static: true,
             whole_archive: true,
+            unbundled: true,
             ..NativeLibrary::default()
         };
         let link = Link {

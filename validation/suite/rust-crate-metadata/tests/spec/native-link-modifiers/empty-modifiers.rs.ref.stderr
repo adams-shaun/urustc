@@ -1,0 +1,1 @@
+ERROR: file 0: 39: invalid linking modifier syntax, expected '+' or '-' prefix before one of: bundle, verbatim, whole-archive, as-needed, export-symbols

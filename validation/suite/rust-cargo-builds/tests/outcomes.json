@@ -911,12 +911,22 @@
         "emit_names.rs"
       ],
       "status": 0,
-      "compare": "status",
-      "difference": {
-        "status": 1,
-        "names": "--crate-type staticlib",
-        "class": "stage B"
-      }
+      "compare": "files"
+    },
+    {
+      "name": "link-renames-nothing",
+      "files": [
+        "staticlib/moved.rs"
+      ],
+      "args": [
+        "--edition=2024",
+        "-Lnative=.",
+        "-lstatic=another:other",
+        "staticlib/moved.rs"
+      ],
+      "status": 1,
+      "base": "direct",
+      "compare": "status"
     },
     {
       "name": "print-native-static-libs",
@@ -935,12 +945,22 @@
         "-"
       ],
       "status": 0,
-      "compare": "status",
-      "difference": {
-        "status": 1,
-        "names": "--print native-static-libs",
-        "class": "stage B"
-      }
+      "compare": "files"
+    },
+    {
+      "name": "print-into-files",
+      "files": [
+        "emit_names.rs"
+      ],
+      "args": [
+        "--crate-type=staticlib,cdylib",
+        "--print=file-names=names",
+        "--print=crate-name",
+        "--print=cfg=options",
+        "emit_names.rs"
+      ],
+      "status": 0,
+      "compare": "files"
     },
     {
       "name": "print-target-list",
@@ -1707,6 +1727,637 @@
         },
         {
           "program": "dual_rust",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "staticlib-from-c",
+      "files": [
+        "staticlib/tally.rs",
+        "staticlib/shelf.rs",
+        "staticlib/shelf.c"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "staticlib/tally.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib",
+            "--extern=tally=libtally.rlib",
+            "--print=native-static-libs=needs",
+            "staticlib/shelf.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/shelf.c",
+            "libshelf.a",
+            "@needs",
+            "-o",
+            "program"
+          ],
+          "status": 0,
+          "remove": [
+            "libtally.rlib",
+            "staticlib/tally.rs",
+            "staticlib/shelf.rs"
+          ]
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "-static-pie",
+            "staticlib/shelf.c",
+            "-L.",
+            "-lshelf",
+            "-lm",
+            "-lgcc_eh",
+            "-o",
+            "alone"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "program",
+          "status": 0
+        },
+        {
+          "program": "alone",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "staticlib-and-cdylib",
+      "files": [
+        "staticlib/tally.rs",
+        "staticlib/shelf.rs",
+        "staticlib/shelf.c"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "-Copt-level=3",
+            "staticlib/tally.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib,cdylib",
+            "-Copt-level=3",
+            "--extern=tally=libtally.rlib",
+            "--print=native-static-libs=needs",
+            "staticlib/shelf.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/shelf.c",
+            "libshelf.a",
+            "@needs",
+            "-o",
+            "with_archive"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/shelf.c",
+            "-L.",
+            "-lshelf",
+            "-Wl,-rpath,$ORIGIN",
+            "-o",
+            "with_shared"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "with_archive",
+          "status": 0
+        },
+        {
+          "program": "with_shared",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "staticlib-again",
+      "files": [
+        "staticlib/idle.rs",
+        "staticlib/rest.rs",
+        "staticlib/rest.c"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "staticlib/idle.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib",
+            "-Cincremental=kept",
+            "--extern=idle=libidle.rlib",
+            "staticlib/rest.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib",
+            "-Cincremental=kept",
+            "--extern=idle=libidle.rlib",
+            "staticlib/rest.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/rest.c",
+            "librest.a",
+            "-lm",
+            "-o",
+            "early"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "--cfg=late",
+            "staticlib/idle.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib",
+            "-Cincremental=kept",
+            "--extern=idle=libidle.rlib",
+            "staticlib/rest.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/rest.c",
+            "librest.a",
+            "-lm",
+            "-o",
+            "late"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib",
+            "-Cincremental=kept",
+            "--extern=idle=libidle.rlib",
+            "staticlib/rest.rs"
+          ],
+          "status": 0,
+          "remove": [
+            "librest.a"
+          ]
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/rest.c",
+            "librest.a",
+            "-lm",
+            "-o",
+            "again"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "early",
+          "status": 0
+        },
+        {
+          "program": "late",
+          "status": 0
+        },
+        {
+          "program": "again",
+          "status": 0
+        }
+      ],
+      "private": [
+        "kept"
+      ]
+    },
+    {
+      "name": "staticlib-without-std",
+      "files": [
+        "staticlib/plain.rs",
+        "staticlib/plain.c"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib",
+            "-Cpanic=abort",
+            "-Copt-level=3",
+            "--print=native-static-libs=needs",
+            "staticlib/plain.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/plain.c",
+            "libplain.a",
+            "@needs",
+            "-o",
+            "program"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "program",
+          "status": 3
+        }
+      ]
+    },
+    {
+      "name": "staticlib-native-libraries",
+      "files": [
+        "staticlib/inside.c",
+        "staticlib/beside.c",
+        "staticlib/wrap.rs",
+        "staticlib/wrapped.rs",
+        "staticlib/wrapped.c"
+      ],
+      "steps": [
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/inside.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libinside.a",
+            "inside.o"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/beside.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libbeside.a",
+            "beside.o"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "-Lnative=.",
+            "staticlib/wrap.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib",
+            "-Lnative=.",
+            "--extern=wrap=libwrap.rlib",
+            "--print=native-static-libs=needs",
+            "staticlib/wrapped.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/wrapped.c",
+            "libwrapped.a",
+            "-L.",
+            "@needs",
+            "-o",
+            "program"
+          ],
+          "status": 0,
+          "remove": [
+            "libinside.a",
+            "inside.o"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "program": "program",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "staticlib-of-a-dylib",
+      "files": [
+        "staticlib/tally.rs",
+        "staticlib/shelf.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=dylib",
+            "-Cprefer-dynamic",
+            "staticlib/tally.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib",
+            "--extern=tally=libtally.so",
+            "staticlib/shelf.rs"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
+      "name": "link-modifiers",
+      "files": [
+        "staticlib/enrol.c",
+        "staticlib/count.rs"
+      ],
+      "steps": [
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/enrol.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libenrol.a",
+            "enrol.o"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Lnative=.",
+            "--cfg",
+            "whole",
+            "-o",
+            "whole",
+            "staticlib/count.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Lnative=.",
+            "--cfg",
+            "needed",
+            "-o",
+            "needed",
+            "staticlib/count.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Lnative=.",
+            "--cfg",
+            "exact",
+            "-o",
+            "exact",
+            "staticlib/count.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Lnative=.",
+            "-lstatic:+whole-archive=enrol",
+            "-o",
+            "given",
+            "staticlib/count.rs"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "whole",
+          "status": 0
+        },
+        {
+          "program": "needed",
+          "status": 0
+        },
+        {
+          "program": "exact",
+          "status": 0
+        },
+        {
+          "program": "given",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "link-renamed",
+      "files": [
+        "staticlib/inside.c",
+        "staticlib/moved.rs"
+      ],
+      "steps": [
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/inside.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libinside.a",
+            "inside.o"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Lnative=.",
+            "-lstatic=inside",
+            "-o",
+            "named",
+            "staticlib/moved.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libother.a",
+            "inside.o"
+          ],
+          "status": 0,
+          "remove": [
+            "libinside.a"
+          ]
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Lnative=.",
+            "-lstatic=inside:other",
+            "-o",
+            "renamed",
+            "staticlib/moved.rs"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "named",
+          "status": 0
+        },
+        {
+          "program": "renamed",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "cdylib-shows-its-parts",
+      "files": [
+        "staticlib/inside.c",
+        "staticlib/idle.rs",
+        "staticlib/relay.rs",
+        "staticlib/relay.c"
+      ],
+      "steps": [
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/inside.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libinside.a",
+            "inside.o"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "staticlib/idle.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=cdylib",
+            "-Lnative=.",
+            "--extern=idle=libidle.rlib",
+            "staticlib/relay.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/relay.c",
+            "-L.",
+            "-lrelay",
+            "-Wl,-rpath,$ORIGIN",
+            "-o",
+            "program"
+          ],
+          "status": 0,
+          "remove": [
+            "libinside.a"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "program": "program",
           "status": 0
         }
       ]
@@ -4754,6 +5405,58 @@
         "renamed.rs"
       ],
       "status": 1
+    },
+    {
+      "name": "link-kind",
+      "files": [
+        "links.rs"
+      ],
+      "format": "human",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "kind",
+        "links.rs"
+      ],
+      "status": 1,
+      "position": "links.rs:3:3"
+    },
+    {
+      "name": "link-nameless",
+      "files": [
+        "links.rs"
+      ],
+      "format": "human",
+      "code": "E0459",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "nameless",
+        "links.rs"
+      ],
+      "status": 1,
+      "position": "links.rs:7:1"
+    },
+    {
+      "name": "link-modifier",
+      "files": [
+        "links.rs"
+      ],
+      "format": "human",
+      "args": [
+        "--edition=2024",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cfg",
+        "modifier",
+        "links.rs"
+      ],
+      "status": 1,
+      "position": "links.rs:11:48"
     }
   ],
   "workspaces": [
@@ -4776,6 +5479,23 @@
           "touch": "beta/src/lib.rs",
           "rebuilt": [
             "beta"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "archive",
+      "path": "workspaces/archive",
+      "command": [
+        "build"
+      ],
+      "status": 0,
+      "rebuilds": [
+        {
+          "touch": "scale/src/lib.rs",
+          "rebuilt": [
+            "gauge",
+            "scale"
           ]
         }
       ]

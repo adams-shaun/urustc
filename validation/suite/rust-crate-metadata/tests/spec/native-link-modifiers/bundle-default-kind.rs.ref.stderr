@@ -1,0 +1,1 @@
+ERROR: file 0: 137: linking modifier `bundle` is only compatible with `static` linking kind

@@ -193,7 +193,9 @@ fn compile(
     };
     let metadata = files.metadata.unwrap_or_default();
     let bytes = archive::with_members(set.platform, &metadata, &object.bytes, &object.members);
-    match outputs::write(&set.archive(library.name), &bytes, Emit::Link) {
+    let written =
+        bytes.and_then(|bytes| outputs::write(&set.archive(library.name), &bytes, Emit::Link));
+    match written {
         Ok(()) => Ok(true),
         Err(message) => {
             diagnostics::error(message);

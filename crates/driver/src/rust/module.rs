@@ -84,26 +84,26 @@ pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, Strin
         files.push(path);
         Ok::<_, String>((name, bytes))
     };
-    let (name, bytes) = read(folders.startup(if inputs.shared { REACTOR } else { PROGRAM })?)?;
+    let (name, bytes) = read(folders.startup(if inputs.shared() { REACTOR } else { PROGRAM })?)?;
     module.object(&name, bytes)?;
     module.object("the crate's object", inputs.object.to_vec())?;
     for path in inputs.archives {
         let (name, bytes) = read(path.clone())?;
         module.archive(&name, &bytes, MEMBER, false)?;
     }
-    for library in options.native.iter().chain(inputs.native) {
+    for library in inputs.native {
         let path = folders.library(library)?;
         let (name, bytes) = read(path)?;
         module.archive(&name, &bytes, MEMBER, library.whole_archive)?;
     }
     let mut exports = asked.exports;
-    if inputs.shared {
+    if inputs.shared() {
         exports.push(INITIALIZE.into());
-        exports.extend(inputs.exports.unwrap_or_default().iter().cloned());
+        exports.extend(super::link::exports(options, inputs)?.iter().cloned());
     }
     let form = Form {
         stack: asked.stack,
-        program: !inputs.shared,
+        program: !inputs.shared(),
         exports: &exports,
         kept: inputs.kept,
     };

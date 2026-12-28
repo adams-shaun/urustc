@@ -8,8 +8,10 @@ use std::fmt::Write;
 pub enum Level {
     Error,
     Warning,
-    /// rustc's `failure-note`, which closes a failed compile.
+    /// What is told of a build that has no fault.
     Note,
+    /// rustc's `failure-note`, which closes a failed compile.
+    FailureNote,
 }
 
 impl Level {
@@ -17,7 +19,8 @@ impl Level {
         match self {
             Level::Error => "error",
             Level::Warning => "warning",
-            Level::Note => "failure-note",
+            Level::Note => "note",
+            Level::FailureNote => "failure-note",
         }
     }
 }
@@ -116,8 +119,13 @@ pub fn code(message: &str, span: Option<&Span>) -> Option<&'static str> {
         "cannot transmute between types of different sizes, or dependently-sized types" => {
             Some("E0512")
         }
+        "`#[link]` attribute requires a `name = \"string\"` argument" => Some("E0459"),
+        "link name must not be empty" => Some("E0454"),
         // A path's own codes depend on what its prefix names.
         "unresolved value name" if span.is_some_and(|span| !span.in_path) => Some("E0425"),
+        _ if message.starts_with("link kind `") && message.contains(" only supported on ") => {
+            Some("E0455")
+        }
         _ if message.starts_with("couldn't find crate `") => Some("E0461"),
         _ if message.starts_with("can't find crate for `") => Some("E0463"),
         _ if message.starts_with("multiple candidates for `rlib` dependency `") => Some("E0464"),
@@ -128,6 +136,7 @@ pub fn code(message: &str, span: Option<&Span>) -> Option<&'static str> {
 const BOLD: &str = "\u{1b}[1m";
 const RESET: &str = "\u{1b}[0m";
 const RED: &str = "\u{1b}[1m\u{1b}[91m";
+const GREEN: &str = "\u{1b}[1m\u{1b}[92m";
 const YELLOW: &str = "\u{1b}[1m\u{1b}[33m";
 const BLUE: &str = "\u{1b}[1m\u{1b}[94m";
 
@@ -138,11 +147,12 @@ pub fn human(d: &Diagnostic, color: bool, width: Option<usize>) -> String {
         true => format!("{style}{text}{RESET}"),
         false => text.to_owned(),
     };
-    if d.level == Level::Note {
+    if d.level == Level::FailureNote {
         return format!("{}\n", paint(BOLD, &d.message));
     }
     let style = match d.level {
         Level::Error => RED,
+        Level::Note => GREEN,
         _ => YELLOW,
     };
     let mut out = paint(style, &d.head());
@@ -229,7 +239,7 @@ fn cut(
 /// The one-line form of `d`.
 pub fn short(d: &Diagnostic) -> String {
     match &d.span {
-        _ if d.level == Level::Note => String::new(),
+        _ if d.level == Level::FailureNote => String::new(),
         Some(span) => format!("{}: {}: {}\n", span.place(), d.head(), d.message),
         None => format!("{}: {}\n", d.head(), d.message),
     }
