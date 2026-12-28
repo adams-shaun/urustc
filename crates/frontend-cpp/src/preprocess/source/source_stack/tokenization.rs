@@ -470,13 +470,17 @@ impl<'env, 'tu> SourceStack<'env, 'tu> {
         loop {
             let exit = source_frame_lex(&mut *owner, |lexer, frame| {
                 loop {
-                    let (space, lexed) = if HEADERS {
+                    let (record, space, lexed) = if HEADERS {
                         lexer
                             .next_source_token()
                             .map_err(ExpansionFailure::Source)?
                     } else {
                         let space = lexer.skip_space().map_err(ExpansionFailure::Source)?;
-                        (space, lexer.next_lexed().map_err(ExpansionFailure::Source)?)
+                        (
+                            None,
+                            space,
+                            lexer.next_lexed().map_err(ExpansionFailure::Source)?,
+                        )
                     };
                     flags |= space;
                     if (space & kStartOfLine) != 0 {
@@ -537,23 +541,21 @@ impl<'env, 'tu> SourceStack<'env, 'tu> {
                             ::std::hint::cold_path();
                             return Ok(SourceTextExit::VariadicName(ident_ref));
                         }
-                        return Ok(SourceTextExit::Token);
+                    } else {
+                        let data = frame.file().data().buffer().data();
+                        let arena = &self.arena_;
+                        token
+                            .record
+                            .write_lexed_token_in_source(lexed, flags, data, |bytes| {
+                                arena
+                                    .copy_bytes_slice(bytes)
+                                    .map_err(ExpansionFailure::Allocation)
+                            })?;
                     }
-                    let data = frame.file().data().buffer().data();
-                    let arena = &self.arena_;
-                    match token
-                        .record
-                        .write_lexed_token_in_source(lexed, flags, data, |bytes| {
-                            arena
-                                .copy_bytes_slice(bytes)
-                                .map_err(ExpansionFailure::Allocation)
-                        }) {
-                        ::std::result::Result::Ok(()) => return Ok(SourceTextExit::Token),
-                        ::std::result::Result::Err(__cppgm_error) => {
-                            ::std::hint::cold_path();
-                            return ::std::result::Result::Err(__cppgm_error);
-                        }
+                    if let Some(start) = record {
+                        lexer.record_header_token(start, space);
                     }
+                    return Ok::<_, ExpansionFailure>(SourceTextExit::Token);
                 }
             });
             match crate::compat::cpp_try!(exit) {

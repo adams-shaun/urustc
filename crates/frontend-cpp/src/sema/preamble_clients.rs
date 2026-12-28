@@ -100,3 +100,39 @@ fn replay_checks_the_whole_declaration_and_keeps_local_names() {
     client("init.cpp", "int", "index = 1", 2);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn raw_tokens_require_an_unchanged_image() {
+    use crate::header_tokens::HITS;
+    let dir = std::env::temp_dir().join(format!("urc-raw-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let header = dir.join("api.h");
+    let text = |ty: &str| format!("/*{}*/\ntypedef {ty} Word;\n", " ".repeat(160));
+    std::fs::write(&header, text("unsigned long")).unwrap();
+    let before = header.metadata().unwrap();
+    let mut shared = PreprocessorOptions::new();
+    shared.enable_header_reuse();
+    let client =
+        |file: &str, ty: &str, options: &PreprocessorOptions| {
+            let path = dir.join(file);
+            std::fs::write(&path, format!(
+            "#include \"api.h\"\nstatic_assert(sizeof(Word) == sizeof({ty}), \"stale type\");\n"
+        )).unwrap();
+            HITS.set(0);
+            analyze(&path, options);
+            HITS.get()
+        };
+    assert_eq!(client("a.cpp", "long", &shared), 0);
+    assert!(client("b.cpp", "long", &shared) > 0);
+    std::fs::write(&header, text("signed short ")).unwrap();
+    let after = header.metadata().unwrap();
+    assert_eq!(before.len(), after.len());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(before.ino(), after.ino());
+    }
+    assert_eq!(client("c.cpp", "short", &shared), 0);
+    assert_eq!(client("c.cpp", "short", &PreprocessorOptions::new()), 0);
+    std::fs::remove_dir_all(dir).unwrap();
+}

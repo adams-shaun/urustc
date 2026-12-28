@@ -27,6 +27,8 @@ pub struct HeaderCache(Mutex<Headers>);
 struct Headers {
     files: HashMap<(u64, u64), Entry>,
     reserved: usize,
+    #[cfg(test)]
+    fail_reservation: bool,
 }
 
 struct Entry {
@@ -95,6 +97,12 @@ impl HeaderCache {
         let mut recording = Vec::new();
         headers.files.try_reserve(1).ok()?;
         image.try_reserve_exact(data.len()).ok()?;
+        #[cfg(test)]
+        let capacity = if std::mem::take(&mut headers.fail_reservation) {
+            usize::MAX
+        } else {
+            capacity
+        };
         recording.try_reserve_exact(capacity).ok()?;
         image.extend_from_slice(data);
         let words = Arc::new(OnceLock::new());
@@ -123,24 +131,24 @@ impl Drop for Cursor {
     }
 }
 
-impl Cursor {
-    fn lookup(&mut self, start: u32) -> Option<Word> {
+impl PPLexer<'_, '_> {
+    fn replay_header_token(&mut self, start: u32) -> Option<Word> {
         // Earlier conditionals may have skipped a different set of lines.
-        let words = self.words.get()?;
-        while let Some(word) = words.get(self.next) {
+        let cursor = self.header_.as_mut()?;
+        let words = cursor.words.get()?;
+        while let Some(word) = words.get(cursor.next) {
             if word.start > start {
                 return None;
             }
-            self.next += 1;
+            cursor.next += 1;
             if word.start == start {
                 return Some(*word);
             }
         }
+        self.header_ = None;
         None
     }
-}
 
-impl PPLexer<'_, '_> {
     pub fn attach_header(
         &mut self,
         cache: &HeaderCache,
@@ -150,43 +158,43 @@ impl PPLexer<'_, '_> {
         self.header_ = cache.open(id, self.source_, opt);
     }
 
+    // The spelling borrows the scanner. Return the recording offset to the
+    // source stack so it can save the token once it has consumed that borrow.
     #[inline(always)]
-    pub fn next_source_token(&mut self) -> Result<(u8, LexedPPToken<'_>), SourceFailure> {
-        if self.header_.is_some()
+    pub fn next_source_token(
+        &mut self,
+    ) -> Result<(Option<u32>, u8, LexedPPToken<'_>), SourceFailure> {
+        let mut record = None;
+        if let Some(cursor) = &self.header_
             && self.context_.get() == DirectiveContext::Other
             && self.macro_spelling_.is_none()
         {
-            return self.header_token();
+            let start = self.cur_.begin;
+            if cursor.recording.is_some() {
+                record = Some(start);
+            } else if let Some(word) = self.replay_header_token(start) {
+                #[cfg(test)]
+                HITS.set(HITS.get() + 1);
+                self.cur_ = SourceChar {
+                    code_point: self.reader_.bytes_[word.end as usize] as i32,
+                    begin: word.end,
+                    end: word.end + 1,
+                };
+                self.token_begin_ = word.begin;
+                self.token_end_ = word.end;
+                self.clean_end_ = word.end;
+                self.dirty_ = false;
+                *self.token_.spelling_flags_mut() = word.spelling;
+                return Ok((None, word.space, self.finish(word.kind, word.punctuator)));
+            }
         }
-        Ok((self.skip_space()?, self.next_lexed()?))
+        Ok((record, self.skip_space()?, self.next_lexed()?))
     }
 
     #[inline(never)]
-    fn header_token(&mut self) -> Result<(u8, LexedPPToken<'_>), SourceFailure> {
-        let start = self.cur_.begin;
-        let cursor = self.header_.as_mut().unwrap();
-        if let Some(word) = cursor.lookup(start) {
-            self.cur_ = SourceChar {
-                code_point: self.reader_.bytes_[word.end as usize] as i32,
-                begin: word.end,
-                end: word.end + 1,
-            };
-            self.token_begin_ = word.begin;
-            self.token_end_ = word.end;
-            self.clean_end_ = word.end;
-            self.dirty_ = false;
-            *self.token_.spelling_flags_mut() = word.spelling;
-            return Ok((word.space, self.finish(word.kind, word.punctuator)));
-        }
-        if cursor.recording.is_none() {
-            return Ok((self.skip_space()?, self.next_lexed()?));
-        }
-        let space = self.skip_space()?;
-        let lexed = self.next_lexed()?;
-        let (kind, punctuator, spelling) = (lexed.kind, lexed.punctuator, lexed.spelling_flags);
-        if lexed.bytes().is_empty() {
-            return Ok((space, self.finish_empty(kind)));
-        }
+    pub fn record_header_token(&mut self, start: u32, space: u8) {
+        let token = self.token_.record();
+        let kind = token.kind;
         // Keep only tokens whose spelling and lookahead can both be read
         // directly from this image. Translated characters take the slow path.
         if !self.dirty_
@@ -197,18 +205,101 @@ impl PPLexer<'_, '_> {
             && self.cur_.code_point == self.reader_.bytes_[self.token_end_ as usize] as i32
         {
             let words = self.header_.as_mut().unwrap().recording.as_mut().unwrap();
-            if words.len() < words.capacity() {
-                words.push(Word {
-                    start,
-                    begin: self.token_begin_,
-                    end: self.token_end_,
-                    kind,
-                    punctuator,
-                    spelling,
-                    space,
-                });
+            words.push(Word {
+                start,
+                begin: self.token_begin_,
+                end: self.token_end_,
+                kind,
+                punctuator: token.punctuator,
+                spelling: token.spelling_flags,
+                space,
+            });
+            if words.len() == words.capacity() {
+                // Publish the prefix and scan the tail without recording.
+                self.header_ = None;
             }
         }
-        Ok((space, self.finish(kind, punctuator)))
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static HITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compat::byte_string::ByteString;
+
+    fn source(text: &[u8]) -> SourceBuffer {
+        SourceBuffer {
+            bytes_: ByteString::from_bytes(text).unwrap(),
+            begin_: 0,
+            translation_: Default::default(),
+        }
+    }
+
+    fn reader<'a>(cache: &HeaderCache, source: &'a SourceBuffer) -> PPLexer<'a, 'static> {
+        let options = PPLexerOptions {
+            header_names_on_request: true,
+            ..Default::default()
+        };
+        let mut lexer = PPLexer::new(source, &options).unwrap();
+        lexer.attach_header(
+            cache,
+            &FileIdentity {
+                device: 1,
+                inode: 1,
+            },
+            &options,
+        );
+        lexer
+    }
+
+    fn read(lexer: &mut PPLexer<'_, '_>, offset: u32) {
+        let (record, space, token) = lexer.next_source_token().unwrap();
+        assert_eq!(token.bytes(), b";");
+        assert_eq!(token.begin, offset);
+        if let Some(start) = record {
+            lexer.record_header_token(start, space);
+        }
+    }
+
+    #[test]
+    fn error_publishes_only_the_valid_prefix() {
+        let cache = HeaderCache::default();
+        let input = source(format!(";; /*{}", "x".repeat(140)).as_bytes());
+        for expected in [0, 2] {
+            HITS.set(0);
+            let mut lexer = reader(&cache, &input);
+            read(&mut lexer, 0);
+            read(&mut lexer, 1);
+            assert!(lexer.next_source_token().is_err());
+            assert_eq!(HITS.get(), expected);
+        }
+    }
+
+    #[test]
+    fn failed_reservation_allows_retry_and_dense_tail_uses_the_scanner() {
+        let cache = HeaderCache::default();
+        let input = source(&[b';'; 300]);
+        cache.0.lock().unwrap().fail_reservation = true;
+        let mut fallback = reader(&cache, &input);
+        assert!(fallback.header_.is_none());
+        read(&mut fallback, 0);
+        assert_eq!(cache.0.lock().unwrap().reserved, 0);
+
+        for expected in [0, 100] {
+            HITS.set(0);
+            let mut lexer = reader(&cache, &input);
+            for offset in 0..300 {
+                read(&mut lexer, offset);
+                if offset == 100 {
+                    assert!(lexer.header_.is_none());
+                }
+            }
+            assert_eq!(HITS.get(), expected);
+        }
     }
 }
