@@ -2208,6 +2208,7 @@ impl Cx<'_> {
             }
             (_, false) => conv,
         };
+        self.check_custom_pointer((file, node), fn_ty, c_abi)?;
         let mut param_types = Vec::with_capacity(params.len());
         let mut frame = Frame::new(lifetimes);
         frame.pointer = true;

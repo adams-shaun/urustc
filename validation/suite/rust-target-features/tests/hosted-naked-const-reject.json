@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-naked-const-reject/main.rs",
+  "source_sha256": "315d36e02f4bf47d9770ad16d0d5b78cf0925690756da1ffb433ca5361dc7ab3",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "inline assembly is not permitted in constant contexts"
+  }
+}

@@ -302,10 +302,11 @@ impl Cx<'_> {
             }
             // A safe function with target features has an `unsafe`
             // signature.
-            return Ok(Callable {
+            let callable = Callable {
                 c_abi,
                 is_unsafe: sig.safety == Safety::Unsafe || self.safe_target_fn(def),
-            });
+            };
+            return self.check_custom((file, node), sig, callable, false);
         };
         let block = NodeId::from_index(block);
         let ast = &self.k.files[file as usize].ast;
@@ -366,10 +367,11 @@ impl Cx<'_> {
         }
         // A `safe` one with target features is a safe function with
         // target features (the reference's, `tf/p/g09`).
-        Ok(Callable {
+        let callable = Callable {
             c_abi,
             is_unsafe: sig.safety != Safety::Safe || self.safe_target_fn(def),
-        })
+        };
+        self.check_custom((file, node), sig, callable, true)
     }
 
     /// The convention of a definition whose qualifiers select `conv`: with

@@ -117,9 +117,11 @@ impl Adts {
             self.recorded.extend([ty, erased]);
             // The fields' by-value storage needs records for its layout.
             let a = self.adts[record as usize];
-            let first = self.variants[a.first as usize].first;
-            let last = self.variants[(a.first + a.count - 1) as usize];
-            let fields = &self.fields[first as usize..(last.first + last.count) as usize];
+            let variants = &self.variants[a.first as usize..(a.first + a.count) as usize];
+            let (Some(first), Some(last)) = (variants.first(), variants.last()) else {
+                continue;
+            };
+            let fields = &self.fields[first.first as usize..(last.first + last.count) as usize];
             stored(
                 types,
                 fields.iter().map(|f| f.ty).collect(),

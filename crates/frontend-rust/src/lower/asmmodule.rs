@@ -83,7 +83,7 @@ impl Lower<'_> {
         (objs, ret_obj, variadic): (u32, Option<ObjAbi>, bool),
     ) -> LResult<bool> {
         let record = self.b.bodies[at];
-        if record.closure != NONE || !self.typed.naked.contains_key(&record.def) {
+        if record.closure != NONE || !self.is_naked(&frame, record.def) {
             return Ok(false);
         }
         let sym = match self.mono.body_instance(at) {
@@ -113,6 +113,18 @@ impl Lower<'_> {
         let function = self.p.functions.len() as u32 - 1;
         self.p.assembly_functions.insert(function, u);
         Ok(true)
+    }
+
+    /// Whether `frame` is the body of a naked function: `def` has the
+    /// attribute, or is another crate's whose block shows it.
+    fn is_naked(&self, frame: &Frame, def: u32) -> bool {
+        if self.k.imported.origin(def).is_none() {
+            return self.typed.naked.contains_key(&def);
+        }
+        let entry = self.b.blocks[frame.blocks];
+        (self.b.stmts[entry.first as usize..entry.end as usize].iter()).any(
+            |stmt| matches!(stmt.kind, StmtKind::Value(id) if self.asm_kind(frame.values, id) & asm_option::NAKED != 0),
+        )
     }
 
     /// The invocation of `frame`'s body's assembly block of module option

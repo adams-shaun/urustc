@@ -31,6 +31,23 @@ features and target-specific declarations against real target facts.
 Architecture-specific feature requests and backend capability queries
 do not change the configured target.
 
+A [naked function](../../validation/suite/rust-target-features/tests/spec/hosted-naked-library/main.rs) is its block alone: emit
+the block under the function's name, with no frame and no parameters stored. Its
+own crate compiles it once. A generic one's block goes into the metadata with its
+`const` and `sym` operands, and each instance has its own. Nothing can inline
+it, so [reject `#[inline]`](../../validation/suite/rust-target-features/tests/spec/hosted-naked-inline-reject/main.rs) and
+`#[track_caller]`, as well as a [`const`](../../validation/suite/rust-target-features/tests/spec/hosted-naked-const-reject/main.rs)
+one.
+
+Functions of [`extern "custom"`](../../validation/suite/rust-target-features/tests/spec/hosted-custom-convention/main.rs) keep to a
+convention that only their assembly knows. Give the convention its own type
+identity. Its functions are `unsafe` and have
+[no parameters and no result](../../validation/suite/rust-target-features/tests/spec/hosted-custom-signature-reject/main.rs). They
+are foreign or [naked](../../validation/suite/rust-target-features/tests/spec/hosted-custom-definition-reject/main.rs), and
+[Rust cannot call them](../../validation/suite/rust-target-features/tests/spec/hosted-custom-call-reject/main.rs). Their pointers are
+values like any other, and an assembly block can call them through a register or
+a `sym` operand.
+
 For [128-bit vector operations](../../validation/suite/rust-target-features/tests/spec/hosted-vector-operations/main.rs),
 keep vector arguments and results in vector registers where the Rust
 calling convention permits. Broadcast a lane with word operations and

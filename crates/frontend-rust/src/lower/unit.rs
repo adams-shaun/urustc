@@ -275,7 +275,6 @@ pub fn provided(
                 && typed.params_of(def).is_empty()
                 && !typed.reveals_result(def)
                 && !k.foreign.contains_key(&def)
-                && !typed.naked.contains_key(&def)
                 && !linkage.is_exported(def)
                 && !k.is_intrinsic_fn(def)
                 && !super::declared_intrinsic(k, typed, def)

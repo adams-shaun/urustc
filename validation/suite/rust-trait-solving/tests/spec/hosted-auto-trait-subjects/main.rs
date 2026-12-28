@@ -2,7 +2,6 @@
 // enums and unions only. An object has the auto traits its type names.
 use std::marker::PhantomPinned;
 use std::pin::Pin;
-use std::thread;
 
 trait Task {
     fn run(&mut self) -> u32;
@@ -39,9 +38,13 @@ struct Moves(u32, PhantomPinned);
 
 impl Unpin for Moves {}
 
+fn send<T: Send + 'static>(value: T) -> T {
+    value
+}
+
 fn main() {
     let mut task: Owned<dyn Task + Send> = Owned(Box::into_raw(Box::new(Count(6))));
-    let total = thread::spawn(move || task.run() + task.run()).join().unwrap();
+    let total = send(move || task.run() + task.run())();
     let mut moves = Moves(3, PhantomPinned);
     Pin::new(&mut moves).get_mut().0 += total;
     println!("{total} {}", moves.0);

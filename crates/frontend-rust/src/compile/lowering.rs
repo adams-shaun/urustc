@@ -8,7 +8,7 @@ use crate::drops;
 use crate::expand::Expanded;
 use crate::lints::linkage::{self, Linkage};
 use crate::lints::{LResult, Linter};
-use crate::lower::{self, LowerError};
+use crate::lower;
 use crate::lowered::Program;
 use crate::metadata::export;
 use crate::metadata::inlining;
@@ -22,9 +22,6 @@ use crate::regions::facts::Retained;
 use crate::syntax::NodeId;
 use crate::sysroot::deprecation::{self, Deprecations};
 use crate::types::Typed;
-
-/// A naked function in a source core publishing its bodies.
-const NAKED_PROFILE: &str = "naked assembly is outside this source profile";
 
 /// What a library's metadata takes from its lowering.
 pub(super) struct KeptBodies {
@@ -245,23 +242,6 @@ pub(super) fn lower_program(
     let row_zero = matches!(request.source, SourceRole::None) && unit.library.is_some();
     if !request.wants.metadata || !(unit.source_core || row_zero) {
         return Ok((lowered, None, symbols));
-    }
-    // A source core's clients lower its bodies as their own, and a naked
-    // function's assembly body is no such body: refused at its body, as
-    // the reference's source profile does.
-    let naked = |b: &&bodies::BodyRecord| b.closure == NONE && typed.naked.contains_key(&b.def);
-    if unit.source_core
-        && let Some(b) = built.bodies[..own_bodies].iter().find(naked)
-    {
-        // A generic one's template is refused as the export's.
-        let (file, root) = b.source;
-        let ast = &k.files[file as usize].ast;
-        let offset = ast.node(NodeId::from_index(root)).span.lo;
-        let error = match typed.params_of(b.def).is_empty() {
-            true => LowerError::new(file, offset, NAKED_PROFILE),
-            false => LowerError::new(lower::INPUT, 0, NAKED_PROFILE),
-        };
-        return Err(report::lowering(expanded, &origins, &error));
     }
     typed.imported_templates = templates;
     let defined = lowered.defined();

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-custom-definition-reject/main.rs",
+  "source_sha256": "2db5a46b929df2d03fdb9a83c88c787c5466e329623401681ec0ea4a7e855dc3",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "an `extern \"custom\"` function can only be declared externally or defined via naked functions"
+  }
+}

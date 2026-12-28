@@ -145,6 +145,7 @@ impl Names<'_> {
                     Conv::Win64 => "extern \"win64\" ",
                     Conv::Win64Unwind => "extern \"win64-unwind\" ",
                     Conv::Efiapi => "extern \"efiapi\" ",
+                    Conv::Custom => "extern \"custom\" ",
                 });
                 self.out.push_str("fn(");
                 self.list(types.list(params), env);
@@ -160,7 +161,7 @@ impl Names<'_> {
                 let (principal, targs) = (shape.principal, types.list(targs));
                 self.object(principal, shape.assoc, (regions, targs), env);
                 let mut autos: Vec<String> = (shape.autos.iter())
-                    .map(|&def| Names::of(k, typed).rendered(|n| n.path(def, 0, &[], env)))
+                    .map(|&def| self.part().rendered(|n| n.path(def, 0, &[], env)))
                     .collect();
                 autos.sort_unstable();
                 for (at, name) in autos.iter().enumerate() {

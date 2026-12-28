@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-naked-inline-reject/main.rs",
+  "source_sha256": "63bb3393503282c337878f5b04352ba23c285d14fc1bbcaf1deb3cdeafb8f9f9",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "attribute incompatible with `#[unsafe(naked)]`"
+  }
+}

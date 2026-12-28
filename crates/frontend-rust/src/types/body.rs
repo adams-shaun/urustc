@@ -631,6 +631,9 @@ pub fn check_function(cx: &mut Cx<'_>, scratch: &mut Scratch, def: u32) -> TResu
     }
     if cx.out.naked.contains_key(&def) {
         super::asm::check_naked(&cx.k.files[file as usize].ast, file, sig.params, root)?;
+    } else if c_abi == ty::Conv::Custom {
+        let node = NodeId::from_index(cx.k.defs[def as usize].node);
+        return Err(cx.error(file, node, super::customconv::NOT_NAKED));
     }
     let module = cx.def_module(def);
     let mut body = Body::new(cx, scratch, file, root, Some(T::canon(result)));

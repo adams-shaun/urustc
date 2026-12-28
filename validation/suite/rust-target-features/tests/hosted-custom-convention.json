@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-custom-convention/main.rs",
+  "source_sha256": "3032491cf2b0ca5f5cecbca64ce0f387f9e0d28665ae02b4b1b598f3c816e52c",
+  "stdout": "[40, 19, 27]\n16 unsafe extern \"custom\" fn()\n"
+}

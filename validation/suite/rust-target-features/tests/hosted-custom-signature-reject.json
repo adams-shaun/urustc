@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-custom-signature-reject/main.rs",
+  "source_sha256": "535783642ed41908b5442d400b55ef0b377bed596cb7c9e5ac2d5c54073f16ad",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "invalid signature for `extern \"custom\"` function"
+  }
+}

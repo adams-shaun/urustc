@@ -81,6 +81,7 @@ mod copycond;
 pub mod coverage;
 mod cstr;
 mod ctoritem;
+mod customconv;
 mod decided;
 mod declbindings;
 mod declpreds;

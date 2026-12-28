@@ -3290,7 +3290,8 @@ impl Body<'_, '_> {
     }
 
     /// Checks a call's argument count: a variadic signature takes more
-    /// arguments than its fixed parameters.
+    /// arguments than its fixed parameters. A function of convention
+    /// `"custom"` has no calls.
     pub(super) fn call_arity(
         &self,
         node: NodeId,
@@ -3299,6 +3300,7 @@ impl Body<'_, '_> {
         fixed: usize,
     ) -> TResult<()> {
         match args == fixed || conv.is_variadic() && args > fixed {
+            true if conv == ty::Conv::Custom => Err(self.error(node, super::customconv::CALLED)),
             true => Ok(()),
             false => Err(self.error(node, ARGUMENT_COUNT)),
         }

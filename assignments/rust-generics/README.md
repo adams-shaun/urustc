@@ -207,6 +207,10 @@ derives. Generic patterns, moves, borrows, references and function-pointer calls
 use the preceding assignments' selected operations. Owned generic values pass
 through the same initialization and destruction checks as ordinary values.
 
+An enum [without variants](../../validation/suite/rust-generics/tests/spec/hosted-empty-generic-enums/main.rs)
+can still have const parameters. Its instances are distinct types of size zero,
+with no first or last variant to look at.
+
 At a [join of generic values](../../validation/suite/rust-generics/tests/spec/arguments/branch-lifetimes/) in
 an `if` or `match` expression,
 one constructor can leave a type argument open while supplying a static

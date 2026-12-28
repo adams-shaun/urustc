@@ -39,7 +39,13 @@ const MUST_USE_FORM: &str =
 const MUST_USE_MESSAGE: &str = "must_use message requires a string literal";
 const MUST_USE_OWNER: &str = "must_use attribute requires a function, nominal type or trait";
 const INLINE_UNSAFE: &str = "inline attribute cannot use an unsafe wrapper";
+const COLD_CUSTOM: &str = "an `extern \"custom\"` function cannot be marked `#[cold]`";
 const NAKED: &str = "invalid naked function attribute";
+const BESIDE: &str = "attribute incompatible with `#[unsafe(naked)]`";
+const NAKED_RUST: &str = "`#[unsafe(naked)]` is currently unstable on `extern \"Rust\"` functions";
+const NAKED_ASYNC: &str = "a naked function cannot be `async`";
+const NAKED_FEATURES: &str =
+    "`#[target_feature]` is currently unstable on `#[unsafe(naked)]` functions";
 const NAKED_DUPLICATE: &str = "duplicate naked function attribute";
 const NO_LINK: &str = "use of deprecated `no_link` attribute";
 const NO_LINK_FORM: &str = "malformed `no_link` attribute input";
@@ -530,6 +536,82 @@ fn check_track_caller(
     Ok(())
 }
 
+/// The attributes that a naked function may have, whose code is its
+/// block's alone.
+const BESIDE_NAKED: [&str; 21] = [
+    "allow",
+    "bench",
+    "cfg",
+    "cfg_attr",
+    "cold",
+    "deny",
+    "deprecated",
+    "doc",
+    "export_name",
+    "forbid",
+    "ignore",
+    "instruction_set",
+    "link_section",
+    "linkage",
+    "must_use",
+    "naked",
+    "no_mangle",
+    "repr",
+    "should_panic",
+    "test",
+    "warn",
+];
+
+/// Why function `def` of `file` cannot be naked, if it cannot: it has no
+/// block to be, is a coroutine's, or keeps to Rust's convention, which
+/// says nothing of where its arguments are.
+fn refuses_naked(linter: &Linter<'_>, file: u32, def: u32) -> Option<&'static str> {
+    let k = linter.k;
+    if is_bodiless(k, def) {
+        return Some(NAKED);
+    }
+    let rustic = declared_abi(k, def)
+        .to_ascii_lowercase()
+        .starts_with("rust");
+    if rustic && !linter.requests(file, "naked_functions_rustic_abi") {
+        return Some(NAKED_RUST);
+    }
+    let d = k.defs[def as usize];
+    let ast = &k.files[d.file as usize].ast;
+    match ast.node(NodeId::from_index(d.node)).kind {
+        Kind::Item(id) => match ast.item(id).kind {
+            ItemKind::Function(sig) if sig.is_async => Some(NAKED_ASYNC),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Checks the attributes `attrs` of a naked function against each other.
+fn check_beside_naked(linter: &Linter<'_>, file: u32, attrs: &[AttrEffect]) -> LResult<()> {
+    let source = &linter.k.files[file as usize];
+    let (forest, src) = (source.ast.attr_forest(), source.text.as_str());
+    for effect in attrs {
+        let AttrKind::Normal(item) = effect.attr.kind else {
+            continue;
+        };
+        let mut segments = item.path.segments(forest, src);
+        // A tool's is the tool's.
+        let (Some(name), None) = (segments.next(), segments.next()) else {
+            continue;
+        };
+        let message = match name {
+            "target_feature" if linter.requests(file, "naked_functions_target_feature") => continue,
+            "target_feature" => NAKED_FEATURES,
+            "rustc_align" | "rustc_std_internal_symbol" => continue,
+            _ if BESIDE_NAKED.contains(&name) => continue,
+            _ => BESIDE,
+        };
+        return Err(LintError::new(file, effect.attr.span.lo, message));
+    }
+    Ok(())
+}
+
 /// Checks one owner's attributes; `def` is a function, type or trait whose `#[must_use]`
 /// message is recorded, or [`NONE`]; `owner_at` is the owner's offset.
 fn contracts(
@@ -648,6 +730,9 @@ fn contracts(
                 }
             }
             (Some("cold"), None, _) if matches!(target, Target::Function) && def != NONE => {
+                if declared_abi(k, def) == "custom" && !is_bodiless(k, def) {
+                    return error(COLD_CUSTOM);
+                }
                 *linter.linkage.hints.entry(def).or_default() |= linkage::HINT_COLD;
             }
             (Some("optimize"), None, _) => {
@@ -675,7 +760,13 @@ fn contracts(
                     return error(NAKED);
                 }
                 if std::mem::replace(&mut naked, true) {
-                    return error(NAKED_DUPLICATE);
+                    linter.report(levels, Lint::UnusedAttributes, unused(NAKED_DUPLICATE))?;
+                } else {
+                    if let Some(message) = refuses_naked(linter, file, def) {
+                        return error(message);
+                    }
+                    check_beside_naked(linter, file, attrs)?;
+                    *linter.linkage.hints.entry(def).or_default() |= linkage::HINT_NEVER;
                 }
             }
             // A statement or expression is no function; an item's waits
@@ -1034,25 +1125,27 @@ fn is_bodiless(k: &crate::names::Crate, def: u32) -> bool {
 /// Whether function `def` has the Rust ABI: no `extern`, or `extern
 /// "Rust"`.
 fn is_rust_abi_fn(k: &crate::names::Crate, def: u32) -> bool {
+    declared_abi(k, def) == "Rust"
+}
+
+/// The ABI that the declaration of function `def` names, C's for `extern`
+/// alone and Rust's without one.
+fn declared_abi(k: &crate::names::Crate, def: u32) -> &str {
     let d = k.defs[def as usize];
     let source = &k.files[d.file as usize];
     let ast = &source.ast;
     let Kind::Item(id) = ast.node(NodeId::from_index(d.node)).kind else {
-        return true;
+        return "Rust";
     };
-    let ItemKind::Function(sig) = ast.item(id).kind else {
-        return true;
-    };
-    match (sig.is_extern, sig.abi) {
-        (false, _) => true,
-        (true, None) => false,
-        (true, Some(abi)) => match ast.node(abi).kind {
-            Kind::Literal(lit) => matches!(
-                ast.literal_value(&source.text, lit),
-                crate::literal::Literal::Str("Rust")
-            ),
-            _ => false,
+    match ast.item(id).kind {
+        ItemKind::Function(sig) if sig.is_extern => match sig.abi.map(|abi| ast.node(abi).kind) {
+            Some(Kind::Literal(lit)) => match ast.literal_value(&source.text, lit) {
+                crate::literal::Literal::Str(name) => name,
+                _ => "",
+            },
+            _ => "C",
         },
+        _ => "Rust",
     }
 }
 

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-naked-library/bits.rs": "0622a731e761c304ba11c6982c5039118f7fcba5a0a55b5fe6f68ca2acb12878",
+    "spec/hosted-naked-library/main.rs": "0379ae4b369d3e1260b162640c03fccad502b6673c4e0747ef380866c59aa663"
+  },
+  "guests": [
+    {
+      "name": "bits",
+      "edition": "2024",
+      "source": "spec/hosted-naked-library/bits.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-naked-library/main.rs"
+    }
+  ],
+  "stdout": "1005 2005\n30 3\n8 9\n[1010, 240, 10]\n"
+}

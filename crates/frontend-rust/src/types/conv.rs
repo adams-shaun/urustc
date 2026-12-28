@@ -8,8 +8,9 @@ use crate::configuration::Platform;
 /// `"system"` and `"cdecl"` and their unwinding forms are distinct type
 /// identities that lower as C's on Linux: panics abort. `"win64"` is a
 /// type as well, whose functions the backend has no convention for, and
-/// on x86-64 so is `"efiapi"` ([`Conv::is_microsoft`]). The discriminant
-/// is the metadata byte.
+/// on x86-64 so is `"efiapi"` ([`Conv::is_microsoft`]). Functions of
+/// `"custom"` are assembly's to call ([`super::customconv`]). The
+/// discriminant is the metadata byte.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Conv {
     #[default]
@@ -34,11 +35,12 @@ pub enum Conv {
     Win64,
     Win64Unwind,
     Efiapi,
+    Custom,
 }
 
 impl Conv {
     /// Every convention, by metadata byte.
-    pub const ALL: [Conv; 19] = [
+    pub const ALL: [Conv; 20] = [
         Conv::Rust,
         Conv::C,
         Conv::CVariadic,
@@ -58,6 +60,7 @@ impl Conv {
         Conv::Win64,
         Conv::Win64Unwind,
         Conv::Efiapi,
+        Conv::Custom,
     ];
 
     /// Whether this is of the C family (lowered by C's convention),
@@ -87,7 +90,7 @@ impl Conv {
     /// implement `Fn` and its kin: a written one without a variadic tail
     /// (rustc's `is_fn_trait_compatible`; before Rust 1.101 only Rust's).
     pub fn implements_fn(self) -> bool {
-        self != Conv::RustCall && !self.is_variadic()
+        !matches!(self, Conv::RustCall | Conv::Custom) && !self.is_variadic()
     }
 
     /// Whether functions of this convention pass their arguments as
@@ -98,8 +101,11 @@ impl Conv {
     }
 
     /// Whether `platform` has this convention: those named after x86-64
-    /// are only there.
+    /// are only there, and WebAssembly has no functions of `"custom"`.
     pub fn is_of(self, platform: Platform) -> bool {
+        if self == Conv::Custom {
+            return platform != Platform::Wasm32Wasi;
+        }
         platform == Platform::X86_64Linux
             || !matches!(
                 self,
@@ -138,7 +144,8 @@ impl Conv {
             | Conv::SystemUnwind
             | Conv::Win64
             | Conv::Win64Unwind
-            | Conv::Efiapi => None,
+            | Conv::Efiapi
+            | Conv::Custom => None,
             Conv::C | Conv::CVariadic => Some(Conv::CVariadic),
             Conv::CUnwind | Conv::CUnwindVariadic => Some(Conv::CUnwindVariadic),
             Conv::Sysv64 | Conv::Sysv64Variadic => Some(Conv::Sysv64Variadic),
@@ -162,6 +169,7 @@ impl Conv {
             "win64" => Some(Conv::Win64),
             "win64-unwind" => Some(Conv::Win64Unwind),
             "efiapi" => Some(Conv::Efiapi),
+            "custom" => Some(Conv::Custom),
             _ => None,
         }
     }
@@ -181,6 +189,7 @@ impl Conv {
             Conv::Win64 => "Win64",
             Conv::Win64Unwind => "Win64Unwind",
             Conv::Efiapi => "EfiApi",
+            Conv::Custom => "Custom",
             _ => "C",
         }
     }

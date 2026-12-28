@@ -842,18 +842,23 @@ pub(super) fn check_naked(
     root: NodeId,
 ) -> Result<(), TypeError> {
     for &raw in ast.list(params) {
-        let Kind::Parameter { pat, .. } = ast.node(NodeId::from_index(raw)).kind else {
+        let Kind::Parameter { pat, ty, .. } = ast.node(NodeId::from_index(raw)).kind else {
             continue;
         };
-        if !matches!(
-            ast.node(pat).kind,
-            Kind::Binding {
-                mutable: false,
-                by_ref: false,
-                sub: None,
-                ..
-            } | Kind::Wildcard
-        ) {
+        // `&self` and `&mut self`, which have no type, are bindings.
+        let receiver = ty.is_none() && matches!(ast.node(pat).kind, Kind::ReferencePattern { .. });
+        if !receiver
+            && !matches!(
+                ast.node(pat).kind,
+                Kind::Binding {
+                    mutable: false,
+                    by_ref: false,
+                    sub: None,
+                    ..
+                } | Kind::Wildcard
+                    | Kind::Receiver { .. }
+            )
+        {
             return Err(TypeError::new(file, ast.node(pat).span.lo, NAKED_PARAMS));
         }
     }
@@ -953,6 +958,9 @@ impl Body<'_, '_> {
         if options & asm_option::NAKED != 0 {
             if !self.cx.out.naked.contains_key(&self.def) || self.const_depth > 0 {
                 return Err(self.error(node, NAKED_CONTEXT));
+            }
+            if super::callsource::fn_is_const(self.cx.k, &self.cx.out, self.def) {
+                return Err(self.error(node, CONST_CONTEXT));
             }
         } else if options & asm_option::GLOBAL == 0 {
             let constant = self.const_depth > 0
