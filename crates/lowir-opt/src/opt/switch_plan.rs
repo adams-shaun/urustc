@@ -1,5 +1,5 @@
 pub use super::switch_plan_cpp::{
-    bare_unreachable, cluster_switch_cases, dense_switch, native_table,
+    bare_unreachable, cluster_switch_cases, dense_switch, native_table, selector_limit, whole_table,
 };
 
 #[repr(C)]

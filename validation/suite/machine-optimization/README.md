@@ -194,6 +194,14 @@ so the selector is always one of the case values. A jump table needs no range
 test then. Where comparisons are shorter than a table, the last case needs none
 of its own (`three`). In `beside` and `wide` other values do occur.
 
+In `535-a-table-with-an-entry-for-every-value` at O3, the default is reachable,
+but the selector is known to be small: its load or its parameter says what it is
+[less than](../lowir/lowir.md#instruction-facts), or a mask keeps three bits. Let
+the table start at 0 and end at that limit, with the default's address where no
+case is, and read it without a range test. In `far` such a table would be mostly
+defaults, so it keeps the test. In `cut` the limit is not that of the selector,
+which is only the low byte of the limited value.
+
 In `523-register-assembly` at O3, all operands of the assembly blocks are in
 registers. Put each input into the register that its constraint names, as one
 parallel move, and store each result from its register straight to its place.

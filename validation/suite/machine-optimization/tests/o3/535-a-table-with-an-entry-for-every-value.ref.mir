@@ -1,0 +1,340 @@
+machine_ir x86_64 linux
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+global @tag
+  storage data
+  item i64 0
+
+function @loaded
+  abi
+    param %p -> rdi : ptr
+    param %y -> rsi : i64
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    load.u8 rdi, [rdi]
+    jump_table rdi, [^other, ^a0, ^a1, ^a2, ^a3, ^other, ^a4, ^a5, ^other]
+
+  block ^other
+    mov rax, rsi
+    or rax, 128
+    ret rax
+
+  block ^a5
+    zext.i32 rax, rsi
+    and rax, 6
+    ret rax
+
+  block ^a4
+    lea rax, [rsi-9]
+    ret rax
+
+  block ^a3
+    lea rax, [rsi*8]
+    ret rax
+
+  block ^a2
+    mov rax, rsi
+    xor rax, 77
+    ret rax
+
+  block ^a1
+    lea rax, [rsi+rsi*2]
+    ret rax
+
+  block ^a0
+    lea rax, [rsi+1]
+    ret rax
+
+function @passed
+  abi
+    param %x -> rdi : u8
+    param %y -> rsi : i64
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    jump_table rdi, [^a0, ^a1, ^a2, ^a3, ^a4, ^a5, ^other, ^other, ^other]
+
+  block ^a0
+    lea rax, [rsi+1]
+    ret rax
+
+  block ^other
+    mov rax, rsi
+    or rax, 128
+    ret rax
+
+  block ^a5
+    zext.i32 rax, rsi
+    and rax, 6
+    ret rax
+
+  block ^a4
+    lea rax, [rsi-9]
+    ret rax
+
+  block ^a3
+    lea rax, [rsi*8]
+    ret rax
+
+  block ^a2
+    mov rax, rsi
+    xor rax, 77
+    ret rax
+
+  block ^a1
+    lea rax, [rsi+rsi*2]
+    ret rax
+
+function @masked
+  abi
+    param %x -> rdi : i64
+    param %y -> rsi : i64
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    and rdi, 7
+    jump_table rdi, [^a0, ^a1, ^a2, ^a3, ^a4, ^a5, ^other, ^other]
+
+  block ^a0
+    lea rax, [rsi+1]
+    ret rax
+
+  block ^other
+    mov rax, rsi
+    or rax, 128
+    ret rax
+
+  block ^a5
+    zext.i32 rax, rsi
+    and rax, 6
+    ret rax
+
+  block ^a4
+    lea rax, [rsi-9]
+    ret rax
+
+  block ^a3
+    lea rax, [rsi*8]
+    ret rax
+
+  block ^a2
+    mov rax, rsi
+    xor rax, 77
+    ret rax
+
+  block ^a1
+    lea rax, [rsi+rsi*2]
+    ret rax
+
+function @far
+  abi
+    param %p -> rdi : ptr
+    param %y -> rsi : i64
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    load.u8 rdi, [rdi]
+    cmp.i64 rdi, 5
+    ja ^other
+    jump_table rdi, [^a0, ^a1, ^a2, ^a3, ^a4, ^a5]
+
+  block ^other
+    mov rax, rsi
+    or rax, 128
+    ret rax
+
+  block ^a5
+    zext.i32 rax, rsi
+    and rax, 6
+    ret rax
+
+  block ^a4
+    lea rax, [rsi-9]
+    ret rax
+
+  block ^a3
+    lea rax, [rsi*8]
+    ret rax
+
+  block ^a2
+    mov rax, rsi
+    xor rax, 77
+    ret rax
+
+  block ^a1
+    lea rax, [rsi+rsi*2]
+    ret rax
+
+  block ^a0
+    lea rax, [rsi+1]
+    ret rax
+
+function @cut
+  abi
+    param %p -> rdi : ptr
+    param %y -> rsi : i64
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    load.u32 rdi, [rdi]
+    zext.i8 rdi
+    cmp.i64 rdi, 5
+    ja ^other
+    jump_table rdi, [^a0, ^a1, ^a2, ^a3, ^a4, ^a5]
+
+  block ^other
+    mov rax, rsi
+    or rax, 128
+    ret rax
+
+  block ^a5
+    zext.i32 rax, rsi
+    and rax, 6
+    ret rax
+
+  block ^a4
+    lea rax, [rsi-9]
+    ret rax
+
+  block ^a3
+    lea rax, [rsi*8]
+    ret rax
+
+  block ^a2
+    mov rax, rsi
+    xor rax, 77
+    ret rax
+
+  block ^a1
+    lea rax, [rsi+rsi*2]
+    ret rax
+
+  block ^a0
+    lea rax, [rsi+1]
+    ret rax
+
+function @main
+  abi
+    return i32 -> rax
+  frame
+    stack_size 48
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx r12 r13 r14 r15
+    temp %t -> [rbp-8] : i64
+
+  block ^entry
+    mov rbx, 0
+    mov r14, 0
+
+  block ^loop
+    zext.i8 r15, rbx
+    store.u32 @tag, rbx
+    lea r13, [rbx+1000]
+    lea rdi, @tag
+    mov rsi, r13
+    call @loaded [args=(rsi,rdi)]
+    mov r12, rax
+    mov rdi, r15
+    mov rsi, r13
+    call @passed [args=(rsi,rdi)]
+    mov r15, rax
+    lea rdi, [rbx+800]
+    mov rsi, r13
+    call @masked [args=(rsi,rdi)]
+    store.i64 [rbp-8], rax
+    lea rdi, @tag
+    mov rsi, r13
+    call @far [args=(rsi,rdi)]
+    mov rcx, r14
+    shl rcx, 5
+    sub rcx, r14
+    add rcx, r12
+    mov r14, rcx
+    shl r14, 5
+    sub r14, rcx
+    add r14, r15
+    mov rcx, r14
+    shl rcx, 5
+    sub rcx, r14
+    add rcx, [rbp-8]
+    mov r14, rcx
+    shl r14, 5
+    sub r14, rcx
+    add r14, rax
+    lea rdi, @tag
+    mov rsi, r13
+    call @cut [args=(rsi,rdi)]
+    mov rcx, r14
+    shl rcx, 5
+    sub rcx, r14
+    lea r14, [rcx+rax]
+    add rbx, 1
+    cmp.i64 rbx, 9
+    jb ^loop
+
+  block ^out
+    store.u32 @tag, 150
+    lea rdi, @tag
+    mov rsi, 5
+    call @far [args=(rsi,rdi)]
+    mov rbx, rax
+    store.u32 @tag, 261
+    lea rdi, @tag
+    mov rsi, 5
+    call @cut [args=(rsi,rdi)]
+    mov r15, rax
+    store.u32 @tag, 200
+    lea rdi, @tag
+    mov rsi, 5
+    call @cut [args=(rsi,rdi)]
+    shl r15, 8
+    shl rax, 16
+    add r15, rax
+    add r15, rbx
+    xor r14, r15
+    mov rax, r14
+    shr rax, 32
+    xor.u32 r14, rax
+    zext.i16 r14, r14
+    cmp.i64 r14, 57130
+    je ^good
+
+  block ^bad
+    mov rax, 1
+    ret rax
+
+  block ^good
+    mov rax, 0
+    ret rax

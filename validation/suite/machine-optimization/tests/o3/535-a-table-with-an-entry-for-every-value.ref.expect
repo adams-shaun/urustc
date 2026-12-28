@@ -1,0 +1,10 @@
+# explicit-outcomes
+count(jump_table) == 1 in @loaded
+none(/^\s*cmp\./) in @loaded
+none(/^\s*sub/) in @loaded
+count(jump_table) == 1 in @passed
+none(/^\s*cmp\./) in @passed
+count(jump_table) == 1 in @masked
+none(/^\s*cmp\./) in @masked
+count(/^\s*cmp\./) == 1 in @far
+count(/^\s*cmp\./) == 1 in @cut

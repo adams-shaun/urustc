@@ -380,7 +380,7 @@ use super::lowir_types_h::Type;
 use super::mir_cleanup_h::*;
 use super::switch_plan_h::{
     CaseCluster, bare_unreachable, cluster_switch_cases, kNativeSearchGaps, kNativeSearchRuns,
-    kNativeSwitchTargets, native_table,
+    kNativeSwitchTargets, native_table, selector_limit, whole_table,
 };
 use super::type_kinds_h::{narrow_integer, signed_integer};
 use crate::compat::vector;
@@ -2036,24 +2036,7 @@ impl<'q> Selecting<'q> {
         let low = cases.first().must().0;
         let high = cases.last().must().0;
         let span = (high as u64).wrapping_sub(low as u64);
-        let prefer_bit_test = if self.state_.level_ >= 3 && !self.state_.i386_ && span < 64 {
-            if targets.len() <= 3 {
-                true
-            } else if targets.len() == 4 {
-                let mut non_singletons = 0u32;
-                for &t in &targets {
-                    let count = cases.iter().filter(|&&(_, ct)| ct == t).count();
-                    if count > 1 {
-                        non_singletons += 1;
-                    }
-                }
-                non_singletons <= 2
-            } else {
-                false
-            }
-        } else {
-            false
-        };
+        let prefer_bit_test = self.prefers_bit_tests(&cases, &targets, span);
         if self.state_.jump_tables_
             && !prefer_bit_test
             && native_table(&cases, clusters.len() as u32, targets.len() as u32)
@@ -2062,7 +2045,14 @@ impl<'q> Selecting<'q> {
             if !rebased {
                 crate::compat::cpp_try!(canonicalize(self, &mut selector, false));
             }
-            let entries = (span + 1) as u32;
+            let whole = if undefined_default || rebased {
+                None
+            } else {
+                let limit = selector_limit(body, self.parameters(), inst.ops[0], kind);
+                whole_table(low, span, limit)
+            };
+            let low = if whole.is_some() { 0 } else { low };
+            let entries = whole.unwrap_or(span + 1) as u32;
             let first = self.output().jump_targets.len() as u32;
             crate::compat::cpp_try!(vector::resize(
                 &mut self.out().jump_targets,
@@ -2106,7 +2096,7 @@ impl<'q> Selecting<'q> {
                     ));
                 }
             }
-            if !undefined_default {
+            if !undefined_default && whole.is_none() {
                 crate::compat::cpp_try!(self.emit2(
                     Op::Cmp,
                     TypeKind::I64,
@@ -2168,6 +2158,16 @@ impl<'q> Selecting<'q> {
         }
         let test_kind = if word { TypeKind::U32 } else { kind };
         self.emit_switch_tree(&clusters, fallback, selector, test_kind, prefix, narrow)
+    }
+
+    /// Whether bit tests for each of the `targets` cost less than a table
+    /// for `cases` that span `span` values more than one.
+    fn prefers_bit_tests(&self, cases: &[(i64, u32)], targets: &[u32], span: u64) -> bool {
+        if self.state_.level_ < 3 || self.state_.i386_ || span >= 64 || targets.len() > 4 {
+            return false;
+        }
+        let several = |&&target: &&u32| cases.iter().filter(|case| case.1 == target).count() > 1;
+        targets.len() < 4 || targets.iter().filter(several).count() <= 2
     }
 
     /// Whether a switch over the sorted `cases` takes the selector's distance

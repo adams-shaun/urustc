@@ -103,6 +103,12 @@ impl<'q> Selecting<'q> {
         self.signature_
     }
 
+    /// The parameters of the selected function.
+    pub(super) fn parameters(&self) -> &'q [super::lowir_program_h::Parameter] {
+        let first = self.signature_.first_parameter as usize;
+        &self.program().parameters[first..first + self.signature_.parameter_count as usize]
+    }
+
     /// The output Function.
     #[inline(always)]
     pub(super) fn out(&mut self) -> &mut Function {

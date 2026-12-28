@@ -13,7 +13,7 @@ use super::lowir_types_h::{
 use super::scalar_fold_h::same_literal;
 use super::switch_plan_h::{
     CaseCluster, bare_unreachable, cluster_switch_cases, kNativeSearchGaps, kNativeSearchRuns,
-    kNativeSwitchTargets, native_table,
+    kNativeSwitchTargets, native_table, selector_limit, whole_table,
 };
 use crate::compat::vector;
 
@@ -1706,6 +1706,14 @@ impl Selector<'_> {
         self.edge(from, inst.ops[1].index, true)
     }
 
+    /// What the selector of a switch, of type `ty`, is known to be less than.
+    fn limit_of(&self, selector: Value, ty: Type) -> Option<u64> {
+        let start = self.signature_.first_parameter as usize;
+        let count = self.signature_.parameter_count as usize;
+        let parameters = &self.program_.parameters[start..start + count];
+        selector_limit(self.body_, parameters, selector, ty.kind())
+    }
+
     pub(super) fn switch_edges(&mut self, inst: &Instruction, from: BlockId) -> Result<(), Error> {
         let ty = self.type_of(inst.ops[0], Type::scalar(TypeKind::I64));
         // SSA case operands can hold constants or runtime values, including loads.
@@ -1782,11 +1790,16 @@ impl Selector<'_> {
                 Ok(next)
             };
             let other = label(self, fallback)?;
+            let whole = match every_value || masks {
+                true => None,
+                false => whole_table(first as i64, span, self.limit_of(inst.ops[0], ty)),
+            };
+            let (first, span) = whole.map_or((first, span), |entries| (0, entries - 1));
             let index = if first != 0 { 9 } else { source };
             if first != 0 {
                 subtract(self, index, source, first)?;
             }
-            if !every_value {
+            if !every_value && whole.is_none() {
                 subtract(self, 31, index, span)?;
                 self.out_.reference(Op::BCond, Fixup::Block, other, 8, 0)?;
             }
@@ -1835,11 +1848,17 @@ impl Selector<'_> {
                 let mut cluster = 0;
                 let mut destination = label(self, clusters[0].target)?;
                 for i in 0..=span {
-                    while (clusters[cluster].hi as u64).wrapping_sub(first) < i {
+                    while cluster < clusters.len()
+                        && (clusters[cluster].hi as u64).wrapping_sub(first) < i
+                    {
                         cluster += 1;
-                        destination = label(self, clusters[cluster].target)?;
+                        if let Some(next) = clusters.get(cluster) {
+                            destination = label(self, next.target)?;
+                        }
                     }
-                    let to = if i < (clusters[cluster].lo as u64).wrapping_sub(first) {
+                    let to = if (clusters.get(cluster))
+                        .is_none_or(|c| i < (c.lo as u64).wrapping_sub(first))
+                    {
                         other
                     } else {
                         destination
