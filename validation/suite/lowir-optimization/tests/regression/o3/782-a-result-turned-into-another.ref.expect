@@ -1,0 +1,9 @@
+# explicit-outcomes
+
+# One test of the tag that came in decides everything.
+count(/cmp/) == 1 in @turned
+none(select) in @turned
+none(/binary shl/) in @turned
+# The new tag is not a function of the old one here.
+count(select) == 1 in @leaves_a_bit
+count(select) == 1 in @any_bit

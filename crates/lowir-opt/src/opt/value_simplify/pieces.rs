@@ -6,6 +6,10 @@
 //! that choice: `(x - a) & -(x - b < n)`. So the index is a function of `x` in a
 //! few pieces, and a test of it holds in some of them. Where those are one value
 //! of `x`, or all on one side of a bound, it is a test of `x` itself.
+//!
+//! A `select` makes such a choice as well. A result that is one number has its
+//! tag in the low half, and turning it into another one selects both halves by
+//! that tag. What the upper half holds does not matter to a test of the new tag.
 
 use super::bounds::range_of;
 use super::*;
@@ -24,6 +28,8 @@ enum Form {
         flip: u64,
     },
     Fixed(u64),
+    /// Nothing that is known.
+    Other,
 }
 
 /// A function of an unsigned integer: each piece starts at a value and goes on
@@ -92,6 +98,7 @@ impl Pieces {
                     continue;
                 }
                 Form::Moved { add, flip } => (add, flip),
+                Form::Other => return None,
             };
             if flip != 0 && range.0 != range.1 {
                 return None;
@@ -221,8 +228,21 @@ impl Simplifier<'_, '_> {
     }
 
     /// Whether `v` is an `and` of two values, or the `xor` of one with a
-    /// constant. Most tests are of something else.
+    /// constant, or a `select` with a constant or the low bits of one. Most
+    /// tests are of something else.
     fn masked_choice(&self, v: Value) -> bool {
+        let Some(mut def) = self.producer_view(v) else {
+            return false;
+        };
+        if def.op == Opcode::Convert && ConvertOp(def.sub) == ConvertOp::Trunc {
+            let Some(wide) = self.producer_view(def.ops[0]) else {
+                return false;
+            };
+            def = wide;
+        }
+        if def.op == Opcode::Select {
+            return def.ops[1..].iter().any(|v| v.is(ValueKind::Integer));
+        }
         let binary = |v: Value, op: BinaryOp| {
             self.producer_view(v)
                 .filter(|def| def.op == Opcode::Binary && BinaryOp(def.sub) == op)
@@ -277,17 +297,27 @@ impl Simplifier<'_, '_> {
                 let of = self.pieces_of(def.ops[0], most, subject)?;
                 of.join(&of, |v, _| match v {
                     Fixed(v) => Some(Fixed(v.wrapping_neg() & most)),
-                    Moved { .. } => None,
+                    _ => None,
                 })
             }
             // The mask is made of a test, which is zero or one in any type.
             Opcode::Convert if matches!(ConvertOp(def.sub), ConvertOp::ZExt | ConvertOp::Trunc) => {
                 let from = most_of(convert_source_type(def))?;
+                let before = (subject.value, subject.bits, subject.moved);
+                if ConvertOp(def.sub) == ConvertOp::Trunc
+                    && let Some(low) = self.low_pieces(def.ops[0], most, subject)
+                {
+                    return Some(low);
+                }
+                (subject.value, subject.bits, subject.moved) = before;
                 let of = self.pieces_of(def.ops[0], from, subject)?;
                 of.join(&of, |v, _| match v {
                     Fixed(v) => Some(Fixed(v & most)),
-                    Moved { .. } => None,
+                    _ => None,
                 })
+            }
+            Opcode::Select if most_of(def.r#type)? == most => {
+                self.choice(def, subject, |v, subject| self.pieces_of(v, most, subject))
             }
             Opcode::Binary if most_of(def.r#type)? == most => {
                 let op = BinaryOp(def.sub);
@@ -327,6 +357,71 @@ impl Simplifier<'_, '_> {
                     }
                     _ => None,
                 })
+            }
+            _ => None,
+        }
+    }
+
+    /// What a `select` is, where its condition is a function of the subject.
+    fn choice(
+        &self,
+        def: &Instruction,
+        subject: &mut Subject,
+        arm: impl Fn(Value, &mut Subject) -> Option<Pieces>,
+    ) -> Option<Pieces> {
+        subject.steps = subject.steps.checked_sub(1)?;
+        let test = self.producer(def.ops[0])?;
+        if test.op != Opcode::Compare {
+            return None;
+        }
+        let first = self.test_pieces(&test, subject)?;
+        // `v` where the condition is `held`.
+        let mut taken = |v: Value, held: bool| {
+            let before = (subject.value, subject.bits, subject.moved);
+            let v = arm(v, subject).unwrap_or_else(|| {
+                (subject.value, subject.bits, subject.moved) = before;
+                Pieces::one(Form::Other)
+            });
+            first.join(&v, |first, v| match first {
+                Form::Fixed(first) if (first != 0) == held => Some(v),
+                Form::Fixed(_) => Some(Form::Other),
+                _ => None,
+            })
+        };
+        let (a, b) = (taken(def.ops[1], true)?, taken(def.ops[2], false)?);
+        a.join(&b, |a, b| Some(if a == Form::Other { b } else { a }))
+    }
+
+    /// The low bits of the wider `v`, up to `most`.
+    fn low_pieces(&self, v: Value, most: u64, subject: &mut Subject) -> Option<Pieces> {
+        if v.is(ValueKind::Integer) {
+            return self.pieces_of(v, most, subject);
+        }
+        subject.steps = subject.steps.checked_sub(1)?;
+        let def = self.producer(v)?;
+        match def.op {
+            Opcode::Select => self.choice(&def, subject, |v, subject| {
+                self.low_pieces(v, most, subject)
+            }),
+            Opcode::Binary if BinaryOp(def.sub) == BinaryOp::Shl => {
+                let above =
+                    u64::from(most.count_ones())..u64::from(most_of(def.r#type)?.count_ones());
+                let count = def.ops[1].is(ValueKind::Integer);
+                let count = count.then(|| self.body().literals[def.ops[1].index as usize].low)?;
+                above.contains(&count).then(|| Pieces::one(Form::Fixed(0)))
+            }
+            Opcode::Binary if BinaryOp(def.sub) == BinaryOp::Or => {
+                let a = self.low_pieces(def.ops[0], most, subject)?;
+                let b = self.low_pieces(def.ops[1], most, subject)?;
+                a.join(&b, |a, b| match (a, b) {
+                    (Form::Fixed(a), Form::Fixed(b)) => Some(Form::Fixed(a | b)),
+                    (v, Form::Fixed(0)) | (Form::Fixed(0), v) => Some(v),
+                    _ => None,
+                })
+            }
+            Opcode::Convert if ConvertOp(def.sub) == ConvertOp::ZExt => {
+                let same = most_of(convert_source_type(&def))? == most;
+                same.then(|| self.pieces_of(def.ops[0], most, subject))?
             }
             _ => None,
         }

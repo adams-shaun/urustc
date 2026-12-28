@@ -1005,6 +1005,13 @@ optimized. Forward memory once more then: in `known` the call leaves the stored
 Simplify the function again when that happens, or the finished code compares 5
 with 5. In `changed` the call may write the value, and the test stays.
 
+In `782-a-result-turned-into-another` (`tests/regression/o3`), `turned` makes one
+result of another: selects by the old tag give the new tag and the new value. The
+new tag is a function of the old one in two pieces, like the variant in `750`, so
+test the old tag. The value in the upper half has no part in that. In
+`leaves_a_bit` a bit of the value reaches the new tag, and in `any_bit` the
+choice is made by a number that is true when it is 2. Both keep their `select`.
+
 In `723-walks-of-one-loop`, several values move by a constant in every round:
 one counts up from zero, one counts down to zero, and a pointer walks to an
 end. Two that need the same number of rounds are at their ends in the same

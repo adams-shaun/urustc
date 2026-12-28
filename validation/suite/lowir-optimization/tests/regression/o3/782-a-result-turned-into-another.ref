@@ -1,0 +1,70 @@
+function @turned(%r : i64, %p : ptr) -> i32 [no_inline=yes] {
+  block ^entry:
+    %tag = convert trunc u32 i64 %r
+    %good = cmp eq u32 %tag, 0
+    branch %good, ^yes, ^no
+
+  block ^yes:
+    %up = binary ushr i64 %r, 32
+    %value = convert trunc u32 i64 %up
+    %v = copy i32 %value
+    return i32 %v
+
+  block ^no:
+    store i64 2, %p
+    return i32 -1
+}
+function @leaves_a_bit(%r : i64, %p : ptr) -> i32 [no_inline=yes] {
+  block ^entry:
+    %tag = convert trunc u32 i64 %r
+    %up = binary ushr i64 %r, 32
+    %high = binary shl i64 %up, 31
+    %t4 = cmp eq u32 %tag, 0
+    %next = select i64 %t4, %high, 1
+    %tag2 = convert trunc u32 i64 %next
+    %ok = cmp eq u32 %tag2, 0
+    branch %ok, ^yes, ^no
+
+  block ^yes:
+    return i32 3
+
+  block ^no:
+    store i64 2, %p
+    return i32 -1
+}
+function @any_bit(%r : i64, %n : i64, %p : ptr) -> i32 [no_inline=yes] {
+  block ^entry:
+    %tag = convert trunc u32 i64 %r
+    %two = binary and i64 %n, 2
+    %next = select u32 %two, %tag, 1
+    %ok = cmp eq u32 %next, 0
+    branch %ok, ^yes, ^no
+
+  block ^yes:
+    return i32 4
+
+  block ^no:
+    store i64 2, %p
+    return i32 -1
+}
+function @main() -> i32 [role=entry] {
+  slot $a : i64
+
+  block ^entry:
+    %a = addr $a
+    store i64 0, $a
+    %t1 = call i32 @turned(38654705664, %a)
+    %t2 = call i32 @turned(38654705665, %a)
+    %b1 = call i32 @leaves_a_bit(4294967296, %a)
+    %b2 = call i32 @leaves_a_bit(8589934592, %a)
+    %c1 = call i32 @any_bit(0, 2, %a)
+    %c2 = call i32 @any_bit(0, 1, %a)
+    %t = binary add i32 %t1, %t2
+    %b10 = binary mul i32 %b1, 10
+    %b = binary add i32 %b2, %b10
+    %c5 = binary mul i32 %c1, 5
+    %c = binary add i32 %c2, %c5
+    %tb = binary add i32 %t, %b
+    %all = binary add i32 %c, %tb
+    return i32 %all
+}
