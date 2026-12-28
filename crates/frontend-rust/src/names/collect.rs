@@ -1090,6 +1090,9 @@ impl Collector {
         if demands.entry && state.config.session.is_some() {
             state.marked.push((ctx, outer));
         }
+        if demands.tool {
+            state.tool_attrs.push((ctx, outer));
+        }
         let Some(attr) = demands.macro_attr else {
             let invoked = match ast.node(node).kind {
                 Kind::Item(id) => matches!(ast.item(id).kind, ItemKind::MacroInvocation(_)),

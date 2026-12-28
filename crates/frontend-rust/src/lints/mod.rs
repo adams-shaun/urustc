@@ -1432,11 +1432,12 @@ fn apply_to(
                 LintPath::Name(lint_name) => lint_name,
                 // A tool lint `tool::name` is not ours.
                 LintPath::Tool(tool) if LINT_TOOLS.contains(&tool) || tools.lints(tool) => continue,
-                // The reference ignores another tool's lint, which
-                // `--cap-lints` rejects.
-                LintPath::Tool(_) if levels.cap == Level::Forbid => continue,
                 LintPath::Tool(_) => {
-                    return malformed(LintError::new(file, at, lintattrs::CAPPED_TOOL));
+                    let message = match levels.cap {
+                        Level::Forbid => lintattrs::UNKNOWN_TOOL,
+                        _ => lintattrs::CAPPED_TOOL,
+                    };
+                    return malformed(LintError::new(file, at, message));
                 }
             };
             if level == Level::Expect

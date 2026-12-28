@@ -95,6 +95,13 @@ of its block, while the caller can still use the value of the block.
 When configuration removes the break, the tail is reachable and the
 expectation goes unfulfilled.
 
+The first name of a path such as `#[rustfmt::skip]` can be a tool's: `clippy`,
+`diagnostic`, `miri`, `rust_analyzer` or `rustfmt`. Leave the rest of the path and
+its input to the tool, unless a [module, crate or type of that name](../../validation/suite/rust-editions/tests/spec/hosted-tool-attributes/main.rs)
+is in scope. The path is then an ordinary one and must name an attribute macro. If
+it does, Rust 1.101 rejects it as ambiguous with the tool's attribute. A lint
+attribute accepts only lints of known tools.
+
 `let _ = value` binds nothing, so it drops the value at once. For a lock that
 is rarely meant: `let_underscore_lock` is an error by default. Look for a guard
 of `Mutex` or `RwLock`, or a `Result` of taking one, at each part of a value

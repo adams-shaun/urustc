@@ -389,7 +389,10 @@ impl Builder<'_> {
                         return true;
                     };
                     if let ProjKind::Deref { mutable, .. } = proj.kind {
-                        match self.place_type(proj.base).map(|ty| self.typed.types.kind(ty)) {
+                        match self
+                            .place_type(proj.base)
+                            .map(|ty| self.typed.types.kind(ty))
+                        {
                             Some(TyKind::Reference { .. }) if !mutable => return false,
                             Some(TyKind::Adt { .. }) => {}
                             _ => writes = true,

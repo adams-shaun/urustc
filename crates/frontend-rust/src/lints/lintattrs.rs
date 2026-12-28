@@ -42,6 +42,7 @@ const CAPPED_UNSAFE: &str = "capped lint attributes cannot use unsafe wrappers";
 const CAPPED_PATH: &str = "capped lint attribute requires an identifier path";
 const CAPPED_ARGUMENTS: &str = "capped lint attribute has malformed path arguments";
 const CAPPED_TOOL_LINT: &str = "capped tool lint requires an identifier";
+pub(super) const UNKNOWN_TOOL: &str = "unknown tool in a scoped lint";
 pub(super) const CAPPED_TOOL: &str = "unregistered tool in capped lint attribute";
 
 /// Whether attributed node `node` may hold a lint attribute: a level word

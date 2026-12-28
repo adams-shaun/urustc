@@ -37,7 +37,7 @@ use crate::diagnostics::SourceError;
 use crate::lexer::{Punct, Span};
 use crate::names::collect::{Assoc, Ctx};
 use crate::names::intern::NameId;
-use crate::names::{FxMap, NONE, NameError, PUBLIC};
+use crate::names::{DefKind, FxMap, NONE, NameError, Ns, PUBLIC};
 use crate::syntax::generated::ItemContext;
 use crate::syntax::{Ast, ItemKind, Kind, NodeId};
 use crate::tree::{Forest, Style, ident_name};
@@ -48,6 +48,7 @@ const SKIP_BODY_OWNER: &str = "`rustdoc_skip_body` can only be used on functions
 const TEST_FORM: &str = "test attribute requires word syntax";
 const TEST_OWNER: &str = "test attribute requires a free function";
 const UNRESOLVED: &str = "unresolved attribute macro is not in path scope";
+const AMBIGUOUS_TOOL: &str = "attribute macro is ambiguous with a tool attribute";
 const INNER: &str = "an attribute macro must be an outer attribute";
 const NOT_ITEM: &str = "an attribute macro applies only to an item";
 
@@ -378,9 +379,12 @@ impl AttrWork {
 /// How an attribute's path classifies it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Class {
-    /// A builtin or tool attribute, a doc comment, or an inert prelude
-    /// attribute macro.
+    /// A builtin attribute, a doc comment, or an inert prelude attribute
+    /// macro.
     Inert,
+    /// A tool attribute ([`TOOLS`]), which is inert unless the tool's name
+    /// is another thing's in scope too ([`Session::check_tools`]).
+    Tool,
     /// A `cfg_attr`, whose expansion may produce a candidate.
     CfgAttr,
     /// An attribute rustc would expand as an attribute macro.
@@ -413,7 +417,7 @@ fn classify_path(forest: &Forest, src: &str, lo: u32, multi: bool, config: &Conf
     };
     if multi {
         return if TOOLS.contains(&name) || config.tools.attrs(name) {
-            Class::Inert
+            Class::Tool
         } else {
             Class::Candidate
         };
@@ -519,6 +523,8 @@ pub(crate) struct Demands {
     pub(crate) values: bool,
     /// Whether one marks an entry of a macro crate.
     pub(crate) entry: bool,
+    /// Whether one is a tool's.
+    pub(crate) tool: bool,
     /// The first attribute that needs a feature, unless a macro takes the
     /// item.
     pub(crate) gated: Option<Attr>,
@@ -540,6 +546,7 @@ pub(crate) fn demands(
     let course = !config.no_prelude && !state.derive_entries.is_empty();
     let mut values = false;
     let mut entry = false;
+    let mut tool = false;
     let mut gated = None;
     let marks = |id: u32| {
         let name = ident_name(src, forest.node(id));
@@ -553,7 +560,8 @@ pub(crate) fn demands(
             };
             let class = classify_path(forest, src, lo, multi, config);
             entry |= !multi && marks(lo);
-            expands |= class != Class::Inert
+            tool |= class == Class::Tool;
+            expands |= !matches!(class, Class::Inert | Class::Tool)
                 || course && !multi && ident_name(src, forest.node(lo)) == Some(("derive", false));
             // `NAME = VALUE` ends its capture.
             values |= !multi && expands_value(forest, src, lo, lo + 2, c.after);
@@ -567,6 +575,8 @@ pub(crate) fn demands(
                 matches!(e.attr.kind, AttrKind::Normal(item)
                     if item.path.hi == item.path.lo + 1 && marks(item.path.lo))
             });
+            let of_tool = |attr: &Attr| classify(forest, src, attr, config) == Class::Tool;
+            tool |= effects.iter().any(|e| of_tool(&e.attr));
             let candidate = |attr: &Attr| {
                 (classify(forest, src, attr, config) == Class::Candidate
                     || course && state.course_derive(forest, src, file, attr))
@@ -577,6 +587,7 @@ pub(crate) fn demands(
                     macro_attr: Some(effect.attr),
                     values,
                     entry: false,
+                    tool: false,
                     gated: None,
                 });
             }
@@ -592,6 +603,7 @@ pub(crate) fn demands(
         macro_attr: None,
         values,
         entry,
+        tool,
         gated,
     })
 }
@@ -916,6 +928,57 @@ impl Session<'_> {
                 Ok(Resolved::Missing)
             }
         }
+    }
+
+    /// Rejects a tool attribute whose tool has the name of a module, crate
+    /// or type in scope there: the name is that thing's, and if it holds the
+    /// attribute macro, the two are ambiguous (since Rust 1.101).
+    pub(super) fn check_tools(&mut self) -> Result<(), ExpandError> {
+        for (ctx, outer) in std::mem::take(&mut self.state().tool_attrs) {
+            let source = &self.c.krate.files[ctx.file as usize];
+            let state = self.c.pa8.as_ref().expect("expansion state");
+            let effects = state.effective_attrs(&source.ast, &source.text, ctx.file, outer);
+            let effects = effects
+                .map_err(|error| NameError::new(ctx.file, error.offset, error.message))
+                .map_err(|error| self.name_error(error))?;
+            for effect in effects.iter() {
+                self.check_tool(ctx, &effect.attr)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_tool(&mut self, ctx: Ctx, attr: &Attr) -> Result<(), ExpandError> {
+        let state = self.c.pa8.as_ref().expect("expansion state");
+        let source = &self.c.krate.files[ctx.file as usize];
+        let forest = source.ast.attr_forest();
+        let AttrKind::Normal(item) = attr.kind else {
+            return Ok(());
+        };
+        if classify(forest, &source.text, attr, &state.config) != Class::Tool {
+            return Ok(());
+        }
+        let segments: Vec<(Span, bool)> = (item.path.lo..item.path.hi)
+            .map(|id| forest.node(id))
+            .filter(|node| ident_name(&source.text, node).is_some())
+            .map(|node| (node.span, false))
+            .collect();
+        let tool = self.intern_span(ctx.file, segments[0].0);
+        let mut blocked = false;
+        let at = (ctx.module, ctx.scope);
+        let module = self.rooted_path_module(ctx.file, at, false, &segments[..1], &mut blocked);
+        if module.is_none() {
+            let named = self.c.krate.lexical(ctx.scope, Ns::Type, tool);
+            let kind = |def: u32| self.c.krate.defs[def as usize].kind;
+            if named.is_none_or(|binding| kind(binding.def) == DefKind::Generic) {
+                return Ok(());
+            }
+        }
+        self.want = Want::Attr;
+        let held = self.module_path_macro(ctx.file, at.0, at.1, &segments, &mut blocked);
+        self.want = Want::Bang;
+        let message = held.map_or(UNRESOLVED, |_| AMBIGUOUS_TOOL);
+        Err(self.name_error(NameError::new(ctx.file, attr.span.lo, message)))
     }
 
     /// Settles an attribute candidate's textual placeholder as empty when it

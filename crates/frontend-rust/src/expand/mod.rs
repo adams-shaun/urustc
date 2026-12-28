@@ -527,6 +527,8 @@ pub struct State {
     /// The expansion lints held until the crate resolves
     /// ([`State::finish_lints`]).
     held_lints: Vec<ExpectedLint>,
+    /// The nodes with tool attributes, and where they stand.
+    pub(crate) tool_attrs: Vec<(collect::Ctx, NodeId)>,
     /// Where an unexpected option is reported, and how.
     unexpected: std::collections::HashSet<(u32, u32, String)>,
     effects: effects::Kept,
@@ -1835,6 +1837,7 @@ pub fn expand_crate(
         expected_lints: Vec::new(),
         long_constants: crate::memo::Shared::default(),
         held_lints: Vec::new(),
+        tool_attrs: Vec::new(),
         unexpected: Default::default(),
         effects: Default::default(),
         files,
@@ -1925,6 +1928,7 @@ pub fn expand_crate(
     let completed = session.complete(guests);
     crate::diagnostics::learn(&session.state().files);
     completed?;
+    session.check_tools()?;
     let mut state = session.c.pa8.take().expect("expansion state");
     let mut krate = std::mem::replace(&mut session.c.krate, Crate::empty());
     krate.root_name = session.crate_name;
