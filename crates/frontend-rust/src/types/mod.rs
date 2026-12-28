@@ -968,8 +968,9 @@ pub struct Typed {
     /// flag is its metadata's ([`Typed::is_promotable`]).
     pub promotable: FxMap<u32, ()>,
     /// Per free or inherent constant, whether its value is qualified
-    /// `NeedsDrop` (rustc's `mir_const_qualif`: [`constdrop`]); a use
-    /// of another constant has its type's need.
+    /// `NeedsDrop` (rustc's `mir_const_qualif`: [`constdrop`]). An
+    /// imported one's is its metadata's, and a use of another constant
+    /// has its type's need ([`Typed::const_needs_drop`]).
     pub const_drops: FxMap<u32, bool>,
     /// The crate's caller tracking.
     pub callers: Callers,
@@ -1431,6 +1432,15 @@ impl Typed {
                     }
                 ))
             )
+    }
+
+    /// Whether the value of constant `def`, whose type needs destruction,
+    /// needs it as well.
+    pub fn const_needs_drop(&self, k: &Crate, def: u32) -> bool {
+        match self.const_drops.get(&def) {
+            Some(&qualified) => qualified,
+            None => k.imported.const_needs_drop(def),
+        }
     }
 
     /// Whether `def` is an associated constant: a trait's, a trait

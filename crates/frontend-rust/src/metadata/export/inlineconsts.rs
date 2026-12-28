@@ -101,6 +101,8 @@ impl Encoder<'_> {
             None => w.u8(0),
         }
         w.u8(u8::from(value.is_none()));
+        // No client names it.
+        w.u8(1);
         let params = self.type_params(inline.holder, lowered);
         self.erase = erase;
         crate::metadata::write_params(w, &params?);

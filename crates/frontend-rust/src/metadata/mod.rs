@@ -288,7 +288,8 @@
 //! Version 53: an erased function pointer or object states where its binder's
 //! lifetimes were ([`Binder`]), which tell it from others. A trait's member
 //! is marked when an impl must write it or another marked one
-//! ([`MEMBER_ONE_OF`]).
+//! ([`MEMBER_ONE_OF`]). A constant states whether its value needs
+//! destruction.
 //!
 //! A source core's roles bind its language and diagnostic items to its
 //! own declarations: a role naming another crate's declaration is
@@ -1108,6 +1109,10 @@ pub enum Decl<'a> {
         ty: u32,
         value: Option<&'a [u8]>,
         init: bool,
+        /// Whether its value needs destruction
+        /// ([`crate::types::Typed::const_drops`], version 53): a client
+        /// promotes a borrow of one that doesn't.
+        drops: bool,
         params: Vec<ParamRecord>,
         regions: nominal::ItemRegions,
         /// An aggregate constant's value as its packed scalar leaves
@@ -2527,6 +2532,7 @@ impl Artifact {
                 ty: r.u32()?,
                 value: if r.bool()? { Some(r.bytes()?) } else { None },
                 init: r.bool()?,
+                drops: r.bool()?,
                 params: read_params(&mut r)?,
                 regions: nominal::read_item_regions(&mut r)?,
                 leaves: if r.bool()? { Some(r.bytes()?) } else { None },

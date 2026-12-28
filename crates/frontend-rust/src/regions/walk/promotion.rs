@@ -90,7 +90,7 @@ impl Walk<'_, '_> {
                 &|f, n| typed.node_types[f as usize][n.index() as usize],
                 &|f, n| typed.value_ref(f, n),
             ),
-            &|def| typed.const_drops.get(&def).copied().unwrap_or(true),
+            &|def| typed.const_needs_drop(self.rx.k, def),
         )
     }
 

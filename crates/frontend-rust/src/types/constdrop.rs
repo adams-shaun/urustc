@@ -16,7 +16,8 @@
 //! A named constant's value has its initializer's qualification (rustc's
 //! `mir_const_qualif`, the reference's "determined based on the value
 //! where possible") when the walk may look inside it: a free constant's
-//! or an inherent impl's; a trait's associated constant has its type's.
+//! or an inherent impl's, also another crate's (its metadata tells); a
+//! trait's associated constant has its type's.
 //! The walk records these qualifications ([`super::Typed::const_drops`])
 //! for the `const fn` check and the region check's promotion. A constant
 //! named before its own walk is evaluated first, as a frame of the naming
@@ -687,7 +688,7 @@ impl Cx<'_> {
                             w.need = Some(def);
                             return Ok(());
                         }
-                        None => true,
+                        None => self.k.imported.const_needs_drop(def),
                     },
                     _ => typed,
                 };
@@ -849,12 +850,11 @@ impl Cx<'_> {
                         }),
                         &|def| match w.known.get(&def) {
                             Some(&qualified) => qualified,
-                            None => {
-                                if self.looks_inside(def) {
-                                    unknown.set(Some(def));
-                                }
+                            None if self.looks_inside(def) => {
+                                unknown.set(Some(def));
                                 true
                             }
+                            None => self.k.imported.const_needs_drop(def),
                         },
                     );
                     if let Some(def) = unknown.get() {

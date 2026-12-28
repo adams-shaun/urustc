@@ -61,6 +61,9 @@ consume the original `core` crate.
   types and variant declarations. A fresh client can cast an eligible
   imported enum directly to an integer. Preserve checked cast eligibility,
   field privacy, canonical type identities, and use-site obligations.
+  Record with a constant whether its value [needs a drop](../../validation/suite/rust-crate-metadata/tests/spec/hosted-imported-constants-that-drop/main.rs).
+  A type with a destructor does not decide it: `None` of an `Option<String>` has
+  nothing to drop, so a client may borrow the constant for `'static`.
   A constant's value travels with the data it refers to, as rustc encodes a
   constant's allocations. A reference to a trait object keeps its referent's
   concrete type, and a client that copies the value emits the virtual tables

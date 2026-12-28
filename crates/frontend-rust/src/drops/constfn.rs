@@ -97,6 +97,7 @@ pub fn check_const_fn_drops(
     let krate = k.crate_of_file(b.bodies[at].source.0);
     let inert = |t: TyId| !typed.layouts.get(t).needs_drop() || copy.is_copy(typed, t);
     let mut q = Qualif {
+        k,
         typed,
         b,
         copy,
@@ -324,6 +325,7 @@ fn unite(old: &mut Vec<u32>, new: &[u32]) -> bool {
 }
 
 struct Qualif<'a> {
+    k: &'a Crate,
     typed: &'a Typed,
     b: &'a Bodies,
     copy: &'a CopyTable,
@@ -454,9 +456,7 @@ impl Qualif<'_> {
             }
             // A named constant has its value's qualification where the
             // types phase recorded it (rustc's `mir_const_qualif`).
-            Rvalue::Constant(def) => {
-                needs && self.typed.const_drops.get(&def).copied().unwrap_or(true)
-            }
+            Rvalue::Constant(def) => needs && self.typed.const_needs_drop(self.k, def),
             // A tuple constructor's call is its aggregate (rustc's MIR
             // builds `E::B(1)` as an aggregate).
             Rvalue::Call { callee, args, .. } if self.is_constructor(callee) => {

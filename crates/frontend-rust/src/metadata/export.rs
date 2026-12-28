@@ -1587,6 +1587,8 @@ impl Encoder<'_> {
                     None => w.u8(0),
                 }
                 w.u8(u8::from(init));
+                let drops = self.typed.const_drops.get(&def);
+                w.u8(u8::from(drops.copied().unwrap_or(true)));
                 let params = match self.source {
                     true => self.type_params(def, lowered)?,
                     false => Vec::new(),

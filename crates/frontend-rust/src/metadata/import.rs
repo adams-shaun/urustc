@@ -317,6 +317,12 @@ impl Imported {
         self.head_flags(def) & super::HEAD_CONST != 0
     }
 
+    /// Whether the value of constant `def`, whose type needs destruction,
+    /// needs it as well, as far as its crate tells.
+    pub fn const_needs_drop(&self, def: u32) -> bool {
+        !matches!(self.decl(def), Some((_, Decl::Const { drops: false, .. })))
+    }
+
     /// The definition of declaration `ordinal` of graph crate `c`.
     pub fn def_of(&self, c: u32, ordinal: u32) -> u32 {
         match ordinal {
