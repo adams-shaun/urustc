@@ -1057,6 +1057,12 @@ In `744-wasm-table-in-a-number` (`tests/regression/o2`), addresses have 32 bits.
 Ask the target for the size of an address before you decide that a copy to a
 number and back changes nothing.
 
+In `750-fill-with-an-address` (`tests/regression/o2`), two addresses fit in
+one 64-bit store on WebAssembly. To repeat an address in both halves, copy
+its bits to a 32-bit integer before zero-extending it. Try an address with
+bit 31 set. Sign extension would change the upper half. Read your output
+back at `-O0` to check that the conversion takes an integer.
+
 In `746-a-pair-through-two-joins`, such a word passes from one phi to another.
 A phi that reads another one whole does not rule out the split if its own uses
 read only halves. First assume that every one of these phis can be split. Then
