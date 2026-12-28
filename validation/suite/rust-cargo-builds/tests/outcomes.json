@@ -4062,6 +4062,42 @@
       ]
     },
     {
+      "name": "compiled-entry-result",
+      "files": [
+        "compiled/entry_result.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/entry_result.rs",
+            "--emit=metadata",
+            "--cfg=result"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/entry_result.rs",
+            "--emit=metadata",
+            "--cfg=number"
+          ],
+          "status": 1
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/entry_result.rs",
+            "--emit=metadata",
+            "--cfg=asynchronous"
+          ],
+          "status": 1
+        }
+      ],
+      "installed_only": true
+    },
+    {
       "name": "compiled-const-limit",
       "files": [
         "compiled/long_eval.rs"

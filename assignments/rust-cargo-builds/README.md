@@ -208,9 +208,11 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    `cargo check` can use metadata alone. It makes no program, yet it
    [evaluates each free constant and static](../../validation/suite/rust-cargo-builds/tests/diagnostics/constants.rs)
    and reports one that panics. The constants of generic types wait for the
-   build that instantiates them. A native link needs the corresponding
-   objects. Check that the provider is the build its dependents used,
-   even when a later build reused the same crate name and output paths.
+   build that instantiates them. It also reports a
+   [`main` with an impossible result](../../validation/suite/rust-cargo-builds/tests/direct/compiled/entry_result.rs).
+   A native link needs the corresponding objects. Check that the provider is
+   the build its dependents used, even when a later build reused the same crate
+   name and output paths.
    Reject incompatible or incomplete artifacts with a diagnostic.
 
 The `direct/compiled-*` cases include clients built after removing the provider sources.

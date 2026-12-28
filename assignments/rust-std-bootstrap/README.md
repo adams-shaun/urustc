@@ -47,6 +47,12 @@ serves the whole program, with std and `alloc`. A
 [failed allocation](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-allocation-failure/main.rs)
 is reported and aborts the process. No destructor runs.
 
+The library calls `main` through its `lang_start`, which takes a pointer to a
+function and asks `Termination` of the result. So `main` can return
+[a `Result`, but not a number](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-results-of-main/main.rs). It cannot be `async` or
+`#[track_caller]`: nothing would poll its future or pass it a location. Report
+these errors when a program is only checked, too.
+
 A collection keeps the [auto traits](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-auto-traits-of-collections/main.rs) of what it
 holds down to the library's own pointers. The table of a `HashMap` is a
 `NonNull`, whose pointer has a type with a restricted range. Such a type has the

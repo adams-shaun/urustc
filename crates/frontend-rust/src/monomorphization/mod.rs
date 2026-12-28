@@ -605,6 +605,8 @@ pub struct Roots<'a> {
     /// Those it provides to other crates.
     pub provided: &'a [u32],
     pub start: Option<StartRoot>,
+    /// Whether the start function's `main` is only checked and no root.
+    pub checked_only: bool,
 }
 
 /// Selects and builds the concrete instances demanded from the roots.
@@ -625,6 +627,7 @@ pub fn instantiate(
         demanded: roots,
         provided,
         start,
+        checked_only,
     }: Roots<'_>,
 ) -> LResult<Mono> {
     let mut own = None;
@@ -810,6 +813,9 @@ pub fn instantiate(
         objects,
         async_drops: FxMap::default(),
     };
+    if checked_only && let Some(start) = start {
+        walk.main_result(start)?;
+    }
     for (n, &root) in roots.iter().enumerate() {
         let at = walk.body(root)?;
         if at != NONE && !walk.templated(at) {
@@ -833,24 +839,7 @@ pub fn instantiate(
     while let Some(at) = walk.next_const(0) {
         walk.walk(at)?;
     }
-    // Every closed constant and static initializer is evaluated, used or
-    // not: an unused one's demands are walked last, so their instances
-    // number after every used one's. An imported one is a template.
-    for def in k.own_defs() {
-        if !matches!(k.defs[def as usize].kind, DefKind::Const | DefKind::Static)
-            || walk.typed.is_assoc_const(k, def)
-        {
-            continue;
-        }
-        let at = walk.init_of[def as usize];
-        if at == NONE || walk.templated(at) || walk.visited[at as usize] {
-            continue;
-        }
-        walk.walk(at)?;
-        while let Some(at) = walk.next_const(0) {
-            walk.walk(at)?;
-        }
-    }
+    walk.unused_constants()?;
     // A `const_eval_select` call's compile-time function is instantiated
     // last, its instances numbered after every other (the reference's
     // runtime numbering), for the constant evaluator to call.
@@ -975,31 +964,60 @@ impl Walk<'_> {
         }
     }
 
-    /// Demands std's start function `start` (`lang_start`) at `main`'s
-    /// result type `result` and walks it: the instance the entry calls
-    /// with `main`, identified by its erased item type as a source
-    /// graph's uses are. A result without a `termination` impl is the
-    /// input's error, as the reference reports it.
-    fn entry_start(
-        &mut self,
-        StartRoot {
+    /// Walks every closed constant and static initializer that no function
+    /// uses: each is evaluated, and an unused one's demands come last, so
+    /// their instances number after every used one's. An imported one is a
+    /// template.
+    fn unused_constants(&mut self) -> LResult<()> {
+        for def in self.k.own_defs() {
+            if !matches!(
+                self.k.defs[def as usize].kind,
+                DefKind::Const | DefKind::Static
+            ) || self.typed.is_assoc_const(self.k, def)
+            {
+                continue;
+            }
+            let at = self.init_of[def as usize];
+            if at == NONE || self.templated(at) || self.visited[at as usize] {
+                continue;
+            }
+            self.walk(at)?;
+            while let Some(at) = self.next_const(0) {
+                self.walk(at)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The type `main` returns, an opaque one's hidden type, which must
+    /// implement std's `Termination`. One that does not is the input's
+    /// error, as the reference reports it.
+    fn main_result(&mut self, root: StartRoot) -> LResult<TyId> {
+        let StartRoot {
             start,
             result,
             termination,
-        }: StartRoot,
-    ) -> LResult<u32> {
+        } = root;
         // An imported std's brings its `Termination` trait and that
         // trait's implementations with its own bounds.
         if self.k.imported.contains(start) {
             self.demand(start)?;
         }
-        // `fn main() -> impl Termination` is its hidden type's start.
         let result = self.typed.reveal(result);
         // The result's type selects a `Termination` impl (its
         // where-clauses are the instance's own obligations).
         if termination != NONE && self.typed.select_concrete(termination, &[result]).is_none() {
             return Err(LowerError::new(crate::lower::INPUT, 0, NOT_TERMINATION));
         }
+        Ok(result)
+    }
+
+    /// Demands std's start function (`lang_start`) at the result type of
+    /// `main` and walks it: the instance the entry calls with `main`,
+    /// identified by its erased item type as a source graph's uses are.
+    fn entry_start(&mut self, root: StartRoot) -> LResult<u32> {
+        let result = self.main_result(root)?;
+        let start = root.start;
         let template = match self.k.imported.contains(start) {
             true => self.typed.def_type(start),
             false => self.typed.param_names.fns.get(&start).copied(),

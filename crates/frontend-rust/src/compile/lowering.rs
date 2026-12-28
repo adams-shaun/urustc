@@ -103,8 +103,9 @@ pub(super) fn lower_program(
     expanded.state.release_effects();
     // The source-core templates the crate calls are template bodies,
     // each with a source file of its own.
+    let checked_only = request.until == super::Until::Checked;
     let mut unit = lower::Unit {
-        main: entry,
+        main: entry.filter(|_| !checked_only),
         library: request.library(),
         object: (request.object.as_ref()).map(|(name, d)| (name.as_str(), d.as_str())),
         linkage,
@@ -117,7 +118,7 @@ pub(super) fn lower_program(
         unwind: expanded.state.config.unwind,
         overflow_checks: !request.wrapping,
         object_view: request.wants.program || request.wants.object_view,
-        values_only: request.until == super::Until::Checked,
+        values_only: checked_only,
         native: request.wants.program && !request.wants.text,
     };
     let mut plan = plan.unwrap_or_default();
@@ -192,6 +193,7 @@ pub(super) fn lower_program(
             demanded: &roots,
             provided: &unit.provided.roots,
             start: entry.and_then(lower::Entry::start_root),
+            checked_only,
         },
     )
     .and_then(|mono| {

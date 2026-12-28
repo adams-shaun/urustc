@@ -170,6 +170,8 @@ pub const INPUT: u32 = u32::MAX;
 pub const UNSUPPORTED: &str = "construct is outside the LowIR profile";
 const NO_MAIN: &str = "an executable requires a root main function";
 const BAD_MAIN: &str = "main must be safe, parameterless and return () or !";
+const MAIN_ASYNC: &str = "main cannot be async";
+const MAIN_TRACKED: &str = "main cannot be track_caller";
 const MAIN_PARAMS: &str = "main cannot have type or const parameters";
 const MAIN_PREDICATES: &str = "main cannot have a where clause";
 const MAIN_FUNCTION: &str = "main must name a function";
@@ -404,19 +406,20 @@ pub fn no_main(k: &Crate, config: &crate::configuration::Config) -> bool {
 /// signature: a safe function without generic parameters, parameters or
 /// predicates, returning `()` or `!`. `def_ty` holds each definition's
 /// type; a function's is its item type. With std's start function (the
-/// `start` language item of `roles`, or of an imported crate) any result
+/// `start` language item of the crate or of an imported one) any result
 /// is the start's `T`. A function that enables `target_features` is no
-/// safe entry (rustc's `TargetFeatureOnMain`).
+/// safe entry (rustc's `TargetFeatureOnMain`). The runtime passes no
+/// location to one that tracks its caller and polls none that is `async`.
 pub fn entry(
     k: &Crate,
     name: &str,
     types: &ty::Types,
     def_ty: &[ty::TyId],
-    roles: Option<&crate::sysroot::roles::Roles>,
+    linter: Option<&crate::lints::Linter<'_>>,
     target_features: &dyn Fn(u32) -> bool,
 ) -> LResult<Entry> {
     let role = |name| {
-        let local = roles.and_then(|roles| roles.lang_item(name));
+        let local = linter.and_then(|linter| linter.roles.lang_item(name));
         local
             .or_else(|| k.imported.source_role(crate::metadata::LANG_ROLE, name))
             .unwrap_or(NONE)
@@ -463,6 +466,14 @@ pub fn entry(
     // rustc checks the attributes before the signature and generics.
     if target_features(def) {
         return Err(LowerError::new(0, 0, BAD_MAIN));
+    }
+    if linter.is_some_and(|linter| linter.tracked.contains_key(&def)) {
+        return Err(LowerError::new(0, 0, MAIN_TRACKED));
+    }
+    if item.is_some_and(
+        |(_, item)| matches!(item.kind, crate::syntax::ItemKind::Function(sig) if sig.is_async),
+    ) {
+        return Err(LowerError::new(0, 0, MAIN_ASYNC));
     }
     if typed_params {
         return Err(LowerError::new(0, 0, MAIN_PARAMS));

@@ -211,7 +211,7 @@ pub(super) fn type_crate(
                     name,
                     types,
                     def_ty,
-                    shared.borrow().as_ref().map(|linter| &linter.roles),
+                    shared.borrow().as_ref(),
                     target_features,
                 )?);
             }

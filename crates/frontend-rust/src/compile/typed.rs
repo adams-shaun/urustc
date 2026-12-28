@@ -221,13 +221,13 @@ pub(super) fn compile(
     drop(held);
     if request.until == Until::Checked {
         built.drop_checked_only();
-        // Constants and statics are evaluated whether a program is made or
-        // not. No function is a root.
+        // Constants and statics are evaluated and the result of `main`
+        // checked whether a program is made or not. No function is a root.
         lowering::lower_program(
             expanded,
             &mut typed,
             built,
-            (None, &Default::default(), &[]),
+            (entry, &Default::default(), &[]),
             request,
             (plan, &mut promoted, retained),
         )?;

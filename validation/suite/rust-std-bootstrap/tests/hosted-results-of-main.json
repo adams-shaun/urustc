@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-results-of-main/main.rs",
+  "source_sha256": "3b5a1162512c8b7ca828c17dac1a14a09c6fd6b58c05ae154e7388b843e6db27",
+  "opponents": [
+    {
+      "cfg": "tracked",
+      "oracle": "main cannot be track_caller"
+    },
+    {
+      "cfg": "asynchronous",
+      "oracle": "main cannot be async"
+    },
+    {
+      "cfg": "number",
+      "oracle": "input: main result does not implement the actual Source Termination trait"
+    },
+    {
+      "cfg": "option",
+      "oracle": "input: main result does not implement the actual Source Termination trait"
+    }
+  ],
+  "stdout": "12\n"
+}

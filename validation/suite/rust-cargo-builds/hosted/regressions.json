@@ -1352,6 +1352,7 @@
     "pa29/tests/hosted-imported-projected-fields.json",
     "pa29/tests/hosted-projected-lifetime-identities.json",
     "pa35/tests/hosted-auto-traits-of-collections.json",
+    "pa35/tests/hosted-results-of-main.json",
     "pa41/tests/hosted-macro-semicolon-and-path-forwarding.json",
     "pa41/tests/hosted-unsafe-attributes.json",
     "pa44/tests/hosted-generic-async-block-send.json"

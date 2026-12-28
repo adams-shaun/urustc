@@ -122,6 +122,7 @@ fn lowered(
             demanded: &roots,
             provided: &[],
             start: None,
+            checked_only: false,
         },
     )
     .map_err(located)?;
