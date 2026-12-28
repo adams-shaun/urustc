@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-library-lifetime-bounds/bounds.rs": "16269e1f7b738b7a7c5648562de67d6eeeaa329bd95f09fa1ee55b8f5894df72",
+    "spec/hosted-library-lifetime-bounds/main.rs": "d8885e31dd833fc96717e6f77751fbe1eb167b58dea7e41d29fa83359f23b280"
+  },
+  "guests": [
+    {
+      "name": "bounds",
+      "edition": "2024",
+      "source": "spec/hosted-library-lifetime-bounds/bounds.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-library-lifetime-bounds/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "constructed",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "named",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "constrained",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "implementation",
+      "oracle": "trait implementation lifetime requirement is not satisfied: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "item",
+      "oracle": "trait implementation lifetime requirement is not satisfied: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "called",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "Some(1)\nSome(2)\nSome(3)\nSome(4)\n5\n6 6\n"
+}

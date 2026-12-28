@@ -203,6 +203,11 @@ An instance of a library's generic function
 [needs it too](../../validation/suite/rust-crate-metadata/tests/spec/hosted-opaque-results-in-templates/main.rs),
 even if the client's own code names no opaque type.
 
+Publish the [lifetime bounds of a declaration](../../validation/suite/rust-crate-metadata/tests/spec/hosted-library-lifetime-bounds/main.rs)
+even if it has no lifetime parameter, as `struct Kept<T: 'static>(T)`. The
+client must reject `Kept(&number)` for a short borrow. Publish the bounds that
+the constraints of a trait's supertraits and associated types write as well.
+
 Publish `#[must_use]` and its message for a trait too, not only for functions,
 structs and enums. A client that [discards](../../validation/suite/rust-crate-metadata/tests/spec/hosted-library-must-use-trait-reject/main.rs)
 an `impl Trait` result gets the lint of the trait.

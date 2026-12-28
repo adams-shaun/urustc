@@ -1060,6 +1060,9 @@ impl Cx<'_> {
         if !regions.preds.is_empty() {
             self.out.decoding.bounds.push((def, c, regions.preds));
         }
+        if !regions.outlives.is_empty() {
+            self.out.decoding.outlives.push((def, c, regions.outlives));
+        }
         if regions.variances.is_empty() {
             return;
         }
@@ -1074,9 +1077,6 @@ impl Cx<'_> {
         let g = self.out.generics.entry(def).or_default();
         g.lifetimes = (first, first + count);
         g.variances = (at, at + count);
-        if !regions.outlives.is_empty() {
-            self.out.decoding.outlives.push((def, c, regions.outlives));
-        }
     }
 
     /// Records the reserved nominal types' outlives and trait predicates,

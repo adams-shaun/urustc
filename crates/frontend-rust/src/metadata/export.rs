@@ -1889,13 +1889,11 @@ impl Encoder<'_> {
         let g = typed.generics.get(&def).copied().unwrap_or_default();
         let count = g.lifetimes.1 - g.lifetimes.0;
         let preds = self.preds_of(def, lowered)?;
-        if count == 0 {
-            return Ok(nominal::RegionGenerics {
-                preds,
-                ..Default::default()
-            });
-        }
-        let variances = typed.variances_of(def).to_vec();
+        // (Its parameters may have lifetime bounds without any of its own.)
+        let variances = match count {
+            0 => Vec::new(),
+            _ => typed.variances_of(def).to_vec(),
+        };
         if variances.len() != count as usize {
             return Err("generic nominal types in crate metadata");
         }
