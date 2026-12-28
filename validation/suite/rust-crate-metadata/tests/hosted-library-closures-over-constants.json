@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-library-closures-over-constants/main.rs": "bb1f07d75adcb6f1baf9682c8fb0a60246fc7b6865568d2462a96d9dc3757aac",
+    "spec/hosted-library-closures-over-constants/middle.rs": "ae2bbf7b99c1e82c25bc2dbe4e34352f72358b6c8f18659a198d028a000149e6",
+    "spec/hosted-library-closures-over-constants/steps.rs": "280a82d3b11e1e571684fdbbdc5c441e41b38f9d773f844ee73010227ae02303"
+  },
+  "guests": [
+    {
+      "name": "steps",
+      "edition": "2024",
+      "source": "spec/hosted-library-closures-over-constants/steps.rs"
+    },
+    {
+      "name": "middle",
+      "edition": "2024",
+      "source": "spec/hosted-library-closures-over-constants/middle.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-library-closures-over-constants/main.rs"
+    }
+  ],
+  "stdout": "4 again!\nSome(2) Some(9) Some(6)\nSome(42) Some(2)\nSome(32) Some(6)\n"
+}

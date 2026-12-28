@@ -1544,7 +1544,12 @@ impl Cx<'_> {
             TypeRecord::ConstParam { ordinal, index, ty } => {
                 let def = self.k.imported.def_of(c, ordinal);
                 let ty = self.import_type(c, ty)?;
-                self.out.types.intern(TyKind::ConstParam { def, index, ty })
+                let term = self.out.types.intern(TyKind::ConstParam { def, index, ty });
+                // A body reads it by its definition: a closure's too, whose
+                // function the client may never declare (the provider
+                // expanded its call).
+                self.out.param_terms.insert(def, term);
+                term
             }
             TypeRecord::ConstValue { ty, bits } => {
                 let ty = self.import_type(c, ty)?;

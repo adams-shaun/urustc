@@ -208,6 +208,14 @@ even if it has no lifetime parameter, as `struct Kept<T: 'static>(T)`. The
 client must reject `Kept(&number)` for a short borrow. Publish the bounds that
 the constraints of a trait's supertraits and associated types write as well.
 
+A closure can reach a client without the function that declares it: in the
+hidden type of another function's result, or in a small body into which the
+provider expanded a call. The closure's body still reads the constant
+parameters of its function
+([test](../../validation/suite/rust-crate-metadata/tests/spec/hosted-library-closures-over-constants/)).
+Restore them with the closure's type, not only when the client declares the
+function.
+
 Publish `#[must_use]` and its message for a trait too, not only for functions,
 structs and enums. A client that [discards](../../validation/suite/rust-crate-metadata/tests/spec/hosted-library-must-use-trait-reject/main.rs)
 an `impl Trait` result gets the lint of the trait.
