@@ -91,6 +91,11 @@ Check casts after the defaults. A cast does not decide an operand's types as a
 coercion does: [`Box::new(|| 3) as Box<dyn Fn() -> u8>`](../../validation/suite/rust-type-inference/tests/spec/hosted-casts-after-fallback/main.rs)
 meets a closure that returns an `i32`, and one that only panics returns `!`.
 
+Assignments can decide [the type of a pattern](../../validation/suite/rust-type-inference/tests/spec/hosted-uninitialized-patterns/main.rs)
+that has neither a type nor an initializer. Check at the end of the body that
+this type is well formed: after `let (ref a, b);`, an assignment of a `&str` to
+`a` makes the tuple `(str, _)`, which is an error at the pattern.
+
 Materialize scalar literal bits using the inferred target type. The course
 profile uses the default rejection of out-of-range integer/float literals.
 Grouped negative signed-minimum literals are valid; retain their unary-literal

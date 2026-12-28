@@ -98,6 +98,12 @@ pub(super) struct LateWf {
     /// (or `NONE`) each is in; where only its own aggregate waits, the
     /// function pointer binders around it.
     open_types: Vec<(u32, NodeId, Option<u32>)>,
+    /// What only the whole body decides of its `let`s' types, with the
+    /// closure body (or `NONE`) each is in: an annotation's with a `_`
+    /// (`let (ref a, b): (_, u8); a = "x";`), and a pattern's that has
+    /// neither type nor initializer (`let (ref a, b); a = "x";`), whose
+    /// aggregates' predicates nothing else asks (true).
+    shapes: Vec<(u32, NodeId, T, bool)>,
     /// Where a written aggregate's trait predicates are goals because it
     /// is over arguments the body infers: they take part in deciding those,
     /// are done once they are known, and report nothing, as the known type
@@ -179,6 +185,18 @@ impl Body<'_, '_> {
     ) {
         let entry = self.late_wf.open.last().map_or(NONE, |o| o.entry);
         let first = self.late_wf.lets.len() as u32;
+        if t.as_canon().is_none() {
+            let pat = self.ungrouped(pat);
+            let plain = matches!(
+                self.ast.node(pat).kind,
+                Kind::Wildcard | Kind::Binding { sub: None, .. }
+            );
+            match (annotation, init) {
+                (Some(ty), _) => self.late_wf.shapes.push((entry, ty, t, false)),
+                (None, None) if !plain => self.late_wf.shapes.push((entry, pat, t, true)),
+                _ => {}
+            }
+        }
         match (annotation, init) {
             (Some(ty), _) => {
                 self.late_wf.lets.push((entry, LetWf::Holes(ty)));
@@ -434,15 +452,32 @@ impl Body<'_, '_> {
         self.late_wf.open_types.extend(open);
     }
 
-    /// Checks the aggregates of the types [`Body::defer_open`] kept, each
+    /// Checks the shapes of the `let`s' types that waited, then
+    /// the aggregates of the types [`Body::defer_open`] kept, each
     /// type once, as those of a written type known as it was lowered. One
     /// over a closure of this body was proved where the value was made.
     fn open_wf(&mut self) {
         let mut held: FxMap<(TyId, Option<u32>), ()> = FxMap::default();
+        let mut open: Vec<(u32, NodeId, TyId, Option<u32>)> = Vec::new();
         for (entry, site, own) in std::mem::take(&mut self.late_wf.open_types) {
+            let ty = self.cx.out.node_types[self.file as usize][site.index() as usize];
+            open.push((entry, site, ty, own));
+        }
+        for (entry, site, t, asks) in std::mem::take(&mut self.late_wf.shapes) {
+            let Some(ty) = self.resolve(t) else {
+                continue;
+            };
+            if !self.cx.formed_in_body(self.def, ty) {
+                let rank = self.late_wf.rank(entry);
+                let e = self.error(site, super::body::ILL_FORMED_BODY);
+                self.late_wf.keep(rank, e);
+            } else if asks && !self.cx.semantics {
+                open.push((entry, site, ty, None));
+            }
+        }
+        for (entry, site, ty, own) in open {
             let rank = self.late_wf.rank(entry);
             let offset = self.ast.node(site).span.lo;
-            let ty = self.cx.out.node_types[self.file as usize][site.index() as usize];
             if ty == NONE
                 || !self.late_wf.precedes(rank, self.file, offset)
                 || held.insert((ty, own), ()).is_some()

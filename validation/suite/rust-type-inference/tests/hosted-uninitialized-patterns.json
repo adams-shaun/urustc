@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-uninitialized-patterns/main.rs",
+  "source_sha256": "421c4e1ff2a03c1dcb0a3a1ad21ffef1b6531886d5b00ac36845c3ce41a7a1c8",
+  "opponents": [
+    {
+      "cfg": "tuple",
+      "oracle": "body uses an ill-formed type"
+    },
+    {
+      "cfg": "array",
+      "oracle": "body uses an ill-formed type"
+    },
+    {
+      "cfg": "nested",
+      "oracle": "body uses an ill-formed type"
+    },
+    {
+      "cfg": "annotated",
+      "oracle": "body uses an ill-formed type"
+    },
+    {
+      "cfg": "bound",
+      "oracle": "generic argument must implement Copy"
+    }
+  ],
+  "stdout": "field tail text\n7 x [1, 2]\n"
+}
