@@ -2028,8 +2028,11 @@ pub fn drop_repeated_compares(f: &mut Function) -> Result<u32, BadAlloc> {
         if opcode(inst) == Op::Nop {
             return true;
         }
-        let quiet = matches!(opcode(inst), Op::Cmov | Op::Lea | Op::Load | Op::Store)
-            || (opcode(inst) == Op::Mov && !(inst.ops[1].is_imm() && inst.ops[1].imm == 0));
+        let quiet = matches!(
+            opcode(inst),
+            Op::Cmov | Op::Lea | Op::Load | Op::Store | Op::Setcc | Op::Movzx
+        ) || (opcode(inst) == Op::Mov
+            && !(inst.ops[1].is_imm() && inst.ops[1].imm == 0));
         let w = written_reg(inst);
         quiet && w != compare.ops[0].reg && !(compare.ops[1].is_reg() && w == compare.ops[1].reg)
     };

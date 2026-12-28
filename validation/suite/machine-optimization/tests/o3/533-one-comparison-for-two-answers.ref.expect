@@ -1,0 +1,9 @@
+# explicit-outcomes
+
+# SETcc keeps the flags, an addition does not.
+count(/\bcmp\.i64 /) == 1 in @pick
+count(/\bcmp\.i64 /) == 2 in @between
+# A known 0 or 1 is negated in place. An argument has to be tested.
+count(/\bxor\.i32 \w+, 1/) == 1 in @other_side
+none(/\bsete /) in @other_side
+count(/\bsete /) == 1 in @negate

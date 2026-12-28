@@ -1,0 +1,168 @@
+machine_ir x86_64 linux
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+global @two
+  storage data
+  item i64 40
+  item i64 2
+
+function @pick
+  abi
+    param %a -> rdi : i64
+    param %b -> rsi : i64
+    param %later -> rdx : i1
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    mov rax, 0
+    cmp.i64 rdi, rsi
+    setb rax
+    cmove rax, rdx
+    ret rax
+
+function @between
+  abi
+    param %a -> rdi : i64
+    param %b -> rsi : i64
+    param %later -> rdx : i64
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    mov rax, 0
+    cmp.i64 rdi, rsi
+    setb rax
+    add rdi, 1
+    cmp.i64 rdi, rsi
+    cmove rax, rdx
+    ret rax
+
+function @other_side
+  abi
+    param %a -> rdi : i64
+    param %b -> rsi : i64
+    param %at -> rdx : ptr
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    cmp.i64 rdi, rsi
+    setb rdi
+    movzx rdi, rdi
+    zext.i32 rax, rdi
+    xor.i32 rax, 1
+    load.i64 rax, [rdx+rax*8]
+    sub rax, [rdx+rdi*8]
+    ret rax
+
+function @negate
+  abi
+    param %a -> rdi : i1
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    cmp.i1 rdi, 0
+    sete rax
+    movzx rax, rax
+    ret rax
+
+function @main
+  abi
+    return i32 -> rax
+  frame
+    stack_size 64
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx r12 r13 r14 r15
+    temp %f -> [rbp-8] : i64
+    temp %g -> [rbp-16] : i64
+    temp %h -> [rbp-24] : i64
+
+  block ^entry
+    mov rdi, 3
+    mov rsi, 5
+    mov rdx, 0
+    call @pick [args=(rdx,rsi,rdi)]
+    mov rbx, rax
+    mov rdi, 5
+    mov rsi, 3
+    mov rdx, 1
+    call @pick [args=(rdx,rsi,rdi)]
+    mov r14, rax
+    mov rdi, 4
+    mov rsi, rdi
+    mov rdx, 1
+    call @pick [args=(rdx,rsi,rdi)]
+    mov r15, rax
+    mov rdi, 3
+    mov rsi, 4
+    mov rdx, 0
+    call @between [args=(rdx,rsi,rdi)]
+    mov r13, rax
+    mov rdi, 3
+    mov rsi, 9
+    mov rdx, 0
+    call @between [args=(rdx,rsi,rdi)]
+    mov r12, rax
+    mov rdi, 1
+    mov rsi, 2
+    lea rdx, @two
+    call @other_side [args=(rdx,rsi,rdi)]
+    store.i64 [rbp-8], rax
+    mov rdi, 2
+    mov rsi, 1
+    lea rdx, @two
+    call @other_side [args=(rdx,rsi,rdi)]
+    store.i64 [rbp-16], rax
+    mov rdi, 0
+    call @negate [args=(rdi)]
+    store.i64 [rbp-24], rax
+    mov rdi, 1
+    call @negate [args=(rdi)]
+    lea rbx, [r14+rbx*2]
+    lea rbx, [r15+rbx*2]
+    lea rbx, [r13+rbx*2]
+    lea rbx, [r12+rbx*2]
+    imul rbx, 2
+    add rbx, [rbp-24]
+    lea rbx, [rax+rbx*2]
+    load.i64 rax, [rbp-8]
+    imul rax, 3
+    add rax, [rbp-16]
+    cmp.i64 rbx, 86
+    jne ^bad
+
+  block ^then
+    cmp.i64 rax, 76
+    je ^good
+
+  block ^bad
+    mov rax, 1
+    ret rax
+
+  block ^good
+    mov rax, 0
+    ret rax

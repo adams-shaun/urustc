@@ -1873,6 +1873,26 @@ impl<'q> Selecting<'q> {
                 crate::compat::cpp_try!(self.finish_result(inst, d));
                 return Ok(());
             }
+            // The register of a known truth value holds 0 or 1.
+            if op == UnaryOp::Not
+                && kind == TypeKind::I1
+                && self.state_.level_ >= 2
+                && inst.ops[0].is(ValueKind::Temp)
+                && self.known_boolean(inst.ops[0].index, 0)
+            {
+                let near = self.dying_reg(inst.ops[0]);
+                let d = self.result_reg(inst, near, kNoReg, 0)?;
+                if !(a.kind == OperandKind::Reg && a.reg == d) {
+                    self.load_into(d, a, kind)?;
+                }
+                self.emit2(
+                    Op::Xor,
+                    TypeKind::I32,
+                    Operand::make_reg(d),
+                    Operand::make_imm(1, 0),
+                )?;
+                return self.finish_result(inst, d);
+            }
             if op == UnaryOp::Not {
                 let mut lhs = a;
                 if lhs.kind == OperandKind::Imm {

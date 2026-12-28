@@ -228,6 +228,12 @@ register that holds an operand of 32 bits or less, so the state needs no
 extension between two blocks. In `mix` the operand has 64 bits, and the
 extension stays.
 
+In `533-one-comparison-for-two-answers` at O3, `pick` asks two things about one
+pair of numbers. SETcc, MOVZX and CMOV leave the flags alone, so the second CMP
+can go, unless one of the numbers changes in between (`between`). In `other_side`
+a comparison's result is negated: its register holds 0 or 1, so one XOR does it.
+Test an argument of type `i1` instead, as its upper bits are unknown (`negate`).
+
 In `530-vectors-of-32-bytes` (`tests/o1`) and `531-32-bytes-across-a-call`
 (`tests/o3`), functions with `avx2=yes` hold [`v256`](../lowir/lowir.md#vectors-of-32-bytes)
 values. In such a function encode every vector instruction with a VEX prefix,
