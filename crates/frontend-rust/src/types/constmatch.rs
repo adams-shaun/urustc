@@ -7,15 +7,18 @@
 //! product checks the value's variant and then its fields, a tuple or
 //! array product its elements, a range the value's rank, an alternative
 //! each choice in order; a binding binds a copy (`ref`: a reference to
-//! one). The bindings of a matching pattern are locals of the arm's or
+//! one, `ref mut`: a pointer to the part of the storage that it matched).
+//! The bindings of a matching pattern are locals of the arm's or
 //! the `then` block's scope. A guard runs with them bound. A constant
 //! pattern whose product is not filled in yet ([`super::constpat`], after
 //! typing) compares with the constant's value part by part. A slice or
 //! array pattern's rest is a view of the elements it selects; bound by
 //! value it takes them out of their array ([`Eval::take_rests`]). Text
-//! patterns and `ref mut` bindings are not computed here.
+//! patterns are not computed here.
 
 use super::constdrop::POINTER_COMPARE;
+use super::constframe::Slot;
+use super::constmem::Place;
 use super::constpat::{CEnd, TEXT_PATTERN, const_text};
 use super::discr::{EResult, Eval, NOT_CONSTANT, Value};
 use super::select::{Capture, FieldSel, PatKind, Range, ScalarClass};
@@ -27,6 +30,10 @@ use crate::syntax::{Ast, BinOp, Kind, ListId, NodeId};
 const PATTERN_DEPTH: u32 = 256;
 /// A match of storage without a value.
 pub(super) const UNINITIALIZED_PATTERN: &str = "constant pattern requires initialized storage";
+
+/// A value under a pattern and the storage it was read from, where a
+/// mutable reference or the scrutinee gives one.
+type Input = (Value, Option<Slot>);
 
 /// A matching pattern's binding: its local, pattern node and value.
 struct Bound {
@@ -182,8 +189,12 @@ impl Eval<'_, '_> {
         let Some(root) = self.cx.out.patterns.root(file, pat.index()) else {
             return Err(self.error(file, pat, NOT_CONSTANT));
         };
+        let slot = match self.borrows_mutably(root) {
+            true => self.scrutinee_slot(file, (pat, source), value)?,
+            false => None,
+        };
         let mut binds = Vec::new();
-        if !self.matches(file, root, value, &mut binds, 0)? {
+        if !self.matches(file, root, (value, slot), &mut binds, 0)? {
             return Ok(false);
         }
         for bound in &binds {
@@ -196,6 +207,76 @@ impl Eval<'_, '_> {
             }
         }
         Ok(true)
+    }
+
+    /// Whether a `ref mut` binding of pattern `at` points into the
+    /// scrutinee itself, not into what a reference in it points to.
+    fn borrows_mutably(&self, at: u32) -> bool {
+        let patterns = &self.cx.out.patterns;
+        let mut stack = vec![at];
+        while let Some(at) = stack.pop() {
+            match patterns.pats[at as usize].kind {
+                PatKind::Bind { capture, sub, .. } => {
+                    if let Capture::RefMut = capture {
+                        return true;
+                    }
+                    stack.extend((sub != NONE).then_some(sub));
+                }
+                PatKind::Or { first, end } => stack.extend(patterns.alts_of(first, end)),
+                PatKind::Product { first, end, .. } | PatKind::Slice { first, end, .. } => {
+                    stack.extend(patterns.fields_of(first, end).iter().map(|f| f.pat));
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// The storage of scrutinee `source` with the value `value`, whose
+    /// parts the `ref mut` bindings of `pat` point to: a local's or a
+    /// field's, or a new cell for another expression's value.
+    fn scrutinee_slot(
+        &self,
+        file: u32,
+        (pat, source): (NodeId, NodeId),
+        value: Value,
+    ) -> EResult<Option<Slot>> {
+        let ast = &self.cx.k.files[file as usize].ast;
+        let mut base = source;
+        while let Kind::Group(inner) | Kind::Field { value: inner, .. } = ast.node(base).kind {
+            base = inner;
+        }
+        match ast.node(base).kind {
+            _ if source == pat => {}
+            Kind::Name | Kind::Path { .. } => {
+                if let Some(place) = self.place(file, source, 0)? {
+                    return Ok(place.view.is_none().then_some(place.slot));
+                }
+            }
+            // (Reading it again could run its operands twice.)
+            Kind::Index { .. } | Kind::Unary { .. } => return Ok(None),
+            _ => {}
+        }
+        let value = self.owned(file, source, value)?;
+        Ok(Some(Slot::Arena(self.push(value))))
+    }
+
+    /// The part of the storage `slot` that arena value `at` is.
+    fn part(&self, slot: Option<Slot>, at: u32) -> Input {
+        (self.get(at), slot.map(|_| Slot::Arena(at)))
+    }
+
+    /// Repeat `value` in storage `slot`, which a mutable reference reaches,
+    /// with a cell for each element.
+    fn with_elements(&self, file: u32, node: NodeId, (value, slot): Input) -> EResult<Input> {
+        let (Value::Repeat(element, count), Some(slot)) = (value, slot) else {
+            return Ok((value, slot));
+        };
+        let first = self.split_repeat(file, node, element, count)?;
+        self.escape(slot);
+        let value = Value::Array(first, count as u32);
+        self.write(slot, value);
+        Ok((value, Some(slot)))
     }
 
     /// Empties the elements a by-value rest binding took: a later read of
@@ -230,7 +311,7 @@ impl Eval<'_, '_> {
         &self,
         file: u32,
         (sel, pat): (FieldSel, u32),
-        value: Value,
+        (value, slot): Input,
         binds: &mut Vec<Bound>,
         depth: u32,
     ) -> EResult<bool> {
@@ -249,12 +330,18 @@ impl Eval<'_, '_> {
             _ => return fail(),
         };
         let Some(hi) = hi else {
-            return self.matches(file, pat, self.sequence_item(value, lo), binds, depth);
+            let item = match value {
+                Value::Array(first, _) => self.part(slot, first + lo),
+                _ => (self.sequence_item(value, lo), None),
+            };
+            return self.matches(file, pat, item, binds, depth);
         };
         let Some(rest) = Self::rest(value, lo, hi) else {
             return fail();
         };
-        let matched = self.matches(file, pat, rest, binds, depth)?;
+        // A cell of its own names the elements, which stay the array's.
+        let slot = slot.map(|_| Slot::Arena(self.push(rest)));
+        let matched = self.matches(file, pat, (rest, slot), binds, depth)?;
         if let PatKind::Bind {
             capture: Capture::Value,
             ..
@@ -268,19 +355,20 @@ impl Eval<'_, '_> {
         Ok(matched)
     }
 
-    /// Whether selected pattern `at` matches `value`, collecting its
-    /// bindings `(local, pattern node, value)`.
+    /// Whether selected pattern `at` matches `value`, read from `slot`,
+    /// collecting its bindings `(local, pattern node, value)`.
     fn matches(
         &self,
         file: u32,
         at: u32,
-        value: Value,
+        (value, slot): Input,
         binds: &mut Vec<Bound>,
         depth: u32,
     ) -> EResult<bool> {
         let patterns = &self.cx.out.patterns;
         let p = patterns.pats[at as usize];
-        let fail = || Err(self.error(file, NodeId::from_index(p.node), NOT_CONSTANT));
+        let node = NodeId::from_index(p.node);
+        let fail = || Err(self.error(file, node, NOT_CONSTANT));
         if depth > PATTERN_DEPTH {
             return fail();
         }
@@ -292,13 +380,16 @@ impl Eval<'_, '_> {
             PatKind::Bind {
                 def, capture, sub, ..
             } => {
-                if sub != NONE && !self.matches(file, sub, value, binds, depth + 1)? {
+                if sub != NONE && !self.matches(file, sub, (value, slot), binds, depth + 1)? {
                     return Ok(false);
                 }
                 let bound = match capture {
                     Capture::Value => value,
                     Capture::Ref => Value::Ref(self.push(value)),
-                    Capture::RefMut => return fail(),
+                    Capture::RefMut => match slot {
+                        Some(slot) => Value::Mut(self.pointer_to(Place::plain(slot))),
+                        None => return fail(),
+                    },
                 };
                 binds.push(Bound {
                     def,
@@ -310,7 +401,16 @@ impl Eval<'_, '_> {
             }
             PatKind::Deref { pat, .. } => match value {
                 Value::Ref(referent) => {
-                    self.matches(file, pat, self.get(referent), binds, depth + 1)
+                    self.matches(file, pat, (self.get(referent), None), binds, depth + 1)
+                }
+                Value::Mut(pointer) => {
+                    let place = self.pointee(file, node, pointer)?;
+                    if place.view.is_some() {
+                        return fail();
+                    }
+                    let slot = (!place.readonly).then_some(place.slot);
+                    let input = (self.read(place.slot), slot);
+                    self.matches(file, pat, input, binds, depth + 1)
                 }
                 _ => fail(),
             },
@@ -342,7 +442,7 @@ impl Eval<'_, '_> {
             PatKind::Or { first, end } => {
                 for &alt in patterns.alts_of(first, end) {
                     let mark = binds.len();
-                    if self.matches(file, alt, value, binds, depth + 1)? {
+                    if self.matches(file, alt, (value, slot), binds, depth + 1)? {
                         return Ok(true);
                     }
                     binds.truncate(mark);
@@ -354,7 +454,8 @@ impl Eval<'_, '_> {
                 first,
                 end,
             } if matches!(value, Value::Array(..) | Value::Repeat(..) | Value::Str(..)) => {
-                self.matches_elements(file, (first, end), value, binds, depth + 1)
+                let input = self.with_elements(file, node, (value, slot))?;
+                self.matches_elements(file, (first, end), input, binds, depth + 1)
             }
             PatKind::Slice {
                 minimum,
@@ -364,9 +465,11 @@ impl Eval<'_, '_> {
             } => match sequence_len(value) {
                 Some(len) if u32::try_from(len).is_ok() => {
                     let minimum = u64::from(minimum);
-                    let fits = len == minimum || !exact && len > minimum;
-                    Ok(fits
-                        && self.matches_elements(file, (first, end), value, binds, depth + 1)?)
+                    if len < minimum || exact && len > minimum {
+                        return Ok(false);
+                    }
+                    let input = self.with_elements(file, node, (value, slot))?;
+                    self.matches_elements(file, (first, end), input, binds, depth + 1)
                 }
                 _ => fail(),
             },
@@ -392,8 +495,8 @@ impl Eval<'_, '_> {
                         return fail();
                     }
                     let item = match value {
-                        Value::Repeat(..) => self.get(parts_first),
-                        _ => self.get(parts_first + index),
+                        Value::Repeat(..) => (self.get(parts_first), None),
+                        _ => self.part(slot, parts_first + index),
                     };
                     if !self.matches(file, f.pat, item, binds, depth + 1)? {
                         return Ok(false);
@@ -405,18 +508,18 @@ impl Eval<'_, '_> {
         }
     }
 
-    /// Whether array or slice storage `value` matches element edges
+    /// Whether array or slice storage `input` matches element edges
     /// `first..end`.
     fn matches_elements(
         &self,
         file: u32,
         (first, end): (u32, u32),
-        value: Value,
+        input: Input,
         binds: &mut Vec<Bound>,
         depth: u32,
     ) -> EResult<bool> {
         for f in self.cx.out.patterns.fields_of(first, end) {
-            if !self.matches_element(file, (f.sel, f.pat), value, binds, depth)? {
+            if !self.matches_element(file, (f.sel, f.pat), input, binds, depth)? {
                 return Ok(false);
             }
         }

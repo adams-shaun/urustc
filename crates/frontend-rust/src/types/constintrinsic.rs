@@ -456,6 +456,28 @@ impl Eval<'_, '_> {
                 self.store_place(file, node, place, targs[0], v)?;
                 Ok(Value::Unit)
             }
+            // `mem::swap`, and `ptr::swap`'s copies of one value.
+            ("typed_swap_nonoverlapping", &[Value::Mut(p), Value::Mut(q)]) if targs.len() == 1 => {
+                let mut held = [Value::Unit; 2];
+                for (held, from) in held.iter_mut().zip([p, q]) {
+                    let value = self.load(file, node, from, targs[0])?;
+                    *held = self.owned(file, node, value)?;
+                }
+                for (value, to) in held.into_iter().zip([q, p]) {
+                    let place = self.pointee(file, node, to)?;
+                    self.store_place(file, node, place, targs[0], value)?;
+                }
+                Ok(Value::Unit)
+            }
+            ("copy" | "copy_nonoverlapping", &[Value::Mut(p), Value::Mut(q), Value::Int(1, _)])
+                if targs.len() == 1 =>
+            {
+                let value = self.load(file, node, p, targs[0])?;
+                let value = self.owned(file, node, value)?;
+                let place = self.pointee(file, node, q)?;
+                self.store_place(file, node, place, targs[0], value)?;
+                Ok(Value::Unit)
+            }
             ("simd_splat", &[v]) if targs.len() == 2 => self
                 .simd_splat(targs[0], v)
                 .map_or_else(|| fault(NOT_CONSTANT), Ok),

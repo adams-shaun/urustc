@@ -48,6 +48,11 @@ evaluating checked constant bodies, and inspecting the resulting values.
   but only in a static's initializer. A
   [foreign static's address](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-foreign-static-borrows/main.rs)
   is never part of a promoted value.
+- A binding [under a `&mut` or with `ref mut`](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-mutable-patterns-in-lengths/main.rs)
+  points into the storage of the matched value. Carry that storage down the
+  pattern with the value, so that `*left -= 1` changes the caller's `counter`.
+  The rest of a slice pattern names some elements of the same array. The
+  evaluation of an array length needs this as much as that of a constant.
 - Execute typed statements, loops, scalar operations, assignments, array
   construction, and the supported local borrows. Evaluate only the selected
   branches and short-circuit operands. A reached overflow, divide-by-zero
