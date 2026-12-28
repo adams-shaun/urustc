@@ -20,7 +20,7 @@
 use super::expect::names_word;
 use super::{LResult, Level, Lint, LintError, Linter};
 use crate::attr::AttrKind;
-use crate::names::{Crate, DefKind, FxMap, NONE, Ns, PUBLIC, ScopeKind, node_key, walk};
+use crate::names::{Crate, Def, DefKind, FxMap, NONE, Ns, PUBLIC, ScopeKind, node_key, walk};
 use crate::syntax::{Ast, ItemKind, Kind, NodeId};
 use crate::types::{Fact, Typed, ty::TyKind};
 
@@ -113,9 +113,71 @@ pub fn check(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
     Ok(())
 }
 
-/// Whether scope `scope` is an inherent impl whose member of `access` no
-/// other crate can call.
-fn inherent(linter: &Linter<'_>, scope: u32, access: u32) -> bool {
+impl Linter<'_> {
+    /// Whether the lint covers all that rustc's may report for an attribute
+    /// on `node` of unit `file`, whose levels are definition `owner`'s: all
+    /// that the crate, a module, an item or a variant declares.
+    pub(super) fn covers_dead_code(&self, owner: u32, file: u32, node: NodeId) -> bool {
+        let k = self.k;
+        let ast = &k.files[file as usize].ast;
+        let span = match ast.node(node).kind {
+            Kind::FieldDef(_) => return false,
+            _ => ast.node(node).span,
+        };
+        let d = k.defs[owner as usize];
+        let module = (d.kind == DefKind::Module)
+            .then(|| k.modules.iter().position(|m| m.def == owner))
+            .flatten();
+        let holds = |inner: &Def| match module {
+            Some(module) => {
+                let mut at = match inner.scope {
+                    NONE => return false,
+                    scope => k.scopes[scope as usize].module,
+                };
+                while at != NONE && at as usize != module {
+                    at = k.modules[at as usize].parent;
+                }
+                at != NONE
+            }
+            None if inner.file != file || inner.node == NONE => false,
+            None => {
+                let inner = ast.node(NodeId::from_index(inner.node)).span;
+                span.lo <= inner.lo && inner.hi <= span.hi
+            }
+        };
+        (k.own_defs())
+            .map(|def| k.defs[def as usize])
+            .all(|inner| !holds(&inner) || self.covers(&inner))
+    }
+
+    /// Whether the lint would report definition `d`, or rustc's never does.
+    fn covers(&self, d: &Def) -> bool {
+        let kind = match d.scope {
+            NONE => ScopeKind::Module,
+            scope => self.k.scopes[scope as usize].kind,
+        };
+        match d.kind {
+            _ if kind == ScopeKind::Impl => !inherent(self, d.scope),
+            _ if kind == ScopeKind::Trait => false,
+            DefKind::Struct
+            | DefKind::Trait
+            | DefKind::TraitAlias
+            | DefKind::Alias
+            | DefKind::ForeignType => false,
+            DefKind::Variant if d.file != NONE && d.node != NONE => {
+                let ast = &self.k.files[d.file as usize].ast;
+                match ast.node(NodeId::from_index(d.node)).kind {
+                    Kind::Variant(id) => ast.list(ast.variant(id).fields).is_empty(),
+                    _ => true,
+                }
+            }
+            _ => true,
+        }
+    }
+}
+
+/// Whether scope `scope` is an inherent impl.
+fn inherent(linter: &Linter<'_>, scope: u32) -> bool {
     let k = linter.k;
     let Some(block) = linter.block_self(scope) else {
         return false;
@@ -125,14 +187,13 @@ fn inherent(linter: &Linter<'_>, scope: u32, access: u32) -> bool {
     let Kind::Item(id) = ast.node(NodeId::from_index(d.node)).kind else {
         return false;
     };
-    let inherent = matches!(
+    matches!(
         ast.item(id).kind,
         ItemKind::Impl {
             trait_path: None,
             ..
         }
-    );
-    inherent && access != PUBLIC
+    )
 }
 
 /// Where an item's or a variant's name is written.
@@ -178,7 +239,7 @@ impl<'a> Marks<'a> {
                 {
                     NONE
                 }
-                DefKind::Function if inherent(linter, d.scope, d.access) => {
+                DefKind::Function if d.access != PUBLIC && inherent(linter, d.scope) => {
                     method = true;
                     NONE
                 }

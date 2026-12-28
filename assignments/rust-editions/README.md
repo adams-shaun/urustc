@@ -45,6 +45,9 @@ to the remaining attribute and edition cases. Carry scoped lint levels and
 expectations through expansion, imports, and checked bodies. Associate
 deprecation and visibility events with their actual source or import.
 Report unmet expectations after their scope has completed.
+Report nothing where your lint does not look: a compiler that does not search for
+unused fields or traits cannot tell whether [an expectation there](../../validation/suite/rust-editions/tests/spec/hosted-uncovered-expectations/main.rs)
+held.
 A lint cap can suppress optional diagnostics.
 Hard errors and semantic checks still apply.
 

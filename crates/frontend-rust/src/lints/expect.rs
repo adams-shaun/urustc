@@ -14,7 +14,9 @@
 //! ([`super::provenance`]).
 //!
 //! On rustc's command line none is rejected: one without a producer
-//! here is of the kind whose outcome is unknown.
+//! here is of the kind whose outcome is unknown. So is one of a group with
+//! lints that have none, and one of `dead_code` on what that lint does not
+//! cover ([`Linter::covers_dead_code`]).
 
 use std::cell::Cell;
 
@@ -88,6 +90,17 @@ pub(super) const EXPECTABLE: [&str; 51] = [
 
 pub(super) const UNSUPPORTED: &str =
     "unsupported lint expectation requires an implemented lint producer";
+/// The groups with lints that this compiler does not have, sorted.
+const PARTLY: [&str; 8] = [
+    "bad_style",
+    "future_incompatible",
+    "let_underscore",
+    "nonstandard_style",
+    "rust_2018_compatibility",
+    "rust_2021_compatibility",
+    "rust_2024_compatibility",
+    "unused",
+];
 const UNFULFILLED: &str = "this lint expectation is unfulfilled";
 const ITSELF: &str = "; unfulfilled_lint_expectations cannot be expected";
 const SELF_NAME: &str = "unfulfilled_lint_expectations";
@@ -184,16 +197,26 @@ fn expect_list(forest: &Forest, src: &str, effect: &AttrEffect) -> Option<u32> {
 
 /// One `expect` attribute before its owner is known: the attributed
 /// node, the node it owns, the attribute's `#`, its reason, and its
-/// lints as `(element offset, known, itself)`, or whether one is
-/// unsupported.
+/// lints, or whether one is unsupported.
 struct Pending {
     file: u32,
     node: NodeId,
     owned: NodeId,
     at: u32,
     reason: Option<String>,
-    lints: Vec<(u32, bool, bool)>,
+    lints: Vec<Expected>,
     unsupported: bool,
+}
+
+/// A lint of an `expect` attribute.
+struct Expected {
+    /// Where its name is.
+    offset: u32,
+    /// [`Expectation::known`] and [`Expectation::itself`].
+    known: bool,
+    itself: bool,
+    /// Whether it is `dead_code`, which does not cover every item.
+    dead: bool,
 }
 
 impl Linter<'_> {
@@ -267,13 +290,20 @@ impl Linter<'_> {
                             );
                             continue;
                         }
+                        let offset = forest.offset(element.start);
                         match lint_path(forest, src, element) {
                             Some(LintPath::Name(name))
                                 if EXPECTABLE.binary_search(&name).is_ok() =>
                             {
                                 let itself = name == SELF_NAME;
-                                let known = itself || !named(name).is_empty();
-                                p.lints.push((forest.offset(element.start), known, itself));
+                                let dead = hosted && name == "dead_code";
+                                let partly = hosted && PARTLY.binary_search(&name).is_ok();
+                                p.lints.push(Expected {
+                                    offset,
+                                    known: itself || !partly && !named(name).is_empty(),
+                                    itself,
+                                    dead,
+                                });
                             }
                             // A malformed element is the levels' error.
                             None => {}
@@ -281,7 +311,12 @@ impl Linter<'_> {
                             // tool's too; whether one without a producer
                             // here held is unknown.
                             Some(_) if hosted => {
-                                p.lints.push((forest.offset(element.start), false, false));
+                                p.lints.push(Expected {
+                                    offset,
+                                    known: false,
+                                    itself: false,
+                                    dead: false,
+                                });
                             }
                             Some(_) => p.unsupported = true,
                         }
@@ -303,7 +338,10 @@ impl Linter<'_> {
         }
         let mut found = Vec::new();
         for (p, &owner) in pending.into_iter().zip(&owners) {
-            for &(offset, known, itself) in &p.lints {
+            for lint in &p.lints {
+                let (offset, itself) = (lint.offset, lint.itself);
+                let known =
+                    lint.known && (!lint.dead || self.covers_dead_code(owner, p.file, p.owned));
                 // rustc's place, which its command line's report states.
                 let at = if hosted { offset } else { p.at };
                 let (file, reason) = (p.file, p.reason.clone());
