@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+none(slot) in @halve
+none(copyobj) in @halve
+none(/i128/) in @halve
+count(/\bstore /) <= 3 in @halve

@@ -817,6 +817,11 @@ accesses on private aggregate slots so wide register-pair slice helpers
 fold split-and-repacked `i128` round trips in `repack_passthrough`, and
 keep volatile `i128` slot accesses intact in `volatile_wide_kept`.
 
+In `789-fields-written-as-one-number` (`tests/regression/o2`), an object of
+twelve bytes comes back from a call in one `i128`, and the store covers the
+copy of its fields. Once the `i128` is two halves, look at the slot again: it
+has a store for each half now, and the copy ends in the middle of the second.
+
 In `675-slot-sharing-cold-traps-and-wide-literals`, propagate `cold=yes`
 across wrappers of cold callees (`cold_wrapper`) without marking warm
 callers (`warm_caller`), merge duplicate cold `abort()` tail blocks

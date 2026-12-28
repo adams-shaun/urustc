@@ -1958,6 +1958,13 @@ fn finish_optimization_passes(
         &EXPAND_WIDE_INTEGERS
     };
     if crate::compat::cpp_try!(run_pass(context, expand, c"expand_wide_integers",)) {
+        // An object that was written as one value has two fields now.
+        if options.level >= 2
+            && (context.body.slots.iter()).any(|slot| slot.r#type.is_object())
+            && run_pass(context, &SPLIT_AGGREGATE_SLOTS, c"split_aggregate_slots")?
+        {
+            run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+        }
         crate::compat::cpp_try!(run_pass(context, &PROMOTE_SLOTS, c"promote_slots"));
         crate::compat::cpp_try!(scalar_rounds(context));
         changed = true;
