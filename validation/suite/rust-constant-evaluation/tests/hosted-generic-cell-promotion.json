@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-generic-cell-promotion/main.rs",
+  "source_sha256": "77d46c26c716c90b9300bfbc458d324648582a0e3aa2d160f2df80b990f71835",
+  "opponents": [
+    {
+      "cfg": "cell",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "parameter",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "projection",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "constant",
+      "oracle": "constant reference cannot escape with interior mutable allocation backing"
+    }
+  ],
+  "stdout": "true 4\ntrue 16\n0 1\n"
+}

@@ -740,7 +740,7 @@ impl Cx<'_> {
                     && self.is_temporary(file, operand)
                     && super::layout::value_interior(
                         self.k,
-                        (layouts, &self.out.types),
+                        (layouts, &self.out.types, &self.out.records),
                         (file, operand),
                         (&|f, n| self.node_type(f, n), &|f, n| {
                             self.reference(f, n, Ns::Value)

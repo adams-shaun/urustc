@@ -48,6 +48,10 @@ evaluating checked constant bodies, and inspecting the resulting values.
   but only in a static's initializer. A
   [foreign static's address](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-foreign-static-borrows/main.rs)
   is never part of a promoted value.
+  A [constant whose value can hold a cell](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-generic-cell-promotion/main.rs)
+  is not promoted. Ask this of a type with parameters as well: a `T` or a
+  `Cell<*const T>` that is part of the value counts, a `*const T` or a
+  `PhantomData<Cell<T>>` does not.
 - A binding [under a `&mut` or with `ref mut`](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-mutable-patterns-in-lengths/main.rs)
   points into the storage of the matched value. Carry that storage down the
   pattern with the value, so that `*left -= 1` changes the caller's `counter`.

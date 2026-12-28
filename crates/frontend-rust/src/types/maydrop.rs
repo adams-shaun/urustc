@@ -11,12 +11,25 @@
 //! projection or opaque part counts as needing drop, and so does a part
 //! that names no parameter while its layout is not known: that answer is
 //! not kept.
+//!
+//! [`may_change`] answers in the same way whether some instance holds
+//! interior-mutable storage (rustc's `Freeze`): an `UnsafeCell` or a
+//! parameter that is part of the value, also of a union's, and not only
+//! named by a pointer or a `PhantomData`.
 
 use super::adt::Adts;
 use super::extent::census;
 use super::layout::Layout;
 use super::ty::{TyId, TyKind, Types};
 use crate::names::{FxMap, NONE};
+
+/// What is asked of a type.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Fact {
+    #[default]
+    NeedsDrop,
+    Interior,
+}
 
 /// What is known of a definition or a type.
 #[derive(Clone, Copy)]
@@ -38,6 +51,7 @@ enum May {
 /// The answers of one layout pass.
 #[derive(Clone, Default)]
 pub(super) struct MayDrop {
+    fact: Fact,
     definitions: FxMap<u32, Known>,
     types: FxMap<TyId, Known>,
     lists: Vec<u32>,
@@ -47,6 +61,7 @@ pub(super) struct MayDrop {
 
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
 census!(MayDrop {
+    dropped: fact;
     guarded: definitions types lists met;
 });
 
@@ -58,8 +73,21 @@ pub(super) struct Sources<'a> {
     pub layouts: &'a [Layout],
 }
 
+/// Whether some instance of `ty` holds interior-mutable storage. `atomic` is
+/// the library's own atomic type, which has no `UnsafeCell`.
+pub(super) fn may_change(s: Sources, atomic: u32, ty: TyId) -> bool {
+    let mut asked = MayDrop {
+        fact: Fact::Interior,
+        ..MayDrop::default()
+    };
+    if atomic != NONE {
+        asked.definitions.insert(atomic, Known::Always);
+    }
+    asked.instance(s, ty)
+}
+
 impl MayDrop {
-    /// Whether some instance of `ty` needs drop.
+    /// Whether some instance of `ty` needs drop, or what else is asked.
     pub fn instance(&mut self, s: Sources, ty: TyId) -> bool {
         self.met.clear();
         self.part(s, ty).is_err() || !self.met.is_empty()
@@ -69,11 +97,15 @@ impl MayDrop {
     fn part(&mut self, s: Sources, ty: TyId) -> Result<(), May> {
         let types = s.types;
         if !types.has_params(ty) && !types.has_projections(ty) {
-            return match s.layouts.get(ty as usize) {
-                Some(l) if l.needs_drop() => Err(May::Always),
-                Some(l) if l.align != 0 || l.flags != 0 => Ok(()),
-                _ => Err(May::Unsettled),
-            };
+            let layout = s.layouts.get(ty as usize);
+            match (layout.filter(|l| l.align != 0 || l.flags != 0), self.fact) {
+                (Some(l), Fact::NeedsDrop) if l.needs_drop() => return Err(May::Always),
+                (Some(l), Fact::Interior) if l.interior_mutable() => return Err(May::Always),
+                (Some(_), _) => return Ok(()),
+                (None, Fact::NeedsDrop) => return Err(May::Unsettled),
+                // What the type holds tells.
+                (None, Fact::Interior) => {}
+            }
         }
         match types.kind(ty) {
             TyKind::Param { index, .. } => {
@@ -85,7 +117,7 @@ impl MayDrop {
                 len_lo: 0,
                 len_hi: 0,
                 ..
-            } => Ok(()),
+            } if self.fact == Fact::NeedsDrop => Ok(()),
             TyKind::Array { elem, .. }
             | TyKind::ArrayN { elem, .. }
             | TyKind::Slice(elem)
@@ -117,6 +149,12 @@ impl MayDrop {
                     .extend_from_slice(&self.lists[from as usize..to as usize]);
                 Ok(())
             }
+            TyKind::Closure { id, targs, .. }
+                if self.fact == Fact::Interior && types.generated(ty).is_none() =>
+            {
+                let fields = types.closure_env(id, targs).ok_or(May::Always)?;
+                fields.iter().try_for_each(|&t| self.part(s, t))
+            }
             TyKind::Projection { .. }
             | TyKind::Opaque { .. }
             | TyKind::Closure { .. }
@@ -145,7 +183,7 @@ impl MayDrop {
     }
 
     /// The parameters (of `lists`) by which a value of aggregate `def` may
-    /// need drop.
+    /// need drop, or have what else is asked.
     fn definition(&mut self, s: Sources, def: u32) -> Result<(u32, u32), May> {
         let known = match self.definitions.get(&def) {
             Some(&known) => known,
@@ -179,12 +217,16 @@ impl MayDrop {
             return Err(May::Always);
         };
         let a = adts.adts[a as usize];
-        if a.drop != NONE {
+        let (always, never) = match self.fact {
+            // `ManuallyDrop<T>` does not drop its value (core's
+            // `ManuallyDrop::into_inner` is a `const fn` taking it by value).
+            Fact::NeedsDrop => (a.drop != NONE, a.is_union || def == adts.manually_drop),
+            Fact::Interior => (def == adts.unsafe_cell, def == adts.phantom_data),
+        };
+        if always {
             return Err(May::Always);
         }
-        // Nor does `ManuallyDrop<T>`'s value (core's
-        // `ManuallyDrop::into_inner` is a `const fn` taking it by value).
-        if a.is_union || def == adts.manually_drop {
+        if never {
             return Ok(());
         }
         (a.first..a.first + a.count)

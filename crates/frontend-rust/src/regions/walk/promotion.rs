@@ -59,7 +59,7 @@ impl Walk<'_, '_> {
         let typed = self.rx.typed;
         crate::types::layout::value_interior(
             self.rx.k,
-            (&typed.layouts, &typed.types),
+            (&typed.layouts, &typed.types, &typed.adts),
             (self.file, node),
             (
                 &|f, n| typed.node_types[f as usize][n.index() as usize],
