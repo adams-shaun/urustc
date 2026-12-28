@@ -110,6 +110,14 @@ alignment rules out. The evaluation fails when
 A [C string's length](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-c-string-lengths/main.rs) can
 also be the length of an array type.
 
+[The distance of two pointers](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-pointer-distances/main.rs)
+into one object follows from their offsets, before the object has an address.
+It is an error for pointers into two objects, for a distance that is no whole
+number of elements, and for a negative one in `offset_from_unsigned`. A
+constant's type can depend on such a number, so both of your evaluators need
+it. A reference to a type without bytes may be any aligned address but null,
+and reading through it reads nothing.
+
 A constant may view one value as a slice: `slice::from_raw_parts(&raw const x, 1)`
 of [a local, a field or an array's elements](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-slices-of-locals/main.rs).
 Unless a cast changed the pointee, the storage has the type that the pointer names.

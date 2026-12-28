@@ -49,6 +49,9 @@ const FILL_SIZE: &str = "constant fill byte count exceeds allocation size";
 const COUNTED_BOUNDS: &str = "constant counted transfer exceeds allocation bounds";
 const COUNTED_NO_PROVENANCE: &str = "constant counted memory access has no allocation provenance";
 pub(super) const ACCESS_BOUNDS: &str = "constant byte access is outside allocation bounds";
+const APART: &str = "constant pointers are not both derived from the same allocation";
+const BEFORE: &str = "constant pointer is before the one that its distance is taken from";
+const UNEVEN: &str = "constant pointers are no whole number of elements apart";
 const OVERLAP: &str = "constant copy_nonoverlapping regions overlap";
 pub(super) const SHARED_WRITE: &str =
     "constant raw pointer write is derived from a shared reference";
@@ -304,6 +307,53 @@ impl Lower<'_> {
         })
     }
 
+    /// How many elements of type `t` pointer `to` is past `from`, for
+    /// `ptr_offset_from`, or `ptr_offset_from_unsigned` when not `signed`:
+    /// both are of one object, or equal addresses, a whole number of elements
+    /// apart.
+    pub(super) fn distance(
+        &self,
+        t: TyId,
+        to: &[Write],
+        from: &[Write],
+        signed: bool,
+    ) -> EResult<i64> {
+        let layout = self.typed.layouts.get(t);
+        if !layout.is_sized() || layout.size == 0 {
+            return Err(Stop::Unsupported);
+        }
+        let bytes = match (pointer(to), pointer(from)) {
+            (Ptr::Address(a), Ptr::Address(b)) if a == b => 0,
+            (
+                Ptr::At {
+                    target: s,
+                    addend: a,
+                    ..
+                },
+                Ptr::At {
+                    target: t,
+                    addend: b,
+                    ..
+                },
+            ) if self.same_object(s, t) => a.wrapping_sub(b) as i64,
+            _ => return Err(Stop::Fault(APART)),
+        };
+        if bytes < 0 && !signed {
+            return Err(Stop::Fault(BEFORE));
+        }
+        let size = layout.size as i64;
+        match bytes % size {
+            0 => Ok(bytes / size),
+            _ => Err(Stop::Fault(UNEVEN)),
+        }
+    }
+
+    /// Whether targets `s` and `t` are of one allocation.
+    fn same_object(&self, s: u32, t: u32) -> bool {
+        let origin = |t: u32| self.data.origin.get(&t).copied().unwrap_or(t);
+        origin(s) == origin(t)
+    }
+
     /// The size and alignment of what target `t`'s address names, a
     /// function or a method table included.
     fn address_shape(&self, t: u32) -> EResult<(u64, u64)> {
@@ -344,8 +394,7 @@ impl Lower<'_> {
         else {
             return false;
         };
-        let origin = |t: u32| self.data.origin.get(&t).copied().unwrap_or(t);
-        origin(s) == origin(t) && x < y.saturating_add(bytes) && y < x.saturating_add(bytes)
+        self.same_object(s, t) && x < y.saturating_add(bytes) && y < x.saturating_add(bytes)
     }
 
     /// Whether pointer `p` addresses storage made with `count` values of

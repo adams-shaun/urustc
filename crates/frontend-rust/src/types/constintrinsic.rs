@@ -36,6 +36,8 @@
 //!   requires equal source and destination sizes" for an unchecked one);
 //!   an invalid read is a fault ("constant union scalar read has invalid
 //!   bool representation", ...);
+//! - `ptr_offset_from`/`ptr_offset_from_unsigned` of pointers into one
+//!   object;
 //! - `assert_inhabited::<T>()` (an uninhabited `T` is the fault
 //!   "attempted to instantiate an uninhabited type"),
 //!   `assert_zero_valid::<T>()` and `assert_mem_uninitialized_valid` by
@@ -403,6 +405,12 @@ impl Eval<'_, '_> {
                     Some(p) => self
                         .ptr_offset(wrapped, p, ptr, count)
                         .map_err(|msg| self.error(file, node, msg)),
+                    None => fault(NOT_IMPLEMENTED),
+                }
+            }
+            ("ptr_offset_from" | "ptr_offset_from_unsigned", &[to, from]) if targs.len() == 1 => {
+                match self.ptr_distance(targs[0], to, from, name == "ptr_offset_from") {
+                    Some(value) => Ok(value),
                     None => fault(NOT_IMPLEMENTED),
                 }
             }
@@ -877,6 +885,23 @@ impl Eval<'_, '_> {
             },
         );
         Ok(Value::Ref(slot))
+    }
+
+    /// How many elements of type `pointee` pointer `to` is past `from`, both
+    /// into one array, for `ptr_offset_from`, or `ptr_offset_from_unsigned`
+    /// when not `signed`.
+    fn ptr_distance(&self, pointee: MTy, to: Value, from: Value, signed: bool) -> Option<Value> {
+        let size = i64::try_from(self.layout(pointee, 0).ok()?.size).ok()?;
+        let to = self.slice_ptr_of(to, size as u64)?;
+        let from = self.slice_ptr_of(from, size as u64)?;
+        let bytes = to.byte_offset.checked_sub(from.byte_offset)?;
+        let whole = size != 0 && bytes % size == 0;
+        if to.origin != from.origin || !whole || (bytes < 0 && !signed) {
+            return None;
+        }
+        let int = if signed { IntTy::Isize } else { IntTy::Usize };
+        let bits = (bytes / size) as u128 & mask(int, self.cx.platform());
+        Some(Value::Int(bits, int))
     }
 
     /// A zero-sized value cell of type `elem_ty` for ZST `from_raw_parts`.

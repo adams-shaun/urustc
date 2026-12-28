@@ -1271,7 +1271,18 @@ impl Eval<'_, '_> {
                 let reference = matches!(types.kind(m.ty), TyKind::Reference { .. });
                 match image.read_pointer(at)? {
                     Some(value) => value,
-                    None if reference => return Err(DANGLING.into()),
+                    None if reference => {
+                        // Any aligned address but null has a value without
+                        // bytes.
+                        let (pointee, at) =
+                            (MTy { ty: pointee, env }, image.read(at, self.word())?);
+                        let lay = self.layout_in(pointee, depth + 1)?;
+                        if lay.size != 0 || at == 0 || at % u128::from(lay.align.max(1)) != 0 {
+                            return Err(DANGLING.into());
+                        }
+                        let nothing = Image::new(0, self.cx.platform());
+                        Value::Ref(self.push(self.decode_in(pointee, &nothing, 0, depth + 1)?))
+                    }
                     None => Value::Address(image.read(at, self.word())? as u64),
                 }
             }

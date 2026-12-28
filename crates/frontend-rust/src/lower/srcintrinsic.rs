@@ -21,7 +21,9 @@
 //! [`super::floatintrinsic::const_float`]'s; `offset::<P, D>(ptr, count)` and
 //! `arith_offset::<T>(ptr, count)` (zmij's `POW10_MINOR.as_ptr().add(i)`
 //! tables) the pointer moved by `count` elements, its relocation's addend or
-//! its address (bounds are a read's to check); `ptr_guaranteed_cmp` what is
+//! its address (bounds are a read's to check); `ptr_offset_from::<T>(to,
+//! from)` and its unsigned form the elements between two pointers into one
+//! object ([`super::constptr`]); `ptr_guaranteed_cmp` what is
 //! known of two addresses ([`super::constptr`]); the `simd_*` lane kernels
 //! [`super::constsimd`]'s. Any other intrinsic stops the evaluation as
 //! outside the profile.
@@ -99,6 +101,16 @@ impl Lower<'_> {
                     return self.ev_checked_offset(pointee, delta_ty, ptr, bits_of(count) as u64);
                 }
                 return self.ev_offset(pointee, ptr, bits_of(count) as u64);
+            }
+            ("ptr_offset_from" | "ptr_offset_from_unsigned", &[to, from]) => {
+                let t = self.typed.types.list(targs).first().copied();
+                let (to, from) = (
+                    e.vals.get(to).ok_or(Stop::Unsupported)?,
+                    e.vals.get(from).ok_or(Stop::Unsupported)?,
+                );
+                let signed = name == "ptr_offset_from";
+                let elements = self.distance(t.ok_or(Stop::Unsupported)?, to, from, signed)?;
+                return Ok(self.word_value(elements as u64));
             }
             ("ptr_guaranteed_cmp", &[a, b]) => {
                 let (a, b) = (

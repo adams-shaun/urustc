@@ -900,6 +900,7 @@ impl Lower<'_> {
             }
             Base::Local(l) => return self.read_local(e, l, p.offset, size),
             // An address has no bytes to read.
+            Base::Address if size == 0 => return Ok(Value::default()),
             Base::Address => return Err(Stop::Fault(super::constplace::NO_PROVENANCE)),
         };
         if p.offset == 0 && whole.iter().all(|w| w.offset + w.width() <= size) {

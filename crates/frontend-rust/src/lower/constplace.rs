@@ -303,6 +303,8 @@ impl Lower<'_> {
     /// holds them, and the dereferenced pointer is aligned.
     pub(super) fn check_raw_access(&self, p: CPlace, size: u64, write: bool) -> EResult<()> {
         let t = match p.base {
+            // Nothing is read at a value without bytes.
+            Base::Address if size == 0 => return Ok(()),
             Base::Address => return Err(Stop::Fault(NO_PROVENANCE)),
             Base::Target(t) => t,
             Base::Local(_) | Base::Temp(_) => return Ok(()),
@@ -424,7 +426,10 @@ impl Lower<'_> {
             let address = self.raw_place(value, referent, 0).map(|p| p.offset);
             let wide = !self.typed.layouts.get(referent).is_sized();
             return match address {
-                Some(1..) if shape.is_some_and(|(size, _)| size == 0) => Ok(()),
+                Some(at @ 1..) if let Some((0, align)) = shape => match at % align.max(1) {
+                    0 => Ok(()),
+                    _ => Err(Stop::Fault(UNALIGNED)),
+                },
                 Some(_) if wide => Err(Stop::Fault(NO_PROVENANCE)),
                 Some(0) => Err(Stop::Fault(NULL_REFERENCE)),
                 Some(_) => Err(Stop::Fault(DANGLING)),
