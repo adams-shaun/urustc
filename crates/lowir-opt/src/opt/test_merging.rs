@@ -2928,7 +2928,34 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
             Ok(true)
         }
     }
+    /// Whether a branch leads to another one that shares a target with it, or
+    /// two values that a join compares arrive there. Few bodies have either.
+    fn may_join(&self) -> bool {
+        let body = self.body();
+        let last = |b: BlockId| body.instructions.get(body.blocks[b as usize].last as usize);
+        let branch = |b: BlockId| last(b).filter(|inst| inst.op == Opcode::Branch);
+        let joined = |id: InstId| {
+            let phi = body.instructions.get(id as usize);
+            phi.filter(|inst| inst.op == Opcode::Phi && inst.extra_count == 4)
+        };
+        body.layout.iter().any(|&b| {
+            let first = joined(body.blocks[b as usize].first);
+            first.is_some_and(|phi| joined(phi.next).is_some())
+                || branch(b).is_some_and(|outer| {
+                    [(1, 2), (2, 1)].into_iter().any(|(next, shared)| {
+                        let (next, shared) = (outer.ops[next].index, outer.ops[shared].index);
+                        branch(next).is_some_and(|inner| {
+                            (inner.ops[1].index == shared) != (inner.ops[2].index == shared)
+                                && same_inputs(body, shared, b, next)
+                        })
+                    })
+                })
+        })
+    }
     fn run(&mut self) -> Result<bool, BadAlloc> {
+        if self.join && !self.may_join() {
+            return Ok(false);
+        }
         // Live next links are reread after rewrites; only copied ids survive
         // calls, and the body is borrowed again after each.
         self.c.ensure_cfg()?;
@@ -2969,29 +2996,31 @@ impl<'a, 'ctx> TestMerging<'a, 'ctx> {
                 if (i as usize) < self.block_of.len() {
                     self.block_of[i as usize] = b;
                 }
-                if !self.join {
-                    let o3_u8 = (self.chains || self.c.context().level >= 3)
-                        && inst.r#type.kind() == TypeKind::U8;
-                    if inst.op == Opcode::Select {
-                        changed = match inst.r#type.kind() {
-                            TypeKind::I1 => self.boolean_select(i),
-                            TypeKind::U8 if o3_u8 => {
-                                self.merge_u8_select(b, before, i)? || self.boolean_select(i)
-                            }
-                            TypeKind::I64 => self.merge_select(b, before, i)?,
-                            _ => false,
-                        } || self.merge_nested(b, before, i)?
-                            || self.move_bit(b, before, i)?
-                            || changed;
-                    } else if inst.op == Opcode::Binary {
-                        let op = BinaryOp(inst.sub);
-                        if (inst.r#type.kind() == TypeKind::I1 || o3_u8)
-                            && matches!(op, BinaryOp::And | BinaryOp::Or)
-                        {
-                            changed = self.merge_boolean(b, before, i)? || changed;
-                        } else if op == BinaryOp::Or {
-                            changed = self.unite_masks(b, before, i)? || changed;
+                if self.join {
+                    i = inst.next;
+                    continue;
+                }
+                let o3_u8 = (self.chains || self.c.context().level >= 3)
+                    && inst.r#type.kind() == TypeKind::U8;
+                if inst.op == Opcode::Select {
+                    changed = match inst.r#type.kind() {
+                        TypeKind::I1 => self.boolean_select(i),
+                        TypeKind::U8 if o3_u8 => {
+                            self.merge_u8_select(b, before, i)? || self.boolean_select(i)
                         }
+                        TypeKind::I64 => self.merge_select(b, before, i)?,
+                        _ => false,
+                    } || self.merge_nested(b, before, i)?
+                        || self.move_bit(b, before, i)?
+                        || changed;
+                } else if inst.op == Opcode::Binary {
+                    let op = BinaryOp(inst.sub);
+                    if (inst.r#type.kind() == TypeKind::I1 || o3_u8)
+                        && matches!(op, BinaryOp::And | BinaryOp::Or)
+                    {
+                        changed = self.merge_boolean(b, before, i)? || changed;
+                    } else if op == BinaryOp::Or {
+                        changed = self.unite_masks(b, before, i)? || changed;
                     }
                 }
                 before = i;

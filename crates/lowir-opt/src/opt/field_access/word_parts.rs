@@ -255,13 +255,21 @@ impl FieldAccess<'_, '_> {
     }
 
     fn split_words(&mut self, stores: bool) -> Result<bool, BadAlloc> {
-        let wide = |inst: &Instruction| {
-            inst.op == Opcode::Convert
-                && ConvertOp(inst.sub) == ConvertOp::Trunc
-                && storage_bytes(inst.r#type) <= 4
-                || inst.op == Opcode::Store && inst.r#type.kind() == TypeKind::I64
-        };
-        if !self.body().instructions.iter().any(wide) {
+        // A word takes two cuts to be read in parts, and a store four values
+        // that were widened, next to another one.
+        let (mut loads, mut cuts, mut words, mut widened) = (0, 0, 0, 0);
+        for inst in &self.body().instructions {
+            match inst.op {
+                Opcode::Load => loads += 1,
+                Opcode::Store => words += u32::from(inst.r#type.kind() == TypeKind::I64),
+                Opcode::Binary => cuts += u32::from(BinaryOp(inst.sub) == BinaryOp::UShr),
+                Opcode::Convert if ConvertOp(inst.sub) == ConvertOp::Trunc => cuts += 1,
+                Opcode::Convert if ConvertOp(inst.sub) == ConvertOp::ZExt => widened += 1,
+                _ => {}
+            }
+        }
+        let stores = stores && words >= 2 && widened >= 2 * kStoredParts;
+        if !stores && (loads == 0 || cuts < 2) {
             return Ok(false);
         }
         map_instruction_blocks(self.c.lent_body(), &mut self.block_of)?;

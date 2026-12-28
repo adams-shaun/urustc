@@ -20,8 +20,8 @@ impl AllocationOrigins {
             for &b in &body.layout {
                 let mut i = body.blocks[b as usize].first;
                 while i != kNoId {
-                    let inst = body.instructions[i as usize];
-                    if fresh_result_call(program, &inst) {
+                    let inst = &body.instructions[i as usize];
+                    if fresh_result_call(program, inst) {
                         if !any {
                             vector::assign(&mut roots, body.temps.len(), kNoId)?;
                         }

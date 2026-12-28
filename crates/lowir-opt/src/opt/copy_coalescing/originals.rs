@@ -85,6 +85,10 @@ impl Originals<'_, '_> {
             return Ok(false);
         }
         self.c.escaped = escaped_slots(self.c.body(), false)?;
+        let kept = |copied: &Copied| self.c.escaped[copied.slot as usize] == 0;
+        if !self.copies.iter().any(kept) {
+            return Ok(false);
+        }
         self.find_readers()?;
         self.c.c.ensure_cfg_light()?;
         vector::assign(&mut self.reached, self.c.body().blocks.len(), kNoId)?;

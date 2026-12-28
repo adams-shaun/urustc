@@ -178,9 +178,8 @@ struct LoopPass<'a, 'ctx> {
     // borrow.
     // Rust drops fields in declaration order, so list the owning fields
     // in the order their C++ destructors run.
-    // Set whenever hoist_from runs: hoist_loads, its only caller, resets it
-    // to the current body's origins before the first call and never clears
-    // it (the source dereferences origins_ there unconditionally).
+    // Set by hoist_from at the first loop that writes. Hoisting a load leaves
+    // the origins as they are.
     origins: NullableOwned<AllocationOrigins>,
     live_objects: Vec<u64>,
     read_temps: Vec<TempId>,
@@ -1747,6 +1746,10 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             if !writes.is_empty() && self.hoist_escaped.len() != body.slots.len() {
                 self.hoist_escaped = crate::compat::cpp_try!(escaped_slots(body, true));
             }
+            if !writes.is_empty() && self.origins.get().is_none() {
+                let origins = Owned::try_new_with(|| AllocationOrigins::new(program, body));
+                self.origins.reset(Some(crate::compat::cpp_try!(origins)));
+            }
             let function =
                 &program.functions[program.symbols[self.c.symbol as usize].detail as usize];
             let sig = program.signatures[function.signature as usize];
@@ -2140,11 +2143,6 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             if self.forest.loops.is_empty() {
                 return Ok(false);
             }
-            let c = &*self.c;
-            self.origins
-                .reset(Some(crate::compat::cpp_try!(Owned::try_new_with(|| {
-                    AllocationOrigins::new(c.program(), &c.body)
-                }))));
             crate::compat::cpp_try!(self.c.entry_block_of(Some(&HOIST_LOOP_LOADS), true));
             let mut made = false;
             for _round in 0..16 {

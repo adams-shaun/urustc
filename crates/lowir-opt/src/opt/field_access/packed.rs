@@ -147,6 +147,11 @@ impl<'a, 'ctx> PackedFields<'a, 'ctx> {
         (matches!(width, 8 | 16 | 32 | 64) && (is_cut(inst) || width < bits))
             .then_some((from, width))
     }
+    // Whether a value can be followed to the fields that it is made of.
+    fn is_packed(&self, v: Value) -> bool {
+        self.producer(v)
+            .is_some_and(|(_, inst)| inst.op == Opcode::Load || self.is_step(inst))
+    }
     fn only_cut(&self, v: Value) -> bool {
         let at = v.index as usize;
         let uses = &self.c.context().uses;
@@ -184,6 +189,9 @@ impl<'a, 'ctx> PackedFields<'a, 'ctx> {
     // Finds the steps and what is only cut. Returns whether anything is.
     fn collect(&mut self) -> Result<bool, BadAlloc> {
         let (mut sources, mut cuts, mut phis) = (false, false, false);
+        // Whether a cut value was loaded or packed, or anything is put
+        // together.
+        let (mut packed, mut ors) = (false, false);
         for n in 0..self.body().layout.len() {
             let block = self.body().layout[n];
             let mut id = self.body().blocks[block as usize].first;
@@ -196,7 +204,14 @@ impl<'a, 'ctx> PackedFields<'a, 'ctx> {
                     {
                         phis = phis || inst.op == Opcode::Phi;
                         sources = sources || matches!(inst.op, Opcode::Phi | Opcode::Select);
-                        cuts = cuts || self.needs(inst).is_some();
+                        ors =
+                            ors || BinaryOp(inst.sub) == BinaryOp::Or && inst.op == Opcode::Binary;
+                        if !(cuts && packed)
+                            && let Some((from, _)) = self.needs(inst)
+                        {
+                            cuts = true;
+                            packed = packed || self.is_packed(from.of);
+                        }
                         vector::push(&mut self.steps, id)?;
                     }
                     _ => {}
@@ -204,7 +219,7 @@ impl<'a, 'ctx> PackedFields<'a, 'ctx> {
                 id = next;
             }
         }
-        if !sources || !cuts {
+        if !sources || !cuts || !(packed || ors) {
             return Ok(false);
         }
         self.c.entry_uses(Some(&READ_PACKED_FIELDS), true)?;

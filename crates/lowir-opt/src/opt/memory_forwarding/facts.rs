@@ -1341,6 +1341,11 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
                     let mut i = blocks[block].first;
                     while let Some(id) = insts.next_link(i) {
                         let inst = &instructions[id];
+                        // The address that a load reads from stays here.
+                        if matches!(inst.op, Opcode::Load | Opcode::Jump) {
+                            i = inst.next;
+                            continue;
+                        }
                         if inst.op == Opcode::Addr
                             && let Some(res) = tmps.next_link(inst.result)
                         {
@@ -1419,19 +1424,16 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
                                     if v.kind.0.wrapping_sub(1) >= 3 {
                                         return Ok::<(), BadAlloc>(());
                                     }
-                                    if !inside.is_empty()
-                                        && !((inst.op == Opcode::Load && at == 0)
-                                            || (inst.op == Opcode::Store && at == 1))
-                                    {
+                                    if inst.op == Opcode::Store && at == 1 {
+                                        return Ok(());
+                                    }
+                                    if !inside.is_empty() {
                                         let s = Self::made_inside(inside, &address_d, tmps, *v);
                                         if s != 0 {
                                             escaped_d[slots.expect(s - 1)] = 1;
                                         }
                                     }
-                                    if (inst.op == Opcode::Load && at == 0)
-                                        || (inst.op == Opcode::Store && at == 1)
-                                        || (release && at == 3)
-                                    {
+                                    if release && at == 3 {
                                         return Ok(());
                                     }
                                     let (slot_idx, alloc) = if v.is(ValueKind::Temp) {
@@ -1498,9 +1500,7 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
                                             *any_passed = true;
                                             return Ok(());
                                         }
-                                        if v.is(ValueKind::Temp) || inst.op != Opcode::Load {
-                                            escaped_d[s] = 1;
-                                        }
+                                        escaped_d[s] = 1;
                                     }
                                     if inst.op != Opcode::Compare
                                         && let Some(al) = tmps.get(alloc)
