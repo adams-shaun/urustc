@@ -35,7 +35,10 @@ reborrows through a captured shared reference.
 ## Attributes and diagnostics
 
 Validate the placement, form, owner, and required permissions of retained
-attributes. Separate documentation and advisory metadata from attributes
+attributes. `unsafe(...)` belongs only to those that can break a program, such as
+`no_mangle` and `link_section`. Refuse it around
+[any other attribute](../../validation/suite/rust-editions/tests/spec/hosted-unsafe-attributes/main.rs),
+a derive, a tool's attribute or one on a statement included. Separate documentation and advisory metadata from attributes
 that change semantic eligibility. For example, a primitive documentation
 label describes a constant such as `const _: () = ();` and leaves the type namespace and body checks
 unchanged.

@@ -60,6 +60,14 @@ pub struct AttrItem {
     pub input: AttrInput,
 }
 
+impl AttrItem {
+    /// The word `unsafe` of an attribute that has it: the path is in the
+    /// parentheses after it.
+    pub fn wrapper(self) -> u32 {
+        self.path.lo.saturating_sub(2)
+    }
+}
+
 /// The nodes `lo..hi` of a simple path: an optional leading `::`, then
 /// segments separated by `::`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

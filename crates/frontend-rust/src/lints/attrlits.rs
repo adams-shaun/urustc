@@ -4,10 +4,10 @@
 //! First, every text literal token of every attribute the crate graph
 //! parsed decodes: those of disabled owners and of unselected `cfg_attr`
 //! branches too, though not their suffixes or numbers. The first escape
-//! or character error is reported at its literal. Then no enabled
-//! owner's `diagnostic::on_const`, `on_unmatched_args` or `on_move`
-//! directive takes an `unsafe(..)` wrapper. Both report at unit offsets
-//! ([`LintError::at_unit`]), as the reference does.
+//! or character error is reported at its literal. Then only the unsafe
+//! attributes of an enabled owner may have an `unsafe(..)` wrapper.
+//! Literals and directives report at unit offsets ([`LintError::at_unit`]),
+//! as the reference does.
 
 use super::{LResult, LintError, Linter, docattrs};
 use crate::attr::{AttrKind, Safety};
@@ -17,10 +17,22 @@ use crate::tree::NodeKind;
 
 const DIRECTIVE_UNSAFE: &str = "diagnostic directive cannot use an unsafe attribute wrapper";
 
+/// The attributes that are written `#[unsafe(..)]`, sorted.
+const UNSAFE: [&str; 8] = [
+    "export_name",
+    "ffi_const",
+    "ffi_pure",
+    "force_target_feature",
+    "link_section",
+    "naked",
+    "no_mangle",
+    "rustc_allow_lifetime_dependent_specialization",
+];
+
 /// The late attribute checks of the crate graph.
 pub fn check(linter: &Linter<'_>) -> LResult<()> {
     literals(linter)?;
-    directives(linter)
+    wrappers(linter)
 }
 
 /// Decodes every text literal of every attribute capture, in unit and
@@ -100,8 +112,8 @@ fn literals(linter: &Linter<'_>) -> LResult<()> {
     Ok(())
 }
 
-/// The unsafe wrappers of the diagnostic directives that reject one.
-fn directives(linter: &Linter<'_>) -> LResult<()> {
+/// The unsafe wrappers of attributes that are not unsafe.
+fn wrappers(linter: &Linter<'_>) -> LResult<()> {
     let k = linter.k;
     docattrs::for_indexed_layers(linter, docattrs::LayerKind::Unsafe, |file, _, attrs| {
         let source = &k.files[file as usize];
@@ -113,15 +125,18 @@ fn directives(linter: &Linter<'_>) -> LResult<()> {
             if item.safety != Safety::Unsafe {
                 continue;
             }
-            let mut segments = item.path.segments(forest, &source.text);
-            if let (Some("diagnostic"), Some("on_const" | "on_unmatched_args" | "on_move"), None) =
-                (segments.next(), segments.next(), segments.next())
-            {
-                return Err(LintError::at_unit(
-                    file,
-                    effect.attr.span.lo,
-                    DIRECTIVE_UNSAFE,
-                ));
+            let path: Vec<_> = item.path.segments(forest, &source.text).collect();
+            match path[..] {
+                ["diagnostic", "on_const" | "on_unmatched_args" | "on_move"] => {
+                    let at = effect.attr.span.lo;
+                    return Err(LintError::at_unit(file, at, DIRECTIVE_UNSAFE));
+                }
+                [name] if UNSAFE.binary_search(&name).is_ok() => {}
+                _ => {
+                    let message = format!("`{}` is not an unsafe attribute", path.join("::"));
+                    let at = forest.node(item.wrapper()).span.lo;
+                    return Err(LintError::new(file, at, message));
+                }
             }
         }
         Ok(())

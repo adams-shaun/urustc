@@ -1023,8 +1023,36 @@ impl Session<'_> {
         self.install(&p, id, p.pos.grammar())
     }
 
+    /// Refuses `unsafe(..)` around an attribute macro, at that word. Around
+    /// `test` it is [`test_contract`]'s error.
+    fn safe_attr(&self, w: &AttrWork, mac: u32) -> Result<(), ExpandError> {
+        let AttrKind::Normal(item) = w.attr.kind else {
+            return Ok(());
+        };
+        let state = self.c.pa8.as_deref().expect("expansion state");
+        let test = matches!(state.macros[mac as usize].kind, MacroKind::Attr(_))
+            || matches!(
+                state.declared.get(&mac),
+                Some((super::declared::Declared::Test, _))
+            );
+        if item.safety != Safety::Unsafe || test {
+            return Ok(());
+        }
+        let source = &self.c.krate.files[w.ctx.file as usize];
+        let forest = source.ast.attr_forest();
+        let message = if state.declared.contains_key(&mac) {
+            let path: Vec<_> = item.path.segments(forest, &source.text).collect();
+            format!("`{}` is not an unsafe attribute", path.join("::"))
+        } else {
+            "unnecessary `unsafe` on safe attribute".into()
+        };
+        let at = forest.node(item.wrapper()).span.lo;
+        Err(self.name_error(NameError::new(w.ctx.file, at, message)))
+    }
+
     /// Applies the attribute macro a candidate resolved to.
     pub(super) fn apply_attr(&mut self, w: &AttrWork, mac: u32) -> Result<(), ExpandError> {
+        self.safe_attr(w, mac)?;
         match self.state().declared.get(&mac) {
             Some(&(super::declared::Declared::GlobalAllocator, _)) => {
                 return self.apply_global_allocator(w, mac);
