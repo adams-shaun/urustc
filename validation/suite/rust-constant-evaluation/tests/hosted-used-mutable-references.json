@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-used-mutable-references/main.rs",
+  "source_sha256": "27504642aba6561095db203f2595ff2b19c17b3390c72086b9b38a9d36b250e8",
+  "opponents": [
+    {
+      "cfg": "moved",
+      "oracle": "local may be uninitialized at this read"
+    }
+  ],
+  "stdout": "4\n7\n10\n10\n8\n"
+}

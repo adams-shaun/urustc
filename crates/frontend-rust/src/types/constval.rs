@@ -478,7 +478,7 @@ impl Eval<'_, '_> {
             Kind::Unary {
                 op: UnOp::Deref,
                 operand,
-            } => match self.expr(file, operand, depth)? {
+            } => match self.place_expr(file, operand, depth)? {
                 Value::Ref(at) => Ok((self.get(at), Some(self.referent(at)))),
                 Value::Mut(p) => Ok((
                     self.load(file, node, p, self.here(self.node_ty(file, node)))?,
@@ -614,7 +614,18 @@ impl Eval<'_, '_> {
         let copied = (self.cx.out.records).is_copy(&self.cx.out.types, self.node_ty(file, node));
         if !copied {
             self.check_move(file, node)?;
-            if self.cx.k.no_core {
+            // A coerced reference is reborrowed.
+            let reborrowed = |&(_, fact): &(u64, Fact)| {
+                use super::AdjustKind::{RawPointer, Reborrow};
+                matches!(
+                    fact,
+                    Fact::Adjust {
+                        kind: Reborrow | RawPointer,
+                        ..
+                    }
+                )
+            };
+            if self.cx.k.no_core && !self.cx.facts_at(file, node).iter().any(reborrowed) {
                 self.vacate(file, node)?;
             }
         }
@@ -697,7 +708,9 @@ impl Eval<'_, '_> {
 
     /// `*value` of a reference.
     pub fn deref(&self, file: u32, node: NodeId, operand: NodeId, depth: u32) -> EResult<Value> {
-        match self.expr(file, operand, depth)? {
+        // A mutable reference stays in its place.
+        match self.place_expr(file, operand, depth)? {
+            Value::Vacant => self.vacant(file, operand, super::constframe::UNINITIALIZED),
             Value::Ref(at) => match self.slice_ptr_cell(at) {
                 Some(cell) => Ok(self.get(cell)),
                 None => Err(self.error(file, node, OUT_OF_BOUNDS)),

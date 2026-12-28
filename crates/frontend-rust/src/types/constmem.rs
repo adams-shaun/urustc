@@ -150,7 +150,7 @@ impl Eval<'_, '_> {
             Kind::Unary {
                 op: UnOp::Deref,
                 operand,
-            } => match self.expr(file, operand, depth)? {
+            } => match self.place_expr(file, operand, depth)? {
                 Value::Mut(p) => self.pointee(file, node, p).map(Some),
                 _ => Ok(None),
             },

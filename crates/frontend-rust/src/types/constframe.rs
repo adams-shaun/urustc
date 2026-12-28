@@ -627,7 +627,18 @@ impl Eval<'_, '_> {
             return self.mut_receiver(file, receiver, derefs, depth);
         }
         match (derefs, borrow) {
-            (0, 0) => return self.expr(file, receiver, depth),
+            // A mutable reference is reborrowed.
+            (0, 0) => {
+                let ty = self.node_ty(file, receiver);
+                let mutable = matches!(
+                    self.cx.out.types.kind(ty),
+                    super::ty::TyKind::Reference { mutable: true, .. }
+                );
+                return match mutable {
+                    true => self.place_expr(file, receiver, depth),
+                    false => self.expr(file, receiver, depth),
+                };
+            }
             (0, _) => return Ok(Value::Ref(self.borrowed_operand(file, receiver, depth)?)),
             _ => {}
         }

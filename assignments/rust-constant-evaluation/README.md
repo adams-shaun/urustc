@@ -122,6 +122,10 @@ A constant can [unsize a struct around a pointer](../../validation/suite/rust-co
 such as a `NonNull<[T; 2]>` that becomes a `NonNull<[T]>`. Rebuild it field
 by field at the target's offsets, and give the pointer its length or vtable.
 
+[An array length can use a `&mut` again](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-used-mutable-references/main.rs)
+after a store through it, a reborrow or a call. Only a use of the reference as
+a value of its own moves it out of its variable.
+
 A constant may view one value as a slice: `slice::from_raw_parts(&raw const x, 1)`
 of [a local, a field or an array's elements](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-slices-of-locals/main.rs).
 Unless a cast changed the pointee, the storage has the type that the pointer names.
