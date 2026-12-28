@@ -115,6 +115,14 @@ of [a local, a field or an array's elements](../../validation/suite/rust-constan
 Unless a cast changed the pointee, the storage has the type that the pointer names.
 Bytes that were never written are an error when the slice reads them.
 
+Some intrinsics of core have a body, for compilers that don't know them.
+Evaluate the call yourself, as for one without a body. A crate that
+[calls `rotate_left` in a `const fn`](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-imported-rotations/bits.rs)
+doesn't have that body among its instances. A length is typed before the
+traits' signatures are known: a trait method that it calls
+[is an error](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-trait-call-in-length-reject/main.rs),
+as a trait's methods are not `const`.
+
 The [rust-constant-evaluation manifest](../../validation/suite/rust-constant-evaluation/tests/manifest.json) also covers constant memory, symbolic
 allocation graphs, slice and unsized constant values, and const callables
 (including closures and method/associated calls). rust-frontend-acceptance

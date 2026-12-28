@@ -74,6 +74,14 @@ impl Lower<'_> {
             ("copy_nonoverlapping", _) => return self.ev_ptr_call(e, id, PTR_COPY_NONOVERLAPPING),
             ("write_bytes", _) => return self.ev_ptr_call(e, id, PTR_WRITE_BYTES),
             ("unreachable", _) => return Err(Stop::Fault(REACHED)),
+            // Its operand's destruction is not run (the fallback body of
+            // `select_unpredictable`).
+            ("forget", _) => return Ok(Value::default()),
+            ("select_unpredictable", &[which, yes, no]) => {
+                let which = e.vals.get(which).ok_or(Stop::Unsupported)?;
+                let chosen = if bits_of(which) != 0 { yes } else { no };
+                return e.vals.get(chosen).cloned().ok_or(Stop::Unsupported);
+            }
             ("offset" | "arith_offset", &[ptr, count]) => {
                 let list = self.typed.types.list(targs);
                 let t = *list.first().ok_or(Stop::Unsupported)?;

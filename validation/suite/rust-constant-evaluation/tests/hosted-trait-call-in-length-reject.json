@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-trait-call-in-length-reject/main.rs",
+  "source_sha256": "6a7d8df166986e0107870d26381f0d3cd61a5deea22d2c19c9c4ea456987ba8a",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "no applicable method for this receiver"
+  }
+}

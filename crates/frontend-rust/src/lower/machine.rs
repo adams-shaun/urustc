@@ -689,8 +689,9 @@ impl Lower<'_> {
             let (body, args) = self.eval_select_const(e, args)?;
             return Ok(Some(Callee::Body(body, args)));
         }
-        // A declared intrinsic, imported or the crate's own.
-        if body == NONE && super::declared_intrinsic(self.k, self.typed, def)
+        // A declared intrinsic, imported or the crate's own. Without
+        // optimization nothing asks for the instance of its fallback body.
+        if body == NONE && super::declintrinsic::intrinsic_decl(self.k, self.typed, def)
             || super::declintrinsic::is_overflow_checks(self.k, self.typed, def)
             || super::declintrinsic::is_guaranteed_cmp(self.k, self.typed, def)
         {
