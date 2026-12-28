@@ -1,0 +1,10 @@
+# explicit-outcomes
+
+# One load takes both words, also when the second one comes first.
+count(/load/) == 1 in @signs
+count(/load/) == 1 in @signs_before
+none(/fromi64/) in @signs
+none(/fromi64/) in @signs_before
+# These are two loads.
+count(/load i64/) == 2 in @signs_between
+count(/load i64/) == 2 in @signs_apart

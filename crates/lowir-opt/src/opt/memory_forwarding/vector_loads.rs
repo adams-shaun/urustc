@@ -7,6 +7,7 @@
 //! the stores of a private object have no reader left. Known lanes join to
 //! known halves, of which `vector_literals` makes one constant.
 
+use super::super::loops_cpp::locate;
 use super::super::vector_lanes_h::make_lane_instruction;
 use super::*;
 
@@ -65,6 +66,23 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
             false => VectorOp::Punpcklqdq,
         };
         let (low, high) = parts.split_at(middle);
+        let whole = match (low, high) {
+            ([low], [high]) => {
+                crate::compat::cpp_try!(self.loaded_whole(block, low.value, high.value))
+            }
+            _ => None,
+        };
+        if let Some(whole) = whole {
+            if let Some(slot) = self.body_mut().instructions.get_mut(id as usize) {
+                slot.op = Opcode::Copy;
+                slot.flags = 0;
+                slot.ops[0] = whole;
+            }
+            self.uses_counted = false;
+            increment_loads(self.c.stats);
+            self.changed = true;
+            return Ok(true);
+        }
         let place = &mut Place {
             block,
             after: prev,
@@ -89,6 +107,84 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
         increment_loads(self.c.stats);
         self.changed = true;
         Ok(true)
+    }
+
+    /// The two halves as one vector, when they were loaded one next to the
+    /// other. The copy of a vector is often made of two words, and one load
+    /// takes the place of two loads and three moves.
+    fn loaded_whole(
+        &mut self,
+        block: BlockId,
+        low: Value,
+        high: Value,
+    ) -> Result<Option<Value>, BadAlloc> {
+        let body = self.body();
+        let load = |v: Value| {
+            let id = body.temps.get(v.index as usize)?.def;
+            let inst = body.instructions.get(id as usize)?;
+            let plain = v.is(ValueKind::Temp)
+                && inst.op == Opcode::Load
+                && inst.flags & IF_VOLATILE.0 == 0
+                && storage_bytes(inst.r#type) == HALF;
+            plain.then_some((id, *inst))
+        };
+        let (Some((first, low)), Some((second, high))) = (load(low), load(high)) else {
+            return Ok(None);
+        };
+        let (from, to) = (locate(body, low.ops[0]), locate(body, high.ops[0]));
+        if !from.known
+            || !to.known
+            || from.root != to.root
+            || to.offset - from.offset != HALF as i64
+        {
+            return Ok(None);
+        }
+        let ty = Type::scalar(TypeKind::V128);
+        let last = if crate::compat::cpp_try!(self.kept_between(first, second, low.ops[0], ty)) {
+            second
+        } else if crate::compat::cpp_try!(self.kept_between(second, first, low.ops[0], ty)) {
+            first
+        } else {
+            return Ok(None);
+        };
+        let mut whole = make_instruction(Opcode::Load, ty);
+        whole.ops[0] = low.ops[0];
+        // No load ends its block, so any block will do here.
+        let place = &mut Place {
+            block,
+            after: last,
+            location: low.location,
+        };
+        self.placed(place, whole).map(Some)
+    }
+
+    /// Whether `end` comes soon after `id` in its block, and nothing between
+    /// the two changes the `ty` at `address`.
+    fn kept_between(
+        &mut self,
+        mut id: InstId,
+        end: InstId,
+        address: Value,
+        ty: Type,
+    ) -> Result<bool, BadAlloc> {
+        const REACH: usize = 8;
+        let at = self.facts_of(address);
+        let key = Self::key_of_facts(at, address, ty);
+        for _ in 0..REACH {
+            id = self.body().instructions[id as usize].next;
+            if id == end {
+                return Ok(true);
+            }
+            let Some(&inst) = self.body().instructions.get(id as usize) else {
+                break;
+            };
+            if may_write_memory(self.c.program(), &inst)
+                && crate::compat::cpp_try!(self.may_clobber(&inst, &key, &at, ty, false))
+            {
+                break;
+            }
+        }
+        Ok(false)
     }
 
     /// `v`, or what replaced it.

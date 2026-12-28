@@ -1289,6 +1289,12 @@ have rewritten it, with a limit, and not only in the next run of the pass: a run
 that finishes what it starts leaves nothing to a second one, which you can leave
 out then. Give instructions that you insert their final form for the same reason.
 
+In `798-a-vector-loaded-in-halves` (`tests/regression/o2`), a vector is copied
+through a variable in two words. Joined in registers, the words take two loads and
+three moves. Load both at once if they lie next to each other and nothing between
+the two loads can write there. The store into the private copy cannot (`signs`),
+but a store through another pointer can (`signs_between`).
+
 In `750-a-variant-found-by-a-mask`, the number of an enum's variant is computed
 from a tag without a branch: `tag - 250` where that is below 2, and 2 anywhere
 else. This is a function in a few pieces, each of them a constant or the tag
