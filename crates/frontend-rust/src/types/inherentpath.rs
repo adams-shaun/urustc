@@ -214,8 +214,10 @@ impl Body<'_, '_> {
         Ok(found)
     }
 
-    /// Prefix `t` of an alias path in normal form when it is a closed
-    /// projection, pending or written; otherwise `t`.
+    /// Prefix `t` of an alias path in normal form. A projection that names a
+    /// parameter takes it too (`Failure::<Buffered<I>>::new()` of `type
+    /// Failure<S> = <S as Source>::Error`): its trait may have an impl that
+    /// covers the parameter.
     pub(super) fn closed_alias_prefix(&mut self, t: T) -> TResult<T> {
         if self.inf.shallow(t).as_canon().is_none()
             && self.inf.has_projection_work()
@@ -234,10 +236,9 @@ impl Body<'_, '_> {
             super::ty::TyKind::Projection { .. }
         );
         match (whole, self.cx.out.types.has_params(ty)) {
-            (true, true) => Ok(t),
             (true, false) => Ok(T::canon(self.cx.normalize_in(ty, None))),
             (false, _) if !self.cx.out.types.has_projections(ty) => Ok(t),
-            (false, _) => {
+            _ => {
                 let env = self.env();
                 Ok(T::canon(self.cx.normalize_keeping(ty, &env)))
             }

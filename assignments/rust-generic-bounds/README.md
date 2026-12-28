@@ -204,6 +204,11 @@ For `fn view<'a>(&'a self) -> Self::View<'a, Self::Id<u16>>`, the
 outlives the borrow. The declaration of `View<'a, T>` therefore requires
 both `Self: 'a` and `T: 'a`.
 
+An impl's own projection has the bounds that the trait declares of it, even if
+its value is [a projection of a parameter](../../validation/suite/rust-generic-bounds/tests/spec/hosted-projection-through-own-impl/main.rs).
+In `type Error = I::Error;`, the bounds come from the trait's declaration of
+`Error`. The impl of the trait must hold first.
+
 A projection outlives a lifetime when every input of its application does, even
 when no bound states it. Apply this in impl headers and associated definitions
 as well as in bodies, including a family application whose Self is itself a
