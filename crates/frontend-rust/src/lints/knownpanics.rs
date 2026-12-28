@@ -21,7 +21,8 @@
 //! body has another promoted constant that it evaluates.
 //!
 //! Few bodies hold an operation on values that may be known, and only those
-//! are followed.
+//! are followed. Two filters find them: one asks what the operands are, the
+//! other traces them through the locals they were stored in.
 
 use super::unsafeops::{Bodies as Sites, grouped_start, site_levels};
 use super::{LResult, Lint, LintError, Linter};
@@ -45,6 +46,9 @@ const PANICS: &str = "this operation will panic at runtime";
 const DEPTH: u32 = 16;
 /// The most fields of an aggregate that is followed.
 const FIELDS: u32 = 64;
+
+/// The most values that are traced to tell whether one may be known.
+const TRACED: u32 = 8;
 
 /// What is known of a value or local.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -113,6 +117,10 @@ pub fn check(
         if !runs || !pass.linted(&record) || !pass.may_know(at) {
             continue;
         }
+        pass.plan(at, &mut scratch);
+        if !pass.traces_known(at, &scratch) {
+            continue;
+        }
         let first = found.len();
         pass.follow(at, &mut scratch, Some(&mut found));
         let Some((def, (file, root))) = owner.filter(|_| found.len() > first) else {
@@ -165,8 +173,17 @@ struct Scratch {
     values: Vec<Known>,
     locals: Vec<Known>,
     follow: Vec<Follow>,
+    /// Per local that is assigned, the last value in the body's order.
+    stored: Vec<u32>,
+    /// Per value that reads a local, whether an assignment before it may
+    /// be in the same block for rustc.
+    near: Vec<bool>,
     /// Per block, how many blocks lead to it.
     entries: Vec<u32>,
+    /// Per block, whether a jump leads to it.
+    joined: Vec<bool>,
+    /// Per local, the last block seen that assigns to it.
+    stored_in: Vec<u32>,
     /// Per block that only one side of a branch leads to, the condition
     /// and its outcome there.
     sides: Vec<Option<(u32, bool)>>,
@@ -235,36 +252,128 @@ impl Pass<'_> {
             Rvalue::Read(Place::Temporary(_)) => true,
             _ => false,
         };
-        let int = |v: u32| ty::as_int(self.b.values[base + v as usize].ty).is_some();
-        let operation = self.b.values[values]
-            .iter()
-            .any(|value| match value.rvalue {
-                Rvalue::Unary {
-                    negate: true,
-                    literal: false,
-                    operand,
-                } => int(operand) && may(operand),
-                Rvalue::Binary { op, left, right } => match op {
-                    BinOp::Add | BinOp::Sub | BinOp::Mul => int(left) && may(right) && may(left),
-                    BinOp::Div | BinOp::Rem | BinOp::Shl | BinOp::Shr => int(left) && may(right),
-                    _ => false,
-                },
-                _ => false,
-            });
-        operation
-            || (self.b.projections[projections].iter())
-                .any(|p| matches!(p.kind, ProjKind::Index(v) if may(v)))
+        self.reports_if(at, may)
     }
 
-    /// Follows the known values of body `at` from its entry, noting what
-    /// is `found`; what the body returns.
+    /// Whether body `at` holds an operation that would be reported for some
+    /// values of those operands that `may` be known.
+    fn reports_if(&self, at: usize, may: impl Fn(u32) -> bool) -> bool {
+        let [_, values, _, _, projections] = self.b.ranges(at);
+        let value = |v: u32| &self.b.values[values.start + v as usize];
+        let int = |v: u32| ty::as_int(value(v).ty);
+        // Most divisors, shifts and indexes are literals that are right.
+        let literal = |v: u32| match value(v).rvalue {
+            Rvalue::Scalar(at) => self.literal(self.b.scalars[at as usize]),
+            _ => None,
+        };
+        let operation = |rvalue: Rvalue| match rvalue {
+            Rvalue::Unary {
+                negate: true,
+                literal: false,
+                operand,
+            } => int(operand).is_some() && may(operand),
+            Rvalue::Binary { op, left, right } => match op {
+                BinOp::Add | BinOp::Sub | BinOp::Mul => {
+                    int(left).is_some() && may(right) && may(left)
+                }
+                BinOp::Div | BinOp::Rem => int(left).is_some_and(|int| match literal(right) {
+                    Some(by) => by == 0 || (int.is_signed() && by == mask(int, self.on)),
+                    None => may(right),
+                }),
+                BinOp::Shl | BinOp::Shr => int(left).is_some_and(|int| match literal(right) {
+                    Some(by) => by >= u128::from(int.bits(self.on)),
+                    None => may(right),
+                }),
+                _ => false,
+            },
+            _ => false,
+        };
+        self.b.values[values.clone()]
+            .iter()
+            .any(|value| operation(value.rvalue))
+            || (0..)
+                .zip(&self.b.projections[projections])
+                .any(|(p, projection)| {
+                    let ProjKind::Index(v) = projection.kind else {
+                        return false;
+                    };
+                    match literal(v) {
+                        Some(index) => self.length(at, p).is_some_and(|length| index >= length),
+                        None => may(v) && self.length(at, p).is_some(),
+                    }
+                })
+    }
+
+    /// Whether an operation of body `at`, whose plan `s` has, reads values
+    /// that the assignments of its locals may make known.
+    fn traces_known(&self, at: usize, s: &Scratch) -> bool {
+        self.reports_if(at, |v| self.traced(at, v, s, 0))
+    }
+
+    /// Whether value `v` of body `at` may be known, as the plan in `s` has
+    /// it. `depth` values were traced to reach this one.
+    fn traced(&self, at: usize, v: u32, s: &Scratch, depth: u32) -> bool {
+        if depth == TRACED {
+            return true;
+        }
+        let record = &self.b.bodies[at];
+        let known = |v: u32| self.traced(at, v, s, depth + 1);
+        match self.b.values[(record.values + v) as usize].rvalue {
+            Rvalue::Scalar(_) | Rvalue::Constant(_) | Rvalue::Assoc { .. } => true,
+            Rvalue::Unary { operand, .. } => known(operand),
+            Rvalue::Cast { value, .. } => known(value),
+            Rvalue::Binary { left, right, .. } => known(right) && known(left),
+            Rvalue::Read(Place::Temporary(value)) => known(value),
+            Rvalue::Read(Place::Local(l)) => match s.follow[l as usize] {
+                Follow::Unset | Follow::Never => false,
+                Follow::Anywhere => s.stored[l as usize] != NONE && known(s.stored[l as usize]),
+                Follow::InBlock => s.near[v as usize],
+            },
+            Rvalue::Read(place) | Rvalue::IsVariant { place, .. } => {
+                self.in_aggregate(at, place, s)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `place` of body `at` may be a part of an aggregate that the
+    /// body makes.
+    fn in_aggregate(&self, at: usize, mut place: Place, s: &Scratch) -> bool {
+        let record = &self.b.bodies[at];
+        let whole = loop {
+            match place {
+                Place::Projection(p) => {
+                    let projection = &self.b.projections[(record.projections + p) as usize];
+                    if matches!(projection.kind, ProjKind::Deref { .. }) {
+                        return false;
+                    }
+                    place = projection.base;
+                }
+                Place::Local(l) => match s.follow[l as usize] {
+                    Follow::Unset | Follow::Never => return false,
+                    Follow::InBlock => return true,
+                    Follow::Anywhere => break s.stored[l as usize],
+                },
+                Place::Temporary(value) => break value,
+                Place::Static(_) => return false,
+            }
+        };
+        whole != NONE
+            && match self.b.values[(record.values + whole) as usize].rvalue {
+                Rvalue::Read(_) | Rvalue::Aggregate { .. } => true,
+                Rvalue::Call { .. } => self.made(at, whole).is_some(),
+                _ => false,
+            }
+    }
+
+    /// Follows the known values of body `at` from its entry, as its plan
+    /// in `s` has them, noting what is `found`; what the body returns.
     fn follow(&mut self, at: usize, s: &mut Scratch, mut found: Option<&mut Found>) -> Known {
         let [locals, values, _, blocks, _] = self.b.ranges(at);
         s.values.clear();
         s.values.resize(values.len(), Known::Nothing);
         s.locals.clear();
         s.locals.resize(locals.len(), Known::Nothing);
-        self.plan(at, s);
         s.visited.clear();
         s.visited.resize(blocks.len(), false);
         s.passing.clear();
@@ -475,15 +584,20 @@ impl Pass<'_> {
         }
     }
 
-    /// How far each local of body `at` is followed, and how many blocks
-    /// lead to each of its blocks.
+    /// How far each local of body `at` is followed, what is assigned to it,
+    /// and how many blocks lead to each of its blocks.
     fn plan(&self, at: usize, s: &mut Scratch) {
-        let [locals, values, stmts, blocks, _] = self.b.ranges(at);
+        let [locals, values, _, blocks, _] = self.b.ranges(at);
         s.entries.clear();
         s.entries.resize(blocks.len(), 0);
         s.sides.clear();
         s.sides.resize(blocks.len(), None);
-        for block in &self.b.blocks[blocks] {
+        s.joined.clear();
+        s.joined.resize(blocks.len(), false);
+        for block in &self.b.blocks[blocks.clone()] {
+            if let Term::Jump(next) | Term::FalseEdge { real: next, .. } = block.term {
+                s.joined[next as usize] = true;
+            }
             let mut enter = |next: u32| s.entries[next as usize] += 1;
             match block.term {
                 Term::Jump(next)
@@ -511,36 +625,55 @@ impl Pass<'_> {
                 _ => Follow::Unset,
             }
         }));
-        for value in &self.b.values[values] {
+        for value in &self.b.values[values.clone()] {
             if let Rvalue::Borrow(place) = value.rvalue
                 && let Some(l) = self.root(at, place)
             {
                 s.follow[l as usize] = Follow::Never;
             }
         }
-        for stmt in &self.b.stmts[stmts] {
-            match stmt.kind {
-                StmtKind::Store { place, .. } => {
-                    if let Some(l) = self.root(at, place) {
-                        let follow = &mut s.follow[l as usize];
-                        *follow = match *follow {
-                            Follow::Unset => Follow::Anywhere,
-                            Follow::Anywhere | Follow::InBlock => Follow::InBlock,
-                            Follow::Never => Follow::Never,
-                        };
+        s.stored.clear();
+        s.stored.resize(s.follow.len(), NONE);
+        s.stored_in.clear();
+        s.stored_in.resize(s.follow.len(), NONE);
+        s.near.clear();
+        s.near.resize(values.len(), false);
+        for (here, block) in (0..).zip(&self.b.blocks[blocks]) {
+            let joined = s.joined[here as usize] && s.entries[here as usize] == 1;
+            for stmt in &self.b.stmts[block.first as usize..block.end as usize] {
+                match stmt.kind {
+                    StmtKind::Value(v) => {
+                        let rvalue = self.b.values[values.start + v as usize].rvalue;
+                        if let Rvalue::Read(Place::Local(l)) = rvalue {
+                            s.near[v as usize] = joined || s.stored_in[l as usize] == here;
+                        }
                     }
-                }
-                StmtKind::Drop { place, .. } => {
-                    if let Some(l) = self.root(at, place) {
-                        s.follow[l as usize] = Follow::Never;
+                    StmtKind::Store { place, value } => {
+                        if let Some(l) = self.root(at, place) {
+                            if place == Place::Local(l) {
+                                s.stored[l as usize] = value;
+                                s.stored_in[l as usize] = here;
+                            }
+                            let follow = &mut s.follow[l as usize];
+                            *follow = match *follow {
+                                Follow::Unset => Follow::Anywhere,
+                                Follow::Anywhere | Follow::InBlock => Follow::InBlock,
+                                Follow::Never => Follow::Never,
+                            };
+                        }
                     }
-                }
-                StmtKind::BindView(view) => {
-                    if let Some(l) = self.root(at, self.b.view_binds[view as usize].place) {
-                        s.follow[l as usize] = Follow::Never;
+                    StmtKind::Drop { place, .. } => {
+                        if let Some(l) = self.root(at, place) {
+                            s.follow[l as usize] = Follow::Never;
+                        }
                     }
+                    StmtKind::BindView(view) => {
+                        if let Some(l) = self.root(at, self.b.view_binds[view as usize].place) {
+                            s.follow[l as usize] = Follow::Never;
+                        }
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
         }
     }
@@ -800,11 +933,20 @@ impl Pass<'_> {
     /// Whether index projection `p` of an array is within it, if both the
     /// index and the length are known.
     fn index(&self, at: usize, p: u32, s: &Scratch) -> Option<bool> {
-        let record = &self.b.bodies[at];
-        let projection = &self.b.projections[(record.projections + p) as usize];
-        let ProjKind::Index(v) = projection.kind else {
+        let first = self.b.bodies[at].projections;
+        let ProjKind::Index(v) = self.b.projections[(first + p) as usize].kind else {
             return None;
         };
+        match s.values[v as usize] {
+            Known::Scalar(index) => Some(index < self.length(at, p)?),
+            _ => None,
+        }
+    }
+
+    /// The length of the array that projection `p` of body `at` is of.
+    fn length(&self, at: usize, p: u32) -> Option<u128> {
+        let record = &self.b.bodies[at];
+        let projection = &self.b.projections[(record.projections + p) as usize];
         let base = match projection.base {
             Place::Local(l) => self.b.locals[(record.locals + l) as usize].ty,
             Place::Projection(p) => self.b.projections[(record.projections + p) as usize].ty,
@@ -814,11 +956,7 @@ impl Pass<'_> {
         let TyKind::Array { len_lo, len_hi, .. } = self.typed.types.kind(base) else {
             return None;
         };
-        let length = u128::from(len_lo) | u128::from(len_hi) << 32;
-        match s.values[v as usize] {
-            Known::Scalar(index) => Some(index < length),
-            _ => None,
-        }
+        Some(u128::from(len_lo) | u128::from(len_hi) << 32)
     }
 
     fn literal(&self, scalar: Scalar) -> Option<u128> {
@@ -880,7 +1018,9 @@ impl Pass<'_> {
         // One that needs itself is an error of its own.
         self.constants.insert(def, None);
         self.open += 1;
-        let returned = self.follow(at as usize, &mut Scratch::default(), None);
+        let mut scratch = Scratch::default();
+        self.plan(at as usize, &mut scratch);
+        let returned = self.follow(at as usize, &mut scratch, None);
         self.open -= 1;
         match returned {
             Known::Scalar(bits) => Some(bits),
