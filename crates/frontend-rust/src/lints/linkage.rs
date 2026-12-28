@@ -18,6 +18,8 @@
 //!   is its header's error);
 //! - a variadic tail needs one too, or a feature and an `unsafe`
 //!   function ([`variadic_definition`]), and there a name;
+//! - a foreign declaration of a compiler's own function
+//!   ([`RESERVED_NAMES`]) needs its feature;
 //! - a foreign function takes no `const`, `async` or `extern` qualifier,
 //!   no type or const parameters, and no export attribute;
 //! - an exported function has no type or const parameters (its own or
@@ -57,6 +59,20 @@ pub const VARIADIC_SAFE: &str = "functions with a C variable argument list must 
 pub const VARIADIC_UNNAMED: &str = "missing pattern for `...` argument";
 pub const IMPORT_MODULE: &str =
     "`wasm_import_module` is incompatible with other arguments in `#[link]` attributes";
+/// The linker names of a compiler's own functions, each prefix with the
+/// feature a crate must request to declare one.
+const RESERVED_NAMES: [(&str, &str, &str); 2] = [
+    (
+        "llvm.",
+        "link_llvm_intrinsics",
+        "linking to LLVM intrinsics is experimental",
+    ),
+    (
+        "__enzyme_",
+        "link_enzyme_intrinsics",
+        "linking to Enzyme intrinsics is experimental",
+    ),
+];
 pub const LINK_CFG_GATE: &str = "conditional native links require the link_cfg crate feature";
 
 /// The exact linker names the attributes select.
@@ -474,6 +490,16 @@ pub fn check_items(linter: &mut Linter<'_>) -> LResult<()> {
         };
         if foreign && qualified && plain_block(k, file, def) {
             return error(FOREIGN_SAFETY);
+        }
+        if foreign
+            && let symbol = linkage.symbol(k, def)
+            && let Some((_, feature, message)) = RESERVED_NAMES
+                .iter()
+                .find(|name| symbol.starts_with(name.0))
+            && !linter.requests(file, feature)
+            && !linter.expanded.state.allows_internal(file, at, feature)
+        {
+            return error(*message);
         }
         if let ItemKind::Function(sig) = item.kind {
             if foreign {

@@ -53,7 +53,7 @@ pub struct Loaded {
     pub no_core: bool,
     /// The gated options' features the crate root enables
     /// ([`Config::cfg_features`]).
-    pub cfg_features: u8,
+    pub cfg_features: u16,
     /// The tools the crate root registers.
     pub tools: crate::configuration::Tools,
     /// The crate's edition.
@@ -294,7 +294,16 @@ fn read_root(
     ast: &syntax::Ast,
     text: &str,
 ) -> Result<(), crate::diagnostics::SourceError> {
-    let attrs = walk::effective_attrs(ast, text, config, ast.root())?;
+    // An attribute may follow the feature that opens its own predicate's
+    // gate: a crate without the feature hears of it once it is configured.
+    let attrs = match walk::effective_attrs(ast, text, config, ast.root()) {
+        Err(_) if config.gate_cfgs => {
+            let mut open = Config::clone(config);
+            open.gate_cfgs = false;
+            walk::effective_attrs(ast, text, &open, ast.root())?
+        }
+        attrs => attrs?,
+    };
     let listed = |name: &str| walk::listed_words(ast, text, &attrs, name);
     let tools = crate::configuration::Tools::registered(listed);
     if tools != config.tools {

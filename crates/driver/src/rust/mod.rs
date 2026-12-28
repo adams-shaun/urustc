@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use urc_codegen_native::native_program::Placement;
-use urc_frontend_rust::configuration::{CfgOption, Config};
+use urc_frontend_rust::configuration::{CfgOption, Config, Platform};
 use urc_frontend_rust::diagnostics;
 use urc_frontend_rust::expand::allocator;
 use urc_frontend_rust::lints::Level;
@@ -425,13 +425,21 @@ fn configuration(options: &Options, types: &[CrateType]) -> Config {
 /// The configuration options beyond the target's and the panic
 /// strategy's.
 fn own_configuration(options: &Options, types: &[CrateType]) -> Vec<CfgOption> {
-    let flag = |name: &str| CfgOption {
+    let option = |name: &str, value: Option<&str>| CfgOption {
         name: name.to_owned(),
-        value: None,
+        value: value.map(str::to_owned),
     };
+    let flag = |name: &str| option(name, None);
     let mut cfg = options.cfg.clone();
+    cfg.push(option("fmt_debug", Some("full")));
+    let model = match options.platform {
+        Platform::Wasm32Wasi => "static",
+        Platform::X86_64Linux | Platform::AArch64Linux => "pic",
+    };
+    cfg.push(option("relocation_model", Some(model)));
     if options.codegen.debug_assertions() {
         cfg.push(flag("debug_assertions"));
+        cfg.push(flag("ub_checks"));
     }
     if options.codegen.overflow_checks() {
         cfg.push(flag("overflow_checks"));

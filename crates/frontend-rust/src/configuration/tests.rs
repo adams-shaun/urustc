@@ -66,6 +66,7 @@ fn course_profile() {
         "target_has_atomic",
         "target_has_atomic_load_store",
         "target_thread_local",
+        "target_has_threads",
         r#"target_arch = "x86_64""#,
         r#"target_os = "linux""#,
         r#"target_env = "gnu""#,
@@ -111,7 +112,7 @@ fn course_profile() {
         r#"panic = "unwind""#,
         r#"target_os = "Linux""#,
         r#"unix = """#,
-        r#"target_object_format = "elf""#,
+        r#"target_object_format = "wasm""#,
         r#"all = "x""#,
     ] {
         assert!(!eval(predicate), "{predicate}");

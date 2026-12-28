@@ -56,7 +56,7 @@ pub struct Demand {
 
 /// The cfg names a documentation predicate may only query with a feature
 /// or a macro allowance of it, as the reference's `doc(cfg)` gate.
-const DOC_GATES: [(&str, &str); 10] = [
+const DOC_GATES: [(&str, &str); 12] = [
     ("sanitize", "cfg_sanitize"),
     ("ub_checks", "cfg_ub_checks"),
     (
@@ -75,6 +75,8 @@ const DOC_GATES: [(&str, &str); 10] = [
         "target_has_reliable_f128_math",
         "cfg_target_has_reliable_f16_f128",
     ),
+    ("target_has_reliable_f16b", "cfg_target_has_reliable_f16b"),
+    ("target_has_threads", "cfg_target_has_threads"),
     ("target_thread_local", "cfg_target_thread_local"),
     ("sanitizer_cfi_generalize_pointers", "cfg_sanitizer_cfi"),
     ("sanitizer_cfi_normalize_integers", "cfg_sanitizer_cfi"),
@@ -314,12 +316,10 @@ impl<'a> Evaluator<'a> {
 impl Evaluator<'_> {
     /// Notes a demanded gated option without the crate feature or an
     /// allowance of the macro that spelled it, which the whole predicate
-    /// reports once valid: the options of [`super::CFG_GATES`] (those of
-    /// rustc's `GATED_CFGS` that have a value here); a documentation
-    /// predicate records each of its gated names for its caller instead. A
-    /// raw name
-    /// (`r#target_has_atomic_load_store`) is gated as its plain spelling
-    /// is (the reference, rustc's E0658).
+    /// reports once valid: the options of [`super::CFG_GATES`]; a
+    /// documentation predicate records each of its gated names for its
+    /// caller instead. A raw name (`r#target_has_atomic_load_store`) is
+    /// gated as its plain spelling is (the reference, rustc's E0658).
     fn gate(&mut self, name: &str, at: u32) -> Result<(), CfgError> {
         if self.single {
             if let Some(&(_, feature)) = DOC_GATES.iter().find(|gate| gate.0 == name) {
@@ -327,7 +327,7 @@ impl Evaluator<'_> {
             }
             return Ok(());
         }
-        if !self.config.gate_cfgs || !name.starts_with("target_") {
+        if !self.config.gate_cfgs {
             return Ok(());
         }
         let mut gates = super::CFG_GATES.iter();

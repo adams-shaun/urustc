@@ -35,8 +35,9 @@ pub struct CfgGate {
     pub message: &'static str,
 }
 
-/// The gates, by their bit in [`Config::cfg_features`].
-pub const CFG_GATES: [CfgGate; 3] = [
+/// The gates, by their bit in [`Config::cfg_features`] (rustc's
+/// `GATED_CFGS`).
+pub const CFG_GATES: [CfgGate; 13] = [
     CfgGate {
         feature: "cfg_target_has_atomic",
         options: &["target_has_atomic_load_store"],
@@ -57,13 +58,66 @@ pub const CFG_GATES: [CfgGate; 3] = [
         options: &["target_thread_local"],
         message: "cfg(target_thread_local) requires cfg_target_thread_local or its actual macro allowance",
     },
+    CfgGate {
+        feature: "cfg_target_has_threads",
+        options: &["target_has_threads"],
+        message: "cfg(target_has_threads) requires cfg_target_has_threads or its actual macro allowance",
+    },
+    CfgGate {
+        feature: "cfg_target_has_reliable_f16b",
+        options: &["target_has_reliable_f16b"],
+        message: "cfg(target_has_reliable_f16b) requires cfg_target_has_reliable_f16b or its actual macro allowance",
+    },
+    CfgGate {
+        feature: "cfg_target_object_format",
+        options: &["target_object_format"],
+        message: "cfg(target_object_format) requires cfg_target_object_format or its actual macro allowance",
+    },
+    CfgGate {
+        feature: "cfg_overflow_checks",
+        options: &["overflow_checks"],
+        message: "cfg(overflow_checks) requires cfg_overflow_checks or its actual macro allowance",
+    },
+    CfgGate {
+        feature: "cfg_ub_checks",
+        options: &["ub_checks"],
+        message: "cfg(ub_checks) requires cfg_ub_checks or its actual macro allowance",
+    },
+    CfgGate {
+        feature: "cfg_contract_checks",
+        options: &["contract_checks"],
+        message: "cfg(contract_checks) requires cfg_contract_checks or its actual macro allowance",
+    },
+    CfgGate {
+        feature: "cfg_sanitize",
+        options: &["sanitize"],
+        message: "cfg(sanitize) requires cfg_sanitize or its actual macro allowance",
+    },
+    CfgGate {
+        feature: "cfg_sanitizer_cfi",
+        options: &[
+            "sanitizer_cfi_generalize_pointers",
+            "sanitizer_cfi_normalize_integers",
+        ],
+        message: "sanitizer CFI cfg requires cfg_sanitizer_cfi or its actual macro allowance",
+    },
+    CfgGate {
+        feature: "cfg_relocation_model",
+        options: &["relocation_model"],
+        message: "cfg(relocation_model) requires cfg_relocation_model or its actual macro allowance",
+    },
+    CfgGate {
+        feature: "fmt_debug",
+        options: &["fmt_debug"],
+        message: "cfg(fmt_debug) requires fmt_debug or its actual macro allowance",
+    },
 ];
 
 /// The bits of the gates whose feature `enabled` finds requested.
-pub fn cfg_features(enabled: impl Fn(&str) -> bool) -> u8 {
+pub fn cfg_features(enabled: impl Fn(&str) -> bool) -> u16 {
     let gates = CFG_GATES.iter().enumerate();
     gates.fold(0, |bits, (at, gate)| {
-        bits | u8::from(enabled(gate.feature)) << at
+        bits | u16::from(enabled(gate.feature)) << at
     })
 }
 
@@ -158,7 +212,7 @@ pub struct Config {
     /// allowance ([`CFG_GATES`]).
     pub gate_cfgs: bool,
     /// The gates whose feature the crate root enables, by bit.
-    pub cfg_features: u8,
+    pub cfg_features: u16,
     /// The tools that the crate root registers.
     pub tools: Tools,
     /// The expanded crate is only listed (`--emit-expanded-crate`): its
@@ -258,7 +312,7 @@ impl Config {
     /// The options only a feature lets a crate name (rustc's
     /// `GATED_CFGS`) are listed when `gated`.
     pub fn list(&self, gated: bool) -> Vec<String> {
-        let listed = |name: &str| gated || !GATED_OPTIONS.contains(&name);
+        let listed = |name: &str| gated || !is_gated(name);
         let mut out: Vec<String> = Vec::new();
         for name in &self.flags {
             let name: &str = name;
@@ -309,8 +363,14 @@ struct Target {
     atomic_cas: bool,
     /// Whether `#[thread_local]` statics are native storage.
     thread_local: bool,
+    /// Whether programs can have threads.
+    threads: bool,
     /// Whether programs have the C library in them.
     static_library: bool,
+    /// Which operations of the 16- and 128-bit floats work everywhere on
+    /// the target: core formats and parses an `f16` only where its own do.
+    reliable_floats: &'static [&'static str],
+    object_format: &'static str,
     /// ABI alignment in bits of the 8-, 16-, 32-, 64- and 128-bit integers.
     integer_align: [u32; 5],
     pointer_align: u32,
@@ -398,6 +458,13 @@ const AARCH64_LINUX: Target = Target {
     arch: "aarch64",
     features: &["neon"],
     max_atomic_width: 128,
+    reliable_floats: &[
+        "target_has_reliable_f16",
+        "target_has_reliable_f16_math",
+        "target_has_reliable_f16b",
+        "target_has_reliable_f128",
+        "target_has_reliable_f128_math",
+    ],
     ..X86_64_LINUX
 };
 
@@ -416,7 +483,15 @@ const X86_64_LINUX: Target = Target {
     max_atomic_width: 64,
     atomic_cas: true,
     thread_local: true,
+    threads: true,
     static_library: false,
+    reliable_floats: &[
+        "target_has_reliable_f16",
+        "target_has_reliable_f16_math",
+        "target_has_reliable_f128",
+        "target_has_reliable_f128_math",
+    ],
+    object_format: "elf",
     integer_align: [8, 16, 32, 64, 128],
     pointer_align: 64,
 };
@@ -438,7 +513,14 @@ const WASM32_WASI: Target = Target {
         "sign-ext",
     ],
     pointer_align: 32,
+    threads: false,
     static_library: true,
+    reliable_floats: &[
+        "target_has_reliable_f16",
+        "target_has_reliable_f16_math",
+        "target_has_reliable_f128",
+    ],
+    object_format: "wasm",
     ..X86_64_LINUX
 };
 
@@ -468,6 +550,13 @@ impl Target {
         if self.thread_local {
             config.insert_flag("target_thread_local");
         }
+        if self.threads {
+            config.insert_flag("target_has_threads");
+        }
+        for name in self.reliable_floats {
+            config.insert_flag(name);
+        }
+        config.insert_value("target_object_format", self.object_format);
         // Atomic widths, as rustc derives them: the bare flags once any
         // width is atomic, then each width (and `ptr` at the pointer
         // width) whose integer alignment equals its size.
@@ -501,22 +590,10 @@ impl Target {
     }
 }
 
-/// Options a crate may name only with a feature.
-const GATED_OPTIONS: &[&str] = &[
-    "contract_checks",
-    "fmt_debug",
-    "overflow_checks",
-    "relocation_model",
-    "sanitize",
-    "target_has_atomic_load_store",
-    "target_has_reliable_f128",
-    "target_has_reliable_f128_math",
-    "target_has_reliable_f16",
-    "target_has_reliable_f16_math",
-    "target_object_format",
-    "target_thread_local",
-    "ub_checks",
-];
+/// Whether a crate may name option `name` only with a feature.
+fn is_gated(name: &str) -> bool {
+    CFG_GATES.iter().any(|gate| gate.options.contains(&name))
+}
 
 /// Options the compiler controls: `--cfg` cannot set them, nor any
 /// `target_*` key.

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-half-floats/main.rs",
+  "source_sha256": "85c313f7b5630d0f9d36ec7449f7396af9245b1c8f83753877aca151608a6a63",
+  "rustc_bootstrap": true,
+  "stdout": "true\ntrue\n1.0: 1.0 1 1e0 1.000 0x3c00\n0.1: 0.1 0.1 1e-1 0.100 0x2e66\n65504: 65500.0 65500 6.55e4 65504.000 0x7bff\n65520: inf inf inf inf 0x7c00\n6e-8: 6e-8 0.00000006 6e-8 0.000 0x0001\n2.9e-8: 0.0 0 0e0 0.000 0x0000\nnan: NaN NaN NaN NaN 0x7e00\n-inf: -inf -inf -inf -inf 0xfc00\n0.333251953125: 0.3333 0.3333 3.333e-1 0.333 0x3555\n3.375 65500.0\n1.414 4.0\ninf\n0.1 0.0999755859375\n0x3ffd5555555555555555555555555555\n"
+}

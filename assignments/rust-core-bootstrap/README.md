@@ -95,6 +95,11 @@ fundamental, so the type is local, and only this crate could make it an
 `Iterator`. The coherence check may therefore conclude that the blanket
 implementation does not apply.
 
+`core` asks its target's configuration what the 16- and 128-bit floats can do.
+Without `target_has_reliable_f16`, it prints an `f16` as hexadecimal bits and
+panics when it should parse one. Set these options once your compiler has the
+operations, and check the [decimal conversions](../../validation/suite/rust-core-bootstrap/tests/spec/hosted-half-floats/main.rs).
+
 When a consumer exposes a layout problem, compare a default rust-aggregate-layout enum with
 a representation-qualified control. Check the tag and payload offsets in
 the layout view, emitted loads and imported metadata before applying a more
