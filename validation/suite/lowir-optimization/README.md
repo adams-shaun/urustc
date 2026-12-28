@@ -1276,6 +1276,12 @@ bits. Both have the same low bits, so give them one value number. Take the first
 cut away only if the second one was its only reader. With other readers it stays
 anyway, and the word would have to be kept beside it.
 
+The first cut stays when it takes a half out of an `i128`. In
+`796-a-byte-of-a-half` (`tests/regression/o2`), a pair arrives in one `i128` and
+only a byte of its second half is needed. The half is a word that already lies in
+a register. A byte cut from the `i128` needs the shift of all 128 bits first, and
+most processors have no register to do that in.
+
 In `750-a-variant-found-by-a-mask`, the number of an enum's variant is computed
 from a tag without a branch: `tag - 250` where that is below 2, and 2 anywhere
 else. This is a function in a few pieces, each of them a constant or the tag

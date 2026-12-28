@@ -1,0 +1,46 @@
+global @out : obj<8x8> [binding=internal] = {
+  i64 0
+}
+
+function @tag_of(%pair : i128) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = convert trunc i64 i128 %pair
+    %t2 = binary ushr i128 %pair, 64
+    %t3 = convert trunc i64 i128 %t2
+    %tag = convert trunc u8 i64 %t3
+    %wide = convert zext i64 u8 %tag
+    %sum = binary add i64 %wide, %t1
+    %t7 = cmp ult u8 %tag, 7
+    %t8 = select i64 %t7, %sum, 0
+    return i64 %t8
+}
+function @first_byte(%pair : i128, %at : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    %t1 = convert trunc i64 i128 %pair
+    %b = convert trunc u8 i64 %t1
+    store u8 %b, %at
+    return void
+}
+function @one_word(%w : i64, %at : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    %b = convert trunc u8 i64 %w
+    store u8 %b, %at
+    return void
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %out = addr @out
+    %a = call i64 @tag_of(14259333168977483399208)
+    call void @first_byte(14259333168977483399208, %out)
+    %b = load u8 %out
+    call void @one_word(1027, %out)
+    %bw = convert zext i64 u8 %b
+    %s = binary add i64 %a, %bw
+    %c = load u8 %out
+    %cw = convert zext i64 u8 %c
+    %t = binary add i64 %cw, %s
+    %ok = cmp eq i64 %t, 88
+    %t10 = cmp eq i64 %ok, 0
+    %t11 = convert trunc i32 i64 %t10
+    return i32 %t11
+}

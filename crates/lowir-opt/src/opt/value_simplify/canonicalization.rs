@@ -1070,10 +1070,13 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             None
         };
         // The first cut goes away unless something else reads it. Then this
-        // value stays a part of it, so that the wide one can end there.
+        // value stays a part of it, so that the wide one can end there. The
+        // halves of a 128-bit value are words with registers of their own, and
+        // a narrow part of one is cut from the half.
         if op == ConvertOp::Trunc
             && self.uses.get(inst.ops[0].index as usize) == Some(&1)
             && let Some(whole) = self.twice_cut(&inst)
+            && convert_source_type(&whole).kind() != TypeKind::I128
         {
             self.count_reader(inst.ops[0], whole.ops[0]);
             *self.inst_mut(id) = whole;

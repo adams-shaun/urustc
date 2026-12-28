@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+none(/convert trunc u8 i128/) in @tag_of
+count(/convert trunc i64 i128/) == 2 in @tag_of
+none(/convert trunc u8 i128/) in @first_byte
+# One cut is enough in a word.
+count(/convert trunc/) == 1 in @one_word
