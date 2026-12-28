@@ -188,7 +188,10 @@ impl Body<'_, '_> {
             let t = self.tuple_element(node, item, at, &expected, (open, borrowed));
             self.sem.consumer = outer;
             match t {
-                Ok(t) => types.push(t),
+                Ok(t) => {
+                    self.inf.mark_sized(t);
+                    types.push(t);
+                }
                 Err(error) => {
                     typed = Err(error);
                     break;

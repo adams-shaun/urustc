@@ -69,6 +69,27 @@ fn main() {
     let _: i8 = pinned;
     println!("{pointer:?} {nested:?} {place:?}");
 
+    // The reference can come from a local, a call or a tuple.
+    let mut square = Default::default();
+    let reference = &mut square;
+    let shape: &mut dyn Shape = reference;
+    shape.grow();
+    let pointer: *mut dyn Shape = &mut square;
+    // SAFETY: `square` is alive, and nothing else refers to it.
+    unsafe { (*pointer).grow() };
+    let shape = Some(&square).unwrap() as &dyn Shape;
+    println!("{}", shape.area());
+    let _: Square = square;
+    let pair = ("6".parse().unwrap(), "7".parse().unwrap());
+    let numbers: [&dyn Debug; 2] = [&pair.0, &pair.1];
+    let _: (u8, f32) = pair;
+    println!("{numbers:?}");
+    let print = |value| {
+        let object: &dyn Debug = &value;
+        println!("{object:?}");
+    };
+    print(Some(8));
+
     #[cfg(undecided)]
     {
         let value = Default::default();

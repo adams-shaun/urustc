@@ -99,7 +99,9 @@ existing LowIR backend contract.
 - The source of a coercion can have an [open type](../../validation/suite/rust-trait-objects/tests/spec/hosted-objects-of-open-types/main.rs),
   as in `let x = Default::default(); let y: &dyn Debug = &x;`. Record the
   conversion with the variable. Choose the vtable and prove the bounds once a
-  later use or a default decides the type.
+  later use or a default decides the type. A type that has to be sized, as those
+  of locals, tuple elements and `T` in `fn f<T>()` are, can't become `dyn Debug`
+  itself. Mark its variable, so that every reference to it converts.
 - A [provided method](../../validation/suite/rust-trait-objects/tests/spec/hosted-default-bodies-for-objects/main.rs) also has an
   instance for `Self = dyn Trait`, called as `T::method(value)` with an unsized
   `T`. Its body then calls the other methods through the vtable.

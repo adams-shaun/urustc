@@ -2265,6 +2265,7 @@ impl<'c, 'a> Body<'c, 'a> {
                 let Some(&def) = self.cx.def_at.get(&key) else {
                     return Err(self.error(pat, UNSUPPORTED));
                 };
+                self.inf.mark_sized(t);
                 self.locals.insert(def, t);
                 self.bindings.push((def, t));
                 self.fact(pat, PFact::Binding(def));

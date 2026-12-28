@@ -864,7 +864,10 @@ impl Body<'_, '_> {
             (false, _, Mode::RefMut) => Capture::RefMut,
         };
         let (local, region) = match capture {
-            Capture::Value => (input, NONE),
+            Capture::Value => {
+                self.inf.mark_sized(input);
+                (input, NONE)
+            }
             Capture::Ref | Capture::RefMut => {
                 self.packed_binding(pat);
                 let region = self.fresh_region(pat, "pattern-borrow");

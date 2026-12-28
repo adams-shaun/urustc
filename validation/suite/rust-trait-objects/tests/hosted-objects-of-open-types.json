@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-objects-of-open-types/main.rs",
-  "source_sha256": "1f4f081d32831710f9ba172f72dac0ba983dfffbfabe1be4fb5bc6846fca4871",
+  "source_sha256": "7b45987f9d3b570dcb4e5fb77d34a8477ed9dcfe41294ac446b3af88e71a1071",
   "opponents": [
     {
       "cfg": "undecided",
@@ -16,5 +16,5 @@
       "oracle": "trait obligation requires"
     }
   ],
-  "stdout": "4\nSquare(2)\n17\n17\n3\n3 RefCell { value: 4 } -5\ndrop 2\n"
+  "stdout": "4\nSquare(2)\n17\n17\n3\n3 RefCell { value: 4 } -5\n4\n[6, 7.0]\nSome(8)\ndrop 2\ndrop 2\n"
 }

@@ -18,6 +18,16 @@ impl Infer {
         }
     }
 
+    /// Notes that `t`, if unknown yet, will be a sized type: a local's or a
+    /// tuple element's.
+    pub fn mark_sized(&mut self, t: T) {
+        if let View::Var(var) = self.view_shallow_var(t) {
+            let root = self.root(var);
+            self.save(root);
+            self.vars[root as usize].sized = true;
+        }
+    }
+
     /// A variable for a call's type argument that must be sized.
     fn new_sized_var(&mut self) -> T {
         let t = self.new_var(VarKind::General);
@@ -36,7 +46,7 @@ impl Infer {
     }
 
     /// Whether `t` is an unbound variable of a sized type
-    /// ([`Infer::new_sized_var`]).
+    /// ([`Infer::new_sized_var`], [`Infer::mark_sized`]).
     pub fn is_sized_var(&mut self, t: T) -> bool {
         match self.view_shallow_var(t) {
             View::Var(var) => {

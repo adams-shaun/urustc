@@ -456,10 +456,6 @@ impl<'c, 'a> Body<'c, 'a> {
         if from.as_canon().is_none()
             && let (View::Reference(m1, r1, x), View::Reference(m2, r2, y)) = (source, target)
         {
-            if (m1 || !m2) && self.open_local(node, x, y) {
-                self.open_object(node, (from, to), (m1, x), (m2, y));
-                return Ok(());
-            }
             // Its resolution below interns the borrowed value's type, after
             // the closures it holds ([`Body::list_pending_closures`]).
             if self.cx.semantics && !self.sem.closure_exits.is_empty() {
