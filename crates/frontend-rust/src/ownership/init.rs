@@ -912,8 +912,8 @@ impl<'a> Analysis<'a> {
         let record = self.b.locals[self.locals + local as usize];
         if !record.mutable && Self::test(&self.s.cur_written, local) {
             match self.captured_binding(place) {
-                Some(true) => {}
-                Some(false) => self.violation(source, IMMUTABLE_CAPTURED),
+                Some((_, true)) => {}
+                Some(_) => self.violation(source, IMMUTABLE_CAPTURED),
                 None => self.violation(source, IMMUTABLE),
             }
         }
@@ -979,25 +979,48 @@ impl<'a> Analysis<'a> {
         self.copy.is_union(self.typed, ty)
     }
 
-    /// For a write of `place` in a closure body's owned environment,
-    /// whether the by-value capture it selects is of a mutable binding.
-    fn captured_binding(&self, mut place: Place) -> Option<bool> {
+    /// For a write of `place` in a closure body's owned environment, the
+    /// binding of the by-value capture it selects and whether that is
+    /// mutable.
+    fn captured_binding(&self, mut place: Place) -> Option<(u32, bool)> {
         while let Place::Projection(p) = place {
             let proj = self.b.projections[self.projections + p as usize];
             if let ProjKind::Field(f) = proj.kind
-                && let Some(mutable) = self.capture_binding(proj.base, f)
+                && let Some(captured) = self.capture_binding(proj.base, f)
             {
-                return Some(mutable);
+                return Some(captured);
             }
             place = proj.base;
         }
         None
     }
 
+    /// [`Self::captured_binding`] of `place` in a closure body's borrowed
+    /// environment, unless it lies behind what the capture points to; what
+    /// a box holds is the box's own.
+    fn borrowed_capture(&self, mut place: Place) -> Option<(u32, bool)> {
+        let mut field = None;
+        while let Place::Projection(p) = place {
+            let proj = self.b.projections[self.projections + p as usize];
+            place = proj.base;
+            match proj.kind {
+                ProjKind::Field(f) => field = Some(f),
+                ProjKind::Deref { .. } => {
+                    let captured = field.and_then(|f| self.capture_binding(place, f));
+                    if captured.is_some() || !self.is_box(place) {
+                        return captured;
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
     /// Where `held` is the closure whose body this is, or that a future of
-    /// an async closure's call holds in its last field, whether the
-    /// by-value capture in field `f` is of a mutable binding.
-    fn capture_binding(&self, held: Place, f: u32) -> Option<bool> {
+    /// an async closure's call holds in its last field, the binding of the
+    /// by-value capture in field `f` and whether that is mutable.
+    fn capture_binding(&self, held: Place, f: u32) -> Option<(u32, bool)> {
         let closures = &self.typed.closures;
         let mut id = self.b.bodies[self.at].closure;
         if id == NONE {
@@ -1029,14 +1052,15 @@ impl<'a> Analysis<'a> {
         }
         let d = &self.k.defs[c.root as usize];
         let ast = &self.k.files[d.file as usize].ast;
-        Some(matches!(
+        let mutable = matches!(
             ast.node(crate::syntax::NodeId::from_index(d.node)).kind,
             crate::syntax::Kind::Binding {
                 mutable: true,
                 by_ref: false,
                 ..
             }
-        ))
+        );
+        Some((c.root, mutable))
     }
 
     /// A mutable borrow (`&mut`, `ref mut`) of an immutable local's own
@@ -1054,6 +1078,15 @@ impl<'a> Analysis<'a> {
             return;
         }
         let chain = self.chain(place);
+        // A by-value capture is as mutable as its binding in a borrowed
+        // environment too (`move || names.push(name)` called twice).
+        if chain.referent
+            && let Some((root, false)) = self.borrowed_capture(place)
+            && !self.unique_capture(source, root)
+        {
+            self.violation(source, IMMUTABLE_CAPTURED_BORROW);
+            return;
+        }
         // What a box holds is as mutable as the place of the box.
         let (Place::Local(local), false) = (chain.root, chain.referent) else {
             return;
@@ -1082,8 +1115,9 @@ impl<'a> Analysis<'a> {
             // (std's `lazy_resolve`: `capture.frames.iter_mut()` in a
             // `move` closure over `mut capture`).
             match self.captured_binding(place) {
-                Some(true) => {}
-                Some(false) => self.violation(source, IMMUTABLE_CAPTURED_BORROW),
+                Some((_, true)) => {}
+                Some((root, false)) if self.unique_capture(source, root) => {}
+                Some(_) => self.violation(source, IMMUTABLE_CAPTURED_BORROW),
                 None => self.permission(source, IMMUTABLE_BORROW),
             }
         }
@@ -1154,7 +1188,7 @@ impl<'a> Analysis<'a> {
                 // borrowed environment it is as mutable as the binding
                 // (`captures/immutable-owned-field`).
                 if let Some(f) = field
-                    && self.capture_binding(proj.base, f) == Some(false)
+                    && let Some((_, false)) = self.capture_binding(proj.base, f)
                 {
                     self.violation(source, IMMUTABLE_CAPTURED);
                     break;

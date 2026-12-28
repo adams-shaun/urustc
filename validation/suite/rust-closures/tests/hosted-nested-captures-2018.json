@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2018",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-nested-captures-2018/main.rs",
+  "source_sha256": "13264129605eaf1131823f33a0bb46bc67142a17886e72111e29ca2ed8164bc7",
+  "opponents": [
+    {
+      "cfg": "shared",
+      "oracle": "cannot mutably borrow an immutable captured binding"
+    },
+    {
+      "cfg": "not_mut",
+      "oracle": "cannot mutably borrow an immutable captured binding"
+    }
+  ],
+  "stdout": "(11, 3)\n1 2\n"
+}

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-captures-need-mutable-bindings/main.rs",
+  "source_sha256": "f0cf2821b24000a16f3390ca26e113bb3ef4d9da9ea7b5437190f7d55a07fb86",
+  "opponents": [
+    {
+      "cfg": "not_mut",
+      "oracle": "cannot mutably borrow an immutable captured binding"
+    },
+    {
+      "cfg": "not_mut_nested",
+      "oracle": "cannot mutably borrow an immutable captured binding"
+    },
+    {
+      "cfg": "not_mut_call",
+      "oracle": "cannot mutably borrow an immutable captured binding"
+    },
+    {
+      "cfg": "not_mut_field",
+      "oracle": "cannot mutably borrow an immutable captured binding"
+    }
+  ],
+  "stdout": "2 3\n4 10\n1 2\n4\n"
+}

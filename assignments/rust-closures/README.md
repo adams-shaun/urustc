@@ -202,6 +202,12 @@ LowIR instances.
   lifetimes; an unused owner parameter must not create a fictitious capture.
   A value under [attributes](../../validation/suite/rust-closures/tests/spec/hosted-attributed-field-captures/main.rs)
   captures what it uses, unless `cfg` removes it.
+- A closure that owns a binding changes it in place, so the binding has to be
+  [declared `mut`](../../validation/suite/rust-closures/tests/spec/hosted-captures-need-mutable-bindings/main.rs). This holds
+  for a `move` closure and for the closures inside it. Writing through a
+  captured `&mut` needs no `mut`. Before edition 2021 a closure captures the
+  whole variable: one [inside a `move` closure](../../validation/suite/rust-closures/tests/spec/hosted-nested-captures-2018/main.rs)
+  borrows the captured `&mut` uniquely and writes through it.
 - Determine Fn, FnMut and FnOnce from the closure body's use of its captures.
   A `move` closure may still implement Fn or FnMut. Implement the call-trait
   hierarchy, complete argument tuples and Output, generic bounds, method
