@@ -20,6 +20,8 @@
 //! region (unless the reference names an outer binder) and each
 //! aggregate's predicates.
 
+use std::ops::Range;
+
 use super::Rx;
 use super::graph::{Rg, STATIC};
 use super::rty::{self, RTy};
@@ -555,8 +557,8 @@ impl Rx<'_> {
         params.clear();
         let mut tests = Tests::default();
         self.components(ty, bound, &mut seen, out, &mut params, &mut tests);
-        while let Some((projection, targs)) = tests.captured.pop() {
-            let own = self.rt.import_same(&self.typed.types, projection);
+        while let Some((captured, regions, targs)) = tests.captured.pop() {
+            let own = self.captured_type(captured, &regions);
             let own = self.rt.substitute_all(own, &[], targs);
             if seen.insert(own) {
                 self.components(own, bound, &mut seen, out, &mut params, &mut tests);
@@ -658,12 +660,19 @@ impl Rx<'_> {
             // components of `tupled_upvars_ty`): its fields' regions
             // and the enclosing arguments its fields name.
             TyKind::Closure { id, args, targs } => {
-                for &raw in self.rt.list(args) {
-                    region(Region::from_raw(raw), seen, out);
-                }
-                let named = closure_params(self.typed, id, |projection| {
-                    tests.captured.push((projection, targs))
+                let environment = self.rt.list(args);
+                let mut apart: Vec<Range<usize>> = Vec::new();
+                let named = self.closure_params(id, environment.len(), |captured, at| {
+                    let regions = environment[at.clone()].iter();
+                    let regions = regions.map(|&raw| Region::from_raw(raw)).collect();
+                    tests.captured.push((captured, regions, targs));
+                    apart.push(at);
                 });
+                for (at, &raw) in environment.iter().enumerate() {
+                    if !apart.iter().any(|of| of.contains(&at)) {
+                        region(Region::from_raw(raw), seen, out);
+                    }
+                }
                 for (at, &item) in self.rt.list(targs).to_vec().iter().enumerate() {
                     if named.get(at).copied().unwrap_or(true) {
                         child(self, item, seen, out, params, tests);
@@ -713,6 +722,152 @@ impl Rx<'_> {
             TyKind::Param { .. } => params.push(ty),
             TyKind::ConstParam { .. } | TyKind::ConstValue { .. } => {}
         }
+    }
+
+    /// Type `captured`, which a closure's fields name, with `regions`, those
+    /// it names in the order of [`rty::visit_free`].
+    fn captured_type(&mut self, captured: TyId, regions: &[Region]) -> RTy {
+        let types = &self.typed.types;
+        if regions.is_empty() {
+            return self.rt.import_same(types, captured);
+        }
+        // (A closure's type names those of its environment first.)
+        let environment = match types.kind(captured) {
+            TyKind::Closure { id, args, .. } if args == List::EMPTY => rty::env_regions(types, id),
+            _ => 0,
+        };
+        let (environment, named) = regions.split_at(environment);
+        let mut named = named.iter();
+        let own = (self.rt).import(types, captured, &mut |r, depth| match r.as_bound() {
+            Some((d, _)) if d < depth => r,
+            _ => named.next().copied().unwrap_or(r),
+        });
+        match self.rt.kind(own) {
+            TyKind::Closure { id, targs, .. } if !environment.is_empty() => {
+                let args: Vec<u32> = environment.iter().map(|r| r.raw()).collect();
+                let args = self.rt.t.intern_list(&args);
+                self.rt.t.intern(TyKind::Closure { id, args, targs })
+            }
+            _ => own,
+        }
+    }
+
+    /// Per enclosing type argument of closure `id`, whether its
+    /// environment's fields name it: only those are the closure's
+    /// components. A projection, a bounded opaque type or another closure
+    /// that the fields name is a component itself, given to `captured` with
+    /// the place of its regions among the closure's `count`.
+    fn closure_params(
+        &self,
+        id: u32,
+        count: usize,
+        mut captured: impl FnMut(TyId, Range<usize>),
+    ) -> Vec<bool> {
+        let types = &self.typed.types;
+        let Some(shape) = types.closures.get(id as usize) else {
+            return Vec::new();
+        };
+        let n = types.list(shape.identity).len();
+        let mut named = vec![false; n];
+        // (An async closure's future lists its regions otherwise.)
+        let placed = !shape.is_call_future() && rty::env_regions(types, id) == count;
+        // The regions met, those `depth` binders down that are free there.
+        let mut at = 0;
+        let free = |regions: &[u32], depth: u32| {
+            let own = |raw: u32| {
+                Region::from_raw(raw)
+                    .as_bound()
+                    .is_some_and(|b| b.0 < depth)
+            };
+            regions.iter().filter(|&&raw| !own(raw)).count()
+        };
+        let mut stack: Vec<(TyId, u32)> = Vec::new();
+        let push = |stack: &mut Vec<(TyId, u32)>, list: List, depth: u32| {
+            stack.extend(types.list(list).iter().rev().map(|&t| (t, depth)));
+        };
+        push(&mut stack, shape.fields, 0);
+        let mut budget = 1u32 << 16;
+        while let Some((t, depth)) = stack.pop() {
+            budget = budget.saturating_sub(1);
+            if budget == 0 {
+                return vec![true; n];
+            }
+            if let Some(at) = types.list(shape.identity).iter().position(|&p| p == t) {
+                named[at] = true;
+                continue;
+            }
+            let apart = match types.kind(t) {
+                TyKind::Projection { .. } => true,
+                TyKind::Closure { targs, .. } => {
+                    // (It holds what its own fields name.)
+                    if placed && depth == 0 && rty::all_in_order(types, targs) {
+                        let from = at;
+                        rty::visit_free(types, t, 0, &mut budget, &mut |_| at += 1);
+                        captured(t, from..at);
+                        continue;
+                    }
+                    false
+                }
+                TyKind::Opaque { id, .. } => {
+                    let bounds = self.rt.opaque_bounds.get(id as usize);
+                    bounds.is_some_and(|bounds| !bounds.is_empty())
+                }
+                _ => false,
+            };
+            if apart {
+                if !types.has_regions(t) {
+                    captured(t, 0..0);
+                    continue;
+                }
+                if placed && depth == 0 && rty::in_order(types, t) {
+                    let from = at;
+                    rty::visit_free(types, t, 0, &mut budget, &mut |_| at += 1);
+                    captured(t, from..at);
+                    continue;
+                }
+            }
+            match types.kind(t) {
+                TyKind::Tuple(items) => push(&mut stack, items, depth),
+                TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } | TyKind::Slice(elem) => {
+                    stack.push((elem, depth))
+                }
+                TyKind::Pointer { pointee, .. } => stack.push((pointee, depth)),
+                TyKind::Reference {
+                    region, referent, ..
+                } => {
+                    at += free(&[region.raw()], depth);
+                    stack.push((referent, depth));
+                }
+                TyKind::Function { params, result, .. } => {
+                    stack.push((result, depth + 1));
+                    push(&mut stack, params, depth + 1);
+                }
+                TyKind::Closure { id, args, targs } if args == List::EMPTY => {
+                    at += rty::env_regions(types, id);
+                    push(&mut stack, targs, depth);
+                }
+                TyKind::Adt { args, targs, .. }
+                | TyKind::FnItem { args, targs, .. }
+                | TyKind::Projection { args, targs, .. }
+                | TyKind::Opaque { args, targs, .. }
+                | TyKind::Closure { args, targs, .. } => {
+                    at += free(types.list(args), depth);
+                    push(&mut stack, targs, depth);
+                }
+                TyKind::Dynamic {
+                    shape,
+                    args,
+                    targs,
+                    region,
+                } => {
+                    let inner = depth + types.object_level(types.list(shape));
+                    at += free(&[region.raw()], depth) + free(types.list(args), inner);
+                    push(&mut stack, targs, inner);
+                }
+                _ => {}
+            }
+        }
+        named
     }
 
     /// Whether `ty` names a bound region of a binder outside it.
@@ -937,56 +1092,6 @@ impl Rx<'_> {
     }
 }
 
-/// Per enclosing type argument of closure `id`, whether its environment's
-/// fields name it: only those are the closure's components. A projection
-/// the fields name without regions is a component of its own, given to
-/// `captured`.
-fn closure_params(
-    typed: &crate::types::Typed,
-    id: u32,
-    mut captured: impl FnMut(TyId),
-) -> Vec<bool> {
-    let types = &typed.types;
-    let Some(shape) = types.closures.get(id as usize) else {
-        return Vec::new();
-    };
-    let n = types.list(shape.identity).len();
-    let mut named = vec![false; n];
-    let mut stack: Vec<TyId> = types.list(shape.fields).to_vec();
-    let mut budget = 1u32 << 16;
-    while let Some(t) = stack.pop() {
-        budget = budget.saturating_sub(1);
-        if budget == 0 {
-            return vec![true; n];
-        }
-        if let Some(at) = types.list(shape.identity).iter().position(|&p| p == t) {
-            named[at] = true;
-            continue;
-        }
-        match types.kind(t) {
-            TyKind::Projection { .. } if !types.has_regions(t) => captured(t),
-            TyKind::Tuple(items) => stack.extend_from_slice(types.list(items)),
-            TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } | TyKind::Slice(elem) => {
-                stack.push(elem)
-            }
-            TyKind::Pointer { pointee, .. } => stack.push(pointee),
-            TyKind::Reference { referent, .. } => stack.push(referent),
-            TyKind::Function { params, result, .. } => {
-                stack.extend_from_slice(types.list(params));
-                stack.push(result);
-            }
-            TyKind::Adt { targs, .. }
-            | TyKind::FnItem { targs, .. }
-            | TyKind::Projection { targs, .. }
-            | TyKind::Opaque { targs, .. }
-            | TyKind::Closure { targs, .. }
-            | TyKind::Dynamic { targs, .. } => stack.extend_from_slice(types.list(targs)),
-            _ => {}
-        }
-    }
-    named
-}
-
 /// What [`Rx::enter_signature`] changed: how many implied bounds there
 /// were, and the parameters' regions when others stand for them.
 pub struct Outer {
@@ -1005,8 +1110,9 @@ pub struct Outer {
 #[derive(Default)]
 pub(super) struct Tests {
     pub declared: Vec<(Rg, Rg)>,
-    /// The projections a closure's fields name, with its type arguments.
-    captured: Vec<(TyId, List)>,
+    /// The types a closure's fields name that are components of their own,
+    /// with their regions and the closure's type arguments.
+    captured: Vec<(TyId, Vec<Region>, List)>,
     fallback: Vec<(Rg, Rg)>,
     assumed: Vec<RTy>,
     pub projected: Vec<RTy>,

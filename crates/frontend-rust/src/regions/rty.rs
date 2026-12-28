@@ -1299,6 +1299,33 @@ pub fn visit_free(
     visit_origins(types, ty, depth, budget, &mut |r, _| f(r));
 }
 
+/// Whether an import of `ty` maps its regions in [`visit_free`]'s order: a
+/// closure's type may be without its own, and an object's bound comes last.
+pub fn in_order(types: &Types, ty: TyId) -> bool {
+    match types.kind(ty) {
+        TyKind::Closure { .. } | TyKind::Dynamic { .. } => false,
+        TyKind::Array { elem, .. }
+        | TyKind::Slice(elem)
+        | TyKind::ArrayN { elem, .. }
+        | TyKind::Pointer { pointee: elem, .. }
+        | TyKind::Reference { referent: elem, .. } => in_order(types, elem),
+        TyKind::Function { params, result, .. } => {
+            all_in_order(types, params) && in_order(types, result)
+        }
+        TyKind::Tuple(items)
+        | TyKind::FnItem { targs: items, .. }
+        | TyKind::Adt { targs: items, .. }
+        | TyKind::Projection { targs: items, .. }
+        | TyKind::Opaque { targs: items, .. } => all_in_order(types, items),
+        _ => true,
+    }
+}
+
+/// [`in_order`] of each type of `list`.
+pub fn all_in_order(types: &Types, list: List) -> bool {
+    types.list(list).iter().all(|&t| in_order(types, t))
+}
+
 /// [`visit_free`] with each region's origin: a closure's environment or
 /// the type itself ([`Origin::Call`]).
 pub fn visit_origins(

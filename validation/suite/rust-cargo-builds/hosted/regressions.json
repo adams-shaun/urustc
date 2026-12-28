@@ -1330,6 +1330,7 @@
     "pa21/tests/hosted-projections-in-hidden-types.json",
     "pa23/tests/hosted-casts-between-objects.json",
     "pa23/tests/hosted-supertrait-equalities.json",
+    "pa24/tests/hosted-captured-projections-outlive.json",
     "pa24/tests/hosted-captures-need-mutable-bindings.json",
     "pa24/tests/hosted-closure-type-tests.json",
     "pa24/tests/hosted-deferred-closure-captures.json",
