@@ -159,6 +159,11 @@ pub struct Rx<'a> {
     /// ([`projbound`]): a failure of one is a type's.
     implied: Vec<(RTy, Rg)>,
     implied_tests: Vec<(Rg, Rg)>,
+    /// How many of `implied` the body itself has, while a closure in it adds
+    /// its own.
+    body_implied: Option<usize>,
+    /// The projections of the regions made under a closure's own bounds.
+    closure_aliases: FxMap<Rg, RTy>,
     /// The `long: short` requirements a use's impl header's lifetime
     /// alias equations gave (a failure through one is reported as the
     /// caller's debt, [`ALIAS_EQUATIONS`]).
@@ -413,6 +418,8 @@ impl<'a> Rx<'a> {
             type_tests: Vec::new(),
             implied: Vec::new(),
             implied_tests: Vec::new(),
+            body_implied: None,
+            closure_aliases: FxMap::default(),
             alias_tests: Vec::new(),
             closed_tests: Vec::new(),
             dispatch_tests: Vec::new(),
@@ -460,6 +467,8 @@ impl Rx<'_> {
         self.type_tests.clear();
         self.implied.clear();
         self.implied_tests.clear();
+        self.body_implied = None;
+        self.closure_aliases.clear();
         self.alias_tests.clear();
         self.closed_tests.clear();
         self.dispatch_tests.clear();
@@ -1391,6 +1400,13 @@ impl Rx<'_> {
         })
     }
 
+    fn checked(&mut self, scratch: &mut CheckScratch) -> Result<Option<u32>, ()> {
+        scratch.path.clear();
+        scratch.tests.clear();
+        scratch.tests.extend_from_slice(&self.type_tests);
+        self.g.check(scratch)
+    }
+
     /// Checks the body just built.
     fn check_built(&mut self, source: (u32, u32), scratch: &mut CheckScratch) -> TResult<()> {
         scratch.path.clear();
@@ -1410,9 +1426,11 @@ impl Rx<'_> {
             .iter()
             .map(|p| (p.edges.start, p.edges.end));
         scratch.prefer.extend(premises);
-        scratch.tests.clear();
-        scratch.tests.extend_from_slice(&self.type_tests);
-        match self.g.check(scratch) {
+        let mut checked = self.checked(scratch);
+        while matches!(checked, Ok(Some(_))) && self.leave_closures(scratch) {
+            checked = self.checked(scratch);
+        }
+        match checked {
             Ok(None) => {}
             Ok(Some(_)) if self.deferred && self.of_closures(file, &scratch.path) => {
                 return Err(TypeError::new(file, span(node).lo, DEFERRED));

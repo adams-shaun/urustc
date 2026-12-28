@@ -1311,6 +1311,7 @@
     "pa20/tests/hosted-mutual-impls-reject.json",
     "pa21/tests/hosted-opaque-bounds.json",
     "pa23/tests/hosted-supertrait-equalities.json",
+    "pa24/tests/hosted-closure-type-tests.json",
     "pa24/tests/hosted-deferred-closure-captures.json",
     "pa24/tests/hosted-if-let-captures.json",
     "pa25/tests/hosted-const-projected-alignment.json",

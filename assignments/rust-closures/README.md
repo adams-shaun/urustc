@@ -138,6 +138,9 @@ LowIR instances.
   are independent. Check the type formed by [calling the closure](../../validation/suite/rust-closures/tests/spec/callback-contracts/result.rs)
   or [inferring a generic argument](../../validation/suite/rust-closures/tests/spec/callback-contracts/inferred.rs)
   from its signature.
+  When a closure can't prove `T::Out<'x>: 'static`, ask the function
+  around it, [which decides with its own bounds](../../validation/suite/rust-closures/tests/spec/hosted-closure-type-tests/main.rs).
+  With `type Out<'a>: 'a` as the only one, `'x` has to be `'static`.
   In an [immediate call](../../validation/suite/rust-closures/tests/spec/immediate-object/inferred.rs), the
   argument can fill in an omitted type inside a closure's written parameter
   before a method is selected through one of its fields. Preserve the

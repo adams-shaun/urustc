@@ -2495,7 +2495,7 @@ pub(super) struct Closure {
 }
 
 impl Closure {
-    fn new(g: &Graph) -> Closure {
+    pub(super) fn new(g: &Graph) -> Closure {
         let u = g.universals as usize;
         let bit = |number: u32| -> Option<usize> {
             match number {

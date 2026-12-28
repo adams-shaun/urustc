@@ -879,7 +879,9 @@ impl Rx<'_> {
         let mut outer = Outer {
             implied: self.implied.len(),
             params: None,
+            is_body: self.body_implied.is_none(),
         };
+        self.body_implied.get_or_insert(outer.implied);
         // The parameters' regions given others, and those.
         let mut renewed: FxMap<Rg, Rg> = FxMap::default();
         for &ty in items {
@@ -915,6 +917,9 @@ impl Rx<'_> {
     /// Ends what [`Rx::enter_signature`] assumed.
     pub fn leave_signature(&mut self, outer: Outer) {
         self.implied.truncate(outer.implied);
+        if outer.is_body {
+            self.body_implied = None;
+        }
         if let Some(params) = outer.params {
             self.g.restore_params(params);
         }
@@ -987,6 +992,8 @@ fn closure_params(
 pub struct Outer {
     implied: usize,
     params: Option<FxMap<u32, Rg>>,
+    /// Whether no closure is around this one.
+    is_body: bool,
 }
 
 /// The type tests [`components`](Rx::outlives) meets: a projection's

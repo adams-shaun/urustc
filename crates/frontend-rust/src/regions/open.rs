@@ -123,6 +123,25 @@ impl Graph {
         Ok(())
     }
 
+    /// The requirements of the regions `of` that do not hold (edge indices).
+    pub(super) fn unmet_tests<T>(&self, of: &FxMap<Rg, T>, s: &mut CheckScratch) -> Vec<usize> {
+        let mut closure = Closure::new(self);
+        let mut values = FxMap::default();
+        let mut unmet = Vec::new();
+        if self.settle(&mut closure, s).is_err() {
+            return unmet;
+        }
+        for (at, edge) in self.edges.iter().enumerate() {
+            if of.contains_key(&edge.long)
+                && let Ok(value) = self.value(edge.short, &mut values, s)
+                && !self.covers(&[self.number(edge.long)], &value, &mut closure, s)
+            {
+                unmet.push(at);
+            }
+        }
+        unmet
+    }
+
     /// The rigid regions `rg` outlives by the body's requirements (graph
     /// numbers): itself when it is one.
     fn value(

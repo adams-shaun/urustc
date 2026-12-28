@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-closure-type-tests/main.rs",
+  "source_sha256": "b7472a8fdbf5b40c65cbfcdef466d368de7f05e6abaa59dfff00c67e3cc7b4c3",
+  "opponents": [
+    {
+      "cfg": "borrowed",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "unrelated",
+      "oracle": "required type does not outlive its target"
+    }
+  ],
+  "stdout": "core::option::Option<&str> core::option::Option<&str>\ntrue\none core::any::TypeId\n"
+}

@@ -11,7 +11,7 @@
 //!
 //! [`Graph::param`]: super::graph::Graph::param
 
-use super::graph::{Rg, STATIC, is_variable};
+use super::graph::{CheckScratch, Rg, STATIC, is_variable};
 use super::open::{Match, Open, Way};
 use super::relate::Tests;
 use super::rty::{self, RTy, RTypes};
@@ -83,6 +83,9 @@ impl Rx<'_> {
         self.projection_bounds(ty, &mut item, &mut ways);
         ways.extend(item.into_iter().map(Way::certain));
         let own = self.g.param(ty);
+        if (self.body_implied).is_some_and(|of_body| self.implied.len() > of_body) {
+            self.closure_aliases.insert(own, ty);
+        }
         let mut inferred = ways.iter().any(|w| !w.equal.is_empty());
         self.rt.visit(ty, 0, &mut |r, _| {
             inferred |= rty::rg(r).is_some_and(is_variable);
@@ -114,6 +117,31 @@ impl Rx<'_> {
             false => self.g.alias(own, components),
         }
         own
+    }
+
+    /// Lets the body decide the failed tests of projections that a closure
+    /// in it made under its own bounds; whether there are any. `|a, _b: &_|
+    /// need_static(a)` knows of `T::Out<'x>` that it outlives the reference
+    /// and `'x`, and which of them is `'static` it can't say. The body knows
+    /// the declared bound only, so that `'x` is (rustc's
+    /// `try_promote_type_test`).
+    pub(super) fn leave_closures(&mut self, scratch: &mut CheckScratch) -> bool {
+        if self.closure_aliases.is_empty() {
+            return false;
+        }
+        let failed = (self.g).unmet_tests(&self.closure_aliases, scratch);
+        for &at in &failed {
+            let edge = self.g.edges[at];
+            let mut pairs = Vec::new();
+            self.outlives(self.closure_aliases[&edge.long], edge.short, &mut pairs);
+            // The first takes the test's place, which is the closure's.
+            let mut pairs = pairs.into_iter();
+            (self.g.edges[at].long, self.g.edges[at].short) = pairs.next().unwrap_or_default();
+            for (long, short) in pairs {
+                self.g.require(long, short, edge.source);
+            }
+        }
+        !failed.is_empty()
     }
 
     /// The outlives bounds of projection `ty` (rustc's
