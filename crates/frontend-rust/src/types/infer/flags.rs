@@ -39,7 +39,12 @@ impl Infer {
 
     /// A variable for the argument of parameter `param`.
     pub fn param_var(&mut self, types: &Types, adts: &Adts, param: &ParamDecl) -> T {
-        match !param.is_const() && tails::sized_param(types, adts, param.def) {
+        // (The type of a parameter without `?Sized` says so itself.)
+        let sized = match types.is_sized(param.term) {
+            true => !param.is_const(),
+            false => tails::sized_param(types, adts, param.def),
+        };
+        match sized {
             true => self.new_sized_var(),
             false => self.new_var(VarKind::General),
         }

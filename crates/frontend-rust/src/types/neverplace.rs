@@ -16,6 +16,7 @@ use crate::syntax::{Ast, BinOp, Kind, NodeId, PatFlavor, UnOp};
 impl Body<'_, '_> {
     /// Whether `node` of type `t` is known to have diverged: its type is
     /// `!`, and it is a value or a place its parent reads.
+    #[inline]
     pub(super) fn diverges(&mut self, node: NodeId, t: T) -> bool {
         self.is_never(t) && self.reads_never(node)
     }

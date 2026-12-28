@@ -1571,13 +1571,8 @@ impl Cx<'_> {
             .map(|p| (p.def, p.term))
             .collect();
         for (&(pdef, term), &arg) in params.iter().zip(args) {
-            let need = self
-                .out
-                .records
-                .param_bounds
-                .get(&pdef)
-                .copied()
-                .unwrap_or(0);
+            let bounds = &self.out.records.param_bounds;
+            let mut need = bounds.get(&pdef).copied().unwrap_or(0);
             // A projection argument is its definition where one applies,
             // keeping projections assumed in `given.env` rigid so their
             // associated-type bounds are not lost through a fallback impl.
@@ -1589,15 +1584,17 @@ impl Cx<'_> {
             // before its written bounds; one relaxed and then bounded by
             // `Sized` requires it as a written bound.
             let param = matches!(self.out.types.kind(term), TyKind::Param { .. });
-            let resized = param && self.out.types.is_resized_param(pdef);
-            if param
-                && !resized
-                && !self.out.types.is_unsized_param(pdef)
-                && let Some(message) = self.missing_trait_given(arg, SIZED_BOUND, given)
-            {
-                return Some(message);
+            let missing = match param && self.out.types.is_sized(term) {
+                true => self.missing_trait_given(arg, SIZED_BOUND, given),
+                false => None,
+            };
+            if param && (missing.is_some() || !self.out.types.is_sized(term)) {
+                match self.out.types.is_resized_param(pdef) {
+                    true => need |= SIZED_BOUND,
+                    false if missing.is_some() => return missing,
+                    false => {}
+                }
             }
-            let need = if resized { need | SIZED_BOUND } else { need };
             if let Some(message) = self.missing_trait_given(arg, need, given) {
                 return Some(written_sized(message));
             }

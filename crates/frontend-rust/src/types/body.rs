@@ -2053,7 +2053,15 @@ impl<'c, 'a> Body<'c, 'a> {
         if self.inf.goal_serial == goals {
             return Ok(());
         }
+        // What says nothing of an earlier statement's variables tells a
+        // later one nothing, and waits for the body's end.
         let start = self.goals_since(goals);
+        let types = self.goals[start..].iter().flat_map(|goal| &goal.targs);
+        let mut open: Vec<T> = types.filter(|t| t.as_canon().is_none()).copied().collect();
+        let earlier = self.open_birth(&mut open).is_some_and(|born| born <= goals);
+        if !earlier && !self.inf.has_projection_work() {
+            return Ok(());
+        }
         let operator = |goal: &super::solve::Goal| {
             let kind = self.ast.node(goal.node).kind;
             matches!(kind, Kind::Binary { .. } | Kind::Unary { .. })

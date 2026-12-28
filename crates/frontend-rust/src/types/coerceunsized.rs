@@ -24,7 +24,7 @@
 //! `coerce_unsized_into`).
 
 use super::body::{Body, Expect};
-use super::infer::{T, VarKind, View};
+use super::infer::{Children, T, VarKind, View};
 use super::solve::Outcome;
 use super::traits::Lang;
 use super::ty::{TyId, TyKind};
@@ -48,7 +48,7 @@ impl Body<'_, '_> {
         if a != b {
             return Ok(false);
         }
-        let open = self.open_pointee(from, to);
+        let open = self.open_pointee(source, target);
         if !open && self.referents_unify(from, to) {
             self.demand_same_shape_coerce_unsized(from, to);
             return Ok(false);
@@ -96,13 +96,14 @@ impl Body<'_, '_> {
     /// application `to` of the struct: its operand's unsizing coercion
     /// (rustc's coercion cast; `a as Uc<&dyn A>`), when it is one.
     pub(super) fn struct_cast(&mut self, value: NodeId, from: T, to: T) -> TResult<bool> {
-        let (View::Adt(a, _), View::Adt(b, _)) = (self.view(from), self.view(to)) else {
+        let (source, target) = (self.view(from), self.view(to));
+        let (View::Adt(a, _), View::Adt(b, _)) = (source, target) else {
             return Ok(false);
         };
         if a != b {
             return Ok(false);
         }
-        if !self.open_pointee(from, to) && self.referents_unify(from, to) {
+        if !self.open_pointee(source, target) && self.referents_unify(from, to) {
             self.demand_same_shape_coerce_unsized(from, to);
             return Ok(false);
         }
@@ -163,16 +164,17 @@ impl Body<'_, '_> {
         matches!(view, View::Var(var) if self.inf.var_kind(var) == VarKind::General)
     }
 
-    /// Whether struct value `from`'s pointee is of a sized type that is not
-    /// known yet, and `to`'s an object: no such type is the object itself,
-    /// so the coercion unsizes whatever it becomes (`let b = Box::new(x);
-    /// let d: Box<dyn Debug> = b; let _: u32 = x;`, rustc's
+    /// Whether the pointee of a struct value seen as `from` is of a sized
+    /// type that is not known yet, and `to`'s an object: no such type is the
+    /// object itself, so the coercion unsizes whatever it becomes (`let b =
+    /// Box::new(x); let d: Box<dyn Debug> = b; let _: u32 = x;`, rustc's
     /// `type_var_is_sized`).
-    fn open_pointee(&mut self, from: T, to: T) -> bool {
-        let (View::Adt(a, cx), View::Adt(b, cy)) = (self.view(from), self.view(to)) else {
+    fn open_pointee(&mut self, from: View, to: View) -> bool {
+        let (View::Adt(a, cx), View::Adt(b, cy)) = (from, to) else {
             return false;
         };
-        if a != b || from.as_canon().is_some() {
+        // What is known has no open argument.
+        if a != b || matches!(cx, Children::Canon(_)) {
             return false;
         }
         let types = &self.cx.out.types;
@@ -180,8 +182,24 @@ impl Body<'_, '_> {
         (0..n).any(|at| {
             let types = &self.cx.out.types;
             let (x, y) = (self.inf.child(cx, types, at), self.inf.child(cy, types, at));
-            self.open_object_pair(x, y) || self.open_pointee(x, y)
+            self.open_argument(x, y)
         })
+    }
+
+    /// [`Body::open_pointee`] of the arguments `x` and `y`, the pointees or
+    /// what holds them.
+    fn open_argument(&mut self, x: T, y: T) -> bool {
+        if x.as_canon().is_some() {
+            return false;
+        }
+        match self.view(x) {
+            View::Var(_) => self.open_object_pair(x, y),
+            from @ View::Adt(..) => {
+                let to = self.view(y);
+                self.open_pointee(from, to)
+            }
+            _ => false,
+        }
     }
 
     /// Whether `x` is of an unknown sized type and `y` an object.
@@ -229,7 +247,7 @@ impl Body<'_, '_> {
                     for at in 0..n {
                         let types = &self.cx.out.types;
                         let (p, q) = (self.inf.child(cx, types, at), self.inf.child(cy, types, at));
-                        let open = self.open_object_pair(p, q) || self.open_pointee(p, q);
+                        let open = self.open_argument(p, q);
                         if changed.is_none() && (open || !self.referents_unify(p, q)) {
                             changed = Some((p, q));
                         } else {

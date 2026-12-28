@@ -852,7 +852,7 @@ impl Body<'_, '_> {
 
     /// The earliest creation serial of the open variables in the types on
     /// `stack` (drained), if any.
-    fn open_birth(&mut self, stack: &mut Vec<T>) -> Option<u32> {
+    pub(super) fn open_birth(&mut self, stack: &mut Vec<T>) -> Option<u32> {
         let mut born: Option<u32> = None;
         let mut budget = 100_000u32;
         while let Some(t) = stack.pop() {
@@ -1873,6 +1873,29 @@ impl Body<'_, '_> {
         })
     }
 
+    /// What the language says of a goal of language item `trait_def` over
+    /// `targs`, asked for `at` (a node and the depth), before any impl does.
+    fn language_outcome(
+        &mut self,
+        trait_def: u32,
+        targs: &[T],
+        at: (Option<NodeId>, u32),
+    ) -> TResult<Option<Outcome>> {
+        let outcome = self
+            .generated_outcome(trait_def, targs)
+            .or_else(|| self.lang_outcome(trait_def, targs[0]))
+            .or_else(|| self.unsize_outcome(trait_def, targs))
+            // A source core's function items, pointers and closures.
+            .or_else(|| self.source_callable_outcome(trait_def, targs, at.0));
+        if outcome.is_some() {
+            return Ok(outcome);
+        }
+        match self.async_callable_outcome(trait_def, targs, at)? {
+            None => self.builtin_copy_clone(trait_def, targs[0], at.1),
+            outcome => Ok(outcome),
+        }
+    }
+
     /// A source core's `Copy` and `Clone` of the types rustc implements
     /// them for itself (`copy_clone_conditions`): a tuple or pattern type
     /// when its elements or base do, a function item or pointer always
@@ -2052,24 +2075,10 @@ impl Body<'_, '_> {
         if let Some(outcome) = self.library_outcome(trait_def, targs, depth)? {
             return Ok(outcome);
         }
-        if let Some(outcome) = self
-            .generated_outcome(trait_def, targs)
-            .or_else(|| self.lang_outcome(trait_def, self_ty))
-            .or_else(|| self.unsize_outcome(trait_def, targs))
-        {
-            return Ok(outcome);
-        }
-        // A source core's function items, pointers and closures.
-        if let Some(outcome) =
-            self.source_callable_outcome(trait_def, targs, commit.map(|c| c.node))
-        {
-            return Ok(outcome);
-        }
         let at = (commit.map(|c| c.node), depth);
-        if let Some(outcome) = self.async_callable_outcome(trait_def, targs, at)? {
-            return Ok(outcome);
-        }
-        if let Some(outcome) = self.builtin_copy_clone(trait_def, self_ty, depth)? {
+        if self.cx.out.traits.lang_of(trait_def).is_some()
+            && let Some(outcome) = self.language_outcome(trait_def, targs, at)?
+        {
             return Ok(outcome);
         }
         // An object meets its own traits.
