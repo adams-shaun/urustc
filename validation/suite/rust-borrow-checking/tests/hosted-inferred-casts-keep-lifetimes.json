@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-inferred-casts-keep-lifetimes/main.rs",
+  "source_sha256": "65263b529e9498dd6540bce2b695ec9ed761059cb3aa58f8167c5bbeac99629e",
+  "opponents": [
+    {
+      "cfg": "argument",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "bound",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "boxed",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "elements",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "borrowed\nborrowed\nborr\n"
+}

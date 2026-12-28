@@ -106,6 +106,11 @@ What a trait declares of an associated type is known of
 [a trait object's output](../../validation/suite/rust-borrow-checking/tests/spec/hosted-bound-of-object-output/main.rs). For
 `&dyn Wide<'a, Output = X>` with `type Output: 'a`, `X: 'a` holds.
 
+[The target of `value as _`](../../validation/suite/rust-borrow-checking/tests/spec/hosted-inferred-casts-keep-lifetimes/main.rs)
+is the type that type checking found, with lifetimes of its own. Relate the
+operand to it as in a cast to a written type. `line as _` can make a
+`&dyn Text<'a>` of a `&Line<'a>`, and the result is still tied to `'a`.
+
 Shared loans permit shared reads and exclude conflicting writes. Mutable loans
 exclude conflicting reads/writes while permitting access through their own
 checked reborrow chain. Check shallow pointer/tag/metadata access separately

@@ -2690,7 +2690,8 @@ impl<'r, 'a> Walk<'r, 'a> {
         if v.ty == NEVER {
             return out;
         }
-        let target = match (self.rx.rt.has_hole(target), self.rx.rt.kind(v.ty)) {
+        let inferred = self.rx.rt.has_hole(target);
+        let target = match (inferred, self.rx.rt.kind(v.ty)) {
             (false, _) => target,
             // A cast between raw pointers relates no regions.
             (true, TyKind::Pointer { .. }) => {
@@ -2699,6 +2700,12 @@ impl<'r, 'a> Walk<'r, 'a> {
                 self.rx.rt.fill(target, from)
             }
             (true, _) => self.fill_holes(target, v.ty),
+        };
+        // Another type than the operand's is what type checking inferred
+        // (`&x as _` where a `&dyn Tr<'a>` is expected).
+        let target = match inferred {
+            true => self.inferred_cast(node, target),
+            false => target,
         };
         let out = Val { ty: target, ..out };
         match (self.rx.rt.kind(v.ty), self.rx.rt.kind(target)) {

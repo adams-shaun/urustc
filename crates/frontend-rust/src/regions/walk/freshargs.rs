@@ -158,4 +158,29 @@ impl Walk<'_, '_> {
         let source = self.rx.rt.instantiate_all(from, &mut || g.var());
         self.rx.rt.fill(template, source)
     }
+
+    /// The type of cast `node`: `target`, or the type that type checking
+    /// gives the cast, with lifetimes of its own, where the two differ in
+    /// more than lifetimes.
+    pub(super) fn inferred_cast(&mut self, node: crate::syntax::NodeId, target: RTy) -> RTy {
+        let own = self.node_type(node);
+        if own == target || !self.rx.differs_beyond_regions(target, own) {
+            return target;
+        }
+        let typed = self.rx.typed;
+        let Some(ty) = crate::regions::node_type(typed, self.file, node) else {
+            return target;
+        };
+        let g = &mut self.rx.g;
+        self.rx.rt.fill = true;
+        self.rx.rt.fill_adts = true;
+        let types = rty::Src::Typer(&typed.types);
+        let out = (self.rx.rt).fold(types, ty, 0, &mut |r, depth| match r.as_bound() {
+            Some((d, _)) if d < depth => r,
+            _ => rty::region(g.var()),
+        });
+        self.rx.rt.fill = false;
+        self.rx.rt.fill_adts = false;
+        out
+    }
 }
