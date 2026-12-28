@@ -331,14 +331,23 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
     }
 
     /// A constant factor in an address: a number, or an expression in
-    /// parentheses.
+    /// parentheses, each with any number of signs and complements.
     fn address_constant(&mut self) -> Result<i64, ModuleError> {
-        if !self.take(b'(') {
-            return Ok(self.integer()? as i64);
+        if self.take(b'(') {
+            let value = self.expression(false)?;
+            self.expect(b')')?;
+            return Ok(value as i64);
         }
-        let value = self.expression(false)?;
-        self.expect(b')')?;
-        Ok(value as i64)
+        if self.take(b'-') {
+            return Ok(self.address_constant()?.wrapping_neg());
+        }
+        if self.take(b'~') {
+            return Ok(!self.address_constant()?);
+        }
+        if self.current() == b'+' {
+            return self.fail(b"expected a number in an assembly address");
+        }
+        Ok(self.integer()? as i64)
     }
 
     /// Adds the register `value` to an address: as its base, or times `scale`
@@ -366,88 +375,177 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
         Ok(())
     }
 
-    fn intel_memory(&mut self, bits: u16) -> Result<Operand, ModuleError> {
+    /// Adds one term of an Intel address: a symbol, a product of numbers or,
+    /// `inside` brackets, a register with its scale.
+    fn intel_term(
+        &mut self,
+        address: &mut Address,
+        minus: bool,
+        inside: bool,
+    ) -> Result<(), ModuleError> {
+        self.space();
+        let mut bound = Operand::default();
+        let mut term = 0;
+        if inside && self.rip_register(address)? {
+            if minus {
+                return self.fail(b"an assembly address cannot subtract RIP");
+            }
+        } else if self.symbol_term(&mut bound, false)? {
+            if bound.kind == OperandKind::Immediate {
+                term = bound.immediate as i64;
+            } else {
+                if minus || address.names_symbol() {
+                    return self.fail(b"invalid assembly symbol expression");
+                }
+                address.symbol = bound.address.symbol;
+                address.local.assign(bound.address.local.as_bytes())?;
+                address.relocation = bound.address.relocation;
+                term = bound.address.displacement;
+            }
+        } else if self.register_start(self.pos_)? {
+            if !inside {
+                return self.fail(b"an assembly address needs brackets around its registers");
+            }
+            if minus {
+                return self.fail(b"an assembly address cannot subtract a register");
+            }
+            let value = self.reg()?;
+            let scale = match self.take(b'*') {
+                true => Some(self.integer()?),
+                false => None,
+            };
+            self.address_term(address, value, scale)?;
+        } else {
+            term = self.address_constant()?;
+            let mut scale = None;
+            while scale.is_none() && self.take(b'*') {
+                self.space();
+                if inside && !minus && self.register_start(self.pos_)? {
+                    scale = Some(std::mem::take(&mut term) as u64);
+                    let value = self.reg()?;
+                    self.address_term(address, value, scale)?;
+                } else {
+                    term = term.saturating_mul(self.address_constant()?);
+                }
+            }
+        }
+        if i32::try_from(term).is_err() {
+            return self.fail(b"assembly address displacement exceeds 32 bits");
+        }
+        address.displacement += if minus { -term } else { term };
+        if i32::try_from(address.displacement).is_err() {
+            return self.fail(b"assembly address displacement exceeds 32 bits");
+        }
+        Ok(())
+    }
+
+    /// Adds the terms of an Intel displacement, which ends before anything
+    /// but a sign.
+    fn intel_displacement(&mut self, address: &mut Address) -> Result<(), ModuleError> {
+        let mut minus = false;
+        loop {
+            self.intel_term(address, minus, false)?;
+            minus = self.take(b'-');
+            if !minus && !self.take(b'+') {
+                return Ok(());
+            }
+        }
+    }
+
+    /// An Intel memory operand of `bits` with `address` as its displacement,
+    /// to which each pair of brackets that follows adds its terms.
+    fn intel_memory(&mut self, bits: u16, address: Address) -> Result<Operand, ModuleError> {
         let mut result = Operand::default();
         result.kind = OperandKind::Memory;
         result.bits = bits;
-        self.expect(b'[')?;
-        let mut first = true;
-        let mut displacement = 0i64;
-        loop {
+        result.address = address;
+        while self.take(b'[') {
             let mut minus = false;
-            if !first {
+            loop {
+                self.intel_term(&mut result.address, minus, true)?;
+                self.space();
+                if matches!(self.current(), b']' | 0 | b'\n') {
+                    break;
+                }
                 minus = self.take(b'-');
                 if !minus {
                     self.expect(b'+')?;
                 }
             }
+            self.expect(b']')?;
+        }
+        Ok(result)
+    }
+
+    /// An Intel operand that begins with a number: an immediate, or the
+    /// displacement of a memory operand.
+    fn intel_number(&mut self) -> Result<Operand, ModuleError> {
+        let mut address = Address::default();
+        let value;
+        if self.names_symbol() {
+            self.intel_displacement(&mut address)?;
+            value = address.displacement as u64;
+        } else {
+            let plus = self.current() == b'+';
+            value = self.expression(false)?;
+            address.displacement = value as i64;
             self.space();
-            let mut bound = Operand::default();
-            if self.rip_register(&mut result.address)? {
-                if minus {
-                    return self.fail(b"an assembly address cannot subtract RIP");
-                }
-            } else if self.symbol(&mut bound)? {
-                if bound.kind == OperandKind::Immediate {
-                    let term = bound.immediate as i64;
-                    if i32::try_from(term).is_err() {
-                        return self.fail(b"assembly address displacement exceeds 32 bits");
-                    }
-                    displacement += if minus { -term } else { term };
-                } else {
-                    if minus || result.address.symbol.symbol != kNoId {
-                        return self.fail(b"invalid assembly symbol expression");
-                    }
-                    result.address.symbol = bound.address.symbol;
-                    result
-                        .address
-                        .local
-                        .assign(bound.address.local.as_bytes())?;
-                    result.address.relocation = bound.address.relocation;
-                    displacement += bound.address.displacement;
-                }
-            } else if self.register_start(self.pos_)? {
-                if minus {
-                    return self.fail(b"an assembly address cannot subtract a register");
-                }
-                let value = self.reg()?;
-                let scale = match self.take(b'*') {
-                    true => Some(self.integer()?),
-                    false => None,
-                };
-                self.address_term(&mut result.address, value, scale)?;
-            } else {
-                let mut term = self.address_constant()?;
-                let mut scale = None;
-                while scale.is_none() && self.take(b'*') {
-                    self.space();
-                    if !minus && self.register_start(self.pos_)? {
-                        scale = Some(std::mem::take(&mut term) as u64);
-                        let value = self.reg()?;
-                        self.address_term(&mut result.address, value, scale)?;
-                    } else {
-                        term = term.saturating_mul(self.address_constant()?);
-                    }
-                }
-                if i32::try_from(term).is_err() {
-                    return self.fail(b"assembly address displacement exceeds 32 bits");
-                }
-                displacement += if minus { -term } else { term };
+            if self.current() == b'[' && (plus || i32::try_from(address.displacement).is_err()) {
+                return self.fail(b"invalid assembly address displacement");
             }
-            if i32::try_from(displacement).is_err() {
-                return self.fail(b"assembly address displacement exceeds 32 bits");
-            }
-            first = false;
-            self.space();
-            if matches!(self.current(), b']' | 0 | b'\n') {
+        }
+        self.space();
+        if self.current() == b'[' || address.names_symbol() {
+            return self.intel_memory(0, address);
+        }
+        let mut result = Operand::default();
+        result.immediate = value;
+        Ok(result)
+    }
+
+    /// Whether the terms before the next bracket or the operand's end include
+    /// a name.
+    fn names_symbol(&self) -> bool {
+        let mut previous = 0;
+        for &c in &self.source_[self.pos_..] {
+            if matches!(c, b'[' | b',' | b'\'' | b'\n' | b';' | b'#') {
                 break;
             }
+            if alpha(c) && !alpha(previous) && !previous.is_ascii_digit() {
+                return true;
+            }
+            previous = c;
         }
-        self.expect(b']')?;
-        if i32::try_from(displacement).is_err() {
-            return self.fail(b"assembly address displacement exceeds 32 bits");
+        false
+    }
+
+    /// The memory operand after an Intel width such as `dword`.
+    fn intel_sized(&mut self, bits: u16) -> Result<Operand, ModuleError> {
+        if self.word(true)?.as_bytes() != b"ptr" {
+            return self.fail(b"expected ptr after assembly memory width");
         }
-        result.address.displacement = displacement;
+        let mut result = self.operand(b"")?;
+        if result.kind == OperandKind::Register || result.bits != 0 {
+            return self.fail(b"expected an address after assembly memory width");
+        }
+        if result.kind == OperandKind::Memory {
+            result.bits = bits;
+        }
+        Ok(result)
+    }
+
+    /// The address that an Intel `offset` takes of a symbol: an immediate.
+    fn intel_offset(&mut self) -> Result<Operand, ModuleError> {
+        if !self.names_symbol() {
+            return self.fail(b"expected a symbol after offset");
+        }
+        let mut result = Operand::default();
+        self.intel_displacement(&mut result.address)?;
+        if result.address.names_symbol() {
+            result.kind = OperandKind::Symbol;
+        } else {
+            result.immediate = result.address.displacement as u64;
+        }
         Ok(result)
     }
 
@@ -541,6 +639,16 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
         let segment = self.segment_override();
         let mut result = self.unsegmented_operand()?;
         if segment != 0 {
+            if self.dialect_ == Dialect::Intel && result.kind == OperandKind::Immediate {
+                // Behind a segment, a number is an address.
+                let displacement = result.immediate as i64;
+                result = Operand::default();
+                result.kind = OperandKind::Memory;
+                result.address.displacement = displacement;
+                if i32::try_from(displacement).is_err() {
+                    return self.fail(b"assembly address displacement exceeds 32 bits");
+                }
+            }
             if result.kind != OperandKind::Memory {
                 return self.fail(b"segment override requires a memory operand");
             }
@@ -600,13 +708,25 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
             return Ok(result);
         }
         if self.current() == b'[' {
-            return self.intel_memory(0);
+            return self.intel_memory(0, Address::default());
         }
+        let (position, column) = (self.pos_, self.column_);
         if self.symbol(&mut result)? {
-            return Ok(result);
+            self.space();
+            if result.kind == OperandKind::Immediate && self.current() != b'[' {
+                return Ok(result);
+            }
+            // The symbol's name stands for the memory at its address.
+            (self.pos_, self.column_) = (position, column);
+            let mut address = Address::default();
+            self.intel_displacement(&mut address)?;
+            return self.intel_memory(0, address);
         }
         if alpha(self.current()) {
             let name = self.word(true)?;
+            if name.as_bytes() == b"offset" {
+                return self.intel_offset();
+            }
             let alias = self
                 .state_
                 .as_ref()
@@ -632,10 +752,7 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
             let bits = [8, 16, 32, 64, 80, 128, 256, 512];
             for i in 0..8 {
                 if name.as_bytes() == sizes[i] {
-                    if self.word(true)?.as_bytes() != b"ptr" {
-                        return self.fail(b"expected ptr after assembly memory width");
-                    }
-                    return self.intel_memory(bits[i]);
+                    return self.intel_sized(bits[i]);
                 }
             }
             return self.fail_owned(ByteString::concat(
@@ -643,8 +760,7 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
                 name.as_bytes(),
             )?);
         }
-        result.immediate = self.expression(false)?;
-        Ok(result)
+        self.intel_number()
     }
 
     fn decorators(&mut self, operand: &mut Operand) -> Result<(), ModuleError> {
@@ -811,7 +927,13 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
         Ok(())
     }
 
+    /// A symbol and the number added to it, if one follows.
     fn symbol(&mut self, operand: &mut Operand) -> Result<bool, ModuleError> {
+        self.symbol_term(operand, true)
+    }
+
+    /// A symbol, with the number after it if it is an `addend`.
+    fn symbol_term(&mut self, operand: &mut Operand, addend: bool) -> Result<bool, ModuleError> {
         self.space();
         let mut reference = SymbolReference::default();
         if let Some(found) = self.symbol_at(self.pos_) {
@@ -869,6 +991,7 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
                     | b"ymmword"
                     | b"zmmword"
                     | b"tbyte"
+                    | b"offset"
             ) || parse_register(name.as_bytes(), name.len(), &mut reg)
                 || (self
                     .state_
@@ -932,7 +1055,7 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
             self.module_symbol_addend(operand, absolute, bits)?;
             return Ok(true);
         }
-        if matches!(self.current(), b'+' | b'-') {
+        if addend && matches!(self.current(), b'+' | b'-') {
             let mut next = self.pos_ + 1;
             while next < self.source_.len() && matches!(self.source_[next], b' ' | b'\t') {
                 next += 1;
@@ -941,10 +1064,15 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
                 && (self.source_[next].is_ascii_digit() || self.source_[next] == b'(')
             {
                 let term = if self.dialect_ == Dialect::Att {
-                    self.expression(true)?
+                    self.expression(true)? as i64
                 } else {
-                    self.integer()?
-                } as i64;
+                    let minus = self.take(b'-');
+                    if !minus {
+                        self.expect(b'+')?;
+                    }
+                    let term = self.address_constant()?;
+                    if minus { term.wrapping_neg() } else { term }
+                };
                 if !absolute && i32::try_from(term).is_err() {
                     return self.fail(b"assembly symbol displacement exceeds 32 bits");
                 }
@@ -986,6 +1114,13 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
             }
             return Ok(result);
         }
+        if self.dialect_ == Dialect::Intel && self.intel_indirect() {
+            let result = self.operand(b"")?;
+            return match result.kind {
+                OperandKind::Memory => Ok(result),
+                _ => self.fail(b"an indirect assembly branch requires a memory operand"),
+            };
+        }
         if self.symbol_at(self.pos_).is_some() {
             let numeric = self.current().is_ascii_digit();
             self.symbol(&mut result)?;
@@ -996,9 +1131,6 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
             return Ok(result);
         }
         result.kind = OperandKind::Label;
-        if self.dialect_ == Dialect::Intel && self.current() == b'[' {
-            return self.intel_memory(0);
-        }
         if self.dialect_ == Dialect::Intel && self.register_prefix_ && self.current() == b'%' {
             result.kind = OperandKind::Register;
             result.reg = self.reg()?;
@@ -1027,25 +1159,34 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
             result.address.relocation = Relocation::Plt;
             return Ok(result);
         }
-        if self.dialect_ == Dialect::Intel {
-            if parse_register(
+        if self.dialect_ == Dialect::Intel
+            && parse_register(
                 result.target.as_bytes(),
                 result.target.len(),
                 &mut result.reg,
-            ) {
-                if self.register_prefix_ {
-                    return self.fail(b"assembly register requires a percent prefix");
-                }
-                result.kind = OperandKind::Register;
-                result.bits = result.reg.bits;
-            } else if result.target.as_bytes() == b"qword" {
-                if self.word(true)?.as_bytes() != b"ptr" {
-                    return self.fail(b"expected ptr after assembly branch width");
-                }
-                return self.intel_memory(64);
+            )
+        {
+            if self.register_prefix_ {
+                return self.fail(b"assembly register requires a percent prefix");
             }
+            result.kind = OperandKind::Register;
+            result.bits = result.reg.bits;
         }
         Ok(result)
+    }
+
+    /// Whether an Intel branch names the memory that holds its target: by
+    /// brackets or a width.
+    fn intel_indirect(&self) -> bool {
+        let rest = &self.source_[self.pos_..];
+        let ends = |c: &u8| matches!(c, b'[' | b',' | b'\n' | b';' | b'#');
+        let end = rest.iter().position(ends).unwrap_or(rest.len());
+        rest.get(end) == Some(&b'[')
+            || rest[..end]
+                .split(|&c| !alpha(c))
+                .filter(|word| !word.is_empty())
+                .nth(1)
+                .is_some_and(|word| word.eq_ignore_ascii_case(b"ptr"))
     }
 
     fn resolve_labels(&mut self, instructions: &mut [Instruction]) -> Result<(), ModuleError> {

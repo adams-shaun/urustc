@@ -50,6 +50,11 @@ it, so [reject `#[inline]`](../../validation/suite/rust-target-features/tests/sp
 one. It can take [variadic arguments](../../validation/suite/rust-target-features/tests/spec/hosted-naked-variadic/main.rs)
 by any convention of C.
 
+In Intel syntax the [displacement of an address](../../validation/suite/rust-target-features/tests/spec/hosted-intel-addresses/main.rs)
+may stand before its brackets, as in `-8[rdi]` or `{table}[rip]`. A `const` or
+`sym` operand goes into the text as it is, so it can be a term of that sum. A
+symbol without brackets is the memory at its address, not the address.
+
 Functions of [`extern "custom"`](../../validation/suite/rust-target-features/tests/spec/hosted-custom-convention/main.rs) keep to a
 convention that only their assembly knows. Give the convention its own type
 identity. Its functions are `unsafe` and have

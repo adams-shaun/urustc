@@ -1386,6 +1386,7 @@
     "pa35/tests/hosted-results-of-main.json",
     "pa41/tests/hosted-macro-semicolon-and-path-forwarding.json",
     "pa41/tests/hosted-unsafe-attributes.json",
+    "pa42/tests/hosted-intel-addresses.json",
     "pa44/tests/hosted-generic-async-block-send.json"
   ]
 }

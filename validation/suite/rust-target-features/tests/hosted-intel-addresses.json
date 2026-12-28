@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-intel-addresses/main.rs",
+  "source_sha256": "f99c7503bb82cca0f99b1df3f982de27bf86daeb43188400ac5bb8e787d9af3f",
+  "opponents": [
+    {
+      "cfg": "REGISTER",
+      "oracle": "cannot compile the program's object: assembly line 1: unexpected token after assembly instruction"
+    },
+    {
+      "cfg": "WIDE",
+      "oracle": "cannot compile the program's object: assembly line 1: assembly address displacement exceeds 32 bits"
+    }
+  ],
+  "stdout": "4 9 [1, 2, 3]\n[11, 12, 10] [15, 12, 10]\n[15, 18]\ntrue\n7 10\n"
+}

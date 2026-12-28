@@ -69,6 +69,12 @@ impl Default for Address {
         }
     }
 }
+impl Address {
+    /// Whether it depends on a symbol that is not a number.
+    pub fn names_symbol(&self) -> bool {
+        self.symbol.symbol != model::kNoId || !self.local.is_empty()
+    }
+}
 #[repr(C)]
 pub struct Operand {
     pub kind: OperandKind,

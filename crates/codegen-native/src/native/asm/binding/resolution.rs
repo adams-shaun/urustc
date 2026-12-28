@@ -194,8 +194,12 @@ fn expand_symbol(
     memory: bool,
     address_bits: u32,
 ) -> Result<(), Error> {
-    if immediate && dialect == Dialect::Att {
-        source.push_back(b'$')?;
+    if immediate {
+        source.append(if dialect == Dialect::Att {
+            b"$"
+        } else {
+            b"offset "
+        })?;
     }
     if memory && dialect == Dialect::Intel {
         source.append(if address_bits == 64 { b"[rip + " } else { b"[" })?;

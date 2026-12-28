@@ -113,6 +113,12 @@ Nonreturning packets have no outputs and use an explicit `unreachable`
 continuation in LowIR. Validate `lock` against a lockable memory destination and
 repeat prefixes against string instructions. Implicit register operands and
 their clobbers remain the producer's responsibility.
+In Intel syntax an address is a sum that may be written in
+[several parts](tests/source/200-module-intel-addresses.t): a displacement of
+numbers and a symbol, then any number of bracketed groups whose terms add up.
+`-8[rdi]`, `[rdi][-8]` and `[rdi - 8]` are the same address. Registers stand
+only inside brackets. A symbol without brackets names the memory at its address,
+as does a number behind a segment; `offset symbol` is the address itself.
 Use the width of the address registers to select 32-bit or 64-bit addressing.
 Support explicit control, debug and segment register transfers, descriptor-table
 operations, port I/O, state save/restore and non-temporal memory forms. Inspect privileged
@@ -400,6 +406,9 @@ value, remember/restore state, return column and signal-frame directives.
 CFI does not interrupt assembly-local label scope. `.cfi_escape` emits the
 supplied bytes without changing the assembler's logical CFA bookkeeping, as
 in GNU assembly. It permits explicit DWARF expressions and vendor extensions.
+Each byte is the low part of an integer expression. A procedure that
+[switches stacks](tests/source/200-module-unwind-stack-switch.t) needs one: its
+caller's frame is found through a word in memory.
 
 Preserve `.cfi_personality` and `.cfi_lsda` symbol identities and pointer
 encodings, including omission (255), absolute or PC-relative 32/64-bit fields

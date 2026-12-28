@@ -1,7 +1,7 @@
 use super::{
     asm_model_h::{Register, RegisterBank},
     asm_registers_h::{parse_aarch64_register, parse_register},
-    assembly_module_expression_h::module_expression_cursor,
+    assembly_module_expression_h::{assembly_integer_expression, module_expression_cursor},
     assembly_module_text_h::{ModuleCursor, ModuleError, ModuleLine},
     assembly_parser_h::SymbolLookup,
     host_unwind_cpp::unwind_pointer_bytes,
@@ -216,10 +216,8 @@ pub(super) fn parse_assembly_cfi(
         b".cfi_escape" => {
             event.op = Escape;
             loop {
-                let value = cursor.number()?;
-                if value > 255 {
-                    return Err(cursor.fail_literal(b"CFI escape byte exceeds 255"));
-                }
+                // An expression, of which the table gets the low byte.
+                let value = assembly_integer_expression(&mut cursor)?;
                 vector::push(&mut event.bytes, value as u8)?;
                 if !cursor.take(b',') {
                     break;
