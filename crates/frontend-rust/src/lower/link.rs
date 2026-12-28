@@ -119,6 +119,27 @@ impl Lower<'_> {
         symbols.reserved.extend(reserved);
     }
 
+    /// Moves what an `async fn` asks of the inliner to the body that its
+    /// future runs: the function itself just makes the future. Both are
+    /// as cold as it says.
+    pub(super) fn hint_futures(&mut self) {
+        use crate::lints::linkage::HINT_COLD;
+        for (id, closure) in self.typed.closures.recs.iter().enumerate() {
+            if !closure.of_fn {
+                continue;
+            }
+            let hints = match self.p.hints.get(&closure.def) {
+                Some(&hints) => hints,
+                None => self.k.imported.hints(closure.def),
+            };
+            if hints != 0 {
+                let body = crate::lowered::SYM_CLOSURE + id as u32;
+                self.p.hints.insert(body, hints);
+                self.p.hints.insert(closure.def, hints & HINT_COLD);
+            }
+        }
+    }
+
     /// The owner of taken linker `name`, when a definition (not a
     /// foreign declaration) took it (the default allocator shim).
     pub(super) fn linked_definition(&self, name: &str) -> Option<Sym> {

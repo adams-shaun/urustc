@@ -180,7 +180,8 @@ pub(super) fn compile(
     // drop liveness.
     let mut plan = None;
     if view.is_program() {
-        let planned = plan_program(k, &mut typed, &mut built, retained.as_mut());
+        let exported = &linter.linkage.exported;
+        let planned = plan_program(k, &mut typed, &mut built, retained.as_mut(), exported);
         plan = Some(planned.map_err(|e| located(e.file, e.offset, e.message))?);
     }
     let mut checked_loans = None;
@@ -414,7 +415,8 @@ fn plan_program(
     typed: &mut Typed,
     built: &mut bodies::Bodies,
     retained: Option<&mut Retained>,
+    exported: &[u32],
 ) -> LResult<Plan> {
-    crate::monomorphization::reveal_crate(k, typed, built)?;
+    crate::monomorphization::reveal_crate(k, typed, built, exported)?;
     crate::drops::plan_crate(k, typed, built, retained)
 }

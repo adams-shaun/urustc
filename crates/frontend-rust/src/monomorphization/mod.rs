@@ -3115,8 +3115,9 @@ impl Walk<'_> {
 /// ([`Typed::reveal`]) once the ownership checks are done, before the
 /// destruction plan: the locals, values, call signatures, associated
 /// constant arguments, projections and each body's result and signature;
-/// the new types are laid out. Identities keep them unrevealed.
-pub fn reveal_crate(k: &Crate, typed: &mut Typed, b: &mut Bodies) -> LResult<()> {
+/// the new types are laid out. Identities keep them unrevealed. The
+/// functions of `exported` definitions are called by their linker names.
+pub fn reveal_crate(k: &Crate, typed: &mut Typed, b: &mut Bodies, exported: &[u32]) -> LResult<()> {
     if typed.finish_hidden().is_err() {
         return Err(LowerError::new(0, 0, RECURSIVE_OPAQUE));
     }
@@ -3125,6 +3126,7 @@ pub fn reveal_crate(k: &Crate, typed: &mut Typed, b: &mut Bodies) -> LResult<()>
     if typed.opaques.decls.is_empty() {
         return Ok(());
     }
+    exported.clone_into(&mut typed.opaques.exported);
     typed.publish_hidden();
     typed.reveal_imported();
     reveal_bodies(typed, b);
@@ -3168,6 +3170,7 @@ fn reveal_bodies(typed: &mut Typed, b: &mut Bodies) {
         record.result = reveal(typed, record.result);
         if let BodyKind::Function { signature } = &mut record.kind {
             *signature = reveal(typed, *signature);
+            typed.reveal_signature(record.def);
         }
     }
 }

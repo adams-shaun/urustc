@@ -838,6 +838,20 @@ impl super::Typed {
         }
     }
 
+    /// Gives the settled signature of function `def` the hidden types of
+    /// its opaque ones, which decide how its linker name is called.
+    pub fn reveal_signature(&mut self, def: u32) {
+        let Some(TyKind::FnItem { sig, .. }) = self.def_type(def).map(|ty| self.types.kind(ty))
+        else {
+            return;
+        };
+        let settled = self.settled_signature(sig);
+        let revealed = self.reveal(settled);
+        if revealed != settled {
+            self.settled_signatures.insert(sig, revealed);
+        }
+    }
+
     /// The normal form of function signature `sig`.
     pub fn settled_signature(&self, sig: TyId) -> TyId {
         self.settled_signatures.get(&sig).copied().unwrap_or(sig)

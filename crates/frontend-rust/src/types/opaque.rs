@@ -168,6 +168,9 @@ pub struct Opaques {
     /// The types a reveal gave ([`Typed::reveal`]): a value of one may
     /// have an opaque result's region type.
     pub concealing: FxMap<TyId, ()>,
+    /// The definitions with a linker name of their own, in order, once the
+    /// hidden types are known.
+    pub exported: Vec<u32>,
     /// Whether the hidden types are final ([`Typed::finish_hidden`]): the
     /// concrete phases, which follow, know no opaque type.
     pub(super) revealing: bool,
@@ -177,7 +180,7 @@ pub struct Opaques {
 census!(Opaques {
     numbers: decls at owned;
     guarded: body_results implementations implemented regional published revealed concealing
-        revealing;
+        exported revealing;
 });
 
 impl Opaques {
@@ -269,14 +272,15 @@ impl Typed {
     }
 
     /// Whether `def` is a function of this crate that defines an opaque
-    /// type: it is lowered only as instances, as a generic one is. (Another
-    /// crate's record says how its own is called.)
+    /// type: it is lowered only as instances, as a generic one is, unless
+    /// it is exported. (Another crate's record says how its own is called.)
     pub fn reveals_result(&self, def: u32) -> bool {
         let owned = self.opaques.owned.get(&def);
-        owned.is_some_and(|ids| {
+        let own = owned.is_some_and(|ids| {
             ids.iter()
                 .any(|&id| self.opaques.decls[id as usize].source.0 != NONE)
-        })
+        });
+        own && self.opaques.exported.binary_search(&def).is_err()
     }
 
     /// Whether opaque application `ty`'s bounds name trait `trait_def`,

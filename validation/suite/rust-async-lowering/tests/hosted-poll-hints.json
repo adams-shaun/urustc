@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-poll-hints/futures.rs": "30026fa422160f554c10fbcdcfbeb8a091f1814119da0cfed1cb91ae630667e6",
+    "spec/hosted-poll-hints/main.rs": "65289931ec0bfc4de6fadc1f327472d4a8b710ae4cdef520b3f828bee5b30870"
+  },
+  "guests": [
+    {
+      "name": "futures",
+      "edition": "2024",
+      "source": "spec/hosted-poll-hints/futures.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-poll-hints/main.rs"
+    }
+  ],
+  "lowir_checks": [
+    "@poll_hinted reaches closure\\S+\\(.*\\[inline_hint=yes\\]",
+    "@poll_always reaches closure\\S+\\(.*\\[force_inline=yes\\]",
+    "@poll_never reaches closure\\S+\\(.*\\[no_inline=yes\\]",
+    "@poll_cold reaches closure\\S+\\(.*\\[cold=yes\\]",
+    "@poll_plain avoids closure\\S+\\(.*=yes",
+    "@poll_block avoids closure\\S+\\(.*=yes",
+    "@poll_library reaches closure\\S+\\(.*\\[inline_hint=yes\\]",
+    "@poll_library_never reaches closure\\S+\\(.*\\[no_inline=yes\\]",
+    "* lacks @rg\\.\\d+\\.\\S+\\(.*(inline_hint|force_inline)=yes"
+  ],
+  "stdout": "11 12 13\n14 15 17\n16 10\n"
+}

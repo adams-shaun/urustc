@@ -74,7 +74,10 @@ must produce one string literal. Compatible declarations can refer to the same
 symbol. Reject
 incompatible signatures, conflicting bodies, and function/global kind
 collisions. An exported definition remains a lowering root even when
-ordinary Rust calls do not reach it.
+ordinary Rust calls do not reach it. If its result is an `impl Trait` or it is an
+`async fn`, that name is of [one function](../../validation/suite/rust-ffi/tests/spec/hosted-exported-opaque/main.rs)
+all the same, called with the hidden type's layout. As anybody may call it by
+name, `#[inline]` has no use there, and `unused_attributes` says so.
 
 The libraries call `memcpy`, `memmove`, `memset`, `memcmp`, `bcmp` and `strlen`
 by name, and std also `malloc`, `realloc`, `free`, `exit`, `open`, `read`,

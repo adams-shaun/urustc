@@ -43,6 +43,11 @@ have actually been constructed. The first has already been dropped and the
 second does not exist yet. This trace alone cannot show that cancelling
 a future releases a live ticket.
 
+An `async fn` is lowered as two functions: one makes the future, and the body
+runs when the future is polled. An inlining attribute is about the code that the
+user wrote, so it [belongs to the body](../../validation/suite/rust-async-lowering/tests/spec/hosted-poll-hints/main.rs)
+alone, as in rustc since 1.101. `#[cold]` holds for both.
+
 Compiler-generated coroutines preserve their resume input, yielded item,
 and returned value, with the actual `Coroutine` associated items and
 `CoroutineState` variants. Preserve the authored body of a `gen` block.

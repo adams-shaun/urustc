@@ -639,6 +639,7 @@ pub fn lower_crate(
             lower.p.hints.insert(def, hints);
         }
     }
+    lower.hint_futures();
     lower.p.object_view = unit.object_view;
     lower.p.private = unit.private;
     lower.p.native = unit.native.then(Box::default);

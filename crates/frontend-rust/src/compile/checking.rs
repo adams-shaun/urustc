@@ -323,7 +323,7 @@ pub(super) fn first_error(
         let program = view.is_program();
         if program
             && plan.is_none()
-            && crate::monomorphization::reveal_crate(k, typed, built).is_ok()
+            && crate::monomorphization::reveal_crate(k, typed, built, &[]).is_ok()
         {
             plan = crate::drops::plan_crate(k, typed, built, Some(retained)).ok();
         }

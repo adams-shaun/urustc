@@ -191,6 +191,7 @@ impl Lower<'_> {
             let TyKind::FnItem { sig, .. } = self.typed.types.kind(item) else {
                 continue;
             };
+            let sig = self.typed.settled_signature(sig);
             if !matches!(self.typed.types.kind(sig), TyKind::Function { c_abi, .. } if c_abi.is_c())
             {
                 continue;

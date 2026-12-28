@@ -52,6 +52,7 @@ const NO_LINK_FORM: &str = "malformed `no_link` attribute input";
 const NO_LINK_OWNER: &str = "the `no_link` attribute can only be applied to extern crates";
 const PATH_UNUSED: &str = "`#[path]` is unused on an inline module";
 const INLINE_FORM: &str = "inline attribute requires exactly always or never";
+const INLINE_EXPORTED: &str = "`#[inline]` is ignored on externally exported functions";
 const INLINE_OWNER: &str = "inline attribute requires a function or closure";
 
 /// What an attribute is applied to.
@@ -657,6 +658,8 @@ fn contracts(
     let src = source.text.as_str();
     let mut must_use = false;
     let mut inline = false;
+    // Where the function asks to be inlined, and whether it is exported.
+    let (mut inlined, mut exported) = (None, false);
     let mut naked = false;
     let mut no_link = false;
     let mut optimize = super::optimize::Optimize::default();
@@ -755,6 +758,7 @@ fn contracts(
                         _ => linkage::HINT_INLINE,
                     };
                     *linter.linkage.hints.entry(def).or_default() |= hint;
+                    inlined = (hint != linkage::HINT_NEVER).then_some((at, levels));
                 }
             }
             (Some("cold"), None, _) if matches!(target, Target::Function) && def != NONE => {
@@ -846,6 +850,7 @@ fn contracts(
                     "export_name" => linkage::Attr::ExportName,
                     _ => linkage::Attr::LinkName,
                 };
+                exported |= !matches!(kind, linkage::Attr::LinkName);
                 let item_owner = target == Target::Function
                     || def != NONE && k.defs[def as usize].kind == DefKind::Static;
                 linkage::attribute(
@@ -1021,6 +1026,10 @@ fn contracts(
             }
             _ => {}
         }
+    }
+    if let Some((at, levels)) = inlined.filter(|_| exported) {
+        let ignored = LintError::new(file, at, INLINE_EXPORTED);
+        linter.report(levels, Lint::UnusedAttributes, ignored)?;
     }
     match def {
         NONE => Ok(()),
