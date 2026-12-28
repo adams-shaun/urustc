@@ -227,6 +227,12 @@ lifetime that is still inferred. Do not make it equal the clause's: record the
 requirement, solve the body's lifetimes, then ask whether one clause or all
 components of the projection give the bound.
 
+The [hidden type of an `impl Trait`](../../validation/suite/rust-generic-bounds/tests/spec/hosted-projections-in-hidden-types/main.rs)
+names inferred lifetimes too, and each must be a captured one or `'static`. A
+projection with such a lifetime can be required to outlive it. Ask for the
+projection's bounds in the same way when you choose the captured lifetime.
+Without them, no lifetime is permitted.
+
 In a [higher-ranked requirement](../../validation/suite/rust-generic-bounds/tests/spec/contracts/quantified-projection-lifetimes/),
 `for<'a> View<&'a Self>` can require a projected field to outlive
 every choice of `'a`. When each input to the projection is `'static`,

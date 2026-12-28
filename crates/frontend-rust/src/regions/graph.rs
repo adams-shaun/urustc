@@ -2374,6 +2374,10 @@ impl Graph {
         }
         s.work = 0;
         let mut closure = Closure::new(self);
+        if !self.open.is_empty() {
+            self.leaving(s);
+            self.settle(&mut closure, s).map_err(|()| None)?;
+        }
         let mut chosen = Vec::with_capacity(members.len());
         for (at, &(h, choices)) in members.iter().enumerate() {
             let start = self.number(h);

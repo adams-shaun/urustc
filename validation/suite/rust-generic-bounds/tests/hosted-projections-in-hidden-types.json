@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2021",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-projections-in-hidden-types/main.rs",
+  "source_sha256": "5af29c8656365f78214d097885af91721e02ea7e0e62640b9204094481310b43",
+  "opponents": [
+    {
+      "cfg": "longer",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "unbounded",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "3 three\n5 five\n8 eight\n(8, \"eight\")\n"
+}
