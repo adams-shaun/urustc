@@ -267,7 +267,9 @@ string terminator is emitted. For ELF symbol types, also accept `STT_FUNC`,
 `STT_OBJECT`, and `STT_NOTYPE`, including the space-separated
 `.type symbol STT_FUNC` form. An assembly label without `.type` has ELF type
 `STT_NOTYPE`. Preserve ELF merge flags `M` and `MS`
-and their entry sizes, with or without allocation. `.incbin` reads
+and their entry sizes, with or without allocation. A
+[section name](tests/source/200-module-section-names.t) is a quoted string, or
+everything up to a space or comma: `-`, `$` and `{` are ordinary characters of it. `.incbin` reads
 bytes from a named file, with optional byte offset and count.
 `.fill repeat, size, value` emits a repeated little-endian pattern. A
 byte-sized pattern can use the same deferred repeat count as `.space`.

@@ -7,7 +7,6 @@ use super::lowir_instruction_h::*;
 use super::lowir_local_kinds_h::{BlockKind, SlotKind, TempKind};
 use super::lowir_name_table_h::NameId;
 use super::lowir_program_h::*;
-use super::lowir_text_parser_cpp::is_section_char;
 use super::lowir_types_h::*;
 use super::lowir_validator_h::Diagnostic;
 use super::target_model_h as target;
@@ -721,16 +720,13 @@ impl<'a> Validator<'a> {
         self.check_equivalent_entries()
     }
     /// What is wrong with the section of `symbol`. On WebAssembly a metadata
-    /// global is part of a custom section, which may have any name and holds
-    /// bytes only.
+    /// global is part of a custom section, which holds bytes only.
     fn section_problem(&self, symbol: &Symbol) -> Option<&'static CStr> {
         let metadata = &symbol.metadata;
         let custom = target::is_wasm(self.program_.target)
             && matches!(metadata.facts.storage, GSM_METADATA | GSM_METADATA_STRINGS);
         if !custom {
-            let name = name_bytes(self.program_, metadata.section);
-            return (metadata.section != 0 && !name.iter().all(|&c| is_section_char(c)))
-                .then_some(c"only a custom section may have such a name");
+            return None;
         }
         if metadata.section == 0 {
             return Some(c"metadata storage requires a named section");
@@ -998,6 +994,9 @@ impl<'a> Validator<'a> {
                 || (metadata.object != 0 && name_bytes(self.program_, metadata.object).contains(&0))
             {
                 return self.fail(c"invalid object name", symbol.name);
+            }
+            if metadata.section != 0 && name_bytes(self.program_, metadata.section).contains(&0) {
+                return self.fail(c"invalid section name", symbol.name);
             }
             if metadata.facts.role.0 as u32 >= kSymbolRoleCount
                 || metadata.facts.linkage.0 as u32 >= kLanguageLinkageModeCount

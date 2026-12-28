@@ -1,0 +1,1 @@
+{"assembly_roundtrip":true,"llvm_link":true,"calls":[{"export":"observe","result":"1"}]}

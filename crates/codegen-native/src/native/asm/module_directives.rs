@@ -1059,20 +1059,7 @@ impl ModuleAssembler<'_> {
                 if name == b".pushsection" {
                     vector::push(&mut self.section_stack_, self.section_)?;
                 }
-                let quoted = cursor.quoted_start();
-                let mut section_name = if quoted {
-                    cursor.quoted()?
-                } else {
-                    cursor.word()?
-                };
-                while !quoted && cursor.take(b'-') {
-                    let suffix = cursor.word()?;
-                    let suffix =
-                        ByteString::concat(b"-", suffix.as_bytes()).map_err(Error::from)?;
-                    section_name
-                        .append(suffix.as_bytes())
-                        .map_err(Error::from)?;
-                }
+                let mut section_name = cursor.section_name()?;
                 if section_name.is_empty() {
                     return Err(cursor
                         .fail_literal(b"module section name cannot be empty")

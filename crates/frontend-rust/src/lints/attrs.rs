@@ -219,9 +219,17 @@ pub fn check_contracts(linter: &mut Linter<'_>) -> LResult<()> {
 
 /// Whether `attrs` hold a `#[must_use]`.
 fn has_must_use(linter: &Linter<'_>, file: u32, attrs: &[AttrEffect]) -> bool {
+    has_word(linter, file, attrs, "must_use")
+}
+
+/// Whether `attrs` hold an attribute whose path is `word`.
+fn has_word(linter: &Linter<'_>, file: u32, attrs: &[AttrEffect], word: &str) -> bool {
     let source = &linter.k.files[file as usize];
     let forest = source.ast.attr_forest();
-    attrs.iter().any(|effect| matches!(effect.attr.kind, AttrKind::Normal(item) if item.path.is_word(forest, &source.text, "must_use")))
+    attrs.iter().any(|effect| match effect.attr.kind {
+        AttrKind::Normal(item) => item.path.is_word(forest, &source.text, word),
+        _ => false,
+    })
 }
 
 fn items(linter: &mut Linter<'_>, phase: Phase) -> LResult<()> {
@@ -320,6 +328,11 @@ fn items(linter: &mut Linter<'_>, phase: Phase) -> LResult<()> {
         if let Some((file, inner)) = &inner {
             contracts(linter, *file, inner, (target, phase), &levels, def, at)?;
         }
+        linkage::settle_section(linter, (d.file, at), def, |linter| {
+            has_word(linter, d.file, &attrs, "naked")
+                || (inner.as_ref())
+                    .is_some_and(|(file, inner)| has_word(linter, *file, inner, "naked"))
+        })?;
     }
     for &(file, node, _) in blocks.filter(|_| gate) {
         let attrs = linter.wrapper_attrs(file, node)?;

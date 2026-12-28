@@ -346,7 +346,7 @@ static void pick(void)
 	check(cppgm_lowir_body_argument_facts(module, symbol, facts, 2));
 }
 
-/* global @ext_limit [binding=strong, storage=readonly]: one i64, 40 */
+/* global @ext_limit [binding=strong, storage=readonly, section="a \"name\""]: one i64, 40 */
 static void limit(void)
 {
 	uint32_t symbol = id(cppgm_lowir_symbol(module, NAME("ext_limit")));
@@ -357,8 +357,9 @@ static void limit(void)
 	check(cppgm_lowir_global(module, symbol, CPPGM_TYPE_VOID, CPPGM_BINDING_STRONG, CPPGM_STORAGE_DEFAULT, &data, 1,
 		CPPGM_GLOBAL_DEFINITION));
 	check(cppgm_lowir_symbol_fact(module, symbol, CPPGM_KEY_STORAGE, CPPGM_STORAGE_READONLY));
+	check(cppgm_lowir_symbol_name(module, symbol, CPPGM_KEY_SECTION, NAME("a \"name\"")));
 	if (is("bad-section"))
-		cppgm_lowir_symbol_name(module, symbol, CPPGM_KEY_SECTION, NAME("no space"));
+		cppgm_lowir_symbol_name(module, symbol, CPPGM_KEY_SECTION, NAME("no\0null"));
 }
 
 static void wide_identity(const char* name, uint8_t classes, CppgmType type)

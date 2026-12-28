@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-assembly-section-names/main.rs",
+  "source_sha256": "89a0253faf703adb57dc4fd46409d1e7f9593767a7f12ce6d86add35bce229cc",
+  "opponents": [
+    {
+      "cfg": "NAKED_SPACE",
+      "oracle": "the section of a naked function must be a name as an assembler reads it"
+    },
+    {
+      "cfg": "NAKED_EMPTY",
+      "oracle": "the section of a naked function must be a name as an assembler reads it"
+    }
+  ],
+  "stdout": "5 6\n8 9\n"
+}

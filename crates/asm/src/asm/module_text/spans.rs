@@ -363,6 +363,20 @@ impl ModuleCursor<'_> {
         Ok(ByteString::from_bytes(&text[first..self.position_])?)
     }
 
+    /// The name of a section: a string, or everything up to a space or comma.
+    pub fn section_name(&mut self) -> Result<ByteString, ModuleError> {
+        if self.quoted_start() {
+            return self.quoted();
+        }
+        let first = self.position_;
+        let ends = |c: &u8| matches!(c, b' ' | b'\t' | b'\r' | b',' | b'"');
+        let rest = &self.source_[first..];
+        self.position_ += rest.iter().position(ends).unwrap_or(rest.len());
+        Ok(ByteString::from_bytes(
+            &self.source_[first..self.position_],
+        )?)
+    }
+
     fn number_as<const WIDE: bool>(&mut self) -> Result<u128, ModuleError> {
         self.space();
         let negative = self.take(b'-');

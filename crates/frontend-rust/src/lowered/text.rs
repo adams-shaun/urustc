@@ -504,11 +504,7 @@ impl<W: Write> Writer<'_, '_, W> {
         let mut before = " [";
         if let Some(section) = self.p.global_sections.get(&id) {
             self.push(before);
-            self.push("section=");
-            match crate::lints::linkage::plain_section(section) {
-                true => self.push(section),
-                false => self.quoted(section),
-            }
+            self.section(section);
             before = ", ";
         }
         let custom = self.p.customs.contains_key(&id);
@@ -767,6 +763,15 @@ impl<W: Write> Writer<'_, '_, W> {
         }
     }
 
+    /// `section=NAME`, in quotes unless the name is a word.
+    fn section(&mut self, name: &str) {
+        self.push("section=");
+        match crate::lints::linkage::plain_section(name) {
+            true => self.push(name),
+            false => self.quoted(name),
+        }
+    }
+
     /// The binding of a function and what a definition's attributes ask of
     /// the backend ([`Program::hints_of`]), in the order of the backend's
     /// keys: one list.
@@ -775,8 +780,7 @@ impl<W: Write> Writer<'_, '_, W> {
         let mut before = " [";
         if let Some(section) = section {
             self.push(before);
-            self.push("section=");
-            self.push(section);
+            self.section(section);
             before = ", ";
         }
         for (stated, spelled) in [

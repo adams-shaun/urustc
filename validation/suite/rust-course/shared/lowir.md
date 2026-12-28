@@ -214,12 +214,10 @@ addresses), and a consumer may fold a load from a global that is not
 `replaceable` to the value of its initializer. The C++ lowering states it by the
 rule in Facts The C++ Lowering States below.
 
-`section=<name>` places a declared or defined global in a named ELF section.
-The first public form is intentionally token-safe: `<name>` must be nonempty
-and contain only ASCII letters, digits, `_`, and `.`. It does not accept a
-quoted name, whitespace, commas, hyphens, target segment syntax, or function
-placement. A declaration and definition of the same source object must agree
-on the section name before LowIR is produced.
+`section=<name>` places a function, or a declared or defined global, in a named
+ELF section. `<name>` is a word of ASCII letters, digits, `_`, and `.`, or a
+quoted string with any other nonempty name. A declaration and definition of the
+same source object must agree on the section name before LowIR is produced.
 
 `storage=thread_local` is semantic TLS storage intent. Backend-specific descriptor
 sections and relocation forms are lower-layer object-format details. When a thread-local

@@ -90,19 +90,6 @@ fn boundary_problem(
     }
     None
 }
-fn section_name(name: &[u8]) -> bool {
-    for &c in name {
-        if !(c.is_ascii_digit()
-            || c.is_ascii_lowercase()
-            || c.is_ascii_uppercase()
-            || c == b'_'
-            || c == b'.')
-        {
-            return false;
-        }
-    }
-    true
-}
 // Raw receivers retain legal aliases into the handle as well as its body pools.
 impl CppgmLowir {
     pub fn boundary(
@@ -375,9 +362,6 @@ impl CppgmLowir {
                 }
                 if !is_global_kind(self.program.symbols[id as usize].kind) {
                     return Ok(Self::fail(error, b"section metadata requires a global"));
-                }
-                if !section_name(name.bytes(error)) {
-                    return Ok(Self::fail(error, b"invalid global section name"));
                 }
                 self.program.symbols[id as usize].metadata.section = if length != 0 {
                     self.program.intern_name(name.bytes(error))?

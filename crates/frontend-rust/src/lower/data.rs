@@ -567,10 +567,11 @@ impl Lower<'_> {
         }
         // An empty static adds nothing to the section it names, where the
         // byte that gives it an address would. A name for a custom section
-        // only is none for memory.
+        // only is none for the memory of a WebAssembly module.
         if let Some(section) = self.p.sections.get(&def)
             && self.typed.layouts.get(t).size != 0
-            && crate::lints::linkage::plain_section(section)
+            && (self.platform != Platform::Wasm32Wasi
+                || crate::lints::linkage::plain_section(section))
         {
             self.p.global_sections.insert(id, section.clone());
         }

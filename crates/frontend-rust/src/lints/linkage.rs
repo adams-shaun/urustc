@@ -43,7 +43,10 @@ pub const OWNER: &str = "linkage attribute requires a function or static item";
 pub const STRING: &str = "linkage attribute requires a string literal";
 pub const SPELLING: &str = "external symbol spelling must be nonempty and NUL-free";
 pub const OWNERSHIP: &str = "linkage attribute does not match declaration ownership";
-pub const SECTION: &str = "link section name must be nonempty letters, digits, `_` and `.`";
+pub const SECTION: &str = "`link_section` may not contain null characters";
+pub const NAKED_SECTION: &str =
+    "the section of a naked function must be a name as an assembler reads it";
+pub const CUSTOM_SECTION: &str = "a custom section requires a name";
 pub const USED_OWNER: &str = "`#[used]` requires a static definition";
 pub const USED_FORM: &str = "`#[used]` takes no argument but `compiler` or `linker`";
 pub const USED_GATE: &str = "`#[used(compiler)]` and `#[used(linker)]` require used_with_arg";
@@ -208,10 +211,12 @@ pub fn attribute(
     Ok(())
 }
 
-/// Whether `name` can be a section in every object format.
+/// Whether `name` needs no quotes as a section in LowIR: it is a word, and
+/// no number.
 pub fn plain_section(name: &str) -> bool {
-    name.bytes()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.'))
+    let number = name.strip_prefix('.').unwrap_or(name);
+    !number.starts_with(|c: char| c.is_ascii_digit())
+        && (name.bytes()).all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.'))
 }
 
 /// Checks a `#[link_section]` of `def` (a function or static when
@@ -237,18 +242,63 @@ pub fn section(
     let Some(name) = state.attr_string(ast, src, file, (first, after)) else {
         return error(STRING);
     };
-    // A custom section of a WebAssembly module may have any name.
-    let is_static = item_owner && linter.k.defs[def as usize].kind == DefKind::Static;
-    // Its functions are all in one section.
-    let wasm = state.config.platform == Platform::Wasm32Wasi;
-    if name.is_empty() || name.contains('\0') || !(wasm || plain_section(&name)) {
+    if name.contains('\0') {
         return error(SECTION);
     }
+    let is_static = item_owner && linter.k.defs[def as usize].kind == DefKind::Static;
+    // The functions of a WebAssembly module are all in one section.
+    let wasm = state.config.platform == Platform::Wasm32Wasi;
     if item_owner && !linter.k.foreign.contains_key(&def) && (is_static || !wasm) {
+        if wasm && name.is_empty() {
+            return error(CUSTOM_SECTION);
+        }
         let sections = &mut linter.linkage.sections;
         sections.entry(def).or_insert_with(|| name.into());
     }
     Ok(())
+}
+
+/// Settles the section of `def`, whose attributes are all read. An empty
+/// name selects no section, and hides a later attribute like any other.
+/// That of a naked function is a part of the assembly made for it.
+pub fn settle_section(
+    linter: &mut Linter<'_>,
+    (file, at): (u32, u32),
+    def: u32,
+    is_naked: impl Fn(&Linter<'_>) -> bool,
+) -> LResult<()> {
+    let Some(name) = linter.linkage.sections.get(&def) else {
+        return Ok(());
+    };
+    if is_naked(linter) {
+        match directive_section(name) {
+            Some(read) if read.len() == name.len() => {}
+            Some(read) => {
+                let read = read.into();
+                linter.linkage.sections.insert(def, read);
+            }
+            None => return Err(LintError::new(file, at, NAKED_SECTION)),
+        }
+    } else if name.is_empty() {
+        linter.linkage.sections.remove(&def);
+    }
+    Ok(())
+}
+
+/// The section that a `.pushsection` with the operand `text` names, or
+/// [`None`] when more than a name is written there.
+fn directive_section(text: &str) -> Option<&str> {
+    let (name, quoted) = match text.strip_prefix('"') {
+        Some(rest) => (rest.strip_suffix('"')?, true),
+        None => (text, false),
+    };
+    let ends = |c: char| match c {
+        '"' | '\\' | '\n' => true,
+        ',' | ';' | '#' | '\'' => !quoted,
+        _ => !quoted && c.is_ascii_whitespace(),
+    };
+    let comment = !quoted && (name.contains("//") || name.contains("/*"));
+    (!name.is_empty() && !comment && !name.contains(ends)).then_some(name)
 }
 
 /// Checks a `#[used]` of `def` at `at` and records it.

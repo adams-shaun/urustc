@@ -116,6 +116,13 @@ sections in the order of their priorities. `#[used]` on
 [anything but a static](../../validation/suite/rust-ffi/tests/spec/hosted-used-function-reject/main.rs) is an error.
 `link_section` places the definition of a function or static. State the
 section on its LowIR symbol. The section of an empty static gets no bytes.
+A section may have [any name](../../validation/suite/rust-ffi/tests/spec/hosted-section-names/main.rs)
+without a null character. Tools give meaning to names that hold a record of
+several fields, so do not check the name for characters that seem unusual.
+LowIR writes a name that is not a word in quotes. An empty name selects no
+section. The section of a naked function is
+[a part of the assembly](../../validation/suite/rust-ffi/tests/spec/hosted-assembly-section-names/main.rs)
+made for it: there a name with a space must be written with quotes of its own.
 From edition 2024 the attribute [must be written as unsafe](../../validation/suite/rust-ffi/tests/spec/hosted-safe-section-reject/main.rs).
 
 For an [optional C callback](../../validation/suite/rust-ffi/tests/spec/hosted-weak-callback/main.rs),

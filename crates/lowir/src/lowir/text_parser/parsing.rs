@@ -55,7 +55,7 @@ macro_rules! prefix_message { ($prefix:expr, $owned:expr $(, $rest:expr)* $(,)?)
 }}; }
 pub(super) use {message, prefix_message};
 
-/// Whether a section name may have `c` without quotes, as in every object format.
+/// Whether a section name may have `c` without quotes.
 pub fn is_section_char(c: u8) -> bool {
     c.is_ascii_digit() || c.is_ascii_lowercase() || c.is_ascii_uppercase() || c == b'_' || c == b'.'
 }
@@ -1587,7 +1587,6 @@ impl Parse<'_> {
             crate::compat::cpp_try!(self.advance());
             return Ok(());
         }
-        // The validator restricts such names to WebAssembly's custom sections.
         if key == MetadataKey::Section && self.at(TokenKind::String) {
             if self.token().name == 0 {
                 return self

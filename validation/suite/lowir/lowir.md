@@ -321,11 +321,11 @@ Visibility is independent of symbol binding. An ELF writer encodes it in
 the symbol's `st_other` field.
 
 `section=<name>` names the ELF section for a function or global. An emitted
-function uses an executable section. `<name>` must be nonempty and contain
-only ASCII letters, digits, `_`, and `.`. A WebAssembly custom section may have
-any other name too, written as a quoted string as for `object`. All annotated
-declarations of the same symbol must agree on the section name before LowIR is
-produced.
+function uses an executable section. `<name>` is a word of ASCII letters,
+digits, `_`, and `.`, or a quoted string as for `object`. The string can be
+any name but an empty one, since an object file asks no more of it. All
+annotated declarations of the same symbol must agree on the section name before
+LowIR is produced.
 
 A global in section `.init_array` or `.init_array.<priority>` is a table of
 functions that run before the entry function, and one in `.fini_array` of
