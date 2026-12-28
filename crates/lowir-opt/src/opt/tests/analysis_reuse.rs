@@ -6,13 +6,17 @@ use crate::lowir_instruction_h::kNoId;
 use crate::optimizer_h::OptimizerStats;
 use crate::passes_h::with_function_context;
 
+// The two ways into the word are extended, so either may be zero in the byte
+// that is read. The pass counts uses to find out, and changes nothing.
 #[test]
 fn packed_fields_shares_counts_with_the_next_pass() {
     let mut program = parse_program(
         "
-function @low(%x : i32, %y : i32, %flag : i32) -> u8 {
+function @low(%x : u8, %y : u8, %flag : i32) -> u8 {
   block ^entry:
-    %word = select i32 %flag, %x, %y
+    %left = convert zext i32 u8 %x
+    %right = convert zext i32 u8 %y
+    %word = select i32 %flag, %left, %right
     %lo = convert trunc u8 i32 %word
     return u8 %lo
 }",
@@ -22,7 +26,7 @@ function @low(%x : i32, %y : i32, %flag : i32) -> u8 {
         c.running = Some(&READ_PACKED_FIELDS);
         assert!(!(READ_PACKED_FIELDS.run)(c).unwrap());
         assert_eq!(c.uses_version, c.version);
-        assert_eq!(&c.uses[..5], &[1, 1, 1, 1, 1]);
+        assert_eq!(&c.uses[..7], &[1; 7]);
     });
 }
 

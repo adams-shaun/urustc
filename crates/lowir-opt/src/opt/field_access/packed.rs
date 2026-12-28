@@ -186,41 +186,101 @@ impl<'a, 'ctx> PackedFields<'a, 'ctx> {
             }
         }
     }
+    // Whether some bits of a value may come from a load by steps alone.
+    fn is_loaded(&self, mut v: Value) -> bool {
+        for _ in 0..kPackDepth {
+            match self.producer(v) {
+                Some((_, inst)) if inst.op == Opcode::Load => return true,
+                Some((_, inst)) if matches!(inst.op, Opcode::Convert | Opcode::Binary) => {
+                    if BinaryOp(inst.sub) == BinaryOp::Or && inst.op == Opcode::Binary {
+                        return true;
+                    }
+                    v = inst.ops[0];
+                }
+                _ => return false,
+            }
+        }
+        false
+    }
+    // Whether a phi or a select may have a field that is a literal on each way
+    // in: see `joined`.
+    fn chooses_steps(&self, inst: &Instruction) -> bool {
+        let known = |v: &Value| {
+            !v.is(ValueKind::Temp)
+                || self
+                    .producer(*v)
+                    .is_some_and(|(_, inst)| self.is_step(inst))
+        };
+        match inst.op {
+            Opcode::Select => inst.ops[1..].iter().all(known),
+            Opcode::Phi => {
+                let first = inst.extra_first as usize;
+                let inputs = &self.body().operands[first..first + inst.extra_count as usize];
+                inputs.iter().skip(1).step_by(2).all(known)
+            }
+            _ => false,
+        }
+    }
+    // Whether the body may have a field to read. Most have none, and a look
+    // at each instruction by itself tells.
+    fn may_read(&self) -> bool {
+        let body = self.body();
+        // One load gives a field if the word may end inside it. Otherwise two
+        // are put together, or a phi or a select has a literal on each way.
+        let split = |slot: u32| self.splits_fields(Value::slot(slot), 32);
+        let mut found = (0..body.slots.len() as u32).any(split);
+        let (mut sources, mut cuts, mut packed) = (false, false, false);
+        for &block in &body.layout {
+            let mut id = body.blocks[block as usize].first;
+            while let Some(inst) = body.instructions.get(id as usize) {
+                id = inst.next;
+                match inst.op {
+                    Opcode::Load => {
+                        sources = sources || bits_of(inst.r#type) > 8;
+                        continue;
+                    }
+                    Opcode::Convert | Opcode::Binary | Opcode::Phi | Opcode::Select
+                        if self.is_step(inst) => {}
+                    _ => continue,
+                }
+                if inst.op == Opcode::Binary && BinaryOp(inst.sub) == BinaryOp::Or {
+                    packed = true;
+                    found = found || self.is_loaded(inst.ops[0]) && self.is_loaded(inst.ops[1]);
+                }
+                if matches!(inst.op, Opcode::Phi | Opcode::Select) {
+                    sources = true;
+                    found = found || self.chooses_steps(inst);
+                }
+                if !(cuts && packed)
+                    && let Some((from, _)) = self.needs(inst)
+                {
+                    cuts = true;
+                    packed = packed || self.is_packed(from.of);
+                }
+                if found && sources && cuts && packed {
+                    return true;
+                }
+            }
+        }
+        false
+    }
     // Finds the steps and what is only cut. Returns whether anything is.
     fn collect(&mut self) -> Result<bool, BadAlloc> {
-        let (mut sources, mut cuts, mut phis) = (false, false, false);
-        // Whether a cut value was loaded or packed, or anything is put
-        // together.
-        let (mut packed, mut ors) = (false, false);
+        if !self.may_read() {
+            return Ok(false);
+        }
+        let mut phis = false;
         for n in 0..self.body().layout.len() {
             let block = self.body().layout[n];
             let mut id = self.body().blocks[block as usize].first;
             while let Some(inst) = self.c.body().instructions.get(id as usize) {
                 let next = inst.next;
-                match inst.op {
-                    Opcode::Load => sources = sources || bits_of(inst.r#type) > 8,
-                    Opcode::Convert | Opcode::Binary | Opcode::Phi | Opcode::Select
-                        if self.is_step(inst) =>
-                    {
-                        phis = phis || inst.op == Opcode::Phi;
-                        sources = sources || matches!(inst.op, Opcode::Phi | Opcode::Select);
-                        ors =
-                            ors || BinaryOp(inst.sub) == BinaryOp::Or && inst.op == Opcode::Binary;
-                        if !(cuts && packed)
-                            && let Some((from, _)) = self.needs(inst)
-                        {
-                            cuts = true;
-                            packed = packed || self.is_packed(from.of);
-                        }
-                        vector::push(&mut self.steps, id)?;
-                    }
-                    _ => {}
+                if self.is_step(inst) {
+                    phis = phis || inst.op == Opcode::Phi;
+                    vector::push(&mut self.steps, id)?;
                 }
                 id = next;
             }
-        }
-        if !sources || !cuts || !(packed || ors) {
-            return Ok(false);
         }
         self.c.entry_uses(Some(&READ_PACKED_FIELDS), true)?;
         vector::assign(&mut self.gathers, self.steps.len(), false)?;
