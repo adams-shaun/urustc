@@ -199,7 +199,7 @@ impl Lower<'_> {
         let x = if let Some(only) = self.sole_variant(t) {
             self.p.int(self.typed.adts.discrs[only as usize])
         } else if let Some(niche) = niche {
-            let (Some(carrier), super::Native::Scalar(tag)) = (niche, self.native_of(layout.tag))
+            let (Some(carrier), super::Native::Scalar(tag)) = (niche, self.tag_native(&layout))
             else {
                 return None;
             };
@@ -241,7 +241,7 @@ impl Lower<'_> {
             let step = self.bin(BinOp::Mul, discr, flag, diff);
             self.bin(BinOp::Add, discr, base, step)
         } else if layout.tag != crate::names::NONE {
-            let super::Native::Scalar(tag) = self.native_of(layout.tag) else {
+            let super::Native::Scalar(tag) = self.tag_native(&layout) else {
                 return None;
             };
             let at = match layout.tag_offset {

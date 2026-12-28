@@ -356,7 +356,7 @@ impl Lower<'_> {
         let enum_ty = self.variant_enum_ty(first);
         let layout = *self.typed.layouts.get(enum_ty);
         let sole = self.sole_variant(enum_ty).is_some();
-        let tag = match super::native(&self.typed.types, layout.tag) {
+        let tag = match self.tag_native(&layout) {
             super::Native::Scalar(tag) => tag,
             _ if sole => Ty::I8,
             _ => return Ok(()),
@@ -1025,7 +1025,7 @@ impl Lower<'_> {
             return;
         }
         let sole = self.sole_variant(ty).is_some();
-        let tag = match super::native(&self.typed.types, layout.tag) {
+        let tag = match self.tag_native(&layout) {
             super::Native::Scalar(tag) => tag,
             _ if sole => Ty::I8,
             _ => return,

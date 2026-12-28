@@ -142,7 +142,7 @@ impl Lower<'_> {
         if layout.flags & NULL_CARRIER != 0 {
             let pointer = layout.size == self.word_size()
                 && layout.tag_offset == 0
-                && super::native(&self.typed.types, layout.tag) == Native::Scalar(Ty::Ptr);
+                && self.tag_native(&layout) == Native::Scalar(Ty::Ptr);
             return Some(Repr::Obj {
                 size: layout.size,
                 align: layout.align,
@@ -183,7 +183,7 @@ impl Lower<'_> {
             // (`tag-i8`/`tag-fieldless`, `large-tags` and
             // `unit-variants`).
             (a.is_enum && a.repr.int.is_some() && layout.tag != NONE && fieldless)
-                .then(|| super::native(&self.typed.types, layout.tag))
+                .then(|| self.tag_native(&layout))
                 .and_then(|native| match native {
                     Native::Scalar(ty) => Some(ty),
                     _ => None,
@@ -869,7 +869,7 @@ impl Lower<'_> {
                 // payload's field holds the niche.
                 let carrier = self.typed.layouts.carrier(t);
                 if let Some(value) = carrier.and_then(|c| c.value(adts.variant_index(variant))) {
-                    let Native::Scalar(tag) = super::native(&self.typed.types, layout.tag) else {
+                    let Native::Scalar(tag) = self.tag_native(&layout) else {
                         return Err(self.error(frame, node, UNSUPPORTED));
                     };
                     let value = self.niche_operand(tag, value);
@@ -881,7 +881,7 @@ impl Lower<'_> {
                     pointer = layout.tag_offset;
                 }
             } else if layout.tag != NONE {
-                let Native::Scalar(tag) = super::native(&self.typed.types, layout.tag) else {
+                let Native::Scalar(tag) = self.tag_native(&layout) else {
                     return Err(self.error(frame, node, UNSUPPORTED));
                 };
                 let bits =
@@ -1024,7 +1024,7 @@ impl Lower<'_> {
             return Ok(Operand::Int(u32::from(only == variant)));
         }
         let layout = *self.typed.layouts.get(t);
-        let Native::Scalar(tag) = super::native(&self.typed.types, layout.tag) else {
+        let Native::Scalar(tag) = self.tag_native(&layout) else {
             return Err(self.error(frame, node, UNSUPPORTED));
         };
         let at = self.place_at(frame, place, node)?;
@@ -1136,7 +1136,7 @@ impl Lower<'_> {
             return Err(self.error(frame, node, UNSUPPORTED));
         }
         let x = if layout.tag != NONE {
-            let Native::Scalar(tag) = self.native_of(layout.tag) else {
+            let Native::Scalar(tag) = self.tag_native(&layout) else {
                 return Err(self.error(frame, node, UNSUPPORTED));
             };
             let slot = self.f.val_slots[value as usize];

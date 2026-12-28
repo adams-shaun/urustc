@@ -379,7 +379,7 @@ impl Lower<'_> {
             if !a.repr.c || !fieldless || layout.tag == NONE {
                 return None;
             }
-            return match self.native_of(layout.tag) {
+            return match self.tag_native(&layout) {
                 Native::Scalar(ty) => Some(ty),
                 _ => None,
             };

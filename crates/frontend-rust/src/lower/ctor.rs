@@ -143,7 +143,7 @@ impl Lower<'_> {
                     && let Some(carrier) = self.typed.layouts.carrier(a.ty)
                     && let Some(value) = carrier.value(self.typed.adts.variant_index(variant))
                 {
-                    let Native::Scalar(tag) = super::native(&self.typed.types, layout.tag) else {
+                    let Native::Scalar(tag) = self.tag_native(&layout) else {
                         return Err(self.error(frame, node, UNSUPPORTED));
                     };
                     let value = self.niche_operand(tag, value);
@@ -151,7 +151,7 @@ impl Lower<'_> {
                     self.store_scalar_at(frame, tag, value, at);
                 }
                 if layout.tag != NONE && layout.flags & NULL_CARRIER == 0 {
-                    let Native::Scalar(tag) = super::native(&self.typed.types, layout.tag) else {
+                    let Native::Scalar(tag) = self.tag_native(&layout) else {
                         return Err(self.error(frame, node, UNSUPPORTED));
                     };
                     let bits = self.typed.adts.discrs[variant as usize]

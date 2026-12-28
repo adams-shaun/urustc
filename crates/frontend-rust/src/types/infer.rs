@@ -3689,7 +3689,7 @@ mod tests {
             .expect("unifies");
         assert!(!infer.apply_defaults());
         let ty = infer.resolve(t, &mut types).expect("resolved");
-        assert_eq!(types.len(), 22 + 200_000);
+        assert_eq!(types.len(), 21 + 200_000);
         assert_eq!(ty as usize, types.len() - 1);
     }
 

@@ -78,6 +78,11 @@ pub const NEEDS_DROP: u8 = 16;
 /// policy). The field-less variant is the null pointer and the value
 /// passes as that pointer.
 pub const NULL_CARRIER: u8 = 64;
+/// The tag is the address in a wide pointer. Its type is `usize`, since a
+/// type of its own would need a number, but it is read as a pointer.
+pub const ADDRESS_TAG: u8 = 128;
+/// The tag of a [`Niche`] in such an address.
+const ADDRESS: TyId = NONE - 1;
 /// The type names a type or const parameter: its layout is known only
 /// for a concrete instance.
 pub const GENERIC: u8 = 32;
@@ -159,6 +164,14 @@ pub struct Niche {
 }
 
 impl Niche {
+    /// The type of the tag in a layout, and what the layout's flags say of it.
+    fn layout_tag(&self) -> (TyId, u8) {
+        match self.tag {
+            ADDRESS => (ty::USIZE, ADDRESS_TAG),
+            tag => (tag, 0),
+        }
+    }
+
     /// The next niche value, if one remains.
     pub fn value(&self) -> Option<u128> {
         self.kind.value(self.width, self.used)
@@ -1366,7 +1379,7 @@ fn niche_of(types: &Types, adts: &Adts, out: &Layouts, ty: TyId) -> Option<Niche
             Some(pointer(if out.layouts[base as usize].size == word {
                 base
             } else {
-                ty::ADDRESS
+                ADDRESS
             }))
         }
         TyKind::Pattern { base, pat } => {
@@ -1453,7 +1466,7 @@ fn compact_niche(types: &Types, adts: &Adts, out: &Layouts, ty: TyId) -> Option<
     let word = types.platform.word();
     let pointer = |pointer: TyId| {
         let thin = out.layouts[pointer as usize].size == word;
-        let tag = if thin { pointer } else { ty::ADDRESS };
+        let tag = if thin { pointer } else { ADDRESS };
         scalar(word as u8, NicheKind::NonZero, tag)
     };
     match types.kind(ty) {
@@ -1548,8 +1561,9 @@ fn compact_enum(
         }
         Tag::Niche(niche, carrier) => {
             out.units.insert(ty, carrier);
-            flags |= NULL_CARRIER;
-            (niche.tag, niche.offset)
+            let (tag, address) = niche.layout_tag();
+            flags |= NULL_CARRIER | address;
+            (tag, niche.offset)
         }
     };
     Layout {
@@ -1626,6 +1640,7 @@ fn source_pair(
     }
     Some(match niche {
         Some((niche, value)) => {
+            let (tag, address) = niche.layout_tag();
             out.units.insert(
                 ty,
                 Carrier {
@@ -1646,8 +1661,8 @@ fn source_pair(
             Layout {
                 size: p.size,
                 align: p.align.max(1),
-                flags: flags | NULL_CARRIER,
-                tag: niche.tag,
+                flags: flags | NULL_CARRIER | address,
+                tag,
                 tag_offset: niche.offset,
                 offsets: first,
                 kind: LayoutKind::Aggregate,

@@ -16,6 +16,7 @@ use crate::literal::FloatTy;
 use crate::lowered::{CallSite, Classes, Inst, LitKind, Operand, TailFact, Term, Ty};
 use crate::names::NONE;
 use crate::syntax::NodeId;
+use crate::types::layout::{ADDRESS_TAG, Layout};
 use crate::types::ty::{self, TyId, TyKind};
 use crate::types::{CastKind, Scalar};
 
@@ -154,6 +155,14 @@ impl Lower<'_> {
 
     pub(super) fn native_of(&self, t: TyId) -> Native {
         native(&self.typed.types, t)
+    }
+
+    /// The machine type of the tag of `layout`.
+    pub(super) fn tag_native(&self, layout: &Layout) -> Native {
+        match layout.flags & ADDRESS_TAG {
+            0 => self.native_of(layout.tag),
+            _ => Native::Scalar(Ty::Ptr),
+        }
     }
 
     /// The scalar type of `t`, or an error at `node` for a type outside
