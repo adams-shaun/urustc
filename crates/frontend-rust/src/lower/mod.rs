@@ -626,7 +626,7 @@ pub fn lower_crate(
     lower.p.symbols.instances = mono.instances.iter().map(|i| (i.def, i.index)).collect();
     // An imported function's instance takes its provider's symbol.
     for i in &mono.instances {
-        if let Some((_, crate::metadata::Decl::Function { symbol, .. })) = k.imported.decl(i.def) {
+        if let Some(Ok(symbol)) = k.imported.symbol(i.def).map(std::str::from_utf8) {
             lower.p.symbols.imported.insert(i.def, symbol.to_owned());
         }
     }
@@ -653,9 +653,7 @@ pub fn lower_crate(
         if hints != 0 {
             lower.p.hints.insert(def, hints);
         }
-        if let Some((_, crate::metadata::Decl::Function { features, .. })) = k.imported.decl(def) {
-            lower.widen(def, features);
-        }
+        lower.widen(def, k.imported.features(def));
     }
     for (&def, &features) in &typed.fn_features {
         lower.widen(def, Some(features));

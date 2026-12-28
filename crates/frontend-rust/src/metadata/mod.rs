@@ -2489,6 +2489,17 @@ impl Artifact {
         }
     }
 
+    /// Function `ordinal`'s target features, read without what follows them.
+    pub fn features(&self, ordinal: u32) -> Option<crate::isa::features::FnFeatures> {
+        let head = (self.head_at(ordinal)).filter(|head| head.kind == DeclKind::Function)?;
+        let mut r = Reader::new(self.section(section::PAYLOADS), head.payload as usize);
+        let front = (r.bytes().and_then(|_| r.u32())).and_then(|_| read_mode(&mut r));
+        match front {
+            Ok((_, _, features)) => features,
+            Err(error) => refuse(error),
+        }
+    }
+
     fn decode(&self, head: &Head) -> WResult<Decl<'_>> {
         let mut r = Reader::new(self.section(section::PAYLOADS), head.payload as usize);
         Ok(match head.kind {
@@ -2789,11 +2800,15 @@ impl Front<'_> {
     }
 }
 
-fn read_front<'a>(r: &mut Reader<'a>) -> WResult<Front<'a>> {
-    let symbol = r.str()?;
-    let sig = r.u32()?;
+/// A function's mode byte with its flags, its place and its target features.
+type Mode = (
+    u8,
+    Option<(u32, u32, u32)>,
+    Option<crate::isa::features::FnFeatures>,
+);
+
+fn read_mode(r: &mut Reader) -> WResult<Mode> {
     let mode = r.u8()?;
-    let tracked = mode & TRACKED != 0;
     let site = match mode & SITED {
         0 => None,
         _ => Some((r.u32()?, r.u32()?, r.u32()?)),
@@ -2807,6 +2822,14 @@ fn read_front<'a>(r: &mut Reader<'a>) -> WResult<Front<'a>> {
             Some(crate::isa::features::FnFeatures { set, safe })
         }
     };
+    Ok((mode, site, features))
+}
+
+fn read_front<'a>(r: &mut Reader<'a>) -> WResult<Front<'a>> {
+    let symbol = r.str()?;
+    let sig = r.u32()?;
+    let (mode, site, features) = read_mode(r)?;
+    let tracked = mode & TRACKED != 0;
     let opaque = mode & RESULTS != 0;
     let mode = mode & !(TRACKED | TARGET_FEATURES | SITED | RESULTS);
     if mode > 3 {

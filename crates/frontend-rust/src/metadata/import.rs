@@ -292,13 +292,19 @@ impl Imported {
     /// code ([`crate::lints::linkage::Linkage::hints`]).
     pub fn hints(&self, def: u32) -> u8 {
         use crate::lints::linkage::{HINT_ALLOCATES, HINT_NO_UNWIND};
-        if self.kind(def) != Some(DeclKind::Function) {
+        let head = (self.origin(def)).and_then(|(c, o)| self.artifact(c).head_at(o));
+        let Some(head) = head.filter(|head| head.kind == DeclKind::Function) else {
             return 0;
-        }
-        let flags = self.head_flags(def);
-        (self.function_marks(def) >> super::HEAD_HINTS & super::HINTS)
-            | (u8::from(flags & super::HEAD_NO_UNWIND != 0) * HINT_NO_UNWIND)
-            | (u8::from(flags & super::HEAD_ALLOCATES != 0) * HINT_ALLOCATES)
+        };
+        (head.sub >> super::HEAD_HINTS & super::HINTS)
+            | (u8::from(head.flags & super::HEAD_NO_UNWIND != 0) * HINT_NO_UNWIND)
+            | (u8::from(head.flags & super::HEAD_ALLOCATES != 0) * HINT_ALLOCATES)
+    }
+
+    /// Imported function `def`'s target features.
+    pub fn features(&self, def: u32) -> Option<crate::isa::features::FnFeatures> {
+        let (c, ordinal) = self.origin(def)?;
+        self.artifact(c).features(ordinal)
     }
 
     /// Whether `def` is an inline constant of a provider's body

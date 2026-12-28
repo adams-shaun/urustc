@@ -257,11 +257,7 @@ impl Lower<'_> {
         let features = match self.typed.fn_features.get(&def) {
             Some(&features) => Some(features),
             // A library's inline function is compiled here as well.
-            None if self.k.imported.contains(def) => match self.k.imported.decl(def) {
-                Some((_, crate::metadata::Decl::Function { features, .. })) => features,
-                _ => None,
-            },
-            None => None,
+            None => self.k.imported.features(def),
         };
         let table = Table::of(self.platform);
         features.is_some_and(|f| table.has(f.set, name))
