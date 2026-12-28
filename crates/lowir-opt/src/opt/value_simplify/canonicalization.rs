@@ -142,6 +142,42 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         (ty == other && less == greater && same(a, x) && same(b, y)).then_some((ty, less, [a, b]))
     }
 
+    /// What a test of the order `def` against `y` asks about the two values.
+    pub(super) fn order_test(
+        &self,
+        def: &Instruction,
+        r#type: Type,
+        pred: ComparePredicate,
+        y: &Constant,
+    ) -> Result<Option<OrderTest>, BadAlloc> {
+        let Some((ty, less, pair)) = self.order_inputs(def) else {
+            return Ok(None);
+        };
+        // Evaluate the test at the tag width. Bits 0, 1 and 2 stand
+        // for less, equal and greater, including unsigned tag tests.
+        let mut mask = 0;
+        for (bit, tag) in [(1, -1), (2, 0), (4, 1)] {
+            let value = integer_constant(r#type, integer_literal(tag));
+            let mut answer = *y;
+            if !fold_compare(pred, r#type, &value, y, &mut answer)? {
+                return Ok(None);
+            }
+            if answer.bits.low != 0 {
+                mask |= bit;
+            }
+        }
+        let test = match mask {
+            1 => less,
+            2 => ComparePredicate::Eq,
+            3 => inverted(swapped(less)),
+            4 => swapped(less),
+            5 => ComparePredicate::Ne,
+            6 => inverted(less),
+            _ => return Ok(Some(OrderTest::Truth(mask == 7))),
+        };
+        Ok(Some(OrderTest::Pair(ty, test, pair)))
+    }
+
     pub(super) fn compare_identity(
         &mut self,
         id: InstId,
@@ -335,39 +371,21 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             && self.c.level >= 3
             && let Some(def) = self.producer_view(x)
         {
-            if let Some((ty, less, [a, b])) = self.order_inputs(def) {
-                // Evaluate the test at the tag width. Bits 0, 1 and 2 stand
-                // for less, equal and greater, including unsigned tag tests.
-                let mut mask = 0;
-                for (bit, tag) in [(1, -1), (2, 0), (4, 1)] {
-                    let value = integer_constant(r#type, integer_literal(tag));
-                    let mut answer = cy;
-                    if !fold_compare(pred, r#type, &value, &cy, &mut answer)? {
-                        return Ok(false);
-                    }
-                    if answer.bits.low != 0 {
-                        mask |= bit;
-                    }
+            match self.order_test(def, r#type, pred, &cy)? {
+                Some(OrderTest::Truth(truth)) => {
+                    *out = self.literal(truth_constant(truth))?;
+                    return Ok(true);
                 }
-                let test = match mask {
-                    1 => less,
-                    2 => ComparePredicate::Eq,
-                    3 => inverted(swapped(less)),
-                    4 => swapped(less),
-                    5 => ComparePredicate::Ne,
-                    6 => inverted(less),
-                    _ => {
-                        *out = self.literal(truth_constant(mask == 7))?;
-                        return Ok(true);
-                    }
-                };
-                let slot = self.inst_mut(id);
-                slot.sub = test.0;
-                slot.r#type = ty;
-                slot.ops[0] = a;
-                slot.ops[1] = b;
-                self.changed = true;
-                return Ok(false);
+                Some(OrderTest::Pair(ty, test, [a, b])) => {
+                    let slot = self.inst_mut(id);
+                    slot.sub = test.0;
+                    slot.r#type = ty;
+                    slot.ops[0] = a;
+                    slot.ops[1] = b;
+                    self.changed = true;
+                    return Ok(false);
+                }
+                None => {}
             }
             // A wrapping difference is zero exactly when the operands are equal.
             if matches!(pred, ComparePredicate::Eq | ComparePredicate::Ne)
@@ -404,6 +422,9 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             {
                 *out = self.literal(truth_constant(truth))?;
                 return Ok(true);
+            }
+            if self.may_answer_ahead(id, def) {
+                vector::push(&mut self.asked, id)?;
             }
         }
         if !lx && !ly && self.fold_masked_order(r#type, pred, x, y, out)? {

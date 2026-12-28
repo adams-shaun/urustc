@@ -1,0 +1,206 @@
+global @count : i64 [binding=internal] = 0
+global @rows : obj<80x8> [binding=internal] = {
+  i64 5
+  i32 -7
+  i32 0
+  i64 5
+  i32 3
+  i32 0
+  i64 -1
+  i32 -9
+  i32 0
+  i64 0
+  i32 9
+  i32 0
+  i64 5
+  i32 3
+  i32 0
+}
+global @to : i64 [binding=internal] = 0
+
+function @below(%a : ptr, %b : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %a1 = load volatile i64 %a
+    %b1 = load volatile i64 %b
+    %t3 = cmp ult i64 %a1, %b1
+    %same = cmp eq i64 %a1, %b1
+    branch %same, ^second, ^done
+
+  block ^second:
+    %a_at = index i8 %a, 8
+    %b_at = index i8 %b, 8
+    %a2 = load volatile i32 %a_at
+    %b2 = load volatile i32 %b_at
+    %t9 = cmp lt i32 %a2, %b2
+    jump ^done
+
+  block ^done:
+    %t10 = phi i64 [^entry: %t3, ^second: %t9]
+    return i64 %t10
+}
+function @not_above(%a : ptr, %b : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %a1 = load volatile i64 %a
+    %b1 = load volatile i64 %b
+    %t3 = cmp ule i64 %a1, %b1
+    %same = cmp eq i64 %a1, %b1
+    branch %same, ^second, ^joined
+
+  block ^second:
+    %a_at = index i8 %a, 8
+    %b_at = index i8 %b, 8
+    %a2 = load volatile i32 %a_at
+    %b2 = load volatile i32 %b_at
+    %t9 = cmp le i32 %a2, %b2
+    jump ^joined
+
+  block ^joined:
+    %t10 = phi i64 [^entry: %t3, ^second: %t9]
+    return i64 %t10
+}
+function @mixed(%way : i32, %x : i64, %y : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    switch %way, ^last, 0:^first, 1:^second
+
+  block ^first:
+    call void @seen(1)
+    jump ^done
+
+  block ^second:
+    call void @seen(2)
+    %equal = cmp eq i64 %x, %y
+    jump ^done
+
+  block ^last:
+    call void @seen(3)
+    %t2 = cmp le i64 %x, %y
+    jump ^done
+
+  block ^done:
+    %t3 = phi i64 [^first: 0, ^second: %equal, ^last: %t2]
+    return i64 %t3
+}
+function @kept(%a : ptr, %b : ptr, %to : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %a1 = load volatile i64 %a
+    %b1 = load volatile i64 %b
+    %less1 = cmp ult i64 %a1, %b1
+    %more1 = cmp ugt i64 %a1, %b1
+    %d1 = binary sub i64 %more1, %less1
+    %order1 = convert trunc i8 i64 %d1
+    %same = cmp eq i64 %a1, %b1
+    branch %same, ^second, ^done
+
+  block ^second:
+    %a_at = index i8 %a, 8
+    %b_at = index i8 %b, 8
+    %a2 = load volatile i32 %a_at
+    %b2 = load volatile i32 %b_at
+    %less2 = cmp lt i32 %a2, %b2
+    %more2 = cmp gt i32 %a2, %b2
+    %d2 = binary sub i64 %more2, %less2
+    %order2 = convert trunc i8 i64 %d2
+    jump ^done
+
+  block ^done:
+    %order = phi i8 [^entry: %order1, ^second: %order2]
+    store volatile i8 %order, %to
+    %below = cmp eq i8 %order, -1
+    return i64 %below
+}
+function @unknown(%a : ptr, %x : i64, %y : i64, %way : i32) -> i64 [no_inline=yes] {
+  block ^entry:
+    %less1 = cmp lt i64 %x, %y
+    %more1 = cmp gt i64 %x, %y
+    %d1 = binary sub i64 %more1, %less1
+    %order1 = convert trunc i8 i64 %d1
+    branch %way, ^second, ^done
+
+  block ^second:
+    call void @seen(4)
+    %order2 = load volatile i8 %a
+    jump ^done
+
+  block ^done:
+    %order = phi i8 [^entry: %order1, ^second: %order2]
+    %below = cmp eq i8 %order, -1
+    return i64 %below
+}
+function @seen(%n : i64) -> void [no_inline=yes] {
+  block ^entry:
+    %old = load volatile i64 @count
+    %new = binary add i64 %n, %old
+    store volatile i64 %new, @count
+    return void
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %rows = addr @rows
+    %to = addr @to
+    jump ^outer
+
+  block ^outer:
+    %i = phi i64 [^entry: 0, ^next: %i1]
+    %sum0 = phi i64 [^entry: 0, ^next: %sum9]
+    %at_i = copy i64 %i
+    %a = index i8 %rows, %at_i
+    jump ^inner
+
+  block ^inner:
+    %j = phi i64 [^outer: 0, ^inner: %j1]
+    %sum1 = phi i64 [^outer: %sum0, ^inner: %sum9]
+    %at_j = copy i64 %j
+    %b = index i8 %rows, %at_j
+    %r1 = call i64 @below(%a, %b)
+    %r2 = call i64 @not_above(%a, %b)
+    %r3 = call i64 @kept(%a, %b, %to)
+    %made = load volatile i8 %to
+    %wide = convert sext i64 i8 %made
+    %sum2 = binary mul i64 %sum1, 7
+    %sum3 = binary add i64 %r1, %sum2
+    %sum4 = binary mul i64 %sum3, 3
+    %sum5 = binary add i64 %r2, %sum4
+    %sum6 = binary mul i64 %sum5, 3
+    %sum7 = binary add i64 %r3, %sum6
+    %sum8 = binary mul i64 %sum7, 5
+    %sum9 = binary add i64 %wide, %sum8
+    %j1 = binary add i64 %j, 16
+    %more_j = cmp ult i64 %j1, 80
+    branch %more_j, ^inner, ^next
+
+  block ^next:
+    %i1 = binary add i64 %i, 16
+    %more_i = cmp ult i64 %i1, 80
+    branch %more_i, ^outer, ^rest
+
+  block ^rest:
+    store volatile i64 255, %to
+    %m0 = call i64 @mixed(0, 1, 1)
+    %m1 = call i64 @mixed(1, 4, 4)
+    %m2 = call i64 @mixed(1, 4, 5)
+    %m3 = call i64 @mixed(2, 4, 5)
+    %m4 = call i64 @mixed(2, 5, 4)
+    %u0 = call i64 @unknown(%to, 1, 2, 0)
+    %u1 = call i64 @unknown(%to, 2, 1, 0)
+    %u2 = call i64 @unknown(%to, 2, 1, 1)
+    %n1 = binary shl i64 %m1, 1
+    %n2 = binary shl i64 %m2, 2
+    %n3 = binary shl i64 %m3, 3
+    %n4 = binary shl i64 %m4, 4
+    %n5 = binary shl i64 %u0, 5
+    %n6 = binary shl i64 %u1, 6
+    %n7 = binary shl i64 %u2, 7
+    %o1 = binary or i64 %m0, %n1
+    %o2 = binary or i64 %n2, %n3
+    %o3 = binary or i64 %n4, %n5
+    %o4 = binary or i64 %n6, %n7
+    %o5 = binary or i64 %o1, %o2
+    %o6 = binary or i64 %o3, %o4
+    %o7 = binary or i64 %o5, %o6
+    %good1 = cmp eq i64 %o7, 170
+    %good2 = cmp eq i64 %sum9, -4395546330315016752
+    %good = binary and i64 %good1, %good2
+    %bad = binary xor i64 %good, 1
+    %status = convert trunc i32 i64 %bad
+    return i32 %status
+}

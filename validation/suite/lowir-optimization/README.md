@@ -1008,6 +1008,17 @@ caller nothing says how much is readable (`below`). What was read may mean
 nothing when the other way is taken (`truth_or_one`); only the `select` may use
 it. Two negations of a truth value cancel out (`step`).
 
+In `790-tests-of-a-joined-order` (`tests/regression/o3`), the order of two
+records by two keys is one of two numbers `(a > b) - (a < b)`, and a test asks
+the joined number for `-1`. Ask each input instead. An order answers with one
+comparison (`below`), a constant with a truth, a truth in 8 bits with itself or
+its opposite, and a choice of two constants with a test of its condition
+(`mixed`). Compare right behind the definition of the input, and join the
+answers. If all inputs answer alike, the test is a constant, no matter who else
+reads the number: no order is 2 (`not_above`). Otherwise keep a number that
+something else reads (`kept`), or of which one input is unknown (`unknown`). A
+test that only a branch reads is better off with jump threading.
+
 In `778-sums-under-a-mask` (`tests/regression/o3`), a mask keeps the low bits
 of a sum. No carry comes down, so leave out a constant that has none of these
 bits, also below another sum (`palette_index`). `15 - x` has the low four bits

@@ -154,6 +154,13 @@ struct Simplifier<'a, 'ctx> {
     frames: Vec<DomFrame>,
     returned_powers: [ReturnedPower; 16],
     returned_power_count: u32,
+    // Tests that the inputs of a join or a select may answer.
+    asked: Vec<InstId>,
+}
+/// What a test of an order asks about the two values.
+enum OrderTest {
+    Truth(bool),
+    Pair(Type, ComparePredicate, [Value; 2]),
 }
 struct BitsQuery<'a, 'i, 't> {
     body: &'a FunctionBody,
@@ -632,6 +639,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             frames: Vec::new(),
             returned_powers: [ReturnedPower { symbol: 0, bits: 0 }; 16],
             returned_power_count: 0,
+            asked: Vec::new(),
         }
     }
     #[inline(always)]
@@ -1763,6 +1771,9 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             self.changed = true;
             self.finish(true);
         }
+        if !self.asked.is_empty() && self.answer_ahead()? {
+            self.changed = true;
+        }
         if self.has_literal_callees {
             self.materialize_callees()?;
         }
@@ -1879,6 +1890,8 @@ mod canonicalization;
 mod edge_ranges;
 #[path = "value_simplify/identities.rs"]
 mod identities;
+#[path = "value_simplify/joined_orders.rs"]
+mod joined_orders;
 #[path = "value_simplify/masked_sums.rs"]
 mod masked_sums;
 #[path = "value_simplify/pieces.rs"]

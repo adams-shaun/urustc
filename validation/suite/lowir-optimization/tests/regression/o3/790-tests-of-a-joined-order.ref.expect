@@ -1,0 +1,22 @@
+# explicit-outcomes
+
+# One comparison for each input, and no number.
+none(/ = binary sub /) in @below
+none(/ = phi i8 /) in @below
+count(/ = cmp ult i64 /) == 1 in @below
+count(/ = cmp lt i32 /) == 1 in @below
+none(/ = cmp (ugt|gt) /) in @below
+# There is no way to `^none`, and "not above" is `<=` of each key.
+none(/ = binary sub /) in @not_above
+none(/ = phi i8 /) in @not_above
+none(/ = cmp eq i8 /) in @not_above
+count(/ = cmp ule i64 /) == 1 in @not_above
+count(/ = cmp le i32 /) == 1 in @not_above
+none(/ = phi i8 /) in @mixed
+none(/ = cmp eq i8 /) in @mixed
+# The number has another reader.
+count(/ = phi i8 /) == 1 in @kept
+count(/ = binary sub /) == 2 in @kept
+# One input does not tell.
+count(/ = phi i8 /) == 1 in @unknown
+count(/ = cmp eq i8 /) == 1 in @unknown
