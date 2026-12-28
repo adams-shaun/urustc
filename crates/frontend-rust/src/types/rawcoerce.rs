@@ -197,8 +197,9 @@ impl Body<'_, '_> {
     /// _`, `let b: Box<dyn Tr> = Box::new(x) as _`), an operand of unknown
     /// type as one a coercion may reach (`|key| key as &str`), a raw
     /// pointer whose pointee an inner cast leaves open as one to an object
-    /// (`&v as *const _ as *const dyn Tr`), or a value as its own type with
-    /// parts still inferred (`vec![] as Vec<_>`).
+    /// (`&v as *const _ as *const dyn Tr`), a pointer to a closure whose
+    /// types are open, or a value as its own type with parts still inferred
+    /// (`vec![] as Vec<_>`).
     pub(super) fn is_open_cast(&mut self, from: T, to: T) -> bool {
         match (self.view(from), self.view(to)) {
             (View::FnItem(..) | View::Reference(..) | View::Adt(..), View::Var(_)) => true,
@@ -216,8 +217,27 @@ impl Body<'_, '_> {
             (View::Pointer(_, x), View::Pointer(_, y)) => {
                 matches!(self.view(x), View::Var(_)) && self.unsized_tail(y)
             }
+            _ if self.is_open_closure(from) => true,
             _ => (self.has_vars(from) || self.has_vars(to)) && self.same_structure(from, to),
         }
+    }
+
+    /// Whether `from` points to a closure whose types are still open. A
+    /// cast to `Box<dyn Fn() -> u8>` does not decide them: `Box::new(|| 3)`
+    /// returns an `i32` by then, and `Box::new(|| panic!())` a `!`.
+    fn is_open_closure(&mut self, from: T) -> bool {
+        let referent = match self.view(from) {
+            View::Reference(_, _, referent) => referent,
+            View::Adt(_, args) if self.inf.child_count(args, &self.cx.out.types) > 0 => {
+                self.inf.child(args, &self.cx.out.types, 0)
+            }
+            _ => return false,
+        };
+        let View::Closure(id) = self.view(referent) else {
+            return false;
+        };
+        let sig = self.closure_sig(id);
+        self.has_vars(sig)
     }
 
     /// Whether `from` and `to` are applications of one struct or enum, or

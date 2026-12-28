@@ -87,6 +87,9 @@ branch, and the branches need no common type.
 Numeric conversions require `as`; boolean/character casts follow Rust's
 restricted conversion set. Explicit function-item-to-function-pointer casts
 check the signature. Other pointer casts and unsafe operations arrive later.
+Check casts after the defaults. A cast does not decide an operand's types as a
+coercion does: [`Box::new(|| 3) as Box<dyn Fn() -> u8>`](../../validation/suite/rust-type-inference/tests/spec/hosted-casts-after-fallback/main.rs)
+meets a closure that returns an `i32`, and one that only panics returns `!`.
 
 Materialize scalar literal bits using the inferred target type. The course
 profile uses the default rejection of out-of-range integer/float literals.
