@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-coerced-arms/main.rs",
+  "source_sha256": "5e9554b2e29f94be91ea5cbca91e2b09bddb9ffb01d9a6d6d131f424891f8ca0",
+  "stdout": "4444 zero 2\n6626 string 4\n4343 two 3\n4242 rc 3\n4545 more 1\n4444 more 1\n4644 more 1\n[7, 7, 7] [1, 7]\n"
+}

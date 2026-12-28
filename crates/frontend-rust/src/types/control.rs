@@ -537,7 +537,37 @@ impl Body<'_, '_> {
             })
             .collect();
         let a_own = a_steps.as_ref().map_or(ja, |&(_, own)| own);
-        let a_steps = a_steps.map(|(steps, _)| steps);
+        let mut a_steps = a_steps.map(|(steps, _)| steps);
+        // An arm that reached the earlier join by a deref coercion or an
+        // unsizing takes no step after that one: a single one replaces both.
+        let mut single = None;
+        if moved && !reshaped {
+            let recorded = earlier.as_ref().and_then(|record| {
+                let &(arm, own) = record.branches.last()?;
+                (arm == a).then_some((own, record.facts.last()?.clone()))
+            });
+            let step = match (a_source, &a_steps, recorded) {
+                (Some(source), Some(steps), _) => Some((source, steps.clone())),
+                (_, _, Some((own, steps))) => {
+                    Some((self.plain_source(a, steps.clone(), own, ja), steps))
+                }
+                _ => None,
+            };
+            if let Some((source, steps)) = step.filter(|step| step.0 != ja) {
+                self.retract_join_steps(steps);
+                for at in start..end {
+                    if self.is_within(self.facts[at].0, a) {
+                        self.retract_join_steps(at..at + 1);
+                    }
+                }
+                let from = self.facts.len();
+                self.coerce(a, source, joined)?;
+                single = Some(from..self.facts.len());
+                if a_steps.is_some() {
+                    a_steps.clone_from(&single);
+                }
+            }
+        }
         if reshaped {
             if let Some(steps) = a_steps.clone() {
                 self.retract_join_steps(steps);
@@ -568,6 +598,8 @@ impl Body<'_, '_> {
                 {
                     record.branches.push((first, a_source.unwrap_or(t)));
                     record.facts.push(steps);
+                } else {
+                    record.facts.extend(single);
                 }
                 record.branches.extend(pair);
                 record.facts.extend(later.facts);
@@ -592,7 +624,10 @@ impl Body<'_, '_> {
                         .filter(|&&(arm, _)| arm != a)
                         .map(|&(arm, t)| (arm, steps.clone(), t)),
                 );
-                plain.extend([(a, start..end, a_own), (b, start..end, tb)]);
+                plain.extend([
+                    (a, single.unwrap_or(start..end), a_own),
+                    (b, start..end, tb),
+                ]);
             }
             // Met by unification: the record keeps the later arm too.
             (Some(mut record), None) => {
@@ -631,11 +666,8 @@ impl Body<'_, '_> {
         if own == ja || self.same_resolved_shape(own, ja) {
             return ja;
         }
-        let span = self.ast.node(arm).span;
         let reborrowed = self.facts[steps].iter().any(|&(at, ref fact)| {
-            let inner = self.ast.node(NodeId::from_index(at)).span;
-            span.lo <= inner.lo
-                && inner.hi <= span.hi
+            self.is_within(at, arm)
                 && matches!(
                     fact,
                     PFact::Reborrow { .. }
@@ -647,6 +679,15 @@ impl Body<'_, '_> {
                 )
         });
         if reborrowed { own } else { ja }
+    }
+
+    /// Whether node `at` is `arm` or inside it.
+    fn is_within(&self, at: u32, arm: NodeId) -> bool {
+        let (span, inner) = (
+            self.ast.node(arm).span,
+            self.ast.node(NodeId::from_index(at)).span,
+        );
+        span.lo <= inner.lo && inner.hi <= span.hi
     }
 
     /// Withdraws the steps of `record`'s arms into the earlier join and

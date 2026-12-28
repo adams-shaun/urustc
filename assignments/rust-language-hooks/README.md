@@ -659,6 +659,12 @@ Check all elements and both arms of an inferred branch against a
 common lifetime where the container allows shortening. A borrowed
 element must remain valid whenever the vector can still use it.
 
+A [match of a string literal, a `&String` and another literal](../../validation/suite/rust-language-hooks/tests/spec/hosted-coerced-arms/main.rs)
+is a `&str`. The second arm gets there by a deref coercion. The third gives
+the common type a new lifetime, which the earlier arms must reach as well.
+Redo the second arm's coercion from its own type then. Reborrowing it once
+more would start from the `&String`.
+
 An [optional opaque iterator](../../validation/suite/rust-language-hooks/tests/spec/hosted-optional-iterator/main.rs)
 has the same representation as the option of its concrete iterator.
 When the iterator leaves an invalid bit pattern for `None`, both the
