@@ -4,6 +4,7 @@
 
 use super::elab::{Lower, Mode};
 use super::infer::T;
+use super::quantified::{after_slots, ref_has_local};
 use super::traits::TraitRef;
 use super::ty::{Region, TyId, TyKind};
 use super::{Cx, TResult};
@@ -74,6 +75,12 @@ impl Cx<'_> {
             let Some((decl, app)) = self.constraint_target(file, target, tref) else {
                 return Err(self.error(file, arg, super::assoc::NO_SUCH));
             };
+            // Under a canonical quantifier a supertrait's own lifetimes are
+            // the same binder's.
+            let app = match self.canonical_quantifier {
+                true => super::quantified::canonical_slots(&mut self.out.types, app),
+                false => app,
+            };
             let app = {
                 let mut nodes = Vec::new();
                 let mut lower = Lower::new(file, Mode::Signature, None, &mut nodes);
@@ -122,12 +129,15 @@ impl Cx<'_> {
             written.push((arg, decl, app, value, bounds));
         }
         for (arg, decl, app, value, bounds) in written {
-            let proj = self.out.types.intern(TyKind::Projection {
-                def: decl,
-                owner: app.def,
-                args: app.args,
-                targs: app.targs,
-            });
+            let proj = match self.canonical_quantifier {
+                true => self.out.types.intern(TyKind::Projection {
+                    def: decl,
+                    owner: app.def,
+                    args: app.args,
+                    targs: app.targs,
+                }),
+                false => self.env_projection(decl, app),
+            };
             if let Some(value) = value {
                 let mut items: Vec<TyId> = self.out.types.list(app.targs).to_vec();
                 items.push(value);
@@ -145,6 +155,11 @@ impl Cx<'_> {
                     args: app.args,
                     targs,
                 });
+                // A quantified supertrait's too (`T: S<Out = u8>` with
+                // `trait S: for<'a> R<'a>` is `for<'a> <T as R<'a>>::Out ==
+                // u8`).
+                let count = Some(self.first_own_slot(&eq));
+                let count = count.filter(|&n| n > 0 || self.quantifier.is_some());
                 if self.quantifier.is_some() && self.unmapped_value(eq, true) {
                     return Err(self.error(file, bound, UNNAMED_LIFETIME));
                 }
@@ -156,7 +171,7 @@ impl Cx<'_> {
                     file,
                     node: arg.index(),
                 });
-                self.note_quantified(file, arg.index());
+                self.note_quantified_by(file, arg.index(), count);
                 // A quantified one's binder regions are no item lifetimes:
                 // nothing interns before the signature probe
                 // (`gat-values/quantified-equality`).
@@ -171,41 +186,18 @@ impl Cx<'_> {
                 }
             }
             let nested: Vec<u32> = self.k.files[file as usize].ast.list(bounds).to_vec();
-            for b in nested {
-                let bound = NodeId::from_index(b);
-                // `Out: ?Sized` relaxes no declared parameter (rustc's
-                // E0658/`?Trait` only on type parameters).
-                if let Kind::Bound { maybe: true, .. } =
-                    self.k.files[file as usize].ast.node(bound).kind
-                {
-                    return Err(self.error(file, bound, super::headers::RELAXED_SUPER));
-                }
-                if let Kind::Bound {
-                    value,
-                    maybe: false,
-                    has_binder: false,
-                    ..
-                } = self.k.files[file as usize].ast.node(bound).kind
-                    && self.is_lifetime(file, value)
-                {
-                    let mut scratch = Vec::new();
-                    let mut lower = Lower::new(file, Mode::Signature, None, &mut scratch);
-                    lower.declare(lifetimes.to_vec());
-                    self.quantify(&mut lower);
-                    // An unlowerable one is the signature checks' to report.
-                    if let Ok(region) = self.region(&mut lower, value, Some(value)) {
-                        let (proj, region) = (self.env_ty(proj), self.env_region(region));
-                        self.out
-                            .traits
-                            .constraint_outlives
-                            .entry(at)
-                            .or_default()
-                            .push((proj, region));
-                    }
-                    continue;
-                }
-                self.push_trait_bound_on(file, lifetimes, T::canon(proj), bound)?;
+            // The lifetimes of a quantified supertrait that declares the
+            // type quantify its bounds as well. They have no names here.
+            let inherited = self.quantifier.is_none() && ref_has_local(&self.out.types, &app);
+            if inherited && !nested.is_empty() {
+                let count = super::quantified::local_count(&self.out.types, &app);
+                self.quantifier = Some(vec![crate::names::NONE; count as usize]);
             }
+            let pushed = self.push_nested_bounds(file, lifetimes, (at, proj), nested);
+            if inherited {
+                self.quantifier = None;
+            }
+            pushed?;
         }
         if !eqs.is_empty() {
             let own = self.out.traits.preds[at as usize];
@@ -213,6 +205,53 @@ impl Cx<'_> {
                 .semantic
                 .constraint_eqs
                 .insert(crate::names::node_key(own.file, own.node), eqs);
+        }
+        Ok(())
+    }
+
+    /// Pushes the bounds `nested` of an associated item constraint on its
+    /// projection `proj`; `at` is the predicate of the constraint's bound.
+    fn push_nested_bounds(
+        &mut self,
+        file: u32,
+        lifetimes: &[(u32, u32)],
+        (at, proj): (u32, TyId),
+        nested: Vec<u32>,
+    ) -> TResult<()> {
+        for b in nested {
+            let bound = NodeId::from_index(b);
+            // `Out: ?Sized` relaxes no declared parameter (rustc's
+            // E0658/`?Trait` only on type parameters).
+            if let Kind::Bound { maybe: true, .. } =
+                self.k.files[file as usize].ast.node(bound).kind
+            {
+                return Err(self.error(file, bound, super::headers::RELAXED_SUPER));
+            }
+            if let Kind::Bound {
+                value,
+                maybe: false,
+                has_binder: false,
+                ..
+            } = self.k.files[file as usize].ast.node(bound).kind
+                && self.is_lifetime(file, value)
+            {
+                let mut scratch = Vec::new();
+                let mut lower = Lower::new(file, Mode::Signature, None, &mut scratch);
+                lower.declare(lifetimes.to_vec());
+                self.quantify(&mut lower);
+                // An unlowerable one is the signature checks' to report.
+                if let Ok(region) = self.region(&mut lower, value, Some(value)) {
+                    let (proj, region) = (self.env_ty(proj), self.env_region(region));
+                    self.out
+                        .traits
+                        .constraint_outlives
+                        .entry(at)
+                        .or_default()
+                        .push((proj, region));
+                }
+                continue;
+            }
+            self.push_trait_bound_on(file, lifetimes, T::canon(proj), bound)?;
         }
         Ok(())
     }
@@ -314,6 +353,10 @@ impl Cx<'_> {
     /// `name` (written in a unit) or have one that does: no other is
     /// lowered, since its arguments may be what looks `name` up (`trait S:
     /// R + C<Self::O>` for `R`'s `O`; rustc's `SelfTraitThatDefines`).
+    ///
+    /// The lifetimes a supertrait's own binder declares (`trait S: for<'a>
+    /// R<'a>`) are own regions after those of `tref` and of the active
+    /// quantifier ([`Cx::first_own_slot`]).
     fn super_apps_naming(&mut self, tref: TraitRef, name: Option<(u32, NodeId)>) -> Vec<TraitRef> {
         let names = |cx: &Self, t: u32| {
             name.is_none_or(|(file, at)| {
@@ -364,8 +407,10 @@ impl Cx<'_> {
                     .get(&r.def)
                     .copied()
                     .unwrap_or((0, 0));
+                let slots = self.first_own_slot(&r);
                 for p in a..b {
                     let s = self.out.traits.preds[p as usize].tref;
+                    let s = after_slots(&mut self.out.types, s, slots);
                     let goal = self.instantiate_pred(s, &targs, Some(&regions));
                     let args: Vec<u32> = self
                         .instantiate_regions(s.args, Some(&regions))
@@ -401,6 +446,7 @@ impl Cx<'_> {
                 .iter()
                 .map(|&x| Region::from_raw(x))
                 .collect();
+            let slots = self.first_own_slot(&r);
             for (bfile, bound) in self.self_bounds(r.def) {
                 let Some(super_def) =
                     (self.user_trait_of(bfile, bound)).filter(|&t| names(self, t))
@@ -415,11 +461,14 @@ impl Cx<'_> {
                 let lowered = {
                     let mut lower = Lower::new(bfile, Mode::Signature, None, &mut nodes);
                     lower.declare(lifetimes.clone());
+                    let own = self.scoping_binder(bfile, bound);
+                    lower.quantifier = own.map(|own| (own, lower.frame_depth()));
                     self.trait_ref(&mut lower, value, super_def, T::canon(term))
                 };
                 let Ok(s) = lowered else {
                     continue;
                 };
+                let s = after_slots(&mut self.out.types, s, slots);
                 let goal = self.instantiate_pred(s, &targs, Some(&regions));
                 let args: Vec<u32> = self
                     .instantiate_regions(s.args, Some(&regions))
@@ -437,6 +486,13 @@ impl Cx<'_> {
             }
         }
         out
+    }
+
+    /// How many own regions `tref` and the active quantifier have: a binder
+    /// of one of `tref`'s supertraits starts after them.
+    pub(super) fn first_own_slot(&self, tref: &TraitRef) -> u32 {
+        let active = self.quantifier.as_ref().map_or(0, |own| own.len() as u32);
+        active.max(super::quantified::local_count(&self.out.types, tref))
     }
 
     /// The associated type declaration a constraint names (`target`)

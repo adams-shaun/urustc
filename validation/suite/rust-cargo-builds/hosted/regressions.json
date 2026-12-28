@@ -1330,6 +1330,7 @@
     "pa21/tests/hosted-opaque-bounds.json",
     "pa21/tests/hosted-projection-through-own-impl.json",
     "pa21/tests/hosted-projections-in-hidden-types.json",
+    "pa21/tests/hosted-quantified-supertrait-constraints.json",
     "pa23/tests/hosted-casts-between-objects.json",
     "pa23/tests/hosted-supertrait-equalities.json",
     "pa24/tests/hosted-captured-projections-outlive.json",

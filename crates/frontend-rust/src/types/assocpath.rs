@@ -362,6 +362,7 @@ impl Cx<'_> {
                     targs: self.out.types.intern_list(&terms),
                 };
                 let (def, app) = self.inherited_target(file, (node, last), tref)?;
+                let app = self.named_application(lower, node, tref, app)?;
                 let (args, targs) = self.shifted_application(lower, app.args, app.targs);
                 return self.projection_type(lower, node, def, app.def, args, targs);
             };
@@ -421,6 +422,7 @@ impl Cx<'_> {
                 let Some((def, app)) = self.constraint_target(file, last, tref) else {
                     return Err(self.error(file, node, NO_SUCH));
                 };
+                let app = self.named_application(lower, node, tref, app)?;
                 let (args, targs) = self.shifted_application(lower, app.args, app.targs);
                 return self.projection_type(lower, node, def, app.def, args, targs);
             };
@@ -814,9 +816,32 @@ impl Cx<'_> {
             targs: self.out.types.intern_list(&items),
         };
         match self.constraint_target(file, last, tref) {
-            Some(target) => Ok(target),
+            Some((def, app)) => Ok((def, self.named_application(lower, node, tref, app)?)),
             None => Err(self.error(file, node, NO_SUCH)),
         }
+    }
+
+    /// The application `app` of a supertrait of `tref` that a shorthand at
+    /// `node` names. One that a supertrait's binder quantifies (`trait S:
+    /// for<'a> R<'a>`) is no one application: a body infers its lifetimes,
+    /// a signature must write them (rustc's E0212).
+    fn named_application(
+        &mut self,
+        lower: &mut Lower<'_>,
+        node: NodeId,
+        tref: TraitRef,
+        app: TraitRef,
+    ) -> TResult<TraitRef> {
+        if !super::quantified::ref_has_local(&self.out.types, &app) {
+            return Ok(app);
+        }
+        let first = self.first_own_slot(&tref);
+        if super::quantified::local_count(&self.out.types, &app) > first
+            && lower.mode != super::elab::Mode::Body
+        {
+            return Err(self.error(lower.file, node, HIGHER_RANKED_SHORTHAND));
+        }
+        Ok(self.opened_application(lower, node, app, first))
     }
 
     /// Whether span `at` lies in trait bound `bound` outside its

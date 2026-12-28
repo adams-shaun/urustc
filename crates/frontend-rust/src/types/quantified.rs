@@ -518,28 +518,65 @@ impl Cx<'_> {
         Ok(Some(self.binder_lifetimes(file, binders)))
     }
 
+    /// The lifetimes that bound `bound`'s own binder declares, or that of
+    /// the where-clause it is in.
+    pub(super) fn scoping_binder(&self, file: u32, bound: NodeId) -> Option<Vec<u32>> {
+        let ast = &self.k.files[file as usize].ast;
+        let key = crate::names::node_key(file, bound.index());
+        let binders = match ast.node(bound).kind {
+            Kind::Bound {
+                has_binder: true,
+                binders,
+                ..
+            } => binders,
+            _ => match ast
+                .node(NodeId::from_index(*self.binder_bounds.get(&key)?))
+                .kind
+            {
+                Kind::Where { binders, .. } => binders,
+                _ => return None,
+            },
+        };
+        Some(self.binder_lifetimes(file, binders))
+    }
+
     /// The projection and value of associated equality `r`
     /// (`<S as Tr<A..>>::Out == X`, [`super::traits::Traits::is_equality`]).
     pub(super) fn equality_parts(&mut self, r: TraitRef) -> (TyId, TyId) {
         let items: Vec<TyId> = self.out.types.list(r.targs).to_vec();
         let (&value, inputs) = items.split_last().expect("an equality's value");
         let owner = self.out.traits.decls[self.out.traits.assoc_of[&r.def] as usize].def;
-        // A quantified one's projection prints as its canonical form,
-        // interned first ([`Cx::canonical_projection`]).
-        // Only a new one is aliased: a rollback removes both.
-        let canonical = self.quantified_projection_canon(r.def, owner, r.args, inputs);
-        let mark = self.out.types.len() as TyId;
-        let targs = self.out.types.intern_list(inputs);
-        let proj = self.out.types.intern(TyKind::Projection {
-            def: r.def,
-            owner,
+        let app = TraitRef {
+            def: owner,
             args: r.args,
-            targs,
+            targs: self.out.types.intern_list(inputs),
+        };
+        (self.env_projection(r.def, app), value)
+    }
+
+    /// The projection of `def` over application `app` (environment form).
+    /// A quantified one's prints as its canonical form, interned first
+    /// ([`Cx::canonical_projection`]).
+    pub(super) fn env_projection(&mut self, def: u32, app: TraitRef) -> TyId {
+        // Only a new one is aliased: a rollback removes both.
+        let canonical = match self.semantics {
+            true => {
+                let inputs: Vec<TyId> = self.out.types.list(app.targs).to_vec();
+                self.quantified_projection_canon(def, app.def, app.args, &inputs)
+            }
+            false => None,
+        };
+        let mark = self.out.types.len() as TyId;
+        let proj = self.out.types.intern(TyKind::Projection {
+            def,
+            owner: app.def,
+            args: app.args,
+            targs: app.targs,
         });
         if let Some(c) = canonical.filter(|&c| c != proj && proj >= mark) {
             self.out.quantified_alias.entry(proj).or_insert(c);
         }
-        (proj, value)
+        proj
     }
 
     /// The canonical form of an environment-form projection `def` over
@@ -608,8 +645,13 @@ impl Cx<'_> {
     /// Records the predicate sourced at `(file, node)` as quantified over
     /// the active binder.
     pub(super) fn note_quantified(&mut self, file: u32, node: u32) {
-        if let Some(own) = &self.quantifier {
-            let count = own.len() as u32;
+        let count = self.quantifier.as_ref().map(|own| own.len() as u32);
+        self.note_quantified_by(file, node, count);
+    }
+
+    /// [`Cx::note_quantified`] over `count` lifetimes.
+    pub(super) fn note_quantified_by(&mut self, file: u32, node: u32, count: Option<u32>) {
+        if let Some(count) = count {
             self.out
                 .traits
                 .quantified
@@ -785,6 +827,17 @@ pub(super) fn after_slots(types: &mut Types, r: TraitRef, shift: u32) -> TraitRe
         return r;
     }
     map_ref(types, r, &super::objcoerce::moved(shift))
+}
+
+/// Quantified predicate `r` (environment form) with its own regions bound
+/// by a canonical quantifier.
+pub(super) fn canonical_slots(types: &mut Types, r: TraitRef) -> TraitRef {
+    if !ref_has_local(types, &r) {
+        return r;
+    }
+    map_ref(types, r, &|r: Region, depth: u32| {
+        local_slot(r, depth).map_or(r, |i| Region::bound(depth, i))
+    })
 }
 
 /// Trait reference `r` with each region (some binders down) mapped.
@@ -1540,8 +1593,8 @@ impl Cx<'_> {
     /// bound)`: the bound's application with each binder lifetime a fresh
     /// annotation region, as `<X as Tr<'_>>::Item`
     /// (`higher-ranked-source/shorthand-local`: `T::Out` under `for<'a>
-    /// T: A<'a>` is `<T as A<'1>>::Out`). Its own supertrait's member, or
-    /// a binder lifetime in its types, stays unresolved.
+    /// T: A<'a>` is `<T as A<'1>>::Out`), or that of its supertrait that
+    /// declares the item.
     pub(super) fn quantified_shorthand(
         &mut self,
         lower: &mut Lower<'_>,
@@ -1551,60 +1604,72 @@ impl Cx<'_> {
         (def, trait_def, bfile, bound): (u32, u32, u32, u32),
     ) -> TResult<T> {
         let file = lower.file;
-        let ast = &self.k.files[bfile as usize].ast;
-        let binders = match ast.node(NodeId::from_index(bound)).kind {
-            Kind::Bound {
-                has_binder: true,
-                binders,
-                ..
-            } => Some(binders),
-            _ => match self
-                .binder_bounds
-                .get(&crate::names::node_key(bfile, bound))
-                .map(|&w| ast.node(NodeId::from_index(w)).kind)
-            {
-                Some(Kind::Where { binders, .. }) => Some(binders),
-                _ => None,
-            },
-        };
-        let (Some(binders), true) = (binders, self.assoc_of_trait(def) == trait_def) else {
+        let Some(own) = self.scoping_binder(bfile, NodeId::from_index(bound)) else {
             return Err(self.error(file, node, super::assoc::NO_SUCH));
         };
-        let own = self.binder_lifetimes(bfile, binders);
         let outer = lower.quantifier.replace((own, lower.frame_depth()));
         let canonical = std::mem::replace(&mut lower.canonical, false);
         let lowered = self.shorthand_bound(lower, last, trait_def, bfile, bound, term);
         lower.quantifier = outer;
         lower.canonical = canonical;
         let (regions, targs) = lowered?;
-        let types = &self.out.types;
-        let closed = targs.iter().all(|t| {
-            t.as_canon()
-                .is_some_and(|t| !super::declproof::escapes(types, t, u32::MAX))
-        });
-        if !closed {
+        let items: Option<Vec<TyId>> = targs.iter().map(|t| t.as_canon()).collect();
+        let Some(items) = items else {
             return Err(self.error(file, node, super::assoc::NO_SUCH));
+        };
+        let raws: Vec<u32> = regions.iter().map(|r| r.raw()).collect();
+        let bound = TraitRef {
+            def: trait_def,
+            args: self.out.types.intern_list(&raws),
+            targs: self.out.types.intern_list(&items),
+        };
+        let (def, app) = match self.assoc_of_trait(def) == trait_def {
+            true => (def, bound),
+            false => (self.constraint_target(file, last, bound))
+                .ok_or_else(|| self.error(file, node, super::assoc::NO_SUCH))?,
+        };
+        let app = self.opened_application(lower, node, app, 0);
+        let items = self.out.types.list(app.targs).iter();
+        let targs = items.map(|&t| super::infer::T::canon(t)).collect();
+        self.projection_type(lower, node, def, app.def, app.args, targs)
+    }
+
+    /// Application `app` with a fresh annotation region at `node` for each
+    /// of its own regions from slot `first` on, as `<X as Tr<'_>>` lowers.
+    pub(super) fn opened_application(
+        &mut self,
+        lower: &mut Lower<'_>,
+        node: NodeId,
+        app: TraitRef,
+        first: u32,
+    ) -> TraitRef {
+        let mut slots: Vec<u32> = Vec::new();
+        let mut note = |r: Region, depth: u32| {
+            if let Some(i) = local_slot(r, depth)
+                && i >= first
+                && !slots.contains(&i)
+            {
+                slots.push(i);
+            }
+            false
+        };
+        for &a in self.out.types.list(app.args) {
+            note(Region::from_raw(a), 0);
         }
-        let mut opened: Vec<Option<Region>> = Vec::new();
-        let mut raws = Vec::with_capacity(regions.len());
-        for r in regions {
-            let r = match super::quantified::local_slot(r, 0) {
-                Some(i) => {
-                    let i = i as usize;
-                    if opened.len() <= i {
-                        opened.resize(i + 1, None);
-                    }
-                    match opened[i] {
-                        Some(f) => f,
-                        None => *opened[i].insert(self.fresh_region(lower, node)),
-                    }
-                }
-                None => r,
-            };
-            raws.push(r.raw());
+        for &t in self.out.types.list(app.targs) {
+            visit_regions(&self.out.types, &[(t, 0)], true, false, &mut note);
         }
-        let args = self.out.types.intern_list(&raws);
-        self.projection_type(lower, node, def, trait_def, args, targs)
+        if slots.is_empty() {
+            return app;
+        }
+        let own: Vec<(u32, Region)> = (slots.into_iter())
+            .map(|i| (i, self.fresh_region(lower, node)))
+            .collect();
+        let open = |r: Region, depth: u32| {
+            let fresh = local_slot(r, depth).and_then(|i| own.iter().find(|o| o.0 == i));
+            fresh.map_or(r, |o| o.1)
+        };
+        map_ref(&mut self.out.types, app, &open)
     }
 }
 

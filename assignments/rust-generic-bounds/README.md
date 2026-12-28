@@ -70,6 +70,11 @@ When a quantified bound's trait has a supertrait with a binder of its own,
 `T: for<'a, 'b> Joins<'a, 'b>`. Numbering the lifetimes of each binder from
 zero would give `Joins<'x, 'x>` instead.
 
+A constraint can name an associated type that [such a supertrait](../../validation/suite/rust-generic-bounds/tests/spec/hosted-quantified-supertrait-constraints/main.rs)
+declares. With `trait Owned: for<'a> Decode<'a>`, the bound `T: Owned<Error =
+Failed>` states the equality for every `'a`. The shorthand `T::Error` names no
+single lifetime: infer it in a body and reject the shorthand in a signature.
+
 A [supertrait](../../validation/suite/rust-generic-bounds/tests/spec/contracts/projected-supertrait-inputs/) can
 supply `for<'a> Accept<&'a Self::Input>`. When an inherited equality
 fixes `Input = Self`, a receiver of type `T` accepts `&T` at each

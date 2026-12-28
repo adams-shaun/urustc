@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-quantified-supertrait-constraints/main.rs",
+  "source_sha256": "b9217c5332af7a10f1d86be0b65b618663bfb7d1f2e0fbf533103ff0b183c46a",
+  "opponents": [
+    {
+      "cfg": "value",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "implementation",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "signature",
+      "oracle": "associated type requires explicit higher-ranked trait qualification"
+    },
+    {
+      "cfg": "borrowed",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "bound",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    }
+  ],
+  "stdout": "Ok(7) Some(Failed(2))\n3 0\nSome(Failed(0))\nSome(Failed(2)) Some([4, 2])\n"
+}
