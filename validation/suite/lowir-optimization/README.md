@@ -990,6 +990,13 @@ says so itself (`skip_zeros`). Where the mask is read again, keep it
 (`first_set`). Do this last, since few other passes have use for the type, and
 do not inline such a function into one without the fact.
 
+In `783-a-block-that-clears-upper-halves`, an assembly block with the only
+instruction `vzeroupper` stands in the loop. A frontend puts one behind a block
+on wide registers, which is right as long as every other vector has 16 bytes. If
+you give `sum` a `v256`, that block would clear half of it, so take it out: the
+function clears the upper halves itself before it calls and returns. In
+`sum_in_halves` nothing has 32 bytes and the block stays.
+
 In `780-a-tag-below-its-payload` (`tests/regression/o3`), a result is one number
 with the tag in its low half and the value in the upper half. `x << 32` has the
 tag 0 whatever `x` is, so an edge that brings it to a test of the tag can go

@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+# One register has the whole sum, and nothing clears its upper half.
+count(/vector v256 paddq/) == 1 in @sum
+none(/asm @clear/) in @sum
+count(/asm @clear/) == 1 in @sum_in_halves
+none(/v256/) in @sum_in_halves

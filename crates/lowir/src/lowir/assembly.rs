@@ -91,6 +91,29 @@ impl Drop for AssemblyModule {
         drop(std::mem::take(&mut self.templates));
     }
 }
+/// A block that only clears the upper halves of the vector registers.
+pub fn clears_upper_halves(program: &Program, inst: &Instruction) -> bool {
+    if inst.op != Opcode::Asm || inst.extra_count != 0 {
+        return false;
+    }
+    let Some(module) = program.assembly.get() else {
+        return false;
+    };
+    let Some(template) = module.templates.get(inst.immediate as usize) else {
+        return false;
+    };
+    let t = template.base_;
+    t.piece_count == 1
+        && t.operand_count == 0
+        && module
+            .pieces
+            .get(t.first_piece as usize)
+            .is_some_and(|piece| {
+                piece.kind == model::PieceKind::Text
+                    && module.text.as_bytes()[piece.first as usize..][..piece.count as usize]
+                        == *b"vzeroupper"
+            })
+}
 /// An opaque use of a single pointer in a register. There is no assembly
 /// text that could name the frame directly. The instruction still has its
 /// read/write memory effect, including on memory reached via its operand.

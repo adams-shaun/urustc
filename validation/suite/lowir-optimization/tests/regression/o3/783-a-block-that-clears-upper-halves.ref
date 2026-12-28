@@ -1,0 +1,143 @@
+assembly @identify att none 1 0 1 6 {
+  operand i32 -1 0 2 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+    }
+  }
+  operand i32 -1 1 2 0 0 {
+    alternative 1 0 -1 {
+      group (r10:0)
+    }
+  }
+  operand i32 -1 2 2 0 0 {
+    alternative 1 0 -1 {
+      group (rcx:0)
+    }
+  }
+  operand i32 -1 3 2 0 0 {
+    alternative 1 0 -1 {
+      group (rdx:0)
+    }
+  }
+  operand i32 4 -1 1 0 0 {
+    alternative 0 0 0 {
+    }
+  }
+  operand i32 5 -1 1 0 0 {
+    alternative 0 0 2 {
+    }
+  }
+  text "xchgq %rbx, %r10; cpuid; xchgq %rbx, %r10"
+}
+
+assembly @clear intel none 1 0 0 0 {
+  text "vzeroupper"
+}
+
+global @words : obj<12x8> [binding=internal] = {
+  i64 1
+  i64 2
+  i64 5
+  i64 10
+  i64 17
+  i64 26
+  i64 37
+  i64 50
+  i64 65
+  i64 82
+  i64 101
+  i64 122
+}
+
+function @has_avx2() -> i1 [no_inline=yes] {
+  slot $a : i32
+  slot $b : i32
+  slot $c : i32
+  slot $d : i32
+
+  block ^entry:
+    %pa = addr $a
+    %pb = addr $b
+    %pc = addr $c
+    %pd = addr $d
+    asm @identify(%pa, %pb, %pc, %pd, 0, 0)
+    %leaves = load i32 %pa
+    %seven = cmp uge i32 %leaves, 7
+    branch %seven, ^ask, ^no
+
+  block ^ask:
+    asm @identify(%pa, %pb, %pc, %pd, 1, 0)
+    %one = load i32 %pc
+    %saved = binary and i32 %one, 134221824
+    asm @identify(%pa, %pb, %pc, %pd, 7, 0)
+    %extended = load i32 %pb
+    %bit = binary and i32 %extended, 32
+    %there = cmp ne i32 %bit, 0
+    %t12 = cmp eq i32 %saved, 134221824
+    %both = select i1 %t12, %there, 0
+    return i1 %both
+
+  block ^no:
+    return i1 0
+}
+function @sum(%words : ptr, %size : i64) -> i64 [avx2=yes, no_inline=yes] {
+  block ^entry:
+    jump ^loop
+
+  block ^loop:
+    %at = phi i64 [^entry: 0, ^loop: %next]
+    %t2 = phi v256 [^entry: 0, ^loop: %t5]
+    %p = index i8 %words, %at
+    %t4 = load v256 %p
+    %t5 = vector v256 paddq %t2, %t4
+    %next = binary add i64 %at, 32
+    %again = cmp ult i64 %next, %size
+    branch %again, ^loop, ^done
+
+  block ^done:
+    %t8 = vector low %t5
+    %t9 = vector high %t5
+    %both = vector paddq %t8, %t9
+    %upper = vector pshufd %both, 78
+    %all = vector paddq %both, %upper
+    %r = vector toi64 %all
+    return i64 %r
+}
+function @sum_in_halves(%words : ptr, %size : i64) -> i64 [avx2=yes, no_inline=yes] {
+  block ^entry:
+    jump ^loop
+
+  block ^loop:
+    %at = phi i64 [^entry: 0, ^loop: %next]
+    %sum = phi v128 [^entry: 0, ^loop: %new]
+    %p = index i8 %words, %at
+    %two = load v128 %p
+    %new = vector paddq %sum, %two
+    asm @clear()
+    %next = binary add i64 %at, 16
+    %again = cmp ult i64 %next, %size
+    branch %again, ^loop, ^done
+
+  block ^done:
+    %upper = vector pshufd %new, 78
+    %all = vector paddq %new, %upper
+    %r = vector toi64 %all
+    return i64 %r
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %ready = call i1 @has_avx2()
+    branch %ready, ^one, ^good
+
+  block ^one:
+    %s = call i64 @sum(@words, 96)
+    %h = call i64 @sum_in_halves(@words, 96)
+    %h_ok = cmp eq i64 %h, 518
+    %t5 = cmp eq i64 %s, 518
+    %ok = select i1 %t5, %h_ok, 0
+    %t7 = select i32 %ok, 0, 1
+    return i32 %t7
+
+  block ^good:
+    return i32 0
+}

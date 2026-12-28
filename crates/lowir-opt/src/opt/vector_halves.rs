@@ -12,12 +12,16 @@
 //! instructions still read. The joins that depend on each other are weighed as
 //! a group, each instruction by the depth of its loop.
 //!
+//! Blocks of assembly that clear the upper halves of the registers go when a
+//! function gets such vectors.
+//!
 //! The pass runs last, so no other one has to know the larger type. A function
 //! that comes with such vectors is not optimized.
 
 use super::function_ir_h::*;
 use super::loops_cpp::{find_loops, locate_offset};
 use super::loops_h::{Located, LoopForest};
+use super::lowir_assembly_h::clears_upper_halves;
 use super::lowir_builder_cpp::make_instruction;
 use super::lowir_instruction_h::*;
 use super::lowir_program_h::{Program, SymbolKind, Temp};
@@ -1295,7 +1299,29 @@ impl<'a, 'ctx> VectorHalves<'a, 'ctx> {
         self.make()?;
         self.split(&carried)?;
         self.finish()?;
+        self.keep_upper_halves();
         Ok(true)
+    }
+
+    /// Takes out the blocks that clear the upper halves of all registers. A
+    /// frontend puts one behind a block on wide registers, while every other
+    /// vector has 16 bytes. Now a vector of 32 may be in use there. Such a
+    /// function clears the upper halves itself before it is left.
+    fn keep_upper_halves(&mut self) {
+        for at in 0..self.c.body.layout.len() {
+            let block = self.c.body.layout[at];
+            let mut before = kNoId;
+            let mut id = self.c.body.blocks[block as usize].first;
+            while id != kNoId {
+                let next = self.inst(id).next;
+                if clears_upper_halves(self.c.program(), self.inst(id)) {
+                    unlink_after(&mut self.c.body, block, before, id);
+                } else {
+                    before = id;
+                }
+                id = next;
+            }
+        }
     }
 }
 
