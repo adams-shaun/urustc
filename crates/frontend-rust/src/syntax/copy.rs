@@ -111,6 +111,14 @@ pub fn copy_range(
         to.ellipsis_ranges
             .push(c.node(NodeId::from_index(id)).index());
     }
+    let at = from.ast.operators.partition_point(|&(id, _)| id < first);
+    for &(id, start) in &from.ast.operators[at..] {
+        if id > last {
+            break;
+        }
+        to.operators
+            .push((c.node(NodeId::from_index(id)).index(), c.shift.lo(start)));
+    }
     let at = from
         .ast
         .qualified_patterns

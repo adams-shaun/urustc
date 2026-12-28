@@ -143,7 +143,11 @@ pub(super) fn compile(
         );
         let checked = match unmet.first() {
             None => {
-                let on = (view, request.threads);
+                let compiles = lints::knownpanics::Compiles {
+                    checks: !request.wrapping,
+                    code: request.wants.program,
+                };
+                let on = (view, request.threads, compiles);
                 checking::check_bodies(on, linter, &typed, &built, &lints, inspection.as_mut())
             }
             Some(unmet) => Err(CheckError::Borrow(unmet.error.clone())),

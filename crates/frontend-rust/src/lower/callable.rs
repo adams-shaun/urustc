@@ -389,7 +389,11 @@ impl Lower<'_> {
                     let desc = self.p.objs.len() as u32;
                     self.p.objs.push((obj.size, obj.align));
                     let src = Operand::Obj(dst);
-                    self.emit(Inst::CopyObj { obj: desc, src, dst: to });
+                    self.emit(Inst::CopyObj {
+                        obj: desc,
+                        src,
+                        dst: to,
+                    });
                 }
                 None => {
                     let value = Operand::Temp(dst);

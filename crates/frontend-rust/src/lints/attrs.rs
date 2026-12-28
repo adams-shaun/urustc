@@ -476,6 +476,32 @@ pub fn check_invocation(
     Ok(())
 }
 
+/// Checks attribute `no_link` at `at` on definition `def`: without `input`,
+/// and `seen` once.
+fn check_no_link(
+    linter: &mut Linter<'_>,
+    (file, at): (u32, u32),
+    (input, seen): (AttrInput, &mut bool),
+    levels: &Levels,
+    def: u32,
+) -> LResult<()> {
+    if !matches!(input, AttrInput::Word) {
+        return Err(LintError::new(file, at, NO_LINK_FORM));
+    }
+    let kind = (def != NONE).then(|| linter.k.defs[def as usize].kind);
+    let (lint, message) = match kind {
+        Some(DefKind::ExternCrate) => (Lint::NoLinkAttributes, NO_LINK),
+        Some(DefKind::Macro) => (Lint::UnusedAttributes, NO_LINK_OWNER),
+        _ => return Err(LintError::new(file, at, NO_LINK_OWNER)),
+    };
+    linter.report(levels, lint, LintError::new(file, at, message))?;
+    if std::mem::replace(seen, true) {
+        let duplicate = LintError::new(file, at, "duplicate no_link attribute");
+        linter.report(levels, Lint::UnusedAttributes, duplicate)?;
+    }
+    Ok(())
+}
+
 /// Checks one owner's attributes; `def` is a function, type or trait whose `#[must_use]`
 /// message is recorded, or [`NONE`]; `owner_at` is the owner's offset.
 fn contracts(
@@ -604,22 +630,7 @@ fn contracts(
                 optimize.attribute((forest, src), (file, at), &item, compiled)?;
             }
             (Some("no_link"), None, _) => {
-                if !matches!(item.input, AttrInput::Word) {
-                    return error(NO_LINK_FORM);
-                }
-                match (def != NONE).then(|| k.defs[def as usize].kind) {
-                    Some(DefKind::ExternCrate) => {
-                        linter.report(levels, Lint::NoLinkAttributes, unused(NO_LINK))?;
-                    }
-                    Some(DefKind::Macro) => {
-                        linter.report(levels, Lint::UnusedAttributes, unused(NO_LINK_OWNER))?;
-                    }
-                    _ => return error(NO_LINK_OWNER),
-                }
-                if std::mem::replace(&mut no_link, true) {
-                    let duplicate = unused("duplicate no_link attribute");
-                    linter.report(levels, Lint::UnusedAttributes, duplicate)?;
-                }
+                check_no_link(linter, (file, at), (item.input, &mut no_link), levels, def)?;
             }
             // An inline module's file is its parent's.
             (Some("path"), None, _) if def != NONE && is_inline_module(k, def) => {

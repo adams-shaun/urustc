@@ -92,6 +92,29 @@ of its block, while the caller can still use the value of the block.
 When configuration removes the break, the tail is reachable and the
 expectation goes unfulfilled.
 
+`arithmetic_overflow` and `unconditional_panic` are errors by default. They
+find an operation that overflows or panics each time it runs, in a body
+that has passed the borrow checker. Walk its control-flow graph from the
+entry, visit a block once, and keep what is known of each value:
+
+- An integer, `bool` or `char` that the program writes, a constant, and what
+  an operation makes of those. A tuple, struct or array is known by its
+  parts.
+- A local that is assigned once has that value wherever it is read. One that
+  is assigned again has it until its block ends, and a block ends at a call.
+  Stop following a local that is borrowed, since its value may change
+  through the reference.
+- Of a branch on a known condition, visit only the side it takes. The other
+  side of `if WIDTH > 32` may hold a shift that is too wide.
+
+Then `10 % count` with `count` 0, `days[3]` of an array of three, and
+`value << 16` of a `u16` have only one outcome. The
+[known panics](../../validation/suite/rust-editions/tests/spec/hosted-known-panics/main.rs) mark
+each operation to find with an expectation; the rest of the program must
+compile without one. A generic body, a slice's length and a parameter tell
+nothing. For an operator that a macro of another crate writes, report
+nothing.
+
 ## Tool surface
 
 Use the compiler's edition option and the crate graph's per-crate

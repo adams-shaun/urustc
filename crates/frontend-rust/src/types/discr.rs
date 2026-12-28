@@ -338,12 +338,12 @@ impl Solved {
     }
 }
 
-pub(super) fn mask(int: IntTy, on: Platform) -> u128 {
+pub(crate) fn mask(int: IntTy, on: Platform) -> u128 {
     u128::MAX >> (128 - int.bits(on))
 }
 
 /// The signed value of `bits` in `int`.
-pub(super) fn signed(bits: u128, int: IntTy, on: Platform) -> i128 {
+pub(crate) fn signed(bits: u128, int: IntTy, on: Platform) -> i128 {
     let shift = 128 - int.bits(on);
     ((bits << shift) as i128) >> shift
 }
@@ -2385,7 +2385,8 @@ fn float_to_int(x: f64, int: IntTy, on: Platform) -> u128 {
     bits & mask(int, on)
 }
 
-fn compare(op: BinOp) -> Option<fn(std::cmp::Ordering) -> bool> {
+/// How comparison `op` decides an order; `None` for another operator.
+pub(crate) fn compare(op: BinOp) -> Option<fn(std::cmp::Ordering) -> bool> {
     use std::cmp::Ordering;
     Some(match op {
         BinOp::Eq => |o| o == Ordering::Equal,
@@ -2399,7 +2400,7 @@ fn compare(op: BinOp) -> Option<fn(std::cmp::Ordering) -> bool> {
 }
 
 /// Checked integer arithmetic at the type's width.
-pub(super) fn int_arith(
+pub(crate) fn int_arith(
     op: BinOp,
     a: u128,
     b: u128,

@@ -1,1 +1,1 @@
-ERROR: file 0: 25: integer literal is out of range for its type
+ERROR: file 0: 28: this arithmetic operation will overflow

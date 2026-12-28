@@ -506,12 +506,23 @@ impl Parser<'_> {
                     right: rhs.id,
                 },
             );
+            self.note_operator(id, lhs.id, tok.span.lo);
             let chain_let = if op == BinOp::And {
                 lhs.chain_let.or(rhs.chain_let)
             } else {
                 None
             };
             lhs = Expr { id, chain_let };
+        }
+    }
+
+    /// Notes where the operator at `at` of operation `node` is, unless it is
+    /// right behind the left operand.
+    #[inline]
+    fn note_operator(&mut self, node: NodeId, left: NodeId, at: u32) {
+        let end = self.ast.node(left).span.hi;
+        if at.wrapping_sub(end) > 1 {
+            self.ast.operators.push((node.index(), at));
         }
     }
 
@@ -727,13 +738,9 @@ impl Parser<'_> {
                 self.bump()?;
                 let index = self.expr()?;
                 self.expect(Punct::CloseBracket)?;
-                expr = Expr::plain(self.node(
-                    lo,
-                    Kind::Index {
-                        value: expr.id,
-                        index,
-                    },
-                ));
+                let value = expr.id;
+                expr = Expr::plain(self.node(lo, Kind::Index { value, index }));
+                self.note_operator(expr.id, value, tok.span.lo);
             } else {
                 return Ok(expr);
             }

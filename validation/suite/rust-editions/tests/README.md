@@ -16,6 +16,12 @@ The six `hosted-unreachable-*.json` cases cover an early return, a
 labelled break and a local allowance. Their second configurations
 make the expected lint disappear or remove its allowance.
 
+The four `hosted-known-panics*.json` cases share one program. It holds an
+expectation at each operation that must be found, denies unfulfilled ones,
+and runs, so an operation found elsewhere is an error too. The other three
+select an overflow, a division by zero and an index past the end that no
+expectation covers.
+
 The original eight `hosted-dead-code-*.json` cases run four programs with
 and without `--cfg reachable`. They check a cycle of helpers, two
 separate expectations, a variant and a static that reads a constant.

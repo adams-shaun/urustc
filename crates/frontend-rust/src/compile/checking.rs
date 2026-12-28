@@ -346,7 +346,7 @@ impl From<LintError> for CheckError {
 /// pass, which an earlier error skips, warnings included). The view
 /// retains each checked body's facts in `inspection`.
 pub(super) fn check_bodies(
-    (view, threads): (View, Threads),
+    (view, threads, compiles): (View, Threads, lints::knownpanics::Compiles),
     linter: &mut Linter<'_>,
     typed: &Typed,
     built: &bodies::Bodies,
@@ -364,6 +364,7 @@ pub(super) fn check_bodies(
             crate::ownership::check_bodies((linter.k, typed, built), inspection, &drops, threads);
         checked.map_err(|e| CheckError::Borrow(TypeError::new(e.file, e.offset, e.message)))?;
     }
+    lints::knownpanics::check(linter, typed, built, compiles)?;
     lints::discard::check_discards(linter, typed, lints, &scoped)?;
     lints::staticrefs::check_call_lints(linter, typed)?;
     lints::deadcode::check(linter, typed)?;

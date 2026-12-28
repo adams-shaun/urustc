@@ -12,7 +12,7 @@
 use super::patterns::{node_levels, parents};
 use super::{LResult, Lint, LintError, Linter};
 use crate::names::FxMap;
-use crate::syntax::NodeId;
+use crate::syntax::{Kind, NodeId};
 use crate::types::foreign::{BodyLint, UnsafeLint};
 
 const UNSAFE_OP: &str = "unsafe operation in unsafe function requires an explicit unsafe block";
@@ -63,6 +63,27 @@ pub fn lifetimes_beside_late(
         Lint::LateBoundLifetimeArguments,
         LintError::new(site.file, site.offset, BESIDE_LATE),
     )
+}
+
+/// Where the expression at `site` starts for rustc: at the outermost of the
+/// parentheses around it, but for those another crate's macro wrote. The
+/// site's body is the one whose levels were asked for last
+/// ([`site_levels`]).
+pub fn grouped_start(linter: &Linter<'_>, bodies: &Bodies, site: &UnsafeLint) -> u32 {
+    let ast = &linter.k.files[site.file as usize].ast;
+    let state = &linter.expanded.state;
+    let mut node = NodeId::from_index(site.node);
+    if let Some((_, parent)) = &bodies.body {
+        while let Some(&outer) = parent.get(&node.index())
+            && let outer = NodeId::from_index(outer)
+            && let around = ast.node(outer)
+            && matches!(around.kind, Kind::Group(_))
+            && !state.in_foreign_macro(linter.k, (site.file, around.span.lo))
+        {
+            node = outer;
+        }
+    }
+    ast.node(node).span.lo
 }
 
 /// The levels at a body node: its definition's, then each attributed node

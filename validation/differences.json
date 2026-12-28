@@ -992,5 +992,26 @@
     "before": "aba817d070f6c818efc0f8d275738e180e49c72a",
     "after": "4fac5311de8de59e8779ad63ab5b7c6c0094c846",
     "reason": "The caller already has the same integer literal in a live argument register. Copy it to the second destination, preserving both argument values and the call order."
-  }
+  },
+ {
+  "test": "rust-borrow-checking/tests/spec/promotion/cases-013.rs",
+  "path": "rust-borrow-checking/tests/spec/promotion/cases-013.rs",
+  "before": "18ac3f549607169426c04f54afd34525711e77dc",
+  "after": "7e2092479d2835641b2ff0a20dcc941b68a18c9e",
+  "reason": "Rust 1.101 reports the overflow of `-(-128i8)` in a function by a lint, which needs a body that a constant may run or a program to generate. The function is `const` now, and the rejection has the message of the lint."
+ },
+ {
+  "test": "rust-borrow-checking/tests/spec/promotion/cases-013.rs",
+  "path": "rust-borrow-checking/tests/spec/promotion/cases-013.rs.ref.stderr",
+  "before": "8ba4e5ae4d22d84f0e598a6a900a6ba9dc2c19b1",
+  "after": "2317dc0fc2406f81755a6f42201699ca2218cf63",
+  "reason": "Rust 1.101 reports the overflow of `-(-128i8)` in a function by a lint, which needs a body that a constant may run or a program to generate. The function is `const` now, and the rejection has the message of the lint."
+ },
+ {
+  "test": "rust-editions/tests/spec/hosted-known-panics/main.rs",
+  "path": "rust-editions/tests/README.md",
+  "before": "a723acb23c352029903a102779b2cd9308448b39",
+  "after": "b940430f76f4c973e9a24b5c5ec0c62bbf6b1fcf",
+  "reason": "Describe the cases of `arithmetic_overflow` and `unconditional_panic`."
+ }
 ]

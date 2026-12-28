@@ -33,6 +33,7 @@ pub mod externs;
 pub mod globs;
 pub mod interface;
 pub mod internal;
+pub mod knownpanics;
 pub mod lanelimits;
 pub mod legacy;
 pub mod linkage;
@@ -179,9 +180,13 @@ pub enum Lint {
     NoLinkAttributes,
     /// Allow by default ([`externs`]).
     UnusedCrateDependencies,
+    /// Deny by default ([`knownpanics`]).
+    ArithmeticOverflow,
+    /// Deny by default ([`knownpanics`]).
+    UnconditionalPanic,
 }
 
-const LINTS: [Lint; 39] = [
+const LINTS: [Lint; 41] = [
     Lint::UnusedMustUse,
     Lint::UnusedAttributes,
     Lint::MisplacedDiagnosticAttributes,
@@ -221,6 +226,8 @@ const LINTS: [Lint; 39] = [
     Lint::AlignedFieldsInPacked,
     Lint::NoLinkAttributes,
     Lint::UnusedCrateDependencies,
+    Lint::ArithmeticOverflow,
+    Lint::UnconditionalPanic,
 ];
 
 impl Lint {
@@ -265,6 +272,8 @@ impl Lint {
             Lint::AlignedFieldsInPacked => "aligned_fields_in_packed",
             Lint::NoLinkAttributes => "no_link_attributes",
             Lint::UnusedCrateDependencies => "unused_crate_dependencies",
+            Lint::ArithmeticOverflow => "arithmetic_overflow",
+            Lint::UnconditionalPanic => "unconditional_panic",
         }
     }
 
@@ -347,6 +356,8 @@ fn named(name: &str) -> &'static [Lint] {
         "aligned_fields_in_packed" => &[Lint::AlignedFieldsInPacked],
         "no_link_attributes" => &[Lint::NoLinkAttributes],
         "unused_crate_dependencies" => &[Lint::UnusedCrateDependencies],
+        "arithmetic_overflow" => &[Lint::ArithmeticOverflow],
+        "unconditional_panic" => &[Lint::UnconditionalPanic],
         _ => &[],
     }
 }
@@ -411,6 +422,8 @@ impl Levels {
             Level::Deny,
             Level::Deny,
             Level::Allow,
+            Level::Deny,
+            Level::Deny,
         ],
         group_forbid: 0,
         forced: 0,

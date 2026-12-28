@@ -597,6 +597,11 @@ pub struct Marks {
 }
 
 impl Marks {
+    /// How many bodies come before the boundary.
+    pub fn bodies(&self) -> usize {
+        self.bodies
+    }
+
     pub fn of(b: &Bodies) -> Marks {
         Marks {
             temp_ends: b.temp_ends.len(),

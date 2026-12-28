@@ -1113,6 +1113,10 @@ pub struct Ast {
     /// Inclusive range patterns written with the obsolete `...`, in
     /// ascending node order.
     pub(crate) ellipsis_ranges: Vec<u32>,
+    /// The operators of operations whose operands are elsewhere, a macro's
+    /// fragments, in ascending node order: the operation, and where its
+    /// operator starts.
+    pub(crate) operators: Vec<(u32, u32)>,
     /// Tuple and record patterns of a type-qualified path, in ascending
     /// node order: each needs a feature.
     pub(crate) qualified_patterns: Vec<u32>,
@@ -1194,6 +1198,7 @@ impl Ast {
             deferred: Vec::new(),
             macro_pos: Vec::new(),
             ellipsis_ranges: Vec::new(),
+            operators: Vec::new(),
             anonymous_params: Vec::new(),
             bare_objects: Vec::new(),
             impl_params: Vec::new(),
@@ -1235,6 +1240,7 @@ impl Ast {
             deferred: Vec::new(),
             macro_pos: Vec::new(),
             ellipsis_ranges: Vec::new(),
+            operators: Vec::new(),
             qualified_patterns: Vec::new(),
             unfit: Vec::new(),
             anonymous_params: Vec::new(),
@@ -1465,6 +1471,16 @@ impl Ast {
     /// configuration may remove.
     pub(crate) fn is_attributed_arg(&self, node: NodeId) -> bool {
         self.kept_args.binary_search(&node.index()).is_ok()
+    }
+
+    /// Where the operator of `node` starts, a binary operation or an index
+    /// whose left operand is `left`; or right behind that operand, where the
+    /// operator is or follows a blank.
+    pub(crate) fn operator_start(&self, node: NodeId, left: NodeId) -> u32 {
+        match self.operators.binary_search_by_key(&node.index(), |o| o.0) {
+            Ok(at) => self.operators[at].1,
+            Err(_) => self.node(left).span.hi,
+        }
     }
 
     /// Whether inclusive range pattern `node` was written with the

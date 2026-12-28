@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-known-panics/main.rs",
+  "source_sha256": "7502c9d6a0015d9739df73470f8d2e0bc236aee47b7ce9eb47fe04c6bf3083d8",
+  "cfg": [
+    "index"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "this operation will panic at runtime",
+    "rustgm": "this operation will panic at runtime"
+  }
+}

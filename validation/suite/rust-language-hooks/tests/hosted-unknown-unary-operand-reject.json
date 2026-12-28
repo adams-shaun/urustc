@@ -7,6 +7,6 @@
   "source_sha256": "36b4b802b02284e66fd1a1a73fa7cb6543c4b982ce94f82c7aae24a378b88b4a",
   "compile_error": {
     "rustc_status": 1,
-    "rustgm": "unary operator is not defined for this scalar type"
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
   }
 }

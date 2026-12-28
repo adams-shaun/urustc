@@ -7,6 +7,10 @@ The source census also counts unsafe attributes
 `unsafe_code` lint rejects too. This script counts every `unsafe` keyword in
 the Rust sources, with comments, strings and character literals removed.
 
+The library sources under `crates/runtime/src/rust/` are not part of the
+compiler, which carries them as text and compiles them for its programs.
+They may name a symbol (`#[unsafe(no_mangle)]`) but hold no unsafe code.
+
 It also lists the macros an unsafe crate exports whose bodies contain
 `unsafe`: rustc's `unsafe_code` lint does not look inside the expansion of a
 macro defined in another crate, so such a macro moves unsafe code into a
@@ -16,7 +20,8 @@ usage: tools/unsafe_boundary.py [--json] [--files] [--check]
 
   --files   list every file outside the unsafe crates that contains unsafe
   --check   exit 1 if any code outside the unsafe crates contains
-            unsafe, or if an unsafe crate exports an unsafe-expanding macro
+            unsafe, but for a library source's attributes, or if an unsafe
+            crate exports an unsafe-expanding macro
 """
 import json
 import re
@@ -32,8 +37,9 @@ ROOT = Path(__file__).resolve().parents[1]
 UNSAFE_CRATES = {
     f"crates/{name.removeprefix('urc-')}/": name for name in sorted(UNSAFE)
 }
-OTHER_SCOPES = (('crates/', 'safe crates'), ('tools/', 'tools'))
-PRODUCTION = ('safe crates',)
+LIBRARY = 'library sources'
+OTHER_SCOPES = (('crates/runtime/src/rust/', LIBRARY), ('crates/', 'safe crates'), ('tools/', 'tools'))
+PRODUCTION = (LIBRARY, 'safe crates')
 
 
 def scope_of(relative):
@@ -196,8 +202,9 @@ def survey():
             scopes[scope]['files'] += 1
             for name, value in counts.items():
                 scopes[scope][name] += value
-            if scope not in UNSAFE_CRATES.values():
-                outside.append((relative, scope, counts['total']))
+            tokens = counts['total'] - (counts['attribute'] if scope == LIBRARY else 0)
+            if scope not in UNSAFE_CRATES.values() and tokens:
+                outside.append((relative, scope, tokens))
         if scope in UNSAFE_CRATES.values():
             # A macro is reachable from another crate if it is exported by
             # attribute or re-exported by a `pub use` of its name.
@@ -208,7 +215,7 @@ def survey():
                 reexported = re.search(r'\bpub\s+use\s+[^;]*\b' + re.escape(name) + r'\b', stripped)
                 if exported or reexported:
                     macros.append((relative, name, tokens))
-    expected = set(UNSAFE_CRATES.values()) | {'safe crates'}
+    expected = set(UNSAFE_CRATES.values()) | {LIBRARY, 'safe crates'}
     if expected - scopes.keys():
         raise ValueError('missing source scopes: ' + ', '.join(sorted(expected - scopes.keys())))
     return scopes, outside, macros
