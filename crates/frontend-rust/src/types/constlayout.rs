@@ -649,7 +649,8 @@ impl Eval<'_, '_> {
                 Lay {
                     niche: match self.compact() {
                         true => {
-                            compactlayout::tag_niche(tag, self.discr_range(a)?, self.cx.platform())
+                            let range = self.discr_range(a, env, depth)?;
+                            compactlayout::tag_niche(tag, range, self.cx.platform())
                         }
                         false => None,
                     },
@@ -659,21 +660,30 @@ impl Eval<'_, '_> {
         })
     }
 
-    /// The range enum `a`'s discriminants lie in: a default enum's with
-    /// a field are its declaration order.
-    fn discr_range(&self, a: u32) -> LResult<compactlayout::Range> {
+    /// The range that the discriminants of enum `a`'s variants under `env`
+    /// lie in, without those that have no value (but for a `repr(C)` enum).
+    /// A default enum's with a field are its declaration order.
+    fn discr_range(&self, a: u32, env: u32, depth: u32) -> LResult<compactlayout::Range> {
         let adts = &self.cx.out.records;
         let adt = adts.adts[a as usize];
         let variants = adt.first..adt.first + adt.count;
-        if adt.repr.is_default()
+        let declared = adt.repr.is_default()
             && variants
                 .clone()
-                .any(|v| adts.variants[v as usize].count != 0)
-        {
-            return Ok(compactlayout::Range::declared(adt.count));
-        }
+                .any(|v| adts.variants[v as usize].count != 0);
         let mut values = Vec::with_capacity(adt.count as usize);
-        for v in variants {
+        'variant: for v in variants {
+            if !adt.repr.c {
+                for field in self.variant_fields(v, env) {
+                    if !self.inhabited(field, depth + 1)? {
+                        continue 'variant;
+                    }
+                }
+            }
+            if declared {
+                values.push(i128::from(v - adt.first));
+                continue;
+            }
             let d = compactlayout::discriminant(
                 self.discriminant(v)?,
                 adts.discr_ty(a),
@@ -681,7 +691,9 @@ impl Eval<'_, '_> {
             );
             values.push(d.ok_or(NOT_CONSTANT)?);
         }
-        compactlayout::Range::of(values.into_iter()).ok_or_else(|| NOT_CONSTANT.into())
+        // (Without any, that of one variant.)
+        let range = compactlayout::Range::of(values.into_iter());
+        Ok(range.unwrap_or_else(|| compactlayout::Range::declared(1)))
     }
 
     /// Default-representation enum `a`'s compact layout under `env`.
@@ -694,7 +706,7 @@ impl Eval<'_, '_> {
         let min_align = u64::from(adt.repr.align).max(1);
         Ok(compactlayout::enumerate(
             &variants,
-            self.discr_range(a)?,
+            self.discr_range(a, env, depth)?,
             min_align,
             self.cx.platform(),
         ))
@@ -1654,7 +1666,8 @@ impl Eval<'_, '_> {
             Form::Compact(e) => match e.tag {
                 Tag::Discriminant(int) => {
                     let bits = pattern(width(int)) & super::discr::mask(int, self.cx.platform());
-                    self.discr_range(a)?.holds(width(int) as u8, bits)
+                    let range = self.discr_range(a, env, depth)?;
+                    range.holds(width(int) as u8, bits)
                 }
                 Tag::Sole(v) => fields_valid(adt.first + v)?,
                 Tag::Niche(niche, carrier) => {

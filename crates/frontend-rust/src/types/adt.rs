@@ -738,16 +738,23 @@ impl Adts {
         self.adts[adt as usize].repr.int.unwrap_or(IntTy::Isize)
     }
 
-    /// The range enum `adt`'s discriminants lie in; `None` past `i128`.
-    pub fn discr_range(&self, adt: u32, on: Platform) -> Option<Range> {
+    /// The range that the discriminants of enum `adt`'s variants lie in,
+    /// without those that by `exists` have no value (but for a `repr(C)`
+    /// enum); `None` past `i128`.
+    pub fn discr_range(
+        &self,
+        adt: u32,
+        on: Platform,
+        exists: impl Fn(u32) -> bool,
+    ) -> Option<Range> {
         let a = &self.adts[adt as usize];
         let int = self.discr_ty(adt);
-        let discrs = &self.discrs[a.first as usize..(a.first + a.count) as usize];
-        let values = discrs.iter().map(|&bits| discriminant(bits, int, on));
-        match values.clone().all(|value| value.is_some()) {
-            true => Range::of(values.flatten()),
-            false => None,
-        }
+        let variants = (a.first..a.first + a.count).filter(|&v| a.repr.c || exists(v));
+        let values: Option<Vec<i128>> = variants
+            .map(|v| discriminant(self.discrs[v as usize], int, on))
+            .collect();
+        // (Without any, that of one variant.)
+        Some(Range::of(values?.into_iter()).unwrap_or_else(|| Range::declared(1)))
     }
 
     /// The source enums' explicit discriminants as bodies: each is an

@@ -1084,6 +1084,8 @@ impl Lower<'_> {
             let index = self.typed.adts.variant_index(variant);
             let (pred, value) = match carrier.value(index) {
                 Some(value) => (Pred::Eq, value),
+                // One that can't exist.
+                None if index != carrier.payload => return Operand::Int(0),
                 None if carrier.others == 1 => (Pred::Ne, carrier.start),
                 None => {
                     let at = self.niche_index(tag, raw, carrier.start);

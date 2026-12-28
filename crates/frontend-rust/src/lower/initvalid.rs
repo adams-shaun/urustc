@@ -213,7 +213,13 @@ impl Lower<'_> {
                 || (self.fields_at(t, carrier.payload).into_iter())
                     .all(|(field, at)| self.part_valid((field, at), layout.tag_offset, fill));
         }
-        (adts.discr_range(adt, self.platform)).is_none_or(|range| range.holds(size as u8, bits))
+        let first = adts.adts[adt as usize].first;
+        let exists = |v: u32| {
+            let mut fields = self.fields_at(t, v - first).into_iter();
+            fields.all(|(field, _)| layouts.get(field).is_inhabited())
+        };
+        (adts.discr_range(adt, self.platform, exists))
+            .is_none_or(|range| range.holds(size as u8, bits))
     }
 
     /// Whether the scalar at offset `at` may be `fill` in each byte, unless

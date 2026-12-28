@@ -223,13 +223,15 @@ impl Lower<'_> {
                 ptr: at,
             });
             if carrier.others > 1 {
-                let x = self.carried_index(carrier, tag, Operand::Temp(raw));
-                return Some((discr, self.resize(tag, false, discr, x)));
+                return Some((
+                    discr,
+                    self.carried_index(carrier, tag, Operand::Temp(raw), discr),
+                ));
             }
             let expected = self.niche_operand(tag, carrier.start);
             let is_unit = self.cmp(crate::lowered::Pred::Eq, tag, Operand::Temp(raw), expected);
             // `payload + is_unit * (unit - payload)`, wrapping.
-            let (unit, payload) = (first + (1 - carrier.payload), first + carrier.payload);
+            let (unit, payload) = (first + carrier.first, first + carrier.payload);
             let discrs = &self.typed.adts.discrs;
             let (u, d) = (discrs[unit as usize], discrs[payload as usize]);
             let mask = u128::MAX >> (128 - discr.bits(self.platform));
@@ -269,23 +271,36 @@ impl Lower<'_> {
         Some((discr, x))
     }
 
-    /// The index of the variant niche `raw` of integer type `tag` holds in
-    /// an enum of several niche values: its discriminant, as an enum
-    /// whose variant has a field states none.
-    fn carried_index(&mut self, carrier: Carrier, tag: Ty, raw: Operand) -> Operand {
-        // The variants after the payload's are one value earlier.
+    /// The index, of type `discr`, of the variant that niche `raw` of
+    /// integer type `tag` holds in an enum of several niche values: its
+    /// discriminant, as an enum whose variant has a field states none.
+    fn carried_index(&mut self, carrier: Carrier, tag: Ty, raw: Operand, discr: Ty) -> Operand {
         let at = self.niche_index(tag, raw, carrier.start);
+        // Computed in the tag's type, unless it doesn't hold every index.
+        let most = u128::from(carrier.payload.max(carrier.first + carrier.others));
+        if most > carrier.last && discr != tag {
+            let at = self.resize(tag, false, discr, at);
+            return self.index_of(carrier, discr, at);
+        }
+        let index = self.index_of(carrier, tag, at);
+        self.resize(tag, false, discr, index)
+    }
+
+    /// The index of the variant whose value is `at` past the first, all of
+    /// type `tag`.
+    fn index_of(&mut self, carrier: Carrier, tag: Ty, at: Operand) -> Operand {
         let payload = self.p.int(u128::from(carrier.payload));
-        let index = match carrier.payload {
-            // Every other one is.
-            0 => self.bin(BinOp::Add, tag, at, Operand::Int(1)),
-            p if p == carrier.others => at,
-            _ => {
-                let after = self.cmp(crate::lowered::Pred::Uge, tag, at, payload);
-                let after = self.resize(Ty::I64, false, tag, after);
-                self.bin(BinOp::Add, tag, at, after)
-            }
-        };
+        let mut index = at;
+        if carrier.first != 0 {
+            let first = self.p.int(u128::from(carrier.first));
+            index = self.bin(BinOp::Add, tag, at, first);
+        }
+        // The variants after the payload's are one value earlier.
+        if carrier.is_between() {
+            let after = self.cmp(crate::lowered::Pred::Uge, tag, index, payload);
+            let after = self.resize(Ty::I64, false, tag, after);
+            index = self.bin(BinOp::Add, tag, index, after);
+        }
         // `payload ^ ((index ^ payload) & -(at < others))`.
         let others = self.p.int(u128::from(carrier.others));
         let holds = self.cmp(crate::lowered::Pred::Ult, tag, at, others);

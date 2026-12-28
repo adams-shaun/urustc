@@ -160,6 +160,14 @@ the niche. It may lie between two discriminants, as 2 to 254 do for the tags 1
 and 255, or pass zero. An enum of 256 variants has none in a byte. Its `Option`
 needs a second one, or `None` would be equal to one of the variants.
 
+A variant with a field of a type without values can never be made. In [an
+enum with some of these](../../validation/suite/rust-core-bootstrap/tests/spec/hosted-impossible-variants/main.rs)
+its discriminant is free for the niche, but for a `repr(C)` enum. When the
+variants are values of a field's niche instead, only those from the first that
+can exist to the last, the field's own aside, count. The value of a variant is
+then no longer its index from the niche's start: compute the discriminant from
+the first index, and mind that an index can exceed the tag's integer.
+
 Start with a client that imports core and calls one method. Grow the number
 of unused methods in a small provider, then vary the number of calls on a
 fixed receiver. Compare the bodies actually loaded and the work per call.

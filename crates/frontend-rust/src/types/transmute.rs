@@ -614,6 +614,7 @@ impl Cx<'_> {
     ) -> Option<KnownLay> {
         let a = self.out.records.adts[adt as usize];
         let min_align = u64::from(a.repr.align).max(1);
+        let exists = |v: u32| variants[(v - a.first) as usize].iter().all(|f| f.inhabited);
         if layouts.compact && a.repr.is_default() {
             if a.count == 1 {
                 return Some(layout_struct_fields(
@@ -633,7 +634,7 @@ impl Cx<'_> {
             let range = self
                 .out
                 .records
-                .discr_range(adt, self.platform())
+                .discr_range(adt, self.platform(), exists)
                 .unwrap_or_else(|| compactlayout::Range::declared(a.count));
             let e = compactlayout::enumerate(&parts, range, min_align, self.platform());
             let inhabited = variants.iter().any(|v| v.iter().all(|f| f.inhabited));
@@ -700,7 +701,7 @@ impl Cx<'_> {
         let niche = (layouts.compact)
             .then(|| {
                 let int = tag?;
-                let range = self.out.records.discr_range(adt, self.platform())?;
+                let range = (self.out.records).discr_range(adt, self.platform(), exists)?;
                 compactlayout::tag_niche(int, range, self.platform())
             })
             .flatten();

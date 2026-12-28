@@ -1318,6 +1318,7 @@ fn null_carrier(
         ty,
         Carrier {
             payload: 1,
+            first: 0,
             start: 0,
             others: 1,
             last: width_mask(payload.size as u8),
@@ -1430,6 +1431,12 @@ fn part(types: &Types, out: &Layouts, ty: TyId) -> Part {
     }
 }
 
+/// Whether variant `v` has a value: each of its fields does.
+fn exists(adts: &Adts, out: &Layouts, v: u32) -> bool {
+    let has = |ty: TyId| out.layouts[ty as usize].flags & (INHABITED | UNSIZED) != 0;
+    adts.variant_fields(v).iter().all(|f| has(f.ty))
+}
+
 /// The niche of `ty` in the compact model: a scalar's, a stated
 /// layout's field's or tag's, or what its placement recorded.
 fn compact_niche(types: &Types, adts: &Adts, out: &Layouts, ty: TyId) -> Option<Niche> {
@@ -1470,11 +1477,8 @@ fn compact_niche(types: &Types, adts: &Adts, out: &Layouts, ty: TyId) -> Option<
             let a = &adts.adts[adt as usize];
             if a.is_enum {
                 let int = enum_tag(adts, adt)?;
-                return compactlayout::tag_niche(
-                    int,
-                    adts.discr_range(adt, types.platform)?,
-                    types.platform,
-                );
+                let range = adts.discr_range(adt, types.platform, |v| exists(adts, out, v))?;
+                return compactlayout::tag_niche(int, range, types.platform);
             }
             if a.is_union || a.repr.simd || a.repr.packed != 0 || def == adts.unsafe_cell {
                 return None;
@@ -1524,7 +1528,7 @@ fn compact_enum(
         variants.push(fields.iter().map(|f| part(types, out, f.ty)).collect());
     }
     let range = adts
-        .discr_range(adt, types.platform)
+        .discr_range(adt, types.platform, |v| exists(adts, out, v))
         .unwrap_or_else(|| Range::declared(a.count));
     let e = compactlayout::enumerate(
         &variants,
@@ -1626,6 +1630,7 @@ fn source_pair(
                 ty,
                 Carrier {
                     payload: payload - a.first,
+                    first: 1 - (payload - a.first),
                     start: value,
                     others: 1,
                     last: width_mask(niche.width),

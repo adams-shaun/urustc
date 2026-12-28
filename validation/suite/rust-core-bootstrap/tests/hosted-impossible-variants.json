@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-impossible-variants/main.rs",
+  "source_sha256": "212c753dc8502fc64ff21504c24867b3b5e9e0eae80b10606c98e5ac189b0a65",
+  "stdout": "1 2: a10 d10\n1 2: b10 d10\n2 2: a10 c11 d10\n2 2: a10 c11 e10\n1 1: b20 b20 c11 d10\n1 1: a10 c21 c21 e10\n1 1: c11 d20 d20\n1 1: a10 c11 d10\n1 2: d10\n0 1:\n2 2: a10 c11\n3 3: a10 c11 d10\n1 1: c11 b10 e10\n[1, 1]\n1\n1\ntrue\ntrue\n"
+}

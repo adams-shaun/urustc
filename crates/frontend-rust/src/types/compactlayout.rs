@@ -308,12 +308,14 @@ pub enum Tag {
 }
 
 /// An enum whose variants but `payload` (by index) are consecutive
-/// values, from `start`, of a niche of that variant's payload.
+/// values, from `start`, of a niche of that variant's payload. Those before
+/// the `first` other that can exist and after the last have no value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Carrier {
     pub payload: u32,
+    pub first: u32,
     pub start: u128,
-    /// How many the others are.
+    /// How many of the others have a value.
     pub others: u32,
     /// The greatest value, which zero follows.
     pub last: u128,
@@ -324,6 +326,7 @@ impl Carrier {
     pub fn sole(payload: u32) -> Carrier {
         Carrier {
             payload,
+            first: 0,
             start: 0,
             others: 0,
             last: 0,
@@ -335,20 +338,28 @@ impl Carrier {
         self.others == 0
     }
 
-    /// The value of the variant at index `v`; `None` for the payload's,
-    /// and for every one beside a sole one.
+    /// The value of the variant at index `v`; `None` for the payload's
+    /// and one that has none.
     pub fn value(&self, v: u32) -> Option<u128> {
-        (v != self.payload && !self.is_sole()).then(|| {
-            let at = u128::from(v - u32::from(v > self.payload));
-            self.start.wrapping_add(at) & self.last
-        })
+        let after = self.is_between() && v > self.payload;
+        let at = v.checked_sub(self.first)?.checked_sub(u32::from(after))?;
+        (v != self.payload && at < self.others)
+            .then(|| self.start.wrapping_add(u128::from(at)) & self.last)
+    }
+
+    /// Whether the payload's variant is between the others.
+    pub fn is_between(&self) -> bool {
+        self.payload > self.first && self.payload < self.first + self.others
     }
 
     /// The index of the variant whose value `bits` are, the payload's
     /// when they are none's.
     pub fn variant(&self, bits: u128) -> u32 {
         match bits.wrapping_sub(self.start) & self.last {
-            at if at < u128::from(self.others) => at as u32 + u32::from(at as u32 >= self.payload),
+            at if at < u128::from(self.others) => {
+                let v = self.first + at as u32;
+                v + u32::from(self.is_between() && v >= self.payload)
+            }
             _ => self.payload,
         }
     }
@@ -478,7 +489,6 @@ fn tagged(variants: &[Vec<Part>], range: Range, min_align: u64, on: Platform) ->
 
 /// The layout over the largest variant's niche, when it has one.
 fn carried(variants: &[Vec<Part>], min_align: u64) -> Option<Enum> {
-    let others = u32::try_from(variants.len()).ok()?.checked_sub(1)?;
     let mut offsets = Vec::new();
     let mut runs = Vec::with_capacity(variants.len());
     for parts in variants {
@@ -488,9 +498,14 @@ fn carried(variants: &[Vec<Part>], min_align: u64) -> Option<Enum> {
     let align = runs.iter().fold(min_align, |a, (_, run)| a.max(run.align));
     let payload = (0..runs.len()).max_by_key(|&v| runs[v].1.end)?;
     let niche = runs[payload].1.niche?;
-    // Rustc keeps a value for the payload's place between the others.
-    let between = payload != 0 && payload as u32 != others;
-    let (start, left) = niche.take(others + u32::from(between))?;
+    // The others from the first to the last that can exist. Rustc keeps a
+    // value for the payload's place between them.
+    let other = |v: &usize| *v != payload && !absent(&variants[*v]);
+    let first = (0..variants.len()).find(other)?;
+    let last = (0..variants.len()).rfind(other)?;
+    let count = u32::try_from(last - first + 1).ok()?;
+    let others = count - u32::from(first < payload && payload < last);
+    let (start, left) = niche.take(count)?;
     let size = round_up(runs[payload].1.end, align);
     let (lo, hi) = (
         u64::from(niche.offset),
@@ -510,6 +525,7 @@ fn carried(variants: &[Vec<Part>], min_align: u64) -> Option<Enum> {
     }
     let carrier = Carrier {
         payload: payload as u32,
+        first: first as u32,
         start,
         others,
         last: width_mask(niche.width),
@@ -665,6 +681,7 @@ mod tests {
         // A payload in the middle: the others skip it.
         let carrier = Carrier {
             payload: 1,
+            first: 0,
             start: 2,
             others: 2,
             last: 255,
@@ -674,6 +691,36 @@ mod tests {
             (carrier.variant(2), carrier.variant(3), carrier.variant(0)),
             (0, 2, 1)
         );
+        // Variants that can't exist at both ends and between, none of which
+        // needs a value but the last.
+        let never = Part {
+            never: true,
+            align: 1,
+            ..Part::default()
+        };
+        let flag = with(1, 1, 2, 254);
+        let none = vec![never];
+        let e = enumerate(
+            &[
+                none.clone(),
+                vec![flag],
+                none.clone(),
+                vec![],
+                none.clone(),
+                vec![],
+                none,
+            ],
+            (1, 5),
+            1,
+        );
+        let Tag::Niche(_, carrier) = e.tag else {
+            panic!("a tag");
+        };
+        assert_eq!((e.size, carrier.first, carrier.others), (1, 3, 3));
+        let values: Vec<_> = (0..7).map(|v| carrier.value(v)).collect();
+        let (none, some) = (None, |n| Some(n));
+        assert_eq!(values, [none, none, none, some(2), some(3), some(4), none]);
+        assert_eq!([1, 2, 4, 5].map(|bits| carrier.variant(bits)), [1, 3, 5, 1]);
         // One invalid value does not carry two variants.
         let pointer = Part {
             niche: Some(Niche {
