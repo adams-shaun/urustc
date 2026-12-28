@@ -22,7 +22,7 @@ import installed
 
 LEVELS = (0, 3)
 # The generated crates without errors.
-ACCEPTED = ('sound', 'clashing', 'nested', 'typed', 'leaking', 'linted')
+ACCEPTED = ('sound', 'clashing', 'nested', 'typed', 'leaking', 'held', 'linted')
 TOKENS = 7
 
 SOUND = """pub fn sound_{n}(list: &mut Vec<String>, more: &[String]) -> usize {{
@@ -126,6 +126,22 @@ pub const fn size_{n}() -> usize {{
     {size} + 1
 }}
 '''
+# A clause that ends a loan names a type, which each thread numbers in a table of its own
+# when a supertrait of the bound gives the clause.
+OWNED = "pub trait Owned: 'static {}\n"
+HELD = '''pub trait Source{n} {{
+    type Item<'a>: 'a where Self: 'a;
+    fn next(&mut self) -> Self::Item<'_>;
+    fn rewind(&mut self);
+}}
+pub fn held_{n}<S: Source{n}>(source: &mut S, own: [u8; {n}]) -> usize {clause}{{
+    let first = source.next();
+    source.rewind();
+    drop(first);
+    own.len()
+}}
+'''
+CLAUSE = "where for<'x> S::Item<'x>: Owned "
 # Lints that typing reports as it reaches them.
 LINTED = '''#[deprecated(note = "old {n}")]
 pub fn old_{n}() -> u8 {{ {size} }}
@@ -165,6 +181,9 @@ def crates():
     names = [{'n': n, 'before': max(n - 1, 0), 'after': min(n + 7, 299), 'size': n % 5 + 1} for n in range(300)]
     made['typed'] = ''.join(TYPED.format(**name) for name in names)
     made['leaking'] = ''.join(LEAKING.format(**name) for name in names)
+    held = [HELD.format(n=n, clause=CLAUSE) for n in range(300)]
+    made['held'] = ''.join([OWNED, *held])
+    made['not-held'] = ''.join([OWNED, *held[:150], HELD.format(n=150, clause=''), *held[151:]])
     linted = [LINTED.format(**name) for name in names]
     made['linted'] = ''.join(linted)
     # A denied lint comes before the type error of a later body and after that of an

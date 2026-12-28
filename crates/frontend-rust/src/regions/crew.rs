@@ -10,7 +10,7 @@ use super::facts::{BodyFacts, FactsArenas, NodeFacts, RareFacts};
 use super::graph::CheckScratch;
 use super::rty::{RTy, RTypes};
 use super::{Checked, Regions, Rx, published};
-use crate::names::{FxMap, NONE};
+use crate::names::NONE;
 use crate::types::ty::{List, TyKind, Types};
 use std::sync::{Mutex, PoisonError};
 use urc_common::compat::threads::Threads;
@@ -306,24 +306,41 @@ impl BodyFacts {
 impl RareFacts {
     /// Gives each type as `ty` does.
     fn map_types(&mut self, ty: &mut dyn FnMut(RTy) -> RTy) {
-        let block = self.own_blocks.values_mut();
+        // (Every field is named here: one with types must not be missed.)
+        let RareFacts {
+            raised: _,
+            operands: _,
+            own_blocks,
+            capture_at: _,
+            capture_loans: _,
+            for_results,
+            try_results,
+            await_results,
+            deref_steps,
+            coerce_steps,
+            closure_sigs: _,
+            receiver_formals,
+            live_clauses,
+        } = self;
+        let block = own_blocks.values_mut();
         for of in block.flat_map(|facts| [&mut facts.value, &mut facts.coerced]) {
             *of = ty(*of);
         }
-        let single = self.for_results.values_mut();
-        for of in single.chain(self.receiver_formals.values_mut()) {
+        let single = for_results.values_mut();
+        for of in single.chain(receiver_formals.values_mut()) {
             *of = ty(*of);
         }
-        let pairs = self.try_results.values_mut();
-        for (a, b) in pairs.chain(self.await_results.values_mut()) {
+        let pairs = try_results.values_mut();
+        for (a, b) in pairs.chain(await_results.values_mut()) {
             (*a, *b) = (ty(*a), ty(*b));
         }
-        let steps = |map: &mut FxMap<u32, Vec<(u32, RTy)>>, ty: &mut dyn FnMut(RTy) -> RTy| {
-            for (_, of) in map.values_mut().flatten() {
+        for steps in [deref_steps, coerce_steps] {
+            for (_, of) in steps.values_mut().flatten() {
                 *of = ty(*of);
             }
-        };
-        steps(&mut self.deref_steps, ty);
-        steps(&mut self.coerce_steps, ty);
+        }
+        for (subject, _) in live_clauses {
+            *subject = ty(*subject);
+        }
     }
 }
