@@ -1,0 +1,4 @@
+# explicit-outcomes
+# Fill more than one slot per store without extending a pointer.
+has(store i64) in @fill
+none(/convert zext i64 ptr/) in @fill

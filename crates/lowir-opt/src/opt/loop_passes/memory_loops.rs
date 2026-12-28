@@ -944,6 +944,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             let body = &mut *self.c.body;
             let st = r!(body, instructions, store);
             let size = iv.step_bytes as u64;
+            let i32 = Type::scalar(TypeKind::I32);
             let i64 = Type::scalar(TypeKind::I64);
             let ptr = body.pointer_type();
             let pre = l.preheader;
@@ -1032,31 +1033,37 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                     body,
                     integer_literal((bits.low & mask).wrapping_mul(replicator) as i64),
                 ))
-            } else if size == 8 {
-                let mut copy = make_instruction(Opcode::Copy, i64);
-                copy.ops[0] = st.ops[0];
-                if st.r#type.is_pointer() {
-                    crate::compat::cpp_try!(emit(pre, &mut at, copy, i64, body))
-                } else {
-                    st.ops[0]
-                }
             } else {
-                let mut widen = make_instruction(Opcode::Convert, i64);
-                widen.sub = ConvertOp::ZExt.0;
-                set_convert_source_type(&mut widen, st.r#type);
-                widen.ops[0] = st.ops[0];
-                let wide_value = crate::compat::cpp_try!(emit(pre, &mut at, widen, i64, body));
-                let replicate = crate::compat::cpp_try!(integer_value(
-                    body,
-                    integer_literal(replicator as i64),
-                ));
-                crate::compat::cpp_try!(emit(
-                    pre,
-                    &mut at,
-                    binary(BinaryOp::Mul, wide_value, replicate),
-                    i64,
-                    body,
-                ))
+                // A pointer can be copied to an integer of its own width.
+                // Only the integer can be zero-extended to fill a word.
+                let mut value = st.ops[0];
+                let mut ty = st.r#type;
+                if ty.is_pointer() {
+                    ty = if size == 4 { i32 } else { i64 };
+                    let mut copy = make_instruction(Opcode::Copy, ty);
+                    copy.ops[0] = value;
+                    value = crate::compat::cpp_try!(emit(pre, &mut at, copy, ty, body));
+                }
+                if size == 8 {
+                    value
+                } else {
+                    let mut widen = make_instruction(Opcode::Convert, i64);
+                    widen.sub = ConvertOp::ZExt.0;
+                    set_convert_source_type(&mut widen, ty);
+                    widen.ops[0] = value;
+                    let wide_value = crate::compat::cpp_try!(emit(pre, &mut at, widen, i64, body));
+                    let replicate = crate::compat::cpp_try!(integer_value(
+                        body,
+                        integer_literal(replicator as i64),
+                    ));
+                    crate::compat::cpp_try!(emit(
+                        pre,
+                        &mut at,
+                        binary(BinaryOp::Mul, wide_value, replicate),
+                        i64,
+                        body,
+                    ))
+                }
             };
             let enter =
                 crate::compat::cpp_try!(emit(pre, &mut at, differs(iv.init, end16), i64, body));

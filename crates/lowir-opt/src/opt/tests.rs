@@ -2215,6 +2215,32 @@ function @uniform(%i : i64) -> i64 [binding=strong, object=uniform, no_inline=ye
 }
 
 #[test]
+fn wide_pointer_fills_round_trip_at_both_address_widths() {
+    for target in ["target wasi 1", "target wasm32 1", ""] {
+        let source = format!(
+            "{target}
+function @fill(%first : ptr, %end : ptr, %value : ptr) -> void {{
+  block ^entry:
+    jump ^test
+  block ^test:
+    %slot = phi ptr [^entry: %first, ^write: %next]
+    %done = cmp eq ptr %slot, %end
+    branch %done, ^exit, ^write
+  block ^write:
+    store ptr %value, %slot
+    %next = index ptr %slot, 1
+    jump ^test
+  block ^exit:
+    return void
+}}"
+        );
+        let output = optimize(&source);
+        parse_program(&output);
+        assert!(output.contains("store i64 "), "{output}");
+    }
+}
+
+#[test]
 fn a_counted_run_of_one_repeated_byte_is_one_fill() {
     // A loop that stores one repeated byte at every step of a counted run is
     // one fill of the run, whatever test leaves it: the count is the one a
