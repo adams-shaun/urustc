@@ -1832,6 +1832,7 @@ pub(crate) fn tagged_payload(
 }
 
 pub fn simplify_values(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
+    context.constants_loaded = false;
     let pre_changed = if context.level >= 3 && context.body.layout.len() > 1 {
         crate::compat::cpp_try!(split_packed_phis(context))
     } else {

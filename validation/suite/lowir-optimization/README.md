@@ -998,6 +998,13 @@ tag of the same result, and only what `slow` returns has one to test. In
 `varying` the shift leaves a bit of the value in the low half, and the test
 stays.
 
+In `781-a-constant-that-memory-kept` (`tests/regression/o3`), `even` and `odd`
+call each other, so what they do to memory is known only after both were
+optimized. Forward memory once more then: in `known` the call leaves the stored
+5 alone. The load becomes a constant, and the test of it has one outcome.
+Simplify the function again when that happens, or the finished code compares 5
+with 5. In `changed` the call may write the value, and the test stays.
+
 In `723-walks-of-one-loop`, several values move by a constant in every round:
 one counts up from zero, one counts down to zero, and a pointer walks to an
 end. Two that need the same number of rounds are at their ends in the same

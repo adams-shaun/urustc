@@ -1918,6 +1918,31 @@ fn join_tests(
     Ok(true)
 }
 
+/// Whether an instruction or a branch depends on nothing but constants.
+fn has_constant_result(body: &FunctionBody) -> bool {
+    body.layout.iter().any(|&block| {
+        let mut i = body.blocks[block as usize].first;
+        while i != kNoId {
+            let inst = &body.instructions[i as usize];
+            let inputs = match inst.op {
+                Opcode::Binary | Opcode::Compare => 2,
+                Opcode::Copy
+                | Opcode::Convert
+                | Opcode::Unary
+                | Opcode::Select
+                | Opcode::Branch
+                | Opcode::Switch => 1,
+                _ => 0,
+            };
+            if inputs != 0 && inst.ops[..inputs].iter().all(Value::is_literal) {
+                return true;
+            }
+            i = inst.next;
+        }
+        false
+    })
+}
+
 fn finish_optimization_passes(
     context: &mut FunctionContext<'_>,
     options: &OptimizerOptions,
@@ -1957,6 +1982,15 @@ fn finish_optimization_passes(
     {
         run_pass(context, &PROMOTE_SLOTS, c"promote_slots")?;
         scalar_rounds(context)?;
+        changed = true;
+    }
+    // The last forwarding above can leave constants to fold.
+    if context.constants_loaded
+        && has_constant_result(&context.body)
+        && run_pass(context, &SIMPLIFY_VALUES, c"simplify_values")?
+    {
+        run_pass(context, &CLEANUP_CFG, c"cleanup_cfg")?;
+        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
         changed = true;
     }
     // Combine tests before forming selects or splitting the shared

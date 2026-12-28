@@ -853,6 +853,7 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
         increment_loads(self.c.stats);
         self.changed = true;
         self.replaced = true;
+        self.c.constants_loaded |= known.is_literal();
         LoadAction::Removed
     }
 

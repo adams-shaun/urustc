@@ -1,0 +1,92 @@
+function @even(%q : ptr, %n : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %done = cmp eq i64 %n, 0
+    branch %done, ^last, ^more
+
+  block ^last:
+    %v = load i64 %q
+    return i64 %v
+
+  block ^more:
+    %m = binary sub i64 %n, 1
+    %r = call i64 @odd(%q, %m)
+    %t = binary mul i64 %r, 3
+    return i64 %t
+}
+function @odd(%q : ptr, %n : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %done = cmp eq i64 %n, 0
+    branch %done, ^last, ^more
+
+  block ^last:
+    return i64 7
+
+  block ^more:
+    %m = binary sub i64 %n, 1
+    %r = call i64 @even(%q, %m)
+    %t = binary add i64 %r, 1
+    return i64 %t
+}
+function @known(%p : ptr, %q : ptr, %n : i64) -> i64 {
+  block ^entry:
+    store i64 5, %p
+    %r = call i64 @even(%q, %n)
+    %s = binary add i64 %r, 80
+    return i64 %s
+}
+function @poke(%q : ptr, %n : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    store i64 %n, %q
+    return i64 %n
+}
+function @changed(%p : ptr, %q : ptr, %n : i64) -> i64 {
+  block ^entry:
+    store i64 5, %p
+    %r = call i64 @poke(%q, %n)
+    %v = load i64 %p
+    %five = cmp eq i64 %v, 5
+    branch %five, ^same, ^other
+
+  block ^same:
+    %s = binary add i64 %r, 80
+    return i64 %s
+
+  block ^other:
+    %t = call i64 @odd(%p, %n)
+    return i64 %t
+}
+function @main() -> i32 [role=entry] {
+  slot $b : i64
+  slot $a : i64
+
+  block ^entry:
+    store i64 2, $b
+    %a = addr $a
+    %b = addr $b
+    store i64 5, %a
+    %r_3 = call i64 @even(%b, 3)
+    store i64 5, %a
+    %r_4 = call i64 @poke(%b, 4)
+    store i64 5, %a
+    %r_5 = call i64 @poke(%a, 1)
+    %v_6 = load i64 %a
+    %five_7 = cmp eq i64 %v_6, 5
+    branch %five_7, ^same_1, ^other_2
+
+  block ^same_1:
+    %s_8 = binary add i64 %r_5, 80
+    jump ^inline_cont_3
+
+  block ^other_2:
+    %t_9 = call i64 @odd(%a, 1)
+    jump ^inline_cont_3
+
+  block ^inline_cont_3:
+    %z = phi i64 [^same_1: %s_8, ^other_2: %t_9]
+    %s_11 = binary add i64 %r_3, 80
+    %s_12 = binary add i64 %r_4, 80
+    %xy = binary add i64 %s_11, %s_12
+    %xyz = binary add i64 %z, %xy
+    %r = convert trunc i32 i64 %xyz
+    return i32 %r
+}

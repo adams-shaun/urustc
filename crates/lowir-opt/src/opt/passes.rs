@@ -339,6 +339,9 @@ pub struct FunctionContext<'a> {
     pub ordered_version: u32,
     /// Selects formed something that simplifying values folds.
     pub selects_fold: bool,
+    /// Memory forwarding put a constant in place of a load after values were
+    /// last simplified, so what reads it may fold.
+    pub constants_loaded: bool,
     pub float_selects: bool,
     pub conditional_float_fields_from: SlotId,
     pub passed: Vec<u32>,
@@ -618,6 +621,7 @@ impl<'a> FunctionContext<'a> {
             running: None,
             ordered_version: u32::MAX,
             selects_fold: false,
+            constants_loaded: false,
             float_selects: false,
             conditional_float_fields_from: kNoId,
             passed: Vec::new(),
