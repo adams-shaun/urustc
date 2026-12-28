@@ -1,0 +1,270 @@
+global @seen : i64 [binding=internal] = 0
+global @text : obj<16x8> = {
+  i64 7378697629483820646
+  i64 1311768467463790320
+}
+
+function @add(%state : ptr, %text : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    %left = load i64 %state
+    %sum_at = index i64 %state, 1
+    %none = cmp eq i64 %left, 0
+    branch %none, ^thread_1, ^fill
+
+  block ^thread_1:
+    %t6 = load i64 %text
+    %t7 = load i64 %sum_at
+    %t8 = binary add i64 %t6, %t7
+    store i64 %t8, %sum_at
+    store i64 0, %state
+    return void
+
+  block ^fill:
+    %skip = binary sub i64 8, %left
+    %first = load u8 %text
+    %wide = convert zext i64 u8 %first
+    %old = load i64 %sum_at
+    %filled = binary xor i64 %wide, %old
+    store i64 %filled, %sum_at
+    %rest = binary sub i64 8, %skip
+    %is_whole = cmp eq i64 %rest, 8
+    branch %is_whole, ^word, ^end
+
+  block ^word:
+    %at = index i8 %text, %skip
+    %w = load i64 %at
+    %s1 = binary add i64 %w, %filled
+    store i64 %s1, %sum_at
+    jump ^end
+
+  block ^end:
+    %tail = binary and i64 %rest, 7
+    branch %tail, ^bytes, ^done
+
+  block ^bytes:
+    %b_at = index i8 %text, %skip
+    %b = load u8 %b_at
+    %bw = convert zext i64 u8 %b
+    %t = load i64 %sum_at
+    %t1 = binary mul i64 %t, 31
+    %t2 = binary add i64 %bw, %t1
+    store i64 %t2, %sum_at
+    jump ^done
+
+  block ^done:
+    store i64 %tail, %state
+    return void
+}
+function @asks_more(%state : ptr, %text : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    %left = load i64 %state
+    %sum_at = index i64 %state, 1
+    %none = cmp eq i64 %left, 0
+    branch %none, ^split_2, ^fill
+
+  block ^fill:
+    %skip = binary sub i64 8, %left
+    %first = load u8 %text
+    %wide = convert zext i64 u8 %first
+    store i64 %wide, %sum_at
+    jump ^whole
+
+  block ^split_2:
+    %t7 = load i64 %sum_at
+    jump ^whole
+
+  block ^whole:
+    %s = phi i64 [^split_2: %t7, ^fill: %wide]
+    %from = phi i64 [^split_2: 0, ^fill: %skip]
+    %w = load i64 %text
+    %s1 = binary add i64 %w, %s
+    store i64 %s1, %sum_at
+    %odd = binary and i64 %s1, 1
+    branch %odd, ^more, ^end
+
+  block ^more:
+    %s2 = binary mul i64 %s1, 5
+    store i64 %s2, %sum_at
+    jump ^end
+
+  block ^end:
+    %rest = binary sub i64 8, %from
+    %tail = binary and i64 %rest, 7
+    store i64 %tail, %state
+    return void
+}
+function @around(%state : ptr, %text : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    %left = load i64 %state
+    %sum_at = index i64 %state, 1
+    %none = cmp eq i64 %left, 0
+    branch %none, ^split_2, ^fill
+
+  block ^fill:
+    %first = load u8 %text
+    %wide = convert zext i64 u8 %first
+    store i64 %wide, %sum_at
+    jump ^start
+
+  block ^split_2:
+    %t6 = load i64 %sum_at
+    jump ^start
+
+  block ^start:
+    %s = phi i64 [^split_2: %t6, ^fill: %wide]
+    %count = phi i64 [^split_2: 40, ^fill: %left]
+    %t9 = binary and i64 %count, -8
+    branch %t9, ^unrolled_4, ^wide_tail_6
+
+  block ^unrolled_4:
+    %t10 = phi i64 [^unrolled_4: %t35, ^start: 0]
+    %t11 = phi i64 [^unrolled_4: %t34, ^start: %s]
+    %t12 = binary mul i64 %t11, 31
+    %t13 = binary xor i64 %t10, %t12
+    %t14 = binary add i64 %t10, 1
+    %t15 = binary mul i64 %t13, 31
+    %t16 = binary xor i64 %t14, %t15
+    %t17 = binary add i64 %t10, 2
+    %t18 = binary mul i64 %t16, 31
+    %t19 = binary xor i64 %t17, %t18
+    %t20 = binary add i64 %t10, 3
+    %t21 = binary mul i64 %t19, 31
+    %t22 = binary xor i64 %t20, %t21
+    %t23 = binary add i64 %t10, 4
+    %t24 = binary mul i64 %t22, 31
+    %t25 = binary xor i64 %t23, %t24
+    %t26 = binary add i64 %t10, 5
+    %t27 = binary mul i64 %t25, 31
+    %t28 = binary xor i64 %t26, %t27
+    %t29 = binary add i64 %t10, 6
+    %t30 = binary mul i64 %t28, 31
+    %t31 = binary xor i64 %t29, %t30
+    %t32 = binary add i64 %t10, 7
+    %t33 = binary mul i64 %t31, 31
+    %t34 = binary xor i64 %t32, %t33
+    %t35 = binary add i64 %t10, 8
+    %t36 = cmp ne i64 %t9, %t35
+    branch %t36, ^unrolled_4, ^loop_exit_5
+
+  block ^loop_exit_5:
+    %t37 = cmp ult i64 %t35, %count
+    branch %t37, ^wide_tail_6, ^done
+
+  block ^wide_tail_6:
+    %t38 = phi i64 [^start: 0, ^loop_exit_5: %t35]
+    %t39 = phi i64 [^start: %s, ^loop_exit_5: %t34]
+    jump ^loop
+
+  block ^loop:
+    %i = phi i64 [^wide_tail_6: %t38, ^loop: %next]
+    %h = phi i64 [^wide_tail_6: %t39, ^loop: %h2]
+    %h1 = binary mul i64 %h, 31
+    %h2 = binary xor i64 %i, %h1
+    %next = binary add i64 %i, 1
+    %again = cmp ult i64 %next, %count
+    branch %again, ^loop, ^done
+
+  block ^done:
+    %t46 = phi i64 [^loop: %h2, ^loop_exit_5: %t34]
+    store i64 %t46, %sum_at
+    store i64 0, %state
+    return void
+}
+function @swapped(%text : ptr, %x : i64, %y : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    jump ^loop
+
+  block ^loop:
+    %a = phi i64 [^entry: %x, ^other: %b]
+    %b = phi i64 [^entry: %y, ^other: %a]
+    %found = phi i64 [^entry: 0, ^other: %rest]
+    %n = phi i64 [^entry: 0, ^other: %next]
+    %some = cmp ge i64 %found, 1
+    branch %some, ^late, ^body
+
+  block ^body:
+    %at = index i8 %text, %n
+    %byte = load u8 %at
+    %first = cmp eq u8 %byte, 86
+    branch %first, ^thread_3, ^other
+
+  block ^thread_3:
+    %t9 = binary add i64 %n, 1
+    store volatile i64 %t9, @seen
+    %t10 = binary mul i64 %a, 3
+    %t11 = binary sub i64 %b, %t10
+    return i64 %t11
+
+  block ^other:
+    %second = cmp eq u8 %byte, 18
+    %rest = select i64 %second, 2, 0
+    store volatile i64 %n, @seen
+    %next = binary add i64 %n, 1
+    store volatile i64 %next, @seen
+    jump ^loop
+
+  block ^late:
+    %two = cmp ge i64 %found, 2
+    branch %two, ^sum, ^difference
+
+  block ^sum:
+    %twice = binary mul i64 %b, 2
+    %r2 = binary add i64 %a, %twice
+    return i64 %r2
+
+  block ^difference:
+    %three = binary mul i64 %b, 3
+    %r = binary sub i64 %a, %three
+    return i64 %r
+}
+function @main() -> i32 [role=entry] {
+  slot $state : obj<16x8>
+
+  block ^entry:
+    %p = addr $state
+    %text = addr @text
+    %sum_at = index i64 %p, 1
+    store i64 11, %sum_at
+    jump ^loop
+
+  block ^loop:
+    %i = phi i64 [^entry: 0, ^loop: %next]
+    %h = phi i64 [^entry: 7, ^loop: %h3]
+    %left = binary and i64 %i, 7
+    store i64 %left, %p
+    call void @add(%p, %text)
+    %a = load i64 %sum_at
+    %a2 = load i64 %p
+    store i64 %left, %p
+    call void @asks_more(%p, %text)
+    %b = load i64 %sum_at
+    %b2 = load i64 %p
+    store i64 %left, %p
+    call void @around(%p, %text)
+    %x1 = binary add i64 %a, %a2
+    %x2 = binary add i64 %b, %b2
+    %c = load i64 %sum_at
+    %m1 = binary mul i64 %h, 31
+    %h1 = binary add i64 %m1, %x1
+    %m2 = binary mul i64 %h1, 31
+    %h2 = binary add i64 %m2, %x2
+    %m3 = binary mul i64 %h2, 31
+    %h3 = binary add i64 %c, %m3
+    %next = binary add i64 %i, 1
+    %again = cmp ult i64 %next, 20
+    branch %again, ^loop, ^done
+
+  block ^done:
+    %ok = cmp eq i64 %h3, 1498595617022633862
+    branch %ok, ^turns, ^bad
+
+  block ^turns:
+    %s = call i64 @swapped(%text, 100, 7)
+    %ok2 = cmp eq i64 %s, 79
+    %t25 = cmp eq i64 %ok2, 0
+    %t26 = convert trunc i32 i64 %t25
+    return i32 %t26
+
+  block ^bad:
+    return i32 1
+}

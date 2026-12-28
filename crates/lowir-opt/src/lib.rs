@@ -43,6 +43,8 @@ pub mod counter_ranges_cpp;
 pub mod counter_widening_cpp;
 #[path = "opt/dead_code.rs"]
 pub mod dead_code_cpp;
+#[path = "opt/decided_paths.rs"]
+pub mod decided_paths_cpp;
 #[path = "opt/eh_regions.rs"]
 pub mod eh_regions_cpp;
 #[path = "opt/field_access.rs"]

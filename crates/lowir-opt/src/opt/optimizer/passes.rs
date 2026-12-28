@@ -429,6 +429,7 @@ use super::copy_coalescing_cpp::{COALESCE_COPIES, READ_ORIGINALS};
 use super::counter_ranges_cpp::MARK_NO_WRAP_COUNTERS;
 use super::counter_widening_cpp::{WIDEN_ACCUMULATORS, WIDEN_COUNTERS};
 use super::dead_code_cpp::REMOVE_DEAD_CODE;
+use super::decided_paths_cpp::COPY_DECIDED_PATHS;
 use super::eh_regions_cpp::{STRIP_DEAD_REGIONS, proves_nounwind, record_nounwind_calls};
 use super::guarded_records_cpp::SPLIT_GUARDED_RECORD;
 use super::jump_threading_cpp::FOLD_NONZERO_TESTS;
@@ -1780,6 +1781,14 @@ fn finish_loop_optimizations(
         )?
     {
         scalar_rounds(context)?;
+        changed = true;
+    }
+    if options.level >= 3
+        && !options.minimize_size
+        && copies_code(context)
+        && run_pass(context, &COPY_DECIDED_PATHS, c"copy_decided_paths")?
+    {
+        scalar_rounds_of(context, 1)?;
         changed = true;
     }
     if options.level >= 3 && run_pass(context, &FOLD_BIT_RECURRENCES, c"fold_bit_recurrences")? {

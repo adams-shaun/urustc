@@ -1,0 +1,11 @@
+# explicit-outcomes
+
+# One way brings zero and returns by itself, so nothing is left to join.
+none(/ phi /) in @add
+count(/return void/) == 2 in @add
+count(/\bbranch /) == 3 in @add
+# A test that the constant does not answer, or a loop on the way: no copy.
+count(/return void/) == 1 in @asks_more
+count(/return void/) == 1 in @around
+# The way goes back to the head of a loop. The phis there change places.
+count(/return i64/) == 3 in @swapped

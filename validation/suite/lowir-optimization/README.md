@@ -983,6 +983,16 @@ easier to see. With ranges you can also tell that a loop ends after its first
 round, whatever a later one would do (`once`): take the value that the counter
 starts with for the phi.
 
+In `786-a-constant-decides-the-way` (`tests/regression/o3`), one way into a join
+brings a constant that answers every test from there to the return (`add`).
+Give that way a block of its own with what is left to do. As it ends in the
+return, no value has to be joined afterwards, so this is simpler than threading
+one test. Walk along first and count: a test without an answer (`asks_more`), a
+loop (`around`) or a call ends the walk, and a long rest is not worth a copy for
+one or two tests. The way may go back to the head of a loop (`swapped`). All
+phis of a block take their values at the same time, so none may see what the
+walk just found for another one.
+
 In `778-sums-under-a-mask` (`tests/regression/o3`), a mask keeps the low bits
 of a sum. No carry comes down, so leave out a constant that has none of these
 bits, also below another sum (`palette_index`). `15 - x` has the low four bits
