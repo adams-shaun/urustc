@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-bound-of-object-output/main.rs",
+  "source_sha256": "2653c2399382e642a816202dc87291aa70f3f3eab19e9b0ef957e3c98a5883ea",
+  "opponents": [
+    {
+      "cfg": "static_output",
+      "oracle": "associated type lifetime requirement is not satisfied: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "unrelated",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "Some(\"operators\")\noperators\n"
+}

@@ -91,6 +91,10 @@ a field of it and a [pattern that takes it apart](../../validation/suite/rust-bo
 The loans still end with the [last use](../../validation/suite/rust-borrow-checking/tests/spec/hosted-borrows-from-boxes/main.rs)
 of that value.
 
+What a trait declares of an associated type is known of
+[a trait object's output](../../validation/suite/rust-borrow-checking/tests/spec/hosted-bound-of-object-output/main.rs). For
+`&dyn Wide<'a, Output = X>` with `type Output: 'a`, `X: 'a` holds.
+
 Shared loans permit shared reads and exclude conflicting writes. Mutable loans
 exclude conflicting reads/writes while permitting access through their own
 checked reborrow chain. Check shallow pointer/tag/metadata access separately

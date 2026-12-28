@@ -360,7 +360,12 @@ impl Walk<'_, '_> {
                 }
                 (crate::types::RNode::Param(t), crate::types::RNode::Region(b)) => {
                     if let Some(b) = slot(b, self.rx) {
-                        let ty = self.rx.rt.import_same(&typed.types, t);
+                        // A projection may name the use's regions (`<T as
+                        // Visit<'x>>::Output: 'x`).
+                        let ty = match typed.types.has_regions(t) {
+                            true => self.rx.held_type(t, &mut slot),
+                            false => self.rx.rt.import_same(&typed.types, t),
+                        };
                         self.rx.outlives(ty, b, &mut pairs);
                     }
                 }
