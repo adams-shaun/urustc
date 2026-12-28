@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-variants-beside-trait-constants/main.rs",
+  "source_sha256": "48fc65dfaaa7ede5a0a4961a71b8eca29c9dd21b80f7aafad05c4446bb9e8137",
+  "opponents": [
+    {
+      "cfg": "constant",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "compared",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "MAX / MAX\nMIN, the constant's / MIN, small\nMIN / MIN\nfew / at\nat / at\n2 false\nUsed(1)\ntrue false\ntrue false\n"
+}

@@ -1183,6 +1183,7 @@
     "pa10/tests/hosted-index-base-order.json",
     "pa13/tests/hosted-byte-string-element.json",
     "pa13/tests/hosted-constants-of-projected-types.json",
+    "pa13/tests/hosted-variants-beside-trait-constants.json",
     "pa16/tests/hosted-bound-of-object-output.json",
     "pa16/tests/hosted-compared-method-results.json",
     "pa16/tests/hosted-fields-keep-projected-lifetimes.json",

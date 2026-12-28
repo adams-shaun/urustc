@@ -581,7 +581,7 @@ impl Body<'_, '_> {
 
     /// Whether `pat` is a non-reference pattern, which dereferences a
     /// reference input implicitly.
-    fn derefs(&self, pat: NodeId) -> bool {
+    fn derefs(&mut self, pat: NodeId) -> bool {
         match self.ast.node(pat).kind {
             Kind::Literal(lit) => !matches!(
                 self.ast.literal(lit),
@@ -603,7 +603,9 @@ impl Body<'_, '_> {
     /// Whether `pat` names a constant of reference type, which matches a
     /// reference input itself. (So does one declared through a projection,
     /// whatever that selects, as every constant does for rustc.)
-    fn reference_constant(&self, pat: NodeId) -> bool {
+    fn reference_constant(&mut self, pat: NodeId) -> bool {
+        let named = self.cx.reference(self.file, pat, Ns::Value);
+        let associated = named.is_none() && self.assoc_path(pat);
         let reference = |def: u32| {
             self.cx.k.defs[def as usize].kind == DefKind::Const
                 && self.cx.out.def_ty[def as usize] != NONE
@@ -612,11 +614,11 @@ impl Body<'_, '_> {
                     ty::TyKind::Reference { .. }
                 )
         };
-        match self.cx.reference(self.file, pat, Ns::Value) {
+        match named {
             Some(def) => reference(def) || self.projected_item(def),
             // An associated constant of that name with a reference type
             // (its use is selected only when typed).
-            None if self.assoc_path(pat) => self.assoc_name(pat).is_some_and(|name| {
+            None if associated => self.assoc_name(pat).is_some_and(|name| {
                 let traits = &self.cx.out.traits;
                 let declared = traits
                     .consts_by_name
@@ -646,7 +648,8 @@ impl Body<'_, '_> {
 
     /// Whether `pat` is an associated constant path, typed as such, whose
     /// candidate declared types are projections.
-    fn projected_constant(&self, pat: NodeId) -> bool {
+    fn projected_constant(&mut self, pat: NodeId) -> bool {
+        let associated = self.assoc_path(pat);
         let types = &self.cx.out.types;
         let projected = |def: u32| {
             let ty = self.cx.out.def_ty[def as usize];
@@ -661,7 +664,7 @@ impl Body<'_, '_> {
             let inherent = inherent.map_or(&[][..], Vec::as_slice);
             declared.iter().chain(inherent).any(|&def| projected(def))
         };
-        let assoc = |pat| self.assoc_path(pat) && self.assoc_name(pat).is_some_and(candidates);
+        let assoc = |pat| associated && self.assoc_name(pat).is_some_and(candidates);
         match (
             self.ast.node(pat).kind,
             self.cx.reference(self.file, pat, Ns::Value),
@@ -1401,30 +1404,59 @@ impl Body<'_, '_> {
     }
 
     /// Whether value path `node` (unresolved by name) names an associated
-    /// constant: its last name is some associated constant's, and a
-    /// type-qualified path's type is no enum with such a variant.
-    fn assoc_path(&self, node: NodeId) -> bool {
-        let k = self.cx.k;
+    /// constant: its last name is some associated constant's, and its type
+    /// is no enum with such a variant.
+    fn assoc_path(&mut self, node: NodeId) -> bool {
         let Some(name) = self.assoc_name(node) else {
             return false;
         };
-        match self.ast.node(node).kind {
+        let k = self.cx.k;
+        let variant = self
+            .relative_enum(node)
+            .and_then(|def| k.members_of(def))
+            .and_then(|scope| k.binding(scope, Ns::Value, crate::names::intern::NameId(name)))
+            .is_some_and(|b| self.variant_of_def(b.def).is_some());
+        !variant
+    }
+
+    /// The enum whose member type-relative path `node` names directly:
+    /// written itself, as an impl's `Self` or through an alias.
+    fn relative_enum(&mut self, node: NodeId) -> Option<u32> {
+        let def = match self.ast.node(node).kind {
             Kind::Qualified {
                 trait_path: None,
                 ty,
                 ..
-            } => !self
-                .cx
-                .reference(self.file, ty, Ns::Type)
-                .is_some_and(|def| {
-                    k.defs[def as usize].kind == DefKind::Enum
-                        && k.members_of(def)
-                            .and_then(|scope| {
-                                k.binding(scope, Ns::Value, crate::names::intern::NameId(name))
-                            })
-                            .is_some_and(|b| self.variant_of_def(b.def).is_some())
-                }),
-            _ => true,
+            } => {
+                let ty = match self.ast.node(ty).kind {
+                    Kind::Applied { base, .. } => base,
+                    _ => ty,
+                };
+                self.cx.reference(self.file, ty, Ns::Type)?
+            }
+            Kind::Path { segments, .. } => {
+                let key = node_key(self.file, node.index());
+                let def = *self.cx.drops.associated.get(&key)?;
+                // (`Self::Item::MAX` names another type's.)
+                let own = self.cx.k.defs[def as usize].kind == DefKind::SelfType;
+                if own && self.ast.list(segments).len() != 2 {
+                    return None;
+                }
+                def
+            }
+            _ => return None,
+        };
+        let ty = match self.cx.k.defs[def as usize].kind {
+            DefKind::Enum => return Some(def),
+            DefKind::SelfType => self.cx.self_info(def)?.template,
+            DefKind::Alias => self.cx.alias_definition(def).ok()?,
+            _ => return None,
+        };
+        match self.cx.out.types.kind(ty) {
+            ty::TyKind::Adt { def, .. } => {
+                (self.cx.k.defs[def as usize].kind == DefKind::Enum).then_some(def)
+            }
+            _ => None,
         }
     }
 

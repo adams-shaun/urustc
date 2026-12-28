@@ -133,6 +133,11 @@ expression
 The input can stay a `u8`, and a constant whose type turns out to be `&str`
 matches a `&str` as a whole.
 
+A name can be both a variant and an associated constant of the enum's traits.
+In `Self::MAX`, [the variant comes first](../../validation/suite/rust-pattern-matching/tests/spec/hosted-variants-beside-trait-constants/main.rs),
+also through a type alias. Decide this before you decide whether the pattern
+looks through a reference: the type of the constant has no part in it.
+
 Apply the Reference's automatic dereferencing rule when a constant's type
 is a non-reference type. For example, the course pattern view accepts a
 non-reference constant `C` when matching its corresponding reference input.
