@@ -87,6 +87,12 @@ function-item loop results may require an explicit function-pointer expectation.
 Coerce [each branch](../../validation/suite/rust-type-inference/tests/spec/hosted-branches-meet-expectation/main.rs) to the
 expected type as soon as it is checked. What this decides is known in the next
 branch, and the branches need no common type.
+
+Decide [the type of a scrutinee](../../validation/suite/rust-type-inference/tests/spec/hosted-open-scrutinees/main.rs)
+before its arms, as that of a stored value. `NonNull::from(&data)` belongs to
+one of several implementations until its argument picks one. An arm that
+compares or converts what a pattern binds must see the result.
+
 Numeric conversions require `as`; boolean/character casts follow Rust's
 restricted conversion set. Explicit function-item-to-function-pointer casts
 check the signature. Other pointer casts and unsafe operations arrive later.

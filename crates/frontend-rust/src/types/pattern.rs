@@ -264,7 +264,9 @@ impl Body<'_, '_> {
     ) -> TResult<T> {
         let expect = self.for_branches(expect);
         let outer_div = std::mem::replace(&mut self.div, false);
+        let goals = self.inf.goal_serial;
         let input = self.expr(scrutinee, Expect::None)?;
+        self.decide_stored(input, goals)?;
         if !self.place_calls_empty() {
             let ast = self.ast;
             let pats: Vec<NodeId> = self
@@ -445,7 +447,9 @@ impl Body<'_, '_> {
                 Kind::LetCondition { pat, value } => {
                     self.pp.chains += 1;
                     self.div = false;
+                    let goals = self.inf.goal_serial;
                     let mut t = self.expr(value, Expect::None)?;
+                    self.decide_stored(t, goals)?;
                     self.ref_mut_scrutinee(value, &[pat])?;
                     first.get_or_insert(self.div);
                     // A diverging input coerces to the pattern's type, as
