@@ -993,6 +993,16 @@ one or two tests. The way may go back to the head of a loop (`swapped`). All
 phis of a block take their values at the same time, so none may see what the
 walk just found for another one.
 
+In `787-fields-read-before-the-branch` (`tests/regression/o2`), two records are
+compared by their second number only if the first ones are equal (`less`). A
+parameter with `alias=readonly` and `object_bytes` says that its bytes are
+readable and stay the same, so a load of them can go ahead of the branch, and
+the branch becomes a `select`. Both have to be known (`open`, `short`), and the
+step to the place is no longer `inbounds`. Do this before inlining: in the
+caller nothing says how much is readable (`below`). What was read may mean
+nothing when the other way is taken (`truth_or_one`); only the `select` may use
+it. Two negations of a truth value cancel out (`step`).
+
 In `778-sums-under-a-mask` (`tests/regression/o3`), a mask keeps the low bits
 of a sum. No carry comes down, so leave out a constant that has none of these
 bits, also below another sum (`palette_index`). `15 - x` has the low four bits

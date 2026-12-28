@@ -1,0 +1,13 @@
+# explicit-outcomes
+
+# Both numbers of each record are read at once.
+none(/\bbranch /) in @less
+count(/ = select /) == 1 in @less
+none(/\bbranch /) in @truth_or_one
+# The callee has no branch left when it is inlined into the loop.
+none(/ = phi i1 /) in @below
+# Not known to stay the same, or not known to be readable.
+count(/\bbranch /) == 1 in @open
+count(/\bbranch /) == 1 in @short
+# Two negations are none.
+count(/ = unary not /) == 1 in @step

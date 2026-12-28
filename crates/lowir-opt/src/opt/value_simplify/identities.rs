@@ -716,6 +716,94 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         false
     }
 
+    /// The truth value that is negated twice here.
+    fn twice_negated(&self, inst: &Instruction) -> Option<Value> {
+        let is_not = |i: &Instruction| {
+            i.op == Opcode::Unary
+                && UnaryOp(i.sub) == UnaryOp::Not
+                && i.r#type.kind() == TypeKind::I1
+        };
+        if self.c.level < 2 || !is_not(inst) {
+            return None;
+        }
+        let inner = self.producer(inst.ops[0]).filter(|i| is_not(i))?;
+        let value = inner.ops[0];
+        let temps = &self.body().temps;
+        (value.is(ValueKind::Temp)
+            && temps[value.index as usize].r#type == temps[inst.result as usize].r#type)
+            .then_some(value)
+    }
+    fn unary_identity(
+        &mut self,
+        id: InstId,
+        inst: &Instruction,
+        out: &mut Value,
+    ) -> Result<bool, BadAlloc> {
+        if let Some(value) = self.twice_negated(inst) {
+            *out = value;
+            return Ok(true);
+        }
+        if self.c.level >= 2
+            && UnaryOp(inst.sub) == UnaryOp::CountTrailingZeros
+            && inst.r#type.is_integer()
+            && inst.r#type.kind() != TypeKind::I128
+        {
+            let ty = inst.r#type;
+            let width = super::super::lowir_types_h::integer_bits(ty.kind());
+            let all = if width >= 64 {
+                u64::MAX
+            } else {
+                (1u64 << width) - 1
+            };
+            let old_src = inst.ops[0];
+            if let Some(or_def) = self.producer(old_src)
+                && or_def.op == Opcode::Binary
+                && BinaryOp(or_def.sub) == BinaryOp::Or
+                && or_def.r#type == ty
+            {
+                let mut c = Constant {
+                    kind: ValueKind::None,
+                    float_kind: TypeKind::Void,
+                    bits: Literal { low: 0, high: 0 },
+                };
+                let mut bits = Literal { low: 0, high: 0 };
+                let mut narrowed = Value::none();
+                for side in 0..2 {
+                    let v = or_def.ops[side];
+                    let k = or_def.ops[1 - side];
+                    if v.is(ValueKind::Temp)
+                        && self.known_nonzero(v)
+                        && self.constant(k, ty, &mut c)
+                        && integer_bits(ty, &c, &mut bits)
+                    {
+                        let mask = bits.low & all;
+                        if mask != 0 && (self.possible_bits(v, ty, 0) >> mask.trailing_zeros()) <= 1
+                        {
+                            narrowed = v;
+                            break;
+                        }
+                    }
+                }
+                if !narrowed.is(ValueKind::None) {
+                    self.inst_mut(id).ops[0] = narrowed;
+                    if old_src.is(ValueKind::Temp)
+                        && let Some(u) = self.uses.get_mut(old_src.index as usize)
+                        && *u != kManyReaders
+                        && *u != 0
+                    {
+                        *u -= 1;
+                    }
+                    if let Some(u) = self.uses.get_mut(narrowed.index as usize)
+                        && *u != kManyReaders
+                    {
+                        *u = u.wrapping_add(1);
+                    }
+                    self.changed = true;
+                }
+            }
+        }
+        Ok(false)
+    }
     pub(super) fn identity(
         &mut self,
         id: InstId,
@@ -928,67 +1016,8 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                 }
             }
             Opcode::Unary => {
-                if self.c.level >= 2
-                    && UnaryOp(inst.sub) == UnaryOp::CountTrailingZeros
-                    && inst.r#type.is_integer()
-                    && inst.r#type.kind() != TypeKind::I128
-                {
-                    let ty = inst.r#type;
-                    let width = super::super::lowir_types_h::integer_bits(ty.kind());
-                    let all = if width >= 64 {
-                        u64::MAX
-                    } else {
-                        (1u64 << width) - 1
-                    };
-                    let old_src = inst.ops[0];
-                    if let Some(or_def) = self.producer(old_src)
-                        && or_def.op == Opcode::Binary
-                        && BinaryOp(or_def.sub) == BinaryOp::Or
-                        && or_def.r#type == ty
-                    {
-                        let mut c = Constant {
-                            kind: ValueKind::None,
-                            float_kind: TypeKind::Void,
-                            bits: Literal { low: 0, high: 0 },
-                        };
-                        let mut bits = Literal { low: 0, high: 0 };
-                        let mut narrowed = Value::none();
-                        for side in 0..2 {
-                            let v = or_def.ops[side];
-                            let k = or_def.ops[1 - side];
-                            if v.is(ValueKind::Temp)
-                                && self.known_nonzero(v)
-                                && self.constant(k, ty, &mut c)
-                                && integer_bits(ty, &c, &mut bits)
-                            {
-                                let mask = bits.low & all;
-                                if mask != 0
-                                    && (self.possible_bits(v, ty, 0) >> mask.trailing_zeros()) <= 1
-                                {
-                                    narrowed = v;
-                                    break;
-                                }
-                            }
-                        }
-                        if !narrowed.is(ValueKind::None) {
-                            self.inst_mut(id).ops[0] = narrowed;
-                            if old_src.is(ValueKind::Temp)
-                                && let Some(u) = self.uses.get_mut(old_src.index as usize)
-                                && *u != kManyReaders
-                                && *u != 0
-                            {
-                                *u -= 1;
-                            }
-                            if let Some(u) = self.uses.get_mut(narrowed.index as usize)
-                                && *u != kManyReaders
-                            {
-                                *u = u.wrapping_add(1);
-                            }
-                            self.changed = true;
-                        }
-                    }
-                }
-                Ok(false)
+                let snapshot = *inst;
+                self.unary_identity(id, &snapshot, out)
             }
             Opcode::Binary => {
                 let snapshot = *inst;

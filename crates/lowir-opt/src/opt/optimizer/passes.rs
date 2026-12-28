@@ -455,7 +455,7 @@ use super::loop_vectorizer_cpp::VECTORIZE_LOOPS;
 use super::math_calls_cpp::COMBINE_SIN_COS;
 use super::math_calls_cpp::GUARD_LIBRARY_MATH_CALLS;
 use super::memory_forwarding_cpp::FORWARD_MEMORY;
-use super::select_formation_cpp::FORM_SELECTS;
+use super::select_formation_cpp::{FORM_SELECTS, READ_ARGUMENTS_AHEAD};
 use super::slot_promotion_cpp::{PROMOTE_LATE_FLOAT_FIELDS, PROMOTE_SLOTS, SPLIT_FINAL_ADDRESSES};
 use super::store_motion_cpp::PROMOTE_LOOP_MEMORY;
 use super::strength_reduction_cpp::REDUCE_STRENGTH;
@@ -1127,6 +1127,9 @@ fn simplify_function(
         }
         if run_pass(context, &FORM_RETURN_TABLES, c"form_return_tables")? {
             scalar_rounds(context)?;
+        }
+        if level >= 2 && run_pass(context, &READ_ARGUMENTS_AHEAD, c"read_arguments_ahead")? {
+            run_pass(context, &CLEANUP_CFG, c"cleanup_cfg")?;
         }
         crate::compat::cpp_try!(context.compact_body());
         Ok(())

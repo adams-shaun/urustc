@@ -543,8 +543,9 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             && first.op == Opcode::Convert
             && ConvertOp(first.sub) == ConvertOp::Trunc
             && first.r#type == convert_source_type(inst)
-            && inst.r#type.kind() != TypeKind::I1
             && first.ops[0].is(ValueKind::Temp)
+            && (inst.r#type.kind() != TypeKind::I1
+                || (self.producer_view(first.ops[0])).is_some_and(|d| d.op == Opcode::Compare))
             && from.is_integer()
             && self.body().temps[first.ops[0].index as usize].r#type == from;
         cuts.then(|| {

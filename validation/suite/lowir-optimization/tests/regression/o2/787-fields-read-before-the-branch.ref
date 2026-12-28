@@ -1,0 +1,247 @@
+global @tagged : obj<6x1> [binding=internal] = {
+  u8 0
+  u8 1
+  u8 0
+  u8 0
+  u8 7
+  u8 6
+}
+global @rows : obj<48x8> [binding=internal] = {
+  u32 3
+  u32 9
+  u32 3
+  u32 4
+  u32 2
+  u32 4294967295
+  u32 4294967295
+  u32 0
+  u32 3
+  u32 5
+  u32 3
+  u32 6
+}
+
+function @less(%a : ptr [alias=readonly, object_bytes=8], %b : ptr [alias=readonly, object_bytes=8]) -> i1 [no_inline=yes] {
+  block ^entry:
+    %a0 = load u32 %a
+    %b0 = load u32 %b
+    %same = cmp eq u32 %a0, %b0
+    %a_at = index i8 %a, 4
+    %b_at = index i8 %b, 4
+    %a1 = load u32 %a_at
+    %b1 = load u32 %b_at
+    %c1 = cmp ult u32 %a1, %b1
+    %t1 = convert trunc i1 i64 %c1
+    %c0 = cmp ult u32 %a0, %b0
+    %t0 = convert trunc i1 i64 %c0
+    %t13 = select i1 %same, %t1, %t0
+    return i1 %t13
+}
+function @open(%a : ptr [object_bytes=8], %b : ptr [object_bytes=8]) -> i1 [no_inline=yes] {
+  block ^entry:
+    %a0 = load u32 %a
+    %b0 = load u32 %b
+    %same = cmp eq u32 %a0, %b0
+    branch %same, ^second, ^first
+
+  block ^first:
+    %c0 = cmp ult u32 %a0, %b0
+    %t0 = convert trunc i1 i64 %c0
+    jump ^done
+
+  block ^second:
+    %a_at = index inbounds i8 %a, 4
+    %b_at = index inbounds i8 %b, 4
+    %a1 = load u32 %a_at
+    %b1 = load u32 %b_at
+    %c1 = cmp ult u32 %a1, %b1
+    %t1 = convert trunc i1 i64 %c1
+    jump ^done
+
+  block ^done:
+    %r = phi i1 [^first: %t0, ^second: %t1]
+    return i1 %r
+}
+function @short(%a : ptr [alias=readonly, object_bytes=4], %b : ptr [alias=readonly, object_bytes=4]) -> i1 [no_inline=yes] {
+  block ^entry:
+    %a0 = load u32 %a
+    %b0 = load u32 %b
+    %same = cmp eq u32 %a0, %b0
+    branch %same, ^second, ^first
+
+  block ^first:
+    %c0 = cmp ult u32 %a0, %b0
+    %t0 = convert trunc i1 i64 %c0
+    jump ^done
+
+  block ^second:
+    %a_at = index inbounds i8 %a, 4
+    %b_at = index inbounds i8 %b, 4
+    %a1 = load u32 %a_at
+    %b1 = load u32 %b_at
+    %c1 = cmp ult u32 %a1, %b1
+    %t1 = convert trunc i1 i64 %c1
+    jump ^done
+
+  block ^done:
+    %r = phi i1 [^first: %t0, ^second: %t1]
+    return i1 %r
+}
+function @truth_or_one(%a : ptr [alias=readonly, object_bytes=2]) -> i64 [no_inline=yes] {
+  block ^entry:
+    %tag = load u8 %a
+    %is_truth = cmp eq u8 %tag, 0
+    %at = index i8 %a, 1
+    %byte = load u8 %at
+    %bit = convert trunc i1 u8 %byte
+    %t6 = select i1 %is_truth, %bit, 1
+    %wide = convert zext i64 i1 %t6
+    return i64 %wide
+}
+function @below(%from : ptr, %count : i64, %limit : ptr [alias=readonly, object_bytes=8]) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = load u32 %limit
+    %t2 = index i8 %limit, 4
+    %t3 = load u32 %t2
+    %t4 = binary and i64 %count, -2
+    branch %t4, ^unrolled_1, ^wide_tail_3
+
+  block ^unrolled_1:
+    %t5 = phi i64 [^unrolled_1: %t32, ^entry: 0]
+    %t6 = phi i64 [^unrolled_1: %t31, ^entry: 0]
+    %t7 = index i64 %from, %t5
+    %t8 = copy nonnull ptr %t7
+    %t9 = load u32 %t8
+    %t10 = index i8 %t8, 4
+    %t11 = load u32 %t10
+    %t12 = cmp ult u32 %t11, %t3
+    %t13 = convert trunc i1 i64 %t12
+    %t14 = cmp ult u32 %t9, %t1
+    %t15 = convert trunc i1 i64 %t14
+    %t16 = cmp eq u32 %t1, %t9
+    %t17 = select i1 %t16, %t13, %t15
+    %t18 = convert zext i64 i1 %t17
+    %t19 = binary add i64 %t6, %t18
+    %t20 = index i64 %t7, 1
+    %t21 = load u32 %t20
+    %t22 = index i8 %t7, 12
+    %t23 = load u32 %t22
+    %t24 = cmp ult u32 %t23, %t3
+    %t25 = convert trunc i1 i64 %t24
+    %t26 = cmp ult u32 %t21, %t1
+    %t27 = convert trunc i1 i64 %t26
+    %t28 = cmp eq u32 %t1, %t21
+    %t29 = select i1 %t28, %t25, %t27
+    %t30 = convert zext i64 i1 %t29
+    %t31 = binary add i64 %t19, %t30
+    %t32 = binary add i64 %t5, 2
+    %t33 = cmp ne i64 %t4, %t32
+    branch %t33, ^unrolled_1, ^loop_exit_2
+
+  block ^loop_exit_2:
+    %t34 = cmp ult i64 %t32, %count
+    branch %t34, ^wide_tail_3, ^done
+
+  block ^wide_tail_3:
+    %t35 = phi i64 [^entry: 0, ^loop_exit_2: %t32]
+    %t36 = phi i64 [^entry: 0, ^loop_exit_2: %t31]
+    jump ^loop
+
+  block ^loop:
+    %i = phi i64 [^wide_tail_3: %t35, ^loop: %next]
+    %sum = phi i64 [^wide_tail_3: %t36, ^loop: %more]
+    %at = index i64 %from, %i
+    %t40 = copy nonnull ptr %at
+    %a0_41 = load u32 %t40
+    %a_at_42 = index i8 %t40, 4
+    %a1_43 = load u32 %a_at_42
+    %c1_44 = cmp ult u32 %a1_43, %t3
+    %t1_45 = convert trunc i1 i64 %c1_44
+    %c0_46 = cmp ult u32 %a0_41, %t1
+    %t0_47 = convert trunc i1 i64 %c0_46
+    %t48 = cmp eq u32 %t1, %a0_41
+    %t49 = select i1 %t48, %t1_45, %t0_47
+    %one = convert zext i64 i1 %t49
+    %more = binary add i64 %sum, %one
+    %next = binary add i64 %i, 1
+    %again = cmp ult i64 %next, %count
+    branch %again, ^loop, ^done
+
+  block ^done:
+    %t54 = phi i64 [^loop: %more, ^loop_exit_2: %t31]
+    return i64 %t54
+}
+function @step(%left : ptr, %right : ptr, %is_less : i1) -> i64 [no_inline=yes] {
+  block ^entry:
+    %from_left = unary not i1 %is_less
+    %l = convert zext i64 i1 %from_left
+    %left2 = index i64 %left, %l
+    %r = convert zext i64 i1 %is_less
+    %right2 = index i64 %right, %r
+    %x = load i64 %left2
+    %y = load i64 %right2
+    %d = binary sub i64 %x, %y
+    return i64 %d
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %rows = addr @rows
+    jump ^pairs
+
+  block ^pairs:
+    %i = phi i64 [^entry: 0, ^pairs: %next]
+    %h = phi i64 [^entry: 1, ^pairs: %h3]
+    %x = binary udiv i64 %i, 6
+    %t5 = binary mul i64 %x, 6
+    %y = binary sub i64 %i, %t5
+    %a = index i64 %rows, %x
+    %b = index i64 %rows, %y
+    %r1 = call i1 @less(%a, %b)
+    %r2 = call i1 @open(%a, %b)
+    %r3 = call i1 @short(%a, %b)
+    %n1 = convert zext i64 i1 %r1
+    %n2 = convert zext i64 i1 %r2
+    %n3 = convert zext i64 i1 %r3
+    %m1 = binary mul i64 %h, 3
+    %h1 = binary add i64 %n1, %m1
+    %m2 = binary mul i64 %h1, 3
+    %h2 = binary add i64 %n2, %m2
+    %m3 = binary mul i64 %h2, 3
+    %h3 = binary add i64 %n3, %m3
+    %next = binary add i64 %i, 1
+    %again = cmp ult i64 %next, 36
+    branch %again, ^pairs, ^count
+
+  block ^count:
+    %limit = index i64 %rows, 4
+    %n = call i64 @below(%rows, 6, %limit)
+    %d1 = call i64 @step(%rows, %rows, 0)
+    %d2 = call i64 @step(%rows, %rows, 1)
+    %ok = cmp eq i64 %h3, -5669814589785581200
+    branch %ok, ^then, ^bad
+
+  block ^then:
+    %ok2 = cmp eq i64 %n, 2
+    branch %ok2, ^last, ^bad
+
+  block ^last:
+    %tagged = addr @tagged
+    %tagged2 = index i8 %tagged, 2
+    %tagged3 = index i8 %tagged, 4
+    %u1 = call i64 @truth_or_one(%tagged)
+    %u2 = call i64 @truth_or_one(%tagged2)
+    %u3 = call i64 @truth_or_one(%tagged3)
+    %v1 = binary mul i64 %u1, 100
+    %v2 = binary mul i64 %u2, 10
+    %v3 = binary add i64 %v1, %v2
+    %v4 = binary add i64 %u3, %v3
+    %zero = binary add i64 %d1, %d2
+    %off = binary add i64 %zero, %v4
+    %ok3 = cmp eq i64 %off, 101
+    %t42 = cmp eq i64 %ok3, 0
+    %t43 = convert trunc i32 i64 %t42
+    return i32 %t43
+
+  block ^bad:
+    return i32 1
+}

@@ -1,7 +1,7 @@
 use super::function_ir_cpp::integer_value;
 use super::function_ir_h::*;
 use super::integer_patterns_h::simplify_floor_correction;
-use super::loops_cpp::{find_loops, in_loop};
+use super::loops_cpp::{find_loops, in_loop, locate};
 use super::loops_h::LoopForest;
 use super::lowir_builder_cpp::{integer_literal, make_instruction};
 use super::lowir_builder_h::FunctionBuilder;
@@ -17,6 +17,8 @@ use crate::compat::{BadAlloc, sequence, vector};
 const kArmCap: u32 = 2;
 const kSelectCap: u32 = 2;
 const kArmCopies: u32 = 2;
+// Loads of an argument, and the steps to their places.
+const kArmLoads: u32 = 4;
 const kSkippedCap: u32 = 4;
 const kCycleWalkCap: usize = 48;
 
@@ -133,6 +135,8 @@ struct SelectFormation<'a, 'ctx> {
     needs_cleanup: bool,
     loops_ready: bool,
     float_arms: bool,
+    // Before inlining: only a choice for which an argument is read ahead.
+    early: bool,
 }
 impl HeldBody for SelectFormation<'_, '_> {
     #[inline(always)]
@@ -156,6 +160,7 @@ impl<'a, 'ctx> SelectFormation<'a, 'ctx> {
             needs_cleanup: false,
             loops_ready: false,
             float_arms: false,
+            early: false,
         }
     }
     // If the outer test excludes the inner test and selects the same
@@ -588,6 +593,40 @@ impl<'a, 'ctx> SelectFormation<'a, 'ctx> {
             && self.loops.innermost.dropped[e as usize] == 0
             && self.loops.innermost[e as usize] != kNoId)
     }
+    /// Whether this is a step to a fixed place behind a parameter, or a load
+    /// there that gives the same value wherever it is in the function.
+    fn reads_argument(&self, inst: &Instruction) -> bool {
+        let body = self.body();
+        let of_parameter = |v: Value| v.is(ValueKind::Temp) && v.index < body.parameter_count;
+        if inst.op == Opcode::Index {
+            return of_parameter(inst.ops[0]) && inst.ops[1].is(ValueKind::Integer);
+        }
+        if inst.op != Opcode::Load
+            || inst.flags & IF_VOLATILE.0 != 0
+            || inst.result == kNoId
+            || !selectable(inst.r#type)
+        {
+            return false;
+        }
+        let at = locate(body, inst.ops[0]);
+        at.known
+            && of_parameter(at.root)
+            && unchanged_argument(
+                self.c.program(),
+                self.c.symbol,
+                at.root.index,
+                at.offset,
+                storage_bytes(inst.r#type),
+            )
+    }
+    fn reads(&self, arm: BlockId) -> bool {
+        let body = self.body();
+        let mut i = body.blocks[arm as usize].first;
+        while i != kNoId && body.instructions[i as usize].op != Opcode::Load {
+            i = body.instructions[i as usize].next;
+        }
+        i != kNoId
+    }
     // (The source inlines this test and load_arm at their two call sites.)
     #[inline(always)]
     fn arm<'b>(
@@ -626,11 +665,20 @@ impl<'a, 'ctx> SelectFormation<'a, 'ctx> {
         }
         let mut count = 0u32;
         let mut copies = 0u32;
+        let mut loads = 0u32;
         let mut i = block.first;
         while i != block.last {
             let Some(inst) = insts.link(i) else {
                 return false;
             };
+            if self.reads_argument(inst) {
+                loads += 1;
+                if loads > kArmLoads {
+                    return false;
+                }
+                i = inst.next;
+                continue;
+            }
             let over = if inst.op == Opcode::Copy {
                 copies += 1;
                 copies > kArmCopies
@@ -1075,6 +1123,9 @@ impl<'a, 'ctx> SelectFormation<'a, 'ctx> {
             || self.touched[join as usize] != 0
             || self.c.cfg.flags[join as usize] & BF_HANDLER != 0
         {
+            return Ok(false);
+        }
+        if self.early && !(t_arm && self.reads(t)) && !(f_arm && self.reads(f)) {
             return Ok(false);
         }
         let mut selects = 0u32;
@@ -2402,7 +2453,7 @@ impl<'a, 'ctx> SelectFormation<'a, 'ctx> {
                 continue;
             };
             let mut br = last_inst;
-            if br.op == Opcode::Switch {
+            if br.op == Opcode::Switch && !self.early {
                 if crate::compat::cpp_try!(self.range_switch(b, term)) {
                     changed = true;
                     br = self.body().instructions[term as usize];
@@ -2415,6 +2466,10 @@ impl<'a, 'ctx> SelectFormation<'a, 'ctx> {
             }
             let flags = self.c.cfg.flags[b as usize];
             if flags & (BF_REACHABLE | BF_EH) == BF_REACHABLE && self.touched[b as usize] == 0 {
+                if self.early {
+                    changed = self.form(b, term, br)? || changed;
+                    continue;
+                }
                 changed = crate::compat::cpp_try!(self.form_skipped(b, term, br))
                     || crate::compat::cpp_try!(self.form(b, term, br))
                     || crate::compat::cpp_try!(self.form_return(b, term, br))
@@ -2435,6 +2490,28 @@ impl<'a, 'ctx> SelectFormation<'a, 'ctx> {
 pub static FORM_SELECTS: PassFunction = PassFunction { run: form_selects };
 pub fn form_selects(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
     let mut formation = SelectFormation::new(context);
+    formation.run()
+}
+
+/// Compares the fields of two arguments without a branch between them, before
+/// the inliner takes a copy of the function. Its callers do not know that
+/// these bytes are readable.
+pub static READ_ARGUMENTS_AHEAD: PassFunction = PassFunction {
+    run: read_arguments_ahead,
+};
+fn read_arguments_ahead(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
+    let program = context.program();
+    let symbol = &program.symbols[context.symbol as usize];
+    let signature =
+        &program.signatures[program.functions[symbol.detail as usize].signature as usize];
+    if context.body.layout.len() < 3
+        || !(program.parameter_list(signature).iter())
+            .any(|p| p.metadata.alias == super::ir_symbol_model_h::PALM_READONLY)
+    {
+        return Ok(false);
+    }
+    let mut formation = SelectFormation::new(context);
+    formation.early = true;
     formation.run()
 }
 
