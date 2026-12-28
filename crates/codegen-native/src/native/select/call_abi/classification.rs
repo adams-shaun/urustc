@@ -7,7 +7,7 @@ use crate::ir_symbol_model_h::{
     object_vector_bytes,
 };
 use crate::lowir_object_classes_h::sysv_object_result_in_memory;
-use crate::lowir_types_h::{Type, TypeKind};
+use crate::lowir_types_h::{Type, TypeKind, data_alignment};
 use crate::mir_h::{RAX, RCX, RDX, Reg, XMM0, kArgGprs, kNoReg};
 
 // The source functions can throw either bad_alloc or BackendError. Keep their
@@ -40,6 +40,7 @@ pub fn value_bytes(r#type: Type) -> Result<u32, Error> {
         TypeKind::I64 | TypeKind::F64 => 8,
         TypeKind::Ptr => r#type.pointer_bytes(),
         TypeKind::I128 | TypeKind::F80 | TypeKind::V128 => 16,
+        TypeKind::V256 => 32,
         TypeKind::Obj => {
             if r#type.bytes() > 0x7fff0000 {
                 return Err(crate::compat::cpp_try!(BackendError::from_cstr(
@@ -56,6 +57,9 @@ pub fn value_bytes(r#type: Type) -> Result<u32, Error> {
 pub fn value_align(r#type: Type) -> Result<u32, Error> {
     if r#type.kind() == TypeKind::Obj {
         return Ok(1u32 << r#type.align_log2());
+    }
+    if r#type.kind() == TypeKind::V256 {
+        return Ok(data_alignment(r#type));
     }
     let bytes = crate::compat::cpp_try!(value_bytes(r#type));
     Ok(if bytes == 0 { 1 } else { bytes })

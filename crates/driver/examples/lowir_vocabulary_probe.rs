@@ -730,7 +730,7 @@ fn metadata_lookups(out: &mut impl Write) {
 fn value_spellings(out: &mut impl Write) {
     for i in 0..256u16 {
         let op = VectorOp(i as u8);
-        let t = vector_result_type(op);
+        let t = vector_result_type(op, false);
         writeln!(
             out,
             "vector {} {} {} {} {} {} {}",

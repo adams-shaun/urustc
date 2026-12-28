@@ -1393,6 +1393,7 @@ sub parse_lowir_function_metadata_suffix
 		no_inline => '',
 		cold => '',
 		no_builtin => '',
+		avx2 => '',
 	);
 	my %saw;
 	pos($suffix) = 0;
@@ -1508,7 +1509,7 @@ sub parse_lowir_function_metadata_suffix
 				return (0, "unknown replaceable mode '$value'")
 					if $value ne 'yes';
 			}
-			elsif ($key eq 'cold' || $key eq 'no_builtin')
+			elsif ($key eq 'cold' || $key eq 'no_builtin' || $key eq 'avx2')
 			{
 				return (0, "unknown $key mode '$value'")
 					if $value ne 'yes';

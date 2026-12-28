@@ -275,7 +275,7 @@ impl Parse<'_> {
     pub(super) fn parse_slot(&mut self, builder: &mut BodyBuilder) -> ParseResult<()> {
         let name = crate::compat::cpp_try!(self.expect_name(TokenKind::Slot, b"slot name"));
         crate::compat::cpp_try!(self.expect(TokenKind::Colon, b":"));
-        let r#type = crate::compat::cpp_try!(self.parse_type());
+        let r#type = crate::compat::cpp_try!(self.parse_place_type());
         let entry = crate::compat::cpp_try!(self.local(name));
         if entry.slot != kNoId {
             return self.fail(
@@ -543,6 +543,8 @@ impl Parse<'_> {
         inst: &mut Instruction,
         result: &mut Type,
     ) -> ParseResult<()> {
+        let v256 = TypeKind::V256.0 as u32;
+        let wide = self.accept_word(WordClass::Type, v256)?;
         let info = self.word(self.token());
         if info.word_class != WordClass::Vector {
             return self.fail(
@@ -550,14 +552,20 @@ impl Parse<'_> {
                     .as_bytes(),
             );
         }
-        crate::compat::cpp_try!(self.advance());
         let op = VectorOp(info.value);
+        if wide && !vector_has_halves(op) {
+            return self.fail(
+                prefix_message!(b"no v256 vector operation: ", self.spelling(self.token())?)
+                    .as_bytes(),
+            );
+        }
+        self.advance()?;
         let shape = shape_of(op);
         inst.op = Opcode::Vector;
         inst.sub = info.value;
-        *result = vector_result_type(op);
+        *result = vector_result_type(op, wide);
         inst.r#type = *result;
-        let v128 = TypeKind::V128;
+        let vector = vector_operand_kind(op, wide);
         let next =
             |this: &mut Self, builder: &mut BodyBuilder, kind: TypeKind| -> ParseResult<Value> {
                 crate::compat::cpp_try!(this.expect(TokenKind::Comma, b","));
@@ -570,25 +578,25 @@ impl Parse<'_> {
                     crate::compat::cpp_try!(self.parse_value(builder, vector_scalar_kind(op)))
             }
             VectorShape::Unary | VectorShape::Mask | VectorShape::ToScalar => {
-                inst.ops[0] = crate::compat::cpp_try!(self.parse_value(builder, v128))
+                inst.ops[0] = crate::compat::cpp_try!(self.parse_value(builder, vector))
             }
             VectorShape::UnaryImmediate => {
-                inst.ops[0] = crate::compat::cpp_try!(self.parse_value(builder, v128));
+                inst.ops[0] = crate::compat::cpp_try!(self.parse_value(builder, vector));
                 inst.ops[2] = crate::compat::cpp_try!(next(self, builder, TypeKind::I32));
             }
             VectorShape::Binary | VectorShape::Test => {
-                inst.ops[0] = crate::compat::cpp_try!(self.parse_value(builder, v128));
-                inst.ops[1] = crate::compat::cpp_try!(next(self, builder, v128));
+                inst.ops[0] = crate::compat::cpp_try!(self.parse_value(builder, vector));
+                inst.ops[1] = crate::compat::cpp_try!(next(self, builder, vector));
             }
             VectorShape::BinaryImmediate => {
-                inst.ops[0] = crate::compat::cpp_try!(self.parse_value(builder, v128));
-                inst.ops[1] = crate::compat::cpp_try!(next(self, builder, v128));
+                inst.ops[0] = crate::compat::cpp_try!(self.parse_value(builder, vector));
+                inst.ops[1] = crate::compat::cpp_try!(next(self, builder, vector));
                 inst.ops[2] = crate::compat::cpp_try!(next(self, builder, TypeKind::I32));
             }
             VectorShape::Blend | VectorShape::Fused => {
-                inst.ops[0] = crate::compat::cpp_try!(self.parse_value(builder, v128));
-                inst.ops[1] = crate::compat::cpp_try!(next(self, builder, v128));
-                inst.ops[2] = crate::compat::cpp_try!(next(self, builder, v128));
+                inst.ops[0] = crate::compat::cpp_try!(self.parse_value(builder, vector));
+                inst.ops[1] = crate::compat::cpp_try!(next(self, builder, vector));
+                inst.ops[2] = crate::compat::cpp_try!(next(self, builder, vector));
             }
             _ => {}
         }

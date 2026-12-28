@@ -140,7 +140,7 @@ pub fn make_lane_instruction(
     b: Value,
     immediate: i32,
 ) -> Result<Instruction, BadAlloc> {
-    let mut inst = make_instruction(Opcode::Vector, vector_result_type(op));
+    let mut inst = make_instruction(Opcode::Vector, vector_result_type(op, false));
     inst.sub = op.0;
     inst.ops[0] = a;
     inst.ops[1] = b;

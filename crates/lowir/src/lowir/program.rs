@@ -4,7 +4,9 @@ use super::lowir_local_kinds_h::{BlockKind, SlotKind, TempKind};
 use super::lowir_model_h::{ExceptionAbi, TypeKind};
 use super::lowir_name_table_h::{NameId, NameTable};
 pub use super::lowir_records_h::{BoundaryMetadata, Parameter, Signature, Slot};
-use super::lowir_types_h::{DataItemKind, GlobalInit, Type, data_alignment};
+use super::lowir_types_h::{
+    DataItemKind, GlobalInit, Type, ValueKind, VectorOp, data_alignment, vector_has_halves,
+};
 use super::target_model_h as target_model;
 use crate::compat::nullable_owned::NullableOwned;
 use std::collections::BTreeMap;
@@ -184,6 +186,17 @@ impl Default for FunctionBody {
 impl FunctionBody {
     pub fn pointer_type(&self) -> Type {
         Type::pointer(self.pointer_bytes as u32)
+    }
+    /// Whether a vector operation that takes either size works on `v256`. A
+    /// mask or a test does so by its operand, the others by their result.
+    pub fn wide_vector(&self, inst: &Instruction) -> bool {
+        let kind = match inst.ops[0] {
+            of if inst.r#type.kind() == TypeKind::I32 && of.is(ValueKind::Temp) => {
+                self.temps[of.index as usize].r#type.kind()
+            }
+            _ => inst.r#type.kind(),
+        };
+        kind == TypeKind::V256 && vector_has_halves(VectorOp(inst.sub))
     }
     pub fn location_of(&self, inst: &Instruction) -> DebugLocation {
         if inst.location == 0 {

@@ -3,6 +3,7 @@ use crate::assembler_h::{
     Assembler, AssemblerCore, CodeFixup, CodeSink, CodeTarget, RM, fits_i8, fits_i32,
     fits_operation, kNoLabel,
 };
+use crate::assembler_vex::kVex;
 use crate::backend_error_h::BackendError;
 use crate::code_location_h::CodeLocation;
 use crate::compat::BadAlloc;
@@ -161,7 +162,10 @@ pub(crate) fn narrowed(value: i64, bytes: u32) -> Result<i64, Error> {
 }
 
 fn sse_value(kind: TypeKind) -> bool {
-    matches!(kind, TypeKind::F32 | TypeKind::F64 | TypeKind::V128)
+    matches!(
+        kind,
+        TypeKind::F32 | TypeKind::F64 | TypeKind::V128 | TypeKind::V256
+    )
 }
 
 fn sse_operation(function: &Function, inst: &Inst) -> bool {
@@ -251,7 +255,9 @@ impl Drop for Emitting<'_> {
         self.emitter_.asm_.label_refs_ = std::mem::take(&mut self.asm_.label_refs_);
         self.emitter_.asm_.strings_ = std::mem::take(&mut self.asm_.strings_);
         self.emitter_.asm_.record_strings_ = self.asm_.record_strings_;
-        self.emitter_.asm_.word_mode_ = self.asm_.word_mode_;
+        if !self.function_.vex {
+            self.emitter_.asm_.word_mode_ = self.asm_.word_mode_;
+        }
     }
 }
 
@@ -273,7 +279,10 @@ impl<'q> Emitting<'q> {
             label_refs_: std::mem::take(&mut emitter.asm_.label_refs_),
             strings_: std::mem::take(&mut emitter.asm_.strings_),
             record_strings_: emitter.asm_.record_strings_,
-            word_mode_: emitter.asm_.word_mode_,
+            word_mode_: match function.vex {
+                true => kVex,
+                false => emitter.asm_.word_mode_,
+            },
         };
         emitter.flags_run_ = FlagsRun::default();
         Self {

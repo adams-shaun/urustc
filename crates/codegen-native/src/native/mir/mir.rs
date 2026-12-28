@@ -156,6 +156,10 @@ pub struct Function {
     pub cold: bool,
     pub omit_frame_pointer: bool,
     pub shrink_wrapped: bool,
+    /// Vector instructions have their VEX forms.
+    pub vex: bool,
+    /// Some of them work on 32 bytes.
+    pub wide_vectors: bool,
     pub aligned_base: u32,
     pub aligned_disp: i32,
     pub aligned_bytes: u32,
@@ -201,6 +205,8 @@ impl Default for Function {
             cold: false,
             omit_frame_pointer: false,
             shrink_wrapped: false,
+            vex: false,
+            wide_vectors: false,
             aligned_base: 0,
             aligned_disp: 0,
             aligned_bytes: 0,

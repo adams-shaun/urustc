@@ -29,6 +29,10 @@ fn type_parser_includes_void_and_excludes_object_storage() {
     let previous = value;
     assert!(!from_spelling_TypeKind(b"obj", 3, &mut value));
     assert_eq!(value, previous);
+    // The number of the type of 32 bytes is behind the one of an object.
+    assert!(from_spelling_TypeKind(b"v256", 4, &mut value));
+    assert_eq!(value, TypeKind::V256);
+    assert!(value > TypeKind::Obj);
 }
 
 #[test]

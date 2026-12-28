@@ -1530,6 +1530,38 @@ impl<'q> Selecting<'q> {
             Ok(())
         }
     }
+    /// The condition of a comparison of `tested` with zero, if the instruction
+    /// just before it made a boolean of flags, which still hold it.
+    fn tested_condition(
+        &mut self,
+        compare: &Instruction,
+        tested: Value,
+    ) -> Result<Option<Cond>, Error> {
+        let last = self.output().insts.last().map(|inst| inst.opcode());
+        let zero = self.resolve(compare.ops[1]);
+        let zero = zero.kind == ValueKind::Integer
+            && self.literal(zero).low == 0
+            && self.literal(zero).high == 0;
+        let equal = match ComparePredicate(compare.sub) {
+            ComparePredicate::Eq => true,
+            ComparePredicate::Ne => false,
+            _ => return Ok(None),
+        };
+        if self.state_.level_ == 0
+            || !matches!(last, Some(Op::Movzx | Op::Setcc))
+            || !zero
+            || tested.kind != ValueKind::Temp
+            || !self.known_boolean(tested.index, 0)
+        {
+            return Ok(None);
+        }
+        let place = self.rm_operand(tested, compare.r#type, self.state_.select_scratch_)?;
+        let held = place.kind == OperandKind::Reg;
+        let cond = held.then(|| self.materialized_condition(place.reg));
+        Ok(cond
+            .flatten()
+            .map(|cond| if equal { invert(cond) } else { cond }))
+    }
     pub(super) fn materialized_condition(&self, reg: Reg) -> Option<Cond> {
         let f = self.output();
         let block = f.blocks.last()?;
@@ -1628,7 +1660,10 @@ impl<'q> Selecting<'q> {
             let t = Operand::make_label(on_true);
             let f = Operand::make_label(on_false);
             if kind != TypeKind::I128 && !ty.is_float() {
-                let cond = crate::compat::cpp_try!(self.compare_flags(compare, true));
+                let cond = match self.tested_condition(compare, tested)? {
+                    Some(cond) => cond,
+                    None => self.compare_flags(compare, true)?,
+                };
                 crate::compat::cpp_try!(self.emit1(Op::Jcc, TypeKind::Void, t)).sub = cond.0;
                 crate::compat::cpp_try!(self.emit1(Op::Jmp, TypeKind::Void, f));
                 return Ok(());

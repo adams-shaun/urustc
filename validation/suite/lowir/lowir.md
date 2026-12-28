@@ -123,6 +123,7 @@ The base LowIR type family begins with the scalar and pointer types:
 - `f80`
 - `ptr`
 - `v128` (PA30; see [Vector Operations](#vector-operations))
+- `v256` (x86-64 with AVX2; see [Vectors of 32 bytes](#vectors-of-32-bytes))
 
 An `i1` value has one value bit and occupies one byte in storage. An `i1`
 store writes its low bit as a byte containing 0 or 1, including when the
@@ -283,7 +284,8 @@ function @boot() -> void [role=init, binding=strong] {
 The currently defined top-level metadata keys are `role`, `linkage`, `binding`, `object`,
 `tls_for` (functions only), `keep_alias`, `prefer_local`, `object_root`, `force_inline`
 (functions only), `inline_hint` (functions only), `no_inline` (functions only), `cold`
-(functions only), `no_builtin` (functions only), `storage` (globals only), and `section`.
+(functions only), `no_builtin` (functions only), `avx2` (functions only), `storage`
+(globals only), and `section`.
 
 `no_builtin=yes` keeps a function's linkage and type while disabling any
 special library behavior inferred from its name. Calls still use explicit
@@ -485,6 +487,14 @@ that reaches a direct call of the function to be rarely executed, as it may a pa
 rather than speed; object emission may place it apart from other code. It does not change the
 program's behavior, linkage or symbol binding, or make the definition an object root.
 Omission means false; there is no `cold=no` spelling.
+
+The `avx2=yes` metadata flag on a top-level function definition for x86-64 states that the
+function runs only on processors with AVX2, and on a system that saves the 32-byte registers.
+The function may hold [`v256` values](#vectors-of-32-bytes), and a backend may encode every
+vector instruction of it with a VEX prefix. The flag does not say what its callers or its
+callees need. A call of such a function is therefore as good a place to test for AVX2 as a
+branch. Rust states it for a function with `#[target_feature(enable = "avx2")]`; C++ never
+does. Omission means false; there is no `avx2=no` spelling.
 
 The C++ lowering states `inline_hint`, `no_inline` and `cold` by the rules in Facts The C++
 Lowering States below.
@@ -1796,6 +1806,44 @@ These forms have no single SSE name:
   upper lanes of `%a`.
 - `sqrtss`, `sqrtsd`, `rcpss` and `rsqrtss` compute on the low lane of `%b` and
   keep the upper lanes of `%a`.
+
+#### Vectors of 32 bytes
+
+A `v256` value is two halves of sixteen bytes in one register of 32. Only an
+x86-64 function with `avx2=yes` may have one. No frontend
+writes the type: an optimizer makes it from two `v128` halves.
+
+`v256` is valid in `load`, `store`, `copy`, `phi` and `vector`. It is no
+parameter, result, call argument, slot type or type of a global. A `load` or
+`store` of `v256` needs no alignment. The literal 0 is the vector of zeros.
+
+```text
+%r = vector v256 <op> ...           ; <op> in each half
+%i = vector v256 <mask> %a          ; the i32 of the sign bits of both halves
+%i = vector v256 <test> %a, %b      ; the i32 0 or 1 of all 32 bytes
+%r = vector pair %low, %high        ; two v128 as one v256
+%x = vector low %a                  ; the lower half, a v128
+%x = vector high %a                 ; the upper half
+%r = vector vperm2i128 %a, %b, <imm>
+```
+
+The shapes are those above, with `v256` operands and results. The mask of
+`pmovmskb` has 32 bits, that of `movmskps` eight and that of `movmskpd` four.
+
+Each half of the result depends on the same halves of the operands only, as
+with the AVX2 instruction of the name: `pshufb` picks from its own half,
+`palignr` shifts two lower halves and two upper ones, and the unpacks and packs
+interleave within a half. An immediate applies to both halves. Operations that
+AVX2 does not do in two equal halves have no `v256` form: those on the low lane
+only, shifts by a count in a register, `pmovsx` and `pmovzx`, the conversions
+that change the width of a lane, `movhlps`, `movlhps`, `phminposuw`,
+`pclmulqdq`, `dppd` and `insertps`.
+
+`vperm2i128` moves whole halves. Bits 0 and 1 of the immediate choose the lower
+half of the result, bits 4 and 5 the upper one: 0 and 1 are the lower and the
+upper half of `%a`, 2 and 3 those of `%b`. Bits 3 and 7 make their half zero.
+
+### Baseline of vector operators
 
 `cppgm` uses the operations of the x86-64 baseline for GNU vector operators.
 Operations past SSE2 come only from builtins, which a program reaches through

@@ -924,7 +924,10 @@ fn collect_sunk_stores(
             let width = if gpr {
                 register_bytes(other.r#type) as i32
             } else {
-                16
+                match other.r#type {
+                    TypeKind::V256 => 32,
+                    _ => 16,
+                }
             };
             for op in &other.ops[..other.nops as usize] {
                 if op.kind == OperandKind::Mem && op.reg == kFrame {

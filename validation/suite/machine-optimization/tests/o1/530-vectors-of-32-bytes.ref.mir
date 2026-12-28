@@ -1,0 +1,1495 @@
+machine_ir x86_64 linux
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+global @in
+  storage data
+  item i64 4697254412429557760
+  item i64 4647714816530579456
+  item i64 4705135711785320448
+  item i64 -4517110423009624064
+  item i64 4635391489122238464
+  item i64 4618582155356798976
+  item i64 -4609152743636992000
+  item i64 4630298551262380032
+  item i64 -3818902591309584403
+  item i64 1736271329418089509
+  item i64 5596765429999857094
+  item i64 1672576148184018844
+  item i64 4727653709924270080
+  item i64 -4489525877436317696
+  item i64 4539628425485484032
+  item i64 4722024210380095488
+  item i64 4634221608750284800
+  item i64 4629788377867091968
+  item i64 4631037423076245504
+  item i64 -4587716664941871104
+  item i64 276714660974385318
+  item i64 -8699829993940032048
+  item i64 1098524073332020107
+  item i64 3508723071049566821
+  item i64 4708513413655429120
+  item i64 4654470218137468928
+  item i64 4634204019793854464
+  item i64 -4520488124877373440
+  item i64 4620693217682128896
+  item i64 -4589088855453335552
+  item i64 4630685579355357184
+  item i64 -4591191121685643264
+  item i64 84740076263776809
+  item i64 1567766003366382319
+  item i64 -6367785787453107657
+  item i64 7503743213781757724
+  item i64 -4495718326929457152
+  item i64 -4537376623474507776
+  item i64 4737223861271527424
+  item i64 4683743615705677824
+  item i64 -4590997607639154688
+  item i64 -4585412088570052608
+  item i64 -4586142164290895872
+  item i64 4626111610983809024
+  item i64 1990900198924841328
+  item i64 1988616193874893329
+  item i64 5366211252261074012
+  item i64 1232731387425099034
+  item i64 4726527812175790080
+  item i64 -4524991722349527040
+  item i64 -4491214725153554432
+  item i64 -4665729212871081984
+  item i64 4633148485401575424
+  item i64 -4596134525964124160
+  item i64 -4597753007080210432
+  item i64 -4586194940849029120
+  item i64 -6835350422342518770
+  item i64 -4085753532579299363
+  item i64 4976481267635116274
+  item i64 1607526764790062061
+  item i64 -4584664417431453696
+  item i64 4584664423913750528
+  item i64 -4500784876500418560
+  item i64 -4535124821515567104
+  item i64 4633078116657397760
+  item i64 -4586696318151294976
+  item i64 -4585077837035208704
+  item i64 -4585957446337429504
+  item i64 -3744292159545258964
+  item i64 3277582901077635974
+  item i64 -8129569757715455861
+  item i64 8253532202767878066
+
+global @a
+  storage data
+  item zero 1504
+
+global @b
+  storage data
+  item zero 1504
+
+global @c
+  storage data
+  item zero 1504
+
+function @whole
+  abi
+    param %p -> rdi : ptr
+    param %o -> rsi : ptr
+    return void -> void
+  frame
+    stack_size 1088
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    temp %x3 -> [rbp-32] : v256
+    temp %x10 -> [rbp-64] : v256
+    temp %x2 -> [rbp-128] : v256
+    temp %x9 -> [rbp-96] : v256
+    temp %h3 -> [rbp-144] : v128
+    temp %l10 -> [rbp-160] : v128
+    temp %r0 -> [rbp-192] : v256
+    temp %r1 -> [rbp-224] : v256
+    temp %r2 -> [rbp-256] : v256
+    temp %r3 -> [rbp-288] : v256
+    temp %r4 -> [rbp-320] : v256
+    temp %r5 -> [rbp-352] : v256
+    temp %r6 -> [rbp-384] : v256
+    temp %r7 -> [rbp-416] : v256
+    temp %r8 -> [rbp-448] : v256
+    temp %r9 -> [rbp-480] : v256
+    temp %r10 -> [rbp-512] : v256
+    temp %r11 -> [rbp-544] : v256
+    temp %r12 -> [rbp-576] : v256
+    temp %r13 -> [rbp-608] : v256
+    temp %r14 -> [rbp-640] : v256
+    temp %r15 -> [rbp-672] : v256
+    temp %r16 -> [rbp-704] : v256
+    temp %r17 -> [rbp-736] : v256
+    temp %r18 -> [rbp-768] : v256
+    temp %r19 -> [rbp-800] : v256
+    temp %r20 -> [rbp-832] : v256
+    temp %r21 -> [rbp-864] : v256
+    temp %r22 -> [rbp-896] : v256
+    temp %r23 -> [rbp-928] : v256
+    temp %r24 -> [rbp-960] : v256
+    temp %r27 -> [rbp-992] : v256
+    temp %r28 -> [rbp-1024] : v256
+    temp %r29 -> [rbp-1056] : v256
+    temp %r30 -> [rbp-1088] : v256
+
+  block ^entry
+    fmov.v256 xmm1, [rdi]
+    fmov.v256 xmm2, [rdi+32]
+    fmov.v256 xmm3, [rdi+64]
+    fmov.v256 xmm4, [rdi+96]
+    fmov.v256 xmm5, [rdi+128]
+    fmov.v256 xmm6, [rdi+160]
+    fmov.v256 xmm0, [rdi+192]
+    fmov.v256 xmm7, [rdi+224]
+    fmov.v256 xmm8, [rdi+256]
+    fmov.v256 xmm9, [rdi+288]
+    fmov.v256 xmm10, [rdi+320]
+    fmov.v256 xmm11, [rdi+352]
+    fmov.v256 xmm12, [rdi+384]
+    fmov.v256 xmm13, [rdi+416]
+    fmov.v256 [rbp-32], xmm4
+    fmov.v256 xmm4, [rdi+448]
+    fmov.v256 [rbp-64], xmm10
+    fmov.v256 xmm10, [rdi+480]
+    fmov.v256 [rbp-128], xmm3
+    fmov.v256 xmm3, [rdi+512]
+    fmov.v256 [rbp-96], xmm9
+    fmov.v256 xmm9, [rdi+544]
+    fmov.v128 xmm14, [rdi+112]
+    fmov.v128 [rbp-144], xmm14
+    fmov.v128 xmm14, [rdi+320]
+    fmov.v128 [rbp-160], xmm14
+    vector.addps xmm14, xmm1, xmm7
+    fmov.v256 [rbp-192], xmm14
+    vector.subpd xmm14, xmm2, xmm8
+    fmov.v256 [rbp-224], xmm14
+    fmov.v256 xmm15, [rbp-96]
+    vector.andnps xmm14, [rbp-128], xmm15
+    fmov.v256 [rbp-256], xmm14
+    fmov.v256 xmm15, [rbp-64]
+    vector.paddb xmm14, [rbp-32], xmm15
+    fmov.v256 [rbp-288], xmm14
+    vector.psubusw xmm14, xmm5, xmm11
+    fmov.v256 [rbp-320], xmm14
+    vector.pmulld xmm14, xmm6, xmm12
+    fmov.v256 [rbp-352], xmm14
+    vector.pcmpgtq xmm14, xmm0, xmm13
+    fmov.v256 [rbp-384], xmm14
+    vector.packsswb xmm14, xmm7, xmm4
+    fmov.v256 [rbp-416], xmm14
+    vector.punpckhdq xmm14, xmm8, xmm10
+    fmov.v256 [rbp-448], xmm14
+    vector.pshufb xmm14, [rbp-96], xmm3
+    fmov.v256 [rbp-480], xmm14
+    vector.psignd xmm14, [rbp-64], xmm9
+    fmov.v256 [rbp-512], xmm14
+    vector.phaddw xmm14, xmm11, xmm1
+    fmov.v256 [rbp-544], xmm14
+    vector.sqrtpd xmm14, xmm12
+    fmov.v256 [rbp-576], xmm14
+    vector.movddup xmm14, xmm13
+    fmov.v256 [rbp-608], xmm14
+    vector.pabsw xmm14, xmm4
+    fmov.v256 [rbp-640], xmm14
+    vector.cvtdq2ps xmm14, xmm10
+    fmov.v256 [rbp-672], xmm14
+    vector.cmpps xmm14, xmm3, xmm6, 1
+    fmov.v256 [rbp-704], xmm14
+    vector.shufps xmm14, xmm9, xmm0, 27
+    fmov.v256 [rbp-736], xmm14
+    vector.shufpd xmm14, xmm1, xmm7, 1
+    fmov.v256 [rbp-768], xmm14
+    vector.palignr xmm14, xmm2, xmm8, 5
+    fmov.v256 [rbp-800], xmm14
+    fmov.v256 xmm15, [rbp-96]
+    vector.blendps xmm14, [rbp-128], xmm15, 6
+    fmov.v256 [rbp-832], xmm14
+    fmov.v256 xmm15, [rbp-64]
+    vector.blendpd xmm14, [rbp-32], xmm15, 2
+    fmov.v256 [rbp-864], xmm14
+    vector.pblendw xmm14, xmm5, xmm11, 77
+    fmov.v256 [rbp-896], xmm14
+    vector.dpps xmm14, xmm6, xmm12, 241
+    fmov.v256 [rbp-928], xmm14
+    vector.roundpd xmm14, xmm0, 1
+    fmov.v256 [rbp-960], xmm14
+    vector.pshufd xmm7, xmm7, 57
+    vector.pshufhw xmm8, xmm8, 57
+    fmov.v256 xmm15, [rbp-96]
+    vector.psllwi xmm14, xmm15, 3
+    fmov.v256 [rbp-992], xmm14
+    fmov.v256 xmm15, [rbp-64]
+    vector.psradi xmm14, xmm15, 7
+    fmov.v256 [rbp-1024], xmm14
+    vector.psrlqi xmm14, xmm11, 9
+    fmov.v256 [rbp-1056], xmm14
+    vector.pslldq xmm14, xmm12, 3
+    fmov.v256 [rbp-1088], xmm14
+    fmov.v256 xmm0, [rbp-96]
+    fmov.v256 xmm15, [rbp-128]
+    vector.blendvpd xmm13, xmm13, xmm15
+    fmov.v256 xmm0, [rbp-64]
+    fmov.v256 xmm15, [rbp-32]
+    vector.pblendvb xmm4, xmm4, xmm15
+    vector.fmaddps xmm11, xmm10, xmm5, accumulates
+    vector.fmaddpd xmm12, xmm3, xmm6, accumulates
+    vector.movmskps rax, xmm9
+    vector.movmskpd rcx, xmm1
+    vector.pmovmskb rdx, xmm2
+    fmov.v256 xmm14, [rbp-128]
+    fmov.v256 xmm15, [rbp-96]
+    vector.ptestz xmm14, xmm15
+    sete rdi
+    movzx rdi, rdi
+    fmov.v256 xmm14, [rbp-32]
+    fmov.v256 xmm15, [rbp-64]
+    vector.ptestc xmm14, xmm15
+    setb r8
+    movzx r8, r8
+    fmov.v128 xmm15, [rbp-160]
+    vector.pair xmm0, [rbp-144], xmm15
+    fmov.v256 xmm15, [rbp-32]
+    vector.low xmm1, xmm15
+    fmov.v256 xmm15, [rbp-32]
+    vector.high xmm2, xmm15
+    fmov.v256 xmm15, [rbp-64]
+    vector.vperm2i128 xmm3, [rbp-32], xmm15, 32
+    fmov.v256 xmm15, [rbp-64]
+    vector.vperm2i128 xmm5, [rbp-32], xmm15, 33
+    fmov.v256 xmm15, [rbp-64]
+    vector.vperm2i128 xmm6, [rbp-32], xmm15, 49
+    fmov.v256 xmm15, [rbp-64]
+    vector.vperm2i128 xmm9, [rbp-32], xmm15, 3
+    fmov.v256 xmm15, [rbp-192]
+    fmov.v256 [rsi], xmm15
+    fmov.v256 xmm15, [rbp-224]
+    fmov.v256 [rsi+32], xmm15
+    fmov.v256 xmm15, [rbp-256]
+    fmov.v256 [rsi+64], xmm15
+    fmov.v256 xmm15, [rbp-288]
+    fmov.v256 [rsi+96], xmm15
+    fmov.v256 xmm15, [rbp-320]
+    fmov.v256 [rsi+128], xmm15
+    fmov.v256 xmm15, [rbp-352]
+    fmov.v256 [rsi+160], xmm15
+    fmov.v256 xmm15, [rbp-384]
+    fmov.v256 [rsi+192], xmm15
+    fmov.v256 xmm15, [rbp-416]
+    fmov.v256 [rsi+224], xmm15
+    fmov.v256 xmm15, [rbp-448]
+    fmov.v256 [rsi+256], xmm15
+    fmov.v256 xmm15, [rbp-480]
+    fmov.v256 [rsi+288], xmm15
+    fmov.v256 xmm15, [rbp-512]
+    fmov.v256 [rsi+320], xmm15
+    fmov.v256 xmm15, [rbp-544]
+    fmov.v256 [rsi+352], xmm15
+    fmov.v256 xmm15, [rbp-576]
+    fmov.v256 [rsi+384], xmm15
+    fmov.v256 xmm15, [rbp-608]
+    fmov.v256 [rsi+416], xmm15
+    fmov.v256 xmm15, [rbp-640]
+    fmov.v256 [rsi+448], xmm15
+    fmov.v256 xmm15, [rbp-672]
+    fmov.v256 [rsi+480], xmm15
+    fmov.v256 xmm15, [rbp-704]
+    fmov.v256 [rsi+512], xmm15
+    fmov.v256 xmm15, [rbp-736]
+    fmov.v256 [rsi+544], xmm15
+    fmov.v256 xmm15, [rbp-768]
+    fmov.v256 [rsi+576], xmm15
+    fmov.v256 xmm15, [rbp-800]
+    fmov.v256 [rsi+608], xmm15
+    fmov.v256 xmm15, [rbp-832]
+    fmov.v256 [rsi+640], xmm15
+    fmov.v256 xmm15, [rbp-864]
+    fmov.v256 [rsi+672], xmm15
+    fmov.v256 xmm15, [rbp-896]
+    fmov.v256 [rsi+704], xmm15
+    fmov.v256 xmm15, [rbp-928]
+    fmov.v256 [rsi+736], xmm15
+    fmov.v256 xmm15, [rbp-960]
+    fmov.v256 [rsi+768], xmm15
+    fmov.v256 [rsi+800], xmm7
+    fmov.v256 [rsi+832], xmm8
+    fmov.v256 xmm15, [rbp-992]
+    fmov.v256 [rsi+864], xmm15
+    fmov.v256 xmm15, [rbp-1024]
+    fmov.v256 [rsi+896], xmm15
+    fmov.v256 xmm15, [rbp-1056]
+    fmov.v256 [rsi+928], xmm15
+    fmov.v256 xmm15, [rbp-1088]
+    fmov.v256 [rsi+960], xmm15
+    fmov.v256 [rsi+992], xmm13
+    fmov.v256 [rsi+1024], xmm4
+    fmov.v256 [rsi+1056], xmm11
+    fmov.v256 [rsi+1088], xmm12
+    store.i32 [rsi+1120], rax
+    store.i32 [rsi+1152], rcx
+    store.i32 [rsi+1184], rdx
+    store.i32 [rsi+1216], rdi
+    store.i32 [rsi+1248], r8
+    fmov.v256 [rsi+1280], xmm0
+    fmov.v128 [rsi+1312], xmm1
+    fmov.v128 [rsi+1344], xmm2
+    fmov.v256 [rsi+1376], xmm3
+    fmov.v256 [rsi+1408], xmm5
+    fmov.v256 [rsi+1440], xmm6
+    fmov.v256 [rsi+1472], xmm9
+    ret
+
+function @halves
+  abi
+    param %p -> rdi : ptr
+    param %o -> rsi : ptr
+    return void -> void
+  frame
+    stack_size 1264
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    temp %l3 -> [rbp-64] : v128
+    temp %h3 -> [rbp-32] : v128
+    temp %h2 -> [rbp-160] : v128
+    temp %l2 -> [rbp-176] : v128
+    temp %l9 -> [rbp-80] : v128
+    temp %h9 -> [rbp-96] : v128
+    temp %l10 -> [rbp-16] : v128
+    temp %h10 -> [rbp-48] : v128
+    temp %h1 -> [rbp-256] : v128
+    temp %l1 -> [rbp-272] : v128
+    temp %h0 -> [rbp-192] : v128
+    temp %l0 -> [rbp-208] : v128
+    temp %h12 -> [rbp-112] : v128
+    temp %h5 -> [rbp-224] : v128
+    temp %l12 -> [rbp-128] : v128
+    temp %l5 -> [rbp-240] : v128
+    temp %h11 -> [rbp-144] : v128
+    temp %h15 -> [rbp-288] : v128
+    temp %l16 -> [rbp-304] : v128
+    temp %h16 -> [rbp-320] : v128
+    temp %l17 -> [rbp-336] : v128
+    temp %h17 -> [rbp-352] : v128
+    temp %r0l -> [rbp-368] : v128
+    temp %r0h -> [rbp-384] : v128
+    temp %r1l -> [rbp-400] : v128
+    temp %r1h -> [rbp-416] : v128
+    temp %r2l -> [rbp-432] : v128
+    temp %r2h -> [rbp-448] : v128
+    temp %r3l -> [rbp-464] : v128
+    temp %r3h -> [rbp-480] : v128
+    temp %r4l -> [rbp-496] : v128
+    temp %r4h -> [rbp-512] : v128
+    temp %r5l -> [rbp-528] : v128
+    temp %r5h -> [rbp-544] : v128
+    temp %r6l -> [rbp-560] : v128
+    temp %r6h -> [rbp-576] : v128
+    temp %r7l -> [rbp-592] : v128
+    temp %r7h -> [rbp-608] : v128
+    temp %r8l -> [rbp-624] : v128
+    temp %r8h -> [rbp-640] : v128
+    temp %r9l -> [rbp-656] : v128
+    temp %r9h -> [rbp-672] : v128
+    temp %r10l -> [rbp-688] : v128
+    temp %r10h -> [rbp-704] : v128
+    temp %r11l -> [rbp-720] : v128
+    temp %r11h -> [rbp-736] : v128
+    temp %r12l -> [rbp-752] : v128
+    temp %r12h -> [rbp-768] : v128
+    temp %r13l -> [rbp-784] : v128
+    temp %r13h -> [rbp-800] : v128
+    temp %r14l -> [rbp-816] : v128
+    temp %r14h -> [rbp-832] : v128
+    temp %r15l -> [rbp-848] : v128
+    temp %r15h -> [rbp-864] : v128
+    temp %r16l -> [rbp-880] : v128
+    temp %r16h -> [rbp-896] : v128
+    temp %r17l -> [rbp-912] : v128
+    temp %r17h -> [rbp-928] : v128
+    temp %r18l -> [rbp-944] : v128
+    temp %r18h -> [rbp-960] : v128
+    temp %r19l -> [rbp-976] : v128
+    temp %r19h -> [rbp-992] : v128
+    temp %r20l -> [rbp-1008] : v128
+    temp %r20h -> [rbp-1024] : v128
+    temp %r21l -> [rbp-1040] : v128
+    temp %r21h -> [rbp-1056] : v128
+    temp %r22l -> [rbp-1072] : v128
+    temp %r22h -> [rbp-1088] : v128
+    temp %r23l -> [rbp-1104] : v128
+    temp %r23h -> [rbp-1120] : v128
+    temp %r24l -> [rbp-1136] : v128
+    temp %r27l -> [rbp-1152] : v128
+    temp %r27h -> [rbp-1168] : v128
+    temp %r28l -> [rbp-1184] : v128
+    temp %r28h -> [rbp-1200] : v128
+    temp %r29l -> [rbp-1216] : v128
+    temp %r29h -> [rbp-1232] : v128
+    temp %r30l -> [rbp-1248] : v128
+    temp %r30h -> [rbp-1264] : v128
+
+  block ^entry
+    fmov.v128 xmm1, [rdi]
+    fmov.v128 xmm2, [rdi+16]
+    fmov.v128 xmm3, [rdi+32]
+    fmov.v128 xmm4, [rdi+48]
+    fmov.v128 xmm5, [rdi+64]
+    fmov.v128 xmm6, [rdi+80]
+    fmov.v128 xmm7, [rdi+96]
+    fmov.v128 xmm8, [rdi+112]
+    fmov.v128 xmm9, [rdi+128]
+    fmov.v128 xmm10, [rdi+144]
+    fmov.v128 xmm11, [rdi+160]
+    fmov.v128 xmm12, [rdi+176]
+    fmov.v128 xmm0, [rdi+192]
+    fmov.v128 xmm13, [rdi+208]
+    fmov.v128 [rbp-64], xmm7
+    fmov.v128 xmm7, [rdi+224]
+    fmov.v128 [rbp-32], xmm8
+    fmov.v128 xmm8, [rdi+240]
+    fmov.v128 [rbp-160], xmm6
+    fmov.v128 xmm6, [rdi+256]
+    fmov.v128 [rbp-176], xmm5
+    fmov.v128 xmm5, [rdi+272]
+    fmov.v128 xmm14, [rdi+288]
+    fmov.v128 [rbp-80], xmm14
+    fmov.v128 xmm14, [rdi+304]
+    fmov.v128 [rbp-96], xmm14
+    fmov.v128 xmm14, [rdi+320]
+    fmov.v128 [rbp-16], xmm14
+    fmov.v128 xmm14, [rdi+336]
+    fmov.v128 [rbp-48], xmm14
+    fmov.v128 [rbp-256], xmm4
+    fmov.v128 xmm4, [rdi+352]
+    fmov.v128 [rbp-272], xmm3
+    fmov.v128 xmm3, [rdi+368]
+    fmov.v128 [rbp-192], xmm2
+    fmov.v128 xmm2, [rdi+384]
+    fmov.v128 [rbp-208], xmm1
+    fmov.v128 xmm1, [rdi+400]
+    fmov.v128 [rbp-112], xmm1
+    fmov.v128 xmm1, [rdi+416]
+    fmov.v128 [rbp-224], xmm12
+    fmov.v128 xmm12, [rdi+432]
+    fmov.v128 [rbp-128], xmm2
+    fmov.v128 xmm2, [rdi+448]
+    fmov.v128 [rbp-240], xmm11
+    fmov.v128 xmm11, [rdi+464]
+    fmov.v128 [rbp-144], xmm3
+    fmov.v128 xmm3, [rdi+480]
+    fmov.v128 xmm14, [rdi+496]
+    fmov.v128 [rbp-288], xmm14
+    fmov.v128 xmm14, [rdi+512]
+    fmov.v128 [rbp-304], xmm14
+    fmov.v128 xmm14, [rdi+528]
+    fmov.v128 [rbp-320], xmm14
+    fmov.v128 xmm14, [rdi+544]
+    fmov.v128 [rbp-336], xmm14
+    fmov.v128 xmm14, [rdi+560]
+    fmov.v128 [rbp-352], xmm14
+    vector.addps xmm14, [rbp-208], xmm7
+    fmov.v128 [rbp-368], xmm14
+    vector.addps xmm14, [rbp-192], xmm8
+    fmov.v128 [rbp-384], xmm14
+    vector.subpd xmm14, [rbp-272], xmm6
+    fmov.v128 [rbp-400], xmm14
+    vector.subpd xmm14, [rbp-256], xmm5
+    fmov.v128 [rbp-416], xmm14
+    fmov.v128 xmm15, [rbp-80]
+    vector.andnps xmm14, [rbp-176], xmm15
+    fmov.v128 [rbp-432], xmm14
+    fmov.v128 xmm15, [rbp-96]
+    vector.andnps xmm14, [rbp-160], xmm15
+    fmov.v128 [rbp-448], xmm14
+    fmov.v128 xmm15, [rbp-16]
+    vector.paddb xmm14, [rbp-64], xmm15
+    fmov.v128 [rbp-464], xmm14
+    fmov.v128 xmm15, [rbp-48]
+    vector.paddb xmm14, [rbp-32], xmm15
+    fmov.v128 [rbp-480], xmm14
+    vector.psubusw xmm14, xmm9, xmm4
+    fmov.v128 [rbp-496], xmm14
+    fmov.v128 xmm15, [rbp-144]
+    vector.psubusw xmm14, xmm10, xmm15
+    fmov.v128 [rbp-512], xmm14
+    fmov.v128 xmm15, [rbp-128]
+    vector.pmulld xmm14, [rbp-240], xmm15
+    fmov.v128 [rbp-528], xmm14
+    fmov.v128 xmm15, [rbp-112]
+    vector.pmulld xmm14, [rbp-224], xmm15
+    fmov.v128 [rbp-544], xmm14
+    vector.pcmpgtq xmm14, xmm0, xmm1
+    fmov.v128 [rbp-560], xmm14
+    vector.pcmpgtq xmm14, xmm13, xmm12
+    fmov.v128 [rbp-576], xmm14
+    vector.packsswb xmm14, xmm7, xmm2
+    fmov.v128 [rbp-592], xmm14
+    vector.packsswb xmm14, xmm8, xmm11
+    fmov.v128 [rbp-608], xmm14
+    vector.punpckhdq xmm14, xmm6, xmm3
+    fmov.v128 [rbp-624], xmm14
+    fmov.v128 xmm15, [rbp-288]
+    vector.punpckhdq xmm14, xmm5, xmm15
+    fmov.v128 [rbp-640], xmm14
+    fmov.v128 xmm15, [rbp-304]
+    vector.pshufb xmm14, [rbp-80], xmm15
+    fmov.v128 [rbp-656], xmm14
+    fmov.v128 xmm15, [rbp-320]
+    vector.pshufb xmm14, [rbp-96], xmm15
+    fmov.v128 [rbp-672], xmm14
+    fmov.v128 xmm15, [rbp-336]
+    vector.psignd xmm14, [rbp-16], xmm15
+    fmov.v128 [rbp-688], xmm14
+    fmov.v128 xmm15, [rbp-352]
+    vector.psignd xmm14, [rbp-48], xmm15
+    fmov.v128 [rbp-704], xmm14
+    fmov.v128 xmm15, [rbp-208]
+    vector.phaddw xmm14, xmm4, xmm15
+    fmov.v128 [rbp-720], xmm14
+    fmov.v128 xmm15, [rbp-192]
+    vector.phaddw xmm14, [rbp-144], xmm15
+    fmov.v128 [rbp-736], xmm14
+    fmov.v128 xmm15, [rbp-128]
+    vector.sqrtpd xmm14, xmm15
+    fmov.v128 [rbp-752], xmm14
+    fmov.v128 xmm15, [rbp-112]
+    vector.sqrtpd xmm14, xmm15
+    fmov.v128 [rbp-768], xmm14
+    vector.movddup xmm14, xmm1
+    fmov.v128 [rbp-784], xmm14
+    vector.movddup xmm14, xmm12
+    fmov.v128 [rbp-800], xmm14
+    vector.pabsw xmm14, xmm2
+    fmov.v128 [rbp-816], xmm14
+    vector.pabsw xmm14, xmm11
+    fmov.v128 [rbp-832], xmm14
+    vector.cvtdq2ps xmm14, xmm3
+    fmov.v128 [rbp-848], xmm14
+    fmov.v128 xmm15, [rbp-288]
+    vector.cvtdq2ps xmm14, xmm15
+    fmov.v128 [rbp-864], xmm14
+    fmov.v128 xmm15, [rbp-240]
+    vector.cmpps xmm14, [rbp-304], xmm15, 1
+    fmov.v128 [rbp-880], xmm14
+    fmov.v128 xmm15, [rbp-224]
+    vector.cmpps xmm14, [rbp-320], xmm15, 1
+    fmov.v128 [rbp-896], xmm14
+    vector.shufps xmm14, [rbp-336], xmm0, 27
+    fmov.v128 [rbp-912], xmm14
+    vector.shufps xmm14, [rbp-352], xmm13, 27
+    fmov.v128 [rbp-928], xmm14
+    vector.shufpd xmm14, [rbp-208], xmm7, 1
+    fmov.v128 [rbp-944], xmm14
+    vector.shufpd xmm14, [rbp-192], xmm8, 1
+    fmov.v128 [rbp-960], xmm14
+    vector.palignr xmm14, [rbp-272], xmm6, 5
+    fmov.v128 [rbp-976], xmm14
+    vector.palignr xmm14, [rbp-256], xmm5, 5
+    fmov.v128 [rbp-992], xmm14
+    fmov.v128 xmm15, [rbp-80]
+    vector.blendps xmm14, [rbp-176], xmm15, 6
+    fmov.v128 [rbp-1008], xmm14
+    fmov.v128 xmm15, [rbp-96]
+    vector.blendps xmm14, [rbp-160], xmm15, 6
+    fmov.v128 [rbp-1024], xmm14
+    fmov.v128 xmm15, [rbp-16]
+    vector.blendpd xmm14, [rbp-64], xmm15, 2
+    fmov.v128 [rbp-1040], xmm14
+    fmov.v128 xmm15, [rbp-48]
+    vector.blendpd xmm14, [rbp-32], xmm15, 2
+    fmov.v128 [rbp-1056], xmm14
+    vector.pblendw xmm14, xmm9, xmm4, 77
+    fmov.v128 [rbp-1072], xmm14
+    fmov.v128 xmm15, [rbp-144]
+    vector.pblendw xmm14, xmm10, xmm15, 77
+    fmov.v128 [rbp-1088], xmm14
+    fmov.v128 xmm15, [rbp-128]
+    vector.dpps xmm14, [rbp-240], xmm15, 241
+    fmov.v128 [rbp-1104], xmm14
+    fmov.v128 xmm15, [rbp-112]
+    vector.dpps xmm14, [rbp-224], xmm15, 241
+    fmov.v128 [rbp-1120], xmm14
+    vector.roundpd xmm14, xmm0, 1
+    fmov.v128 [rbp-1136], xmm14
+    vector.roundpd xmm13, xmm13, 1
+    vector.pshufd xmm7, xmm7, 57
+    vector.pshufd xmm8, xmm8, 57
+    vector.pshufhw xmm6, xmm6, 57
+    vector.pshufhw xmm5, xmm5, 57
+    fmov.v128 xmm15, [rbp-80]
+    vector.psllwi xmm14, xmm15, 3
+    fmov.v128 [rbp-1152], xmm14
+    fmov.v128 xmm15, [rbp-96]
+    vector.psllwi xmm14, xmm15, 3
+    fmov.v128 [rbp-1168], xmm14
+    fmov.v128 xmm15, [rbp-16]
+    vector.psradi xmm14, xmm15, 7
+    fmov.v128 [rbp-1184], xmm14
+    fmov.v128 xmm15, [rbp-48]
+    vector.psradi xmm14, xmm15, 7
+    fmov.v128 [rbp-1200], xmm14
+    vector.psrlqi xmm14, xmm4, 9
+    fmov.v128 [rbp-1216], xmm14
+    fmov.v128 xmm15, [rbp-144]
+    vector.psrlqi xmm14, xmm15, 9
+    fmov.v128 [rbp-1232], xmm14
+    fmov.v128 xmm15, [rbp-128]
+    vector.pslldq xmm14, xmm15, 3
+    fmov.v128 [rbp-1248], xmm14
+    fmov.v128 xmm15, [rbp-112]
+    vector.pslldq xmm14, xmm15, 3
+    fmov.v128 [rbp-1264], xmm14
+    fmov.v128 xmm0, [rbp-80]
+    fmov.v128 xmm15, [rbp-176]
+    vector.blendvpd xmm1, xmm1, xmm15
+    fmov.v128 xmm0, [rbp-96]
+    fmov.v128 xmm15, [rbp-160]
+    vector.blendvpd xmm12, xmm12, xmm15
+    fmov.v128 xmm0, [rbp-16]
+    fmov.v128 xmm15, [rbp-64]
+    vector.pblendvb xmm2, xmm2, xmm15
+    fmov.v128 xmm0, [rbp-48]
+    fmov.v128 xmm15, [rbp-32]
+    vector.pblendvb xmm11, xmm11, xmm15
+    vector.fmaddps xmm4, xmm3, xmm9, accumulates
+    fmov.v128 xmm15, [rbp-288]
+    vector.fmaddps xmm10, xmm15, [rbp-144]
+    fmov.v128 xmm0, [rbp-304]
+    fmov.v128 xmm15, [rbp-240]
+    vector.fmaddpd xmm0, xmm15, [rbp-128]
+    fmov.v128 xmm3, [rbp-320]
+    fmov.v128 xmm15, [rbp-224]
+    vector.fmaddpd xmm3, xmm15, [rbp-112]
+    fmov.v128 xmm15, [rbp-336]
+    vector.movmskps rax, xmm15
+    fmov.v128 xmm15, [rbp-352]
+    vector.movmskps rcx, xmm15
+    shl rcx, 4
+    or.i32 rax, rcx
+    fmov.v128 xmm15, [rbp-208]
+    vector.movmskpd rcx, xmm15
+    fmov.v128 xmm15, [rbp-192]
+    vector.movmskpd rdx, xmm15
+    shl rdx, 2
+    or.i32 rcx, rdx
+    fmov.v128 xmm15, [rbp-272]
+    vector.pmovmskb rdx, xmm15
+    fmov.v128 xmm15, [rbp-256]
+    vector.pmovmskb rdi, xmm15
+    shl.u32 rdi, 16
+    or.i32 rdx, rdi
+    fmov.v128 xmm14, [rbp-176]
+    fmov.v128 xmm15, [rbp-80]
+    vector.ptestz xmm14, xmm15
+    sete rdi
+    movzx rdi, rdi
+    fmov.v128 xmm14, [rbp-160]
+    fmov.v128 xmm15, [rbp-96]
+    vector.ptestz xmm14, xmm15
+    sete r8
+    movzx r8, r8
+    and.i32 rdi, r8
+    fmov.v128 xmm14, [rbp-64]
+    fmov.v128 xmm15, [rbp-16]
+    vector.ptestc xmm14, xmm15
+    setb r8
+    movzx r8, r8
+    fmov.v128 xmm14, [rbp-32]
+    fmov.v128 xmm15, [rbp-48]
+    vector.ptestc xmm14, xmm15
+    setb r9
+    movzx r9, r9
+    and.i32 r8, r9
+    fmov.v128 xmm15, [rbp-368]
+    fmov.v128 [rsi], xmm15
+    fmov.v128 xmm15, [rbp-384]
+    fmov.v128 [rsi+16], xmm15
+    fmov.v128 xmm15, [rbp-400]
+    fmov.v128 [rsi+32], xmm15
+    fmov.v128 xmm15, [rbp-416]
+    fmov.v128 [rsi+48], xmm15
+    fmov.v128 xmm15, [rbp-432]
+    fmov.v128 [rsi+64], xmm15
+    fmov.v128 xmm15, [rbp-448]
+    fmov.v128 [rsi+80], xmm15
+    fmov.v128 xmm15, [rbp-464]
+    fmov.v128 [rsi+96], xmm15
+    fmov.v128 xmm15, [rbp-480]
+    fmov.v128 [rsi+112], xmm15
+    fmov.v128 xmm15, [rbp-496]
+    fmov.v128 [rsi+128], xmm15
+    fmov.v128 xmm15, [rbp-512]
+    fmov.v128 [rsi+144], xmm15
+    fmov.v128 xmm15, [rbp-528]
+    fmov.v128 [rsi+160], xmm15
+    fmov.v128 xmm15, [rbp-544]
+    fmov.v128 [rsi+176], xmm15
+    fmov.v128 xmm15, [rbp-560]
+    fmov.v128 [rsi+192], xmm15
+    fmov.v128 xmm15, [rbp-576]
+    fmov.v128 [rsi+208], xmm15
+    fmov.v128 xmm15, [rbp-592]
+    fmov.v128 [rsi+224], xmm15
+    fmov.v128 xmm15, [rbp-608]
+    fmov.v128 [rsi+240], xmm15
+    fmov.v128 xmm15, [rbp-624]
+    fmov.v128 [rsi+256], xmm15
+    fmov.v128 xmm15, [rbp-640]
+    fmov.v128 [rsi+272], xmm15
+    fmov.v128 xmm15, [rbp-656]
+    fmov.v128 [rsi+288], xmm15
+    fmov.v128 xmm15, [rbp-672]
+    fmov.v128 [rsi+304], xmm15
+    fmov.v128 xmm15, [rbp-688]
+    fmov.v128 [rsi+320], xmm15
+    fmov.v128 xmm15, [rbp-704]
+    fmov.v128 [rsi+336], xmm15
+    fmov.v128 xmm15, [rbp-720]
+    fmov.v128 [rsi+352], xmm15
+    fmov.v128 xmm15, [rbp-736]
+    fmov.v128 [rsi+368], xmm15
+    fmov.v128 xmm15, [rbp-752]
+    fmov.v128 [rsi+384], xmm15
+    fmov.v128 xmm15, [rbp-768]
+    fmov.v128 [rsi+400], xmm15
+    fmov.v128 xmm15, [rbp-784]
+    fmov.v128 [rsi+416], xmm15
+    fmov.v128 xmm15, [rbp-800]
+    fmov.v128 [rsi+432], xmm15
+    fmov.v128 xmm15, [rbp-816]
+    fmov.v128 [rsi+448], xmm15
+    fmov.v128 xmm15, [rbp-832]
+    fmov.v128 [rsi+464], xmm15
+    fmov.v128 xmm15, [rbp-848]
+    fmov.v128 [rsi+480], xmm15
+    fmov.v128 xmm15, [rbp-864]
+    fmov.v128 [rsi+496], xmm15
+    fmov.v128 xmm15, [rbp-880]
+    fmov.v128 [rsi+512], xmm15
+    fmov.v128 xmm15, [rbp-896]
+    fmov.v128 [rsi+528], xmm15
+    fmov.v128 xmm15, [rbp-912]
+    fmov.v128 [rsi+544], xmm15
+    fmov.v128 xmm15, [rbp-928]
+    fmov.v128 [rsi+560], xmm15
+    fmov.v128 xmm15, [rbp-944]
+    fmov.v128 [rsi+576], xmm15
+    fmov.v128 xmm15, [rbp-960]
+    fmov.v128 [rsi+592], xmm15
+    fmov.v128 xmm15, [rbp-976]
+    fmov.v128 [rsi+608], xmm15
+    fmov.v128 xmm15, [rbp-992]
+    fmov.v128 [rsi+624], xmm15
+    fmov.v128 xmm15, [rbp-1008]
+    fmov.v128 [rsi+640], xmm15
+    fmov.v128 xmm15, [rbp-1024]
+    fmov.v128 [rsi+656], xmm15
+    fmov.v128 xmm15, [rbp-1040]
+    fmov.v128 [rsi+672], xmm15
+    fmov.v128 xmm15, [rbp-1056]
+    fmov.v128 [rsi+688], xmm15
+    fmov.v128 xmm15, [rbp-1072]
+    fmov.v128 [rsi+704], xmm15
+    fmov.v128 xmm15, [rbp-1088]
+    fmov.v128 [rsi+720], xmm15
+    fmov.v128 xmm15, [rbp-1104]
+    fmov.v128 [rsi+736], xmm15
+    fmov.v128 xmm15, [rbp-1120]
+    fmov.v128 [rsi+752], xmm15
+    fmov.v128 xmm15, [rbp-1136]
+    fmov.v128 [rsi+768], xmm15
+    fmov.v128 [rsi+784], xmm13
+    fmov.v128 [rsi+800], xmm7
+    fmov.v128 [rsi+816], xmm8
+    fmov.v128 [rsi+832], xmm6
+    fmov.v128 [rsi+848], xmm5
+    fmov.v128 xmm15, [rbp-1152]
+    fmov.v128 [rsi+864], xmm15
+    fmov.v128 xmm15, [rbp-1168]
+    fmov.v128 [rsi+880], xmm15
+    fmov.v128 xmm15, [rbp-1184]
+    fmov.v128 [rsi+896], xmm15
+    fmov.v128 xmm15, [rbp-1200]
+    fmov.v128 [rsi+912], xmm15
+    fmov.v128 xmm15, [rbp-1216]
+    fmov.v128 [rsi+928], xmm15
+    fmov.v128 xmm15, [rbp-1232]
+    fmov.v128 [rsi+944], xmm15
+    fmov.v128 xmm15, [rbp-1248]
+    fmov.v128 [rsi+960], xmm15
+    fmov.v128 xmm15, [rbp-1264]
+    fmov.v128 [rsi+976], xmm15
+    fmov.v128 [rsi+992], xmm1
+    fmov.v128 [rsi+1008], xmm12
+    fmov.v128 [rsi+1024], xmm2
+    fmov.v128 [rsi+1040], xmm11
+    fmov.v128 [rsi+1056], xmm4
+    fmov.v128 [rsi+1072], xmm10
+    fmov.v128 [rsi+1088], xmm0
+    fmov.v128 [rsi+1104], xmm3
+    store.i32 [rsi+1120], rax
+    store.i32 [rsi+1152], rcx
+    store.i32 [rsi+1184], rdx
+    store.i32 [rsi+1216], rdi
+    store.i32 [rsi+1248], r8
+    fmov.v128 xmm15, [rbp-32]
+    fmov.v128 [rsi+1280], xmm15
+    fmov.v128 xmm15, [rbp-16]
+    fmov.v128 [rsi+1296], xmm15
+    fmov.v128 xmm15, [rbp-64]
+    fmov.v128 [rsi+1312], xmm15
+    fmov.v128 xmm15, [rbp-32]
+    fmov.v128 [rsi+1344], xmm15
+    fmov.v128 xmm15, [rbp-64]
+    fmov.v128 [rsi+1376], xmm15
+    fmov.v128 xmm15, [rbp-16]
+    fmov.v128 [rsi+1392], xmm15
+    fmov.v128 xmm15, [rbp-32]
+    fmov.v128 [rsi+1408], xmm15
+    fmov.v128 xmm15, [rbp-16]
+    fmov.v128 [rsi+1424], xmm15
+    fmov.v128 xmm15, [rbp-32]
+    fmov.v128 [rsi+1440], xmm15
+    fmov.v128 xmm15, [rbp-48]
+    fmov.v128 [rsi+1456], xmm15
+    fmov.v128 xmm15, [rbp-48]
+    fmov.v128 [rsi+1472], xmm15
+    fmov.v128 xmm15, [rbp-64]
+    fmov.v128 [rsi+1488], xmm15
+    ret
+
+function @plain
+  abi
+    param %p -> rdi : ptr
+    param %o -> rsi : ptr
+    return void -> void
+  frame
+    stack_size 1264
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    temp %l3 -> [rbp-64] : v128
+    temp %h3 -> [rbp-32] : v128
+    temp %h2 -> [rbp-160] : v128
+    temp %l2 -> [rbp-176] : v128
+    temp %l9 -> [rbp-80] : v128
+    temp %h9 -> [rbp-96] : v128
+    temp %l10 -> [rbp-16] : v128
+    temp %h10 -> [rbp-48] : v128
+    temp %h1 -> [rbp-256] : v128
+    temp %l1 -> [rbp-272] : v128
+    temp %h0 -> [rbp-192] : v128
+    temp %l0 -> [rbp-208] : v128
+    temp %h12 -> [rbp-112] : v128
+    temp %h5 -> [rbp-224] : v128
+    temp %l12 -> [rbp-128] : v128
+    temp %l5 -> [rbp-240] : v128
+    temp %h11 -> [rbp-144] : v128
+    temp %h15 -> [rbp-288] : v128
+    temp %l16 -> [rbp-304] : v128
+    temp %h16 -> [rbp-320] : v128
+    temp %l17 -> [rbp-336] : v128
+    temp %h17 -> [rbp-352] : v128
+    temp %r0l -> [rbp-368] : v128
+    temp %r0h -> [rbp-384] : v128
+    temp %r1l -> [rbp-400] : v128
+    temp %r1h -> [rbp-416] : v128
+    temp %r2l -> [rbp-432] : v128
+    temp %r2h -> [rbp-448] : v128
+    temp %r3l -> [rbp-464] : v128
+    temp %r3h -> [rbp-480] : v128
+    temp %r4l -> [rbp-496] : v128
+    temp %r4h -> [rbp-512] : v128
+    temp %r5l -> [rbp-528] : v128
+    temp %r5h -> [rbp-544] : v128
+    temp %r6l -> [rbp-560] : v128
+    temp %r6h -> [rbp-576] : v128
+    temp %r7l -> [rbp-592] : v128
+    temp %r7h -> [rbp-608] : v128
+    temp %r8l -> [rbp-624] : v128
+    temp %r8h -> [rbp-640] : v128
+    temp %r9l -> [rbp-656] : v128
+    temp %r9h -> [rbp-672] : v128
+    temp %r10l -> [rbp-688] : v128
+    temp %r10h -> [rbp-704] : v128
+    temp %r11l -> [rbp-720] : v128
+    temp %r11h -> [rbp-736] : v128
+    temp %r12l -> [rbp-752] : v128
+    temp %r12h -> [rbp-768] : v128
+    temp %r13l -> [rbp-784] : v128
+    temp %r13h -> [rbp-800] : v128
+    temp %r14l -> [rbp-816] : v128
+    temp %r14h -> [rbp-832] : v128
+    temp %r15l -> [rbp-848] : v128
+    temp %r15h -> [rbp-864] : v128
+    temp %r16l -> [rbp-880] : v128
+    temp %r16h -> [rbp-896] : v128
+    temp %r17l -> [rbp-912] : v128
+    temp %r17h -> [rbp-928] : v128
+    temp %r18l -> [rbp-944] : v128
+    temp %r18h -> [rbp-960] : v128
+    temp %r19l -> [rbp-976] : v128
+    temp %r19h -> [rbp-992] : v128
+    temp %r20l -> [rbp-1008] : v128
+    temp %r20h -> [rbp-1024] : v128
+    temp %r21l -> [rbp-1040] : v128
+    temp %r21h -> [rbp-1056] : v128
+    temp %r22l -> [rbp-1072] : v128
+    temp %r22h -> [rbp-1088] : v128
+    temp %r23l -> [rbp-1104] : v128
+    temp %r23h -> [rbp-1120] : v128
+    temp %r24l -> [rbp-1136] : v128
+    temp %r27l -> [rbp-1152] : v128
+    temp %r27h -> [rbp-1168] : v128
+    temp %r28l -> [rbp-1184] : v128
+    temp %r28h -> [rbp-1200] : v128
+    temp %r29l -> [rbp-1216] : v128
+    temp %r29h -> [rbp-1232] : v128
+    temp %r30l -> [rbp-1248] : v128
+    temp %r30h -> [rbp-1264] : v128
+
+  block ^entry
+    fmov.v128 xmm1, [rdi]
+    fmov.v128 xmm2, [rdi+16]
+    fmov.v128 xmm3, [rdi+32]
+    fmov.v128 xmm4, [rdi+48]
+    fmov.v128 xmm5, [rdi+64]
+    fmov.v128 xmm6, [rdi+80]
+    fmov.v128 xmm7, [rdi+96]
+    fmov.v128 xmm8, [rdi+112]
+    fmov.v128 xmm9, [rdi+128]
+    fmov.v128 xmm10, [rdi+144]
+    fmov.v128 xmm11, [rdi+160]
+    fmov.v128 xmm12, [rdi+176]
+    fmov.v128 xmm0, [rdi+192]
+    fmov.v128 xmm13, [rdi+208]
+    fmov.v128 [rbp-64], xmm7
+    fmov.v128 xmm7, [rdi+224]
+    fmov.v128 [rbp-32], xmm8
+    fmov.v128 xmm8, [rdi+240]
+    fmov.v128 [rbp-160], xmm6
+    fmov.v128 xmm6, [rdi+256]
+    fmov.v128 [rbp-176], xmm5
+    fmov.v128 xmm5, [rdi+272]
+    fmov.v128 xmm14, [rdi+288]
+    fmov.v128 [rbp-80], xmm14
+    fmov.v128 xmm14, [rdi+304]
+    fmov.v128 [rbp-96], xmm14
+    fmov.v128 xmm14, [rdi+320]
+    fmov.v128 [rbp-16], xmm14
+    fmov.v128 xmm14, [rdi+336]
+    fmov.v128 [rbp-48], xmm14
+    fmov.v128 [rbp-256], xmm4
+    fmov.v128 xmm4, [rdi+352]
+    fmov.v128 [rbp-272], xmm3
+    fmov.v128 xmm3, [rdi+368]
+    fmov.v128 [rbp-192], xmm2
+    fmov.v128 xmm2, [rdi+384]
+    fmov.v128 [rbp-208], xmm1
+    fmov.v128 xmm1, [rdi+400]
+    fmov.v128 [rbp-112], xmm1
+    fmov.v128 xmm1, [rdi+416]
+    fmov.v128 [rbp-224], xmm12
+    fmov.v128 xmm12, [rdi+432]
+    fmov.v128 [rbp-128], xmm2
+    fmov.v128 xmm2, [rdi+448]
+    fmov.v128 [rbp-240], xmm11
+    fmov.v128 xmm11, [rdi+464]
+    fmov.v128 [rbp-144], xmm3
+    fmov.v128 xmm3, [rdi+480]
+    fmov.v128 xmm14, [rdi+496]
+    fmov.v128 [rbp-288], xmm14
+    fmov.v128 xmm14, [rdi+512]
+    fmov.v128 [rbp-304], xmm14
+    fmov.v128 xmm14, [rdi+528]
+    fmov.v128 [rbp-320], xmm14
+    fmov.v128 xmm14, [rdi+544]
+    fmov.v128 [rbp-336], xmm14
+    fmov.v128 xmm14, [rdi+560]
+    fmov.v128 [rbp-352], xmm14
+    vector.addps xmm14, [rbp-208], xmm7
+    fmov.v128 [rbp-368], xmm14
+    vector.addps xmm14, [rbp-192], xmm8
+    fmov.v128 [rbp-384], xmm14
+    vector.subpd xmm14, [rbp-272], xmm6
+    fmov.v128 [rbp-400], xmm14
+    vector.subpd xmm14, [rbp-256], xmm5
+    fmov.v128 [rbp-416], xmm14
+    fmov.v128 xmm15, [rbp-80]
+    vector.andnps xmm14, [rbp-176], xmm15
+    fmov.v128 [rbp-432], xmm14
+    fmov.v128 xmm15, [rbp-96]
+    vector.andnps xmm14, [rbp-160], xmm15
+    fmov.v128 [rbp-448], xmm14
+    fmov.v128 xmm15, [rbp-16]
+    vector.paddb xmm14, [rbp-64], xmm15
+    fmov.v128 [rbp-464], xmm14
+    fmov.v128 xmm15, [rbp-48]
+    vector.paddb xmm14, [rbp-32], xmm15
+    fmov.v128 [rbp-480], xmm14
+    vector.psubusw xmm14, xmm9, xmm4
+    fmov.v128 [rbp-496], xmm14
+    fmov.v128 xmm15, [rbp-144]
+    vector.psubusw xmm14, xmm10, xmm15
+    fmov.v128 [rbp-512], xmm14
+    fmov.v128 xmm15, [rbp-128]
+    vector.pmulld xmm14, [rbp-240], xmm15
+    fmov.v128 [rbp-528], xmm14
+    fmov.v128 xmm15, [rbp-112]
+    vector.pmulld xmm14, [rbp-224], xmm15
+    fmov.v128 [rbp-544], xmm14
+    vector.pcmpgtq xmm14, xmm0, xmm1
+    fmov.v128 [rbp-560], xmm14
+    vector.pcmpgtq xmm14, xmm13, xmm12
+    fmov.v128 [rbp-576], xmm14
+    vector.packsswb xmm14, xmm7, xmm2
+    fmov.v128 [rbp-592], xmm14
+    vector.packsswb xmm14, xmm8, xmm11
+    fmov.v128 [rbp-608], xmm14
+    vector.punpckhdq xmm14, xmm6, xmm3
+    fmov.v128 [rbp-624], xmm14
+    fmov.v128 xmm15, [rbp-288]
+    vector.punpckhdq xmm14, xmm5, xmm15
+    fmov.v128 [rbp-640], xmm14
+    fmov.v128 xmm15, [rbp-304]
+    vector.pshufb xmm14, [rbp-80], xmm15
+    fmov.v128 [rbp-656], xmm14
+    fmov.v128 xmm15, [rbp-320]
+    vector.pshufb xmm14, [rbp-96], xmm15
+    fmov.v128 [rbp-672], xmm14
+    fmov.v128 xmm15, [rbp-336]
+    vector.psignd xmm14, [rbp-16], xmm15
+    fmov.v128 [rbp-688], xmm14
+    fmov.v128 xmm15, [rbp-352]
+    vector.psignd xmm14, [rbp-48], xmm15
+    fmov.v128 [rbp-704], xmm14
+    fmov.v128 xmm15, [rbp-208]
+    vector.phaddw xmm14, xmm4, xmm15
+    fmov.v128 [rbp-720], xmm14
+    fmov.v128 xmm15, [rbp-192]
+    vector.phaddw xmm14, [rbp-144], xmm15
+    fmov.v128 [rbp-736], xmm14
+    fmov.v128 xmm15, [rbp-128]
+    vector.sqrtpd xmm14, xmm15
+    fmov.v128 [rbp-752], xmm14
+    fmov.v128 xmm15, [rbp-112]
+    vector.sqrtpd xmm14, xmm15
+    fmov.v128 [rbp-768], xmm14
+    vector.movddup xmm14, xmm1
+    fmov.v128 [rbp-784], xmm14
+    vector.movddup xmm14, xmm12
+    fmov.v128 [rbp-800], xmm14
+    vector.pabsw xmm14, xmm2
+    fmov.v128 [rbp-816], xmm14
+    vector.pabsw xmm14, xmm11
+    fmov.v128 [rbp-832], xmm14
+    vector.cvtdq2ps xmm14, xmm3
+    fmov.v128 [rbp-848], xmm14
+    fmov.v128 xmm15, [rbp-288]
+    vector.cvtdq2ps xmm14, xmm15
+    fmov.v128 [rbp-864], xmm14
+    fmov.v128 xmm15, [rbp-240]
+    vector.cmpps xmm14, [rbp-304], xmm15, 1
+    fmov.v128 [rbp-880], xmm14
+    fmov.v128 xmm15, [rbp-224]
+    vector.cmpps xmm14, [rbp-320], xmm15, 1
+    fmov.v128 [rbp-896], xmm14
+    vector.shufps xmm14, [rbp-336], xmm0, 27
+    fmov.v128 [rbp-912], xmm14
+    vector.shufps xmm14, [rbp-352], xmm13, 27
+    fmov.v128 [rbp-928], xmm14
+    vector.shufpd xmm14, [rbp-208], xmm7, 1
+    fmov.v128 [rbp-944], xmm14
+    vector.shufpd xmm14, [rbp-192], xmm8, 1
+    fmov.v128 [rbp-960], xmm14
+    vector.palignr xmm14, [rbp-272], xmm6, 5
+    fmov.v128 [rbp-976], xmm14
+    vector.palignr xmm14, [rbp-256], xmm5, 5
+    fmov.v128 [rbp-992], xmm14
+    fmov.v128 xmm15, [rbp-80]
+    vector.blendps xmm14, [rbp-176], xmm15, 6
+    fmov.v128 [rbp-1008], xmm14
+    fmov.v128 xmm15, [rbp-96]
+    vector.blendps xmm14, [rbp-160], xmm15, 6
+    fmov.v128 [rbp-1024], xmm14
+    fmov.v128 xmm15, [rbp-16]
+    vector.blendpd xmm14, [rbp-64], xmm15, 2
+    fmov.v128 [rbp-1040], xmm14
+    fmov.v128 xmm15, [rbp-48]
+    vector.blendpd xmm14, [rbp-32], xmm15, 2
+    fmov.v128 [rbp-1056], xmm14
+    vector.pblendw xmm14, xmm9, xmm4, 77
+    fmov.v128 [rbp-1072], xmm14
+    fmov.v128 xmm15, [rbp-144]
+    vector.pblendw xmm14, xmm10, xmm15, 77
+    fmov.v128 [rbp-1088], xmm14
+    fmov.v128 xmm15, [rbp-128]
+    vector.dpps xmm14, [rbp-240], xmm15, 241
+    fmov.v128 [rbp-1104], xmm14
+    fmov.v128 xmm15, [rbp-112]
+    vector.dpps xmm14, [rbp-224], xmm15, 241
+    fmov.v128 [rbp-1120], xmm14
+    vector.roundpd xmm14, xmm0, 1
+    fmov.v128 [rbp-1136], xmm14
+    vector.roundpd xmm13, xmm13, 1
+    vector.pshufd xmm7, xmm7, 57
+    vector.pshufd xmm8, xmm8, 57
+    vector.pshufhw xmm6, xmm6, 57
+    vector.pshufhw xmm5, xmm5, 57
+    fmov.v128 xmm15, [rbp-80]
+    vector.psllwi xmm14, xmm15, 3
+    fmov.v128 [rbp-1152], xmm14
+    fmov.v128 xmm15, [rbp-96]
+    vector.psllwi xmm14, xmm15, 3
+    fmov.v128 [rbp-1168], xmm14
+    fmov.v128 xmm15, [rbp-16]
+    vector.psradi xmm14, xmm15, 7
+    fmov.v128 [rbp-1184], xmm14
+    fmov.v128 xmm15, [rbp-48]
+    vector.psradi xmm14, xmm15, 7
+    fmov.v128 [rbp-1200], xmm14
+    vector.psrlqi xmm14, xmm4, 9
+    fmov.v128 [rbp-1216], xmm14
+    fmov.v128 xmm15, [rbp-144]
+    vector.psrlqi xmm14, xmm15, 9
+    fmov.v128 [rbp-1232], xmm14
+    fmov.v128 xmm15, [rbp-128]
+    vector.pslldq xmm14, xmm15, 3
+    fmov.v128 [rbp-1248], xmm14
+    fmov.v128 xmm15, [rbp-112]
+    vector.pslldq xmm14, xmm15, 3
+    fmov.v128 [rbp-1264], xmm14
+    fmov.v128 xmm0, [rbp-80]
+    fmov.v128 xmm15, [rbp-176]
+    vector.blendvpd xmm1, xmm1, xmm15
+    fmov.v128 xmm0, [rbp-96]
+    fmov.v128 xmm15, [rbp-160]
+    vector.blendvpd xmm12, xmm12, xmm15
+    fmov.v128 xmm0, [rbp-16]
+    fmov.v128 xmm15, [rbp-64]
+    vector.pblendvb xmm2, xmm2, xmm15
+    fmov.v128 xmm0, [rbp-48]
+    fmov.v128 xmm15, [rbp-32]
+    vector.pblendvb xmm11, xmm11, xmm15
+    vector.fmaddps xmm4, xmm3, xmm9, accumulates
+    fmov.v128 xmm15, [rbp-288]
+    vector.fmaddps xmm10, xmm15, [rbp-144]
+    fmov.v128 xmm0, [rbp-304]
+    fmov.v128 xmm15, [rbp-240]
+    vector.fmaddpd xmm0, xmm15, [rbp-128]
+    fmov.v128 xmm3, [rbp-320]
+    fmov.v128 xmm15, [rbp-224]
+    vector.fmaddpd xmm3, xmm15, [rbp-112]
+    fmov.v128 xmm15, [rbp-336]
+    vector.movmskps rax, xmm15
+    fmov.v128 xmm15, [rbp-352]
+    vector.movmskps rcx, xmm15
+    shl rcx, 4
+    or.i32 rax, rcx
+    fmov.v128 xmm15, [rbp-208]
+    vector.movmskpd rcx, xmm15
+    fmov.v128 xmm15, [rbp-192]
+    vector.movmskpd rdx, xmm15
+    shl rdx, 2
+    or.i32 rcx, rdx
+    fmov.v128 xmm15, [rbp-272]
+    vector.pmovmskb rdx, xmm15
+    fmov.v128 xmm15, [rbp-256]
+    vector.pmovmskb rdi, xmm15
+    shl.u32 rdi, 16
+    or.i32 rdx, rdi
+    fmov.v128 xmm14, [rbp-176]
+    fmov.v128 xmm15, [rbp-80]
+    vector.ptestz xmm14, xmm15
+    sete rdi
+    movzx rdi, rdi
+    fmov.v128 xmm14, [rbp-160]
+    fmov.v128 xmm15, [rbp-96]
+    vector.ptestz xmm14, xmm15
+    sete r8
+    movzx r8, r8
+    and.i32 rdi, r8
+    fmov.v128 xmm14, [rbp-64]
+    fmov.v128 xmm15, [rbp-16]
+    vector.ptestc xmm14, xmm15
+    setb r8
+    movzx r8, r8
+    fmov.v128 xmm14, [rbp-32]
+    fmov.v128 xmm15, [rbp-48]
+    vector.ptestc xmm14, xmm15
+    setb r9
+    movzx r9, r9
+    and.i32 r8, r9
+    fmov.v128 xmm15, [rbp-368]
+    fmov.v128 [rsi], xmm15
+    fmov.v128 xmm15, [rbp-384]
+    fmov.v128 [rsi+16], xmm15
+    fmov.v128 xmm15, [rbp-400]
+    fmov.v128 [rsi+32], xmm15
+    fmov.v128 xmm15, [rbp-416]
+    fmov.v128 [rsi+48], xmm15
+    fmov.v128 xmm15, [rbp-432]
+    fmov.v128 [rsi+64], xmm15
+    fmov.v128 xmm15, [rbp-448]
+    fmov.v128 [rsi+80], xmm15
+    fmov.v128 xmm15, [rbp-464]
+    fmov.v128 [rsi+96], xmm15
+    fmov.v128 xmm15, [rbp-480]
+    fmov.v128 [rsi+112], xmm15
+    fmov.v128 xmm15, [rbp-496]
+    fmov.v128 [rsi+128], xmm15
+    fmov.v128 xmm15, [rbp-512]
+    fmov.v128 [rsi+144], xmm15
+    fmov.v128 xmm15, [rbp-528]
+    fmov.v128 [rsi+160], xmm15
+    fmov.v128 xmm15, [rbp-544]
+    fmov.v128 [rsi+176], xmm15
+    fmov.v128 xmm15, [rbp-560]
+    fmov.v128 [rsi+192], xmm15
+    fmov.v128 xmm15, [rbp-576]
+    fmov.v128 [rsi+208], xmm15
+    fmov.v128 xmm15, [rbp-592]
+    fmov.v128 [rsi+224], xmm15
+    fmov.v128 xmm15, [rbp-608]
+    fmov.v128 [rsi+240], xmm15
+    fmov.v128 xmm15, [rbp-624]
+    fmov.v128 [rsi+256], xmm15
+    fmov.v128 xmm15, [rbp-640]
+    fmov.v128 [rsi+272], xmm15
+    fmov.v128 xmm15, [rbp-656]
+    fmov.v128 [rsi+288], xmm15
+    fmov.v128 xmm15, [rbp-672]
+    fmov.v128 [rsi+304], xmm15
+    fmov.v128 xmm15, [rbp-688]
+    fmov.v128 [rsi+320], xmm15
+    fmov.v128 xmm15, [rbp-704]
+    fmov.v128 [rsi+336], xmm15
+    fmov.v128 xmm15, [rbp-720]
+    fmov.v128 [rsi+352], xmm15
+    fmov.v128 xmm15, [rbp-736]
+    fmov.v128 [rsi+368], xmm15
+    fmov.v128 xmm15, [rbp-752]
+    fmov.v128 [rsi+384], xmm15
+    fmov.v128 xmm15, [rbp-768]
+    fmov.v128 [rsi+400], xmm15
+    fmov.v128 xmm15, [rbp-784]
+    fmov.v128 [rsi+416], xmm15
+    fmov.v128 xmm15, [rbp-800]
+    fmov.v128 [rsi+432], xmm15
+    fmov.v128 xmm15, [rbp-816]
+    fmov.v128 [rsi+448], xmm15
+    fmov.v128 xmm15, [rbp-832]
+    fmov.v128 [rsi+464], xmm15
+    fmov.v128 xmm15, [rbp-848]
+    fmov.v128 [rsi+480], xmm15
+    fmov.v128 xmm15, [rbp-864]
+    fmov.v128 [rsi+496], xmm15
+    fmov.v128 xmm15, [rbp-880]
+    fmov.v128 [rsi+512], xmm15
+    fmov.v128 xmm15, [rbp-896]
+    fmov.v128 [rsi+528], xmm15
+    fmov.v128 xmm15, [rbp-912]
+    fmov.v128 [rsi+544], xmm15
+    fmov.v128 xmm15, [rbp-928]
+    fmov.v128 [rsi+560], xmm15
+    fmov.v128 xmm15, [rbp-944]
+    fmov.v128 [rsi+576], xmm15
+    fmov.v128 xmm15, [rbp-960]
+    fmov.v128 [rsi+592], xmm15
+    fmov.v128 xmm15, [rbp-976]
+    fmov.v128 [rsi+608], xmm15
+    fmov.v128 xmm15, [rbp-992]
+    fmov.v128 [rsi+624], xmm15
+    fmov.v128 xmm15, [rbp-1008]
+    fmov.v128 [rsi+640], xmm15
+    fmov.v128 xmm15, [rbp-1024]
+    fmov.v128 [rsi+656], xmm15
+    fmov.v128 xmm15, [rbp-1040]
+    fmov.v128 [rsi+672], xmm15
+    fmov.v128 xmm15, [rbp-1056]
+    fmov.v128 [rsi+688], xmm15
+    fmov.v128 xmm15, [rbp-1072]
+    fmov.v128 [rsi+704], xmm15
+    fmov.v128 xmm15, [rbp-1088]
+    fmov.v128 [rsi+720], xmm15
+    fmov.v128 xmm15, [rbp-1104]
+    fmov.v128 [rsi+736], xmm15
+    fmov.v128 xmm15, [rbp-1120]
+    fmov.v128 [rsi+752], xmm15
+    fmov.v128 xmm15, [rbp-1136]
+    fmov.v128 [rsi+768], xmm15
+    fmov.v128 [rsi+784], xmm13
+    fmov.v128 [rsi+800], xmm7
+    fmov.v128 [rsi+816], xmm8
+    fmov.v128 [rsi+832], xmm6
+    fmov.v128 [rsi+848], xmm5
+    fmov.v128 xmm15, [rbp-1152]
+    fmov.v128 [rsi+864], xmm15
+    fmov.v128 xmm15, [rbp-1168]
+    fmov.v128 [rsi+880], xmm15
+    fmov.v128 xmm15, [rbp-1184]
+    fmov.v128 [rsi+896], xmm15
+    fmov.v128 xmm15, [rbp-1200]
+    fmov.v128 [rsi+912], xmm15
+    fmov.v128 xmm15, [rbp-1216]
+    fmov.v128 [rsi+928], xmm15
+    fmov.v128 xmm15, [rbp-1232]
+    fmov.v128 [rsi+944], xmm15
+    fmov.v128 xmm15, [rbp-1248]
+    fmov.v128 [rsi+960], xmm15
+    fmov.v128 xmm15, [rbp-1264]
+    fmov.v128 [rsi+976], xmm15
+    fmov.v128 [rsi+992], xmm1
+    fmov.v128 [rsi+1008], xmm12
+    fmov.v128 [rsi+1024], xmm2
+    fmov.v128 [rsi+1040], xmm11
+    fmov.v128 [rsi+1056], xmm4
+    fmov.v128 [rsi+1072], xmm10
+    fmov.v128 [rsi+1088], xmm0
+    fmov.v128 [rsi+1104], xmm3
+    store.i32 [rsi+1120], rax
+    store.i32 [rsi+1152], rcx
+    store.i32 [rsi+1184], rdx
+    store.i32 [rsi+1216], rdi
+    store.i32 [rsi+1248], r8
+    fmov.v128 xmm15, [rbp-32]
+    fmov.v128 [rsi+1280], xmm15
+    fmov.v128 xmm15, [rbp-16]
+    fmov.v128 [rsi+1296], xmm15
+    fmov.v128 xmm15, [rbp-64]
+    fmov.v128 [rsi+1312], xmm15
+    fmov.v128 xmm15, [rbp-32]
+    fmov.v128 [rsi+1344], xmm15
+    fmov.v128 xmm15, [rbp-64]
+    fmov.v128 [rsi+1376], xmm15
+    fmov.v128 xmm15, [rbp-16]
+    fmov.v128 [rsi+1392], xmm15
+    fmov.v128 xmm15, [rbp-32]
+    fmov.v128 [rsi+1408], xmm15
+    fmov.v128 xmm15, [rbp-16]
+    fmov.v128 [rsi+1424], xmm15
+    fmov.v128 xmm15, [rbp-32]
+    fmov.v128 [rsi+1440], xmm15
+    fmov.v128 xmm15, [rbp-48]
+    fmov.v128 [rsi+1456], xmm15
+    fmov.v128 xmm15, [rbp-48]
+    fmov.v128 [rsi+1472], xmm15
+    fmov.v128 xmm15, [rbp-64]
+    fmov.v128 [rsi+1488], xmm15
+    ret
+
+function @differ
+  abi
+    param %x -> rdi : ptr
+    param %y -> rsi : ptr
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    mov rax, 0
+    mov rcx, 0
+
+  block ^loop
+    load.i64 rdx, [rdi+rax*8]
+    xor rdx, [rsi+rax*8]
+    or rcx, rdx
+    add rax, 1
+    cmp.i64 rax, 188
+    jb ^loop
+    ret rcx
+
+  block ^done
+    ret rcx
+
+function @has_avx2
+  abi
+    return i1 -> rax
+  frame
+    stack_size 16
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    slot $a -> [rbp-8] : i32
+    slot $b -> [rbp-8] : i32
+    slot $c -> [rbp-8] : i32
+    slot $d -> [rbp-8] : i32
+
+  block ^entry
+    mov rax, 0
+    mov rcx, 0
+    asm 0
+    cmp.i32 rax, 7
+    jb ^no
+
+  block ^ask
+    mov rax, 1
+    mov rcx, 0
+    asm 1
+    zext.i32 rsi, rcx
+    and.i32 rsi, 134221824
+    mov rax, 7
+    mov rcx, 0
+    asm 2
+    test.u8 r10, 32
+    setne rax
+    mov r11, 0
+    cmp.i32 rsi, 134221824
+    cmovne rax, r11
+    ret rax
+
+  block ^no
+    mov rax, 0
+    ret rax
+
+function @main
+  abi
+    return i32 -> rax
+  frame
+    stack_size 16
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx
+
+  block ^entry
+    call @has_avx2 [args=()]
+    cmp.i1 rax, 0
+    je ^good
+
+  block ^run
+    mov rdi, @in
+    mov rsi, @a
+    call @whole [args=(rsi,rdi)]
+    mov rdi, @in
+    mov rsi, @b
+    call @halves [args=(rsi,rdi)]
+    mov rdi, @in
+    mov rsi, @c
+    call @plain [args=(rsi,rdi)]
+    mov rdi, @a
+    mov rsi, @b
+    call @differ [args=(rsi,rdi)]
+    mov rbx, rax
+    mov rdi, @a
+    mov rsi, @c
+    call @differ [args=(rsi,rdi)]
+    or rbx, rax
+    je ^good
+
+  block ^bad
+    mov rax, 1
+    ret rax
+
+  block ^good
+    mov rax, 0
+    ret rax

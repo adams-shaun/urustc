@@ -24,6 +24,7 @@ impl TypeKind {
     pub const Ptr: Self = Self(13);
     pub const V128: Self = Self(14);
     pub const Obj: Self = Self(15);
+    pub const V256: Self = Self(16);
 }
 
 /// Fixed-underlying C++ byte enum; unnamed byte values remain representable.
@@ -340,7 +341,7 @@ impl DataItemKind {
     pub const UnalignedAddress: Self = Self(3);
 }
 
-pub const kTypeKindCount: u32 = TypeKind::Obj.0 as u32 + 1;
+pub const kTypeKindCount: u32 = TypeKind::V256.0 as u32 + 1;
 
 pub const kOpcodeCount: u32 = Opcode::FusedMultiplyAdd.0 as u32 + 1;
 
@@ -363,7 +364,7 @@ pub const kKeywordCount: u32 = Keyword::Unaligned.0 as u32 + 1;
 pub fn spelling_TypeKind(value: TypeKind) -> &'static CStr {
     static kTypeKinds: [&CStr; kTypeKindCount as usize] = [
         c"void", c"i1", c"i8", c"u8", c"i16", c"u16", c"i32", c"u32", c"i64", c"i128", c"f32",
-        c"f64", c"f80", c"ptr", c"v128", c"obj",
+        c"f64", c"f80", c"ptr", c"v128", c"obj", c"v256",
     ];
     kTypeKinds[value.0 as usize]
 }
@@ -506,13 +507,17 @@ pub fn spelling_Keyword(value: Keyword) -> &'static CStr {
     kKeywords[value.0 as usize]
 }
 
-detail::spelling_parser!(
-    from_spelling_TypeKind,
-    TypeKind,
-    spelling_TypeKind,
-    0,
-    TypeKind::Obj.0 as u32
-);
+pub fn from_spelling_TypeKind(text: &[u8], length: usize, value: &mut TypeKind) -> bool {
+    // An object states its size and is no single word.
+    let found = (0..kTypeKindCount)
+        .map(|kind| TypeKind(kind as u8))
+        .filter(|&kind| kind != TypeKind::Obj)
+        .find(|&kind| detail::same_spelling(spelling_TypeKind(kind), text, length));
+    if let Some(kind) = found {
+        *value = kind;
+    }
+    found.is_some()
+}
 detail::spelling_parser!(
     from_spelling_Opcode,
     Opcode,
@@ -579,6 +584,7 @@ impl Type {
                 | TypeKind::F64
                 | TypeKind::Ptr
                 | TypeKind::V128
+                | TypeKind::V256
         )
     }
 
@@ -643,7 +649,7 @@ impl Type {
         self.kind() == TypeKind::Ptr
     }
     pub fn is_vector(&self) -> bool {
-        self.kind() == TypeKind::V128
+        matches!(self.kind(), TypeKind::V128 | TypeKind::V256)
     }
     pub fn is_object(&self) -> bool {
         self.kind() == TypeKind::Obj
@@ -693,7 +699,9 @@ pub fn data_alignment(r#type: Type) -> u32 {
         TypeKind::I16 | TypeKind::U16 => 2,
         TypeKind::I32 | TypeKind::U32 | TypeKind::F32 => 4,
         TypeKind::Ptr => r#type.pointer_bytes(),
-        TypeKind::I128 | TypeKind::F80 | TypeKind::V128 => 16,
+        // The stack of a function is aligned to 16 bytes, which is enough: a
+        // load or store of a vector needs no alignment.
+        TypeKind::I128 | TypeKind::F80 | TypeKind::V128 | TypeKind::V256 => 16,
         TypeKind::Obj => 1u32 << r#type.align_log2(),
         _ => 8,
     }
@@ -1080,9 +1088,14 @@ impl VectorOp {
     pub const Toi64: Self = Self(213);
     pub const Fmaddps: Self = Self(214);
     pub const Fmaddpd: Self = Self(215);
+    /// A `v256` of two `v128` halves, and the halves of one.
+    pub const Pair: Self = Self(216);
+    pub const Low: Self = Self(217);
+    pub const High: Self = Self(218);
+    pub const Vperm2i128: Self = Self(219);
 }
 
-pub const kVectorOpCount: u32 = VectorOp::Fmaddpd.0 as u32 + 1;
+pub const kVectorOpCount: u32 = VectorOp::Vperm2i128.0 as u32 + 1;
 
 pub fn spelling_VectorOp(op: VectorOp) -> &'static CStr {
     static kVectorOps: [&CStr; kVectorOpCount as usize] = [
@@ -1302,6 +1315,10 @@ pub fn spelling_VectorOp(op: VectorOp) -> &'static CStr {
         c"toi64",
         c"fmaddps",
         c"fmaddpd",
+        c"pair",
+        c"low",
+        c"high",
+        c"vperm2i128",
     ];
     kVectorOps[op.0 as usize]
 }
@@ -1336,6 +1353,12 @@ pub fn vector_commutes(op: VectorOp) -> bool {
 pub fn shape_of(op: VectorOp) -> VectorShape {
     if op == VectorOp::Roundps || op == VectorOp::Roundpd {
         return VectorShape::UnaryImmediate;
+    }
+    match op {
+        VectorOp::Pair => return VectorShape::Binary,
+        VectorOp::Low | VectorOp::High => return VectorShape::Unary,
+        VectorOp::Vperm2i128 => return VectorShape::BinaryImmediate,
+        _ => {}
     }
     if op >= VectorOp::Fmaddps {
         return VectorShape::Fused;
@@ -1464,15 +1487,57 @@ pub fn vector_scalar_kind(op: VectorOp) -> TypeKind {
         _ => TypeKind::I64,
     }
 }
-pub fn vector_result_type(op: VectorOp) -> Type {
+/// Whether the operation also takes `v256` operands: AVX2 then does in each
+/// half what the instruction does with 16 bytes. The others work on the low
+/// lane alone, or widen or narrow their lanes across the halves.
+pub fn vector_has_halves(op: VectorOp) -> bool {
+    let within = |first: VectorOp, last: VectorOp| op >= first && op <= last;
+    let low_lane = op <= VectorOp::Maxsd && op.0 & 2 != 0;
+    match shape_of(op) {
+        VectorShape::FromScalar | VectorShape::ToScalar => false,
+        _ => {
+            !(low_lane
+                || within(VectorOp::Sqrtss, VectorOp::Movlhps)
+                || within(VectorOp::Psllw, VectorOp::Psrad)
+                || within(VectorOp::Pmovsxbw, VectorOp::Pmovzxdq)
+                || within(VectorOp::Cvtpd2dq, VectorOp::Cvtpd2ps)
+                || within(VectorOp::Pair, VectorOp::Vperm2i128)
+                || matches!(
+                    op,
+                    VectorOp::Phminposuw
+                        | VectorOp::Cvtdq2pd
+                        | VectorOp::Cmpss
+                        | VectorOp::Cmpsd
+                        | VectorOp::Pclmulqdq
+                        | VectorOp::Dppd
+                        | VectorOp::Insertps
+                        | VectorOp::Roundss
+                        | VectorOp::Roundsd
+                ))
+        }
+    }
+}
+/// The type of the vector operands of an operation. Most take either size, as
+/// `wide` says.
+pub fn vector_operand_kind(op: VectorOp, wide: bool) -> TypeKind {
+    match op {
+        VectorOp::Low | VectorOp::High | VectorOp::Vperm2i128 => TypeKind::V256,
+        VectorOp::Pair => TypeKind::V128,
+        _ if wide => TypeKind::V256,
+        _ => TypeKind::V128,
+    }
+}
+pub fn vector_result_type(op: VectorOp, wide: bool) -> Type {
     let shape = shape_of(op);
     if shape == VectorShape::Mask || shape == VectorShape::Test {
         return Type::scalar(TypeKind::I32);
     }
-    Type::scalar(if shape == VectorShape::ToScalar {
-        vector_scalar_kind(op)
-    } else {
-        TypeKind::V128
+    Type::scalar(match op {
+        VectorOp::Low | VectorOp::High => TypeKind::V128,
+        VectorOp::Pair | VectorOp::Vperm2i128 => TypeKind::V256,
+        _ if shape == VectorShape::ToScalar => vector_scalar_kind(op),
+        _ if wide => TypeKind::V256,
+        _ => TypeKind::V128,
     })
 }
 detail::spelling_parser!(
@@ -1488,13 +1553,11 @@ pub fn storage_bytes(t: Type) -> u64 {
     if t.is_object() {
         return t.bytes();
     }
-    if t.kind() == TypeKind::Void {
-        return 0;
+    match t.kind() {
+        TypeKind::Void => 0,
+        TypeKind::V256 => 32,
+        _ => data_alignment(t) as u64,
     }
-    if t.kind() == TypeKind::V128 {
-        return 16;
-    }
-    data_alignment(t) as u64
 }
 pub fn is_stack_instruction(op: Opcode) -> bool {
     op == Opcode::StackAlloc || op == Opcode::StackSave || op == Opcode::StackRestore

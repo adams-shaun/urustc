@@ -1,4 +1,14 @@
 use super::*;
+/// Whether other code, which may use SSE instructions, runs after `inst`. An
+/// assembly statement may pass 32 bytes to it in one register.
+fn leaves_function(inst: &Inst) -> bool {
+    match inst.opcode() {
+        Op::Call | Op::TailJump | Op::Ret | Op::FRet | Op::Wide => true,
+        Op::Convert => inst.r#type == TypeKind::I128 || inst.type2 == TypeKind::I128,
+        _ => false,
+    }
+}
+
 impl<'q> Emitting<'q> {
     fn prepare_fragment(&mut self, function: &Function, cold_pass: bool) -> Result<(), Error> {
         self.epilogue_ = crate::compat::cpp_try!(self.asm_.new_label());
@@ -1170,6 +1180,9 @@ impl<'q> Emitting<'q> {
         {
             let a = &inst.ops[0];
             let b = &inst.ops[1];
+            if function.wide_vectors && leaves_function(inst) && function.assembly.is_null() {
+                self.asm_.clear_upper_halves()?;
+            }
             match inst.opcode() {
                 Op::Asm => {
                     crate::compat::cpp_try!(self.emit_inline_assembly(function, inst, a, b));

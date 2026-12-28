@@ -1023,6 +1023,9 @@ impl<'a> Validator<'a> {
             if metadata.facts.no_builtin && !is_function_kind(symbol.kind) {
                 return self.fail(c"no_builtin metadata requires a function", symbol.name);
             }
+            if metadata.facts.avx2 && !is_function_kind(symbol.kind) {
+                return self.fail(c"avx2 metadata requires a function", symbol.name);
+            }
             if is_function_kind(symbol.kind) {
                 let signature = self.program_.functions[symbol.detail as usize].signature;
                 if signature as usize >= self.program_.signatures.len()
@@ -1148,6 +1151,14 @@ impl<'a> Validator<'a> {
         }
         let width = target::data_layout(self.program_.target).pointer_bytes;
         let valid = |r#type: Type| !r#type.is_pointer() || r#type.pointer_bytes() == width as u32;
+        // One stays in the function that computes it.
+        let wide = |r#type: Type| r#type.kind() == TypeKind::V256;
+        if self.program_.signatures.iter().any(|s| wide(s.result))
+            || self.program_.parameters.iter().any(|p| wide(p.r#type))
+            || self.program_.globals.iter().any(|g| wide(g.r#type))
+        {
+            return self.fail(c"v256 is no parameter, result or global", 0);
+        }
         for signature in &self.program_.signatures {
             if !valid(signature.result) {
                 return self.fail(c"pointer result and target layout differ", 0);
@@ -1182,6 +1193,9 @@ impl<'a> Validator<'a> {
                 }
             }
             for slot in &body.slots {
+                if wide(slot.r#type) {
+                    return self.fail(c"v256 is no type of a slot", 0);
+                }
                 if !valid(slot.r#type) {
                     return self.fail(c"pointer slot and target layout differ", 0);
                 }
@@ -1663,6 +1677,9 @@ impl<'a> Validator<'a> {
         if let Some(fact) = misplaced_fact(inst) {
             return self.fail(fact, 0);
         }
+        if inst.r#type.kind() == TypeKind::V256 && !self.check_wide(inst) {
+            return false;
+        }
         let mut r#type = Type::scalar(TypeKind::Void);
         match inst.op {
             Opcode::IndirectJump => {
@@ -1864,13 +1881,30 @@ impl<'a> Validator<'a> {
         }
         !value.is(ValueKind::Float)
     }
+    /// A `v256` is in one register of a processor that has AVX2, and nothing
+    /// passes one between functions.
+    fn check_wide(&mut self, inst: &Instruction) -> bool {
+        let moves = matches!(
+            inst.op,
+            Opcode::Load | Opcode::Store | Opcode::Copy | Opcode::Phi | Opcode::Vector
+        );
+        if !moves {
+            return self.fail(c"v256 is no operand of this instruction", 0);
+        }
+        let symbol = &self.program_.symbols[self.function_ as usize];
+        if !symbol.metadata.facts.avx2 || !target::is_x86_64(self.program_.target) {
+            return self.fail(c"v256 requires a function with avx2 metadata", 0);
+        }
+        true
+    }
     fn check_vector(&mut self, inst: &Instruction) -> bool {
         if inst.sub as u32 >= kVectorOpCount {
             return self.fail(c"unknown vector operation", 0);
         }
         let op = VectorOp(inst.sub);
         let shape = shape_of(op);
-        if inst.r#type != vector_result_type(op) {
+        let wide = self.body_.unwrap().wide_vector(inst);
+        if inst.r#type != vector_result_type(op, wide) {
             return self.fail(c"vector result type mismatch", 0);
         }
         if shape == VectorShape::Fused && !target::is_x86_64(self.program_.target) {
@@ -1919,7 +1953,7 @@ impl<'a> Validator<'a> {
             let wanted = Type::scalar(if shape == VectorShape::FromScalar {
                 vector_scalar_kind(op)
             } else {
-                TypeKind::V128
+                vector_operand_kind(op, wide)
             });
             if !self.value_type(inst.ops[i], &mut r#type) || r#type != wanted {
                 return self.fail(c"vector operand type mismatch", 0);

@@ -2,7 +2,8 @@ use super::allocation_cpp::Error;
 use super::function_selector_h::Selecting;
 use super::lowir_instruction_h::{Instruction, Value, kNoId};
 use super::lowir_types_h::{
-    Opcode, Type, TypeKind, VectorOp, VectorShape, shape_of, vector_commutes, vector_scalar_kind,
+    Opcode, Type, TypeKind, ValueKind, VectorOp, VectorShape, shape_of, vector_commutes,
+    vector_scalar_kind,
 };
 use super::mir_h::*;
 
@@ -20,35 +21,40 @@ fn test_cond(op: VectorOp) -> Cond {
 }
 
 impl<'q> Selecting<'q> {
+    /// The type of a vector operand. A zero has the same form for either.
+    fn vector_type(&self, value: Value) -> Type {
+        let value = self.resolve(value);
+        match value.is(ValueKind::Temp) {
+            true => self.body().temps[value.index as usize].r#type,
+            false => Type::scalar(TypeKind::V128),
+        }
+    }
     pub fn vector_register(&mut self, value: Value, scratch: Reg) -> Result<Operand, Error> {
-        let ty = Type::scalar(TypeKind::V128);
+        let ty = self.vector_type(value);
         {
             let op = crate::compat::cpp_try!(self.rm_operand(value, ty, scratch));
             if op.kind == OperandKind::Reg {
                 return Ok(op);
             }
-            crate::compat::cpp_try!(self.load_into(scratch, op, TypeKind::V128));
+            crate::compat::cpp_try!(self.load_into(scratch, op, ty.kind()));
             Ok(Operand::make_reg(scratch))
         }
     }
     pub fn emit_vector_two_operand(&mut self, inst: &Instruction) -> Result<(), Error> {
         let op = VectorOp(inst.sub);
         let blend = shape_of(op) == VectorShape::Blend;
+        let ty = inst.r#type;
         {
             if blend {
-                let mask = crate::compat::cpp_try!(self.rm_operand(
-                    inst.ops[2],
-                    Type::scalar(TypeKind::V128),
-                    kX15,
-                ));
-                crate::compat::cpp_try!(self.load_into(XMM0, mask, TypeKind::V128));
+                let mask = crate::compat::cpp_try!(self.rm_operand(inst.ops[2], ty, kX15,));
+                crate::compat::cpp_try!(self.load_into(XMM0, mask, ty.kind()));
             }
             let b = crate::compat::cpp_try!(self.vector_register(inst.ops[1], kX15));
-            let mut a = crate::compat::cpp_try!(self.rm_operand(
-                inst.ops[0],
-                Type::scalar(TypeKind::V128),
-                kX14,
-            ));
+            let from = match op {
+                VectorOp::Pair => Type::scalar(TypeKind::V128),
+                _ => ty,
+            };
+            let mut a = crate::compat::cpp_try!(self.rm_operand(inst.ops[0], from, kX14,));
             if a.kind != OperandKind::Reg && a.kind != OperandKind::Mem {
                 a = crate::compat::cpp_try!(self.vector_register(inst.ops[0], kX14));
             }
@@ -72,7 +78,7 @@ impl<'q> Selecting<'q> {
             let work = if blend && d == XMM0 { kX14 } else { d };
             let mir = crate::compat::cpp_try!(self.emit3(
                 Op::Vector,
-                TypeKind::V128,
+                ty.kind(),
                 Operand::make_reg(work),
                 a,
                 b,
@@ -87,7 +93,7 @@ impl<'q> Selecting<'q> {
             if work != d {
                 crate::compat::cpp_try!(self.emit2(
                     Op::FMov,
-                    TypeKind::V128,
+                    ty.kind(),
                     Operand::make_reg(d),
                     Operand::make_reg(work),
                 ));
@@ -324,12 +330,9 @@ impl<'q> Selecting<'q> {
                         0,
                     ))
                 };
-                let mir = crate::compat::cpp_try!(self.emit2(
-                    Op::Vector,
-                    TypeKind::V128,
-                    Operand::make_reg(d),
-                    a,
-                ));
+                let kind = self.vector_type(inst.ops[0]).kind();
+                let mir =
+                    crate::compat::cpp_try!(self.emit2(Op::Vector, kind, Operand::make_reg(d), a,));
                 mir.sub = inst.sub;
                 if immediate {
                     let aux = self.literal(self.resolve(inst.ops[2])).low as u32;
@@ -341,8 +344,8 @@ impl<'q> Selecting<'q> {
                 let a = crate::compat::cpp_try!(self.vector_register(inst.ops[0], kX14));
                 let b = crate::compat::cpp_try!(self.vector_register(inst.ops[1], kX15));
                 let d = crate::compat::cpp_try!(self.result_reg(inst, kNoReg, kNoReg, 0));
-                crate::compat::cpp_try!(self.emit2(Op::Vector, TypeKind::V128, a, b,)).sub =
-                    inst.sub;
+                let kind = self.vector_type(inst.ops[0]).kind();
+                crate::compat::cpp_try!(self.emit2(Op::Vector, kind, a, b)).sub = inst.sub;
                 let set = crate::compat::cpp_try!(self.emit1(
                     Op::Setcc,
                     TypeKind::Void,

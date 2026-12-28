@@ -109,6 +109,9 @@ fn access_bytes<const WORD_BYTES: u32>(inst: &Inst) -> u32 {
     if inst.r#type == TypeKind::F80 {
         return 10;
     }
+    if op == Op::FMov && inst.r#type == TypeKind::V256 {
+        return 32;
+    }
     if op == Op::FMov && (inst.r#type == TypeKind::I128 || inst.r#type == TypeKind::V128) {
         return 16;
     }
@@ -1130,6 +1133,7 @@ fn reloaded_before_use(rest: &[Inst], reg: Reg) -> bool {
                             | TypeKind::Ptr
                             | TypeKind::F64
                             | TypeKind::V128
+                            | TypeKind::V256
                     ) && inst.opcode() != Op::Store;
                 }
             }

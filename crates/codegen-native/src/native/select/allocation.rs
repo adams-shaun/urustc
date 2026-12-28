@@ -1149,6 +1149,12 @@ impl<'q> Selecting<'q> {
             self.out().preserve_mask = self.state_.used_callee_saved_;
             self.out().stack_size = self.state_.frame_size_.wrapping_add(15) & !15u32;
             self.out().duplicate_epilogues = self.state_.level_ >= 1 && !self.state_.code16gcc_;
+            let symbol = &self.program().symbols[self.out().symbol as usize];
+            if symbol.metadata.facts.avx2 && !self.state_.i386_ {
+                let wide = |inst: &Inst| inst.r#type == TypeKind::V256;
+                self.out().vex = true;
+                self.out().wide_vectors = self.out().insts.iter().any(wide);
+            }
             self.out().omit_frame_pointer = !self.state_.i386_
                 && (self.state_.level_ >= 1 || self.out().assembly.is_null())
                 && self.state_.eh_model_ == EhModel::Host

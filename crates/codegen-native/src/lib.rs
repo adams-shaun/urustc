@@ -118,6 +118,8 @@ pub mod arm64_macho_cpp;
 pub mod assembler_cpp;
 #[path = "native/x86/assembler.rs"]
 pub mod assembler_h;
+#[path = "native/x86/assembler/vex.rs"]
+mod assembler_vex;
 #[path = "native/select/assembly_transfers.rs"]
 pub mod assembly_transfers_cpp;
 #[path = "native/backend/compilation.rs"]

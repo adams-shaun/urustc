@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+# An instruction of AVX names its result apart from its operands. All of the
+# inputs are read again later, and still none has to be copied first.
+none(/fmov\.v\d+ xmm\d+, xmm\d+/) in @whole
+none(/fmov\.v\d+ xmm\d+, xmm\d+/) in @halves

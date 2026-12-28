@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+# Two vectors are live over the calls, each in a home of 32 bytes.
+count(/fmov\.v256 \[rbp-\d+\], xmm\d+/) >= 2 in @turn
+none(/v128/) in @turn
+# Every operation names its result apart, so nothing has to be copied.
+none(/fmov\.v\d+ xmm\d+, xmm\d+/) in @halves

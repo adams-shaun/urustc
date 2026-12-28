@@ -228,6 +228,19 @@ register that holds an operand of 32 bits or less, so the state needs no
 extension between two blocks. In `mix` the operand has 64 bits, and the
 extension stays.
 
+In `530-vectors-of-32-bytes` (`tests/o1`) and `531-32-bytes-across-a-call`
+(`tests/o3`), functions with `avx2=yes` hold [`v256`](../lowir/lowir.md#vectors-of-32-bytes)
+values. In such a function encode every vector instruction with a VEX prefix,
+also those of 16 bytes: the older forms keep the upper half of their register,
+and mixing the two is slow. A VEX form names its result apart from the
+operands, so an operand that is read later needs no copy, and an operand in
+memory needs no alignment. A shift by a constant has its result where other
+instructions have their first operand.
+
+No call preserves the upper half of a register. A `v256` that is live over one
+needs a home of 32 bytes in the frame. Clear the upper halves with `vzeroupper`
+before a call and before a return if the function has a `v256`.
+
 When combining scaled arithmetic with an address calculation, preserve the
 operation width, wrapped bits, live intermediate values and any observed flags.
 Include both the base and index when considering reuse at a scalar load;

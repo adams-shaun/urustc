@@ -236,7 +236,7 @@ impl Parser {
                 i,
             ));
         }
-        for kind in 0..TypeKind::Obj.0 as u32 {
+        for kind in (0..kTypeKindCount).filter(|&kind| kind != TypeKind::Obj.0 as u32) {
             crate::compat::cpp_try!(define(
                 program,
                 spelling_TypeKind(TypeKind(kind as u8)).to_bytes(),
@@ -663,7 +663,7 @@ impl Parse<'_> {
         };
         if crate::compat::cpp_try!(self.accept(TokenKind::Colon)) {
             global.typed = true;
-            global.r#type = crate::compat::cpp_try!(self.parse_type());
+            global.r#type = crate::compat::cpp_try!(self.parse_place_type());
         }
         crate::compat::cpp_try!(self.parse_metadata(
             MetadataContext::GlobalDeclaration,
@@ -700,7 +700,7 @@ impl Parse<'_> {
         };
         if crate::compat::cpp_try!(self.accept(TokenKind::Colon)) {
             global.typed = true;
-            global.r#type = crate::compat::cpp_try!(self.parse_type());
+            global.r#type = crate::compat::cpp_try!(self.parse_place_type());
             crate::compat::cpp_try!(self.parse_metadata(
                 MetadataContext::GlobalDefinition,
                 Some(&mut metadata),
@@ -805,7 +805,7 @@ impl Parse<'_> {
                         as i64;
                 crate::compat::cpp_try!(self.advance());
             } else {
-                item.r#type = crate::compat::cpp_try!(self.parse_type());
+                item.r#type = crate::compat::cpp_try!(self.parse_place_type());
                 if item.r#type.is_pointer()
                     && crate::compat::cpp_try!(
                         self.accept_word(WordClass::Opcode, Opcode::Addr.0 as u32)
@@ -934,6 +934,14 @@ impl Parse<'_> {
             EquivalentEntry { symbol, target },
         ));
         Ok(())
+    }
+    /// The type of a parameter, a result, a slot, a global or its data.
+    pub(super) fn parse_place_type(&mut self) -> ParseResult<Type> {
+        let r#type = self.parse_type()?;
+        if r#type.kind() == TypeKind::V256 {
+            return self.fail(b"only an instruction has the type v256");
+        }
+        Ok(r#type)
     }
     pub(super) fn parse_type(&mut self) -> ParseResult<Type> {
         let info = self.word(self.token());
@@ -1553,6 +1561,7 @@ impl Parse<'_> {
             | MetadataKey::NoInline
             | MetadataKey::Cold
             | MetadataKey::NoBuiltin
+            | MetadataKey::Avx2
                 if on_global =>
             {
                 let mut text = crate::compat::cpp_try!(ByteString::from_bytes(
@@ -1688,10 +1697,10 @@ impl Parse<'_> {
                         .as_bytes(),
                     );
                 }
-                if key == MetadataKey::NoBuiltin {
-                    symbol.facts.no_builtin = true;
-                } else {
-                    symbol.facts.flags |= symbol_flag_of(key);
+                match key {
+                    MetadataKey::NoBuiltin => symbol.facts.no_builtin = true,
+                    MetadataKey::Avx2 => symbol.facts.avx2 = true,
+                    _ => symbol.facts.flags |= symbol_flag_of(key),
                 }
             }
         }
@@ -1722,7 +1731,7 @@ impl Parse<'_> {
         }
         crate::compat::cpp_try!(self.expect(TokenKind::RParen, b")"));
         crate::compat::cpp_try!(self.expect(TokenKind::Arrow, b"->"));
-        signature.result = crate::compat::cpp_try!(self.parse_type());
+        signature.result = crate::compat::cpp_try!(self.parse_place_type());
         let saved_result_classes = self.parser.result_classes_;
         let saved_result_type = self.parser.result_type_;
         // &signature.boundary.result_classes and &signature.result.
@@ -1760,7 +1769,7 @@ impl Parse<'_> {
         }
         self.parser.parameter_marks_[parameter.name as usize] = self.parser.parameter_epoch_;
         crate::compat::cpp_try!(self.expect(TokenKind::Colon, b":"));
-        parameter.r#type = crate::compat::cpp_try!(self.parse_type());
+        parameter.r#type = crate::compat::cpp_try!(self.parse_place_type());
         if self.at(TokenKind::LBracket) {
             crate::compat::cpp_try!(self.parse_parameter_metadata(&mut parameter));
         }

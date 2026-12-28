@@ -1974,7 +1974,10 @@ impl FrameWrites {
                     this.all_ = true;
                     continue;
                 }
-                let mut width = 16;
+                let mut width = match inst.r#type {
+                    TypeKind::V256 => 32,
+                    _ => 16,
+                };
                 if opcode(inst) == Op::CopyBytes || opcode(inst) == Op::ZeroBytes {
                     width = inst.aux as i32;
                 } else if simple_inst(inst) {

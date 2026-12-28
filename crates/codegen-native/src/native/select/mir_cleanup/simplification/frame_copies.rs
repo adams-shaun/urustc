@@ -128,6 +128,7 @@ impl<'a> HomeForwarding<'a> {
                         let bytes = match inst.r#type {
                             TypeKind::F32 | TypeKind::I32 | TypeKind::U32 => 4,
                             TypeKind::F64 | TypeKind::I64 | TypeKind::Ptr => 8,
+                            TypeKind::V256 => 32,
                             _ => 16,
                         };
                         Self::forget_home(offset, offset.wrapping_add(bytes), holds);

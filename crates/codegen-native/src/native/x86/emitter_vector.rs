@@ -1,4 +1,5 @@
 use crate::assembler_h::RM;
+use crate::assembler_vex::kVexWide;
 use crate::emitter_cpp::Error;
 use crate::emitter_h::Emitting;
 use crate::internal_error_h::InternalError;
@@ -1095,6 +1096,27 @@ const kVectorEncodings: [VectorEncoding; kVectorOpCount as usize] = [
         opcode: 0x0000,
         digit: 0,
     },
+    // The four operations on halves have no SSE form: `vector_halves`.
+    VectorEncoding {
+        prefix: 0x00,
+        opcode: 0x0000,
+        digit: 0,
+    },
+    VectorEncoding {
+        prefix: 0x00,
+        opcode: 0x0000,
+        digit: 0,
+    },
+    VectorEncoding {
+        prefix: 0x00,
+        opcode: 0x0000,
+        digit: 0,
+    },
+    VectorEncoding {
+        prefix: 0x00,
+        opcode: 0x0000,
+        digit: 0,
+    },
 ];
 
 pub(crate) fn vector_integer_domain(op: VectorOp) -> bool {
@@ -1110,6 +1132,10 @@ pub(crate) fn vector_integer_domain(op: VectorOp) -> bool {
                 | VectorOp::Ptestz
                 | VectorOp::Ptestc
                 | VectorOp::Ptestnzc
+                | VectorOp::Pair
+                | VectorOp::Low
+                | VectorOp::High
+                | VectorOp::Vperm2i128
         )
         || (op >= VectorOp::Pshufd && op <= VectorOp::Psrldq)
 }
@@ -1211,7 +1237,7 @@ impl<'q> Emitting<'q> {
     /// The destination is read as well: `d = d * b + c`, or with
     /// [`kFusedAccumulates`] `d = b * c + d`.
     fn fused_multiply_add(&mut self, inst: &Inst) -> Result<(), Error> {
-        let packed = inst.r#type == TypeKind::V128;
+        let packed = inst.r#type != TypeKind::F32 && inst.r#type != TypeKind::F64;
         let opcode = match (inst.aux == kFusedAccumulates, packed) {
             (false, true) => 0xa8,
             (false, false) => 0xa9,
@@ -1232,8 +1258,139 @@ impl<'q> Emitting<'q> {
             &last,
         )
     }
+    /// The operations that take a 32-byte vector apart or build one.
+    fn vector_halves(&mut self, inst: &Inst) -> Result<(), Error> {
+        let op = VectorOp(inst.sub);
+        let (d, first) = (inst.ops[0].reg, &inst.ops[1]);
+        let held = first.kind == OperandKind::Reg;
+        let mut from = self.rm(first)?;
+        match op {
+            VectorOp::High if held => return self.asm_.upper_half(d, first.reg),
+            VectorOp::Low if held && d == first.reg => return Ok(()),
+            VectorOp::Low if held => return self.asm_.sse(0x66, 0x6f, d, &from, false),
+            VectorOp::High | VectorOp::Low => {
+                from.disp += if op == VectorOp::High { 16 } else { 0 };
+                return self.asm_.sse(0, 0x10, d, &from, false);
+            }
+            _ => {}
+        }
+        let second = self.rm(&inst.ops[2])?;
+        let mut a = first.reg;
+        if !held {
+            a = if inst.ops[2].reg == d { kX15 } else { d };
+            match op {
+                VectorOp::Pair => self.asm_.sse(0, 0x10, a, &from, false)?,
+                _ => (self.asm_).with_wide(|asm| asm.sse(0, 0x10, a, &from, false))?,
+            }
+        }
+        match op {
+            VectorOp::Pair => self.asm_.join_halves(d, a, &second),
+            _ => self.asm_.choose_halves(d, a, &second, inst.aux as u8),
+        }
+    }
+    /// An operation whose operands stay as they are.
+    fn vector_vex(&mut self, inst: &Inst) -> Result<(), Error> {
+        let op = VectorOp(inst.sub);
+        let e = &kVectorEncodings[inst.sub as usize];
+        let d = inst.ops[0].reg;
+        let shape = shape_of(op);
+        let binary = matches!(
+            shape,
+            VectorShape::Binary | VectorShape::BinaryImmediate | VectorShape::Blend
+        );
+        let immediate = matches!(
+            shape,
+            VectorShape::BinaryImmediate | VectorShape::UnaryImmediate
+        );
+        let bytes = u32::from(immediate);
+        let (mut a, mut b) = (&inst.ops[1], &inst.ops[1]);
+        if binary {
+            b = &inst.ops[2];
+            if a.kind == OperandKind::Mem && vector_commutes(op) {
+                std::mem::swap(&mut a, &mut b);
+            }
+            if a.kind == OperandKind::Mem {
+                let to = match b.reg == d {
+                    true => kX15,
+                    false => d,
+                };
+                let from = self.rm(a)?;
+                self.asm_.sse(0, 0x10, to, &from, false)?;
+                let source = self.rm(b)?;
+                self.asm_.vex_op(
+                    e.prefix,
+                    false,
+                    e.opcode,
+                    u32::from(d & 15),
+                    to,
+                    &source,
+                    bytes,
+                )?;
+                return self.vector_immediate(inst, op, immediate);
+            }
+        }
+        let (reg, second, source) = match (binary, e.digit) {
+            (true, _) => (u32::from(d & 15), a.reg, self.rm(b)?),
+            (false, 0) => (u32::from(d & 15), kNoReg, self.rm(b)?),
+            // A shift by a constant reads a register, and its result is the
+            // operand that the SSE form shifts.
+            (false, digit) => {
+                let mut from = b.reg;
+                if b.kind == OperandKind::Mem {
+                    let source = self.rm(b)?;
+                    self.asm_.sse(0, 0x10, d, &source, false)?;
+                    from = d;
+                }
+                (u32::from(digit) - 1, from, RM::r(d))
+            }
+        };
+        self.asm_
+            .vex_op(e.prefix, false, e.opcode, reg, second, &source, bytes)?;
+        self.vector_immediate(inst, op, immediate)
+    }
+    fn vector_immediate(
+        &mut self,
+        inst: &Inst,
+        op: VectorOp,
+        immediate: bool,
+    ) -> Result<(), Error> {
+        if !immediate {
+            return Ok(());
+        }
+        let mut value = inst.aux as u8;
+        if inst.r#type == TypeKind::V256 {
+            // These choose each lane of the upper half with further bits.
+            value = match op {
+                VectorOp::Blendps => (value & 15) * 17,
+                VectorOp::Blendpd | VectorOp::Shufpd => (value & 3) * 5,
+                _ => value,
+            };
+        }
+        self.asm_.byte(value)?;
+        Ok(())
+    }
     pub(crate) fn vector_op(&mut self, inst: &Inst) -> Result<(), Error> {
         let op = VectorOp(inst.sub);
+        if op >= VectorOp::Pair {
+            return self.vector_halves(inst);
+        }
+        if self.asm_.vex()
+            && !matches!(
+                shape_of(op),
+                VectorShape::Zero | VectorShape::FromScalar | VectorShape::ToScalar
+            )
+        {
+            let mode = self.asm_.word_mode();
+            if inst.r#type == TypeKind::V256 {
+                self.asm_.set_word_mode(u32::from(kVexWide));
+            }
+            let written = match shape_of(op) {
+                VectorShape::Fused => self.fused_multiply_add(inst),
+                _ => self.vector_vex(inst),
+            };
+            self.asm_.set_word_mode(mode);
+            return written;
+        }
         let e = &kVectorEncodings[inst.sub as usize];
         let bytes = if e.opcode > 0xffff { 3 } else { 2 };
         let encode = |this: &mut Self, reg: u32, src: Reg| {

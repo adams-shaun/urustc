@@ -48,10 +48,38 @@ impl<'q> Emitting<'q> {
         crate::compat::cpp_try!(self.asm_.byte(0xd8));
         Ok(())
     }
+    /// A move of 32 bytes, for which any address will do.
+    fn wide_move(&mut self, dst: &Operand, src: &Operand) -> Result<(), Error> {
+        let integer = self.v128_int_domain_;
+        let (prefix, load, store, copy) = match integer {
+            true => (0xf3, 0x6f, 0x7f, (0x66, 0x6f)),
+            false => (0, 0x10, 0x11, (0, 0x28)),
+        };
+        if !is_xmm_reg(dst) {
+            let to = self.rm(dst)?;
+            return self
+                .asm_
+                .with_wide(|asm| asm.sse_store(prefix, store, &to, src.reg));
+        }
+        if !is_xmm_reg(src) {
+            let from = self.rm(src)?;
+            return self
+                .asm_
+                .with_wide(|asm| asm.sse(prefix, load, dst.reg, &from, false));
+        }
+        if src.reg == dst.reg {
+            return Ok(());
+        }
+        self.asm_
+            .with_wide(|asm| asm.sse(copy.0, copy.1, dst.reg, &RM::r(src.reg), false))
+    }
     pub(crate) fn float_move(&mut self, inst: &Inst) -> Result<(), Error> {
         let dst = &inst.ops[0];
         let src = &inst.ops[1];
         let kind = inst.r#type;
+        if kind == TypeKind::V256 {
+            return self.wide_move(dst, src);
+        }
         if kind == TypeKind::F80 {
             let s = crate::compat::cpp_try!(self.scratch(inst, kNoReg));
             let to = crate::compat::cpp_try!(self.rm(dst));
@@ -238,7 +266,7 @@ impl<'q> Emitting<'q> {
                 ));
                 return Ok(());
             }
-            let opcode = if inst.opcode() == Op::FAdd {
+            let opcode: u8 = if inst.opcode() == Op::FAdd {
                 0x58
             } else if inst.opcode() == Op::FSub {
                 0x5c
@@ -248,6 +276,20 @@ impl<'q> Emitting<'q> {
                 0x5e
             };
             let commutative = inst.opcode() == Op::FAdd || inst.opcode() == Op::FMul;
+            if self.asm_.vex() && is_xmm_reg(a) {
+                let src = source(self, b)?;
+                let reg = u32::from(d.reg & 15);
+                self.asm_.vex_op(
+                    prefix,
+                    false,
+                    0x0f00 | u32::from(opcode),
+                    reg,
+                    a.reg,
+                    &src,
+                    0,
+                )?;
+                return Ok(());
+            }
             if is_xmm_reg(a) && a.reg == d.reg {
                 let src = crate::compat::cpp_try!(source(self, b));
                 crate::compat::cpp_try!(self.asm_.sse(prefix, opcode, d.reg, &src, false));

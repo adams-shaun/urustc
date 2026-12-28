@@ -272,6 +272,7 @@ impl MetadataKey {
     pub const ThisReturn: Self = Self(32);
     pub const Visibility: Self = Self(33);
     pub const NoBuiltin: Self = Self(34);
+    pub const Avx2: Self = Self(35);
 }
 
 pub const kSymbolRoleCount: u32 = SR_XSTATE_QUERY.0 as u32 + 1;
@@ -298,7 +299,7 @@ pub const kIndexProjectionKindCount: u32 = IPK_FIELD.0 as u32 + 1;
 
 pub const kEightbyteClassCount: u32 = EB_SSEUP.0 as u32 + 1;
 
-pub const kMetadataKeyCount: u32 = MetadataKey::NoBuiltin.0 as u32 + 1;
+pub const kMetadataKeyCount: u32 = MetadataKey::Avx2.0 as u32 + 1;
 
 pub fn spelling_SymbolRole(value: SymbolRole) -> &'static CStr {
     static kRoles: [&CStr; kSymbolRoleCount as usize] = [
@@ -446,6 +447,7 @@ pub fn spelling_MetadataKey(value: MetadataKey) -> &'static CStr {
         c"this_return",
         c"visibility",
         c"no_builtin",
+        c"avx2",
     ];
     kKeys[value.0 as usize]
 }
@@ -607,6 +609,7 @@ pub fn is_symbol_key(key: MetadataKey) -> bool {
     (key >= MetadataKey::Storage && key <= MetadataKey::Cold)
         || key == MetadataKey::Visibility
         || key == MetadataKey::NoBuiltin
+        || key == MetadataKey::Avx2
 }
 pub fn is_parameter_key(key: MetadataKey) -> bool {
     key >= MetadataKey::Pass && key <= MetadataKey::Shape
@@ -774,6 +777,8 @@ pub struct SymbolFacts {
     pub visibility: SymbolVisibility,
     pub flags: u8,
     pub no_builtin: bool,
+    /// The function runs only on processors that have AVX2.
+    pub avx2: bool,
 }
 impl Default for SymbolFacts {
     fn default() -> Self {
@@ -785,6 +790,7 @@ impl Default for SymbolFacts {
             visibility: SV_DEFAULT,
             flags: 0,
             no_builtin: false,
+            avx2: false,
         }
     }
 }

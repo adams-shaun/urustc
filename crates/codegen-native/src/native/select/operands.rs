@@ -323,7 +323,7 @@ impl<'q> Selecting<'q> {
                 }
             }
             OperandKind::Imm => {
-                if ty == TypeKind::V128 {
+                if matches!(ty, TypeKind::V128 | TypeKind::V256) {
                     crate::compat::cpp_try!(self.emit1(Op::Vector, ty, Operand::make_reg(dst),))
                         .sub = VectorOp::Pzero.0;
                 } else {
@@ -828,7 +828,7 @@ impl<'q> Selecting<'q> {
                     }
                 }
                 OperandKind::Imm => {
-                    if m.r#type == TypeKind::V128 {
+                    if matches!(m.r#type, TypeKind::V128 | TypeKind::V256) {
                         let x15 = Operand::make_reg(XMM0 + 15);
                         crate::compat::cpp_try!(self.load_into(x15.reg, src, m.r#type));
                         crate::compat::cpp_try!(self.emit2(Op::FMov, m.r#type, dst, x15));
@@ -840,7 +840,7 @@ impl<'q> Selecting<'q> {
                     crate::compat::cpp_try!(self.emit2(Op::FMov, src.r#type, dst, src));
                 }
                 OperandKind::Mem => {
-                    if m.r#type == TypeKind::V128 {
+                    if matches!(m.r#type, TypeKind::V128 | TypeKind::V256) {
                         let x15 = Operand::make_reg(XMM0 + 15);
                         crate::compat::cpp_try!(self.emit2(Op::FMov, m.r#type, x15, src));
                         crate::compat::cpp_try!(self.emit2(Op::FMov, m.r#type, dst, x15));
@@ -911,7 +911,10 @@ impl<'q> Selecting<'q> {
                 || !is_gpr(m.src.reg)
                 || m.dst.reg == scratch
                 || m.src.reg == scratch
-                || matches!(m.r#type, TypeKind::F32 | TypeKind::F64 | TypeKind::V128)
+                || matches!(
+                    m.r#type,
+                    TypeKind::F32 | TypeKind::F64 | TypeKind::V128 | TypeKind::V256
+                )
             {
                 return Ok(false);
             }
@@ -1239,7 +1242,7 @@ impl<'q> Selecting<'q> {
             let xmm = (dst.kind == OperandKind::Reg && is_xmm(dst.reg))
                 || m.r#type == TypeKind::F32
                 || m.r#type == TypeKind::F64
-                || m.r#type == TypeKind::V128;
+                || matches!(m.r#type, TypeKind::V128 | TypeKind::V256);
             let save = if xmm {
                 XMM0 + 14
             } else {

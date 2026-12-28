@@ -1,0 +1,205 @@
+machine_ir x86_64 linux
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+global @text
+  storage data
+  item i64 506097522914230528
+  item i64 1084818905618843912
+  item i64 1663540288323457296
+  item i64 2242261671028070680
+  item i64 2820983053732684064
+  item i64 3399704436437297448
+  item i64 3978425819141910832
+  item i64 4557147201846524216
+
+global @out
+  storage data
+  item zero 40
+
+function @sum
+  abi
+    param %p -> rdi : ptr
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    load.i64 rax, [rdi]
+    imul rax, 3
+    add rax, [rdi+8]
+    lea rax, [rax+rax*4]
+    add rax, [rdi+16]
+    imul rax, 7
+    add rax, [rdi+24]
+    ret rax
+
+function @turn
+  abi
+    param %p -> rdi : ptr
+    param %n -> rsi : i64
+    return i64 -> rax
+  frame
+    stack_size 112
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx r14
+    slot $kept -> [rbp-32] : obj<32x16>
+    temp %a -> [rbp-64] : v256
+    temp %b -> [rbp-96] : v256
+
+  block ^entry
+    fmov.v256 xmm0, [rdi]
+    fmov.v256 xmm1, [rdi+32]
+    mov rax, 0
+    jmp ^loop
+
+  block ^loop~loop
+    fmov.v256 xmm0, xmm1
+    fmov.v256 xmm1, xmm2
+
+  block ^loop
+    vector.paddb xmm2, xmm0, xmm1
+    add rax, 1
+    cmp.i64 rax, rsi
+    jb ^loop~loop
+
+  block ^loop~done
+    fmov.v256 [rbp-64], xmm0
+    fmov.v256 [rbp-96], xmm1
+
+  block ^done
+    fmov.v256 xmm15, [rbp-64]
+    fmov.v256 [rbp-32], xmm15
+    lea rdi, [rbp-32]
+    call @sum [args=(rdi)]
+    mov rbx, rax
+    fmov.v256 xmm15, [rbp-96]
+    fmov.v256 [rbp-32], xmm15
+    lea rdi, [rbp-32]
+    call @sum [args=(rdi)]
+    mov r14, rax
+    fmov.v256 xmm15, [rbp-96]
+    vector.pxor xmm0, [rbp-64], xmm15
+    fmov.v256 [rbp-32], xmm0
+    lea rdi, [rbp-32]
+    call @sum [args=(rdi)]
+    imul rbx, 11
+    add rbx, r14
+    imul rbx, 13
+    add rax, rbx
+    ret rax
+
+function @halves
+  abi
+    param %p -> rdi : ptr
+    param %to -> rsi : ptr
+    return void -> void
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    fmov.v256 xmm0, [rdi]
+    fmov.v256 xmm1, [rdi+32]
+    vector.vperm2i128 xmm0, xmm0, xmm1, 33
+    vector.low xmm1, xmm0
+    vector.high xmm2, xmm0
+    vector.pxor xmm1, xmm1, xmm2
+    fmov.v256 [rsi+3], xmm0
+    vector.pzero xmm15
+    vector.pcmpgtb xmm0, xmm0, xmm15
+    vector.pmovmskb rax, xmm0
+    store.i32 [rsi+36], rax
+    ret
+
+function @has_avx2
+  abi
+    return i1 -> rax
+  frame
+    stack_size 16
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    slot $a -> [rbp-8] : i32
+    slot $b -> [rbp-8] : i32
+    slot $c -> [rbp-8] : i32
+    slot $d -> [rbp-8] : i32
+
+  block ^entry
+    mov rax, 0
+    mov rcx, 0
+    asm 0
+    cmp.i32 rax, 7
+    jb ^no
+
+  block ^ask
+    mov rax, 1
+    mov rcx, 0
+    asm 1
+    zext.i32 rsi, rcx
+    and.i32 rsi, 134221824
+    mov rax, 7
+    mov rcx, 0
+    asm 2
+    test.u8 r10, 32
+    setne rax
+    mov r11, 0
+    cmp.i32 rsi, 134221824
+    cmovne rax, r11
+    ret rax
+
+  block ^no
+    mov rax, 0
+    ret rax
+
+function @main
+  abi
+    return i32 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    call @has_avx2 [args=()]
+    cmp.i1 rax, 0
+    je ^good
+
+  block ^run
+    lea rdi, @text
+    mov rsi, 5
+    call @turn [args=(rsi,rdi)]
+    cmp.i64 rax, -6536782844983304320
+    jne ^wrong
+
+  block ^then
+    lea rdi, @text
+    lea rsi, @out
+    call @halves [args=(rsi,rdi)]
+    lea rdi, @out+3
+    call @sum [args=(rdi)]
+    cmp.i64 rax, -403686533131698464
+    jne ^wrong
+
+  block ^last
+    cmp.u32 @out+36, 4294967295
+    je ^good
+
+  block ^wrong
+    mov rax, 1
+    ret rax
+
+  block ^good
+    mov rax, 0
+    ret rax

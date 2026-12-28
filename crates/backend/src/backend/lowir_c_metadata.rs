@@ -271,14 +271,31 @@ impl CppgmLowir {
                         ir::SymbolVisibility(value as u8);
                     return true;
                 }
-                MetadataKey::NoBuiltin => {
+                MetadataKey::NoBuiltin | MetadataKey::Avx2 => {
+                    let builtin = key == MetadataKey::NoBuiltin;
                     if on_global {
-                        return Self::fail(error, b"no_builtin metadata requires a function");
+                        return Self::fail(
+                            error,
+                            match builtin {
+                                true => b"no_builtin metadata requires a function",
+                                false => b"avx2 metadata requires a function",
+                            },
+                        );
                     }
                     if value > 1 {
-                        return Self::fail(error, b"no_builtin metadata is 1 or 0");
+                        return Self::fail(
+                            error,
+                            match builtin {
+                                true => b"no_builtin metadata is 1 or 0",
+                                false => b"avx2 metadata is 1 or 0",
+                            },
+                        );
                     }
-                    self.program.symbols[id as usize].metadata.facts.no_builtin = value != 0;
+                    let facts = &mut self.program.symbols[id as usize].metadata.facts;
+                    match builtin {
+                        true => facts.no_builtin = value != 0,
+                        false => facts.avx2 = value != 0,
+                    }
                     return true;
                 }
                 MetadataKey::TlsFor => {

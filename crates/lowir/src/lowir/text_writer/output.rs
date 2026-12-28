@@ -474,13 +474,13 @@ impl<'a> Writer<'a> {
                     spelling_SymbolVisibility(s.facts.visibility),
                 ));
             }
-            if s.facts.no_builtin {
-                crate::compat::cpp_try!(Self::item(
-                    self.out_,
-                    &mut open,
-                    MetadataKey::NoBuiltin,
-                    metadata_yes_spelling(),
-                ));
+            for (stated, key) in [
+                (s.facts.no_builtin, MetadataKey::NoBuiltin),
+                (s.facts.avx2, MetadataKey::Avx2),
+            ] {
+                if stated {
+                    Self::item(self.out_, &mut open, key, metadata_yes_spelling())?;
+                }
             }
             if (s.facts.flags & SF_REPLACEABLE.0) != 0 {
                 crate::compat::cpp_try!(Self::item(
@@ -1178,16 +1178,20 @@ impl<'a> Writer<'a> {
                 return Ok(true);
             }
             Opcode::Vector => {
-                crate::compat::cpp_try!(self.head(inst.op));
-                crate::compat::cpp_try!(Self::text(
-                    self.out_,
-                    spelling_VectorOp(VectorOp(inst.sub)),
-                ));
-                let shape = shape_of(VectorOp(inst.sub));
+                self.head(inst.op)?;
+                let op = VectorOp(inst.sub);
+                let wide = self.program_body().wide_vector(inst);
+                if wide {
+                    Self::text(self.out_, spelling_TypeKind(TypeKind::V256))?;
+                    self.out_.push_back(b' ')?;
+                }
+                Self::text(self.out_, spelling_VectorOp(op))?;
+                let shape = shape_of(op);
+                let vector = vector_operand_kind(op, wide);
                 let first = if shape == VectorShape::FromScalar {
-                    vector_scalar_kind(VectorOp(inst.sub))
+                    vector_scalar_kind(op)
                 } else {
-                    TypeKind::V128
+                    vector
                 };
                 let mut separator = c" ";
                 for (i, op) in inst.ops[..3].iter().enumerate() {
@@ -1205,7 +1209,7 @@ impl<'a> Writer<'a> {
                         {
                             TypeKind::I32
                         } else {
-                            TypeKind::V128
+                            vector
                         },
                     ));
                     separator = c", ";

@@ -143,7 +143,7 @@ impl VecOp {
 
     /// The result's type.
     pub fn result(self) -> Ty {
-        native(vector_result_type(self.op).kind())
+        native(vector_result_type(self.op, false).kind())
     }
 }
 

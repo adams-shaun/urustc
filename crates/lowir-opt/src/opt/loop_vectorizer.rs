@@ -786,7 +786,7 @@ impl LoopVectorizer<'_, '_> {
         b: Value,
         immediate: i32,
     ) -> Result<Value, BadAlloc> {
-        let r#type = vector_result_type(op);
+        let r#type = vector_result_type(op, false);
         let mut inst = make_instruction(Opcode::Vector, r#type);
         inst.sub = op.0;
         inst.ops[0] = a;

@@ -299,6 +299,7 @@ impl<'q> Selecting<'q> {
             let op = def.op;
             op == Opcode::Compare
                 || op == Opcode::AtomicCompareExchange
+                || (op == Opcode::Vector && shape_of(VectorOp(def.sub)) == VectorShape::Test)
                 || (t.r#type.kind() == TypeKind::I1
                     && op != Opcode::Call
                     && op != Opcode::Load
