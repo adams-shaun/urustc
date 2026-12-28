@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-async-callables/main.rs",
+  "source_sha256": "6a256dc025bb8991d5aefe593b0ea265112349376f5463907b07265cf926ace3",
+  "stdout": "5 5 6, by reference 5\n6 6 10, by reference 6\n9 9 15, by reference 9\n12 12 20, by reference 12\n5 5 6, by reference 5\n9 9 15, by reference 9\n5 (\"p\", \"p\")\n7 8\n8\n"
+}

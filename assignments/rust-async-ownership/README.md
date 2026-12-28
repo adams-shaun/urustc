@@ -23,6 +23,12 @@ methods. An async closure's body result is not its call's returned future.
 For a lending call, retain the receiver borrow until the returned future is
 finished or dropped. A consuming call owns its captured environment instead.
 
+Any [function whose result is a future](../../validation/suite/rust-async-ownership/tests/spec/hosted-async-callables/main.rs)
+implements the async callable traits too: an `async fn`, a method, a function
+of another calling convention or a pointer to one. The call's future is the
+function's result, and the trait's `Output` is that future's. Resolve both
+in a crate that names no other callable trait.
+
 An [async block](../../validation/suite/rust-async-ownership/tests/spec/hosted-block-poll/main.rs) can borrow a local
 through several polls, mutate one field while the caller uses a sibling,
 or take ownership of a value that it consumes. Choose the capture for each

@@ -426,6 +426,12 @@ pub(super) fn builtin_output(
     let &[subject, args] = types.list(targs) else {
         return None;
     };
+    function_output(types, (subject, args))
+}
+
+/// The result of function item or pointer type `subject` for the inputs'
+/// tuple `args` ([`builtin_output`]).
+fn function_output(types: &mut Types, (subject, args): (TyId, TyId)) -> Option<TyId> {
     let sig = match types.kind(subject) {
         TyKind::FnItem { sig, .. } => sig,
         TyKind::Function { .. } => subject,
@@ -539,9 +545,9 @@ impl Typed {
         (subject, args): (TyId, TyId),
         normal: Normal<'_>,
     ) -> Option<TyId> {
-        let once = self.traits.lang_trait(Lang::FnOnce)?;
-        let targs = self.types.intern_list(&[subject, args]);
-        builtin_output(&mut self.types, &self.traits, once, targs)
+        // Of a crate that need not have the trait `FnOnce`: one that calls
+        // through the async callable traits may name no other.
+        function_output(&mut self.types, (subject, args))
             .or_else(|| self.closure_result((subject, args), normal))
     }
 
