@@ -1,5 +1,6 @@
-//! Module loading: parsing each source once, interning its parse names
-//! and discovering the configured module tree.
+//! Module loading: parsing each source once (for expansion once per
+//! module it is), interning its parse names and discovering the configured
+//! module tree.
 //!
 //! The traversal is depth-first in configured source order with an
 //! explicit stack, so module, file and unit IDs follow source order and
@@ -220,6 +221,7 @@ struct Loader<'p> {
     provider: &'p mut dyn SourceProvider,
     names: Interner,
     files: Vec<SourceFile>,
+    /// The latest file of each source.
     identities: FxMap<PathBuf, u32>,
     plans: Vec<ModPlan>,
     plan_of: FxMap<u64, u32>,
@@ -781,13 +783,14 @@ impl Loader<'_> {
             Err(_) => return Err(error("module source file not found")),
         };
         // A file already on the inclusion path is circular.
-        if let Some(&file) = self.identities.get(&provided.identity)
-            && self.active[file as usize] > 0
-        {
+        let known = self.identities.get(&provided.identity).copied();
+        if known.is_some_and(|file| self.active[file as usize] > 0) {
             return Err(error("circular module file inclusion"));
         }
-        let file = match self.identities.get(&provided.identity) {
-            Some(&file) => file,
+        // What a compilation finds out about syntax it keeps by file, so a
+        // file that is several modules is read for each.
+        let file = match known.filter(|_| !self.expanding) {
+            Some(file) => file,
             None => {
                 let text = crate::source::normalize(provided.bytes)
                     .map_err(|_| error("module source file is not UTF-8"))?;
@@ -799,6 +802,19 @@ impl Loader<'_> {
             }
         };
         let file_attrs = self.root_attrs(file)?;
+        // A file whose own `#![cfg]` fails takes its `mod` item with it.
+        let own = &self.files[file as usize];
+        if walk::active(&own.ast, &own.configured, own.ast.root()).is_none() {
+            let key = super::node_key(ctx.unit, item_node.index());
+            self.plan_of.remove(&key);
+            self.children.retain(|_, child| *child != module);
+            let parent = &mut self.files[file_id as usize];
+            let outer = attributed.unwrap_or(item_node);
+            let first = parent.ast.owner_start(outer).unwrap_or(outer.index());
+            parent.configured.remove_later(first..outer.index() + 1);
+            parent.configured.settle_removed();
+            return Ok(None);
+        }
         let source = &self.files[file as usize];
         no_implicit_prelude |= walk::has_word_attr(
             &source.ast,

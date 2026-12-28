@@ -43,6 +43,10 @@ The provider supplies both a canonical cache identity and the requested path.
 Child directories follow the requested path, including aliases and symlinks;
 canonicalization must not relocate them to a physical target directory.
 Disabled declarations must never request files or resolve their contents.
+Two declarations [may name one file](../../validation/suite/rust-name-resolution/tests/spec/hosted-module-files/main.rs).
+Their types, implementations and statics are separate, so a later phase that
+keys facts by source position must also tell the inclusions apart. A file whose
+own `#![cfg]` fails removes its declaration, and the name is free for another.
 
 A path can start with [`self::super`](../../validation/suite/rust-name-resolution/tests/spec/self-aliases/parents.rs).
 Start in the current module and go up one level for each leading `super`.

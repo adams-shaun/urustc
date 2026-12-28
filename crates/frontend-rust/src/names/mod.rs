@@ -410,7 +410,7 @@ pub struct SourceFile {
 
 /// A source the provider supplies.
 pub struct Provided {
-    /// The canonical cache identity; one parse per identity.
+    /// The canonical identity of the source.
     pub identity: PathBuf,
     pub bytes: Vec<u8>,
 }

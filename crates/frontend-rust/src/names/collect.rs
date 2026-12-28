@@ -1678,6 +1678,13 @@ impl Collector {
     ) -> Result<(), NameError> {
         let module = match self.plan_of.get(&node_key(ctx.unit, node.index())) {
             Some(&module) => module,
+            // Its file's own `#![cfg]` removed it.
+            None if self.krate.files[ctx.file as usize]
+                .configured
+                .is_disabled(node.index()) =>
+            {
+                return Ok(());
+            }
             None => self.plan_generated(ctx, node, item)?,
         };
         if self.pa8.is_some() {
