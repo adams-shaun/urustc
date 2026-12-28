@@ -68,6 +68,7 @@ mod constlayout;
 mod constmatch;
 mod constmem;
 mod constpat;
+mod constptr;
 mod constraints;
 mod consttemplate;
 mod consttype;

@@ -37,7 +37,12 @@
 //!   an invalid read is a fault ("constant union scalar read has invalid
 //!   bool representation", ...);
 //! - `ptr_offset_from`/`ptr_offset_from_unsigned` of pointers into one
-//!   object;
+//!   object, `copy`, `copy_nonoverlapping`, `write_bytes`,
+//!   `ptr_guaranteed_cmp` against null and the questions about a type or a
+//!   referent: `size_of_val`, `align_of_val`, `needs_drop`,
+//!   `discriminant_value` ([`super::constptr`]);
+//! - `three_way_compare`, an `Ordering` (`signum`), and `black_box`, its
+//!   operand;
 //! - `assert_inhabited::<T>()` (an uninhabited `T` is the fault
 //!   "attempted to instantiate an uninhabited type"),
 //!   `assert_zero_valid::<T>()` and `assert_mem_uninitialized_valid` by
@@ -46,8 +51,6 @@
 //!   implemented", the reference's for `&u8` and `Void`; the reference
 //!   accepts only scalars and their products, rustc also pointers and
 //!   enums with a zero discriminant);
-//! - `write_bytes::<T>(dst, byte, count)` through a pointer into the
-//!   machine's storage ([`super::constmem`]);
 //! - `simd_splat::<V, T>(value)`: the vector of `V`'s lanes each
 //!   `value` (stdarch's `Simd::<T, N>::ZERO`);
 //! - the `f32`/`f64` kernels of core's `const fn` float methods (`abs`,
@@ -55,7 +58,7 @@
 //!   since 1.90, `mul_add` since 1.94), [`float_kernel`]'s, shared with
 //!   lowering's constant machine.
 //!
-//! Any other declared intrinsic (`rotate_left`, `black_box`, ..., also
+//! Any other declared intrinsic (`caller_location`, `type_id`, ..., also
 //! those whose fallback body core writes) is the fault "source intrinsic
 //! constant execution is not implemented". Faults are placed at the root
 //! of the body executing the call, as the machine's own are.
@@ -117,6 +120,8 @@ pub(super) fn is_fault(message: &str) -> bool {
             | super::constmem::EXPIRED
             | super::constmem::SHARED_UNALIGNED
             | super::constmem::MUTABLE_UNALIGNED
+            | super::constptr::OVERLAP
+            | super::constptr::UNALIGNED
     )
 }
 
@@ -380,10 +385,14 @@ impl Eval<'_, '_> {
                 self.transmute(file, node, name == "transmute", (targs[0], targs[1]), v)
             }
             ("ptr_metadata", &[v]) if targs.len() == 2 => self
-                .ptr_metadata(targs[0], v)
+                .ptr_metadata((file, node), targs[0], v)
                 .map_or_else(|| fault(NOT_CONSTANT), Ok),
             ("aggregate_raw_ptr", &[data, meta]) if targs.len() == 3 => {
                 if let Some(value) = self.aggregate_thin((targs[1], targs[0]), data) {
+                    Ok(value)
+                } else if let Some(value) =
+                    self.aggregate_storage((file, node), targs[0], data, meta)?
+                {
                     Ok(value)
                 } else {
                     match self.aggregate_slice(targs[0], data, meta) {
@@ -402,9 +411,7 @@ impl Eval<'_, '_> {
                     self.pointee_ty(targs[0])
                 };
                 match pointee {
-                    Some(p) => self
-                        .ptr_offset(wrapped, p, ptr, count)
-                        .map_err(|msg| self.error(file, node, msg)),
+                    Some(p) => self.ptr_offset((file, node), wrapped, p, (ptr, count)),
                     None => fault(NOT_IMPLEMENTED),
                 }
             }
@@ -438,7 +445,8 @@ impl Eval<'_, '_> {
             {
                 let count =
                     u64::try_from(count).map_err(|_| self.error(file, node, NOT_CONSTANT))?;
-                self.write_bytes(file, node, (dst, targs[0]), byte as u8, count)
+                self.fill_run((file, node), dst, (targs[0], count), byte as u8)
+                    .map(|()| Value::Unit)
             }
             // `mem::replace`'s read and write.
             ("read_via_copy", &[v]) if targs.len() == 1 => match v {
@@ -457,7 +465,12 @@ impl Eval<'_, '_> {
                 Ok(Value::Unit)
             }
             // `mem::swap`, and `ptr::swap`'s copies of one value.
-            ("typed_swap_nonoverlapping", &[Value::Mut(p), Value::Mut(q)]) if targs.len() == 1 => {
+            ("typed_swap_nonoverlapping", &[a @ Value::Mut(p), b @ Value::Mut(q)])
+                if targs.len() == 1 =>
+            {
+                if self.overlap((file, node), (a, b), (targs[0], 1))? {
+                    return fault(super::constptr::OVERLAP);
+                }
                 let mut held = [Value::Unit; 2];
                 for (held, from) in held.iter_mut().zip([p, q]) {
                     let value = self.load(file, node, from, targs[0])?;
@@ -467,15 +480,6 @@ impl Eval<'_, '_> {
                     let place = self.pointee(file, node, to)?;
                     self.store_place(file, node, place, targs[0], value)?;
                 }
-                Ok(Value::Unit)
-            }
-            ("copy" | "copy_nonoverlapping", &[Value::Mut(p), Value::Mut(q), Value::Int(1, _)])
-                if targs.len() == 1 =>
-            {
-                let value = self.load(file, node, p, targs[0])?;
-                let value = self.owned(file, node, value)?;
-                let place = self.pointee(file, node, q)?;
-                self.store_place(file, node, place, targs[0], value)?;
                 Ok(Value::Unit)
             }
             ("simd_splat", &[v]) if targs.len() == 2 => self
@@ -500,7 +504,10 @@ impl Eval<'_, '_> {
                     None => fault(NOT_IMPLEMENTED),
                 }
             }
-            _ => fault(NOT_IMPLEMENTED),
+            _ => match self.pointer_intrinsic((file, node), def, &targs, values)? {
+                Some(value) => Ok(value),
+                None => fault(NOT_IMPLEMENTED),
+            },
         }
     }
 
@@ -581,7 +588,12 @@ impl Eval<'_, '_> {
     /// to `pointee`: a slice's or string's length, `()` for a thin
     /// pointee; `None` for another (an object's vtable) or a referent
     /// this machine does not hold.
-    fn ptr_metadata(&self, pointee: MTy, value: Value) -> Option<Value> {
+    fn ptr_metadata(
+        &self,
+        (file, node): (u32, NodeId),
+        pointee: MTy,
+        value: Value,
+    ) -> Option<Value> {
         let m = self.resolve(pointee)?;
         let types = &self.cx.out.types;
         if !matches!(types.kind(m.ty), super::ty::TyKind::Slice(_)) && m.ty != super::ty::STR {
@@ -589,16 +601,16 @@ impl Eval<'_, '_> {
                 .is_thin(m)
                 .then(|| Value::Tuple(self.push(Value::Unit), 0));
         }
-        let Value::Ref(at) = value else {
-            return None;
-        };
-        match self.get(at) {
-            Value::Str(_, len) | Value::Array(_, len) => {
-                Some(Value::Int(u128::from(len), IntTy::Usize))
+        let referent = match value {
+            Value::Ref(at) => self.get(at),
+            Value::Mut(p) if p.wide && p.offset == 0 => {
+                self.read(self.pointee(file, node, p).ok()?.slot)
             }
-            Value::Repeat(_, count) => Some(Value::Int(u128::from(count), IntTy::Usize)),
-            _ => None,
-        }
+            Value::Mut(_) => self.load_plain(file, node, value).ok()?,
+            _ => return None,
+        };
+        let len = super::constptr::length(referent)?;
+        Some(Value::Int(u128::from(len), IntTy::Usize))
     }
 
     /// `aggregate_raw_ptr::<P, D, M>(data, meta)` (core's
@@ -652,7 +664,10 @@ impl Eval<'_, '_> {
             _ if from_p.ty == super::ty::STR => Some(MTy::closed(super::ty::U8)),
             _ => None,
         };
+        // An element of an array of arrays keeps the whole array (below).
+        let inner = self.slice_origin(at).is_some();
         if let Some(elem) = elem
+            && !inner
             && self.same_ty(elem, to_p, 0)
         {
             return self.slice_elem_ptr(at, from_p, to_p);
@@ -660,7 +675,8 @@ impl Eval<'_, '_> {
         // Transparent single-field DST wrapper casts (`&[T::ULE] as *const ZeroSlice<T>`
         // and back).
         let mark = self.env_mark();
-        if let Some((variant, field)) = self.transparent_single_field(to_p)
+        if !inner
+            && let Some((variant, field)) = self.transparent_single_field(to_p)
             && self.same_ty(from_p, field, 0)
         {
             self.env_release(mark);
@@ -694,6 +710,7 @@ impl Eval<'_, '_> {
                     env: sp.origin_env,
                     align: 0,
                     readonly: true,
+                    wide: false,
                     offset: sp.byte_offset as u64,
                 };
                 return Ok(Some(Value::Mut(p)));
@@ -795,8 +812,14 @@ impl Eval<'_, '_> {
     /// itself for ordinary references, or the element's arena slot for a
     /// `SlicePtr` when in bounds (resolving a single byte lazily for `Str`).
     pub(super) fn slice_ptr_cell(&self, at: u32) -> Option<u32> {
+        self.slice_ptr_cell_after(at, 0)
+    }
+
+    /// [`Self::slice_ptr_cell`] of the element `bytes` after the one `at`
+    /// addresses.
+    pub(super) fn slice_ptr_cell_after(&self, at: u32, bytes: u64) -> Option<u32> {
         let Some(sp) = self.arena.borrow().slice_ptrs.get(&at).copied() else {
-            return Some(at);
+            return (bytes == 0).then_some(at);
         };
         if sp.elem_size == 0 {
             return match sp.view {
@@ -811,7 +834,7 @@ impl Eval<'_, '_> {
         if sp.byte_offset < 0 {
             return None;
         }
-        let off = sp.byte_offset as u64;
+        let off = (sp.byte_offset as u64).checked_add(bytes)?;
         if off
             .checked_add(sp.elem_size)
             .is_none_or(|e| e > sp.alloc_bytes)
@@ -831,6 +854,27 @@ impl Eval<'_, '_> {
                 }
                 _ => None,
             },
+        }
+    }
+
+    /// The array, repeat or string that element pointer `at` points into,
+    /// and its byte offset there; `None` for a reference to one value.
+    pub(super) fn slice_origin(&self, at: u32) -> Option<(u32, u64)> {
+        let sp = *self.arena.borrow().slice_ptrs.get(&at)?;
+        match sp.view {
+            super::discr::PtrView::Elements => {
+                Some((sp.origin, u64::try_from(sp.byte_offset).ok()?))
+            }
+            super::discr::PtrView::Single => None,
+        }
+    }
+
+    /// Whether immutable pointer `at` is inside its allocation or one past
+    /// its end.
+    pub(super) fn slice_ptr_in_bounds(&self, at: u32) -> bool {
+        match self.arena.borrow().slice_ptrs.get(&at) {
+            Some(sp) => u64::try_from(sp.byte_offset).is_ok_and(|offset| offset <= sp.alloc_bytes),
+            None => true,
         }
     }
 
@@ -859,13 +903,14 @@ impl Eval<'_, '_> {
     /// (wrapping, `wrapped`) on an immutable thin pointer to `pointee`.
     fn ptr_offset(
         &self,
+        (file, node): (u32, NodeId),
         wrapped: bool,
         pointee: MTy,
-        ptr: Value,
-        count: Value,
-    ) -> Result<Value, &'static str> {
+        (ptr, count): (Value, Value),
+    ) -> EResult<Value> {
+        let fail = |message: &'static str| self.error(file, node, message);
         let Value::Int(bits, by) = count else {
-            return Err(NOT_IMPLEMENTED);
+            return Err(fail(NOT_IMPLEMENTED));
         };
         let step = if by.is_signed() {
             signed(bits, by, self.cx.platform())
@@ -875,11 +920,22 @@ impl Eval<'_, '_> {
         if step == 0 {
             return Ok(ptr);
         }
-        let elem_size = self.layout(pointee, 0).map_err(|_| NOT_IMPLEMENTED)?.size;
-        let sp = self.slice_ptr_of(ptr, elem_size).ok_or(NOT_IMPLEMENTED)?;
+        if let Value::Mut(p) = ptr {
+            return self
+                .move_pointer((file, node), p, (pointee, step), wrapped)
+                .map(Value::Mut);
+        }
+        let out_of_bounds = || fail(super::constval::OUT_OF_BOUNDS);
+        let elem_size = self
+            .layout(pointee, 0)
+            .map_err(|_| fail(NOT_IMPLEMENTED))?
+            .size;
+        let sp = self
+            .slice_ptr_of(ptr, elem_size)
+            .ok_or_else(|| fail(NOT_IMPLEMENTED))?;
         let next = if elem_size == 0 {
             if !wrapped && i64::try_from(step).is_err() {
-                return Err(super::constval::OUT_OF_BOUNDS);
+                return Err(out_of_bounds());
             }
             sp.byte_offset
         } else if wrapped {
@@ -888,13 +944,13 @@ impl Eval<'_, '_> {
         } else {
             let delta = step
                 .checked_mul(i128::from(elem_size))
-                .ok_or(super::constval::OUT_OF_BOUNDS)?;
-            let _ = i64::try_from(delta).map_err(|_| super::constval::OUT_OF_BOUNDS)?;
+                .ok_or_else(out_of_bounds)?;
+            let _ = i64::try_from(delta).map_err(|_| out_of_bounds())?;
             let next = i128::from(sp.byte_offset)
                 .checked_add(delta)
-                .ok_or(super::constval::OUT_OF_BOUNDS)?;
+                .ok_or_else(out_of_bounds)?;
             if next < 0 || next > i128::from(sp.alloc_bytes) {
-                return Err(super::constval::OUT_OF_BOUNDS);
+                return Err(out_of_bounds());
             }
             next as i64
         };
@@ -914,11 +970,26 @@ impl Eval<'_, '_> {
     /// when not `signed`.
     fn ptr_distance(&self, pointee: MTy, to: Value, from: Value, signed: bool) -> Option<Value> {
         let size = i64::try_from(self.layout(pointee, 0).ok()?.size).ok()?;
-        let to = self.slice_ptr_of(to, size as u64)?;
-        let from = self.slice_ptr_of(from, size as u64)?;
-        let bytes = to.byte_offset.checked_sub(from.byte_offset)?;
+        let (same, to, from) = match (to, from) {
+            (Value::Mut(to), Value::Mut(from)) => (
+                (to.at, to.serial) == (from.at, from.serial),
+                to.offset as i64,
+                from.offset as i64,
+            ),
+            _ => {
+                let to = self.slice_ptr_of(to, size as u64)?;
+                let from = self.slice_ptr_of(from, size as u64)?;
+                // Two references to one array have its cells.
+                let same = match (self.get(to.origin), self.get(from.origin)) {
+                    (Value::Array(a, 1..), Value::Array(b, 1..)) if to.view == from.view => a == b,
+                    _ => to.origin == from.origin,
+                };
+                (same, to.byte_offset, from.byte_offset)
+            }
+        };
+        let bytes = to.checked_sub(from)?;
         let whole = size != 0 && bytes % size == 0;
-        if to.origin != from.origin || !whole || (bytes < 0 && !signed) {
+        if !same || !whole || (bytes < 0 && !signed) {
             return None;
         }
         let int = if signed { IntTy::Isize } else { IntTy::Usize };

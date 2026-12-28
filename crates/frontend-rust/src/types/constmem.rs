@@ -24,6 +24,8 @@
 //!   byte image ([`super::constlayout`]): a load decodes the accessed
 //!   type at offset zero, a store encodes the value over the storage's
 //!   image and decodes the storage back.
+//! - A pointer to an element keeps its array as the storage and records
+//!   where in it it points ([`super::constptr`]).
 //! - A union holds the value of one field (its bytes; [`NONE`]: none is
 //!   initialized). Reading another field decodes that field from the
 //!   held field's image (uninitialized bytes are the fault "constant
@@ -57,7 +59,7 @@ pub(super) const EXPIRED: &str = "constant pointer refers to expired storage";
 pub(super) const SHARED_UNALIGNED: &str = "constant raw shared reference is unaligned";
 pub(super) const MUTABLE_UNALIGNED: &str = "constant raw mutable reference is unaligned";
 /// The most bytes a reinterpreted storage may have.
-const MAX_IMAGE: u64 = 1 << 16;
+pub(super) const MAX_IMAGE: u64 = 1 << 16;
 
 /// A pointer into the machine's storage.
 #[derive(Clone, Copy, Debug)]
@@ -76,6 +78,9 @@ pub struct Pointer {
     /// Whether the pointer came from reinterpreting an immutable reference
     /// (reads decode from the cell's byte image; writes are rejected).
     pub(super) readonly: bool,
+    /// Whether it is a wide pointer cast from the storage's own: its length
+    /// is the storage's. That of a reinterpreted array unsized is not.
+    pub(super) wide: bool,
     /// Byte offset inside the reinterpreted storage allocation.
     pub(super) offset: u64,
 }
@@ -105,6 +110,7 @@ pub(super) struct Place {
     pub slot: Slot,
     pub view: Option<MTy>,
     pub readonly: bool,
+    pub wide: bool,
     pub offset: u64,
 }
 
@@ -114,6 +120,7 @@ impl Place {
             slot,
             view: None,
             readonly: false,
+            wide: false,
             offset: 0,
         }
     }
@@ -151,7 +158,9 @@ impl Eval<'_, '_> {
                 op: UnOp::Deref,
                 operand,
             } => match self.place_expr(file, operand, depth)? {
-                Value::Mut(p) => self.pointee(file, node, p).map(Some),
+                Value::Mut(p) => self
+                    .pointed_place((file, node), p, self.here(self.node_ty(file, node)), true)
+                    .map(Some),
                 _ => Ok(None),
             },
             Kind::Field { value, .. } => {
@@ -167,6 +176,7 @@ impl Eval<'_, '_> {
                 let Some(base) = self.based_place(file, node, value, depth)? else {
                     return Ok(None);
                 };
+                self.plain_read(file, node, base)?;
                 self.element_place(file, node, base.slot, index, depth)
                     .map(Some)
             }
@@ -279,6 +289,7 @@ impl Eval<'_, '_> {
                 slot: Slot::Arena(at),
                 view: Some(view),
                 readonly: false,
+                wide: false,
                 offset: 0,
             });
         }
@@ -422,6 +433,7 @@ impl Eval<'_, '_> {
             slot,
             view: p.view(),
             readonly: p.readonly,
+            wide: p.wide,
             offset: p.offset,
         })
     }
@@ -440,6 +452,7 @@ impl Eval<'_, '_> {
             env,
             align: 0,
             readonly: place.readonly,
+            wide: place.wide,
             offset: place.offset,
         }
     }
@@ -476,6 +489,7 @@ impl Eval<'_, '_> {
             env: NONE,
             align: 0,
             readonly: false,
+            wide: false,
             offset: 0,
         })
     }
@@ -737,6 +751,20 @@ impl Eval<'_, '_> {
         }
     }
 
+    /// The referent of `value`, a pointer or reference of type `pointer`.
+    pub(super) fn load_through(
+        &self,
+        file: u32,
+        node: NodeId,
+        value: Value,
+        pointer: TyId,
+    ) -> EResult<Value> {
+        match (value, self.pointee_ty(self.here(pointer))) {
+            (Value::Mut(p), Some(access)) => self.load(file, node, p, access),
+            _ => self.load_plain(file, node, value),
+        }
+    }
+
     /// `*value` read as `access` (the dereference's type).
     pub(super) fn load(&self, file: u32, node: NodeId, p: Pointer, access: MTy) -> EResult<Value> {
         let place = self.pointee(file, node, p)?;
@@ -754,10 +782,39 @@ impl Eval<'_, '_> {
         let value = self.read(place.slot);
         match place.view {
             Some(storage) if place.offset != 0 || !self.same_ty(storage, access, 0) => {
+                if let Some(run) = self.cells((file, node), place, (access, 1), false)? {
+                    return Ok(self.get(run.first));
+                }
+                self.check_aligned((file, node), place, access)?;
+                if self.is_str(access) {
+                    return self
+                        .text_of(value, place, storage)
+                        .map_err(|e| self.layout_error(file, node, e, false));
+                }
                 self.reinterpret_read_at(file, node, value, storage, access, place.offset)
             }
             _ => Ok(value),
         }
+    }
+
+    /// The string at `place` of type `storage`, whose length is that of
+    /// slice `value` (`str::from_utf8_unchecked_mut`).
+    fn text_of(
+        &self,
+        value: Value,
+        place: Place,
+        storage: MTy,
+    ) -> Result<Value, super::constlayout::LErr> {
+        let size = super::constptr::length(value).filter(|_| place.wide && place.offset == 0);
+        let size = size.ok_or(NOT_CONSTANT)?;
+        let image = self.slice_storage_image(value, storage, 0, size)?;
+        let bytes = image.raw_bytes(0, size).ok_or(NOT_CONSTANT)?;
+        let mut arena = self.arena.borrow_mut();
+        let start = u32::try_from(arena.bytes.len()).map_err(|_| NOT_CONSTANT)?;
+        let len = u32::try_from(size).map_err(|_| NOT_CONSTANT)?;
+        start.checked_add(len).ok_or(NOT_CONSTANT)?;
+        arena.bytes.extend_from_slice(bytes);
+        Ok(Value::Str(start, len))
     }
 
     /// Stores `value` of type `access` into `place`.
@@ -772,34 +829,67 @@ impl Eval<'_, '_> {
         if place.readonly {
             return Err(self.error(file, node, NOT_CONSTANT));
         }
-        let value = match place.view {
-            Some(storage) if !self.same_ty(storage, access, 0) => {
-                let old = self.read(place.slot);
-                self.reinterpret_write(file, node, old, storage, (access, value))?
+        let at = (file, node);
+        match place.view {
+            Some(storage) if place.offset != 0 || !self.same_ty(storage, access, 0) => {
+                if let Some(run) = self.cells(at, place, (access, 1), true)? {
+                    return self.store(file, node, Slot::Arena(run.first), value, 0);
+                }
+                self.check_aligned(at, place, access)?;
+                let size = self
+                    .layout(access, 0)
+                    .map_err(|e| self.layout_error(file, node, e, false))?
+                    .size;
+                self.edit_storage(at, place, storage, size, |image| {
+                    self.encode(value, access, image, place.offset, 0)
+                })
             }
-            _ => value,
-        };
-        self.store(file, node, place.slot, value, 0)
+            _ => self.store(file, node, place.slot, value, 0),
+        }
     }
 
     /// A shared reborrow of `&mut` value `value` (`&*p` as `&T`, a
-    /// coercion to a shared reference): a reference to its referent's
-    /// current value.
-    pub(super) fn shared_snapshot(&self, file: u32, node: NodeId, value: Value) -> EResult<Value> {
-        let referent = self.load_plain(file, node, value)?;
+    /// coercion to a shared reference) of type `borrow`: a reference to
+    /// its referent's current value.
+    pub(super) fn shared_snapshot(
+        &self,
+        file: u32,
+        node: NodeId,
+        value: Value,
+        borrow: TyId,
+    ) -> EResult<Value> {
+        let referent = self.load_through(file, node, value, borrow)?;
         Ok(Value::Ref(self.push(referent)))
     }
 
     /// Pointer `p` cast or transmuted from pointee `from` to pointee `to`:
-    /// it records its storage's type when the pointee changes.
+    /// it records its storage's type unless that is `to`, or an array that
+    /// `to` is the slice of.
     pub(super) fn retarget(&self, p: Pointer, from: MTy, to: MTy) -> Pointer {
-        if p.ty != NONE || self.same_ty(from, to, 0) {
-            return p;
+        let storage = p.view().unwrap_or(from);
+        let wide = !self.is_thin(to);
+        // A wide pointer to other storage may have lost its length.
+        let known = p.ty == NONE || p.wide || !wide;
+        let whole = self.same_ty(storage, to, 0) || self.is_slice_of(to, storage);
+        if known && whole && p.offset == 0 {
+            return Pointer {
+                ty: NONE,
+                env: NONE,
+                wide: false,
+                ..p
+            };
+        }
+        if p.ty != NONE {
+            return Pointer {
+                wide: p.wide && wide,
+                ..p
+            };
         }
         let storage = self.kept(from);
         Pointer {
             ty: storage.ty,
             env: storage.env,
+            wide: wide && !self.is_thin(from),
             ..p
         }
     }
@@ -853,36 +943,6 @@ impl Eval<'_, '_> {
             .map_err(|e| self.layout_error(file, node, e, false))
     }
 
-    /// `old` of type `storage` with `value` of type `access` stored over
-    /// its bytes from offset zero: the storage's new value.
-    fn reinterpret_write(
-        &self,
-        file: u32,
-        node: NodeId,
-        old: Value,
-        storage: MTy,
-        (access, value): (MTy, Value),
-    ) -> EResult<Value> {
-        let mut image = self.storage_image(file, node, old, storage, access)?;
-        let layout = |e| self.layout_error(file, node, e, false);
-        self.encode(value, access, &mut image, 0, 0)
-            .map_err(layout)?;
-        self.decode(storage, &image, 0, 0).map_err(layout)
-    }
-
-    /// The byte image of `value` of type `storage`, which an access of
-    /// type `access` at offset zero must fit.
-    fn storage_image(
-        &self,
-        file: u32,
-        node: NodeId,
-        value: Value,
-        storage: MTy,
-        access: MTy,
-    ) -> EResult<Image> {
-        self.storage_image_at(file, node, value, storage, access, 0)
-    }
-
     /// Encodes `value` of type `storage` (including unsized slice or `str`
     /// storage) into a byte image when `offset..offset + needed` fits within
     /// `storage` and [`MAX_IMAGE`], propagating layout/discriminant
@@ -894,38 +954,34 @@ impl Eval<'_, '_> {
         offset: u64,
         needed: u64,
     ) -> Result<Image, super::constlayout::LErr> {
-        let resolved = self.resolve(storage).ok_or(NOT_CONSTANT)?;
-        let size = match self.cx.out.types.kind(resolved.ty) {
-            TyKind::Slice(elem) => {
-                let stride = self
-                    .layout(
-                        MTy {
-                            ty: elem,
-                            env: resolved.env,
-                        },
-                        0,
-                    )?
-                    .size;
-                let count = match value {
-                    Value::Array(_, len) | Value::Str(_, len) => u64::from(len),
-                    Value::Repeat(_, count) => count,
-                    _ => return Err(NOT_CONSTANT.into()),
-                };
-                count.checked_mul(stride).ok_or(NOT_CONSTANT)?
-            }
-            _ if resolved.ty == super::ty::STR => match value {
-                Value::Str(_, len) | Value::Array(_, len) => u64::from(len),
-                Value::Repeat(_, count) => count,
-                _ => return Err(NOT_CONSTANT.into()),
-            },
-            _ => self.layout(storage, 0)?.size,
-        };
+        let size = self.storage_size(value, storage)?;
         if offset.checked_add(needed).is_none_or(|end| end > size) || size > MAX_IMAGE {
             return Err(NOT_CONSTANT.into());
         }
         let mut image = Image::new(size, self.cx.platform());
         self.encode(value, storage, &mut image, 0, 0)?;
         Ok(image)
+    }
+
+    /// The bytes of `value` of type `storage`, a slice's or string's from
+    /// its length.
+    pub(super) fn storage_size(
+        &self,
+        value: Value,
+        storage: MTy,
+    ) -> Result<u64, super::constlayout::LErr> {
+        let resolved = self.resolve(storage).ok_or(NOT_CONSTANT)?;
+        let elem = match self.cx.out.types.kind(resolved.ty) {
+            TyKind::Slice(ty) => MTy {
+                ty,
+                env: resolved.env,
+            },
+            _ if resolved.ty == super::ty::STR => MTy::closed(super::ty::U8),
+            _ => return Ok(self.layout(storage, 0)?.size),
+        };
+        let stride = self.layout(elem, 0)?.size;
+        let size = super::constptr::length(value).and_then(|len| len.checked_mul(stride));
+        Ok(size.ok_or(NOT_CONSTANT)?)
     }
 
     /// The byte image of `value` of type `storage` (including unsized slice
@@ -943,53 +999,6 @@ impl Eval<'_, '_> {
         let needed = self.layout(access, 0).map_err(layout)?.size;
         self.slice_storage_image(value, storage, offset, needed)
             .map_err(layout)
-    }
-
-    /// `write_bytes::<access>(dst, byte, count)`: `count` values of
-    /// `access` from `dst`, each of `byte`s.
-    pub(super) fn write_bytes(
-        &self,
-        file: u32,
-        node: NodeId,
-        (dst, access): (Value, MTy),
-        byte: u8,
-        count: u64,
-    ) -> EResult<Value> {
-        let Value::Mut(p) = dst else {
-            return Err(self.error(file, node, super::constintrinsic::NOT_IMPLEMENTED));
-        };
-        let place = self.pointee(file, node, p)?;
-        if place.readonly {
-            return Err(self.error(file, node, NOT_CONSTANT));
-        }
-        if count == 0 {
-            return Ok(Value::Unit);
-        }
-        let layout = |e| self.layout_error(file, node, e, false);
-        let size = self.layout(access, 0).map_err(layout)?.size;
-        let total = size
-            .checked_mul(count)
-            .filter(|&n| n <= MAX_IMAGE)
-            .ok_or_else(|| self.error(file, node, NOT_CONSTANT))?;
-        let value = match place.view {
-            Some(storage) => {
-                let mut image =
-                    self.storage_image(file, node, self.read(place.slot), storage, storage)?;
-                if image.len() < total {
-                    return Err(self.error(file, node, NOT_CONSTANT));
-                }
-                image.fill(0, total, byte);
-                self.decode(storage, &image, 0, 0).map_err(layout)?
-            }
-            None if count == 1 => {
-                let mut image = Image::new(size, self.cx.platform());
-                image.fill(0, size, byte);
-                self.decode(access, &image, 0, 0).map_err(layout)?
-            }
-            None => return Err(self.error(file, node, NOT_CONSTANT)),
-        };
-        self.store(file, node, place.slot, value, 0)?;
-        Ok(Value::Unit)
     }
 }
 

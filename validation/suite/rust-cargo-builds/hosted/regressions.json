@@ -1351,6 +1351,7 @@
     "pa24/tests/hosted-returned-function-pointers.json",
     "pa25/tests/hosted-const-block-promotion.json",
     "pa25/tests/hosted-const-projected-alignment.json",
+    "pa25/tests/hosted-element-pointers-in-lengths.json",
     "pa25/tests/hosted-foreign-static-borrows.json",
     "pa25/tests/hosted-generic-cell-promotion.json",
     "pa25/tests/hosted-imported-rotations.json",

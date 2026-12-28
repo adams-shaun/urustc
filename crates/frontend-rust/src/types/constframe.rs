@@ -642,15 +642,21 @@ impl Eval<'_, '_> {
             (0, _) => return Ok(Value::Ref(self.borrowed_operand(file, receiver, depth)?)),
             _ => {}
         }
+        let types = &self.cx.out.types;
         let mut value = self.place_expr(file, receiver, depth)?;
+        let mut ty = self.node_ty(file, receiver);
         for _ in 1..derefs {
             value = self.load_plain(file, receiver, value)?;
+            ty = match types.kind(ty) {
+                TyKind::Reference { referent, .. } => referent,
+                _ => return Err(self.error(file, receiver, NOT_CONSTANT)),
+            };
         }
         // A reborrow of a shared reference is that reference.
         if borrow == 1 && matches!(value, Value::Ref(_)) {
             return Ok(value);
         }
-        value = self.load_plain(file, receiver, value)?;
+        value = self.load_through(file, receiver, value, ty)?;
         Ok(match borrow {
             1 => Value::Ref(self.push(value)),
             _ => value,
@@ -1110,7 +1116,19 @@ impl Eval<'_, '_> {
         depth: u32,
     ) -> EResult<()> {
         let range = |first: u32, len: u32| Some((first, len));
-        let same = match (self.read(slot), value) {
+        let held = self.read(slot);
+        // A repeat fills an array's cells: a pointer to one sees it.
+        if let (Value::Array(old, len), Value::Repeat(element, count)) = (held, value)
+            && u64::from(len) == count
+            && depth <= TERM_DEPTH
+        {
+            self.charge_steps(count.div_ceil(2))?;
+            for at in old..old + len {
+                self.store(file, node, Slot::Arena(at), self.get(element), depth + 1)?;
+            }
+            return Ok(());
+        }
+        let same = match (held, value) {
             (Value::Tuple(old, n), Value::Tuple(new, m)) if n == m && n > 0 => {
                 range(old, n).zip(range(new, n))
             }

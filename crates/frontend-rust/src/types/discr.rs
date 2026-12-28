@@ -1655,7 +1655,7 @@ impl Eval<'_, '_> {
         if let (Value::Mut(_), TyKind::Reference { mutable: false, .. }) =
             (value, self.cx.out.types.kind(borrow))
         {
-            return self.shared_snapshot(file, node, value);
+            return self.shared_snapshot(file, node, value, borrow);
         }
         Ok(value)
     }
@@ -2265,6 +2265,8 @@ impl Eval<'_, '_> {
                 let int = ty::as_int(target).expect("an integer target");
                 Value::Int(quad_to_int(bits, int, self.cx.platform()), int)
             }
+            // An array's reference is its slice's.
+            (CastKind::Coercion, Value::Ref(_) | Value::Mut(_)) => v,
             // A raw pointer from an address keeps it across thin casts;
             // one from a reference, a function or another raw pointer is
             // opaque here (pointer constants: `const P: *const u8 = 8 as

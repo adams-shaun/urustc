@@ -16,8 +16,8 @@
 //! declared intrinsics ([`super::constintrinsic`]; one the machine does
 //! not know runs its fallback body), other templates and the crate's own
 //! `const fn`s, and a trait's member by its impl. A form outside these (a
-//! `const` destructor to run, [`super::constdestroy`]; a slice's pointer
-//! arithmetic) stops the evaluation with [`IMPORTED_BODY`], as does a
+//! `const` destructor to run, [`super::constdestroy`]; a store through a
+//! shared reference) stops the evaluation with [`IMPORTED_BODY`], as does a
 //! function without a template.
 //!
 //! A fault in a template (an overflow, an index out of bounds, the step
@@ -501,7 +501,11 @@ impl Eval<'_, '_> {
                     Some(cell) => Ok(At::Cell(cell)),
                     None => Err(self.error(file, node, super::constval::OUT_OF_BOUNDS)),
                 },
-                Value::Mut(p) => Ok(At::Storage(self.pointee(file, node, p)?)),
+                Value::Mut(p) => {
+                    let access = self.place_ty(a, place);
+                    let to = self.pointed_place((file, node), p, access, stored)?;
+                    Ok(At::Storage(to))
+                }
                 _ => Err(self.unsupported(a)),
             };
         }
@@ -560,6 +564,30 @@ impl Eval<'_, '_> {
                     u128::from(count - u64::from(offset)),
                     stored,
                 )
+            }
+            // A subslice stored to is a slice of its array's own cells.
+            (ProjKind::Subslice { prefix, suffix }, Value::Array(..) | Value::Repeat(..))
+                if stored && let Some(slot) = slot =>
+            {
+                let first = match value {
+                    Value::Array(first, len) => Some((first, u64::from(len))),
+                    Value::Repeat(element, count) => {
+                        let first = self.split_repeat(file, node, element, count)?;
+                        self.escape(slot);
+                        self.write(slot, Value::Array(first, count as u32));
+                        Some((first, count))
+                    }
+                    _ => None,
+                };
+                let cut = u64::from(prefix) + u64::from(suffix);
+                match first {
+                    Some((first, len)) if cut <= len => {
+                        let part = Value::Array(first + prefix, (len - cut) as u32);
+                        let cell = self.push(part);
+                        Ok(At::Storage(constmem::Place::plain(Slot::Arena(cell))))
+                    }
+                    _ => Err(self.unsupported(a)),
+                }
             }
             // The parts of a subslice are its array's, string's or repeat's.
             (ProjKind::Subslice { prefix, suffix }, Value::Array(first, len))

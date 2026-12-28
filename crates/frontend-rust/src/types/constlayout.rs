@@ -185,11 +185,13 @@ struct Group {
 }
 
 /// A value's bytes, each uninitialized (0), a number (1) or part of a
-/// pointer (2), whose values are kept by offset.
+/// pointer (2), whose values are kept by offset. A slice's or string's
+/// pointer, whose length follows it as a number, keeps its pointee too: it
+/// is read as that type only.
 pub(super) struct Image {
     bytes: Vec<u8>,
     state: Vec<u8>,
-    pointers: Vec<(u64, Value)>,
+    pointers: Vec<(u64, Value, Option<MTy>)>,
     /// The bytes of a pointer.
     word: usize,
 }
@@ -233,10 +235,10 @@ impl Image {
         self.state[at..at + width].fill(1);
     }
 
-    fn write_pointer(&mut self, at: u64, value: Value) {
+    fn write_pointer(&mut self, at: u64, value: Value, wide: Option<MTy>) {
         let at_ = at as usize;
         self.state[at_..at_ + self.word].fill(2);
-        self.pointers.push((at, value));
+        self.pointers.push((at, value, wide));
     }
 
     /// The number in `width` bytes at `at`.
@@ -253,8 +255,9 @@ impl Image {
         Ok(u128::from_le_bytes(word))
     }
 
-    /// The pointer at `at`: `Ok(None)` for a number there.
-    fn read_pointer(&self, at: u64) -> Result<Option<Value>, &'static str> {
+    /// The pointer at `at`, and a wide one's pointee: `Ok(None)` for a
+    /// number there.
+    fn read_pointer(&self, at: u64) -> Result<Option<(Value, Option<MTy>)>, &'static str> {
         let range = at as usize..at as usize + self.word;
         if self.state[range.clone()].contains(&0) {
             return Err(UNINIT);
@@ -266,9 +269,9 @@ impl Image {
             .pointers
             .iter()
             .rev()
-            .find(|&&(offset, _)| offset == at)
+            .find(|&&(offset, ..)| offset == at)
         {
-            Some(&(_, value)) => Ok(Some(value)),
+            Some(&(_, value, wide)) => Ok(Some((value, wide))),
             None => Err(SYMBOLIC),
         }
     }
@@ -466,6 +469,21 @@ impl Eval<'_, '_> {
             },
             None => true,
         }
+    }
+
+    /// The length of the slice or string that wide pointer `value` addresses.
+    fn wide_length(&self, value: Value) -> Option<u64> {
+        super::constptr::length(match value {
+            Value::Ref(at) => self.get(at),
+            Value::Mut(p) if p.view().is_none() => match p.serial {
+                NONE => self.get(p.at),
+                serial if self.local_serial(p.at) == Some(serial) => {
+                    self.read(super::constframe::Slot::Local(p.at))
+                }
+                _ => return None,
+            },
+            _ => return None,
+        })
     }
 
     /// The field types of variant `v` under `env`.
@@ -955,6 +973,7 @@ impl Eval<'_, '_> {
             (TyKind::Pattern { base, .. }, value) => {
                 self.encode_in(value, MTy { ty: base, env }, image, at, depth + 1)?
             }
+            (TyKind::Tuple(List::EMPTY), Value::Unit) => {}
             (TyKind::Tuple(list), Value::Tuple(first, len)) => {
                 let fields: Vec<MTy> = types.list(list).iter().map(|&ty| MTy { ty, env }).collect();
                 self.encode_fields(
@@ -1036,11 +1055,20 @@ impl Eval<'_, '_> {
                 }
                 | TyKind::Pointer { pointee, .. },
                 Value::Ref(_) | Value::Ptr | Value::Mut(_),
-            ) if self.is_thin(MTy { ty: pointee, env }) => image.write_pointer(at, value),
+            ) => {
+                let pointee = MTy { ty: pointee, env };
+                if self.is_thin(pointee) {
+                    image.write_pointer(at, value, None);
+                } else {
+                    let len = self.wide_length(value).ok_or(NOT_CONSTANT)?;
+                    image.write_pointer(at, value, Some(self.kept(pointee)));
+                    image.write(at + self.word(), u128::from(len), self.word());
+                }
+            }
             (TyKind::Pointer { .. }, Value::Address(bits)) => {
                 image.write(at, u128::from(bits), self.word())
             }
-            (TyKind::Function { .. }, Value::Fn(_)) => image.write_pointer(at, value),
+            (TyKind::Function { .. }, Value::Fn(_)) => image.write_pointer(at, value, None),
             _ => return Err(NOT_CONSTANT.into()),
         }
         Ok(())
@@ -1268,7 +1296,8 @@ impl Eval<'_, '_> {
             {
                 let reference = matches!(types.kind(m.ty), TyKind::Reference { .. });
                 match image.read_pointer(at)? {
-                    Some(value) => value,
+                    Some((value, None)) => value,
+                    Some(_) => return Err(SYMBOLIC.into()),
                     None if reference => {
                         // Any aligned address but null has a value without
                         // bytes.
@@ -1282,6 +1311,21 @@ impl Eval<'_, '_> {
                         Value::Ref(self.push(self.decode_in(pointee, &nothing, 0, depth + 1)?))
                     }
                     None => Value::Address(image.read(at, self.word())? as u64),
+                }
+            }
+            TyKind::Reference {
+                referent: pointee, ..
+            }
+            | TyKind::Pointer { pointee, .. } => {
+                let len = image.read(at + self.word(), self.word())?;
+                match image.read_pointer(at)? {
+                    Some((value, Some(own)))
+                        if self.same_ty(own, MTy { ty: pointee, env }, 0)
+                            && self.wide_length(value).map(u128::from) == Some(len) =>
+                    {
+                        value
+                    }
+                    _ => return Err(NOT_CONSTANT.into()),
                 }
             }
             _ => return Err(NOT_CONSTANT.into()),
@@ -1535,6 +1579,60 @@ impl Eval<'_, '_> {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// Whether destroying a value of `m` runs code (rustc's `needs_drop`):
+    /// a type with a destructor or an element that has one, and a trait
+    /// object. A union, a `ManuallyDrop` and an empty array run none.
+    pub(super) fn needs_drop(&self, m: MTy, depth: u32) -> LResult<bool> {
+        if depth > LAYOUT_DEPTH {
+            return Err(NOT_CONSTANT.into());
+        }
+        let types = &self.cx.out.types;
+        let m = self.resolve(m).ok_or(NOT_CONSTANT)?;
+        let env = m.env;
+        let any = |fields: &mut dyn Iterator<Item = MTy>| {
+            for field in fields {
+                if self.needs_drop(field, depth + 1)? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        };
+        match types.kind(m.ty) {
+            TyKind::Prim(_)
+            | TyKind::Never
+            | TyKind::Foreign { .. }
+            | TyKind::Pattern { .. }
+            | TyKind::Reference { .. }
+            | TyKind::Pointer { .. }
+            | TyKind::Function { .. }
+            | TyKind::FnItem { .. } => Ok(false),
+            TyKind::Dynamic { .. } => Ok(true),
+            TyKind::Tuple(list) => any(&mut types.list(list).iter().map(|&ty| MTy { ty, env })),
+            TyKind::Slice(elem) => self.needs_drop(MTy { ty: elem, env }, depth + 1),
+            TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } => {
+                Ok(self.array_lanes(m).ok_or(NOT_CONSTANT)? != 0
+                    && self.needs_drop(MTy { ty: elem, env }, depth + 1)?)
+            }
+            TyKind::Adt { def, targs, .. } => {
+                let adts = &self.cx.out.records;
+                let adt = adts.adts[self.adt_index(def)? as usize];
+                if def == adts.manually_drop {
+                    return Ok(false);
+                }
+                if adt.drop != NONE || adt.is_union {
+                    return Ok(adt.drop != NONE);
+                }
+                let mark = self.env_mark();
+                let env = self.push_env(targs, env);
+                let needs = any(&mut (adt.first..adt.first + adt.count)
+                    .flat_map(|v| self.variant_fields(v, env)));
+                self.env_release(mark);
+                needs
+            }
+            _ => Err(NOT_CONSTANT.into()),
+        }
     }
 
     /// The length of array type `m` (resolved).

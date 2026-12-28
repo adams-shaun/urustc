@@ -130,6 +130,20 @@ constant's type can depend on such a number, so both of your evaluators need
 it. A reference to a type without bytes may be any aligned address but null,
 and reading through it reads nothing.
 
+[A pointer to an element](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-element-pointers-in-lengths/main.rs)
+keeps its whole array as the storage and an offset in it: `add` moves the
+offset inside the array or to its end, and nowhere else. A store through the
+pointer must be seen by every other pointer to the array, so a subslice such
+as a half of `split_at_mut` names the same elements and copies none. `copy`
+reads all its elements before it stores the first, as its ranges may overlap.
+Those of `copy_nonoverlapping` may not. An access as another type goes
+through the bytes, at an address that is aligned for that type. A pointer to
+an array of `u8` may not read a `u32`, whatever the address turns out to be.
+A cast to a transparent wrapper of the element, such as `*const Letter` for
+`struct Letter(u8)`, stays a pointer into the array and can make a slice.
+A slice or string made of a part of the array has the length of that part,
+not of the storage.
+
 A constant can [unsize a struct around a pointer](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-unsized-pointer-structs/main.rs),
 such as a `NonNull<[T; 2]>` that becomes a `NonNull<[T]>`. Rebuild it field
 by field at the target's offsets, and give the pointer its length or vtable.

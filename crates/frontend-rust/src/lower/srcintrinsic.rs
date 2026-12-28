@@ -24,7 +24,8 @@
 //! its address (bounds are a read's to check); `ptr_offset_from::<T>(to,
 //! from)` and its unsigned form the elements between two pointers into one
 //! object ([`super::constptr`]); `ptr_guaranteed_cmp` what is
-//! known of two addresses ([`super::constptr`]); the `simd_*` lane kernels
+//! known of two addresses ([`super::constptr`]); `black_box` its operand;
+//! the `simd_*` lane kernels
 //! [`super::constsimd`]'s. Any other intrinsic stops the evaluation as
 //! outside the profile.
 
@@ -76,6 +77,8 @@ impl Lower<'_> {
             ("copy_nonoverlapping", _) => return self.ev_ptr_call(e, id, PTR_COPY_NONOVERLAPPING),
             ("write_bytes", _) => return self.ev_ptr_call(e, id, PTR_WRITE_BYTES),
             ("unreachable", _) => return Err(Stop::Fault(REACHED)),
+            // The optimizer's barrier has no part in an evaluation.
+            ("black_box", &[x]) => return e.vals.get(x).cloned().ok_or(Stop::Unsupported),
             // Its operand's destruction is not run (the fallback body of
             // `select_unpredictable`).
             ("forget", _) => return Ok(Value::default()),
