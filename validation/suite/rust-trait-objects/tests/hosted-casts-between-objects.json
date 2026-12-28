@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-casts-between-objects/main.rs",
+  "source_sha256": "3cd606f8c32924a99be41881e2f899354763aefa7f5b467af7d29165ab1efc91",
+  "opponents": [
+    {
+      "cfg": "reference_to_another_object",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "another_trait",
+      "oracle": "pointer cast cannot invent or change metadata"
+    },
+    {
+      "cfg": "another_argument",
+      "oracle": "pointer cast cannot invent or change metadata"
+    },
+    {
+      "cfg": "another_value",
+      "oracle": "pointer cast cannot invent or change metadata"
+    },
+    {
+      "cfg": "no_vtable",
+      "oracle": "pointer cast cannot invent or change metadata"
+    },
+    {
+      "cfg": "more_auto_traits",
+      "oracle": "pointer cast cannot invent or change metadata"
+    },
+    {
+      "cfg": "no_trait",
+      "oracle": "pointer cast cannot invent or change metadata"
+    },
+    {
+      "cfg": "longer_bound",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "another_lifetime",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "49\n49\n4\n1\n49\n49\n"
+}

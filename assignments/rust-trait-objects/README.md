@@ -240,6 +240,17 @@ Before unsizing a shared reference, a covariant field can use a
 [an invariant field](../../validation/suite/rust-trait-objects/tests/spec/lifetimes/shorten-view-invariant.rs)
 separately. Exercise a virtual call through the resulting object.
 
+A cast [between raw pointers to objects](../../validation/suite/rust-trait-objects/tests/spec/hosted-casts-between-objects/main.rs)
+that is no unsizing or upcast keeps the vtable, as in `*const dyn Shape` to
+`*const Named<dyn Shape>`. The vtable must fit the target's object. Require the
+same trait with the same arguments and associated types, and no auto trait that
+the source lacks. Two objects with auto traits only always fit, since their
+vtables hold no methods. A thin pointer has no vtable to give. In the region
+check, the trait's lifetime arguments are equal, and the target's bound is no
+longer than the source's. These rules are for raw pointers alone. A reference
+is coerced by its cast, also where only auto traits differ, as in `&mut (dyn
+Shape + Send)` to `*mut dyn Shape`.
+
 ## Runtime and text contract
 
 Use rust-procedural-lowering's `rustgm --emit-lowir` interface and input/output options.

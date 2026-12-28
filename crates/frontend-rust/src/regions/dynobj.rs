@@ -385,6 +385,70 @@ impl Rx<'_> {
         None
     }
 
+    /// Relates pointees `x` and `y` of a cast between raw pointers where
+    /// `y` ends in an object: the type in `x` that unsizes to it outlives
+    /// its bound, and an object in `x`, whose vtable the pointer keeps, has
+    /// the same arguments and no shorter bound (`dyn Tr<'a> + 'b` as `dyn
+    /// Tr<'c> + 'd` needs `'a == 'c` and `'b: 'd`). The cast relates nothing
+    /// else.
+    pub(super) fn relate_pointees(&mut self, x: RTy, y: RTy, source: u32) {
+        let Some(object) = self.object_in(y) else {
+            return;
+        };
+        let (mut p, mut q) = (x, y);
+        while let (TyKind::Adt { def, .. }, TyKind::Adt { def: d, .. }) =
+            (self.rt.kind(p), self.rt.kind(q))
+            && def == d
+            && let (Some(a), Some(b)) = (self.last_part(p), self.last_part(q))
+        {
+            (p, q) = (a, b);
+        }
+        if q == object && !matches!(self.rt.kind(p), TyKind::Dynamic { .. }) {
+            return self.relate(p, object, Variance::Co, source);
+        }
+        if let Some(from) = self.object_in(x)
+            && let TyKind::Dynamic { region: r1, .. } = self.rt.kind(from)
+            && let TyKind::Dynamic { region: r2, .. } = self.rt.kind(object)
+        {
+            self.regions(r1, r2, Variance::Co, source);
+            self.relate_principals(from, object, Variance::Co, source);
+        }
+    }
+
+    /// The object that pointee `ty` is or ends in.
+    fn object_in(&mut self, mut ty: RTy) -> Option<RTy> {
+        for _ in 0..64 {
+            if let TyKind::Dynamic { .. } = self.rt.kind(ty) {
+                return Some(ty);
+            }
+            ty = self.last_part(ty)?;
+        }
+        None
+    }
+
+    /// The last component of tuple `ty`, or a struct's last field.
+    fn last_part(&mut self, ty: RTy) -> Option<RTy> {
+        let typed = self.typed;
+        match self.rt.kind(ty) {
+            TyKind::Tuple(items) => self.rt.list(items).last().copied(),
+            TyKind::Adt { def, args, targs } => {
+                if let Some(at) = typed.adts.tail_param(&typed.types, def) {
+                    return self.rt.list(targs).get(at as usize).copied();
+                }
+                let record = *typed.adts.of_def.get(&def)?;
+                let a = &typed.adts.adts[record as usize];
+                if a.is_enum {
+                    return None;
+                }
+                let last = typed.adts.variant_fields(a.first).last()?.ty;
+                let args = self.region_args(args);
+                let template = self.rt.import_same(&typed.types, last);
+                Some(self.rt.substitute_all(template, &args, targs))
+            }
+            _ => None,
+        }
+    }
+
     /// Whether pointee `x` unsizes to an object in `y`: `y` an object, or
     /// both the same struct whose tail parameters (through nested
     /// structs') do.

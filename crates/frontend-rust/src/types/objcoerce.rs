@@ -891,6 +891,12 @@ impl Body<'_, '_> {
             if dynamic && self.same_shape(T::canon(xc), T::canon(yc)) {
                 return Ok(());
             }
+            // One raw pointer keeps the other's vtable where it serves the
+            // target (`*mut dyn Send` as `*mut dyn Sync`).
+            let raw = matches!(self.view(from), View::Pointer(..));
+            if dynamic && raw && self.keeps_vtable(xc, yc) {
+                return Ok(());
+            }
             // An unsized pointee is no unsizing source: its goal fails
             // (the reference's cast diagnostic).
             if !dynamic && !self.cx.out.types.is_sized(xc) && !self.sized_by_clause(xc) {

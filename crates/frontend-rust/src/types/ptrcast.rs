@@ -8,8 +8,9 @@
 //! one normalized), and the open tail's own kind for a `?Sized`
 //! parameter or an open projection. A raw pointer casts to a thin
 //! pointer from any kind, and to a wide one only from the same kind
-//! (rustc's `check_ptr_ptr_cast`); only thin pointers cast to integers
-//! and from them. A raw pointer cast whose pointees unsize (an array to
+//! (rustc's `check_ptr_ptr_cast`), whose vtable also has to serve the
+//! target's object ([`Body::keeps_vtable`]); only thin pointers cast to
+//! integers and from them. A raw pointer cast whose pointees unsize (an array to
 //! a slice, directly or as a struct's final field under rustc's struct
 //! `Unsize` rule, [`super::unsize`]) is that coercion: it builds the
 //! metadata, cannot strengthen mutability, and needs equal elements.
@@ -26,6 +27,8 @@
 
 use super::adt::Adts;
 use super::body::{Body, CAST};
+use super::infer::T;
+use super::objcoerce::open_object;
 use super::refcast::NOT_SCALAR as OPERATION;
 use super::tails::Tail;
 use super::ty::{self, TyId, TyKind, Types};
@@ -148,16 +151,18 @@ impl Body<'_, '_> {
         source: TyId,
         target: TyId,
     ) -> Result<CastKind, &'static str> {
-        let assumed = match (
+        let (mut assumed, mut coerced) = (false, false);
+        if let (
+            TyKind::Reference { referent: p, .. } | TyKind::Pointer { pointee: p, .. },
+            TyKind::Pointer { pointee: q, .. },
+        ) = (
             self.cx.out.types.kind(source),
             self.cx.out.types.kind(target),
         ) {
-            (
-                TyKind::Reference { referent: p, .. } | TyKind::Pointer { pointee: p, .. },
-                TyKind::Pointer { pointee: q, .. },
-            ) => self.unsize_assumed(p, q),
-            _ => false,
-        };
+            assumed = self.unsize_assumed(p, q);
+            let raw = matches!(self.cx.out.types.kind(source), TyKind::Pointer { .. });
+            coerced = self.object_pointee(q) && self.unsizes_to_object(p, q, raw);
+        }
         let types = &self.cx.out.types;
         let int = ty::as_int(target).is_some();
         let pointer = match types.kind(target) {
@@ -198,7 +203,7 @@ impl Body<'_, '_> {
             (
                 TyKind::Reference { referent: p, .. } | TyKind::Pointer { pointee: p, .. },
                 TyKind::Pointer { pointee: q, .. },
-            ) if !super::assoc::same_erased(types, p, q) && (assumed || self.object_pointee(q)) => {
+            ) if !super::assoc::same_erased(types, p, q) && (assumed || coerced) => {
                 return Ok(CastKind::Coercion);
             }
             _ => {}
@@ -294,6 +299,51 @@ impl Body<'_, '_> {
         }
     }
 
+    /// Whether the typer made the cast of a pointer to `p` as one to `q`,
+    /// whose tail is an object, an unsizing or upcast of the tails they
+    /// have in the same place ([`Body::object_cast`]). Only a `raw` pointer
+    /// keeps its vtable instead: a reference to `dyn Tr + Send` coerces to
+    /// a pointer to `dyn Tr`.
+    fn unsizes_to_object(&mut self, p: TyId, q: TyId, raw: bool) -> bool {
+        let Some((_, x, y)) = self.object_tail(T::canon(p), T::canon(q)) else {
+            return false;
+        };
+        let Some(x) = x.as_canon() else {
+            return false;
+        };
+        match self.cx.out.types.kind(x) {
+            TyKind::Dynamic { .. } => !(raw && self.keeps_vtable(x, y)),
+            _ => self.cx.out.types.is_sized(x) || self.sized_by_clause(x),
+        }
+    }
+
+    /// Whether the vtable that a raw pointer has for object `x` serves as
+    /// one of object `y`, whatever types hold them (`*mut dyn A` as `*mut
+    /// W<dyn A>`): both have the same trait with the same arguments and
+    /// associated types, and `y` no auto trait that `x` lacks, or neither
+    /// has any but auto traits, whose vtables call nothing.
+    pub(super) fn keeps_vtable(&mut self, x: TyId, y: TyId) -> bool {
+        let types = &mut self.cx.out.types;
+        let (Some(a), Some(b)) = (open_object(types, x), open_object(types, y)) else {
+            return false;
+        };
+        let none = crate::names::NONE;
+        if a.principal == none || b.principal == none {
+            return a.principal == b.principal;
+        }
+        let types = &self.cx.out.types;
+        let same = |(&p, &q): (&TyId, &TyId)| super::assoc::same_erased(types, p, q);
+        if a.principal != b.principal
+            || a.assoc != b.assoc
+            || a.targs.len() != b.targs.len()
+            || !a.targs.iter().zip(&b.targs).all(same)
+        {
+            return false;
+        }
+        let refs = self.object_bounds(x, false);
+        (b.autos.iter()).all(|&auto| a.autos.contains(&auto) || refs.iter().any(|r| r.def == auto))
+    }
+
     fn raw_to_raw(
         &mut self,
         (m1, p): (bool, TyId),
@@ -312,6 +362,14 @@ impl Body<'_, '_> {
         match (self.meta(p), self.meta(q)) {
             (Meta::Thin, Meta::Thin) => Ok(CastKind::PointerToPointer),
             (_, Meta::Thin) => Ok(CastKind::PointerToThin),
+            (Meta::Vtable, Meta::Vtable) => {
+                match (self.cx.storage_tail(p), self.cx.storage_tail(q)) {
+                    (Tail::Object(x), Tail::Object(y)) if self.keeps_vtable(x, y) => {
+                        Ok(CastKind::PointerToPointer)
+                    }
+                    _ => Err(INVENT),
+                }
+            }
             (from, to) if from == to => Ok(CastKind::PointerToPointer),
             _ => Err(INVENT),
         }

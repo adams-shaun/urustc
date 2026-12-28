@@ -2731,9 +2731,11 @@ impl<'r, 'a> Walk<'r, 'a> {
             (TyKind::Function { .. } | TyKind::Closure { .. }, TyKind::Function { .. }) => {
                 self.coerce(value, v, target, false)
             }
-            // A raw pointer's unsizing owes what the object's traits need.
-            (TyKind::Pointer { .. }, TyKind::Pointer { .. }) => {
-                self.object_needs(value, v.ty, target)
+            // A raw pointer's unsizing owes what the object's traits need,
+            // and one object's vtable is another's at the same lifetimes.
+            (TyKind::Pointer { pointee: x, .. }, TyKind::Pointer { pointee: y, .. }) => {
+                self.object_needs(value, v.ty, target);
+                self.rx.relate_pointees(x, y, value.index());
             }
             // A reference cast to a raw pointer coerces as at a coercion
             // site: its referent relates to the pointee (`&'a u8` as
