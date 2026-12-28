@@ -637,16 +637,18 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
                 None
             }
         }
-        IndexSpace::with3(
+        // The writes that no read of their slot was found for so far.
+        let mut writes: Vec<(BlockId, InstId, u32)> = Vec::new();
+        crate::compat::cpp_try!(IndexSpace::with3(
             b.blocks.len(),
             b.instructions.len(),
             b.slots.len(),
-            |blks, insts, slots| {
+            |blks, insts, slots| -> Result<(), BadAlloc> {
                 let blocks = blks.slice(&b.blocks);
                 let instructions = insts.slice(&b.instructions);
                 let escaped_d = slots.slice(&self.escaped);
                 let mut read_d = slots.slice_mut(&mut read);
-                'scan: for &blk_raw in &b.layout {
+                for &blk_raw in &b.layout {
                     let mut i = blocks[blks.expect(blk_raw)].first;
                     while let Some(id) = insts.next_link(i) {
                         let inst = &instructions[id];
@@ -659,59 +661,57 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
                                 if escaped_d[s] == 0 {
                                     unread -= 1;
                                     if unread == 0 {
-                                        break 'scan;
+                                        return Ok(());
                                     }
                                 }
                             }
                         }
+                        let target = match inst.op {
+                            Opcode::Store | Opcode::CopyObject => inst.ops[1],
+                            Opcode::ZeroInit => inst.ops[0],
+                            _ => Value::none(),
+                        };
+                        if inst.flags & IF_VOLATILE.0 == 0
+                            && let Some(slot) = slot_of(&self.address, target)
+                            && let Some(s) = slots.get(slot)
+                            && escaped_d[s] == 0
+                            && read_d[s] == 0
+                        {
+                            vector::push(&mut writes, (blk_raw, i, slot))?;
+                        }
                         i = inst.next;
                     }
                 }
+                Ok(())
             },
-        );
+        ));
         if unread == 0 {
             return Ok(());
         }
-        IndexSpace::with3(
-            b.blocks.len(),
-            b.instructions.len(),
-            b.slots.len(),
-            |blks, insts, slots| {
-                let escaped_d = slots.slice(&self.escaped);
-                let read_d = slots.slice(&read);
-                let mut blocks_d = blks.slice_mut(&mut b.blocks);
-                let mut insts_d = insts.slice_mut(&mut b.instructions);
-                for &block_raw in &b.layout {
-                    let block = blks.expect(block_raw);
-                    let mut prev = OptIdx::NONE;
-                    let mut i = blocks_d[block].first;
-                    while let Some(id) = insts.next_link(i) {
-                        let (op, next, flags, op0, op1) = {
-                            let inst = &insts_d[id];
-                            (inst.op, inst.next, inst.flags, inst.ops[0], inst.ops[1])
-                        };
-                        let remove = flags & IF_VOLATILE.0 == 0
-                            && (op == Opcode::Store
-                                || op == Opcode::CopyObject
-                                || op == Opcode::ZeroInit)
-                            && slot_of(
-                                &self.address,
-                                if op == Opcode::ZeroInit { op0 } else { op1 },
-                            )
-                            .and_then(|slot| slots.get(slot))
-                            .is_some_and(|s| escaped_d[s] == 0 && read_d[s] == 0);
-                        if remove {
-                            unlink_after_dense(&mut blocks_d, &mut insts_d, block, prev, id);
-                            increment_stores(self.c.stats);
-                            self.changed = true;
-                        } else {
-                            prev = id.opt();
-                        }
-                        i = next;
+        writes.retain(|&(_, _, slot)| read[slot as usize] == 0);
+        IndexSpace::with2(b.blocks.len(), b.instructions.len(), |blks, insts| {
+            let mut blocks_d = blks.slice_mut(&mut b.blocks);
+            let mut insts_d = insts.slice_mut(&mut b.instructions);
+            for writes in writes.chunk_by(|a, b| a.0 == b.0) {
+                let block = blks.expect(writes[0].0);
+                let mut writes = writes.iter().map(|write| write.1).peekable();
+                let mut prev = OptIdx::NONE;
+                let mut i = blocks_d[block].first;
+                while writes.peek().is_some()
+                    && let Some(id) = insts.next_link(i)
+                {
+                    let next = insts_d[id].next;
+                    if writes.next_if_eq(&i).is_some() {
+                        unlink_after_dense(&mut blocks_d, &mut insts_d, block, prev, id);
+                        increment_stores(self.c.stats);
+                        self.changed = true;
+                    } else {
+                        prev = id.opt();
                     }
+                    i = next;
                 }
-            },
-        );
+            }
+        });
         Ok(())
     }
     #[inline(never)]
