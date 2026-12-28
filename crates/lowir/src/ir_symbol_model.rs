@@ -273,6 +273,7 @@ impl MetadataKey {
     pub const Visibility: Self = Self(33);
     pub const NoBuiltin: Self = Self(34);
     pub const Avx2: Self = Self(35);
+    pub const Below: Self = Self(36);
 }
 
 pub const kSymbolRoleCount: u32 = SR_XSTATE_QUERY.0 as u32 + 1;
@@ -299,7 +300,7 @@ pub const kIndexProjectionKindCount: u32 = IPK_FIELD.0 as u32 + 1;
 
 pub const kEightbyteClassCount: u32 = EB_SSEUP.0 as u32 + 1;
 
-pub const kMetadataKeyCount: u32 = MetadataKey::Avx2.0 as u32 + 1;
+pub const kMetadataKeyCount: u32 = MetadataKey::Below.0 as u32 + 1;
 
 pub fn spelling_SymbolRole(value: SymbolRole) -> &'static CStr {
     static kRoles: [&CStr; kSymbolRoleCount as usize] = [
@@ -448,6 +449,7 @@ pub fn spelling_MetadataKey(value: MetadataKey) -> &'static CStr {
         c"visibility",
         c"no_builtin",
         c"avx2",
+        c"below",
     ];
     kKeys[value.0 as usize]
 }
@@ -612,7 +614,7 @@ pub fn is_symbol_key(key: MetadataKey) -> bool {
         || key == MetadataKey::Avx2
 }
 pub fn is_parameter_key(key: MetadataKey) -> bool {
-    key >= MetadataKey::Pass && key <= MetadataKey::Shape
+    (key >= MetadataKey::Pass && key <= MetadataKey::Shape) || key == MetadataKey::Below
 }
 pub fn symbol_flag_key(flag: SymbolFlag) -> MetadataKey {
     if flag == SF_REPLACEABLE {
@@ -830,6 +832,9 @@ pub struct ParameterMetadata {
     pub classes: u8,
     pub shape: AggregateShape,
     pub object_bytes: u64,
+    /// An integer parameter is less than this, as an unsigned number, unless
+    /// it is zero.
+    pub below: u64,
 }
 impl Default for ParameterMetadata {
     fn default() -> Self {
@@ -839,6 +844,7 @@ impl Default for ParameterMetadata {
             classes: 0,
             shape: Default::default(),
             object_bytes: 0,
+            below: 0,
         }
     }
 }

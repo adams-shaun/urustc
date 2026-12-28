@@ -1489,6 +1489,7 @@ impl<'a, 'ctx> FieldMoves<'a, 'ctx> {
         load.r#type = Type::scalar(TypeKind::V128);
         load.ops[0] = a.ops[0];
         load.flags = 0;
+        load.immediate = 0;
         body.temps[load.result as usize].r#type = load.r#type;
         Ok(Value::temp(load.result))
     }

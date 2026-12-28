@@ -167,6 +167,13 @@ impl Range {
         let mask = width_mask(width);
         bits.wrapping_sub(first) & mask <= last.wrapping_sub(first) & mask
     }
+
+    /// The number that every valid value of a `width`-byte tag is less than,
+    /// where the valid ones do not go on from the greatest value to zero.
+    pub fn limit(&self, width: u8) -> Option<u128> {
+        let (first, last) = self.valid(width);
+        (first <= last && last < width_mask(width)).then(|| last + 1)
+    }
 }
 
 /// How the end of a type's storage may lack a size.
@@ -630,6 +637,23 @@ mod tests {
         // 300 variants need two bytes.
         let e = enumerate(&vec![vec![]; 300], (0, 299), 1);
         assert!(matches!(e.tag, Tag::Discriminant(IntTy::U16)));
+    }
+
+    #[test]
+    fn limits_of_tags() {
+        let limit = |values: &[i128], width| {
+            let range = Range::of(values.iter().map(|&value| Some(value))).unwrap();
+            range.limit(width)
+        };
+        assert_eq!(limit(&[0, 1, 2], 1), Some(3));
+        assert_eq!(limit(&[1, 2, 3], 4), Some(4));
+        // Negative ones are great ones.
+        assert_eq!(limit(&[-3, -2], 1), Some(255));
+        assert_eq!(limit(&[-1, 0, 1], 1), None);
+        // From 100 up to -100, or over zero from 200 to 50.
+        assert_eq!(limit(&[-100, 100], 1), Some(157));
+        assert_eq!(limit(&[0, 50, 200, 255], 1), None);
+        assert_eq!(limit(&[0, 255], 1), None);
     }
 
     #[test]

@@ -919,6 +919,16 @@ test, and `fits` and `words` ask the count. The product in `release_wrapping`
 can be zero for a count that is not. A change of the operands of a product, or a
 move to where it did not run, has to drop `exact` as it drops `nowrap`.
 
+In `795-an-integer-that-says-what-it-is-less-than` (`tests/regression/o2`), a
+load and a parameter say what their integer is
+[`below`](../lowir/lowir.md#instruction-facts). Start the range of the value
+there: `cases` and `given` then need no test, and their masks change nothing.
+`tighter` keeps its test, as 3 is allowed. In `moved`, the load can leave the
+loop, but the loop may never reach it, and here the memory holds 7. Drop the
+limit when you move the load. Otherwise the test of the other load, which reads
+the same bytes, is decided wrongly. A load that you make wider or narrower or
+turn into another instruction loses its limit too.
+
 In `717-two-counters`, `at` counts up from zero in `filled` while `left`
 counts down from `count`, and the loop goes on while `left` is not zero. The
 two always add up to `count`, so at O3 `at < count` needs no test in the
@@ -1532,7 +1542,7 @@ pass:
 - Count what every admission rule excludes. A rule that skips a function
   for its size, its exception handling or a call in a loop costs nothing on
   the fixtures and may exclude most of a real program; know the fraction.
-- Keep facts that cost nothing to keep. `typed`, `nowrap`, `exact` and `inbounds` come
+- Keep facts that cost nothing to keep. `typed`, `nowrap`, `exact`, `below` and `inbounds` come
   from the lowering (`../pa8/lowir.md`, "Instruction Facts"); an optimizer
   that preserves them through copies and drops them where it speculates can
   use `typed` to keep a value in a register across a store of another type.

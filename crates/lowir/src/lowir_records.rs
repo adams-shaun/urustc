@@ -157,6 +157,22 @@ impl Instruction {
     pub fn set_index_bounds(&mut self, bounds: IndexBounds) {
         self.order = MemoryOrder(bounds.0);
     }
+    /// The number that a load says its integer is less than.
+    #[inline]
+    pub fn limit(&self) -> Option<u64> {
+        (self.op == Opcode::Load && self.immediate != 0).then_some(self.immediate as u64)
+    }
+    /// Takes back what holds only where the instruction ran so far, as it is to
+    /// run on other paths too.
+    #[inline]
+    pub fn speculate(&mut self) {
+        self.flags &= !(IF_NO_WRAP.0 | IF_EXACT.0 | IF_NONNULL.0);
+        match self.op {
+            Opcode::Index => self.set_index_bounds(IndexBounds::None),
+            Opcode::Load => self.immediate = 0,
+            _ => {}
+        }
+    }
 }
 #[repr(C)]
 #[derive(Clone, Copy, Default)]

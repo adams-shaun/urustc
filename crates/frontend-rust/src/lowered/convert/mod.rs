@@ -283,6 +283,10 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
             let metadata = &mut self.program.parameters[place].metadata;
             metadata.object_bytes = fact.bytes();
             (metadata.pass, metadata.alias) = match fact {
+                ParamFact::Below(limit) => {
+                    metadata.below = limit;
+                    continue;
+                }
                 ParamFact::Result(_) => (ir::PPM_INDIRECT_RESULT, ir::PALM_EXCLUSIVE_RESULT),
                 ParamFact::Place => (ir::PPM_INDIRECT_RESULT, ir::PALM_DEFAULT),
                 ParamFact::Unaliased(_) => (ir::PPM_DIRECT, ir::PALM_EXCLUSIVE),

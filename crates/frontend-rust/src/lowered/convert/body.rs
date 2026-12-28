@@ -141,6 +141,7 @@ impl Scratch {
                     | Inst::Element { dst, .. }
                     | Inst::IndexOf { dst, .. }
                     | Inst::LoadPtr { dst, .. }
+                    | Inst::LoadBelow { dst, .. }
                     | Inst::LoadVolatile { dst, .. }
                     | Inst::VaArg { dst, .. }
                     | Inst::Vector { dst, .. }
@@ -478,6 +479,17 @@ impl BodyWriter<'_> {
             Inst::LoadPtr { dst, ty, ptr } => {
                 let mut record = self.defining(Opcode::Load, ty, dst);
                 record.ops[0] = self.value(ptr, pointer, Some(0));
+                record
+            }
+            Inst::LoadBelow {
+                dst,
+                ty,
+                ptr,
+                limit,
+            } => {
+                let mut record = self.defining(Opcode::Load, ty, dst);
+                record.ops[0] = self.value(ptr, pointer, Some(0));
+                record.immediate = limit.get() as i64;
                 record
             }
             Inst::LoadVolatile { dst, ty, ptr } => {

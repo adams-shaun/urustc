@@ -2062,11 +2062,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                         let previous = previous_in_block(body, pre, r!(body, blocks, pre).last);
                         insert_after(body, pre, previous, s);
                         if !on_entry {
-                            w!(body, instructions, s).flags &=
-                                !(IF_NO_WRAP.0 | IF_EXACT.0 | IF_NONNULL.0);
-                            if r!(body, instructions, s).op == Opcode::Index {
-                                w!(body, instructions, s).set_index_bounds(IndexBounds::None);
-                            }
+                            w!(body, instructions, s).speculate();
                         }
                         w!(c, block_of, s) = pre;
                         c.invalidate_block_of();
@@ -2111,6 +2107,9 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                     insert_after(body, pre, previous, inst_id);
                     if !on_entry {
                         w!(body, instructions, inst_id).flags &= !IF_TYPED.0;
+                    }
+                    if !(header_clear && b == header) {
+                        w!(body, instructions, inst_id).speculate();
                     }
                     w!(c, block_of, inst_id) = pre;
                     c.invalidate_block_of();

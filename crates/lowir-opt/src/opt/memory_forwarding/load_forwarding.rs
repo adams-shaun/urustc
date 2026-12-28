@@ -1285,6 +1285,7 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
             copy.ops[0] = at_address;
             if speculates {
                 copy.flags &= !IF_TYPED.0;
+                copy.speculate();
             }
             pair[1] = crate::compat::cpp_try!(self.append_before_jump(pred, copy, edge));
         }

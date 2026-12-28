@@ -202,6 +202,7 @@ impl ShortLoopUnrolling<'_, '_> {
             let i = &mut body.instructions[id as usize];
             i.r#type = copy.word;
             i.flags &= !IF_TYPED.0;
+            i.immediate = 0;
         }
         let result = body.instructions[copy.read as usize].result;
         body.temps[result as usize].r#type = copy.word;

@@ -149,7 +149,7 @@ fn immediate_domain(
     }
     if value.kind == ValueKind::Integer {
         *bits = body.literals[value.index as usize];
-    } else if !arm || !known_integer(body, value, ty, bits)? {
+    } else if !arm || !known_integer(body, &[], value, ty, bits)? {
         return Ok(false);
     }
     if alt.immediate_count == 0 {

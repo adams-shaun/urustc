@@ -54,7 +54,7 @@ MODES = [
 # Lowering States"), as metadata items.
 SOURCE_FACT = re.compile(
     r'^(?:unwind=no|return=(?:noreturn|nonnull)|effects=\w+|repeatable=yes|noalias_result=yes|storage=readonly|inline_hint=yes|no_inline=yes|cold=yes|no_builtin=yes|'
-    r'object_bytes=\d+|alias=(?:noalias|exclusive|readonly|exclusive_result)|classes=\w+|result_classes=\w+|elision=copy)$')
+    r'object_bytes=\d+|below=\d+|alias=(?:noalias|exclusive|readonly|exclusive_result)|classes=\w+|result_classes=\w+|elision=copy)$')
 
 PURE = ('addr', 'const', 'index', 'binary', 'cmp', 'convert', 'copy')
 INVERT = {'eq': 'ne', 'ne': 'eq', 'lt': 'ge', 'ge': 'lt', 'gt': 'le', 'le': 'gt',
@@ -240,6 +240,7 @@ def rewrite(mode, text):
     if mode == 'R17-binary-commute':    # swap the operands of every commutative binary
         return re.sub(r'(= binary (?:add|mul|and|or|xor)(?: nowrap)? \S+ )([^,\n]+), ([^\n]+)$', r'\1\3, \2', text, flags=re.M)
     if mode == 'R21-drop-facts':        # drop every instruction fact
+        text = re.sub(r'(= load(?: volatile)?(?: typed)?) below \d+ ', r'\1 ', text)
         return re.sub(r'(= load(?: volatile)?| store(?: volatile)?|^    store(?: volatile)?) typed ',
                       r'\1 ', re.sub(r'(= binary \w+) (?:nowrap |exact )+', r'\1 ', text), flags=re.M)
     if mode == 'R23-drop-source-facts':    # drop every fact the C++ lowering states

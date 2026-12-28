@@ -155,7 +155,7 @@ impl Lower<'_> {
         let layout = *self.typed.layouts.get(t);
         match ty.size(self.platform) > layout.size {
             true => self.load_odd(layout.size, ty, ptr),
-            false => self.load_ptr(ty, ptr),
+            false => self.load_valid((t, 0), ty, ptr),
         }
     }
 

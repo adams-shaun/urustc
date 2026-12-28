@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-value-limits/main.rs",
+  "source_sha256": "039c55d82e3f99da5285bcde505e4ee901fed9fb8d883a5b65e4bc0c037b6ca6",
+  "stdout": "Field 97\nElement 98\nDeref 100\n1114114\nTwo 2\nFive 5\nNine 9\n233 1114111\nNone 7\nSome(false) 7\nSome(true) 7\nField(3) 3\nElements(2, 9) 7\nDeref 0\nSlice([1, 2, 3, 4, 5]) 5\n255\n509\n2\n200\n",
+  "lowir_checks": [
+    "@kind_of reaches load below 3 u8 ",
+    "@given_kind has ^function @given_kind\\(%p0 : u8 \\[below=3\\], %p1 : i1, %p2 : u32 \\[below=1114112\\]\\)",
+    "@given_sparse has ^function @given_sparse\\(%p0 : u8 \\[below=10\\]\\)",
+    "@letter_of reaches load below 1114112 u32 ",
+    "@mark_of reaches load below 3 u8 ",
+    "@length reaches load below 4 u32 ",
+    "@any_byte avoids load below ",
+    "@given_others has ^function @given_others\\(%p0 : u8, %p1 : u8, %p2 : i8\\)",
+    "@copied avoids load below "
+  ]
+}

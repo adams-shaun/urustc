@@ -1559,6 +1559,14 @@ pub fn storage_bytes(t: Type) -> u64 {
         _ => data_alignment(t) as u64,
     }
 }
+/// Whether some value of an integer type is not less than the limit, which
+/// makes the limit worth stating.
+pub fn states_limit(r#type: Type, limit: u64) -> bool {
+    let bits = 8 * storage_bytes(r#type);
+    r#type.is_integer()
+        && r#type.kind() != TypeKind::I1
+        && (bits == 64 || (bits < 64 && limit >> bits == 0))
+}
 pub fn is_stack_instruction(op: Opcode) -> bool {
     op == Opcode::StackAlloc || op == Opcode::StackSave || op == Opcode::StackRestore
 }

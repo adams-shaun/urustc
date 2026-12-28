@@ -64,6 +64,7 @@ fn cpu_query_declaration(program: &Program, symbol: &Symbol) -> bool {
             || parameter.metadata.pass != PPM_DIRECT
             || parameter.metadata.classes != 0
             || parameter.metadata.object_bytes != 0
+            || parameter.metadata.below != 0
         {
             return false;
         }
@@ -80,6 +81,12 @@ fn is_bswap_type(r#type: Type) -> bool {
     )
 }
 fn misplaced_fact(inst: &Instruction) -> Option<&'static CStr> {
+    if inst
+        .limit()
+        .is_some_and(|limit| !states_limit(inst.r#type, limit))
+    {
+        return Some(c"below requires a limit inside an integer type of 8 to 64 bits");
+    }
     if inst.flags & IF_NONNULL.0 != 0 && (inst.op != Opcode::Copy || !inst.r#type.is_pointer()) {
         return Some(c"nonnull requires a pointer copy");
     }
@@ -971,6 +978,13 @@ impl<'a> Validator<'a> {
                     || parameter.metadata.alias.0 as u32 >= kParamAliasModeCount
                 {
                     return self.fail(c"invalid parameter metadata", parameter.name);
+                }
+                let limit = parameter.metadata.below;
+                if limit != 0 && !states_limit(parameter.r#type, limit) {
+                    return self.fail(
+                        c"below requires a limit inside an integer type of 8 to 64 bits",
+                        parameter.name,
+                    );
                 }
                 if parameter.metadata.alias == PALM_READONLY && parameter.metadata.object_bytes == 0
                 {

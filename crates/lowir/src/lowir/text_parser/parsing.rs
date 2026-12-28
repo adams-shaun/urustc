@@ -1035,6 +1035,13 @@ impl Parse<'_> {
         }
         Ok(value)
     }
+    /// The number that an integer is less than, which the current token is.
+    pub(super) fn parse_limit(&self) -> ParseResult<u64> {
+        if !self.at(TokenKind::Number) {
+            return self.fail(ByteString::from_bytes(b"expected positive integer")?.as_bytes());
+        }
+        self.parse_positive(self.lexer.text(self.token()))
+    }
     pub(super) fn parse_natural(&self, text: &[u8]) -> ParseResult<u64> {
         if text.len() == 1 && text[0] == b'0' {
             Ok(0)
@@ -1862,6 +1869,16 @@ impl Parse<'_> {
                         crate::compat::cpp_try!(ByteString::from_bytes(
                             b"object_bytes metadata requires ptr",
                         ))
+                        .as_bytes(),
+                    );
+                }
+            } else if index == MetadataKey::Below {
+                parameter.metadata.below = self.parse_limit()?;
+                if !states_limit(parameter.r#type, parameter.metadata.below) {
+                    return self.fail(
+                        ByteString::from_bytes(
+                            b"below requires a limit inside an integer type of 8 to 64 bits",
+                        )?
                         .as_bytes(),
                     );
                 }

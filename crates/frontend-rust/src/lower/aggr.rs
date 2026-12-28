@@ -682,7 +682,7 @@ impl Lower<'_> {
     ) -> LResult<(Option<Operand>, u32)> {
         Ok(match self.repr_at(frame, t, node)? {
             Repr::Zero => (None, NONE),
-            Repr::Scalar(ty) => (Some(self.load_at(frame, ty, at)), NONE),
+            Repr::Scalar(ty) => (Some(self.load_of(frame, (t, 0), ty, at)), NONE),
             // The caller's object holds what it returns.
             Repr::Obj { .. } if home != NONE && matches!(at.addr, Addr::Slot(s) if s == home) => {
                 (None, home)
@@ -723,6 +723,18 @@ impl Lower<'_> {
                 let dst = self.temp();
                 self.emit(Inst::LoadPtr { dst, ty, ptr });
                 Operand::Temp(dst)
+            }
+        }
+    }
+
+    /// Loads the scalar of type `ty` at `at`, byte `offset` of a value of type
+    /// `t`.
+    fn load_of(&mut self, frame: Frame, (t, offset): (TyId, u32), ty: Ty, at: At) -> Operand {
+        match at.addr {
+            Addr::Slot(_) | Addr::Global(_) => self.load_at(frame, ty, at),
+            _ => {
+                let ptr = self.ptr(frame, at);
+                self.load_valid((t, offset), ty, ptr)
             }
         }
     }
@@ -1029,7 +1041,7 @@ impl Lower<'_> {
         };
         let at = self.place_at(frame, place, node)?;
         let at = self.offset_at(frame, at, u64::from(layout.tag_offset));
-        let raw = self.load_at(frame, tag, at);
+        let raw = self.load_of(frame, (t, layout.tag_offset), tag, at);
         Ok(self.variant_test(t, variant, tag, raw))
     }
 

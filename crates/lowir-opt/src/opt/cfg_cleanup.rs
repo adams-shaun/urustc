@@ -196,10 +196,7 @@ fn preserve_movable<'b, 'i, 't>(
         unlink_after(body, b, previous_in_block(body, b, d_id.raw()), d_id.raw());
         insert_after(body, entry, *at, d_id.raw());
         let moved_inst = &mut insts.slice_mut(&mut body.instructions)[d_id];
-        moved_inst.flags &= !(IF_NO_WRAP.0 | IF_EXACT.0 | IF_NONNULL.0);
-        if moved_inst.op == Opcode::Index {
-            moved_inst.set_index_bounds(IndexBounds::None);
-        }
+        moved_inst.speculate();
         bo_d[d_id] = entry;
         *at = d_id.raw();
         state_d[t] = 1;

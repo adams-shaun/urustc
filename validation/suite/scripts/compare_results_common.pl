@@ -1198,6 +1198,8 @@ sub parse_lowir_param_list
 			if $alias ne '' && $type ne 'ptr';
 		return (0, "parameter %$name with object extent '$object_bytes' must have type ptr")
 			if $object_bytes ne '' && $type ne 'ptr';
+		return (0, "parameter %$name with a limit must have an integer type of 8 to 64 bits")
+			if $metadata_or_error->{below} ne '' && $type !~ /^(?:i8|i16|i32|i64|u8|u16|u32)$/;
 		push @params, {
 			name => $name,
 			type => $type,
@@ -1206,6 +1208,7 @@ sub parse_lowir_param_list
 			access => $access,
 			alias => $alias,
 			object_bytes => $object_bytes,
+			below => $metadata_or_error->{below},
 			classes => $metadata_or_error->{classes} // '',
 		};
 	}
@@ -1221,6 +1224,7 @@ sub parse_lowir_parameter_metadata_suffix
 		access => '',
 		alias => '',
 		object_bytes => '',
+		below => '',
 	);
 	return (1, \%metadata) if lowir_trim($suffix) eq '';
 	return (0, "invalid parameter metadata syntax")
@@ -1262,6 +1266,12 @@ sub parse_lowir_parameter_metadata_suffix
 			return (0, "invalid parameter object extent '$value'")
 				if $value !~ /^[1-9][0-9]*$/;
 			$metadata{object_bytes} = $value;
+		}
+		elsif ($key eq 'below')
+		{
+			return (0, "invalid parameter limit '$value'")
+				if $value !~ /^[1-9][0-9]*$/;
+			$metadata{below} = $value;
 		}
 		elsif ($key eq 'classes')
 		{
@@ -1770,7 +1780,7 @@ sub validate_lowir_instruction
 		$state->{temps}{$1} = 'ptr';
 		return 0;
 	}
-	if ($line =~ /^%([A-Za-z0-9_]+)\s*=\s*load\s+(?:volatile\s+)?(?:typed\s+)?($type_pattern)\s+(.+)$/)
+	if ($line =~ /^%([A-Za-z0-9_]+)\s*=\s*load\s+(?:volatile\s+)?(?:typed\s+)?(?:below\s+[1-9][0-9]*\s+)?($type_pattern)\s+(.+)$/)
 	{
 		validate_lowir_storage_operand($3, $2, $state, $errors, "$context load");
 		$state->{temps}{$1} = $2;
@@ -3037,7 +3047,7 @@ my $LOWIR_COMPARE_SOURCE_FACTS = 1;
 sub lowir_metadata_item_is_source_fact
 {
 	my ($key, $value) = @_;
-	return 1 if $key =~ /^(?:effects|unwind|return|repeatable|noalias_result|inline_hint|no_inline|cold|no_builtin|alias|object_bytes|classes|result_classes|elision)$/;
+	return 1 if $key =~ /^(?:effects|unwind|return|repeatable|noalias_result|inline_hint|no_inline|cold|no_builtin|alias|object_bytes|below|classes|result_classes|elision)$/;
 	return 1 if $key eq 'storage' && $value eq 'readonly';
 	return 0;
 }
@@ -4328,7 +4338,7 @@ sub canonicalize_lowir_tls_accesses_for_compare
 	for my $global (keys(%tls_globals))
 	{
 		my $address = '%__compare_tls_address_' . $global;
-		$data =~ s/^(\s*)(%[A-Za-z0-9_]+\s*=\s*load\s+(?:volatile\s+)?(?:typed\s+)?([^\s]+)\s+)\@\Q$global\E\s*$/
+		$data =~ s/^(\s*)(%[A-Za-z0-9_]+\s*=\s*load\s+(?:volatile\s+)?(?:typed\s+)?(?:below\s+[1-9][0-9]*\s+)?([^\s]+)\s+)\@\Q$global\E\s*$/
 			$1 . $address . ' = addr @' . $global . "\n" .
 			$1 . $2 . $address/gem;
 	}
@@ -4658,11 +4668,11 @@ sub lowir_executed_finalizer_actions
 				return undef if !defined($in) || ref($in);
 				$slot{$out} = $in;
 			}
-			elsif ($line =~ /^(%\S+) = load (?:typed )?\S+ (\S+)$/)
+			elsif ($line =~ /^(%\S+) = load (?:typed )?(?:below \d+ )?\S+ (\S+)$/)
 			{
 				my ($out, $from) = ($1, $2);
 				my $in = $reference && $from =~ /^\@<global\d+>$/ ? 1 :
-					$line =~ /load (?:typed )?i64 / ? $slot{$from} : undef;
+					$line =~ /load (?:typed )?(?:below \d+ )?i64 / ? $slot{$from} : undef;
 				return undef if !defined($in);
 				$value{$out} = $in;
 			}

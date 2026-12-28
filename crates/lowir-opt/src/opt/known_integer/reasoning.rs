@@ -1,6 +1,6 @@
 use super::lowir_instruction_h::Instruction;
 use super::{
-    lowir_instruction_h::{Literal, Value, convert_source_type, kNoId},
+    lowir_instruction_h::{Literal, Parameter, Value, convert_source_type, kNoId},
     lowir_model_h::is_floating_conversion,
     lowir_program_h::FunctionBody,
     lowir_types_h::{BinaryOp, ComparePredicate, ConvertOp, Opcode, Type, ValueKind, integer_bits},
@@ -118,6 +118,8 @@ pub type Tested = (u32, (u64, u64));
 
 struct IntegerFacts<'body> {
     body_: &'body FunctionBody,
+    /// The function's parameters, for what they say of themselves.
+    parameters_: &'body [Parameter],
     /// What holds where the value is read. A phi may have its operands from an
     /// earlier round of a loop, of which that says nothing.
     tested_: &'body [Tested],
@@ -130,9 +132,14 @@ struct IntegerFacts<'body> {
 }
 
 impl<'body> IntegerFacts<'body> {
-    fn new(body: &'body FunctionBody, tested: &'body [Tested]) -> Self {
+    fn new(
+        body: &'body FunctionBody,
+        parameters: &'body [Parameter],
+        tested: &'body [Tested],
+    ) -> Self {
         Self {
             body_: body,
+            parameters_: parameters,
             tested_: tested,
             from_: 0,
             facts_: Vec::new(),
@@ -165,10 +172,17 @@ impl<'body> IntegerFacts<'body> {
             return Ok(Known::bits(!bits, bits));
         }
         if value.kind != ValueKind::Temp || self.body_.temps[value.index as usize].def == kNoId {
-            return Ok(Known::default());
+            let stated = (self.parameters_.get(value.index as usize))
+                .filter(|p| value.kind == ValueKind::Temp && p.metadata.below != 0);
+            return Ok(
+                stated.map_or_else(Known::default, |p| Known::range(0, p.metadata.below - 1))
+            );
         }
         let temp = &self.body_.temps[value.index as usize];
         let inst = &self.body_.instructions[temp.def as usize];
+        if let Some(limit) = inst.limit() {
+            return Ok(Known::range(0, limit - 1));
+        }
         if !matches!(
             inst.op,
             Opcode::Compare
@@ -355,6 +369,7 @@ impl<'body> IntegerFacts<'body> {
 
 pub fn known_integer(
     body: &FunctionBody,
+    parameters: &[Parameter],
     value: Value,
     ty: Type,
     result: &mut Literal,
@@ -363,7 +378,7 @@ pub fn known_integer(
     if width == 0 || width > 64 {
         return Ok(false);
     }
-    let bits = IntegerFacts::new(body, &[]).get(value, ty)?;
+    let bits = IntegerFacts::new(body, parameters, &[]).get(value, ty)?;
     if !bits.complete(mask(width)) {
         return Ok(false);
     }
@@ -381,6 +396,7 @@ pub fn known_integer(
 /// that says anything.
 pub fn unsigned_range(
     body: &FunctionBody,
+    parameters: &[Parameter],
     value: Value,
     ty: Type,
     tested: &[Tested],
@@ -389,13 +405,14 @@ pub fn unsigned_range(
     if width == 0 || width > 64 {
         return Ok(None);
     }
-    let known = IntegerFacts::new(body, tested).get(value, ty)?;
+    let known = IntegerFacts::new(body, parameters, tested).get(value, ty)?;
     let range = (known.least, known.most);
     Ok((range != (0, mask(width))).then_some(range))
 }
 
 pub fn known_integer_differs(
     body: &FunctionBody,
+    parameters: &[Parameter],
     value: Value,
     ty: Type,
     literal: Literal,
@@ -404,12 +421,13 @@ pub fn known_integer_differs(
     if width == 0 || width > 64 {
         return Ok(false);
     }
-    let known = IntegerFacts::new(body, &[]).get(value, ty)?;
+    let known = IntegerFacts::new(body, parameters, &[]).get(value, ty)?;
     Ok(known.excludes(literal.low & mask(width)))
 }
 
 pub fn known_integer_compare(
     body: &FunctionBody,
+    parameters: &[Parameter],
     value: Value,
     ty: Type,
     (pred, literal): (ComparePredicate, Literal),
@@ -421,7 +439,7 @@ pub fn known_integer_compare(
     }
     let width_mask = mask(width);
     let val = literal.low & width_mask;
-    let known = IntegerFacts::new(body, tested).get(value, ty)?;
+    let known = IntegerFacts::new(body, parameters, tested).get(value, ty)?;
     let sign = 1u64 << (width - 1);
     // With its sign bit turned, a signed number is in the order of unsigned
     // ones. A range on one side of zero stays one.

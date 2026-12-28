@@ -152,6 +152,15 @@ the owner holds itself. For those, rustc also asks for `UnsafeUnpin`, which a
 `PhantomPinned` lacks. Follow an impl only if it holds for every type:
 `impl<F: Unpin> Unpin for PollFn<F>` depends on `F`.
 
+An [integer that cannot have every bit pattern](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-value-limits/main.rs)
+says so where it is read and where a function takes it. A `char` is below
+0x110000 and the tag of an `enum` with three variants below 3. State it as
+`below` on the load and on the parameter. A niche moves the limit: the byte of
+an `Option<bool>` is below 3. A type with a negative discriminant has no such
+limit, nor has a `NonZeroU8`, which can have every value but the lowest. A
+`MaybeUninit<Kind>` can hold any byte, so say nothing of it even though a
+`Kind` has the same size.
+
 An [element's address](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-element-addresses/main.rs)
 is the array's address plus the index times the element's size. For a
 checked index and for `offset`, both ends lie in one allocation, which has

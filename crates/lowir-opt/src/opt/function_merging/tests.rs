@@ -55,6 +55,15 @@ function @root(%n : i32) -> i32 {
 }
 ";
 
+/// A body that is optimized for the limit of one function is wrong for the
+/// other.
+#[test]
+fn limits_keep_functions_apart() {
+    fold(&TWINS.replacen("%a : i32", "%a : i32 [below=4]", 1), 0);
+    let both = TWINS.replace("%a : i32", "%a : i32 [below=4]");
+    fold(&both.replace("%b : i32", "%b : i32 [below=4]"), 1);
+}
+
 #[test]
 fn stable_rewrite_and_budget_counts() {
     let once = fold(TWINS, 1);

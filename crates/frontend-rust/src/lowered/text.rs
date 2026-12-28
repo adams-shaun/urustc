@@ -733,6 +733,11 @@ impl<W: Write> Writer<'_, '_, W> {
     fn param_fact(&mut self, fact: ParamFact) {
         self.push(match fact {
             ParamFact::Place => return self.push(" [pass=indirect_result]"),
+            ParamFact::Below(limit) => {
+                self.push(" [below=");
+                self.num(u128::from(limit));
+                return self.push("]");
+            }
             ParamFact::Result(_) => " [pass=indirect_result, alias=exclusive_result, object_bytes=",
             ParamFact::Unaliased(_) => " [alias=exclusive, object_bytes=",
             ParamFact::Unchanged(_) => " [alias=readonly, object_bytes=",
@@ -1040,6 +1045,20 @@ impl<W: Write> Writer<'_, '_, W> {
             Inst::LoadPtr { dst, ty, ptr } => {
                 self.dst(dst);
                 self.push("load ");
+                self.push(ty.name());
+                self.push(" ");
+                self.operand(ptr);
+            }
+            Inst::LoadBelow {
+                dst,
+                ty,
+                ptr,
+                limit,
+            } => {
+                self.dst(dst);
+                self.push("load below ");
+                self.num(u128::from(limit.get()));
+                self.push(" ");
                 self.push(ty.name());
                 self.push(" ");
                 self.operand(ptr);

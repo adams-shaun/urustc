@@ -811,6 +811,13 @@ pub enum Inst {
         ty: Ty,
         ptr: Operand,
     },
+    /// `%dst = load below N ty ptr`: a load of what is less than `limit`.
+    LoadBelow {
+        dst: u32,
+        ty: Ty,
+        ptr: Operand,
+        limit: Limit,
+    },
     /// `store ty value, ptr`.
     StorePtr {
         ty: Ty,
@@ -1364,8 +1371,37 @@ pub struct Program {
     pub dead_globals: crate::names::FxMap<u32, ()>,
 }
 
+/// A number that an integer is less than, as an unsigned one: a small number,
+/// or one a little over a power of two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit {
+    /// The exponent of the power of two, or none for zero.
+    power: u8,
+    more: u32,
+}
+
+impl Limit {
+    pub fn new(n: u64) -> Option<Limit> {
+        let small = u32::try_from(n).ok().map(|more| Limit { power: 0, more });
+        small.or_else(|| {
+            let power = n.ilog2();
+            let more = u32::try_from(n - (1 << power)).ok()?;
+            Some(Limit {
+                power: power as u8,
+                more,
+            })
+        })
+    }
+
+    pub fn get(self) -> u64 {
+        let power = if self.power == 0 { 0 } else { 1 << self.power };
+        power + u64::from(self.more)
+    }
+}
+
 /// What a pointer parameter is known to point to while the callee runs,
-/// with a number of bytes that is not zero, if one is known.
+/// with a number of bytes that is not zero, if one is known. An integer is
+/// known to be less than a number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ParamFact {
     /// The object the result is written to, which nothing else names.
@@ -1377,12 +1413,14 @@ pub enum ParamFact {
     Unaliased(u64),
     /// Bytes that may be read and that nothing writes.
     Unchanged(u64),
+    /// An integer that is less than this.
+    Below(u64),
 }
 
 impl ParamFact {
     pub fn bytes(self) -> u64 {
         match self {
-            ParamFact::Place => 0,
+            ParamFact::Place | ParamFact::Below(_) => 0,
             ParamFact::Result(bytes)
             | ParamFact::Unaliased(bytes)
             | ParamFact::Unchanged(bytes) => bytes,

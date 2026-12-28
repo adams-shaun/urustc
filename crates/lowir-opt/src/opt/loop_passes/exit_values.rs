@@ -1969,6 +1969,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             let previous = previous_in_block(body, pre, r!(body, blocks, pre).last);
             insert_after(body, pre, previous, load);
             w!(body, instructions, load).flags &= !IF_TYPED.0;
+            w!(body, instructions, load).speculate();
             let c = &mut *self.c;
             crate::compat::cpp_try!(map_instruction_blocks(&c.body, &mut c.block_of));
             c.invalidate_block_of();

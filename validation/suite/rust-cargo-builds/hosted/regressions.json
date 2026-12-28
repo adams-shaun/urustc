@@ -983,6 +983,7 @@
     "pa28/tests/hosted-rounding.json",
     "pa28/tests/hosted-row-sizes.json",
     "pa28/tests/hosted-square-roots.json",
+    "pa28/tests/hosted-value-limits.json",
     "pa28/tests/hosted-unpin-owners.json",
     "pa28/tests/hosted-atomic-accessors.json",
     "pa28/tests/hosted-atomic-retries.json",

@@ -417,8 +417,14 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                         | Opcode::Copy
                         | Opcode::Const
                 )
-                && let Some(truth) =
-                    known_integer_compare(self.body(), x, r#type, (pred, cy.bits), self.tested())?
+                && let Some(truth) = known_integer_compare(
+                    self.body(),
+                    self.parameters(),
+                    x,
+                    r#type,
+                    (pred, cy.bits),
+                    self.tested(),
+                )?
             {
                 *out = self.literal(truth_constant(truth))?;
                 return Ok(true);
@@ -426,6 +432,20 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             if self.may_answer_ahead(id, def) {
                 vector::push(&mut self.asked, id)?;
             }
+        }
+        if cy.kind == ValueKind::Integer
+            && self.stated_limit(x).is_some()
+            && let Some(truth) = known_integer_compare(
+                self.body(),
+                self.parameters(),
+                x,
+                r#type,
+                (pred, cy.bits),
+                self.tested(),
+            )?
+        {
+            *out = self.literal(truth_constant(truth))?;
+            return Ok(true);
         }
         if !lx && !ly && self.fold_masked_order(r#type, pred, x, y, out)? {
             return Ok(true);
@@ -453,7 +473,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             let arithmetic = self.producer(masked.ops[0]);
             if arithmetic
                 .is_some_and(|inst| inst.op == Opcode::Binary && inst.sub == BinaryOp::Add.0)
-                && known_integer_differs(&self.c.body, x, r#type, cy.bits)?
+                && known_integer_differs(&self.c.body, self.parameters(), x, r#type, cy.bits)?
             {
                 *out = self.literal(truth_constant(pred == ComparePredicate::Ne))?;
                 return Ok(true);
@@ -1142,11 +1162,19 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         false
     }
     pub(super) fn possible_bits(&self, v: Value, r#type: Type, depth: u32) -> u64 {
-        Self::possible_bits_from(self.body(), self.c.program(), v, r#type, depth)
+        Self::possible_bits_from(
+            self.body(),
+            self.c.program(),
+            self.parameters(),
+            v,
+            r#type,
+            depth,
+        )
     }
     pub(super) fn possible_bits_from(
         body: &FunctionBody,
         program: &Program,
+        parameters: &[Parameter],
         v: Value,
         r#type: Type,
         depth: u32,
@@ -1155,6 +1183,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             let query = BitsQuery {
                 body,
                 program,
+                parameters,
                 insts,
                 temps,
                 instructions: insts.slice(&body.instructions),

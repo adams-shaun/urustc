@@ -953,10 +953,7 @@ impl LoopMotion<'_, '_> {
                                 insert_after(body, pre, tail, iid_raw);
                                 if !certain {
                                     let moved_inst = &mut body.instructions[iid.usize()];
-                                    moved_inst.flags &= !(IF_NO_WRAP.0 | IF_EXACT.0 | IF_NONNULL.0);
-                                    if moved_inst.op == Opcode::Index {
-                                        moved_inst.set_index_bounds(IndexBounds::None);
-                                    }
+                                    moved_inst.speculate();
                                 }
                                 tail = iid_raw;
                                 self.c.block_map_mut()[iid.usize()] = pre;

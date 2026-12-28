@@ -216,20 +216,12 @@ impl Lower<'_> {
                     Operand::Temp(dst)
                 }
             };
-            let raw = self.temp();
-            self.emit(Inst::LoadPtr {
-                dst: raw,
-                ty: tag,
-                ptr: at,
-            });
+            let raw = self.load_valid((t, layout.tag_offset), tag, at);
             if carrier.others > 1 {
-                return Some((
-                    discr,
-                    self.carried_index(carrier, tag, Operand::Temp(raw), discr),
-                ));
+                return Some((discr, self.carried_index(carrier, tag, raw, discr)));
             }
             let expected = self.niche_operand(tag, carrier.start);
-            let is_unit = self.cmp(crate::lowered::Pred::Eq, tag, Operand::Temp(raw), expected);
+            let is_unit = self.cmp(crate::lowered::Pred::Eq, tag, raw, expected);
             // `payload + is_unit * (unit - payload)`, wrapping.
             let (unit, payload) = (first + carrier.first, first + carrier.payload);
             let discrs = &self.typed.adts.discrs;
@@ -257,14 +249,9 @@ impl Lower<'_> {
                     Operand::Temp(dst)
                 }
             };
-            let raw = self.temp();
-            self.emit(Inst::LoadPtr {
-                dst: raw,
-                ty: tag,
-                ptr: at,
-            });
+            let raw = self.load_valid((t, layout.tag_offset), tag, at);
             let signed = ty::as_int(layout.tag).is_some_and(crate::literal::IntTy::is_signed);
-            self.resize(tag, signed, discr, Operand::Temp(raw))
+            self.resize(tag, signed, discr, raw)
         } else {
             self.p.int(self.typed.adts.discrs[first as usize])
         };

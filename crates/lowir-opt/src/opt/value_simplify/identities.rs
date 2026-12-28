@@ -965,6 +965,9 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                     // They are different types to a typed access.
                     load.flags &= !IF_TYPED.0;
                 }
+                if !same_class || typ.kind() == TypeKind::I1 {
+                    load.immediate = 0;
+                }
                 self.uses[loaded as usize] = kManyReaders;
                 *out = source;
                 Ok(true)
@@ -1700,6 +1703,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             if value.is_some_and(|v| v.op == Opcode::Binary && v.sub == BinaryOp::Add.0)
                 && crate::compat::cpp_try!(known_integer(
                     self.body(),
+                    self.parameters(),
                     Value::temp(inst.result),
                     r#type,
                     &mut known,

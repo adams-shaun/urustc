@@ -624,8 +624,8 @@ function @helper(%ret : ptr [pass=indirect_result, object_bytes=24],
 }
 ```
 
-The currently defined parameter metadata keys are `pass`, `alias`, and
-`object_bytes`.
+The currently defined parameter metadata keys are `pass`, `alias`,
+`object_bytes`, and `below`.
 
 The currently defined pass values are:
 
@@ -672,6 +672,13 @@ The intended meaning is semantic, not host-ABI-specific:
   has run since the entry. It does not say that accesses through the pointer
   stay inside those bytes, and it is not a host ABI size. Omission promises
   nothing.
+
+- `below=N`: the argument is less than the positive number `N`, read as an
+  unsigned number, as with `below N` on a [`load`](#instruction-facts). The
+  parameter has an integer type of 8 to 64 bits, and some value of that type is
+  not less than `N`. A caller that passes another value has undefined behavior.
+  Dropping the fact is always valid. Two functions that differ in it are not
+  the same function.
 
 For the current LowIR subset, every explicitly spelled pass mode and alias
 metadata require parameter type `ptr`. `object_bytes` likewise requires `ptr`
@@ -972,6 +979,7 @@ below).
 %t = load <type> <storage>
 %t = load volatile <type> <storage>
 %t = load [volatile] typed <type> <storage>
+%t = load [volatile] [typed] below <N> <type> <storage>
 store <type> <value>, <storage>
 store volatile <type> <value>, <storage>
 store [volatile] typed <type> <value>, <storage>
@@ -1430,10 +1438,11 @@ selector only if no clause has.
 
 ## Instruction Facts
 
-Three keywords state facts about an instruction:
+Four keywords state facts about an instruction:
 
 ```text
 %v = load typed ptr %field
+%k = load below 3 i8 %kind
 store typed i32 %n, %count
 %t = binary add nowrap i32 %i, 1
 %q = binary div exact i64 %bytes, 12
@@ -1456,12 +1465,17 @@ store typed i32 %n, %count
   the product of the operands, read as unsigned numbers, is representable in
   the operation's width; on `div` or `udiv`: the dividend is a multiple of the
   divisor; on `shr` or `ushr`: no set bit is shifted out.
+- `below N`, on a `load` of an integer of 8 to 64 bits: the value, read as an
+  unsigned number, is less than the positive number `N`, which some value of
+  the type is not. Rust source lowering states it for the tag of an `enum`, a
+  `char` and other integers that have bit patterns without a meaning. C++
+  source lowering does not state it.
 
 A fact holds every time its instruction runs. A program in which one does
 not hold has undefined behavior, which is what lets a consumer rely on it.
 The validator rejects a fact on any other instruction or type. The keywords
-follow `volatile` on loads and stores and the operation on `binary`, in the
-order shown.
+follow `volatile` on loads and stores (`below` follows `typed`) and the
+operation on `binary`, in the order shown.
 
 The C++ lowering (PA10 onward) states facts by these rules, and the
 comparison checks them as part of the instruction:

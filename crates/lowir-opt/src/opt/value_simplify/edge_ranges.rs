@@ -110,7 +110,7 @@ impl Simplifier<'_, '_> {
         if !sums {
             return Ok(u64::MAX);
         }
-        let range = unsigned_range(self.body(), x, ty, self.tested())?;
+        let range = unsigned_range(self.body(), self.parameters(), x, ty, self.tested())?;
         Ok(range.map_or(u64::MAX, |(_, most)| match most {
             0 => 0,
             _ => u64::MAX >> most.leading_zeros(),
@@ -191,7 +191,7 @@ impl Simplifier<'_, '_> {
     /// is: that of a value from outside, or of a step from the value that the
     /// loop starts with.
     fn range_in_first_round(&self, v: Value, ty: Type) -> Result<Option<(u64, u64)>, BadAlloc> {
-        let range = |v| unsigned_range(self.body(), v, ty, self.tested());
+        let range = |v| unsigned_range(self.body(), self.parameters(), v, ty, self.tested());
         let Some(def) = self.producer_view(v) else {
             return range(v);
         };

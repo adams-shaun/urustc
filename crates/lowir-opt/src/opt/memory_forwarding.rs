@@ -930,6 +930,7 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
                     if let Some(inst_mut) = self.body_mut().instructions.get_mut(i as usize) {
                         inst_mut.op = Opcode::Copy;
                         inst_mut.ops[0] = val;
+                        inst_mut.immediate = 0;
                     }
                     crate::compat::cpp_try!(self.remember_at(
                         at,

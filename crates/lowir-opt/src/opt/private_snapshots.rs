@@ -700,6 +700,7 @@ pub fn scalarize_private_snapshots(
             load.op = Opcode::Copy;
             load.ops[0] = Value::temp(fields[read.word as usize]);
             load.flags = 0;
+            load.immediate = 0;
         }
         changed[f] |= READER;
         any = true;

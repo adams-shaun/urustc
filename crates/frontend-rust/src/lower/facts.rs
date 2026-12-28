@@ -35,9 +35,11 @@ use super::Lower;
 use super::aggr::Repr;
 use crate::configuration::Platform;
 use crate::lints::linkage::{HINT_ALLOCATES, HINT_COLD, HINT_NO_UNWIND};
-use crate::lowered::{Inst, Operand, ParamFact, Sym, Ty};
+use crate::lowered::{Inst, Limit, Operand, ParamFact, Sym, Ty};
 use crate::metadata::{Decl, LANG_ROLE, index::NO_HEAD, section};
 use crate::names::FxMap;
+use crate::types::layout::NULL_CARRIER;
+use crate::types::niche::NicheKind;
 use crate::types::traits::Lang;
 use crate::types::ty::{Conv, TyId, TyKind};
 
@@ -78,6 +80,12 @@ impl Lower<'_> {
             Repr::Obj {
                 size, abi: None, ..
             } if self.whole_graph() => ParamFact::Unaliased(size),
+            Repr::Scalar(ty) | Repr::Obj { abi: Some(ty), .. } if ty != Ty::Ptr => {
+                match self.limit_at(t, 0, ty) {
+                    Some(limit) => ParamFact::Below(limit),
+                    None => return,
+                }
+            }
             Repr::Scalar(Ty::Ptr) => match self.typed.types.kind(t) {
                 TyKind::Reference {
                     referent, mutable, ..
@@ -98,10 +106,65 @@ impl Lower<'_> {
 
     /// States `fact` of the next parameter.
     fn state(&mut self, fact: ParamFact) {
-        if self.rich_lowering() && fact.bytes() != 0 {
+        let empty = fact.bytes() == 0 && !matches!(fact, ParamFact::Below(_));
+        if self.rich_lowering() && !empty {
             let at = self.p.types.len() as u32;
             self.p.param_facts.push((at, fact));
         }
+    }
+
+    /// The number that the integer of type `ty` at byte `offset` of every
+    /// value of type `t` is less than: the start of the invalid values that go
+    /// on to the greatest one, where the enums around `t` begin to number
+    /// their variants.
+    pub(super) fn limit_at(&self, t: TyId, offset: u32, ty: Ty) -> Option<u64> {
+        if !self.whole_graph() || !self.rich_lowering() {
+            return None;
+        }
+        let bytes = ty.size(self.platform);
+        let layout = self.typed.layouts.get(t);
+        if layout.tag != crate::names::NONE
+            && layout.flags & NULL_CARRIER == 0
+            && layout.tag_offset == offset
+        {
+            if self.typed.layouts.get(layout.tag).size != bytes {
+                return None;
+            }
+            // Variants that can't exist only make the limit greater.
+            let adts = &self.typed.adts;
+            let adt = adts.of_ty(&self.typed.types, t)?;
+            let range = adts.discr_range(adt, self.platform, |_| true)?;
+            return range.limit(bytes as u8)?.try_into().ok();
+        }
+        let niche = self.typed.layouts.niches.get(&t)?;
+        let whole = niche.offset == offset && u64::from(niche.width) == bytes;
+        if !whole || matches!(ty, Ty::I1 | Ty::Ptr | Ty::I128) {
+            return None;
+        }
+        let NicheKind::Run { start, count } = niche.kind else {
+            return None;
+        };
+        let end = 1u128 << (8 * bytes);
+        let limit = start + u128::from(niche.used);
+        // (A run may go on from zero.)
+        (start + count >= end && limit < end).then_some(limit as u64)
+    }
+
+    /// Loads the integer of type `ty` at `ptr`, byte `offset` of a value of
+    /// type `t`.
+    pub(super) fn load_valid(&mut self, (t, offset): (TyId, u32), ty: Ty, ptr: Operand) -> Operand {
+        let limit = self.limit_at(t, offset, ty).and_then(Limit::new);
+        let dst = self.temp();
+        self.emit(match limit {
+            Some(limit) => Inst::LoadBelow {
+                dst,
+                ty,
+                ptr,
+                limit,
+            },
+            None => Inst::LoadPtr { dst, ty, ptr },
+        });
+        Operand::Temp(dst)
     }
 
     /// States that procedure `sym` returns no null pointer, if its result

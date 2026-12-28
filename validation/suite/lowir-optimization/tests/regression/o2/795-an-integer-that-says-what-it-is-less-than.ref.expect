@@ -1,0 +1,8 @@
+# explicit-outcomes
+
+none(/ = cmp /) in @cases
+none(/ = binary and /) in @cases
+none(/ = cmp /) in @given
+none(/ = binary and /) in @given
+count(/ = cmp /) == 1 in @tighter
+count(/ = cmp /) == 2 in @moved

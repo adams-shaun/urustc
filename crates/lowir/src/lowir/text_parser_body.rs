@@ -865,6 +865,11 @@ impl Parse<'_> {
                 if crate::compat::cpp_try!(self.accept_word(WordClass::Fact, IF_TYPED.0 as u32)) {
                     inst.flags |= IF_TYPED.0;
                 }
+                if self.at_word(spelling_MetadataKey(MetadataKey::Below)) {
+                    self.advance()?;
+                    inst.immediate = self.parse_limit()? as i64;
+                    self.advance()?;
+                }
                 *result = crate::compat::cpp_try!(self.parse_type());
                 inst.r#type = *result;
                 inst.ops[0] = crate::compat::cpp_try!(self.parse_storage(builder));

@@ -178,6 +178,7 @@ impl CppgmLowir {
                             shape(from.shape_element, from.shape_count),
                         ),
                         object_bytes: from.object_bytes,
+                        below: 0,
                     },
                 };
                 let index = self.program.parameters.len() as u32;

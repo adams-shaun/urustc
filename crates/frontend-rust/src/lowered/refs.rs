@@ -60,6 +60,7 @@ impl Program {
                 Self::operand_ref(offset, out);
             }
             Inst::LoadPtr { ptr, .. }
+            | Inst::LoadBelow { ptr, .. }
             | Inst::LoadVolatile { ptr, .. }
             | Inst::VaStart { list: ptr }
             | Inst::VaArg { list: ptr, .. }

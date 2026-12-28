@@ -123,6 +123,7 @@ impl<W: Words> Encoding<'_, W> {
                 m.shape.element.0 as u64,
                 m.shape.reserved as u64,
                 m.object_bytes,
+                m.below,
             ])?;
         }
         Ok(())

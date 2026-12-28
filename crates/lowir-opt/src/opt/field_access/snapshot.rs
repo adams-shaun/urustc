@@ -150,6 +150,7 @@ impl FieldMoves<'_, '_> {
         load.r#type = ty;
         load.ops[0] = source;
         load.flags = 0;
+        load.immediate = 0;
         body.temps[load.result as usize].r#type = ty;
         let result = load.result;
         let store = &mut body.instructions[hi as usize];

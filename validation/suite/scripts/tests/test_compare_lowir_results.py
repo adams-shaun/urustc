@@ -491,6 +491,26 @@ function @trap() -> void {
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unknown parameter access mode 'none'", result.stdout)
 
+    def test_lowir_sanity_accepts_limits_of_integers_only(self):
+        stated = REFERENCE.replace("%left : i64", "%left : i64 [below=6]", 1)
+        result = self.compare(stated, stated)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for type_, limit, message in (
+            ("i64", "0", "invalid parameter limit '0'"),
+            ("ptr", "6", "with a limit must have an integer type"),
+        ):
+            generated = REFERENCE.replace(
+                "%left : i64", f"%left : {type_} [below={limit}]", 1
+            )
+            result = self.compare(REFERENCE, generated)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(message, result.stdout)
+
+    def test_lowir_sanity_accepts_a_limit_on_a_load(self):
+        limited = self.FACTS.replace("load typed i32 %g", "load typed below 9 i32 %g", 1)
+        result = self.compare(limited, limited)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_lowir_sanity_rejects_removed_pass_decay(self):
         generated = REFERENCE.replace(
             "%left : i64", "%left : ptr [pass=decay]", 1

@@ -564,6 +564,10 @@ impl<'a> Writer<'a> {
                 crate::compat::cpp_try!(Self::key(self.out_, &mut open, MetadataKey::ObjectBytes,));
                 crate::compat::cpp_try!(self.number(p.metadata.object_bytes));
             }
+            if p.metadata.below != 0 {
+                Self::key(self.out_, &mut open, MetadataKey::Below)?;
+                self.number(p.metadata.below)?;
+            }
             if p.metadata.classes != 0 {
                 crate::compat::cpp_try!(Self::key(self.out_, &mut open, MetadataKey::Classes,));
                 crate::compat::cpp_try!(append_object_classes(
@@ -1303,6 +1307,11 @@ impl<'a> Writer<'a> {
                     if (inst.flags & fact.0) != 0 {
                         crate::compat::cpp_try!(self.word(spelling_InstructionFlag(fact).unwrap()));
                     }
+                }
+                if let Some(limit) = inst.limit() {
+                    self.word(spelling_MetadataKey(MetadataKey::Below))?;
+                    self.number(limit)?;
+                    self.out_.push_back(b' ')?;
                 }
                 crate::compat::cpp_try!(self.r#type(inst.r#type));
                 crate::compat::cpp_try!(self.out_.push_back(b' '));

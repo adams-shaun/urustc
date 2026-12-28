@@ -162,9 +162,17 @@ enum OrderTest {
     Truth(bool),
     Pair(Type, ComparePredicate, [Value; 2]),
 }
+/// The bits that a number less than `limit` can have.
+fn bits_below(limit: u64) -> u64 {
+    match limit - 1 {
+        0 => 0,
+        most => u64::MAX >> most.leading_zeros(),
+    }
+}
 struct BitsQuery<'a, 'i, 't> {
     body: &'a FunctionBody,
     program: &'a Program,
+    parameters: &'a [Parameter],
     insts: IndexSpace<'i>,
     temps: IndexSpace<'t>,
     instructions: DenseSlice<'i, 'a, Instruction>,
@@ -199,6 +207,19 @@ impl<'a, 'i, 't> BitsQuery<'a, 'i, 't> {
         }
         v.is(ValueKind::Symbol) && is_function_kind(self.program.symbols[v.index as usize].kind)
     }
+    /// What the load `def` or the parameter `v` says its value is less than.
+    /// Nothing is said about bits that the value does not have.
+    fn stated_limit(&self, v: Value, def: Option<&Instruction>, bytes: u64) -> Option<u64> {
+        let (r#type, limit) = match def {
+            Some(def) => (def.r#type, def.limit()?),
+            None if v.is(ValueKind::Temp) => {
+                let stated = self.parameters.get(v.index as usize)?;
+                (stated.r#type, stated.metadata.below)
+            }
+            None => return None,
+        };
+        (limit != 0 && storage_bytes(r#type) >= bytes).then_some(limit)
+    }
     fn eval(&self, v: Value, r#type: Type, depth: u32) -> u64 {
         let width = if r#type.is_integer() {
             super::lowir_types_h::integer_bits(r#type.kind())
@@ -226,7 +247,11 @@ impl<'a, 'i, 't> BitsQuery<'a, 'i, 't> {
         if depth >= 6 || !r#type.is_integer() || r#type.kind() == TypeKind::I128 {
             return all;
         }
-        let Some(def) = self.producer(v) else {
+        let def = self.producer(v);
+        if let Some(limit) = self.stated_limit(v, def, storage_bytes(r#type)) {
+            return bits_below(limit) & all;
+        }
+        let Some(def) = def else {
             return all;
         };
         if def.op == Opcode::Compare
@@ -437,6 +462,11 @@ struct ReturnedPower {
     symbol: SymbolId,
     bits: u64,
 }
+/// The parameters of function `symbol`.
+fn own_parameters(program: &Program, symbol: SymbolId) -> &[Parameter] {
+    let function = &program.functions[program.symbols[symbol as usize].detail as usize];
+    program.parameter_list(&program.signatures[function.signature as usize])
+}
 // Borrow the original owner's scratch fields separately from uses and IR.
 // This temporary facade neither initializes nor resets persistent state.
 struct SimplifierFacts<'a> {
@@ -451,7 +481,14 @@ impl IntegerPatternFacts for SimplifierFacts<'_> {
         Simplifier::resolve_replacements(self.repl, v)
     }
     fn possible_bits(&mut self, body: &FunctionBody, v: Value, t: Type, depth: u32) -> u64 {
-        Simplifier::possible_bits_from(body, self.program, v, t, depth)
+        Simplifier::possible_bits_from(
+            body,
+            self.program,
+            own_parameters(self.program, self.symbol),
+            v,
+            t,
+            depth,
+        )
     }
     fn returned_power_bits(&mut self, symbol: SymbolId, r#type: Type) -> u64 {
         if symbol == self.symbol {
@@ -782,6 +819,22 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             depth += 1;
         }
         Ok(())
+    }
+    /// The parameters of the function.
+    fn parameters(&self) -> &[Parameter] {
+        own_parameters(self.c.program(), self.c.symbol)
+    }
+    /// The number that a load or a parameter says its value is less than.
+    fn stated_limit(&self, v: Value) -> Option<u64> {
+        if !v.is(ValueKind::Temp) {
+            return None;
+        }
+        match self.producer_view(v) {
+            Some(def) => def.limit(),
+            None => (self.parameters().get(v.index as usize))
+                .map(|p| p.metadata.below)
+                .filter(|&limit| limit != 0),
+        }
     }
     fn known_nonzero(&self, mut v: Value) -> bool {
         for _depth in 0..Self::kObjectSteps {

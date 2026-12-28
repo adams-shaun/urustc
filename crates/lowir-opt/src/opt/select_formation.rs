@@ -701,10 +701,7 @@ impl<'a, 'ctx> SelectFormation<'a, 'ctx> {
             let i = body.blocks[a as usize].first;
             unlink_after(body, a, kNoId, i);
             insert_after(body, e, after, i);
-            body.instructions[i as usize].flags &= !(IF_NO_WRAP.0 | IF_EXACT.0 | IF_NONNULL.0);
-            if body.instructions[i as usize].op == Opcode::Index {
-                body.instructions[i as usize].set_index_bounds(IndexBounds::None);
-            }
+            body.instructions[i as usize].speculate();
             after = i;
         }
         after
