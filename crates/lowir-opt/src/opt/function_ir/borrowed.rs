@@ -171,26 +171,21 @@ impl Borrowed {
         }
     }
 
-    /// One more than the exclusive parameter that `v` is certainly a step
-    /// from, or zero.
-    fn root(body: &FunctionBody, exclusive: u64, mut v: Value) -> u32 {
+    /// What `v` is certainly a step from.
+    fn root(body: &FunctionBody, mut v: Value) -> Value {
         for _ in 0..kSteps {
-            if !v.is(ValueKind::Temp) {
-                return 0;
-            }
-            if v.index < body.parameter_count {
-                let known = v.index < 64 && exclusive >> v.index & 1 != 0;
-                return if known { v.index + 1 } else { 0 };
+            if !v.is(ValueKind::Temp) || v.index < body.parameter_count {
+                break;
             }
             let def = body.temps[v.index as usize].def;
             v = match body.instructions.get(def as usize) {
                 Some(inst) if matches!(inst.op, Opcode::Copy | Opcode::Addr | Opcode::Index) => {
                     inst.ops[0]
                 }
-                _ => return 0,
+                _ => break,
             };
         }
-        0
+        v
     }
 
     /// Whether the addresses `a` and `b`, one of which is written, are in
@@ -204,20 +199,23 @@ impl Borrowed {
         a: Value,
         b: Value,
     ) -> bool {
-        let [x, y] = [a, b].map(|v| Self::root(body, exclusive, v));
+        let [x, y] = [a, b].map(|v| Self::root(body, v));
         if x == y {
             return false;
         }
-        // Whether `v` cannot be based on parameter `k`.
-        let foreign = |v: Value, k: u32| match v.kind {
+        let parameter = |v: Value| v.is(ValueKind::Temp) && v.index < body.parameter_count;
+        let lent = |v: Value| parameter(v) && v.index < 64 && exclusive >> v.index & 1 != 0;
+        // Whether `v` cannot be based on the parameter `of`.
+        let foreign = |v: Value, of: Value| match v.kind {
             ValueKind::Slot | ValueKind::Symbol => true,
+            ValueKind::Temp if parameter(v) => true,
             ValueKind::Temp => {
                 let based = (self.based)
                     .get_or_init(|| Self::flow(program, body, exclusive).unwrap_or_default());
-                (based.get(v.index as usize)).is_some_and(|based| based >> k & 1 == 0)
+                (based.get(v.index as usize)).is_some_and(|based| based >> of.index & 1 == 0)
             }
             _ => false,
         };
-        (x != 0 && foreign(b, x - 1)) || (y != 0 && foreign(a, y - 1))
+        (lent(x) && foreign(y, x)) || (lent(y) && foreign(x, y))
     }
 }
