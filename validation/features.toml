@@ -8,7 +8,7 @@ macros-and-directives = { cppgm = 4, coverage = "Macro expansion, includes, cond
 
 ["Parsing, semantics and lowering"]
 cpp-syntax = { cppgm = 5, coverage = "Parsing and AST output" }
-types-and-lookup = { cppgm = 6, coverage = "Scopes, declarations, bindings and canonical types" }
+types-and-lookup = { cppgm = 6, coverage = "Scopes, declarations, bindings and canonical types. Optional [C++ type fact exercise](cpp-preamble/)" }
 expressions-and-calls = { cppgm = 7, coverage = "Conversions, initialization and overload resolution" }
 procedural-lowering = { cppgm = 10, coverage = "Functions, control flow and globals lowered to LowIR" }
 auto-lambdas-and-range-for = { cppgm = 20, coverage = "Type deduction, braced initialization, closures, structured bindings and range-for" }
