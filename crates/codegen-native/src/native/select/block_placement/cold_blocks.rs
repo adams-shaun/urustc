@@ -29,6 +29,13 @@ const kConstantEqualTaken: u32 = 150;
 const kStepEqualTaken: u32 = kLoopExit;
 const kRangeValues: i64 = 8;
 const kLevelFrequency: u64 = 8;
+/// A block that falls into a join stays in front of it when it sends the join
+/// at least a fourth of what the block before it does, so when it runs one
+/// time in five. A rarer one goes out of line and jumps back, at the price of
+/// two taken branches and another cache line each time it runs. The other of
+/// two sides that rejoin is such a block too: the side before it then jumps
+/// past it, which costs less than the cache line.
+const kInLineShare: u64 = 4;
 
 fn terminator(inst: &Inst) -> bool {
     match inst.opcode() {
@@ -451,11 +458,10 @@ impl<'a> Placement<'a> {
         // calls that remain are the work of either side, and the guess is
         // right about two times in three.  That does not pay for a side that
         // falls into the join it guards, which goes out of line only when it
-        // runs under one time in three.  It decides between two sides that
-        // rejoin at once: one of them jumps past the other whichever way they
-        // lie, and the side that calls is the one to jump.  (A block that is
-        // only its jump is no side: it goes away, and the test reaches the
-        // join itself.)
+        // runs under one time in five.  Of two sides that rejoin at once, it
+        // decides which one follows the test: the one without a call, which
+        // then jumps past the other.  (A block that is only its jump is no
+        // side: it goes away, and the test reaches the join itself.)
         let side = |s: u32| {
             if self.pred_.row_len(s) != 1
                 || self.succ_.row_len(s) != 1
@@ -1218,7 +1224,7 @@ impl<'a> Placement<'a> {
                     && placed[q as usize] == 0
                     && self.back_[k] == 0
                     && rank(q) == rank(b)
-                    && weight[k].wrapping_mul(2) >= w
+                    && weight[k].wrapping_mul(kInLineShare) >= w
                 {
                     return true;
                 }

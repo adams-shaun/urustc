@@ -2448,5 +2448,82 @@
     "before": "cf3dfe69dd3056703e74964922ff4fd5d7b1f42e",
     "after": "3bbc8643ed688b11d4fa39d427ddb6b8637e2f43",
     "reason": "The number of rounds is known to be positive where the paths join, so one test of the count against eight stands in front of the unrolled loop. The loads and stores keep their order."
+  },
+  {
+    "test": "machine-optimization/tests/o3/534-a-side-in-front-of-its-join.t",
+    "path": "machine-optimization/tests/regression/behavior/o2/400-branch-spill-register-home.ref.cmir",
+    "before": "022b46232706dee795714d096b44f3a3e94825b2",
+    "after": "6278516bc7afbd371a009e14fbbdad4e9a70be96",
+    "reason": "A side stays in front of the block where the sides join again unless it has less than a quarter of the join's weight; half was enough to move it behind. The side `^call`, of half the join's weight, now comes before `^join` and runs into it. The instructions are the same."
+  },
+  {
+    "test": "machine-optimization/tests/o3/534-a-side-in-front-of-its-join.t",
+    "path": "machine-optimization/tests/regression/behavior/o2/400-branch-spill-register-home.ref.mir",
+    "before": "ca12ca1d04a263beab788d1c3c838b7936f3e92e",
+    "after": "37b3db02d1c3cb357e182c2f7f134941375dee4a",
+    "reason": "A side stays in front of the block where the sides join again unless it has less than a quarter of the join's weight; half was enough to move it behind. The side `^call`, of half the join's weight, now comes before `^join` and runs into it. The instructions are the same."
+  },
+  {
+    "test": "machine-optimization/tests/o3/534-a-side-in-front-of-its-join.t",
+    "path": "machine-optimization/tests/regression/o1/400-high-product-factor-with-a-home.ref.cmir",
+    "before": "4dc605b60d11a2af02bf33b8be7dbce68addf42d",
+    "after": "709625d1f25b721f153ff98f5b900a72f94eac30",
+    "reason": "A side stays in front of the block where the sides join again unless it has less than a quarter of the join's weight; half was enough to move it behind. In `@main` the join `^done` now comes after the side that jumps to it. The instructions are the same."
+  },
+  {
+    "test": "machine-optimization/tests/o3/534-a-side-in-front-of-its-join.t",
+    "path": "machine-optimization/tests/regression/o1/400-high-product-factor-with-a-home.ref.mir",
+    "before": "1b207bfc1cdb7408af04a0956deba2018fdccc59",
+    "after": "2ae197bcc19b9d911723452d600b6015fd0452a4",
+    "reason": "A side stays in front of the block where the sides join again unless it has less than a quarter of the join's weight; half was enough to move it behind. In `@main` the join `^done` now comes after the side that jumps to it. The instructions are the same."
+  },
+  {
+    "test": "machine-optimization/tests/o3/534-a-side-in-front-of-its-join.t",
+    "path": "machine-optimization/tests/regression/o1/500-edge-transfers-before-the-test.ref.cmir",
+    "before": "ef430956bd711467e3c507cf9c752d678be0962f",
+    "after": "6f2b88edc3f56a6e584a9c6b166ca64ef5562731",
+    "reason": "A side stays in front of the block where the sides join again unless it has less than a quarter of the join's weight; half was enough to move it behind. In `@kept` the join now comes after the side that calls, which runs into it. No edge transfer changes."
+  },
+  {
+    "test": "machine-optimization/tests/o3/534-a-side-in-front-of-its-join.t",
+    "path": "machine-optimization/tests/regression/o1/500-edge-transfers-before-the-test.ref.mir",
+    "before": "4a5b8cf7186c78a62f826f1ae47be0fb4df3c2bd",
+    "after": "733b64bea005e3f321b8d90ab30bae1525fb10d7",
+    "reason": "A side stays in front of the block where the sides join again unless it has less than a quarter of the join's weight; half was enough to move it behind. In `@kept` the join now comes after the side that calls, which runs into it. No edge transfer changes."
+  },
+  {
+    "test": "machine-optimization/tests/o3/534-a-side-in-front-of-its-join.t",
+    "path": "machine-optimization/tests/regression/o1/700-pointer-loaded-through-itself-keeps-its-register.ref.cmir",
+    "before": "fcd5d73f495de4639a43d169efc71a1af8eda76e",
+    "after": "c56efa7d38882b2c5a1ad32268ff9583df6d27ce",
+    "reason": "A side stays in front of the block where the sides join again unless it has less than a quarter of the join's weight; half was enough to move it behind. The side `^marked` now comes before the latch and runs into it, and the loop closes with one branch. The pointer keeps its register."
+  },
+  {
+    "test": "machine-optimization/tests/o3/534-a-side-in-front-of-its-join.t",
+    "path": "machine-optimization/tests/regression/o1/700-pointer-loaded-through-itself-keeps-its-register.ref.mir",
+    "before": "3db679276fe1ffa4c963e34e4e575dada8dfbf3c",
+    "after": "3923adc4656db92446171af7301a11054c1c7ca2",
+    "reason": "A side stays in front of the block where the sides join again unless it has less than a quarter of the join's weight; half was enough to move it behind. The side `^marked` now comes before the latch and runs into it, and the loop closes with one branch. The pointer keeps its register."
+  },
+  {
+    "test": "machine-optimization/tests/o3/534-a-side-in-front-of-its-join.t",
+    "path": "machine-optimization/tests/regression/o2/400-loop-closing-jump-takes-the-branch.ref.cmir",
+    "before": "e80d3eb1eb6fa830caab5379f83ddbd25d99ba72",
+    "after": "23b9e50ad3e69d6c0d8cc93bccd933e19d2842bf",
+    "reason": "A side stays in front of the block where the sides join again unless it has less than a quarter of the join's weight; half was enough to move it behind. The hint on the second test says that the loop is rare, so it still comes after the code that it exits to, which is what the test is about. Without the hint the loop now runs into its exit."
+  },
+  {
+    "test": "machine-optimization/tests/o3/534-a-side-in-front-of-its-join.t",
+    "path": "machine-optimization/tests/regression/o2/400-loop-closing-jump-takes-the-branch.ref.mir",
+    "before": "a2961b63e89fb9c73de4351874b25b7ed6bb2e4e",
+    "after": "e519d081ad272d2fa13f594f75f38cb388c404ef",
+    "reason": "A side stays in front of the block where the sides join again unless it has less than a quarter of the join's weight; half was enough to move it behind. The hint on the second test says that the loop is rare, so it still comes after the code that it exits to, which is what the test is about. Without the hint the loop now runs into its exit."
+  },
+  {
+    "test": "machine-optimization/tests/o3/534-a-side-in-front-of-its-join.t",
+    "path": "machine-optimization/tests/regression/o2/400-loop-closing-jump-takes-the-branch.t",
+    "before": "c59e2464be50f27874c684c80b80071f8c122d4f",
+    "after": "eafbd40732fb2986b61070babf60499ba964eeaf",
+    "reason": "The second test now carries a hint that the loop is rare. Block placement then still puts the loop after the code that it exits to, which is the case that the test is about."
   }
 ]

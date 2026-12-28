@@ -32,7 +32,19 @@ function @scan
   block ^entry
     mov rax, rdi
     cmp.u8 [rdi], 0
-    jne ^second
+    je ^done
+    jmp ^second
+
+  block ^loop~loop
+    lea rax, [rax+<off0>]
+    cmp.u8 [rax], 0
+    jne ^loop~loop
+    jmp ^done
+
+  block ^second
+    lea rax, [rdi+<off0>]
+    cmp.u8 [rax], 0
+    jne ^loop~loop
 
   block ^done
     mov rcx, rax
@@ -42,17 +54,6 @@ function @scan
     load.u8 rax, [rax]
     store.i64 [rsi+<off0>], rax
     ret
-
-  block ^second
-    lea rax, [rdi+<off0>]
-    cmp.u8 [rax], 0
-    je ^done
-
-  block ^loop~loop
-    lea rax, [rax+<off0>]
-    cmp.u8 [rax], 0
-    jne ^loop~loop
-    jmp ^done
 
 function @main
   abi

@@ -124,15 +124,15 @@ function @kept
 
   block ^entry~join
     mov rax, 0
-
-  block ^join
-    add rax, 2
-    ret rax
+    jmp ^join
 
   block ^load
     call @note [args=()]
     load.i64 rax, [rbx]
-    jmp ^join
+
+  block ^join
+    add rax, 2
+    ret rax
 
 function @main
   abi

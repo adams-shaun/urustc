@@ -1,0 +1,4 @@
+# explicit-outcomes
+
+# The side falls into the join.
+none(/\bjmp /) in @adjust

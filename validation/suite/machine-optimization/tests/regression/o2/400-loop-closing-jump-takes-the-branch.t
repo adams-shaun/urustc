@@ -1,6 +1,6 @@
 # A loop block that ends `jcc exit; jmp itself`, laid out after the code it
 # exits to, where the exit is the more frequent block by estimate (every
-# path reaches it; the loop only after two tests of memory against zero).
+# path reaches it; the loop only after a test that says it is rare).
 # The jump closes the loop the branch leaves, so the two change places: the
 # conditional branch repeats the loop and the jump runs once, on the way out.
 global @text : obj<8x1> [binding=internal] = {
@@ -25,7 +25,7 @@ function @scan(%p : ptr, %out : ptr) -> void [binding=internal, no_inline=yes] {
     %p1 = index i8 %p, 1
     %c1 = load typed u8 %p1
     %z1 = cmp eq u8 %c1, 0
-    branch %z1, ^done, ^loop
+    branch likely %z1, ^done, ^loop
 
   block ^loop:
     %q = phi ptr [^second: %p1, ^loop: %q1]

@@ -35,16 +35,16 @@ function @accumulate
 
   block ^direct
     store.i8 [rbp-8], 3
+    jmp ^join
+
+  block ^call
+    call @fallback [args=(), unwind=no]
+    store.i8 [rbp-8], rax
 
   block ^join
     load.i8 rax, [rbp-8]
     add rax, 20
     ret rax
-
-  block ^call
-    call @fallback [args=(), unwind=no]
-    store.i8 [rbp-8], rax
-    jmp ^join
 
 function @main
   abi

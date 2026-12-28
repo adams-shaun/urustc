@@ -245,6 +245,16 @@ only the pieces that read those bytes. In
 then wide ones. An earlier copy into the source counts too, but its own pieces
 are sixteen bytes wide, so one that reads exactly such a piece need not wait.
 
+In `534-a-side-in-front-of-its-join` at O3, a branch skips a few instructions
+that run only for negative numbers. Placed in front of the join, they fall into
+it: `adjust` has no jump, and one taken branch when it skips them. Placed behind
+the return, they cost two taken branches whenever they run. Without a profile, a
+compiler guesses how often that is, and a negative number is a guess of three in
+ten. Move such a side away only when it runs less often than one time in five.
+The same holds for the second of two sides that rejoin, which the first jumps past.
+Far away it is one more cache line to fetch each time it runs, and a large
+program spends much of its time waiting for those.
+
 In `530-vectors-of-32-bytes` (`tests/o1`) and `531-32-bytes-across-a-call`
 (`tests/o3`), functions with `avx2=yes` hold [`v256`](../lowir/lowir.md#vectors-of-32-bytes)
 values. In such a function encode every vector instruction with a VEX prefix,

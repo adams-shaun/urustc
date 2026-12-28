@@ -1327,14 +1327,14 @@ function @copy_3072(%dst : ptr, %src : ptr) -> void [no_inline=yes] {
     }
 }
 #[test]
-fn a_call_on_one_side_of_a_test_decides_only_between_two_sides_that_rejoin() {
+fn a_call_on_one_side_of_a_test_decides_which_of_two_sides_comes_first() {
     // `guarded`: one side of a test calls and falls into the join the
     // test also reaches.  Nothing else decides the test, and the call
     // does not: the side stays in line and the function ends in its
     // return.  `call_first` and `call_second`: two sides that rejoin,
-    // one with a call.  One of them has to jump past the other; the
-    // plain side falls into the join and the side that calls sits behind
-    // the return and jumps back, whichever of them the test names first.
+    // one with a call.  The plain side follows the test and jumps past
+    // the side that calls, whichever of them the test names first.  The
+    // guess is too weak to move that side behind the return.
     let side = |name: &str, first: &str, second: &str| {
         format!(
             "function @{name}(%x : i64, %y : i64) -> i64 [no_inline=yes] {{
@@ -1444,15 +1444,9 @@ function @guarded(%x : i64, %y : i64) -> i64 [no_inline=yes] {
         let code = body(name);
         let calls = calls(&code);
         assert_eq!(calls.len(), 3, "{code:02x?}");
-        let ret = code
-            .iter()
-            .position(|&byte| byte == 0xc3)
-            .unwrap_or_else(|| panic!("{code:02x?}"));
-        // entry, plain side, join and its call, return, then the side
-        // that calls.
+        // entry, plain side, the side that calls, join and its call, return.
         assert!(constant(&code) < calls[1], "{code:02x?}");
-        assert!(calls[1] < ret && ret < calls[2], "{code:02x?}");
-        assert_ne!(code.last(), Some(&0xc3), "{code:02x?}");
+        assert_eq!(code.last(), Some(&0xc3), "{code:02x?}");
     }
 }
 #[test]

@@ -26,6 +26,15 @@ function @marked_sum
 
   block ^head
     cmp.i64 rax, rsi
+    jl ^body
+    ret rcx
+
+  block ^marked
+    add rcx, [rdi]
+
+  block ^latch
+    add rax, 1
+    cmp.i64 rax, rsi
     jge ^done
 
   block ^body
@@ -33,7 +42,7 @@ function @marked_sum
     cmp.u8 [rdi+16], 0
     jne ^marked
 
-  block ^latch
+  block ^body~latch
     add rax, 1
     cmp.i64 rax, rsi
     jl ^body
@@ -41,10 +50,6 @@ function @marked_sum
 
   block ^done
     ret rcx
-
-  block ^marked
-    add rcx, [rdi]
-    jmp ^latch
 
 function @main
   abi

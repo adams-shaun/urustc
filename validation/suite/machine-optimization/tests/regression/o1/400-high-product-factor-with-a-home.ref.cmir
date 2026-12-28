@@ -59,21 +59,7 @@ function @wide
   block ^entry~done
     mov rdx, rax
     load.i64 rax, [rbp-<off4>]
-
-  block ^done
-    add rdx, [rbp-<off3>]
-    add rdx, rax
-    add rdx, <gpr1>
-    add rdx, <gpr2>
-    lea rax, [rdx+<gpr4>]
-    add rax, <gpr3>
-    add rax, <gpr0>
-    add rax, rdi
-    add rax, rsi
-    add rax, r9
-    add rax, r8
-    add rax, rcx
-    ret rax
+    jmp ^done
 
   block ^entry~more
     store.i64 [rbp-<off6>], rax
@@ -107,7 +93,21 @@ function @wide
     xor rdx, r8
     xor rdx, rcx
     add rdx, [rbp-<off6>]
-    jmp ^done
+
+  block ^done
+    add rdx, [rbp-<off3>]
+    add rdx, rax
+    add rdx, <gpr1>
+    add rdx, <gpr2>
+    lea rax, [rdx+<gpr4>]
+    add rax, <gpr3>
+    add rax, <gpr0>
+    add rax, rdi
+    add rax, rsi
+    add rax, r9
+    add rax, r8
+    add rax, rcx
+    ret rax
 
 function @main
   abi
