@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-raw-crate-names/helper.rs": "119b83844ac4241b4d31bab0a8da1a2d56d9de15bd3bd5a7ce415531b945d769",
+    "spec/hosted-raw-crate-names/main.rs": "72052ad47bd246a3acb2a0b2838ce9ebf32ad8ddf647dd0a3f83094990f5dc26"
+  },
+  "guests": [
+    {
+      "name": "helper",
+      "edition": "2024",
+      "source": "spec/hosted-raw-crate-names/helper.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-raw-crate-names/main.rs"
+    }
+  ],
+  "stdout": "3\n4\n8 10\n7\n"
+}

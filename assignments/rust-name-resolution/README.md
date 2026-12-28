@@ -187,6 +187,8 @@ external metadata is deliberately small: `core`/`std` provide `ops::Drop`,
 ordinary programs do not allocate this metadata. Their definition identities
 survive aliases, reexports and globs. Prelude lookup respects `no_std` and
 `no_implicit_prelude`, explicit external declarations and lexical shadowing.
+An `r#` is not a part of a name: [`extern crate r#helper`](../../validation/suite/rust-name-resolution/tests/spec/hosted-raw-crate-names/main.rs)
+finds the library `helper` and its `#[macro_use]` macros, and binds `helper`.
 Explicit crate-root `extern crate self as NAME` declarations make that actual
 crate available through the extern prelude, including in nested modules and
 macros. Inner declarations remain local; lexical shadowing, privacy and

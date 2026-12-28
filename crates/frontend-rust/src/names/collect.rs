@@ -540,6 +540,12 @@ impl Collector {
         &self.krate.files[file as usize].text[span.lo as usize..span.hi as usize]
     }
 
+    /// The identifier at `span` without a raw one's `r#`.
+    fn plain_text(&self, file: u32, span: crate::lexer::Span) -> &str {
+        let text = self.text(file, span);
+        text.strip_prefix("r#").unwrap_or(text)
+    }
+
     /// Whether position `offset` of unit `file` has edition 2015
     /// ([`crate::expand::editions`]).
     pub(crate) fn legacy_at(&self, file: u32, offset: u32) -> bool {
@@ -1939,7 +1945,7 @@ impl Collector {
     fn macro_use_extern(&mut self, ctx: Ctx, outer: NodeId, item: crate::syntax::Item) {
         let span = item.name.get().expect("named");
         let id = self.intern_span(ctx.file, span);
-        let name = self.text(ctx.file, span).to_owned();
+        let name = self.plain_text(ctx.file, span).to_owned();
         let k = &self.krate;
         let root = (k.imported.extern_root(&name)).or_else(|| k.procedural_root(ctx.module, id));
         // An earlier crate of a whole-graph build.
@@ -1977,7 +1983,7 @@ impl Collector {
     ) -> Result<(), NameError> {
         let span = self.ast(ctx.file).node(node).span;
         let name_span = item.name.get().expect("named");
-        let crate_name = self.text(ctx.file, name_span).to_owned();
+        let crate_name = self.plain_text(ctx.file, name_span).to_owned();
         let crate_id = self.krate.names.intern_ident(&crate_name);
         let alias = alias.get();
         if crate_name == "self" && alias.is_none() {
@@ -2010,7 +2016,7 @@ impl Collector {
             "core" | "std" if graph_root.is_none() => {
                 self.krate.ensure_base();
                 if let Some(alias) = alias.filter(|_| ctx.module == 0 && ctx.scope == 0) {
-                    let alias = self.text(ctx.file, alias).to_owned();
+                    let alias = self.plain_text(ctx.file, alias).to_owned();
                     self.library_aliases.push(alias);
                 }
                 self.krate.library.core_root
