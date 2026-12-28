@@ -189,6 +189,11 @@ Compare an impl method's signature with the trait's
 [after every impl header is read](../../validation/suite/rust-generic-bounds/tests/spec/hosted-later-blanket-impls/main.rs). The trait may say
 `<Self::Service as Call>::Future`, and the impl that gives this type may stand
 further down. The method's clauses may name
+[the impl's types](../../validation/suite/rust-generic-bounds/tests/spec/hosted-method-clauses-of-the-trait/main.rs) where the trait names a
+projection: with `type Point = Edwards`, `J::Item: Borrow<Edwards>` is the
+trait's `J::Item: Borrow<Self::Point>`. Normalize the trait's clauses for the
+impl before you compare, and match them up by subject as well as by trait.
+
 Apply the pinned rules for required where clauses on GAT declarations, including
 requirements inferred from method uses, their intersection across multiple uses
 and propagation through associated result bounds. Do not assume every GAT needs

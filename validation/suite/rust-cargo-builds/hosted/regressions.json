@@ -1312,6 +1312,7 @@
     "pa20/tests/hosted-impls-by-bound-lifetimes.json",
     "pa20/tests/hosted-mutual-impls-reject.json",
     "pa21/tests/hosted-later-blanket-impls.json",
+    "pa21/tests/hosted-method-clauses-of-the-trait.json",
     "pa21/tests/hosted-opaque-bounds.json",
     "pa23/tests/hosted-supertrait-equalities.json",
     "pa24/tests/hosted-closure-type-tests.json",

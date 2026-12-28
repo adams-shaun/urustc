@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-method-clauses-of-the-trait/main.rs",
+  "source_sha256": "1f1a06113851ab513dc6e374f47a79e2d8363d96954a3a43541e3be3b060b19d",
+  "opponents": [
+    {
+      "cfg": "stricter",
+      "oracle": "implementation method imposes a stronger generic requirement"
+    }
+  ],
+  "stdout": "Edwards(31)\nEdwards(12)\n"
+}

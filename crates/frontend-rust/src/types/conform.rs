@@ -1139,14 +1139,11 @@ impl Cx<'_> {
             .collect();
         let imp = self.out.traits.impl_of.get(&self_def).copied();
         let (map, _) = self.contract_map(declared, own, tref);
-        // Under the impl's own assumptions where its application alone
-        // does not decide (core's `Cloned<I>`'s `Self::Item`, whose `T`
-        // the impl's `I: DoubleEndedIterator<Item = &'a T>` binds).
         // Regions are mapped into `own`'s frame and kept through
         // normalization so rigid projections with trait lifetimes
         // (`yoke`'s `Option<<T as Yokeable<'a>>::Output>`) keep `'a`
         // rather than turning into `'static`.
-        let mut header: Option<Vec<TraitRef>> = None;
+        let mut stated: Vec<TraitRef> = Vec::with_capacity(promised.len());
         for p in promised {
             let mut targs = self.instantiate_pred(p, args, Some(&map));
             let p_args: Vec<u32> = self
@@ -1159,25 +1156,43 @@ impl Cx<'_> {
                     _ => raw,
                 })
                 .collect();
-            let p_args = self.out.types.intern_list(&p_args);
             for t in &mut targs {
                 if self.out.types.has_projections(*t) {
                     self.ready_projections(*t);
                     self.map_selected(*t);
                     *t = self.with_records(|out| out.normalize_kept(*t, imp));
                 }
-                if self.out.types.has_projections(*t) {
-                    if header.is_none() {
-                        header = Some(close(self, env.clone()));
-                    }
-                    *t = self.normalize_keeping(*t, header.as_deref().unwrap_or_default());
-                }
             }
-            env.push(TraitRef {
+            stated.push(TraitRef {
                 def: p.def,
-                args: p_args,
+                args: self.out.types.intern_list(&p_args),
                 targs: self.out.types.intern_list(&targs),
             });
+        }
+        // Under the assumptions where the impl's application alone does not
+        // decide: the impl's own (core's `Cloned<I>`'s `Self::Item`, whose
+        // `T` the impl's `I: DoubleEndedIterator<Item = &'a T>` binds) and
+        // all the member's (`J::Item: Borrow<Self::Point>` beside `J:
+        // IntoIterator`, which a blanket impl is not to define).
+        let projected = |types: &super::ty::Types, r: &TraitRef| {
+            let targs = types.list(r.targs);
+            targs.iter().any(|&t| types.has_projections(t))
+        };
+        let open = stated.iter().any(|r| projected(&self.out.types, r));
+        let base = env.len();
+        env.extend(stated);
+        if open {
+            let header = close(self, env.clone());
+            for r in &mut env[base..] {
+                if projected(&self.out.types, r) {
+                    let targs: Vec<TyId> = self.out.types.list(r.targs).to_vec();
+                    let targs: Vec<TyId> = targs
+                        .into_iter()
+                        .map(|t| self.normalize_keeping(t, &header))
+                        .collect();
+                    r.targs = self.out.types.intern_list(&targs);
+                }
+            }
         }
         close(self, env)
     }
