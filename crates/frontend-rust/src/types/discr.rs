@@ -363,9 +363,7 @@ impl Cx<'_> {
         let mut solved = Solved::default();
         for adt in 0..self.out.records.adts.len() {
             let a = self.out.records.adts[adt];
-            // An imported enum's discriminants are its provider's.
-            let imported = matches!(self.out.types.kind(a.ty), TyKind::Adt { def, .. } if self.k.imported.contains(def));
-            if !a.is_enum || imported {
+            if !a.is_enum || self.is_imported_enum(adt as u32) {
                 continue;
             }
             // A generic enum's discriminant names no parameter (rustc's
@@ -394,6 +392,13 @@ impl Cx<'_> {
             }
         }
         Ok(solved)
+    }
+
+    /// Whether enum `adt` is another crate's: its discriminants are those
+    /// its provider evaluated, which its records hold.
+    fn is_imported_enum(&self, adt: u32) -> bool {
+        let ty = self.out.records.adts[adt as usize].ty;
+        matches!(self.out.types.kind(ty), TyKind::Adt { def, .. } if self.k.imported.contains(def))
     }
 
     /// The value of the constant `def`, evaluated on first demand.
@@ -736,7 +741,7 @@ impl Cx<'_> {
                     let node = NodeId::from_index(variant.discr_node);
                     self.scan(a.file, node, &mut deps)?;
                     machine = self.needs_machine(a.file, node);
-                } else if v != a.first {
+                } else if v != a.first && !self.is_imported_enum(variant.adt) {
                     deps.push(Dep::Variant(v - 1));
                 }
             }
@@ -1314,6 +1319,10 @@ impl Cx<'_> {
                 let variant = self.out.records.variants[v as usize];
                 let adt = variant.adt;
                 let int = self.out.records.discr_ty(adt);
+                if self.is_imported_enum(adt) {
+                    let bits = self.out.records.discrs[v as usize];
+                    return Ok(Value::Int(bits & mask(int, self.platform()), int));
+                }
                 let file = self.out.records.adts[adt as usize].file;
                 if variant.discr_node != NONE {
                     return eval.root(file, NodeId::from_index(variant.discr_node), machine);

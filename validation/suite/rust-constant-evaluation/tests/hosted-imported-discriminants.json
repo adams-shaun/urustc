@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-imported-discriminants/main.rs": "4f59b5220f39eff225d619f2e68196616f1a404b2e8b01b2323c75c1281178cb",
+    "spec/hosted-imported-discriminants/scale.rs": "5dfd9e4bd15b10a7e6cc32218f50dbbb8c7a059f4f2a595be998ffd68584f55d"
+  },
+  "guests": [
+    {
+      "name": "scale",
+      "edition": "2024",
+      "source": "spec/hosted-imported-discriminants/scale.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-imported-discriminants/main.rs"
+    }
+  ],
+  "stdout": "6 12\n7 8 17\n1 2 3\n2 -3\n4\n1\n"
+}

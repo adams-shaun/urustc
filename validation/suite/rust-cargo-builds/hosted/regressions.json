@@ -1354,6 +1354,7 @@
     "pa25/tests/hosted-element-pointers-in-lengths.json",
     "pa25/tests/hosted-foreign-static-borrows.json",
     "pa25/tests/hosted-generic-cell-promotion.json",
+    "pa25/tests/hosted-imported-discriminants.json",
     "pa25/tests/hosted-imported-rotations.json",
     "pa25/tests/hosted-mutable-patterns-in-lengths.json",
     "pa25/tests/hosted-pointer-distances.json",

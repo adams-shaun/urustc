@@ -144,6 +144,12 @@ A cast to a transparent wrapper of the element, such as `*const Letter` for
 A slice or string made of a part of the array has the length of that part,
 not of the storage.
 
+A cast of an enum, `three_way_compare` and a transmute all need the enum's
+discriminants. Those of
+[another crate's enum](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-imported-discriminants/main.rs)
+are the numbers in that crate's metadata: `Ordering::Less` is -1, not the
+position 0 of its variant.
+
 A constant can [unsize a struct around a pointer](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-unsized-pointer-structs/main.rs),
 such as a `NonNull<[T; 2]>` that becomes a `NonNull<[T]>`. Rebuild it field
 by field at the target's offsets, and give the pointer its length or vtable.
