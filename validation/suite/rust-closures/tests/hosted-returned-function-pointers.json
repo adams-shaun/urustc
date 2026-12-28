@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-returned-function-pointers/main.rs",
+  "source_sha256": "2853ea15c0ddf5569092373f713d7b37ddbf0378f65fa00e6d6127929beda157",
+  "opponents": [
+    {
+      "cfg": "fixed",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "longer",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "narrow",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "4 3\n[2, 3]\n5 9\n42\nSome(2) true\n5\n"
+}

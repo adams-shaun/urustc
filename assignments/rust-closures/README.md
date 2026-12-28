@@ -507,6 +507,11 @@ LowIR instances.
   use `H: Parser<I, Error = Self::Error>` to infer the new parser's
   error type from the first parser. Both parsers must expose the required
   associated type through their public bounds.
+  A [function pointer returned](../../validation/suite/rust-closures/tests/spec/hosted-returned-function-pointers/main.rs)
+  as `impl Fn(&u8)` takes a reference of any lifetime because its type
+  `for<'r> fn(&'r u8)` binds one. Prove the bound on the hidden type with its
+  binders in place. Erasing them would leave `fn(&'static u8)`, which does not
+  meet the bound.
   A [returned closure](../../validation/suite/rust-closures/tests/spec/opaque-invocations/result.rs) can take
   its input type from the next call and its remaining type arguments
   from the expected result. Check the public `Fn`, `FnMut` or `FnOnce`

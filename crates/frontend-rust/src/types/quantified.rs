@@ -1313,7 +1313,7 @@ impl super::body::Body<'_, '_> {
         for (k, &(id, _)) in vars.iter().enumerate() {
             self.quantified_opaque_bound(id, None)?;
             if let Some(&hidden) = signature.get(k)
-                && hidden != self.cx.out.opaques.decls[id as usize].hidden
+                && hidden != self.cx.out.opaques.decls[id as usize].bound_hidden
             {
                 self.quantified_opaque_bound(id, Some(hidden))?;
             }
@@ -1327,7 +1327,7 @@ impl super::body::Body<'_, '_> {
         {
             let decl = &self.cx.out.opaques.decls[id as usize];
             let (source, app) = (decl.source, decl.app);
-            let hidden = signature.unwrap_or(decl.hidden);
+            let hidden = signature.unwrap_or(decl.bound_hidden);
             let types = &self.cx.out.types;
             let quantified = |r: &&TraitRef| {
                 types
