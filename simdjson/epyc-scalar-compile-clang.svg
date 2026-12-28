@@ -1,10 +1,10 @@
-<svg data-original-label="simdjson scalar-compile-clang; AMD EPYC 7763 64-Core Processor; revision 0eaa909ab45cd8c74b4adc90aba399f2b4eb34dd" data-original-message="4.08×" xmlns="http://www.w3.org/2000/svg" width="120" height="24" viewBox="0 0 120 24" role="img" aria-label="simdjson scalar-compile-clang; AMD EPYC 7763 64-Core Processor; revision 0eaa909ab45cd8c74b4adc90aba399f2b4eb34dd; measured 0eaa909ab45cd8c74b4adc90aba399f2b4eb34dd; 3 commits behind main: 4.08×">
-  <title>simdjson scalar-compile-clang; AMD EPYC 7763 64-Core Processor; revision 0eaa909ab45cd8c74b4adc90aba399f2b4eb34dd; measured 0eaa909ab45cd8c74b4adc90aba399f2b4eb34dd; 3 commits behind main: 4.08×</title>
+<svg data-original-label="simdjson scalar-compile-clang; AMD EPYC 9V45 96-Core Processor; revision 85cf165105eee76f4e46893aa9568dad063cc159" data-original-message="3.50×" xmlns="http://www.w3.org/2000/svg" width="120" height="24" viewBox="0 0 120 24" role="img" aria-label="simdjson scalar-compile-clang; AMD EPYC 9V45 96-Core Processor; revision 85cf165105eee76f4e46893aa9568dad063cc159; measured 85cf165105eee76f4e46893aa9568dad063cc159; 0 commits behind main: 3.50×">
+  <title>simdjson scalar-compile-clang; AMD EPYC 9V45 96-Core Processor; revision 85cf165105eee76f4e46893aa9568dad063cc159; measured 85cf165105eee76f4e46893aa9568dad063cc159; 0 commits behind main: 3.50×</title>
   <defs><clipPath id="badge"><rect width="120" height="24" rx="4"/></clipPath></defs>
   <g clip-path="url(#badge)">
     <rect width="64" height="24" fill="#555"/>
     <rect x="64" width="56" height="24" fill="#14532d"/>
   </g>
   <text x="32" y="16.5" fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="12" font-weight="700" textLength="31" lengthAdjust="spacingAndGlyphs">EPYC</text>
-  <text x="92" y="16.5" fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="12" font-weight="700" letter-spacing="1" textLength="39" lengthAdjust="spacingAndGlyphs">4.08×</text>
+  <text x="92" y="16.5" fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="12" font-weight="700" letter-spacing="1" textLength="39" lengthAdjust="spacingAndGlyphs">3.50×</text>
 </svg>
