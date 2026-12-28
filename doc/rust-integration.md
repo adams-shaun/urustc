@@ -41,7 +41,7 @@ The [dependency checker](../tools/boundaries.py) lets the frontend use only `com
 
 ## Course results
 
-The release build passes all 15,718 ordinary cases of the course, and all hosted programs. For 25 cases the expected output changed, where this compiler reports what rustc 1.98.0 does or emits shorter code. [differences.json](../validation/differences.json) has the reason for each. The [runner guide](../assignments/rustgm.md#running-tests) describes the hosted programs, the bootstrap lessons and the self-hosting check that the ordinary cases leave out.
+The release build passes all 15,744 ordinary cases of the course, and all hosted programs. The expected output of an imported case changed where rustc 1.101.0 does something else than the course's 1.98.0, or where this compiler emits shorter code. [differences.json](../validation/differences.json) has the reason for each. The [runner guide](../assignments/rustgm.md#running-tests) describes the hosted programs, the bootstrap lessons and the self-hosting check that the ordinary cases leave out.
 
 Large workspaces found faults that the course had not. Each fix has a reduced program in the lesson that teaches the feature. `python3 tools/rust_placement.py --hosted` checks that no program needs a feature taught later.
 
