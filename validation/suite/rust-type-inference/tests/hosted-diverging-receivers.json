@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-diverging-receivers/main.rs",
+  "source_sha256": "e88b91b327ba352d9fd24546e75c06fbff8606e76c8215fcf7f965bff5e3e8a6",
+  "opponents": [
+    {
+      "cfg": "denied",
+      "oracle": "method call on a diverging inference variable"
+    }
+  ],
+  "stdout": "stopped went on\n3 0\n1 2\n"
+}

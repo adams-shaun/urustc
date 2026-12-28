@@ -225,12 +225,10 @@ impl Typed {
     fn normal_refs(&mut self, refs: &mut [TraitRef]) -> bool {
         let mut normal = true;
         for r in refs {
-            let closed = |types: &Types, t| types.has_projections(t) && !types.has_params(t);
-            let items = self.types.list(r.targs);
-            if !(items.iter().skip(1)).any(|&t| closed(&self.types, t)) {
+            if !normalizes(&self.types, r) {
                 continue;
             }
-            let mut items = items.to_vec();
+            let mut items = self.types.list(r.targs).to_vec();
             for t in items.iter_mut().skip(1) {
                 if closed(&self.types, *t) {
                     *t = self.normalize(*t);
@@ -372,15 +370,37 @@ impl Typed {
                 targs,
             });
         }
+        // A value may be the object's own associated type by an impl (`trait
+        // A: B<Out = <Self as C>::Out>`): selecting it reads the bounds as
+        // they are written.
+        let written = out.iter().any(|r| normalizes(&self.types, r));
+        if written {
+            self.object_refs
+                .0
+                .insert((ty, local), out.as_slice().into());
+        }
         let normal = self.normal_refs(&mut out);
         let out: Arc<[TraitRef]> = out.into();
         // Interning may itself have rolled nothing back; the generation
         // is the one read above.
         if normal && self.types.rollbacks() == generation {
             self.object_refs.0.insert((ty, local), out.clone());
+        } else if written {
+            self.object_refs.0.remove(&(ty, local));
         }
         out
     }
+}
+
+/// Whether type `t` holds a projection of known types only.
+fn closed(types: &Types, t: TyId) -> bool {
+    types.has_projections(t) && !types.has_params(t)
+}
+
+/// Whether [`Typed::normal_refs`] normalizes an argument of `r`.
+fn normalizes(types: &Types, r: &TraitRef) -> bool {
+    let items = types.list(r.targs);
+    items.iter().skip(1).any(|&t| closed(types, t))
 }
 
 impl Cx<'_> {
@@ -651,17 +671,20 @@ impl Cx<'_> {
             }
         }
         out.supers.resize(out.apps.len(), Vec::new());
+        let types = &self.out.types;
+        let subject = types.list(out.apps[0].targs)[0];
+        let own = |v: TyId| super::names_param(types, v, subject);
         for (v, j) in outputs {
             let decl = nearest_app(&out, j, |app| self.output_among(&[app]).map(|o| o.0));
-            fix(&mut out, decl, v);
+            fix(&mut out, decl, v, &own);
         }
         for (file, name, v, j) in equalities {
             let decl = nearest_app(&out, j, |app| self.assoc_named(app.def, file, name));
-            fix(&mut out, decl, v);
+            fix(&mut out, decl, v, &own);
         }
         for (decl, app, v) in recorded {
             let at = out.apps.iter().position(|a| *a == app);
-            fix(&mut out, at.map(|k| (decl, k as u32)), v);
+            fix(&mut out, at.map(|k| (decl, k as u32)), v, &own);
         }
         out
     }
@@ -690,12 +713,16 @@ fn nearest_app(
 }
 
 /// Fixes associated type `at` of closure `c` as `value`, unless a bound
-/// already fixed it.
-fn fix(c: &mut ObjectClosure, at: Option<(u32, u32)>, value: TyId) {
-    if let Some((decl, k)) = at
-        && !c.fixed.iter().any(|&(d, x, _)| d == decl && x == k)
-    {
-        c.fixed.push((decl, k, value));
+/// already fixed it. A value that names the trait's `Self` (`own`) yields
+/// to one that does not.
+fn fix(c: &mut ObjectClosure, at: Option<(u32, u32)>, value: TyId, own: &impl Fn(TyId) -> bool) {
+    let Some((decl, k)) = at else {
+        return;
+    };
+    match (c.fixed.iter_mut()).find(|&&mut (d, x, _)| d == decl && x == k) {
+        Some(fixed) if own(fixed.2) && !own(value) => fixed.2 = value,
+        Some(_) => {}
+        None => c.fixed.push((decl, k, value)),
     }
 }
 

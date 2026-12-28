@@ -663,7 +663,9 @@ impl Cx<'_> {
 
     /// Requires an equality for each associated type of the principal and
     /// its supertraits that no supertrait bound fixes and that does not
-    /// opt out by `where Self: Sized`.
+    /// opt out by `where Self: Sized`. A bound whose value names `Self`
+    /// (`trait A: Iterator<Item = Self::X>`) fixes none for an object, as in
+    /// rustc.
     fn require_equalities(
         &mut self,
         file: u32,
@@ -672,12 +674,15 @@ impl Cx<'_> {
         bindings: &[(u32, T)],
     ) -> TResult<()> {
         let fixed: Vec<(u32, u32)> = match apps.first() {
-            Some(app) => self
-                .object_closure(app.def)
-                .fixed
-                .iter()
-                .map(|&(d, k, _)| (d, k))
-                .collect(),
+            Some(app) => {
+                let closure = self.object_closure(app.def);
+                let types = &self.out.types;
+                let subject = types.list(closure.apps[0].targs)[0];
+                (closure.fixed.iter())
+                    .filter(|&&(_, _, value)| !super::names_param(types, value, subject))
+                    .map(|&(d, k, _)| (d, k))
+                    .collect()
+            }
             None => Vec::new(),
         };
         for (k, app) in apps.iter().enumerate() {

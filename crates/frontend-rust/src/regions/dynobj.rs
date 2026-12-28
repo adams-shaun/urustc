@@ -160,10 +160,6 @@ impl Rx<'_> {
             }
             return;
         }
-        // An upcast's equations are the typed body's, reported at its root
-        // (the reference: `dyn Sub<'a>` as `dyn Su<'static>`), where the
-        // object lifetime's is the coercion's.
-        let source = crate::names::NONE;
         let (one, two) = (self.rt.t.dyn_shape(s1), self.rt.t.dyn_shape(s2));
         let (p1, p2) = (one.principal, two.principal);
         let (assoc1, assoc2) = (one.assoc.to_vec(), two.assoc.to_vec());

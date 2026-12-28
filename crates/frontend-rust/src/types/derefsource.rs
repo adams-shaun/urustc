@@ -735,6 +735,110 @@ impl Body<'_, '_> {
         Ok(false)
     }
 
+    /// Whether lexical candidate `method` of `trait_def` certainly fails
+    /// for `adjusted` without a probe (rustc excludes impossible receiver
+    /// depths and outer heads first): its receiver is `Self` under
+    /// reference layers that `adjusted` does not have, or the `Self` they
+    /// leave is complete, no assumption is of the trait and the trait has
+    /// no impl for its head nor a blanket one (where [`Body::select_goal`]
+    /// fails). Until the body's aliased assumptions exist (the semantic
+    /// view interns them at its first goal) every candidate is probed.
+    pub(super) fn lexical_impossible(&mut self, trait_def: u32, method: u32, adjusted: T) -> bool {
+        if !self.aliases.is_empty() && self.aliased_env.is_none() {
+            return false;
+        }
+        let types = &self.cx.out.types;
+        // The length in a declaration is typed before the signatures of
+        // traits: it can call no trait's method.
+        let item = self.cx.out.def_ty[method as usize];
+        if item == NONE {
+            return true;
+        }
+        let sig = super::elab::signature_of(types, item);
+        let TyKind::Function { params, .. } = types.kind(sig) else {
+            return false;
+        };
+        let Some(&(mut formal)) = types.list(params).first() else {
+            return false;
+        };
+        let mut actual = adjusted;
+        loop {
+            match self.cx.out.types.kind(formal) {
+                TyKind::Reference {
+                    mutable, referent, ..
+                } => match self.view(actual) {
+                    View::Reference(m, _, inner) if m == mutable => {
+                        actual = inner;
+                        formal = referent;
+                    }
+                    View::Var(_) if self.has_pending_family_projection(actual) => return true,
+                    View::Var(_) | View::Never | View::Len(_) => return false,
+                    _ => return true,
+                },
+                TyKind::Param { index: 0, .. } => break,
+                _ => return false,
+            }
+        }
+        // The library implements its operator traits for primitives,
+        // and its comparison traits for its rules' heads. And `Clone`
+        // by its builtin rules.
+        if self.cx.out.library_traits.contains_key(&trait_def)
+            && matches!(self.view(actual), View::Prim)
+            || self.cx.cmp_bit(trait_def).is_some()
+            || self.cx.k.library.is_clone_trait(trait_def)
+        {
+            return false;
+        }
+        // A source core's `Clone` and `Copy` hold for closures, tuples,
+        // function items and pointers by rustc's builtin rules, which no impl
+        // header states (probes `closure-clones/m1.rs`: `s.clone()` of a
+        // `move` closure; `tuple-clones/t1.rs`: a tuple's).
+        if matches!(
+            self.cx.out.traits.lang_of(trait_def),
+            Some(super::traits::Lang::Clone | super::traits::Lang::Copy)
+        ) && matches!(
+            self.view(actual),
+            View::Closure(_) | View::FnItem(..) | View::Tuple(_) | View::Function { .. }
+        ) {
+            return false;
+        }
+        // A generated body implements its own traits with no impl.
+        if let View::Closure(id) = self.view(actual)
+            && let Some(kind) = self.cx.out.types.closures[id as usize].generated
+            && kind.implements_trait(&self.cx.out.traits, trait_def)
+        {
+            return false;
+        }
+        // The semantic view's uninterned autoref step has a reference head.
+        let key = match self.inf.shallow(actual).as_canon() {
+            // An opaque `Self` may publish the trait, and a rigid
+            // projection's item bounds may name it (a generic associated
+            // type's, which no assumption elaborates: core's
+            // `self.matcher.haystack()` for `matcher: P::Searcher<'a>`
+            // under `type Searcher<'a>: Searcher<'a>`).
+            Some(s)
+                if matches!(
+                    self.cx.out.types.kind(s),
+                    TyKind::Opaque { .. } | TyKind::Projection { .. }
+                ) =>
+            {
+                return false;
+            }
+            Some(s) => super::traits::head_key(&self.cx.out.types, s),
+            None => match self.view(actual) {
+                View::Reference(mutable, ..) => Some(7 | u64::from(mutable) << 8),
+                _ => return false,
+            },
+        };
+        if self.env().iter().any(|a| a.def == trait_def) {
+            return false;
+        }
+        match key {
+            Some(key) => !self.cx.out.traits.may_have_head(trait_def, key),
+            None => !self.cx.out.traits.has_blanket(trait_def),
+        }
+    }
+
     /// Refuses method call `node` of `name` while its receiver `recv`
     /// dereferences to a type still unknown once the pending goals and
     /// projections have been tried: whichever step would declare the
@@ -742,7 +846,12 @@ impl Body<'_, '_> {
     /// of the receiver's autoderef steps, E0282). An unknown receiver
     /// itself has the methods of the traits in scope, each an undecided
     /// obligation.
-    pub(super) fn known_receiver(&mut self, node: NodeId, recv: T, name: &str) -> TResult<()> {
+    pub(super) fn known_receiver(
+        &mut self,
+        node: NodeId,
+        recv: T,
+        (name, name_at): (&str, u32),
+    ) -> TResult<()> {
         if recv.as_canon().is_some()
             || self.has_pending_family_projection(recv)
             || matches!(self.derefs_unknown(recv)?, Receiver::Known)
@@ -759,7 +868,7 @@ impl Body<'_, '_> {
             Receiver::Known => return Ok(()),
             Receiver::Unknown => {}
             Receiver::Never(open) => {
-                self.never_receiver(node)?;
+                self.site_lint_at(node, name_at, super::SiteLint::NeverReceiver)?;
                 return self.unify(node, open, T::canon(super::ty::NEVER));
             }
         }
@@ -776,21 +885,19 @@ impl Body<'_, '_> {
         Err(self.error(node, message))
     }
 
-    /// Reports the call `node` of a method on a value of `!` that has been
-    /// given an undecided type, for the lint
-    /// `method_call_on_diverging_infer_var`.
-    fn never_receiver(&mut self, node: NodeId) -> TResult<()> {
-        self.site_lint(node, super::SiteLint::NeverReceiver)
-    }
-
     /// Records `lint` of expression `node`.
     pub(super) fn site_lint(&mut self, node: NodeId, lint: super::SiteLint) -> TResult<()> {
+        self.site_lint_at(node, self.ast.node(node).span.lo, lint)
+    }
+
+    /// Records `lint` of expression `node`, reported at `offset`.
+    fn site_lint_at(&mut self, node: NodeId, offset: u32, lint: super::SiteLint) -> TResult<()> {
         let site = super::foreign::UnsafeLint {
             file: self.file,
             def: self.def,
             root: self.root.index(),
             node: node.index(),
-            offset: self.ast.node(node).span.lo,
+            offset,
         };
         self.cx.site_lint(site, lint)
     }

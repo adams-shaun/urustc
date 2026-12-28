@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-opaque-bounds/dep.rs": "831f45e5557dc0b20a45c646b3d97f826abd64354a400c76a8946645d5062578",
+    "spec/hosted-opaque-bounds/main.rs": "a98f9b07935545378c2e15cb862b709532daf81c395372a5362399a129271f6d"
+  },
+  "guests": [
+    {
+      "name": "dep",
+      "edition": "2021",
+      "source": "spec/hosted-opaque-bounds/dep.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2021",
+      "source": "spec/hosted-opaque-bounds/main.rs"
+    }
+  ],
+  "stdout": "[1, 7, 3] 254\n[4, 4, 4] [5, 5, 5] Wrapped(4)\n42 Some(5) 3\n"
+}

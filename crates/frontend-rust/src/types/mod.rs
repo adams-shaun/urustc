@@ -2721,8 +2721,8 @@ pub type DeprecatedUses<'a> = dyn FnMut(&foreign::UnsafeLint, SiteLint) -> TResu
 #[derive(Clone, Default)]
 pub(crate) struct SiteLints {
     found: Vec<(foreign::UnsafeLint, SiteLint)>,
-    /// The nodes that have one.
-    seen: FxMap<u64, ()>,
+    /// The nodes that have one, with its kind.
+    seen: FxMap<(u64, std::mem::Discriminant<SiteLint>), ()>,
 }
 
 impl SiteLints {
@@ -2730,11 +2730,13 @@ impl SiteLints {
         std::mem::take(&mut self.found)
     }
 
-    /// Adds those that another thread found, at the nodes that have none.
+    /// Adds those that another thread found, at the nodes that have none of
+    /// their kind.
     fn add(&mut self, found: Vec<(foreign::UnsafeLint, SiteLint)>) {
         let seen = &mut self.seen;
-        let new = |(site, _): &(foreign::UnsafeLint, _)| {
-            (seen.insert(node_key(site.file, site.node), ())).is_none()
+        let new = |(site, lint): &(foreign::UnsafeLint, SiteLint)| {
+            let key = (node_key(site.file, site.node), std::mem::discriminant(lint));
+            seen.insert(key, ()).is_none()
         };
         self.found.extend(found.into_iter().filter(new));
     }
@@ -3149,6 +3151,7 @@ fn check_items(
     cx.normalize_selfs();
     if !cx.semantics {
         cx.assume_decided_wheres();
+        cx.normalize_opaque_bounds();
     }
     let mut scratch = body::Scratch::default();
     // The semantic views lower some written types before every body

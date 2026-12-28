@@ -399,7 +399,7 @@ impl Body<'_, '_> {
         {
             self.normalize_projections()?;
         }
-        self.known_receiver(node, recv, &name)?;
+        self.known_receiver(node, recv, (&name, name_at))?;
         self.sem.probe_mark = self.sem.probe_steps.len() as u32;
         self.receiver_derefs.clear();
         let mut steps: Vec<T> = Vec::new();
@@ -1179,104 +1179,6 @@ impl Body<'_, '_> {
             }
         }
         out
-    }
-
-    /// Whether lexical candidate `method` of `trait_def` certainly fails
-    /// for `adjusted` without a probe (rustc excludes impossible receiver
-    /// depths and outer heads first): its receiver is `Self` under
-    /// reference layers that `adjusted` does not have, or the `Self` they
-    /// leave is complete, no assumption is of the trait and the trait has
-    /// no impl for its head nor a blanket one (where [`Body::select_goal`]
-    /// fails). Until the body's aliased assumptions exist (the semantic
-    /// view interns them at its first goal) every candidate is probed.
-    fn lexical_impossible(&mut self, trait_def: u32, method: u32, adjusted: T) -> bool {
-        if !self.aliases.is_empty() && self.aliased_env.is_none() {
-            return false;
-        }
-        let types = &self.cx.out.types;
-        let sig = super::elab::signature_of(types, self.cx.out.def_ty[method as usize]);
-        let TyKind::Function { params, .. } = types.kind(sig) else {
-            return false;
-        };
-        let Some(&(mut formal)) = types.list(params).first() else {
-            return false;
-        };
-        let mut actual = adjusted;
-        loop {
-            match self.cx.out.types.kind(formal) {
-                TyKind::Reference {
-                    mutable, referent, ..
-                } => match self.view(actual) {
-                    View::Reference(m, _, inner) if m == mutable => {
-                        actual = inner;
-                        formal = referent;
-                    }
-                    View::Var(_) if self.has_pending_family_projection(actual) => return true,
-                    View::Var(_) | View::Never | View::Len(_) => return false,
-                    _ => return true,
-                },
-                TyKind::Param { index: 0, .. } => break,
-                _ => return false,
-            }
-        }
-        // The library implements its operator traits for primitives,
-        // and its comparison traits for its rules' heads. And `Clone`
-        // by its builtin rules.
-        if self.cx.out.library_traits.contains_key(&trait_def)
-            && matches!(self.view(actual), View::Prim)
-            || self.cx.cmp_bit(trait_def).is_some()
-            || self.cx.k.library.is_clone_trait(trait_def)
-        {
-            return false;
-        }
-        // A source core's `Clone` and `Copy` hold for closures, tuples,
-        // function items and pointers by rustc's builtin rules, which no impl
-        // header states (probes `closure-clones/m1.rs`: `s.clone()` of a
-        // `move` closure; `tuple-clones/t1.rs`: a tuple's).
-        if matches!(
-            self.cx.out.traits.lang_of(trait_def),
-            Some(super::traits::Lang::Clone | super::traits::Lang::Copy)
-        ) && matches!(
-            self.view(actual),
-            View::Closure(_) | View::FnItem(..) | View::Tuple(_) | View::Function { .. }
-        ) {
-            return false;
-        }
-        // A generated body implements its own traits with no impl.
-        if let View::Closure(id) = self.view(actual)
-            && let Some(kind) = self.cx.out.types.closures[id as usize].generated
-            && kind.implements_trait(&self.cx.out.traits, trait_def)
-        {
-            return false;
-        }
-        // The semantic view's uninterned autoref step has a reference head.
-        let key = match self.inf.shallow(actual).as_canon() {
-            // An opaque `Self` may publish the trait, and a rigid
-            // projection's item bounds may name it (a generic associated
-            // type's, which no assumption elaborates: core's
-            // `self.matcher.haystack()` for `matcher: P::Searcher<'a>`
-            // under `type Searcher<'a>: Searcher<'a>`).
-            Some(s)
-                if matches!(
-                    self.cx.out.types.kind(s),
-                    TyKind::Opaque { .. } | TyKind::Projection { .. }
-                ) =>
-            {
-                return false;
-            }
-            Some(s) => super::traits::head_key(&self.cx.out.types, s),
-            None => match self.view(actual) {
-                View::Reference(mutable, ..) => Some(7 | u64::from(mutable) << 8),
-                _ => return false,
-            },
-        };
-        if self.env().iter().any(|a| a.def == trait_def) {
-            return false;
-        }
-        match key {
-            Some(key) => !self.cx.out.traits.may_have_head(trait_def, key),
-            None => !self.cx.out.traits.has_blanket(trait_def),
-        }
     }
 
     /// Whether `method`'s declared receiver (fresh owner parameters, or

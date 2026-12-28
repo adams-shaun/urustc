@@ -883,13 +883,15 @@ impl Cx<'_> {
         // only the lifetimes its bounds name (rustc's
         // `opaque_captures_all_in_scope_lifetimes` by the opaque's span
         // edition): a trial declaration over every lifetime finds them. It is
-        // the declaration when they are all named; otherwise it and its
-        // interned types are withdrawn.
+        // the declaration when they are all named; otherwise it is
+        // withdrawn. Its types stay, unlisted until something else names
+        // them: an alias or a length that the trial was the first to need is
+        // recorded with them.
         let member = self.out.traits.member_of.contains_key(&owner)
             || self.out.traits.impl_member.contains_key(&owner);
         let lo = self.k.files[file as usize].ast.node(node).span.lo;
         if capture.is_none() && !member && !self.edition_at(file, lo).at_least_2024() {
-            let mark = self.out.types.mark();
+            let extent = self.out.types.len();
             let id =
                 self.declare_opaque(lower, (node, key, owner), &regions, &bounds, (None, None))?;
             let named = self.bound_lifetimes(id);
@@ -897,7 +899,9 @@ impl Cx<'_> {
                 return Ok(self.out.opaques.decls[id as usize].app);
             }
             self.withdraw_opaques(id);
-            self.out.types.rollback_grown(mark);
+            if self.semantics || self.types_view {
+                self.out.types.hide_since(extent);
+            }
             regions.retain(|r| named.contains(r));
         }
         let id = self.declare_opaque(
@@ -1005,6 +1009,32 @@ impl Cx<'_> {
         }
         if let Some(bits) = self.out.records.opaque_bits.get_mut(from as usize..) {
             bits.fill(0);
+        }
+    }
+
+    /// The declared bounds of every opaque type over their types' normal
+    /// forms, now that each impl is known: a closure for `impl Fn(<Vec<u8>
+    /// as IntoIterator>::Item)` and a call of it take a `u8`. (The semantic
+    /// views keep the bounds as they are written.)
+    pub(super) fn normalize_opaque_bounds(&mut self) {
+        for id in 0..self.out.opaques.decls.len() {
+            let mut env = None;
+            for at in 0..self.out.opaques.decls[id].refs.len() {
+                let decl = &self.out.opaques.decls[id];
+                let (owner, bound) = (decl.owner, decl.refs[at]);
+                let mut items = self.out.types.list(bound.targs).to_vec();
+                // The first is the subject, which the bound is about.
+                let projects = |&t: &TyId| self.out.types.has_projections(t);
+                if !items.iter().skip(1).any(projects) {
+                    continue;
+                }
+                let env = env.get_or_insert_with(|| self.assumptions(owner));
+                for item in &mut items[1..] {
+                    *item = self.normalize_keeping(*item, env);
+                }
+                let targs = self.out.types.intern_list(&items);
+                self.out.opaques.decls[id].refs[at].targs = targs;
+            }
         }
     }
 

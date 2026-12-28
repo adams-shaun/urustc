@@ -83,6 +83,9 @@ the operand's type is known, a primitive type gives its own operation back.
 The type `!` is an [operand like others](../../validation/suite/rust-type-inference/tests/spec/hosted-never-operands/main.rs). It converts to any type
 in a cast, `==` and `<` compare two of them, and a method can be found on it.
 The code after such an expression is unreachable but still needs its types.
+`let x = return;` leaves the type of `x` open. If nothing says what it is before
+`x.clone()`, then [the call is one on `!`](../../validation/suite/rust-type-inference/tests/spec/hosted-diverging-receivers/main.rs).
+Report `method_call_on_diverging_infer_var` at the method's name.
 
 Coercions include never-to-expected-type and function-item reification at an
 expected function-pointer type. Compatible different function items can join

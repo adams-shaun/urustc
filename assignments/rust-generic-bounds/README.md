@@ -303,6 +303,11 @@ has its own captures. Find the inner hidden type by normalizing the associated
 type of the outer one, and prove the bounds of both. For a trait method, each
 implementation supplies both types.
 
+A bound can also name [what the file declares later](../../validation/suite/rust-generic-bounds/tests/spec/hosted-opaque-bounds/dep.rs):
+an alias, the length of an array, a default argument. If you lower the bounds
+twice, for example to find what a function captures before edition 2024, then
+what the first time recorded about those declarations must stay valid.
+
 A [generic constructor](../../validation/suite/rust-generic-bounds/tests/spec/opaque/adapter-inputs/value.rs)
 can supply the hidden type. Use the declared trait bound to infer its
 remaining arguments. For example, `impl Value<u8>` constrains `T` in
