@@ -1,15 +1,15 @@
 # x86-64 backend performance
 
-Measured `0eaa909ab45cd8c74b4adc90aba399f2b4eb34dd` on Intel(R) Xeon(R) 6975P-C. [CI run and raw observations](https://github.com/urustc/urustc/actions/runs/52355717171)
+Measured `85cf165105eee76f4e46893aa9568dad063cc159` on AMD EPYC 7763 64-Core Processor. [CI run and raw observations](https://github.com/urustc/urustc/actions/runs/52360571449)
 
 ### Portable public benchmarks on x86_64-linux-gnu
 
 | Program | Runtime speedup vs Clang O3 |
 | --- | ---: |
-| Prolangs-C++/primes | 1.00× |
-| Stanford/Bubblesort | 1.20× |
-| Stanford/FloatMM | 1.06× |
-| Stanford/Puzzle | 0.94× |
-| Stanford/Treesort | 0.93× |
+| Prolangs-C++/primes | 1.04× |
+| Stanford/Bubblesort | 1.13× |
+| Stanford/FloatMM | 1.10× |
+| Stanford/Puzzle | 1.08× |
+| Stanford/Treesort | 1.00× |
 
 The badge gives the geometric mean of the per-program CPU speedups.
