@@ -98,7 +98,7 @@ The rows marked "own" were added later. At import, the file column counts tracke
 | PA22 | [rust-unsized-types](rust-unsized-types/README.md) | 1,767 | 439 | Slices, metadata and unsizing |
 | PA23 | [rust-trait-objects](rust-trait-objects/README.md) | 2,372 | 584 | Dynamic dispatch and trait object layout |
 | PA24 | [rust-closures](rust-closures/README.md) | 7,043 | 1,716 | Captures, calls and closure lowering |
-| PA25 | [rust-constant-evaluation](rust-constant-evaluation/README.md) | 2,674 | 534 | Const calls, statics and allocation provenance |
+| PA25 | [rust-constant-evaluation](rust-constant-evaluation/README.md) | 2,676 | 534 | Const calls, statics and allocation provenance |
 | PA26 | [rust-language-hooks](rust-language-hooks/README.md) | 5,794 | 996 | Operators, indexing, iteration, derives and formatting |
 | PA27 | [rust-unsafe-semantics](rust-unsafe-semantics/README.md) | 2,506 | 445 | Raw pointers, unions, packed access and validity |
 | PA28 | [rust-intrinsics-and-atomics](rust-intrinsics-and-atomics/README.md) | 3,852 | 633 | Memory operations, numeric intrinsics, atomics and volatile access |
@@ -123,4 +123,4 @@ The rows marked "own" were added later. At import, the file column counts tracke
 | own | [rust-aarch64](rust-aarch64/README.md) | 53 | — | A second target: calls, NEON, assembly and Cargo builds for Arm64 Linux |
 | own | [rust-wasi](rust-wasi/README.md) | 36 | — | A target with 32-bit words and no operating system: calls, imports, vectors and Cargo builds for WASI |
 | PA46 | [rust-frontend-acceptance](rust-frontend-acceptance/README.md) | 52 | 10 | Cross-feature programs, hosted execution and full self-hosting |
-| **Total** | **49 groups** | **82,851** | **15,817** | 38 case manifests and 12 suite descriptors, including both for PA46 |
+| **Total** | **49 groups** | **82,853** | **15,817** | 38 case manifests and 12 suite descriptors, including both for PA46 |

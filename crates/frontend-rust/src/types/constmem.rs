@@ -89,7 +89,8 @@ impl PartialEq for Pointer {
 }
 
 impl Pointer {
-    fn view(self) -> Option<MTy> {
+    /// The type of the storage, if it is not the pointer's own.
+    pub(super) fn view(self) -> Option<MTy> {
         (self.ty != NONE).then_some(MTy {
             ty: self.ty,
             env: self.env,

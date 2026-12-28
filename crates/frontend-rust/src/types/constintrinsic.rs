@@ -972,12 +972,10 @@ impl Eval<'_, '_> {
                     super::constframe::Slot::Local(p.at)
                 }
             };
+            // Without a view the storage has the pointer's own type.
             return self.reinterpret_slice(
                 self.read(slot),
-                MTy {
-                    ty: p.ty,
-                    env: p.env,
-                },
+                p.view().unwrap_or(elem_ty),
                 p.offset,
                 (elem_ty, elem_size, count, need_bytes, is_str),
             );

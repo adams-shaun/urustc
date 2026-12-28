@@ -110,6 +110,11 @@ alignment rules out. The evaluation fails when
 A [C string's length](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-c-string-lengths/main.rs) can
 also be the length of an array type.
 
+A constant may view one value as a slice: `slice::from_raw_parts(&raw const x, 1)`
+of [a local, a field or an array's elements](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-slices-of-locals/main.rs).
+Unless a cast changed the pointee, the storage has the type that the pointer names.
+Bytes that were never written are an error when the slice reads them.
+
 The [rust-constant-evaluation manifest](../../validation/suite/rust-constant-evaluation/tests/manifest.json) also covers constant memory, symbolic
 allocation graphs, slice and unsized constant values, and const callables
 (including closures and method/associated calls). rust-frontend-acceptance
