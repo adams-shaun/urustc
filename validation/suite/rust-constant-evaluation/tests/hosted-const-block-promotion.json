@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-const-block-promotion/main.rs",
+  "source_sha256": "27601135976cd4b76ee2213550e1e1015f802aaba37d1343d434941ae7608ea9",
+  "opponents": [
+    {
+      "cfg": "cell",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "generic_cell",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "generic_value",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "destructor",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "[0, 1, 4, 9] [0, 1, 4, 9, 16, 25]\ntrue\n4 48\ntrue (0, None)\ntrue\n2\n"
+}

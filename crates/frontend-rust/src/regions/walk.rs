@@ -693,7 +693,9 @@ impl<'r, 'a> Walk<'r, 'a> {
                 let v = self.closure_value(node);
                 self.leaf_coerced(node, v, target)
             }
-            // An inline constant is an initializer of its own.
+            // An inline constant is an initializer of its own, and its value
+            // one of a constant, whatever computes it: `&const { f() }` is
+            // promoted as `&F` of a `const F: T = f()` is.
             Kind::Block {
                 stmts,
                 tail,
@@ -706,7 +708,10 @@ impl<'r, 'a> Walk<'r, 'a> {
                 self.promotes_calls = promotes;
                 self.reads_statics = reads;
                 self.static_scope = scope;
-                v
+                Val {
+                    place: Place::Const,
+                    ..v
+                }
             }
             Kind::Block { stmts, tail, .. } => self.block(node, stmts, tail, target, (ext, hint)),
             Kind::Expansion { items, tail } => self.block(node, items, tail, target, (ext, hint)),

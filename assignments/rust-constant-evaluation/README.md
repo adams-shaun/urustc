@@ -52,6 +52,9 @@ evaluating checked constant bodies, and inspecting the resulting values.
   is not promoted. Ask this of a type with parameters as well: a `T` or a
   `Cell<*const T>` that is part of the value counts, a `*const T` or a
   `PhantomData<Cell<T>>` does not.
+  A [borrowed `const` block](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-const-block-promotion/main.rs)
+  is a borrowed constant under the same rules: `&const { f() }` is `'static`
+  in a function too, whatever computes the value.
 - A binding [under a `&mut` or with `ref mut`](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-mutable-patterns-in-lengths/main.rs)
   points into the storage of the matched value. Carry that storage down the
   pattern with the value, so that `*left -= 1` changes the caller's `counter`.
