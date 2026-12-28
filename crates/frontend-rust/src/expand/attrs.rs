@@ -595,6 +595,9 @@ pub(crate) fn demands(
     })
 }
 
+/// A macro invocation whose attribute has another value than a literal.
+pub(crate) const ATTR_VALUE: &str = "attribute value must be a literal";
+
 /// An inner candidate fails whatever it names: rustc rejects inner
 /// attribute macros (`custom_inner_attributes`) and unresolved ones.
 pub(crate) fn inner_contract(file: u32, attr: &Attr) -> Result<(), NameError> {

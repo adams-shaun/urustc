@@ -33,6 +33,9 @@ jointness across host token conversions.
   as `mod name;`. Read the file only if the output still declares the module.
   The grammar also has `unsafe mod`, which a macro may take. It is an error
   where it is still there after expansion.
+- **Attributes of an invocation.** Those of `m!(..);` are read before it
+  expands and then dropped. Reject [a value that is not a literal](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-invocation-values/main.rs)
+  there, such as `#[doc = concat!("a", "b")]`, which expands on any other item.
 - **Derives.** A procedural derive keeps its item and appends each member's
   output after it, in list order. The derive sees the item configured: a field
   or variant whose `cfg` fails is gone with its comma, and nested `cfg_attr`s

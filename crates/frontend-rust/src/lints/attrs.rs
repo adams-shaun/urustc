@@ -51,7 +51,6 @@ const NO_LINK: &str = "use of deprecated `no_link` attribute";
 const NO_LINK_FORM: &str = "malformed `no_link` attribute input";
 const NO_LINK_OWNER: &str = "the `no_link` attribute can only be applied to extern crates";
 const PATH_UNUSED: &str = "`#[path]` is unused on an inline module";
-const ATTR_VALUE: &str = "attribute value must be a literal";
 const INLINE_FORM: &str = "inline attribute requires exactly always or never";
 const INLINE_OWNER: &str = "inline attribute requires a function or closure";
 
@@ -492,16 +491,6 @@ pub fn check_invocation(
         };
         if matches!(name, "cfg" | "cfg_attr") || !crate::expand::attrs::is_builtin_attr(name) {
             continue;
-        }
-        if name == "doc"
-            && let AttrInput::Value { first, after } = item.input
-        {
-            let state = &linter.expanded.state;
-            let value = state.attr_string(&source.ast, src, file, (first, after));
-            if value.is_none() {
-                let at = forest.node(first).span.lo;
-                return Err(LintError::new(file, at, ATTR_VALUE));
-            }
         }
         let message = format!("{name} attribute on a macro invocation has no effect");
         let unused = LintError::new(file, effect.attr.span.lo, message);

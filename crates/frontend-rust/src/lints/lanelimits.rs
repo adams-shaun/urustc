@@ -109,7 +109,7 @@ pub fn check(linter: &Linter<'_>) -> LResult<Option<Invalid>> {
 
 /// Whether a token kind is one literal (or a captured fragment, which
 /// may hold one).
-fn is_literal(kind: NodeKind) -> bool {
+pub(crate) fn is_literal(kind: NodeKind) -> bool {
     matches!(
         kind,
         NodeKind::Token(

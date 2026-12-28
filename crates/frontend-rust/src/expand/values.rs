@@ -105,6 +105,49 @@ impl State {
         Ok(())
     }
 
+    /// The first value of macro invocation `node`'s attributes that is no
+    /// literal: the reference reads them before the macro expands, and
+    /// nothing after it has them.
+    pub(crate) fn invocation_value(
+        &self,
+        ast: &Ast,
+        src: &str,
+        file: u32,
+        mut node: NodeId,
+    ) -> Result<Option<u32>, SourceError> {
+        let forest = ast.attr_forest();
+        let literal = |first: u32, after: u32| {
+            let node = forest.node(first);
+            let token = match node.kind {
+                NodeKind::Token(TokenKind::Opaque) => self.captured_token(file, src, node),
+                _ => Some(*node),
+            };
+            let spelled = |n: crate::tree::Node| {
+                n.kind == NodeKind::Token(TokenKind::Ident)
+                    && matches!(&src[n.span.range()], "true" | "false")
+            };
+            let one = |n: crate::tree::Node| crate::lints::lanelimits::is_literal(n.kind);
+            after == first + 1 && token.is_some_and(|n| one(n) || spelled(n))
+        };
+        while let Kind::Attributed { owned, .. } = ast.node(node).kind {
+            for effect in self.effective_attrs(ast, src, file, node)?.iter() {
+                let AttrKind::Normal(item) = effect.attr.kind else {
+                    continue;
+                };
+                let name = &src[forest.node(item.path.lo).span.range()];
+                if let AttrInput::Value { first, after } = item.input
+                    && item.path.hi == item.path.lo + 1
+                    && super::attrs::is_builtin_attr(name)
+                    && !literal(first, after)
+                {
+                    return Ok(Some(forest.node(first).span.lo));
+                }
+            }
+            node = owned;
+        }
+        Ok(None)
+    }
+
     /// The string of the attribute value at token nodes `value` of the
     /// attributes of unit `file`, whose syntax is `ast`: a literal, a
     /// captured one, or what it expanded to.

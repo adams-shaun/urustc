@@ -1085,6 +1085,16 @@ impl Collector {
             state.marked.push((ctx, outer));
         }
         let Some(attr) = demands.macro_attr else {
+            let invoked = match ast.node(node).kind {
+                Kind::Item(id) => matches!(ast.item(id).kind, ItemKind::MacroInvocation(_)),
+                kind => matches!(kind, Kind::Macro { .. }),
+            };
+            if invoked {
+                let at = state.invocation_value(ast, text, ctx.file, outer);
+                if let Some(at) = at.map_err(source_error)? {
+                    return Err(NameError::new(ctx.file, at, attrs::ATTR_VALUE));
+                }
+            }
             if demands.values {
                 state
                     .attribute_values(ast, text, ctx, (outer, textual))
@@ -2693,12 +2703,15 @@ impl Collector {
                     // The invocation is the macro node under any attributes.
                     Some(mac) if tail_stmt && self.pa8.is_some() => {
                         let tail = tail.expect("an active tail");
+                        let taken = tail != mac && self.macro_attr(inner, tail, mac)?;
                         let inner = if tail != mac {
                             self.attributed(inner, tail)?
                         } else {
                             inner
                         };
-                        self.push(Task::Invocation(inner, mac, InvPos::Stmts));
+                        if !taken {
+                            self.push(Task::Invocation(inner, mac, InvPos::Stmts));
+                        }
                     }
                     _ => self.push_opt(inner, tail),
                 }
