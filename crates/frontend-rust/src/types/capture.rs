@@ -1757,7 +1757,7 @@ impl Walk<'_, '_> {
                     self.consume(e);
                 }
             }
-            Kind::LetCondition { pat, value } => self.binding_use(pat, value),
+            Kind::LetCondition { pat, value } => self.pattern_use(pat, value),
             Kind::Loop(inner) | Kind::TryBlock(inner) => self.consume(inner),
             Kind::While { cond, body } => {
                 self.condition(cond);
@@ -1785,7 +1785,7 @@ impl Walk<'_, '_> {
                         continue;
                     };
                     if i == 0 {
-                        self.pattern_use(pat, scrutinee, false);
+                        self.pattern_use(pat, scrutinee);
                     } else {
                         self.pattern_bindings(pat, scrutinee);
                     }
@@ -1825,12 +1825,11 @@ impl Walk<'_, '_> {
         match ast.node(node).kind {
             Kind::Let(id) => {
                 let stmt = *ast.let_stmt(id);
-                // A `let` statement reads only what its pattern tests
-                // (rustc's `walk_local` without the scrutinee borrow `if
-                // let` adds): its binding-free parts only inspect the
+                // A `let` statement, as an `if let`, reads only what its
+                // pattern tests: its binding-free parts only inspect the
                 // place (`let (_, _) = s` captures nothing).
                 if let Some(init) = stmt.init {
-                    self.pattern_use(stmt.pat, init, false);
+                    self.pattern_use(stmt.pat, init);
                 }
                 if let Some(els) = stmt.els {
                     self.consume(els);
@@ -1850,31 +1849,22 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// An `if let` or `while let` pattern binding `value`: unlike a
-    /// `match`'s or a `let` statement's, any but a wildcard or a plain
-    /// binding reads the whole place (rustc's `walk_expr` borrows a `let`
-    /// expression's scrutinee).
-    fn binding_use(&mut self, pat: NodeId, value: NodeId) {
-        self.pattern_use(pat, value, true);
-    }
-
-    /// The uses pattern `pat` makes of `value`'s place, read whole too if
-    /// `reads`.
-    fn pattern_use(&mut self, pat: NodeId, value: NodeId, reads: bool) {
+    /// The uses pattern `pat` makes of `value`'s place.
+    fn pattern_use(&mut self, pat: NodeId, value: NodeId) {
         if self.place(value).is_none() {
             self.consume(value);
             return;
         }
-        self.pattern_bindings_at(pat, value, reads);
+        self.pattern_bindings_at(pat, value);
     }
 
     fn pattern_bindings(&mut self, pat: NodeId, value: NodeId) {
         if self.place(value).is_some() {
-            self.pattern_bindings_at(pat, value, false);
+            self.pattern_bindings_at(pat, value);
         }
     }
 
-    fn pattern_bindings_at(&mut self, pat: NodeId, value: NodeId, reads: bool) {
+    fn pattern_bindings_at(&mut self, pat: NodeId, value: NodeId) {
         let ast = self.ast;
         let mut pat = pat;
         while let Kind::Group(inner) = ast.node(pat).kind {
@@ -1902,7 +1892,7 @@ impl Walk<'_, '_> {
                 };
                 self.borrow(value, mode);
             }
-            _ => self.structured(pat, value, reads),
+            _ => self.structured(pat, value),
         }
     }
 
@@ -1910,7 +1900,7 @@ impl Walk<'_, '_> {
     /// part its own ([`Self::subpattern_uses`]). A place no use captures
     /// whole is inspected where the closure is formed too (rustc's fake
     /// read of the scrutinee).
-    fn structured(&mut self, pat: NodeId, value: NodeId, reads: bool) {
+    fn structured(&mut self, pat: NodeId, value: NodeId) {
         // A coerced reference is reborrowed as any use's.
         let Some(place) = self.place(value).filter(|_| !self.is_reborrowed(value)) else {
             return self.consume(value);
@@ -1921,9 +1911,6 @@ impl Walk<'_, '_> {
         };
         let whole = place.path.len();
         let first = self.uses.len();
-        if reads {
-            self.record(place.clone(), CaptureMode::Shared, value);
-        }
         self.subpattern_uses(root, place, value);
         match self.uses[first..].iter().any(|u| u.path.len() <= whole) {
             true => self.index_operands(value),

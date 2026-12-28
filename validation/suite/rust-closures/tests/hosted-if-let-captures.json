@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-if-let-captures/main.rs",
+  "source_sha256": "a3e7927742354574f4f0787c892131e4e86679ca2c5068439692532b214e1871",
+  "stdout": "true\ntrue\ntrue\nleft\n(Some(0), \"kept\")\n4\n"
+}
