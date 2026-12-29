@@ -265,7 +265,7 @@ impl<'src> Parser<'src> {
                 });
             }
         }
-        Ok(self.attributed(attrs, start, id))
+        Ok(self.prepended(attrs, start, id))
     }
 
     /// Checks that `owner` admits the item, an error at the token after

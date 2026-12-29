@@ -284,6 +284,40 @@ impl Parser<'_> {
         self.attributed(outer, start, id)
     }
 
+    /// Wraps `node`, just installed after `attrs` were captured, in an
+    /// owner of `attrs`, or adds them to the owner that it is: an item has
+    /// one, whether a macro or the item wrote each attribute.
+    pub(super) fn prepended(&mut self, attrs: Attrs, start: u32, node: NodeId) -> NodeId {
+        let Kind::Attributed { first, end, owned } = self.kind(node) else {
+            return self.attributed(attrs, start, node);
+        };
+        if !attrs.has_captures() {
+            return node;
+        }
+        // The captures of syntax inside the item may come before its own.
+        let count = attrs.end - attrs.first;
+        self.ast.attr_captures[attrs.first as usize..first as usize].rotate_left(count as usize);
+        let installed =
+            (self.ast.owners.iter_mut().rev()).take_while(|owner| owner.node.index() >= start);
+        for owner in installed {
+            if let Kind::Attributed { first: at, end, .. } =
+                &mut self.ast.nodes[owner.node.index() as usize].kind
+                && *at < first
+            {
+                *at -= count;
+                *end -= count;
+            }
+            if owner.node == node {
+                owner.start = owner.start.min(start);
+            }
+        }
+        let first = first - count;
+        let at = &mut self.ast.nodes[node.index() as usize];
+        at.kind = Kind::Attributed { first, end, owned };
+        at.span.lo = at.span.lo.min(attrs.first_lo);
+        node
+    }
+
     /// Moves the finished attribute forest into the AST.
     pub(super) fn finish_attributes(&mut self) {
         let eof = self.prev_hi();

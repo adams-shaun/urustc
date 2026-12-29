@@ -86,6 +86,11 @@ fragment, or a `ty` fragment that is a plain path, is a whole module-style path:
 a use path (whose separator can only introduce a group or glob), a `pub(in ...)`
 restriction or an item macro path. Such a path cannot carry generic arguments.
 
+A rule can write attributes in front of an `item` fragment that has some of its
+own, as in `#[repr(C)] $item`. The item then has
+[one list of attributes](../../validation/suite/rust-macro-expansion/tests/spec/hosted-attributes-around-items/main.rs),
+those of the rule first, as if one hand had written them all.
+
 Settle nested statement expansions from the inside out. An
 [empty final invocation](../../validation/suite/rust-macro-expansion/tests/spec/statement-forwarding/empty-output.rs)
 contributes no tail. When the last remaining statement is an expression
