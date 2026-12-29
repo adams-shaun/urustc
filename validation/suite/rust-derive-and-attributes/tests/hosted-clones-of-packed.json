@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-clones-of-packed/main.rs",
+  "source_sha256": "8cbef62eb6a148aa4f7edd6db9e135ffc816eb3460fa6daef5b039be4d7aa30b",
+  "opponents": [
+    {
+      "cfg": "NOT_COPY",
+      "oracle": "cannot move a non-Copy value out of a reference"
+    },
+    {
+      "cfg": "GENERIC",
+      "oracle": "no applicable method for this receiver"
+    }
+  ],
+  "stdout": "Header { kind: 1, value: 9, rest: [1, 2, 3] } true\ncloned\n1 c\n"
+}

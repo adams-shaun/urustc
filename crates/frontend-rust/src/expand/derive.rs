@@ -499,6 +499,14 @@ impl Target {
                 self.write_assert_fields(&mut out, "::core::clone::AssertParamIsClone");
                 out.lit("*self } }");
             }
+            Derivable::Clone if self.packed => {
+                write_head(&mut out, trait_path);
+                out.lit(&format!(
+                    " {{ #[inline] fn clone(&self) -> {} {{ {} }} }}",
+                    self.this(),
+                    self.cases[0].clone_packed()
+                ));
+            }
             Derivable::Clone => {
                 let arms: Vec<String> = self.cases.iter().map(Case::clone_arm).collect();
                 // (Without variants the value itself has no case; a
@@ -910,6 +918,22 @@ impl Case {
                     binds.join(", "),
                     values.join(", ")
                 )
+            }
+        }
+    }
+
+    /// The value of a packed struct whose fields are copied out and cloned.
+    fn clone_packed(&self) -> String {
+        let values = self.accesses("&self", true).into_iter();
+        let values = values.map(|field| format!("::core::clone::Clone::clone({field})"));
+        let path = &self.path;
+        match self.shape {
+            Shape::Unit => path.clone(),
+            Shape::Tuple => format!("{path}({})", values.collect::<Vec<_>>().join(", ")),
+            Shape::Record => {
+                let named = self.fields.iter().zip(values);
+                let values: Vec<String> = named.map(|(f, v)| format!("{}: {v}", f.name)).collect();
+                format!("{path} {{ {} }}", values.join(", "))
             }
         }
     }

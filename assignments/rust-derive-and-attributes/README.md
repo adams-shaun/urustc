@@ -40,6 +40,10 @@ jointness across host token conversions.
   output after it, in list order. The derive sees the item configured: a field
   or variant whose `cfg` fails is gone with its comma, and nested `cfg_attr`s
   are expanded. An attribute macro sees nested attributes as written.
+- **Packed structs.** No reference to a field of one may exist, so
+  [the derived `clone`](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-clones-of-packed/main.rs)
+  copies each field out and clones the copy, and the parameters get a `Copy`
+  bound. Derived comparisons, hashes and `Debug` do the same.
 - An [extern crate marked with `#[macro_use]`](../../validation/suite/rust-derive-and-attributes/tests/expansion/macro-use.rs)
   makes procedural derives and attribute macros available in child
   modules. A list such as `#[macro_use(Describe)]` selects only the named
