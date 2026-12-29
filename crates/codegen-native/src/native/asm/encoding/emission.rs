@@ -8,8 +8,8 @@ use super::backend_error_h::BackendError;
 use super::emitter_cpp::Error;
 use super::native_asm_bit_forms_h::encode_bit_form;
 use super::native_asm_control_forms_h::{
-    encode_assembly_branch, encode_control_form, encode_far_branch, encode_system_form,
-    encode_system_register_move,
+    encode_assembly_branch, encode_control_form, encode_far_branch, encode_short_jump,
+    encode_system_form, encode_system_register_move,
 };
 use super::native_asm_evex_forms_h::encode_evex_form;
 use super::native_asm_extend_forms_h::encode_extend_form;
@@ -892,11 +892,56 @@ fn check_legacy_operand(inst: &Instruction, operand: &Operand) -> Result<(), Err
     Ok(())
 }
 
+/// Encodes instructions with the shortest jumps between their labels, as other
+/// assemblers do: a jump gets a long distance once a short one has failed.
 pub fn encode_assembly(
     out: &mut Assembler,
     instructions: &[Instruction],
     exit_frame: &RM,
     mut positions: Option<&mut Vec<u32>>,
+) -> Result<(), Error> {
+    let start = out.mark();
+    let mut jumps = Jumps::default();
+    vector::resize(&mut jumps.long, instructions.len(), false)?;
+    loop {
+        encode_with_jumps(
+            out,
+            instructions,
+            exit_frame,
+            positions.as_deref_mut(),
+            &mut jumps,
+        )?;
+        let mut grown = false;
+        for &(instruction, label, end) in &jumps.short {
+            let distance = i64::from(out.label_position(label)) - i64::from(end);
+            if !fits_i8(distance) {
+                jumps.long[instruction] = true;
+                grown = true;
+            }
+        }
+        if !grown {
+            return Ok(());
+        }
+        jumps.short.clear();
+        out.rewind(start);
+    }
+}
+
+/// The lengths of the jumps in one block of assembly.
+#[derive(Default)]
+struct Jumps {
+    /// The instructions that need a distance of full width.
+    long: Vec<bool>,
+    /// The others: the instruction, its label and the offset of its end.
+    short: Vec<(usize, u32, u32)>,
+}
+
+fn encode_with_jumps(
+    out: &mut Assembler,
+    instructions: &[Instruction],
+    exit_frame: &RM,
+    mut positions: Option<&mut Vec<u32>>,
+    jumps: &mut Jumps,
 ) -> Result<(), Error> {
     if let Some(positions) = positions.as_deref_mut() {
         positions.clear();
@@ -1006,6 +1051,12 @@ pub fn encode_assembly(
             out.byte(0x67)?;
         }
         let first = out.fixups().len();
+        if !jumps.long[index]
+            && let Some(label) = encode_short_jump(out, &inst, &labels)?
+        {
+            vector::push(&mut jumps.short, (index, label, out.size()))?;
+            continue;
+        }
         if !encode_assembly_branch(out, &inst, &labels)? {
             encode_instruction(out, &inst)?;
         }

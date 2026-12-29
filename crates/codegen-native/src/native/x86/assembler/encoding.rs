@@ -26,6 +26,24 @@ impl<S: CodeSink> AssemblerCore<S> {
     pub fn bind_at(&mut self, label: u32, position: i32) {
         self.label_pos_[label as usize] = position;
     }
+    /// How much has been written, for `rewind`.
+    pub fn mark(&self) -> [usize; 5] {
+        [
+            self.size() as usize,
+            self.fixups_.len(),
+            self.label_pos_.len(),
+            self.label_refs_.len(),
+            self.strings_.len(),
+        ]
+    }
+    /// Forgets what was written after `mark`.
+    pub fn rewind(&mut self, [code, fixups, labels, references, strings]: [usize; 5]) {
+        self.code().truncate(code);
+        self.fixups_.truncate(fixups);
+        self.label_pos_.truncate(labels);
+        self.label_refs_.truncate(references);
+        self.strings_.truncate(strings);
+    }
     pub fn reset_labels(&mut self) {
         self.label_pos_.clear();
         self.label_refs_.clear();

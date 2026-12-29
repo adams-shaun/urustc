@@ -780,6 +780,32 @@ pub fn encode_far_branch(
     Ok(())
 }
 
+/// Encodes a jump to a label of the same block with a distance of one byte.
+/// Gives the label, or nothing for other instructions.
+pub fn encode_short_jump(
+    out: &mut Assembler,
+    inst: &Instruction,
+    labels: &[u32],
+) -> Result<Option<u32>, Error> {
+    let opcode = match (inst.mnemonic.as_bytes(), inst.code_bits) {
+        (b"jmp", _) | (b"jmpq", 64) | (b"jmpl", 32) | (b"jmpw", 16) => 0xeb,
+        (mnemonic, _) => match branch_condition(mnemonic) {
+            condition @ 0.. => 0x70 + condition as u8,
+            _ => return Ok(None),
+        },
+    };
+    match &inst.operands[..] {
+        [target]
+            if target.kind == OperandKind::Label && !target.external_label && inst.prefix == 0 =>
+        {
+            let label = labels[target.label as usize];
+            out.branch_short(opcode, label)?;
+            Ok(Some(label))
+        }
+        _ => Ok(None),
+    }
+}
+
 pub fn encode_assembly_branch(
     out: &mut Assembler,
     inst: &Instruction,

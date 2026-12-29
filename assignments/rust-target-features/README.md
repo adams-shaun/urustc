@@ -62,6 +62,9 @@ Operands may [select an encoding](../../validation/suite/rust-target-features/te
 `movabs` of the accumulator takes a 64-bit address, and `nop` takes one operand of
 two to eight bytes just to fill space.
 
+Jumps between the labels of one template have the [shortest encoding](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-jump-lengths/main.rs)
+that reaches, which a program can see by subtracting addresses.
+
 Assembly reaches [thread-local storage](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-thread-locals/main.rs)
 by relocations that a symbol carries: `fs:[symbol@TPOFF]` is the variable of the
 running thread, and `[rip + symbol@GOTTPOFF]` holds the same distance.

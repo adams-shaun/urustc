@@ -131,6 +131,12 @@ An instruction holds the address of a symbol as a signed 32-bit number, so
 as `1f+4(%rip)`, keeps that distance when the label is resolved within the template.
 The place `.` in AT&T syntax is the start of its instruction; Intel syntax has none.
 
+A jump to a label of the same template takes [two bytes](tests/source/200-inline-jump-lengths.t)
+if its distance fits into one, and more if not. The distance depends on the lengths of
+the jumps between, so an encoder starts with short jumps and encodes again with a long
+one for each that did not reach. A jump never shrinks again, so this ends. In module
+assembly a jump may keep its long form when another directive lies between.
+
 Some operands [choose another encoding](tests/source/200-module-operand-forms.t).
 `movabs` between the accumulator and memory writes the address in 64 bits, and `mov`
 does so for a number that 32 signed bits cannot hold. No [other register](tests/reject/100-wide-address-accumulator.t)
