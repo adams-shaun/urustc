@@ -787,7 +787,7 @@ impl Body<'_, '_> {
 
     /// The item the path or method call `node` names.
     pub(super) fn used_item(&mut self, node: u32) -> Option<View> {
-        let method = self.facts.iter().find_map(|f| match f.1 {
+        let method = self.facts.iter().rev().find_map(|f| match f.1 {
             PFact::Method { callee, .. } if f.0 == node => Some(callee),
             _ => None,
         });

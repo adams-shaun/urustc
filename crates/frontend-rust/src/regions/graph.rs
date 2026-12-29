@@ -129,6 +129,8 @@ pub struct Hidden {
     pub placeholder: bool,
     /// A type parameter's region (a placeholder of universe 0).
     pub param: bool,
+    /// One of those that stands for a projection ([`Graph::alias`]).
+    alias: bool,
     /// A closure body's scope or exterior region ([`Graph::scope`]).
     pub scope: Option<Scope>,
 }
@@ -608,6 +610,7 @@ impl Graph {
             universe,
             placeholder,
             param: false,
+            alias: false,
             scope: None,
         });
         self.limit();
@@ -625,6 +628,7 @@ impl Graph {
             universe: 0,
             placeholder: true,
             param: true,
+            alias: false,
             scope: None,
         });
         self.limit();
@@ -639,12 +643,14 @@ impl Graph {
 
     /// Projection region `rg` outlives what all of `components` do.
     pub fn alias(&mut self, rg: Rg, components: Vec<Rg>) {
+        self.hidden[(rg & INDEX) as usize].alias = true;
         self.aliases.insert(rg, components);
     }
 
     /// Projection region `rg` outlives what the solved regions make of
     /// `open`.
     pub(super) fn open_alias(&mut self, rg: Rg, open: Open) {
+        self.hidden[(rg & INDEX) as usize].alias = true;
         self.open.push((rg, open));
     }
 
@@ -661,10 +667,9 @@ impl Graph {
     /// Forgets the projections' regions: the next requirement of one
     /// makes it under the bounds known then.
     pub fn renew_aliases(&mut self) {
-        let (aliases, open) = (&self.aliases, &self.open);
-        let is_open = |rg: Rg| open.iter().any(|o| o.0 == rg);
+        let hidden = &self.hidden;
         self.params
-            .retain(|_, rg| !aliases.contains_key(rg) && !is_open(*rg));
+            .retain(|_, rg| !hidden[(*rg & INDEX) as usize].alias);
     }
 
     /// Gives the type parameter of region `outer` another, with the bounds
@@ -722,6 +727,7 @@ impl Graph {
                 universe: 0,
                 placeholder: true,
                 param: false,
+                alias: false,
                 scope: Some(scope),
             });
         }
@@ -738,6 +744,7 @@ impl Graph {
             universe: 0,
             placeholder: true,
             param: false,
+            alias: false,
             scope: Some(Scope::Placeholder {
                 of: parent,
                 annotated,
