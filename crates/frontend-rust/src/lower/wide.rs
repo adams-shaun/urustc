@@ -621,13 +621,19 @@ impl Lower<'_> {
         bytes: &[u8],
     ) -> LResult<(Option<Operand>, u32)> {
         let len = bytes.len() as u64;
-        let data = self.text_global(bytes);
-        let dst = self.temp();
-        self.emit(Inst::DataAddr { dst, data });
+        let address = match len {
+            0 if self.k.hosted => self.address_without_data(1),
+            _ => {
+                let data = self.text_global(bytes);
+                let dst = self.temp();
+                self.emit(Inst::DataAddr { dst, data });
+                Operand::Temp(dst)
+            }
+        };
         if !self.is_wide(t) {
-            return Ok((Some(Operand::Temp(dst)), crate::names::NONE));
+            return Ok((Some(address), crate::names::NONE));
         }
         let len = self.p.int(u128::from(len));
-        Ok((None, self.wide(frame, Operand::Temp(dst), len)))
+        Ok((None, self.wide(frame, address, len)))
     }
 }

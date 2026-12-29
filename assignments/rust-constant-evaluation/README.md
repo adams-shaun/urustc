@@ -255,6 +255,10 @@ but null, an unaligned address and metadata of no type are errors there too.
 that a value brings together again, all of them and in their order, are the
 pointer. This holds for the fields of a struct as for bytes that are copied.
 
+[A constant without bytes](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-addresses-without-data/main.rs)
+needs no storage: the address of a promoted one is its alignment, in a function
+as in another constant's data. A static has storage whatever its size.
+
 [Memory compared by its bytes](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-compared-bytes/main.rs)
 must hold numbers: a pointer's bytes, padding and bytes never written have
 none. The access is checked before the first byte is, so that two ranges which

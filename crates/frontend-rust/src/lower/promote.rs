@@ -30,12 +30,22 @@ impl Lower<'_> {
         if !self.promoted.contains_key(&node_key(frame.file, node)) {
             return Ok(None);
         }
+        let layout = *(self.typed.layouts).get(self.b.values[frame.values + t as usize].ty);
+        if layout.is_sized() && layout.size == 0 && self.k.hosted {
+            return Ok(Some(self.address_without_data(layout.align)));
+        }
         let Some(data) = self.promoted_data(frame, (t, node))? else {
             return Ok(None);
         };
         let dst = self.temp();
         self.emit(Inst::DataAddr { dst, data });
         Ok(Some(Operand::Temp(dst)))
+    }
+
+    /// The address of a constant without bytes, aligned to `align`: that
+    /// number, as in data ([`super::data`]).
+    pub(super) fn address_without_data(&mut self, align: u32) -> Operand {
+        self.p.int(u128::from(align))
     }
 
     /// The address of temporary `t` as the base of a promoted borrow's

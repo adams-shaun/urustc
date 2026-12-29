@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-addresses-without-data/main.rs",
+  "source_sha256": "bf1c2422e6cc413f50b9e7dc8b0bc0b950febae75ff68c21d6bb228b6d95a573",
+  "stdout": "1 1\n64 64\n8 4\n1 1\n64 Aligned\n2 0\n"
+}
