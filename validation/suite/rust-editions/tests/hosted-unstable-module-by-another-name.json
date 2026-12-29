@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-unstable-module-by-another-name/main.rs",
+  "source_sha256": "6830dfafeb55525052b24acdd005ef5cc5908ef8431b79682efa050edbbec4d2",
+  "opponents": [
+    {
+      "cfg": "renamed",
+      "oracle": "use of deprecated import through accidentally stabilized module `intrinsics`"
+    },
+    {
+      "cfg": "external",
+      "oracle": "use of deprecated import through accidentally stabilized module `intrinsics`"
+    },
+    {
+      "cfg": "nested",
+      "oracle": "use of deprecated import through accidentally stabilized module `intrinsics`"
+    },
+    {
+      "cfg": "imported",
+      "oracle": "use of deprecated import through accidentally stabilized module `intrinsics`"
+    }
+  ],
+  "stdout": "[3, 4] 1010101 1010101 1010101\n"
+}

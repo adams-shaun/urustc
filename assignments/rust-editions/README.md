@@ -168,7 +168,9 @@ wherever it writes them:
   by their path or in a `use`, and a glob of an unstable module.
 - `transmute`, `copy`, `copy_nonoverlapping` and `write_bytes` are stable in
   `mem` and `ptr`. A path to them through `core::intrinsics` reports
-  `unstable_imports`, an error that a lint attribute can lower.
+  `unstable_imports`, an error that a lint attribute can lower. What counts
+  is the module, not its spelling: `use core as c;` changes nothing, and a
+  module of the crate's own may have the name.
 
 `arithmetic_overflow` and `unconditional_panic` are errors by default. They
 find an operation that overflows or panics each time it runs, in a body

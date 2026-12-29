@@ -6,7 +6,7 @@
 
 use crate::lints::unsafeops::{Bodies, site_levels};
 use crate::lints::{LResult, Lint, LintError, Linter};
-use crate::names::{DefKind, NONE, Origin, Target};
+use crate::names::{Crate, DefKind, NONE, Ns, Origin, Target};
 use crate::syntax::{Ast, Kind, NodeId};
 use crate::types::foreign::UnsafeLint;
 
@@ -38,8 +38,12 @@ pub fn check(linter: &mut Linter<'_>, requested: &[String]) -> LResult<()> {
         let (first, count) = import.segs;
         let segments = &k.import_segs[first as usize..(first + count) as usize];
         let source = &k.files[import.file as usize];
-        if through_module(&source.ast, &source.text, segments)
-            && !state.allows_library(import.file, import.offset, FEATURE)
+        if through_module(
+            k,
+            (&source.ast, &source.text),
+            (binding.def, import.scope),
+            segments,
+        ) && !state.allows_library(import.file, import.offset, FEATURE)
         {
             found.push((import.file, import.offset, linter.chain_levels(import.lint)));
         }
@@ -56,7 +60,8 @@ pub fn check(linter: &mut Linter<'_>, requested: &[String]) -> LResult<()> {
         let Kind::Path { segments, .. } = node.kind else {
             continue;
         };
-        if through_module(&source.ast, &source.text, source.ast.list(segments))
+        let path = source.ast.list(segments);
+        if through_module(k, (&source.ast, &source.text), (def, r.scope), path)
             && !state.allows_library(r.file, node.span.lo, FEATURE)
         {
             // The attributes between the path and its item count too.
@@ -83,15 +88,64 @@ pub fn check(linter: &mut Linter<'_>, requested: &[String]) -> LResult<()> {
     Ok(())
 }
 
-/// Whether the segments `path` name core's module `intrinsics` before the
-/// last: nothing but a crate's name leads to it.
-fn through_module(ast: &Ast, text: &str, path: &[u32]) -> bool {
-    let name = |&raw: &u32| {
+/// Whether the segments `path`, in `scope`, name core's module `intrinsics`
+/// before the last, its function `def`. Only the library's root holds it,
+/// under its own name or another (`use std as s;`, `extern crate core as c;`).
+fn through_module(
+    k: &Crate,
+    (ast, text): (&Ast, &str),
+    (def, scope): (u32, u32),
+    path: &[u32],
+) -> bool {
+    let name = |raw: u32| {
         let span = ast.node(NodeId::from_index(raw)).span;
         &text[span.lo as usize..span.hi as usize]
     };
-    match path {
-        [library, module, _] => name(module) == MODULE && matches!(name(library), "core" | "std"),
-        _ => false,
+    let [library @ .., module, _] = path else {
+        return false;
+    };
+    let [first, ..] = library else {
+        return false;
+    };
+    if name(*module) != MODULE {
+        return false;
     }
+    let member = |scope: u32, raw: u32| {
+        let name = k.names.find(name(raw))?;
+        Some(k.binding(scope, Ns::Type, name)?.def)
+    };
+    let mut within = k.scopes[scope as usize].module;
+    let mut at = 0;
+    while let Some(&raw) = library.get(at)
+        && matches!(name(raw), "crate" | "self" | "super")
+    {
+        within = match name(raw) {
+            "crate" => 0,
+            "self" => within,
+            _ => k.modules[within as usize].parent,
+        };
+        at += 1;
+    }
+    if within == NONE {
+        return false;
+    }
+    let start = match at {
+        0 => {
+            let first = name(*first);
+            let found = k
+                .names
+                .find(first)
+                .and_then(|name| k.chain_lookup(scope, Ns::Type, name));
+            match found {
+                Some(binding) => binding.def,
+                None => return library.len() == 1 && matches!(first, "core" | "std"),
+            }
+        }
+        _ => k.modules[within as usize].def,
+    };
+    let found = (library[at.max(1)..].iter())
+        .chain([module])
+        .try_fold(start, |def, &raw| member(k.members_of(def)?, raw));
+    // The module the function is declared in, and no other of its name.
+    found.is_some_and(|found| k.members_of(found) == Some(k.defs[def as usize].scope))
 }
