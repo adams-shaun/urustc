@@ -64,12 +64,19 @@ pub fn applies(k: &Crate) -> bool {
     k.source_layout && k.hosted
 }
 
+/// The largest object that crosses a call as a scalar: two words, as a wide
+/// pointer has. More are no register's anywhere, and shifting them out of
+/// an integer costs more than the memory.
+pub fn largest_scalar(on: Platform) -> u64 {
+    2 * on.word()
+}
+
 /// The bytes kept for a value of `size` bytes outside an aggregate: a
 /// whole scalar's when it crosses calls as one ([`crate::lower`]'s
 /// `compact`), so that it is read and written at once.
-pub fn held_size(size: u64) -> u64 {
+pub fn held_size(size: u64, on: Platform) -> u64 {
     match size {
-        3..=15 => size.next_power_of_two(),
+        3.. if size < largest_scalar(on) => size.next_power_of_two(),
         _ => size,
     }
 }

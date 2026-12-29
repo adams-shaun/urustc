@@ -1,7 +1,7 @@
 //! The register convention of small aggregates in a whole graph.
 //!
 //! In a build of a source core and its guests as one unit, an object of at
-//! most 16 bytes crosses a Rust call as one scalar and not by its address: a
+//! most two words crosses a Rust call as one scalar and not by its address: a
 //! parameter loaded by the caller and stored to the callee's own slot, a
 //! result returned in registers. Its bytes are the scalar's, so padding and
 //! uninitialized bytes travel as they are; inside a body the value is held in
@@ -14,7 +14,8 @@
 //! float the float), sixteen bytes of vector lanes are a `v128`, and any
 //! other object is the unsigned integer of its size, or of the next
 //! size there is one of: `&[T]`, `&str` and `&dyn Tr` are an `i128`,
-//! `Option<u32>` an `i64`, `(u32, u32, u32)` an `i128`. The slot of a
+//! `Option<u32>` an `i64`, `(u32, u32, u32)` an `i128`. (Where a word has
+//! 32 bits, `&[T]` is an `i64`, and three words go by address.) The slot of a
 //! value of such an odd size has the scalar's bytes
 //! ([`compactlayout::held_size`]), so that it is loaded and stored
 //! whole; one in memory of its own size is loaded and stored in parts
@@ -34,7 +35,8 @@ use crate::lowered::{BinOp, ConvOp, Inst, Operand, Ty};
 use crate::types::compactlayout;
 use crate::types::ty::{TyId, TyKind};
 
-/// The largest object that crosses a call as a scalar.
+/// The largest object that crosses a call as a scalar anywhere, one vector
+/// or integer. Of several parts it has [`compactlayout::largest_scalar`].
 const LARGEST: u64 = 16;
 
 /// What fills a type.
@@ -127,24 +129,25 @@ impl Lower<'_> {
     /// The scalar an object of type `t` and `size` bytes crosses a Rust
     /// call as.
     fn compact_abi(&self, t: TyId, size: u64) -> Option<Ty> {
-        let whole = match compactlayout::held_size(size) {
+        match self.leaf(t) {
+            Leaf::One(ty) if ty.size(self.platform) == size => return Some(ty),
+            _ if size > compactlayout::largest_scalar(self.platform) => return None,
+            _ => {}
+        }
+        match self.held_size(size) {
             1 => Some(Ty::U8),
             2 => Some(Ty::U16),
             4 => Some(Ty::U32),
             8 => Some(Ty::I64),
             16 => Some(Ty::I128),
             _ => None,
-        };
-        whole.map(|whole| match self.leaf(t) {
-            Leaf::One(ty) if ty.size(self.platform) == size => ty,
-            _ => whole,
-        })
+        }
     }
 
     /// The bytes of the slot of an object of `size` bytes.
     pub(super) fn held_size(&self, size: u64) -> u64 {
         match self.whole_graph() {
-            true => compactlayout::held_size(size),
+            true => compactlayout::held_size(size, self.platform),
             false => size,
         }
     }

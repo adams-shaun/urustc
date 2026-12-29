@@ -1120,7 +1120,7 @@ impl Group {
                 t => {
                     let l = out.layouts[t as usize];
                     let size = match out.compact {
-                        true => compactlayout::held_size(l.size),
+                        true => compactlayout::held_size(l.size, types.platform),
                         false => l.size,
                     };
                     (size, l.align.max(1))

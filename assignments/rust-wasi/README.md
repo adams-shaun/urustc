@@ -59,6 +59,9 @@ by coincidence is the hardest to find, because the program works on Linux:
 - `usize` arithmetic wraps at 32 bits, in constants too. `0usize.wrapping_sub(1)` is
   `0xffff_ffff`. If the frontend folds constants in a `u64`, cut the result.
 - A slice is two words, so it is as large as a `u64` and passes as well in one.
+- If you pass small aggregates between Rust functions in registers, "small" is also a
+  number of words. A `String` has three, 12 bytes. In an `i128` it would cross each call
+  through shifts of 128 bits, so pass it by address.
 - The niche of `Option<&str>`, the discriminant of an `Option<usize>` and a vtable's
   entries have the size of a word.
 - An `isize` offset may be negative. Extend it with its sign when an address
@@ -67,7 +70,8 @@ by coincidence is the hardest to find, because the program works on Linux:
   of a function at the call, so a wrong one doesn't link or traps.
 - `i64` and `f64` still have an alignment of 8, unlike on 32-bit x86.
 
-[`words`](../../validation/suite/rust-wasi/tests/spec/words/main.rs) and
+[`words`](../../validation/suite/rust-wasi/tests/spec/words/main.rs),
+[`aggregates`](../../validation/suite/rust-wasi/tests/spec/aggregates/main.rs) and
 [`target`](../../validation/suite/rust-wasi/tests/spec/target/main.rs) print sizes, layouts
 and results at the limits.
 
@@ -247,7 +251,7 @@ threads, 64-bit words, `cfg(unix)` or ELF. Three programs print sizes and have t
 ## Milestones
 
 1. An empty `main` in a crate with `#![no_std]`, then `target`.
-2. `words`. Then build `core`, `alloc` and `std` in this order.
+2. `words` and `aggregates`. Then build `core`, `alloc` and `std` in this order.
 3. `calls`, `imports` and `system`.
 4. `memory`, `panics` and `refusals`.
 5. The programs of the earlier lessons.
