@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-objects-owe-declared-bounds/main.rs",
+  "source_sha256": "1f81570c8942abcdc34302f59ff8fd4958731b509fc8a10f1f912ac2be4fff06",
+  "opponents": [
+    {
+      "cfg": "other_value",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "other_lifetime",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "short_text",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "short_text_above",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "in_a_type",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "copied",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "(\"one\", 2)\ntext!\n"
+}

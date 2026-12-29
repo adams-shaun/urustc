@@ -104,6 +104,9 @@ pub struct DeclProofs {
     /// Per trait, whether a supertrait of it is applied to lifetimes, once
     /// asked ([`super::clauseclash`]).
     pub lifetime_supers: crate::memo::Shared<FxMap<u32, bool>>,
+    /// Per trait, whether an object that meets it owes more than it lists,
+    /// once asked ([`Cx::object_owes`]).
+    pub object_owes: crate::memo::Shared<FxMap<u32, bool>>,
     /// The pairs of clauses for all lifetimes that are apart in these alone
     /// ([`Cx::check_clause_lifetimes`]): a use that both meet has two
     /// answers.
@@ -247,7 +250,7 @@ pub struct DeclProofs {
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
 census!(DeclProofs {
     dropped: provisional auto_proved auto_top object_proved work;
-    guarded: queue dispatch ready supers lang_supers lifetime_supers apart undecided self_supers header_uses impls_of stack cycles step
+    guarded: queue dispatch ready supers lang_supers lifetime_supers object_owes apart undecided self_supers header_uses impls_of stack cycles step
         alias_proved alias_env alias_top needs site use_site annotation slot_statics slot_written
         exact_families env field_outlives const_types const_lifetimes alias_self self_outlives
         trait_constraints implies_constraints asked_opaque unknown
@@ -263,6 +266,7 @@ impl DeclProofs {
         self.supers = Default::default();
         self.lang_supers = Default::default();
         self.lifetime_supers = Default::default();
+        self.object_owes = Default::default();
         self.self_supers = Default::default();
         self.provisional = Default::default();
         self.auto_proved = Default::default();
@@ -2112,7 +2116,9 @@ impl Cx<'_> {
                         self.assumption_needs(a, raw, regions, (deep, 0));
                         self.object_outlives_needs(trait_def, s, regions);
                     }
-                    return Ok(true);
+                    let owed = self.object_owes(trait_def);
+                    return Ok(owed.is_empty()
+                        || self.clauses_prove(env, owed, (raw, regions), depth, (file, node))?);
                 }
             }
         }
@@ -3341,25 +3347,8 @@ impl Cx<'_> {
             .map(|p| p.tref)
             .collect();
         self.record_sized(self_def, out);
-        let given = (!regions.is_empty()).then_some(regions);
-        for p in preds {
-            let (p, own) = self.out.types.clause_given(p, out, regions.iter().copied());
-            let goal = self.instantiate_pred(p, out, given);
-            let args = self.instantiate_regions(p.args, given);
-            if self.proofs.method_predicates
-                && goal.first().is_some_and(|&s| self.is_family_projection(s))
-            {
-                return Ok(false);
-            }
-            self.proofs.condition = true;
-            let recorded = self.proofs.needs.as_ref().map_or(0, Vec::len);
-            let mark = (recorded, self.proofs.existentials);
-            if !self.proves(env, p.def, &goal, &args, depth + 1, file, node)? {
-                return Ok(false);
-            }
-            if let Some(own) = own {
-                self.leave_binder(own, mark);
-            }
+        if !self.clauses_prove(env, preds, (out, regions), depth, (file, node))? {
+            return Ok(false);
         }
         if self.proofs.needs.is_some() {
             let outlives = self.owner_outlives(self_def);
@@ -3379,6 +3368,39 @@ impl Cx<'_> {
             if self.proofs.use_site && !self.semantics {
                 let bounds = self.callables.get(&self_def).cloned().unwrap_or_default();
                 self.callable_condition_needs(env, &bounds, (out, regions), closed);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Whether an item's clauses `preds` hold at its arguments `out` and
+    /// `regions`, those of a proof at `depth`.
+    pub(super) fn clauses_prove(
+        &mut self,
+        env: &[TraitRef],
+        preds: Vec<TraitRef>,
+        (out, regions): (&[TyId], &[Region]),
+        depth: u32,
+        (file, node): (u32, NodeId),
+    ) -> TResult<bool> {
+        let given = (!regions.is_empty()).then_some(regions);
+        for p in preds {
+            let (p, own) = self.out.types.clause_given(p, out, regions.iter().copied());
+            let goal = self.instantiate_pred(p, out, given);
+            let args = self.instantiate_regions(p.args, given);
+            if self.proofs.method_predicates
+                && goal.first().is_some_and(|&s| self.is_family_projection(s))
+            {
+                return Ok(false);
+            }
+            self.proofs.condition = true;
+            let recorded = self.proofs.needs.as_ref().map_or(0, Vec::len);
+            let mark = (recorded, self.proofs.existentials);
+            if !self.proves(env, p.def, &goal, &args, depth + 1, file, node)? {
+                return Ok(false);
+            }
+            if let Some(own) = own {
+                self.leave_binder(own, mark);
             }
         }
         Ok(true)

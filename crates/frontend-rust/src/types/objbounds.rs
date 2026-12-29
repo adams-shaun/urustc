@@ -36,6 +36,41 @@ impl Cx<'_> {
         out
     }
 
+    /// The clauses that an object meeting trait `def` has to meet too: the
+    /// trait's supertraits with their equalities (`trait T: S<A = u8>` is not
+    /// met by `dyn T<A = u16>`) and the bounds that it declares for its
+    /// associated types. Empty if no trait of the closure has either.
+    pub(super) fn object_owes(&mut self, def: u32) -> Vec<TraitRef> {
+        let known = self.proofs.object_owes.borrow().get(&def).copied();
+        let owes = known.unwrap_or_else(|| {
+            let closure = self.trait_closure(def);
+            let owes = closure.iter().any(|&t| self.declares_values(t));
+            self.proofs.object_owes.borrow_mut().insert(def, owes);
+            owes
+        });
+        if !owes {
+            return Vec::new();
+        }
+        let traits = &self.out.traits;
+        let supers = traits.supers_of(def);
+        let own = (traits.of_def.get(&def)).map_or(&[][..], |&t| &traits.decls[t as usize].assoc);
+        let own = own.iter().flat_map(|&decl| traits.preds_of(decl));
+        supers.chain(own).map(|p| p.tref).collect()
+    }
+
+    /// Whether trait `def` bounds an associated type by a trait, its own or,
+    /// by an equality, a supertrait's.
+    fn declares_values(&self, def: u32) -> bool {
+        let traits = &self.out.traits;
+        traits
+            .supers_of(def)
+            .any(|p| traits.is_equality(p.tref.def))
+            || (traits.of_def.get(&def)).is_some_and(|&t| {
+                let own = &traits.decls[t as usize].assoc;
+                own.iter().any(|&decl| !traits.preds_of(decl).is_empty())
+            })
+    }
+
     /// The values object `ty` has for the associated types of the traits
     /// `closure`: the declaration, its trait's application (`Self` the
     /// object) and the value.
@@ -110,6 +145,7 @@ impl Body<'_, '_> {
     /// (`members/direct-equality-reject`).
     pub(super) fn object_member_bounds(&mut self, node: NodeId, s: TyId, def: u32) -> Outcome {
         let closure = self.cx.trait_closure(def);
+        self.object_equalities(node, s, &closure);
         for (decl, app, value) in self.cx.object_values(s, &closure) {
             let bits = (self.cx.out.records.assoc_bits.get(&decl).copied()).unwrap_or(SIZED_BOUND);
             if bits & SIZED_BOUND != 0 && (self.cx.tail_unsized(value) || self.relaxed_param(value))
@@ -144,5 +180,28 @@ impl Body<'_, '_> {
             }
         }
         Outcome::Proved
+    }
+
+    /// Requires at `node` the equalities that the traits `closure`, which
+    /// object `s` meets, declare for their supertraits' associated types.
+    fn object_equalities(&mut self, node: NodeId, s: TyId, closure: &[u32]) {
+        let traits = &self.cx.out.traits;
+        let of =
+            |t: u32| (traits.supers_of(t).map(|p| p.tref)).filter(|p| traits.is_equality(p.def));
+        if !closure.iter().any(|&t| of(t).next().is_some()) {
+            return;
+        }
+        let refs = self.cx.out.object_refs(s);
+        for r in refs.iter().filter(|r| closure.contains(&r.def)) {
+            let traits = &self.cx.out.traits;
+            let preds: Vec<TraitRef> = (traits.supers_of(r.def).map(|p| p.tref))
+                .filter(|p| traits.is_equality(p.def))
+                .collect();
+            let targs: Vec<T> = (self.cx.out.types.list(r.targs).iter())
+                .map(|&t| T::canon(t))
+                .collect();
+            let regions = self.cx.instantiate_regions(r.args, None);
+            self.push_goals_at(node, &preds, &targs, &regions);
+        }
     }
 }

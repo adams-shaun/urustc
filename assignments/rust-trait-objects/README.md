@@ -33,6 +33,12 @@ existing LowIR backend contract.
   isn't known of an object. Its type
   [has to state it](../../validation/suite/rust-trait-objects/tests/spec/hosted-supertrait-equalities/main.rs),
   unless another bound gives the same item a value without `Self`.
+- An object type can state a value that its traits don't allow, as
+  `dyn Reader<Item = u16>` for `trait Reader: Source<Item = u8>`. The type
+  itself is valid, but [it doesn't meet its trait](../../validation/suite/rust-trait-objects/tests/spec/hosted-objects-owe-declared-bounds/main.rs).
+  Where an object has to meet a trait, prove the equalities of the trait's
+  supertraits and the bounds declared for its associated types, of the values
+  that the object gives and at their lifetimes.
 - Normalize the [arguments of an object's supertraits](../../validation/suite/rust-trait-objects/tests/spec/hosted-projected-supertrait-objects/main.rs)
   before looking up its methods, laying out its method table or upcasting it.
 - An object's trait can take an associated type of the object's own lifetime,
