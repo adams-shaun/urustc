@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "target": "wasm32-wasip1",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/custom-section-names/main.rs",
+  "source_sha256": "2e825a2f44a31fa34153ae97e12496c1a456fc52fe5ceed1e3469c07d148c660",
+  "opponents": [
+    {
+      "cfg": "symbol_names",
+      "oracle": "a custom section of this name is written by the linker"
+    },
+    {
+      "cfg": "linker_data",
+      "oracle": "a custom section of this name is written by the linker"
+    },
+    {
+      "cfg": "code_relocations",
+      "oracle": "a custom section of this name is written by the linker"
+    },
+    {
+      "cfg": "tools",
+      "oracle": "a custom section of this name is written by the linker"
+    },
+    {
+      "cfg": "features",
+      "oracle": "a custom section of this name is written by the linker"
+    }
+  ],
+  "custom_sections": {
+    "": "none",
+    "names": "ab",
+    "relocations": "cd"
+  },
+  "stdout": "[110, 111, 110, 101] [97, 98] [99, 100]\n"
+}

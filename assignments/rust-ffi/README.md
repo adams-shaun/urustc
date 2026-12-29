@@ -120,7 +120,12 @@ A section may have [any name](../../validation/suite/rust-ffi/tests/spec/hosted-
 without a null character. Tools give meaning to names that hold a record of
 several fields, so do not check the name for characters that seem unusual.
 LowIR writes a name that is not a word in quotes. An empty name selects no
-section. The section of a naked function is
+section. Functions, constants and variables may [share a name](../../validation/suite/rust-ffi/tests/spec/hosted-shared-section-names/main.rs).
+Give the object a section with this name for each of the three, as each needs
+its own flags. A static with an address in its value counts as a variable,
+because the dynamic linker writes to it. A name that begins with `.bss`
+stands for zeros without bytes in the object: refuse other values there.
+The section of a naked function is
 [a part of the assembly](../../validation/suite/rust-ffi/tests/spec/hosted-assembly-section-names/main.rs)
 made for it: there a name with a space must be written with quotes of its own.
 From edition 2024 the attribute [must be written as unsafe](../../validation/suite/rust-ffi/tests/spec/hosted-safe-section-reject/main.rs).

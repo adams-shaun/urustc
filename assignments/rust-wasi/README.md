@@ -186,7 +186,9 @@ that [custom section](../../validation/suite/rust-wasi/tests/spec/custom-section
 module. Tools read those, as the ones that describe a component's interface do, so
 
 - write the part even if nothing uses the static
-- accept any name, not just one that an ELF section may have
+- accept any name, not just one that an ELF section may have. It
+  [can be empty](../../validation/suite/rust-wasi/tests/spec/custom-section-names/main.rs), but a
+  linker needs `name`, `linking`, `reloc.*` and a few others for itself, so refuse these
 - refuse a pointer in the value: a section can't have relocations
 - treat `.init_array` as before, since its functions run before `main`
 

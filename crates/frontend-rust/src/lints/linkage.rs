@@ -46,7 +46,7 @@ pub const OWNERSHIP: &str = "linkage attribute does not match declaration owners
 pub const SECTION: &str = "`link_section` may not contain null characters";
 pub const NAKED_SECTION: &str =
     "the section of a naked function must be a name as an assembler reads it";
-pub const CUSTOM_SECTION: &str = "a custom section requires a name";
+pub const CUSTOM_SECTION: &str = "a custom section of this name is written by the linker";
 pub const USED_OWNER: &str = "`#[used]` requires a static definition";
 pub const USED_FORM: &str = "`#[used]` takes no argument but `compiler` or `linker`";
 pub const USED_GATE: &str = "`#[used(compiler)]` and `#[used(linker)]` require used_with_arg";
@@ -256,7 +256,7 @@ pub fn section(
     // The functions of a WebAssembly module are all in one section.
     let wasm = state.config.platform == Platform::Wasm32Wasi;
     if item_owner && !linter.k.foreign.contains_key(&def) && (is_static || !wasm) {
-        if wasm && name.is_empty() {
+        if wasm && linker_section(&name) {
             return error(CUSTOM_SECTION);
         }
         let sections = &mut linter.linkage.sections;
@@ -265,8 +265,23 @@ pub fn section(
     Ok(())
 }
 
+/// Whether a WebAssembly linker reads the custom sections called `name` of its
+/// inputs, or writes one of its own.
+fn linker_section(name: &str) -> bool {
+    let known = [
+        "linking",
+        "dylink",
+        "dylink.0",
+        "name",
+        "producers",
+        "target_features",
+    ];
+    known.contains(&name) || name.starts_with("reloc.")
+}
+
 /// Settles the section of `def`, whose attributes are all read. An empty
-/// name selects no section, and hides a later attribute like any other.
+/// name selects no section, and hides a later attribute like any other. But
+/// a custom section of a module may have an empty name.
 /// That of a naked function is a part of the assembly made for it.
 pub fn settle_section(
     linter: &mut Linter<'_>,
@@ -277,6 +292,7 @@ pub fn settle_section(
     let Some(name) = linter.linkage.sections.get(&def) else {
         return Ok(());
     };
+    let wasm = linter.expanded.state.config.platform == Platform::Wasm32Wasi;
     if is_naked(linter) {
         match directive_section(name) {
             Some(read) if read.len() == name.len() => {}
@@ -286,7 +302,7 @@ pub fn settle_section(
             }
             None => return Err(LintError::new(file, at, NAKED_SECTION)),
         }
-    } else if name.is_empty() {
+    } else if name.is_empty() && !wasm {
         linter.linkage.sections.remove(&def);
     }
     Ok(())

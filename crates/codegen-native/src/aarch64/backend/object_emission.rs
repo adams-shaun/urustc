@@ -14,11 +14,9 @@ use super::ir_symbol_model_h::{
     SR_ENTRY, SR_FINI, SR_INIT, SV_DEFAULT, SV_HIDDEN, SV_INTERNAL, SV_PROTECTED,
 };
 use super::lowir_instruction_h::{SymbolId, kNoId};
-use super::lowir_name_table_h::NameId;
 use super::lowir_program_h::{
     ObjectAlias, Program, SymbolKind, is_function_kind, order_as_written,
 };
-use super::lowir_startup_sections_h::{finalizer_section, initializer_section};
 use super::lowir_types_h::Opcode;
 use super::machine_global_data_h::{
     extend_data, global_has_addresses, global_is_zero, global_size, object_identities, write_global,
@@ -29,33 +27,12 @@ use super::native_asm_inline_module_h::InlineModulePlacement;
 use super::native_asm_module_cpp::assembly_diagnostic;
 use super::native_asm_module_h::emit_assembly_items;
 use super::object_file_h as obj;
+use super::object_file_named_sections::NamedSections;
 use super::target_model_h::{Architecture, is_aarch64, is_darwin};
 use crate::compat::{
     BadAlloc, byte_string::ByteString, ordered_map::OrderedMap, owned::Owned, vector,
 };
 use std::ffi::CStr;
-
-type ExplicitSections = OrderedMap<(NameId, u8), u32>;
-
-fn explicit_section(
-    program: &Program,
-    name: NameId,
-    kind: obj::SectionKind,
-    align: u32,
-    object: &mut obj::ObjectFile,
-    sections: &mut ExplicitSections,
-) -> Result<u32, BadAlloc> {
-    let key = (name, kind as u8);
-    let (index, inserted) = sections.emplace_copy_entry(&key, || Ok::<_, BadAlloc>((key, 0)))?;
-    if inserted {
-        let spelling = program.spelling_cstr(name);
-        *index = object.add_section_name(spelling, kind, u64::from(align))?;
-    } else {
-        let section = &mut object.sections[*index as usize];
-        section.align = section.align.max(u64::from(align));
-    }
-    Ok(*index)
-}
 
 fn define_global(
     program: &Program,
@@ -63,7 +40,7 @@ fn define_global(
     symbols: &[u32],
     out: &mut obj::ObjectFile,
     host: bool,
-    sections: &mut ExplicitSections,
+    sections: &mut NamedSections,
 ) -> Result<(), Error> {
     let source = &program.symbols[id as usize];
     let global = &program.globals[source.detail as usize];
@@ -71,53 +48,30 @@ fn define_global(
     let mut align = 0;
     let size = global_size(program, global, &mut align);
     let readonly = source.metadata.facts.storage == GSM_READONLY;
-    let explicit_name = if source.metadata.section != 0 {
-        Some(program.spelling_cstr(source.metadata.section))
-    } else {
-        None
-    };
-    let bss = !readonly
-        && explicit_name.is_none_or(|name| name.to_bytes().starts_with(b".bss"))
-        && global_is_zero(program, global)?;
+    let named = source.metadata.section;
+    let zero = global_is_zero(program, global)?;
+    let mut bss = !readonly && zero;
     // The loader rebases address initializers before making this data read-only.
     let relro = host && readonly && global_has_addresses(program, global);
-    let name = if let Some(name) = explicit_name {
-        name
-    } else if tls {
-        if bss { c".tbss" } else { c".tdata" }
-    } else if readonly {
-        if relro { c".data.rel.ro" } else { c".rodata" }
-    } else if bss {
-        c".bss"
-    } else {
-        c".data"
+    let (name, kind) = match (tls, bss) {
+        (true, true) => (c".tbss", obj::SectionKind::TlsBss),
+        (true, false) => (c".tdata", obj::SectionKind::TlsData),
+        _ if relro => (c".data.rel.ro", obj::SectionKind::Data),
+        _ if readonly => (c".rodata", obj::SectionKind::Rodata),
+        (false, true) => (c".bss", obj::SectionKind::Bss),
+        (false, false) => (c".data", obj::SectionKind::Data),
     };
     let symbol = symbols[id as usize] as usize;
-    let mut priority = 0;
-    let kind = if tls {
-        if bss {
-            obj::SectionKind::TlsBss
-        } else {
-            obj::SectionKind::TlsData
-        }
-    } else if initializer_section(name, &mut priority) {
-        obj::SectionKind::InitArray
-    } else if finalizer_section(name, &mut priority) {
-        obj::SectionKind::FiniArray
-    } else if readonly && !relro {
-        obj::SectionKind::Rodata
-    } else if bss {
-        obj::SectionKind::Bss
+    out.symbols[symbol].section = if named == 0 {
+        out.add_section_name(name, kind, 1)?
     } else {
-        obj::SectionKind::Data
-    };
-    out.symbols[symbol].section = if explicit_name.is_none() {
-        out.add_section_name(name, kind, u64::from(align))?
-    } else {
-        explicit_section(program, source.metadata.section, kind, align, out, sections)?
+        let section = sections.place(out, (named, program.spelling_cstr(named)), kind, zero)?;
+        bss = out.sections[section as usize].kind.zeroed();
+        section
     };
     let symbol = &mut out.symbols[symbol];
     let section = &mut out.sections[symbol.section as usize];
+    section.align = section.align.max(u64::from(align));
     let mask = u64::from(align.wrapping_sub(1));
     symbol.value = section.size.wrapping_add(mask) & !mask;
     symbol.size = size;
@@ -350,7 +304,7 @@ pub fn compile_object(
         add_section_symbol(object, code)?
     };
     let mut weak_groups = Vec::new();
-    let mut sections = ExplicitSections::new();
+    let mut sections = NamedSections::default();
     for &id in &program.order {
         let src = &program.symbols[id as usize];
         if canonical[id as usize] != id {
@@ -411,14 +365,16 @@ pub fn compile_object(
                 let spelling = program.spelling_cstr(src.metadata.section);
                 object.add_section_name(spelling, obj::SectionKind::Text, 4)?
             } else {
-                explicit_section(
-                    program,
-                    src.metadata.section,
-                    obj::SectionKind::Text,
-                    4,
+                let name = src.metadata.section;
+                let section = sections.place(
                     object,
-                    &mut sections,
-                )?
+                    (name, program.spelling_cstr(name)),
+                    obj::SectionKind::Text,
+                    false,
+                )?;
+                let align = &mut object.sections[section as usize].align;
+                *align = 4.max(*align);
+                section
             }
         } else if function_sections {
             let name = ByteString::concat(b".text.", name.to_bytes())?;

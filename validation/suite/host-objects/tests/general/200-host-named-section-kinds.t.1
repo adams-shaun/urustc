@@ -1,0 +1,12 @@
+// The name of a section decides its type. The flags depend on what it holds.
+__attribute__((section(".bss.zeros"))) unsigned char zeros[3];
+__attribute__((section(".note.record"))) extern const unsigned char record[2] = {1, 2};
+__attribute__((section("writable"))) int counter = 3;
+__attribute__((section("addresses"))) extern int *const target = &counter;
+
+int main()
+{
+    zeros[2] = record[1];
+    *target += zeros[2];
+    return counter != 5;
+}

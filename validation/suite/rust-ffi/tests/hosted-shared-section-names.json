@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-shared-section-names/main.rs",
+  "source_sha256": "faca1cd9eaad46fe06b9281d1c87e8188f6ece3bffadbd904f1a28aa506c8cc4",
+  "opponents": [
+    {
+      "cfg": "VALUE",
+      "oracle": "cannot compile the program's object: a .bss section holds only zeros"
+    },
+    {
+      "cfg": "POINTER",
+      "oracle": "cannot compile the program's object: a .bss section holds only zeros"
+    },
+    {
+      "cfg": "CODE",
+      "oracle": "cannot compile the program's object: a .bss section holds only zeros"
+    }
+  ],
+  "stdout": "11 12\n5 5\n[7, 8, 9] 11\n6 0\n[4, 4, 1, 6648693, 5]\n"
+}

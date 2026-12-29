@@ -68,8 +68,10 @@ A LowIR global with `storage=metadata` is a part of the
 [custom section](tests/objects/400-custom-sections.t) that its `section=`
 names, and not of the linear memory. The parts of one name form one section in
 the order of the linked objects, also with those of a `.custom_section.<name>`
-section of an assembly source. A module has no empty one. The section holds
-bytes only: refuse an address in it and a reference to it.
+section of an assembly source. Without `section=` the name of the section
+[is empty](tests/objects/400-unnamed-custom-section.t). A module has no section
+without bytes. The section holds bytes only: refuse an address in it and a
+reference to it.
 
 Wasm invocations of `lowir2native` may also take relocatable object and
 archive inputs, including the supplied arithmetic/runtime libraries.

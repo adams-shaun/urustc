@@ -392,6 +392,8 @@ pub mod object_compiler_h;
 pub mod object_file_cpp;
 #[path = "native/object/object_file.rs"]
 pub mod object_file_h;
+#[path = "native/object/object_file/named_sections.rs"]
+pub mod object_file_named_sections;
 #[path = "native/mir/operand.rs"]
 pub mod operand_h;
 #[path = "native/select/operand_roles.rs"]

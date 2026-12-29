@@ -728,16 +728,14 @@ impl<'a> Validator<'a> {
         self.check_equivalent_entries()
     }
     /// What is wrong with the section of `symbol`. On WebAssembly a metadata
-    /// global is part of a custom section, which holds bytes only.
+    /// global is part of a custom section, which holds bytes only. The name of
+    /// the section can be empty.
     fn section_problem(&self, symbol: &Symbol) -> Option<&'static CStr> {
         let metadata = &symbol.metadata;
         let custom = target::is_wasm(self.program_.target)
             && matches!(metadata.facts.storage, GSM_METADATA | GSM_METADATA_STRINGS);
         if !custom {
             return None;
-        }
-        if metadata.section == 0 {
-            return Some(c"metadata storage requires a named section");
         }
         if symbol.kind != SymbolKind::GlobalDefinition {
             return Some(c"a custom section requires a definition");

@@ -1,0 +1,2 @@
+{"assembly_roundtrip":true,"llvm_link":true,"custom_sections":{"":"1111","notes":"2222"},
+ "calls":[{"export":"observe","result":"1"}]}

@@ -283,7 +283,8 @@ sub has_section_named
 	die "Unsupported host OS for section checks: $os\n";
 }
 
-sub elf_section_contents
+# The contents of an object and the header of its section of that name.
+sub elf_section_header
 {
 	my ($obj, $name) = @_;
 	open(my $file, '<:raw', $obj) or die "Unable to open object $obj\n";
@@ -311,13 +312,20 @@ sub elf_section_contents
 		next if $section->[0] >= length($text);
 		my $end = index($text, "\0", $section->[0]);
 		next if $end < 0 || substr($text, $section->[0], $end - $section->[0]) ne $name;
-		die "Expected bounded PROGBITS section '$name' in $obj\n"
-			if $section->[1] != 1 || $section->[4] > length($data) ||
-			$section->[5] > length($data) - $section->[4];
-		return (sprintf('%x', $section->[2]), $section->[9],
-			unpack('H*', substr($data, $section->[4], $section->[5])));
+		return ($data, $section);
 	}
 	die "Expected ELF section '$name' in $obj\n";
+}
+
+sub elf_section_contents
+{
+	my ($obj, $name) = @_;
+	my ($data, $section) = elf_section_header($obj, $name);
+	die "Expected bounded PROGBITS section '$name' in $obj\n"
+		if $section->[1] != 1 || $section->[4] > length($data) ||
+		$section->[5] > length($data) - $section->[4];
+	return (sprintf('%x', $section->[2]), $section->[9],
+		unpack('H*', substr($data, $section->[4], $section->[5])));
 }
 
 sub validate_host_unwind_section
@@ -1001,6 +1009,19 @@ while (my $line = <$spec>)
 		die "ELF section '$name' flags, entry size or bytes differ in object $obj_index\n"
 			if $actual_flags ne $flags || $actual_entry != $entry || $actual_bytes ne $expected_bytes;
 		print "elf_section $obj_index $name $flags $entry $bytes\n";
+		next;
+	}
+
+	if ($kind eq 'elf_section_type')
+	{
+		my ($name, $type, $flags) = @fields;
+		die "Invalid elf_section_type expectation in $spec_file: $line\n"
+			if !defined($flags) || scalar(@fields) != 3;
+		my (undef, $section) = elf_section_header($obj, $name);
+		my $actual = sprintf('%x %x', $section->[1], $section->[2]);
+		die "ELF section '$name' has type and flags $actual in object $obj_index\n"
+			if $actual ne "$type $flags";
+		print "elf_section_type $obj_index $name $type $flags\n";
 		next;
 	}
 

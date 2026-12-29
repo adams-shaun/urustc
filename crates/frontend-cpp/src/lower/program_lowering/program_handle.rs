@@ -1,6 +1,7 @@
 use crate::compat::BadAlloc;
 use crate::compat::byte_string::{ByteString, StringError};
 use crate::compat::node::Must as _;
+use crate::compat::ordered_map::OrderedMap;
 use crate::compat::owned::Owned;
 use crate::ir_symbol_model_h::{
     CallReturnMode, CallUnwindMode, GlobalStorageMode, LanguageLinkageMode, SymbolBindingMode,
@@ -129,6 +130,29 @@ impl<'a> ProgramHandle<'a> {
             metadata.facts.binding = binding;
             metadata.facts.flags = flags;
         });
+    }
+
+    /// Whether the source names one section for a function and for a variable,
+    /// both defined by the symbols from `first` on. The section would need the
+    /// properties of code and of data.
+    pub(crate) fn mixes_section(&self, first: usize) -> Result<bool, BadAlloc> {
+        let mut contents = OrderedMap::<NameId, bool>::new();
+        self.with_program(|p| {
+            for index in first..p.symbols.len() {
+                let symbol = &p.symbols[index];
+                let function = symbol.kind == SymbolKind::FunctionDefinition;
+                let name = symbol.metadata.section;
+                if name == 0 || !(function || symbol.kind == SymbolKind::GlobalDefinition) {
+                    continue;
+                }
+                let (known, inserted) =
+                    contents.emplace_copy_entry(&name, || Ok::<_, BadAlloc>((name, function)))?;
+                if !inserted && *known != function {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        })
     }
 
     #[inline]

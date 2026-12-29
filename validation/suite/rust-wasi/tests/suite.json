@@ -169,6 +169,7 @@
     ],
     "sections of an ELF file": [
       "pa30/exit-hooks",
+      "pa30/shared-section-names",
       "pa45/kept-statics"
     ],
     "two declarations of a function with different signatures": [

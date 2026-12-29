@@ -268,7 +268,15 @@ The checked-in PA27 tests cover:
 - GNU `section` attributes on global objects whose nonempty ELF section name
   contains only ASCII letters, digits, `_`, and `.`. For ELF functions the
   same attribute places the definition in an executable section and takes
-  precedence over compiler-selected text sections.
+  precedence over compiler-selected text sections. In C++ one section cannot
+  hold [a function and a variable](tests/controls/200-section-conflicting-contents.t).
+- the [type and flags](tests/general/200-host-named-section-kinds.t.1) of a named
+  section. LowIR and Rust allow functions, constants and variables with one
+  section name, so keep a section for each name and kind of contents. Names
+  that linkers know decide the type: `.bss.*` and `.sbss.*` have only a size and
+  [hold zeros](tests/general/200-host-zero-section-values.t.1), `.note*` are notes, and
+  `.init_array*` and `.fini_array*` are lists of functions. `.tdata.*` and
+  `.tbss.*` hold a thread's variables and no others.
 - explicit GNU weak function/global declarations remain weak undefined ELF
   references: absent definitions have a null address, while host definitions
   satisfy the same references. Ordinary vague-linkage declarations still

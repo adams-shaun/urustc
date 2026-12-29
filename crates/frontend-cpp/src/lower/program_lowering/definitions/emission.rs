@@ -13,6 +13,7 @@ impl<'a> ProgramLowering<'a> {
         let marker = 0u8;
         self.stack_base_.set(ptr::addr_of!(marker) as usize);
         let mut lowering = self.enter_unit(graph, analyzer);
+        let first_symbol = lowering.program_.symbols_len();
         lowering.program_.set_target(graph.types.target());
         lowering.program_.set_explicit_target(
             super::super::target_model_h::describe(lowering.program_.target()).architecture
@@ -202,6 +203,12 @@ impl<'a> ProgramLowering<'a> {
             crate::compat::cpp_try!(lowering.release_definition(lowering.held_definitions_.at(i)));
         }
         lowering.held_definitions_.clear();
+        if !graph.symbol_attribute_list.is_empty()
+            && crate::compat::cpp_try!(lowering.program_.mixes_section(first_symbol))
+        {
+            let message = c"a section cannot hold both a function and a variable";
+            return Err(SymbolFailure::from(LoweringError::new(0, message)?).into());
+        }
         crate::compat::cpp_try!(lowering.state_pending_signatures(first_pending));
         ProgramLowering::delete_c_array_images(
             &mut lowering.c_array_images_.try_borrow_mut().must(),

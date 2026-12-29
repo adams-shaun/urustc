@@ -31,6 +31,7 @@ use super::native_asm_module_cpp::assembly_diagnostic;
 use super::native_asm_module_h::emit_assembly_items;
 use super::object_compiler_h::{ObjectBuilder, ObjectStats};
 use super::object_file_h::{self as object, Binding, ObjectFile, SectionKind, SymbolType};
+use super::object_file_named_sections::NamedSections;
 use super::operand_h::SymbolAccess;
 use super::optimizer_h::{call_library_for_long_copies, legalize_i386_word_pairs};
 use super::registers_h::*;
@@ -185,7 +186,7 @@ pub(super) struct ObjectCompiler<'a> {
     section_names_: [u32; 11],
     relro_name_: u32,
     unlikely_name_: u32,
-    named_sections_: Vec<u32>,
+    named_sections_: NamedSections,
     rodata_constants_section_: u32,
     rodata_constants_base_: u64,
 }
@@ -286,7 +287,7 @@ impl<'a> ObjectCompiler<'a> {
             section_names_: [0; 11],
             relro_name_: 0,
             unlikely_name_: 0,
-            named_sections_: Vec::new(),
+            named_sections_: NamedSections::default(),
             rodata_constants_section_: 0,
             rodata_constants_base_: 0,
         };
@@ -461,61 +462,6 @@ impl<'a> ObjectCompiler<'a> {
                 )));
         }
         Ok(self.unlikely_.get())
-    }
-    fn named_section(
-        named_sections: &mut Vec<u32>,
-        p: &Program,
-        out: &mut ObjectFile,
-        name: u32,
-        mut kind: SectionKind,
-    ) -> Result<u32, Error> {
-        let mut priority = 0;
-        let spelling = p.spelling_cstr(name);
-        if kind != SectionKind::Text
-            && super::lowir_startup_sections_h::initializer_section(spelling, &mut priority)
-        {
-            kind = SectionKind::InitArray;
-        } else if kind != SectionKind::Text
-            && super::lowir_startup_sections_h::finalizer_section(spelling, &mut priority)
-        {
-            kind = SectionKind::FiniArray;
-        }
-        if named_sections.len() <= name as usize {
-            crate::compat::cpp_try!(vector::resize(
-                named_sections,
-                if p.names().size() > name {
-                    p.names().size()
-                } else {
-                    name.wrapping_add(1)
-                } as usize,
-                0,
-            ));
-        }
-        let index = &mut named_sections[name as usize];
-        if *index == 0 {
-            *index =
-                crate::compat::cpp_try!((*out).add_section_name(p.spelling_cstr(name), kind, 1,));
-        } else {
-            let old = (&out.sections)[*index as usize].kind;
-            let apart = |kind| {
-                matches!(
-                    kind,
-                    SectionKind::Text
-                        | SectionKind::TlsData
-                        | SectionKind::Metadata
-                        | SectionKind::MetadataStrings
-                )
-            };
-            if kind != old && (apart(kind) || apart(old)) {
-                return Err(crate::compat::cpp_try!(BackendError::from_cstr(
-                    c"incompatible properties for a named section",
-                ))
-                .into());
-            } else if kind == SectionKind::Data {
-                (&mut out.sections)[*index as usize].kind = SectionKind::Data;
-            }
-        }
-        Ok(*index)
     }
     fn declare_symbols(&mut self) -> Result<(), Error> {
         let names = [
@@ -1365,13 +1311,13 @@ impl<'a> ObjectCompiler<'a> {
                         &mut spelling,
                     ))
                 } else {
-                    crate::compat::cpp_try!(Self::named_section(
-                        &mut self.named_sections_,
-                        program,
+                    let name = program.spelling_cstr(explicit_section);
+                    self.named_sections_.place(
                         out,
-                        explicit_section,
-                        SectionKind::Text
-                    ))
+                        (explicit_section, name),
+                        SectionKind::Text,
+                        false,
+                    )?
                 }
             } else {
                 let cold = (&self.ranges_)[r].cold_fragment
@@ -1635,21 +1581,11 @@ impl<'a> ObjectCompiler<'a> {
             };
             let index;
             if symbol.metadata.section != 0 {
-                index = crate::compat::cpp_try!(Self::named_section(
-                    &mut self.named_sections_,
-                    p,
-                    out,
-                    symbol.metadata.section,
-                    if metadata {
-                        kind
-                    } else if matches!(kind, SectionKind::TlsBss | SectionKind::TlsData) {
-                        SectionKind::TlsData
-                    } else if readonly && !relro {
-                        SectionKind::Rodata
-                    } else {
-                        SectionKind::Data
-                    },
-                ));
+                let name = symbol.metadata.section;
+                let zero = global_is_zero(p, global)?;
+                index =
+                    self.named_sections_
+                        .place(out, (name, p.spelling_cstr(name)), kind, zero)?;
                 kind = (&out.sections)[index as usize].kind;
             } else {
                 let comdat = self.comdat_definition(p, s);
