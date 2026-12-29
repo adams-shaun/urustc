@@ -47,8 +47,9 @@ jointness across host token conversions.
   function's body. Elsewhere the attribute has no effect. Some are an error
   there (`#[inline]` on a struct), others `unused_attributes`, and
   `#[deprecated]` on an `impl` of a trait is `useless_deprecated`. Find the
-  kind first, from the syntax and the block around it, then look it up. The
-  lint has the level around the owner.
+  kind first, from the syntax and the block around it, then look it up. What a
+  macro call in a block makes is a member of that block too. The lint has the
+  level around the owner.
 - **Diagnostic attributes.** `diagnostic::` is a tool with a few names. Any
   other name, or one whose feature the crate does not request, is a
   [warning wherever it stands](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-unknown-diagnostics/main.rs),

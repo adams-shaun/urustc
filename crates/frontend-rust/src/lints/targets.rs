@@ -660,13 +660,19 @@ impl Settled {
             }
             match ast.node(node).kind {
                 Kind::Expansion { items, .. } => self.list(ast, file, items, member),
-                Kind::Item(id) => {
-                    if let ItemKind::Function(sig) = ast.item(id).kind
-                        && let Some(body) = sig.body
-                    {
-                        self.members.insert(node_key(file, body.index()), member);
+                Kind::Item(id) => match ast.item(id).kind {
+                    ItemKind::Function(sig) => {
+                        if let Some(body) = sig.body {
+                            self.members.insert(node_key(file, body.index()), member);
+                        }
                     }
-                }
+                    ItemKind::MacroInvocation(call) => {
+                        if let Kind::Expansion { items, .. } = ast.node(call).kind {
+                            self.list(ast, file, items, member);
+                        }
+                    }
+                    _ => {}
+                },
                 _ => {}
             }
         }

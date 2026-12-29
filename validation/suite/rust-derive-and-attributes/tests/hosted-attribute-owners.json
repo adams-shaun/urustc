@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-attribute-owners/main.rs",
-  "source_sha256": "f46fa633685baf4a30f076cb34d0a81829d8757a6d9f6efbe88049c1b6aaa256",
+  "source_sha256": "4beaf7625c755856e042d98b63a23cc6dd11431c2bed0e083622a80bb392fa7f",
   "opponents": [
     {
       "cfg": "inline",
@@ -54,7 +54,11 @@
     {
       "cfg": "option",
       "oracle": "unknown `doc` attribute `hiden`"
+    },
+    {
+      "cfg": "made",
+      "oracle": "`#[must_use]` attribute cannot be used on foreign statics"
     }
   ],
-  "stdout": "2 [4] 4\nnone some\n"
+  "stdout": "2 [4] 4\nnone some\n3\n"
 }

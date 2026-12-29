@@ -32,6 +32,30 @@ impl Shape for Tile {
     const SIDES: u32 = 4;
 }
 
+// What a macro puts in a block is a member of it.
+macro_rules! with {
+    (#[$name:ident = $value:literal] $($item:item)*) => {
+        $(#[$name = $value] $item)*
+    };
+}
+
+extern "C" {
+    with! {
+        #[link_name = "abs"]
+        fn absolute(value: i32) -> i32;
+    }
+    with! {
+        #[link_name = "stdout"]
+        #[allow(dead_code)]
+        static OUTPUT: *const u8;
+    }
+    #[cfg(made)]
+    with! {
+        #[must_use = "it is"]
+        static ERRORS: *const u8;
+    }
+}
+
 // These have no effect, which the lints of their owner say.
 #[expect(unused_attributes)]
 #[macro_use]
@@ -116,6 +140,7 @@ fn main() {
     println!("{second} {double:?} {}", Tile.sides());
     let _ = (Idle.clone(), quiet::Hidden(1).0);
     println!("{} {}", documented(0), documented(1));
+    println!("{}", unsafe { absolute(-3) });
     #[cfg(expression)]
     let _ = #[allow(unused)]
     (second + 1);
