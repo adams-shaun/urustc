@@ -87,7 +87,18 @@ impl Cx<'_> {
                 }
                 _ => self.out.records.implements(types, subject, flag),
             };
-            let known = !types.has_params(subject) || unmet.contains(&(subject, flag)) || met(flag);
+            // (A clause for all lifetimes that a used trait states is no
+            // assumption here.)
+            let foreign = |r| {
+                (traits.quantified_refs.contains_key(r)
+                    || super::quantified::ref_has_local(types, r))
+                    && !([Some(def), self.holder_of(def)].into_iter().flatten())
+                        .any(|def| traits.preds_of(def).iter().any(|p| p.tref == *r))
+            };
+            let known = !types.has_params(subject)
+                || unmet.contains(&(subject, flag))
+                || foreign(r)
+                || met(flag);
             if !known {
                 unmet.push((subject, flag));
             }
@@ -148,6 +159,7 @@ impl Cx<'_> {
         if self.semantics || self.params_of(def).is_empty() || !self.states_copies() {
             return;
         }
+        self.out.records.regions_checked = !self.types_view;
         let env = self.assumptions(def);
         let mut unmet = self.unmet_bounds(def, &env);
         if unmet.is_empty() {

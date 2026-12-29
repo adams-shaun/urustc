@@ -872,6 +872,7 @@ impl Body<'_, '_> {
     pub(super) fn repeat_copy(&mut self, node: NodeId, ty: ty::TyId) -> TResult<()> {
         let types = &self.cx.out.types;
         if self.cx.out.records.is_copy(types, ty) {
+            self.repeat_needs(node, ty);
             return Ok(());
         }
         if !types.unstated_closure(ty) {

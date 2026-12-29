@@ -596,7 +596,7 @@ impl Cx<'_> {
         s: &SignatureSizes,
         receivers: &mut FxMap<u32, super::TypeError>,
     ) -> TResult<Option<&'static str>> {
-        self.out.records.enter_body(s.def);
+        self.out.records.enter_declaration(s.def);
         let fits = self.signature_fits_within(s, receivers);
         self.out.records.enter_body(NONE);
         fits

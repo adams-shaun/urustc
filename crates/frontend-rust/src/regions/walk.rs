@@ -1438,6 +1438,9 @@ impl<'r, 'a> Walk<'r, 'a> {
                 sub,
                 ..
             } => {
+                if capture == Capture::Value && !typed.copy_needs.is_empty() {
+                    self.copy_needs(NodeId::from_index(p.node), own);
+                }
                 let mutable = capture == Capture::RefMut;
                 let shared = self.alternatives.depth > 0;
                 let local = match capture {
@@ -2419,9 +2422,21 @@ impl<'r, 'a> Walk<'r, 'a> {
                 }
                 (v, elem)
             }
+            Some(elem) if self.copies_at_lifetimes(node) => {
+                // The copied value is a temporary, which may live longer.
+                let g = &mut self.rx.g;
+                let own = self.rx.rt.freshen(elem, &mut || g.var());
+                let v = self.eval(operand, Some(own));
+                self.copy_needs(node, own);
+                (self.rx).relate(own, elem, Variance::Co, operand.index());
+                (v, elem)
+            }
             Some(elem) => (self.eval(operand, Some(elem)), elem),
             None => {
                 let v = self.operand(operand);
+                if self.copies_at_lifetimes(node) && v.ty != NEVER {
+                    self.copy_needs(node, v.ty);
+                }
                 if !empty || v.ty == NEVER {
                     (v, v.ty)
                 } else {

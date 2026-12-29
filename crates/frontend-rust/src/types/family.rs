@@ -467,7 +467,7 @@ impl Cx<'_> {
         )? {
             return Err(self.error(file, node, m));
         }
-        self.out.records.enter_body(own);
+        self.out.records.enter_declaration(own);
         let mut formed = self.definition_formed(own, defined);
         if !formed && self.out.types.has_projections(defined) {
             self.assume_definition_clauses(self_def, own);
@@ -528,7 +528,7 @@ impl Cx<'_> {
         // `where T::Item: Clone`.
         if failed.is_some() && self.out.types.has_projections(defined) {
             self.assume_definition_clauses(self_def, own);
-            self.out.records.enter_body(own);
+            self.out.records.enter_declaration(own);
             let again = self.family_goals_fail(under_own, &goals, assumed, file, node);
             self.out.records.enter_body(super::NONE);
             failed = again?;

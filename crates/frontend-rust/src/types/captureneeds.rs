@@ -71,7 +71,7 @@ impl Cx<'_> {
         let Some(copy) = self.out.traits.lang_trait(super::traits::Lang::Copy) else {
             return;
         };
-        if !self.records_uses() || self.out.records.lifetime_copies.is_empty() {
+        if !self.records_uses() || !self.out.records.copies_at_lifetimes() {
             return;
         }
         for id in 0..self.out.closures.recs.len() as u32 {

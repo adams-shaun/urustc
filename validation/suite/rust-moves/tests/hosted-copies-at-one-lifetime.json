@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-copies-at-one-lifetime/main.rs",
+  "source_sha256": "c69e8f654c19e59ee9be9fc136c56e8f842cf306e44b3f425ffbbcc8f5d5495d",
+  "opponents": [
+    {
+      "cfg": "name",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "part",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "loop_name",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "repeated",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "by_clause",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "captured",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "other_clause",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "by_call",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "Mark(\"one\") Mark(\"two\")\nMark(\"one\") Mark(\"one\") (Mark(\"one\"), Some(Mark(\"two\")))\nMark(\"three\") 1 Mark(\"three\")three\n[\"static\", \"static\", \"static\", \"static\"]\n[\"one\", \"one\"]\n6\n"
+}

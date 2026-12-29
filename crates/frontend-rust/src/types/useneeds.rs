@@ -867,7 +867,10 @@ impl Cx<'_> {
         );
         self.proofs.site = (file, node.index(), "");
         self.proofs.use_site = true;
+        // (A clause met at other lifetimes needs them equal to its own.)
+        let follow = self.out.records.follow_regions(false);
         f(self);
+        self.out.records.follow_regions(follow);
         let needs = std::mem::replace(&mut self.proofs.needs, saved.0).unwrap_or_default();
         self.proofs.site = saved.1;
         self.proofs.use_site = saved.2;

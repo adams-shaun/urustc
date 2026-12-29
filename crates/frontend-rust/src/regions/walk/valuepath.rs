@@ -229,6 +229,12 @@ impl Walk<'_, '_> {
         }
     }
 
+    /// Whether copying the value at `node` needs something of its regions.
+    pub(super) fn copies_at_lifetimes(&self, node: NodeId) -> bool {
+        let needs = &self.rx.typed.copy_needs;
+        !needs.is_empty() && needs.contains_key(&node_key(self.file, node.index()))
+    }
+
     /// Requires at `node` the `needs` of copying a value of type `ty`.
     pub(super) fn copied_needs(
         &mut self,

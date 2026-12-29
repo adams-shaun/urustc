@@ -764,9 +764,19 @@ impl Walk<'_, '_> {
         node
     }
 
+    /// Requires what a name `pat` that takes a matched value of type `ty`
+    /// needs to copy it: a `let` or a parameter is the value itself.
+    fn name_copies(&mut self, pat: NodeId, ty: RTy) {
+        let name = self.peeled(pat);
+        if self.copies_at_lifetimes(name) && self.direct_binding(pat).is_some() {
+            self.copy_needs(name, ty);
+        }
+    }
+
     /// Binds a syntax pattern's bindings to the parts of `ty`, a value at
     /// `place`, through pattern checking's selected pattern.
     pub fn bind(&mut self, pat: NodeId, ty: RTy, place: Place) {
+        self.name_copies(pat, ty);
         self.bind_mode(pat, ty, ty, place, false);
     }
 
@@ -783,6 +793,7 @@ impl Walk<'_, '_> {
     /// `if let`, `while let`): each mutable by-value binding receives
     /// fresh regions the matched value outlives.
     pub fn bind_fresh(&mut self, pat: NodeId, ty: RTy, place: Place) {
+        self.name_copies(pat, ty);
         self.bind_mode(pat, ty, ty, place, true);
     }
 

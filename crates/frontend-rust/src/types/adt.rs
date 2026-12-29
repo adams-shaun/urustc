@@ -201,7 +201,6 @@ pub struct Field {
     pub access: u32,
 }
 
-/// The aggregate declarations of a crate.
 /// What the check at hand may assume. Each thread checks another body, so
 /// each has its own.
 struct Scope {
@@ -217,7 +216,16 @@ struct Scope {
     /// do not say: a member's composite assumptions then hold too
     /// ([`super::assume::Assumption::member`]).
     member: Cell<Option<u32>>,
+    /// Whether what is being checked is a body whose region check follows:
+    /// a clause that names lifetimes (`where F<'static>: Copy`) then meets
+    /// a value's type whatever its lifetimes, and the region check holds
+    /// them equal ([`super::Typed::copy_needs`]).
+    regions: Cell<bool>,
 }
+
+/// What [`Adts::reenter`] goes back to: the [`Scope`]'s `body`, `member`
+/// and `regions`.
+pub type Entered = (u32, Option<u32>, bool);
 
 thread_local! {
     static SCOPE: Scope = const {
@@ -225,10 +233,12 @@ thread_local! {
             assumed: Cell::new(0),
             body: Cell::new(NONE),
             member: Cell::new(None),
+            regions: Cell::new(false),
         }
     };
 }
 
+/// The aggregate declarations of a crate.
 #[derive(Clone)]
 pub struct Adts {
     pub adts: super::extent::Tracked<Vec<Adt>>,
@@ -295,6 +305,12 @@ pub struct Adts {
     /// ([`super::assume::root_bit`]): a type with another root matches
     /// none.
     pub assumption_roots: u64,
+    /// Whether an assumption gives `Copy` to a type that names lifetimes.
+    pub clauses_at_lifetimes: bool,
+    /// Whether the assumptions of `Copy` and `Clone` state the traits of a
+    /// source core, whose uses the region check holds to their lifetimes
+    /// ([`Adts::regions_follow`]); a built-in bound's leave it nothing.
+    pub regions_checked: bool,
     /// An associated type declaration's built-in result bounds
     /// ([`COPY`], [`CLONE`], `SIZED_BOUND`): what its rigid projections
     /// implement.
@@ -386,7 +402,7 @@ census!(Adts {
         aligned_inside;
     numbers: adts variants fields discrs of_def variant_of by_name field_names template_of;
     guarded: recorded scanned inst_key inst_of def_site_fields written param_bounds member_bounds scoped_members drop_args blind lane_limits
-        assumptions assumption_nodes assumption_roots assoc_bits assoc_supers nested_bounds opaque_bits
+        assumptions assumption_nodes assumption_roots clauses_at_lifetimes regions_checked assoc_bits assoc_supers nested_bounds opaque_bits
         fn_bounds quantified_bounds impl_wheres_done owed_masks builtin_templates copy_impls
         copy_classified copy_bounds_synced conditional_copies conditional_clones lifetime_copies
         conditional_impls manually_drop unsafe_cell phantom_data dyn_metadata;
@@ -552,6 +568,8 @@ impl Adts {
             assumptions: FxMap::default(),
             assumption_nodes: 0,
             assumption_roots: 0,
+            clauses_at_lifetimes: false,
+            regions_checked: false,
             assoc_bits: FxMap::default(),
             assoc_supers: FxMap::default(),
             nested_bounds: FxMap::default(),
@@ -917,20 +935,28 @@ impl Adts {
         SCOPE.with(|scope| {
             scope.body.set(if bounded { def } else { NONE });
             scope.member.set((def != NONE).then_some(def));
+            scope.regions.set(def != NONE);
         });
     }
 
-    /// Enters the body of `def` for one question asked while another may
-    /// be entered: what [`Adts::reenter`] goes back to.
-    pub fn enter_within(&self, def: u32) -> (u32, Option<u32>) {
-        let outer = Self::entered();
+    /// Enters the declaration `def` for what it assumes. No region check
+    /// follows, so a clause holds at its own lifetimes only.
+    pub fn enter_declaration(&self, def: u32) {
         self.enter_body(def);
+        SCOPE.with(|scope| scope.regions.set(false));
+    }
+
+    /// [`Adts::enter_declaration`] for one question asked while a body may
+    /// be entered: what [`Adts::reenter`] goes back to.
+    pub fn enter_within(&self, def: u32) -> Entered {
+        let outer = Self::entered();
+        self.enter_declaration(def);
         outer
     }
 
     /// [`Adts::enter_shared`] for one question asked while a body may be
     /// entered.
-    pub fn enter_within_shared(&self) -> (u32, Option<u32>) {
+    pub fn enter_within_shared(&self) -> Entered {
         let outer = Self::entered();
         self.enter_shared();
         outer
@@ -938,17 +964,24 @@ impl Adts {
 
     /// Goes back to the body `outer` entered before
     /// [`Adts::enter_within`].
-    pub fn reenter(&self, outer: (u32, Option<u32>)) {
+    pub fn reenter(&self, (body, member, regions): Entered) {
         SCOPE.with(|scope| {
-            scope.body.set(outer.0);
-            scope.member.set(outer.1);
+            scope.body.set(body);
+            scope.member.set(member);
+            scope.regions.set(regions);
         });
     }
 
     /// Enters facts shared by every body, which no member's own clauses
     /// decide; [`Adts::enter_body`] leaves them.
     pub fn enter_shared(&self) {
-        self.reenter((NONE, Some(NONE)));
+        self.reenter((NONE, Some(NONE), true));
+    }
+
+    /// Whether a value may be `Copy` at some lifetimes only, by an impl or a
+    /// clause.
+    pub fn copies_at_lifetimes(&self) -> bool {
+        self.clauses_at_lifetimes || !self.lifetime_copies.is_empty()
     }
 
     /// Whether the entered body assumes member bounds.
@@ -956,8 +989,20 @@ impl Adts {
         SCOPE.with(|s| s.body.get()) != NONE
     }
 
-    fn entered() -> (u32, Option<u32>) {
-        SCOPE.with(|s| (s.body.get(), s.member.get()))
+    fn entered() -> Entered {
+        SCOPE.with(|s| (s.body.get(), s.member.get(), s.regions.get()))
+    }
+
+    /// Says whether a clause may hold at other lifetimes than its own
+    /// ([`Scope::regions`]), and gives what was said before.
+    pub(super) fn follow_regions(&self, follow: bool) -> bool {
+        SCOPE.with(|s| s.regions.replace(follow))
+    }
+
+    /// Whether the region check of the entered body holds a clause's
+    /// lifetimes against the value's ([`Scope::regions`]).
+    pub(super) fn regions_follow(&self) -> bool {
+        self.regions_checked && SCOPE.with(|s| s.regions.get())
     }
 
     /// The function whose own clauses hold ([`Scope::member`]).

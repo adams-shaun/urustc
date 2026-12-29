@@ -355,19 +355,38 @@ impl Adts {
 
     /// Whether an assumption whose subject erases to `ty` gives it `flag`.
     pub(super) fn assumed_erased(&self, types: &Types, ty: TyId, flag: u8) -> bool {
-        self.assumptions_of(types, ty).is_some_and(|all| {
-            all.iter().any(|a| {
-                a.flag & flag != 0 && self.holds_here(a) && erased_eq(types, a.subject, ty)
-            })
-        })
+        self.assumptions_of(types, ty)
+            .is_some_and(|all| self.gives_erased(types, all, (ty, flag)))
+    }
+
+    fn gives_erased(&self, types: &Types, all: &[Assumption], (ty, flag): (TyId, u8)) -> bool {
+        all.iter()
+            .any(|a| a.flag & flag != 0 && self.holds_here(a) && erased_eq(types, a.subject, ty))
     }
 
     /// Whether a recorded assumption gives `ty` the trait `flag`. Asked of
     /// every type a bound is proved of, and few have one.
     #[inline]
     pub(super) fn assumed(&self, types: &Types, ty: TyId, flag: u8, aliases: &[Region]) -> bool {
-        self.assumptions_of(types, ty)
-            .is_some_and(|all| self.gives(types, all, (ty, flag), aliases))
+        self.assumptions_of(types, ty).is_some_and(|all| {
+            self.gives(types, all, (ty, flag), aliases)
+                || flag & !(COPY | CLONE) == 0
+                    && self.regions_follow()
+                    && self.gives_erased(types, all, (ty, flag))
+        })
+    }
+
+    /// Whether what gives `ty` its `Copy` in the entered body names
+    /// lifetimes.
+    pub(super) fn copied_by_clause(&self, types: &Types, ty: TyId) -> bool {
+        let named = |a: &Assumption| {
+            a.flag & COPY != 0
+                && self.holds_here(a)
+                && types.mentions_region(a.subject)
+                && erased_eq(types, a.subject, ty)
+        };
+        self.clauses_at_lifetimes
+            && (self.assumptions_of(types, ty)).is_some_and(|all| all.iter().any(named))
     }
 
     /// Whether one of the assumptions `all` gives `ty` the trait `flag`.
@@ -447,6 +466,8 @@ impl Adts {
         };
         self.assumption_nodes = self.assumption_nodes.max(nodes);
         self.assumption_roots |= root_bit(types, assumption.subject);
+        self.clauses_at_lifetimes |=
+            assumption.flag & COPY != 0 && types.mentions_region(assumption.subject);
         if assumption.member != NONE {
             self.scoped_members.insert(assumption.member, ());
         }
@@ -674,6 +695,20 @@ fn erased_eq(types: &Types, a: TyId, b: TyId) -> bool {
                 stack.push((r, s));
                 m == n
             }
+            (
+                TyKind::Projection {
+                    def: d,
+                    owner: o,
+                    targs: l,
+                    ..
+                },
+                TyKind::Projection {
+                    def: e,
+                    owner: p,
+                    targs: m,
+                    ..
+                },
+            ) => (d, o) == (e, p) && lists(l, m),
             (TyKind::Slice(r), TyKind::Slice(s)) => {
                 stack.push((r, s));
                 true

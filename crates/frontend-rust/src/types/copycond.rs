@@ -18,6 +18,9 @@ use super::Cx;
 use super::adt::{CLONE, COPY};
 use super::body::Body;
 use super::body::PFact;
+use super::infer::T;
+use super::pattern::PKind;
+use super::select::Capture;
 use super::traits::{Lang, TraitRef, head_key};
 use super::ty::{List, Region, TyId, TyKind};
 use super::useneeds::{Labels, ObjectNeeds};
@@ -315,8 +318,8 @@ impl Cx<'_> {
         (!needs.is_empty()).then(|| Arc::new(ObjectNeeds { slots, needs }))
     }
 
-    /// Whether a value of type `ty` holds an aggregate whose `Copy` holds
-    /// at some lifetimes only.
+    /// Whether a value of type `ty` holds one whose `Copy` holds at some
+    /// lifetimes only: an aggregate's by its impl, any other's by a clause.
     fn holds_lifetime_copy(&self, ty: TyId) -> bool {
         let (types, records) = (&self.out.types, &self.out.records);
         let mut seen: FxMap<TyId, ()> = FxMap::default();
@@ -324,6 +327,9 @@ impl Cx<'_> {
         while let Some(ty) = stack.pop() {
             if seen.insert(ty, ()).is_some() {
                 continue;
+            }
+            if records.copied_by_clause(types, ty) {
+                return true;
             }
             match types.kind(ty) {
                 TyKind::Tuple(items) => stack.extend_from_slice(types.list(items)),
@@ -351,7 +357,7 @@ impl Body<'_, '_> {
         };
         self.cx.note_copy_impls();
         let records = &self.cx.out.records;
-        let reads = self.cx.records_uses() && !records.lifetime_copies.is_empty();
+        let reads = self.cx.records_uses() && records.copies_at_lifetimes();
         if (records.conditional_copies.is_empty() && !reads) || self.nodes.is_empty() {
             return Ok(());
         }
@@ -432,15 +438,88 @@ impl Body<'_, '_> {
             if free && let Some(w) = self.cx.out.records.copy_free.get_mut(word) {
                 *w |= bit;
             }
-            if !free && reads && self.is_place(node) {
+            if !free && reads && (self.is_place(node) || self.is_binding(node)) {
                 copied.push((node, root));
             }
+        }
+        if reads && self.cx.out.records.clauses_at_lifetimes {
+            let clauses = self.clause_copies();
+            held |= !clauses.is_empty();
+            copied.extend(clauses);
+        }
+        if reads {
+            let bound = self.bound_copies();
+            held |= !bound.is_empty();
+            copied.extend(bound);
         }
         if held && !copied.is_empty() {
             let body_env = env.get_or_insert_with(|| self.env());
             self.copy_needs(body_env, copy, copied);
         }
         Ok(())
+    }
+
+    /// The places and names of the body, with their types, that hold a value
+    /// which a clause makes `Copy` at some lifetimes only.
+    fn clause_copies(&mut self) -> Vec<(NodeId, TyId)> {
+        let mut known: FxMap<TyId, bool> = FxMap::default();
+        let mut out = Vec::new();
+        for at in 0..self.nodes.len() {
+            let node = NodeId::from_index(self.nodes[at].0);
+            let ty = self.cx.out.node_types[self.file as usize][node.index() as usize];
+            let cx = &*self.cx;
+            if *(known.entry(ty)).or_insert_with(|| cx.holds_lifetime_copy(ty))
+                && (self.is_place(node) || self.is_binding(node))
+            {
+                out.push((node, ty));
+            }
+        }
+        out
+    }
+
+    /// The by-value bindings of the body's selected patterns, which copy
+    /// out of the matched value, whose types hold one that is `Copy` at some
+    /// lifetimes only.
+    fn bound_copies(&mut self) -> Vec<(NodeId, TyId)> {
+        let by_value = |kind| {
+            let PKind::Bind { capture, .. } = kind else {
+                return false;
+            };
+            capture == Capture::Value
+        };
+        let bound: Vec<(u32, T)> = (self.pp.pats.iter().filter(|p| by_value(p.kind)))
+            .map(|p| (p.node, p.input))
+            .collect();
+        let mut out = Vec::new();
+        for (node, input) in bound {
+            if let Some(ty) = self.resolve(input)
+                && self.cx.holds_lifetime_copy(ty)
+            {
+                out.push((NodeId::from_index(node), ty));
+            }
+        }
+        out
+    }
+
+    /// Whether `node` is a name pattern, which copies what a `match` or a
+    /// loop gives it.
+    fn is_binding(&self, node: NodeId) -> bool {
+        matches!(self.ast.node(node).kind, Kind::Binding { .. })
+    }
+
+    /// Records what `Copy` needs of the regions of type `ty`, whose value
+    /// the repeat expression `node` copies.
+    pub(super) fn repeat_needs(&mut self, node: NodeId, ty: TyId) {
+        if !self.cx.records_uses() || !self.cx.out.records.copies_at_lifetimes() {
+            return;
+        }
+        if let Some(copy) = self.cx.out.traits.lang_trait(Lang::Copy) {
+            let env = self.env();
+            if let Some(needs) = self.cx.copy_needs_of(&env, copy, ty, (self.file, node)) {
+                let key = node_key(self.file, node.index());
+                self.cx.out.copy_needs.insert(key, needs);
+            }
+        }
     }
 
     /// Whether `node` is a place expression, parentheses aside.

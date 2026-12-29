@@ -21,7 +21,7 @@
     },
     {
       "cfg": "in_a_tuple",
-      "oracle": "local may be uninitialized or moved at this read"
+      "oracle": "required lifetime does not outlive its target"
     }
   ],
   "stdout": "<text> <text>\n<4>\n(\"text\", \"other\")\n"

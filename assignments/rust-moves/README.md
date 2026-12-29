@@ -82,6 +82,14 @@ repeat expressions evaluate their operand once. Length zero still consumes a
 non-Copy operand; length one needs no Copy bound; greater lengths require Copy
 unless the operand is a named constant evaluated independently for each element.
 
+`Copy` can hold [at some lifetimes only](../../validation/suite/rust-moves/tests/spec/hosted-copies-at-one-lifetime/main.rs),
+as `impl Copy for Mark<'static>` and the clause
+`<S as Serve<&'static str>>::Answer: Copy` state it. Whether a read copies its
+value does not depend on lifetimes: a `Mark<'a>` is copied too. The region
+check then requires `'a == 'static` of every copy: of a read place, of a name
+that a pattern binds by value, of a closure's capture and of a repeated
+element. Bindings of `let name = value` and parameters are the value itself.
+
 Opaque incoming reference values can be classified for moves/copies when their
 existing type facts suffice. This is not a reborrow, loan, outlives or alias proof.
 Explicit reference operations and pending region constraints retain their

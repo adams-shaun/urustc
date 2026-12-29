@@ -810,7 +810,7 @@ impl Cx<'_> {
                 continue;
             };
             let (file, node, _) = self.item_of(own);
-            self.out.records.enter_body(self_def);
+            self.out.records.enter_declaration(self_def);
             let judge = |cx: &mut Self| match cx.definition_formed(self_def, defined) {
                 false => Some(ILL_FORMED),
                 true => (!cx.meets_builtin_in(self_def, defined, bits)).then_some(BOUNDS),
