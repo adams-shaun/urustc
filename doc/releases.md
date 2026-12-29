@@ -41,10 +41,11 @@ the shared library (`.so` on Linux, `.dylib` on macOS). For a program next
 to the `lib/` directory, pass `-Llib -lurc_c_api` and add
 `'-Wl,-rpath,$ORIGIN/lib'` on Linux or `-Wl,-rpath,@loader_path/lib` on macOS.
 
-### Compile Rust on Linux
+### Compile Rust
 
 `bin/urustc` takes the options of rustc 1.101.0 and compiles for the computer it
-runs on, x86-64 or Arm64. It builds its own `core`, `alloc` and `std` from the
+runs on, Linux or macOS on x86-64 or Arm64. On a Mac, install Apple's command line
+tools first (`xcode-select --install`). It builds its own `core`, `alloc` and `std` from the
 sources of that toolchain. Do this once, in the unpacked directory:
 
 ```sh
@@ -65,6 +66,9 @@ target once, and name a linker that knows it:
 bin/urustc --target aarch64-unknown-linux-gnu --urustc-build-sysroot
 bin/urustc --target aarch64-unknown-linux-gnu -Clinker=aarch64-linux-gnu-gcc hello.rs
 ```
+
+On a Mac, `cc` links for both of its targets, `aarch64-apple-darwin` and
+`x86_64-apple-darwin`. A Linux computer needs Clang, LLVM's linker and Apple's SDK for them.
 
 A `staticlib` is an archive for a C or C++ program. `--print` writes the
 system libraries that it needs to a file, which `cc` can read:
@@ -156,7 +160,7 @@ target/release/urc --version
 
 Use `-Icrates/c-api/include` to compile a C client from a source checkout.
 
-On Linux, an installed `urustc` with [its standard library](#compile-rust-on-linux) can
+An installed `urustc` with [its standard library](#compile-rust) can
 build the same tools and libraries in place of rustc. Cargo still comes from the Rust
 toolchain:
 
@@ -166,7 +170,7 @@ cargo build --release --locked --workspace --bins --offline
 make library
 ```
 
-The tests and the Linux and WASI downloads are built in this way, with the release that
+The tests and all downloads are built in this way, with the release that
 [released_compiler.json](../tools/released_compiler.json) names. From a checkout,
 [released_compiler.py](../tools/released_compiler.py) downloads that release, compares its digest,
 builds its libraries and prints its path:
@@ -175,9 +179,18 @@ builds its libraries and prints its path:
 export RUSTC=$(python3 tools/released_compiler.py target/released)
 ```
 
-rustc remains in three places. It builds the macOS downloads, since `urustc` does not compile for
-macOS. Clippy and rustdoc read only rustc's metadata. The Rust benchmarks and the generated
-programs compare `urustc` with it. After a release, name it in `released_compiler.json` with the
+The releases up to v0.18.3 do not compile Rust for macOS. So
+[macos.sh](../tools/macos.sh) compiles the checkout on Linux, first with the release and then
+with the result, for both kinds of Mac. A Mac takes that compiler to build its download:
+
+```sh
+sh tools/macos.sh FOLDER                          # on Linux, with RUSTC as above
+export RUSTC=$(python3 tools/released_compiler.py --compiler FOLDER/aarch64-apple-darwin/urustc \
+    target/released)                              # on the Mac
+```
+
+rustc remains in two places. Clippy and rustdoc read only rustc's metadata. The Rust
+benchmarks and the generated programs compare `urustc` with it. After a release, name it in `released_compiler.json` with the
 digests of its two Linux archives, so that the next one is built by the latest.
 
 With `source-with-tests`, try the following on Linux with Python 3.12, Make
@@ -200,8 +213,8 @@ release. Manual runs and pull requests leave the verified downloads in the
 The workflow checks both source archives against the tracked files. Each
 native runner builds the source-only archive, tests the extracted commands,
 links and runs a generated program, and exercises the static and shared
-libraries. On both Linux runners the extracted `urustc` also builds its
-libraries and programs that use them. Linux x86-64 also runs a subset of the
+libraries. The extracted `urustc` also builds its libraries and programs that
+use them. Linux x86-64 also runs a subset of the
 packaged suite and exports a lesson outside Git. The WASI job checks every module's format and runs the
 compilers and the tokenizer in Wasmtime. Assembly checks all seven provenance
 records against one commit and writes the checksums. It then runs

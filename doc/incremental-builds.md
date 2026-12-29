@@ -13,7 +13,7 @@ everything that Cargo runs.
 ## With Cargo
 
 `cargo urc` runs Cargo with the `urustc` beside it. Put its folder in `PATH`, and
-[build the standard library](releases.md#compile-rust-on-linux) once.
+[build the standard library](releases.md#compile-rust) once.
 
 ~~~sh
 cargo urc build

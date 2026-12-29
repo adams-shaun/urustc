@@ -123,6 +123,47 @@ jobs:
           make -C validation/suite/rust-frontend-acceptance test RUST_COMPILER="$PWD/target/release/urustc"
           BIN_DIR="$PWD/target/release" JOBS="$(nproc)"
 
+  macos-compiler:
+    uses: ./.github/workflows/macos-compiler.yml
+
+  macos:
+    name: Rust on macOS / ${{ matrix.target }}
+    needs: macos-compiler
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26-intel
+            target: x86_64-apple-darwin
+          - runner: macos-15
+            target: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: ./.github/actions/rust
+      - uses: actions/download-artifact@v7
+        with:
+          name: macos-compiler
+          path: ${{ runner.temp }}/macos
+      - id: urustc
+        uses: ./.github/actions/urustc
+        with:
+          compiler: ${{ runner.temp }}/macos/${{ matrix.target }}/urustc
+      - name: Build the compiler with itself and run the lesson about macOS with the result
+        run: |
+          cargo build --release --locked --workspace --bins
+          compiler=$PWD/target/release/urustc
+          cd validation/suite/rust-macos
+          perl ../rust-course/test.pl "$compiler" --jobs "$(sysctl -n hw.ncpu)"
+      - if: ${{ !cancelled() && steps.urustc.outcome == 'success' }}
+        run: cargo test --workspace --locked --no-fail-fast --lib --bins --tests
+
   strict:
     name: Compliance / Ubuntu ${{ matrix.ubuntu }} / ${{ matrix.host }}
     runs-on: ubuntu-24.04

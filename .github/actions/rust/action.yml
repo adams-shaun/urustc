@@ -11,4 +11,5 @@ runs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.cargo/bin:$PATH"
         fi
-        rustc --version
+        # The first call installs the toolchain, over a network that can fail.
+        rustc --version || { sleep 30; rustc --version; }
