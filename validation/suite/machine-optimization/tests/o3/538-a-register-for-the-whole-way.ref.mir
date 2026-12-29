@@ -1,0 +1,78 @@
+machine_ir x86_64 linux
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+global @in
+  storage data
+  item f32 3.0f
+  item f32 4.0f
+  item f32 7.0f
+  item f32 2.0f
+
+function @distances
+  abi
+    param %p -> rdi : ptr
+    param %q -> rsi : ptr
+    param %k -> xmm0 : f32
+    return f32 -> xmm0
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    fmov.f32 xmm1, xmm0
+    fmov.f32 xmm2, [rdi]
+    fmov.f32 xmm3, [rdi+4]
+    fsub.f32 xmm2, xmm2, [rsi]
+    fsub.f32 xmm3, xmm3, [rsi+4]
+    fsub.f32 xmm4, [rdi+8], [rsi+8]
+    fmul.f32 xmm0, xmm1, xmm2
+    fmul.f32 xmm5, xmm3, 3.0f
+    fmul.f32 xmm6, xmm4, 5.0f
+    fadd.f32 xmm0, xmm0, xmm5
+    fadd.f32 xmm0, xmm0, xmm6
+    fmul.f32 xmm2, xmm2, xmm2
+    fmul.f32 xmm3, xmm3, xmm3
+    fmul.f32 xmm4, xmm4, xmm4
+    fadd.f32 xmm2, xmm2, xmm3
+    fadd.f32 xmm2, xmm2, xmm4
+    fcmp.f32 xmm2, 2e+01f
+    jbe ^near
+
+  block ^far
+    fdiv.f32 xmm0, xmm0, xmm1
+    ret xmm0
+
+  block ^near
+    ret xmm0
+
+function @main
+  abi
+    return i32 -> rax
+  frame
+    stack_size 16
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    temp %far -> [rbp-8] : f32
+
+  block ^entry
+    lea rdi, @in
+    lea rsi, @in+4
+    fmov.f32 xmm0, 2.0f
+    call @distances [args=(rsi,rdi,xmm0)]
+    fmov.f32 [rbp-8], xmm0
+    lea rdi, @in
+    lea rsi, @in
+    fmov.f32 xmm0, 6.0f
+    call @distances [args=(rsi,rdi,xmm0)]
+    feq.f32 rax, [rbp-8], 7.0f
+    feq.f32 rcx, xmm0, 0.0f
+    and.i32 rax, rcx
+    xor.i32 rax, 1
+    ret rax

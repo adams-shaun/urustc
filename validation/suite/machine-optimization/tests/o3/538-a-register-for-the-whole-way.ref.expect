@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+# No difference is computed in another register than its first operand.
+none(/\bfsub\.f32 (xmm\d+), (?!\1,)xmm/) in @distances
+count(/\bfmov\.f32 xmm\d+, \[/) == 2 in @distances

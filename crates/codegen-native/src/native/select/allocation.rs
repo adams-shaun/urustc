@@ -41,6 +41,9 @@ const kScratchAreaBytes: u32 = 48;
 const kMaxFrameBytes: u64 = 0x7fff0000;
 const kAreaFrameAccessCap: u32 = 64;
 
+/// How many results in a row are asked for the registers they cannot have.
+const kTakenOver: u32 = 4;
+
 pub fn fixed_stack(f: &Function) -> bool {
     let mut areas = false;
     let mut accesses = 0u32;
@@ -832,6 +835,32 @@ impl<'q> Selecting<'q> {
             Ok(self.state_.temps_[temp as usize].home)
         }
     }
+    /// The registers that are forbidden for the results that take over the one
+    /// of `temp`: its only reader overwrites it, and so on. In one of these the
+    /// value would have to be copied on the way.
+    fn forbidden_later(&self, mut temp: u32) -> u32 {
+        let mut forbidden = 0;
+        if self.state_.level_ < 2 {
+            return forbidden;
+        }
+        for _ in 0..kTakenOver {
+            let t = &self.state_.temps_[temp as usize];
+            if t.uses != 1 || t.user == kNoId {
+                break;
+            }
+            let user = &self.body().instructions[t.user as usize];
+            if user.result == kNoId || !self.overwrites(user, temp) {
+                break;
+            }
+            let next = &self.state_.temps_[user.result as usize];
+            if next.cls != t.cls || next.block != t.block || next.greg != kNoReg {
+                break;
+            }
+            forbidden |= next.forbid;
+            temp = user.result;
+        }
+        forbidden
+    }
     pub fn allocate(&mut self, temp: u32, exclude: u32, prefer0: Reg, prefer1: Reg) -> Reg {
         let t = self.state_.temps_[temp as usize];
         let pool = if t.cls == VClass::Xmm {
@@ -872,6 +901,16 @@ impl<'q> Selecting<'q> {
         for reg in prefs {
             if reg != kNoReg && allowed & (1u32 << reg) != 0 {
                 return reg;
+            }
+        }
+        let mut allowed = allowed;
+        let later = self.forbidden_later(temp);
+        if later != 0 {
+            // A copy costs less than one more register to save.
+            let saved = self.state_.callee_saved_gprs_ | (1 << RBP);
+            let lasting = allowed & !later & !(saved & !self.state_.used_callee_saved_);
+            if lasting != 0 {
+                allowed = lasting;
             }
         }
         if t.cls == VClass::Xmm {

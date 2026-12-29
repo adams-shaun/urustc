@@ -80,6 +80,15 @@ impl<'q> Selecting<'q> {
         v
     }
 
+    /// Whether the result of `inst` can be computed in the register of `temp`.
+    pub(super) fn overwrites(&self, inst: &Instruction, temp: u32) -> bool {
+        let is = |v: Value| {
+            let v = self.resolve(v);
+            v.is(ValueKind::Temp) && v.index == temp
+        };
+        ties_first_operand(inst) && is(inst.ops[0]) || either_operand_ties(inst) && is(inst.ops[1])
+    }
+
     pub fn hint_chain(&mut self, mut v: Value, b: u32, reg: Reg, firm: bool) {
         {
             let body = self.body();
