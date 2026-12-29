@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-ended-temporaries/main.rs",
+  "source_sha256": "403b15d9cd84a0e3838f79136c5bd182e988dc4fe5a747e223962b9caae73f44",
+  "opponents": [
+    {
+      "cfg": "VALUE",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "FIELD",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "STATIC",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "COPIED",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "RETURNED",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "STATEMENT",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "TAIL",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "BRANCH",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "EXCLUSIVE",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "INSTANCE",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "LENGTH",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "INLINE",
+      "oracle": "constant pointer refers to expired storage"
+    }
+  ],
+  "stdout": "4 6 14\n[8, 8] [4, 5]\n27 15\n"
+}

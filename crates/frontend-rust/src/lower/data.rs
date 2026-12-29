@@ -377,6 +377,9 @@ pub struct Data {
     /// The (activation, local) keys of [`Self::local_objects`] in
     /// recording order ([`super::machine`]).
     pub(super) object_log: Vec<(u32, u32)>,
+    /// The bodies that others are instances of, by definition, closure and
+    /// inline constant, once one is looked up ([`super::consttemps`]).
+    pub(super) template_bodies: FxMap<(u32, u32, u32), usize>,
     /// The activations started so far (each one's serial number).
     pub(super) activations: u32,
     /// Whether the machine's statement may make a static-only read

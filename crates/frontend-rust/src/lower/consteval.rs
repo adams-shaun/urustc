@@ -150,6 +150,9 @@ pub(super) struct Eval {
     /// The temporaries a destruction needs storage for, and the object
     /// ([`super::constdrops`]).
     pub temporaries: FxMap<u32, u32>,
+    /// Where the ends of its borrowed temporaries' storage are listed, once
+    /// it has one ([`super::consttemps`]).
+    pub borrowed: Option<super::consttemps::Listed>,
     /// The activation's serial number: its locals' storage objects are
     /// recorded under it ([`super::data::Data::local_objects`]).
     pub serial: u32,
@@ -189,6 +192,7 @@ impl Lower<'_> {
             locals,
             homes: FxMap::default(),
             temporaries: FxMap::default(),
+            borrowed: None,
             serial: 0,
         }
     }

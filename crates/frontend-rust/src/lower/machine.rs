@@ -456,6 +456,9 @@ impl Lower<'_> {
         if let Some(next) = top.drops.queue.pop() {
             return self.destroy(top, next, budget);
         }
+        if let Some(listed) = top.e.borrowed {
+            self.end_temporaries(&mut top.e, listed, (top.block, top.at));
+        }
         let block = self.b.blocks[top.e.frame.blocks + top.block];
         if top.at >= block.end {
             budget.terms += 1;
@@ -585,14 +588,22 @@ impl Lower<'_> {
                     None => {}
                 }
                 let value = self.b.values[top.e.frame.values + id as usize];
-                if let Rvalue::Borrow(place) = value.rvalue
-                    && (self.homes_borrow(top.e.frame, value.ty, place)
-                        || self.outdated_snapshot(&top.e, place))
-                {
-                    self.home(&mut top.e, place)?;
+                let root = match value.rvalue {
+                    Rvalue::Borrow(place) => {
+                        if self.homes_borrow(top.e.frame, value.ty, place)
+                            || self.outdated_snapshot(&top.e, place)
+                        {
+                            self.home(&mut top.e, place)?;
+                        }
+                        self.selected_root(top.e.frame, place)
+                    }
+                    _ => None,
+                };
+                let result = self.ev_value(&top.e, id)?;
+                if let Some(Place::Temporary(v)) = root {
+                    self.borrow_temporary(&mut top.e, (top.body, top.node), v, &result);
                 }
-                let value = self.ev_value(&top.e, id)?;
-                top.e.vals.insert(id, value);
+                top.e.vals.insert(id, result);
             }
             StmtKind::Project(p) => {
                 let place = self.ev_project(&top.e, p)?;
@@ -843,7 +854,11 @@ impl Lower<'_> {
 
     /// The local, temporary or static `place` selects from, unless through
     /// a dereference.
-    fn selected_root(&self, frame: super::func::Frame, mut place: Place) -> Option<Place> {
+    pub(super) fn selected_root(
+        &self,
+        frame: super::func::Frame,
+        mut place: Place,
+    ) -> Option<Place> {
         while let Place::Projection(p) = place {
             let proj = self.b.projections[frame.projections + p as usize];
             if matches!(proj.kind, crate::bodies::ProjKind::Deref { .. }) {
@@ -912,10 +927,10 @@ impl Lower<'_> {
         }
     }
 
-    /// Records object `target` as storage of local `l` of `e`'s
-    /// activation: the local's first object is the allocation the others
-    /// share, and all expire with the local's storage.
-    fn record_object(&mut self, e: &Eval, l: u32, target: u32) {
+    /// Records object `target` as storage of local or temporary `l` of `e`'s
+    /// activation: its first object is the allocation the others share, and
+    /// all expire with its storage.
+    pub(super) fn record_object(&mut self, e: &Eval, l: u32, target: u32) {
         let objects = self.data.local_objects.entry((e.serial, l)).or_default();
         match objects.first() {
             Some(&first) => {
@@ -930,15 +945,21 @@ impl Lower<'_> {
 
     /// Ends local `l`'s storage in `e`'s activation: its home ends, as do
     /// its snapshots (a later live range is fresh storage).
-    fn end_local(&mut self, e: &mut Eval, l: u32) {
+    pub(super) fn end_local(&mut self, e: &mut Eval, l: u32) {
         e.homes.remove(&l);
+        self.end_objects(e.serial, l);
+    }
+
+    /// Ends the storage recorded for local or temporary `key` of activation
+    /// `serial`.
+    pub(super) fn end_objects(&mut self, serial: u32, key: u32) {
         // (Only an activation with objects has the log's tail.)
         if self
             .data
             .object_log
             .last()
-            .is_some_and(|&(s, _)| s == e.serial)
-            && let Some(objects) = self.data.local_objects.remove(&(e.serial, l))
+            .is_some_and(|&(s, _)| s == serial)
+            && let Some(objects) = self.data.local_objects.remove(&(serial, key))
         {
             self.data.dead.extend(objects.into_iter().map(|t| (t, ())));
         }

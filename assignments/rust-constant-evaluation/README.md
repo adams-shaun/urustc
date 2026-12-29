@@ -184,6 +184,15 @@ pointer, or uses a union that holds one. The machine, which has allocations
 and lifetimes, then confirms the value. The same goes for the unsafe code of
 [another crate](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-imported-pointers-in-lengths/main.rs).
 
+A [temporary's storage](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-ended-temporaries/main.rs)
+ends in a constant where it ends in a run: with its statement, its block's
+tail (since edition 2024) or its branch. So `Cell::new(42).as_ptr()` is no
+constant: its value points to nothing. Two kinds of temporaries stay. A
+promoted one is a constant of its own, as is a constant function's call that a
+constant borrows with `&`. An extended one, in `static mut X: &mut [u8] =
+&mut [1, 2]`, belongs to the value. An instance of a generic function ends the
+storage where the function's own body lists it.
+
 The value of `needs_drop::<T>()` depends on impls that no path names. A
 [length in a struct or a static's type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-destructors-in-lengths/main.rs)
 is evaluated before the impls are checked: find the crate's `Drop` impls when

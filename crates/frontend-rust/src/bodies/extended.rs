@@ -181,10 +181,16 @@ impl Builder<'_> {
     /// [`super::EXT_LOCAL`]) in the innermost open `let`'s remainder scope. Without
     /// one (a constant's initializer) it is static.
     pub(super) fn extend(&mut self, entry: u32) {
-        if let Some(&LetMark { marker, .. }) = self.let_marks.last()
-            && marker != NONE
-        {
-            self.pending_ext.push((marker, entry));
+        match self.let_marks.last() {
+            Some(&LetMark { marker, .. }) if marker != NONE => {
+                self.pending_ext.push((marker, entry));
+            }
+            _ if entry & super::EXT_LOCAL != 0 => {}
+            _ => {
+                let value = self.base_value + entry;
+                let at = self.out.static_temps.partition_point(|&v| v < value);
+                self.out.static_temps.insert(at, value);
+            }
         }
     }
 

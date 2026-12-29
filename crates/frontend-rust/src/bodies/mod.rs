@@ -558,6 +558,9 @@ pub struct Bodies {
     pub temp_ends: Vec<TempEnd>,
     /// The extended storage entries' links, in stacking order.
     pub ext_links: Vec<ExtLink>,
+    /// The borrowed temporaries that a constant's or static's value keeps
+    /// (an extending borrow outside any `let`), by value index, ascending.
+    pub static_temps: Vec<u32>,
     /// Guard regions in body order.
     pub guards: Vec<GuardRec>,
     /// In body order.
@@ -645,6 +648,10 @@ impl Marks {
     fn truncate(self, b: &mut Bodies) {
         b.temp_ends.truncate(self.temp_ends);
         b.ext_links.truncate(self.ext_links);
+        let kept = b
+            .static_temps
+            .partition_point(|&v| (v as usize) < self.values);
+        b.static_temps.truncate(kept);
         b.guards.truncate(self.guards);
         b.holds.truncate(self.holds);
         b.tag_runs.truncate(self.tag_runs);
