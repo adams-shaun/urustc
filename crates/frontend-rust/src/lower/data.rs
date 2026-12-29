@@ -47,6 +47,7 @@ pub(super) const IMPORTED_VALUE: &str =
     "constant reads of imported statics without exported values are not implemented";
 use crate::bodies::{Block, Rvalue, StmtKind};
 use crate::configuration::Platform;
+use crate::lints::explicitlinkage::Definition;
 use crate::lints::longeval;
 use crate::lowered::{DataItem, Global, Inst, Operand, Ty};
 use crate::names::{DefKind, FxMap, NONE};
@@ -581,6 +582,16 @@ impl Lower<'_> {
             self.p.globals[id as usize].name = self.p.symbols.globals.len() as u32;
             self.data.by_name.insert(name.clone(), id);
             self.p.symbols.globals.push(name);
+            match self.p.linkages.get(&def) {
+                Some(Definition::Elsewhere) => {
+                    let global = &mut self.p.globals[id as usize];
+                    (global.declare, global.items_end) = (true, global.items);
+                }
+                Some(&linkage) => {
+                    self.p.global_linkages.insert(id, linkage);
+                }
+                None => {}
+            }
         }
         self.data.of_def.insert(def, id);
         Ok(id)

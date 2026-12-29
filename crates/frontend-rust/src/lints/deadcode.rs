@@ -322,7 +322,10 @@ impl<'a> Marks<'a> {
         let entry = (entry.and_then(|name| k.names.find(name)))
             .and_then(|name| k.binding(root, Ns::Value, name))
             .map(|binding| binding.def);
-        for def in entry.into_iter().chain(linter.linkage.exported.clone()) {
+        let linkage = &linter.linkage;
+        let mut called = linkage.exported.clone();
+        called.extend(linkage.definitions.keys());
+        for def in entry.into_iter().chain(called) {
             self.name(def, false, LIVE);
         }
         for at in 0..self.items.len() {

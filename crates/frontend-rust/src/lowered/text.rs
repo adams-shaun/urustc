@@ -15,6 +15,7 @@ use super::{
     UnOp, XMM,
 };
 use crate::configuration::Platform;
+use crate::lints::explicitlinkage::Definition;
 use crate::records::CHUNK;
 use urc_lowir::lowir_types_h::{VectorOp, spelling_VectorOp};
 
@@ -508,9 +509,16 @@ impl<W: Write> Writer<'_, '_, W> {
             before = ", ";
         }
         let custom = self.p.customs.contains_key(&id);
+        let internal = self.p.private_global(g) || custom;
+        let linkage = match internal {
+            true => None,
+            false => self.p.global_linkages.get(&id).copied(),
+        };
         for (stated, spelled) in [
-            (g.weak, "binding=weak"),
-            (self.p.private_global(g) || custom, "binding=internal"),
+            (g.weak || linkage.is_some(), "binding=weak"),
+            (linkage == Some(Definition::Replaceable), "replaceable=yes"),
+            (linkage == Some(Definition::Merged), "object_root=yes"),
+            (internal, "binding=internal"),
             (g.thread_local, "storage=thread_local"),
             (custom, "storage=metadata, object_root=yes"),
             (
@@ -597,7 +605,11 @@ impl<W: Write> Writer<'_, '_, W> {
             true => (None, 0),
             false => (p.section_of(f.sym), p.hints_of(f.sym)),
         };
-        self.linkage(section, f.weak, internal, hints);
+        let linkage = match f.declare || internal {
+            true => None,
+            false => p.linkage_of(f.sym),
+        };
+        self.linkage(section, (f.weak, linkage), internal, hints);
         if f.declare && p.c_library.contains_key(&f.sym) {
             self.push(" [unwind=no, linkage=c]");
         } else if p.bounded(f.sym, crate::lowered::BOUNDARY_NO_UNWIND) {
@@ -788,7 +800,13 @@ impl<W: Write> Writer<'_, '_, W> {
     /// The binding of a function and what a definition's attributes ask of
     /// the backend ([`Program::hints_of`]), in the order of the backend's
     /// keys: one list.
-    fn linkage(&mut self, section: Option<&str>, weak: bool, internal: bool, hints: u8) {
+    fn linkage(
+        &mut self,
+        section: Option<&str>,
+        (weak, linkage): (bool, Option<Definition>),
+        internal: bool,
+        hints: u8,
+    ) {
         use crate::lints::linkage::{HINT_ALWAYS, HINT_AVX2, HINT_COLD, HINT_INLINE, HINT_NEVER};
         let mut before = " [";
         if let Some(section) = section {
@@ -797,7 +815,9 @@ impl<W: Write> Writer<'_, '_, W> {
             before = ", ";
         }
         for (stated, spelled) in [
-            (weak, "binding=weak"),
+            (weak || linkage.is_some(), "binding=weak"),
+            (linkage == Some(Definition::Replaceable), "replaceable=yes"),
+            (linkage == Some(Definition::Merged), "object_root=yes"),
             (internal, "binding=internal"),
             (hints & HINT_AVX2 != 0, "avx2=yes"),
             (hints & HINT_ALWAYS != 0, "force_inline=yes"),

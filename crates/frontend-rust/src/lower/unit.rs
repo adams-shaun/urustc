@@ -420,8 +420,11 @@ impl Lower<'_> {
         for def in foreign {
             let symbol = unit.linkage.symbol(k, def).to_owned();
             if k.defs[def as usize].kind == DefKind::Static {
-                if unit.linkage.weak.contains_key(&def) {
+                if let Some(&weak) = unit.linkage.imports.get(&def) {
                     self.data.weak.insert(def, ());
+                    if !weak {
+                        self.data.strong.insert(def, ());
+                    }
                 }
                 self.data.static_names.insert(def, symbol);
             } else {
@@ -533,6 +536,12 @@ impl Lower<'_> {
             return Err(self.def_error(def, UNSUPPORTED));
         };
         self.p.symbols.named.insert(def, symbol.to_owned());
+        self.declare_own(def)
+    }
+
+    /// Declares function `def`, which has its linker name, as its provider
+    /// compiles it.
+    pub(super) fn declare_own(&mut self, def: u32) -> LResult<()> {
         let types = &self.typed.types;
         // A provider-compiled function's signature is the one its
         // procedure takes ([`crate::monomorphization::Mono::declared`]).

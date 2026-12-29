@@ -2,8 +2,16 @@
 //! The linker takes most of them from libgcc and libm. Here are the
 //! functions of `f16` that core names, which neither has and the compiler
 //! expands, and the products and quotients of complex numbers (C's Annex
-//! G), whose results are compiler-rt's in every special case.
-#![feature(compiler_builtins, complex_numbers, core_intrinsics, f128, f16)]
+//! G), whose results are compiler-rt's in every special case. A program may
+//! have the same functions from C, so these are weak.
+#![feature(
+    compiler_builtins,
+    complex_numbers,
+    core_intrinsics,
+    f128,
+    f16,
+    linkage
+)]
 #![allow(internal_features)]
 #![no_std]
 #![compiler_builtins]
@@ -13,6 +21,7 @@ use core::num::Complex;
 
 macro_rules! expanded {
     ($($name:ident = $intrinsic:ident($($x:ident),+);)+) => {$(
+        #[linkage = "weak"]
         #[unsafe(no_mangle)]
         extern "C" fn $name($($x: f16),+) -> f16 {
             intrinsics::$intrinsic($($x),+)
@@ -71,6 +80,7 @@ macro_rules! complex {
             }
 
             /// `(a + bi) * (c + di)`.
+            #[linkage = "weak"]
             #[unsafe(no_mangle)]
             extern $abi fn $product(
                 mut a: $float,
@@ -104,6 +114,7 @@ macro_rules! complex {
             }
 
             /// `(a + bi) / (c + di)`: the divisor is scaled to about one.
+            #[linkage = "weak"]
             #[unsafe(no_mangle)]
             extern $abi fn $quotient(
                 mut a: $float,

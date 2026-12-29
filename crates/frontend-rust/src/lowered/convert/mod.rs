@@ -15,6 +15,7 @@ pub(crate) use pending::{Bodies, Piece};
 mod values;
 
 use crate::configuration::Platform;
+use crate::lints::explicitlinkage::Definition;
 use crate::lowered::hostimport;
 use crate::lowered::text::{self, Names};
 use crate::lowered::{DataItem, Function, Global, ObjAbi, ParamFact, Program, Sym, Ty};
@@ -76,6 +77,15 @@ struct Encoder<'e, 'p, 'o> {
     /// The headers by spelled name, made when a callee has no header
     /// under its own symbol.
     spelled: Option<FxMap<Box<[u8]>, u32>>,
+}
+
+/// What a weak definition of the unit asks for: another may take its place,
+/// or it stays even if the unit has no use of it, for the unit's clients.
+fn linkage_flag(linkage: Definition) -> ir::SymbolFlag {
+    match linkage {
+        Definition::Replaceable => ir::SF_REPLACEABLE,
+        Definition::Merged | Definition::Elsewhere => ir::SF_OBJECT_ROOT,
+    }
 }
 
 impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
@@ -185,11 +195,18 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         (program.declare_global(symbol, kind, &global)).map_err(memory)?;
         let facts = &mut program.symbols[symbol as usize].metadata.facts;
         let custom = p.customs.contains_key(&id);
+        let linkage = p.global_linkages.get(&id).copied();
         facts.binding = match (g.declare, g.weak) {
             (true, true) => ir::SBM_WEAK,
             (false, _) if p.private_global(g) || custom => ir::SBM_INTERNAL,
+            (false, _) if linkage.is_some() => ir::SBM_WEAK,
             _ => ir::SBM_DEFAULT,
         };
+        if facts.binding == ir::SBM_WEAK
+            && let Some(linkage) = linkage
+        {
+            facts.flags |= linkage_flag(linkage).0;
+        }
         if custom {
             facts.flags |= ir::SF_OBJECT_ROOT.0;
         }
@@ -349,11 +366,17 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         self.declare(symbol, signature, !f.declare)?;
         let internal = !f.declare && (p.private_function(f) || self.names.binds_internally(f.sym));
         let facts = &mut self.metadata(symbol).facts;
-        facts.binding = match f.weak {
+        let linkage = p.linkage_of(f.sym).filter(|_| !f.declare);
+        facts.binding = match f.weak || linkage.is_some() {
             _ if internal => ir::SBM_INTERNAL,
             true => ir::SBM_WEAK,
             false => ir::SBM_DEFAULT,
         };
+        if facts.binding == ir::SBM_WEAK
+            && let Some(linkage) = linkage
+        {
+            facts.flags |= linkage_flag(linkage).0;
+        }
         facts.linkage = match library {
             true => ir::LLM_C,
             false => ir::LLM_DEFAULT,

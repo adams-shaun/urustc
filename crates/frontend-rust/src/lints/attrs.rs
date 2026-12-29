@@ -669,6 +669,7 @@ fn contracts(
     let mut inline = super::inline::Inline::default();
     // Whether an attribute exports the owner.
     let mut exported = false;
+    let mut explicit_linkage = false;
     let mut naked = false;
     let mut no_link = false;
     let mut optimize = super::optimize::Optimize::default();
@@ -853,7 +854,9 @@ fn contracts(
                 linkage::used(linter, (file, at), def, item.input, (forest, src))?;
             }
             (Some("linkage"), None, _) => {
-                linkage::import_linkage(linter, file, def, item.input, src)
+                let written = &mut explicit_linkage;
+                super::explicitlinkage::attribute(linter, (file, at), def, item.input, written)?;
+                exported |= linter.linkage.definitions.contains_key(&def);
             }
             // The panic handler is exported as the weak language item a
             // source core's extern blocks declare.

@@ -115,6 +115,7 @@ use std::collections::VecDeque;
 
 use crate::bodies::{Bodies, BodyKind};
 use crate::configuration::Platform;
+use crate::lints::explicitlinkage::Definition;
 use crate::lowered::{
     Block, CallSite, Function, Inst, Operand, Program, SYM_ABORT, SYM_MAIN, SYM_REM_F32,
     SYM_REM_F64, Sym, Term, Ty,
@@ -643,6 +644,7 @@ pub fn lower_crate(
     lower.reserve_exact_names(unit);
     lower.p.hints.clone_from(&unit.linkage.hints);
     lower.p.sections.clone_from(&unit.linkage.sections);
+    lower.p.linkages.clone_from(&unit.linkage.definitions);
     // Its instances and copies of a provider's functions have the
     // provider's hints.
     let imported = (b.bodies[..mono.first_body as usize].iter())
@@ -903,6 +905,11 @@ impl Lower<'_> {
                 }
                 NONE if k.imported.contains(def) => self.declare_imported(def)?,
                 NONE => self.constructor(def)?,
+                _ if self.p.linkages.get(&def) == Some(&Definition::Elsewhere)
+                    && self.p.symbols.named.contains_key(&def) =>
+                {
+                    self.declare_own(def)?
+                }
                 at => self.body_in_turn(at as usize)?,
             },
         }

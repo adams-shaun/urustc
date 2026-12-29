@@ -265,6 +265,8 @@ pub(super) fn between(
     if let Some(linter) = linter.as_deref_mut() {
         lints::packed::check(linter, typed).map_err(|error| report::lint(expanded, error))?;
         lints::uninhabited::check(linter, typed).map_err(|error| report::lint(expanded, error))?;
+        lints::explicitlinkage::check(linter, typed)
+            .map_err(|error| report::lint(expanded, error))?;
         lints::runtimesymbols::check(linter, typed)
             .map_err(|error| report::lint(expanded, error))?;
     }

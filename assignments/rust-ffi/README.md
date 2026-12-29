@@ -138,6 +138,18 @@ function through that value. If the optimizer folds the load, use the
 symbol's address directly. A second load through that address would read
 the function's machine code. Check both cases with and without optimization.
 
+`#[linkage]` on a definition says what the linker does with
+[another definition of that name](../../validation/suite/rust-ffi/tests/spec/hosted-weak-definitions/main.rs).
+A `weak` or `linkonce` one gives way to it, and the other may do something else. So
+never inline such a function or use what its body does, not even in its own crate:
+`binding=weak` with `replaceable=yes`. For `weak_odr` and `linkonce_odr` all definitions
+are the same, and only the binding is weak. The object must keep one that its own code
+no longer calls, because other crates may. `available_externally` is a declaration.
+
+A foreign static with any `#[linkage]` holds the address of the symbol, not its value.
+Only `extern_weak` allows it to be missing. Its type must be a raw pointer or like an
+`Option` of a reference or function pointer.
+
 ## Aggregate calls
 
 For supported nonempty `repr(C)` records, classify arguments and results

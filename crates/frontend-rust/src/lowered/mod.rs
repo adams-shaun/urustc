@@ -12,6 +12,7 @@ pub mod refs;
 pub mod text;
 
 use crate::configuration::Platform;
+use crate::lints::explicitlinkage::{Definition, Definitions};
 use crate::types::Bits;
 use urc_lowir::lowir_types_h::{
     TypeKind, VectorOp, VectorShape, shape_of, vector_result_type, vector_scalar_kind,
@@ -1293,6 +1294,10 @@ pub struct Program {
     /// others): a function and each of its instances carry them as
     /// `inline_hint`, `force_inline`, `no_inline` and `cold`.
     pub hints: crate::names::FxMap<u32, u8>,
+    /// The `#[linkage]` of each definition that has one, and of the globals
+    /// of the statics among them.
+    pub linkages: Definitions,
+    pub global_linkages: Definitions,
     /// The object section `#[link_section]` names for each definition
     /// that has one, and for the globals of the statics among them.
     pub sections: crate::names::FxMap<u32, Box<str>>,
@@ -1460,6 +1465,15 @@ impl Program {
         self.boundaries.get(&sym).is_some_and(|f| f & fact != 0)
     }
 
+    /// The `#[linkage]` of the definition that procedure `sym` is, or is an
+    /// instance of.
+    pub fn linkage_of(&self, sym: Sym) -> Option<Definition> {
+        if self.linkages.is_empty() {
+            return None;
+        }
+        self.linkages.get(&self.definition_of(sym)).copied()
+    }
+
     /// The section procedure `sym` is placed in, its definition's.
     pub fn section_of(&self, sym: Sym) -> Option<&str> {
         if self.sections.is_empty() {
@@ -1482,7 +1496,6 @@ impl Program {
     pub fn private_function(&self, f: &Function) -> bool {
         !f.declare
             && !f.entry
-            && !f.weak
             && !self.symbols.named.contains_key(&f.sym)
             && self.object_view
             && (self.rooted || self.private)

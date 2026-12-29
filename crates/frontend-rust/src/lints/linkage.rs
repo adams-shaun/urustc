@@ -90,10 +90,12 @@ pub struct Linkage {
     /// Each exported definition's or renamed foreign declaration's
     /// spelling; an export without an entry is named by its identifier.
     pub names: FxMap<u32, Box<str>>,
-    /// The foreign statics declared `#[linkage = "extern_weak"]`: each
-    /// is a holder of its weak symbol's address, null when no definition
-    /// links (rustc's `check_and_apply_linkage`).
-    pub weak: FxMap<u32, ()>,
+    /// The foreign statics with a `#[linkage]`: each is a holder of its
+    /// symbol's address (rustc's `check_and_apply_linkage`), and whether
+    /// that is null when no definition links, which `extern_weak` says.
+    pub imports: FxMap<u32, bool>,
+    /// The definitions with a `#[linkage]`.
+    pub definitions: super::explicitlinkage::Definitions,
     /// What each function's attributes ask of the code generated for it
     /// ([`HINT_INLINE`] and the others): the first `#[inline]` it
     /// carries, and `#[cold]`. A function without either has no entry.
@@ -359,28 +361,6 @@ pub fn used(
     Ok(())
 }
 
-/// Records foreign static `def`'s `#[linkage = "extern_weak"]` (std's
-/// `weak!` and thread-local destructor registration). Other linkages,
-/// and the attribute elsewhere, stay inert.
-pub fn import_linkage(linter: &mut Linter<'_>, file: u32, def: u32, input: AttrInput, src: &str) {
-    let k = linter.k;
-    if def == NONE || k.defs[def as usize].kind != DefKind::Static || !k.foreign.contains_key(&def)
-    {
-        return;
-    }
-    let ast = &k.files[file as usize].ast;
-    if let AttrInput::Value { first, after } = input
-        && linter
-            .expanded
-            .state
-            .attr_string(ast, src, file, (first, after))
-            .as_deref()
-            == Some("extern_weak")
-    {
-        linter.linkage.weak.insert(def, ());
-    }
-}
-
 /// Exports function `def`, a `#[panic_handler]`, under the name of the
 /// weak language item `panic_impl` a source core declares in its extern
 /// blocks: rustc binds those declarations to the handler. One that is
@@ -460,7 +440,7 @@ fn unlinked_runtime(linter: &Linter<'_>, file: u32) -> bool {
 }
 
 /// The item of definition `def`, with its unit and offset.
-fn item_of(k: &crate::names::Crate, def: u32) -> Option<(u32, u32, &Item)> {
+pub(super) fn item_of(k: &crate::names::Crate, def: u32) -> Option<(u32, u32, &Item)> {
     let d = &k.defs[def as usize];
     if d.file == NONE {
         return None;

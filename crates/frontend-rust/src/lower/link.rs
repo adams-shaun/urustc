@@ -74,7 +74,9 @@ impl Lower<'_> {
             Some(e) => {
                 // A strong declaration joining an `extern_weak` static's
                 // symbol makes it strong ([`Lower::bind_weak`]).
-                if self.data.weak.contains_key(&e.owner) && !self.data.weak.contains_key(&owner) {
+                let strong =
+                    |def| !self.data.weak.contains_key(def) || self.data.strong.contains_key(def);
+                if self.data.weak.contains_key(&e.owner) && strong(&owner) {
                     self.data.strong.insert(e.owner, ());
                 }
                 match *e.key == *key {

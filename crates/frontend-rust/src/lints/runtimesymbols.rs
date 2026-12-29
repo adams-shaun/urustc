@@ -104,7 +104,7 @@ pub fn check(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
         }
         let foreign = k.foreign.contains_key(&def);
         let bound = match (foreign, d.kind) {
-            (true, DefKind::Static) => linter.linkage.weak.contains_key(&def),
+            (true, DefKind::Static) => linter.linkage.imports.contains_key(&def),
             (true, _) => true,
             // (The reference passes over methods.)
             (false, _) => {

@@ -29,6 +29,7 @@ pub mod discard;
 pub mod docattrs;
 pub mod editions;
 pub mod expect;
+pub mod explicitlinkage;
 pub mod externs;
 pub mod globs;
 pub mod inline;

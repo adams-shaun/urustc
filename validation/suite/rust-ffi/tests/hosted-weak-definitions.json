@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-weak-definitions/hooks.rs": "88cf9539382232613c4a37fb8aa2a9e1c00b9df03bec86c85632f29a36347da8",
+    "spec/hosted-weak-definitions/main.rs": "5af60695cac39fe0bec3dfa8a5f721572fc6f879ad0ebe8d3e92b99ee74c9ba6"
+  },
+  "guests": [
+    {
+      "name": "hooks",
+      "edition": "2024",
+      "source": "spec/hosted-weak-definitions/hooks.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-weak-definitions/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "REQUIRED",
+      "oracle": "the `linkage` attribute can only be applied to functions with a body, statics and foreign items"
+    },
+    {
+      "cfg": "UNKNOWN",
+      "oracle": "malformed `linkage` attribute input"
+    },
+    {
+      "cfg": "CONSTANT",
+      "oracle": "`const fn` are incompatible with the `linkage` attribute"
+    },
+    {
+      "cfg": "TYPE",
+      "oracle": "invalid type for variable with `#[linkage]` attribute"
+    },
+    {
+      "cfg": "MUTABLE",
+      "oracle": "extern mutable statics are incompatible with the `linkage` attribute"
+    },
+    {
+      "cfg": "TWICE",
+      "oracle": "multiple `linkage` attributes"
+    }
+  ],
+  "stdout": "20 50\n[70, 80] [1, 2]\n26\n3 4\n3 true\ntrue\n"
+}
