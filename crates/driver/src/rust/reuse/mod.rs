@@ -109,7 +109,11 @@ impl Reuse {
         let command = command(options, set)?;
         let store = Store::new(folder, &folder_name(options, unit, types));
         let links = unit.wants.links;
-        let compiler = store.hash_of(&std::env::current_exe().ok()?).ok()?;
+        let identity = std::env::var_os("URUSTC_COMPILER_ID")
+            .map(PathBuf::from)
+            .or_else(|| std::env::current_exe().ok())
+            .or_else(|| cfg!(target_os = "wasi").then(|| PathBuf::from("/compiler-id")))?;
+        let compiler = store.hash_of(&identity).ok()?;
         let linked = types.iter().filter(|&&kind| kind != CrateType::Rlib);
         let linked = linked.map(|&kind| (outputs.linked(kind), kind));
         Some(Reuse {

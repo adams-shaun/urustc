@@ -14,6 +14,7 @@ default = ["rust"]
 # The Rust frontend and its command. tools/wasm.sh builds the other commands
 # without them, which keeps those modules small.
 rust = ["urc-driver/rust"]
+wasi-threads = ["urc-host/wasi-threads"]
 telemetry-off = ["urc-driver/telemetry-off"]
 lowir-library-scaffold = []
 

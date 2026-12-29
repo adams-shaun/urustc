@@ -6,7 +6,9 @@ two hosted programs of every Rust lesson that has some, which the native one
 compiles on several threads. Both reuse a unit that has not changed. Both urc commands compile sizes that need more than
 32 bits, as urustc does too. Files, exit codes and diagnostics must agree. Both
 urustc commands also link the programs of the lesson rust-wasi into modules.
-Wasmtime must be on the PATH, and WASI_SDK_PATH must name a WASI SDK.
+With --threads, a urustc.wasm that is built with threads works on several too.
+Wasmtime, or Node for one with threads, must be on the PATH, and WASI_SDK_PATH
+must name a WASI SDK.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -44,23 +46,26 @@ asm(".globl far\\n.set far, 0x123456789");
 extern char far[];
 char *address = far;
 """
-# A WASI command has no threads, whatever it is asked for.
+# What runs a module, without threads and with them.
+WASMTIME = ('wasmtime', 'run', '--allow-precompiled', '-W', STACK)
+NODE = ('node', '--no-warnings', ROOT / 'tools/run_wasm_threads.mjs')
+# A WASI command has no threads, whatever it is asked for, unless it is built with them.
 THREADS = {'URUSTC_THREADS': '8'}
 
 
 class Compiler:
     """A compiler and its sysroot, which is `sysroot` in every folder it runs in."""
 
-    def __init__(self, name, work, command, wasm):
-        self.name, self.command, self.wasm = name, command, wasm
+    def __init__(self, name, work, command, host=()):
+        self.name, self.command, self.host = name, command, host
         self.sysroot = work / f'{name}-sysroot'
         self.sysroot.mkdir()
 
     def run(self, folder, *args, folders=(), env=None):
         """`folders` are pairs of a folder and its name for the compiler."""
         command = [self.command]
-        if self.wasm:
-            command = ['wasmtime', 'run', '--allow-precompiled', '-W', STACK, '--dir', '.']
+        if self.host:
+            command = [*self.host, '--dir', '.']
             command += [option for path, name in folders for option in ('--dir', f'{path}::{name}')]
             command += [option for name, value in (env or {}).items()
                         for option in ('--env', f'{name}={value}')]
@@ -71,7 +76,7 @@ class Compiler:
                 (folder / name).symlink_to(path, target_is_directory=True)
         result = subprocess.run([*command, *args], cwd=folder, env={**os.environ, **(env or {})},
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        for _, name in () if self.wasm else folders:
+        for _, name in () if self.host else folders:
             (folder / name).unlink()
         return result.returncode, result.stdout, result.stderr
 
@@ -113,13 +118,13 @@ def compare(compilers, work, name, commands, source, inputs, env=None, others=()
     return [status for status, _, _ in native_runs]
 
 
-def libraries(compilers, sources):
+def libraries(compilers, sources, env):
     """Builds the installed libraries as the packages' README files say."""
     for compiler in compilers:
         (compiler.sysroot / 'lib/rustlib/src').mkdir(parents=True)
         for target in ((), ('--target', WASI)):
             status, out, err = compiler.run(compiler.sysroot, '--sysroot', '.', *target, '--urustc-build-sysroot',
-                                            folders=[(sources, 'lib/rustlib/src/rust')])
+                                            folders=[(sources, 'lib/rustlib/src/rust')], env=env)
             require(status == 0, f'{compiler.name} libraries: {(out + err).decode()}')
     native, wasm = [files(compiler.sysroot) for compiler in compilers]
     require(sum(path.endswith('libstd.rlib') for path in native) > 1, 'No standard library for one of the targets')
@@ -227,6 +232,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('native', type=Path, help='the folder of the native urustc and urc')
     parser.add_argument('modules', type=Path, help='the folder of urustc.wasm and urc.wasm')
+    parser.add_argument('--threads', action='store_true',
+                        help='urustc.wasm is built with threads (urc.wasm, which has none, is left out)')
     parser.add_argument('--jobs', type=int, default=os.cpu_count())
     parser.add_argument('--work-dir', type=Path, help='where to put the temporary folder')
     args = parser.parse_args()
@@ -235,15 +242,19 @@ def main():
     with TemporaryDirectory(dir=args.work_dir) as temp:
         work = Path(temp).resolve()
         pairs = []
-        for tool in ('urustc', 'urc'):
-            module = work / f'{tool}.cwasm'
-            subprocess.run(['wasmtime', 'compile', args.modules / f'{tool}.wasm', '-o', module],
-                           check=True)
-            pairs.append((Compiler(f'native-{tool}', work, args.native.resolve() / tool, False),
-                          Compiler(f'wasm-{tool}', work, module, True)))
-        compilers, c_compilers = pairs
-        wide_c(c_compilers, work)
-        installed = libraries(compilers, sources)
+        for tool in ('urustc',) if args.threads else ('urustc', 'urc'):
+            module, host = args.modules.resolve() / f'{tool}.wasm', NODE
+            if not args.threads:
+                compiled, host = work / f'{tool}.cwasm', WASMTIME
+                subprocess.run(['wasmtime', 'compile', module, '-o', compiled], check=True)
+                module = compiled
+            pairs.append((Compiler(f'native-{tool}', work, args.native.resolve() / tool),
+                          Compiler(f'wasm-{tool}', work, module, host)))
+        compilers, *c_compilers = pairs
+        for pair in c_compilers:
+            wide_c(pair, work)
+        # The libraries are large enough for every thread there may be.
+        installed = libraries(compilers, sources, THREADS if args.threads else None)
         incremental(compilers, work)
         with ThreadPoolExecutor(args.jobs) as pool:
             sizes = [pool.submit(wide, compilers, work, level) for level in LEVELS]

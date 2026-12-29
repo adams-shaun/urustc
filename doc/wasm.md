@@ -19,6 +19,20 @@ To build all ten [release commands](releases.md), run
 `urustc.wasm` and the eight stage tools appear beside `urc.wasm`. The script
 also takes the names of the commands to build, as in `sh tools/wasm.sh urustc`.
 
+`sh tools/wasm.sh --threads urustc` builds for `wasm32-wasip1-threads` instead
+(`rustup target add wasm32-wasip1-threads`). That module compiles on several threads.
+It imports a shared memory of up to 3 GiB and `wasi.thread-spawn`, for which a page
+starts a Web Worker. Wasmtime has given up these threads (50.0.1 refuses `-S threads`).
+Under Node, [run_wasm_threads.mjs](../tools/run_wasm_threads.mjs) runs the module. It
+starts each thread once and keeps it for later phases. `URUSTC_THREADS` or
+`URUSTC_MAX_THREADS` is the most it takes; a small crate takes fewer. Only the first
+thread needs files.
+
+An incremental build reuses only units that the same compiler has made. A module
+cannot read itself to tell, so it reads the file that `URUSTC_COMPILER_ID` names,
+or `/compiler-id`, which has to differ from one compiler to the next. Without
+either it compiles everything again.
+
 The WASI build uses eight codegen units, optimization level 2 and a 16 MiB
 linear-memory stack, or 64 MiB for `urustc`. Its startup code, C library, compiler builtins and
 binary128 conversion routines come from the same SDK. These options are
@@ -71,7 +85,8 @@ commands of the same revision. Both `urustc` commands build the standard library
 x86-64 Linux and for WASI, and at `-O0` and `-O3` programs of every Rust lesson that has
 hosted ones. Those of `rust-wasi` they link into modules. The `urc`
 commands compile sizes that need more than 32 bits. The release workflow runs it on
-the finished downloads.
+the finished downloads. With `--threads`, it compares a `urustc.wasm` that is built with
+threads, on eight of them and under Node.
 
 ## Compare with the frozen cppgm compiler
 

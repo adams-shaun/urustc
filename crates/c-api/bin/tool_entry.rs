@@ -57,5 +57,6 @@ pub unsafe extern "C" fn main(argc: c_int, argv: *const *const c_char) -> c_int 
         });
     #[cfg(any(target_os = "wasi", target_os = "macos"))]
     urc_driver::compat::standard_streams::flush_standard_output_at_exit();
+    urc_host::threads::shutdown();
     status
 }

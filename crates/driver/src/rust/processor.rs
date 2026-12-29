@@ -110,9 +110,12 @@ fn native() -> Option<Features> {
         "flagm" "fp16" "frintts" "i8mm" "jsconv" "lse" "mte" "paca" "pacg" "rand" "rcpc" "rcpc2"
         "rdm" "sb" "sha2" "sha3" "sm4" "ssbs" "sve" "sve2" "sve2-aes" "sve2-bitperm" "sve2-sha3"
         "sve2-sm4" "tme");
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    {
+        let table = Table::of(HOST);
+        let own = known.iter().filter(|(_, has)| *has).map(|&(name, _)| name);
+        Some(table.usual().union(table.set(own)))
+    }
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-    let known: [(&str, bool); 0] = return None;
-    let table = Table::of(HOST);
-    let own = known.iter().filter(|(_, has)| *has).map(|&(name, _)| name);
-    Some(table.usual().union(table.set(own)))
+    None
 }

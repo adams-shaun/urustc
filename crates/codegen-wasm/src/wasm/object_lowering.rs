@@ -36,7 +36,7 @@ use super::{
     wasm_validation_h::validate_function,
 };
 use crate::compat::{byte_string::ByteString, threads::Threads, vector};
-use urc_common::in_order::in_order;
+use urc_common::in_order::in_order_weighted;
 
 fn set_object_features(
     object: &mut Object,
@@ -463,15 +463,18 @@ fn emit_object_functions(
         function
             .body
             .get()
-            .map_or(0, |body| body.instructions.len())
+            .map_or(0, |body| body.instructions.len() as u32)
     };
+    let sizes: Vec<u32> = module.definitions.iter().map(size).collect();
+    let load = sizes.iter().map(|&size| size as usize).sum();
     let threads = options
         .optimizer
         .map_or(Threads::ONE, |options| options.threads)
-        .for_load(module.definitions.iter().map(size).sum(), THREAD_LOAD);
-    in_order(
+        .for_load(load, THREAD_LOAD);
+    in_order_weighted(
         threads,
         module.definitions.len(),
+        &sizes,
         || (),
         // An error rests on its thread: this one meets it again when the
         // function's turn comes.
