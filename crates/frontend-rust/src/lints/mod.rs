@@ -18,6 +18,7 @@
 //! run before type checking; body scopes and the discard lints
 //! ([`discard`]) run after body construction.
 
+mod asmlabels;
 pub mod atomics;
 pub mod attrlits;
 pub mod attrs;

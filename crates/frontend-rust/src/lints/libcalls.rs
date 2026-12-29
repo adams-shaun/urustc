@@ -18,6 +18,8 @@
 //!   from a `&T`, and any access through one of a larger type than what the
 //!   reference was made from.
 //!
+//! The labels of an `asm!` are [`super::asmlabels`]'.
+//!
 //! Each is found from the typed facts of the calls and casts, so a body
 //! without one costs nothing. The last three follow a value through casts,
 //! blocks and plain `let`s to where it comes from, as rustc's `peel_casts`
@@ -25,7 +27,7 @@
 
 use super::nullargs::{peel_blocks, plain_lets, ungrouped};
 use super::staticrefs::Finding;
-use super::{Lint, Linter};
+use super::{Lint, Linter, asmlabels};
 use crate::literal::Literal;
 use crate::metadata::DIAGNOSTIC_ROLE;
 use crate::names::walk::parents;
@@ -173,7 +175,7 @@ pub(super) fn collect(linter: &Linter<'_>, typed: &Typed) -> Vec<Finding> {
         parents: FxMap::default(),
         found: Vec::new(),
     };
-    if linter.silent() || reader.roles.is_empty() {
+    if linter.silent() {
         return Vec::new();
     }
     for &(key, fact) in &typed.facts {
@@ -181,6 +183,15 @@ pub(super) fn collect(linter: &Linter<'_>, typed: &Typed) -> Vec<Finding> {
         match fact {
             Fact::Call { signature } => reader.call(file, node, signature),
             Fact::Method { callee, .. } => reader.method(file, node, callee),
+            Fact::Asm { .. } => {
+                let labels = asmlabels::find(linter, typed, file, node).into_iter();
+                (reader.found).extend(labels.map(|(lint, at, message)| Finding {
+                    key,
+                    lint,
+                    at,
+                    message,
+                }));
+            }
             Fact::Cast { source, target, .. } => {
                 if let Kind::Cast { value, .. } = reader.kind(file, node) {
                     if reader.is_zero(file, value) {
@@ -194,7 +205,7 @@ pub(super) fn collect(linter: &Linter<'_>, typed: &Typed) -> Vec<Finding> {
     }
     // (Two casts on a pointer's way lead to the same access.)
     let mut found = reader.found;
-    found.sort_by_key(|f| (f.key, f.lint as u32));
+    found.sort_by_key(|f| (f.key, f.lint as u32, f.at));
     found.dedup();
     found
 }

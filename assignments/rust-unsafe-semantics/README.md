@@ -44,6 +44,13 @@ validity requirements.
   not by its name. A value that is all `UnsafeCell` may be written, a pointer to a
   part says nothing of the whole, and a type without a size may be read from a
   null pointer. Under `--cap-lints warn` no `forbid` holds.
+- The compiler may copy or drop the function around an `asm!`, so
+  [a label in its template](../../validation/suite/rust-unsafe-semantics/tests/spec/hosted-asm-labels/main.rs)
+  is a number. `named_asm_labels` denies any other one, also one that an argument
+  may complete. `binary_asm_labels` denies `0`, `1` and longer ones of these
+  digits, since `0b` is a number in x86's Intel syntax. Labels begin a statement,
+  which ends at a `;` or its line. A `global_asm!` and a naked function without
+  type or const parameters are assembled once and may name what they define.
 - Emit warnings with their original source or expansion location. Preserve
   warnings even if a later error rejects the program. Report a use only once.
   Where allowed by a lint, continue normal type, move, initialization, loan,

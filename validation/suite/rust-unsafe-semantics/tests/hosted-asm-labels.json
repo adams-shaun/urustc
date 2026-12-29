@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-asm-labels/main.rs",
+  "source_sha256": "be6ef18f21089b64931ba1460f477e717c6126ec31db93ab963d09416af4643d",
+  "opponents": [
+    {
+      "cfg": "named",
+      "oracle": "avoid using named labels in inline assembly"
+    },
+    {
+      "cfg": "binary",
+      "oracle": "avoid using labels containing only the digits `0` and `1` in inline assembly"
+    },
+    {
+      "cfg": "argument",
+      "oracle": "avoid using named labels in inline assembly"
+    },
+    {
+      "cfg": "second",
+      "oracle": "avoid using named labels in inline assembly"
+    },
+    {
+      "cfg": "of_a_generic",
+      "oracle": "avoid using named labels in inline assembly"
+    },
+    {
+      "cfg": "line",
+      "oracle": "avoid using named labels in inline assembly"
+    }
+  ],
+  "stdout": "(5, 7, 4)\n"
+}

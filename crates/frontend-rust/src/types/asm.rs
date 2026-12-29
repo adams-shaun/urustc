@@ -343,7 +343,7 @@ fn operands(ast: &Ast, text: &str, list: ListId) -> Vec<Operand> {
 
 /// The string a template expression is: a literal, or a macro's
 /// expansion to one.
-fn template_text(ast: &Ast, text: &str, mut node: NodeId) -> Option<String> {
+pub fn template_text(ast: &Ast, text: &str, mut node: NodeId) -> Option<String> {
     loop {
         match ast.node(node).kind {
             Kind::Group(inner) => node = inner,

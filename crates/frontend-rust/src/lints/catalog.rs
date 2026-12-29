@@ -164,6 +164,9 @@ lints! {
     /// [`super::textflow`].
     TextDirectionCodepointInComment = "text_direction_codepoint_in_comment", Deny;
     TextDirectionCodepointInLiteral = "text_direction_codepoint_in_literal", Deny;
+    /// [`super::asmlabels`].
+    NamedAsmLabels = "named_asm_labels", Deny;
+    BinaryAsmLabels = "binary_asm_labels", Deny;
     /// [`super::targets`].
     UnusedDocComments = "unused_doc_comments", Warn;
 }
