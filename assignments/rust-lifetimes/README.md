@@ -41,7 +41,9 @@ a break, or a call whose result has no value,
 [the rest requires nothing of lifetimes](../../validation/suite/rust-lifetimes/tests/spec/hosted-lifetimes-in-code-never-run/main.rs)
 in a hosted program, except for the types and arguments that it writes. A place
 of type `!` ends nothing until it is read. An assignment evaluates its value
-before its place.
+before its place. `Err(e)?` may have no value, but
+[its error leaves the function](../../validation/suite/rust-lifetimes/tests/spec/hosted-errors-that-only-return/main.rs):
+require what the function's result needs of it.
 
 Collect declared outlives bounds and well-formedness assumptions from signatures.
 Function bounds may constrain a lifetime-only type, such as `&'a u8: 'b` or

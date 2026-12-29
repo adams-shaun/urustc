@@ -3443,14 +3443,24 @@ impl<'r, 'a> Walk<'r, 'a> {
             true => self.rx.require_known_wf(result, node.index()),
             false => {
                 self.rx.require_wf(result, node.index());
-                // Nothing runs after a call that cannot return.
-                let typed = self.rx.typed;
-                let returns = super::node_type(typed, self.file, node)
-                    .zip(self.owner)
-                    .is_none_or(|(ty, owner)| typed.call_returns(self.rx.k, owner, ty));
-                self.reachable &= returns;
-                if !returns {
-                    self.rx.g.stop();
+                // The value of a `?` or an `.await` is not its call's: what
+                // follows one that has none is still checked.
+                if !matches!(
+                    kind,
+                    Kind::Unary {
+                        op: UnOp::Try | UnOp::Await,
+                        ..
+                    }
+                ) {
+                    // Nothing runs after a call that cannot return.
+                    let typed = self.rx.typed;
+                    let returns = super::node_type(typed, self.file, node)
+                        .zip(self.owner)
+                        .is_none_or(|(ty, owner)| typed.call_returns(self.rx.k, owner, ty));
+                    self.reachable &= returns;
+                    if !returns {
+                        self.rx.g.stop();
+                    }
                 }
             }
         }
