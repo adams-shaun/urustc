@@ -718,6 +718,23 @@ fn attempt(k: &mut Crate, w: &mut Worklist, id: u32) -> Attempt {
             None => return Attempt::Failed(err("unresolved import")),
         }
     }
+    // A leading `self`/`super` run ending in `super` (`use super::super as m;`,
+    // `use self::super as m;`) steps to that parent module and binds it directly.
+    if import.kind == ImportKind::Single
+        && allow_super
+        && let Some(prev) = container
+    {
+        let (name, text) = segment_name(k, import.file, segs[module_len]);
+        if text == "super" {
+            let Some(module) = local_module(k, prev.def) else {
+                return Attempt::Failed(err("unresolved import"));
+            };
+            return match k.modules[module as usize].parent {
+                NONE => Attempt::Failed(err("super escapes crate root")),
+                parent => bind_module(k, w, id, synthetic(k.module_def(parent), name, Ns::Type)),
+            };
+        }
+    }
     let Some(container) = container else {
         // An edition-2015 `use *;` globs the crate root, and `use name;`
         // imports a member of it.
