@@ -251,6 +251,10 @@ asks which type all the words name.
 may dangle, since what they refer to may be freed first. They are not followed,
 but null, an unaligned address and metadata of no type are errors there too.
 
+[The pieces of a pointer](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-pointers-in-pieces/main.rs)
+that a value brings together again, all of them and in their order, are the
+pointer. This holds for the fields of a struct as for bytes that are copied.
+
 [Memory compared by its bytes](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-compared-bytes/main.rs)
 must hold numbers: a pointer's bytes, padding and bytes never written have
 none. The access is checked before the first byte is, so that two ranges which

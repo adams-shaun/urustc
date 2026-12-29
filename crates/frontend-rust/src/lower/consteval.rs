@@ -676,8 +676,17 @@ impl Lower<'_> {
     /// unaligned offset: the entry stores it).
     fn ev_aggregate(&self, t: TyId, variant: u32, parts: &[Value]) -> EResult<Vec<Write>> {
         let slices: Vec<&[Write]> = parts.iter().map(|p| &p[..]).collect();
-        self.aggregate_writes(t, variant, &slices)
-            .ok_or(Stop::Unsupported)
+        let mut out = self
+            .aggregate_writes(t, variant, &slices)
+            .ok_or(Stop::Unsupported)?;
+        // (No number is part of a pointer.)
+        let types = &self.typed.types;
+        let numbers = matches!(types.kind(t), TyKind::Array { elem, .. }
+            if matches!(types.kind(elem), TyKind::Prim(_)));
+        if !numbers && out.iter().any(|w| w.bytes == super::data::FRAGMENT) {
+            super::image::rejoin(&mut out);
+        }
+        Ok(out)
     }
 
     /// A target procedure: one with a body, a constructor, or one

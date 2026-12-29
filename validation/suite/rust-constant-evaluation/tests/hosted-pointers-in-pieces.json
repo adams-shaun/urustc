@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-pointers-in-pieces/main.rs",
+  "source_sha256": "cdbdd536e53e85de49adc95fcd84f01036c8a93bd454a0e241887139e2d15ad8",
+  "opponents": [
+    {
+      "cfg": "SWAPPED",
+      "oracle": "constant image contains partial or misordered pointer provenance"
+    },
+    {
+      "cfg": "HALF",
+      "oracle": "constant image contains partial or misordered pointer provenance"
+    },
+    {
+      "cfg": "MIXED",
+      "oracle": "constant image contains partial or misordered pointer provenance"
+    },
+    {
+      "cfg": "TWO",
+      "oracle": "constant image contains partial or misordered pointer provenance"
+    },
+    {
+      "cfg": "LENGTH",
+      "oracle": "symbolic pointer read requires one complete provenance word"
+    }
+  ],
+  "stdout": "1 8 7 8\n5\n"
+}

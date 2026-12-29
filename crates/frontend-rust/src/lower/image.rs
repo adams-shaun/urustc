@@ -79,6 +79,13 @@ pub(super) fn part(writes: &[Write], offset: u64, size: u64) -> Option<Value> {
     window(writes, offset, size).map(Value::new)
 }
 
+/// Joins the fragments that the parts of an aggregate brought together.
+#[cold]
+pub(super) fn rejoin(writes: &mut Vec<Write>) {
+    writes.sort_unstable_by_key(|w| w.offset);
+    join(writes, 0, usize::MAX);
+}
+
 /// Joins the consecutive fragments of one pointer among sorted
 /// `writes[lo..hi]`.
 fn join(writes: &mut Vec<Write>, lo: usize, hi: usize) {
