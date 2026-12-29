@@ -138,6 +138,23 @@ impl Body<'_, '_> {
         out
     }
 
+    /// What the last of `steps` leads to if it is a raw pointer: its pointee
+    /// with the builtin steps from there. The methods of those types are
+    /// candidates too (`fn f(self: *const Self)`), but a pick dereferences
+    /// no raw pointer.
+    pub(super) fn pointer_referents(&mut self, steps: &[T]) -> TResult<Vec<T>> {
+        let mut out: Vec<T> = Vec::new();
+        let mut at = steps.last().copied();
+        while let Some(step) = at
+            && let View::Pointer(_, pointee) = self.view(step)
+        {
+            let from = out.len();
+            self.builtin_steps(pointee, &mut out)?;
+            at = out[from..].last().copied();
+        }
+        Ok(out)
+    }
+
     /// Whether ADT `def` is a receiver step's struct: an imported one with
     /// a `LegacyReceiver` impl, the crate's own `pin` language struct, or
     /// alloc's own `owned_box`, `Rc` or `Arc`.

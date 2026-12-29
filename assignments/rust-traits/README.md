@@ -270,6 +270,13 @@ exactly the receiver's referent, lifetimes included. An invariant argument and
 a result that must outlive the receiver still reject.
 See `tests/spec/receiver-subtyping/`.
 
+With the feature `arbitrary_self_types_pointers`, a method may take
+[`self: *const Self`](../../validation/suite/rust-traits/tests/spec/hosted-methods-on-raw-pointers/main.rs).
+Search the pointees of raw pointers after every dereference that needs no
+`unsafe`. A pointee is searched for methods, but it is no place: it is never
+borrowed, so `&self` methods stay out of reach. A `*mut T` also reaches the
+methods of `*const T`, and a trait object dispatches through such a receiver.
+
 Parameter-bound lookup fixes Self to the parameter supplying the bound and keeps
 that bound's complete trait application. An unrelated blanket implementation
 cannot replace its type or const arguments during later inference. This

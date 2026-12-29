@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-methods-on-raw-pointers/main.rs",
+  "source_sha256": "9f36096f52515bcc7c505dc0c88da6c103c9031b1728e4841dedc66d9c8bf3a2",
+  "opponents": [
+    {
+      "cfg": "strengthen",
+      "oracle": "no applicable inherent method for this receiver"
+    },
+    {
+      "cfg": "reference",
+      "oracle": "no applicable inherent method for this receiver"
+    },
+    {
+      "cfg": "unknown",
+      "oracle": "no applicable method for this receiver"
+    }
+  ],
+  "stdout": "4\n6 6\n8 16\n8 16\n18 20\n"
+}

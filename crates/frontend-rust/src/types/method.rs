@@ -423,12 +423,15 @@ impl Body<'_, '_> {
                 self.progress_goals_for(recv)?;
             }
             // A typed receiver's `Self` below a `Pin` step meets its
-            // candidates there too ([`Body::pinned_referents`]).
-            let pinned = self.pinned_referents(&steps);
-            let owners: &[T] = if pinned.is_empty() {
+            // candidates there too ([`Body::pinned_referents`]), and one
+            // below a raw pointer.
+            let mut behind = self.pinned_referents(&steps);
+            let pinned = behind.len();
+            behind.extend(self.pointer_referents(&steps)?);
+            let owners: &[T] = if behind.is_empty() {
                 &steps
             } else {
-                &[&steps[..], &pinned[..]].concat()
+                &[&steps[..], &behind[..]].concat()
             };
             let mut cands = Named::default();
             (named, cands.inherent) = self.inherent_candidates(owners, &name)?;
@@ -507,7 +510,8 @@ impl Body<'_, '_> {
             }
             // After the final dereference, a `*mut T` raw pointer converts
             // by value to `*const T` (rustc's `MutPtr` -> `ConstPtr`
-            // receiver adjustment; inherent `*const` methods do not apply).
+            // receiver adjustment; inherent `*const` methods do not apply,
+            // the pointee's do).
             if let View::Pointer(true, pointee) = self.view(last) {
                 let const_ptr = match pointee.as_canon() {
                     Some(p) => T::canon(self.cx.out.types.intern(TyKind::Pointer {
@@ -516,10 +520,11 @@ impl Body<'_, '_> {
                     })),
                     None => self.inf.shape(Shape::Pointer(false, pointee)),
                 };
+                let pointees = &behind[pinned..];
                 let ptr_cands = Named {
-                    inherent: Vec::new(),
-                    objects: Vec::new(),
-                    bounds: Vec::new(),
+                    inherent: self.inherent_candidates(pointees, &name)?.1,
+                    objects: self.object_methods(pointees, &name),
+                    bounds: self.bound_candidates(pointees, &name),
                     lexical: std::mem::take(&mut cands.lexical),
                 };
                 if let Some(c) = self.probe_adjusted(node, const_ptr, 0, &ptr_cands)? {
@@ -608,7 +613,7 @@ impl Body<'_, '_> {
     /// Pushes receiver type `t`'s builtin autoderef steps onto `steps`:
     /// `t`, then each reference's referent, to a known type
     /// ([`Body::known_receiver`]).
-    fn builtin_steps(&mut self, mut t: T, steps: &mut Vec<T>) -> TResult<()> {
+    pub(super) fn builtin_steps(&mut self, mut t: T, steps: &mut Vec<T>) -> TResult<()> {
         let (mut normalized, mut resolved) = (false, false);
         loop {
             let v = self.view(t);

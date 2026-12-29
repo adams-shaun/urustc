@@ -34,6 +34,8 @@ impl Cx<'_> {
     pub(super) fn dispatches(&mut self, ty: TyId, own: TyId) -> bool {
         match self.out.types.kind(ty) {
             TyKind::Reference { referent, .. } => return referent == own,
+            // A receiver only with `arbitrary_self_types_pointers`.
+            TyKind::Pointer { pointee, .. } => return pointee == own,
             TyKind::Adt { .. } => {
                 self.demand_lang_trait(Lang::DispatchFromDyn, "dispatch_from_dyn");
             }
@@ -49,6 +51,7 @@ impl Cx<'_> {
         let dispatch = self.out.traits.lang_trait(Lang::DispatchFromDyn);
         match (self.out.types.kind(ty), dispatch) {
             (TyKind::Reference { referent, .. }, _) => referent == own,
+            (TyKind::Pointer { pointee, .. }, _) => pointee == own,
             (TyKind::Adt { .. }, Some(dispatch)) if depth > 0 => {
                 let head = head_key(&self.out.types, ty);
                 for at in 0..self.out.traits.impls.len() {
