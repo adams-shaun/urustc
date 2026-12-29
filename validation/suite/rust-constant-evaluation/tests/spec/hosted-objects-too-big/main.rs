@@ -106,13 +106,6 @@ unsafe extern "C" {
     static WRONG: TooBig;
 }
 
-/// Small enough for an object, but not for a compiler.
-#[cfg(MEMORY)]
-#[allow(dead_code)]
-const UNREAD: () = {
-    let _bytes = [0u8; (1 << 47) - 1];
-};
-
 fn main() {
     let pointer = size_of::<usize>();
     println!(

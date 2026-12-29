@@ -62,6 +62,9 @@ static mut WRONG: &mut u16 = unsafe { &mut *(&raw const WORDS[1]).cast_mut() };
 #[cfg(TOO_LONG)]
 const WRONG: &[u16] = unsafe { transmute((&WORDS, usize::MAX)) };
 
+#[cfg(TOO_MANY_BYTES)]
+const WRONG: &[u8] = unsafe { transmute((&WORDS, usize::MAX)) };
+
 #[cfg(LENGTH)]
 const WRONG: *const [u16] = unsafe { transmute((&WORDS, &WORDS)) };
 

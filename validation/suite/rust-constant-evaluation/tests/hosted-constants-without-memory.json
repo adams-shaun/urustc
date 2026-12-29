@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-constants-without-memory/main.rs",
+  "source_sha256": "e252afacb3812dd10ecec0dc351272c4865390b9d40b3f4556bd807ea9712682",
+  "opponents": [
+    {
+      "cfg": "LOCAL",
+      "oracle": "constant evaluation runs out of memory"
+    },
+    {
+      "cfg": "LENGTH",
+      "oracle": "constant evaluation runs out of memory"
+    }
+  ],
+  "stdout": "true true\n"
+}

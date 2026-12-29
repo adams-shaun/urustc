@@ -164,6 +164,7 @@
       "pa43/thread-local-across-await"
     ],
     "words of 64 bits": [
+      "pa25/constants-without-memory",
       "pa26/branch-records",
       "pa26/const-parameter-alias",
       "pa28/element-addresses",

@@ -153,7 +153,8 @@ impl Eval<'_, '_> {
         };
         // (Any element is smaller than a page, but for an immense one, whose
         // own layout says so.)
-        if len >= super::layout::MAX_MEMORY >> 12 {
+        let bound = super::layout::size_bound(self.cx.platform());
+        if len >= bound.min(super::layout::MAX_MEMORY) >> 12 {
             let array = self.here(self.node_ty(file, node));
             let layout = |e| self.layout_error(file, node, e, false);
             if self.layout(array, 0).map_err(layout)?.size >= super::layout::MAX_MEMORY {

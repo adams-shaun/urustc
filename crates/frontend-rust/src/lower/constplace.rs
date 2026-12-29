@@ -411,6 +411,7 @@ impl Lower<'_> {
         if p.offset.checked_add(size).is_none_or(|end| end > object) {
             return Err(Stop::Fault(match p.len {
                 u64::MAX => super::constptr::ACCESS_BOUNDS,
+                _ if !self.is_distance(size.into()) => TOO_LONG,
                 _ if self.is_byte_sequence(target, p.offset, t) => SEQUENCE_BOUNDS,
                 _ => RANGE_BOUNDS,
             }));
@@ -514,6 +515,7 @@ impl Lower<'_> {
         }
         if addend.checked_add(size).is_none_or(|end| end > object) {
             return Err(Stop::Fault(match wide {
+                true if !self.is_distance(size.into()) => TOO_LONG,
                 true if self.is_byte_sequence(target, addend, referent) => SEQUENCE_BOUNDS,
                 true => RANGE_BOUNDS,
                 false => super::constptr::ACCESS_BOUNDS,

@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-objects-too-big/main.rs",
-  "source_sha256": "3f6216ff8d4eb49f89f31317429feda8b04004ab2bea93701f3fdca64a673afd",
+  "source_sha256": "3c4e6526926d43646a72b03b423dc45cea10976a9504dd61eb771b2b9111481f",
   "opponents": [
     {
       "cfg": "ARRAY",
@@ -66,10 +66,6 @@
     {
       "cfg": "EXTERN",
       "oracle": "extern static is too large for the target architecture"
-    },
-    {
-      "cfg": "MEMORY",
-      "oracle": "constant evaluation runs out of memory"
     }
   ],
   "stdout": "2 4\n7 false\ntrue 2\n"

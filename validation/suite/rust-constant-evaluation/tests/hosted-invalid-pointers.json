@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-invalid-pointers/main.rs",
-  "source_sha256": "95d575d7ada00b4fce48a93fb8d4fbb353407f750ef70263290335df6584dad3",
+  "source_sha256": "23cf97d924a5ee4d58ca6c334ae78dc26915a444a07583dc41eb4d9b81da7493",
   "opponents": [
     {
       "cfg": "NOWHERE",
@@ -66,6 +66,10 @@
     {
       "cfg": "FUNCTION",
       "oracle": "constant function pointer does not address a function"
+    },
+    {
+      "cfg": "TOO_MANY_BYTES",
+      "oracle": "constant slice is bigger than any object"
     }
   ],
   "stdout": "[] None [5, 7] true false\n7 1 2\n0\n"

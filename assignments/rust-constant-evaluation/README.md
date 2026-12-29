@@ -219,8 +219,9 @@ to such a type is fine. The error comes from what needs the layout, such as a
 value, `size_of`, a step of a pointer, or an empty array of such elements.
 Compute sizes with arithmetic that saturates, or the size of a huge type wraps
 to a small one. A constant fails only when it evaluates such an operation, a
-function when it is compiled. An object of 2^46 bytes or more may exist in a
-run, but not in the evaluator's memory.
+function when it is compiled. The bound is the target's in a length too. An
+object of 2^46 bytes or more may exist in a run, but [not in the evaluator's
+memory](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-constants-without-memory/main.rs).
 
 An [enum with a `repr`](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-enum-tags/main.rs)
 keeps its tag, even when it has one variant. The tag is one of the value's
@@ -231,7 +232,8 @@ not for other tags. The tag of a variant with an uninhabited field is an error
 too.
 
 [Each pointer in a constant's value](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-invalid-pointers/main.rs)
-is checked with its metadata. A slice must not be bigger than any object. A
+is checked with its metadata. A slice must not be bigger than any object. Check
+that before its end, on a 32-bit target as well. A
 vtable must belong to the trait that the type names, also when the pointer is
 raw, is upcast or is asked for the size of its referent; auto traits do not
 count. A `Box` is checked as a mutable reference. What either points to must
