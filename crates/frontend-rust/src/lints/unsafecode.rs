@@ -99,9 +99,18 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
     }
     let mut found = Vec::new();
     let k = linter.k;
+    // (Another crate's macros, `format!` for one, write most of it.)
+    let is_suspect = |linter: &Linter<'_>, file: u32| {
+        (0..)
+            .zip(k.files[file as usize].ast.nodes())
+            .any(|(at, node)| {
+                unsafe_node(linter, file, NodeId::from_index(at)).is_some()
+                    && !linter.is_foreign(Lint::UnsafeCode, (file, node.span.lo))
+            })
+    };
     // The items of external blocks, which declare no code.
     let mut foreign = FxMap::default();
-    nodes::visit(linter, |file, node| {
+    let mut look = |linter: &Linter<'_>, file: u32, node: NodeId| {
         let source = &k.files[file as usize];
         if let Kind::Item(id) = source.ast.node(node).kind
             && let ItemKind::ExternBlock { items, .. } = source.ast.item(id).kind
@@ -119,11 +128,19 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
         {
             found.push((file, node, what));
         }
-    });
+    };
+    for file in nodes::units(linter) {
+        if is_suspect(linter, file) {
+            nodes::visit_unit(linter, file, |node| look(linter, file, node));
+        }
+    }
     let mut around = Nodes::default();
     for (file, node, what) in found {
-        let levels = around.levels(linter, file, node)?;
         let at = k.files[file as usize].ast.node(node).span.lo;
+        if linter.is_foreign(Lint::UnsafeCode, (file, at)) {
+            continue;
+        }
+        let levels = around.levels(linter, file, node)?;
         linter.report(&levels, Lint::UnsafeCode, LintError::new(file, at, what))?;
     }
     Ok(())

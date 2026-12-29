@@ -90,7 +90,7 @@ impl Linter<'_> {
         let root_file = self.k.modules[self.k.root_of_crate(krate) as usize].file;
         let edition = self.k.edition_of(root_file);
         match &self.expanded.state.config.session {
-            Some(session) if session.krate == krate => session.lints.base(edition),
+            Some(session) if session.krate == krate => self.expanded.state.own_levels(edition),
             _ => Levels {
                 cap: self.cap,
                 ..Levels::for_edition(edition)

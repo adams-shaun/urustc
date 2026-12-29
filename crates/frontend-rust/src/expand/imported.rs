@@ -21,7 +21,7 @@ use crate::attr::{AttrInput, AttrKind};
 use crate::lexer::{Span, TokenKind};
 use crate::lints::{Level, Lint};
 use crate::names::intern::NameId;
-use crate::names::{Crate, NONE, Ns};
+use crate::names::{Crate, NONE, Ns, node_key};
 use crate::syntax::NodeId;
 use crate::tree::NodeKind;
 
@@ -61,11 +61,33 @@ impl State {
     }
 
     /// The lint chain link of attributed node `node` of unit `file`, or
-    /// [`NONE`] (a rare query: one scan of the chain).
+    /// [`NONE`]. While the crate expands, the query is rare: one scan of the
+    /// chain.
     pub fn link_of(&self, file: u32, node: NodeId) -> u32 {
-        (self.lint_chain.iter())
-            .rposition(|link| link.file == file && link.node == node)
-            .map_or(NONE, |at| at as u32)
+        if !self.is_settled() {
+            return (self.lint_chain.iter())
+                .rposition(|link| link.file == file && link.node == node)
+                .map_or(NONE, |at| at as u32);
+        }
+        let links = self.links.get_or_init(|| {
+            let links = (0..).zip(&self.lint_chain);
+            links
+                .map(|(at, link)| (node_key(link.file, link.node.index()), at))
+                .collect()
+        });
+        let key = node_key(file, node.index());
+        links.get(&key).copied().unwrap_or(NONE)
+    }
+
+    /// The levels that the command line gives the crate it compiles, of
+    /// `edition`.
+    pub(crate) fn own_levels(&self, edition: crate::edition::Edition) -> crate::lints::Levels {
+        let session = self.config.session.as_ref().expect("a command line");
+        let base = || session.lints.base(edition);
+        match self.own_levels.get_or_init(|| (edition, base())) {
+            (of, levels) if *of == edition => *levels,
+            _ => base(),
+        }
     }
 
     /// The innermost lint chain link around `offset` of unit `file`, or
@@ -111,7 +133,7 @@ impl State {
         };
         match &self.config.session {
             Some(session) if krate.is_none_or(|krate| krate == session.krate) => {
-                session.lints.base(edition)
+                self.own_levels(edition)
             }
             _ => crate::lints::Levels::capped(self.config.cap_lints, edition),
         }

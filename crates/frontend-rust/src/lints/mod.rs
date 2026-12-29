@@ -423,6 +423,8 @@ pub struct Linter<'a> {
     held: std::cell::RefCell<Option<Vec<Held>>>,
     /// Single-pass index of enabled attribute owners for layer scans.
     pub(crate) layer_index: std::cell::OnceCell<docattrs::LayerIndex>,
+    /// By unit, the node and the definition of each that is no binding.
+    nodes_of_defs: std::cell::OnceCell<FxMap<u32, Vec<(u32, u32)>>>,
     /// Memoized `#[doc(hidden)]` bit per definition.
     doc_hidden: FxMap<u32, bool>,
     /// Where the nodes that lints ask about stand.
@@ -509,6 +511,7 @@ impl<'a> Linter<'a> {
             frames: Vec::new(),
             held: Default::default(),
             layer_index: std::cell::OnceCell::new(),
+            nodes_of_defs: std::cell::OnceCell::new(),
             doc_hidden: FxMap::default(),
             places: Default::default(),
         }

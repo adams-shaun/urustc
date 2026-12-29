@@ -32,6 +32,10 @@ impl State {
         self.effects.settled = true;
     }
 
+    pub(super) fn is_settled(&self) -> bool {
+        self.effects.settled
+    }
+
     /// Notes that collection starts, after expansion may have changed the
     /// syntax. Collecting changes none.
     pub(crate) fn start_collection(&self) {

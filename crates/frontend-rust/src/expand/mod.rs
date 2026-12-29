@@ -52,6 +52,7 @@ pub(crate) mod values;
 pub(crate) mod tests;
 
 use std::borrow::Cow;
+use std::sync::OnceLock;
 
 use crate::configuration::{Config, Effect};
 use crate::diagnostics::SourceError;
@@ -594,6 +595,10 @@ pub struct State {
     textual_cache: FxMap<u64, (u32, u32)>,
     /// The lint chain ([`imported::LintLink`]).
     pub(crate) lint_chain: Vec<imported::LintLink>,
+    /// The link of each attributed node, once the crate is expanded.
+    links: OnceLock<FxMap<u64, u32>>,
+    /// The lint levels of the command line, for the edition of its crate.
+    own_levels: OnceLock<(crate::edition::Edition, crate::lints::Levels)>,
     /// The deprecated macros in effect, by record: their notes and whether
     /// the note came from a deferred attribute value (a macro call), which
     /// only other crates see.
@@ -1941,6 +1946,8 @@ pub fn expand_crate(
         def_epoch: FxMap::default(),
         textual_cache: FxMap::default(),
         lint_chain: Vec::new(),
+        links: OnceLock::new(),
+        own_levels: OnceLock::new(),
         deprecated: FxMap::default(),
         unstable: FxMap::default(),
         staged: false,

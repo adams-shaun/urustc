@@ -28,16 +28,23 @@ impl Unit {
     fn new(linter: &Linter<'_>, file: u32) -> Unit {
         let k = linter.k;
         let ast = &k.files[file as usize].ast;
-        let own = k.own_defs().filter(|&def| {
-            let def = &k.defs[def as usize];
-            let local = matches!(def.kind, DefKind::Local | DefKind::Parameter);
-            def.file == file && def.node != NONE && !local
+        let nodes = linter.nodes_of_defs.get_or_init(|| {
+            let mut nodes: FxMap<u32, Vec<(u32, u32)>> = FxMap::default();
+            for at in k.own_defs() {
+                let def = &k.defs[at as usize];
+                let local = matches!(def.kind, DefKind::Local | DefKind::Parameter);
+                if def.node != NONE && !local {
+                    nodes.entry(def.file).or_default().push((def.node, at));
+                }
+            }
+            nodes
         });
+        let own = nodes.get(&file).into_iter().flatten().copied();
         let module = k.modules.iter().find(|module| module.file == file);
         Unit {
             file,
             parent: parents(ast, ast.root()),
-            defs: own.map(|def| (k.defs[def as usize].node, def)).collect(),
+            defs: own.collect(),
             module: module
                 .map(|module| module.def)
                 .filter(|&def| def != NONE)

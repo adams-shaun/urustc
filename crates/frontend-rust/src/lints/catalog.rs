@@ -15,6 +15,9 @@ macro_rules! lints {
         /// Every lint, in the order of the variants.
         pub(super) static LINTS: [Lint; COUNT] = [$(Lint::$lint,)*];
 
+        /// The name of each.
+        const NAMES: [&str; COUNT] = [$($name,)*];
+
         /// The number of lints.
         pub(super) const COUNT: usize = [$(Level::$level,)*].len();
 
@@ -280,7 +283,7 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
         "nonstandard_style" | "bad_style" => &[Lint::NonCamelCaseTypes],
         // The group `let_underscore` has no drop guards.
         "let_underscore" => &[Lint::LetUnderscoreLock],
-        _ => match LINTS.iter().position(|lint| lint.name() == name) {
+        _ => match NAMES.iter().position(|&known| known == name) {
             Some(at) if LINTS[at] != Lint::UnsafePanicHandlers => &LINTS[at..at + 1],
             Some(_) => &[],
             // A lint's former name.
