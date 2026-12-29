@@ -158,6 +158,10 @@ impl Eval<'_, '_> {
     /// Refuses variant `v`'s value, which a source body's expression
     /// `node` makes, when it has a `const` destructor.
     pub(super) fn construct_owned(&self, file: u32, node: NodeId, v: u32) -> EResult<()> {
+        if !self.cx.drops.registered && self.cx.destructs_const(file) {
+            self.cx.anon.missing_drops.set(true);
+            return Err(self.error(file, node, NOT_CONSTANT));
+        }
         match self.const_destructor(v) && self.cx.destructs_const(file) {
             true => Err(self.error(file, node, NOT_CONSTANT)),
             false => Ok(()),

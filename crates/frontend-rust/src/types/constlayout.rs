@@ -1621,6 +1621,10 @@ impl Eval<'_, '_> {
                 if def == adts.manually_drop {
                     return Ok(false);
                 }
+                if !self.cx.drops.registered {
+                    self.cx.anon.missing_drops.set(true);
+                    return Err(NOT_CONSTANT.into());
+                }
                 if adt.drop != NONE || adt.is_union {
                     return Ok(adt.drop != NONE);
                 }

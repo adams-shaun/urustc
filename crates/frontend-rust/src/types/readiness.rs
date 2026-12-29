@@ -768,6 +768,35 @@ impl Cx<'_> {
         })
     }
 
+    /// Maps each member of ready trait impl `at`'s trait to the impl's own
+    /// of its name, which the impl check then does with its checks.
+    pub(super) fn name_members(&mut self, at: u32) {
+        let imp = &self.out.traits.impls[at as usize];
+        let Some(&t) = self.out.traits.of_def.get(&imp.tref.def) else {
+            return;
+        };
+        let name = |def: u32| self.k.defs[def as usize].name;
+        let mapped = (self.out.traits.decls[t as usize].members.iter())
+            .map(|&m| {
+                let own = imp.defined.iter().find(|&&own| name(own) == name(m));
+                (m, own.copied().unwrap_or(crate::names::NONE))
+            })
+            .collect();
+        self.out.traits.impls[at as usize].members = mapped;
+    }
+
+    /// Makes the crate's destructors known, which an early evaluation asks
+    /// for (`needs_drop::<S>()` in a field's type).
+    pub(super) fn ready_destructors(&mut self) -> TResult<()> {
+        let source = self.drops.source_trait;
+        self.ready_trait(source)?;
+        for at in self.impls_naming(source) {
+            self.name_members(at);
+        }
+        self.register_source_drops();
+        Ok(())
+    }
+
     /// The trait impls whose header names `trait_def`, in definition
     /// order (one scan of every impl serves every trait).
     pub(super) fn impls_naming(&mut self, trait_def: u32) -> Vec<u32> {

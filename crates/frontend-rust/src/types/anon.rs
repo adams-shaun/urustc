@@ -113,6 +113,9 @@ pub struct AnonState {
     /// The aggregate whose unelaborated fields stopped the last solve's
     /// constant layout ([`super::constlayout`]).
     pub missing_fields: Shared<Option<u32>>,
+    /// Whether the last solve stopped at a type's destructor before the
+    /// `Drop` impls are known ([`Cx::ready_destructors`]).
+    pub missing_drops: Shared<bool>,
     /// Whether the argument being typed reads a constant whose type names
     /// a lifetime.
     pub lifetimes: bool,
@@ -140,7 +143,7 @@ census!(AnonState {
     nested: solved;
     guarded: values open nesting too_deep failed checked const_typed checking declared forced
         headers_done early facts_sorted missing missing_import const_checked cast_deps
-        missing_fields lifetimes depth module range_family module_spans;
+        missing_fields missing_drops lifetimes depth module range_family module_spans;
 });
 
 /// The nesting of an aggregate const argument's value term, and the
@@ -443,6 +446,7 @@ impl Cx<'_> {
             self.index_facts();
             self.anon.missing.set(None);
             self.anon.missing_fields.set(None);
+            self.anon.missing_drops.set(false);
             self.anon.missing_import.set(None);
             let step = match resume {
                 true => self.resume_root(&mut solved, root),
@@ -456,6 +460,14 @@ impl Cx<'_> {
                     // ([`Cx::ready_fields`]).
                     if let Some(def) = self.anon.missing_fields.take() {
                         if let Err(error) = self.ready_fields(def) {
+                            solved.reopen();
+                            break Err(error);
+                        }
+                        resume = true;
+                        continue;
+                    }
+                    if self.anon.missing_drops.take() {
+                        if let Err(error) = self.ready_destructors() {
                             solved.reopen();
                             break Err(error);
                         }

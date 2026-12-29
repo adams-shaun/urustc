@@ -81,11 +81,13 @@ pub struct DropImpls {
     /// A source core's `#[lang = "drop"]` trait, its own or imported;
     /// `NONE` otherwise.
     pub source_trait: u32,
+    /// Whether the destructors of `source_trait`'s impls are recorded.
+    pub registered: bool,
 }
 
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
 census!(DropImpls {
-    guarded: impls members methods selfs associated inverse source_trait;
+    guarded: impls members methods selfs associated inverse source_trait registered;
 });
 
 impl Cx<'_> {
@@ -104,6 +106,7 @@ impl Cx<'_> {
     /// [`Self::check_drop_impl`] records the course's: its `drop` member
     /// (a default body is none), the impl parameters' aggregate ordinals.
     pub fn register_source_drops(&mut self) {
+        self.drops.registered = true;
         self.register_source_drops_of(self.drops.source_trait, 0);
     }
 
@@ -230,6 +233,7 @@ impl Cx<'_> {
             false => None,
         }
         .unwrap_or(NONE);
+        self.drops.registered = self.drops.source_trait == NONE;
         let mut by_scope = FxMap::default();
         for (def, d) in k
             .own_defs()

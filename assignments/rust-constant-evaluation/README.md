@@ -163,6 +163,12 @@ of [a local, a field or an array's elements](../../validation/suite/rust-constan
 Unless a cast changed the pointee, the storage has the type that the pointer names.
 Bytes that were never written are an error when the slice reads them.
 
+The value of `needs_drop::<T>()` depends on impls that no path names. A
+[length in a struct or a static's type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-destructors-in-lengths/main.rs)
+is evaluated before the impls are checked: find the crate's `Drop` impls when
+the first such value asks for them. Without them the answer is `false`, and
+the program has a wrong length and no error.
+
 Some intrinsics of core have a body, for compilers that don't know them.
 Evaluate the call yourself, as for one without a body. A crate that
 [calls `rotate_left` in a `const fn`](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-imported-rotations/bits.rs)
