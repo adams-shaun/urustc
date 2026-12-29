@@ -43,6 +43,11 @@ pub struct Scratch {
     pub local_slots: Vec<u32>,
     /// The object slot holding each aggregate body value, or [`NONE`].
     pub val_slots: Vec<u32>,
+    /// The slot holding a non-stored scalar temporary when borrowed or
+    /// dereferenced outside its definition block, or [`NONE`].
+    pub borrow_slots: Vec<u32>,
+    /// The body block in which each value was lowered, or [`NONE`].
+    pub val_blocks: Vec<u32>,
     /// The address of each formed projection.
     pub proj_addrs: Vec<super::aggr::At>,
     /// Where each slice or `str` projection's length lives.
@@ -517,6 +522,10 @@ impl Lower<'_> {
         self.f.vals.resize(values, None);
         self.f.val_slots.clear();
         self.f.val_slots.resize(values, NONE);
+        self.f.borrow_slots.clear();
+        self.f.borrow_slots.resize(values, NONE);
+        self.f.val_blocks.clear();
+        self.f.val_blocks.resize(values, NONE);
         self.f.proj_addrs.clear();
         let none = super::aggr::At {
             addr: super::aggr::Addr::None,
@@ -658,6 +667,7 @@ impl Lower<'_> {
                 StmtKind::Value(value) => {
                     let operand = self.rvalue(frame, value, stmt.source)?;
                     self.f.vals[value as usize] = operand;
+                    self.f.val_blocks[value as usize] = self.f.block;
                     if self.stored_temporary(value) {
                         self.store_temporary(frame, value, operand);
                     }
@@ -979,16 +989,26 @@ impl Lower<'_> {
         {
             let ty = self.b.values[frame.values + t as usize].ty;
             if let Repr::Scalar(native) = self.repr_at(frame, ty, node)? {
-                let mut slot = self.f.val_slots[t as usize];
+                let same_block = self.f.val_blocks[t as usize] == self.f.block;
+                let mut slot = if same_block {
+                    self.f.val_slots[t as usize]
+                } else {
+                    self.f.borrow_slots[t as usize]
+                };
                 if slot == NONE {
                     slot = self.slot(native);
-                    self.f.val_slots[t as usize] = slot;
+                    if same_block {
+                        self.f.val_slots[t as usize] = slot;
+                    } else {
+                        self.f.borrow_slots[t as usize] = slot;
+                    }
                 }
                 self.emit(Inst::Store {
                     ty: native,
                     value: operand,
                     slot,
                 });
+                return Ok(Some(self.slot_addr(slot)));
             }
         }
         let at = self.place_at(frame, place, node)?;
