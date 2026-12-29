@@ -370,6 +370,10 @@ impl Eval<'_, '_> {
                 )),
                 Err(error) => Err(self.layout_error(file, node, error, false)),
             },
+            ("variant_count", []) if targs.len() == 1 => match self.variant_count(targs[0]) {
+                Ok(count) => Ok(Value::Int(u128::from(count), IntTy::Usize)),
+                Err(error) => Err(self.layout_error(file, node, error, false)),
+            },
             // `builtin # offset_of`'s step called directly.
             ("offset_of", &[Value::Int(variant, _), Value::Int(field, _)]) if targs.len() == 1 => {
                 let (Ok(variant), Ok(field)) = (u32::try_from(variant), u32::try_from(field))

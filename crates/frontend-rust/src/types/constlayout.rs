@@ -860,6 +860,17 @@ impl Eval<'_, '_> {
         }
     }
 
+    /// How many variants `m` has (`mem::variant_count`): one of a struct or
+    /// union, and none of a type that is not nominal.
+    pub(super) fn variant_count(&self, m: MTy) -> LResult<u32> {
+        let m = self.resolve(m).ok_or(NOT_CONSTANT)?;
+        let TyKind::Adt { def, .. } = self.cx.out.types.kind(m.ty) else {
+            return Ok(0);
+        };
+        let a = self.adt_index(def)?;
+        Ok(self.cx.out.records.adts[a as usize].count)
+    }
+
     /// Aggregate `def`'s index, when its fields are elaborated (else the
     /// early evaluation elaborates them and resumes,
     /// [`super::anon`]'s `missing_fields`). One whose fields are being

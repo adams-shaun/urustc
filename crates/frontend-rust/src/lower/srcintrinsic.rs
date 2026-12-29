@@ -94,6 +94,20 @@ impl Lower<'_> {
                 let (slice, index) = (at(slice)?, bits_of(at(index)?) as u64);
                 return self.ev_unchecked_element(t.ok_or(Stop::Unsupported)?, slice, index);
             }
+            ("compare_bytes", &[a, b, bytes]) => {
+                let at = |x| e.vals.get(x).cloned().ok_or(Stop::Unsupported);
+                let (a, b, bytes) = (at(a)?, at(b)?, bits_of(&at(bytes)?) as u64);
+                let order = self.ev_compare_bytes(e, (&a, &b), (bytes, 1))?;
+                return Ok(Value::scalar(u128::from(order as i32 as u32), 4));
+            }
+            ("raw_eq", &[a, b]) => {
+                let t = self.typed.types.list(targs).first().copied();
+                let layout = self.typed.layouts.get(t.ok_or(Stop::Unsupported)?);
+                let shape = (layout.size, u64::from(layout.align));
+                let at = |x| e.vals.get(x).cloned().ok_or(Stop::Unsupported);
+                let order = self.ev_compare_bytes(e, (&at(a)?, &at(b)?), shape)?;
+                return Ok(Value::scalar(u128::from(order.is_eq()), 1));
+            }
             // A `TypeId`'s words are no numbers here.
             ("type_id_eq", &[a, b]) => {
                 let (a, b) = (
@@ -263,7 +277,6 @@ impl Lower<'_> {
                 let hash = self.type_id_bits(e.frame.values as u32 + callee, t);
                 Ok(Value::new(self.type_id_words(hash)))
             }
-            // Its words are no numbers here.
             // Whether destroying a value runs code (`mem::needs_drop`'s
             // inline constant, hashbrown's `T::NEEDS_DROP`).
             ("needs_drop", &[t], &[]) => {

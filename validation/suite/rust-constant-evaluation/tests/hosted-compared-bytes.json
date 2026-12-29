@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-compared-bytes/main.rs",
+  "source_sha256": "94ca6d176e9c067484432798197e62c545eee54b55ecb05828a5f2f271f48dc7",
+  "opponents": [
+    {
+      "cfg": "PADDING",
+      "oracle": "constant union scalar read uses uninitialized bytes"
+    },
+    {
+      "cfg": "UNWRITTEN",
+      "oracle": "constant union scalar read uses uninitialized bytes"
+    },
+    {
+      "cfg": "ADDRESS",
+      "oracle": "constant scalar read cannot turn symbolic pointer bytes into a number"
+    },
+    {
+      "cfg": "PAST_END",
+      "oracle": "constant byte access is outside allocation bounds"
+    },
+    {
+      "cfg": "NOWHERE",
+      "oracle": "constant pointer has no allocation provenance"
+    },
+    {
+      "cfg": "UNALIGNED",
+      "oracle": "constant raw byte access is unaligned"
+    },
+    {
+      "cfg": "CODE",
+      "oracle": "constant byte access is outside allocation bounds"
+    },
+    {
+      "cfg": "LENGTH",
+      "oracle": "constant byte access is outside allocation bounds"
+    }
+  ],
+  "stdout": "[-1, 1, 0, 1, 0] (true, false, true) 4\ntrue false\n",
+  "rustc_bootstrap": true
+}

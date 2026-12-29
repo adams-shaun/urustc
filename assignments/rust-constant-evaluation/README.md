@@ -247,6 +247,11 @@ that no constant depends on the hash, and they become its numbers in the
 program's data. [Comparing two](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-type-ids/main.rs)
 asks which type all the words name.
 
+[Memory compared by its bytes](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-compared-bytes/main.rs)
+must hold numbers: a pointer's bytes, padding and bytes never written have
+none. The access is checked before the first byte is, so that two ranges which
+differ early are still both in their objects.
+
 [No value has an empty type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-empty-types-in-constants/main.rs).
 A union's field or a pointer may name a place of one, but reading that place
 is an error, also when nothing uses the result.

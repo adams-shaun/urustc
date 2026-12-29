@@ -35,11 +35,13 @@ use super::consteval::{Base, CPlace, EResult, Eval, Stop, Value, bits_of};
 use super::data::{MAX_WRITES, Permit, Target, Write};
 use crate::bodies::Rvalue;
 use crate::configuration::Platform;
+use crate::literal::IntTy;
 use crate::names::library::{
     PTR_COPY, PTR_COPY_NONOVERLAPPING, PTR_READ, PTR_READ_UNALIGNED, PTR_WRITE, PTR_WRITE_BYTES,
     PTR_WRITE_UNALIGNED,
 };
-use crate::types::ty::{TyId, TyKind, UNIT};
+use crate::types::ty::{TyId, TyKind, UNIT, int_ty};
+use std::cmp::Ordering;
 
 pub(super) const READ_UNALIGNED: &str = "constant raw pointer read is unaligned";
 pub(super) const WRITE_UNALIGNED: &str = "constant raw pointer write is unaligned";
@@ -236,6 +238,39 @@ impl Lower<'_> {
         let p = moved(pointer(ptr), offset);
         self.access(p, size, ACCESS_BOUNDS)?;
         self.write_through(p, size, (UNIT, Value::new(stored)))
+    }
+
+    /// How the `bytes` bytes at pointer value `a` and those at `b` compare,
+    /// each an initialized number and at an address aligned to `align`
+    /// (`compare_bytes`, `raw_eq`).
+    pub(super) fn ev_compare_bytes(
+        &mut self,
+        e: &Eval,
+        (a, b): (&[Write], &[Write]),
+        (bytes, align): (u64, u64),
+    ) -> EResult<Ordering> {
+        let sides = [pointer(a), pointer(b)];
+        for p in sides {
+            self.access(p, bytes, ACCESS_BOUNDS)?;
+            self.check_align(p, align, READ_UNALIGNED)?;
+        }
+        let (number, mut order) = (int_ty(IntTy::U128), Ordering::Equal);
+        for at in (0..bytes).step_by(16) {
+            let size = (bytes - at).min(16);
+            let mut words = [0; 2];
+            for (word, p) in words.iter_mut().zip(sides) {
+                let Some(place) = self.access(moved(p, at), size, ACCESS_BOUNDS)? else {
+                    continue;
+                };
+                self.forge_view();
+                let read = self.ev_read(e, place, size)?;
+                let read = self.view_read(place, number, size, read);
+                self.check_scalar(number, &read)?;
+                *word = bits_of(&read).swap_bytes();
+            }
+            order = order.then(words[0].cmp(&words[1]));
+        }
+        Ok(order)
     }
 
     /// Faults with `message` unless pointer `p` is aligned to `need`.
