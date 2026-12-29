@@ -2919,6 +2919,7 @@ fn prepare_program_optimization(
     for function in program.functions.iter_mut() {
         if let Some(body) = function.body.get_mut() {
             word_offsets::sign_offsets(body)?;
+            word_offsets::shorten_offsets(body)?;
         }
     }
     if options.merge_functions {

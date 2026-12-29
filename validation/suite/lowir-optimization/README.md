@@ -1529,6 +1529,11 @@ these sums and into the addresses, as for a counter that became wider. Then all
 four are steps from one address, and a vector can take them. For an access
 without a vector, the constant can go into the offset of the instruction.
 
+In `815-an-index-in-32-bits` (`tests/regression/o2`), C++ computes the distance to
+an element in 64 bits, where an address has 32. Addresses wrap there, so only the
+lower half counts. Leave the extension out and multiply in 32 bits, or let the
+size of the element say the factor. Keep a product that is not an index.
+
 In `763-counters-end-with-their-loop` (`tests/regression/o3`), a loop moves on a
 position that the code around it uses too. An engine for WebAssembly gives the
 values that phis join one place, which can be in memory in a large function.

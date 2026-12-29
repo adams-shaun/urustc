@@ -1,0 +1,22 @@
+target wasm32 1
+
+function @element(%numbers : ptr, %at : u32) -> i32 [no_inline=yes] {
+  block ^entry:
+    %place = index inbounds i32 %numbers, %at
+    %number = load i32 %place
+    return i32 %number
+}
+function @field(%records : ptr, %at : i32) -> i32 [no_inline=yes] {
+  block ^entry:
+    %t1 = binary mul i32 %at, 12
+    %record = index i8 %records, %t1
+    %place = index i8 %record, 8
+    %number = load i32 %place
+    return i32 %number
+}
+function @product(%at : u32) -> i64 [no_inline=yes] {
+  block ^entry:
+    %wide = convert zext i64 u32 %at
+    %distance = binary mul i64 %wide, 12
+    return i64 %distance
+}

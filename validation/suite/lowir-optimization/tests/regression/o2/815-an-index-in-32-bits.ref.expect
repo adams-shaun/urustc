@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+none(/i64/) in @element
+count(/index \S+ i32 %numbers, %at/) == 1 in @element
+none(/i64/) in @field
+count(/binary mul i32 %at, 12/) == 1 in @field
+count(/binary mul i64/) == 1 in @product
