@@ -15,10 +15,42 @@ use super::ty::{List, Subst, TyId, TyKind, Types};
 use super::{TResult, TypeError};
 use crate::names::{FxSet, NONE};
 
-/// The most aggregate instances.
-pub const MAX_RECORDS: usize = 100_000;
+/// The most aggregate instances across one crate.
+pub const MAX_RECORDS: usize = 2_000_000;
+/// The deepest by-value instantiation chain or type-argument nesting before
+/// rejecting a growing polymorphic aggregate (rustc E0320).
+pub const MAX_DEPTH: usize = 256;
 
 const RECORD_LIMIT: &str = "generic aggregate instantiation exceeds its limit";
+
+/// Whether any type argument in `args` nests aggregates, tuples, or arrays
+/// deeper than `limit` (a growing projection instantiation left in `types`).
+fn exceeds_nesting(types: &Types, args: List, limit: usize) -> bool {
+    let mut stack: Vec<(TyId, usize)> = types.list(args).iter().map(|&t| (t, 1)).collect();
+    let mut best: crate::names::FxMap<TyId, usize> = crate::names::FxMap::default();
+    while let Some((t, depth)) = stack.pop() {
+        if depth > limit {
+            return true;
+        }
+        if best.get(&t).is_some_and(|&seen| seen >= depth) {
+            continue;
+        }
+        best.insert(t, depth);
+        match types.kind(t) {
+            TyKind::Adt { targs, .. } if targs != List::EMPTY => {
+                stack.extend(types.list(targs).iter().map(|&child| (child, depth + 1)));
+            }
+            TyKind::Tuple(list) if list != List::EMPTY => {
+                stack.extend(types.list(list).iter().map(|&child| (child, depth + 1)));
+            }
+            TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } => {
+                stack.push((elem, depth + 1));
+            }
+            _ => {}
+        }
+    }
+    false
+}
 pub const RECURSIVE: &str = "recursive generic aggregate storage";
 
 /// Adds the aggregates `roots` hold by value, through tuples and arrays,
@@ -84,8 +116,13 @@ impl Adts {
 
     /// Creates the records of the aggregate types on `work` (popped from
     /// its end) and of the storage they hold by value.
-    fn records_for(&mut self, mut work: Vec<TyId>, types: &mut Types) -> TResult<()> {
-        while let Some(ty) = work.pop() {
+    fn records_for(&mut self, roots: Vec<TyId>, types: &mut Types) -> TResult<()> {
+        let mut work: Vec<(TyId, usize)> = roots.into_iter().map(|ty| (ty, 0)).collect();
+        let mut children = Vec::new();
+        while let Some((ty, depth)) = work.pop() {
+            if depth > MAX_DEPTH {
+                return Err(TypeError::new(0, 0, RECORD_LIMIT));
+            }
             let TyKind::Adt { def, targs, .. } = types.kind(ty) else {
                 continue;
             };
@@ -107,7 +144,8 @@ impl Adts {
                 self.recorded.push(ty);
                 continue;
             }
-            if self.inst_key.len() >= MAX_RECORDS {
+            if self.inst_key.len() >= MAX_RECORDS || exceeds_nesting(types, erased_args, MAX_DEPTH)
+            {
                 return Err(TypeError::new(0, 0, RECORD_LIMIT));
             }
             let record = self.copy_record(types, template, erased, erased_args);
@@ -122,12 +160,14 @@ impl Adts {
                 continue;
             };
             let fields = &self.fields[first.first as usize..(last.first + last.count) as usize];
+            children.clear();
             stored(
                 types,
                 fields.iter().map(|f| f.ty).collect(),
                 false,
-                &mut work,
+                &mut children,
             );
+            work.extend(children.drain(..).map(|child| (child, depth + 1)));
         }
         Ok(())
     }
