@@ -860,8 +860,7 @@ impl Body<'_, '_> {
                 Ok(ta)
             }
             (View::Closure(i1), View::Closure(i2)) if i1 != i2 => {
-                let sig = self.closure_sig_of(i1, ta);
-                let sig = self.instantiate_call(a, sig);
+                let sig = self.closure_lub_sig(a, i1, ta);
                 self.pointer_join(node, &[(a, i1, ta), (b, i2, tb)], sig)?;
                 Ok(sig)
             }

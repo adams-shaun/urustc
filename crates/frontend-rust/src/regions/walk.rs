@@ -2487,24 +2487,6 @@ impl<'r, 'a> Walk<'r, 'a> {
         Some(self.rx.rt.freshen(reached, &mut || g.var()))
     }
 
-    /// The type of another shape type checking coerced value `item` of
-    /// type `ty` to: a reborrow's, or a smart pointer's unsized one.
-    fn reshaped(&mut self, item: NodeId, ty: RTy) -> Option<RTy> {
-        let reached = self.facts(item).iter().find_map(|&(_, f)| match f {
-            Fact::Reborrow { borrow, .. } => self.is_reference(ty).then_some(borrow),
-            Fact::Adjust {
-                kind: AdjustKind::Unsize,
-                target,
-            } => Some(target),
-            _ => None,
-        })?;
-        if ty == NEVER {
-            return None;
-        }
-        let reached = self.import_type(reached, &mut false);
-        (self.rx.differs_beyond_regions(ty, reached)).then_some(reached)
-    }
-
     /// An operand evaluated without a target; a diverging one ends
     /// reachability.
     fn operand(&mut self, node: NodeId) -> Val {

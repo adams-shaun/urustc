@@ -619,8 +619,7 @@ impl Body<'_, '_> {
         let earlier = |id: u32| before.iter().map(|&e| (e, id, elem)).collect::<Vec<_>>();
         match (self.view(elem), self.view(t)) {
             (View::Closure(i1), View::Closure(i2)) if i1 != i2 => {
-                let sig = self.closure_sig_of(i1, elem);
-                let sig = self.instantiate_call(before[0], sig);
+                let sig = self.closure_lub_sig(before[0], i1, elem);
                 let mut branches = earlier(i1);
                 branches.push((item, i2, t));
                 self.pointer_join(node, &branches, sig)?;
@@ -1709,6 +1708,248 @@ impl Body<'_, '_> {
 }
 
 impl Body<'_, '_> {
+    /// The function-pointer signature two closures join at: an unexpected
+    /// closure whose parameters carry elided lifetimes promotes those fresh
+    /// regions to late-bound binders (`for<'a> fn(&'a mut T)`), matching
+    /// rustc's higher-ranked closure-to-fn-pointer coercion LUB.
+    pub(super) fn closure_lub_sig(&mut self, node: NodeId, id: u32, ty: T) -> T {
+        let sig = self.closure_sig_of(id, ty);
+        let sig = self.instantiate_call(node, sig);
+        let (unexpected, annotated) = {
+            let rec = &self.cx.out.closures.recs[id as usize];
+            (rec.unexpected, rec.annotated)
+        };
+        if !unexpected || annotated == 0 {
+            return sig;
+        }
+        let View::Function {
+            is_unsafe,
+            c_abi,
+            params,
+            result,
+        } = self.view(sig)
+        else {
+            return sig;
+        };
+        let n = self.inf.child_count(params, &self.cx.out.types);
+        let inputs: Vec<T> = (0..n)
+            .map(|at| self.inf.child(params, &self.cx.out.types, at))
+            .collect();
+        let mut vars: Vec<u32> = Vec::new();
+        for (at, &input) in inputs.iter().enumerate() {
+            if annotated & (1u32 << at.min(31)) == 0 {
+                continue;
+            }
+            self.collect_var_regions(input, &mut vars);
+        }
+        if vars.is_empty() {
+            return sig;
+        }
+        let inputs: Vec<T> = inputs
+            .into_iter()
+            .map(|input| self.bind_var_regions(input, &vars, 0))
+            .collect();
+        let result = self.bind_var_regions(result, &vars, 0);
+        self.inf
+            .function_abi(vars.len() as u32, &inputs, result, is_unsafe, c_abi)
+    }
+
+    fn collect_var_regions(&mut self, t: T, out: &mut Vec<u32>) {
+        let mut stack = vec![t];
+        while let Some(cur) = stack.pop() {
+            let cur = self.inf.shallow(cur);
+            if let Some(canon) = cur.as_canon() {
+                self.collect_canon_var_regions(canon, out);
+                continue;
+            }
+            match self.view(cur) {
+                View::Reference(_, region, referent) => {
+                    if let Some(id) = region.as_var()
+                        && region != Region::AUTOREF
+                        && !out.contains(&id)
+                    {
+                        out.push(id);
+                    }
+                    stack.push(referent);
+                }
+                View::Tuple(c) | View::Adt(_, c) => {
+                    let n = self.inf.child_count(c, &self.cx.out.types);
+                    for i in (0..n).rev() {
+                        stack.push(self.inf.child(c, &self.cx.out.types, i));
+                    }
+                }
+                View::Array(e, _) | View::Slice(e) | View::Pattern(e, _) | View::Pointer(_, e) => {
+                    stack.push(e);
+                }
+                View::ArrayN(e, _) => stack.push(e),
+                _ => {}
+            }
+        }
+    }
+
+    fn collect_canon_var_regions(&self, ty: ty::TyId, out: &mut Vec<u32>) {
+        let types = &self.cx.out.types;
+        match types.kind(ty) {
+            TyKind::Reference {
+                region, referent, ..
+            } => {
+                if let Some(id) = region.as_var()
+                    && region != Region::AUTOREF
+                    && !out.contains(&id)
+                {
+                    out.push(id);
+                }
+                self.collect_canon_var_regions(referent, out);
+            }
+            TyKind::Adt { args, targs, .. } => {
+                for &raw in types.list(args) {
+                    let r = Region::from_raw(raw);
+                    if let Some(id) = r.as_var()
+                        && r != Region::AUTOREF
+                        && !out.contains(&id)
+                    {
+                        out.push(id);
+                    }
+                }
+                for &t in types.list(targs) {
+                    self.collect_canon_var_regions(t, out);
+                }
+            }
+            TyKind::Tuple(items) => {
+                for &t in types.list(items) {
+                    self.collect_canon_var_regions(t, out);
+                }
+            }
+            TyKind::Array { elem, .. }
+            | TyKind::ArrayN { elem, .. }
+            | TyKind::Slice(elem)
+            | TyKind::Pointer { pointee: elem, .. } => self.collect_canon_var_regions(elem, out),
+            _ => {}
+        }
+    }
+
+    fn bind_var_regions(&mut self, t: T, vars: &[u32], depth: u32) -> T {
+        let cur = self.inf.shallow(t);
+        if let Some(canon) = cur.as_canon() {
+            let mapped = self.bind_canon_var_regions(canon, vars, depth);
+            return T::canon(mapped);
+        }
+        match self.view(cur) {
+            View::Reference(mutable, region, referent) => {
+                let region = match region
+                    .as_var()
+                    .and_then(|id| vars.iter().position(|&v| v == id))
+                {
+                    Some(index) => Region::bound(depth, index as u32),
+                    None => region,
+                };
+                let referent = self.bind_var_regions(referent, vars, depth);
+                self.inf.shape(Shape::Reference(mutable, region, referent))
+            }
+            View::Tuple(c) => {
+                let n = self.inf.child_count(c, &self.cx.out.types);
+                let items: Vec<T> = (0..n)
+                    .map(|i| {
+                        let child = self.inf.child(c, &self.cx.out.types, i);
+                        self.bind_var_regions(child, vars, depth)
+                    })
+                    .collect();
+                self.inf.tuple(&items)
+            }
+            View::Slice(e) => {
+                let e = self.bind_var_regions(e, vars, depth);
+                self.inf.shape(Shape::Slice(e))
+            }
+            View::Pointer(m, e) => {
+                let e = self.bind_var_regions(e, vars, depth);
+                self.inf.shape(Shape::Pointer(m, e))
+            }
+            _ => cur,
+        }
+    }
+
+    fn bind_canon_var_regions(&mut self, ty: ty::TyId, vars: &[u32], depth: u32) -> ty::TyId {
+        let kind = self.cx.out.types.kind(ty);
+        match kind {
+            TyKind::Reference {
+                mutable,
+                region,
+                referent,
+            } => {
+                let region = match region
+                    .as_var()
+                    .and_then(|id| vars.iter().position(|&v| v == id))
+                {
+                    Some(index) => Region::bound(depth, index as u32),
+                    None => region,
+                };
+                let referent = self.bind_canon_var_regions(referent, vars, depth);
+                self.cx.out.types.intern(TyKind::Reference {
+                    mutable,
+                    region,
+                    referent,
+                })
+            }
+            TyKind::Adt { def, args, targs } => {
+                let new_args: Vec<u32> = self
+                    .cx
+                    .out
+                    .types
+                    .list(args)
+                    .iter()
+                    .map(|&raw| {
+                        let r = Region::from_raw(raw);
+                        match r.as_var().and_then(|id| vars.iter().position(|&v| v == id)) {
+                            Some(index) => Region::bound(depth, index as u32).raw(),
+                            None => raw,
+                        }
+                    })
+                    .collect();
+                let old_targs: Vec<_> = self.cx.out.types.list(targs).to_vec();
+                let new_targs: Vec<_> = old_targs
+                    .into_iter()
+                    .map(|t| self.bind_canon_var_regions(t, vars, depth))
+                    .collect();
+                let args = self.cx.out.types.intern_list(&new_args);
+                let targs = self.cx.out.types.intern_list(&new_targs);
+                self.cx.out.types.intern(TyKind::Adt { def, args, targs })
+            }
+            TyKind::Tuple(items) => {
+                let old: Vec<_> = self.cx.out.types.list(items).to_vec();
+                let new: Vec<_> = old
+                    .into_iter()
+                    .map(|t| self.bind_canon_var_regions(t, vars, depth))
+                    .collect();
+                let items = self.cx.out.types.intern_list(&new);
+                self.cx.out.types.intern(TyKind::Tuple(items))
+            }
+            TyKind::Array {
+                elem,
+                len_lo,
+                len_hi,
+            } => {
+                let elem = self.bind_canon_var_regions(elem, vars, depth);
+                self.cx.out.types.intern(TyKind::Array {
+                    elem,
+                    len_lo,
+                    len_hi,
+                })
+            }
+            TyKind::Slice(elem) => {
+                let elem = self.bind_canon_var_regions(elem, vars, depth);
+                self.cx.out.types.intern(TyKind::Slice(elem))
+            }
+            TyKind::Pointer { mutable, pointee } => {
+                let pointee = self.bind_canon_var_regions(pointee, vars, depth);
+                self.cx
+                    .out
+                    .types
+                    .intern(TyKind::Pointer { mutable, pointee })
+            }
+            _ => ty,
+        }
+    }
+
     /// The value a field or index expression at `node` selects from: `t`
     /// below its references, whose count the node records.
     pub(super) fn autoderef(&mut self, node: NodeId, mut t: T) -> TResult<T> {
