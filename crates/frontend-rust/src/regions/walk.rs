@@ -600,9 +600,10 @@ impl<'r, 'a> Walk<'r, 'a> {
     /// binding declared without an initializer, before its assignments
     /// flow into it.
     fn fresh_pattern_type(&mut self, pat: NodeId) -> RTy {
-        let ty = self.node_type(pat);
-        let g = &mut self.rx.g;
-        self.rx.rt.freshen(ty, &mut || g.var())
+        match super::node_type(self.rx.typed, self.file, pat) {
+            Some(ty) => self.renewed(ty),
+            None => UNIT,
+        }
     }
 
     /// Calls `requires` for path `node`: what a type that the path writes

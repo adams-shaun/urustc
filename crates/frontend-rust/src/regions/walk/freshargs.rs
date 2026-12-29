@@ -171,6 +171,13 @@ impl Walk<'_, '_> {
         let Some(ty) = crate::regions::node_type(typed, self.file, node) else {
             return target;
         };
+        self.renewed(ty)
+    }
+
+    /// Type checking type `ty` with a fresh region in place of each, those
+    /// it left out of an aggregate or a closure too (`E` for `E<'_>`).
+    pub(super) fn renewed(&mut self, ty: ty::TyId) -> RTy {
+        let typed = self.rx.typed;
         let g = &mut self.rx.g;
         self.rx.rt.fill = true;
         self.rx.rt.fill_adts = true;

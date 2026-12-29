@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-variables-that-patterns-declare/main.rs",
+  "source_sha256": "0c36f6e861bbb8b57f406ce880260ef132b7e68155b20c44d0728f2ef6298216",
+  "opponents": [
+    {
+      "cfg": "longer",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "in_an_option",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "dropped_first",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "by_a_type",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "5\n0\nsize 4\n"
+}

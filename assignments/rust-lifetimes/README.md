@@ -45,6 +45,11 @@ before its place. `Err(e)?` may have no value, but
 [its error leaves the function](../../validation/suite/rust-lifetimes/tests/spec/hosted-errors-that-only-return/main.rs):
 require what the function's result needs of it.
 
+In `let (kept, count);` the variables get their values later. Infer their
+lifetimes [from all these values](../../validation/suite/rust-lifetimes/tests/spec/hosted-variables-that-patterns-declare/main.rs):
+the type of a first one, `Entry::Empty`, may name none although `Entry` has a
+lifetime parameter.
+
 Collect declared outlives bounds and well-formedness assumptions from signatures.
 Function bounds may constrain a lifetime-only type, such as `&'a u8: 'b` or
 `[&'a u8; 0]: 'b`. Decompose explicit type bounds through every referent and
