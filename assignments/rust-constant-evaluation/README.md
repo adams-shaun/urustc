@@ -52,6 +52,10 @@ evaluating checked constant bodies, and inspecting the resulting values.
   is not promoted. Ask this of a type with parameters as well: a `T` or a
   `Cell<*const T>` that is part of the value counts, a `*const T` or a
   `PhantomData<Cell<T>>` does not.
+  A [`ref` binding](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-promoted-bindings/main.rs)
+  borrows what its pattern matches. Promote a constant there under the same
+  rules, or `let ref last = 2; last` returns a pointer into the frame that the
+  function leaves.
   Arithmetic that overflows is still promoted. The code around it makes the
   check, so the promoted value wraps, and [the amount of a shift](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-promoted-shifts/main.rs)
   is taken modulo the width.

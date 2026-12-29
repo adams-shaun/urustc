@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-promoted-bindings/main.rs",
+  "source_sha256": "9f6606d8f5bf92db3fc5d730045ed8e420ddfe1702383ea051ca160b0f354e29",
+  "opponents": [
+    {
+      "cfg": "MUTABLE",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "DROPPED",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "PARTIAL",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "CELL",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "(2, 6, 5, 7) (4, 8)\n[Pair(2, 20), Pair(3, 30)]\n2 23\n5\n6\n"
+}

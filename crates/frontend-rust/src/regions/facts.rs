@@ -1065,13 +1065,14 @@ impl Retained {
         Retained::new(RTypes::new(), Vec::new(), FactsArenas::new())
     }
 
-    /// The borrows of promoted constant storage, by node key.
+    /// The borrows of promoted constant storage, by node key: those of
+    /// by-reference bindings too.
     pub fn promoted(&self) -> FxMap<u64, ()> {
         let mut out = FxMap::default();
         for body in &self.bodies {
             let (lo, hi) = body.nodes;
             for &(node, n) in &self.arenas.nodes[lo as usize..hi as usize] {
-                if n.promoted() {
+                if n.promoted() || n.const_ref() {
                     out.insert(crate::names::node_key(body.source.0, node), ());
                 }
             }
