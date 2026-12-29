@@ -4,6 +4,8 @@
 //! only a clobber names. A general register is its number as an
 //! [`AsmReg::Explicit`] family, whichever of its names is used.
 
+use crate::configuration::Platform;
+
 use super::{AsmReg, Held, RegClass, Units, numbered};
 
 pub(super) const CLASSES: [(&str, RegClass); 5] = [
@@ -18,8 +20,9 @@ pub(super) const CLASSES: [(&str, RegClass); 5] = [
 const FFR: u8 = 16;
 
 /// The register `name` names. The stack pointer, the frame pointer, the
-/// zero register and `x19` (LLVM's own) are no operands.
-pub(super) fn register(name: &str) -> Option<AsmReg> {
+/// zero register and `x19` (LLVM's own) are no operands, nor is `x18` on
+/// macOS, whose kernel may write it at any time.
+pub(super) fn register(name: &str, platform: Platform) -> Option<AsmReg> {
     let general = |family| AsmReg::Explicit { family, bits: 64 };
     let fixed = |class| move |number| AsmReg::Fixed { class, number };
     match name {
@@ -31,6 +34,7 @@ pub(super) fn register(name: &str) -> Option<AsmReg> {
     match prefix {
         "x" | "w" => numbered(name, prefix, 31)
             .filter(|number| !matches!(number, 19 | 29))
+            .filter(|&number| number != 18 || !platform.is_macos())
             .map(general),
         "v" | "b" | "h" | "s" | "d" | "q" | "z" => {
             numbered(name, prefix, 32).map(fixed(RegClass::Vreg))

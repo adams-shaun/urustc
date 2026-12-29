@@ -100,7 +100,7 @@ impl ModuleAssembler<'_> {
     }
 
     pub(super) fn fold_at(
-        out: &ObjectFile,
+        out: &mut ObjectFile,
         layout: &ModuleLayout,
         value: &mut ModuleValue,
         section: u32,
@@ -156,6 +156,7 @@ impl ModuleAssembler<'_> {
         if layout.crosses(plus_section, minus, plus) {
             return;
         }
+        out.keep_together(plus_section, plus, minus);
         value.bits = value.bits.wrapping_add(plus.wrapping_sub(minus));
         value.positive = kNoId;
         value.negative = kNoId;
@@ -201,7 +202,7 @@ impl ModuleAssembler<'_> {
     pub(super) fn literal_pool(
         out: &mut ObjectFile,
         layout: &mut ModuleLayout,
-        symbols: &ModuleSymbols,
+        symbols: &mut ModuleSymbols,
         active: &mut u32,
         pools: &OrderedMap<u32, RefCell<Vec<Literal>>>,
         section: u32,
@@ -298,7 +299,7 @@ impl ModuleAssembler<'_> {
                 if value.relocatable() {
                     if value.positive == kNoId
                         || section.kind.zeroed()
-                        || (is_darwin(self.target_) && (value.negative != kNoId || bytes != 8))
+                        || (is_darwin(self.target_) && value.negative == kNoId && bytes != 8)
                     {
                         return Err(cursor.fail_literal(b"module symbol data expression is unavailable for this section or target").into());
                     }
@@ -581,7 +582,7 @@ impl ModuleAssembler<'_> {
                 }
                 if value.positive == kNoId
                     || kind.zeroed()
-                    || (is_darwin(self.target_) && (value.negative != kNoId || word.bytes != 8))
+                    || (is_darwin(self.target_) && value.negative == kNoId && word.bytes != 8)
                 {
                     return Err(Error::from(BackendError::from_cstr(
                         c"module symbol data expression is unavailable for this section or target",
@@ -634,10 +635,10 @@ impl ModuleAssembler<'_> {
                     && minus_section != object::kUndefinedSection
                     && minus_section != object::kCommonSection
                 {
-                    let bits = positive
-                        .value
-                        .wrapping_sub(minus_value)
-                        .wrapping_add(addend);
+                    let plus = positive.value;
+                    self.out_.keep_together(minus_section, plus, minus_value);
+                    let section = &mut self.out_.sections[word.section as usize];
+                    let bits = plus.wrapping_sub(minus_value).wrapping_add(addend);
                     if word.absolute_type == object::R_X86_64_32S
                         && bits as i64 != i64::from(bits as i32)
                     {
@@ -1052,6 +1053,9 @@ impl ModuleAssembler<'_> {
         name: &[u8],
         cursor: &mut ModuleCursor<'_>,
     ) -> Result<bool, EnvironmentError> {
+        if is_darwin(self.target_) && self.mach_o_directive(name, cursor)? {
+            return Ok(true);
+        }
         match name {
             b".text" | b".data" | b".bss" | b".rodata" => {
                 self.section(
@@ -1117,7 +1121,7 @@ impl ModuleAssembler<'_> {
                 Self::literal_pool(
                     self.out_,
                     &mut self.layout_,
-                    &self.symbols_,
+                    &mut self.symbols_,
                     &mut self.section_,
                     &self.literal_pools_,
                     section,
@@ -1157,7 +1161,7 @@ impl ModuleAssembler<'_> {
             }
             b".uleb128" | b".sleb128" => self.leb128(cursor, name == b".sleb128")?,
             b".float" | b".single" | b".double" => self.floats(cursor, name == b".double")?,
-            b".comm" | b".lcomm" if !is_darwin(self.target_) => {
+            b".comm" | b".lcomm" => {
                 self.common(cursor, name == b".lcomm")?;
             }
             name if module_assignment(name) => {
@@ -1219,15 +1223,14 @@ impl ModuleAssembler<'_> {
 impl ModuleAssembler<'_> {
     /// Enters the section that a `.section` directive describes.
     fn named_section(&mut self, cursor: &mut ModuleCursor<'_>) -> Result<(), EnvironmentError> {
-        let mut section_name = cursor.section_name()?;
+        let section_name = cursor.section_name()?;
         if section_name.is_empty() {
             return Err(cursor
                 .fail_literal(b"module section name cannot be empty")
                 .into());
         }
         let attributes = cursor.take(b',');
-        let elf = !is_darwin(self.target_);
-        let inherit = elf && !attributes;
+        let inherit = !attributes;
         let mut kind = if inherit {
             elf_section_default(section_name.as_bytes())
         } else {
@@ -1237,97 +1240,69 @@ impl ModuleAssembler<'_> {
         let mut group = ByteString::new();
         let mut plain = false;
         if attributes {
-            if self.target_ == Target::MacOS && section_name.as_bytes().starts_with(b"__") {
-                let item = cursor.word()?;
-                kind = if section_name.as_bytes() == b"__TEXT" {
-                    if item.as_bytes() == b"__text" {
-                        SectionKind::Text
-                    } else {
-                        SectionKind::Rodata
+            let flags = cursor.quoted()?;
+            let flags = flags.as_bytes();
+            kind = section_kind(section_name.as_bytes(), flags, cursor)?;
+            let has = |flag| flags.contains(&flag);
+            traits.merge_strings = has(b'S');
+            traits.retain = has(b'R');
+            let mut end = !cursor.take(b',');
+            if !end {
+                let section_type = section_type(cursor)?;
+                let list = kind == SectionKind::Data || kind.startup();
+                match section_type.as_bytes() {
+                    b"nobits" if kind == SectionKind::TlsData => kind = SectionKind::TlsBss,
+                    b"nobits" => kind = SectionKind::Bss,
+                    b"note" if !has(b'M') => traits.note = true,
+                    b"init_array" if list => kind = SectionKind::InitArray,
+                    b"fini_array" if list => kind = SectionKind::FiniArray,
+                    b"progbits" => {}
+                    _ => {
+                        return Err(cursor
+                            .fail_literal(b"unsupported module section type")
+                            .into());
                     }
-                } else if item.as_bytes() == b"__bss" {
-                    SectionKind::Bss
-                } else {
-                    SectionKind::Data
-                };
-                section_name = ByteString::from_bytes(match item.as_bytes() {
-                    b"__text" => b".text",
-                    b"__const" => b".rodata",
-                    b"__data" => b".data",
-                    b"__bss" => b".bss",
-                    item => item,
-                })
-                .map_err(Error::from)?;
-                if cursor.take(b',') {
-                    return Err(cursor
-                        .fail_literal(b"Mach-O section attributes are not implemented yet")
-                        .into());
                 }
-            } else {
-                let flags = cursor.quoted()?;
-                let flags = flags.as_bytes();
-                kind = section_kind(section_name.as_bytes(), flags, elf, cursor)?;
-                let has = |flag| flags.contains(&flag);
-                traits.merge_strings = has(b'S');
-                traits.retain = has(b'R');
-                let mut end = !cursor.take(b',');
-                if !end {
-                    let section_type = section_type(cursor)?;
-                    let list = elf && (kind == SectionKind::Data || kind.startup());
-                    match section_type.as_bytes() {
-                        b"nobits" if kind == SectionKind::TlsData => kind = SectionKind::TlsBss,
-                        b"nobits" => kind = SectionKind::Bss,
-                        b"note" if elf && !has(b'M') => traits.note = true,
-                        b"init_array" if list => kind = SectionKind::InitArray,
-                        b"fini_array" if list => kind = SectionKind::FiniArray,
-                        b"progbits" => {}
-                        _ => {
-                            return Err(cursor
-                                .fail_literal(b"unsupported module section type")
-                                .into());
-                        }
+                end = !cursor.take(b',');
+                if has(b'M') {
+                    if section_type.as_bytes() != b"progbits" || end {
+                        return Err(cursor
+                            .fail_literal(b"mergeable section requires a progbits entry size")
+                            .into());
                     }
+                    let size = assembly_integer_expression(cursor)?;
+                    if size == 0 || size > kModuleByteLimit {
+                        return Err(cursor
+                            .fail_literal(b"mergeable section entry size is out of range")
+                            .into());
+                    }
+                    traits.merge_size = size as u32;
                     end = !cursor.take(b',');
-                    if has(b'M') {
-                        if section_type.as_bytes() != b"progbits" || end {
-                            return Err(cursor
-                                .fail_literal(b"mergeable section requires a progbits entry size")
-                                .into());
-                        }
-                        let size = assembly_integer_expression(cursor)?;
-                        if size == 0 || size > kModuleByteLimit {
-                            return Err(cursor
-                                .fail_literal(b"mergeable section entry size is out of range")
-                                .into());
-                        }
-                        traits.merge_size = size as u32;
-                        end = !cursor.take(b',');
-                    }
-                } else if has(b'M') {
+                }
+            } else if has(b'M') {
+                return Err(cursor
+                    .fail_literal(b"mergeable section requires a section type and entry size")
+                    .into());
+            }
+            if has(b'G') {
+                if !end {
+                    group = cursor.section_name()?;
+                }
+                if group.is_empty() {
                     return Err(cursor
-                        .fail_literal(b"mergeable section requires a section type and entry size")
+                        .fail_literal(b"a section of a group requires a type and the group")
                         .into());
                 }
-                if has(b'G') {
-                    if !end {
-                        group = cursor.section_name()?;
-                    }
-                    if group.is_empty() {
-                        return Err(cursor
-                            .fail_literal(b"a section of a group requires a type and the group")
-                            .into());
-                    }
-                    plain = !cursor.take(b',');
-                    if !plain && cursor.word()?.as_bytes() != b"comdat" {
-                        return Err(cursor
-                            .fail_literal(b"the linkage of a section group can only be comdat")
-                            .into());
-                    }
-                } else if !end {
+                plain = !cursor.take(b',');
+                if !plain && cursor.word()?.as_bytes() != b"comdat" {
                     return Err(cursor
-                        .fail_literal(b"unexpected token in module directive")
+                        .fail_literal(b"the linkage of a section group can only be comdat")
                         .into());
                 }
+            } else if !end {
+                return Err(cursor
+                    .fail_literal(b"unexpected token in module directive")
+                    .into());
             }
         }
         match section_name.as_bytes() {
@@ -1418,11 +1393,10 @@ impl ExpressionSymbols for ModuleAssembler<'_> {
 fn section_kind(
     name: &[u8],
     flags: &[u8],
-    elf: bool,
     cursor: &ModuleCursor<'_>,
 ) -> Result<SectionKind, EnvironmentError> {
     let has = |flag| flags.contains(&flag);
-    if flags.iter().any(|c| !b"awxMSTGR".contains(c)) || (!elf && (has(b'G') || has(b'R'))) {
+    if flags.iter().any(|c| !b"awxMSTGR".contains(c)) {
         return Err(cursor
             .fail_literal(b"module section flags are not implemented")
             .into());
@@ -1430,12 +1404,12 @@ fn section_kind(
     let default = elf_section_default(name);
     // Linkers collect a thread's storage by these names.
     let thread = matches!(default, SectionKind::TlsData | SectionKind::TlsBss);
-    if has(b'T') && !(elf && thread) {
+    if has(b'T') && !thread {
         return Err(cursor
             .fail_literal(b"thread-local storage needs a .tdata or .tbss section")
             .into());
     }
-    if (has(b'S') && !has(b'M')) || (has(b'M') && !elf) {
+    if has(b'S') && !has(b'M') {
         return Err(cursor
             .fail_literal(b"mergeable section flags require ELF M or MS")
             .into());

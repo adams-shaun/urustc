@@ -282,6 +282,8 @@ pub mod macho_sections_cpp;
 pub mod macho_signature_cpp;
 #[path = "native/image/macho_signature.rs"]
 pub mod macho_signature_h;
+#[path = "native/object/macho_specifier.rs"]
+pub mod macho_specifier;
 #[path = "native/select/mir_cleanup/simplification.rs"]
 pub mod mir_cleanup_cpp;
 #[path = "native/select/mir_cleanup.rs"]
@@ -346,6 +348,8 @@ pub mod native_asm_inline_module_h;
 pub mod native_asm_integer_forms_cpp;
 #[path = "native/asm/integer_forms.rs"]
 pub mod native_asm_integer_forms_h;
+#[path = "native/asm/macho_directives.rs"]
+mod native_asm_macho_directives;
 #[path = "native/asm/mask_forms/encoding.rs"]
 pub mod native_asm_mask_forms_cpp;
 #[path = "native/asm/mask_forms.rs"]

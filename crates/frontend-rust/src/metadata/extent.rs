@@ -21,6 +21,10 @@ pub const MEMBER: &str = "lib.rmeta";
 pub const OBJECT: &[u8; 6] = b"\x7fELF\x02\x01";
 pub const SECTION: &str = ".urustc";
 
+/// The first bytes of a little-endian 64-bit Mach-O file, whose section
+/// [`SECTION`] is the artifact.
+pub const MACHO: &[u8; 4] = b"\xcf\xfa\xed\xfe";
+
 /// A WebAssembly module's first bytes: its magic number and version. The
 /// artifact is the content of its custom section [`SECTION`].
 pub const MODULE: &[u8; 8] = b"\0asm\x01\0\0\0";
@@ -97,12 +101,13 @@ impl Extent {
             (extent.base, extent.len) = extent.member()?;
             extent.member_end = Some(extent.base + extent.len + extent.len % 2);
             extent.read(&mut magic, 0)?;
-        } else if magic.starts_with(OBJECT) || &magic == MODULE {
+        } else if magic.starts_with(OBJECT) || magic.starts_with(MACHO) || &magic == MODULE {
             extent.container = Container::Object;
         }
         let section = match &magic {
             MODULE => Some(extent.custom_section()?),
             magic if magic.starts_with(OBJECT) => Some(extent.section()?),
+            magic if magic.starts_with(MACHO) => Some(extent.macho_section()?),
             _ => None,
         };
         if let Some((at, len)) = section {
@@ -148,6 +153,48 @@ impl Extent {
         });
         let found = found.ok_or("the object has no urustc metadata")?;
         extent(found).ok_or_else(malformed)
+    }
+
+    /// Where the Mach-O file's artifact starts, and its length. A command
+    /// begins with its kind and its length, and a segment's lists the
+    /// sections in it.
+    fn macho_section(&self) -> Result<(u64, u64), String> {
+        const HEADER: usize = 32;
+        const SEGMENT: usize = 72;
+        const RECORD: usize = 80;
+        const LC_SEGMENT_64: usize = 0x19;
+        let malformed = || String::from("a malformed object");
+        let word = |bytes: &[u8], at: usize| -> Option<usize> {
+            let word = bytes.get(at..at + 4)?.try_into().ok()?;
+            Some(u32::from_le_bytes(word) as usize)
+        };
+        let mut header = [0; HEADER];
+        self.read(&mut header, 0)?;
+        let length = word(&header, 20).filter(|&len| (HEADER + len) as u64 <= self.len);
+        let mut commands = vec![0; length.ok_or_else(malformed)?];
+        self.read(&mut commands, HEADER as u64)?;
+        let mut rest = &commands[..];
+        while !rest.is_empty() {
+            let (kind, length) = (word(rest, 0), word(rest, 4).filter(|&len| len >= 8));
+            let command = length.and_then(|length| rest.split_at_checked(length));
+            let (command, after) = command.ok_or_else(malformed)?;
+            rest = after;
+            let records = command
+                .get(SEGMENT..)
+                .filter(|_| kind == Some(LC_SEGMENT_64));
+            for record in records.unwrap_or_default().as_chunks::<RECORD>().0 {
+                let name = record[..16].strip_prefix(SECTION.as_bytes());
+                if name.is_some_and(|rest| rest.iter().all(|&byte| byte == 0)) {
+                    let mut size = [0; 8];
+                    size.copy_from_slice(&record[40..48]);
+                    let size = u64::from_le_bytes(size);
+                    let at = word(record, 48).ok_or_else(malformed)? as u64;
+                    let end = at.checked_add(size).filter(|&end| end <= self.len);
+                    return end.map(|_| (at, size)).ok_or_else(malformed);
+                }
+            }
+        }
+        Err("the object has no urustc metadata".into())
     }
 
     /// Where the WebAssembly module's artifact starts, and its length. Each
@@ -214,6 +261,17 @@ impl Extent {
             }
             if name.trim_end_matches('/') == MEMBER {
                 return Ok((at, size));
+            }
+            // In an archive for macOS, a member's bytes begin with its name.
+            if let Some(length) = name.strip_prefix("#1/") {
+                let length: u64 = length.parse().map_err(|_| "a malformed library archive")?;
+                let mut long = [0; MEMBER.len() + 1];
+                if length > long.len() as u64 && length <= size {
+                    self.read(&mut long, at)?;
+                    if long.strip_suffix(b"\0") == Some(MEMBER.as_bytes()) {
+                        return Ok((at + length, size - length));
+                    }
+                }
             }
             at += size + size % 2;
         }

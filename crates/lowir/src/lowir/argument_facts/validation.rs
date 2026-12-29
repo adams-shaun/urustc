@@ -12,8 +12,10 @@ pub fn valid_object_classes(r#type: Type, classes: u8, target: target_model::Tar
     }
     let bytes = object_vector_bytes(classes);
     if bytes != 0 {
-        return target == target_model::Target::Linux
-            && r#type.is_object()
+        return matches!(
+            target,
+            target_model::Target::Linux | target_model::Target::MacOS
+        ) && r#type.is_object()
             && r#type.bytes() == u64::from(bytes)
             && r#type.align_log2() == if bytes == 32 { 5 } else { 6 };
     }

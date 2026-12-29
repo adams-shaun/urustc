@@ -2,6 +2,7 @@
 //! registers of `clobber_abi`, and the extensions a block may use.
 
 use super::super::Lower;
+use crate::configuration::Platform;
 use crate::lowered::{AsmOperand, AsmPiece, AsmRegs, REGISTERS, Ty, XMM};
 use crate::names::NONE;
 use crate::syntax::asm_option;
@@ -78,9 +79,10 @@ pub(super) fn view(reg: Option<AsmReg>, modifier: u8) -> u16 {
 
 /// `clobber_abi`'s registers (rustc's `clobbered_regs`) after the block's
 /// operands: `x0`..`x18`, `x30` and all vector registers but those of
-/// outputs, each a late discarded output.
+/// outputs, each a late discarded output. Nothing is ever in macOS's `x18`.
 pub(super) fn abi_clobbers(
     options: u16,
+    platform: Platform,
     block: &[typed_asm::AsmOperand],
     operands: &mut Vec<AsmOperand>,
 ) {
@@ -88,7 +90,7 @@ pub(super) fn abi_clobbers(
         return;
     }
     let output = |reg: AsmReg| block.iter().any(|o| o.is_output() && o.reg == reg);
-    let general = (0..19)
+    let general = (0..if platform.is_macos() { 18 } else { 19 })
         .chain([30])
         .map(|family| AsmReg::Explicit { family, bits: 64 });
     let vector = (0..32).map(|number| AsmReg::Fixed {

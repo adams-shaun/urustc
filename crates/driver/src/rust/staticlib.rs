@@ -11,7 +11,6 @@ use super::bundle::{self, Source, entry, failed, is_bundled};
 use super::link::Inputs;
 use super::options::{NativeLibrary, Options, Print};
 use super::{queries, report};
-use urc_frontend_rust::configuration::Platform;
 
 /// Writes the library of `inputs`, and gives the files that it read.
 pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, String> {
@@ -31,7 +30,7 @@ pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, Strin
             entries.push(entry(options.platform, name, member).map_err(explained)?);
         }
     }
-    let library = archive::write(&entries)?;
+    let library = archive::write(options.platform, &entries)?;
     super::reuse::store::replace(inputs.output, |path| std::fs::write(path, &library))
         .map_err(|error| format!("cannot write {}: {error}", inputs.output.display()))?;
     let files = (sources.into_iter())
@@ -57,13 +56,14 @@ pub fn tell(
     let Some(file) = queries::told(options, Print::NativeStaticLibs) else {
         return Ok(());
     };
-    let gnu = options.platform != Platform::Wasm32Wasi;
+    let gnu = options.platform.is_linux();
     let others = crates
         .iter()
         .chain(own)
         .filter(|one| !is_bundled(one) && !one.is_argument);
     let mut args: Vec<_> = others
         .map(|library| match gnu && library.verbatim {
+            _ if library.is_framework => format!("-framework {}", library.name),
             true => format!("-l:{}", library.name),
             false => format!("-l{}", library.name),
         })

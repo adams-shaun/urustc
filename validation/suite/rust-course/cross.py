@@ -7,15 +7,25 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
+import tempfile
 
 from cargo_suite import Pinned, plain, same
-from installed import (HERE, HOST, Failure, Target, clean_environment, compile_program, execute,
-                       hosted, install_for, shown)
+from installed import (HERE, HOST, Failure, Target, clean_environment, compile_program, digest,
+                       execute, hosted, install_for, shown, work_folder)
 
 # Modules for WASI are linked by the compiler itself.
-LINKERS = {'aarch64-unknown-linux-gnu': (
-    ['aarch64-linux-gnu-gcc'], ['clang', '--target=aarch64-linux-gnu', '-fuse-ld=lld'])}
+LINKERS = {
+    'aarch64-unknown-linux-gnu': (
+        ['aarch64-linux-gnu-gcc'], ['clang', '--target=aarch64-linux-gnu', '-fuse-ld=lld']),
+    'x86_64-unknown-linux-gnu': (
+        ['x86_64-linux-gnu-gcc'], ['clang', '--target=x86_64-linux-gnu', '-fuse-ld=lld']),
+    # LLVM's linker for macOS, with a folder that names the functions of its C library.
+    **{f'{name}-apple-darwin': (
+        ['clang', f'--target={name}-apple-darwin', '-mlinker-version=907', '-fuse-ld=lld',
+         '-isysroot', str(HERE / 'macos')],) for name in ('aarch64', 'x86_64')}}
 RUNNERS = {'aarch64-unknown-linux-gnu': (['qemu-aarch64', '-L', '/usr/aarch64-linux-gnu'],),
+           'x86_64-unknown-linux-gnu': (['qemu-x86_64', '-L', '/usr/x86_64-linux-gnu'],),
            # The folder that a program starts in is the only one it may open.
            'wasm32-wasip1': (['wasmtime', 'run', '--dir=.'],)}
 # How a C program is compiled and linked for a target whose linker is no C compiler.
@@ -44,13 +54,42 @@ def tools(name):
     if name in LINKERS:
         linker, *options = tool(name, 'LINKER', LINKERS[name])
         linking = (f'-Clinker={linker}', *(f'-Clink-arg={option}' for option in options))
-    runner = tuple(tool(name, 'RUNNER', RUNNERS[name]))
-    return Target(name, linking, runner, ABORTS.get(name, HOST.abort))
+    if name.endswith('-apple-darwin') and HOST.name.endswith('-linux-gnu'):
+        runner = mac_runner(name)
+    else:
+        runner = tuple(tool(name, 'RUNNER', RUNNERS[name]))
+    direct = name.endswith('-apple-darwin') and name.split('-')[0] == HOST.name.split('-')[0]
+    return Target(name, linking, runner, ABORTS.get(name, HOST.abort), direct)
+
+
+def mac_runner(name):
+    """The command that runs a program for macOS on Linux: `macos/run.c`, compiled for the program's
+    processor, which an emulator runs if it is not this computer's."""
+    if f"CARGO_TARGET_{name.upper().replace('-', '_')}_RUNNER" in os.environ:
+        return tuple(tool(name, 'RUNNER', ()))
+    linux = tools(name.replace('apple-darwin', 'unknown-linux-gnu'))
+    source = HERE / 'macos/run.c'
+    program = work_folder() / 'macos' / digest(source.read_bytes(), name.encode())[:20]
+    if not program.exists():
+        program.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=program.parent) as temp:
+            built = Path(temp) / 'run'
+            result = execute([*c_compiler(linux), '-O1', '-rdynamic', source, '-o', built,
+                              '-Wl,--no-as-needed', '-lm', '-lgcc_s'], temp, clean_environment())
+            if result.returncode:
+                raise Failure(f'{source.name} does not compile: {shown(result.stderr)}')
+            built.rename(program)
+    return (*linux.runner, str(program))
 
 
 def other_target(driver, target, folder):
     """A library for one target is refused in a program for the other."""
-    known = (HOST.name, target.name) if target != HOST else (HOST.name, 'x86_64-unknown-linux-gnu')
+    known = (HOST.name, target.name)
+    if target == HOST:
+        # Such a computer has the libraries of its own target alone.
+        linux = Target('x86_64-unknown-linux-gnu', (), ())
+        known = (HOST.name, linux.name)
+        install_for(driver, linux)
     (folder / 'part.rs').write_text('pub fn one() -> u32 { 1 }\n')
     (folder / 'main.rs').write_text('fn main() { std::process::exit(part::one() as i32) }\n')
     compile_program([driver, '--crate-type=rlib', 'part.rs'], folder)
@@ -64,7 +103,8 @@ def c_compiler(target):
     if target.name in COMPILERS:
         return tool(target.name, 'CC', [[os.path.expandvars(word) for word in command]
                                         for command in COMPILERS[target.name]])
-    return tool(target.name, 'LINKER', LINKERS[target.name])
+    oldest = ['-mmacosx-version-min=11.0'] if target.name.endswith('-apple-darwin') else []
+    return [*tool(target.name, 'LINKER', LINKERS[target.name]), *oldest]
 
 
 def static_library(driver, target, source, folder):
@@ -88,6 +128,62 @@ def own_startup(driver, target, folder):
     result = execute([*target.runner, folder / 'main.wasm'], folder, clean_environment())
     same('the program', '1\n', result.stdout.decode())
     compile_program([driver, f'--target={target.name}', *arguments], folder, status=1, message='_start')
+
+
+RECORDER = """#!{python}
+import os, sys
+open('arguments', 'w').write(' '.join([*sys.argv[1:], os.environ.get('ZERO_AR_DATE', '')]))
+open(sys.argv[sys.argv.index('-o') + 1], 'w').close()
+"""
+FRAMEWORKS = """
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFAbsoluteTimeGetCurrent() -> f64;
+}
+#[link(name = "z")]
+unsafe extern "C" {
+    fn crc32(start: u64, bytes: *const u8, count: u32) -> u64;
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn both() -> f64 {
+    unsafe { CFAbsoluteTimeGetCurrent() + crc32(0, std::ptr::null(), 0) as f64 }
+}
+fn main() {
+    both();
+}
+"""
+
+
+def macos_link(driver, target, folder):
+    """What the linker is asked for: the processor, the first system that the program runs on, frameworks,
+    and no code that nothing uses. A program that records its arguments stands in for it."""
+    linker = folder / 'cc'
+    linker.write_text(RECORDER.format(python=sys.executable))
+    linker.chmod(0o755)
+    (folder / 'main.rs').write_text(FRAMEWORKS)
+    arm = target.name.startswith('aarch64')
+    processor, first = ('arm64', '11.0') if arm else ('x86_64', '10.12')
+    # A system older than the target's first one is not asked for.
+    for asked, version in ((None, first), ('13.4', '13.4'), ('10.4', first)):
+        env = clean_environment(**({'MACOSX_DEPLOYMENT_TARGET': asked} if asked else {}))
+        printed = compile_program([driver, f'--target={target.name}', '--print=deployment-target'], folder, env)
+        same('the deployment target', f'MACOSX_DEPLOYMENT_TARGET={version}\n', printed.stdout.decode())
+        for kind, more in (('bin', ()), ('cdylib', ('-dynamiclib', '-exported_symbols_list'))):
+            compile_program([driver, f'--target={target.name}', f'-Clinker={linker}', f'--crate-type={kind}',
+                             '-Lframework=parts', '-lframework=Cocoa', '-Clink-arg=-Wl,-x', 'main.rs'], folder, env)
+            told = (folder / 'arguments').read_text().replace('-F parts', '-Fparts')
+            for part in (f'-arch {processor}', f'-mmacosx-version-min={version}.0', '-nodefaultlibs', '-lz',
+                         '-framework CoreFoundation', '-framework Cocoa', '-Fparts', '-Wl,-dead_strip',
+                         '-lSystem', '-Wl,-x', *more):
+                if part not in told:
+                    raise Failure(f'the linker is not told {part!r}: {told}')
+            if not told.endswith(' 1'):
+                raise Failure('the linker would write dates into its output: ZERO_AR_DATE is not 1')
+    compile_program([driver, f'--target={target.name}', '--print=deployment-target'], folder,
+                    clean_environment(MACOSX_DEPLOYMENT_TARGET='new'), status=1, message='MACOSX_DEPLOYMENT_TARGET')
+    for option in ('-Lframework=parts', '-lframework=Cocoa', '--print=deployment-target'):
+        compile_program([driver, '--target=x86_64-unknown-linux-gnu', option, 'main.rs'], folder, status=1,
+                        message='Apple targets')
 
 
 def workspace(driver, target, source, folder):
@@ -116,13 +212,21 @@ def workspace(driver, target, source, folder):
                           '--target', target.name, *rest], folder / 'workspace', env, timeout=600)
         if result.returncode:
             raise Failure(f'cargo {command} exited {result.returncode}: {shown(result.stderr)}')
-        same(f'cargo {command}', text, plain(result.stdout))
+        same(f'cargo {command}', text.replace('{target}', target.name), plain(result.stdout))
 
 
 def cross(lesson):
     """The checks of a lesson about one target, with the earlier lessons' programs for it."""
     suite = json.loads((lesson.group / 'tests/suite.json').read_bytes())
-    target = tools(suite['target'])
+    names = [suite['target']] if 'target' in suite else suite['targets']
+    # A Mac runs the programs for its own processor.
+    here = [name for name in names if name == HOST.name]
+    for name in here if HOST.name.endswith('-apple-darwin') else names:
+        for label, check in one_target(lesson, suite, tools(name)):
+            yield label if len(names) == 1 else f"{name.split('-')[0]}: {label}", check
+
+
+def one_target(lesson, suite, target):
     driver = install_for(lesson.compiler, target)
     tests = lesson.group / 'tests'
     for path in sorted(tests.glob('hosted-*.json')):
@@ -131,8 +235,16 @@ def cross(lesson):
     yield 'tests/spec/from-c', lambda work: static_library(driver, target, tests / 'spec/from-c', work)
     if target.name == 'wasm32-wasip1':
         yield 'startup code of its own', lambda work: own_startup(driver, target, work)
-    yield 'tests/workspace', lambda work: workspace(driver, target, tests / 'workspace', work)
+    if target.name.endswith('-apple-darwin'):
+        yield 'arguments of the linker', lambda work: macos_link(driver, target, work)
+    # Targets may share a workspace.
+    crates = (tests / suite.get('workspace', 'workspace')).resolve()
+    yield 'tests/workspace', lambda work: workspace(driver, target, crates, work)
     left_out = {name for names in suite['left_out'].values() for name in names}
+    # What another lesson leaves out for its processor has no meaning on this one either.
+    if other := suite.get('left_out_as_in', {}).get(target.name):
+        other = json.loads((lesson.group.parent / other / 'tests/suite.json').read_bytes())
+        left_out.update(name for names in other['left_out'].values() for name in names)
     outputs = suite.get('outputs', {})
     rows = json.loads((HERE / 'catalog.json').read_bytes())['lessons']
     for row in rows[:[row['feature'] for row in rows].index(suite['stage'])]:

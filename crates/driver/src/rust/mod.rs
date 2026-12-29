@@ -11,6 +11,7 @@ mod archive;
 mod bundle;
 pub mod cargo;
 mod census;
+mod darwin;
 mod emit;
 mod files;
 mod hosted;
@@ -19,6 +20,7 @@ mod install;
 mod json;
 mod libraries;
 mod link;
+mod macho;
 #[cfg(unix)]
 mod macrohost;
 mod module;
@@ -111,6 +113,9 @@ fn run(options: &Options, empty: bool) -> Result<bool, String> {
     processor::tell(&options.doubts, bootstrap);
     let configured = |types: &[CrateType]| configuration(options, types, bootstrap);
     let config = configured(&options.crate_types);
+    if queries::told(options, options::Print::DeploymentTarget).is_some() {
+        darwin::check_oldest(options.platform)?;
+    }
     if queries::any(options) && !queries::needs_crate(options) {
         let answers = queries::answers(options, &sysroot, None, (&config, bootstrap));
         return tell(&answers);
@@ -409,6 +414,9 @@ fn link(
         (0, _) | (1, false) => {}
         _ => return Err(allocator::MULTIPLE.into()),
     }
+    if options.platform.is_macos() && static_links("std") {
+        plan.inputs.push(set.archive(hosted::MATHEMATICS));
+    }
     let static_c = options.static_c();
     let own = &libraries_for(options, &outcome.link);
     let theirs = plan.static_crates.iter().zip(&plan.archives);
@@ -511,7 +519,7 @@ fn own_configuration(options: &Options, types: &[CrateType]) -> Vec<CfgOption> {
     cfg.push(option("fmt_debug", Some("full")));
     let model = match options.platform {
         Platform::Wasm32Wasi => "static",
-        Platform::X86_64Linux | Platform::AArch64Linux => "pic",
+        _ => "pic",
     };
     cfg.push(option("relocation_model", Some(model)));
     if options.static_c() {

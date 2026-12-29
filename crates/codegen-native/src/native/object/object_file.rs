@@ -175,6 +175,8 @@ pub struct Symbol {
     pub r#type: SymbolType,
     pub visibility: Visibility,
     pub alternate_entry: bool,
+    /// Whether a linker for Mach-O keeps what the symbol names.
+    pub retain: bool,
     pub section: u32,
     pub value: u64,
     pub size: u64,
@@ -187,6 +189,7 @@ impl Default for Symbol {
             r#type: SymbolType::None,
             visibility: Visibility::Default,
             alternate_entry: false,
+            retain: false,
             section: kUndefinedSection,
             value: 0,
             size: 0,
@@ -213,8 +216,23 @@ pub struct ObjectFile {
     pub assembly_strings: Vec<AssemblyString>,
     pub assembly_fragments: Vec<AssemblyFragment>,
     pub assembly_symbols: Vec<u32>,
+    /// Whether the linker cuts sections where symbols are, as for Mach-O.
+    pub cut_by_symbols: bool,
 }
 impl ObjectFile {
+    /// Keeps what is between two places of a section at the distance that the
+    /// object's code or data already knows.
+    pub fn keep_together(&mut self, section: u32, first: u64, second: u64) {
+        if self.cut_by_symbols {
+            let between = first.min(second)..first.max(second);
+            for symbol in &mut self.symbols {
+                if symbol.section == section && between.contains(&symbol.value.wrapping_sub(1)) {
+                    symbol.alternate_entry = true;
+                }
+            }
+        }
+    }
+
     pub fn copy_deleted(_other: &Self, deleted: Infallible) -> Self {
         match deleted {}
     }
@@ -233,6 +251,7 @@ impl ObjectFile {
             assembly_strings: std::mem::take(&mut other.assembly_strings),
             assembly_fragments: std::mem::take(&mut other.assembly_fragments),
             assembly_symbols: std::mem::take(&mut other.assembly_symbols),
+            cut_by_symbols: other.cut_by_symbols,
         }
     }
     /// A disjoint source, or None for C++ self-move.
@@ -248,6 +267,7 @@ impl ObjectFile {
             self.assembly_strings = std::mem::take(&mut other.assembly_strings);
             self.assembly_fragments = std::mem::take(&mut other.assembly_fragments);
             self.assembly_symbols = std::mem::take(&mut other.assembly_symbols);
+            self.cut_by_symbols = other.cut_by_symbols;
         } else {
             self.path.assign(b"").unwrap();
             self.strings = Vec::new();

@@ -1490,7 +1490,7 @@ impl<'a> ObjectCompiler<'a> {
         }
         let modules = &self.inline_modules_;
         let result = (|| -> Result<(), EnvironmentError> {
-            let mut placement = InlineModulePlacement::new(&mut *out)?;
+            let mut placement = InlineModulePlacement::new(&mut *out, p.target)?;
             for module in modules {
                 let site = &module.site;
                 let range = &(&self.ranges_)[module.function];
@@ -2036,6 +2036,9 @@ impl<'a> ObjectCompiler<'a> {
         let s = &p.symbols[image_symbol as usize];
         let defined = place.section != 0;
         let binding = s.metadata.facts.binding;
+        symbol.retain = s.kind == SymbolKind::GlobalDefinition
+            && s.metadata.facts.flags & SF_OBJECT_ROOT.0 != 0
+            && binding != SBM_WEAK;
         symbol.r#type = if lowir::is_function_kind(s.kind) {
             SymbolType::Function
         } else {

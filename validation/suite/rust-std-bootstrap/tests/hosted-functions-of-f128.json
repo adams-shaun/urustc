@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-functions-of-f128/main.rs",
+  "source_sha256": "073820590e61dc7b51f469803349eb5ca701981d33a034fc708afa5db5cbab4a",
+  "stdout": "exp near\nexp2 near\nexp_m1 near\nln near\nln_1p near\nlog2 near\nlog10 near\npowf near\nsin near\ncos near\ntan near\nasin near\nacos near\natan near\natan2 near\nsinh near\ncosh near\ntanh near\nasinh near\nacosh near\ncbrt near\nhypot near\ntrue true\n"
+}

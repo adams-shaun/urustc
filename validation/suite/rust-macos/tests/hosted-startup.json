@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "aarch64-apple-darwin",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/startup/main.rs": "591bd04e97161e689763cc4dc4f8aebff009019c642e0a938b2505c6ca1c6e43",
+    "spec/startup/plug.rs": "7eed524cecbf420d49a3702d4a874bbc5869d2c0ad774fea40d9de7abadcce46"
+  },
+  "guests": [
+    {
+      "name": "plug",
+      "edition": "2024",
+      "source": "spec/startup/plug.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/startup/main.rs"
+    }
+  ],
+  "stdout": "2111\n5\nends after 5\n"
+}

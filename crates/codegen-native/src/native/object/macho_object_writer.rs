@@ -1,4 +1,4 @@
-use super::macho_encoder_h::{Encoder, Section, Symbol, align_up};
+use super::macho_encoder_h::{Encoder, Section, Symbol, align_up, names_section};
 use super::object_file_h::ObjectFile;
 use super::target_model_h::Architecture;
 use crate::compat::{
@@ -111,7 +111,7 @@ impl Encoder<'_> {
             for g in 0..self.sections_[s].fixups.len() {
                 for k in 0..self.sections_[s].fixups[g].len() {
                     let r = self.sections_[s].fixups[g][k];
-                    if (r.payload & (1 << 27)) == 0 {
+                    if names_section(&r) {
                         let width = 1u32 << ((r.payload >> 25) & 3);
                         let mut addend = 0u64;
                         for k in 0..width {
@@ -183,7 +183,7 @@ impl Encoder<'_> {
             crate::compat::cpp_try!(put(out, count as u64, 4));
             crate::compat::cpp_try!(put(out, section.flags as u64, 4));
             crate::compat::cpp_try!(put(out, 0, 4));
-            crate::compat::cpp_try!(put(out, 0, 4));
+            crate::compat::cpp_try!(put(out, section.stub_size as u64, 4));
             crate::compat::cpp_try!(put(out, 0, 4));
         }
         crate::compat::cpp_try!(put(out, 2, 4));
@@ -206,7 +206,7 @@ impl Encoder<'_> {
         crate::compat::cpp_try!(put(out, 0x32, 4));
         crate::compat::cpp_try!(put(out, 24, 4));
         crate::compat::cpp_try!(put(out, 1, 4));
-        crate::compat::cpp_try!(put(out, if arm { 0x000b0000 } else { 0x000a0f00 }, 4));
+        crate::compat::cpp_try!(put(out, if arm { 0x000b0000 } else { 0x000a0c00 }, 4));
         crate::compat::cpp_try!(put(out, 0, 4));
         crate::compat::cpp_try!(put(out, 0, 4));
         for section in &self.sections_ {

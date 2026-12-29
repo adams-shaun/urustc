@@ -6,12 +6,20 @@ pub fn align_up(value: u64, align: u64) -> u64 {
     value.wrapping_add(align).wrapping_sub(1) & !align.wrapping_sub(1)
 }
 pub type Reloc = crate::compat::stable_sort::U32Keyed<u32>;
+/// `ARM64_RELOC_ADDEND`: what the next relocation adds, and not a symbol.
+pub const ADDEND: u32 = 10;
+/// Whether relocation `r` names a section, whose address its bytes have.
+pub fn names_section(r: &Reloc) -> bool {
+    r.payload & 1 << 27 == 0 && r.payload >> 28 != ADDEND
+}
 const _: () = assert!(size_of::<Reloc>() == 8 && align_of::<Reloc>() == 4);
 #[repr(C)]
 pub struct Section {
     pub segment: ByteString,
     pub name: ByteString,
     pub flags: u32,
+    /// The bytes of each of its symbol stubs.
+    pub stub_size: u32,
     pub align: u64,
     pub size: u64,
     pub address: u64,
@@ -27,6 +35,7 @@ impl Default for Section {
             segment: ByteString::new(),
             name: ByteString::new(),
             flags: 0,
+            stub_size: 0,
             align: 1,
             size: 0,
             address: 0,

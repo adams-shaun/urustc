@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use super::darwin;
 use super::options::{Options, Print};
 use super::outputs::Outputs;
 use super::platform::HOST;
@@ -33,16 +34,16 @@ Options:
         --edition YEAR      2015, 2018, 2021 or 2024 (rustc's default: 2015)
         --emit KINDS        link, metadata, dep-info, obj or llvm-ir (LowIR
                             text), each with an optional =PATH
-        --print KIND[=PATH] cfg, crate-name, file-names, host-tuple,
-                            link-args, native-static-libs, split-debuginfo,
-                            sysroot, target-features, target-libdir or
-                            target-list
+        --print KIND[=PATH] cfg, crate-name, deployment-target, file-names,
+                            host-tuple, link-args, native-static-libs,
+                            split-debuginfo, sysroot, target-features,
+                            target-libdir or target-list
     -o FILE, --out-dir DIR  Name the output or its folder
         --extern NAME=PATH  Use a compiled library
     -L [KIND=]PATH          Search a folder for libraries
     -l [KIND=]NAME          Link a native library
         --sysroot PATH      Use another sysroot
-        --target TUPLE      x86_64-unknown-linux-gnu or aarch64-unknown-linux-gnu
+        --target TUPLE      A target of --print target-list
         --test              Build a test harness
     -O, -g                  -C opt-level=3, -C debuginfo=2
     -C, --codegen OPT=VALUE Set a code generation option
@@ -85,6 +86,7 @@ pub fn answers<'o>(
         match print {
             Print::NativeStaticLibs | Print::LinkArgs => continue,
             Print::Cfg => config.list(unstable).iter().for_each(|cfg| line(cfg)),
+            Print::DeploymentTarget => line(&darwin::deployment_target(options.platform)),
             Print::HostTuple => line(HOST.name()),
             Print::SplitDebuginfo => ["off", "packed", "unpacked"]
                 .into_iter()

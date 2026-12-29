@@ -1,10 +1,17 @@
+use super::elf_object_writer_cpp::mark_referenced_symbols;
 use super::lowir_startup_sections_h::{finalizer_section, initializer_section};
 use super::macho_encoder_h::{Address, Encoder, Placement, Section, Symbol, align_up};
+use super::macho_specifier;
 use super::object_file_h::{self as object, *};
 use crate::compat::{
     byte_string::{ByteString, StringError},
     sort, vector,
 };
+
+/// The attribute of a section with functions.
+const SOME_INSTRUCTIONS: u32 = 0x400;
+/// The type of a section with the descriptions of a thread's variables.
+const THREAD_VARIABLES: u32 = 0x13;
 
 impl Encoder<'_> {
     pub(super) fn fail(&mut self, message: &[u8]) -> Result<bool, StringError> {
@@ -14,6 +21,12 @@ impl Encoder<'_> {
                 message,
             )));
         Ok(false)
+    }
+    /// Refuses the name `spelling` that the program gives a section.
+    fn wrong_section(&mut self, problem: &[u8], spelling: &[u8]) -> Result<bool, StringError> {
+        let mut message = crate::compat::cpp_try!(ByteString::concat(problem, b": "));
+        crate::compat::cpp_try!(message.append(spelling));
+        self.fail(message.as_bytes())
     }
     pub(super) fn section(
         &mut self,
@@ -66,6 +79,7 @@ impl Encoder<'_> {
             let mut segment: &[u8] = b"__DATA";
             let mut name = ByteString::new();
             let mut flags = 0;
+            let mut stub_size = 0;
             match source.kind {
                 SectionKind::Text => {
                     segment = b"__TEXT";
@@ -144,28 +158,36 @@ impl Encoder<'_> {
                 || spelling == b".gcc_except_table"
                 || spelling.starts_with(b".debug_");
             if !standard && !spelling.is_empty() {
-                if let Some(comma) = spelling.iter().position(|&b| b == b',') {
-                    let custom_segment =
-                        crate::compat::cpp_try!(ByteString::from_bytes(&spelling[..comma],));
-                    name.move_assign(crate::compat::cpp_try!(ByteString::from_bytes(
-                        &spelling[comma + 1..],
-                    )));
-                    if custom_segment.as_bytes() != b"__TEXT"
-                        && custom_segment.as_bytes() != b"__DATA"
-                    {
-                        return this.fail(
-                            crate::compat::cpp_try!(ByteString::concat(
-                                b"unsupported section segment: ",
-                                spelling,
-                            ))
-                            .as_bytes(),
-                        );
-                    }
-                    segment = if custom_segment.as_bytes() == b"__TEXT" {
-                        b"__TEXT"
-                    } else {
-                        b"__DATA"
+                if spelling.contains(&b',') {
+                    let stated = match macho_specifier::read(spelling) {
+                        Ok(stated) => stated,
+                        Err(problem) => return this.wrong_section(problem, spelling),
                     };
+                    segment = stated.segment;
+                    crate::compat::cpp_try!(name.assign(stated.section));
+                    flags = stated.flags;
+                    stub_size = stated.stub_size;
+                    if source.kind == SectionKind::Text {
+                        flags |= SOME_INSTRUCTIONS;
+                    }
+                    // Functions and data may be in one section.
+                    let known = this.sections_.iter_mut().find(|known| {
+                        known.segment.as_bytes() == segment
+                            && known.name.as_bytes() == stated.section
+                    });
+                    if let Some(known) = known {
+                        if stated.typed && (known.flags ^ flags) & 0xff != 0 {
+                            let problem = b"another type than the section has already";
+                            return this.wrong_section(problem, spelling);
+                        }
+                        let kind = known.flags & 0xff;
+                        let both = kind | (known.flags | flags) & !0xff;
+                        known.flags = both;
+                        flags = both;
+                    }
+                    if stated.is_zeros() && source.bytes.iter().any(|&byte| byte != 0) {
+                        return this.wrong_section(b"a section of zeros has other data", spelling);
+                    }
                 } else {
                     crate::compat::cpp_try!(name.assign(spelling));
                 }
@@ -185,6 +207,7 @@ impl Encoder<'_> {
             }
             let index = crate::compat::cpp_try!(this.section(segment, &name, flags)) as usize;
             let output = &mut this.sections_[index];
+            output.stub_size = stub_size;
             let base = align_up(output.size, source.align);
             this.placements_[s] = Placement {
                 section: index as u32,
@@ -198,7 +221,7 @@ impl Encoder<'_> {
                     base.wrapping_add(source.size) as usize,
                     0,
                 ));
-            } else if source.kind != SectionKind::Bss && source.kind != SectionKind::TlsBss {
+            } else if !matches!(flags & 0xff, macho_specifier::ZEROFILL | 0x12) {
                 if source.bytes.len() as u64 != source.size {
                     return this.fail(
                         crate::compat::cpp_try!(ByteString::from_bytes(
@@ -290,9 +313,10 @@ impl Encoder<'_> {
             self.tlv_section_ = crate::compat::cpp_try!(self.section(
                 b"__DATA",
                 &crate::compat::cpp_try!(ByteString::from_bytes(b"__thread_vars")),
-                0x13,
+                THREAD_VARIABLES,
             ));
-            self.sections_[self.tlv_section_ as usize].align = 8;
+            let variables = &mut self.sections_[self.tlv_section_ as usize];
+            variables.align = variables.align.max(8);
             self.bootstrap_ = crate::compat::cpp_try!(self.symbol(
                 &crate::compat::cpp_try!(ByteString::from_bytes(b"__tlv_bootstrap")),
                 1,
@@ -313,7 +337,7 @@ impl Encoder<'_> {
             target.value,
         ));
         let variables = &mut self.sections_[self.tlv_section_ as usize];
-        let at = variables.bytes.len() as u32;
+        let at = align_up(variables.bytes.len() as u64, 8) as u32;
         crate::compat::cpp_try!(vector::resize(
             &mut variables.bytes,
             at.wrapping_add(24) as usize,
@@ -355,32 +379,24 @@ impl Encoder<'_> {
             0,
         ));
         let mut referenced = Vec::new();
+        crate::compat::cpp_try!(vector::resize(
+            &mut referenced,
+            self.input_.symbols.len(),
+            0u8,
+        ));
+        mark_referenced_symbols(self.input_, &mut referenced);
         for i in 1..self.input_.symbols.len() {
             let source = &self.input_.symbols[i];
             if source.r#type == SymbolType::File {
                 continue;
             }
-            if source.alternate_entry {
-                // Resolved assembler labels can otherwise add extra unwind entries.
-                if referenced.is_empty() {
-                    crate::compat::cpp_try!(vector::resize(
-                        &mut referenced,
-                        self.input_.symbols.len(),
-                        0u8,
-                    ));
-                    for section in &self.input_.sections {
-                        for relocation in &section.relocations {
-                            if (relocation.symbol as usize) < referenced.len() {
-                                referenced[relocation.symbol as usize] = 1;
-                            }
-                        }
-                    }
-                }
-                if referenced[i] == 0 {
-                    continue;
-                }
-            }
             let defined = source.section != kUndefinedSection;
+            // The linker looks for each name that is undefined here, used or
+            // not. And resolved assembler labels can add extra unwind entries.
+            let label = source.alternate_entry && source.binding == Binding::Local;
+            if referenced[i] == 0 && (label || !defined) {
+                continue;
+            }
             let external = source.binding != Binding::Local;
             let section_symbol = source.r#type == SymbolType::Section;
             let name = if section_symbol {
@@ -451,9 +467,15 @@ impl Encoder<'_> {
                 if source.alternate_entry && source.value != 0 {
                     target.desc |= 0x0200; // N_ALT_ENTRY
                 }
+                if source.retain {
+                    target.desc |= 0x0020; // N_NO_DEAD_STRIP
+                }
                 target.section = placement.section.wrapping_add(1) as u8;
                 target.value = target.value.wrapping_add(placement.base);
-                if source.r#type == SymbolType::Tls {
+                // Assembly may write the description of the variable itself.
+                let described =
+                    self.sections_[placement.section as usize].flags & 0xff == THREAD_VARIABLES;
+                if source.r#type == SymbolType::Tls && !described {
                     crate::compat::cpp_try!(self.tlv(i as u32, source, &mut target));
                 }
             }

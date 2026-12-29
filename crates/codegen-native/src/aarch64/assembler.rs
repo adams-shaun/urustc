@@ -36,6 +36,8 @@ pub struct AssemblyFeatures {
     pub sme: bool,
     pub lsui: bool,
     pub extensions: Extension,
+    /// Whether symbols have the modifiers of Mach-O, such as `@PAGE`.
+    pub mach_o: bool,
 }
 
 /// Extensions of the architecture, a set.
@@ -192,6 +194,7 @@ impl Default for AssemblyFeatures {
             sme: false,
             lsui: false,
             extensions: Extension::NONE,
+            mach_o: false,
         }
     }
 }

@@ -153,6 +153,34 @@ pub fn append_module_line(target: &mut ModuleLine, source: &ModuleLine) -> Resul
     Ok(())
 }
 
+/// Gives the text of a template for AArch64 on Apple's systems the separators
+/// that other assemblers have. There `;` begins a comment, and `%%` is between
+/// two statements. What stands in the text keeps its place.
+pub fn apple_statements(text: &mut ByteString) {
+    let text = text.as_mut_bytes();
+    let (mut i, mut quoted) = (0, false);
+    while i < text.len() {
+        match (text[i], text.get(i + 1)) {
+            (b'\\', Some(_)) if quoted => i += 1,
+            (b'"', _) => quoted = !quoted,
+            _ if quoted => {}
+            (b'/', Some(b'*')) => {
+                let end = text[i + 2..].windows(2).position(|part| part == b"*/");
+                i = end.map_or(text.len(), |end| i + 2 + end + 1);
+            }
+            (b'%', Some(b'%')) => text[i..i + 2].copy_from_slice(b"\n "),
+            (b';', None | Some(b'\n')) => text[i] = b' ',
+            (b';' | b'/', Some(next)) if text[i] == b';' || *next == b'/' => {
+                text[i..i + 2].copy_from_slice(b"//");
+                let end = text[i..].iter().position(|&c| c == b'\n');
+                i = end.map_or(text.len(), |end| i + end);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+}
+
 pub fn module_lines(
     text: &ByteString,
     symbols: &[SymbolUse],

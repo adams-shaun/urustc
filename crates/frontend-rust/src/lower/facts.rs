@@ -33,7 +33,6 @@
 
 use super::Lower;
 use super::aggr::Repr;
-use crate::configuration::Platform;
 use crate::lints::linkage::{HINT_ALLOCATES, HINT_COLD, HINT_NO_UNWIND};
 use crate::lowered::{Inst, Limit, Operand, ParamFact, Sym, Ty};
 use crate::metadata::{Decl, LANG_ROLE, index::NO_HEAD, section};
@@ -63,7 +62,7 @@ impl Lower<'_> {
     /// more is stated of it. AArch64 passes it in a register of its own, so
     /// that every signature there has to say which parameter it is.
     pub(super) fn push_result_place(&mut self) {
-        if self.platform == Platform::AArch64Linux {
+        if self.platform.is_arm() {
             let at = self.p.types.len() as u32;
             self.p.param_facts.push((at, ParamFact::Place));
         }

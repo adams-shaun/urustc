@@ -10,7 +10,8 @@ use crate::compat::{
 };
 
 pub use super::assembly_module_text_cpp::{
-    append_module_line, append_symbol_use, module_character, module_lines, module_slice,
+    append_module_line, append_symbol_use, apple_statements, module_character, module_lines,
+    module_slice,
 };
 
 // Result carries the zero-sized marker; the thrown object is the kind.

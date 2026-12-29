@@ -119,7 +119,8 @@ fn i386_relocation(r#type: u32) -> Result<I386Relocation, Error> {
     Ok(I386Relocation { r#type, width })
 }
 
-fn mark_referenced_symbols<Index: From<u8>>(object: &ObjectFile, marks: &mut [Index]) {
+/// Marks each symbol that a relocation or module assembly names.
+pub fn mark_referenced_symbols<Index: From<u8>>(object: &ObjectFile, marks: &mut [Index]) {
     for section in &object.sections {
         for relocation in &section.relocations {
             marks[relocation.symbol as usize] = 1.into();

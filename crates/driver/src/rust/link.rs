@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 
 use super::bundle::Packed;
 use super::options::{CrateType, NativeLibrary, Options, Print, Strip};
-use super::{platform, queries};
+use super::{darwin, platform, queries};
 use urc_frontend_rust::configuration::Platform;
 
 /// What is linked besides the options' own libraries and arguments.
@@ -70,6 +70,9 @@ pub fn run(
             options.platform.name()
         ));
     }
+    if options.platform.is_macos() {
+        darwin::check_oldest(options.platform)?;
+    }
     // The linker reads the object, and what a shared object shows, from
     // files in a folder beside the output. GNU ld writes the names of objects
     // to its output, so they are the same at every link.
@@ -94,9 +97,21 @@ pub fn run(
             write(&interface, &[&before, metadata, &after].concat())?;
             args.push(interface.clone().into());
         }
+        let macos = options.platform.is_macos();
         if let Some(exports) = shared_exports(options, inputs)? {
-            write(&script, version_script(&exports).as_bytes())?;
-            push_linker_pair(&mut args, "--version-script", script.as_os_str());
+            let (option, text) = match macos {
+                true => ("-exported_symbols_list", darwin::exported_symbols(&exports)),
+                false => ("--version-script", version_script(&exports)),
+            };
+            write(&script, text.as_bytes())?;
+            push_linker_pair(&mut args, option, script.as_os_str());
+        }
+        if traced && macos {
+            let list = folder.join("inputs.d");
+            push_linker_pair(&mut args, "-dependency_info", list.as_os_str());
+            spawn(options, args)?;
+            let text = std::fs::read(&list).unwrap_or_default();
+            return Ok(darwin::listed(&text, &folder));
         }
         if traced {
             let list = folder.join("inputs.d");
@@ -173,6 +188,11 @@ fn shared_exports<'a>(
     if !inputs.shared() {
         return Ok(None);
     }
+    if options.platform.is_macos() {
+        let owned = super::object::shown(inputs.object).into_iter();
+        let owned = owned.filter_map(|name| String::from_utf8(name).ok());
+        return Ok(Some(Cow::Owned(owned.collect())));
+    }
     // A Rust `dylib` exports every global symbol its own object defines while
     // keeping statically linked `rlib` dependencies local so their non-PIC
     // internal relocations link cleanly.
@@ -184,9 +204,13 @@ fn shared_exports<'a>(
 }
 
 /// The symbols that a `cdylib` shows: the crate's, and those of the static
-/// libraries that say so (`+export-symbols`).
+/// libraries that say so (`+export-symbols`), as the linker knows them.
 pub fn exports<'a>(options: &Options, inputs: &'a Inputs<'a>) -> Result<Cow<'a, [String]>, String> {
-    let mut all = Cow::Borrowed(inputs.exports.unwrap_or_default());
+    let own = inputs.exports.unwrap_or_default();
+    let mut all = match options.platform.is_macos() {
+        true => own.iter().map(|name| format!("_{name}")).collect(),
+        false => Cow::Borrowed(own),
+    };
     for library in inputs
         .native
         .iter()
@@ -246,7 +270,7 @@ pub fn find(at: (&Options, &Path), library: &NativeLibrary) -> Result<PathBuf, S
 
 /// Passes a linker flag and its unmodified OS argument without comma-splitting
 /// `-Wl,`, preserving commas in file names and parent directories.
-fn push_linker_pair(args: &mut Vec<OsString>, option: &str, value: &std::ffi::OsStr) {
+pub fn push_linker_pair(args: &mut Vec<OsString>, option: &str, value: &std::ffi::OsStr) {
     args.push("-Xlinker".into());
     args.push(option.into());
     args.push("-Xlinker".into());
@@ -280,6 +304,12 @@ fn spawn(options: &Options, args: Vec<OsString>) -> Result<(), String> {
     let shown = linker.display();
     let mut command = Command::new(linker);
     command.args(args).stdin(Stdio::null());
+    if options.platform.is_macos() {
+        command.env(darwin::DATES.0, darwin::DATES.1);
+        for name in darwin::REMOVED {
+            command.env_remove(name);
+        }
+    }
     if let Some(file) = queries::told(options, Print::LinkArgs) {
         super::tell(&[(file, format!("{command:?}\n"))])?;
     }
@@ -304,12 +334,15 @@ fn spawn(options: &Options, args: Vec<OsString>) -> Result<(), String> {
 
 /// Where the library `packed` is during a link, the one `at` this place:
 /// beside the unit's `object`.
-fn unpacked(object: &Path, at: usize, packed: &Packed) -> PathBuf {
+pub fn unpacked(object: &Path, at: usize, packed: &Packed) -> PathBuf {
     object.with_file_name(format!("{at}-{}", packed.member))
 }
 
 /// The linker's arguments for `inputs`, whose object is in the file `object`.
 pub fn arguments(options: &Options, inputs: &Inputs<'_>, object: &Path) -> Vec<OsString> {
+    if options.platform.is_macos() {
+        return darwin::arguments(options, inputs, object);
+    }
     let codegen = &options.codegen;
     let mut args: Vec<OsString> = Vec::new();
     if inputs.shared() {

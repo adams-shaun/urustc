@@ -19,9 +19,11 @@ import time
 
 HERE = Path(__file__).resolve().parent
 # What programs are compiled for: the target's name, the compiler's options that choose its
-# linker, the command that runs a program of it here, and the status of one that aborts.
-Target = namedtuple('Target', 'name linking runner abort', defaults=(-signal.SIGABRT,))
-HOST = Target(f'{platform.machine()}-unknown-linux-gnu', (), ())
+# linker, the command that runs a program of it here, the status of one that aborts, and whether
+# this computer's processor runs the program itself.
+Target = namedtuple('Target', 'name linking runner abort direct', defaults=(-signal.SIGABRT, False))
+SYSTEM = 'apple-darwin' if platform.system() == 'Darwin' else 'unknown-linux-gnu'
+HOST = Target(f"{platform.machine().replace('arm64', 'aarch64')}-{SYSTEM}", (), (), direct=True)
 # The target that the programs of most lessons declare.
 TARGET = 'x86_64-unknown-linux-gnu'
 RUST = '1.101.0'
@@ -293,10 +295,11 @@ def hosted(driver, path, folder, target=HOST, stdout=None):
     An emulator has every feature. A program for x86-64 without any is one for all targets.
     """
     spec = json.loads(path.read_bytes())
-    if spec['target'] not in (TARGET, target.name):
+    if spec['target'] not in (TARGET, target.name) and not (
+            spec['target'].endswith('-apple-darwin') and target.name.endswith('-apple-darwin')):
         raise Failure(f"unknown target {spec['target']}")
     needed = spec.get('required_cpu_features', ())
-    runs = bool(target.runner) or features_of_host().issuperset(needed)
+    runs = not target.direct or features_of_host().issuperset(needed)
     env = clean_environment(**({'RUSTC_BOOTSTRAP': '1'} if spec.get('rustc_bootstrap') else {}))
     guests = spec.get('guests') or [{'name': 'main', 'edition': spec['edition'],
                                      'source': spec['source']}]

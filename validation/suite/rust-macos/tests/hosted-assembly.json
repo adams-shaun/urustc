@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "aarch64-apple-darwin",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/assembly/main.rs",
+  "source_sha256": "09dabed3cd3f4227d8d6a44162ce1e54bff722b2b9fe211cd816298c4bd3f266",
+  "opponents": [
+    {
+      "cfg": "no_underscore",
+      "oracle": "add_two"
+    },
+    {
+      "cfg": "elf_section",
+      "oracle": "cannot compile the program's object: module assembly line 1: invalid Mach-O section specifier: a segment and a section need names of 1 to 16 characters: .mine"
+    },
+    {
+      "cfg": "elf_type",
+      "oracle": "directive of ELF alone: .type"
+    },
+    {
+      "cfg": "reserved_register",
+      "oracle": "assembly explicit register is reserved or not implemented"
+    }
+  ],
+  "stdout": "7 8\n[10, 20, 100, 40]\n0 4 42\n3\n"
+}

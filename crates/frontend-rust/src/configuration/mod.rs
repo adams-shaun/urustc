@@ -439,13 +439,25 @@ pub enum Platform {
     X86_64Linux,
     AArch64Linux,
     Wasm32Wasi,
+    X86_64MacOS,
+    AArch64MacOS,
+}
+
+/// The processor family of a [`Platform`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Processor {
+    X86_64,
+    AArch64,
+    Wasm32,
 }
 
 impl Platform {
-    pub const ALL: [Platform; 3] = [
+    pub const ALL: [Platform; 5] = [
         Platform::X86_64Linux,
         Platform::AArch64Linux,
         Platform::Wasm32Wasi,
+        Platform::X86_64MacOS,
+        Platform::AArch64MacOS,
     ];
 
     /// rustc's name of the target.
@@ -454,6 +466,8 @@ impl Platform {
             Platform::X86_64Linux => "x86_64-unknown-linux-gnu",
             Platform::AArch64Linux => "aarch64-unknown-linux-gnu",
             Platform::Wasm32Wasi => "wasm32-wasip1",
+            Platform::X86_64MacOS => "x86_64-apple-darwin",
+            Platform::AArch64MacOS => "aarch64-apple-darwin",
         }
     }
 
@@ -467,6 +481,41 @@ impl Platform {
             Platform::X86_64Linux => 1,
             Platform::AArch64Linux => 2,
             Platform::Wasm32Wasi => 3,
+            Platform::X86_64MacOS => 4,
+            Platform::AArch64MacOS => 5,
+        }
+    }
+
+    pub fn processor(self) -> Processor {
+        match self {
+            Platform::X86_64Linux | Platform::X86_64MacOS => Processor::X86_64,
+            Platform::AArch64Linux | Platform::AArch64MacOS => Processor::AArch64,
+            Platform::Wasm32Wasi => Processor::Wasm32,
+        }
+    }
+
+    pub fn is_x86(self) -> bool {
+        self.processor() == Processor::X86_64
+    }
+
+    pub fn is_arm(self) -> bool {
+        self.processor() == Processor::AArch64
+    }
+
+    pub fn is_macos(self) -> bool {
+        matches!(self, Platform::X86_64MacOS | Platform::AArch64MacOS)
+    }
+
+    pub fn is_linux(self) -> bool {
+        matches!(self, Platform::X86_64Linux | Platform::AArch64Linux)
+    }
+
+    /// The extension of the files of shared libraries.
+    pub fn library_extension(self) -> &'static str {
+        match self {
+            Platform::X86_64Linux | Platform::AArch64Linux => "so",
+            Platform::X86_64MacOS | Platform::AArch64MacOS => "dylib",
+            Platform::Wasm32Wasi => "wasm",
         }
     }
 
@@ -480,6 +529,8 @@ impl Platform {
             Platform::X86_64Linux => &X86_64_LINUX,
             Platform::AArch64Linux => &AARCH64_LINUX,
             Platform::Wasm32Wasi => &WASM32_WASI,
+            Platform::X86_64MacOS => &X86_64_MACOS,
+            Platform::AArch64MacOS => &AARCH64_MACOS,
         }
     }
 
@@ -491,15 +542,15 @@ impl Platform {
     /// Whether every processor has instructions that give a float's integral
     /// value. x86-64's `roundsd` came with SSE4.1.
     pub fn rounds(self) -> bool {
-        self != Platform::X86_64Linux
+        !self.is_x86()
     }
 
     /// The function that the C startup code calls as a program's `main`.
     /// WASI's has no parameters: a program asks for its arguments.
     pub fn entry(self) -> &'static str {
         match self {
-            Platform::X86_64Linux | Platform::AArch64Linux => "main",
             Platform::Wasm32Wasi => "__main_void",
+            _ => "main",
         }
     }
 
@@ -548,6 +599,33 @@ const X86_64_LINUX: Target = Target {
     object_format: "elf",
     integer_align: [8, 16, 32, 64, 128],
     pointer_align: 64,
+};
+
+/// `x86_64-apple-darwin`. Every Mac has `cmpxchg16b`.
+const X86_64_MACOS: Target = Target {
+    os: "macos",
+    env: "",
+    vendor: "apple",
+    max_atomic_width: 128,
+    reliable_floats: &[
+        "target_has_reliable_f16",
+        "target_has_reliable_f16_math",
+        "target_has_reliable_f128",
+    ],
+    object_format: "mach-o",
+    ..X86_64_LINUX
+};
+
+/// `aarch64-apple-darwin`. The C library has no functions of 128-bit floats.
+const AARCH64_MACOS: Target = Target {
+    arch: "aarch64",
+    reliable_floats: &[
+        "target_has_reliable_f16",
+        "target_has_reliable_f16_math",
+        "target_has_reliable_f16b",
+        "target_has_reliable_f128",
+    ],
+    ..X86_64_MACOS
 };
 
 /// `wasm32-wasip1`. It has no threads, so every access is atomic.

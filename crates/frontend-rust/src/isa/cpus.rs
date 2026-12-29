@@ -2,10 +2,11 @@
 //! by `-C target-feature`.
 //!
 //! The tables are what rustc 1.101 prints as `cfg(target_feature)` for each
-//! processor that LLVM knows, without the features that others imply.
+//! processor that LLVM knows, without the features that others imply, also
+//! by the names that LLVM takes and does not list (`apple-m1`).
 
 use super::features::{Features, Stability, Table};
-use crate::configuration::Platform;
+use crate::configuration::{Platform, Processor};
 
 /// Processors with the same features: their names, and the features.
 type Processors = (&'static str, &'static str);
@@ -34,24 +35,27 @@ pub enum Doubt {
 
 /// The features of `platform`'s processor `name`.
 pub fn processor(platform: Platform, name: &str) -> Option<Features> {
-    let processors = match platform {
-        Platform::X86_64Linux => X86,
-        Platform::AArch64Linux => AARCH64,
-        Platform::Wasm32Wasi => WASM,
+    let processors = match platform.processor() {
+        Processor::X86_64 => X86,
+        Processor::AArch64 => AARCH64,
+        Processor::Wasm32 => WASM,
     };
     let (_, features) = processors
         .iter()
         .find(|(names, _)| names.split(' ').any(|known| known == name))?;
-    Some(Table::of(platform).set(features.split_whitespace()))
+    // Which way atomic operations are made is the system's, not the processor's.
+    let features = features.split_whitespace();
+    let features = features.filter(|name| platform.is_linux() || *name != "outline-atomics");
+    Some(Table::of(platform).set(features))
 }
 
 /// The features that the code of every crate for `platform` relies on: those
 /// of its calling convention, and all that its instructions are of.
 fn needed(platform: Platform) -> Features {
-    match platform {
-        Platform::X86_64Linux => Table::of(platform).set(["sse2", "x87"]),
-        Platform::AArch64Linux => Table::of(platform).set(["neon"]),
-        Platform::Wasm32Wasi => Table::of(platform).usual(),
+    match platform.processor() {
+        Processor::X86_64 => Table::of(platform).set(["sse2", "x87"]),
+        Processor::AArch64 => Table::of(platform).set(["neon"]),
+        Processor::Wasm32 => Table::of(platform).usual(),
     }
 }
 
@@ -389,29 +393,29 @@ const AARCH64: &[Processors] = &[
     ),
     ("apple-a11", "aes fp16 outline-atomics pmuv3 sha2 v8.2a"),
     (
-        "apple-a12",
+        "apple-a12 apple-s4 apple-s5",
         "aes fcma fp16 outline-atomics pmuv3 sha2 v8.3a",
     ),
     (
-        "apple-a13",
+        "apple-a13 apple-s6",
         "aes fcma fhm lse2 outline-atomics pmuv3 rcpc2 sha3 v8.4a",
     ),
     (
-        "apple-a14",
+        "apple-a14 apple-m1",
         "aes dpb2 fcma fhm flagm2 frintts lse2 outline-atomics pmuv3 rcpc2 sb sha3 ssbs v8.4a",
     ),
     (
-        "apple-a15 apple-a16 apple-a17",
+        "apple-a15 apple-a16 apple-a17 apple-m2 apple-m3 apple-s9",
         "aes ecv fcma fhm flagm2 frintts lse2 outline-atomics pmuv3 rcpc2 sha3 v8.6a",
     ),
-    ("apple-a7", "aes outline-atomics pmuv3 sha2"),
+    ("apple-a7 cyclone", "aes outline-atomics pmuv3 sha2"),
     (
         "apple-m4",
         "aes ecv fcma fhm flagm2 frintts lse2 outline-atomics pmuv3 rcpc2 sha3 sme-f64f64 \
          sme-i16i64 sme2 v8.7a",
     ),
     (
-        "apple-m5",
+        "apple-latest apple-m5",
         "aes cssc ecv fcma fhm flagm2 frintts hbc lse2 mte outline-atomics pmuv3 rcpc2 sha3 \
          sme-b16b16 sme-f16f16 sme-f64f64 sme-i16i64 sme2p1 v8.7a",
     ),
@@ -566,9 +570,11 @@ mod tests {
             let usual = match platform {
                 Platform::X86_64Linux => "x86-64",
                 Platform::AArch64Linux | Platform::Wasm32Wasi => "generic",
+                Platform::X86_64MacOS => "penryn",
+                Platform::AArch64MacOS => "apple-m1",
             };
             assert_eq!(processor(platform, usual), Some(table.usual()));
-            for (names, features) in [X86, AARCH64, WASM][platform as usize] {
+            for (names, features) in [X86, AARCH64, WASM][platform.processor() as usize] {
                 for feature in features.split_whitespace() {
                     assert!(table.index(feature).is_some(), "{names}: {feature}");
                 }

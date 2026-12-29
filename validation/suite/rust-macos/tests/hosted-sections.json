@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "aarch64-apple-darwin",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/sections/main.rs",
+  "source_sha256": "42c43cd9510c70a173c2788a2cc5eebd5415206ea30f7d7b16690c76093ebbf2",
+  "opponents": [
+    {
+      "cfg": "one_word",
+      "oracle": "invalid Mach-O section specifier: it requires a segment and a section, separated by a comma, such as `__TEXT,__cstring`"
+    },
+    {
+      "cfg": "no_section",
+      "oracle": "invalid Mach-O section specifier: it requires a segment and a section, separated by a comma, such as `__TEXT,__cstring`"
+    },
+    {
+      "cfg": "long_section",
+      "oracle": "invalid Mach-O section specifier: it requires a segment and a section, separated by a comma, such as `__TEXT,__cstring`"
+    },
+    {
+      "cfg": "unknown_type",
+      "oracle": "cannot compile the program's object: Mach-O: unknown section type: __DATA,__mine,ordinary"
+    },
+    {
+      "cfg": "unknown_attribute",
+      "oracle": "cannot compile the program's object: Mach-O: unknown section attribute: __DATA,__mine,regular,kept"
+    },
+    {
+      "cfg": "other_type",
+      "oracle": "cannot compile the program's object: Mach-O: another type than the section has already: __DATA,__entries,cstring_literals"
+    },
+    {
+      "cfg": "data_of_zeros",
+      "oracle": "cannot compile the program's object: Mach-O: a section of zeros has other data: __DATA,__mine,zerofill"
+    }
+  ],
+  "stdout": "[(7, 14), (41, 42)] 11\ntrue 3\namong\n"
+}

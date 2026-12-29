@@ -8,7 +8,9 @@ use super::{
     asm_model_h::{Register, RegisterBank, kNoId},
     asm_registers_cpp::parse_aarch64_register,
     assembly_module_expand_h::module_macro_name,
-    assembly_module_expression_h::{ExpressionSymbols, ModuleValue, assembly_module_expression},
+    assembly_module_expression_h::{
+        ExpressionSymbols, ModuleValue, assembly_instruction_addend, assembly_module_expression,
+    },
     assembly_module_text_h::{ModuleCursor, ModuleError},
     assembly_parser_h::SymbolLookup,
     object_file_h::{Binding, ObjectFile},
@@ -180,10 +182,37 @@ fn register_shift(
     Ok((encoding << 22) | (fit(cursor, amount, width - 1)? << 10))
 }
 
+/// Whether the operand is a symbol with a modifier after it.
+fn mach_o_operand(cursor: &ModuleCursor<'_>, features: &AssemblyFeatures) -> bool {
+    let ends = |c: &u8| matches!(c, 0 | b',' | b']' | b'@');
+    let c = |i| cursor.current(i);
+    features.mach_o && (0..).map(c).find(ends) == Some(b'@')
+}
+
+/// Assembles `word` with a symbol whose modifier is one of `modifiers`, and
+/// that modifier's relocation.
+fn mach_o_relocated(
+    cursor: &mut ModuleCursor<'_>,
+    symbols: &mut impl ExpressionSymbols,
+    word: u32,
+    modifiers: &[(&[u8], u32)],
+) -> Result<AssemblyWord, ModuleError> {
+    let value = operand_expression(cursor, symbols)?;
+    cursor.take(b'@');
+    let name = cursor.word()?;
+    let Some(row) = modifiers.iter().find(|row| row.0 == name.as_bytes()) else {
+        let message = ByteString::concat(b"unsupported modifier @", name.as_bytes())?;
+        return Err(cursor.fail(&message));
+    };
+    let value = assembly_instruction_addend(cursor, symbols, value)?;
+    relocated(cursor, word, row.1, value)
+}
+
 fn add_sub(
     name: &[u8],
     cursor: &mut ModuleCursor<'_>,
     symbols: &mut (impl SymbolLookup + ExpressionSymbols),
+    features: &AssemblyFeatures,
 ) -> Result<AssemblyWord, ModuleError> {
     let compare = matches!(name, b"cmp" | b"cmn");
     let subtract = matches!(name, b"sub" | b"subs" | b"cmp");
@@ -215,6 +244,16 @@ fn add_sub(
         | (u32::from(flags) << 29)
         | dest.number
         | (source.number << 5);
+    if mach_o_operand(cursor, features) && !subtract && !flags {
+        const PAGE_OFFSETS: [(&[u8], u32); 2] =
+            [(b"PAGEOFF", AddLo12), (b"TLVPPAGEOFF", DarwinTlvLo12)];
+        let word = bits(Op::AddIW) | modifiers;
+        let mut result = mach_o_relocated(cursor, symbols, word, &PAGE_OFFSETS)?;
+        if dest.stack {
+            result.stack_change = i32::MIN;
+        }
+        return Ok(result);
+    }
     let explicit_immediate = cursor.take(b'#');
     if cursor.take(b':') {
         if cursor.word()?.as_bytes() != b"lo12" || !cursor.take(b':') || subtract || flags {
@@ -1129,6 +1168,19 @@ fn load_store(
         | value.number;
     let mut offset = 0;
     let inside = cursor.take(b',');
+    if inside && !unscaled && mach_o_operand(cursor, features) {
+        let relocations = [Ldst8Lo12, Ldst16Lo12, Ldst32Lo12, Ldst64Lo12, Ldst128Lo12];
+        let page_offsets: [(&[u8], u32); 3] = [
+            (b"PAGEOFF", relocations[scale as usize]),
+            (b"GOTPAGEOFF", GotLo12),
+            (b"TLVPPAGEOFF", DarwinTlvLo12),
+        ];
+        let result = mach_o_relocated(cursor, symbols, 0x39000000 | fields, &page_offsets)?;
+        if !cursor.take(b']') {
+            return Err(cursor.fail_literal(b"expected a closing AArch64 address bracket"));
+        }
+        return Ok(result);
+    }
     if inside {
         let hash = cursor.take(b'#');
         if !unscaled && cursor.take(b':') {
@@ -2230,6 +2282,14 @@ pub fn assemble_word(
         } else {
             (Op::Adrp, AdrPrelPage21)
         };
+        if mnemonic == b"adrp" && mach_o_operand(cursor, features) {
+            const PAGES: [(&[u8], u32); 3] = [
+                (b"PAGE", AdrPrelPage21),
+                (b"GOTPAGE", GotPage),
+                (b"TLVPPAGE", DarwinTlvPage),
+            ];
+            return mach_o_relocated(cursor, symbols, bits(op) | reg.number, &PAGES);
+        }
         let expr = operand_expression(cursor, symbols)?;
         return relocated(cursor, bits(op) | reg.number, relocation, expr);
     }
@@ -2237,7 +2297,7 @@ pub fn assemble_word(
         mnemonic,
         b"add" | b"sub" | b"adds" | b"subs" | b"cmp" | b"cmn"
     ) {
-        return add_sub(mnemonic, cursor, symbols);
+        return add_sub(mnemonic, cursor, symbols, features);
     }
     assemble_data_instruction(mnemonic, cursor, symbols, features)
 }
@@ -2366,8 +2426,21 @@ fn assemble_data_instruction(
     )?))
 }
 
-pub fn finish_assembly_branches(object: &mut ObjectFile) -> Result<(), Error> {
+/// Completes the branches that need no relocation. A linker that takes the
+/// object apart into `pieces` needs one for a branch from one into another.
+pub fn finish_assembly_branches(object: &mut ObjectFile, pieces: bool) -> Result<(), Error> {
+    let mut starts = Vec::new();
     for id in 1..object.sections.len() {
+        if pieces {
+            starts.clear();
+            for symbol in &object.symbols {
+                if symbol.section == id as u32 && !symbol.alternate_entry {
+                    vector::push(&mut starts, symbol.value)?;
+                }
+            }
+            starts.sort_unstable();
+        }
+        let piece = |offset: u64| starts.partition_point(|&start| start <= offset);
         let section = &mut object.sections[id];
         let mut retained = 0;
         for index in 0..section.relocations.len() {
@@ -2377,7 +2450,11 @@ pub fn finish_assembly_branches(object: &mut ObjectFile) -> Result<(), Error> {
                 relocation.r#type,
                 Call26 | Jump26 | TestBranch14 | CondBranch19 | AdrPrelLo21 | LdPrelLo19
             );
-            if relative && target.section == id as u32 && target.binding == Binding::Local {
+            if relative
+                && target.section == id as u32
+                && target.binding == Binding::Local
+                && piece(relocation.offset) == piece(target.value)
+            {
                 let mut error = ByteString::new();
                 let offset = relocation.offset as usize;
                 let room = (section.bytes.len() - offset) as u64;

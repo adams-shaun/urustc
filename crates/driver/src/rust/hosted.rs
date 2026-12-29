@@ -1,6 +1,6 @@
 //! The hosted libraries: the crates that Cargo plans for `std` and `test`
 //! from the pinned Rust sources, for Linux, with the features and the
-//! build scripts' output of that plan. The compiler adds two of its own.
+//! build scripts' output of that plan. The compiler adds some of its own.
 
 use std::path::{Path, PathBuf};
 
@@ -12,6 +12,8 @@ use super::files::Root;
 
 /// The crate of the default allocator.
 pub const ALLOCATOR: &str = "urustc_allocator";
+/// The crate of the functions that macOS lacks.
+pub const MATHEMATICS: &str = "urustc_mathematics";
 
 /// The disambiguator of `core`.
 pub const CORE: &str = "core_1_101_4fe8";
@@ -59,9 +61,12 @@ enum Part {
     /// The unwinding set, or the only one of a platform where programs abort.
     /// (Tests are programs that unwind where they can.)
     Whole,
-    /// Every set of Linux, or of WASI.
+    /// Every set of Linux, of WASI, or of macOS.
     Linux,
     Wasi,
+    MacOS,
+    /// Every set but Linux's.
+    Others,
 }
 
 const fn library(name: &'static str, edition: Edition, root: &'static str) -> Library {
@@ -89,7 +94,7 @@ const LIBC: Library = Library {
 };
 
 /// Every library, `core` first.
-static LIBRARIES: [Library; 24] = {
+static LIBRARIES: [Library; 25] = {
     use Edition::{E2015, E2018, E2021, E2024};
     [
         library("core", E2024, "core/src/lib.rs"),
@@ -100,7 +105,7 @@ static LIBRARIES: [Library; 24] = {
             })
         },
         // Where no libgcc has the functions that code calls for what the
-        // machine cannot do.
+        // machine cannot do. (macOS has some of them, but not `f128`'s.)
         Library {
             features: &["arch", "compiler-builtins", "core", "unmangled-names"],
             options: &[
@@ -109,7 +114,7 @@ static LIBRARIES: [Library; 24] = {
                 "intrinsics_enabled",
                 "optimizations_enabled",
             ],
-            part: Part::Wasi,
+            part: Part::Others,
             ..library(
                 "compiler_builtins",
                 E2024,
@@ -147,7 +152,7 @@ static LIBRARIES: [Library; 24] = {
             ..LIBC
         },
         Library {
-            part: Part::Wasi,
+            part: Part::Others,
             ..LIBC
         },
         Library {
@@ -211,6 +216,10 @@ static LIBRARIES: [Library; 24] = {
             ..own(SERVER, server)
         },
         own(ALLOCATOR, || urc_runtime::rust_allocator::SOURCE.to_owned()),
+        Library {
+            part: Part::MacOS,
+            ..own(MATHEMATICS, || urc_runtime::RUST_MATHEMATICS.to_owned())
+        },
     ]
 };
 
@@ -235,8 +244,10 @@ pub fn set(platform: Platform, unwind: bool) -> impl Iterator<Item = &'static Li
         Part::Every => true,
         Part::Unwinding => unwind,
         Part::Whole => unwind || !platform.unwinds(),
-        Part::Linux => platform != Platform::Wasm32Wasi,
+        Part::Linux => platform.is_linux(),
+        Part::Others => !platform.is_linux(),
         Part::Wasi => platform == Platform::Wasm32Wasi,
+        Part::MacOS => platform.is_macos(),
     })
 }
 

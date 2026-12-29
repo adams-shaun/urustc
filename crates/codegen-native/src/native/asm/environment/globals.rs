@@ -2,11 +2,12 @@ use super::{
     allocation_cpp::Error,
     asm_model_h::Dialect,
     assembly_module_expand_h::ModuleExpander,
-    assembly_module_text_h::{ModuleErrorKind, ModuleLine, module_lines},
+    assembly_module_text_h::{ModuleErrorKind, ModuleLine, apple_statements, module_lines},
     backend_error_h::BackendError,
     lowir_program_h::{FunctionBody, Program},
     native_asm_binding_h::prepare_assembly_source,
     native_asm_environment_h::{AssemblyEnvironment, EnvironmentError, PrepareGlobal},
+    target_model_h::is_darwin,
 };
 use crate::compat::{BadAlloc, byte_string::ByteString, vector};
 
@@ -71,6 +72,9 @@ impl AssemblyEnvironment {
                 )?;
             }
             let dialect = if self.prepare_.is_some() {
+                if is_darwin(program.target) {
+                    apple_statements(&mut source);
+                }
                 Dialect::AArch64
             } else {
                 Dialect::Att

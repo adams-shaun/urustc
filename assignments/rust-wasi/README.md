@@ -247,9 +247,9 @@ It checks that
   [`counter`](../../validation/suite/rust-wasi/tests/workspace/counter/src/lib.rs)
 - the programs over `std` of all earlier lessons do in a module what they do on x86-64
 
-[`suite.json`](../../validation/suite/rust-wasi/tests/suite.json) lists the 129 programs that
-are left out: 81 use x86's own instructions, 29 unwind a panic, and the others need
-threads, 64-bit words, `cfg(unix)` or ELF. Three programs print sizes and have their own output.
+[`suite.json`](../../validation/suite/rust-wasi/tests/suite.json) lists the 168 programs that
+are left out: 111 use x86's own instructions, 33 unwind a panic, and the others need
+threads, 64-bit words, `cfg(unix)`, ELF or functions that the C library lacks. Three programs print sizes and have their own output.
 
 ## Milestones
 

@@ -111,7 +111,7 @@ impl Conv {
     /// Whether functions of this convention pass their arguments as
     /// Microsoft's x64 convention does.
     pub fn is_microsoft(self, platform: Platform) -> bool {
-        platform == Platform::X86_64Linux
+        platform.is_x86()
             && matches!(
                 self,
                 Conv::Win64
@@ -129,7 +129,7 @@ impl Conv {
         if self == Conv::Custom {
             return platform != Platform::Wasm32Wasi;
         }
-        platform == Platform::X86_64Linux
+        platform.is_x86()
             || !matches!(
                 self,
                 Conv::Sysv64

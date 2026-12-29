@@ -10,7 +10,6 @@
 //! not generic are assembled once, and may name what they define.
 
 use super::{Lint, Linter};
-use crate::configuration::Platform;
 use crate::names::walk::parents;
 use crate::syntax::{Kind, NodeId, asm_option};
 use crate::types::Typed;
@@ -40,8 +39,7 @@ pub(super) fn find(
     if has(asm_option::GLOBAL) || has(asm_option::NAKED) && !is_generic(linter, typed, file, node) {
         return found;
     }
-    let intel = linter.expanded.state.config.platform == Platform::X86_64Linux
-        && !has(asm_option::ATT_SYNTAX);
+    let intel = linter.expanded.state.config.platform.is_x86() && !has(asm_option::ATT_SYNTAX);
     for &template in ast.list(templates) {
         let template = NodeId::from_index(template);
         let span = ast.node(template).span;

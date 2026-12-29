@@ -609,6 +609,11 @@ pub(super) fn begin<'a>(
         b,
         p: Program {
             platform: unit.platform,
+            // Elsewhere only the list of a shared library's symbols matters.
+            hidden: unit.platform.is_macos()
+                && unit
+                    .library
+                    .is_some_and(|(name, _)| name == "compiler_builtins"),
             ..Program::default()
         },
         demand: Demand {

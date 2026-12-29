@@ -63,7 +63,7 @@ In compiler build rows, runtime measures the generated compiler rebuilding itsel
 
 ## Caveats
 
-- Rust compilation targets Linux on x86-64 and Arm64 and WASI Preview 1, not yet macOS, and requires the pinned Rust 1.101.0 `rust-src` component to build its standard library.
+- Rust compilation targets Linux and macOS on x86-64 and Arm64 and WASI Preview 1, and requires the pinned Rust 1.101.0 `rust-src` component to build its standard library.
 - C and C++ support covers a documented profile (with partial C++20, [C++23](doc/cpp23.md) and C17 support) and uses the host's C++ standard library.
 - The compiler can contain bugs, and generated code can be slow for program shapes outside the benchmark suites.
 

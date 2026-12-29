@@ -1,6 +1,7 @@
 use super::{
     native_asm_module_symbols_h::ModuleSymbols,
     object_file_h::{ObjectFile, Section},
+    target_h::Target,
 };
 use crate::compat::{byte_string::ByteString, ordered_map::OrderedMap, shared::InplaceShared};
 
@@ -67,5 +68,6 @@ pub struct InlineModulePlacement<'a> {
     /// Whether `sections_` has those of groups, which few templates need.
     pub(super) grouped_: bool,
     pub(super) symbols_: ModuleSymbols,
+    pub(super) target_: Target,
     pub(super) out_: &'a mut ObjectFile,
 }

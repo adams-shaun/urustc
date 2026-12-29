@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "aarch64-apple-darwin",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/target/main.rs",
+  "source_sha256": "b85ce607edef0d3d1cc299060ad30008528e846b85fa6b4e807de47824ea96e1",
+  "stdout": "macOS macos unix true\nlib?.dylib program\"\"\n-128 127\n8 4\ntrue\ntrue\ntrue\n"
+}

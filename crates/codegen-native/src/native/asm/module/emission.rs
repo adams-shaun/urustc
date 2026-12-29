@@ -314,10 +314,12 @@ pub fn build_inline_module_instructions(
 }
 
 impl<'a> InlineModulePlacement<'a> {
-    pub fn new(out: &'a mut ObjectFile) -> Result<Self, EnvironmentError> {
+    pub fn new(out: &'a mut ObjectFile, target: Target) -> Result<Self, EnvironmentError> {
+        // The templates have the names of an object by now.
         let symbols = ModuleSymbols::new(out, Target::Linux)?;
         let mut placement = Self {
             out_: out,
+            target_: target,
             symbols_: symbols,
             sections_: OrderedMap::new(),
             grouped_: false,
@@ -343,7 +345,8 @@ impl<'a> InlineModulePlacement<'a> {
         module: &'m InlineAssemblyModule,
     ) -> Result<&'m InlineAssemblyModule, Error> {
         let agrees = |(name, defined): &(ByteString, bool)| {
-            self.symbols_.defined(self.out_, name.as_bytes()) == *defined
+            let name = name.as_bytes();
+            self.symbols_.defined(self.out_, self.target_, name) == *defined
         };
         let Some((name, _)) = module.unknown.iter().find(|name| !agrees(name)) else {
             return Ok(module);
@@ -453,6 +456,7 @@ impl<'a> InlineModulePlacement<'a> {
             moved[exit.symbol as usize] = self.out_.add_symbol(&object::Symbol {
                 section: code_section,
                 value: code_offset.wrapping_add(u64::from(exit_offsets[i])),
+                alternate_entry: true,
                 ..object::Symbol::default()
             })?;
         }
@@ -634,7 +638,10 @@ impl<'a> ModuleAssembler<'a> {
                 code16gcc,
                 ..Syntax::default()
             },
-            aarch64_features_: AssemblyFeatures::default(),
+            aarch64_features_: AssemblyFeatures {
+                mach_o: is_darwin(target),
+                ..AssemblyFeatures::default()
+            },
             literal_pools_: OrderedMap::new(),
             section_: 0,
             previous_: 0,
@@ -1414,7 +1421,7 @@ impl<'a> ModuleAssembler<'a> {
             Self::literal_pool(
                 self.out_,
                 &mut self.layout_,
-                &self.symbols_,
+                &mut self.symbols_,
                 &mut self.section_,
                 &self.literal_pools_,
                 section,
@@ -1430,14 +1437,18 @@ impl<'a> ModuleAssembler<'a> {
         self.layout_.finish(self.out_)?;
         self.finish_symbols()?;
         let renamed = self.symbols_.finish(self.out_)?;
-        self.type_thread_symbols();
+        // Mach-O assembly describes a thread's variable itself, and its symbol
+        // is that of the description.
+        if !is_darwin(self.target_) {
+            self.type_thread_symbols();
+        }
         self.finish_data()?;
         self.name_targets(&renamed);
         self.finish_groups();
         self.unwind_.finish(self.out_, &self.layout_)?;
         self.finish_subsections(inline_subsections)?;
         if self.syntax_.dialect == Dialect::AArch64 {
-            finish_assembly_branches(self.out_)?;
+            finish_assembly_branches(self.out_, is_darwin(self.target_))?;
         }
         Ok(())
     }
@@ -1609,7 +1620,7 @@ impl ExpansionLayout for ModuleAssembler<'_> {
     }
 
     fn expansion_defined(&self, name: &[u8]) -> bool {
-        self.symbols_.defined(self.out_, name)
+        self.symbols_.defined(self.out_, self.target_, name)
     }
 }
 

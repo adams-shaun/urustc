@@ -10,8 +10,8 @@ use super::assembly_module_text_h::ModuleErrorKind;
 use super::backend_error_h::BackendError;
 use super::host_builtins_h::kHostBuiltins;
 use super::ir_symbol_model_h::{
-    GSM_READONLY, GSM_THREAD_LOCAL, SBM_INTERNAL, SBM_WEAK, SF_KEEP_ALIAS, SF_REPLACEABLE,
-    SR_ENTRY, SR_FINI, SR_INIT, SV_DEFAULT, SV_HIDDEN, SV_INTERNAL, SV_PROTECTED,
+    GSM_READONLY, GSM_THREAD_LOCAL, SBM_INTERNAL, SBM_WEAK, SF_KEEP_ALIAS, SF_OBJECT_ROOT,
+    SF_REPLACEABLE, SR_ENTRY, SR_FINI, SR_INIT, SV_DEFAULT, SV_HIDDEN, SV_INTERNAL, SV_PROTECTED,
 };
 use super::lowir_instruction_h::{SymbolId, kNoId};
 use super::lowir_program_h::{
@@ -28,7 +28,7 @@ use super::native_asm_module_cpp::assembly_diagnostic;
 use super::native_asm_module_h::emit_assembly_items;
 use super::object_file_h as obj;
 use super::object_file_named_sections::NamedSections;
-use super::target_model_h::{Architecture, is_aarch64, is_darwin};
+use super::target_model_h::{Architecture, Target, is_aarch64, is_darwin};
 use crate::compat::{
     BadAlloc, byte_string::ByteString, ordered_map::OrderedMap, owned::Owned, vector,
 };
@@ -127,7 +127,12 @@ fn create_symbols(
         } else {
             src.name
         };
-        let mut sym = obj::Symbol::default();
+        let mut sym = obj::Symbol {
+            retain: src.kind == SymbolKind::GlobalDefinition
+                && src.metadata.facts.flags & SF_OBJECT_ROOT.0 != 0
+                && src.metadata.facts.binding != SBM_WEAK,
+            ..obj::Symbol::default()
+        };
         let builtin = builtins.find(&src.metadata.object);
         sym.name = if let Some(builtin) = builtin {
             object.add_string(builtin.to_bytes())?
@@ -360,7 +365,7 @@ pub fn compile_object(
             && src.metadata.facts.binding == SBM_WEAK
             && src.metadata.facts.flags & SF_REPLACEABLE.0 == 0;
         let first_section = object.sections.len();
-        object.symbols[index as usize].section = if src.metadata.section != 0 && !darwin {
+        object.symbols[index as usize].section = if src.metadata.section != 0 {
             if comdat {
                 let spelling = program.spelling_cstr(src.metadata.section);
                 object.add_section_name(spelling, obj::SectionKind::Text, 4)?
@@ -462,11 +467,18 @@ pub fn compile_object(
         )?;
     }
     aliases(program, &symbols, object)?;
-    finish_object(object, &mut weak_groups, &placements, &symbols)
+    finish_object(
+        object,
+        program.target,
+        &mut weak_groups,
+        &placements,
+        &symbols,
+    )
 }
 
 fn finish_object(
     object: &mut obj::ObjectFile,
+    target: Target,
     weak_groups: &mut [obj::Group],
     placements: &[super::aarch64_mir_h::AssemblyPlacement],
     symbols: &[u32],
@@ -497,7 +509,7 @@ fn finish_object(
     }
     if !placements.is_empty() {
         let result = (|| -> Result<(), EnvironmentError> {
-            let mut place = InlineModulePlacement::new(object)?;
+            let mut place = InlineModulePlacement::new(object, target)?;
             for packet in placements {
                 place.append(
                     packet.module.as_deref().unwrap(),
@@ -578,29 +590,6 @@ fn emit_startup_symbols(
 fn prepare_object(program: &mut Program, object: &mut obj::ObjectFile) -> Result<(), Error> {
     if program.explicit_target && !is_aarch64(program.target) {
         return Err(BackendError::from_cstr(c"input and output target profiles differ")?.into());
-    }
-    if program
-        .assembly
-        .get()
-        .is_some_and(|assembly| !assembly.globals.is_empty())
-        && !object.assembly_text
-        && is_darwin(program.target)
-    {
-        return Err(BackendError::from_cstr(
-            c"integrated AArch64 Mach-O module assembly is unavailable",
-        )?
-        .into());
-    }
-    if program
-        .assembly
-        .get()
-        .is_some_and(|assembly| !assembly.functions.is_empty())
-        && is_darwin(program.target)
-    {
-        return Err(BackendError::from_cstr(
-            c"integrated AArch64 Mach-O naked functions are unavailable",
-        )?
-        .into());
     }
     object.architecture = Architecture::AArch64;
     if !legalize_wide_helpers(program)? {

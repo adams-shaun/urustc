@@ -1,7 +1,7 @@
 use super::{
     allocation_cpp::Error,
     asm_model_h::{Dialect, FunctionUnwind},
-    assembly_module_text_h::{ModuleLine, module_lines},
+    assembly_module_text_h::{ModuleLine, apple_statements, module_lines},
     backend_error_h::BackendError,
     ir_symbol_model_h::SBM_WEAK,
     lowir_assembly_h::{AssemblyFunction, AssemblyGlobal, AssemblyModule},
@@ -13,7 +13,7 @@ use super::{
     native_asm_module_layout_h::Fragment,
     native_asm_module_symbols_h::remap_assembly_symbols,
     object_file_h::{Group, SectionKind, SymbolType},
-    target_model_h::is_aarch64,
+    target_model_h::{is_aarch64, is_darwin},
 };
 use crate::compat::{byte_string::ByteString, vector};
 use std::ffi::CStr;
@@ -21,6 +21,7 @@ use std::ffi::CStr;
 impl ModuleAssembler<'_> {
     pub(super) fn module_start(&mut self) -> Result<(), EnvironmentError> {
         self.section(b".text", SectionKind::Text, SectionTraits::default(), false)?;
+        self.symbols_.begin_pieces(self.out_);
         self.previous_ = 0;
         Ok(())
     }
@@ -71,6 +72,7 @@ impl ModuleAssembler<'_> {
         let size = self.offset();
         let binding = self.out_.symbols[id as usize].binding;
         self.symbols_.bind(self.out_, id, binding)?;
+        self.symbols_.begin_piece(self.section_);
         self.symbols_.define(self.out_, id, self.section_, size)?;
         self.out_.symbols[id as usize].r#type = SymbolType::Function;
         self.raw_symbol_ = id;
@@ -181,7 +183,12 @@ pub(super) fn emit_assembly_function(
         }
         // (AT&T templates and Intel ones have the same lines.)
         let lines = match definition.base_.dialect {
-            Dialect::AArch64 => Dialect::AArch64,
+            Dialect::AArch64 => {
+                if is_darwin(program.target) {
+                    apple_statements(&mut text);
+                }
+                Dialect::AArch64
+            }
             _ => Dialect::Att,
         };
         if prefix != definition.base_.environment {

@@ -39,7 +39,7 @@
 use super::aggr::Repr;
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
-use crate::configuration::Platform;
+use crate::configuration::{Platform, Processor};
 use crate::lowered::{
     Assembly, AtomicKind, AtomicOp, BinOp, ConvOp, Inst, Operand, Pred, Term, Ty,
 };
@@ -98,7 +98,7 @@ impl Lower<'_> {
                 return Ok(Some((None, NONE)));
             }
             // x86-64 keeps the order of a weaker fence by itself.
-            if self.platform == Platform::AArch64Linux && op == "fence" {
+            if self.platform.is_arm() && op == "fence" {
                 let none = [Operand::Null; 3];
                 self.atomic_op(AtomicKind::Fence, Ty::Void, none, (order, 0));
                 return Ok(Some((None, NONE)));
@@ -535,10 +535,10 @@ impl Lower<'_> {
         };
         let Some(hint) = hint else {
             let name = name.to_owned();
-            let lowered = match self.platform {
-                Platform::X86_64Linux => self.llvm_x86_call(frame, &name, (args, result), node)?,
-                Platform::AArch64Linux => self.llvm_arm_call(frame, &name, (args, result), node)?,
-                Platform::Wasm32Wasi => self.llvm_wasm_call(frame, &name, (args, result), node)?,
+            let lowered = match self.platform.processor() {
+                Processor::X86_64 => self.llvm_x86_call(frame, &name, (args, result), node)?,
+                Processor::AArch64 => self.llvm_arm_call(frame, &name, (args, result), node)?,
+                Processor::Wasm32 => self.llvm_wasm_call(frame, &name, (args, result), node)?,
             };
             return match lowered {
                 Some(lowered) => Ok(Some(lowered)),

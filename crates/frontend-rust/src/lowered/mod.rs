@@ -999,9 +999,9 @@ impl AsmDialect {
     /// WebAssembly, which has no registers, empty ones that take their
     /// operands in x86-64's, as the C++ frontend's do.
     pub fn of(platform: Platform) -> AsmDialect {
-        match platform {
-            Platform::X86_64Linux | Platform::Wasm32Wasi => AsmDialect::Intel,
-            Platform::AArch64Linux => AsmDialect::AArch64,
+        match platform.is_arm() {
+            true => AsmDialect::AArch64,
+            false => AsmDialect::Intel,
         }
     }
 
@@ -1111,9 +1111,9 @@ impl AsmRegs {
     /// The registers of `platform` that can hold any pointer
     /// ([`AsmDialect::of`]).
     pub fn general(platform: Platform) -> AsmRegs {
-        match platform {
-            Platform::X86_64Linux | Platform::Wasm32Wasi => AsmRegs::General,
-            Platform::AArch64Linux => AsmRegs::ArmGeneral,
+        match platform.is_arm() {
+            true => AsmRegs::ArmGeneral,
+            false => AsmRegs::General,
         }
     }
 
@@ -1291,6 +1291,9 @@ pub const BOUNDARY_COLD: u8 = 8;
 #[derive(Default)]
 pub struct Program {
     pub platform: Platform,
+    /// Whether a program or library that has this unit shows none of its
+    /// functions, whatever is linked with it: rustc's `compiler_builtins`.
+    pub hidden: bool,
     pub(crate) native: Option<Box<convert::Bodies>>,
     pub symbols: Symbols,
     /// What the attributes of the unit's functions ask of the backend,
@@ -1320,6 +1323,9 @@ pub struct Program {
     /// The globals that are a part of a WebAssembly module's custom section,
     /// the one [`Program::global_sections`] names, and not of its memory.
     pub customs: crate::names::FxMap<u32, ()>,
+    /// The globals of the `#[used]` statics of an object that states which of
+    /// its symbols every linker has to keep.
+    pub retained: crate::names::FxMap<u32, ()>,
     /// The declarations calls of a memory function ([`MEMORY_KERNELS`])
     /// reach: their C linkage makes the name the C library's to the
     /// backend, which then expands a call of a length it finds constant,

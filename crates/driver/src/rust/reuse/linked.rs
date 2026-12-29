@@ -20,6 +20,7 @@ use urc_frontend_rust::metadata::pack::hash;
 use urc_frontend_rust::metadata::wire::{Malformed, Reader, WResult, Writer};
 
 use super::super::bundle::Packed;
+use super::super::darwin;
 use super::super::link::{self, Inputs};
 use super::super::options::Options;
 use super::record::{read_stat, read_wide, stat, wide};
@@ -99,7 +100,12 @@ pub fn parts(
         return None;
     }
     let folder = std::env::current_dir().ok()?;
-    let variables = VARIABLES.map(std::env::var_os);
+    let more = match options.platform.is_macos() {
+        true => &darwin::VARIABLES[..],
+        false => &[],
+    };
+    let variables = VARIABLES.iter().chain(more).map(std::env::var_os);
+    let variables: Vec<_> = variables.collect();
     let startup = options.codegen.self_contained;
     let command = format!(
         "{command:?} {folder:?} {variables:?} {:?} {:?} {startup:?}",
@@ -183,7 +189,7 @@ fn libraries(folder: &Path, native: &[NativeLibrary]) -> Vec<PathBuf> {
     let names = entries.map(|entry| PathBuf::from(entry.file_name()));
     let library = |name: &PathBuf| {
         name.extension()
-            .is_some_and(|end| end == "a" || end == "so")
+            .is_some_and(|end| end == "a" || end == "so" || end == "dylib" || end == "tbd")
             || (native.iter())
                 .any(|library| library.verbatim && name.as_os_str() == library.name.as_str())
     };

@@ -29,7 +29,7 @@ use super::aggr::Repr;
 use super::func::Frame;
 use super::simdkernel::Lowered;
 use crate::bodies::Rvalue;
-use crate::configuration::Platform;
+use crate::configuration::Processor;
 use crate::lowered::{BinOp, Inst, Operand, Ty, VecOp};
 use crate::names::NONE;
 use crate::types::ty::TyId;
@@ -228,11 +228,11 @@ impl Lower<'_> {
 
     /// Whether the function may use `op`.
     pub(super) fn has(&self, op: VectorOp) -> bool {
-        match self.platform {
-            Platform::AArch64Linux => return vector_on_aarch64(op),
+        match self.platform.processor() {
+            Processor::AArch64 => return vector_on_aarch64(op),
             // Its backend has each of them, a fused one apart.
-            Platform::Wasm32Wasi => return shape_of(op) != VectorShape::Fused,
-            Platform::X86_64Linux => {}
+            Processor::Wasm32 => return shape_of(op) != VectorShape::Fused,
+            Processor::X86_64 => {}
         }
         let within = |first: VectorOp, last: VectorOp| op >= first && op <= last;
         vector_is_baseline(op)

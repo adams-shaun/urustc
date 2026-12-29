@@ -536,16 +536,12 @@ pub fn bind_assembly(
     let parsed = (|| -> Result<(), EnvironmentError> {
         let mut expander = environment.snapshot(program, definition.base_.environment)?;
         let input = module_lines(&source, &symbols, &labels, Dialect::Att)?;
-        let elf = target == Target::Linux || is_i386(target);
         let mut unknown = UnknownNames::default();
-        let mut lines = expander.expand(&input, None, elf.then_some(&mut unknown))?;
+        let mut lines = expander.expand(&input, None, Some(&mut unknown))?;
         if inline_needs_module(&lines)? || !unknown.names.is_empty() {
             if plan.may_unwind {
                 return unsupported(b"unwinding assembly with separate sections")
                     .map_err(Into::into);
-            }
-            if !elf {
-                return unsupported(b"inline assembly sections require ELF").map_err(Into::into);
             }
             let dialect = definition.base_.dialect;
             let build = |lines: &mut [_]| {
@@ -566,7 +562,7 @@ pub fn bind_assembly(
                 dialect: definition.base_.dialect,
                 register_prefix: definition.base_.dialect == Dialect::Att,
                 power_alignment: target == Target::MacOS,
-                named_externals: target == Target::Linux || is_i386(target),
+                named_externals: true,
                 code_bits: if is_i386(target) {
                     if code16gcc { 16 } else { 32 }
                 } else {

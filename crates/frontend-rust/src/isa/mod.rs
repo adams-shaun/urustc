@@ -1,4 +1,4 @@
-//! Instruction-set facts of the Linux targets: the `#[target_feature]`
+//! Instruction-set facts of the targets: the `#[target_feature]`
 //! names, their language gates and implications. (Not `target/`: the self
 //! build driver's source copy skips directories of that name.)
 //!
@@ -14,7 +14,7 @@ pub mod llvmx86;
 
 use std::fmt::Write as _;
 
-use crate::configuration::Platform;
+use crate::configuration::{Platform, Processor};
 
 /// The target census of crate `k`'s active foreign declarations
 /// (functions and statics) that are `platform`'s LLVM intrinsics under
@@ -26,15 +26,15 @@ pub fn census(
     platform: Platform,
 ) -> String {
     use crate::names::DefKind;
-    let (target, prefix) = match platform {
-        Platform::X86_64Linux => ("x86", "llvm.x86."),
-        Platform::AArch64Linux => ("aarch64", "llvm.aarch64."),
-        Platform::Wasm32Wasi => ("wasm32", "llvm.wasm."),
+    let (target, prefix) = match platform.processor() {
+        Processor::X86_64 => ("x86", "llvm.x86."),
+        Processor::AArch64 => ("aarch64", "llvm.aarch64."),
+        Processor::Wasm32 => ("wasm32", "llvm.wasm."),
     };
-    let recognized = |name: &str| match platform {
-        Platform::X86_64Linux => llvmx86::recognized(name),
-        Platform::AArch64Linux => llvmarm::row(name).is_some(),
-        Platform::Wasm32Wasi => crate::lower::llvmwasm::arguments(name).is_some(),
+    let recognized = |name: &str| match platform.processor() {
+        Processor::X86_64 => llvmx86::recognized(name),
+        Processor::AArch64 => llvmarm::row(name).is_some(),
+        Processor::Wasm32 => crate::lower::llvmwasm::arguments(name).is_some(),
     };
     let mut names: Vec<&str> = k
         .foreign

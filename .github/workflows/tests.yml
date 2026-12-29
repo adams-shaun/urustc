@@ -74,7 +74,7 @@ jobs:
           cd "$RUNNER_TEMP/rust-course"
           (cd 01-rust-tokens && perl test.pl --check)
           test -L 06-rust-name-resolution/tests/spec/modules/requested_root_alias/lib.rs
-          test -f 49-rust-frontend-acceptance/tests/suite.json
+          test -f 50-rust-frontend-acceptance/tests/suite.json
       # Clippy and rustdoc work with rustc's metadata, so the steps above and
       # the documentation's examples use rustc.
       - run: cargo test --workspace --locked --doc

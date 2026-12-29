@@ -1,6 +1,7 @@
 //! Loads the plugin while other threads run, and calls it from several.
 
-use std::ffi::{CStr, c_char, c_int, c_void};
+use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 unsafe extern "C" {
@@ -24,7 +25,8 @@ fn main() {
     let earlier = std::thread::spawn(move || started.recv().unwrap()(100));
 
     // Cargo's variable for the loader has the folder of the library.
-    let library = unsafe { dlopen(c"libplugin.so".as_ptr(), NOW) };
+    let name = CString::new(format!("{DLL_PREFIX}plugin{DLL_SUFFIX}")).unwrap();
+    let library = unsafe { dlopen(name.as_ptr(), NOW) };
     assert!(!library.is_null(), "{:?}", unsafe {
         CStr::from_ptr(dlerror())
     });

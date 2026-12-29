@@ -113,6 +113,8 @@ impl Emit {
 pub enum Print {
     Cfg,
     CrateName,
+    /// The first version of macOS that programs run on.
+    DeploymentTarget,
     FileNames,
     HostTuple,
     /// The linker's command line, told as it is started.
@@ -131,6 +133,7 @@ impl Print {
         Some(match name {
             "cfg" => Print::Cfg,
             "crate-name" => Print::CrateName,
+            "deployment-target" => Print::DeploymentTarget,
             "file-names" => Print::FileNames,
             "host-tuple" => Print::HostTuple,
             "link-args" => Print::LinkArgs,
@@ -235,6 +238,8 @@ pub struct Options {
     pub externs: Vec<Extern>,
     /// `-L native=`, `-L all=` and `-L PATH`: where the linker searches.
     pub native_search: Vec<PathBuf>,
+    /// `-L framework=`: where it searches for frameworks of macOS.
+    pub framework_search: Vec<PathBuf>,
     /// `-L dependency=`, `-L crate=`, `-L all=` and `-L PATH`: where
     /// crates are found.
     pub crate_search: Vec<CrateFolder>,
@@ -376,7 +381,14 @@ impl Options {
     /// way, or as asked.
     pub fn static_c(&self) -> bool {
         let asked = |word: &String| word == "+crt-static";
-        self.platform == Platform::Wasm32Wasi || self.codegen.feature_changes.iter().any(asked)
+        match self.platform.is_macos() {
+            // The system's libraries are shared alone.
+            true => false,
+            false => {
+                self.platform == Platform::Wasm32Wasi
+                    || self.codegen.feature_changes.iter().any(asked)
+            }
+        }
     }
 
     /// Whether a panic aborts the program: as asked, and by default where it
@@ -399,6 +411,7 @@ pub fn parse(args: &[OsString]) -> Result<Options, Refusal> {
         free: Vec::new(),
         json: Vec::new(),
         format_given: false,
+        named_frameworks: false,
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -474,6 +487,8 @@ struct Parser {
     free: Vec<OsString>,
     json: Vec<String>,
     format_given: bool,
+    /// Whether a folder is for frameworks alone.
+    named_frameworks: bool,
 }
 
 impl Parser {
@@ -638,11 +653,8 @@ impl Parser {
 
     fn search(&mut self, value: &str) -> Result<(), Refusal> {
         let (kind, path) = match value.split_once('=') {
-            Some((kind @ ("native" | "crate" | "dependency" | "all"), path)) => (kind, path),
-            Some(("framework", _)) => {
-                return Err(
-                    "search path kind `framework` is only supported on Apple targets".into(),
-                );
+            Some((kind @ ("native" | "crate" | "dependency" | "framework" | "all"), path)) => {
+                (kind, path)
             }
             _ => ("all", value),
         };
@@ -652,7 +664,11 @@ impl Parser {
         if matches!(kind, "native" | "all") {
             self.options.native_search.push(PathBuf::from(path));
         }
-        if kind != "native" {
+        if kind == "framework" {
+            self.named_frameworks = true;
+            self.options.framework_search.push(PathBuf::from(path));
+        }
+        if !matches!(kind, "native" | "framework") {
             self.options.crate_search.push(CrateFolder {
                 path: PathBuf::from(path),
                 named: kind != "dependency",
@@ -811,6 +827,19 @@ impl Parser {
                 second.display()
             ));
         }
+        if !options.platform.is_macos() {
+            if (options.print.iter()).any(|(print, _)| *print == Print::DeploymentTarget) {
+                return Err("only Apple targets currently support deployment version info".into());
+            }
+            if self.named_frameworks {
+                return Err(
+                    "search path kind `framework` is only supported on Apple targets".into(),
+                );
+            }
+            if (options.native.iter()).any(|passed| passed.named.library.is_framework) {
+                return Err("library kind `framework` is only supported on Apple targets".into());
+            }
+        }
         if !options.check_cfg.is_empty() {
             options.expected = Some(Arc::new(Expected::new(&options.check_cfg)?));
         }
@@ -903,13 +932,11 @@ fn native(value: &str) -> Result<Passed, Refusal> {
     let mut library = NativeLibrary {
         name: name.to_owned(),
         is_static: kind == Some("static"),
+        is_framework: kind == Some("framework"),
         ..NativeLibrary::default()
     };
     match kind {
-        None | Some("static" | "dylib") => {}
-        Some("framework") => {
-            return Err("library kind `framework` is only supported on Apple targets".into());
-        }
+        None | Some("static" | "dylib" | "framework") => {}
         Some("link-arg") => {
             return Err(
                 "library kind `link-arg` is unstable and only accepted on the nightly compiler"
@@ -926,7 +953,9 @@ fn native(value: &str) -> Result<Passed, Refusal> {
     for modifier in modifiers.iter().flat_map(|modifiers| modifiers.split(',')) {
         let word = modifier.strip_prefix(['+', '-']).ok_or(MODIFIER)?;
         if word == "as-needed" {
-            return Err(AS_NEEDED[usize::from(kind != Some("dylib"))].into());
+            return Err(
+                AS_NEEDED[usize::from(!matches!(kind, Some("dylib" | "framework")))].into(),
+            );
         }
         modify(&mut library, false, word, modifier.starts_with('+')).map_err(
             |wrong| match wrong {
