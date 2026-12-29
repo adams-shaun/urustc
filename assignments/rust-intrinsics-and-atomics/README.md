@@ -108,6 +108,10 @@ Lower [byte swaps](../../validation/suite/rust-intrinsics-and-atomics/tests/spec
 not to shifts and masks: the processor has an instruction for it, and the
 optimizer sees one operation. Swap a 128-bit integer as two halves.
 
+A [masked pointer](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-pointer-masks/main.rs)
+(`ptr_mask`) is the address with bits cleared. It is a pointer to the same object still, so
+don't go through an integer that the optimizer knows nothing about.
+
 A [square root](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-square-roots/main.rs)
 is `unary sqrt`. The C library's `sqrt` gives the same number, but may also
 set `errno`, so the optimizer has to leave a call of it alone. A call in a

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-pointer-masks/main.rs",
+  "source_sha256": "467ec86b88429b778a966aaad38c521724d9a2ba480c00394ed41f71493422db",
+  "stdout": "32 3\n99 true\n11 33\n7 2\n"
+}
