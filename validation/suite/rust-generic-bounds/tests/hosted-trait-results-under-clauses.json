@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-trait-results-under-clauses/main.rs",
+  "source_sha256": "d5d630d6a9af7ed527a7c35dc20c3544c7f10250fd3cba1197a169da9d4428a0",
+  "opponents": [
+    {
+      "cfg": "wrong_item",
+      "oracle": "no applicable method for this receiver"
+    },
+    {
+      "cfg": "not_a_source",
+      "oracle": "no applicable method for this receiver"
+    }
+  ],
+  "stdout": "5 [2, 3, 4, 8] 3\n"
+}

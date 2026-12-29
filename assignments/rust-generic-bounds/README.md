@@ -409,6 +409,12 @@ hide a chain of pairs. The public item bound still checks the lifetimes
 of both inputs at each step. An unrelated shorter input cannot supply
 the advertised borrow, and a generic input cannot become static.
 
+A trait method's opaque result is the one of the selected implementation, over
+that implementation's parameters. A clause may be all that determines one of
+them, as `U` in `impl<U, F: FnOnce() -> U> Source for Made<F>`. Bind it
+[from the clause](../../validation/suite/rust-generic-bounds/tests/spec/hosted-trait-results-under-clauses/main.rs)
+before you use the result.
+
 An opaque type has the auto traits of its hidden type, under
 [the lifetimes that a use gives](../../validation/suite/rust-generic-bounds/tests/spec/hosted-lifetimes-of-hidden-types/main.rs).
 With `unsafe impl Send for Pinned<'static>`, a result that hides a `Pinned<'text>`
