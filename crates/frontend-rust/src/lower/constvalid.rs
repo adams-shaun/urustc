@@ -27,8 +27,9 @@
 //! absent bytes are zeros.
 
 use super::Lower;
-use super::consteval::{Base, CPlace, EResult, NO_LEN, POINTER_BYTES, Stop, Value, bits_of};
+use super::consteval::{Base, CPlace, EResult, Eval, NO_LEN, POINTER_BYTES, Stop, Value, bits_of};
 use super::data::{MAX_WRITES, Target, Write};
+use crate::bodies::{Place, Rvalue, StmtKind, Term};
 use crate::names::{FxMap, FxSet, NONE};
 use crate::types::layout::NULL_CARRIER;
 use crate::types::ty::{self, TyId, TyKind};
@@ -90,6 +91,9 @@ pub(super) struct Validity {
     statics: Vec<u32>,
     /// Whether a type has padding.
     padded: FxMap<TyId, bool>,
+    /// Whether a transmute made a scalar that a read would refuse
+    /// ([`Lower::check_used`]).
+    pub(super) unread: bool,
 }
 
 /// A referent: its target, offset, type and metadata.
@@ -219,6 +223,96 @@ impl Lower<'_> {
             true => Ok(()),
             false => Err(Stop::Fault(super::constplace::UNINHABITED)),
         }
+    }
+
+    /// Notes whether `made`, a transmute's result of type `t`, is a scalar
+    /// that no operation can use: a pointer's or uninitialized bytes, or an
+    /// invalid `bool` or `char`. Making one is no fault, as in rustc, which
+    /// writes it to its place unread.
+    pub(super) fn note_scalar(&mut self, t: TyId, made: &[Write]) {
+        self.data.validity.unread |= self.check_word(self.sole_scalar(t), made).is_err();
+    }
+
+    /// Faults if statement `at` of block `block`, the next that `e`'s
+    /// activation runs, or the block's end uses such a scalar. A `bool` or
+    /// `char` is only passed on unless it is computed with.
+    #[cold]
+    pub(super) fn check_used(&self, e: &Eval, (block, at): (usize, u32)) -> EResult<()> {
+        let operand = |v: u32| self.check_operand(e, v, false);
+        let computed = |v: u32| self.check_operand(e, v, true);
+        let rvalue = |v: u32| self.b.values[e.frame.values + v as usize].rvalue;
+        let block = self.b.blocks[e.frame.blocks + block];
+        if at >= block.end {
+            return match block.term {
+                Term::Branch { cond, .. } => computed(cond),
+                Term::Return(value) => operand(value),
+                _ => Ok(()),
+            };
+        }
+        match self.b.stmts[at as usize].kind {
+            // (The value that starts a variable is made in it.)
+            StmtKind::Store { place, value } => match place {
+                Place::Local(l)
+                    if e.locals.get(l).is_none() && !matches!(rvalue(value), Rvalue::Read(_)) =>
+                {
+                    Ok(())
+                }
+                _ => operand(value),
+            },
+            StmtKind::Value(v) => match rvalue(v) {
+                Rvalue::Unary { operand, .. } | Rvalue::Cast { value: operand, .. } => {
+                    computed(operand)
+                }
+                Rvalue::Binary { left, right, .. } => computed(left).and_then(|()| computed(right)),
+                Rvalue::Repeat(element) => operand(element),
+                Rvalue::Aggregate { args, .. } | Rvalue::Call { args, .. } => {
+                    (self.arg_list(args).iter()).try_for_each(|&arg| operand(arg))
+                }
+                _ => Ok(()),
+            },
+            _ => Ok(()),
+        }
+    }
+
+    /// Faults if value `v` of `e`'s body is a scalar that cannot be copied,
+    /// or, when `computed`, not computed with.
+    fn check_operand(&self, e: &Eval, v: u32, computed: bool) -> EResult<()> {
+        let Some(value) = e.vals.get(v) else {
+            return Ok(());
+        };
+        let t = self.sole_scalar(self.b.values[e.frame.values + v as usize].ty);
+        let odd = |w: &Write| w.is_uninit() || w.pointer_bytes().is_some();
+        match computed || value.iter().any(odd) {
+            true => self.check_word(t, value),
+            false => Ok(()),
+        }
+    }
+
+    /// [`Lower::check_scalar`], also of an uninitialized pointer.
+    fn check_word(&self, t: TyId, value: &[Write]) -> EResult<()> {
+        let pointer = matches!(
+            self.typed.types.kind(t),
+            TyKind::Pointer { .. } | TyKind::Reference { .. } | TyKind::Function { .. }
+        );
+        match pointer && value.iter().any(Write::is_uninit) {
+            true => Err(Stop::Fault(UNINIT)),
+            false => self.check_scalar(t, value),
+        }
+    }
+
+    /// The type of the one field with bytes in a `t`, however deep, or `t`.
+    fn sole_scalar(&self, mut t: TyId) -> TyId {
+        let layouts = &self.typed.layouts;
+        while let Some(fields) = self.untagged_fields(t) {
+            let mut held = fields
+                .into_iter()
+                .filter(|&field| layouts.get(field).size > 0);
+            match (held.next(), held.next()) {
+                (Some(field), None) => t = field,
+                _ => break,
+            }
+        }
+        t
     }
 
     /// Marks the run as making a mutable reference to raw place `p` as type

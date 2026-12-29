@@ -325,6 +325,7 @@ impl Lower<'_> {
         let mut out = x.into_writes();
         self.push_padding(from, &mut out)?;
         self.forge(to);
+        self.note_scalar(to, &out);
         Ok(Value::new(out))
     }
 

@@ -344,6 +344,9 @@ impl Lower<'_> {
                         // (A destructor's result defines no value.)
                         Some(_) if done.dst == NONE => {}
                         Some(caller) => {
+                            if self.data.validity.unread {
+                                caller.e.watched = Some(self.listed(caller.body));
+                            }
                             caller.e.vals.insert(done.dst, value);
                         }
                         None => return Ok(value),
@@ -412,7 +415,7 @@ impl Lower<'_> {
         e.machine = true;
         self.data.activations += 1;
         e.serial = self.data.activations;
-        if self.typed.layouts.immense {
+        if self.typed.layouts.immense || self.data.validity.unread {
             e.watched = Some(self.listed(at));
         }
         for (l, local) in self.b.locals[locals].iter().enumerate() {
@@ -468,6 +471,16 @@ impl Lower<'_> {
         if let Some(listed) = top.e.watched {
             self.end_temporaries(&mut top.e, listed, (top.block, top.at));
             self.check_size(&top.e, top.at)?;
+            if self.data.validity.unread {
+                let block = self.b.blocks[top.e.frame.blocks + top.block];
+                let next = self
+                    .b
+                    .stmts
+                    .get(top.at as usize)
+                    .filter(|_| top.at < block.end);
+                top.node = next.map_or(block.source, |stmt| stmt.source);
+                self.check_used(&top.e, (top.block, top.at))?;
+            }
         }
         let block = self.b.blocks[top.e.frame.blocks + top.block];
         if top.at >= block.end {
@@ -592,6 +605,9 @@ impl Lower<'_> {
                     }
                     Some(Callee::Intrinsic(item)) => {
                         let value = self.ev_source_intrinsic(&top.e, id, item)?;
+                        if self.data.validity.unread {
+                            top.e.watched = Some(self.listed(top.body));
+                        }
                         top.e.vals.insert(id, value);
                         return Ok(Flow::Next);
                     }

@@ -804,17 +804,21 @@ impl Lower<'_> {
                     if r.iter().any(|w| w.bytes == super::data::FRAGMENT) {
                         return Err(Stop::Fault(PROVENANCE_WORD));
                     }
+                    let unknown = || match r.iter().any(Write::is_uninit) {
+                        true => Stop::Fault(super::constvalid::UNINIT),
+                        false => Stop::Unsupported,
+                    };
                     // A checked reference without provenance (to a
                     // zero-sized referent) is a place at its address.
                     if let Some(referent) = referent {
                         return self
                             .raw_place(&r, referent, len)
                             .map(|p| CPlace { raw: Raw::No, ..p })
-                            .ok_or(Stop::Unsupported);
+                            .ok_or_else(unknown);
                     }
                     return raw_pointee
                         .and_then(|pointee| self.raw_place(&r, pointee, len))
-                        .ok_or(Stop::Unsupported);
+                        .ok_or_else(unknown);
                 };
                 if let Some(pointee) = raw_pointee {
                     return self.raw_place(&r, pointee, len).ok_or(Stop::Unsupported);

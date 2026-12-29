@@ -226,6 +226,13 @@ payload of a niche must not be null, and an address past the end of an object
 may be: only an offset that the object's alignment does not divide rules that
 out.
 
+[A transmute may make a number that is none](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-unusable-scalars/main.rs),
+from a pointer or from uninitialized bytes, and store it in a variable. The
+error comes when the number is copied, passed, compared or computed with. A
+`bool` or `char` with other bits may even be copied. Do not test each operand
+of each operation for this. Note that a transmute made such a value, and check
+operands only from then on.
+
 [A length can name its own type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-lengths-of-own-type/main.rs):
 `links: [u8; size_of::<&Node>()]` in `Node` needs no layout of `Node`, and
 neither does an associated constant of it. `size_of::<Node>()` there is a
