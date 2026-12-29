@@ -44,6 +44,11 @@ validity requirements.
   not by its name. A value that is all `UnsafeCell` may be written, a pointer to a
   part says nothing of the whole, and a type without a size may be read from a
   null pointer. Under `--cap-lints warn` no `forbid` holds.
+- A type that only a diverging expression decides is `!`, and no value of it
+  exists. `never_type_fallback_flowing_into_unsafe`, denied by default, reports
+  [an unsafe operation that would make one](../../validation/suite/rust-unsafe-semantics/tests/spec/hosted-undecided-unsafe-results/main.rs):
+  a call whose type arguments or result have such a type, the read of a union's
+  field or a dereference. Look for it before the defaults apply.
 - The compiler may copy or drop the function around an `asm!`, so
   [a label in its template](../../validation/suite/rust-unsafe-semantics/tests/spec/hosted-asm-labels/main.rs)
   is a number. `named_asm_labels` denies any other one, also one that an argument

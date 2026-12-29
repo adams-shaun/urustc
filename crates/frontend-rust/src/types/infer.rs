@@ -433,6 +433,8 @@ pub struct Infer {
     vars: Vec<Var>,
     /// The shape index that stands for each variable.
     var_shape: Vec<u32>,
+    /// Whether a variable may be [`Var::diverging`].
+    has_diverging: bool,
     /// Scratch pair stack for unification.
     pairs: Vec<(T, T)>,
     /// Scratch stack of the occurs check.
@@ -888,6 +890,7 @@ impl Infer {
         self.children.clear();
         self.vars.clear();
         self.var_shape.clear();
+        self.has_diverging = false;
         self.resolved.clear();
         self.goal_serial = 0;
         self.deciding = 0;

@@ -168,6 +168,7 @@ lints! {
     NamedAsmLabels = "named_asm_labels", Deny;
     BinaryAsmLabels = "binary_asm_labels", Deny;
     /// Typing reports them, [`super::unsafeops`].
+    NeverTypeFallbackFlowingIntoUnsafe = "never_type_fallback_flowing_into_unsafe", Deny;
     PatternsInFnsWithoutBody = "patterns_in_fns_without_body", Deny;
     InvalidTypeParamDefault = "invalid_type_param_default", Deny;
     /// [`super::variantnames`].

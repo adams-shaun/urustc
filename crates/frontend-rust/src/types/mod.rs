@@ -112,6 +112,7 @@ mod leaks;
 mod leftover;
 mod littype;
 mod maydrop;
+mod neverfallback;
 mod neverplace;
 pub mod niche;
 mod nodrop;
@@ -2725,6 +2726,9 @@ pub enum SiteLint {
     /// A method call on a value of `!` whose coercion nothing gives a type
     /// (`method_call_on_diverging_infer_var`).
     NeverReceiver,
+    /// An unsafe operation on a type that is `!` only as nothing decides it
+    /// (`never_type_fallback_flowing_into_unsafe`), by its message.
+    NeverIntoUnsafe(&'static str),
     /// An unsuffixed float that is an `f32` only as nothing else converts to
     /// one (`float_literal_f32_fallback`).
     SingleFloat,

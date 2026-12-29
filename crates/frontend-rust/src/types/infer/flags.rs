@@ -15,7 +15,25 @@ impl Infer {
             let root = self.root(var);
             self.save(root);
             self.vars[root as usize].diverging = true;
+            self.has_diverging = true;
         }
+    }
+
+    /// The undecided variables that a never coercion targets, each class by
+    /// its root: `!` once the defaults apply.
+    pub fn open_diverging(&mut self) -> Vec<u32> {
+        let mut open = Vec::new();
+        if !self.has_diverging {
+            return open;
+        }
+        for var in 0..self.vars.len() as u32 {
+            let of = &self.vars[var as usize];
+            let undecided = of.kind == VarKind::General && of.value.is_none();
+            if of.diverging && undecided && self.root(var) == var {
+                open.push(var);
+            }
+        }
+        open
     }
 
     /// Notes that `t`, if unknown yet, will be a sized type: a local's or a

@@ -43,7 +43,8 @@ pub fn check(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
             && !is_borrowed(typed, def, node)
         {
             let message = format!(
-                "pattern binding `{name}` is named the same as one of the variants of the type `{}`",
+                "pattern binding `{name}` is named the same as one of the variants of the \
+                 type `{}`",
                 k.name(k.defs[owner as usize].name),
             );
             found.push((file, node, message));

@@ -96,6 +96,19 @@ pub fn never_receiver(
     linter.report(&levels, Lint::MethodCallOnDivergingInferVar, error)
 }
 
+/// Reports `never_type_fallback_flowing_into_unsafe` at an unsafe operation
+/// on a type that only a diverging expression decides.
+pub fn never_into_unsafe(
+    linter: &mut Linter<'_>,
+    bodies: &mut Bodies,
+    site: &UnsafeLint,
+    message: &'static str,
+) -> LResult<()> {
+    let levels = site_levels(linter, bodies, site)?;
+    let error = LintError::new(site.file, site.offset, message);
+    linter.report(&levels, Lint::NeverTypeFallbackFlowingIntoUnsafe, error)
+}
+
 /// Reports `patterns_in_fns_without_body` at a `mut` parameter of a method
 /// without a body.
 pub fn bodiless_pattern(

@@ -141,6 +141,10 @@ pub(super) fn type_crate(
                     lints::unsafeops::never_receiver(linter, &mut site_bodies, site)
                         .map_err(static_type_error)
                 }
+                (types::SiteLint::NeverIntoUnsafe(message), _) => {
+                    lints::unsafeops::never_into_unsafe(linter, &mut site_bodies, site, message)
+                        .map_err(static_type_error)
+                }
                 (types::SiteLint::SingleFloat, _) => {
                     lints::unsafeops::single_float(linter, &mut site_bodies, site)
                         .map_err(static_type_error)
