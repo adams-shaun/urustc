@@ -125,6 +125,9 @@ useful. Audit their type widths and semantic assumptions first. Then ask if a
 rewrite is profitable for this target. Sinking an address can reduce native
 register pressure but repeat explicit shift/add work on Wasm. A larger switch
 table or an unrolled loop can reduce branches while increasing module size.
+Code size counts more than on a host, because the engine compiles the whole
+module before it runs and each copy of a callee again: limit inlining as you
+do natively, not more generously (`600-larger-callees-stay-calls`).
 Other tests a native table needs are part of the instruction here: `br_table`
 goes to its last entry for every index outside. Test the range before it only
 for an `i64` selector, whose high half the table does not see, and not even

@@ -1,0 +1,41 @@
+{
+  "source": true,
+  "wasi": true,
+  "exports": [
+    "first",
+    "second",
+    "third",
+    "fourth"
+  ],
+  "commands": [
+    {
+      "stdout": "",
+      "exit": 0
+    }
+  ],
+  "quality": {
+    "levels": [
+      2,
+      3
+    ],
+    "functions": {
+      "first": {
+        "instructions": 20,
+        "locals": 1
+      },
+      "second": {
+        "instructions": 20,
+        "locals": 1
+      },
+      "third": {
+        "instructions": 20,
+        "locals": 1
+      },
+      "fourth": {
+        "instructions": 20,
+        "locals": 1
+      }
+    }
+  },
+  "target": "wasm32-wasip1"
+}

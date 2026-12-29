@@ -2574,5 +2574,33 @@
     "before": "48653151bbfce770cac7f916532651952160099b",
     "after": "d8ec3090427011aaf0690f26156e69a1b874f7bc",
     "reason": "Only the comment changes: it says why the invariant sum in @offset leaves the loop now. The program is the same."
+  },
+  {
+    "test": "wasm32/tests/regression/600-larger-callees-stay-calls.t",
+    "path": "lowir-optimization/tests/regression/o2/600-wasm-plain-callee-allowance.ref",
+    "before": "a8513c17b90704914f4196091efd7a91c32d50a1",
+    "after": "fc32a80b4b8c185bcfcdbedc054513e802ce3b24",
+    "reason": "A callee without the inline hint has the native allowance on Wasm too, so both calls of @mix stay. With it, the C++ compiler built for WASI has 7.9% less code and takes 2.5% fewer cycles to compile 8 of its files at -O0 and -O3, with 2.4% more instructions."
+  },
+  {
+    "test": "wasm32/tests/regression/600-larger-callees-stay-calls.t",
+    "path": "lowir-optimization/tests/regression/o2/600-wasm-plain-callee-allowance.t",
+    "before": "51b4f926a5229c72d9279762f11e86cd81a5e1aa",
+    "after": "931046ccdc513c1a040b50a3a930998213f6a409",
+    "reason": "Only the comment changes: it says why both calls stay. The program is the same."
+  },
+  {
+    "test": "wasm32/tests/regression/600-larger-callees-stay-calls.t",
+    "path": "lowir-optimization/tests/regression/o2/600-wasm-switch-price.ref",
+    "before": "910707e9ce3b51645b4dc01a91124810cc7b54d2",
+    "after": "c067dd647f6acf1618dd842fe9582a6512f9ef0a",
+    "reason": "The reference of the changed program: both calls of @field go inline, as before."
+  },
+  {
+    "test": "wasm32/tests/regression/600-larger-callees-stay-calls.t",
+    "path": "lowir-optimization/tests/regression/o2/600-wasm-switch-price.t",
+    "before": "84acd03a307d1b0846c1cfb65c6e3620b8fdebe7",
+    "after": "3032bb365b3cf5412f972c477442d4a5bebb7207",
+    "reason": "The switch of 40 cases has 3 arms in place of 8, so the callee fits the native allowance that Wasm has now. It still goes inline only if the switch is not priced by its cases."
   }
 ]

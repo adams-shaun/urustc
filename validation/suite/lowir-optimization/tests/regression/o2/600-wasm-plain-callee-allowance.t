@@ -1,6 +1,6 @@
-# On Wasm a callee without the inline hint may cost its site more than on a
-# native target, where a call costs little more than its instructions: this
-# callee is too large for a native site and goes inline at both sites here.
+# On Wasm a callee without the inline hint may cost its site as much as on a
+# native target and no more: this one is too large for two copies, which the
+# engine would have to compile and keep in the instruction cache.
 target wasm32 1
 
 function @mix(%p : ptr, %x : i64) -> i64 {

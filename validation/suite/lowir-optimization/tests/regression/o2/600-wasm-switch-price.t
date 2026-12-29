@@ -1,10 +1,10 @@
-# A switch costs a Wasm site its range test and its table: this callee of one
-# switch goes inline at both sites.
+# A switch costs a Wasm site its range test and its table, not a comparison for
+# each case: this callee of one switch goes inline at both sites.
 target wasm32 1
 
 function @field(%p : ptr, %k : i64) -> i64 {
   block ^entry:
-    switch %k, ^other, 0:^b0, 1:^b0, 2:^b0, 3:^b0, 4:^b0, 5:^b1, 6:^b1, 7:^b1, 8:^b1, 9:^b1, 10:^b2, 11:^b2, 12:^b2, 13:^b2, 14:^b2, 15:^b3, 16:^b3, 17:^b3, 18:^b3, 19:^b3, 20:^b4, 21:^b4, 22:^b4, 23:^b4, 24:^b4, 25:^b5, 26:^b5, 27:^b5, 28:^b5, 29:^b5, 30:^b6, 31:^b6, 32:^b6, 33:^b6, 34:^b6, 35:^b7, 36:^b7, 37:^b7, 38:^b7, 39:^b7
+    switch %k, ^other, 0:^b0, 1:^b0, 2:^b0, 3:^b0, 4:^b0, 5:^b0, 6:^b0, 7:^b0, 8:^b0, 9:^b0, 10:^b0, 11:^b0, 12:^b0, 13:^b0, 14:^b1, 15:^b1, 16:^b1, 17:^b1, 18:^b1, 19:^b1, 20:^b1, 21:^b1, 22:^b1, 23:^b1, 24:^b1, 25:^b1, 26:^b1, 27:^b1, 28:^b2, 29:^b2, 30:^b2, 31:^b2, 32:^b2, 33:^b2, 34:^b2, 35:^b2, 36:^b2, 37:^b2, 38:^b2, 39:^b2
   block ^b0:
     %f0 = index i8 %p, 8
     %v0 = load typed i64 %f0
@@ -17,26 +17,6 @@ function @field(%p : ptr, %k : i64) -> i64 {
     %f2 = index i8 %p, 40
     %v2 = load typed i64 %f2
     return i64 %v2
-  block ^b3:
-    %f3 = index i8 %p, 80
-    %v3 = load typed i64 %f3
-    return i64 %v3
-  block ^b4:
-    %f4 = index i8 %p, 136
-    %v4 = load typed i64 %f4
-    return i64 %v4
-  block ^b5:
-    %f5 = index i8 %p, 208
-    %v5 = load typed i64 %f5
-    return i64 %v5
-  block ^b6:
-    %f6 = index i8 %p, 296
-    %v6 = load typed i64 %f6
-    return i64 %v6
-  block ^b7:
-    %f7 = index i8 %p, 400
-    %v7 = load typed i64 %f7
-    return i64 %v7
   block ^other:
     return i64 0
 }

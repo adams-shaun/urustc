@@ -105,13 +105,6 @@ const kDevirtBonus: u32 = 96;
 const kDevirtLoopBonus: u32 = 180;
 // At O3 revisit calls of copies in a loop of a loop through this many levels.
 const kNestLevels: u32 = 8;
-// On Wasm a callee without the hint may cost more: a call there costs more
-// than its instructions (the engine keeps no value in a register across a
-// call, so the caller saves each live value before it and reads it back
-// after, and a callee with a frame tests the stack). A hinted callee keeps
-// its allowance: a larger copy at each of its many sites made a module
-// larger and no faster.
-const kWasmAllowance: u32 = 115;
 // Partial inlining (O2+, late wave): the copy's caps (a hinted callee's
 // larger), doubled at a loop site.
 const kPartialCap: u32 = 24;
@@ -1543,11 +1536,6 @@ impl<'a> InlineWaveRunner<'a> {
                 } else {
                     kHintAllowance
                 };
-            let plain = if is_wasm(self.program_.target) {
-                kWasmAllowance
-            } else {
-                kAllowance
-            };
             // The allowance does not shrink with the caller's size: a call
             // costs its site the same in a function of any length.
             let allowance = (if self.arm_fast_return(callee, shape) {
@@ -1555,7 +1543,7 @@ impl<'a> InlineWaveRunner<'a> {
             } else if hint {
                 hinted
             } else {
-                plain
+                kAllowance
             })
             .wrapping_mul(if self.options_.level >= 3 { 5 } else { 4 })
                 / 4;
