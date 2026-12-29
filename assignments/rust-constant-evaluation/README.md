@@ -240,6 +240,13 @@ an address without provenance has 0 bytes.
 [An element taken unchecked](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-unchecked-elements/main.rs)
 must be in its slice, and a call that aborts the program is an error.
 
+[A function, a vtable and a type's identity](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-pointers-to-no-data/main.rs)
+have an address in a constant, and 0 bytes there. A reference to `()` may
+point to them, a read may not. The words of a `TypeId` are such addresses, so
+that no constant depends on the hash, and they become its numbers in the
+program's data. [Comparing two](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-type-ids/main.rs)
+asks which type all the words name.
+
 [A body runs only when the constants it names have values](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-required-constants/main.rs),
 those on a path that it does not take included. An operation there may go
 wrong, but naming a constant whose value is an error is itself one. This also

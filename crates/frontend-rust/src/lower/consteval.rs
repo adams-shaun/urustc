@@ -113,6 +113,8 @@ pub(super) const SHIFT: &str = "constant shift amount is out of range";
 /// `MIN % -1` (`MIN / -1` is an overflow).
 const REMAINDER: &str = "constant signed division overflows";
 pub(super) const OUT_OF_BOUNDS: &str = "constant index is out of bounds";
+/// A read of a function's, a method table's or a type's identity.
+pub(super) const NO_DATA: &str = "constant pointer refers to no data";
 /// An element of a raw pointer's slice further away than an object is long.
 const OFFSET_OVERFLOW: &str = "constant pointer offset does not fit in an `isize`";
 pub(super) const TEXT_PATTERN: &str = "constant text pattern execution is not implemented";
@@ -1010,7 +1012,9 @@ impl Lower<'_> {
             Target::Static(def) => self.data.values.get(def).cloned().ok_or(Stop::Need(*def)),
             Target::Object(value, _) => Ok(Value::clone(value)),
             Target::Text(bytes) => Ok(Value::new(byte_writes(bytes))),
-            Target::Function(_) | Target::Table(..) => Err(Stop::Unsupported),
+            Target::Function(_) | Target::Table(..) | Target::TypeId(_) => {
+                Err(Stop::Fault(NO_DATA))
+            }
         }
     }
 

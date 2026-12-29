@@ -291,7 +291,7 @@ impl Lower<'_> {
                 },
             ) => (s, x, t, y),
         };
-        let (first, second) = (self.address_shape(s)?, self.address_shape(t)?);
+        let (first, second) = (self.object_shape(s)?, self.object_shape(t)?);
         let align = first.1.min(second.1);
         if x % align != y % align {
             return Ok(0);
@@ -307,9 +307,12 @@ impl Lower<'_> {
 
     /// Whether the address `addend` bytes into target `target` may be null:
     /// none in the object is, its end included, nor one that the object's
-    /// alignment keeps from zero.
+    /// alignment keeps from zero. (Nothing is said of a `TypeId`'s words.)
     pub(super) fn may_be_null(&self, target: u32, addend: u64) -> EResult<bool> {
-        let (size, align) = self.address_shape(target)?;
+        if let Target::TypeId(_) = self.data.targets[target as usize] {
+            return Ok(true);
+        }
+        let (size, align) = self.object_shape(target)?;
         Ok(addend > size && addend % align == 0)
     }
 
@@ -341,7 +344,7 @@ impl Lower<'_> {
             if bytes != 0 && self.expired(target) {
                 return Err(Stop::Fault(super::consteval::EXPIRED));
             }
-            if bytes != 0 && a.max(b) > self.address_shape(target)?.0 {
+            if bytes != 0 && a.max(b) > self.object_shape(target)?.0 {
                 return Err(Stop::Fault(ACCESS_BOUNDS));
             }
             Ok(bytes as i64)
@@ -375,23 +378,15 @@ impl Lower<'_> {
         origin(s) == origin(t)
     }
 
-    /// The size and alignment of what target `t`'s address names, a
-    /// function or a method table included.
-    fn address_shape(&self, t: u32) -> EResult<(u64, u64)> {
-        match &self.data.targets[t as usize] {
-            Target::Function(_) => Ok((0, 1)),
-            Target::Table(..) => Ok((super::object::HEADER * self.word_size(), self.word_size())),
-            _ => self.object_shape(t),
-        }
-    }
-
-    /// The size and alignment of object `t`.
+    /// The size and alignment of object `t`. There is nothing to read where a
+    /// function, a method table or a `TypeId`'s word points.
     pub(super) fn object_shape(&self, t: u32) -> EResult<(u64, u64)> {
         let ty = match &self.data.targets[t as usize] {
             Target::Object(_, ty) => *ty,
             Target::Static(def) => self.static_ty(*def),
             Target::Text(bytes) => return Ok((bytes.len() as u64, 1)),
-            Target::Function(_) | Target::Table(..) => return Err(Stop::Unsupported),
+            Target::Function(_) | Target::TypeId(_) => return Ok((0, 1)),
+            Target::Table(..) => return Ok((0, self.word_size())),
         };
         let layout = self.typed.layouts.get(ty);
         Ok((layout.size, u64::from(layout.align)))
@@ -472,7 +467,9 @@ impl Lower<'_> {
                     false => Err(Stop::Fault(SHARED_WRITE)),
                 }
             }
-            Target::Function(_) | Target::Table(..) => Err(Stop::Unsupported),
+            Target::Function(_) | Target::Table(..) | Target::TypeId(_) => {
+                Err(Stop::Fault(super::consteval::NO_DATA))
+            }
         }
     }
 

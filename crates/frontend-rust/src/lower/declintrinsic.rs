@@ -134,11 +134,12 @@ pub fn intrinsic_decl(k: &Crate, typed: &crate::types::Typed, def: u32) -> bool 
 /// otherwise: `ptr_guaranteed_cmp`'s compares addresses, of which the
 /// machine knows some only ([`super::constptr`]), `overflow_checks`'s is of
 /// a core built without checks, the smaller or larger of two equal numbers
-/// is the left one at compile time, and `fmuladd` is fused.
+/// is the left one at compile time, `fmuladd` is fused, and `type_id_eq`'s
+/// reads numbers where the machine has none.
 pub(super) fn is_native_constant(k: &Crate, typed: &crate::types::Typed, def: u32) -> bool {
     let name = k.name(k.defs[def as usize].name);
     let native = match name {
-        "ptr_guaranteed_cmp" | "overflow_checks" | "fmuladd" => true,
+        "ptr_guaranteed_cmp" | "overflow_checks" | "fmuladd" | "type_id_eq" => true,
         _ => name.starts_with("minimum_number_nsz_f") || name.starts_with("maximum_number_nsz_f"),
     };
     native && intrinsic_decl(k, typed, def)

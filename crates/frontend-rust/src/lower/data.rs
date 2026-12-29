@@ -275,6 +275,10 @@ pub(super) enum Target {
     /// A vtable: the object table selecting its callables and the
     /// object, which has a number once materialized.
     Table(u32, TyId),
+    /// What tells a type: the words of a `TypeId` point here in an
+    /// evaluation, at the words of its hash. No memory backs it, and the
+    /// program has the words alone.
+    TypeId(u128),
 }
 
 /// The data materialized so far.
@@ -342,6 +346,7 @@ pub struct Data {
     static_targets: FxMap<u32, u32>,
     text_targets: FxMap<Box<[u8]>, u32>,
     function_targets: FxMap<u32, u32>,
+    type_id_targets: FxMap<u128, u32>,
     table_targets: FxMap<(TyId, TyId), u32>,
     /// Relocation items written before their target had a global
     /// ([`NONE`] for a runtime relocation's target, a procedure's
@@ -1009,6 +1014,7 @@ impl Lower<'_> {
                     .entry((concrete, object))
                     .or_insert(next)
             }
+            Target::TypeId(hash) => *self.data.type_id_targets.entry(*hash).or_insert(next),
             Target::Object(..) => next,
         };
         if existing == next {
@@ -1024,7 +1030,7 @@ impl Lower<'_> {
             Target::Static(def) => self.data.of_def.get(def).copied(),
             Target::Text(bytes) => self.data.texts.get(bytes).copied(),
             Target::Object(..) => Some(self.data.object_global[t as usize]).filter(|&g| g != NONE),
-            Target::Function(_) => None,
+            Target::Function(_) | Target::TypeId(_) => None,
             &Target::Table(source, object) => self.table_global(source, object),
         }
     }
@@ -1101,6 +1107,7 @@ impl Lower<'_> {
                 global
             }
             Target::Function(_) => unreachable!("procedures have no data"),
+            Target::TypeId(_) => unreachable!("a type's identity is a number"),
             &Target::Table(source, object) => self.materialize_table(source, object),
         })
     }
@@ -1194,12 +1201,13 @@ impl Lower<'_> {
     /// `w`, or the number that relocation `w` to an object without bytes
     /// comes to: over the original std nothing backs one, and its alignment
     /// is its address, as with rustc. (A table of empty slices would have a
-    /// relocation for each.)
+    /// relocation for each.) A word of a `TypeId` is its hash's.
     fn settled(&self, w: Write) -> Write {
         let Some((target, addend)) = w.target().filter(|_| self.k.hosted) else {
             return w;
         };
         let align = match &self.data.targets[target as usize] {
+            Target::TypeId(_) => 0,
             Target::Text(bytes) if bytes.is_empty() => 1,
             Target::Object(_, ty) => match self.typed.layouts.get(*ty) {
                 layout if layout.is_sized() && layout.size == 0 => layout.align,
@@ -1867,7 +1875,7 @@ impl Lower<'_> {
                         out.push(Event::Const(def, seg));
                     }
                 }
-                Target::Text(_) => {}
+                Target::Text(_) | Target::TypeId(_) => {}
                 // The selected table, then the upcast one it names.
                 &Target::Table(source, object) => {
                     out.push(Event::Table(source));

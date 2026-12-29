@@ -456,7 +456,7 @@ impl Lower<'_> {
                     cyclic,
                 });
             }
-            Target::Function(_) | Target::Table(..) => return None,
+            Target::Function(_) | Target::Table(..) | Target::TypeId(_) => return None,
         };
         let writes = self.sorted_value(target)?;
         let special = match self.data.validity.images.get(&target) {

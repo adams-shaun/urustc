@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-pointers-to-no-data/main.rs",
+  "source_sha256": "161f204cf09cdd909ec3d191e242d02578ed5bbdd2564d69b0bd31f45a37272b",
+  "opponents": [
+    {
+      "cfg": "CODE",
+      "oracle": "constant byte access is outside allocation bounds"
+    },
+    {
+      "cfg": "TABLE",
+      "oracle": "constant byte access is outside allocation bounds"
+    },
+    {
+      "cfg": "STEP",
+      "oracle": "constant byte address is outside allocation bounds"
+    },
+    {
+      "cfg": "PAST",
+      "oracle": "constant byte address is outside allocation bounds"
+    },
+    {
+      "cfg": "READ",
+      "oracle": "constant byte access is outside allocation bounds"
+    },
+    {
+      "cfg": "READ_TABLE",
+      "oracle": "constant byte access is outside allocation bounds"
+    },
+    {
+      "cfg": "WRITE",
+      "oracle": "constant pointer refers to no data"
+    },
+    {
+      "cfg": "UNALIGNED",
+      "oracle": "constant raw byte access is unaligned"
+    },
+    {
+      "cfg": "ID_BYTE",
+      "oracle": "constant scalar read cannot turn symbolic pointer bytes into a number"
+    },
+    {
+      "cfg": "ID_NUMBER",
+      "oracle": "constant scalar read cannot turn symbolic pointer bytes into a number"
+    },
+    {
+      "cfg": "ID_REFERENCE",
+      "oracle": "constant byte access is outside allocation bounds"
+    },
+    {
+      "cfg": "ID_NONNULL",
+      "oracle": "constant is outside the valid range of its type"
+    },
+    {
+      "cfg": "ID_LENGTH",
+      "oracle": "constant scalar read cannot turn symbolic pointer bytes into a number"
+    }
+  ],
+  "stdout": "true 4\ntrue\ntrue\ntrue false\ntrue true\ntrue\n"
+}

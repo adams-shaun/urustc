@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-type-ids/main.rs",
+  "source_sha256": "04b7676d6d5f52c7476cda796e6d1c1fdd584a6132f0e1d1553c11d0f2f76928",
+  "opponents": [
+    {
+      "cfg": "NUMBER",
+      "oracle": "constant `TypeId` is of no type"
+    },
+    {
+      "cfg": "OTHER",
+      "oracle": "constant `TypeId` is of no type"
+    },
+    {
+      "cfg": "MIXED",
+      "oracle": "constant `TypeId` is of no type"
+    },
+    {
+      "cfg": "SWAPPED",
+      "oracle": "constant `TypeId` is of no type"
+    }
+  ],
+  "stdout": "(true, false, true) true 3\n",
+  "rustc_bootstrap": true
+}

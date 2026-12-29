@@ -44,6 +44,7 @@ use crate::types::ty::{List, TyId, TyKind};
 /// The reference's fault for a field ordinal past the variant's.
 const FIELD_BOUNDS: &str = "source offset_of field ordinal is out of bounds";
 
+const INVALID_TYPE_ID: &str = "constant `TypeId` is of no type";
 const ABORTED: &str = "constant evaluation aborts";
 
 /// `unreachable_unchecked()` called.
@@ -92,6 +93,15 @@ impl Lower<'_> {
                 let at = |x| e.vals.get(x).ok_or(Stop::Unsupported);
                 let (slice, index) = (at(slice)?, bits_of(at(index)?) as u64);
                 return self.ev_unchecked_element(t.ok_or(Stop::Unsupported)?, slice, index);
+            }
+            // A `TypeId`'s words are no numbers here.
+            ("type_id_eq", &[a, b]) => {
+                let (a, b) = (
+                    e.vals.get(a).cloned().ok_or(Stop::Unsupported)?,
+                    e.vals.get(b).cloned().ok_or(Stop::Unsupported)?,
+                );
+                let same = self.type_of_id(&a)? == self.type_of_id(&b)?;
+                return Ok(Value::scalar(u128::from(same), 1));
             }
             // The optimizer's barrier has no part in an evaluation.
             ("black_box", &[x]) => return e.vals.get(x).cloned().ok_or(Stop::Unsupported),
@@ -250,20 +260,10 @@ impl Lower<'_> {
                 else {
                     return Err(Stop::Unsupported);
                 };
-                let bits = self.type_id_bits(e.frame.values as u32 + callee, t);
-                let words = [(0, bits as u64), (8, (bits >> 64) as u64)]
-                    .into_iter()
-                    .filter(|w| w.1 != 0);
-                Ok(Value::new(
-                    words
-                        .map(|(offset, w)| Write {
-                            offset,
-                            bytes: 8,
-                            bits: u128::from(w),
-                        })
-                        .collect(),
-                ))
+                let hash = self.type_id_bits(e.frame.values as u32 + callee, t);
+                Ok(Value::new(self.type_id_words(hash)))
             }
+            // Its words are no numbers here.
             // Whether destroying a value runs code (`mem::needs_drop`'s
             // inline constant, hashbrown's `T::NEEDS_DROP`).
             ("needs_drop", &[t], &[]) => {
@@ -288,6 +288,34 @@ impl Lower<'_> {
                 Ok(self.word_value(value))
             }
             _ => Err(Stop::Unsupported),
+        }
+    }
+
+    /// The words of the `TypeId` with hash `hash`: pointers that name it.
+    fn type_id_words(&mut self, hash: u128) -> Vec<Write> {
+        let target = self.target(Target::TypeId(hash));
+        let size = self.word_size();
+        (0..16 / size)
+            .map(|i| {
+                let word = self.wrapped_word((hash >> (8 * size * i)) as u64);
+                Write::reloc(i * size, target, word, self.platform)
+            })
+            .collect()
+    }
+
+    /// The hash of the type that `TypeId` value `id` names, each word its
+    /// own of the same type.
+    fn type_of_id(&mut self, id: &Value) -> EResult<u128> {
+        let target = id.first().and_then(Write::target);
+        let hash = match target.map(|(t, _)| &self.data.targets[t as usize]) {
+            Some(&Target::TypeId(hash)) => hash,
+            _ => return Err(Stop::Fault(INVALID_TYPE_ID)),
+        };
+        let words = self.type_id_words(hash);
+        let same = |(a, b): (&Write, &Write)| (a.offset, a.target()) == (b.offset, b.target());
+        match words.len() == id.len() && words.iter().zip(id.iter()).all(same) {
+            true => Ok(hash),
+            false => Err(Stop::Fault(INVALID_TYPE_ID)),
         }
     }
 
