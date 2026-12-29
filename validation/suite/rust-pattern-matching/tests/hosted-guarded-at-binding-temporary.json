@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-guarded-at-binding-temporary/main.rs",
+  "source_sha256": "ab2efa652ad0c2cf9b7bf84a32fd3ee6a1665466b98fd1d85f771f4de32610ed",
+  "stdout": "7 21 42 7 21 42\n"
+}

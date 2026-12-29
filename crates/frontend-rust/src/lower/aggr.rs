@@ -456,10 +456,19 @@ impl Lower<'_> {
                         if let Place::Temporary(t) = proj.base
                             && let Some(operand) = self.f.vals[t as usize] =>
                     {
-                        let mut slot = self.f.val_slots[t as usize];
+                        let same_block = self.f.val_blocks[t as usize] == self.f.block;
+                        let mut slot = if same_block {
+                            self.f.val_slots[t as usize]
+                        } else {
+                            self.f.borrow_slots[t as usize]
+                        };
                         if slot == NONE {
                             slot = self.slot(Ty::Ptr);
-                            self.f.val_slots[t as usize] = slot;
+                            if same_block {
+                                self.f.val_slots[t as usize] = slot;
+                            } else {
+                                self.f.borrow_slots[t as usize] = slot;
+                            }
                         }
                         self.emit(Inst::Store {
                             ty: Ty::Ptr,
