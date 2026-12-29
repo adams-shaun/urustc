@@ -1,18 +1,18 @@
 # Building Rust’s standard library
 
-Measured compiler: urustc at `68bc9028a`. Reference: rustc 1.98.0 (88d9e12ae 2026-08-18). CPU: Intel(R) Xeon(R) 6975P-C. Jobs: 1.
+Measured compiler: urustc at `7acb7850c`. Reference: rustc 1.101.0 (4fe83d837 2026-12-22). CPU: Intel(R) Xeon(R) 6975P-C. Jobs: 1.
 
-Both compilers use `LLD 22.1.8 (/checkout/src/llvm-project/llvm 52ed14fcd56afc30f9cccd8ca8ce237c2eef7e04) (compatible with GNU linkers)` (rust-lld SHA-256 `9d8fba0d687fec562dc316ce65cbf580c184c9586fcab03a2f722bb1748c4fca`).
+Both compilers use `LLD 23.1.8 (/checkout/src/llvm-project/llvm 92e03afdfa564c44fe05fac9cc43180df9a9859d) (compatible with GNU linkers)` (rust-lld SHA-256 `7fa817a10335ee7ab49d5fef9805794fb4734eb89c72062dbab970c3bfc1b5d8`).
 
 | Speed against rustc ↑ | CPU time |
 | --- | ---: |
-| Compiling at `-O3` | 1.71× |
+| Compiling at `-O3` | 1.57× |
 
 Speed is rustc’s CPU time divided by urustc’s; higher is better.
 
 ## Change since the last published result
 
-Against `0afb8a876` on Intel(R) Xeon(R) 6975P-C. Advisory: hosted CPU times vary by several percent between runs.
+Against `68bc9028a` on Intel(R) Xeon(R) 6975P-C. Advisory: hosted CPU times vary by several percent between runs.
 
 Speed deltas omitted (different linker or unrecorded linker).
 
@@ -22,29 +22,29 @@ Both compilers build the crates of `std` and `test` from the `rust-src` componen
 
 | Crate | urustc (CPU s) | rustc (CPU s) | Ratio ↓ | urustc (s) | rustc (s) | Ratio ↓ | urustc (MB) | rustc (MB) | Ratio ↓ | urustc (KB) | rustc (KB) | Ratio ↓ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| core | 7.04 | 9.84 | 0.72 | 3.69 | 9.75 | 0.38 | 550 | 1,191 | 0.46 | 1,240 | 186 | 6.66 |
-| std | 2.99 | 5.11 | 0.58 | 1.09 | 5.08 | 0.21 | 187 | 446 | 0.42 | 704 | 327 | 2.15 |
-| test | 1.67 | 3.65 | 0.46 | 0.65 | 3.64 | 0.18 | 106 | 277 | 0.38 | 537 | 327 | 1.64 |
-| proc_macro | 1.11 | 3.01 | 0.37 | 0.52 | 3.00 | 0.17 | 101 | 284 | 0.36 | 366 | 205 | 1.79 |
-| alloc | 1.03 | 1.92 | 0.54 | 0.47 | 1.90 | 0.25 | 135 | 347 | 0.39 | 123 | 38 | 3.27 |
-| rustc_demangle | 0.27 | 0.50 | 0.53 | 0.15 | 0.50 | 0.30 | 57 | 175 | 0.32 | 43 | 33 | 1.31 |
-| libc | 0.32 | 0.43 | 0.75 | 0.20 | 0.42 | 0.48 | 91 | 258 | 0.35 | 154 | 1 | 125.70 |
-| getopts | 0.20 | 0.43 | 0.48 | 0.12 | 0.43 | 0.29 | 57 | 185 | 0.31 | 57 | 27 | 2.10 |
-| hashbrown | 0.13 | 0.38 | 0.35 | 0.13 | 0.38 | 0.34 | 56 | 211 | 0.26 | 12 | 1 | 9.51 |
-| std_detect | 0.05 | 0.08 | 0.56 | 0.05 | 0.08 | 0.57 | 51 | 161 | 0.32 | 13 | 4 | 3.42 |
-| rustc_literal_escaper | 0.04 | 0.05 | 0.85 | 0.04 | 0.05 | 0.87 | 46 | 154 | 0.30 | 8 | 0 | - |
-| panic_unwind | 0.02 | 0.03 | 0.70 | 0.02 | 0.03 | 0.72 | 44 | 145 | 0.30 | 2 | 1 | 2.02 |
-| unwind | 0.02 | 0.02 | 1.00 | 0.02 | 0.02 | 1.04 | 44 | 135 | 0.32 | 1 | 0 | - |
-| panic_abort | 0.01 | 0.02 | 0.87 | 0.01 | 0.02 | 0.91 | 43 | 127 | 0.34 | 0 | 0 | 0.95 |
-| rustc_std_workspace_std | 0.01 | 0.01 | 0.95 | 0.01 | 0.01 | 0.99 | 43 | 114 | 0.37 | 0 | 0 | - |
-| rustc_std_workspace_core | 0.01 | 0.01 | 0.76 | 0.01 | 0.01 | 0.80 | 36 | 116 | 0.31 | 0 | 0 | - |
-| rustc_std_workspace_alloc | 0.01 | 0.01 | 0.86 | 0.01 | 0.01 | 0.89 | 37 | 111 | 0.33 | 0 | 0 | - |
-| cfg_if | 0.01 | 0.01 | 0.97 | 0.01 | 0.01 | 1.01 | 37 | 111 | 0.33 | 0 | 0 | - |
-| **All** | 14.95 | 25.51 | 0.59 | 7.20 | 25.34 | 0.28 | 550 | 1,191 | 0.46 | 3,260 | 1,150 | 2.83 |
+| core | 7.54 | 9.85 | 0.77 | 3.97 | 9.75 | 0.41 | 590 | 1,142 | 0.52 | 1,285 | 183 | 7.02 |
+| std | 3.11 | 4.91 | 0.63 | 1.13 | 4.89 | 0.23 | 186 | 414 | 0.45 | 730 | 345 | 2.12 |
+| test | 1.67 | 3.32 | 0.50 | 0.65 | 3.31 | 0.20 | 108 | 260 | 0.42 | 523 | 322 | 1.63 |
+| proc_macro | 1.13 | 2.70 | 0.42 | 0.53 | 2.69 | 0.20 | 101 | 273 | 0.37 | 361 | 197 | 1.84 |
+| alloc | 1.20 | 2.10 | 0.57 | 0.54 | 2.09 | 0.26 | 148 | 352 | 0.42 | 134 | 42 | 3.21 |
+| rustc_demangle | 0.27 | 0.47 | 0.56 | 0.15 | 0.47 | 0.32 | 57 | 162 | 0.36 | 44 | 33 | 1.34 |
+| libc | 0.37 | 0.45 | 0.82 | 0.23 | 0.44 | 0.51 | 98 | 246 | 0.40 | 150 | 1 | 103.12 |
+| getopts | 0.21 | 0.39 | 0.54 | 0.13 | 0.39 | 0.34 | 59 | 171 | 0.34 | 57 | 27 | 2.10 |
+| hashbrown | 0.13 | 0.37 | 0.36 | 0.13 | 0.37 | 0.35 | 57 | 201 | 0.28 | 12 | 1 | 9.42 |
+| std_detect | 0.05 | 0.08 | 0.61 | 0.05 | 0.08 | 0.62 | 53 | 152 | 0.35 | 13 | 3 | 4.48 |
+| rustc_literal_escaper | 0.05 | 0.05 | 1.12 | 0.05 | 0.05 | 1.14 | 48 | 144 | 0.33 | 8 | 0 | - |
+| panic_unwind | 0.02 | 0.03 | 0.74 | 0.02 | 0.03 | 0.76 | 46 | 137 | 0.33 | 2 | 1 | 2.30 |
+| unwind | 0.02 | 0.02 | 1.12 | 0.02 | 0.02 | 1.16 | 45 | 129 | 0.35 | 1 | 0 | - |
+| panic_abort | 0.02 | 0.02 | 0.99 | 0.02 | 0.02 | 1.03 | 44 | 126 | 0.35 | 0 | 0 | 0.86 |
+| cfg_if | 0.01 | 0.01 | 0.97 | 0.01 | 0.01 | 1.00 | 38 | 109 | 0.35 | 0 | 0 | - |
+| rustc_std_workspace_std | 0.01 | 0.01 | 1.09 | 0.01 | 0.01 | 1.14 | 43 | 112 | 0.39 | 0 | 0 | - |
+| rustc_std_workspace_alloc | 0.01 | 0.01 | 0.94 | 0.01 | 0.01 | 0.98 | 38 | 109 | 0.35 | 0 | 0 | - |
+| rustc_std_workspace_core | 0.01 | 0.01 | 0.95 | 0.01 | 0.01 | 1.04 | 38 | 113 | 0.34 | 0 | 0 | - |
+| **All** | 15.82 | 24.80 | 0.64 | 7.67 | 24.64 | 0.31 | 590 | 1,142 | 0.52 | 3,323 | 1,155 | 2.88 |
 
 The last columns are the machine code and read-only data in the compiled library. urustc also compiles the functions marked `#[inline]` there, which rustc leaves to the programs that call them.
 
-Not compared, because they are not in both libraries or urustc has its own source: `compiler_builtins` (urustc, 0.01 CPU s), `urustc_allocator` (urustc, 0.01 CPU s), `urustc_proc_macro_server` (urustc, 0.90 CPU s), `client` (rustc, 0.01 CPU s), `compiler_builtins` (rustc, 1.31 CPU s).
+Not compared, because they are not in both libraries or urustc has its own source: `compiler_builtins` (urustc, 0.05 CPU s), `urustc_allocator` (urustc, 0.02 CPU s), `urustc_proc_macro_server` (urustc, 0.93 CPU s), `client` (rustc, 0.01 CPU s), `compiler_builtins` (rustc, 2.27 CPU s).
 
 
-[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52160933178) · [Results](results.json)
+[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52422796166) · [Results](results.json)
