@@ -93,12 +93,17 @@ pub struct MacroBinding {
     /// The module's ordinal, or [`super::ROOT`].
     pub module: u32,
     pub name: String,
+    /// The module's globs give the name other macros too.
+    pub ambiguous: bool,
     /// The macro's crate: 0 this one, `k` its `k`-th dependency (a
     /// re-export, version 41).
     pub krate: u32,
     /// The macro's index in that crate's macros.
     pub index: u32,
 }
+
+/// The bit of [`MacroBinding::ambiguous`] in the crate's word.
+const AMBIGUOUS: u32 = 1 << 31;
 
 /// Why a definition's body cannot travel.
 pub const DOC_BODY: &str = "doc comments in exported macro bodies";
@@ -238,7 +243,7 @@ pub fn write(
     for b in bindings {
         w.u32(b.module);
         w.str(&b.name);
-        w.u32(b.krate);
+        w.u32(b.krate | if b.ambiguous { AMBIGUOUS } else { 0 });
         w.u32(b.index);
     }
     w.u32(deprecated.len() as u32);
@@ -310,6 +315,7 @@ pub fn read(
         let module = r.u32()?;
         let name = r.str()?.to_owned();
         let krate = r.u32()?;
+        let (ambiguous, krate) = (krate & AMBIGUOUS != 0, krate & !AMBIGUOUS);
         let index = r.u32()?;
         // A dependency's index is checked with the graph.
         if krate as usize > deps
@@ -321,6 +327,7 @@ pub fn read(
         bindings.push(MacroBinding {
             module,
             name,
+            ambiguous,
             krate,
             index,
         });
@@ -402,6 +409,7 @@ mod tests {
             krate: 0,
             module: super::super::ROOT,
             name: "a".into(),
+            ambiguous: true,
             index: 0,
         }];
         let deprecated = vec![(0, None), (3, Some("x".into()))];

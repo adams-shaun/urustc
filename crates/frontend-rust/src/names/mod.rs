@@ -318,6 +318,18 @@ pub enum Origin {
     Glob,
 }
 
+/// Whether globs give a name several definitions. The binding has the first
+/// one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Ambiguous {
+    No,
+    /// In the module of another crate that publishes the name, which is
+    /// the lint `ambiguous_glob_imports` where the name is used.
+    Abroad,
+    /// Among this crate's globs, an error where the name is used.
+    Yes,
+}
+
 /// One namespace binding.
 #[derive(Clone, Copy, Debug)]
 pub struct Binding {
@@ -329,7 +341,7 @@ pub struct Binding {
     pub import: u32,
     pub ns: Ns,
     pub origin: Origin,
-    pub ambiguous: bool,
+    pub ambiguous: Ambiguous,
     /// Only visible through a path (enum variants, associated items).
     pub member: bool,
 }
@@ -634,6 +646,9 @@ pub struct Crate {
     /// procedural macro spelled with def-site spans: its crate and the
     /// expansion's context.
     pub import_sites: FxMap<u32, (u32, u32)>,
+    /// Where the crate uses a name that is ambiguous in the other crate it
+    /// comes from ([`Ambiguous::Abroad`]): the unit, offset and name.
+    pub disputed_uses: Vec<(u32, u32, NameId)>,
     /// Each resolved import's source (the re-export chains): a single
     /// import's first bound binding's scope and name, a glob's source
     /// scope (any name), or [`NONE`].
@@ -737,6 +752,7 @@ impl Crate {
             def_site_members: FxMap::default(),
             import_sites: FxMap::default(),
             import_sources: Vec::new(),
+            disputed_uses: Vec::new(),
             imported_globs: Vec::new(),
             bare_objects: Vec::new(),
             graph_dollar: FxMap::default(),
@@ -905,7 +921,7 @@ impl Crate {
             import: NONE,
             ns: d.ns,
             origin: Origin::Direct,
-            ambiguous: false,
+            ambiguous: Ambiguous::No,
             member,
         })
     }

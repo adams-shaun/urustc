@@ -15,8 +15,8 @@ use super::load::{self, Body};
 use super::lookup::{Chain, PathStart, synthetic};
 use super::walk::{self, chain_head, node_id};
 use super::{
-    Binding, Crate, DefKind, Expansion, NONE, NameError, Ns, Origin, Ref, ScopeKind, Target,
-    node_key,
+    Ambiguous, Binding, Crate, DefKind, Expansion, NONE, NameError, Ns, Origin, Ref, ScopeKind,
+    Target, node_key,
 };
 use crate::expand::State;
 use crate::lexer::Span;
@@ -1333,7 +1333,7 @@ impl Resolver<'_> {
                 import: NONE,
                 ns: Ns::Value,
                 origin: Origin::Direct,
-                ambiguous: false,
+                ambiguous: Ambiguous::No,
                 member: false,
             });
         }
@@ -1475,6 +1475,19 @@ impl Resolver<'_> {
                     && !self.derived_binding(ctx.file, name.lo, binding)
                 {
                     let def = self.k.defs[binding.def as usize];
+                    // A name of several definitions, whatever they are, may
+                    // be no binding; where only another crate disputes it,
+                    // it is one.
+                    let plain = !mutable && !by_ref && sub.is_none();
+                    if plain
+                        && binding.ambiguous != Ambiguous::No
+                        && self.k.imported.has_hosted_library()
+                    {
+                        if self.is_disputed(ctx, offset, &binding, id) {
+                            return Err(self.ambiguous(ctx, offset, Ns::Value, id));
+                        }
+                        return self.add_binding(ctx, id, node, (offset, name.lo), by_ref, mutable);
+                    }
                     // A const generic parameter (the value namespace's
                     // generic) is a path pattern (the Reference's
                     // `patterns.ident.precedent`) whose value is unknown
@@ -1504,7 +1517,7 @@ impl Resolver<'_> {
                                 "pattern binding cannot shadow a constant, static or constructor",
                             ));
                         }
-                        if binding.ambiguous {
+                        if binding.ambiguous == Ambiguous::Yes {
                             return Err(self.ambiguous(ctx, offset, Ns::Value, id));
                         }
                         return self.push_ref(ctx, node, Ns::Value, Target::Def(binding.def));
@@ -2374,6 +2387,15 @@ impl Resolver<'_> {
         }
     }
 
+    /// Whether `binding`, which `name` at `offset` found, is ambiguous in
+    /// this crate. One that is so in another crate has a lint.
+    fn is_disputed(&mut self, ctx: Ctx, offset: u32, binding: &Binding, name: NameId) -> bool {
+        if binding.ambiguous == Ambiguous::Abroad {
+            self.k.disputed_uses.push((ctx.file, offset, name));
+        }
+        binding.ambiguous == Ambiguous::Yes
+    }
+
     fn ambiguous(&self, ctx: Ctx, offset: u32, ns: Ns, name: NameId) -> NameError {
         self.error(
             ctx,
@@ -2498,7 +2520,7 @@ impl Resolver<'_> {
                     None => Err(Failure::Unresolved),
                 };
             };
-            if binding.ambiguous {
+            if self.is_disputed(ctx, first_span.lo, &binding, first) {
                 return Err(Failure::Ambiguous(ns, first));
             }
             if matches!(
@@ -2535,7 +2557,7 @@ impl Resolver<'_> {
             None if absolute && self.legacy_at(ctx.file, first_span.lo) => {
                 let seg_ns = if segments.len() == 1 { ns } else { Ns::Type };
                 match self.root_member(ctx, seg_ns, first) {
-                    Some(binding) if binding.ambiguous => {
+                    Some(binding) if self.is_disputed(ctx, first_span.lo, &binding, first) => {
                         return Err(Failure::Ambiguous(seg_ns, first));
                     }
                     found => PathStart::External(Some(found.ok_or(Failure::Unresolved)?)),
@@ -2559,7 +2581,7 @@ impl Resolver<'_> {
             PathStart::Name => {
                 plain_first = true;
                 match self.head_lookup(ctx, first_span.lo, Ns::Type, first) {
-                    Some(binding) if binding.ambiguous => {
+                    Some(binding) if self.is_disputed(ctx, first_span.lo, &binding, first) => {
                         return Err(Failure::Ambiguous(Ns::Type, first));
                     }
                     Some(binding) => binding,
@@ -2644,7 +2666,7 @@ impl Resolver<'_> {
                     if !self.k.accessible(binding.access, ctx.module) {
                         return Err(Failure::Private(seg_ns, name));
                     }
-                    if binding.ambiguous {
+                    if self.is_disputed(ctx, span.lo, &binding, name) {
                         return Err(Failure::Ambiguous(seg_ns, name));
                     }
                     current = binding;

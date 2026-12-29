@@ -65,9 +65,10 @@ impl Published {
             m => self.ordinal[&k.modules[m as usize].def],
         };
         let mut bindings: Vec<macros::MacroBinding> = (self.macro_bindings.iter())
-            .map(|&(module, name, def)| macros::MacroBinding {
+            .map(|&(module, name, def, ambiguous)| macros::MacroBinding {
                 module: module_ordinal(module),
                 name: k.name(name).to_owned(),
+                ambiguous,
                 krate: k.imported.macro_origin(def).map_or(0, |(c, _)| c + 1),
                 index: (k.imported.macro_origin(def)).map_or_else(|| index[&def], |(_, i)| i),
             })

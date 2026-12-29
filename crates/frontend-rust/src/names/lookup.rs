@@ -4,7 +4,7 @@
 //! starts (`crate`, `self`, `super`, `::`).
 
 use super::intern::NameId;
-use super::{Binding, Crate, DefKind, NONE, Ns, Origin, PUBLIC, ScopeKind};
+use super::{Ambiguous, Binding, Crate, DefKind, NONE, Ns, Origin, PUBLIC, ScopeKind};
 
 /// How a path's first segment starts.
 pub enum PathStart {
@@ -37,7 +37,7 @@ pub fn synthetic(def: u32, name: NameId, ns: Ns) -> Binding {
         import: NONE,
         ns,
         origin: Origin::Direct,
-        ambiguous: false,
+        ambiguous: Ambiguous::No,
         member: false,
     }
 }
@@ -177,7 +177,7 @@ impl Crate {
                 import: NONE,
                 ns: Ns::Type,
                 origin: super::Origin::Direct,
-                ambiguous: false,
+                ambiguous: Ambiguous::No,
                 member: false,
             });
         }
@@ -193,7 +193,7 @@ impl Crate {
             import: NONE,
             ns: Ns::Type,
             origin: super::Origin::Direct,
-            ambiguous: false,
+            ambiguous: Ambiguous::No,
             member: false,
         })
     }

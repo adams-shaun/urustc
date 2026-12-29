@@ -16,7 +16,9 @@
 use super::private::Kind;
 use super::{Artifact, Decl, DeclKind, Entry, Graph, ROOT};
 use crate::names::intern::NameId;
-use crate::names::{Binding, Crate, Def, DefKind, NONE, Ns, Origin, PUBLIC, Scope, ScopeKind};
+use crate::names::{
+    Ambiguous, Binding, Crate, Def, DefKind, NONE, Ns, Origin, PUBLIC, Scope, ScopeKind,
+};
 
 /// A record naming a declaration or crate its graph lacks, met when it
 /// is decoded (admission checked the artifact's framing).
@@ -888,7 +890,7 @@ fn bind_members(k: &mut Crate, artifact: &Artifact, first: u32, scopes: &Scopes)
             import: NONE,
             ns,
             origin: Origin::Direct,
-            ambiguous: false,
+            ambiguous: Ambiguous::No,
             member: true,
         });
     };
@@ -979,7 +981,10 @@ fn bind_names(
             import: NONE,
             ns: if b.value_ns { Ns::Value } else { Ns::Type },
             origin: Origin::Direct,
-            ambiguous: false,
+            ambiguous: match b.ambiguous {
+                true => Ambiguous::Abroad,
+                false => Ambiguous::No,
+            },
             member: false,
         });
     }
@@ -994,7 +999,10 @@ fn bind_names(
             import: NONE,
             ns: Ns::Macro,
             origin: Origin::Direct,
-            ambiguous: false,
+            ambiguous: match b.ambiguous {
+                true => Ambiguous::Abroad,
+                false => Ambiguous::No,
+            },
             member: false,
         });
     }
@@ -1103,7 +1111,7 @@ pub fn bind_primitives(k: &mut Crate) {
             import: NONE,
             ns: Ns::Type,
             origin: Origin::Direct,
-            ambiguous: false,
+            ambiguous: Ambiguous::No,
             member: false,
         });
     }

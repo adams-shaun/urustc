@@ -39,7 +39,9 @@
 //! every item. `Ord::cmp` is a typed member only once a path names it.
 
 use super::intern::NameId;
-use super::{Binding, Crate, DEF_TUPLE, DEF_UNIT, DefKind, NONE, Ns, Origin, PUBLIC, ScopeKind};
+use super::{
+    Ambiguous, Binding, Crate, DEF_TUPLE, DEF_UNIT, DefKind, NONE, Ns, Origin, PUBLIC, ScopeKind,
+};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Library {
@@ -1873,7 +1875,7 @@ impl Crate {
             import: NONE,
             ns: Ns::Type,
             origin: Origin::Direct,
-            ambiguous: false,
+            ambiguous: Ambiguous::No,
             member: false,
         });
     }

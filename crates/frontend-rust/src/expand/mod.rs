@@ -1696,6 +1696,9 @@ struct Session<'p> {
     /// The `use` leaves being resolved for a macro lookup.
     importing: Vec<u32>,
     macro_search: search::MacroSearch,
+    /// Whether the macro lookup met a name that is ambiguous in the crate
+    /// it comes from ([`names::Ambiguous::Abroad`]).
+    disputed: bool,
     module_search: modules::ModuleSearch,
     /// The module each `use` leaf's whole path names, when every
     /// segment named it through a binding of the scope searched first
@@ -1967,6 +1970,7 @@ pub fn expand_crate(
         build_meta_new: Vec::new(),
         importing: Vec::new(),
         macro_search: Default::default(),
+        disputed: false,
         module_search: Default::default(),
         import_modules: FxMap::default(),
         import_modules_at: 0,
@@ -2539,6 +2543,7 @@ impl Session<'_> {
             _ => (vec![(ast.node(path).span, true)], false),
         };
         let mut blocked = false;
+        self.disputed = false;
         if absolute {
             // A `::`-rooted macro path names a macro of an extern prelude
             // crate, or of the crate root before edition 2018.
@@ -2546,6 +2551,7 @@ impl Session<'_> {
             return match self.rooted_path_macro(p.ctx.file, at, true, &segments, &mut blocked) {
                 Some((mac, access)) if self.c.krate.accessible(access, p.ctx.module) => {
                     self.check_export_path((p.ctx.file, p.ctx.lint), at, (true, &segments), mac);
+                    self.note_disputed(p.ctx.file, segments.last().map(|s| s.0));
                     Ok(Resolved::Macro(mac))
                 }
                 None if blocked && !force => Ok(Resolved::Undetermined),
@@ -2605,9 +2611,23 @@ impl Session<'_> {
             found
         };
         match found {
-            Some(mac) => Ok(Resolved::Macro(mac)),
+            Some(mac) => {
+                self.note_disputed(p.ctx.file, segments.last().map(|s| s.0));
+                Ok(Resolved::Macro(mac))
+            }
             None if blocked && !force => Ok(Resolved::Undetermined),
             None => self.unresolved(p, lo),
+        }
+    }
+
+    /// Records the use of the macro name at `span` if the crate that it comes
+    /// from publishes several macros under it.
+    fn note_disputed(&mut self, file: u32, span: Option<Span>) {
+        if std::mem::take(&mut self.disputed)
+            && let Some(span) = span
+        {
+            let name = self.intern_span(file, span);
+            self.c.krate.disputed_uses.push((file, span.lo, name));
         }
     }
 
@@ -2785,9 +2805,11 @@ impl Session<'_> {
     ) -> Option<(u32, u32)> {
         if let Some(binding) = self.c.krate.binding(scope, Ns::Macro, name) {
             let (def, access) = (binding.def, binding.access);
+            let abroad = binding.ambiguous == names::Ambiguous::Abroad;
             if let Some(mac) = self.macro_of_def(def)
                 && self.kind_fits(mac)
             {
+                self.disputed |= abroad;
                 let visible = self.c.krate.accessible(access, viewer);
                 return visible.then_some((mac, access));
             }

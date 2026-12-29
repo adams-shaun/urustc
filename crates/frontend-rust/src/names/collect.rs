@@ -20,8 +20,8 @@ use super::intern::NameId;
 use super::load::{self, Body, Loaded};
 use super::walk::{self, chain_head, node_id};
 use super::{
-    Crate, DEF_OPEN, DEF_THREAD_LOCAL, DEF_TUPLE, DEF_UNIT, DefKind, FxMap, FxSet, Module, NONE,
-    NameError, Ns, PRIMITIVES, PUBLIC, ScopeKind, node_key,
+    Ambiguous, Crate, DEF_OPEN, DEF_THREAD_LOCAL, DEF_TUPLE, DEF_UNIT, DefKind, FxMap, FxSet,
+    Module, NONE, NameError, Ns, PRIMITIVES, PUBLIC, ScopeKind, node_key,
 };
 use crate::diagnostics::SourceError;
 use crate::expand::imported::MacroUse;
@@ -193,6 +193,7 @@ pub fn collect(loaded: Loaded) -> Result<Crate, NameError> {
         def_site_members: FxMap::default(),
         import_sites: FxMap::default(),
         import_sources: Vec::new(),
+        disputed_uses: Vec::new(),
         imported_globs: Vec::new(),
         bare_objects: Vec::new(),
         graph_dollar: FxMap::default(),
@@ -324,6 +325,7 @@ pub(crate) fn expansion_collector(
         def_site_members: FxMap::default(),
         import_sites: FxMap::default(),
         import_sources: Vec::new(),
+        disputed_uses: Vec::new(),
         imported_globs: Vec::new(),
         bare_objects: Vec::new(),
         graph_dollar: FxMap::default(),
@@ -1079,7 +1081,7 @@ impl Collector {
                 import: NONE,
                 ns: d.ns,
                 origin: super::Origin::Direct,
-                ambiguous: false,
+                ambiguous: Ambiguous::No,
                 member,
             };
             self.krate.bind_def_site(context, binding);
@@ -2152,7 +2154,7 @@ impl Collector {
                 import: NONE,
                 ns: Ns::Type,
                 origin: super::Origin::Direct,
-                ambiguous: false,
+                ambiguous: Ambiguous::No,
                 member: false,
             };
             self.krate.bind(binding);

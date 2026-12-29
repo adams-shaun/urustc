@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::io::{self, Write};
 
 use super::intern::{Interner, NameId};
-use super::{Binding, Crate, NONE, PUBLIC, Target};
+use super::{Ambiguous, Binding, Crate, NONE, PUBLIC, Target};
 use crate::expand::order::{self, Order};
 
 struct Access(u32);
@@ -188,7 +188,7 @@ pub fn write_records_filtered(
             let _ = writeln!(
                 buf,
                 " ambiguous={} access={}",
-                b.ambiguous,
+                b.ambiguous == Ambiguous::Yes,
                 Access(b.access)
             );
             flush(&mut buf, out)?;

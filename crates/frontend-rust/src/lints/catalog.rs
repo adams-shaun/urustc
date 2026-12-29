@@ -186,6 +186,7 @@ lints! {
     /// [`super::unsafeops`].
     AmbiguousAssociatedItems = "ambiguous_associated_items", Deny;
     /// [`super::imports`].
+    AmbiguousGlobImports = "ambiguous_glob_imports", Deny;
     PubUseOfPrivateExternCrate = "pub_use_of_private_extern_crate", Deny;
     /// [`super::targets`].
     UnusedDocComments = "unused_doc_comments", Warn;
@@ -245,6 +246,7 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::InvalidTypeParamDefault,
             Lint::PubUseOfPrivateExternCrate,
             Lint::LegacyDeriveHelpers,
+            Lint::AmbiguousGlobImports,
             Lint::AmbiguousAssociatedItems,
             Lint::MacroExpandedMacroExportsAccessedByAbsolutePaths,
             Lint::OutOfScopeMacroCalls,

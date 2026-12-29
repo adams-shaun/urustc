@@ -24,7 +24,7 @@
 
 use super::{LResult, Lint, LintError, Linter};
 use crate::names::imports::{ImportKind, State};
-use crate::names::{Binding, Crate, FxMap, NONE, Ns, Origin, PUBLIC, binding_key};
+use crate::names::{Ambiguous, Binding, Crate, FxMap, NONE, Ns, Origin, PUBLIC, binding_key};
 use crate::syntax::NodeId;
 
 /// Reports every hidden glob re-export.
@@ -153,7 +153,7 @@ pub(super) fn exported_imports(k: &Crate) -> Vec<bool> {
     }
     while let Some(module) = queue.pop() {
         for b in k.bindings_of(k.modules[module as usize].scope) {
-            if b.access != PUBLIC || b.ambiguous || b.member {
+            if b.access != PUBLIC || b.ambiguous != Ambiguous::No || b.member {
                 continue;
             }
             follow(k, b, &mut exported, &mut followed);
@@ -203,7 +203,7 @@ fn follow(k: &Crate, mut link: Binding, exported: &mut [bool], followed: &mut Fx
             .then(|| k.binding(scope, link.ns, name))
             .flatten()
         {
-            Some(&next) if next.access == PUBLIC && !next.ambiguous => link = next,
+            Some(&next) if next.access == PUBLIC && next.ambiguous == Ambiguous::No => link = next,
             _ => break,
         }
     }

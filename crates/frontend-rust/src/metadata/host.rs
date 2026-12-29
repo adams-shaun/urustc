@@ -46,6 +46,7 @@ pub fn interface(
         .map(|(index, entry)| MacroBinding {
             module: ROOT,
             name: entry.name.clone(),
+            ambiguous: false,
             krate: 0,
             index,
         })

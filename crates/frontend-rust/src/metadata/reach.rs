@@ -69,7 +69,7 @@ fn public(k: &Crate) -> Vec<u32> {
     while let Some(module) = queue.pop() {
         let scope = k.modules[module as usize].scope;
         for b in k.each_binding(scope) {
-            if b.access != PUBLIC || b.member || b.ambiguous || b.ns == Ns::Macro {
+            if b.access != PUBLIC || b.member || b.ns == Ns::Macro {
                 continue;
             }
             found.push(b.def);

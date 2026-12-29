@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-names-ambiguous-abroad/again.rs": "fc6017962fcfd6511a1ea176ecb5e52b79531390b8a46a91e8ac65c43a986fd7",
+    "spec/hosted-names-ambiguous-abroad/main.rs": "66b32c41d054d1ac46a63859419b6afc52eece0f23b9d3d05edb5d9774b59b49",
+    "spec/hosted-names-ambiguous-abroad/shapes.rs": "684214d39e6fd059353393bef3c9ce56402a837eb0bb6632e87bc0e13e613d7a"
+  },
+  "guests": [
+    {
+      "name": "shapes",
+      "edition": "2024",
+      "source": "spec/hosted-names-ambiguous-abroad/shapes.rs"
+    },
+    {
+      "name": "again",
+      "edition": "2024",
+      "source": "spec/hosted-names-ambiguous-abroad/again.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-names-ambiguous-abroad/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "denied",
+      "oracle": "`Unit` is ambiguous"
+    },
+    {
+      "cfg": "among_own_globs",
+      "oracle": "ambiguous value name `value`"
+    },
+    {
+      "cfg": "own_pattern",
+      "oracle": "ambiguous value name `value`"
+    }
+  ],
+  "stdout": "1 first\n(9, 2, \"one\") 1 9\n(7, 4)\n"
+}

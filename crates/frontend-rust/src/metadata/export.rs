@@ -45,7 +45,7 @@ use super::{
 };
 use crate::lints::linkage::{HINT_ALLOCATES, HINT_NO_UNWIND};
 use crate::lower::typename::{self, Place};
-use crate::names::{Crate, DefKind, FxMap, NONE, Ns, PUBLIC};
+use crate::names::{Ambiguous, Crate, DefKind, FxMap, NONE, Ns, PUBLIC};
 use crate::types::Typed;
 use crate::types::adt::{CLONE, COPY, FREE_ARGS};
 use crate::types::ty::{Binders, Link, Step, TyId, TyKind};

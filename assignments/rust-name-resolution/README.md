@@ -103,6 +103,14 @@ retain one definition identity. An import path that starts with a crate's name
 If a glob then brings another item of that name, the import
 [is ambiguous](../../validation/suite/rust-name-resolution/tests/spec/hosted-crate-or-glob-reject/main.rs). So is one whose
 first name [a glob and the prelude give to different items](../../validation/suite/rust-name-resolution/tests/spec/hosted-prelude-or-glob-reject/main.rs).
+
+Where the globs of a library disagree about a public name, the library publishes
+the definition of the first one. A crate that [uses the name](../../validation/suite/rust-name-resolution/tests/spec/hosted-names-ambiguous-abroad/main.rs),
+directly, through an import or through a glob, takes that definition, with the lint
+`ambiguous_glob_imports`, denied by default at the levels of the crate. An
+identifier pattern never means such a name: it is a new binding. An item of the
+crate itself hides the name, as it hides any from a glob.
+
 Imports follow namespace and privacy rules,
 retaining each available namespace at its own effective visibility. A public
 type re-export keeps an available restricted constructor or same-named function

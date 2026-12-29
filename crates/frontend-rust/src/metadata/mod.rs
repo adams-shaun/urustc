@@ -1315,6 +1315,8 @@ pub struct Binding {
     /// version 41): it binds no name, but a client's glob of the module
     /// puts the trait in scope.
     pub unnamed: bool,
+    /// The module's globs give the name other definitions too.
+    pub ambiguous: bool,
     /// Its name ([`Artifact::name`]), 0 for an unnamed one.
     pub name: u32,
     /// The target's crate (0 this artifact, `k` its `k`-th dependency)
@@ -1324,10 +1326,12 @@ pub struct Binding {
 }
 
 pub const BINDING_BYTES: usize = 16;
-/// A binding's name word: its value namespace, privacy and unnamed bits.
+/// A binding's name word: its value namespace, privacy, unnamed and
+/// ambiguity bits.
 pub const BINDING_VALUE: u32 = 1 << 31;
 pub const BINDING_PRIVATE: u32 = 1 << 30;
 pub const BINDING_UNNAMED: u32 = 1 << 29;
+pub const BINDING_AMBIGUOUS: u32 = 1 << 28;
 
 /// A source role binding: a diagnostic or language item of the
 /// artifact's own declarations. Admission validates them; a client binds
@@ -1995,7 +1999,8 @@ impl Artifact {
             let local_ok = b.ordinal == ROOT || b.ordinal < self.decls;
             let primitive = b.krate == PRIMITIVE;
             let bad = b.name >= self.names && !b.unnamed
-                || b.unnamed && (b.name != 0 || b.value_ns || b.private || primitive)
+                || b.unnamed
+                    && (b.name != 0 || b.value_ns || b.private || b.ambiguous || primitive)
                 || b.private && self.source.is_none()
                 || primitive
                     && (b.value_ns || b.ordinal as usize >= crate::names::PRIMITIVES.len())
@@ -2122,7 +2127,8 @@ impl Artifact {
                 value_ns: name & BINDING_VALUE != 0,
                 private: name & BINDING_PRIVATE != 0,
                 unnamed: name & BINDING_UNNAMED != 0,
-                name: name & !(BINDING_VALUE | BINDING_PRIVATE | BINDING_UNNAMED),
+                ambiguous: name & BINDING_AMBIGUOUS != 0,
+                name: name & (BINDING_AMBIGUOUS - 1),
                 krate: word(8),
                 ordinal: word(12),
             }

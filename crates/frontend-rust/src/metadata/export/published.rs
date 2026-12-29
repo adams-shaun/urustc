@@ -17,7 +17,7 @@ pub(super) struct Published {
     pub(super) macros: Vec<u32>,
     /// Each published module's public macro bindings: `(module, name,
     /// definition)`.
-    pub(super) macro_bindings: Vec<(u32, crate::names::intern::NameId, u32)>,
+    pub(super) macro_bindings: Vec<(u32, crate::names::intern::NameId, u32, bool)>,
     /// The crate's public unnamed trait re-exports ([`super::super::unnamed`]).
     pub(super) unnamed: Vec<(u32, u32)>,
     /// Whether only the public bindings are written, as an ordinary
@@ -140,7 +140,7 @@ impl Published {
         while let Some(module) = queue.pop() {
             modules.push(module);
             for b in k.bindings_of(k.modules[module as usize].scope) {
-                if b.access != PUBLIC || b.member || b.ambiguous {
+                if b.access != PUBLIC || b.member {
                     continue;
                 }
                 // An exported `macro_rules!` travels as a macro, not a
@@ -151,7 +151,8 @@ impl Published {
                     {
                         return Err("exported builtin macros in crate metadata");
                     }
-                    macro_bindings.push((module, b.name, b.def));
+                    let disputed = b.ambiguous != Ambiguous::No;
+                    macro_bindings.push((module, b.name, b.def, disputed));
                     continue;
                 }
                 if k.imported.contains(b.def) || extern_root(k, b.def).is_some() {
@@ -205,7 +206,7 @@ impl Published {
         let declarations =
             declarations.unwrap_or_else(|| Arc::new(Declarations::new(k, bindings, None)));
         let mut macros: Vec<u32> = (macro_bindings.iter())
-            .map(|&(_, _, def)| def)
+            .map(|&(_, _, def, _)| def)
             .filter(|&def| !k.imported.contains(def))
             .collect();
         macros.sort_unstable_by(|&a, &b| {
@@ -290,7 +291,8 @@ impl Published {
             };
             let bindings = k
                 .each_binding(k.modules[module as usize].scope)
-                .filter(|b| !b.member && !b.ambiguous && b.ns != Ns::Macro)
+                .filter(|b| !b.member && b.ns != Ns::Macro)
+                .filter(|b| b.access == PUBLIC || b.ambiguous == Ambiguous::No)
                 .filter(|b| {
                     b.access == PUBLIC || self.public.is_some() && !self.row_zero && named(b.def)
                 });
@@ -306,9 +308,13 @@ impl Published {
                     PUBLIC => 0,
                     _ => super::super::BINDING_PRIVATE,
                 };
+                let disputed = match b.ambiguous {
+                    Ambiguous::No => 0,
+                    _ => super::super::BINDING_AMBIGUOUS,
+                };
                 let (krate, ordinal) = self.identity(k, b.def);
                 w.u32(owner);
-                w.u32(names.id(b.name, k.name(b.name)) | value | private);
+                w.u32(names.id(b.name, k.name(b.name)) | value | private | disputed);
                 w.u32(krate);
                 w.u32(ordinal);
             }
@@ -342,7 +348,7 @@ impl Published {
                     Ns::Value => super::super::private::Kind::Value,
                     _ => continue,
                 };
-                if b.access != PUBLIC && !b.member && !b.ambiguous {
+                if b.access != PUBLIC && !b.member && b.ambiguous == Ambiguous::No {
                     super::super::private::write(w, owner, kind, k.name(b.name));
                 }
             }

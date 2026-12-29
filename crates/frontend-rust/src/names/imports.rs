@@ -24,7 +24,8 @@ use super::intern::NameId;
 use super::lookup::{PathStart, synthetic};
 use super::walk::node_id;
 use super::{
-    Binding, Crate, DefKind, FxMap, NONE, NameError, Ns, Origin, PUBLIC, ScopeKind, binding_key,
+    Ambiguous, Binding, Crate, DefKind, FxMap, NONE, NameError, Ns, Origin, PUBLIC, ScopeKind,
+    binding_key,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,6 +117,9 @@ struct Worklist {
     /// The names that imports took from a glob of a scope around them: the
     /// import, the name and its definition.
     from_globs: Vec<(u32, Ns, NameId, u32)>,
+    /// Where imports use a name that is ambiguous in another crate
+    /// ([`Crate::disputed_uses`]).
+    disputed: Vec<(u32, u32, NameId)>,
     /// Retry work: attempts and changes of existing glob bindings.
     work: u64,
     budget: u64,
@@ -221,6 +225,7 @@ pub fn resolve_imports_in(
         taken: Vec::new(),
         heads: Vec::new(),
         from_globs: Vec::new(),
+        disputed: Vec::new(),
         work: 0,
         budget: 1_000_000 + 128 * count as u64,
         pending_total: FxMap::default(),
@@ -293,7 +298,11 @@ pub fn resolve_imports_in(
         adjust(k, &mut w, id, false);
         w.current = k.imports[id as usize].scope;
         w.importing = id;
+        let disputed = w.disputed.len();
         let result = attempt(k, &mut w, id);
+        if !matches!(result, Attempt::Done) {
+            w.disputed.truncate(disputed);
+        }
         w.forced = false;
         w.current = NONE;
         match result {
@@ -316,9 +325,10 @@ pub fn resolve_imports_in(
             ));
         }
     }
+    k.disputed_uses.append(&mut w.disputed);
     for &(id, key) in &w.taken {
         let at = k.binding_index.get(&k.bindings, key);
-        let ambiguous = at.is_some_and(|at| k.bindings[at as usize].ambiguous);
+        let ambiguous = at.is_some_and(|at| k.bindings[at as usize].ambiguous == Ambiguous::Yes);
         if ambiguous && w.errors[id as usize].is_none() {
             let import = k.imports[id as usize];
             w.errors[id as usize] = Some(NameError::new(import.file, import.offset, AMBIGUOUS));
@@ -709,8 +719,15 @@ fn attempt(k: &mut Crate, w: &mut Worklist, id: u32) -> Attempt {
             }
         };
         match next {
-            Some(binding) if binding.ambiguous => return Attempt::Failed(err(AMBIGUOUS)),
-            Some(binding) => container = Some(binding),
+            Some(binding) if binding.ambiguous == Ambiguous::Yes => {
+                return Attempt::Failed(err(AMBIGUOUS));
+            }
+            Some(binding) => {
+                if binding.ambiguous == Ambiguous::Abroad {
+                    w.disputed.push((import.file, import.offset, name));
+                }
+                container = Some(binding);
+            }
             None if container.is_none() => {
                 return Attempt::Failed(headless(k, import, &text, "unresolved import"));
             }
@@ -1150,7 +1167,7 @@ fn def_site_glob(k: &mut Crate, w: &mut Worklist, id: u32, source: u32) -> Attem
             access: k.narrower(import.access, b.access),
             import: id,
             origin: Origin::Glob,
-            ambiguous: false,
+            ambiguous: Ambiguous::No,
             member: false,
             ..b
         };
@@ -1189,7 +1206,7 @@ fn bind_def_site(k: &mut Crate, id: u32, available: &[Binding]) -> Attempt {
             import: id,
             ns: b.ns,
             origin: Origin::Import,
-            ambiguous: false,
+            ambiguous: Ambiguous::No,
             member: false,
         };
         k.bind_def_site(import.site, binding);
@@ -1311,7 +1328,7 @@ fn bind_decided(
     };
     let import = k.imports[id as usize];
     let has_wide = found.iter().any(|b| {
-        !b.ambiguous
+        b.ambiguous == Ambiguous::No
             && k.accessible(b.access, import.module)
             && k.accessible(b.access, k.access_module(import.access))
             && k.within_access(import.access, b.access)
@@ -1320,7 +1337,7 @@ fn bind_decided(
         for &b in found {
             let free = (k.binding(import.scope, b.ns, import.name))
                 .is_none_or(|e| e.origin == Origin::Glob);
-            if free && !b.ambiguous && k.accessible(b.access, import.module) {
+            if free && b.ambiguous == Ambiguous::No && k.accessible(b.access, import.module) {
                 bind_import(k, w, id, b);
                 *w.bound.entry(id).or_default() |= 1 << b.ns as u8;
             }
@@ -1341,7 +1358,7 @@ fn bind_import(k: &mut Crate, w: &mut Worklist, id: u32, b: Binding) {
         import: id,
         ns: b.ns,
         origin: Origin::Import,
-        ambiguous: false,
+        ambiguous: b.ambiguous,
         member: false,
     });
     w.changes.push(binding_key(import.scope, b.ns, import.name));
@@ -1390,8 +1407,13 @@ fn bind_single(
     }) {
         return Attempt::Failed(err("private import or widened visibility".into()));
     }
-    if available.iter().any(|b| b.ambiguous) {
+    let ambiguous = available.iter().map(|b| b.ambiguous).max();
+    if ambiguous == Some(Ambiguous::Yes) {
         return Attempt::Failed(err(AMBIGUOUS.into()));
+    }
+    if ambiguous == Some(Ambiguous::Abroad) {
+        w.disputed
+            .push((import.file, import.offset, available[0].name));
     }
     if import.underscore {
         for b in available.iter().filter(|b| b.ns == Ns::Type) {
@@ -1450,7 +1472,7 @@ fn merge(k: &mut Crate, w: &mut Worklist, scope: u32, ns: Ns, name: NameId, glob
         }
         // The chosen provider changed, or ambiguity, which depends on
         // every provider (one that disagreed may now agree or be unusable).
-        if e.import == glob || e.ambiguous {
+        if e.import == glob || e.ambiguous != Ambiguous::No {
             return recompute(k, w, scope, ns, name);
         }
     }
@@ -1506,7 +1528,7 @@ fn recompute(k: &mut Crate, w: &mut Worklist, scope: u32, ns: Ns, name: NameId) 
     }
     let module = k.scopes[scope as usize].module;
     let mut chosen: Option<Binding> = None;
-    let mut ambiguous = false;
+    let mut ambiguous = Ambiguous::No;
     if let Some(globs) = w.into.get(&scope) {
         for &glob in globs {
             let source = w.glob_source[glob as usize];
@@ -1518,7 +1540,7 @@ fn recompute(k: &mut Crate, w: &mut Worklist, scope: u32, ns: Ns, name: NameId) 
             }
             let access = k.narrower(k.imports[glob as usize].access, b.access);
             // A name ambiguous in its source stays so through its globs.
-            ambiguous |= b.ambiguous;
+            ambiguous = ambiguous.max(b.ambiguous);
             match &mut chosen {
                 None => {
                     chosen = Some(Binding {
@@ -1529,11 +1551,11 @@ fn recompute(k: &mut Crate, w: &mut Worklist, scope: u32, ns: Ns, name: NameId) 
                         import: glob,
                         ns,
                         origin: Origin::Glob,
-                        ambiguous: false,
+                        ambiguous: Ambiguous::No,
                         member: false,
                     });
                 }
-                Some(first) if !same_item(k, first.def, b.def) => ambiguous = true,
+                Some(first) if !same_item(k, first.def, b.def) => ambiguous = Ambiguous::Yes,
                 // The same definition through a more visible path.
                 Some(first) => {
                     if k.strictly_wider(access, first.access) {
