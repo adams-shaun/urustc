@@ -34,21 +34,21 @@ Give the student the mechanisms needed to express an answer. Withhold the code t
 
 ## What PA39 can and cannot prove
 
-The 134 top-level PA39 cases in [the urustc suite](../validation/suite/aarch64/tests/) break down as follows. Reproduce this table with `python3 tools/arm_cases.py` or list the units, flags, targets and test requirements with `--json`.
+The 136 top-level PA39 cases in [the urustc suite](../validation/suite/aarch64/tests/) break down as follows. Reproduce this table with `python3 tools/arm_cases.py` or list the units, flags, targets and test requirements with `--json`.
 
 | PA39 group | Source | LowIR |
 | --- | ---: | ---: |
 | abi | 11 | 0 |
 | control | 20 | 4 |
-| link | 10 | 0 |
+| link | 12 | 0 |
 | memory | 1 | 0 |
 | quality | 62 | 0 |
 | runtime | 21 | 3 |
 | target | 2 | 0 |
 
-Only the three switch-temporary cases, the unused-value case and the inline-unwind case already start with LowIR. All five also have hosted program expectations. None is a self-contained first lesson. Start with small, hand-written LowIR functions and explicit calling conventions.
+Only the three switch-temporary cases, the unused-value case, the inline-unwind case, the vector operations and the wide atomics already start with LowIR. All seven also have hosted program expectations. None is a self-contained first lesson. Start with small, hand-written LowIR functions and explicit calling conventions.
 
-For the 126 source cases, retain one origin record per fixture. Capture each candidate translation unit after target selection, with its target, options, optimization stage, symbol relationships and expected outputs. Keep independent caller units as separately built inputs. A capture qualifies for a standalone check only after the production backend reproduces the original behavior from that capture. Source diagnostics, driver options, LTO, archive extraction and system startup need separate end-to-end coverage. A single replay cannot replace those tests.
+For the 129 source cases, retain one origin record per fixture. Capture each candidate translation unit after target selection, with its target, options, optimization stage, symbol relationships and expected outputs. Keep independent caller units as separately built inputs. A capture qualifies for a standalone check only after the production backend reproduces the original behavior from that capture. Source diagnostics, driver options, LTO, archive extraction and system startup need separate end-to-end coverage. A single replay cannot replace those tests.
 
 [The atomics experiment](../tools/check_arm_boundary.py) captures the PA39 memory case at O0. At O0 through O3, the direct and replayed production objects match byte for byte and the guest exits with the expected status 17. This establishes that the proposed boundary works for that example. It does not establish equivalence for every fixture. The original PA39 suite still runs in full.
 

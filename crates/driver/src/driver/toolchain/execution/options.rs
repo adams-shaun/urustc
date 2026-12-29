@@ -585,6 +585,8 @@ pub fn parse(args: &[ByteString], base: &PreprocessorOptions) -> Result<Invocati
         pie_level = if invocation.host_link.shared { 0 } else { 2 };
     }
     invocation.position_independent = pic_level > 0;
+    // `cc` links such a program unless an option says otherwise.
+    invocation.movable = pic_level != 0;
     configure_mode_macros(
         &mut invocation,
         optimize_size,

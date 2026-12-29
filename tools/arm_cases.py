@@ -21,7 +21,8 @@ def cases(root):
                    entry=inputs[0], target=spec.get('target', 'harness default'),
                    units=spec.get('units', []), flags=spec.get('flags', []),
                    checks=[key for key in ('hosted', 'llvm_interop', 'relocation',
-                           'assemble_listing', 'quality', 'reject_link', 'apple_replay')
+                           'assemble_listing', 'absent_symbols', 'section_counts', 'shared_link',
+                           'quality', 'reject_link', 'apple_replay')
                            if spec.get(key)])
 
 

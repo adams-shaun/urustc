@@ -81,6 +81,12 @@ public functions must link into a shared library. The platform linker also
 checks that read-only objects containing addresses can be relocated before
 their storage is protected. This includes an object in a section that the
 program names: make that section writable.
+
+Without an option for position-independent code, an object for Linux still has to
+fit a [program that can move](tests/link/600-movable-program.t), as `cc` links one by
+default. Take the addresses of what the object only declares from the global
+offset table: GNU `ld` refuses to give such a program the distance to a shared
+library's data or functions. With `-fno-pic` or `-fno-pie` no table is needed.
 Test both forms of a weak ELF import. Its address is null when the linker
 finds no definition and names the linked definition when one is present.
 

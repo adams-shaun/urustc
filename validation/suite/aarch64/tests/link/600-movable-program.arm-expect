@@ -1,0 +1,15 @@
+{
+  "source": true,
+  "target": "aarch64-linux-gnu",
+  "units": [
+    "600-movable-program.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 25,
+      "stdout": ""
+    }
+  ],
+  "relocation": "R_AARCH64_ADR_GOT_PAGE"
+}

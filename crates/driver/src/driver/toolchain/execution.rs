@@ -133,6 +133,10 @@ pub struct Invocation {
     pub fixed_x18: bool,
     pub general_regs_only: bool,
     pub position_independent: bool,
+    /// Whether the program that its objects go into may be one that can move.
+    /// Code for that isn't position-independent in full, but reaches a shared
+    /// library's data and functions.
+    pub movable: bool,
     pub red_zone: bool,
     pub x86_code: X86CodeOptions,
     pub x86_code_explicit: bool,
@@ -206,6 +210,7 @@ impl Invocation {
             fixed_x18: false,
             general_regs_only: false,
             position_independent: false,
+            movable: false,
             red_zone: true,
             x86_code: X86CodeOptions::default(),
             x86_code_explicit: false,
