@@ -32,7 +32,7 @@ use crate::attr::{AttrInput, Safety};
 use crate::configuration::Platform;
 use crate::literal::Literal;
 use crate::lowered::hostimport;
-use crate::metadata::link::NativeLibrary;
+use crate::metadata::link::{NativeLibrary, When};
 use crate::names::{DefKind, FxMap, NONE, ScopeKind, walk};
 use crate::syntax::{self, GenericKind, Item, ItemKind, Kind, NodeId};
 use crate::tree::Forest;
@@ -698,26 +698,37 @@ pub(super) fn crate_config(
     }
 }
 
-/// Whether `#[link(..)]` attribute `attr` of unit `file` selects its
-/// library: it has no `cfg(..)` argument, or the predicate holds in the
-/// configuration of the attribute's crate. Configuration checked the
-/// argument.
-pub fn link_selected(linter: &Linter<'_>, file: u32, attr: &crate::attr::Attr) -> bool {
+/// The programs for which `#[link(..)]` attribute `attr` of unit `file`
+/// selects its library, if any: all without a `cfg(..)` argument, or those
+/// for which the predicate holds in the configuration of the attribute's
+/// crate, with the C library in the program or outside. Configuration
+/// checked the argument.
+pub fn linked_when(linter: &Linter<'_>, file: u32, attr: &crate::attr::Attr) -> Option<When> {
     let source = &linter.k.files[file as usize];
     let forest = source.ast.attr_forest();
     let Ok(Some(operands)) = crate::configuration::link_operands(forest, &source.text, attr) else {
-        return true;
+        return Some(When::Always);
     };
     let config = crate_config(&linter.expanded.state, linter.k.crate_of_file(file));
     let allowance = |_, _: &str| true;
-    let mut ext = linter.expanded.state.cfg_ext(file, 0, &allowance);
-    if let Some(captured) = &mut ext.captured {
-        captured.unit = Some(&source.ast);
+    let holds = |static_c: bool| {
+        let mut ext = linter.expanded.state.cfg_ext(file, 0, &allowance);
+        if let Some(captured) = &mut ext.captured {
+            captured.unit = Some(&source.ast);
+        }
+        let mut config = config.clone();
+        config.set_static_c(static_c);
+        crate::configuration::Evaluator::new(forest, &source.text, &config)
+            .with_ext(ext)
+            .predicate(operands.start, operands.end, 1)
+            .is_ok_and(|(value, _)| value)
+    };
+    match (holds(true), holds(false)) {
+        (true, true) => Some(When::Always),
+        (true, false) => Some(When::Static),
+        (false, true) => Some(When::Shared),
+        (false, false) => None,
     }
-    crate::configuration::Evaluator::new(forest, &source.text, config)
-        .with_ext(ext)
-        .predicate(operands.start, operands.end, 1)
-        .is_ok_and(|(value, _)| value)
 }
 
 /// `(unit, offset)` of every `#[link(.., cfg(..))]` that configuration

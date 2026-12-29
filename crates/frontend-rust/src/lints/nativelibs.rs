@@ -310,8 +310,9 @@ pub fn ordinal(
     Ok(())
 }
 
-/// The libraries that the crate's external blocks name, in their order, each
-/// once, but for those that a `cfg(..)` leaves out.
+/// The libraries that the crate's external blocks name, in their order, but
+/// for those that a `cfg(..)` leaves out. A linker may need one again after
+/// another that calls it; one that the crate's archive has comes once.
 pub fn named(linter: &Linter<'_>) -> LResult<Vec<Named>> {
     let k = linter.k;
     let mut found = Vec::new();
@@ -326,11 +327,15 @@ pub fn named(linter: &Linter<'_>) -> LResult<Vec<Named>> {
             if !crate::configuration::is_link(source.ast.attr_forest(), &source.text, attr) {
                 continue;
             }
-            if let Some(Stated::Library(library)) = read(linter, file, attr)?
-                && super::linkage::link_selected(linter, file, attr)
-                && (library.library.is_argument || seen.insert(library.clone(), ()).is_none())
+            if let Some(Stated::Library(mut library)) = read(linter, file, attr)?
+                && let Some(when) = super::linkage::linked_when(linter, file, attr)
             {
-                found.push(library);
+                library.library.when = when;
+                let one = &library.library;
+                let bundled = one.is_static && !one.unbundled;
+                if !bundled || seen.insert(library.clone(), ()).is_none() {
+                    found.push(library);
+                }
             }
         }
     }

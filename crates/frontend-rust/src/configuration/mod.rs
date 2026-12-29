@@ -283,7 +283,7 @@ impl Config {
         (self.features, self.unstable_features) = (set, unstable);
         let table = Table::of(self.platform);
         let told = self.values.entry("target_feature".into()).or_default();
-        told.retain(|name| &**name == "crt-static");
+        told.retain(|name| &**name == STATIC_C);
         let stable = |name| {
             let at = table.index(name).expect("a feature of the table");
             table.stability(at) == Stability::Stable
@@ -294,6 +294,15 @@ impl Config {
                 .filter(|&name| unstable || stable(name))
                 .map(Box::from),
         );
+    }
+
+    /// Says whether programs have the C library in them.
+    pub fn set_static_c(&mut self, has: bool) {
+        let told = self.values.entry("target_feature".into()).or_default();
+        match has {
+            true => told.insert(STATIC_C.into()),
+            false => told.remove(STATIC_C),
+        };
     }
 
     /// Marks a procedural-macro crate: `cfg(proc_macro)`, as rustc sets
@@ -556,7 +565,7 @@ impl Target {
             }
         }
         if self.static_library {
-            config.insert_value("target_feature", "crt-static");
+            config.insert_value("target_feature", STATIC_C);
         }
         if self.thread_local {
             config.insert_flag("target_thread_local");
@@ -605,6 +614,10 @@ impl Target {
 fn is_gated(name: &str) -> bool {
     CFG_GATES.iter().any(|gate| gate.options.contains(&name))
 }
+
+/// What `cfg(target_feature)` has for programs with the C library in them: no
+/// feature of a processor.
+const STATIC_C: &str = "crt-static";
 
 /// Options the compiler controls: `--cfg` cannot set them, nor any
 /// `target_*` key.

@@ -55,6 +55,11 @@ impl CrateType {
         !matches!(self, CrateType::Rlib | CrateType::Staticlib)
     }
 
+    /// Whether `-C prefer-dynamic` gives it the shared libraries of crates.
+    pub fn takes_shared(self) -> bool {
+        matches!(self, CrateType::Bin | CrateType::Dylib)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             CrateType::Bin => "bin",
@@ -367,6 +372,13 @@ pub fn rendering(args: &[OsString]) -> Rendering {
 }
 
 impl Options {
+    /// Whether a program has the C library in it: where that is the only
+    /// way, or as asked.
+    pub fn static_c(&self) -> bool {
+        let asked = |word: &String| word == "+crt-static";
+        self.platform == Platform::Wasm32Wasi || self.codegen.feature_changes.iter().any(asked)
+    }
+
     /// Whether a panic aborts the program: as asked, and by default where it
     /// cannot unwind.
     pub fn aborts(&self) -> bool {

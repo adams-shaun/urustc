@@ -5,6 +5,20 @@
 
 use super::wire::{Malformed, Reader, WResult, Writer};
 
+/// The programs that a native library is for, by the C library's place in
+/// them (`cfg(target_feature = "crt-static")` of `#[link]`). The program's
+/// own command line decides, not the crate's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum When {
+    #[default]
+    Always = 0,
+    /// The C library is in the program.
+    Static = 1,
+    /// The C library is a shared one.
+    Shared = 2,
+}
+
 /// A native library, as `#[link]` or `-l` names it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct NativeLibrary {
@@ -23,6 +37,19 @@ pub struct NativeLibrary {
     pub unbundled: bool,
     /// A shared library made of the crate shows a static one's symbols.
     pub export_symbols: bool,
+    pub when: When,
+}
+
+impl NativeLibrary {
+    /// Whether it is for a program that has the C library in it, if
+    /// `static_c`, or for one that has not.
+    pub fn is_for(&self, static_c: bool) -> bool {
+        match self.when {
+            When::Always => true,
+            When::Static => static_c,
+            When::Shared => !static_c,
+        }
+    }
 }
 
 /// A library's link contract.
@@ -133,7 +160,11 @@ impl Link {
                 | u8::from(library.as_needed) << 3
                 | u8::from(library.unbundled) << 4
                 | u8::from(library.export_symbols) << 5
-                | u8::from(library.is_argument) << 6);
+                | u8::from(library.is_argument) << 6
+                | u8::from(library.when != When::Always) << 7);
+            if library.when != When::Always {
+                w.u8(library.when as u8);
+            }
         }
         w.u32(self.exports.len() as u32);
         self.exports.iter().for_each(|name| w.str(name));
@@ -158,9 +189,14 @@ impl Link {
         for _ in 0..n {
             let name = r.str()?.to_owned();
             let bits = r.u8()?;
-            if bits > 127 {
-                return Err(Malformed("invalid metadata native library"));
-            }
+            let when = match bits & 128 != 0 {
+                false => When::Always,
+                true => match r.u8()? {
+                    1 => When::Static,
+                    2 => When::Shared,
+                    _ => return Err(Malformed("invalid metadata native library")),
+                },
+            };
             libraries.push(NativeLibrary {
                 name,
                 is_static: bits & 1 != 0,
@@ -170,6 +206,7 @@ impl Link {
                 unbundled: bits & 16 != 0,
                 export_symbols: bits & 32 != 0,
                 is_argument: bits & 64 != 0,
+                when,
             });
         }
         let n = r.count(4)?;
@@ -196,7 +233,7 @@ impl Link {
 #[cfg(test)]
 mod tests {
     use super::super::wire::{Reader, Writer};
-    use super::{DepLink, Link, NativeLibrary, read_dylib_deps, write_dylib_deps};
+    use super::{DepLink, Link, NativeLibrary, When, read_dylib_deps, write_dylib_deps};
 
     #[test]
     fn a_contract_reads_back() {
@@ -207,10 +244,16 @@ mod tests {
             unbundled: true,
             ..NativeLibrary::default()
         };
+        let shared = NativeLibrary {
+            name: "c".into(),
+            when: When::Shared,
+            ..NativeLibrary::default()
+        };
+        assert!(shared.is_for(false) && !shared.is_for(true) && library.is_for(true));
         let link = Link {
             unwind: true,
             checks: true,
-            libraries: vec![library],
+            libraries: vec![library, shared],
             exports: vec!["a".into(), "__rust_alloc".into()],
             uses: vec![0, 2],
             kept: vec!["b".into()],

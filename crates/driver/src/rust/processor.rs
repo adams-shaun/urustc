@@ -40,7 +40,7 @@ pub fn features(
     for word in changes {
         if word.get(1..) != Some(STATIC_C) {
             words.push(word.as_str());
-        } else if word.starts_with('+') != (platform == Platform::Wasm32Wasi) {
+        } else if !word.starts_with('+') && platform == Platform::Wasm32Wasi {
             return Err(format!(
                 "`-C target-feature={word}` is not supported by urustc for `{}`",
                 platform.name()

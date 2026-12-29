@@ -47,6 +47,7 @@ use urc_frontend_rust::diagnostics;
 use urc_frontend_rust::expand::allocator;
 use urc_frontend_rust::lints::Level;
 use urc_frontend_rust::lints::commandline::CommandLine;
+use urc_frontend_rust::metadata::link::Link;
 use urc_frontend_rust::root::Attributes;
 use urc_frontend_rust::session::Entrance;
 
@@ -152,7 +153,7 @@ fn run(options: &Options, empty: bool) -> Result<bool, String> {
         Ok(name) => name,
         Err(message) => return fail(message),
     };
-    root::drop_unsupported(options.platform, &mut types);
+    root::drop_unsupported(options, &mut types);
     let outputs = Outputs::new(options, &name, &types);
     let bootstrap = unstable(Some(&name));
     if queries::any(options) {
@@ -333,7 +334,8 @@ fn write(
     }
     if outputs.wants(Emit::Link) && types.contains(&CrateType::Rlib) {
         let platform = outputs.platform();
-        let sources = bundle::sources((options, provided), &outcome.link.libraries)?;
+        let libraries = libraries_for(options, &outcome.link);
+        let sources = bundle::sources((options, provided), &libraries)?;
         let beside = bundle::members(platform, &sources)?;
         if let Some(trace) = &mut outcome.trace {
             bundle::record(trace, (options, provided), &sources);
@@ -342,6 +344,14 @@ fn write(
         outputs::write(&outputs.linked(CrateType::Rlib), &archive, Emit::Link)?;
     }
     Ok(())
+}
+
+/// The native libraries of a crate with the contract `link` that are for the
+/// programs `options` ask for.
+fn libraries_for(options: &Options, link: &Link) -> Vec<NativeLibrary> {
+    let libraries = link.libraries.iter();
+    let ours = libraries.filter(|library| library.is_for(options.static_c()));
+    ours.cloned().collect()
 }
 
 /// Links the outputs that are not an archive of the object alone.
@@ -378,9 +388,9 @@ fn link(
         &outcome.link.uses,
         outcome.graph_len,
         &options.crate_search,
-        options.codegen.prefer_dynamic && matches!(kind, CrateType::Bin | CrateType::Dylib),
+        options.codegen.prefer_dynamic && kind.takes_shared() && !options.static_c(),
     )?;
-    if kind == CrateType::Staticlib
+    if (kind == CrateType::Staticlib || options.static_c())
         && let Some(name) = plan.without_archive()
     {
         return Err(format!(
@@ -399,10 +409,12 @@ fn link(
         (0, _) | (1, false) => {}
         _ => return Err(allocator::MULTIPLE.into()),
     }
-    let own = &outcome.link.libraries;
+    let static_c = options.static_c();
+    let own = &libraries_for(options, &outcome.link);
     let theirs = plan.static_crates.iter().zip(&plan.archives);
     let theirs = theirs.flat_map(|(&i, archive)| {
         let libraries = plan.needed[i].link.libraries.iter();
+        let libraries = libraries.filter(move |library| library.is_for(static_c));
         libraries.map(move |library| (library, archive))
     });
     let packed: Vec<_> = (theirs.clone())
@@ -502,6 +514,9 @@ fn own_configuration(options: &Options, types: &[CrateType]) -> Vec<CfgOption> {
         Platform::X86_64Linux | Platform::AArch64Linux => "pic",
     };
     cfg.push(option("relocation_model", Some(model)));
+    if options.static_c() {
+        cfg.push(option("target_feature", Some("crt-static")));
+    }
     if options.codegen.debug_assertions() {
         cfg.push(flag("debug_assertions"));
         cfg.push(flag("ub_checks"));

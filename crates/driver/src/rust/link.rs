@@ -317,6 +317,9 @@ pub fn arguments(options: &Options, inputs: &Inputs<'_>, object: &Path) -> Vec<O
             push_linker_pair(&mut args, "-soname", name);
         }
     }
+    if options.static_c() {
+        args.push("-static-pie".into());
+    }
     if codegen.linker.is_none() && has_lld() {
         args.push("-fuse-ld=lld".into());
     }
@@ -353,14 +356,19 @@ pub fn arguments(options: &Options, inputs: &Inputs<'_>, object: &Path) -> Vec<O
         args.push(arg);
     }
     for library in inputs.native {
-        args.extend(native(library).into_iter().map(Into::into));
+        args.extend(
+            native(library, options.static_c())
+                .into_iter()
+                .map(Into::into),
+        );
     }
     args.extend(codegen.link_args.iter().map(Into::into));
     args
 }
 
-/// The linker's arguments for one native library.
-fn native(library: &NativeLibrary) -> Vec<String> {
+/// The linker's arguments for one native library. A program with the C
+/// library in it, `static_c`, has static ones alone.
+fn native(library: &NativeLibrary, static_c: bool) -> Vec<String> {
     if library.is_argument {
         return vec![match library.verbatim {
             true => library.name.clone(),
@@ -372,6 +380,8 @@ fn native(library: &NativeLibrary) -> Vec<String> {
         false => format!("-l{}", library.name),
     };
     let (before, after) = match (library.is_static, library.whole_archive) {
+        (true, true) if static_c => ("-Wl,--whole-archive", "-Wl,--no-whole-archive"),
+        _ if static_c => return vec![name],
         (true, true) => (
             "-Wl,-Bstatic,--whole-archive",
             "-Wl,--no-whole-archive,-Bdynamic",
@@ -414,8 +424,8 @@ mod tests {
             verbatim,
             ..NativeLibrary::default()
         };
-        assert_eq!(native(&option(false)), ["-Wl,--no-gc-sections"]);
-        assert_eq!(native(&option(true)), ["--no-gc-sections"]);
+        assert_eq!(native(&option(false), false), ["-Wl,--no-gc-sections"]);
+        assert_eq!(native(&option(true), false), ["--no-gc-sections"]);
         let inputs = Inputs {
             output: "p".as_ref(),
             kind: CrateType::Bin,
@@ -424,7 +434,7 @@ mod tests {
             interface: None,
             archives: &["l.rlib".into()],
             kept: &["k".into()],
-            native: &[whole, shared.clone()],
+            native: &[whole.clone(), shared.clone()],
             packed: &[],
             provided: "".as_ref(),
         };
@@ -436,7 +446,9 @@ mod tests {
             shown.join(" "),
             "p.o -Wl,--start-group l.rlib -Wl,--end-group -o p -Wl,--gc-sections -Wl,-u,k -Wl,--strip-all -Ln -Wl,-Bstatic,--whole-archive -lz -Wl,--no-whole-archive,-Bdynamic -lm a b c"
         );
-        assert_eq!(native(&shared), ["-lm"]);
+        assert_eq!(native(&shared, false), ["-lm"]);
+        let all = ["-Wl,--whole-archive", "-lz", "-Wl,--no-whole-archive"];
+        assert_eq!(native(&whole, true), all);
     }
 
     #[test]

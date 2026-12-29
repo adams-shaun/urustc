@@ -303,6 +303,12 @@ because Cargo and build scripts parse them.
   `-C target-feature=+avx2,-fma` changes its features. Tell `cfg(target_feature)`, and
   [compile for them](../rust-target-features/README.md#features-of-a-whole-crate). They
   decide a unit's result, so a rebuild for another processor can't use the old unit.
+- **Static programs.** `-C target-feature=+crt-static` puts the
+  [C library into the program](../../validation/suite/rust-cargo-builds/tests/direct/static_libc.rs):
+  link with `-static-pie`. The standard library names `gcc_s` or `gcc_eh` by a `cfg(..)` in
+  `#[link]`, and it is compiled already. So keep the condition in the crate's metadata,
+  and let the program's command line decide. A program without a loader can't open shared
+  libraries, so leave out a `cdylib`, `dylib` or macro crate with rustc's warning.
 - **Queries.** Compute every answer. `--print cfg` must list exactly the
   cfgs your compiler evaluates as true, because Cargo picks
   target-specific dependencies from it.
@@ -482,7 +488,9 @@ Work through these with the [static library cases](../../validation/suite/rust-c
   You can't add anything else, such as `libm.so`. For
   `--print=native-static-libs` write the linker arguments for the rest,
   in the order in which the linker needs them, after `native-static-libs: ` in a
-  note on standard error. `--print=KIND=FILE` writes the arguments
+  note on standard error. A linker reads an archive once, so a crate can name a library
+  [again after another that calls it](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/again.rs):
+  leave out only a repetition that directly follows. `--print=KIND=FILE` writes the arguments
   to a file instead.
 - **Statics for C.** A `cdylib` shows the `#[no_mangle]` statics of all its crates. A C
   program that isn't position-independent has a [copy of such a static](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/meter.rs)

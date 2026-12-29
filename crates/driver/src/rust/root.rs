@@ -59,10 +59,16 @@ pub fn crate_types(options: &Options, declared: &Attributes) -> Vec<CrateType> {
 
 /// Leaves out the types that `platform` cannot have, with rustc's warning:
 /// a WASI host loads one module, and no library for the compiler or another.
-pub fn drop_unsupported(platform: Platform, types: &mut Vec<CrateType>) {
+pub fn drop_unsupported(options: &Options, types: &mut Vec<CrateType>) {
+    let platform = options.platform;
     types.retain(|kind| {
-        let supported = platform != Platform::Wasm32Wasi
-            || !matches!(kind, CrateType::Dylib | CrateType::ProcMacro);
+        let supported = match kind {
+            CrateType::Dylib | CrateType::ProcMacro => !options.static_c(),
+            // A library of WASI is a module. Elsewhere it needs a shared C
+            // library.
+            CrateType::Cdylib => !options.static_c() || platform == Platform::Wasm32Wasi,
+            _ => true,
+        };
         if !supported {
             report::warn(&format!(
                 "dropping unsupported crate type `{}` for target `{}`",

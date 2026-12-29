@@ -1227,15 +1227,28 @@
       "args": [
         "--print",
         "cfg",
-        "-Ctarget-feature=+crt-static"
+        "-Ctarget-feature=+crt-static,-crt-static"
       ],
       "status": 0,
-      "compare": "status",
-      "difference": {
-        "status": 1,
-        "names": "crt-static",
-        "class": "rejected"
-      }
+      "compare": "stdout"
+    },
+    {
+      "name": "static-libc-crate-types",
+      "files": [
+        "emit_names.rs"
+      ],
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type=cdylib,rlib,staticlib,dylib",
+        "-Ctarget-feature=+crt-static",
+        "--out-dir",
+        "out",
+        "emit_names.rs"
+      ],
+      "status": 0,
+      "compare": "files"
     },
     {
       "name": "target-feature-call",
@@ -2567,6 +2580,75 @@
             "libinside.a",
             "inside.o"
           ]
+        }
+      ],
+      "runs": [
+        {
+          "program": "program",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "staticlib-library-again",
+      "files": [
+        "staticlib/outer.c",
+        "staticlib/part.c",
+        "staticlib/inner.c",
+        "staticlib/again.rs",
+        "staticlib/again.c"
+      ],
+      "steps": [
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/outer.c",
+            "staticlib/part.c",
+            "staticlib/inner.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libouter.a",
+            "outer.o",
+            "part.o"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libinner.a",
+            "inner.o"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib",
+            "-Lnative=.",
+            "--print=native-static-libs=needs",
+            "staticlib/again.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/again.c",
+            "libagain.a",
+            "-L.",
+            "@needs",
+            "-o",
+            "program"
+          ],
+          "status": 0
         }
       ],
       "runs": [
@@ -6276,6 +6358,58 @@
         },
         {
           "program": "third-fast",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "static-libc",
+      "files": [
+        "static_libc.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "-o",
+            "shared",
+            "static_libc.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Ctarget-feature=+crt-static",
+            "-o",
+            "whole",
+            "static_libc.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Ctarget-feature=+crt-static",
+            "-Copt-level=3",
+            "-o",
+            "fast",
+            "static_libc.rs"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "shared",
+          "status": 0
+        },
+        {
+          "program": "whole",
+          "status": 0
+        },
+        {
+          "program": "fast",
           "status": 0
         }
       ]

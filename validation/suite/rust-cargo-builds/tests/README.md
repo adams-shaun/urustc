@@ -159,8 +159,11 @@ failing case keeps its folders for diagnosis.
     names. One of them no longer has the Rust sources. The same
     program is linked with the `cdylib` of the same compilation. One library
     has no `std`. One has a C library in it, and leaves
-    another to the program. One is made again with `-C incremental` after a
+    another to the program. One [names a C library again](direct/staticlib/again.rs)
+    after another that calls it. One is made again with `-C incremental` after a
     dependency changed
+  - `static-libc`: a [program](direct/static_libc.rs) with the C library in it, by
+    `-C target-feature=+crt-static`, unwinds and has threads
   - `link-*`: an object that [only registers itself](direct/staticlib/enrol.c)
     counts how much of an archive the program has under each modifier of
     `#[link]` and `-l`, and `-l` gives a library another name
@@ -398,7 +401,7 @@ rustc's errors for unstable and removed options stay errors.
 | `control-flow-guard`, `dlltool` | same | later | No effect on this target, as in rustc |
 | `default-linker-libraries`, `link-dead-code`, `relro-level`, `linker-flavor`, `linker-features`, `link-self-contained` | same | later | The host link; `gcc` flavour and no self-contained runtime |
 | `symbol-mangling-version` | same | later | `v0`; `legacy` and `hashed` are unstable errors |
-| `target-cpu`, `target-feature` | same | required | They change `cfg(target_feature)` and what all code of the crate can use. Refuse a name that you do not know, a feature that your code cannot do without, and `+crt-static` |
+| `target-cpu`, `target-feature` | same | required | They change `cfg(target_feature)` and what all code of the crate can use. Refuse a name that you do not know and a feature that your code cannot do without. `+crt-static` puts the C library into programs |
 | `save-temps` | difference | required | Keep the object and the files that you write for the linker. There is no bitcode |
 | `help`, `unsafe-allow-abi-mismatch` | same | later | |
 | `llvm-args`, `passes` | rejected | — | They pass text to LLVM |
