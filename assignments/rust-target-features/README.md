@@ -54,6 +54,9 @@ In Intel syntax the [displacement of an address](../../validation/suite/rust-tar
 may stand before its brackets, as in `-8[rdi]` or `{table}[rip]`. A `const` or
 `sym` operand goes into the text as it is, so it can be a term of that sum. A
 symbol without brackets is the memory at its address, not the address.
+A shift binds [less closely than a sum](../../validation/suite/rust-target-features/tests/spec/hosted-intel-expressions/main.rs)
+there, so `1 + 2 << 3` is 24. The width comes before a segment, and `.` is no
+address. A number added to a label or a branch target counts from it in bytes.
 
 Functions of [`extern "custom"`](../../validation/suite/rust-target-features/tests/spec/hosted-custom-convention/main.rs) keep to a
 convention that only their assembly knows. Give the convention its own type

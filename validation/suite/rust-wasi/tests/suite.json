@@ -54,6 +54,7 @@
       "pa42/indexed-memory",
       "pa42/inlined-feature-functions",
       "pa42/intel-addresses",
+      "pa42/intel-expressions",
       "pa42/label-refusals",
       "pa42/masked-compaction",
       "pa42/masked-narrowing",

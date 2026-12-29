@@ -23,6 +23,9 @@ impl<S: CodeSink> AssemblerCore<S> {
     pub fn bind(&mut self, label: u32) {
         self.label_pos_[label as usize] = self.size() as i32;
     }
+    pub fn bind_at(&mut self, label: u32, position: i32) {
+        self.label_pos_[label as usize] = position;
+    }
     pub fn reset_labels(&mut self) {
         self.label_pos_.clear();
         self.label_refs_.clear();

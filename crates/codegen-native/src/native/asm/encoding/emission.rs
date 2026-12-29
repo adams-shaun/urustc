@@ -2,6 +2,7 @@ use super::asm_model_h::{RegisterBank, kNoId};
 use super::assembler_h::{Assembler, FixupKind, RM, fits_i8, fits_i32, fits_operation, kNoLabel};
 use super::assembly_module_text_h::ModuleErrorKind;
 use super::assembly_parser_h::{Instruction, Operand, OperandKind, Relocation};
+use super::backend_error_h::BackendError;
 use super::emitter_cpp::Error;
 use super::native_asm_bit_forms_h::encode_bit_form;
 use super::native_asm_control_forms_h::{
@@ -36,7 +37,12 @@ fn symbol_immediate(
     let wide = bits == 64;
     let byte_regs = bits == 8 && byte_rex(inst);
     let mut bytes = if wide { 4 } else { bits / 8 };
-    if form.encoding == Encoding::Move && dst.kind == OperandKind::Register {
+    // Like GNU as, `mov` takes an address for a signed 32-bit number, and
+    // only `movabs` writes all of its 64 bits.
+    if form.encoding == Encoding::Move
+        && dst.kind == OperandKind::Register
+        && (!wide || form.bits != 0)
+    {
         let reg = physical(&dst.reg, inst)?;
         if byte_regs && (4..8).contains(&reg) {
             out.byte(0x40)?;
@@ -802,6 +808,8 @@ pub fn encode_assembly(
             labels[i] = out.new_label()?;
         }
     }
+    // Labels at a distance from others, whose positions are known at the end.
+    let mut shifted = Vec::new();
     for (index, original) in instructions.iter().enumerate() {
         let mut inst = original.copy().map_err(|error| match error.into_kind() {
             ModuleErrorKind::Allocation(error) => Error::from(error),
@@ -817,11 +825,27 @@ pub fn encode_assembly(
                 // Operand remapping touches only the current operand and cannot affect the diagnostic.
                 check_legacy_operand(original, operand)?;
             }
+            let distance = operand.address.displacement;
+            if operand.kind == OperandKind::Label && distance != 0 && !operand.external_label {
+                let label = out.new_label()?;
+                vector::push(
+                    &mut shifted,
+                    (label, labels[operand.label as usize], distance),
+                )?;
+                operand.label = labels.len() as u32;
+                vector::push(&mut labels, label)?;
+            }
             if operand.kind != OperandKind::Memory {
                 continue;
             }
             if operand.address.label != kNoId {
                 operand.address.label = labels[operand.address.label as usize];
+                if distance != 0 {
+                    let label = out.new_label()?;
+                    vector::push(&mut shifted, (label, operand.address.label, distance))?;
+                    operand.address.label = label;
+                    operand.address.displacement = 0;
+                }
             }
             if operand.address.segment != 0 {
                 if segment != 0 && segment != operand.address.segment {
@@ -898,6 +922,18 @@ pub fn encode_assembly(
                         FixupKind::Tlv
                     };
                 }
+            }
+        }
+    }
+    for (label, base, distance) in shifted {
+        let position = i64::from(out.label_position(base)) + distance;
+        match i32::try_from(position) {
+            Ok(position) if position >= 0 => out.bind_at(label, position),
+            _ => {
+                return Err(BackendError::from_cstr(
+                    c"an assembly address lies before the code of its label",
+                )?
+                .into());
             }
         }
     }

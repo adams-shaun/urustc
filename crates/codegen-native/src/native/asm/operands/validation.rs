@@ -55,6 +55,11 @@ pub fn rm(op: &Operand, inst: &Instruction) -> Result<RM, Error> {
         return fail(inst, b"expected register or memory operand");
     }
     let address = &op.address;
+    let distance = address.displacement;
+    let legacy = inst.code_bits != 64 && u32::try_from(distance).is_ok();
+    if i32::try_from(distance).is_err() && !legacy {
+        return fail(inst, b"assembly address displacement exceeds 32 bits");
+    }
     if address.relocation == Relocation::Plt {
         return fail(inst, b"PLT relocation requires a direct branch target");
     }

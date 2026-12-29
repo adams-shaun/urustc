@@ -118,7 +118,18 @@ In Intel syntax an address is a sum that may be written in
 numbers and a symbol, then any number of bracketed groups whose terms add up.
 `-8[rdi]`, `[rdi][-8]` and `[rdi - 8]` are the same address. Registers stand
 only inside brackets. A symbol without brackets names the memory at its address,
-as does a number behind a segment; `offset symbol` is the address itself.
+as does a number behind a segment; `offset symbol` is the address itself, and may
+be a term of an address too. The width stands before the segment, as in
+`qword ptr fs:[0]`. In [these sums](tests/source/200-module-intel-expressions.t)
+`*`, `/` and `mod` bind most closely, then `+` and `-`, the shifts `shl` and `shr`,
+`and`, `xor` and `or`: `1 + 2 << 3` is 24. `[rdi].8` is another way to write
+`[rdi + 8]`.
+
+An instruction holds the address of a symbol as a signed 32-bit number, so
+`mov rax, offset symbol` has seven bytes. Only `movabs` writes all 64 bits.
+[A place at a distance from a label](tests/source/200-inline-code-distances.t), such
+as `1f+4(%rip)`, keeps that distance when the label is resolved within the template.
+The place `.` in AT&T syntax is the start of its instruction; Intel syntax has none.
 Use the width of the address registers to select 32-bit or 64-bit addressing.
 Support explicit control, debug and segment register transfers, descriptor-table
 operations, port I/O, state save/restore and non-temporal memory forms. Inspect privileged

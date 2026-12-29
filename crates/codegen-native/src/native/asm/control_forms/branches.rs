@@ -871,8 +871,10 @@ pub fn encode_assembly_branch(
         if target.address.subtrahend != kNoId {
             return fail(inst, b"direct branch does not support a symbol difference");
         }
-        out.relative_symbol(target.address.symbol.symbol, bytes)?;
-        out.fixups().last_mut().unwrap().addend = target.address.displacement;
+        // Only the start of a function may be entered through a linkage table.
+        let distance = target.address.displacement;
+        let entry = distance == 0 || target.address.relocation == Relocation::Plt;
+        out.relative_symbol_offset(target.address.symbol.symbol, distance, bytes, entry)?;
     } else {
         return fail(inst, b"invalid direct or indirect branch target");
     }
