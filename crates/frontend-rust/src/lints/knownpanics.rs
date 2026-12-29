@@ -15,10 +15,13 @@
 //!   arithmetic;
 //! - one that is borrowed or destroyed, or is a union, is not known.
 //!
-//! What this pass does not know that rustc does (a float, the value of a
-//! constant that a call computes) it reports nothing about. Nor does it
-//! look into a side that is not taken: rustc finds `&(1 << 40)` there if the
-//! body has another promoted constant that it evaluates.
+//! Most constants are followed like a body, and one that is computed (by a
+//! call, a loop or a match) is not. A body that asks for such a constant
+//! waits until lowering has evaluated the constants ([`settle`]).
+//!
+//! This pass does not look into a side that is not taken: rustc finds
+//! `&(1 << 40)` there if the body has another promoted constant that it
+//! evaluates.
 //!
 //! Few bodies hold an operation on values that may be known, and only those
 //! are followed. Two filters find them: one asks what the operands are, the
@@ -30,7 +33,7 @@ use crate::bodies::{
     Bodies, BodyKind, BodyRecord, Place, ProjKind, Role, Rvalue, Stmt, StmtKind, Term,
 };
 use crate::configuration::Platform;
-use crate::literal::IntTy;
+use crate::literal::{FloatTy, IntTy, softfloat};
 use crate::metadata::Decl;
 use crate::names::{Crate, FxMap, NONE};
 use crate::syntax::{BinOp, Kind, NodeId};
@@ -82,8 +85,19 @@ pub struct Compiles {
     pub code: bool,
 }
 
+/// A body that asks for constants whose values are not known before they are
+/// evaluated.
+#[derive(Clone, Debug)]
+pub struct Doubtful {
+    pub body: u32,
+    /// The definition whose levels it is under, with its file and root.
+    owner: (u32, (u32, u32)),
+    /// The body's values that name the constants.
+    pub asked: Vec<u32>,
+}
+
 /// Reports every operation of the crate's bodies that overflows or panics
-/// whenever it runs.
+/// whenever it runs, but for the bodies that wait for constants.
 pub fn check(
     linter: &mut Linter<'_>,
     typed: &Typed,
@@ -115,13 +129,65 @@ pub fn check(
         }
         let first = found.len();
         pass.follow(at, &mut scratch, Some(&mut found));
-        let Some((def, (file, root))) = owner.filter(|_| found.len() > first) else {
+        let asked = std::mem::take(&mut pass.asked);
+        let Some(owner) = owner else {
             continue;
         };
-        for (site, _) in &mut found[first..] {
-            (site.def, site.file, site.root) = (def, file, root);
+        if !asked.is_empty() {
+            found.truncate(first);
+            linter.doubtful.push(Doubtful {
+                body: at as u32,
+                owner,
+                asked,
+            });
         }
+        own(&mut found[first..], owner);
     }
+    report(linter, found)
+}
+
+/// Places the operations `found` in a body of `owner`.
+fn own(found: &mut [(UnsafeLint, Lint)], (def, (file, root)): (u32, (u32, u32))) {
+    for (site, _) in found {
+        (site.def, site.file, site.root) = (def, file, root);
+    }
+}
+
+/// The operations of the `doubtful` bodies that overflow or panic whenever
+/// they run. Of a body and its value that names a constant, `settled` holds
+/// what the constant is, where that is known now.
+#[cold]
+pub fn settle(
+    (k, typed, built): (&Crate, &Typed, &Bodies),
+    (on, checks): (Platform, bool),
+    doubtful: &[Doubtful],
+    settled: FxMap<(u32, u32), u128>,
+) -> Found {
+    let mut pass = Pass::new(k, typed, built, on, checks);
+    pass.settled = settled;
+    let mut found = Vec::new();
+    let mut scratch = Scratch::default();
+    for doubt in doubtful {
+        let (at, first) = (doubt.body as usize, found.len());
+        pass.plan(at, &mut scratch);
+        pass.follow(at, &mut scratch, Some(&mut found));
+        own(&mut found[first..], doubt.owner);
+    }
+    found
+}
+
+/// Reports the operations `found` of the bodies that waited, and then the
+/// expectations of the crate, which waited for them.
+pub fn report_late(linter: &mut Linter<'_>, found: Found) -> LResult<()> {
+    if linter.doubtful.is_empty() {
+        return Ok(());
+    }
+    report(linter, found)?;
+    linter.report_expectations()
+}
+
+/// Reports the operations `found`, each under the levels of its site.
+fn report(linter: &mut Linter<'_>, found: Found) -> LResult<()> {
     let mut sites = Sites::default();
     for (site, lint) in found {
         // The operator tells whose text the operation is: a macro's
@@ -198,7 +264,7 @@ fn operator_start(k: &Crate, site: &UnsafeLint) -> u32 {
 
 /// The operations found, whose sites name only a node until the body's
 /// owner is known.
-type Found = Vec<(UnsafeLint, Lint)>;
+pub type Found = Vec<(UnsafeLint, Lint)>;
 
 /// Buffers reused across bodies.
 #[derive(Default)]
@@ -238,6 +304,11 @@ struct Pass<'a> {
     constants: FxMap<u32, Option<u128>>,
     /// How many constants are being followed.
     open: u32,
+    /// The values of the body followed that name a constant whose value is
+    /// not known.
+    asked: Vec<u32>,
+    /// What such values are, by body and value, once they are evaluated.
+    settled: FxMap<(u32, u32), u128>,
 }
 
 impl<'a> Pass<'a> {
@@ -251,6 +322,8 @@ impl<'a> Pass<'a> {
             initializers: None,
             constants: FxMap::default(),
             open: 0,
+            asked: Vec::new(),
+            settled: FxMap::default(),
         }
     }
 
@@ -762,9 +835,14 @@ impl<'a> Pass<'a> {
         let known = |bits: Option<u128>| bits.map_or(Known::Nothing, Known::Scalar);
         match value.rvalue {
             Rvalue::Scalar(at) => (known(self.literal(self.b.scalars[at as usize])), false),
-            Rvalue::Constant(def) => (known(self.constant(def, ty)), false),
-            Rvalue::Assoc { def, args } if args == List::EMPTY => {
-                (known(self.constant(def, ty)), false)
+            Rvalue::Constant(def) => (known(self.named((at, v), Some(def), ty)), false),
+            Rvalue::Assoc { def, args } => {
+                let mut parts = self.typed.types.list(args).iter();
+                let bits = match parts.any(|&part| self.typed.types.has_params(part)) {
+                    true => None,
+                    false => self.named((at, v), (args == List::EMPTY).then_some(def), ty),
+                };
+                (known(bits), false)
             }
             Rvalue::Read(place) => (self.read(at, place, s), false),
             Rvalue::Aggregate { args, .. } => match self.b.args[args as usize] {
@@ -785,6 +863,10 @@ impl<'a> Pass<'a> {
                 operand,
             } => {
                 let given = scalar(operand);
+                if let Some(float) = ty::as_float(ty) {
+                    let sign = 1 << (float.bits() - 1);
+                    return (known(given.map(|bits| bits ^ sign)), false);
+                }
                 let Some(int) = ty::as_int(ty) else {
                     let not = given.filter(|_| ty == ty::BOOL && !negate).map(|b| b ^ 1);
                     return (known(not), false);
@@ -826,6 +908,10 @@ impl<'a> Pass<'a> {
         report: &mut impl FnMut(Lint),
     ) -> (Known, bool) {
         let truth = |holds: bool| Known::Scalar(u128::from(holds));
+        if let Some(float) = ty::as_float(ty) {
+            let known = left.zip(right).and_then(|(a, b)| float_op(op, a, b, float));
+            return (known.map_or(Known::Nothing, Known::Scalar), false);
+        }
         let Some(int) = ty::as_int(ty) else {
             let both = left
                 .zip(right)
@@ -914,6 +1000,31 @@ impl<'a> Pass<'a> {
             }
             CastKind::BoolToInteger | CastKind::CharToInteger => Some(bits & to_int()?),
             CastKind::U8ToChar | CastKind::Identity => Some(bits),
+            CastKind::IntegerToFloat => {
+                let (from, to) = (ty::as_int(from)?, ty::as_float(to)?);
+                let value = signed(bits, from, self.on);
+                Some(match from.is_signed() && value < 0 {
+                    true => softfloat::from_int(value.unsigned_abs(), true, to),
+                    false => softfloat::from_int(bits, false, to),
+                })
+            }
+            CastKind::FloatToFloat => Some(softfloat::convert(
+                bits,
+                ty::as_float(from)?,
+                ty::as_float(to)?,
+            )),
+            // A NaN is zero, and what the type does not hold its nearest.
+            CastKind::FloatToInteger => {
+                let (from, to) = (ty::as_float(from)?, ty::as_int(to)?);
+                let (size, negative) = softfloat::to_int(bits, from).unwrap_or((0, false));
+                let all = mask(to, self.on);
+                let most = all >> u32::from(to.is_signed());
+                Some(match (negative, to.is_signed()) {
+                    (false, _) => size.min(most),
+                    (true, true) => size.min(most + 1).wrapping_neg() & all,
+                    (true, false) => 0,
+                })
+            }
             _ => None,
         }
     }
@@ -1010,16 +1121,30 @@ impl<'a> Pass<'a> {
             Scalar::Integer(bits) => Some(bits.get()),
             Scalar::Bool(b) => Some(u128::from(b)),
             Scalar::Char(c) => Some(u128::from(u32::from(c))),
-            Scalar::Float(..) => None,
+            Scalar::Float(_, bits) => Some(bits.get()),
         }
     }
 
-    /// The value of constant `def` of type `ty`: what its initializer here
-    /// returns, or its provider's.
-    fn constant(&mut self, def: u32, ty: TyId) -> Option<u128> {
-        if !matches!(ty, ty::BOOL | ty::CHAR) && ty::as_int(ty).is_none() {
+    /// What value `v` of body `at` is, which names a constant of type `ty`:
+    /// `def`, or one of an impl that is not chosen yet.
+    fn named(&mut self, (at, v): (usize, u32), def: Option<u32>, ty: TyId) -> Option<u128> {
+        let number = ty::as_int(ty).is_some() || ty::as_float(ty).is_some();
+        if !number && !matches!(ty, ty::BOOL | ty::CHAR) {
             return None;
         }
+        if let Some(&bits) = self.settled.get(&(at as u32, v)) {
+            return Some(bits);
+        }
+        let known = def.and_then(|def| self.constant(def, ty));
+        if known.is_none() && self.open == 0 {
+            self.asked.push(v);
+        }
+        known
+    }
+
+    /// The value of constant `def` of scalar type `ty`: what its initializer
+    /// here returns, or its provider's.
+    fn constant(&mut self, def: u32, ty: TyId) -> Option<u128> {
         if let Some(&known) = self.constants.get(&def) {
             return known;
         }
@@ -1073,6 +1198,25 @@ impl<'a> Pass<'a> {
             _ => None,
         }
     }
+}
+
+/// `a op b` over floats of type `ty`: a float, or the truth of a comparison.
+fn float_op(op: BinOp, a: u128, b: u128, ty: FloatTy) -> Option<u128> {
+    use softfloat::Op;
+    let op = match op {
+        BinOp::Add => Op::Add,
+        BinOp::Sub => Op::Sub,
+        BinOp::Mul => Op::Mul,
+        BinOp::Div => Op::Div,
+        BinOp::Rem => Op::Rem,
+        // Nothing but `!=` holds of a NaN.
+        _ => {
+            let holds = compare(op)?;
+            let order = softfloat::compare(a, b, ty);
+            return Some(u128::from(order.map_or(op == BinOp::Ne, holds)));
+        }
+    };
+    Some(softfloat::binary(op, a, b, ty))
 }
 
 impl Scratch {

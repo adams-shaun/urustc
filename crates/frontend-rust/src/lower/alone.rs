@@ -114,6 +114,7 @@ fn evaluate(
         values_only: true,
         code: false,
         native: false,
+        doubtful: &[],
     };
     plan.release_liveness();
     let (mut lower, _) = super::begin(k, typed, &built, &unit, &promoted, &plan, (&mono, &frames));

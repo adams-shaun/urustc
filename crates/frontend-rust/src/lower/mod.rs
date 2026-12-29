@@ -115,7 +115,7 @@ pub use unit::{
 
 use std::collections::VecDeque;
 
-use crate::bodies::{Bodies, BodyKind};
+use crate::bodies::{Bodies, BodyKind, Rvalue};
 use crate::configuration::Platform;
 use crate::isa::features::Features;
 use crate::lints::explicitlinkage::Definition;
@@ -125,7 +125,7 @@ use crate::lowered::{
 };
 use crate::names::{Crate, DefKind, FxMap, NONE, Ns};
 use crate::syntax::{Kind, ListId, NodeId};
-use crate::types::ty::{self, Binders, TyKind};
+use crate::types::ty::{self, Binders, List, TyKind};
 use crate::types::{Typed, const_fn_or_assoc_const};
 use ahead::Want;
 
@@ -695,6 +695,9 @@ pub fn lower_crate(
         return Err(lower.value_error(def, message));
     }
     lower.inline_constants(unit)?;
+    if !unit.doubtful.is_empty() {
+        lower.settle_doubts(unit);
+    }
     // What functions ask of generic types' constants is the program's.
     if unit.values_only {
         return Ok(lower.p);
@@ -861,6 +864,48 @@ impl Lower<'_> {
             Some(def) => Err(self.faulty[&def].clone()),
             None => Ok(()),
         }
+    }
+
+    /// Follows the unit's doubtful bodies again, with the values of the
+    /// constants that they ask for.
+    #[cold]
+    fn settle_doubts(&mut self, unit: &Unit<'_>) {
+        let mut settled = FxMap::default();
+        for doubt in unit.doubtful {
+            let first = self.b.bodies[doubt.body as usize].values;
+            for &v in &doubt.asked {
+                let def = match self.b.values[(first + v) as usize].rvalue {
+                    Rvalue::Constant(def) => def,
+                    Rvalue::Assoc { def, args }
+                        if args == List::EMPTY
+                            && !self.typed.traits.member_of.contains_key(&def) =>
+                    {
+                        def
+                    }
+                    _ => continue,
+                };
+                let init = self.init_of.get(def as usize).copied().unwrap_or(NONE);
+                // (The body of an instance follows those that may be templates.)
+                let template = self.mono.template.get(init as usize);
+                if init == NONE || template == Some(&true) || self.evaluate(def).is_err() {
+                    continue;
+                }
+                if let Some(bits) = self
+                    .data
+                    .values
+                    .get(&def)
+                    .and_then(|value| image::scalar_bits(value))
+                {
+                    settled.insert((doubt.body, v), bits);
+                }
+            }
+        }
+        self.p.late = crate::lints::knownpanics::settle(
+            (self.k, self.typed, self.b),
+            (self.platform, unit.overflow_checks),
+            unit.doubtful,
+            settled,
+        );
     }
 
     /// Lowers the demanded procedures until none is left. Pending data

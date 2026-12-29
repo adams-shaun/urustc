@@ -1309,6 +1309,8 @@ pub struct Program {
     /// that has one, and for the globals of the statics among them.
     pub sections: crate::names::FxMap<u32, Box<str>>,
     pub global_sections: crate::names::FxMap<u32, Box<str>>,
+    /// The operations of the unit's doubtful bodies that always panic.
+    pub late: crate::lints::knownpanics::Found,
     /// The least alignment of each static that states one.
     pub alignments: crate::names::FxMap<u32, u32>,
     /// The globals that are a part of a WebAssembly module's custom section,

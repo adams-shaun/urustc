@@ -151,9 +151,15 @@ find an operation that overflows or panics each time it runs, in a body
 that has passed the borrow checker. Walk its control-flow graph from the
 entry, visit a block once, and keep what is known of each value:
 
-- An integer, `bool` or `char` that the program writes, a constant, and what
+- A number, `bool` or `char` that the program writes, a constant, and what
   an operation makes of those. A tuple, struct or array is known by its
-  parts.
+  parts. For a cast from a float to an integer, take the nearest value that
+  the integer type has, and zero for a NaN.
+- A [computed constant](../../validation/suite/rust-editions/tests/spec/hosted-known-computed-values/main.rs),
+  such as one that calls a function, may have no value yet. Let the bodies
+  that ask for one wait until the constants are evaluated. Without the value
+  you would also visit the side that `if WIDE` does not take, and refuse a
+  valid program.
 - A local that is assigned once has that value wherever it is read. One that
   is assigned again has it until its block ends, and a block ends at a call.
   Stop following a local that is borrowed, since its value may change

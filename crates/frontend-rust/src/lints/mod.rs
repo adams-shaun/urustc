@@ -760,6 +760,9 @@ pub struct Linter<'a> {
     pub stability: crate::sysroot::stability::Stability,
     /// The `#[rustc_comptime]` functions, which metadata marks.
     pub comptime: FxMap<u32, ()>,
+    /// The bodies whose known panics depend on constants that lowering
+    /// evaluates.
+    pub doubtful: Vec<knownpanics::Doubtful>,
     /// The `#[rustc_promotable]` `const fn`s: a call of one with
     /// constant arguments is promotable.
     pub promotable: FxMap<u32, ()>,
@@ -865,6 +868,7 @@ impl<'a> Linter<'a> {
             roles: Default::default(),
             stability: Default::default(),
             comptime: FxMap::default(),
+            doubtful: Vec::new(),
             promotable: FxMap::default(),
             coherence: FxMap::default(),
             inheriting: FxMap::default(),

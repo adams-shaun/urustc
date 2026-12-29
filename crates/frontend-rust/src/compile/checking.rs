@@ -355,7 +355,11 @@ pub(super) fn check_bodies(
     lints::underscore::check(linter, typed, &lints.unbound, &scoped)?;
     lints::staticrefs::check_call_lints(linter, typed)?;
     lints::deadcode::check(linter, typed)?;
-    Ok(linter.report_expectations()?)
+    // Bodies that wait for constants may still meet an expectation.
+    if linter.doubtful.is_empty() {
+        linter.report_expectations()?;
+    }
+    Ok(())
 }
 
 /// How a view's bodies hold their inline constants and the calls that may

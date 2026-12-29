@@ -6,6 +6,7 @@ use crate::bodies;
 use crate::diagnostics;
 use crate::drops;
 use crate::expand::Expanded;
+use crate::lints::knownpanics::Doubtful;
 use crate::lints::linkage::{self, Linkage};
 use crate::lints::{LResult, LintError, Linter, nativelibs};
 use crate::lower;
@@ -95,7 +96,8 @@ pub(super) fn lower_program(
     expanded: &Expanded,
     typed: &mut Typed,
     mut built: bodies::Bodies,
-    (entry, linkage, roles): (Option<lower::Entry>, &Linkage, &[u32]),
+    (entry, linkage): (Option<lower::Entry>, &Linkage),
+    (roles, doubtful): (&[u32], &[Doubtful]),
     request: &Request,
     (plan, promoted, mut retained): (Option<drops::Plan>, &mut FxMap<u64, ()>, Option<Retained>),
 ) -> Compiled<(Program, Option<KeptBodies>, Option<String>)> {
@@ -122,6 +124,7 @@ pub(super) fn lower_program(
         values_only: checked_only,
         code: request.wants.program,
         native: request.wants.program && !request.wants.text,
+        doubtful,
     };
     let mut plan = plan.unwrap_or_default();
     // The templates typing decoded for its constant evaluator; the

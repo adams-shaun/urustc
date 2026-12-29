@@ -63,6 +63,8 @@ pub struct Unit<'a> {
     pub code: bool,
     /// Only a listing needs to retain the course's per-function records.
     pub native: bool,
+    /// The bodies whose known panics depend on computed constants.
+    pub doubtful: &'a [crate::lints::knownpanics::Doubtful],
     /// Whether integer arithmetic checks for overflow, as it does unless
     /// the command says `--overflow-checks=no` ([`super::arith`]).
     pub overflow_checks: bool,

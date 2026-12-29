@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-known-computed-values/main.rs",
+  "source_sha256": "13cc1e2ba02190056a25eb7b67cc782ff7506cd4362201ab1e7cd83e326b76a9",
+  "opponents": [
+    {
+      "cfg": "CALLED",
+      "oracle": "this arithmetic operation will overflow"
+    },
+    {
+      "cfg": "INDEXED",
+      "oracle": "this operation will panic at runtime"
+    },
+    {
+      "cfg": "GENERIC",
+      "oracle": "this operation will panic at runtime"
+    },
+    {
+      "cfg": "CHOSEN",
+      "oracle": "this arithmetic operation will overflow"
+    },
+    {
+      "cfg": "ROUNDED",
+      "oracle": "this arithmetic operation will overflow"
+    },
+    {
+      "cfg": "DIVIDED",
+      "oracle": "this operation will panic at runtime"
+    },
+    {
+      "cfg": "SHIFTED",
+      "oracle": "this arithmetic operation will overflow"
+    },
+    {
+      "cfg": "NESTED",
+      "oracle": "this arithmetic operation will overflow"
+    }
+  ],
+  "stdout": "16\n255\n254 1\n5\n254\n"
+}

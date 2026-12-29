@@ -231,14 +231,17 @@ pub(super) fn compile(
             alignments: linter.linkage.alignments.clone(),
             ..Linkage::default()
         };
-        lowering::lower_program(
+        let (mut program, ..) = lowering::lower_program(
             expanded,
             &mut typed,
             built,
-            (entry, &linkage, &[]),
+            (entry, &linkage),
+            (&[], &linter.doubtful),
             request,
             (plan, &mut promoted, retained),
         )?;
+        lints::knownpanics::report_late(linter, std::mem::take(&mut program.late))
+            .map_err(|error| report::lint(expanded, error))?;
         return kept(expanded, typed);
     }
     // No phase after the loan check reads the checked-only bodies; the
@@ -268,14 +271,17 @@ pub(super) fn compile(
     }
     // Lowering takes the region facts: their last consumers are its
     // instances and drop plans.
-    let lowered = lowering::lower_program(
+    let mut lowered = lowering::lower_program(
         expanded,
         &mut typed,
         built,
-        (entry, &linter.linkage, &linter.roles.bound()),
+        (entry, &linter.linkage),
+        (&linter.roles.bound(), &linter.doubtful),
         request,
         (plan, &mut promoted, retained),
     )?;
+    lints::knownpanics::report_late(linter, std::mem::take(&mut lowered.0.late))
+        .map_err(|error| report::lint(expanded, error))?;
     let linter = checked_linter.expect("a linted crate");
     let checked = (typed, linter, deprecations, promoted);
     finish(expanded, checked, lowered, request, (host, out))

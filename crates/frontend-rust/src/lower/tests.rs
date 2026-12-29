@@ -107,6 +107,7 @@ fn lowered(
         values_only: false,
         code: true,
         native,
+        doubtful: &[],
     };
     let promoted = crate::names::FxMap::default();
     // The CLI's instance selection and drop plans.
