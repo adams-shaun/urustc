@@ -1425,8 +1425,12 @@ impl Encoder<'_> {
                     true => super::SITED,
                     false => 0,
                 };
+                let written = (lowered.coherence)
+                    .and_then(|c| c.get(&def))
+                    .map_or(0, |&m| m);
                 let flags = tracked
                     | sited
+                    | (written & super::NO_AUTOREF)
                     | features.map_or(0, |_| super::TARGET_FEATURES)
                     | (u8::from(!results.is_empty()) * super::RESULTS);
                 let mode = match (comptime, promotable) {
@@ -1462,11 +1466,8 @@ impl Encoder<'_> {
                 let head = head
                     | (u8::from(hints & HINT_NO_UNWIND != 0) * super::HEAD_NO_UNWIND)
                     | (u8::from(hints & HINT_ALLOCATES != 0) * super::HEAD_ALLOCATES);
-                let mut marks = lowered
-                    .coherence
-                    .and_then(|c| c.get(&def))
-                    .map_or(0, |&m| m)
-                    | (hints & super::HINTS) << super::HEAD_HINTS;
+                let mut marks =
+                    written & !super::NO_AUTOREF | (hints & super::HINTS) << super::HEAD_HINTS;
                 let copied = provided
                     && (lowered.source).is_some_and(|(profile, _)| super::is_hosted(profile))
                     && self

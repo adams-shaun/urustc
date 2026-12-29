@@ -254,6 +254,13 @@ impl Imported {
         self.trait_flags(def) & mark != 0
     }
 
+    /// Whether imported function `def` is a method that takes no implicit
+    /// reference to what a raw pointer points to ([`super::NO_AUTOREF`]).
+    pub fn takes_no_autoref(&self, def: u32) -> bool {
+        let origin = self.origin(def).filter(|&(_, ordinal)| ordinal != ROOT);
+        origin.is_some_and(|(c, ordinal)| self.artifact(c).takes_no_autoref(ordinal))
+    }
+
     /// Imported trait `def`'s head flags; 0 for another declaration.
     pub fn trait_flags(&self, def: u32) -> u8 {
         match self.head_flags(def) {

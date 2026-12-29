@@ -990,6 +990,9 @@ fn contracts(
             (Some("rustc_deprecated_safe_2024"), None, _) if def != NONE => {
                 *linter.coherence.entry(def).or_default() |= crate::metadata::HEAD_WAS_SAFE;
             }
+            (Some("rustc_no_implicit_autorefs"), None, _) if def != NONE => {
+                *linter.coherence.entry(def).or_default() |= crate::metadata::NO_AUTOREF;
+            }
             (Some("rustc_inherit_overflow_checks"), None, _) => match target {
                 Target::Function if def != NONE => {
                     *linter.coherence.entry(def).or_default() |= crate::metadata::HEAD_INHERITS;

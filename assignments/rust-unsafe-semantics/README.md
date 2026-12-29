@@ -44,6 +44,13 @@ validity requirements.
   not by its name. A value that is all `UnsafeCell` may be written, a pointer to a
   part says nothing of the whole, and a type without a size may be read from a
   null pointer. Under `--cap-lints warn` no `forbid` holds.
+- `dangerous_implicit_autorefs`, an error by default, is about a reference to
+  what a raw pointer points to [that the source does not show](../../validation/suite/rust-unsafe-semantics/tests/spec/hosted-implicit-references/main.rs).
+  Fields and built-in indices only lead to a place. An overloaded index or `*`
+  borrows it, and so does a method call's receiver. For methods it counts
+  only if the library marks the method with `#[rustc_no_implicit_autorefs]`, so
+  keep that mark in its metadata. The receiver that becomes a slice from an
+  array is exempt.
 - A type that only a diverging expression decides is `!`, and no value of it
   exists. `never_type_fallback_flowing_into_unsafe`, denied by default, reports
   [an unsafe operation that would make one](../../validation/suite/rust-unsafe-semantics/tests/spec/hosted-undecided-unsafe-results/main.rs):

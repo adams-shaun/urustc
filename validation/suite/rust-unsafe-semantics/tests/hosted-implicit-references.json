@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-implicit-references/main.rs",
+  "source_sha256": "efbb80be48d3eef4752ab56f58e01eb75af8224b8235656797f8440e1080bc7d",
+  "opponents": [
+    {
+      "cfg": "text",
+      "oracle": "implicit autoref creates a reference to the dereference of a raw pointer"
+    },
+    {
+      "cfg": "owned",
+      "oracle": "implicit autoref creates a reference to the dereference of a raw pointer"
+    },
+    {
+      "cfg": "list",
+      "oracle": "implicit autoref creates a reference to the dereference of a raw pointer"
+    },
+    {
+      "cfg": "field",
+      "oracle": "implicit autoref creates a reference to the dereference of a raw pointer"
+    },
+    {
+      "cfg": "boxed",
+      "oracle": "implicit autoref creates a reference to the dereference of a raw pointer"
+    },
+    {
+      "cfg": "indexed",
+      "oracle": "implicit autoref creates a reference to the dereference of a raw pointer"
+    },
+    {
+      "cfg": "trait_method",
+      "oracle": "implicit autoref creates a reference to the dereference of a raw pointer"
+    },
+    {
+      "cfg": "unique",
+      "oracle": "implicit autoref creates a reference to the dereference of a raw pointer"
+    },
+    {
+      "cfg": "checked",
+      "oracle": "implicit autoref creates a reference to the dereference of a raw pointer"
+    },
+    {
+      "cfg": "through_deref",
+      "oracle": "implicit autoref creates a reference to the dereference of a raw pointer"
+    },
+    {
+      "cfg": "in_a_macro",
+      "oracle": "implicit autoref creates a reference to the dereference of a raw pointer"
+    },
+    {
+      "cfg": "sliced",
+      "oracle": "implicit autoref creates a reference to the dereference of a raw pointer"
+    }
+  ],
+  "stdout": "67\n49\n7\n"
+}

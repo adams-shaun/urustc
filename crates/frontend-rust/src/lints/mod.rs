@@ -382,8 +382,10 @@ pub struct Linter<'a> {
     /// The types and traits coherence and specialization read
     /// attributes of, as their published heads' flags
     /// ([`crate::metadata::HEAD_FUNDAMENTAL`]), and the functions once
-    /// safe ([`crate::metadata::HEAD_WAS_SAFE`]) or checking overflow as
-    /// their caller's crate does ([`crate::metadata::HEAD_INHERITS`]).
+    /// safe ([`crate::metadata::HEAD_WAS_SAFE`]), checking overflow as
+    /// their caller's crate does ([`crate::metadata::HEAD_INHERITS`]) or
+    /// taking no implicit reference to a raw pointer's place
+    /// ([`crate::metadata::NO_AUTOREF`]).
     pub coherence: FxMap<u32, u8>,
     /// The closures marked `#[rustc_inherit_overflow_checks]`, by file
     /// and offset.

@@ -291,6 +291,11 @@
 //! ([`MEMBER_ONE_OF`]). A constant states whether its value needs
 //! destruction.
 //!
+//! Version 54: a function states that a call of it borrows nothing that a raw
+//! pointer points to ([`NO_AUTOREF`]), a closure what its attributes ask of
+//! its code ([`closure::ClosureRecord::hints`]), and a native library which
+//! programs it is for ([`link::When`]).
+//!
 //! A source core's roles bind its language and diagnostic items to its
 //! own declarations: a role naming another crate's declaration is
 //! refused at admission.
@@ -357,7 +362,7 @@ pub const MAGIC: [u8; 8] = *b"RGSMETA\n";
 /// is loaded, before anything links.
 pub const ABI: u8 = 1;
 /// The artifact schema version, at bytes 13..15.
-pub const VERSION: u16 = 53;
+pub const VERSION: u16 = 54;
 pub const GENERATED_ROW: u16 = 16;
 
 /// Whether a crate for `platform` can use the crate `name`, compiled for
@@ -402,6 +407,10 @@ pub const SITED: u8 = 0x40;
 /// its record ending with them (a trait method's since version 41, any
 /// function's since 46: [`results::ResultRecord`]).
 pub const RESULTS: u8 = 0x80;
+/// A function mode byte's flag (version 54): a method marked
+/// `#[rustc_no_implicit_autorefs]`. A call of it that borrows what a raw
+/// pointer points to is denied.
+pub const NO_AUTOREF: u8 = 0x08;
 /// The ordinal of a crate's root module.
 pub const ROOT: u32 = u32::MAX;
 /// A namespace binding's crate naming a primitive type (version 23).
@@ -2497,13 +2506,21 @@ impl Artifact {
 
     /// Function `ordinal`'s target features, read without what follows them.
     pub fn features(&self, ordinal: u32) -> Option<crate::isa::features::FnFeatures> {
+        self.mode(ordinal).and_then(|(_, _, features)| features)
+    }
+
+    /// Whether `ordinal` is a function with [`NO_AUTOREF`].
+    pub fn takes_no_autoref(&self, ordinal: u32) -> bool {
+        (self.mode(ordinal)).is_some_and(|(mode, ..)| mode & NO_AUTOREF != 0)
+    }
+
+    /// The mode byte of declaration `ordinal`, if that is a function, with
+    /// what belongs to its flags.
+    fn mode(&self, ordinal: u32) -> Option<Mode> {
         let head = (self.head_at(ordinal)).filter(|head| head.kind == DeclKind::Function)?;
         let mut r = Reader::new(self.section(section::PAYLOADS), head.payload as usize);
         let front = (r.bytes().and_then(|_| r.u32())).and_then(|_| read_mode(&mut r));
-        match front {
-            Ok((_, _, features)) => features,
-            Err(error) => refuse(error),
-        }
+        Some(front.unwrap_or_else(|error| refuse(error)))
     }
 
     fn decode(&self, head: &Head) -> WResult<Decl<'_>> {
@@ -2837,7 +2854,7 @@ fn read_front<'a>(r: &mut Reader<'a>) -> WResult<Front<'a>> {
     let (mode, site, features) = read_mode(r)?;
     let tracked = mode & TRACKED != 0;
     let opaque = mode & RESULTS != 0;
-    let mode = mode & !(TRACKED | TARGET_FEATURES | SITED | RESULTS);
+    let mode = mode & !(TRACKED | TARGET_FEATURES | SITED | RESULTS | NO_AUTOREF);
     if mode > 3 {
         return Err(Malformed("invalid metadata flag"));
     }
