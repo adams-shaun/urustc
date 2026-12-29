@@ -70,11 +70,7 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
         if finder.is_suspect() {
             visit_unit(linter, file, |node| finder.node(node));
         }
-        finder.needed.clear();
-        finder.bounds.clear();
-        finder.subjects.clear();
-        finder.types.clear();
-        finder.members.clear();
+        finder.forget();
     }
     let mut found = finder.found;
     found.sort_unstable_by_key(|&(file, node, at, _)| (file, at, node.index()));
@@ -187,24 +183,41 @@ impl<'a> Finder<'_, 'a> {
         self.found.push((self.file, around, lo, lint));
     }
 
-    /// Whether the unit has parentheses or braces to look at, by a pass over
-    /// its nodes that is quicker than [`Self::node`]'s: some that no other
-    /// crate's macro wrote, as a derive does.
-    fn is_suspect(&self) -> bool {
-        (0..).zip(self.ast().nodes()).any(|(at, node)| {
-            let is_pair = match node.kind {
-                Kind::Group(_) => true,
-                Kind::Bound { value, .. } => self.lo(value) > node.span.lo,
-                Kind::Block {
-                    flavor: BlockFlavor::Plain,
-                    tail: Some(_),
-                    ..
-                } => self.is_one_line(NodeId::from_index(at)),
-                _ => false,
-            };
-            let state = &self.linter.expanded.state;
-            is_pair && !state.in_foreign_macro(self.k, (self.file, node.span.lo))
-        })
+    /// Whether a walk of the unit may find something, by a pass over the
+    /// storage of its nodes, which takes a fraction of the steps. What
+    /// [`Self::node`] finds is directly below a node, but for a type: that
+    /// depends on what is around, which the storage has later, so that one in
+    /// parentheses is worth a walk.
+    fn is_suspect(&mut self) -> bool {
+        let before = self.found.len();
+        let is_suspect = (0..).zip(self.ast().nodes()).any(|(at, node)| {
+            // (Most nodes are of these kinds.)
+            let is_idle = matches!(
+                node.kind,
+                Kind::Name
+                    | Kind::Path { .. }
+                    | Kind::Literal(_)
+                    | Kind::Field { .. }
+                    | Kind::Unary { .. }
+                    | Kind::Group(_)
+            );
+            if !is_idle {
+                self.node(NodeId::from_index(at));
+            }
+            self.found.len() > before || !self.types.is_empty()
+        });
+        self.found.truncate(before);
+        self.forget();
+        is_suspect
+    }
+
+    /// Forgets what the notes say of a unit's nodes.
+    fn forget(&mut self) {
+        self.needed.clear();
+        self.bounds.clear();
+        self.subjects.clear();
+        self.types.clear();
+        self.members.clear();
     }
 
     /// Looks for parentheses and braces directly below `node`; what is around
@@ -299,16 +312,17 @@ impl<'a> Finder<'_, 'a> {
                 self.braces(node, right, Place::Assigned, false);
             }
             Kind::Call { callee, args } => {
-                self.arguments(node, args, self.is_expanded(callee));
+                self.arguments(node, args, |finder| finder.is_expanded(callee));
             }
             Kind::GenericMethodCall { method, args, .. } => {
-                self.arguments(node, args, self.is_expanded(method));
+                self.arguments(node, args, |finder| finder.is_expanded(method));
             }
             Kind::MethodCall(id) => {
                 let call = self.ast().method(id);
-                let files = &self.linter.expanded.state.files;
-                let context = syntax_context(files, self.file, call.name.lo);
-                self.arguments(node, call.args, context != 0);
+                self.arguments(node, call.args, |finder| {
+                    let files = &finder.linter.expanded.state.files;
+                    syntax_context(files, finder.file, call.name.lo) != 0
+                });
             }
             Kind::Closure { ret: Some(ty), .. } | Kind::Cast { ty, .. } => self.note(ty),
             Kind::Closure { body, .. } if !self.is_nested(node) => {
@@ -386,11 +400,17 @@ impl<'a> Finder<'_, 'a> {
     }
 
     /// Looks at the arguments `args` of call `node`, of something that a macro
-    /// names if `expanded`.
-    fn arguments(&mut self, node: NodeId, args: ListId, expanded: bool) {
-        if self.is_nested(node) {
+    /// names if `is_expanded`.
+    fn arguments(&mut self, node: NodeId, args: ListId, is_expanded: impl Fn(&Self) -> bool) {
+        let ast = self.ast();
+        let is_pair = |&arg: &u32| {
+            let kind = &ast.node(NodeId::from_index(arg)).kind;
+            matches!(kind, Kind::Group(_) | Kind::Block { .. })
+        };
+        if !ast.list(args).iter().any(is_pair) || self.is_nested(node) {
             return;
         }
+        let expanded = is_expanded(self);
         for arg in self.list(args) {
             self.value(node, arg, Place::Argument, false);
             // Another arm of the macro may take what has no braces.
