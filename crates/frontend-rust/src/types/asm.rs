@@ -77,7 +77,8 @@ use super::ty::{self, TyId, TyKind};
 use super::{TResult, TypeError};
 use crate::configuration::Platform;
 use crate::literal::{FloatTy, IntTy, Literal};
-use crate::names::Crate;
+use crate::names::{Crate, walk};
+use crate::syntax::config::Configured;
 use crate::syntax::{AsmDir, Ast, Kind, ListId, NodeId, asm_option};
 
 const EXPERIMENTAL: &str = "inline assembly is not stable yet on this architecture";
@@ -839,6 +840,7 @@ pub fn check_static(k: &Crate, platform: Platform) -> Result<(), TypeError> {
 /// ([`naked_asms`], at the body).
 pub(super) fn check_naked(
     ast: &Ast,
+    configured: &Configured,
     file: u32,
     params: ListId,
     root: NodeId,
@@ -864,7 +866,7 @@ pub(super) fn check_naked(
             return Err(TypeError::new(file, ast.node(pat).span.lo, NAKED_PARAMS));
         }
     }
-    if naked_asms(ast, root) != Some(1) {
+    if naked_asms(ast, configured, root) != Some(1) {
         return Err(TypeError::new(file, ast.node(root).span.lo, NAKED_BODY));
     }
     Ok(())
@@ -872,18 +874,19 @@ pub(super) fn check_naked(
 
 /// The `naked_asm!` blocks of naked body part `node` (rustc's
 /// `CheckInlineAssembly`): plain and `unsafe` blocks and statement macros
-/// are walked, item and empty statements skipped; `None` once anything
+/// are walked, item and empty statements and what configuration left out
+/// skipped; `None` once anything
 /// else (a `let`, another expression, an `asm!`) is found. A
 /// parenthesized block is another expression, as the reference counts
 /// it (rustc's HIR has no parentheses).
-fn naked_asms(ast: &Ast, node: NodeId) -> Option<u32> {
+fn naked_asms(ast: &Ast, configured: &Configured, node: NodeId) -> Option<u32> {
     use crate::syntax::BlockFlavor;
     let all = |ast: &Ast, list: ListId, tail: Option<NodeId>| {
         let mut count = 0;
         for &raw in ast.list(list) {
-            count += naked_asms(ast, NodeId::from_index(raw))?;
+            count += naked_asms(ast, configured, NodeId::from_index(raw))?;
         }
-        Some(count + tail.map_or(Some(0), |tail| naked_asms(ast, tail))?)
+        Some(count + tail.map_or(Some(0), |tail| naked_asms(ast, configured, tail))?)
     };
     match ast.node(node).kind {
         Kind::Block {
@@ -892,9 +895,12 @@ fn naked_asms(ast: &Ast, node: NodeId) -> Option<u32> {
             tail,
         } => all(ast, stmts, tail),
         Kind::Expansion { items, tail } => all(ast, items, tail),
-        Kind::Statement { expr, .. } => naked_asms(ast, expr),
+        Kind::Statement { expr, .. } => naked_asms(ast, configured, expr),
         Kind::Item(_) | Kind::EmptyStatement => Some(0),
-        Kind::Attributed { owned, .. } if matches!(ast.node(owned).kind, Kind::Item(_)) => Some(0),
+        Kind::Attributed { .. } => match walk::active(ast, configured, node) {
+            Some(owned) => naked_asms(ast, configured, owned),
+            None => Some(0),
+        },
         Kind::InlineAsm { options, .. } if options & asm_option::NAKED != 0 => Some(1),
         _ => None,
     }

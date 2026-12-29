@@ -67,6 +67,7 @@
       "pa42/label-refusals",
       "pa42/masked-compaction",
       "pa42/masked-narrowing",
+      "pa42/naked-bodies-by-configuration",
       "pa42/naked-const-reject",
       "pa42/naked-library",
       "pa42/naked-variadic",

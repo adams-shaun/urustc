@@ -632,7 +632,8 @@ pub fn check_function(cx: &mut Cx<'_>, scratch: &mut Scratch, def: u32) -> TResu
         param_types.push(cx.va_list(def, file, NodeId::from_index(tail))?);
     }
     if cx.out.naked.contains_key(&def) {
-        super::asm::check_naked(&cx.k.files[file as usize].ast, file, sig.params, root)?;
+        let source = &cx.k.files[file as usize];
+        super::asm::check_naked(&source.ast, &source.configured, file, sig.params, root)?;
     } else if c_abi == ty::Conv::Custom {
         let node = NodeId::from_index(cx.k.defs[def as usize].node);
         return Err(cx.error(file, node, super::customconv::NOT_NAKED));
