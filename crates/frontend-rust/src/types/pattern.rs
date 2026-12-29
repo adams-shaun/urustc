@@ -363,7 +363,9 @@ impl Body<'_, '_> {
         }
         let t = match joined {
             Some((_, t)) => {
-                if let [(body, _, t)] = plain[..]
+                if self.joins_apart(expect) {
+                    self.joins.remove(&node.index());
+                } else if let [(body, _, t)] = plain[..]
                     && !self.joins.contains_key(&node.index())
                 {
                     self.only_value(node, (body, t));

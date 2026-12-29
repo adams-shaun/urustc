@@ -438,6 +438,14 @@ impl Body<'_, '_> {
                     self.coerce(before, own, t)?;
                 }
                 elem = t;
+                // The element that says the type is not coerced to it: a
+                // mutable reference moves into the array.
+                if !self.cx.semantics && matches!(self.view(t), View::Reference(true, ..)) {
+                    let start = self.facts.len();
+                    self.adjust(self.ungrouped(item), AdjustKind::Equality, t);
+                    earlier.push((item, t, start..self.facts.len()));
+                    continue;
+                }
             }
             let start = self.facts.len();
             let outer = std::mem::replace(&mut self.sem.array_element, true);

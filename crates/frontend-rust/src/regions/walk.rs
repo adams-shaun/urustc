@@ -2056,6 +2056,11 @@ impl<'r, 'a> Walk<'r, 'a> {
                     }
                     let v = self.operand(item);
                     all_constant &= self.constant_use(v.place);
+                    // One in parentheses is coerced inside them.
+                    let item = match self.outside_views() {
+                        true => self.peeled(item),
+                        false => item,
+                    };
                     match elem {
                         None if v.ty != NEVER => {
                             let fresh = match self.element_reborrow(item, v.ty) {

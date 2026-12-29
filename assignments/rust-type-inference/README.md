@@ -110,6 +110,14 @@ Coerce [each branch](../../validation/suite/rust-type-inference/tests/spec/hoste
 expected type as soon as it is checked. What this decides is known in the next
 branch, and the branches need no common type.
 
+Without an expected type, branches and array elements meet
+[at the type of one of them](../../validation/suite/rust-type-inference/tests/spec/hosted-joins-move-their-own-type/main.rs).
+A later value is coerced to the type so far or, if it cannot be, the earlier ones
+are coerced to its type. Record an adjustment only for those that are coerced.
+In `match c { 1 => pair, _ => slice }`, the coercion reborrows `pair: &mut [u8; 2]`
+and the slice is moved. What an outer `match` does to the value of an inner one is
+an adjustment of the inner `match`, not of its arms.
+
 The tail of a [borrowed block](../../validation/suite/rust-type-inference/tests/spec/hosted-borrowed-block-tails/main.rs) is no coercion site for the
 borrow's target. With a parameter of type `&str`, `&{ String::new() }` makes a
 `&String` first, and the borrow coerces. If the target is sized, its type does reach

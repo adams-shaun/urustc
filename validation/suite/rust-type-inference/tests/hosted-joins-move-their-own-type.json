@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-joins-move-their-own-type/main.rs",
+  "source_sha256": "45f703de37962b07d4cecf35b7b8383754b4c2c483b41b5c5a9e5a01ee9eb397",
+  "opponents": [
+    {
+      "cfg": "longer_after",
+      "oracle": "dereferenced pointer may be uninitialized or moved"
+    },
+    {
+      "cfg": "element_after",
+      "oracle": "dereferenced pointer may be uninitialized or moved"
+    },
+    {
+      "cfg": "dereferenced_after",
+      "oracle": "dereferenced pointer may be uninitialized or moved"
+    },
+    {
+      "cfg": "inner_after",
+      "oracle": "dereferenced pointer may be uninitialized or moved"
+    },
+    {
+      "cfg": "lone_after",
+      "oracle": "dereferenced pointer may be uninitialized or moved"
+    }
+  ],
+  "stdout": "[1, 3, 2] [32] [3, 33] [5, 5, 6]\n5 [7, 9] [8, 5, 6]\n[0, 2, 4, 4] [0, 5, 6]\n3 3 5\n[8, 11] [1, 7, 6]\n"
+}

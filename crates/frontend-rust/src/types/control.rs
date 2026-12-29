@@ -486,6 +486,9 @@ impl Body<'_, '_> {
             .map_err(|e| self.branch_error((node, expect), e, [a, b]))?;
         match (plain, self.is_never(a.1), self.is_never(b.1)) {
             (Some(plain), ..) => self.join_arms(node, (a, b, joined), earlier, start, plain)?,
+            (None, ..) if self.joins_apart(expect) => {
+                self.joins.remove(&node.index());
+            }
             (None, true, false) => self.only_value(node, b),
             (None, false, true) => self.only_value(node, a),
             (None, ..) => {}
@@ -496,6 +499,13 @@ impl Body<'_, '_> {
             }
         }
         Ok(joined)
+    }
+
+    /// Whether branches typed toward `expect` meet without a target: a later
+    /// coercion of their value is not theirs, so `match c { _ => v }` moves
+    /// `v` and what an outer join makes of it is reborrowed.
+    pub(super) fn joins_apart(&self, expect: Expect) -> bool {
+        !self.cx.semantics && matches!(expect, Expect::None)
     }
 
     /// Records `value`, the only branch of `node` with one, its type `t`, as
@@ -921,7 +931,7 @@ impl Body<'_, '_> {
                     self.coerce(b, tb, target)?;
                     return Ok(target);
                 }
-                if let Some(joined) = self.unsizing_join(node, (a, ta), (b, tb))? {
+                if let Some(joined) = self.unsizing_join(node, (a, ta), (b, tb), expect)? {
                     return Ok(joined);
                 }
                 if let Some(target) = self.expected_adt_join(ta, tb, expect) {
@@ -1256,13 +1266,14 @@ impl Body<'_, '_> {
         let Some(joined) = self.fresh_shape(node, xa) else {
             return Ok(None);
         };
-        self.same_shape_coercion(a, xa, joined);
+        // (A value in parentheses meets it by itself, as where it reborrows.)
+        self.same_shape_coercion(self.ungrouped(a), xa, joined);
         match arms {
             true => {
                 self.coerce(b, T::canon(xb), T::canon(joined))?;
                 self.open_joins.insert(node.index(), joined);
             }
-            false => self.same_shape_coercion(b, xb, joined),
+            false => self.same_shape_coercion(self.ungrouped(b), xb, joined),
         }
         Ok(Some(T::canon(joined)))
     }
@@ -1405,13 +1416,18 @@ impl Body<'_, '_> {
     /// the later's, never strengthening mutability (`if c { s } else { &a
     /// }` and `if c { &a } else { s }` with `s: &[u8]`, `a: [u8; 3]`, are
     /// `&[u8]`). Both meet at a fresh shape of the unsized type, a join an
-    /// outer coercion re-coerces branch by branch.
+    /// outer coercion re-coerces branch by branch. Toward no expectation
+    /// the branch of that type is not coerced, so `match c { 1 => v, _ => x
+    /// }` with `v: &mut [u8; 2]` and `x: &mut [u8]` reborrows `v` and
+    /// moves `x`.
     fn unsizing_join(
         &mut self,
         node: NodeId,
         (a, ta): (NodeId, T),
         (b, tb): (NodeId, T),
+        expect: Expect,
     ) -> TResult<Option<T>> {
+        let keeps = self.joins_apart(expect);
         // An array branch whose element is still inferred meets a slice
         // branch's element first (`if c { &[] } else { v }`, core's
         // `SplitInclusive::next_back`): the array's `Unsize` to the slice
@@ -1439,8 +1455,12 @@ impl Body<'_, '_> {
                 return Ok(None);
             };
             let target = if first { ta } else { tb };
-            self.coerce(a, ta, target)?;
-            self.coerce(b, tb, target)?;
+            if !(keeps && first) {
+                self.coerce(a, ta, target)?;
+            }
+            if !keeps || first {
+                self.coerce(b, tb, target)?;
+            }
             return Ok(Some(target));
         };
         let ((m1, ra), (m2, rb), pointers) =
@@ -1491,17 +1511,30 @@ impl Body<'_, '_> {
         let Some(joined) = self.fresh_shape(node, target) else {
             return Ok(None);
         };
-        let joined = T::canon(joined);
         let start = self.facts.len();
-        self.coerce(a, T::canon(xa), joined)?;
+        self.join_branch((a, xa), joined, keeps && target == xa)?;
         let middle = self.facts.len();
-        self.coerce(b, T::canon(xb), joined)?;
+        self.join_branch((b, xb), joined, keeps && target == xb)?;
         let end = self.facts.len();
+        let joined = T::canon(joined);
         self.joins.insert(
             node.index(),
             Joined::pair((a, T::canon(xa)), (b, T::canon(xb)), (start, middle, end)),
         );
         Ok(Some(joined))
+    }
+
+    /// Branch `node` of known type `t` meets the join's type `joined`: by a
+    /// same-shape coercion, which moves a mutable reference, if the join
+    /// `keeps` its type, else by its own coercion.
+    fn join_branch(&mut self, (node, t): (NodeId, TyId), joined: TyId, keeps: bool) -> TResult<()> {
+        match keeps {
+            true => {
+                self.same_shape_coercion(self.ungrouped(node), t, joined);
+                Ok(())
+            }
+            false => self.coerce(node, T::canon(t), T::canon(joined)),
+        }
     }
 
     /// The element types of reference (or raw pointer) branches `ta` and

@@ -581,7 +581,8 @@ impl Walk<'_, '_> {
                 continue;
             }
             let place = places.get(at).copied().unwrap_or(Place::Local);
-            let leaf = self.tail_leaf(node);
+            let whole = self.peeled(node);
+            let leaf = self.tail_leaf(whole);
             if coerces
                 && self.rx.differs_beyond_regions(ty, joined)
                 && (self.outside_views() || !self.array_as_slice(ty, joined))
@@ -589,7 +590,7 @@ impl Walk<'_, '_> {
             {
                 self.note_coerced(leaf, joined);
                 self.coerce(leaf, Val { ty, place }, joined, false);
-                if moved && leaf != node {
+                if moved && leaf != whole {
                     self.block_moved(leaf, ty);
                 }
                 continue;
@@ -604,7 +605,7 @@ impl Walk<'_, '_> {
                 }
                 self.note_coerced(leaf, joined);
                 self.coerce(leaf, Val { ty, place }, joined, false);
-                if moved && leaf != node {
+                if moved && leaf != whole {
                     self.block_moved(leaf, ty);
                 }
                 continue;
