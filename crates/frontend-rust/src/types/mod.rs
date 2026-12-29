@@ -52,6 +52,7 @@ mod callview;
 mod callwf;
 pub mod capture;
 pub mod captureneeds;
+mod clauseclash;
 pub mod closure;
 mod closurekinds;
 mod cmptraits;

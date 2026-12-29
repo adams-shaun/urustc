@@ -83,6 +83,15 @@ is a premise for that lifetime alone. Under
 `'x == 'static`. The bounds that the trait declares, as in `type Item: Clone`,
 hold for every lifetime. Tell the two apart when a premise matches a goal.
 
+Two clauses that are [apart in their lifetimes alone](../../validation/suite/rust-trait-solving/tests/spec/hosted-clauses-apart-in-lifetimes/main.rs),
+like `T: Read<'a> + Read<'b>`, leave each other's goals undecided, and the
+declaration is an error. Compare clauses in normal form and with their
+supertraits; a method's stand beside those of its impl or trait. A clause for
+all lifetimes (`for<'x> T: Read<'x>`) is no such goal, but it answers those of
+the others. Two of them are an error only at a use that both answer. `Sized`,
+and an auto trait that an associated type declares, are decided before any
+clause.
+
 An [inferred collection](../../validation/suite/rust-trait-solving/tests/spec/projections/collection-inputs/empty.rs)
 can have a bound `C: Store<Self::Item>`. If the source already supplies
 a tuple containing a slice, a later insertion can coerce an array borrow

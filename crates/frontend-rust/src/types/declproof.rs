@@ -101,6 +101,15 @@ pub struct DeclProofs {
     /// or has as supertraits, as [`super::adt::COPY`] and
     /// [`super::adt::CLONE`] bits ([`Cx::builtin_implied`]), once asked.
     pub lang_supers: crate::memo::Shared<FxMap<u32, u8>>,
+    /// Per trait, whether a supertrait of it is applied to lifetimes, once
+    /// asked ([`super::clauseclash`]).
+    pub lifetime_supers: crate::memo::Shared<FxMap<u32, bool>>,
+    /// The pairs of clauses for all lifetimes that are apart in these alone
+    /// ([`Cx::check_clause_lifetimes`]): a use that both meet has two
+    /// answers.
+    pub apart: Vec<(TraitRef, TraitRef)>,
+    /// The use of the body at hand that has two answers so.
+    pub undecided: Option<NodeId>,
     /// Per trait, the user traits its `Self` bounds name, once asked
     /// ([`Cx::self_supertraits`]).
     pub self_supers: crate::memo::Shared<FxMap<u32, std::sync::Arc<[u32]>>>,
@@ -238,7 +247,7 @@ pub struct DeclProofs {
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
 census!(DeclProofs {
     dropped: provisional auto_proved auto_top object_proved work;
-    guarded: queue dispatch ready supers lang_supers self_supers header_uses impls_of stack cycles step
+    guarded: queue dispatch ready supers lang_supers lifetime_supers apart undecided self_supers header_uses impls_of stack cycles step
         alias_proved alias_env alias_top needs site use_site annotation slot_statics slot_written
         exact_families env field_outlives const_types const_lifetimes alias_self self_outlives
         trait_constraints implies_constraints asked_opaque unknown
@@ -253,6 +262,7 @@ impl DeclProofs {
     pub(super) fn forget(&mut self) {
         self.supers = Default::default();
         self.lang_supers = Default::default();
+        self.lifetime_supers = Default::default();
         self.self_supers = Default::default();
         self.provisional = Default::default();
         self.auto_proved = Default::default();
@@ -2018,7 +2028,7 @@ impl Cx<'_> {
                         match_erased(types, t, g, &[], &mut [])
                     })
             };
-            let (written, mut a) = (a.targs, *a);
+            let (clause, mut a) = (*a, *a);
             let mut matched = holds(&mut self.out.types, a);
             // The lifetimes of a projection are not erased: `for<'a> <T as
             // De<'a>>::Error: Tr` has them from the goal.
@@ -2029,12 +2039,19 @@ impl Cx<'_> {
             let types = &self.out.types;
             let matched = matched
                 && !(exact
-                    && (types.list(written).iter().zip(raw))
+                    && (types.list(clause.targs).iter().zip(raw))
                         .any(|(&t, &g)| family_arguments_differ(types, t, g)));
             // An elaborated premise on a family projection meets no impl
             // condition (the reference, [`super::familycond`]).
             if matched && condition && self.elaborated_family_premise(a) {
                 continue;
+            }
+            if matched
+                && deep
+                && !self.proofs.apart.is_empty()
+                && self.clause_of_two(env, clause, (&goal, regions))
+            {
+                self.proofs.undecided = Some(node);
             }
             if matched {
                 if self.proofs.needs.is_some() {

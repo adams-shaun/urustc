@@ -1225,7 +1225,11 @@ impl Body<'_, '_> {
     pub(super) fn use_needs(&mut self) -> super::TResult<()> {
         self.cx.out.marks_values = self.cx.records_uses();
         self.cx.out.use_callables = self.cx.callable_env(self.def);
-        let recorded = self.record_needs();
+        self.cx.proofs.undecided = None;
+        let recorded = self.record_needs().and_then(|()| {
+            let undecided = self.cx.proofs.undecided.take();
+            undecided.map_or(Ok(()), |node| Err(self.error(node, super::solve::UNPROVED)))
+        });
         if self.cx.out.marks_values && self.cx.closure_bounds.contains_key(&self.def) {
             self.unpaid_needs();
         }

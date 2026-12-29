@@ -39,7 +39,6 @@ type ClauseEnv<'a> = (&'a [TraitRef], Option<&'a [TraitRef]>, &'a [(usize, usize
 /// A defaulted parameter's index, a trait, its goal and the predicate's index.
 type DefaultGoal = (usize, u32, Vec<TyId>, usize);
 
-const AMBIGUOUS: &str = "ambiguous trait assumptions in declaration";
 pub(super) const CLOSED: &str = "closed trait bounds require an implementation proof";
 pub(super) const ARGUMENT: &str = "trait argument does not satisfy its declaration requirements";
 const IMPL_REQUIREMENTS: &str = "trait implementation does not satisfy the trait's requirements";
@@ -1094,60 +1093,7 @@ impl Cx<'_> {
             return Ok(());
         }
         let own: Vec<TraitPred> = self.out.traits.preds_of(owner).to_vec();
-        let mut seen: FxMap<(u32, TyId), (usize, TraitRef)> = FxMap::default();
-        // Free regions are erased; a function pointer's bound regions
-        // keep the predicates apart (`trait-binder-different-assumptions`).
-        let mut memo = FxMap::default();
-        let mut projected_env: Option<std::sync::Arc<Vec<TraitRef>>> = None;
-        for (at, p) in own.iter().enumerate() {
-            // Equalities apart in their values (lifetimes included) are
-            // ambiguous only where a use demands their projection
-            // ([`super::assoc::conflicting_equality`]; rustc and the
-            // reference accept `T: A<Out = &'a u8>, T: A<Out = &'b u8>`
-            // alone). Their trait applications are compared here.
-            if self.out.traits.is_equality(p.tref.def) {
-                continue;
-            }
-            let mut items: Vec<TyId> = self.out.types.list(p.tref.targs).to_vec();
-            // Assumptions compare in normal form (rustc normalizes the
-            // environment: `B<'b, <T as A>::Out>` is `B<'b, u8>` beside
-            // `B<'a, u8>`, `independent-assumptions/lifetime-projected`).
-            if items.iter().any(|&t| self.out.types.has_projections(t)) {
-                let env = match &projected_env {
-                    Some(env) => std::sync::Arc::clone(env),
-                    None => {
-                        let env = std::sync::Arc::new(self.assumptions(owner));
-                        projected_env = Some(std::sync::Arc::clone(&env));
-                        env
-                    }
-                };
-                for t in &mut items {
-                    *t = self.normalize_assuming(*t, &env);
-                }
-            }
-            let normal = TraitRef {
-                targs: self.out.types.intern_list(&items),
-                ..p.tref
-            };
-            let normal = self.alpha_normal(normal);
-            let erased: Vec<TyId> = items
-                .into_iter()
-                .map(|t| super::declproof::erase_outer(&mut self.out.types, t, 0, &mut memo))
-                .collect();
-            let key = (p.tref.def, self.out.types.tuple(&erased));
-            // Equal normal forms are one assumption (`explicit`); ones
-            // apart only by lifetimes are ambiguous.
-            match seen.get(&key) {
-                Some(&(first, first_normal)) if first_normal != normal => {
-                    let q = own[first];
-                    return Err(self.error(q.file, NodeId::from_index(q.node), AMBIGUOUS));
-                }
-                Some(_) => {}
-                None => {
-                    seen.insert(key, (at, normal));
-                }
-            }
-        }
+        let projected_env = self.check_clause_lifetimes(owner, &own)?;
         self.check_closed_callables(owner)?;
         self.check_default_callables(owner)?;
         let is_impl = self.out.traits.impl_of.get(&owner).copied();
