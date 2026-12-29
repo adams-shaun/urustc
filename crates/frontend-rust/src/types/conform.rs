@@ -272,7 +272,7 @@ impl Cx<'_> {
                 },
             );
             if round > 0 {
-                theirs = self.with_records(|out| out.normalize_with(theirs, None));
+                theirs = self.with_records(|out| out.normalize_with(theirs, Some(current)));
             }
             let owners = match blankets {
                 true => self.every_projection_owner(theirs),

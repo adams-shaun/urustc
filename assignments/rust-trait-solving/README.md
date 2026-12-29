@@ -246,6 +246,12 @@ introduced by the normalized result does not. Type/const default subjects are
 indexed from normalized clauses separately. `tests/spec/default-requirements/`
 checks both directions and keeps actual uses subject to the complete bound.
 
+The order of impls has no meaning, so an associated type can
+[name what a later impl defines](../../validation/suite/rust-trait-solving/tests/spec/hosted-definitions-name-later-impls/main.rs).
+With `type Output = Vec<<Names as Table>::Key>;`, comparing the signature of
+`index` needs the impl of `Table`, even if it is not checked yet. Prepare the
+impls that a normal form still names, and normalize again until none is left.
+
 Normalize projections through aliases, nominal fields, callable signatures,
 method contracts and demanded bodies. Preserve declaration-time formation and
 lifetime obligations even if the resulting type no longer mentions their inputs.

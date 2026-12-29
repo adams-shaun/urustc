@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-definitions-name-later-impls/main.rs",
+  "source_sha256": "40fa0f006f9d89723984de66cbb28765d74980325035f8b1b4a5e61264f09053",
+  "opponents": [
+    {
+      "cfg": "wrong_type",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "wrong_step",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "Some(\"one\") None 1\n[(2, 3), (1, 2), (0, 1)]\n"
+}
