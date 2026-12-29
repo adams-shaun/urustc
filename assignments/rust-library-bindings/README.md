@@ -195,7 +195,8 @@ actual source signatures and selected bodies.
   dependencies and [calls with lifetimes](../../validation/suite/rust-generics/tests/hosted-shared-borrows.json)
   in their requesting scope. The [incorrect return](../../validation/suite/rust-generics/tests/hosted-wrong-borrow.json)
   must still fail.
-  Keep rust-generics's limit of 128 simultaneously active instances per declaration.
+  Keep rust-generics's limit of 128 simultaneously active instances per declaration,
+  or the crate's `recursion_limit` if that is larger.
 - Use real source definitions for operators, iteration, conversions,
   primitive and aggregate helpers, and builtin-backed derives and
   formatting. Reuse selected trait and associated item proofs.

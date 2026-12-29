@@ -331,9 +331,9 @@ use `u16` and two different callbacks. Keep each call's selected function
 even when the two calls share a specialization. If you store a few results
 inline, preserve their keys and results when a wider type needs a table.
 
-Allow up to 128 simultaneously active distinct instances per declaration,
-100,000 instantiated bodies overall, and 64 MB of retained body and contract
-storage under its accounting. Callable dependency traversal and selected cleanup
+Allow up to 128 simultaneously active distinct instances per declaration, or as
+many as a larger `recursion_limit` of the crate says, 100,000 instantiated bodies
+overall, and 64 MB of retained body and contract storage under its accounting. Callable dependency traversal and selected cleanup
 recipe discovery each have a 1,000,000-work bound. Count a distinct
 cleanup recipe once when discovering its dependencies. Even when
 [several fields](../../validation/suite/rust-generics/tests/spec/demand/repeated-cleanup.rs) share a

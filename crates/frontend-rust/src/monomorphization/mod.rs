@@ -75,7 +75,8 @@ use crate::regions::rty::RTy;
 use crate::types::ty::{self, List, Subst, TyId, TyKind};
 use crate::types::{Bits, Scalar, Typed, const_fn_or_assoc_const};
 
-/// The most instances of one declaration active on the walk at once.
+/// The most instances of one declaration active on the walk at once, in a
+/// crate that sets no larger `recursion_limit`.
 pub const MAX_ACTIVE: u32 = 128;
 /// The most instantiated bodies overall (the floor; [`Bounds`]).
 pub const MAX_INSTANCES: usize = 100_000;
@@ -119,6 +120,8 @@ impl Bounds {
 }
 
 const GROWING: &str = "recursive generic instantiation exceeds 128 active instances";
+const GROWING_PAST_LIMIT: &str =
+    "recursive generic instantiation exceeds the crate's `recursion_limit`";
 const TOO_LONG: &str = "generic instantiation exceeds the type length limit";
 const TOO_MANY: &str = "generic instantiation exceeds its instance limit";
 const WORK_LIMIT: &str = "generic instantiation exceeds its work limit";
@@ -2324,7 +2327,9 @@ impl Walk<'_> {
         }
         let active = self.active.entry(def).or_insert(0);
         *active += 1;
-        let message = match *active > MAX_ACTIVE {
+        let limit = self.typed.types.recursion_limit.max(MAX_ACTIVE);
+        let message = match *active > limit {
+            true if limit > MAX_ACTIVE => Some(GROWING_PAST_LIMIT),
             true => Some(GROWING),
             false if self.lengths.exceeded(&self.typed.types, targs) => Some(TOO_LONG),
             false => None,
