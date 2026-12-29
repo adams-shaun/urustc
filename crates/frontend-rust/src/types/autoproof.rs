@@ -24,10 +24,6 @@ pub(super) const AUTO_COMPONENTS: usize = 1 << 16;
 /// known.
 const SPREAD: u32 = 1 << 14;
 const SPREAD_LEVEL: u32 = 8;
-/// The nesting below its goal at which a structural proof's component
-/// overflows rustc's recursion limit (128): `S126(S125(..(S0(u8))))`
-/// meets an auto trait, `S127(..)` does not.
-pub(super) const AUTO_DEPTH: u32 = 128;
 
 /// What an active goal keeps to be taken off ([`Body::leave_goal`]).
 pub(super) struct Entered {
@@ -96,7 +92,7 @@ impl Body<'_, '_> {
                 }
             }
             depth += 1;
-            if depth > AUTO_DEPTH {
+            if depth > self.cx.out.types.recursion_limit {
                 return Some(false);
             }
             group = parent;
@@ -194,7 +190,7 @@ impl Body<'_, '_> {
     /// `traits/inductive-overflow/simultaneous`: `impl<T: A> B for T` and
     /// `impl<T: B> A for T` for an integer variable committed conditions
     /// forever, no complete goal repeating). An auto trait's own ancestor
-    /// check reports a complete chain first ([`AUTO_DEPTH`]; `cycle-swap`).
+    /// check reports a complete chain first ([`Body::auto_ancestor`]; `cycle-swap`).
     pub(super) fn condition_nesting(
         &mut self,
         node: NodeId,
@@ -204,8 +200,8 @@ impl Body<'_, '_> {
         let parent = self.autos.nesting.get(&self.autos.group);
         let level = parent.map_or(0, |p| p.level) + 1;
         let limit = match self.cx.out.traits.is_auto(trait_def) {
-            true => AUTO_DEPTH + 2,
-            false => super::assoc::PROJECTION_DEPTH,
+            true => self.cx.out.types.recursion_limit.saturating_add(2),
+            false => self.cx.out.types.recursion_limit,
         };
         if level > limit {
             // Conditions on a number of no type yet only repeat.
@@ -460,10 +456,11 @@ impl Body<'_, '_> {
         // time, where a component overflows one level deeper.
         // rustc caches the global ones; the nesting its other components
         // reach (`height`) bounds where a later proof may reuse this one.
+        let limit = self.cx.out.types.recursion_limit;
         let first = if self.global(self_ty) {
-            AUTO_DEPTH
+            limit
         } else {
-            AUTO_DEPTH + 1
+            limit + 1
         };
         // The frontier's goals, each proved once (a cached frontier
         // repeats its components': `A{k}(A{k-1}<T>, B{k-1}<T>)` doubled).
@@ -776,9 +773,10 @@ impl Body<'_, '_> {
     /// evaluates them; a global component of a non-global parent is a
     /// query of its own.
     fn auto_push(&mut self, stack: &mut Vec<(T, u32)>, kids: &[T], parent_global: bool, room: u32) {
+        let limit = self.cx.out.types.recursion_limit;
         for &k in kids.iter().rev() {
             let fresh = !parent_global && self.global(k);
-            stack.push((k, if fresh { AUTO_DEPTH } else { room - 1 }));
+            stack.push((k, if fresh { limit } else { room - 1 }));
         }
     }
 
@@ -890,10 +888,11 @@ impl Cx<'_> {
             !types.has_params(t) && !types.has_regions(t) && !types.has_projections(t)
         };
         self.forget_rolled();
+        let limit = self.out.types.recursion_limit;
         let first = if global(&self.out.types, ty) {
-            AUTO_DEPTH
+            limit
         } else {
-            AUTO_DEPTH + 1
+            limit + 1
         };
         let mut seen: FxMap<TyId, ()> = FxMap::default();
         let mut stack = vec![(ty, first)];
@@ -1033,7 +1032,7 @@ impl Cx<'_> {
             let parent = global(types, t);
             for &k in kids.iter().rev() {
                 let fresh = !parent && global(types, k);
-                stack.push((k, if fresh { AUTO_DEPTH } else { room - 1 }));
+                stack.push((k, if fresh { limit } else { room - 1 }));
             }
         }
         // Held under no unfinished goal and no assumption of a global

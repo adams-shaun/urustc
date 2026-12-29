@@ -55,10 +55,6 @@ const UNCONSTRAINED_LIFETIME: &str =
 pub(super) const ILL_FORMED: &str = "associated type definition must be well-formed";
 pub const LIFETIME: &str = "associated type lifetime requirement is not satisfied: required lifetime does not outlive its target";
 
-/// The definitions one normalization may substitute in a chain (rustc's
-/// default `recursion_limit`).
-pub(super) const PROJECTION_DEPTH: u32 = 128;
-
 impl Cx<'_> {
     /// Checks a trait's associated type declaration `def` and gives it its
     /// identity projection as its type.
@@ -2223,7 +2219,7 @@ impl super::Typed {
     }
 
     /// `depth` counts the definitions substituted on the way to `ty`: past
-    /// [`PROJECTION_DEPTH`] (or the work budget) the projection stays and
+    /// the crate's `recursion_limit` (or the work budget) the projection stays and
     /// [`Self::normalize_overflow`] is set, as rustc's recursion limit
     /// stops a cyclic or ever-growing definition (E0275).
     ///
@@ -2269,7 +2265,7 @@ impl super::Typed {
                 if kept && let Some(value) = self.types.known_value(def, targs) {
                     return value;
                 }
-                if depth >= PROJECTION_DEPTH {
+                if depth >= self.types.recursion_limit {
                     self.normalize_overflow = true;
                     return self.types.intern(TyKind::Projection {
                         def,

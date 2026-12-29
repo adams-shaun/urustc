@@ -591,6 +591,9 @@ pub struct Types {
     /// What the program is compiled for, which decides the widths of
     /// `usize`, `isize` and pointers.
     pub platform: Platform,
+    /// The crate's `recursion_limit`: how deep proofs, definitions and
+    /// dereferences nest.
+    pub recursion_limit: u32,
     kinds: Vec<TyKind>,
     /// Per type, its [`SIZED`] and [`WELL_FORMED`] bits, derived from its
     /// children's bits when it is interned. Children are interned first, so
@@ -707,8 +710,7 @@ pub struct Types {
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
 census!(Types {
     carried: kinds flags lists map list_map instances values value_map objects closures;
-    dropped: platform rolled rolled_contracts rolled_lists rollbacks erased settled
-       ;
+    dropped: platform recursion_limit rolled rolled_contracts rolled_lists rollbacks erased settled;
     numbers: unsized_params families aggregates patterns;
     guarded: fn_traits closure_envs resized_params unsized_adts tail_params fixed_tails stale_sizes item_marker
         opaque_order quiet hidden sealed reveals earlier listed_earlier early_envs listed
@@ -849,6 +851,7 @@ impl Types {
     pub fn new() -> Types {
         let mut types = Types {
             platform: Platform::default(),
+            recursion_limit: crate::expand::RECURSION_LIMIT,
             kinds: Vec::new(),
             flags: Vec::new(),
             lists: vec![0],

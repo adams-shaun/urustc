@@ -2325,6 +2325,7 @@ impl<'a> Cx<'a> {
         let (features, requests) = features::Features::of(k, expansion);
         let index = index_refs(k, features.any(Feature::InherentAssociatedTypes));
         let mut out = Typed::new(k, expansion.config.platform);
+        out.types.recursion_limit = expansion.recursion_limit;
         out.requests = requests;
         out.def_ty = vec![NONE; k.defs.len()].into();
         Cx::over(k, expansion, features, (index, def_positions(k)), out)
@@ -2964,7 +2965,8 @@ impl Cx<'static> {
         let expansion: &'static crate::expand::State = origin.expansion;
         let (features, _) = features::Features::of(k, expansion);
         let index = (RefIndex::default(), FxMap::default());
-        let out = Typed::hollow(k, expansion.config.platform);
+        let mut out = Typed::hollow(k, expansion.config.platform);
+        out.types.recursion_limit = expansion.recursion_limit;
         let mut cx = Cx::over(k, expansion, features, index, out);
         cx.semantics = origin.semantics;
         cx.constants_view = origin.constants;

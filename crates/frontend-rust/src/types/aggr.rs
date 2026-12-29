@@ -1995,6 +1995,9 @@ impl Body<'_, '_> {
                 _ => break,
             }
         }
+        // rustc stops at the type that has the field or element, so the last
+        // dereference is not counted.
+        self.check_derefs(node, (count as usize).saturating_sub(1))?;
         if count > 0 {
             // A known adjusted base type is interned with its adjustment
             // (fixture `references/accept-borrow-index`), but a

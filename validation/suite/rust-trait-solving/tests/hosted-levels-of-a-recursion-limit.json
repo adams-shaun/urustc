@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-levels-of-a-recursion-limit/main.rs",
+  "source_sha256": "2b2a0e082e3b151c6f712ee163efd01df85f741bf4ad9a99a28dd0ec2eb96f20",
+  "opponents": [
+    {
+      "cfg": "references",
+      "oracle": "reached the recursion limit while auto-dereferencing"
+    },
+    {
+      "cfg": "overloaded",
+      "oracle": "reached the recursion limit while auto-dereferencing"
+    },
+    {
+      "cfg": "field",
+      "oracle": "reached the recursion limit while auto-dereferencing"
+    },
+    {
+      "cfg": "element",
+      "oracle": "reached the recursion limit while auto-dereferencing"
+    },
+    {
+      "cfg": "coerced",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "proof",
+      "oracle": "trait implementation candidate work budget exhausted"
+    }
+  ],
+  "stdout": "ten\n2\nreferences\n10\n"
+}

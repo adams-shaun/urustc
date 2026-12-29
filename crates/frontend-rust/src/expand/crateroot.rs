@@ -12,7 +12,10 @@ use crate::names::{self, walk};
 type RootAttributes = (u32, Option<(String, u32)>, (bool, bool, bool));
 
 /// The default `recursion_limit`.
-const RECURSION_LIMIT: u32 = 128;
+pub const RECURSION_LIMIT: u32 = 128;
+/// The highest limit that typing follows: this compiler's threads have
+/// stacks of one size.
+pub(super) const MOST_RECURSION: u32 = 1 << 12;
 
 pub(super) fn file_name_stem(file_name: &str) -> Option<String> {
     if file_name == "<anon>" {

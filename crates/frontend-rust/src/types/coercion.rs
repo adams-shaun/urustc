@@ -1031,7 +1031,7 @@ impl<'c, 'a> Body<'c, 'a> {
     /// more) whose referent unifies with `y`, with its count.
     fn deref_unifying(&mut self, x: T, y: T) -> Option<(T, u8)> {
         let mut current = x;
-        for derefs in 2..=u8::MAX {
+        for derefs in 2..=self.most_derefs() as u8 + 1 {
             match self.view(current) {
                 View::Reference(_, _, inner) => current = inner,
                 _ => return None,
@@ -1071,7 +1071,11 @@ impl<'c, 'a> Body<'c, 'a> {
     fn deref_depth(&mut self, x: T, y: T) -> u32 {
         let (dx, _) = self.reference_layers(x);
         let (dy, open) = self.reference_layers(y);
-        if open || dx <= dy { 0 } else { dx - dy }
+        // More than the recursion limit are none (E0055).
+        match dx.saturating_sub(dy) {
+            derefs if open || derefs as usize > self.most_derefs() => 0,
+            derefs => derefs,
+        }
     }
 
     /// `t` after `derefs` of its leading references.
@@ -1110,7 +1114,7 @@ impl<'c, 'a> Body<'c, 'a> {
     pub(super) fn deref_coercion(&mut self, x: T, y: T, mutable: bool) -> Option<(T, u8)> {
         let y = self.resolve(y).map(T::canon)?;
         let mut current = x.as_canon()?;
-        for derefs in 2..=u8::MAX {
+        for derefs in 2..=self.most_derefs() as u8 + 1 {
             match self.cx.out.types.kind(current) {
                 TyKind::Reference {
                     mutable: m,

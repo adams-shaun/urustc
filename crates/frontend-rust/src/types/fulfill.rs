@@ -102,6 +102,8 @@ struct Search<'s, G, S> {
     /// what it found ([`HELD`] or [`REFUSED`]).
     leaning: Provisional,
     evaluations: u32,
+    /// The crate's `recursion_limit`.
+    limit: u32,
 }
 
 impl<G: Copy + Eq + Hash, S: Goals<G>> Search<'_, G, S> {
@@ -201,7 +203,7 @@ impl<G: Copy + Eq + Hash, S: Goals<G>> Search<'_, G, S> {
     /// search went too far.
     fn evaluate(&mut self, levels: &mut Vec<Level>, at: u32) -> TResult<bool> {
         self.evaluations += 1;
-        if self.evaluations > EVALUATIONS || levels.len() > super::autoproof::AUTO_DEPTH as usize {
+        if self.evaluations > EVALUATIONS || levels.len() > self.limit as usize {
             return Ok(false);
         }
         let Some((next, end)) = self.conditions(at)? else {
@@ -249,9 +251,7 @@ impl<G: Copy + Eq + Hash, S: Goals<G>> Search<'_, G, S> {
             let Some((first, end)) = self.conditions(goal)? else {
                 return Ok(false);
             };
-            if first < end && depth > super::autoproof::AUTO_DEPTH
-                || kept.len() > super::autoproof::AUTO_COMPONENTS
-            {
+            if first < end && depth > self.limit || kept.len() > super::autoproof::AUTO_COMPONENTS {
                 return Ok(false);
             }
             index.resize(self.goals.len(), NONE);
@@ -365,6 +365,7 @@ impl Cx<'_> {
             goal,
         ];
         let recorded = self.proofs.needs.as_ref().map_or(0, Vec::len);
+        let limit = self.out.types.recursion_limit;
         let mut source = Prover { cx: self, env, at };
         let held = Search {
             source: &mut source,
@@ -373,6 +374,7 @@ impl Cx<'_> {
             edges: Vec::new(),
             leaning: Provisional::default(),
             evaluations: 0,
+            limit,
         }
         .fulfills(&roots);
         if let (Some(needs), Ok(false)) = (&mut self.proofs.needs, &held) {
@@ -602,6 +604,7 @@ mod tests {
             edges: Vec::new(),
             leaning: Provisional::default(),
             evaluations: 0,
+            limit: crate::expand::RECURSION_LIMIT,
         };
         let roots = [Ask::Sized(0), Ask::Marker(0)];
         search.fulfills(&roots).expect("no error")

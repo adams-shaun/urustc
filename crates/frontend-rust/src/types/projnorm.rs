@@ -5,7 +5,7 @@
 //! inference leaves unsettled. Declaration-level normalization is
 //! [`super::assoc`]'s.
 
-use super::assoc::{AMBIGUOUS_EQUALITY, OVERFLOW, PROJECTION_DEPTH, same_erased};
+use super::assoc::{AMBIGUOUS_EQUALITY, OVERFLOW, same_erased};
 use super::body::{Body, PFact};
 use super::infer::{Projection, T, VarKind, View};
 use super::traits::TraitRef;
@@ -293,6 +293,11 @@ impl Body<'_, '_> {
         t
     }
 
+    /// Whether `depth` substitutions are too many for the crate.
+    fn too_deep(&self, depth: u32) -> bool {
+        depth >= self.cx.out.types.recursion_limit
+    }
+
     /// [`Body::settle_projection`] of any projection.
     pub(super) fn settle_one(&mut self, at: u32, watch: bool) -> TResult<bool> {
         let p = match self.inf.projections.get(at as usize) {
@@ -487,7 +492,7 @@ impl Body<'_, '_> {
             }
             // The projections the definition brought are one substitution
             // deeper: a cyclic or growing definition stops at the limit.
-            if self.inf.projections.len() > mark && p.depth + 1 >= PROJECTION_DEPTH {
+            if self.inf.projections.len() > mark && self.too_deep(p.depth + 1) {
                 return Err(self.error(self.root, OVERFLOW));
             }
             // An equality's normal form disagrees with its value at the

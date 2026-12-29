@@ -60,8 +60,10 @@ const NO_PREPARED_TYPE: &str = "qualified trait has no prepared associated type"
 const AMBIGUOUS_SHORTHAND: &str =
     "ambiguous shorthand associated type; qualify the intermediate type";
 const METHOD_KIND: &str = "method argument has the wrong generic kind";
-/// The most receiver dereferences a probe considers.
-pub(super) const MAX_DEREFS: usize = 64;
+/// The most dereferences whose count a pick can keep, whatever the crate's
+/// `recursion_limit`.
+const MOST_DEREFS: u32 = 250;
+const TOO_MANY_DEREFS: &str = "reached the recursion limit while auto-dereferencing";
 
 /// Where a selected method came from.
 pub use super::semantic::Origin;
@@ -412,6 +414,7 @@ impl Body<'_, '_> {
         let mut unready = Unready::default();
         loop {
             self.builtin_steps(t, &mut steps)?;
+            self.check_derefs(node, steps.len() - 1)?;
             // A local object's arguments the pending goals decide first
             // (`let q: &dyn A<_> = &4u8; q.a()`: its candidates are the
             // object's).
@@ -477,7 +480,7 @@ impl Body<'_, '_> {
             let last = *steps.last().expect("a receiver step");
             let derefs = (steps.len() - 1 - from) as u8;
             match self.receiver_deref(node, last, derefs)? {
-                Some(referent) if steps.len() < MAX_DEREFS => {
+                Some(referent) => {
                     (t, from) = (referent, steps.len());
                     continue;
                 }
@@ -610,11 +613,28 @@ impl Body<'_, '_> {
         }
     }
 
+    /// The dereferences that the crate's `recursion_limit` lets one
+    /// expression make by itself.
+    pub(super) fn most_derefs(&self) -> usize {
+        self.cx.out.types.recursion_limit.min(MOST_DEREFS) as usize
+    }
+
+    /// Refuses `count` automatic dereferences at `node` if they are too many
+    /// (rustc's E0055).
+    pub(super) fn check_derefs(&self, node: NodeId, count: usize) -> TResult<()> {
+        match count > self.most_derefs() {
+            true => Err(self.error(node, TOO_MANY_DEREFS)),
+            false => Ok(()),
+        }
+    }
+
     /// Pushes receiver type `t`'s builtin autoderef steps onto `steps`:
     /// `t`, then each reference's referent, to a known type
-    /// ([`Body::known_receiver`]).
+    /// ([`Body::known_receiver`]). It stops one step past the limit, which
+    /// [`Body::check_derefs`] then reports.
     pub(super) fn builtin_steps(&mut self, mut t: T, steps: &mut Vec<T>) -> TResult<()> {
         let (mut normalized, mut resolved) = (false, false);
+        let most = self.most_derefs() + 1;
         loop {
             let v = self.view(t);
             // A step that is a pending projection's value normalizes first
@@ -661,12 +681,12 @@ impl Body<'_, '_> {
             }
             steps.push(t);
             match v {
-                View::Reference(_, _, inner) if steps.len() < MAX_DEREFS => t = inner,
+                View::Reference(_, _, inner) if steps.len() <= most => t = inner,
                 // alloc's `Box` steps builtin (rustc's `builtin_deref`
                 // in autoderef).
                 View::Adt(def, targs)
                     if def == self.cx.k.owned_box_def()
-                        && steps.len() < MAX_DEREFS
+                        && steps.len() <= most
                         && self.inf.child_count(targs, &self.cx.out.types) > 0 =>
                 {
                     t = self.inf.child(targs, &self.cx.out.types, 0);

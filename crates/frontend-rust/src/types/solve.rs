@@ -41,11 +41,8 @@ pub const PARENT: &str = "selected projection parent requirements are not satisf
 /// A failed goal whose inferred argument an assumption gives as a
 /// projection the argument does not normalize to.
 pub const NEEDS_NORMALIZATION: &str = "associated type projection requires normalization";
-/// A trait search past [`DEPTH`] or [`MAX_WORK`].
+/// A trait search past the crate's `recursion_limit` or [`MAX_WORK`].
 pub(super) const EXHAUSTED: &str = "trait implementation candidate work budget exhausted";
-/// How deep below its goal an impl condition may nest (rustc's default
-/// `recursion_limit`): a longer chain proves nothing.
-pub(super) const DEPTH: u32 = 127;
 /// The most candidate evaluations of one selection query (a depth-0
 /// [`Body::select_goal`] with its nested impl conditions).
 pub const MAX_WORK: u64 = 1_000_000;
@@ -2018,10 +2015,11 @@ impl Body<'_, '_> {
             self.search_site = commit.map_or(self.root, |c| c.node);
         }
         self.trait_work += 1;
-        if self.trait_work > MAX_WORK || depth > DEPTH {
+        let deep = depth >= self.cx.out.types.recursion_limit;
+        if self.trait_work > MAX_WORK || deep {
             // A chain of auto trait goals that differ in their regions is
             // its commits' to judge ([`Body::committed_auto_cycle`]).
-            if depth > DEPTH && self.cx.out.traits.is_auto(trait_def) {
+            if deep && self.cx.out.traits.is_auto(trait_def) {
                 return Ok(Outcome::Ambiguous);
             }
             return Err(self.error(self.search_site, EXHAUSTED));
@@ -2880,7 +2878,7 @@ impl Body<'_, '_> {
         }
         // A chain of equalities as deep as the limit is a cycle or grows
         // (each selection repeated the whole chain, unbounded in time).
-        if depth + 1 >= super::assoc::PROJECTION_DEPTH {
+        if depth + 1 >= self.cx.out.types.recursion_limit {
             self.equality_overflow = true;
             return;
         }

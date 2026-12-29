@@ -22,7 +22,7 @@ use super::extent::census;
 use super::quantified::{local_slot, own_regions};
 use super::regionnorm::bind_kept;
 use super::settled::Lifetimes;
-use super::solve::{DEPTH, EXHAUSTED};
+use super::solve::EXHAUSTED;
 use super::traits::{TraitRef, match_concrete};
 use super::ty::{Binders, List, Region, Subst, TyId, TyKind, Types};
 use super::{Cx, TResult};
@@ -1878,7 +1878,7 @@ impl Cx<'_> {
         if self.proofs.work > MAX_WORK {
             return Err(self.error(file, node, EXHAUSTED));
         }
-        if depth > DEPTH {
+        if depth >= self.out.types.recursion_limit {
             return Err(self.error(file, node, EXHAUSTED));
         }
         if self.out.traits.is_equality(trait_def) {

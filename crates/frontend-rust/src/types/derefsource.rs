@@ -37,7 +37,7 @@
 use super::TResult;
 use super::body::{Body, Expect, PFact};
 use super::infer::{Projection, T, VarKind, View};
-use super::method::{MAX_DEREFS, NO_METHOD};
+use super::method::NO_METHOD;
 use super::solve::{self, Outcome};
 use super::traits::Lang;
 use super::ty::{List, Subst, TyKind};
@@ -680,10 +680,11 @@ impl Body<'_, '_> {
         mutable: bool,
     ) -> TResult<bool> {
         let (mut current, mut derefs) = (x, 1u8);
-        for k in 0..STEP_COERCE {
+        let most = self.most_derefs() as u8;
+        for k in 0..STEP_COERCE.min(most) {
             while !self.meets_target(current, y, open) {
                 match self.view(current) {
-                    View::Reference(m, _, inner) if (m || !mutable) && derefs < u8::MAX => {
+                    View::Reference(m, _, inner) if (m || !mutable) && derefs <= most => {
                         current = inner;
                         derefs += 1;
                     }
@@ -691,7 +692,7 @@ impl Body<'_, '_> {
                     // of `self`.
                     View::Adt(def, targs)
                         if def == self.cx.k.owned_box_def()
-                            && derefs < u8::MAX
+                            && derefs <= most
                             && self.inf.child_count(targs, &self.cx.out.types) > 0 =>
                     {
                         current = self.inf.child(targs, &self.cx.out.types, 0);
@@ -711,7 +712,11 @@ impl Body<'_, '_> {
                 self.open_reborrow(node, (from, to), mutable, (current, y, derefs))?;
                 return Ok(true);
             }
-            if !self.derefs_overloaded(current) || !self.implements_deref(current)? {
+            // (`&T` implements `Deref` too, which starts no count again.)
+            if derefs > most
+                || !self.derefs_overloaded(current)
+                || !self.implements_deref(current)?
+            {
                 return Ok(false);
             }
             let (_, result) = self.step_call(
@@ -1034,7 +1039,7 @@ impl Body<'_, '_> {
     /// except that edition 2015 only warns of an undecided pointee
     /// (rustc's `tyvar_behind_raw_pointer`).
     fn ends_unknown(&mut self, mut t: T) -> TResult<Receiver> {
-        for _ in 0..MAX_DEREFS {
+        for _ in 0..self.most_derefs() {
             t = match self.view(t) {
                 View::Var(_) => {
                     let open = self.is_general(t) && !self.has_pending_family_projection(t);
@@ -1103,7 +1108,7 @@ impl Body<'_, '_> {
         };
         let mark = self.inf.projections.len();
         let mut target = self.normalize_one(&p);
-        for _ in 0..MAX_DEREFS {
+        for _ in 0..self.most_derefs() {
             let Some(t) = target else { break };
             let at = self.inf.shallow(t);
             if !matches!(self.view(at), View::Var(_)) {

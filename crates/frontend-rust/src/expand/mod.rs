@@ -72,6 +72,7 @@ pub use attrs::AttrMacro;
 pub use builtins::Builtin;
 
 use attrs::AttrWork;
+pub use crateroot::RECURSION_LIMIT;
 use crateroot::{file_name_stem, resolve_crate_name, root_attributes};
 pub use inject::injected_prelude;
 use inject::{
@@ -602,6 +603,8 @@ pub struct State {
     pub deprecated_suggestion: bool,
     /// `#![feature(decl_macro)]`: `macro` items.
     decl_macro: bool,
+    /// The crate's `#![recursion_limit]`.
+    pub recursion_limit: u32,
     /// The first local macro's `#[deprecated]` attribute, by unit and
     /// offset.
     pub deprecated_attr: Option<(u32, u32)>,
@@ -1939,6 +1942,7 @@ pub fn expand_crate(
         staged: false,
         deprecated_suggestion: false,
         decl_macro: false,
+        recursion_limit: RECURSION_LIMIT,
         macro_use_prelude: FxMap::default(),
         exported: Vec::new(),
         made_exports: Vec::new(),
@@ -1959,6 +1963,7 @@ pub fn expand_crate(
     state.staged = staged;
     state.deprecated_suggestion = suggestion;
     state.decl_macro = decl_macro;
+    state.recursion_limit = recursion_limit.min(crateroot::MOST_RECURSION);
     let crate_name = resolve_crate_name(crate_name, attr_name, stem)?;
     // A `no_core` crate has no builtin macro prelude.
     let builtins: &[NameId] = if loaded.no_core { &[] } else { &builtin_names };

@@ -760,6 +760,12 @@ has two conditions like itself, each of those has two more, and 128 levels are
 never reached. Count the conditions below one use as well, and report an error
 past a limit that no real program comes near.
 
+The depth limit is the crate's `recursion_limit`, 128 unless it says otherwise.
+[The same number](../../validation/suite/rust-trait-solving/tests/spec/hosted-levels-of-a-recursion-limit/main.rs)
+bounds normalization and the dereferences that one method call, field, index or
+coercion makes by itself. A crate can lower it too: with a limit of 8, a ninth
+such dereference is an error although the type has it.
+
 Record formation requirements on the written type before normalization.
 A projection can reduce to `u8` while an inner reference still has to outlive
 an outer borrow. Test both a static input and a short local borrow at the

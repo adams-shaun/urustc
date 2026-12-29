@@ -671,14 +671,14 @@ impl Cx<'_> {
         unnamed: bool,
         proved: &mut FxMap<TyId, ()>,
     ) -> Option<bool> {
-        use super::autoproof::{AUTO_COMPONENTS, AUTO_DEPTH};
+        use super::autoproof::AUTO_COMPONENTS;
         let types = &self.out.types;
         // Per aggregate visit, its arguments and the frame they are under.
         let mut frames: Vec<(super::ty::List, u32)> = Vec::new();
         // Each component with its frame and the nesting it has left, or
         // (`room` DONE) the end of a parameter-free component's subtree.
         const DONE: u32 = u32::MAX;
-        let mut stack: Vec<(TyId, u32, u32)> = vec![(ty, NONE, AUTO_DEPTH)];
+        let mut stack: Vec<(TyId, u32, u32)> = vec![(ty, NONE, types.recursion_limit)];
         let mut seen: FxMap<(TyId, u32), ()> = FxMap::default();
         while let Some((t, frame, room)) = stack.pop() {
             if room == DONE {
