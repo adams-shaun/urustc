@@ -9,27 +9,27 @@
   "opponents": [
     {
       "cfg": "ARRAY",
-      "oracle": "file crate core[core_1_101_4fe8] body 1760 site 0: 0: values of the type are too big for the target architecture"
+      "oracle": "values of the type are too big for the target architecture"
     },
     {
       "cfg": "STRUCT",
-      "oracle": "file crate core[core_1_101_4fe8] body 1760 site 0: 0: values of the type are too big for the target architecture"
+      "oracle": "values of the type are too big for the target architecture"
     },
     {
       "cfg": "ENUM",
-      "oracle": "file crate core[core_1_101_4fe8] body 1760 site 0: 0: values of the type are too big for the target architecture"
+      "oracle": "values of the type are too big for the target architecture"
     },
     {
       "cfg": "TUPLE",
-      "oracle": "file crate core[core_1_101_4fe8] body 1761 site 0: 0: values of the type are too big for the target architecture"
+      "oracle": "values of the type are too big for the target architecture"
     },
     {
       "cfg": "EMPTY",
-      "oracle": "file crate core[core_1_101_4fe8] body 1760 site 0: 0: values of the type are too big for the target architecture"
+      "oracle": "values of the type are too big for the target architecture"
     },
     {
       "cfg": "ALIGNED",
-      "oracle": "file crate core[core_1_101_4fe8] body 1760 site 0: 0: values of the type are too big for the target architecture"
+      "oracle": "values of the type are too big for the target architecture"
     },
     {
       "cfg": "LENGTH",
@@ -53,7 +53,7 @@
     },
     {
       "cfg": "INSTANCE",
-      "oracle": "file crate core[core_1_101_4fe8] body 1760 site 0: 0: values of the type are too big for the target architecture"
+      "oracle": "values of the type are too big for the target architecture"
     },
     {
       "cfg": "REACHED",

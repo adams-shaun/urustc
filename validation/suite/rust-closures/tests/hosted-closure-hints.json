@@ -34,7 +34,7 @@
     },
     {
       "cfg": "OWNER",
-      "oracle": "the `optimize` attribute can only be applied to functions with a body"
+      "oracle": "`#[optimize]` attribute cannot be used on expressions"
     }
   ],
   "lowir_checks": [

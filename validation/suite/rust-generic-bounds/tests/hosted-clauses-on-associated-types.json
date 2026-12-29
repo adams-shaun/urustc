@@ -13,7 +13,7 @@
     },
     {
       "cfg": "every_lifetime",
-      "oracle": "trait argument lifetime requirement is not satisfied: required lifetime does not outlive its target"
+      "oracle": "trait argument does not satisfy its declaration requirements"
     },
     {
       "cfg": "swapped",

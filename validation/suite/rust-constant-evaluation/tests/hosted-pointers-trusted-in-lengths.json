@@ -33,11 +33,11 @@
     },
     {
       "cfg": "BYTES",
-      "oracle": "file crate core[core_1_101_4fe8] body 1934 site 0: 0: constant memory access is unaligned"
+      "oracle": "constant memory access is unaligned"
     },
     {
       "cfg": "OVERLAPPING",
-      "oracle": "file crate core[core_1_101_4fe8] body 2060 site 0: 0: constant copy of overlapping memory ranges"
+      "oracle": "constant copy of overlapping memory ranges"
     },
     {
       "cfg": "GENERIC",
