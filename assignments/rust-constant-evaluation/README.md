@@ -247,6 +247,10 @@ that no constant depends on the hash, and they become its numbers in the
 program's data. [Comparing two](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-type-ids/main.rs)
 asks which type all the words name.
 
+[No value has an empty type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-empty-types-in-constants/main.rs).
+A union's field or a pointer may name a place of one, but reading that place
+is an error, also when nothing uses the result.
+
 [A body runs only when the constants it names have values](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-required-constants/main.rs),
 those on a path that it does not take included. An operation there may go
 wrong, but naming a constant whose value is an error is itself one. This also

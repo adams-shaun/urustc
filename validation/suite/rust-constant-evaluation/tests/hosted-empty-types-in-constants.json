@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-empty-types-in-constants/main.rs",
+  "source_sha256": "9bf145519937dbeb1664b1f402ee06fd905971483219e71a4008dabc2729fb87",
+  "opponents": [
+    {
+      "cfg": "UNION",
+      "oracle": "constant value has a type without values"
+    },
+    {
+      "cfg": "UNUSED",
+      "oracle": "constant value has a type without values"
+    },
+    {
+      "cfg": "THROUGH_POINTER",
+      "oracle": "constant value has a type without values"
+    },
+    {
+      "cfg": "ARGUMENT",
+      "oracle": "constant value has a type without values"
+    },
+    {
+      "cfg": "PART",
+      "oracle": "constant value has a type without values"
+    },
+    {
+      "cfg": "ELEMENTS",
+      "oracle": "constant value has a type without values"
+    },
+    {
+      "cfg": "LENGTH",
+      "oracle": "constant value has an uninhabited type"
+    }
+  ],
+  "stdout": "3 0 2 false\n"
+}

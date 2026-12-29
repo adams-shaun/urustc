@@ -113,6 +113,8 @@ pub(super) const SHIFT: &str = "constant shift amount is out of range";
 /// `MIN % -1` (`MIN / -1` is an overflow).
 const REMAINDER: &str = "constant signed division overflows";
 pub(super) const OUT_OF_BOUNDS: &str = "constant index is out of bounds";
+/// A read of a union's field or through a pointer: nothing has such a value.
+const EMPTY_TYPE: &str = "constant value has a type without values";
 /// A read of a function's, a method table's or a type's identity.
 pub(super) const NO_DATA: &str = "constant pointer refers to no data";
 /// An element of a raw pointer's slice further away than an object is long.
@@ -975,7 +977,10 @@ impl Lower<'_> {
                 || self.int_shape(t).is_some()
                 || float_bytes(t).is_some())
         {
-            return Ok(());
+            return match self.typed.layouts.get(t).is_inhabited() {
+                true => Ok(()),
+                false => Err(Stop::Fault(EMPTY_TYPE)),
+            };
         }
         if read.iter().any(|w| w.pointer_bytes().is_some()) {
             return Err(Stop::Fault(POINTER_BYTES));
