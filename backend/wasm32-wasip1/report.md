@@ -1,15 +1,15 @@
 # WASI backend performance
 
-Measured `7acb7850c23494116f6b41d0134ea4567229e447` on AMD EPYC 9V74 80-Core Processor. [CI run and raw observations](https://github.com/urustc/urustc/actions/runs/52422796166)
+Measured `d0c3ed3a7c69c066fd3838a316a724471b4af2d5` on Intel(R) Xeon(R) 6975P-C. [CI run and raw observations](https://github.com/urustc/urustc/actions/runs/52429661755)
 
 ### Portable public benchmarks on wasm32-wasip1
 
 | Program | Runtime speedup vs Clang O3 |
 | --- | ---: |
-| Prolangs-C++/primes | 0.87× |
-| Stanford/Bubblesort | 0.96× |
-| Stanford/FloatMM | 2.11× |
-| Stanford/Puzzle | 0.99× |
-| Stanford/Treesort | 1.07× |
+| Prolangs-C++/primes | 1.00× |
+| Stanford/Bubblesort | 0.83× |
+| Stanford/FloatMM | 1.76× |
+| Stanford/Puzzle | 0.86× |
+| Stanford/Treesort | 1.00× |
 
 The badge gives the geometric mean of the per-program CPU speedups.
