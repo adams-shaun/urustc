@@ -16,7 +16,6 @@ use std::collections::{HashMap, HashSet};
 
 use crate::attr::{AttrError, AttrErrorKind};
 use crate::diagnostics::SourceError;
-use crate::isa::cpus::usual;
 use crate::isa::features::{Features, Stability, Table};
 use crate::lexer::{Lexer, Punct, TokenKind, keyword};
 use crate::literal::{self, Literal, LiteralErrorKind};
@@ -284,16 +283,9 @@ impl Config {
         let table = Table::of(self.platform);
         let told = self.values.entry("target_feature".into()).or_default();
         told.retain(|name| &**name == STATIC_C);
-        let stable = |name| {
-            let at = table.index(name).expect("a feature of the table");
-            table.stability(at) == Stability::Stable
-        };
-        let names = set.names(table).into_iter();
-        told.extend(
-            names
-                .filter(|&name| unstable || stable(name))
-                .map(Box::from),
-        );
+        let shown = |&at: &usize| unstable || table.stability(at) == Stability::Stable;
+        let shown = set.places().filter(shown);
+        told.extend(shown.map(|at| Box::from(table.name(at))));
     }
 
     /// Says whether programs have the C library in them.
@@ -322,7 +314,7 @@ impl Config {
             ..Config::default()
         };
         platform.target().configure(&mut config);
-        config.set_features(usual(platform), false);
+        config.set_features(Table::of(platform).usual(), false);
         config.insert_value("panic", "abort");
         for option in custom {
             match &option.value {

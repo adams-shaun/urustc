@@ -45,23 +45,13 @@ pub fn processor(platform: Platform, name: &str) -> Option<Features> {
     Some(Table::of(platform).set(features.split_whitespace()))
 }
 
-/// The features of the processor that `platform`'s crates are compiled for
-/// if the command line names none.
-pub fn usual(platform: Platform) -> Features {
-    let name = match platform {
-        Platform::X86_64Linux => "x86-64",
-        Platform::AArch64Linux | Platform::Wasm32Wasi => "generic",
-    };
-    processor(platform, name).expect("a processor of the table")
-}
-
 /// The features that the code of every crate for `platform` relies on: those
 /// of its calling convention, and all that its instructions are of.
 fn needed(platform: Platform) -> Features {
     match platform {
         Platform::X86_64Linux => Table::of(platform).set(["sse2", "x87"]),
         Platform::AArch64Linux => Table::of(platform).set(["neon"]),
-        Platform::Wasm32Wasi => usual(platform),
+        Platform::Wasm32Wasi => Table::of(platform).usual(),
     }
 }
 
@@ -107,8 +97,8 @@ pub fn changed(
             }
         }
     }
-    if let Some(&name) = needed(platform).without(set).names(table).first() {
-        return Err(Refusal::Needed(name));
+    if let Some(at) = needed(platform).without(set).places().next() {
+        return Err(Refusal::Needed(table.name(at)));
     }
     if table.has(set, ATOMICS) {
         return Err(Refusal::Unsupported(ATOMICS));
@@ -566,13 +556,18 @@ mod tests {
 
     fn asked(platform: Platform, words: &str) -> Result<(Features, Vec<Doubt>), Refusal> {
         let words: Vec<&str> = words.split(',').collect();
-        changed(platform, usual(platform), &words)
+        changed(platform, Table::of(platform).usual(), &words)
     }
 
     #[test]
     fn every_processor_has_known_features() {
         for platform in Platform::ALL {
             let table = Table::of(platform);
+            let usual = match platform {
+                Platform::X86_64Linux => "x86-64",
+                Platform::AArch64Linux | Platform::Wasm32Wasi => "generic",
+            };
+            assert_eq!(processor(platform, usual), Some(table.usual()));
             for (names, features) in [X86, AARCH64, WASM][platform as usize] {
                 for feature in features.split_whitespace() {
                     assert!(table.index(feature).is_some(), "{names}: {feature}");
@@ -602,7 +597,7 @@ mod tests {
     fn what_code_needs_stays() {
         let x86 = Platform::X86_64Linux;
         assert_eq!(asked(x86, "-sse2"), Err(Refusal::Needed("sse2")));
-        assert_eq!(asked(x86, "-sse,+sse2").unwrap().0, usual(x86));
+        assert_eq!(asked(x86, "-sse,+sse2").unwrap().0, Table::of(x86).usual());
         let arm = Platform::AArch64Linux;
         assert_eq!(asked(arm, "-neon"), Err(Refusal::Needed("neon")));
         assert_eq!(asked(arm, "+paca"), Err(Refusal::Tied("paca", "pacg")));

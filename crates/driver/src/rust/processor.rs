@@ -3,7 +3,7 @@
 
 use urc_frontend_rust::configuration::Platform;
 use urc_frontend_rust::isa::cpus::{self, Doubt, Refusal};
-use urc_frontend_rust::isa::features::Features;
+use urc_frontend_rust::isa::features::{Features, Table};
 
 use super::platform::HOST;
 use super::report;
@@ -20,8 +20,10 @@ pub fn features(
     name: Option<&str>,
     changes: &[String],
 ) -> Result<(Features, Vec<Doubt>), String> {
+    let usual = Table::of(platform).usual();
     let set = match name {
-        None => cpus::usual(platform),
+        None if changes.is_empty() => return Ok((usual, Vec::new())),
+        None => usual,
         Some("native") if platform == HOST => {
             native().ok_or("`-C target-cpu=native`: this computer's features are not known")?
         }
@@ -110,7 +112,7 @@ fn native() -> Option<Features> {
         "sve2-sm4" "tme");
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     let known: [(&str, bool); 0] = return None;
-    let table = urc_frontend_rust::isa::features::Table::of(HOST);
+    let table = Table::of(HOST);
     let own = known.iter().filter(|(_, has)| *has).map(|&(name, _)| name);
-    Some(cpus::usual(HOST).union(table.set(own)))
+    Some(table.usual().union(table.set(own)))
 }

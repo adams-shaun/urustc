@@ -321,13 +321,33 @@ impl Features {
         Features(self.0 & !other.0)
     }
 
-    /// The names of the features in `table`, in its order.
-    pub fn names(self, table: Table) -> Vec<&'static str> {
-        (0..table.rows().len())
-            .filter(|at| self.0 & (1 << at) != 0)
-            .map(|at| table.name(at))
-            .collect()
+    /// The places of the features in their table.
+    pub fn places(self) -> impl Iterator<Item = usize> {
+        (0..u128::BITS as usize).filter(move |at| self.0 & (1 << at) != 0)
     }
+
+    /// The features `names` of `rows`, without what they imply.
+    const fn named(rows: &[Row], names: &[&str]) -> Features {
+        let (mut set, mut n) = (0, 0);
+        while n < names.len() {
+            let mut at = 0;
+            while !same(rows[at].0.as_bytes(), names[n].as_bytes()) {
+                at += 1;
+            }
+            set |= 1 << at;
+            n += 1;
+        }
+        Features(set)
+    }
+}
+
+/// Whether two names are the same, for constants.
+const fn same(one: &[u8], other: &[u8]) -> bool {
+    let mut at = 0;
+    while at < one.len() && at < other.len() && one[at] == other[at] {
+        at += 1;
+    }
+    at == one.len() && at == other.len()
 }
 
 /// The features of a target.
@@ -344,6 +364,30 @@ impl Table {
             Platform::X86_64Linux => X86,
             Platform::AArch64Linux => AARCH64,
             Platform::Wasm32Wasi => WASM,
+        }
+    }
+
+    /// The features of the processor that crates are compiled for if the
+    /// command line names none, with everything they imply. Every compilation
+    /// asks for them.
+    pub fn usual(self) -> Features {
+        const X86_64: Features = Features::named(X86, &["fxsr", "sse", "sse2", "x87"]);
+        const ARM64: Features = Features::named(AARCH64, &["neon", "outline-atomics"]);
+        const MODULE: Features = Features::named(
+            WASM,
+            &[
+                "bulk-memory",
+                "multivalue",
+                "mutable-globals",
+                "nontrapping-fptoint",
+                "reference-types",
+                "sign-ext",
+            ],
+        );
+        match self.0 {
+            Platform::X86_64Linux => X86_64,
+            Platform::AArch64Linux => ARM64,
+            Platform::Wasm32Wasi => MODULE,
         }
     }
 
