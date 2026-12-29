@@ -356,6 +356,16 @@ impl Recipes {
                 if !self.by_key.contains_key(&key) && open.insert(key, ()).is_none() {
                     let mut grand = Vec::new();
                     Self::components((typed, self.box_def), id, child, inner, &mut grand);
+                    // `Stack<T>` that holds a `Box<Stack<T::Below>>` names
+                    // longer projections at each step, of types that repeat.
+                    for (t, i) in &mut grand {
+                        if *i != NONE
+                            && id.rt.t.has_projections(*i)
+                            && (*t == child || stack.iter().any(|frame| frame.0 == *t))
+                        {
+                            *i = id.erased(typed, *t);
+                        }
+                    }
                     stack.push((child, inner, grand, 0));
                 }
                 continue;

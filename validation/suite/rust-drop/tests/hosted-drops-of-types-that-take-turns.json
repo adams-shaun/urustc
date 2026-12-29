@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-drops-of-types-that-take-turns/main.rs",
+  "source_sha256": "fdec65c9f6668beb4489f122ad352914ebba8a6c9a6fa4df76ad7ca2e95afacb",
+  "opponents": [
+    {
+      "cfg": "outlived",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "endless",
+      "oracle": "overflow while adding drop-check rules"
+    }
+  ],
+  "stdout": "blue two, red one\nred three\nred three, blue four\ndrop blue two\ndrop red one\nblue 5, red six\ndrop blue 5\ndrop red six\ndrop red three\ndrop blue four\n"
+}

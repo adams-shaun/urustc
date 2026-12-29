@@ -131,6 +131,13 @@ cleanup. Reuse layout facts and field identities. Give zero-sized receivers
 stable aligned backing. Implicit cleanup of a packed field copies it into aligned
 storage before calling its glue; an ordinary unaligned source borrow stays invalid.
 
+A `Stack<T>` can hold a `Box<Stack<T::Below>>`, and `T::Below` can lead back to
+`T` [after some steps](../../validation/suite/rust-drop/tests/spec/hosted-drops-of-types-that-take-turns/main.rs).
+Its types repeat, so it needs finitely many recipes, but the arguments as written
+grow longer at each step: `<<T as Layer>::Below as Layer>::Below`. Compare normal
+forms when you ask whether a type was met before. If the types themselves grow,
+as `Endless<Vec<T>>` inside `Endless<T>` does, report an error.
+
 Earlier type and body inspection modes may expose pending destructor facts.
 The rust-moves–rust-borrow-checking ownership, region and loan inspection modes retain their explicit
 pending-destruction boundary; they do not inspect the completed rust-drop execution

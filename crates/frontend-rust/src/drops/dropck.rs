@@ -252,7 +252,7 @@ impl Dropck {
     ) {
         let types = &typed.types;
         let mut stack = vec![(pty, ty)];
-        let mut opened: FxMap<RTy, ()> = FxMap::default();
+        let mut opened: FxMap<(TyId, Vec<u32>), ()> = FxMap::default();
         while let Some((pty, ty)) = stack.pop() {
             if ty == NONE || !may_drop(typed, pty) && !hides(types, rt, (pty, ty)) {
                 continue;
@@ -288,7 +288,7 @@ impl Dropck {
                             stack.push((part(at as usize), t));
                         }
                     }
-                    if need.fields && opened.insert(ty, ()).is_none() {
+                    if need.fields && opened.insert((pty, outline(rt, ty)), ()).is_none() {
                         field_types(rt, typed, (pty, ty), &mut stack);
                     }
                 }
@@ -539,6 +539,55 @@ fn holds(typed: &Typed, ty: TyId) -> bool {
         }
     }
     false
+}
+
+/// What tells region type `ty` from others of one type checking type: its
+/// parts without projections, and the regions of each projection. (The
+/// fields of `Stack<T: Layer>` holding a `Box<Stack<T::Below>>` name longer
+/// projections at each step, of types that repeat.)
+fn outline(rt: &RTypes, ty: RTy) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut stack = vec![ty];
+    while let Some(ty) = stack.pop() {
+        if !rt.t.has_projections(ty) {
+            out.push(ty);
+            continue;
+        }
+        let first = out.len() + 1;
+        match rt.kind(ty) {
+            TyKind::Tuple(items) => stack.extend_from_slice(rt.list(items)),
+            TyKind::Array { elem, .. }
+            | TyKind::ArrayN { elem, .. }
+            | TyKind::Slice(elem)
+            | TyKind::Pattern { base: elem, .. } => stack.push(elem),
+            TyKind::Reference {
+                region, referent, ..
+            } => {
+                out.push(region.raw());
+                stack.push(referent);
+            }
+            TyKind::Adt { args, targs, .. } => {
+                out.extend_from_slice(rt.list(args));
+                stack.extend_from_slice(rt.list(targs));
+            }
+            _ => {
+                out.push(NONE);
+                rt.visit_live(ty, 0, &[], &mut |r, _| out.push(r.raw()));
+                out[first..].sort_unstable();
+                let mut last = NONE;
+                let mut kept = first;
+                for at in first..out.len() {
+                    if out[at] != last {
+                        last = out[at];
+                        out[kept] = last;
+                        kept += 1;
+                    }
+                }
+                out.truncate(kept);
+            }
+        }
+    }
+    out
 }
 
 /// Pushes the fields of a value of nominal type `ty` (type checking's
