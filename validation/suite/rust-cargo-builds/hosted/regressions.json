@@ -1555,6 +1555,7 @@
     "pa27/tests/hosted-undecided-unsafe-results.json",
     "pa27/tests/hosted-unsafe-code.json",
     "pa28/tests/hosted-return-address.json",
+    "pa29/tests/hosted-entry-of-another-crate.json",
     "pa29/tests/hosted-results-to-use.json",
     "pa30/tests/hosted-aligned-statics.json",
     "pa30/tests/hosted-external-block-conventions.json",
