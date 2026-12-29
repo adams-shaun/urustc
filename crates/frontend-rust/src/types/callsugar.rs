@@ -212,6 +212,7 @@ impl Cx<'_> {
                 let value = {
                     let mut lower = Lower::new(file, Mode::Signature, None, &mut nodes);
                     lower.declare(lifetimes.to_vec());
+                    lower.capturing = self.carried_elision.is_some_and(|c| c.capturing);
                     self.quantify(&mut lower);
                     lower.sugar = Some(Sugar {
                         depth: lower.frame_depth(),

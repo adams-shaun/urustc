@@ -900,9 +900,8 @@ impl Cx<'_> {
         let lo = self.k.files[file as usize].ast.node(node).span.lo;
         if capture.is_none() && !member && !self.edition_at(file, lo).at_least_2024() {
             let extent = self.out.types.len();
-            let id =
-                self.declare_opaque(lower, (node, key, owner), &regions, &bounds, (None, None))?;
-            let named = self.bound_lifetimes(id);
+            let at = (node, key, owner);
+            let (id, named) = self.captured_by_bounds(lower, at, &regions, &bounds)?;
             if regions.iter().all(|r| named.contains(r)) {
                 return Ok(self.out.opaques.decls[id as usize].app);
             }
@@ -920,6 +919,32 @@ impl Cx<'_> {
             (capture, precise),
         )?;
         Ok(self.out.opaques.decls[id as usize].app)
+    }
+
+    /// The declaration of opaque type `at` over every lifetime in scope,
+    /// `regions`, and those its bounds name. A lifetime that is written
+    /// counts even where the bound's type drops it (`type Unit<'a> = u8;`,
+    /// `impl Fn(Unit<'a>)`), and so does one that `Self` stands for.
+    fn captured_by_bounds(
+        &mut self,
+        lower: &mut Lower<'_>,
+        at: (NodeId, u64, u32),
+        regions: &[Region],
+        bounds: &[u32],
+    ) -> TResult<(u32, Vec<Region>)> {
+        let outer = std::mem::replace(&mut lower.capturing, true);
+        let first = self.captured.len();
+        let declared = self.declare_opaque(lower, at, regions, bounds, (None, None));
+        lower.capturing = outer;
+        let written = self.captured[first..].to_vec();
+        // The bounds of an opaque type around this one name them too.
+        if !outer {
+            self.captured.clear();
+        }
+        let id = declared?;
+        let mut named = self.bound_lifetimes(id);
+        named.extend(written.into_iter().map(|i| Region::bound(0, i)));
+        Ok((id, named))
     }
 
     /// Declares opaque type `node` (`key`) of `owner`'s result over the

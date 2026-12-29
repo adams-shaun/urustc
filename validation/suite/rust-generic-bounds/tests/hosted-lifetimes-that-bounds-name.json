@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2021",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-lifetimes-that-bounds-name/main.rs",
+  "source_sha256": "67c9ffd4f9f6e1e4c54437f8abaebad1dcb37c588dd401a877dde54a50c40431",
+  "opponents": [
+    {
+      "cfg": "unnamed",
+      "oracle": "hidden lifetime has no unique permitted choice"
+    },
+    {
+      "cfg": "borrowed",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "b o\n[3, 6, 9, 15]\n2\n"
+}

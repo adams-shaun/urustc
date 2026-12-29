@@ -2500,6 +2500,7 @@ impl Cx<'_> {
         let (tref, sugar) = {
             let mut lower = Lower::new(file, Mode::Signature, None, &mut nodes);
             lower.declare(lifetimes.to_vec());
+            lower.carry_elision(self.carried_elision);
             self.quantify(&mut lower);
             lower.sugar = segment.map(|_| self.sugar_state(&lower));
             (

@@ -122,6 +122,8 @@ pub struct CarriedElision {
     region: Option<RegionAt>,
     /// The signature frame's [`Frame::input_count`].
     inputs: u32,
+    /// [`Lower::capturing`].
+    pub(super) capturing: bool,
 }
 
 /// A region relative to the frames: `'static`, `(frame, index)`, or the
@@ -320,6 +322,9 @@ pub struct Lower<'l> {
     /// ([`Cx::default_lifetimes`]).
     pub path_lifetimes: Option<(NodeId, u32)>,
     pub path_regions: Option<Vec<Region>>,
+    /// Whether it lowers the bounds of an opaque result whose captures
+    /// they decide ([`Cx::captured_by_bounds`]).
+    pub capturing: bool,
     /// Whether the semantic view's body lowering met a projection.
     pub projected: bool,
     /// The second lowering of a body's written type, whose projections
@@ -562,6 +567,7 @@ impl<'l> Lower<'l> {
             container_fixups: Vec::new(),
             path_lifetimes: None,
             path_regions: None,
+            capturing: false,
             projected: false,
             as_written: None,
         }
@@ -613,6 +619,7 @@ impl<'l> Lower<'l> {
         Some(CarriedElision {
             region,
             inputs: frame.input_count,
+            capturing: self.capturing,
         })
     }
 
@@ -622,6 +629,7 @@ impl<'l> Lower<'l> {
         let (Some(carried), Some(last)) = (carried, self.frames.len().checked_sub(1)) else {
             return;
         };
+        self.capturing = carried.capturing;
         let frame = &mut self.frames[last];
         frame.input_count = carried.inputs;
         frame.elision = match carried.region {
@@ -2081,6 +2089,9 @@ impl Cx<'_> {
             && !candidates.contains(&at)
         {
             candidates.push(at);
+        }
+        if let (true, RegionAt::Bound(0, index)) = (lower.capturing, at) {
+            self.captured.push(index);
         }
         Ok(match at {
             RegionAt::Static => Region::STATIC,

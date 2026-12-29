@@ -1946,6 +1946,9 @@ pub(crate) struct Cx<'a> {
     /// The output elision an opaque result's bound constraints lower
     /// under ([`elab::Lower::carried_elision`]).
     pub carried_elision: Option<elab::CarriedElision>,
+    /// The lifetimes of the signature that the bounds of an opaque result
+    /// name, as they lower ([`Cx::captured_by_bounds`]).
+    pub captured: Vec<u32>,
     /// Whether quantified predicates are represented: trait selection's
     /// semantic crate view has no quantified clauses and rejects their
     /// binders.
@@ -2052,11 +2055,11 @@ census!(Cx<'_> {
         deferred_unions body_builtins closure_bounds type_modules member_equalities_done
         wrappers inline_dead inline_roots pending_fields c_abi early_const_impls
         member_preds field_uses field_sizes signature_sizes late_sizes open_definitions
-        late_field_uses semantics own_projections late_receivers rust_calls constants_view
-        types_view patterns_view assign_typed names_projection fields_projected impl_frames
-        early_bounds early_adts declaration_dry probed opaque_owner member_args family_params
-        family_parents
-        deferred_contracts quantifier carried_elision quantifiers generic_semantics
+         late_field_uses semantics own_projections late_receivers rust_calls constants_view
+         types_view patterns_view assign_typed names_projection fields_projected impl_frames
+         early_bounds early_adts declaration_dry probed opaque_owner member_args family_params
+         family_parents deferred_contracts quantifier carried_elision captured quantifiers
+         generic_semantics
         canonical_quantifier unconstrained_late family_aliases family_lifetime
         deferred_elaboration bounds_collected super_equalities deferred_conflicts contract_paths
         deferred_callable late_wheres assoc_bounds_done callables self_ctors self_paths
@@ -2468,6 +2471,7 @@ impl<'a> Cx<'a> {
             deferred_contracts: None,
             quantifier: None,
             carried_elision: None,
+            captured: Vec::new(),
             quantifiers: true,
             generic_semantics: false,
             canonical_quantifier: false,

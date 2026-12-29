@@ -424,6 +424,13 @@ has its own captures. Find the inner hidden type by normalizing the associated
 type of the outer one, and prove the bounds of both. For a trait method, each
 implementation supplies both types.
 
+Before edition 2024 an opaque result captures only
+[the lifetimes that its bounds name](../../validation/suite/rust-generic-bounds/tests/spec/hosted-lifetimes-that-bounds-name/main.rs).
+Collect them from the source of the bounds. With `type Step<'text> = usize`, the
+bound `Fn(Step<'text>) -> char` captures `'text`, although `usize` has no
+lifetime. An elided lifetime is the one of the signature, also inside
+`Item: PartialEq<&str>`.
+
 A bound can also name [what the file declares later](../../validation/suite/rust-generic-bounds/tests/spec/hosted-opaque-bounds/dep.rs):
 an alias, the length of an array, a default argument. If you lower the bounds
 twice, for example to find what a function captures before edition 2024, then
