@@ -1021,7 +1021,9 @@ impl Cx<'_> {
         }
         let decl = self.out.traits.decls[at as usize].clone();
         let self_term = decl.self_term;
-        if self.clause_names_self(def, self_term) {
+        let supers = self.own_supers(def);
+        let supers = Some(&supers[..]);
+        if self.clause_names_self(def, self_term, supers) {
             return Some((def, Violation::SuperArgument));
         }
         for &c in &decl.consts {
@@ -1049,7 +1051,7 @@ impl Cx<'_> {
             let bounds = self.out.traits.preds_of(a).iter().any(|p| {
                 let targs = self.out.types.list(p.tref.targs);
                 let own = targs.first().is_some_and(|&s| matches!(self.out.types.kind(s), TyKind::Projection { def, .. } if def == a));
-                own && targs[1..].iter().any(|&t| self.names_self(t, self_term))
+                own && targs[1..].iter().any(|&t| self.names_self(t, self_term, supers))
             });
             if bounds {
                 return Some((a, Violation::SelfUse));
@@ -1067,7 +1069,7 @@ impl Cx<'_> {
             if !self.has_receiver(m) {
                 return Some((m, Violation::Receiverless));
             }
-            if let Some(v) = self.method_violation(m, self_term) {
+            if let Some(v) = self.method_violation(m, self_term, supers) {
                 return Some((m, v));
             }
         }
@@ -1079,7 +1081,12 @@ impl Cx<'_> {
     /// object type cannot state it. What an associated type equals may
     /// (`trait O: A + B<Out = Self::Out>`), and so may the arguments of a
     /// clause on the trait's own associated type, one of its bounds.
-    fn clause_names_self(&mut self, def: u32, self_term: TyId) -> bool {
+    fn clause_names_self(
+        &mut self,
+        def: u32,
+        self_term: TyId,
+        supers: Option<&[TraitRef]>,
+    ) -> bool {
         let traits = &self.out.traits;
         let mut inputs: Vec<(TyId, Vec<TyId>)> = Vec::new();
         for p in traits.preds_of(def) {
@@ -1099,7 +1106,7 @@ impl Cx<'_> {
             let own =
                 matches!(types.kind(*subject), TyKind::Projection { owner, .. } if owner == def);
             inner.iter().any(|&t| match own {
-                true => self.names_self(t, self_term),
+                true => self.names_self(t, self_term, supers),
                 false => super::names_param(types, t, self_term),
             })
         })
@@ -1109,7 +1116,12 @@ impl Cx<'_> {
     /// nor dispatched ([`Cx::dispatches`]), `Self` named outside a
     /// projection in another parameter or the result, or an opaque
     /// result.
-    fn method_violation(&mut self, method: u32, self_term: TyId) -> Option<Violation> {
+    fn method_violation(
+        &mut self,
+        method: u32,
+        self_term: TyId,
+        supers: Option<&[TraitRef]>,
+    ) -> Option<Violation> {
         let item = self
             .out
             .def_ty
@@ -1139,8 +1151,10 @@ impl Cx<'_> {
             return Some(Violation::Receiver);
         }
         let params = self.out.types.list(params);
-        if params[1..].iter().any(|&p| self.names_self(p, self_term))
-            || self.names_self(result, self_term)
+        if params[1..]
+            .iter()
+            .any(|&p| self.names_self(p, self_term, supers))
+            || self.names_self(result, self_term, supers)
         {
             return Some(Violation::SelfUse);
         }
@@ -1156,7 +1170,7 @@ impl Cx<'_> {
             let targs = self.out.types.list(p.tref.targs);
             let auto = traits.is_auto(p.tref.def) || self.builtin_auto(p.tref.def).is_some();
             !(auto && targs.first() == Some(&self_term))
-                && targs.iter().any(|&t| self.names_self(t, self_term))
+                && targs.iter().any(|&t| self.names_self(t, self_term, supers))
         });
         if requires {
             return Some(Violation::SelfRequirement);
@@ -1164,8 +1178,26 @@ impl Cx<'_> {
         None
     }
 
-    /// Whether `ty` names `Self` outside an associated projection.
-    fn names_self(&self, ty: TyId, self_term: TyId) -> bool {
+    /// Trait `def` under its own parameters and its supertraits, with the
+    /// arguments that they have there.
+    fn own_supers(&mut self, def: u32) -> Vec<TraitRef> {
+        let lifetimes = self.out.generics_of(def).0.len() as u32;
+        let regions: Vec<u32> = (0..lifetimes).map(|i| Region::bound(0, i).raw()).collect();
+        let terms: Vec<TyId> = self.params_of(def).iter().map(|p| p.term).collect();
+        let own = TraitRef {
+            def,
+            args: self.out.types.intern_list(&regions),
+            targs: self.out.types.intern_list(&terms),
+        };
+        self.super_apps(own)
+    }
+
+    /// Whether `ty` names `Self` outside a projection of one of the
+    /// supertraits `supers`, whose value an object states (rustc's
+    /// `contains_illegal_self_type_reference`). Of another trait, or of a
+    /// supertrait with other arguments, nobody states it: what `<dyn Tr as
+    /// Other>::Out` is need not be what the value's type says.
+    fn names_self(&self, ty: TyId, self_term: TyId, supers: Option<&[TraitRef]>) -> bool {
         let types = &self.out.types;
         let mut stack = vec![ty];
         while let Some(t) = stack.pop() {
@@ -1176,12 +1208,22 @@ impl Cx<'_> {
                 continue;
             }
             match types.kind(t) {
+                TyKind::Projection { owner, targs, .. } => {
+                    let targs = types.list(targs);
+                    let stated = supers.into_iter().flatten().any(|s| {
+                        let inputs = types.list(s.targs);
+                        s.def == owner
+                            && inputs.len() <= targs.len()
+                            && (inputs.iter().zip(targs))
+                                .all(|(&a, &b)| super::assoc::same_erased(types, a, b))
+                    });
+                    if !stated {
+                        stack.extend_from_slice(targs);
+                    }
+                }
                 // A method's own opaque result is `Self`'s projection in
                 // rustc (the opaque violation wins).
-                TyKind::Projection { .. }
-                | TyKind::Opaque { .. }
-                | TyKind::Param { .. }
-                | TyKind::ConstParam { .. } => {}
+                TyKind::Opaque { .. } | TyKind::Param { .. } | TyKind::ConstParam { .. } => {}
                 TyKind::Tuple(l)
                 | TyKind::Adt { targs: l, .. }
                 | TyKind::FnItem { targs: l, .. }

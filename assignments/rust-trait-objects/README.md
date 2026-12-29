@@ -97,6 +97,12 @@ existing LowIR backend contract.
   A supertrait or clause may not take `Self` or a projection of it as an
   argument, as in `trait Same: Source + PartialEq<Self::Item>`. An equality may
   name them, and `trait Twice: Source<Item: Copy>` does not make `Self` sized.
+  An associated type in a method's signature is allowed if it is one of
+  [a supertrait with the same arguments](../../validation/suite/rust-trait-objects/tests/spec/hosted-clauses-that-name-self/main.rs),
+  whose value the object states. Any other that names `Self` counts as a use
+  of `Self`: with the supertrait `Read<u8>`, an object says nothing of
+  `<Self as Read<u16>>::Out`. So does `Self` in the arguments of the trait's
+  own clauses, as in `where u32: Read<Self>`.
 - Reject the objects of traits that
   [only the language implements](../../validation/suite/rust-trait-objects/tests/spec/hosted-objects-of-builtin-traits/main.rs),
   and of traits below them. `[i32; 3]: Unsize<[i32]>` holds since the type has

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-clauses-that-name-self/main.rs",
+  "source_sha256": "209032dea0eac6589f21de8c2b423abd77520d1a3ebe127d30cbc377084209b7",
+  "opponents": [
+    {
+      "cfg": "other_arguments",
+      "oracle": "trait is not dyn compatible"
+    },
+    {
+      "cfg": "other_trait",
+      "oracle": "trait is not dyn compatible"
+    },
+    {
+      "cfg": "clause",
+      "oracle": "trait is not dyn compatible"
+    },
+    {
+      "cfg": "clause_projection",
+      "oracle": "trait is not dyn compatible"
+    },
+    {
+      "cfg": "parameter",
+      "oracle": "trait is not dyn compatible"
+    }
+  ],
+  "stdout": "Some('t')\n(2, \"both\")\n"
+}
