@@ -86,10 +86,62 @@ impl Selector<'_> {
         Ok(())
     }
 
+    /// The value that the two shifts below the `or` `inst` rotate to the
+    /// left together, and how far.
+    fn rotation(&self, inst: &Instruction) -> Option<(Value, u64)> {
+        let bits = match inst.r#type.kind() {
+            TypeKind::I32 | TypeKind::U32 => 32,
+            TypeKind::I64 => 64,
+            _ => return None,
+        };
+        let shift = |operand: Value| {
+            if !operand.is(ValueKind::Temp) || operand.index < self.body_.parameter_count {
+                return None;
+            }
+            let at = self.body_.temps[operand.index as usize].def as usize;
+            let def = self.body_.instructions.get(at)?;
+            let by = def.ops[1];
+            (def.op == Opcode::Binary && by.is(ValueKind::Integer)).then(|| {
+                let count = self.body_.literals[by.index as usize].low;
+                (BinaryOp(def.sub), def.ops[0], count)
+            })
+        };
+        let (first, second) = (shift(inst.ops[0])?, shift(inst.ops[1])?);
+        let (left, right) = if first.0 == BinaryOp::Shl {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        (left.0 == BinaryOp::Shl
+            && right.0 == BinaryOp::UShr
+            && left.1 == right.1
+            && left.2 < bits
+            && left.2 + right.2 == bits)
+            .then_some((left.1, left.2))
+    }
+
     pub(super) fn binary(&mut self, inst: &Instruction) -> Result<(), Error> {
         let operation = BinaryOp(inst.sub);
         let ty = value_type(inst.r#type)?;
         let unsigned_view = matches!(operation, BinaryOp::UDiv | BinaryOp::UMod | BinaryOp::UShr);
+        if operation == BinaryOp::Or
+            && let Some((value, count)) = self.rotation(inst)
+        {
+            self.value(value, inst.r#type)?;
+            self.constant(
+                Literal {
+                    low: count,
+                    high: 0,
+                },
+                inst.r#type,
+            )?;
+            let op = if ty == ValueType::I64 {
+                Op::I64Rotl
+            } else {
+                Op::I32Rotl
+            };
+            return Ok(self.out_.emit(op, &[])?);
+        }
         let reads_view = !inst.r#type.is_float()
             && (unsigned_view
                 || matches!(operation, BinaryOp::Div | BinaryOp::Mod | BinaryOp::Shr));

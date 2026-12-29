@@ -1,0 +1,43 @@
+{
+  "source": true,
+  "wasi": true,
+  "exports": [
+    "first_of",
+    "sorted",
+    "nested_tests",
+    "rounds"
+  ],
+  "commands": [
+    {
+      "stdout": "",
+      "exit": 0
+    }
+  ],
+  "quality": {
+    "levels": [
+      1,
+      2,
+      3
+    ],
+    "functions": {
+      "first_of": {
+        "instructions": 38,
+        "locals": 3,
+        "control_depth": 3
+      },
+      "sorted": {
+        "instructions": 22,
+        "locals": 2
+      },
+      "nested_tests": {
+        "instructions": 38,
+        "locals": 0
+      },
+      "rounds": {
+        "instructions": 56,
+        "locals": 3
+      }
+    }
+  },
+  "target": "wasm32-wasip1"
+}

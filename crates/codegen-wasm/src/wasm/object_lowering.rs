@@ -378,7 +378,7 @@ impl FunctionEmitter<'_> {
             self.minimize_size,
         )
         .run()?;
-        cleanup_locals(&mut function, self.optimize, self.minimize_size)?;
+        cleanup_locals(&mut function, module, self.optimize)?;
         let index = module.function_indices[id as usize] as usize;
         let signature = &module.signatures[module.definition_types[index] as usize];
         match validate_function(&function, signature, module).map_err(Error::into_kind) {

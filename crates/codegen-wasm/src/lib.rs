@@ -28,6 +28,8 @@ pub mod wasm_backend_h;
 pub mod wasm_bytes_cpp;
 #[path = "wasm/bytes.rs"]
 pub mod wasm_bytes_h;
+#[path = "wasm/control_cleanup.rs"]
+mod wasm_control_cleanup;
 #[path = "wasm/control/structuring.rs"]
 pub mod wasm_control_cpp;
 #[path = "wasm/control_emission.rs"]
@@ -68,6 +70,8 @@ mod wasm_linker_cpp;
 mod wasm_linker_h;
 #[path = "wasm/local_cleanup.rs"]
 pub mod wasm_local_cleanup_cpp;
+#[path = "wasm/local_lifetimes/copies.rs"]
+mod wasm_local_copies;
 #[path = "wasm/local_lifetimes/reuse.rs"]
 mod wasm_local_lifetimes_cpp;
 #[path = "wasm/local_lifetimes.rs"]
@@ -126,6 +130,8 @@ pub mod wasm_object_startup_cpp;
 pub mod wasm_object_validation_cpp;
 #[path = "wasm/object_writer.rs"]
 pub mod wasm_object_writer_cpp;
+#[path = "wasm/operand_stack.rs"]
+mod wasm_operand_stack;
 #[path = "wasm/runtime_inputs.rs"]
 pub mod wasm_runtime_inputs_cpp;
 #[path = "wasm/select_arithmetic.rs"]

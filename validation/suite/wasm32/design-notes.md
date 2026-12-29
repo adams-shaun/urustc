@@ -60,6 +60,23 @@ producer is valid only when effects, traps and cost permit it. Address-taken
 objects belong in linear memory, while ordinary arithmetic values usually do
 not. Restore the linear-memory stack across normal and exceptional exits.
 
+Matching neighbors finds only the simplest chains. Follow the height of the
+value stack instead: a value that is stored and read back at the same height
+of the same region can lie on the stack all the while, below whatever runs in
+between, also below a call. If others read it too, `local.tee` stores it.
+Before that, bring a value that is read once to its read, unless something in
+between changes what it reads. Look at the branches it then lies behind: a
+`local.tee` that moves along is missing on the way that leaves.
+
+Then give the locals that a phi is copied between one place, if no store
+overwrites a value of the other that is still wanted. A loop whose next values
+are made for its variables alone has no copies at its end. What is left are
+blocks that nothing branches to, branches to where control gets anyway and
+tests over another branch. Drop them and count the depths again. Two opposite
+shifts, a product with a power of two and a comparison with zero each have
+one shorter instruction; a shift needs no mask for its count and a narrow
+store none for its value.
+
 ## Distinguish representations and index spaces
 
 An `i32` value may represent a signed integer, an unsigned integer, a memory

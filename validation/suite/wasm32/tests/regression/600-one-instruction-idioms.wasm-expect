@@ -1,0 +1,74 @@
+{
+  "source": true,
+  "wasi": true,
+  "exports": [
+    "turned",
+    "turned_wide",
+    "not_turned",
+    "scaled",
+    "divided",
+    "masked_count",
+    "masked_wide",
+    "short_mask",
+    "bytes",
+    "is_zero",
+    "any",
+    "branch_any"
+  ],
+  "commands": [
+    {
+      "stdout": "",
+      "exit": 0
+    }
+  ],
+  "quality": {
+    "levels": [
+      1,
+      2,
+      3
+    ],
+    "functions": {
+      "turned": {
+        "instructions": 4,
+        "locals": 0
+      },
+      "turned_wide": {
+        "instructions": 4,
+        "locals": 0
+      },
+      "scaled": {
+        "instructions": 4,
+        "locals": 0
+      },
+      "divided": {
+        "instructions": 8,
+        "locals": 0
+      },
+      "masked_count": {
+        "instructions": 4,
+        "locals": 0
+      },
+      "masked_wide": {
+        "instructions": 5,
+        "locals": 0
+      },
+      "bytes": {
+        "instructions": 9,
+        "locals": 1
+      },
+      "is_zero": {
+        "instructions": 3,
+        "locals": 0
+      },
+      "any": {
+        "instructions": 4,
+        "locals": 0
+      },
+      "branch_any": {
+        "instructions": 11,
+        "locals": 1
+      }
+    }
+  },
+  "target": "wasm32-wasip1"
+}

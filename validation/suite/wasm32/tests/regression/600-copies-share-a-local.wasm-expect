@@ -1,0 +1,41 @@
+{
+  "source": true,
+  "wasi": true,
+  "exports": [
+    "mixed",
+    "traded",
+    "chained",
+    "chosen"
+  ],
+  "commands": [
+    {
+      "stdout": "",
+      "exit": 0
+    }
+  ],
+  "quality": {
+    "levels": [
+      1,
+      2,
+      3
+    ],
+    "functions": {
+      "mixed": {
+        "instructions": 165
+      },
+      "traded": {
+        "instructions": 70,
+        "locals": 3
+      },
+      "chained": {
+        "instructions": 90,
+        "locals": 7
+      },
+      "chosen": {
+        "instructions": 36,
+        "locals": 2
+      }
+    }
+  },
+  "target": "wasm32-wasip1"
+}

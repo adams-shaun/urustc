@@ -1,0 +1,53 @@
+{
+  "source": true,
+  "wasi": true,
+  "exports": [
+    "step",
+    "nested",
+    "calls",
+    "shared",
+    "either",
+    "before_store",
+    "passed_over"
+  ],
+  "commands": [
+    {
+      "stdout": "",
+      "exit": 0
+    }
+  ],
+  "quality": {
+    "levels": [
+      1,
+      2,
+      3
+    ],
+    "functions": {
+      "nested": {
+        "instructions": 14,
+        "locals": 0
+      },
+      "calls": {
+        "instructions": 8,
+        "locals": 0
+      },
+      "shared": {
+        "instructions": 9,
+        "locals": 1
+      },
+      "either": {
+        "instructions": 24,
+        "locals": 3
+      },
+      "before_store": {
+        "instructions": 11,
+        "locals": 1
+      },
+      "passed_over": {
+        "instructions": 28,
+        "locals": 2
+      }
+    }
+  },
+  "target": "wasm32-wasip1"
+}

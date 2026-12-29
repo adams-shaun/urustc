@@ -1,13 +1,15 @@
 use super::{
     machine_interval_slots_h::IntervalSlots,
     machine_model_h::MayThrow,
+    wasm_local_copies::join_copies,
     wasm_mir_h::{CatchKind, Function, Instruction, Op, ValueType, effects, is_reference},
+    wasm_module_h::Module,
 };
 use crate::compat::{BadAlloc, sort, vector};
 
-const none: u32 = !0;
+pub(super) const none: u32 = !0;
 
-fn local_op(op: Op) -> bool {
+pub(super) fn local_op(op: Op) -> bool {
     op == Op::LocalGet || op == Op::LocalSet || op == Op::LocalTee
 }
 
@@ -29,11 +31,11 @@ struct Edge {
 }
 
 #[derive(Default)]
-struct Graph {
+pub(super) struct Graph {
     predecessors: Vec<u32>,
     predecessor_first: Vec<u32>,
-    first: Vec<u32>,
-    block: Vec<u32>,
+    pub(super) first: Vec<u32>,
+    pub(super) block: Vec<u32>,
 }
 
 #[derive(Default)]
@@ -227,10 +229,10 @@ fn graph_for(function: &Function, graph: &mut Graph) -> Result<bool, BadAlloc> {
 }
 
 #[derive(Clone, Copy)]
-struct Life {
-    local: u32,
-    first: u32,
-    last: u32,
+pub(super) struct Life {
+    pub(super) local: u32,
+    pub(super) first: u32,
+    pub(super) last: u32,
 }
 
 impl Life {
@@ -243,7 +245,7 @@ impl Life {
     }
 }
 
-struct Accesses {
+pub(super) struct Accesses {
     positions: Vec<u32>,
     first: Vec<u32>,
 }
@@ -275,14 +277,41 @@ impl Accesses {
         }
         Ok(Self { first, positions })
     }
+
+    /// Where the instructions are that read or write `local`, in order.
+    pub(super) fn of(&self, local: u32) -> &[u32] {
+        let local = local as usize;
+        &self.positions[self.first[local] as usize..self.first[local + 1] as usize]
+    }
+}
+
+/// The blocks at whose end each local still has a reader.
+#[derive(Default)]
+pub(super) struct Leaving {
+    blocks: Vec<u32>,
+    first: Vec<u32>,
+}
+
+impl Leaving {
+    pub(super) fn of(&self, local: u32) -> &[u32] {
+        let local = local as usize;
+        &self.blocks[self.first[local] as usize..self.first[local + 1] as usize]
+    }
 }
 
 // Follow predecessors only from a read before a write in the block.
-fn lifetimes(function: &Function, graph: &Graph, lives: &mut Vec<Life>) -> Result<bool, BadAlloc> {
-    let accesses = Accesses::new(function)?;
+fn lifetimes(
+    function: &Function,
+    graph: &Graph,
+    accesses: &Accesses,
+    lives: &mut Vec<Life>,
+    leaving: &mut Leaving,
+) -> Result<bool, BadAlloc> {
     let blocks = graph.first.len() - 1;
     let mut seen = Vec::new();
     vector::resize(&mut seen, blocks, none)?;
+    let mut left = Vec::new();
+    vector::resize(&mut left, blocks, none)?;
     let mut written = Vec::new();
     vector::resize(&mut written, blocks, none)?;
     let mut definition = Vec::new();
@@ -297,12 +326,11 @@ fn lifetimes(function: &Function, graph: &Graph, lives: &mut Vec<Life>) -> Resul
                 .wrapping_add(graph.predecessors.len()) as u64,
         )
         .wrapping_add(1024);
-    for local in function.parameter_count..function.locals.len() as u32 {
-        vector::push(lives, Life::new(local))?;
-        let life = lives.last_mut().unwrap();
+    for local in 0..function.locals.len() as u32 {
+        vector::push(&mut leaving.first, leaving.blocks.len() as u32)?;
+        let mut life = Life::new(local);
         let mut last_block = none;
-        for k in accesses.first[local as usize]..accesses.first[local as usize + 1] {
-            let position = accesses.positions[k as usize];
+        for &position in accesses.of(local) {
             let block = graph.block[position as usize];
             life.first = life.first.min(position);
             life.last = position;
@@ -327,6 +355,10 @@ fn lifetimes(function: &Function, graph: &Graph, lives: &mut Vec<Life>) -> Resul
                     return Ok(false);
                 }
                 let pred = graph.predecessors[p as usize] as usize;
+                if left[pred] != local {
+                    left[pred] = local;
+                    vector::push(&mut leaving.blocks, pred as u32)?;
+                }
                 life.last = life.last.max(graph.first[pred + 1] - 1);
                 life.first = life.first.min(if written[pred] == local {
                     definition[pred]
@@ -339,11 +371,17 @@ fn lifetimes(function: &Function, graph: &Graph, lives: &mut Vec<Life>) -> Resul
                 }
             }
         }
+        let first = *leaving.first.last().unwrap() as usize;
+        leaving.blocks[first..].sort_unstable();
+        vector::push(lives, life)?;
     }
+    vector::push(&mut leaving.first, leaving.blocks.len() as u32)?;
     Ok(true)
 }
 
 fn place(function: &mut Function, lives: &mut [Life]) -> Result<(), BadAlloc> {
+    // The parameters are where the caller puts them.
+    let lives = &mut lives[function.parameter_count as usize..];
     sort::sort(lives, |a, b| {
         a.first < b.first || (a.first == b.first && a.local < b.local)
     });
@@ -371,7 +409,7 @@ fn place(function: &mut Function, lives: &mut [Life]) -> Result<(), BadAlloc> {
             0x7f - ty.0 as usize
         }
     };
-    for life in lives {
+    for life in lives.iter().filter(|life| life.first != none) {
         let ty = function.locals[life.local as usize];
         mapping[life.local as usize] =
             slots[group(ty)].assign::<BadAlloc>(life.first, life.last, || {
@@ -390,16 +428,23 @@ fn place(function: &mut Function, lives: &mut [Life]) -> Result<(), BadAlloc> {
     Ok(())
 }
 
-pub fn reuse_locals(function: &mut Function) -> Result<(), BadAlloc> {
-    if function.locals.len() < function.parameter_count.wrapping_add(2) as usize
-        || function.instructions.is_empty()
-    {
+/// Gives locals whose values are never wanted at once the same place, those
+/// first that one is copied to the other of: the copy goes.
+pub fn reuse_locals(function: &mut Function, module: &Module) -> Result<(), BadAlloc> {
+    if function.locals.len() < 2 || function.instructions.is_empty() {
         return Ok(());
     }
     let mut graph = Graph::default();
-    let mut lives = Vec::new();
-    if graph_for(function, &mut graph)? && lifetimes(function, &graph, &mut lives)? {
-        place(function, &mut lives)?;
+    if !graph_for(function, &mut graph)? {
+        return Ok(());
     }
+    let accesses = Accesses::new(function)?;
+    let (mut lives, mut leaving) = (Vec::new(), Leaving::default());
+    if !lifetimes(function, &graph, &accesses, &mut lives, &mut leaving)? {
+        return Ok(());
+    }
+    join_copies(function, module, (&graph, &accesses, &leaving), &mut lives)?;
+    place(function, &mut lives)?;
+    function.instructions.retain(|inst| inst.op != Op::Nop);
     Ok(())
 }
