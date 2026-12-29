@@ -2012,17 +2012,9 @@ impl Cx<'_> {
         }
         // No assumption is of a placeholder's application. Its declared bounds
         // hold for it, whatever a scope assumes of others.
-        if self.proofs.needs.is_some()
-            && raw.first().is_some_and(|&t| self.of_placeholder(t))
-            && self.alias_bound_proves(
-                env,
-                trait_def,
-                (raw, &goal),
-                regions,
-                depth,
-                (file, node),
-            )?
-        {
+        let given = self.proofs.needs.is_some() && self.of_placeholder(raw);
+        let (at, terms) = ((file, node), (raw, &goal[..]));
+        if given && self.alias_bound_proves(env, trait_def, terms, regions, depth, at)? {
             return Ok(true);
         }
         for a in env.iter().filter(|a| a.def == trait_def) {
@@ -2150,22 +2142,8 @@ impl Cx<'_> {
             return Ok(holds && (!sized || self.tail_sized_here(raw[0])));
         }
         // A source core's function items, pointers and closures.
-        if let Some(holds) = self.source_callable_proves(trait_def, raw) {
-            if holds {
-                self.item_needs(env, raw);
-            }
-            return Ok(holds);
-        }
-        if let Some((holds, future)) = self.async_callable_proves(trait_def, raw) {
-            if holds {
-                self.item_needs(env, raw);
-            }
-            let known = self.suspension().future;
-            let (Some(future), Some(known), true) = (future, known, holds) else {
-                return Ok(holds);
-            };
-            let depth = depth + 1;
-            return self.proves(env, known.future_def, &[future], &[], depth, file, node);
+        if let Some(held) = self.callable_proves(env, (trait_def, raw), depth, (file, node)) {
+            return held;
         }
         // rustc's own `Copy` and `Clone` of tuples, pattern types and
         // functions ([`Body::builtin_copy_clone`](super::body::Body)).
@@ -2625,10 +2603,13 @@ impl Cx<'_> {
         &mut self.proofs.alias_proved
     }
 
-    /// Whether `ty` is a projection whose arguments name a placeholder.
-    fn of_placeholder(&self, ty: TyId) -> bool {
+    /// Whether the first type of `goal` is a projection whose arguments name
+    /// a placeholder.
+    fn of_placeholder(&self, goal: &[TyId]) -> bool {
         let types = &self.out.types;
-        matches!(types.kind(ty), TyKind::Projection { .. }) && has_local(types, ty)
+        goal.first().is_some_and(|&ty| {
+            matches!(types.kind(ty), TyKind::Projection { .. }) && has_local(types, ty)
+        })
     }
 
     /// What matching assumption `a` to `goal` (with region arguments

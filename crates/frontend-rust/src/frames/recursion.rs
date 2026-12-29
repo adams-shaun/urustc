@@ -184,7 +184,7 @@ impl Walk<'_> {
     /// `None` when it depends on a type parameter.
     fn parts(&mut self, ty: TyId) -> Result<Option<Vec<TyId>>, TypeError> {
         let types = &self.typed.types;
-        if !(types.has_params(ty) || types.has_projections(ty) || types.may_name_generated(ty)) {
+        if !(types.is_open(ty) || types.has_opaques(ty)) {
             return Ok(Some(Vec::new()));
         }
         let mut parts = match types.kind(ty) {

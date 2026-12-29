@@ -10,7 +10,7 @@
 use super::{Place, RTy, UNIT, Val, Walk};
 use crate::names::NONE;
 use crate::regions::relate::Variance;
-use crate::syntax::NodeId;
+use crate::syntax::{Kind, NodeId};
 use crate::types::destructure::{AssigneeKind, assignees, names_unit};
 
 impl Walk<'_, '_> {
@@ -75,5 +75,26 @@ impl Walk<'_, '_> {
             ty: UNIT,
             place: Place::Local,
         }
+    }
+
+    /// The type of `value`, which replaces that of `place` of type `ty`: its
+    /// own if that one is destroyed first, which `value` waits for (rustc's
+    /// temporary in `build_drop_and_replace`), so the place holds nothing
+    /// of the old value's lifetimes then. A place expression or a method's
+    /// result has its own type anyway.
+    pub(super) fn replacing_type(&mut self, (place, value): (NodeId, NodeId), ty: RTy) -> RTy {
+        let typed = self.rx.typed;
+        let erased = typed.node_types[self.file as usize][place.index() as usize];
+        let destroyed = erased == crate::names::NONE || typed.layouts.may_drop(erased);
+        if !destroyed || !self.rx.rt.t.has_regions(ty) {
+            return ty;
+        }
+        if let Kind::Path { .. } | Kind::Field { .. } | Kind::MethodCall { .. } =
+            self.ast.node(self.tail_leaf(value)).kind
+        {
+            return ty;
+        }
+        let g = &mut self.rx.g;
+        self.rx.rt.freshen(ty, &mut || g.var())
     }
 }

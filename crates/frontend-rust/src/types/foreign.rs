@@ -763,7 +763,11 @@ impl Body<'_, '_> {
     }
 
     /// Reports method call `node` of `def` likewise, at the method's name.
-    pub(super) fn deprecated_method(&mut self, node: NodeId, def: u32) -> TResult<()> {
+    /// Refuses one of a destructor.
+    pub(super) fn called_method(&mut self, node: NodeId, def: u32) -> TResult<()> {
+        if self.cx.is_destructor_use(def, self.def) {
+            return Err(self.error(node, super::drops::EXPLICIT_CALL));
+        }
         if self.cx.deprecated.is_none() {
             return Ok(());
         }

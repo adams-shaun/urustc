@@ -40,6 +40,7 @@ mod copies;
 mod derefcall;
 mod destructure;
 mod fieldnorm;
+mod flow;
 mod freshargs;
 mod generated;
 mod joins;
@@ -50,6 +51,7 @@ mod promotion;
 mod range;
 mod rawaddr;
 mod reify;
+mod repeat;
 mod tryop;
 mod upvars;
 mod userself;
@@ -71,6 +73,7 @@ use crate::types::select::{Capture, FieldSel, PatKind};
 use crate::types::ty::{self, Region, TyKind};
 use crate::types::{AdjustKind, Fact};
 use copies::Site;
+use flow::Flow;
 
 /// Where a value lives, for the constraints of a borrow of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,30 +130,6 @@ pub(super) struct Frame {
 
 /// A loop's break leaves (node and type) and each one's held coercions.
 type LoopLeaves = Vec<(NodeId, RTy, Vec<(Site, Val, Flow)>)>;
-
-/// Whether control reaches a point of the body.
-#[derive(Clone, Copy)]
-struct Flow {
-    /// By the types: a value of type `!` ends it.
-    reachable: bool,
-    /// By the statements that leave ([`Graph::dead`]): a place of type `!`
-    /// that nothing reads does not end it.
-    dead: bool,
-}
-
-impl Flow {
-    /// Where no branch has ended yet.
-    const NONE: Flow = Flow {
-        reachable: false,
-        dead: true,
-    };
-
-    /// Where either ends.
-    fn join(&mut self, other: Flow) {
-        self.reachable |= other.reachable;
-        self.dead &= other.dead;
-    }
-}
 
 /// The branches of a join that complete: their count and whether the
 /// last one's value is constant.
@@ -605,44 +584,6 @@ impl<'r, 'a> Walk<'r, 'a> {
             Some(ty) => self.renewed(ty),
             None => UNIT,
         }
-    }
-
-    /// Calls `requires` for path `node`: what a type that the path writes
-    /// needs is required of code that is never run too (rustc's user type
-    /// annotations, which no block holds).
-    fn as_written<R>(&mut self, node: NodeId, requires: impl FnOnce(&mut Self) -> R) -> R {
-        let dead = self.rx.g.dead;
-        if dead && self.writes_types(node) {
-            self.rx.g.dead = false;
-        }
-        let out = requires(self);
-        self.rx.g.dead = dead;
-        out
-    }
-
-    /// Whether type or value path `node` writes a type or an argument.
-    fn writes_types(&self, node: NodeId) -> bool {
-        match self.ast.node(node).kind {
-            Kind::Path { segments, .. } => {
-                let mut segments = self.ast.list(segments).iter();
-                segments.any(|&s| self.writes_types(NodeId::from_index(s)))
-            }
-            Kind::Applied { .. } | Kind::Qualified { .. } | Kind::GenericMethodCall { .. } => true,
-            _ => false,
-        }
-    }
-
-    fn flow(&self) -> Flow {
-        Flow {
-            reachable: self.reachable,
-            dead: self.rx.g.dead,
-        }
-    }
-
-    /// Goes on from a point that `flow` states.
-    fn resume(&mut self, flow: Flow) {
-        self.reachable = flow.reachable;
-        self.rx.g.dead = flow.dead;
     }
 
     fn expr(&mut self, node: NodeId, target: Option<RTy>) -> RTy {
@@ -1332,50 +1273,6 @@ impl<'r, 'a> Walk<'r, 'a> {
             init = inner;
         }
         init.index()
-    }
-
-    /// Whether branches give the value of `node` or one of its elements and
-    /// coerce to their part of annotation `ty`. Those of a `_` coerce to
-    /// nothing: they join once each has moved its value.
-    fn coerces_branches(&self, node: NodeId, ty: RTy) -> bool {
-        let (mut stack, mut found) = (vec![(node, ty)], false);
-        while let Some((node, ty)) = stack.pop() {
-            let leaf = self.tail_leaf(self.peeled(node));
-            match self.ast.node(leaf).kind {
-                Kind::If { .. } | Kind::Match { .. } | Kind::Loop(_) | Kind::Label { .. } => {
-                    if ty != self.rx.rt.hole {
-                        found = true;
-                    } else if super::node_type(self.rx.typed, self.file, leaf)
-                        .is_none_or(|ty| self.rx.typed.types.has_regions(ty))
-                    {
-                        return false;
-                    }
-                }
-                Kind::Tuple(items) => {
-                    let of = match self.rx.rt.kind(ty) {
-                        TyKind::Tuple(of) => self.rx.rt.list(of),
-                        _ => &[],
-                    };
-                    let of = of.iter().copied().chain(std::iter::repeat(self.rx.rt.hole));
-                    let items = self
-                        .ast
-                        .list(items)
-                        .iter()
-                        .map(|&raw| NodeId::from_index(raw));
-                    stack.extend(items.zip(of));
-                }
-                Kind::Array(items) => {
-                    let of = match self.rx.rt.kind(ty) {
-                        TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } => elem,
-                        _ => self.rx.rt.hole,
-                    };
-                    let items = self.ast.list(items).iter();
-                    stack.extend(items.map(|&raw| (NodeId::from_index(raw), of)));
-                }
-                _ => {}
-            }
-        }
-        found
     }
 
     /// Whether `pat` binds or discards its value whole: a by-value binding
@@ -2436,168 +2333,6 @@ impl<'r, 'a> Walk<'r, 'a> {
         )
     }
 
-    /// `[operand; n]`. With an array target the operand coerces to the
-    /// target's element at the operand. A zero-length repeat is an empty
-    /// array (rustc evaluates and drops the operand): its coercion keeps
-    /// only the requirements that avoid the element's own regions (a
-    /// higher-ranked failure stays at the operand), and two more copies
-    /// of the element's regions follow it, related to nothing
-    /// (`promotion/cases-071`: the borrow region is the operand's plus
-    /// three). Without a target its operand coerces, by the value rules
-    /// and related to nothing, to a fresh copy of its type: the empty
-    /// aggregate's element, which an unannotated binding adopts
-    /// (`loans/storage-ends-...-010`: that copy is live only at the
-    /// repeat).
-    fn repeat(&mut self, node: NodeId, operand: NodeId, target: Option<RTy>) -> Val {
-        let typed = self.rx.typed;
-        let pa9 = super::node_type(typed, self.file, node);
-        // Type checking's element type is the operand's own unless an
-        // expectation gave it another.
-        let mut pending = match pa9.map(|ty| typed.types.kind(ty)) {
-            Some(TyKind::Array { elem, .. }) => {
-                Some(elem) == super::node_type(typed, self.file, operand)
-            }
-            _ => true,
-        };
-        let ty = match pa9 {
-            Some(ty) => self.import_type(ty, &mut pending),
-            None => UNIT,
-        };
-        // A symbolic length is never known empty.
-        let (own, len_lo, len_hi, symbolic) = match self.rx.rt.kind(ty) {
-            TyKind::Array {
-                elem,
-                len_lo,
-                len_hi,
-            } => (elem, len_lo, len_hi, None),
-            TyKind::ArrayN { elem, len } => (elem, 1, 0, Some(len)),
-            _ => return self.operand(operand),
-        };
-        let empty = len_lo == 0 && len_hi == 0;
-        let mut fresh = false;
-        // Without a target, type checking's element type is one when
-        // determined and expected.
-        let elem = match target.map(|t| self.rx.rt.kind(t)) {
-            Some(TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. }) => Some(elem),
-            Some(_) => None,
-            None => (!pending).then_some(own),
-        };
-        let (v, elem) = match elem {
-            Some(elem) if empty => {
-                let v = self.operand(operand);
-                let mark = self.rx.g.edges.len();
-                self.note_coerced(operand, elem);
-                self.coerce(operand, v, elem, false);
-                let mut own = Vec::new();
-                self.rx
-                    .rt
-                    .visit(elem, 0, &mut |region, _| own.extend(rty::rg(region)));
-                let edges = &mut self.rx.g.edges;
-                let kept: Vec<graph::Edge> = edges
-                    .drain(mark..)
-                    .filter(|e| !own.contains(&e.long) && !own.contains(&e.short))
-                    .collect();
-                edges.extend(kept);
-                for _ in 0..2 {
-                    let g = &mut self.rx.g;
-                    self.rx.rt.freshen(elem, &mut || g.var());
-                }
-                (v, elem)
-            }
-            Some(elem) if self.copies_at_lifetimes(node) => {
-                // The copied value is a temporary, which may live longer.
-                let g = &mut self.rx.g;
-                let own = self.rx.rt.freshen(elem, &mut || g.var());
-                let v = self.eval(operand, Some(own));
-                self.copy_needs(node, own);
-                (self.rx).relate(own, elem, Variance::Co, operand.index());
-                (v, elem)
-            }
-            Some(elem) => (self.eval(operand, Some(elem)), elem),
-            None => {
-                let v = self.operand(operand);
-                if self.copies_at_lifetimes(node) && v.ty != NEVER {
-                    self.copy_needs(node, v.ty);
-                }
-                if !empty || v.ty == NEVER {
-                    (v, v.ty)
-                } else {
-                    let g = &mut self.rx.g;
-                    let elem = self.rx.rt.freshen(v.ty, &mut || g.var());
-                    if elem != v.ty {
-                        self.note_coerced(operand, elem);
-                        if let Some(n) = self.note(operand) {
-                            n.set_relate();
-                        }
-                        fresh = true;
-                        self.unused_copies(operand, elem);
-                    }
-                    (v, elem)
-                }
-            }
-        };
-        if v.ty == NEVER {
-            self.reachable = false;
-        }
-        let ty = match symbolic {
-            Some(len) => self.rx.rt.t.intern(TyKind::ArrayN { elem, len }),
-            None => self.rx.rt.t.intern(TyKind::Array {
-                elem,
-                len_lo,
-                len_hi,
-            }),
-        };
-        if fresh {
-            self.fresh_empty = ty;
-            self.fresh_node = node.index();
-        }
-        Val {
-            ty,
-            place: constant(empty || self.constant_use(v.place)),
-        }
-    }
-
-    /// The element copies an untargeted zero-length repeat leaves unused
-    /// after its operand's: two more, the first outliving the second (a
-    /// same-shape coercion between them). Neither is a value's type, so
-    /// neither is live ([`Self::adopts_empty`] adds a third).
-    fn unused_copies(&mut self, operand: NodeId, elem: RTy) {
-        let g = &mut self.rx.g;
-        let long = self.rx.rt.freshen(elem, &mut || g.var());
-        let g = &mut self.rx.g;
-        let short = self.rx.rt.freshen(elem, &mut || g.var());
-        self.rx.relate(long, short, Variance::Co, operand.index());
-    }
-
-    /// Whether an unannotated binding's initializer `init` is the last
-    /// zero-length repeat without a target, through groups: its value's
-    /// type is already a fresh copy related to nothing, so the binding
-    /// takes it as is (no second copy, no coercion). A repeat type
-    /// checking typed with an open element (`Fact::OpenElement`: `[&x;
-    /// 0]` for `let x = 0`) leaves one more unused copy as the binding
-    /// takes its type, the reference's interning once the type is known
-    /// (`loans/storage-ends-...-010`: `let a=[&x;0];` numbers `a`'s
-    /// region `g3`, three unused copies, then `let b=a;`'s `g7`; an
-    /// expression statement or a borrowed repeat adds none).
-    fn adopts_empty(&mut self, init: NodeId, v: Val) -> bool {
-        let mut node = init;
-        while let Kind::Group(inner) = self.ast.node(node).kind {
-            node = inner;
-        }
-        let fresh = std::mem::replace(&mut self.fresh_empty, NONE);
-        let adopted = fresh != NONE && fresh == v.ty && node.index() == self.fresh_node;
-        if adopted
-            && self
-                .facts(node)
-                .iter()
-                .any(|&(_, f)| f == Fact::OpenElement)
-        {
-            let g = &mut self.rx.g;
-            self.rx.rt.freshen(v.ty, &mut || g.var());
-        }
-        adopted
-    }
-
     /// A tuple or array element: evaluated toward its expected type when
     /// the aggregate has one, else reborrowed into a fresh copy when
     /// type checking reborrowed it; a diverging one ends reachability.
@@ -2759,27 +2494,6 @@ impl<'r, 'a> Walk<'r, 'a> {
                 }
             }
         }
-    }
-
-    /// The type of `value`, which replaces that of `place` of type `ty`: its
-    /// own if that one is destroyed first, which `value` waits for (rustc's
-    /// temporary in `build_drop_and_replace`), so the place holds nothing
-    /// of the old value's lifetimes then. A place expression or a method's
-    /// result has its own type anyway.
-    fn replacing_type(&mut self, (place, value): (NodeId, NodeId), ty: RTy) -> RTy {
-        let typed = self.rx.typed;
-        let erased = typed.node_types[self.file as usize][place.index() as usize];
-        let destroyed = erased == crate::names::NONE || typed.layouts.may_drop(erased);
-        if !destroyed || !self.rx.rt.t.has_regions(ty) {
-            return ty;
-        }
-        if let Kind::Path { .. } | Kind::Field { .. } | Kind::MethodCall { .. } =
-            self.ast.node(self.tail_leaf(value)).kind
-        {
-            return ty;
-        }
-        let g = &mut self.rx.g;
-        self.rx.rt.freshen(ty, &mut || g.var())
     }
 
     /// Whether a binary operation of constants is promotable (rustc's
@@ -3447,25 +3161,7 @@ impl<'r, 'a> Walk<'r, 'a> {
             true => self.rx.require_known_wf(result, node.index()),
             false => {
                 self.rx.require_wf(result, node.index());
-                // The value of a `?` or an `.await` is not its call's: what
-                // follows one that has none is still checked.
-                if !matches!(
-                    kind,
-                    Kind::Unary {
-                        op: UnOp::Try | UnOp::Await,
-                        ..
-                    }
-                ) {
-                    // Nothing runs after a call that cannot return.
-                    let typed = self.rx.typed;
-                    let returns = super::node_type(typed, self.file, node)
-                        .zip(self.owner)
-                        .is_none_or(|(ty, owner)| typed.call_returns(self.rx.k, owner, ty));
-                    self.reachable &= returns;
-                    if !returns {
-                        self.rx.g.stop();
-                    }
-                }
+                self.after_call(node, kind);
             }
         }
         (result, all_constant)

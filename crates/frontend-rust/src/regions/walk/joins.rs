@@ -899,4 +899,48 @@ impl Walk<'_, '_> {
         let reached = self.import_type(reached, &mut false);
         (self.rx.differs_beyond_regions(ty, reached)).then_some(reached)
     }
+
+    /// Whether branches give the value of `node` or one of its elements and
+    /// coerce to their part of annotation `ty`. Those of a `_` coerce to
+    /// nothing: they join once each has moved its value.
+    pub(super) fn coerces_branches(&self, node: NodeId, ty: RTy) -> bool {
+        let (mut stack, mut found) = (vec![(node, ty)], false);
+        while let Some((node, ty)) = stack.pop() {
+            let leaf = self.tail_leaf(self.peeled(node));
+            match self.ast.node(leaf).kind {
+                Kind::If { .. } | Kind::Match { .. } | Kind::Loop(_) | Kind::Label { .. } => {
+                    if ty != self.rx.rt.hole {
+                        found = true;
+                    } else if crate::regions::node_type(self.rx.typed, self.file, leaf)
+                        .is_none_or(|ty| self.rx.typed.types.has_regions(ty))
+                    {
+                        return false;
+                    }
+                }
+                Kind::Tuple(items) => {
+                    let of = match self.rx.rt.kind(ty) {
+                        TyKind::Tuple(of) => self.rx.rt.list(of),
+                        _ => &[],
+                    };
+                    let of = of.iter().copied().chain(std::iter::repeat(self.rx.rt.hole));
+                    let items = self
+                        .ast
+                        .list(items)
+                        .iter()
+                        .map(|&raw| NodeId::from_index(raw));
+                    stack.extend(items.zip(of));
+                }
+                Kind::Array(items) => {
+                    let of = match self.rx.rt.kind(ty) {
+                        TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } => elem,
+                        _ => self.rx.rt.hole,
+                    };
+                    let items = self.ast.list(items).iter();
+                    stack.extend(items.map(|&raw| (NodeId::from_index(raw), of)));
+                }
+                _ => {}
+            }
+        }
+        found
+    }
 }

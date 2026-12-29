@@ -386,6 +386,31 @@ impl super::Cx<'_> {
         Some(holds)
     }
 
+    /// Whether a function item, a pointer or a closure, first in `raw`,
+    /// proves callable trait `trait_def`, asynchronous ones too; `None` for
+    /// another trait or type.
+    pub(super) fn callable_proves(
+        &mut self,
+        env: &[TraitRef],
+        (trait_def, raw): (u32, &[TyId]),
+        depth: u32,
+        (file, node): (u32, NodeId),
+    ) -> Option<super::TResult<bool>> {
+        let (holds, future) = match self.source_callable_proves(trait_def, raw) {
+            Some(holds) => (holds, None),
+            None => self.async_callable_proves(trait_def, raw)?,
+        };
+        if holds {
+            self.item_needs(env, raw);
+        }
+        let known = self.suspension().future;
+        let (Some(future), Some(known), true) = (future, known, holds) else {
+            return Some(Ok(holds));
+        };
+        let depth = depth + 1;
+        Some(self.proves(env, known.future_def, &[future], &[], depth, file, node))
+    }
+
     /// Records what the signature of a function item needs of lifetimes
     /// where the item, first in `goal`, proves this callable goal. Its
     /// result is well formed as far as it names no lifetime of the item's
@@ -395,7 +420,7 @@ impl super::Cx<'_> {
     /// lifetimes, the slots of a binder, as rustc normalizes the signature
     /// below it. The values, which the goal's arguments meet, show none of
     /// that.
-    pub(super) fn item_needs(&mut self, env: &[TraitRef], goal: &[TyId]) {
+    fn item_needs(&mut self, env: &[TraitRef], goal: &[TyId]) {
         if self.proofs.needs.is_none() {
             return;
         }

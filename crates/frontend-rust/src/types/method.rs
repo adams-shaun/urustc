@@ -462,7 +462,7 @@ impl Body<'_, '_> {
             for (derefs, &step) in steps.iter().enumerate().skip(from) {
                 for borrow in 0..3u8 {
                     if let Some(c) = self.probe_adjusted(node, step, borrow, &cands)? {
-                        self.deprecated_method(node, c.method)?;
+                        self.called_method(node, c.method)?;
                         return self.apply_method(
                             node,
                             c,
@@ -494,7 +494,7 @@ impl Body<'_, '_> {
                 };
                 for borrow in 1..3u8 {
                     if let Some(c) = self.probe_adjusted(node, slice, borrow, &cands)? {
-                        self.deprecated_method(node, c.method)?;
+                        self.called_method(node, c.method)?;
                         return self.apply_method(
                             node,
                             c,
@@ -528,7 +528,7 @@ impl Body<'_, '_> {
                     lexical: std::mem::take(&mut cands.lexical),
                 };
                 if let Some(c) = self.probe_adjusted(node, const_ptr, 0, &ptr_cands)? {
-                    self.deprecated_method(node, c.method)?;
+                    self.called_method(node, c.method)?;
                     return self.apply_method(
                         node,
                         c,
@@ -1423,9 +1423,6 @@ impl Body<'_, '_> {
         let view_pick = self.cx.types_view && c.origin == Origin::Inherent;
         if !defer && !view_pick {
             self.intern_probe_steps(probes);
-        }
-        if self.cx.is_destructor_use(c.method, self.def) {
-            return Err(self.error(node, super::drops::EXPLICIT_CALL));
         }
         let general = freshens.map(|(at, own)| self.freshened_self(at, own));
         // The semantic view interns the adjusted receiver once the
