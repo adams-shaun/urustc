@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-bindings-named-as-variants/main.rs",
+  "source_sha256": "59ea917cd3227b5aa707fd63d0b8535ed9dd3b7bc79ac0b8ba8ebb30d75d4842",
+  "opponents": [
+    {
+      "cfg": "arm",
+      "oracle": "pattern binding `Green` is named the same as one of the variants of the type `Light`"
+    },
+    {
+      "cfg": "behind_reference",
+      "oracle": "pattern binding `Red` is named the same as one of the variants of the type `Light`"
+    },
+    {
+      "cfg": "in_tuple",
+      "oracle": "pattern binding `Green` is named the same as one of the variants of the type `Light`"
+    },
+    {
+      "cfg": "parameter",
+      "oracle": "pattern binding `Green` is named the same as one of the variants of the type `Light`"
+    },
+    {
+      "cfg": "only",
+      "oracle": "pattern binding `One` is named the same as one of the variants of the type `Only`"
+    },
+    {
+      "cfg": "external",
+      "oracle": "pattern binding `Less` is named the same as one of the variants of the type `Ordering`"
+    }
+  ],
+  "stdout": "true false\n1 2\nGreen\n"
+}

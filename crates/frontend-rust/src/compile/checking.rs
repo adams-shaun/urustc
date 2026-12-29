@@ -257,6 +257,7 @@ pub(super) fn between(
             .map_err(|error| report::lint(expanded, error))?;
         lints::runtimesymbols::check(linter, typed)
             .map_err(|error| report::lint(expanded, error))?;
+        lints::variantnames::check(linter, typed).map_err(|error| report::lint(expanded, error))?;
     }
     if view == View::Patterns {
         let mut linter = Linter::new(expanded);

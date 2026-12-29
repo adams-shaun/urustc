@@ -170,6 +170,8 @@ lints! {
     /// Typing reports them, [`super::unsafeops`].
     PatternsInFnsWithoutBody = "patterns_in_fns_without_body", Deny;
     InvalidTypeParamDefault = "invalid_type_param_default", Deny;
+    /// [`super::variantnames`].
+    BindingsWithVariantName = "bindings_with_variant_name", Deny;
     /// [`super::targets`].
     UnusedDocComments = "unused_doc_comments", Warn;
 }

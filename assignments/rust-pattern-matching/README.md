@@ -146,6 +146,12 @@ In `Self::MAX`, [the variant comes first](../../validation/suite/rust-pattern-ma
 also through a type alias. Decide this before you decide whether the pattern
 looks through a reference: the type of the constant has no part in it.
 
+A pattern that is one name binds a value unless the name is in scope as a
+constant or a constructor. If the value is of an enum with a fieldless variant
+of that name, [the enum's path was forgotten](../../validation/suite/rust-pattern-matching/tests/spec/hosted-bindings-named-as-variants/main.rs):
+`bindings_with_variant_name`, denied by default. A binding with `mut`, `ref` or
+`@`, or one that a reference in the input makes a borrow, is meant as one.
+
 Apply the Reference's automatic dereferencing rule when a constant's type
 is a non-reference type. For example, the course pattern view accepts a
 non-reference constant `C` when matching its corresponding reference input.
