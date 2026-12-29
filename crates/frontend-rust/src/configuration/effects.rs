@@ -140,11 +140,14 @@ impl<'a> Configurer<'a> {
             out.push(record(Effect::Keep));
             return Ok(true);
         };
-        let is_cfg = item.path.is_word(forest, src, "cfg");
-        if !(is_cfg || item.path.is_word(forest, src, "cfg_attr")) {
-            out.push(record(Effect::Keep));
-            return Ok(true);
-        }
+        let is_cfg = match item.path.word(forest, src) {
+            Some("cfg") => true,
+            Some("cfg_attr") => false,
+            _ => {
+                out.push(record(Effect::Keep));
+                return Ok(true);
+            }
+        };
         // rustc's cfg and cfg_attr parsers expect a safe attribute, so
         // `#[unsafe(cfg(...))]` configures nothing.
         if item.safety == Safety::Unsafe {

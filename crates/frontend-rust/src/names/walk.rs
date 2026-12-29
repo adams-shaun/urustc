@@ -411,6 +411,7 @@ pub fn attr_effects_with(
     };
     let mut layer = node;
     while let Kind::Attributed { first, end, owned } = ast.node(layer).kind {
+        out.reserve((end - first) as usize);
         for capture_id in first..end {
             let capture = ast.attr_captures()[capture_id as usize];
             let Some((attr, _)) =

@@ -14,7 +14,9 @@
 //! of these attributes asks [`State::attr_string`].
 
 use super::builtins::flatten_nodes;
-use super::{Awaited, Eager, ExpandError, InvPos, Pending, Session, State, TextNode};
+use super::{
+    Awaited, Builtin, Eager, ExpandError, InvPos, MacroKind, Pending, Session, State, TextNode,
+};
 use crate::attr::{Attr, AttrInput, AttrKind};
 use crate::diagnostics::SourceError;
 use crate::lexer::{Punct, Span, TokenKind};
@@ -39,6 +41,17 @@ pub(super) struct ValueWork {
     first: u32,
     after: u32,
     textual: u32,
+    /// Whether nothing reads the text: documentation.
+    unread: bool,
+}
+
+/// Whether `concat` and `stringify` are the prelude's where the last value
+/// looked at stands: most of a macro's output is beside each other.
+#[derive(Default)]
+struct Prelude {
+    /// The unit, what wrote the names, and the scope, module and textual scope.
+    of: (u32, u32, u32, u32, u32),
+    known: [Option<bool>; 2],
 }
 
 /// Whether an attribute's value at token nodes `first..after` is no string
@@ -151,7 +164,7 @@ impl State {
         (node, textual): (NodeId, u32),
     ) -> Result<(), SourceError> {
         let forest = ast.attr_forest();
-        for effect in self.effective_attrs(ast, src, ctx.file, node)?.iter() {
+        for effect in self.collected_attrs(ast, src, ctx.file, node)?.iter() {
             if let AttrKind::Normal(item) = effect.attr.kind
                 && let AttrInput::Value { first, after } = item.input
                 && first < after
@@ -165,10 +178,65 @@ impl State {
                     first,
                     after,
                     textual,
+                    unread: item.path.is_word(forest, src, "doc"),
                 });
             }
         }
         Ok(())
+    }
+
+    /// Whether the text at token nodes `range` in the attributes of unit
+    /// `file` is literals that `concat!` takes and calls of `stringify!`,
+    /// with a comma after each but the last. The first such call goes to
+    /// `call`.
+    fn plain_pieces(
+        &self,
+        (ast, src): (&Ast, &str),
+        file: u32,
+        range: std::ops::Range<u32>,
+        call: &mut Option<Span>,
+    ) -> bool {
+        let forest = ast.attr_forest();
+        let mut at = range.start;
+        while at < range.end {
+            let node = forest.node(at);
+            if node.kind == NodeKind::Token(TokenKind::Ident) {
+                let called = at + 2 < range.end
+                    && &src[node.span.range()] == "stringify"
+                    && forest.node(at + 1).is_punct(Punct::Not)
+                    && forest.node(at + 2).group().is_some();
+                if !called {
+                    return false;
+                }
+                call.get_or_insert(node.span);
+                at = forest.node(at + 2).after;
+            } else {
+                let captured = self.captured_token(file, src, node);
+                let token = captured.as_ref().unwrap_or(node);
+                let text = &src[token.span.range()];
+                // (A suffix or a number out of range is an error.)
+                let plain = match token.kind {
+                    NodeKind::Token(TokenKind::Str | TokenKind::RawStr) => {
+                        text.ends_with(['"', '#'])
+                    }
+                    NodeKind::Token(TokenKind::Integer) => {
+                        text.len() < 20 && text.bytes().all(|b| b.is_ascii_digit())
+                    }
+                    _ => false,
+                };
+                if !plain {
+                    return false;
+                }
+                at += 1;
+            }
+            if at < range.end {
+                if !forest.node(at).is_punct(Punct::Comma) {
+                    return false;
+                }
+                at += 1;
+            }
+        }
+        true
     }
 
     /// The textual scope of the attributes of a crate or module whose items
@@ -200,6 +268,7 @@ impl State {
                         first,
                         after,
                         textual,
+                        unread: false,
                     });
                 }
             }
@@ -276,6 +345,13 @@ impl State {
         })
     }
 
+    /// Whether the attribute value at token nodes `value` is a string, whose
+    /// text may be unknown because nothing reads it.
+    pub fn is_text(&self, (ast, src): (&Ast, &str), file: u32, value: (u32, u32)) -> bool {
+        self.unread_values.contains_key(&node_key(file, value.0))
+            || self.attr_string(ast, src, file, value).is_some()
+    }
+
     /// Gives the macro whose deprecation note is value `node` of unit
     /// `file`, if there is one, its text, consuming the pending entry.
     fn settle_note(&mut self, file: u32, node: NodeId, note: &str) {
@@ -337,10 +413,111 @@ impl Session<'_> {
     #[cold]
     #[inline(never)]
     pub(super) fn parse_values(&mut self) -> Result<(), ExpandError> {
+        let mut own = Prelude::default();
         for work in std::mem::take(&mut self.state().found_values) {
-            self.parse_value(work)?;
+            if work.unread && self.is_plain_text(&work, &mut own) {
+                let key = node_key(work.ctx.file, work.first);
+                self.state().unread_values.insert(key, ());
+            } else {
+                self.parse_value(work)?;
+            }
         }
         Ok(())
+    }
+
+    /// Whether value `work` is a `concat!` or `stringify!` that cannot fail,
+    /// so that a value nobody reads needs no expansion: `core` documents its
+    /// integers with thousands. `own` has the answers for the names beside
+    /// the last value.
+    fn is_plain_text(&mut self, work: &ValueWork, own: &mut Prelude) -> bool {
+        let file = work.ctx.file;
+        let state = self.c.pa8.as_deref().expect("expansion state");
+        let source = &self.c.krate.files[file as usize];
+        let forest = source.ast.attr_forest();
+        let name = forest.node(work.first);
+        if work.after < work.first + 3
+            || name.kind != NodeKind::Token(TokenKind::Ident)
+            || !forest.node(work.first + 1).is_punct(Punct::Not)
+            || forest.node(work.first + 2).group().is_none()
+            || forest.node(work.first + 2).after != work.after
+        {
+            return false;
+        }
+        let mut call = None;
+        let text = (&source.ast, source.text.as_str());
+        let outer = match &source.text[name.span.range()] {
+            "concat" => {
+                let pieces = forest.children(work.first + 2);
+                if !state.plain_pieces(text, file, pieces, &mut call) {
+                    return false;
+                }
+                Builtin::Concat
+            }
+            "stringify" => Builtin::Stringify,
+            _ => return false,
+        };
+        let name = name.span;
+        self.is_prelude_builtin(work, name, outer, own)
+            && call.is_none_or(|call| self.is_prelude_builtin(work, call, Builtin::Stringify, own))
+    }
+
+    /// Whether the macro name at `span` in value `work` is `builtin` by the
+    /// prelude, and no macro or import of the crate.
+    fn is_prelude_builtin(
+        &mut self,
+        work: &ValueWork,
+        span: Span,
+        builtin: Builtin,
+        own: &mut Prelude,
+    ) -> bool {
+        let ctx = work.ctx;
+        let state = self.c.pa8.as_deref().expect("expansion state");
+        // What wrote the name says which scopes it is looked up in.
+        let context = super::syntax_context(&state.files, ctx.file, span.lo);
+        let of = (ctx.file, context, ctx.scope, ctx.module, work.textual);
+        if own.of != of {
+            *own = Prelude {
+                of,
+                known: [None; 2],
+            };
+        }
+        let at = usize::from(builtin == Builtin::Stringify);
+        if let Some(known) = own.known[at] {
+            return known;
+        }
+        let answer = self.names_prelude_builtin(work, span, builtin);
+        own.known[at] = Some(answer);
+        answer
+    }
+
+    /// [`Self::is_prelude_builtin`] without what the last value found.
+    fn names_prelude_builtin(&mut self, work: &ValueWork, span: Span, builtin: Builtin) -> bool {
+        let ctx = work.ctx;
+        let state = self.c.pa8.as_deref().expect("expansion state");
+        if state.def_site_module(ctx.file, span.lo).is_some()
+            || (state.local_inner_scope(&self.c.krate, ctx.file, span.lo)).is_some()
+        {
+            return false;
+        }
+        let name = self.intern_span(ctx.file, span);
+        if self.textual_lookup(work.textual, name).is_some() {
+            return false;
+        }
+        let lexical = self.lexical_macro(ctx.scope, name, &mut false);
+        self.disputed = false;
+        let found = match lexical {
+            Some(_) => None,
+            None => self.prelude_macro(name, ctx.module, (ctx.file, span.lo)),
+        };
+        let state = self.state();
+        found.is_some_and(|mac| match state.declared.get(&mac) {
+            Some((declared, _)) => {
+                matches!(declared, super::declared::Declared::Bang(b) if *b == builtin)
+            }
+            None => {
+                matches!(state.macros[mac as usize].kind, MacroKind::Builtin(b) if b == builtin)
+            }
+        })
     }
 
     fn parse_value(&mut self, work: ValueWork) -> Result<(), ExpandError> {

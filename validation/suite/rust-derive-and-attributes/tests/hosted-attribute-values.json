@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-attribute-values/main.rs",
-  "source_sha256": "b10b79af44491ac51ce6d89afb117bb117324964cf0ebfd5219606561b10484f",
+  "source_sha256": "7de811ebf56b7a9577c4364b753a04ff7dd99df040c02dc910c2558169d23cd0",
   "opponents": [
     {
       "cfg": "later",
@@ -34,6 +34,30 @@
     {
       "cfg": "called",
       "oracle": "unresolved macro is not in textual scope or path scope"
+    },
+    {
+      "cfg": "shadowed",
+      "oracle": "attribute value requires a string literal"
+    },
+    {
+      "cfg": "unmatched",
+      "oracle": "no macro rule matches this invocation"
+    },
+    {
+      "cfg": "bytes",
+      "oracle": "concat does not accept byte or C string literals"
+    },
+    {
+      "cfg": "joined",
+      "oracle": "expected punctuation"
+    },
+    {
+      "cfg": "nested",
+      "oracle": "unresolved macro is not in textual scope or path scope"
+    },
+    {
+      "cfg": "suffixed",
+      "oracle": "suffix on non-numeric literal"
     }
   ],
   "stdout": "3\n"

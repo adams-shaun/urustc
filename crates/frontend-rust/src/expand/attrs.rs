@@ -570,7 +570,7 @@ pub(crate) fn demands(
         if expands {
             // Predicates may read substituted fragments (serde_core's
             // `#[cfg(target_has_atomic = $size)]` beside a `cfg_attr`).
-            let effects = state.effective_attrs(ast, src, file, node)?;
+            let effects = state.collected_attrs(ast, src, file, node)?;
             values |= (effects.iter()).any(|e| expanding(forest, src, &e.attr).is_some());
             entry |= (effects.iter()).any(|e| {
                 matches!(e.attr.kind, AttrKind::Normal(item)

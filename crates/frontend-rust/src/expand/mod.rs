@@ -507,6 +507,9 @@ pub struct State {
     /// Kept attributes whose feature the crate must enable.
     gated: Vec<gates::GatedAttr>,
     attribute_values: FxMap<u64, NodeId>,
+    /// The values, by their first nodes, that are some text and that nothing
+    /// reads, so they did not expand ([`State::is_text`]).
+    unread_values: FxMap<u64, ()>,
     /// Macros whose deprecation note comes from an attribute value not yet
     /// parsed, keyed by `node_key(file, first_token) -> mac`.
     late_notes: FxMap<u64, u32>,
@@ -1896,6 +1899,7 @@ pub fn expand_crate(
         module_ends: Vec::new(),
         gated: Vec::new(),
         attribute_values: FxMap::default(),
+        unread_values: FxMap::default(),
         late_notes: FxMap::default(),
         late_note_nodes: FxMap::default(),
         helper_scopes: FxMap::default(),

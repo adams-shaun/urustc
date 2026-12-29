@@ -1,4 +1,6 @@
 #![doc = title!()]
+#![deny(warnings)]
+#![allow(unexpected_cfgs)]
 
 macro_rules! title {
     () => {
@@ -40,6 +42,51 @@ documented!("written", Written);
 documented!(concat!("two ", "parts"), Joined);
 passed!("passed on", Passed);
 
+// Nobody reads these, but their names and pieces are the program's.
+macro_rules! sized {
+    ($name:ident, $bits:literal, $least:literal) => {
+        #[doc = concat!("`", stringify!($name), "` has ", $bits, " bits, from ", $least, ".",)]
+        #[doc = stringify!($name [$bits])]
+        #[doc = concat!()]
+        // An option makes the compiler look at all of them.
+        #[doc(alias = "size")]
+        pub struct $name;
+    };
+}
+sized!(Byte, 8, -128);
+
+mod own {
+    macro_rules! concat {
+        ($text:literal) => {
+            $text
+        };
+        ($text:literal, two) => {
+            1 + 1
+        };
+    }
+    #[doc = concat!("by the macro above")]
+    pub struct One;
+    #[cfg(shadowed)]
+    #[doc = concat!("x", two)]
+    pub struct Two;
+    #[cfg(unmatched)]
+    #[doc = concat!("x", "y")]
+    pub struct Two;
+}
+
+#[cfg(bytes)]
+#[doc = concat!("a", b"b")]
+struct Bytes;
+#[cfg(joined)]
+#[doc = concat!("a" "b")]
+struct Joint;
+#[cfg(nested)]
+#[doc = concat!("a", missing!())]
+struct Nested;
+#[cfg(suffixed)]
+#[doc = concat!("a"suffix)]
+struct Suffixed;
+
 #[cfg(later)]
 #[doc = summary!()]
 mod without {}
@@ -61,6 +108,6 @@ fn ignored() {}
 struct Called;
 
 fn main() {
-    let _ = (Written, Joined, Passed, Called);
+    let _ = (Written, Joined, Passed, Called, Byte, own::One);
     println!("{}", inner::three());
 }

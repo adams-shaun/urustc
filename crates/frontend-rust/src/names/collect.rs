@@ -624,7 +624,7 @@ impl Collector {
             return Ok(false);
         }
         let attrs = state
-            .effective_attrs(ast, text, ctx.file, outer)
+            .collected_attrs(ast, text, ctx.file, outer)
             .map_err(|error| NameError::new(ctx.file, error.offset, error.message))?;
         Ok(attrs.iter().any(|effect| {
             matches!(&effect.attr.kind, crate::attr::AttrKind::Normal(item)
@@ -633,6 +633,9 @@ impl Collector {
     }
 
     fn run(&mut self, first: Task) -> Result<(), NameError> {
+        if let Some(state) = self.pa8.as_deref() {
+            state.start_collection();
+        }
         self.tasks.push(first);
         while let Some(task) = self.tasks.pop() {
             match task {
@@ -729,7 +732,7 @@ impl Collector {
         }
         let source = &self.krate.files[ctx.file as usize];
         let attrs = state
-            .effective_attrs(&source.ast, &source.text, ctx.file, outer)
+            .collected_attrs(&source.ast, &source.text, ctx.file, outer)
             .map_err(|error| NameError::new(ctx.file, error.offset, error.message))?;
         Ok(walk::has_word_attr(
             &source.ast,
@@ -790,7 +793,7 @@ impl Collector {
             return Ok(());
         }
         let attrs = state
-            .effective_attrs(&source.ast, &source.text, ctx.file, outer)
+            .collected_attrs(&source.ast, &source.text, ctx.file, outer)
             .map_err(|error| NameError::new(ctx.file, error.offset, error.message))?;
         if let Some(name) = crate::sysroot::roles::lang_value(&source.ast, &source.text, &attrs) {
             self.krate.lang_structs.push((name, def));
@@ -817,7 +820,7 @@ impl Collector {
             return Ok(PUBLIC);
         }
         let attrs = state
-            .effective_attrs(ast, text, ctx.file, outer)
+            .collected_attrs(ast, text, ctx.file, outer)
             .map_err(|error| NameError::new(ctx.file, error.offset, error.message))?;
         if !walk::has_word_attr(ast, text, &attrs, NON_EXHAUSTIVE) {
             return Ok(PUBLIC);
@@ -838,7 +841,7 @@ impl Collector {
             return Ok(());
         }
         let attrs = state
-            .effective_attrs(ast, text, ctx.file, outer)
+            .collected_attrs(ast, text, ctx.file, outer)
             .map_err(|error| NameError::new(ctx.file, error.offset, error.message))?;
         if walk::has_word_attr(ast, text, &attrs, THREAD_LOCAL) {
             self.krate.defs[def as usize].flags |= DEF_THREAD_LOCAL;
@@ -909,7 +912,7 @@ impl Collector {
             let lints = lintattrs::mentions(ast, text, outer);
             if deprecated || lints {
                 let attrs = state
-                    .effective_attrs(ast, text, ctx.file, outer)
+                    .collected_attrs(ast, text, ctx.file, outer)
                     .map_err(|error| NameError::new(ctx.file, error.offset, error.message))?;
                 let mut first = None;
                 if deprecated
@@ -2145,10 +2148,10 @@ impl Collector {
                             format!("can't find crate for `{crate_name}`")
                         }
                     };
+                    self.lacks_crate = true;
                     return self.withhold(NameError::new(ctx.file, span.lo, message));
                 }
             },
-                    self.lacks_crate = true;
         };
         let def = self.krate.new_def(
             Ns::Type,

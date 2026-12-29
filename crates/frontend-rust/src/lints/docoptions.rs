@@ -63,7 +63,7 @@ impl<'a> Reader<'_, 'a> {
         let forest = self.ast.attr_forest();
         if self.is(PARAM)
             && !matches!(item.input, AttrInput::Value { first, after }
-                if self.string(first, after).is_some())
+                if self.is_text(first, after))
         {
             return self.error(at, "`#[doc(...)]` isn't allowed on parameters");
         }
@@ -78,7 +78,7 @@ impl<'a> Reader<'_, 'a> {
                 }
             }
             AttrInput::Value { first, after } => {
-                if self.string(first, after).is_none() {
+                if !self.is_text(first, after) {
                     self.invalid(forest.node(first).span.lo, MALFORMED);
                 }
             }
@@ -89,6 +89,11 @@ impl<'a> Reader<'_, 'a> {
 
     fn invalid(&mut self, at: u32, message: impl Into<std::borrow::Cow<'static, str>>) {
         self.lint(Lint::InvalidDocAttributes, at, message);
+    }
+
+    fn is_text(&self, first: u32, after: u32) -> bool {
+        let state = &self.linter.expanded.state;
+        state.is_text((self.ast, self.src), self.file, (first, after))
     }
 
     pub(super) fn string(&self, first: u32, after: u32) -> Option<String> {

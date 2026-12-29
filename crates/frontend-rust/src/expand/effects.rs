@@ -21,12 +21,40 @@ pub(super) struct Kept {
     /// By unit and node: the unit's text asked with (its address and
     /// length) and the attributes in effect, shared with every asker.
     by_node: Shared<FxMap<u64, Asked>>,
+    /// The node that collection asked for last and its attributes: the
+    /// steps of one item ask for the same ones.
+    last: Shared<Option<(u64, Arc<[AttrEffect]>)>>,
 }
 
 impl State {
     /// Notes that the crate is expanded.
     pub(super) fn settle(&mut self) {
         self.effects.settled = true;
+    }
+
+    /// Notes that collection starts, after expansion may have changed the
+    /// syntax. Collecting changes none.
+    pub(crate) fn start_collection(&self) {
+        self.effects.last.take();
+    }
+
+    /// [`State::effective_attrs`] for a step of collection.
+    pub(crate) fn collected_attrs(
+        &self,
+        ast: &Ast,
+        src: &str,
+        file: u32,
+        node: NodeId,
+    ) -> Result<Arc<[AttrEffect]>, SourceError> {
+        let key = node_key(file, node.index());
+        if let Some((of, effects)) = &*self.effects.last.borrow()
+            && *of == key
+        {
+            return Ok(Arc::clone(effects));
+        }
+        let out = self.effective_attrs(ast, src, file, node)?;
+        *self.effects.last.borrow_mut() = Some((key, Arc::clone(&out)));
+        Ok(out)
     }
 
     /// Forgets the effects kept: typing and linting are done, and what
