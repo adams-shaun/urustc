@@ -63,6 +63,7 @@
       "pa42/intel-expressions",
       "pa42/masked-compaction",
       "pa42/masked-narrowing",
+      "pa42/naked-bodies-by-configuration",
       "pa42/naked-library",
       "pa42/naked-variadic",
       "pa42/names-with-dollar-signs",

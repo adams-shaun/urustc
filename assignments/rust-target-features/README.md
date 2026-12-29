@@ -82,7 +82,9 @@ own crate compiles it once. A generic one's block goes into the metadata with it
 it, so [reject `#[inline]`](../../validation/suite/rust-target-features/tests/spec/hosted-naked-inline-reject/main.rs) and
 `#[track_caller]`, as well as a [`const`](../../validation/suite/rust-target-features/tests/spec/hosted-naked-const-reject/main.rs)
 one. It can take [variadic arguments](../../validation/suite/rust-target-features/tests/spec/hosted-naked-variadic/main.rs)
-by any convention of C.
+by any convention of C. A body may hold a block for each target, with
+`#[cfg]` on it: [one must be left](../../validation/suite/rust-target-features/tests/spec/hosted-naked-bodies-by-configuration/main.rs)
+after configuration. Look for it there, not in the source.
 
 In Intel syntax the [displacement of an address](../../validation/suite/rust-target-features/tests/spec/hosted-intel-addresses/main.rs)
 may stand before its brackets, as in `-8[rdi]` or `{table}[rip]`. A `const` or
