@@ -100,7 +100,7 @@ pub enum Mode {
 
 /// Elision state of one signature binder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Elision {
+pub(super) enum Elision {
     None,
     /// The single lifetime of the only parameter that has lifetimes: a
     /// region of this frame's binder or `'static`.
@@ -127,21 +127,21 @@ pub struct CarriedElision {
 /// A region relative to the frames: `'static`, `(frame, index)`, or the
 /// lifetime of a quantifier around them by its definition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RegionAt {
+pub(super) enum RegionAt {
     Static,
     Bound(u32, u32),
     Quantified(u32),
 }
 
-struct Frame {
+pub(super) struct Frame {
     /// The lifetime definitions the binder declares and their assigned
     /// indices (`NONE` until first use).
     lifetimes: Vec<(u32, u32)>,
     count: u32,
     /// The distinct lifetimes of the input parameter being lowered, two
     /// at most (elision only asks whether there is a single one).
-    candidates: Option<Vec<RegionAt>>,
-    elision: Elision,
+    pub(super) candidates: Option<Vec<RegionAt>>,
+    pub(super) elision: Elision,
     in_output: bool,
     /// The number of indices assigned while lowering the inputs.
     input_count: u32,
@@ -219,7 +219,7 @@ pub struct Lower<'l> {
     /// The definition whose body writes the type (`NONE` elsewhere): its
     /// where clauses size parameters there.
     pub owner: u32,
-    frames: Vec<Frame>,
+    pub(super) frames: Vec<Frame>,
     pub infer: Option<&'l mut Infer>,
     /// `(node, type)` of every lowered type node.
     pub nodes: &'l mut Vec<(u32, T)>,
@@ -2361,73 +2361,6 @@ impl Cx<'_> {
         }
     }
 
-    /// Ends the typed receiver `t` of a method of impl or trait
-    /// `self_def`: the elided output lifetime is the one lifetime of the
-    /// references in it to something that names `Self` (`self: &Self`,
-    /// `self: Pin<&mut Self>`; rustc's `find_lifetime_for_self`), whatever
-    /// the other parameters name. Without exactly one it is a parameter as
-    /// others are.
-    fn end_typed_receiver(&mut self, lower: &mut Lower<'_>, t: TyId, self_def: u32) {
-        let methods = self.out.inherent.selfs.contains_key(&self_def)
-            || self.out.traits.selfs.contains_key(&self_def);
-        let own = match methods {
-            true => self.drop_self_type(0, self_def),
-            false => None,
-        };
-        let only = own.and_then(|own| self.receiver_region(t, own));
-        let innermost = lower.frames.len() as u32 - 1;
-        let at = only.and_then(|region| match region.as_bound() {
-            Some((depth, index)) => Some(RegionAt::Bound(innermost.checked_sub(depth)?, index)),
-            None => (region == Region::STATIC).then_some(RegionAt::Static),
-        });
-        match at {
-            Some(at) => {
-                let frame = lower.frames.last_mut().expect("a signature frame");
-                frame.candidates = None;
-                frame.elision = Elision::Receiver(at);
-            }
-            None => self.end_param(lower),
-        }
-    }
-
-    /// The one region of the references in receiver type `t` whose
-    /// referents hold the method's `Self` type `own`.
-    fn receiver_region(&self, t: TyId, own: TyId) -> Option<Region> {
-        let mut found = Vec::new();
-        self.references_to(t, own, &mut found);
-        match found.as_slice() {
-            &[only] => Some(only),
-            _ => None,
-        }
-    }
-
-    /// Adds the regions of the references in `t` to something that holds
-    /// `own`; returns whether `t` holds it. (What a binder of the type's
-    /// own surrounds has other regions.)
-    fn references_to(&self, t: TyId, own: TyId, found: &mut Vec<Region>) -> bool {
-        if t == own {
-            return true;
-        }
-        let types = &self.out.types;
-        let region = match types.kind(t) {
-            TyKind::Function { .. } | TyKind::Dynamic { .. } => return false,
-            TyKind::Reference { region, .. } => Some(region),
-            _ => None,
-        };
-        let mut parts = Vec::new();
-        types.parts(t, &mut parts);
-        let mut holds = false;
-        for part in parts {
-            holds |= self.references_to(part, own, found);
-        }
-        if let (Some(region), true) = (region, holds)
-            && !found.contains(&region)
-        {
-            found.push(region);
-        }
-        holds
-    }
-
     fn begin_output(&mut self, lower: &mut Lower<'_>) {
         let frame = lower.frames.last_mut().expect("a signature frame");
         frame.in_output = true;
@@ -3185,7 +3118,7 @@ impl Cx<'_> {
                 self.elaborate_at_projection(def, t.0);
                 match drop {
                     Some(frame) if param_types.is_empty() && self.is_self_binding(file, pat) => {
-                        self.end_typed_receiver(lower, t.0, frame.self_def);
+                        self.end_typed_receiver(lower, ty_node, frame.self_def);
                     }
                     _ => self.end_param(lower),
                 }

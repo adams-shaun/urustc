@@ -21,6 +21,13 @@ cannot instantiate late-bound parameters. Lifetime-only aliases, structs and
 enums retain their declared identities. Type/const generics and general traits
 remain later assignments.
 
+A method's [written receiver](../../validation/suite/rust-lifetimes/tests/spec/hosted-lifetimes-of-written-receivers/main.rs)
+supplies its elided result only through a reference to something that names
+`Self`, as in `self: &Rc<Self>`. The path of the impl's own struct counts as
+`Self`, but an alias of it does not. `self: Held<'a>` holds no such reference, so
+`fn pass(self: Held<'a>, other: &u32) -> &u32` returns a reference with the
+lifetime of `other`.
+
 A [struct update](../../validation/suite/rust-lifetimes/tests/spec/contracts/record-update/) takes the
 unwritten fields from the base value. Check their lifetimes against
 the result. A replaced field supplies no borrow from the base. For

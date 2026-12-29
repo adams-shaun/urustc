@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-lifetimes-of-written-receivers/main.rs",
+  "source_sha256": "1532d467c7be7a951b902e2b9716f6a036dcea94ae2f12ada1073087a2bed38a",
+  "opponents": [
+    {
+      "cfg": "alias",
+      "oracle": "cannot infer an output lifetime from these parameters"
+    },
+    {
+      "cfg": "boxed",
+      "oracle": "cannot infer an output lifetime from these parameters"
+    },
+    {
+      "cfg": "other",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "several",
+      "oracle": "cannot infer an output lifetime from these parameters"
+    }
+  ],
+  "stdout": "passing 1\n2\nunboxed 1\n3\nbeside 4\n1\nbeside 5\n1\nbeside 6\n1\naliased 1\n7\n"
+}

@@ -120,6 +120,7 @@ mod nodrop;
 mod rangesource;
 mod receiver;
 mod rpitit;
+mod selfelision;
 mod selkeys;
 mod semgeneral;
 mod settled;
