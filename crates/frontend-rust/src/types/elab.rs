@@ -2450,6 +2450,19 @@ impl Cx<'_> {
         Ok(ty)
     }
 
+    /// Whether alias `def`, without parameters, stands for a type that names
+    /// `'static`.
+    pub(super) fn names_static(&mut self, def: u32) -> bool {
+        if !self.out.generics_of(def).0.is_empty() || !self.params_of(def).is_empty() {
+            return false;
+        }
+        let mut regions = Vec::new();
+        if let Ok(ty) = self.alias_definition(def) {
+            super::semantic::regions_of(&self.out.types, ty, &mut regions);
+        }
+        regions.contains(&super::ty::Region::STATIC)
+    }
+
     /// [`Cx::alias_target`] at the alias's definition: not a use.
     pub fn alias_definition(&mut self, def: u32) -> TResult<TyId> {
         match self.out.def_ty[def as usize] {

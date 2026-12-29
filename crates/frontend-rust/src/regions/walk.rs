@@ -242,6 +242,9 @@ pub struct Walk<'r, 'a> {
     /// reborrowed it (rustc coerces it to an inference variable, which
     /// an earlier argument may have resolved).
     moving: Option<RTy>,
+    /// Whether the pattern being bound is below a constructor that names a
+    /// lifetime ([`Walk::written_pattern`]).
+    ascribed: bool,
     /// The last dereference of a constant reference, by node: a shared
     /// reborrow of it is a copy of the reference (rustc's
     /// `validate_rvalue` simplifies `&*r` to `r`), so constant.
@@ -359,6 +362,7 @@ impl<'r, 'a> Walk<'r, 'a> {
             join_target: None,
             let_value: NONE,
             moving: None,
+            ascribed: false,
             const_deref: u32::MAX,
             fresh_empty: NONE,
             fresh_node: NONE,
@@ -1385,6 +1389,11 @@ impl<'r, 'a> Walk<'r, 'a> {
                         self.shared_region(p.node, first, place)
                     }
                     Capture::Ref | Capture::RefMut => {
+                        // Under a constructor that names a lifetime, the
+                        // binding has the type of its field.
+                        if mutable && self.ascribed && own != ty {
+                            self.rx.relate(own, ty, Variance::Inv, p.node);
+                        }
                         let constant = matches!(place, Place::Const | Place::ConstBase);
                         let place = self.borrowed(place, mutable, ty);
                         let r = self.borrow_region(NodeId::from_index(p.node), place);
@@ -1436,6 +1445,8 @@ impl<'r, 'a> Walk<'r, 'a> {
             }
             PatKind::Product { first, end, .. } | PatKind::Slice { first, end, .. } => {
                 let written = self.written_pattern(NodeId::from_index(p.node), own);
+                let ascribed = self.ascribed;
+                self.ascribed |= written.is_some();
                 let ty = written.unwrap_or(ty);
                 let args = self.adt_region_args(ty);
                 let own_args = match own == ty {
@@ -1457,6 +1468,7 @@ impl<'r, 'a> Walk<'r, 'a> {
                     let place = self.field_place(place, ty, index);
                     self.bind_pat(f.pat, part, own_part, place, fresh);
                 }
+                self.ascribed = ascribed;
             }
             PatKind::Or { first, end } => self.bind_alternatives(first..end, ty, own, place, fresh),
         }

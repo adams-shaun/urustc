@@ -87,6 +87,12 @@ the borrow lasts through each use. An explicit lifetime annotation, an
 invariant field, or returning that record can rule out the assignment
 (`tests/spec/contracts/tuple-storage/`).
 
+In an impl of `Label<'a>`, a [`Self` pattern](../../validation/suite/rust-lifetimes/tests/spec/hosted-self-patterns-name-lifetimes/main.rs)
+names `'a`: the matched value must be a subtype of `Label<'a>`, and the bindings
+have the types of that type's fields. This holds for the variants of an enum,
+those without fields too, and for an alias such as `type Fixed = Label<'static>`.
+The declaration's own name, as in `Label(text)`, leaves the lifetimes to inference.
+
 An inferred array can hold records or enum values whose references have
 different lifetimes. Choose a common element type that each input can
 coerce to. Respect invariant fields and reject any return that would extend

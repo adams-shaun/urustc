@@ -12,7 +12,7 @@
 //! arguments make, at the path.
 
 use super::{Walk, map_region, names_lifetime};
-use crate::names::{DefKind, node_key};
+use crate::names::{DefKind, Ns, node_key};
 use crate::regions::graph::{self, Rg, STATIC};
 use crate::regions::relate::Variance;
 use crate::regions::rty::{self, RTy};
@@ -181,17 +181,46 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// The segment of path `node` that is a type alias with written
-    /// arguments, the item itself or what it is a member of, when those
-    /// name a lifetime.
-    fn aliased_segment(&self, node: NodeId) -> Option<NodeId> {
+    /// The segment of path `node` that is a type alias, the item itself or
+    /// what it is a member of, when it writes arguments that name a lifetime
+    /// or its own type does ([`Self::is_aliased`]).
+    pub(super) fn aliased_segment(&self, node: NodeId) -> Option<NodeId> {
+        let recorded = |s| super::super::node_type(self.rx.typed, self.file, s).is_some();
         let Kind::Path { segments, .. } = self.ast.node(node).kind else {
-            return None;
+            let alias = matches!(self.ast.node(node).kind, Kind::Name)
+                && recorded(node)
+                && (self.rx.typed.ref_of(self.file, node, Ns::Type))
+                    .is_some_and(|def| self.rx.k.defs[def as usize].kind == DefKind::Alias);
+            return alias.then_some(node);
         };
         let last = self.ast.list(segments).iter().rev().take(2);
-        let segment = (last.map(|&raw| NodeId::from_index(raw))).find(|&s| self.is_aliased(s))?;
+        let segment = (last.map(|&raw| NodeId::from_index(raw))).find(|&s| recorded(s))?;
         let text = &self.rx.k.files[self.file as usize].text;
-        names_lifetime(&text[self.ast.node(segment).span.range()]).then_some(segment)
+        let named = match self.ast.node(segment).kind {
+            Kind::Applied { .. } => names_lifetime(&text[self.ast.node(segment).span.range()]),
+            Kind::Name => true,
+            _ => false,
+        };
+        named.then_some(segment)
+    }
+
+    /// The type that the path of a constructor pattern or assignee names for
+    /// a value of aggregate `def` without writing its lifetimes: that of the
+    /// impl for `Self { .. }` and `Self::Variant(..)`, or an alias's.
+    pub(super) fn named_type(&mut self, pat: NodeId, path: NodeId, def: u32) -> Option<RTy> {
+        // (`Self::Item { .. }` has the type recorded there.)
+        let typed = self.rx.typed;
+        let noted = super::super::node_type(typed, self.file, path)
+            .filter(|&ty| path != pat && matches!(typed.types.kind(ty), TyKind::Adt { .. }));
+        let user = match self.rooted_at_self(path) {
+            true if noted.is_some() => self.annotation(path, 0),
+            true => self.impl_self()?,
+            false => {
+                let segment = self.aliased_segment(path)?;
+                self.annotation(segment, 0)
+            }
+        };
+        matches!(self.rx.rt.kind(user), TyKind::Adt { def: d, .. } if d == def).then_some(user)
     }
 
     /// Whether a segment of path `node` writes arguments with a lifetime.

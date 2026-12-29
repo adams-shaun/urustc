@@ -1101,8 +1101,9 @@ impl Walk<'_, '_> {
     }
 
     /// The type that constructor pattern `pat` writes, when that names a
-    /// lifetime (`S::<&'a u8>(t)`): its bindings' own. The matched value's,
-    /// `own`, is a subtype (rustc's ascription of a pattern).
+    /// lifetime (`S::<&'a u8>(t)`, or `Self(t)` in an impl): its bindings'
+    /// own. The matched value's, `own`, is a subtype (rustc's ascription of a
+    /// pattern).
     pub(super) fn written_pattern(&mut self, pat: NodeId, own: RTy) -> Option<RTy> {
         let path = match self.ast.node(pat).kind {
             Kind::Pattern {
@@ -1117,12 +1118,20 @@ impl Walk<'_, '_> {
     /// [`Self::written_pattern`] of a constructor pattern or assignee `pat`
     /// whose path is `path`.
     pub(super) fn ascribed(&mut self, pat: NodeId, path: NodeId, own: RTy) -> Option<RTy> {
-        if !self.writes_lifetime(path) {
-            return None;
-        }
-        let TyKind::Adt { def, .. } = self.rx.rt.kind(own) else {
+        let TyKind::Adt { def, args, targs } = self.rx.rt.kind(own) else {
             return None;
         };
+        if !self.writes_lifetime(path) {
+            let lifetimes = args != ty::List::EMPTY || targs != ty::List::EMPTY;
+            if !lifetimes || !self.outside_views() || !self.rx.rt.t.has_regions(own) {
+                return None;
+            }
+            let user = self
+                .named_type(pat, path, def)
+                .filter(|&user| user != own)?;
+            self.rx.relate(own, user, Variance::Co, pat.index());
+            return Some(user);
+        }
         let g = &mut self.rx.g;
         let fresh = self.rx.rt.freshen(own, &mut || g.var());
         let TyKind::Adt { targs, .. } = self.rx.rt.kind(fresh) else {

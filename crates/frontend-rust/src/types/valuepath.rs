@@ -948,7 +948,7 @@ impl<'c, 'a> Body<'c, 'a> {
                 self.inf
                     .instantiate(&mut self.cx.out.types, template, &args)
             };
-            self.note_aliased(path, 1, t);
+            self.note_aliased(path, 1, (alias, t));
             return Ok(Some((def, t)));
         }
         let key = crate::names::node_key(self.file, path.index());
@@ -1555,20 +1555,35 @@ impl<'c, 'a> Body<'c, 'a> {
         let t = self.in_body_lower(node, |cx, lower| cx.alias_prefix(lower, node, (base, 2)))?;
         self.prefix = Some((node, t));
         if self.cx.k.defs[base as usize].kind == DefKind::Alias {
-            self.note_aliased(node, 2, t);
+            self.note_aliased(node, 2, (base, t));
         }
         Ok(t)
     }
 
-    /// Records type `t` that a type alias of value path `path` denotes at
-    /// the alias's segment, `back` from the end, when that writes arguments:
-    /// they are the alias's, and the region walk relates what they make.
-    fn note_aliased(&mut self, path: NodeId, back: usize, t: T) {
-        if !self.cx.semantics
-            && let Some(segment) = self.applied_segment(path, back)
-        {
-            self.nodes.push((segment.index(), t));
+    /// Records type `t` that type alias `alias` of value path `path` denotes
+    /// at the alias's segment, `back` from the end, when that writes
+    /// arguments: they are the alias's, and the region walk relates what they
+    /// make. So does an alias without parameters that names a lifetime
+    /// (`type Fixed = Text<'static>`).
+    fn note_aliased(&mut self, path: NodeId, back: usize, (alias, t): (u32, T)) {
+        if self.cx.semantics {
+            return;
         }
+        let segment = match self.applied_segment(path, back) {
+            Some(segment) => segment,
+            None if self.cx.names_static(alias) => match self.ast.node(path).kind {
+                Kind::Path { segments, .. } => {
+                    let segments = self.ast.list(segments);
+                    match segments.len().checked_sub(back) {
+                        Some(at) => NodeId::from_index(segments[at]),
+                        None => return,
+                    }
+                }
+                _ => path,
+            },
+            None => return,
+        };
+        self.nodes.push((segment.index(), t));
     }
 
     /// The segment of path `path`, `back` from the end, when it writes

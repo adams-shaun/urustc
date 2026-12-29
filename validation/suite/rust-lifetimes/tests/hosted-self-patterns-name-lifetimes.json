@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-self-patterns-name-lifetimes/main.rs",
+  "source_sha256": "66b4de10852961128bf4e1c08e33a1b0e15b437f3a409bdf41ad9bb927a1d80f",
+  "opponents": [
+    {
+      "cfg": "longer",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "variant",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "parameter",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "assigned",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "aliased",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "nested",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "mutable",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "owned short owned new fixed\n\"owned\" [true, false, false]\n\"square\" [false, true, false]\n\"\" [false, false, true]\n"
+}
