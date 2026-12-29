@@ -22,6 +22,10 @@ exit. Include self-referential state, async closures, and async trait
 methods. An async closure's body result is not its call's returned future.
 For a lending call, retain the receiver borrow until the returned future is
 finished or dropped. A consuming call owns its captured environment instead.
+A call whose body uses captures only
+[through shared references](../../validation/suite/rust-async-ownership/tests/spec/hosted-futures-of-shared-captures/main.rs)
+copies these references. Its future borrows nothing of the closure and may
+outlive it.
 
 Any [function whose result is a future](../../validation/suite/rust-async-ownership/tests/spec/hosted-async-callables/main.rs)
 implements the async callable traits too: an `async fn`, a method, a function

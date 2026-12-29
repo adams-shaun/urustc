@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-futures-of-shared-captures/main.rs",
+  "source_sha256": "587e77d50eb53595da0f26c2e9df7496fdd3b313e5d98709dac4ef43dc47acb5",
+  "opponents": [
+    {
+      "cfg": "owned",
+      "oracle": "hidden lifetime has no unique permitted choice"
+    },
+    {
+      "cfg": "by_value",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "reborrowed",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "4\nabc\nbc\nc\na and 2\n"
+}

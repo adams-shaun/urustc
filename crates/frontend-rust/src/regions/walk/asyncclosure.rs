@@ -56,8 +56,12 @@ impl Walk<'_, '_> {
             self.named_regions(param, &mut regions);
         }
         if !owns {
-            let lent = lent.unwrap_or_else(|| self.var());
-            regions.push(rty::region(lent).raw());
+            // One that holds a copy of the closure borrows nothing.
+            let lent = match types.lends(id) {
+                true => rty::region(lent.unwrap_or_else(|| self.var())),
+                false => Region::STATIC,
+            };
+            regions.push(lent.raw());
         }
         regions.extend_from_slice(self.rx.rt.list(own));
         self.named_regions(result, &mut regions);
