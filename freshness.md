@@ -7,7 +7,7 @@ An asterisk marks a result at least 10 commits behind main, or outside its histo
 | Workload | Host | CPU | Measured commit | Commit date (UTC) | Age | Results |
 |---|---|---|---|---|---|---|
 | Public programs | EPYC | AMD EPYC 9V45 96-Core Processor | [`1329681d9`](https://github.com/urustc/urustc/commit/1329681d97b5db6abc7da14bed50c66a36cc2519) | 2026-12-29T13:02:57Z | 0 commits | [Results](epyc/report.md) |
-| cppgm | EPYC | AMD EPYC 9V45 96-Core Processor | [`a39549a7a`](https://github.com/urustc/urustc/commit/a39549a7aade6387ab8cecca346ec5859ebbf656) | 2026-12-29T03:16:11Z | 260 commits (stale badge) | [Results](epyc/self-build.md) |
+| cppgm | EPYC | AMD EPYC 7763 64-Core Processor | [`1329681d9`](https://github.com/urustc/urustc/commit/1329681d97b5db6abc7da14bed50c66a36cc2519) | 2026-12-29T13:02:57Z | 0 commits | [Results](epyc/self-build.md) |
 | index-cpp | EPYC | AMD EPYC 9V74 80-Core Processor | [`d0c3ed3a7`](https://github.com/urustc/urustc/commit/d0c3ed3a7c69c066fd3838a316a724471b4af2d5) | 2026-12-29T01:32:17Z | 362 commits (stale badge) | [Results](index-cpp/epyc/report.md) |
 | simdjson | EPYC | AMD EPYC 7763 64-Core Processor | [`1329681d9`](https://github.com/urustc/urustc/commit/1329681d97b5db6abc7da14bed50c66a36cc2519) | 2026-12-29T13:02:57Z | 0 commits | [Results](simdjson/epyc/report.md) |
 | godot | EPYC | AMD EPYC 9V74 80-Core Processor | [`d0c3ed3a7`](https://github.com/urustc/urustc/commit/d0c3ed3a7c69c066fd3838a316a724471b4af2d5) | 2026-12-29T01:32:17Z | 362 commits (stale badge) | [Results](godot/epyc/report.md) |
