@@ -177,6 +177,12 @@ The body may never write that type: `None` becomes an `Option<&'b &'a ()>`
 because of the implementation it selects. Require each hidden type to be well
 formed at the body that returns it.
 
+An implementation's header implies the bounds of
+[the types that it stands for](../../validation/suite/rust-lifetimes/tests/spec/hosted-headers-imply-what-types-are/main.rs),
+not of the ones that it writes. In `Tag<<&'a &'b () as Forget>::Out>`, which is
+`Tag<()>`, the reference is gone, and no use of the implementation proves that
+`'b` outlives `'a`.
+
 Use typed borrow-place provenance to bound references into local storage.
 References into parameters' referents differ from references into the parameter
 variables themselves. Static storage and eligible promoted constants have

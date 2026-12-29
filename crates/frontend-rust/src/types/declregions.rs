@@ -1153,8 +1153,13 @@ impl Cx<'_> {
             let mut out = self.out.types.list(targs).to_vec();
             // A settled header's written types are well formed too (core's
             // `FlattenCompat<I, <&'a [T; N] as IntoIterator>::IntoIter>`
-            // implies `T: 'a` before it is `Iter<'a, T>`).
-            if let Some(&written) = self.out.traits.written_headers.get(&i) {
+            // implies `T: 'a` before it is `Iter<'a, T>`). Hosted units have
+            // rustc's rule: whoever uses the implementation sees what the
+            // types are, `()` of `<&'a &'b () as Same>::Out`, and proves
+            // nothing of the written ones.
+            if !self.k.hosted
+                && let Some(&written) = self.out.traits.written_headers.get(&i)
+            {
                 out.extend_from_slice(self.out.types.list(written));
             }
             return out;
