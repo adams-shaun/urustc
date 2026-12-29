@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-futures-within-themselves/main.rs",
+  "source_sha256": "3270582afe1497e4ee57e214d52c0d7a1a0454f83fb1e4b14af5c44feaaa771f",
+  "opponents": [
+    {
+      "cfg": "own_call",
+      "oracle": "recursion in a generated body requires boxing"
+    },
+    {
+      "cfg": "both",
+      "oracle": "recursion in a generated body requires boxing"
+    },
+    {
+      "cfg": "method",
+      "oracle": "recursion in a generated body requires boxing"
+    },
+    {
+      "cfg": "through_other",
+      "oracle": "recursion in a generated body requires boxing"
+    },
+    {
+      "cfg": "through_block",
+      "oracle": "recursion in a generated body requires boxing"
+    },
+    {
+      "cfg": "of_blanket",
+      "oracle": "recursion in a generated body requires boxing"
+    },
+    {
+      "cfg": "held_unused",
+      "oracle": "recursion in a generated body requires boxing"
+    },
+    {
+      "cfg": "growing",
+      "oracle": "recursion in a generated body requires boxing"
+    }
+  ],
+  "stdout": "10 15\n21 8\n7 2\n"
+}

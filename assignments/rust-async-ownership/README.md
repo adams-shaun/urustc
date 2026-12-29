@@ -90,6 +90,14 @@ and `impl<'a, T: Send + 'a> Send for Slot<'a, T>` needs a `T: 'static`. The
 captures are different: they keep the lifetimes of the caller's borrows, so a
 future that only captures a `Pinned<'static>` is `Send`.
 
+A future holds the futures that it awaits. An `async fn` that awaits a call of
+itself would hold a value of its own type and have no size.
+[Report this at the function](../../validation/suite/rust-async-ownership/tests/spec/hosted-futures-within-themselves/main.rs)
+whether or not the program calls it: look for a generated body among the types
+that its own frame saves, through fields, captures, hidden types and other
+futures. A pointer such as the one in `Box::pin` ends the search. So does a
+type parameter, whose layout is not known until the function has arguments.
+
 ## Check your implementation
 
 Cancel at each suspension state and observe the actual cleanup order.

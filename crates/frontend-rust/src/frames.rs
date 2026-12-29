@@ -37,6 +37,8 @@ use crate::types::layout::{Frame, Saved};
 use crate::types::ty::{Region, TyId, TyKind};
 use crate::types::{Scalar, TypeError, Typed};
 
+pub mod recursion;
+
 /// The most steps the cells' walks may take over a crate: linear in its
 /// bodies for any authored shape.
 const MAX_WORK: u64 = 200_000_000;
@@ -382,8 +384,28 @@ impl<'a> Analysis<'a> {
     }
 
     fn run(mut self) -> Option<(Saves, Frame)> {
-        let count = self.preds.len() as u32;
         let events = self.all_events()?;
+        let (saves, saved, live) = self.saved(&events)?;
+        let frame = self.frame(&events, &saved, &live)?;
+        Some((saves, frame))
+    }
+
+    /// The types of the cells the frame saves, by their first events.
+    fn saved_types(mut self) -> Option<Vec<TyId>> {
+        let events = self.all_events()?;
+        let (_, mut saved, _) = self.saved(&events)?;
+        let mut first: FxMap<u32, (u32, u32)> = FxMap::default();
+        for e in &events {
+            first.entry(e.cell).or_insert((e.block, e.at));
+        }
+        saved.sort_by_key(|cell| first.get(cell).copied());
+        let types = saved.into_iter().map(|cell| self.cell_ty(cell));
+        Some(types.filter(|&(_, view)| !view).map(|(ty, _)| ty).collect())
+    }
+
+    /// The cells the frame saves, and by block those needed in it.
+    fn saved(&mut self, events: &[Event]) -> Option<(Saves, Vec<u32>, Vec<Vec<u32>>)> {
+        let count = self.preds.len() as u32;
         // Where a suspended body continues.
         let mut continues = vec![false; count as usize];
         let mut suspends = Vec::new();
@@ -431,8 +453,7 @@ impl<'a> Analysis<'a> {
                 live[block as usize].push(index);
             }
         }
-        let frame = self.frame(&events, &saved, &live)?;
-        Some((saves, frame))
+        Some((saves, saved, live))
     }
 
     /// The executable edges. A suspension continues in its next

@@ -238,7 +238,7 @@ impl Types {
 
     /// `ty` of closure `id`'s shape under the application's arguments
     /// `targs`.
-    pub(super) fn applied(&mut self, id: u32, targs: List, ty: TyId) -> TyId {
+    pub(crate) fn applied(&mut self, id: u32, targs: List, ty: TyId) -> TyId {
         if targs == self.closures[id as usize].identity {
             return ty;
         }

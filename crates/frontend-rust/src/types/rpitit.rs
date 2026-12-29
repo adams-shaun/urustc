@@ -1643,11 +1643,80 @@ impl Typed {
             .or_else(|| (self.opaques).applied(&mut self.types, app, &items, regional))
     }
 
+    /// The hidden type of opaque application `app` by value, `None` when it
+    /// depends on a parameter: a trait result's under a nominal `Self` with
+    /// parameters too, and that of a default body within the body itself
+    /// (function `owner`).
+    pub(crate) fn hidden_value(&mut self, app: TyId, owner: u32) -> Option<TyId> {
+        let TyKind::Opaque { id, targs, .. } = self.types.kind(app) else {
+            return None;
+        };
+        let items: Vec<TyId> = self.types.list(targs).to_vec();
+        let decl = &self.opaques.decls[id as usize];
+        if decl.trait_result && decl.owner != owner {
+            let selected = match self.types.kind(*items.first()?) {
+                // Without a clause for it, an implementation for all types.
+                TyKind::Param { .. } if self.clauses_name(decl.owner, items[0], owner) => None,
+                TyKind::Param { .. } => self.select_result(app),
+                _ => self.select_trait_result(app),
+            };
+            match selected? {
+                None => {}
+                found => return found,
+            }
+        }
+        let hidden = self.opaques.applied(&mut self.types, app, &items, false);
+        hidden.filter(|&h| h != NONE)
+    }
+
+    /// Whether a clause on parameter `param` in function `owner` or its
+    /// impl or trait names the trait of method `method`, or one below it.
+    fn clauses_name(&self, method: u32, param: TyId, owner: u32) -> bool {
+        let traits = &self.traits;
+        let Some(&decl) = traits.member_of.get(&method) else {
+            return true;
+        };
+        let wanted = traits.decls[decl as usize].def;
+        let holder = match (traits.member_of.get(&owner), traits.impl_member.get(&owner)) {
+            (Some(&t), _) => traits.decls[t as usize].def,
+            (_, Some(&i)) => traits.impls[i as usize].self_def,
+            _ => (self.inherent.members.get(&owner)).map_or(NONE, |&i| i),
+        };
+        let mut named: Vec<u32> = Vec::new();
+        for of in [owner, holder] {
+            let (start, end) = traits.pred_range.get(&of).copied().unwrap_or((0, 0));
+            let own = (start..end).map(|at| traits.preds[at as usize].tref);
+            let own = own.filter(|t| self.types.list(t.targs).first() == Some(&param));
+            named.extend(own.map(|t| t.def));
+        }
+        let mut next = 0;
+        while let Some(&def) = named.get(next) {
+            next += 1;
+            for above in traits.supers_of(def) {
+                if !named.contains(&above.tref.def) {
+                    named.push(above.tref.def);
+                }
+            }
+        }
+        named.contains(&wanted)
+    }
+
     /// The impl trait result application `app`'s `Self` selects (a
     /// nominal head, its parameters rigid: `Z<U>` selects `impl<V> A for
     /// Z<V>`) and that impl's implementation under its arguments and the
     /// method's own, `None` when the impl keeps the trait's default body.
     pub(super) fn select_trait_result(&mut self, app: TyId) -> Option<Option<TyId>> {
+        let TyKind::Opaque { targs, .. } = self.types.kind(app) else {
+            return None;
+        };
+        match self.types.kind(*self.types.list(targs).first()?) {
+            TyKind::Param { .. } | TyKind::Opaque { .. } | TyKind::Projection { .. } => None,
+            _ => self.select_result(app),
+        }
+    }
+
+    /// [`Self::select_trait_result`], whatever `Self` is.
+    fn select_result(&mut self, app: TyId) -> Option<Option<TyId>> {
         let TyKind::Opaque { id, targs, .. } = self.types.kind(app) else {
             return None;
         };
@@ -1656,13 +1725,7 @@ impl Typed {
         let &decl = self.traits.member_of.get(&owner)?;
         let trait_def = self.traits.decls[decl as usize].def;
         let args: Vec<TyId> = self.types.list(targs).to_vec();
-        let self_ty = *args.first()?;
-        if args.len() < parent
-            || matches!(
-                self.types.kind(self_ty),
-                TyKind::Param { .. } | TyKind::Opaque { .. } | TyKind::Projection { .. }
-            )
-        {
+        if args.len() < parent {
             return None;
         }
         let (imp, mut out) = self.select_concrete(trait_def, &args[..parent])?;

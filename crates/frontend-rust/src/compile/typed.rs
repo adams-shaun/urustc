@@ -216,7 +216,9 @@ pub(super) fn compile(
             Some(held) => held.check(&mut typed),
             None => Ok(()),
         });
-        checked.map_err(|error| report::typing(expanded, &error))?;
+        checked
+            .and_then(|()| crate::frames::recursion::check(k, &mut typed, &built, plan))
+            .map_err(|error| report::typing(expanded, &error))?;
     }
     drop(held);
     if request.until == Until::Checked {

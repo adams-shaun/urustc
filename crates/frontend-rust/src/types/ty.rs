@@ -1465,6 +1465,12 @@ impl Types {
         self.flags[ty as usize] & OPAQUES != 0
     }
 
+    /// Whether the type holds a closure or an opaque type, which may be of
+    /// a generated body.
+    pub fn may_name_generated(&self, ty: TyId) -> bool {
+        self.flags[ty as usize] & (CLOSURES | OPAQUES) != 0
+    }
+
     /// Whether the type holds a trait method result's opaque application.
     pub fn has_trait_results(&self, ty: TyId) -> bool {
         self.flags[ty as usize] & TRAIT_RESULTS != 0

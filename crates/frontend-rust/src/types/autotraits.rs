@@ -972,7 +972,7 @@ impl super::Typed {
 
     /// Adds the components of aggregate `def` over `args` and `targs`: a
     /// `PhantomData`'s argument, else its fields' normal types.
-    fn auto_fields(&mut self, def: u32, args: List, targs: List, kids: &mut Vec<TyId>) {
+    pub(crate) fn auto_fields(&mut self, def: u32, args: List, targs: List, kids: &mut Vec<TyId>) {
         if def == self.adts.phantom_data {
             kids.extend_from_slice(self.types.list(targs));
             return;
