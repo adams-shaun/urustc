@@ -1513,7 +1513,7 @@ impl Collector {
                     && outer != node
                     && self.pa8.is_some()
                 {
-                    self.macro_use_extern(ctx, outer, item);
+                    self.macro_use_extern(ctx, outer, item)?;
                 }
             }
             ItemKind::ExternBlock { items, .. } => {
@@ -1986,7 +1986,12 @@ impl Collector {
 
     /// `#[macro_use]` on a root `extern crate`: the macros it takes from
     /// the crate join the macro-use prelude.
-    fn macro_use_extern(&mut self, ctx: Ctx, outer: NodeId, item: crate::syntax::Item) {
+    fn macro_use_extern(
+        &mut self,
+        ctx: Ctx,
+        outer: NodeId,
+        item: crate::syntax::Item,
+    ) -> Result<(), NameError> {
         let span = item.name.get().expect("named");
         let id = self.intern_span(ctx.file, span);
         let name = self.plain_text(ctx.file, span).to_owned();
@@ -1995,19 +2000,29 @@ impl Collector {
         // An earlier crate of a whole-graph build.
         let graph = k.graph_crate(id, ctx.module);
         if root.is_none() && graph.is_none() {
-            return;
+            return Ok(());
         }
         let (k, state) = self.state();
         let named = match state.macro_use_of(k, ctx.file, outer) {
-            MacroUse::None => return,
+            MacroUse::None => return Ok(()),
             MacroUse::All => None,
             MacroUse::Named(spans) => Some(
                 (spans.into_iter())
-                    .map(|span| self.intern_span(ctx.file, span))
+                    .map(|span| (self.intern_span(ctx.file, span), span.lo))
                     .collect::<Vec<_>>(),
             ),
         };
         let (k, state) = self.state();
+        if let (true, Some(root), Some(named)) = (state.config.session.is_some(), root, &named) {
+            let members = k.defs[root as usize].members;
+            let missing =
+                |&&(name, _): &&(NameId, u32)| k.binding(members, Ns::Macro, name).is_none();
+            if let Some(&(_, at)) = named.iter().find(missing) {
+                return Err(NameError::new(ctx.file, at, "imported macro not found"));
+            }
+        }
+        let named: Option<Vec<NameId>> =
+            named.map(|named| named.into_iter().map(|(name, _)| name).collect());
         if let Some(root) = root {
             state.macro_use_crate(k, k.defs[root as usize].members, named.as_deref());
         }
@@ -2015,6 +2030,7 @@ impl Collector {
             let root = k.scopes[scope as usize].module;
             state.macro_use_graph(k.modules[root as usize].krate, named.as_deref());
         }
+        Ok(())
     }
 
     fn extern_crate(

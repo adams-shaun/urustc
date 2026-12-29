@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-macro-use-names/main.rs": "1bf81f09cac80836498929122d08bf2eca0f540e19455a55896ba60e4360e69a",
+    "spec/hosted-macro-use-names/tools.rs": "b8a50e35880c6d05e558d1ff7131a43490e0763415267b79dd28ab8dac333f90"
+  },
+  "guests": [
+    {
+      "name": "tools",
+      "edition": "2021",
+      "source": "spec/hosted-macro-use-names/tools.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2021",
+      "source": "spec/hosted-macro-use-names/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "absent",
+      "oracle": "imported macro not found"
+    },
+    {
+      "cfg": "not_exported",
+      "oracle": "imported macro not found"
+    },
+    {
+      "cfg": "in_module",
+      "oracle": "imported macro not found"
+    },
+    {
+      "cfg": "function",
+      "oracle": "imported macro not found"
+    },
+    {
+      "cfg": "inert",
+      "oracle": "imported macro not found"
+    },
+    {
+      "cfg": "renamed",
+      "oracle": "imported macro not found"
+    },
+    {
+      "cfg": "repeated",
+      "oracle": "unused attribute"
+    }
+  ],
+  "stdout": "2 2 3\n"
+}
