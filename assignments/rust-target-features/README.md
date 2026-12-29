@@ -57,7 +57,8 @@ shows where the set counts:
 - `cfg(target_feature)` holds for the stable features of the set, and with it
   `is_x86_feature_detected!` is `true` without asking the processor
 - every function has the registers of the set, for `asm!` and for the vectors of C functions
-- an operation such as `mul_add` may use an instruction of the set
+- an operation such as `mul_add` may use an instruction of the set. `floor` and its relatives
+  have [one from SSE4.1 on](../../validation/suite/rust-target-features/tests/spec/hosted-rounding-instructions/main.rs)
 - a call of a function with `#[target_feature]` is still safe only in a function that lists
   its features
 

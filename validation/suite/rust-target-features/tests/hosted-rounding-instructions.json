@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-rounding-instructions/main.rs",
+  "source_sha256": "02f4dcee40bcd60596d8f8d9157db4049f7dfe543f89bf286300893ddb76aa56",
+  "stdout": "-3.0 -2.0 -2.0 -2.0 -3.0 -1.0 -0.0 -0.0 -0.0 -0.0 \n"
+}
