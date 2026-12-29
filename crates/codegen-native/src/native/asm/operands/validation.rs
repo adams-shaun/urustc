@@ -110,12 +110,6 @@ pub fn rm(op: &Operand, inst: &Instruction) -> Result<RM, Error> {
     };
     memory.address16 = address_bits == 16;
     if address.symbol.symbol != kNoId {
-        if address.relocation != Relocation::Address {
-            return fail(
-                inst,
-                b"this assembly relocation requires RIP-relative memory",
-            );
-        }
         memory.symbol = address.symbol.symbol;
         memory.subtrahend = address.subtrahend;
         memory.absolute_symbol = true;

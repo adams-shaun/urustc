@@ -274,10 +274,7 @@ pub fn encode_control_form(
         );
     }
     let prefix = operand_size_prefix(inst, bits);
-    if operand.kind == OperandKind::Symbol
-        && form.opcode == 0x50
-        && operand.address.relocation == Relocation::Address
-    {
+    if operand.kind == OperandKind::Symbol && form.opcode == 0x50 {
         if prefix != 0 {
             out.byte(prefix)?;
         }

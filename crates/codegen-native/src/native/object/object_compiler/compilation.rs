@@ -2387,6 +2387,9 @@ impl<'a> ObjectCompiler<'a> {
                     fixup.kind == FixupKind::SignedAddress,
                 );
                 relocation.addend = fixup.addend;
+                if let Some(named) = fixup.named_relocation() {
+                    relocation.r#type = named;
+                }
                 let view = &*out;
                 let target = &view.symbols[relocation.symbol as usize];
                 if self.kernel_model_
@@ -2431,11 +2434,8 @@ impl<'a> ObjectCompiler<'a> {
             } else if fixup.kind == FixupKind::Tlv {
                 relocation.r#type = object::R_MACHO_TLV;
                 relocation.addend = fixup.addend.wrapping_sub(fixup.end as i64);
-            } else if fixup.kind == FixupKind::TpOff {
-                relocation.r#type = object::R_X86_64_TPOFF32;
-                relocation.addend = fixup.addend;
-            } else if fixup.kind == FixupKind::GotTpOff {
-                relocation.r#type = object::R_X86_64_GOTTPOFF;
+            } else if let Some(named) = fixup.named_relocation() {
+                relocation.r#type = named;
                 relocation.addend = fixup.addend.wrapping_sub(fixup.end as i64);
             } else if fixup.kind == FixupKind::TlsDesc {
                 relocation.r#type = object::R_X86_64_GOTPC32_TLSDESC;
@@ -2471,6 +2471,11 @@ impl<'a> ObjectCompiler<'a> {
                     bytes[at - 2] = 0x8b;
                     relocation.r#type = object::R_X86_64_REX_GOTPCRELX;
                 }
+            }
+            let target = &mut out.symbols[relocation.symbol as usize];
+            if object::x86_thread_relocation(relocation.r#type) && target.r#type == SymbolType::None
+            {
+                target.r#type = SymbolType::Tls;
             }
             crate::compat::cpp_try!(vector::push(
                 &mut (&mut out.sections)[range.section as usize].relocations,

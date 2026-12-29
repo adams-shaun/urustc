@@ -58,6 +58,10 @@ A shift binds [less closely than a sum](../../validation/suite/rust-target-featu
 there, so `1 + 2 << 3` is 24. The width comes before a segment, and `.` is no
 address. A number added to a label or a branch target counts from it in bytes.
 
+Assembly reaches [thread-local storage](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-thread-locals/main.rs)
+by relocations that a symbol carries: `fs:[symbol@TPOFF]` is the variable of the
+running thread, and `[rip + symbol@GOTTPOFF]` holds the same distance.
+
 Functions of [`extern "custom"`](../../validation/suite/rust-target-features/tests/spec/hosted-custom-convention/main.rs) keep to a
 convention that only their assembly knows. Give the convention its own type
 identity. Its functions are `unsafe` and have

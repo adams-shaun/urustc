@@ -62,11 +62,17 @@ pub const R_X86_64_16: RelocationType = 12;
 pub const R_X86_64_PC16: RelocationType = 13;
 pub const R_X86_64_8: RelocationType = 14;
 pub const R_X86_64_PC8: RelocationType = 15;
+pub const R_X86_64_DTPOFF64: RelocationType = 17;
+pub const R_X86_64_TPOFF64: RelocationType = 18;
+pub const R_X86_64_TLSGD: RelocationType = 19;
+pub const R_X86_64_TLSLD: RelocationType = 20;
+pub const R_X86_64_DTPOFF32: RelocationType = 21;
 pub const R_X86_64_GOTTPOFF: RelocationType = 22;
 pub const R_X86_64_TPOFF32: RelocationType = 23;
 pub const R_X86_64_PC64: RelocationType = 24;
 pub const R_X86_64_GOTOFF64: RelocationType = 25;
 pub const R_X86_64_GOTPC32: RelocationType = 26;
+pub const R_X86_64_GOT64: RelocationType = 27;
 pub const R_X86_64_GOTPC64: RelocationType = 29;
 pub const R_X86_64_GOTPC32_TLSDESC: RelocationType = 34;
 pub const R_X86_64_TLSDESC_CALL: RelocationType = 35;
@@ -76,6 +82,11 @@ pub const R_I386_GOT: RelocationType = 0x10001;
 pub const R_I386_GOTPC: RelocationType = 0x10002;
 // A Darwin thread-local descriptor, resolved by __tlv_bootstrap.
 pub const R_MACHO_TLV: RelocationType = 0x10000;
+
+/// Whether the relocation is part of an access to a thread's variable.
+pub fn x86_thread_relocation(r#type: RelocationType) -> bool {
+    matches!(r#type, R_X86_64_DTPOFF64..=R_X86_64_TPOFF32)
+}
 
 pub fn x86_absolute_relocation(bytes: u32, sign_extended: bool) -> u32 {
     match bytes {

@@ -360,6 +360,13 @@ direct/conditional symbol branches, PLT references and calls to other objects.
 An [indirect branch](tests/source/200-module-got-branches.t) through
 `symbol@GOTPCREL` reads the symbol's slot of the global offset table, like any
 other memory operand.
+[A thread's variable](tests/source/200-module-thread-locals.t) lives in a section
+with the flag `T`, named after `.tdata` or `.tbss`, and its symbol gets the type
+`STT_TLS` even where it is only used. An operand names the relocation it needs:
+`@tpoff` is the distance from the thread pointer and `@dtpoff` the one from the
+start of the module's block, both 32-bit numbers of any address or immediate, or
+64-bit ones in `movabs`. `@gottpoff`, `@tlsgd` and `@tlsld` name slots that are
+reached [only relative to the instruction pointer](tests/reject/100-relocation-needs-instruction-pointer.t).
 A weak definition must be replaceable even for a nearby call in its assembly
 buffer. Typed symbol pieces may define or reference linker symbols without
 reconstructing frontend names. Reject duplicate definitions, invalid section

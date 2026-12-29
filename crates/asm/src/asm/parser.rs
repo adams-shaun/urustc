@@ -19,6 +19,12 @@ impl Relocation {
     pub const GotTpOff: Self = Self(2);
     pub const Tlv: Self = Self(3);
     pub const Plt: Self = Self(4);
+    pub const TpOff: Self = Self(5);
+    pub const DtpOff: Self = Self(6);
+    pub const TlsGd: Self = Self(7);
+    pub const TlsLd: Self = Self(8);
+    pub const GotOff: Self = Self(9);
+    pub const GotEntry: Self = Self(10);
 }
 #[repr(C)]
 #[derive(Clone, Copy)]

@@ -10,6 +10,7 @@
       "pa42/assembly-address-scales",
       "pa42/assembly-labels",
       "pa42/assembly-later-values",
+      "pa42/assembly-thread-locals",
       "pa42/assembly-written-statics",
       "pa42/avx-floating-tests",
       "pa42/avx-packed-fma",

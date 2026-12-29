@@ -764,6 +764,12 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
                 b"gottpoff" => Relocation::GotTpOff,
                 b"tlvp" => Relocation::Tlv,
                 b"plt" => Relocation::Plt,
+                b"tpoff" => Relocation::TpOff,
+                b"dtpoff" => Relocation::DtpOff,
+                b"tlsgd" => Relocation::TlsGd,
+                b"tlsld" => Relocation::TlsLd,
+                b"gotoff" => Relocation::GotOff,
+                b"got" => Relocation::GotEntry,
                 _ => Relocation::Address,
             };
             if operand.address.relocation == Relocation::Address {

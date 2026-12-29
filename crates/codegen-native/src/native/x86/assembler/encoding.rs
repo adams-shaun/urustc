@@ -864,7 +864,7 @@ impl<S: CodeSink> AssemblerCore<S> {
             addend: i64::from(addend),
             subtrahend: u32::MAX,
             end: 4,
-            absolute: false,
+            absolute: true,
             branch: false,
             kind: FixupKind::TpOff,
         };

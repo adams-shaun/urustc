@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-assembly-thread-locals/main.rs",
+  "source_sha256": "6f6d29d4f87d8dbec8e3e5cafdda722f7ae32e717628105a01cc25b279662545",
+  "opponents": [
+    {
+      "cfg": "SHORT",
+      "oracle": "cannot compile the program's object: assembly line 1: movabs: this relocation needs another kind of operand"
+    },
+    {
+      "cfg": "WIDTH",
+      "oracle": "cannot compile the program's object: assembly line 1: unsupported assembly symbol relocation"
+    }
+  ],
+  "stdout": "[5, 6] 5 [9, 6]\n([5, 6], [6, 12])\n6 9\n"
+}

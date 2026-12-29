@@ -879,6 +879,13 @@ impl<'a> ModuleAssembler<'a> {
                 )?;
                 continue;
             }
+            let named = fixup.named_relocation();
+            if named.is_some_and(object::x86_thread_relocation) {
+                let symbol = &mut self.out_.symbols[fixup.target as usize];
+                if symbol.r#type == object::SymbolType::None {
+                    symbol.r#type = object::SymbolType::Tls;
+                }
+            }
             let relocation = Relocation {
                 offset: fixup.offset.into(),
                 symbol: fixup.target,
@@ -887,19 +894,17 @@ impl<'a> ModuleAssembler<'a> {
                 } else {
                     i64::from(fixup.end)
                 }),
-                r#type: if fixup.absolute {
+                r#type: if let Some(named) = named {
+                    named
+                } else if fixup.absolute {
                     object::x86_absolute_relocation(
                         u32::from(fixup.end),
                         fixup.kind == FixupKind::SignedAddress,
                     )
                 } else if fixup.kind == FixupKind::Got {
                     object::R_X86_64_GOTPCREL
-                } else if fixup.kind == FixupKind::GotTpOff {
-                    object::R_X86_64_GOTTPOFF
                 } else if fixup.kind == FixupKind::Tlv {
                     object::R_MACHO_TLV
-                } else if fixup.kind == FixupKind::TpOff {
-                    object::R_X86_64_TPOFF32
                 } else if fixup.branch && fixup.end == 2 {
                     object::R_X86_64_PC16
                 } else if fixup.branch {
@@ -1232,6 +1237,7 @@ impl<'a> ModuleAssembler<'a> {
         self.layout_.finish(self.out_)?;
         self.finish_symbols()?;
         self.symbols_.finish(self.out_)?;
+        self.type_thread_symbols();
         self.finish_data()?;
         self.unwind_.finish(self.out_, &self.layout_)?;
         self.finish_subsections(inline_subsections)?;
@@ -1239,6 +1245,23 @@ impl<'a> ModuleAssembler<'a> {
             finish_assembly_branches(self.out_)?;
         }
         Ok(())
+    }
+
+    /// A symbol in a section of thread-local storage is a thread's variable,
+    /// whatever its `.type` says.
+    fn type_thread_symbols(&mut self) {
+        let ObjectFile {
+            sections, symbols, ..
+        } = &mut *self.out_;
+        let thread = |kind| matches!(kind, SectionKind::TlsData | SectionKind::TlsBss);
+        if sections.iter().any(|section| thread(section.kind)) {
+            for symbol in symbols {
+                let section = sections.get(symbol.section as usize);
+                if section.is_some_and(|section| thread(section.kind)) {
+                    symbol.r#type = object::SymbolType::Tls;
+                }
+            }
+        }
     }
 
     fn bind_c_symbols(&mut self, program: &Program, mapping: &[u32]) -> Result<(), Error> {

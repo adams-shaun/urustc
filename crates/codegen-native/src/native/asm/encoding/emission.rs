@@ -1,5 +1,7 @@
 use super::asm_model_h::{RegisterBank, kNoId};
-use super::assembler_h::{Assembler, FixupKind, RM, fits_i8, fits_i32, fits_operation, kNoLabel};
+use super::assembler_h::{
+    Assembler, CodeFixup, FixupKind, RM, fits_i8, fits_i32, fits_operation, kNoLabel,
+};
 use super::assembly_module_text_h::ModuleErrorKind;
 use super::assembly_parser_h::{Instruction, Operand, OperandKind, Relocation};
 use super::backend_error_h::BackendError;
@@ -28,9 +30,7 @@ fn symbol_immediate(
 ) -> Result<(), Error> {
     let dst = &inst.operands[0];
     let src = &inst.operands[1];
-    if src.address.relocation != Relocation::Address
-        || !matches!(form.encoding, Encoding::Move | Encoding::Alu)
-    {
+    if !matches!(form.encoding, Encoding::Move | Encoding::Alu) {
         return fail(inst, b"this instruction cannot encode a symbol immediate");
     }
     let prefix = operand_size_prefix(inst, bits);
@@ -769,6 +769,25 @@ pub fn encode_instruction(out: &mut Assembler, inst: &Instruction) -> Result<(),
     Ok(())
 }
 
+/// How an operand names its relocation, as in `symbol@tpoff`, and the sizes
+/// of its field. A relative relocation has none: it needs a field that counts
+/// from the instruction pointer, which has only one size.
+fn named_fixup(relocation: Relocation) -> Option<(FixupKind, &'static [u8])> {
+    Some(match relocation {
+        Relocation::Address => return None,
+        Relocation::Plt => (FixupKind::Address, &[]),
+        Relocation::Got => (FixupKind::Got, &[]),
+        Relocation::GotTpOff => (FixupKind::GotTpOff, &[]),
+        Relocation::TlsGd => (FixupKind::TlsGd, &[]),
+        Relocation::TlsLd => (FixupKind::TlsLd, &[]),
+        Relocation::TpOff => (FixupKind::TpOff, &[4, 8]),
+        Relocation::DtpOff => (FixupKind::DtpOff, &[4, 8]),
+        Relocation::GotOff => (FixupKind::GotOff, &[8]),
+        Relocation::GotEntry => (FixupKind::GotEntry, &[8]),
+        _ => (FixupKind::Tlv, &[]),
+    })
+}
+
 fn check_legacy_operand(inst: &Instruction, operand: &Operand) -> Result<(), Error> {
     if operand.kind == OperandKind::Register
         && (operand.reg.number >= 8
@@ -910,18 +929,22 @@ pub fn encode_assembly(
             encode_instruction(out, &inst)?;
         }
         for operand in &inst.operands {
-            if operand.kind == OperandKind::Memory
-                && operand.address.relocation != Relocation::Address
-            {
-                for fixup in &mut out.fixups()[first..] {
-                    fixup.kind = if operand.address.relocation == Relocation::Got {
-                        FixupKind::Got
-                    } else if operand.address.relocation == Relocation::GotTpOff {
-                        FixupKind::GotTpOff
-                    } else {
-                        FixupKind::Tlv
-                    };
-                }
+            let Some((kind, sizes)) = named_fixup(operand.address.relocation) else {
+                continue;
+            };
+            // The displacement of an instruction comes before its immediate.
+            let fixups = &mut out.fixups()[first..];
+            let fixup = match operand.kind {
+                OperandKind::Memory => fixups.first_mut(),
+                _ => fixups.last_mut(),
+            };
+            let fits = |fixup: &CodeFixup| match sizes {
+                [] => !fixup.absolute,
+                _ => fixup.absolute && sizes.contains(&fixup.end),
+            };
+            match fixup {
+                Some(fixup) if fits(fixup) => fixup.kind = kind,
+                _ => return fail(&inst, b"this relocation needs another kind of operand"),
             }
         }
     }

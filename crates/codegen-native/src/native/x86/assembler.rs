@@ -1,6 +1,7 @@
 use crate::compat::{BadAlloc, vector};
 pub use crate::emitter_cpp::OwnerAssembler;
 use crate::image_h::Image;
+use crate::object_file_h::{self as object, RelocationType};
 use crate::registers_h::{Reg, kNoReg};
 
 #[repr(u8)]
@@ -16,6 +17,11 @@ pub enum FixupKind {
     Tlv,
     I386Got,
     I386GotPc,
+    DtpOff,
+    TlsGd,
+    TlsLd,
+    GotOff,
+    GotEntry,
 }
 
 #[repr(C)]
@@ -29,6 +35,25 @@ pub struct CodeFixup {
     pub absolute: bool,
     pub branch: bool,
     pub kind: FixupKind,
+}
+
+impl CodeFixup {
+    /// The ELF relocation that assembly asked for by a name such as
+    /// `@tpoff`, unless it has another width.
+    pub fn named_relocation(&self) -> Option<RelocationType> {
+        Some(match (self.kind, self.end) {
+            (FixupKind::GotTpOff, _) => object::R_X86_64_GOTTPOFF,
+            (FixupKind::TpOff, 8) => object::R_X86_64_TPOFF64,
+            (FixupKind::TpOff, _) => object::R_X86_64_TPOFF32,
+            (FixupKind::DtpOff, 8) => object::R_X86_64_DTPOFF64,
+            (FixupKind::DtpOff, _) => object::R_X86_64_DTPOFF32,
+            (FixupKind::TlsGd, _) => object::R_X86_64_TLSGD,
+            (FixupKind::TlsLd, _) => object::R_X86_64_TLSLD,
+            (FixupKind::GotOff, 8) => object::R_X86_64_GOTOFF64,
+            (FixupKind::GotEntry, 8) => object::R_X86_64_GOT64,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Copy)]

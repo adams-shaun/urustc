@@ -44,6 +44,10 @@ fn elf_section_default(name: &[u8]) -> SectionKind {
         SectionKind::Bss
     } else if name == b".rodata" || name.starts_with(b".rodata.") {
         SectionKind::Rodata
+    } else if name == b".tdata" || name.starts_with(b".tdata.") {
+        SectionKind::TlsData
+    } else if name == b".tbss" || name.starts_with(b".tbss.") {
+        SectionKind::TlsBss
     } else {
         SectionKind::Metadata
     }
@@ -55,7 +59,7 @@ impl ModuleAssembler<'_> {
             return Err(BackendError::from_cstr(c"module section exceeds the byte limit")?.into());
         }
         section.size += count;
-        if section.kind != SectionKind::Bss {
+        if !matches!(section.kind, SectionKind::Bss | SectionKind::TlsBss) {
             vector::resize(&mut section.bytes, section.size as usize, fill)?;
         } else if fill != 0 {
             return Err(
@@ -890,6 +894,7 @@ impl ModuleAssembler<'_> {
             b"function" | b"STT_FUNC" => SymbolType::Function,
             b"object" | b"STT_OBJECT" => SymbolType::Object,
             b"notype" | b"STT_NOTYPE" => SymbolType::None,
+            b"tls_object" | b"STT_TLS" => SymbolType::Tls,
             b"gnu_indirect_function" => {
                 return Err(cursor
                     .fail_literal(b"indirect function module definition is not implemented")
@@ -1106,13 +1111,27 @@ impl ModuleAssembler<'_> {
                     } else {
                         let flags = cursor.quoted()?;
                         let flags = flags.as_bytes();
-                        if flags.iter().any(|c| !b"awxMS".contains(c)) {
+                        if flags.iter().any(|c| !b"awxMST".contains(c)) {
                             return Err(cursor
                                 .fail_literal(b"module section flags are not implemented")
                                 .into());
                         }
+                        // Linkers collect a thread's storage by these names.
+                        let thread = matches!(
+                            elf_section_default(section_name.as_bytes()),
+                            SectionKind::TlsData | SectionKind::TlsBss
+                        );
+                        if flags.contains(&b'T') && !(elf && thread) {
+                            return Err(cursor
+                                .fail_literal(
+                                    b"thread-local storage needs a .tdata or .tbss section",
+                                )
+                                .into());
+                        }
                         kind = if flags.contains(&b'x') {
                             SectionKind::Text
+                        } else if flags.contains(&b'T') {
+                            SectionKind::TlsData
                         } else if flags.contains(&b'w') {
                             SectionKind::Data
                         } else if flags.contains(&b'a') {
@@ -1133,7 +1152,10 @@ impl ModuleAssembler<'_> {
                             let section_type = cursor.word()?;
                             let section_type = section_type.as_bytes();
                             if section_type == b"nobits" {
-                                kind = SectionKind::Bss;
+                                kind = match kind {
+                                    SectionKind::TlsData => SectionKind::TlsBss,
+                                    _ => SectionKind::Bss,
+                                };
                             } else if section_type == b"note" && elf && !merge {
                                 note = true;
                             } else if section_type != b"progbits" {
