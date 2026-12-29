@@ -1673,7 +1673,7 @@ pub const STEP_RESIDUAL: u8 = 0x7e;
 
 /// The step number of a function item made a pointer
 /// ([`RegionUse::Reified`]), above a receiver's steps.
-pub const STEP_REIFIED: u8 = 0x7d;
+const STEP_REIFIED: u8 = 0x7d;
 
 /// The key of a function item made a pointer at `node` of `file`, or at the
 /// block or group that gives its value.

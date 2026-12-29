@@ -301,8 +301,8 @@ pub use text::{op_name, write_layouts, write_region, write_region_mapped, write_
 use ty::{Region, TyId, Types};
 use urc_common::compat::exclusive::Exclusive;
 pub use useneeds::{
-    ObjectNeeds, STEP_AWAIT, STEP_COERCE, STEP_REIFIED, STEP_RESIDUAL, UseCallables, UseSig,
-    fresh_statics, inferred_args, infers_path_args, reified_key, step_key, writes_argument,
+    ObjectNeeds, STEP_AWAIT, STEP_COERCE, STEP_RESIDUAL, UseCallables, UseSig, fresh_statics,
+    inferred_args, infers_path_args, reified_key, step_key, writes_argument,
 };
 
 /// Object types' published bounds, each in an environment form or not.
