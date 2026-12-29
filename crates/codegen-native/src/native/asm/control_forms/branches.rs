@@ -248,7 +248,10 @@ pub fn encode_control_form(
     form: &Form,
     suffix: u32,
 ) -> Result<(), Error> {
-    if inst.prefix != 0 {
+    if inst.prefix == 0xf3 && form.opcode == 0xc3 {
+        // Old processors predict `rep ret` better at the target of a branch.
+        out.byte(inst.prefix)?;
+    } else if inst.prefix != 0 {
         return fail(inst, b"invalid stack-control prefix");
     }
     if matches!(form.opcode, 0xc3 | 0xcb) {
@@ -728,6 +731,10 @@ pub fn encode_far_branch(
     }
     let call = form.opcode == 0x9a;
     if inst.operands.len() == 1 && inst.operands[0].kind == OperandKind::Memory {
+        // LLVM reads a 64-bit offset here and GNU as one of 32 bits.
+        if !call && inst.code_bits == 64 && inst.dialect == Dialect::Intel {
+            return fail(inst, b"write `jmp fword ptr` instead");
+        }
         out.op(
             operand_size_prefix(inst, bits),
             bits == 64,
@@ -786,9 +793,12 @@ pub fn encode_assembly_branch(
         b"loop" => 0xe2,
         b"loope" | b"loopz" => 0xe1,
         b"loopne" | b"loopnz" => 0xe0,
+        b"jrcxz" if inst.code_bits == 64 => 0xe3,
+        b"jecxz" => 0xe3,
         _ => 0,
     };
-    if !call && !jump && condition < 0 && loop_opcode == 0 {
+    let transaction = mnemonic == b"xbegin";
+    if !call && !jump && condition < 0 && loop_opcode == 0 && !transaction {
         return Ok(false);
     }
     if inst.prefix != 0 || inst.operands.len() != 1 {
@@ -796,6 +806,20 @@ pub fn encode_assembly_branch(
     }
     let target = &inst.operands[0];
     let indirect = matches!(target.kind, OperandKind::Register | OperandKind::Memory);
+    if (call || jump) && target.kind == OperandKind::Memory && target.bits == 48 {
+        // A far pointer: a segment behind an offset of 32 bits.
+        let digit = if call { 3 } else { 5 };
+        let prefix = operand_size_prefix(inst, 32);
+        out.op(
+            prefix,
+            false,
+            (0xff, 1),
+            digit,
+            &rm(target, inst)?,
+            (false, 0),
+        )?;
+        return Ok(true);
+    }
     let mut bits = if call {
         stack_bits(inst)
     } else {
@@ -816,18 +840,19 @@ pub fn encode_assembly_branch(
         return fail(inst, b"branch target width does not match the code mode");
     }
     if loop_opcode != 0 {
-        if target.kind != OperandKind::Label {
-            return fail(
-                inst,
-                b"loop requires a local label within its signed byte displacement",
-            );
+        if mnemonic == b"jecxz" && inst.code_bits != 32 {
+            out.byte(0x67)?;
         }
-        out.branch_short(loop_opcode, labels[target.label as usize])?;
-        return Ok(true);
+        if target.kind == OperandKind::Label {
+            out.branch_short(loop_opcode, labels[target.label as usize])?;
+            return Ok(true);
+        }
+        out.byte(loop_opcode)?;
+        return symbol_branch(out, inst, 1, true);
     }
     let prefix = operand_size_prefix(inst, bits);
     if indirect {
-        if condition >= 0 {
+        if condition >= 0 || transaction {
             return fail(
                 inst,
                 b"conditional branch requires a direct label or symbol",
@@ -848,9 +873,13 @@ pub fn encode_assembly_branch(
     }
     if condition >= 0 {
         out.byte(0x0f)?;
+    } else if transaction {
+        out.byte(0xc7)?;
     }
     out.byte(if condition >= 0 {
         0x80 + condition as u8
+    } else if transaction {
+        0xf8
     } else if call {
         0xe8
     } else {
@@ -859,21 +888,31 @@ pub fn encode_assembly_branch(
     let bytes = if bits == 16 { 2 } else { 4 };
     if target.kind == OperandKind::Label {
         out.relative_label(labels[target.label as usize], bytes)?;
-    } else if target.kind == OperandKind::Symbol
-        && matches!(
-            target.address.relocation,
-            Relocation::Address | Relocation::Plt
-        )
+        return Ok(true);
+    }
+    // Only the start of a function may be entered through a linkage table.
+    let entry = target.address.displacement == 0 && !transaction;
+    symbol_branch(out, inst, bytes, entry)
+}
+
+/// The distance to the symbol that a branch names, in a field of `bytes`.
+fn symbol_branch(
+    out: &mut Assembler,
+    inst: &Instruction,
+    bytes: u8,
+    entry: bool,
+) -> Result<bool, Error> {
+    let address = &inst.operands[0].address;
+    let linked = address.relocation == Relocation::Plt;
+    if inst.operands[0].kind != OperandKind::Symbol
+        || !(linked || address.relocation == Relocation::Address)
     {
-        if target.address.subtrahend != kNoId {
-            return fail(inst, b"direct branch does not support a symbol difference");
-        }
-        // Only the start of a function may be entered through a linkage table.
-        let distance = target.address.displacement;
-        let entry = distance == 0 || target.address.relocation == Relocation::Plt;
-        out.relative_symbol_offset(target.address.symbol.symbol, distance, bytes, entry)?;
-    } else {
         return fail(inst, b"invalid direct or indirect branch target");
     }
+    if address.subtrahend != kNoId {
+        return fail(inst, b"direct branch does not support a symbol difference");
+    }
+    let (symbol, distance) = (address.symbol.symbol, address.displacement);
+    out.relative_symbol_offset(symbol, distance, bytes, entry || linked)?;
     Ok(true)
 }

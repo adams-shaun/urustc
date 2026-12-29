@@ -130,6 +130,14 @@ An instruction holds the address of a symbol as a signed 32-bit number, so
 [A place at a distance from a label](tests/source/200-inline-code-distances.t), such
 as `1f+4(%rip)`, keeps that distance when the label is resolved within the template.
 The place `.` in AT&T syntax is the start of its instruction; Intel syntax has none.
+
+Some operands [choose another encoding](tests/source/200-module-operand-forms.t).
+`movabs` between the accumulator and memory writes the address in 64 bits, and `mov`
+does so for a number that 32 signed bits cannot hold. No [other register](tests/reject/100-wide-address-accumulator.t)
+has this form. A `nop` with an operand only gets longer. `fword ptr` is a far pointer,
+an offset of 32 bits and a segment, and `retf` returns from its call. `loop`, `jrcxz`
+and `jecxz` have a distance of one byte, to a symbol as to a label. `data16`,
+`addr32`, `rex64` and `notrack` are bytes that stand before any instruction.
 Use the width of the address registers to select 32-bit or 64-bit addressing.
 Support explicit control, debug and segment register transfers, descriptor-table
 operations, port I/O, state save/restore and non-temporal memory forms. Inspect privileged

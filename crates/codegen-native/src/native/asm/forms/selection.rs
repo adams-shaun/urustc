@@ -56,22 +56,24 @@ pub fn assembly_form(
     let stem = ByteString::from_bytes(&mnemonic[..mnemonic.len() - 1])?;
     let form = find(stem.as_bytes(), &inst.operands);
     drop(stem);
+    let wide_nop = |form: &Form| form.opcode == 0x90 && !inst.operands.is_empty();
     Ok(form.filter(|form| {
-        form.encoding >= E::Move
-            && (form.encoding <= E::Alu
-                || (form.encoding >= E::Unary && form.encoding <= E::Atomic)
-                || form.encoding == E::Control
-                || (form.encoding == E::ControlMemory
-                    && (0x0f0100..=0x0f0103).contains(&form.opcode))
-                || matches!(
-                    form.encoding,
-                    E::Port
-                        | E::NonTemporalStore
-                        | E::DescriptorQuery
-                        | E::SystemWord
-                        | E::FarBranch
-                        | E::SystemRegister
-                )
-                || (form.encoding >= E::ConditionMove && form.encoding <= E::DoubleShift))
+        wide_nop(form)
+            || form.encoding >= E::Move
+                && (form.encoding <= E::Alu
+                    || (form.encoding >= E::Unary && form.encoding <= E::Atomic)
+                    || form.encoding == E::Control
+                    || (form.encoding == E::ControlMemory
+                        && (0x0f0100..=0x0f0103).contains(&form.opcode))
+                    || matches!(
+                        form.encoding,
+                        E::Port
+                            | E::NonTemporalStore
+                            | E::DescriptorQuery
+                            | E::SystemWord
+                            | E::FarBranch
+                            | E::SystemRegister
+                    )
+                    || (form.encoding >= E::ConditionMove && form.encoding <= E::DoubleShift))
     }))
 }

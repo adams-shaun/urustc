@@ -336,9 +336,6 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
     }
 
     fn att_memory(&mut self, displacement: i64) -> Result<Operand, ModuleError> {
-        if displacement < i32::MIN as i64 || displacement > i32::MAX as i64 {
-            return self.fail(b"assembly address displacement exceeds 32 bits");
-        }
         let mut result = Operand::default();
         result.kind = OperandKind::Memory;
         result.address.displacement = displacement;
@@ -1142,9 +1139,9 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
         }
         let width = match name {
             b".byte" => 1,
-            b".short" | b".word" => 2,
-            b".long" => 4,
-            b".quad" => 8,
+            b".short" | b".word" | b".value" | b".2byte" => 2,
+            b".long" | b".int" | b".4byte" => 4,
+            b".quad" | b".8byte" => 8,
             _ => 0,
         };
         if width != 0 {
@@ -1277,6 +1274,23 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
                 pending_prefix = prefix;
                 continue;
             }
+            // These stand for one byte, wherever the instruction is that it
+            // changes.
+            let byte = match inst.mnemonic.as_bytes() {
+                b"data16" => 0x66,
+                b"addr32" => 0x67,
+                b"rex64" => 0x48,
+                b"notrack" => 0x3e,
+                b"xacquire" => 0xf2,
+                b"xrelease" => 0xf3,
+                _ => 0,
+            };
+            if byte != 0 && inst.code_bits == 64 && pending_prefix == 0 && pending_segment == 0 {
+                inst.data = true;
+                vector::push(&mut inst.bytes, byte)?;
+                vector::push(&mut result, inst)?;
+                continue;
+            }
             let segment = if let [initial, second] = inst.mnemonic.as_bytes() {
                 segment_prefix(*initial, *second)
             } else {
@@ -1314,7 +1328,8 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
             let mnemonic = inst.mnemonic.as_bytes();
             let branch = mnemonic[0] == b'j'
                 || matches!(mnemonic, b"call" | b"callq" | b"calll" | b"callw")
-                || mnemonic.starts_with(b"loop");
+                || mnemonic.starts_with(b"loop")
+                || mnemonic == b"xbegin";
             let far_branch = mnemonic.starts_with(b"lcall") || mnemonic.starts_with(b"ljmp");
             if !matches!(self.current(), b'\n' | b';' | b'#') && self.pos_ != self.source_.len() {
                 loop {

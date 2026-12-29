@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-assembly-operand-forms/main.rs",
+  "source_sha256": "7b2b6918289ae1498b27fe8ab99a5a4596a88514b1877f898cdbc2e9aae94bfe",
+  "opponents": [
+    {
+      "cfg": "ACCUMULATOR",
+      "oracle": "cannot compile the program's object: assembly line 1: movabs: only the accumulator moves to or from a 64-bit address"
+    },
+    {
+      "cfg": "BYTE",
+      "oracle": "cannot compile the program's object: assembly line 1: nop: nop takes no byte operand"
+    }
+  ],
+  "stdout": "41 0\n3 243\n[4, 6, 10, 2, 3]\n"
+}

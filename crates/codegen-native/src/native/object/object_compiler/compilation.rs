@@ -2443,10 +2443,12 @@ impl<'a> ObjectCompiler<'a> {
             } else if fixup.kind == FixupKind::TlsDescCall {
                 relocation.r#type = object::R_X86_64_TLSDESC_CALL;
             } else {
-                relocation.r#type = if fixup.branch {
-                    object::R_X86_64_PLT32
-                } else {
+                relocation.r#type = if !fixup.branch {
                     object::R_X86_64_PC32
+                } else if fixup.end == 1 {
+                    object::R_X86_64_PC8
+                } else {
+                    object::R_X86_64_PLT32
                 };
                 relocation.addend = fixup.addend.wrapping_sub(fixup.end as i64);
                 if !fixup.branch

@@ -905,6 +905,8 @@ impl<'a> ModuleAssembler<'a> {
                     object::R_X86_64_GOTPCREL
                 } else if fixup.kind == FixupKind::Tlv {
                     object::R_MACHO_TLV
+                } else if fixup.branch && fixup.end == 1 {
+                    object::R_X86_64_PC8
                 } else if fixup.branch && fixup.end == 2 {
                     object::R_X86_64_PC16
                 } else if fixup.branch {

@@ -1,0 +1,1 @@
+asm("nopw (%rax), %rax");

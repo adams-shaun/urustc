@@ -71,6 +71,53 @@ fn symbol_immediate(
     Ok(())
 }
 
+/// Whether `mov` needs the form for `operand` whose address has 64 bits.
+fn wide_address(inst: &Instruction, form: &Form, operand: &Operand) -> bool {
+    let address = &operand.address;
+    operand.kind == OperandKind::Memory
+        && inst.code_bits == 64
+        && !(address.has_base || address.has_index || address.rip || address.label != kNoId)
+        && (form.bits != 0
+            || (address.symbol.symbol == kNoId && i32::try_from(address.displacement).is_err()))
+}
+
+/// A move between the accumulator and memory at a 64-bit address.
+fn wide_address_move(
+    out: &mut Assembler,
+    inst: &Instruction,
+    (memory, register): (&Operand, &Operand),
+    bits: u32,
+) -> Result<(), Error> {
+    let reg = &register.reg;
+    if register.kind != OperandKind::Register || reg.number != 0 || reg.offset != 0 {
+        return fail(
+            inst,
+            b"only the accumulator moves to or from a 64-bit address",
+        );
+    }
+    let prefix = operand_size_prefix(inst, bits);
+    if prefix != 0 {
+        out.byte(prefix)?;
+    }
+    if bits == 64 {
+        out.byte(0x48)?;
+    }
+    let load = std::ptr::eq(memory, &inst.operands[1]);
+    out.byte(0xa0 + u8::from(bits != 8) + if load { 0 } else { 2 })?;
+    let address = &memory.address;
+    if address.symbol.symbol == kNoId {
+        return Ok(out.imm(address.displacement, 8)?);
+    }
+    out.symbol_immediate(
+        address.symbol.symbol,
+        address.displacement,
+        8,
+        false,
+        address.subtrahend,
+    )?;
+    Ok(())
+}
+
 fn integer(out: &mut Assembler, inst: &Instruction, form: &Form, suffix: u16) -> Result<(), Error> {
     if inst.operands.len() != 2 {
         return fail(inst, b"expected two operands");
@@ -81,6 +128,13 @@ fn integer(out: &mut Assembler, inst: &Instruction, form: &Form, suffix: u16) ->
         return Ok(());
     }
     let bits = integer_width(inst, suffix, 5)?;
+    if form.encoding == Encoding::Move {
+        for operands in [(dst, src), (src, dst)] {
+            if wide_address(inst, form, operands.0) {
+                return wide_address_move(out, inst, operands, bits);
+            }
+        }
+    }
     if form.bits != 0
         && (bits != u32::from(form.bits)
             || dst.kind != OperandKind::Register
@@ -172,6 +226,16 @@ fn integer(out: &mut Assembler, inst: &Instruction, form: &Form, suffix: u16) ->
             || (dst.kind != OperandKind::Register && src.kind != OperandKind::Register)
         {
             return fail(inst, b"xchg requires a register operand");
+        }
+        let accumulator = |operand: &Operand| {
+            operand.kind == OperandKind::Register && operand.reg.number == 0 && !byte_regs
+        };
+        if accumulator(dst) && accumulator(src) && bits != 32 && bits != 8 {
+            // An exchange of AX with itself has always been `nop`.
+            if prefix != 0 {
+                out.byte(prefix)?;
+            }
+            return Ok(out.byte(0x90)?);
         }
         let dst_reg = dst.kind == OperandKind::Register;
         let other = rm(if dst_reg { src } else { dst }, inst)?;
@@ -643,11 +707,14 @@ pub fn encode_instruction(out: &mut Assembler, inst: &Instruction) -> Result<(),
             );
         }
         let vector = inst.operands[0].immediate as u8;
-        out.byte(if vector == 3 { 0xcc } else { 0xcd })?;
-        if vector != 3 {
-            out.byte(vector)?;
+        if form.opcode == 0xcd && vector == 3 {
+            return Ok(out.byte(0xcc)?);
         }
-        return Ok(());
+        if form.opcode > 0xff {
+            out.byte((form.opcode >> 8) as u8)?;
+        }
+        out.byte(form.opcode as u8)?;
+        return Ok(out.byte(vector)?);
     }
     if form.encoding == Encoding::ExtendMove {
         encode_extend_form(out, inst, form)?;
@@ -704,7 +771,7 @@ pub fn encode_instruction(out: &mut Assembler, inst: &Instruction) -> Result<(),
     }
     if inst.prefix != 0
         && form.encoding != Encoding::String
-        && !(inst.prefix == 0xf3 && mnemonic == b"nop")
+        && !(inst.prefix == 0xf3 && mnemonic == b"nop" && inst.operands.is_empty())
         && !(inst.prefix == 0xf0
             && (form.encoding == Encoding::Exchange
                 || (form.encoding == Encoding::Alu && form.opcode != 7))
@@ -730,10 +797,13 @@ pub fn encode_instruction(out: &mut Assembler, inst: &Instruction) -> Result<(),
                 out.byte(prefix)?;
             }
         } else {
+            let opcode = form.opcode;
+            if opcode == 0x90 && inst.operands.len() == 1 {
+                return wide_nop(out, inst, suffix);
+            }
             if !inst.operands.is_empty() {
                 return fail(inst, b"instruction takes no operands");
             }
-            let opcode = form.opcode;
             if matches!(opcode, 0x60 | 0x61) && inst.code_bits == 64 {
                 return fail(
                     inst,
@@ -767,6 +837,17 @@ pub fn encode_instruction(out: &mut Assembler, inst: &Instruction) -> Result<(),
         integer(out, inst, form, suffix)?;
     }
     Ok(())
+}
+
+/// A `nop` whose operand only gives it a length.
+fn wide_nop(out: &mut Assembler, inst: &Instruction, suffix: u16) -> Result<(), Error> {
+    let bits = integer_width(inst, suffix, 1)?;
+    if bits == 8 {
+        return fail(inst, b"nop takes no byte operand");
+    }
+    let operand = rm(&inst.operands[0], inst)?;
+    let prefix = operand_size_prefix(inst, bits);
+    out.op(prefix, bits == 64, (0x0f1f, 2), 0, &operand, (false, 0))
 }
 
 /// How an operand names its relocation, as in `symbol@tpoff`, and the sizes
