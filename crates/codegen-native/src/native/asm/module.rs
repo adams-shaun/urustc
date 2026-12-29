@@ -5,9 +5,10 @@ use super::{
     assembly_parser_h::{SymbolUse, Syntax},
     native_asm_environment_h::EnvironmentError,
     native_asm_module_layout_h::ModuleLayout,
+    native_asm_module_symbols_cpp::object_string,
     native_asm_module_symbols_h::ModuleSymbols,
     native_asm_module_unwind_h::ModuleUnwind,
-    object_file_h::ObjectFile,
+    object_file_h::{ObjectFile, Section},
     target_h::Target,
 };
 use crate::compat::{byte_string::ByteString, ordered_map::OrderedMap};
@@ -46,6 +47,32 @@ pub struct ModuleAssembler<'a> {
     pub(super) relax_local_jumps_: bool,
     /// Whether this is a template, whose code lands inside of a function.
     pub(super) inline_: bool,
+}
+
+/// What tells sections of one name apart, besides their kind.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct SectionTraits<'a> {
+    pub(super) merge_size: u32,
+    pub(super) merge_strings: bool,
+    pub(super) note: bool,
+    pub(super) retain: bool,
+    /// The signature of the section's group, or nothing outside of groups.
+    pub(super) group: &'a [u8],
+}
+
+impl<'a> SectionTraits<'a> {
+    pub(super) fn of(out: &'a ObjectFile, section: &Section) -> Self {
+        Self {
+            merge_size: section.merge_size,
+            merge_strings: section.merge_strings,
+            note: section.elf_note,
+            retain: section.retain,
+            group: match out.groups.get(section.group as usize) {
+                Some(group) => object_string(out, out.symbols[group.signature as usize].name),
+                None => b"",
+            },
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

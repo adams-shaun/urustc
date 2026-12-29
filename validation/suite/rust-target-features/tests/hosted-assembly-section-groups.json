@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-assembly-section-groups/main.rs",
+  "source_sha256": "5f3e31feea14081fa00733a3013c3b56d96013aefb500ac6611e330ee43ea5c1",
+  "opponents": [
+    {
+      "cfg": "SIGNATURE",
+      "oracle": "cannot compile the program's object: assembly line 1: a section of a group requires a type and the group"
+    },
+    {
+      "cfg": "LINKAGE",
+      "oracle": "cannot compile the program's object: assembly line 1: the linkage of a section group can only be comdat"
+    },
+    {
+      "cfg": "TYPE",
+      "oracle": "cannot compile the program's object: assembly line 1: unsupported module section type"
+    }
+  ],
+  "stdout": "2 4\n[5, 7, 9]\ntrue\n2\n"
+}

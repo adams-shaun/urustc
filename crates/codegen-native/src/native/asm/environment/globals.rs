@@ -76,7 +76,7 @@ impl AssemblyEnvironment {
                 Dialect::Att
             };
             let lines = module_lines(&source, &symbols, &labels, dialect)?;
-            let expanded = self.current_.expand(&lines, None)?;
+            let expanded = self.current_.expand(&lines, None, None)?;
             vector::push(&mut self.sources_, expanded)?;
             drop(lines);
             vector::push_with(&mut self.snapshots_, || {

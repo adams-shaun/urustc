@@ -22,6 +22,10 @@ impl SectionKind {
     pub fn zeroed(self) -> bool {
         matches!(self, Self::Bss | Self::TlsBss)
     }
+    /// Whether the section lists functions that run before or after `main`.
+    pub fn startup(self) -> bool {
+        matches!(self, Self::InitArray | Self::FiniArray)
+    }
 }
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -124,6 +128,8 @@ pub struct Section {
     pub merge_size: u32,
     pub merge_strings: bool,
     pub elf_note: bool,
+    /// Whether linkers keep the section although nothing refers to it.
+    pub retain: bool,
     /// ELF link-order target in the object section table. Zero means none.
     pub link_order: u32,
 }
@@ -140,6 +146,7 @@ impl Default for Section {
             merge_size: 0,
             merge_strings: false,
             elf_note: false,
+            retain: false,
             link_order: 0,
         }
     }
@@ -189,6 +196,9 @@ impl Default for Symbol {
 #[repr(C)]
 pub struct Group {
     pub signature: u32,
+    /// Whether linkers only keep or drop the sections together. Otherwise
+    /// they also take one group of each signature from all objects.
+    pub plain: bool,
     pub sections: Vec<u32>,
 }
 

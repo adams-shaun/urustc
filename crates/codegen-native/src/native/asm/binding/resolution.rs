@@ -3,6 +3,7 @@ use super::{
     allocation_cpp::Error,
     asm_model_h::*,
     asm_registers_cpp::register_name,
+    assembly_module_expand_h::UnknownNames,
     assembly_module_text_h::{
         ModuleError, ModuleErrorKind, ModuleLine, append_module_line, append_symbol_use,
         module_lines,
@@ -20,8 +21,8 @@ use super::{
     native_asm_constraints_h::*,
     native_asm_environment_h::{AssemblyEnvironment, EnvironmentError},
     native_asm_inline_module_h::{
-        build_inline_module, build_inline_module_instructions, inline_has_symbol_names,
-        inline_needs_module,
+        build_inline_module, build_inline_module_instructions, build_inline_variants,
+        inline_has_symbol_names, inline_needs_module,
     },
     target_h::Target,
     target_model_h::is_i386,
@@ -535,24 +536,26 @@ pub fn bind_assembly(
     let parsed = (|| -> Result<(), EnvironmentError> {
         let mut expander = environment.snapshot(program, definition.base_.environment)?;
         let input = module_lines(&source, &symbols, &labels, Dialect::Att)?;
-        let mut lines = expander.expand(&input, None)?;
-        drop(input);
-        if inline_needs_module(&lines)? {
+        let elf = target == Target::Linux || is_i386(target);
+        let mut unknown = UnknownNames::default();
+        let mut lines = expander.expand(&input, None, elf.then_some(&mut unknown))?;
+        if inline_needs_module(&lines)? || !unknown.names.is_empty() {
             if plan.may_unwind {
                 return unsupported(b"unwinding assembly with separate sections")
                     .map_err(Into::into);
             }
-            if target != Target::Linux && !is_i386(target) {
+            if !elf {
                 return unsupported(b"inline assembly sections require ELF").map_err(Into::into);
             }
-            plan.module = Some(build_inline_module(
-                &mut lines,
-                definition.base_.dialect,
-                target,
-                code16gcc,
-                None,
-                None,
-            )?);
+            let dialect = definition.base_.dialect;
+            let build = |lines: &mut [_]| {
+                build_inline_module(lines, dialect, target, code16gcc, None, None)
+            };
+            let module = build(&mut lines)?;
+            plan.module = Some(build_inline_variants(module, unknown.names, |unknown| {
+                let mut expander = environment.snapshot(program, definition.base_.environment)?;
+                build(&mut expander.expand(&input, None, Some(unknown))?)
+            })?);
         } else {
             let mut expanded = ModuleLine::default();
             for line in &lines {

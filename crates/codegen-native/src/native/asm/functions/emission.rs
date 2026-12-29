@@ -9,7 +9,7 @@ use super::{
     lowir_types_h::{Opcode, SF_REPLACEABLE},
     native_asm_binding_h::prepare_assembly_source,
     native_asm_environment_h::{AssemblyEnvironment, EnvironmentError},
-    native_asm_module_h::{ModuleAssembler, RawSize},
+    native_asm_module_h::{ModuleAssembler, RawSize, SectionTraits},
     native_asm_module_layout_h::Fragment,
     native_asm_module_symbols_h::remap_assembly_symbols,
     object_file_h::{Group, SectionKind, SymbolType},
@@ -20,7 +20,7 @@ use std::ffi::CStr;
 
 impl ModuleAssembler<'_> {
     pub(super) fn module_start(&mut self) -> Result<(), EnvironmentError> {
-        self.section(b".text", SectionKind::Text, 0, false, false, false)?;
+        self.section(b".text", SectionKind::Text, SectionTraits::default(), false)?;
         self.previous_ = 0;
         Ok(())
     }
@@ -42,13 +42,19 @@ impl ModuleAssembler<'_> {
             self.section_ = self.out_.add_section_name(name, SectionKind::Text, align)?;
             let mut group = Group {
                 signature: id,
+                plain: false,
                 sections: Vec::new(),
             };
             vector::push(&mut group.sections, self.section_)?;
             self.out_.sections[self.section_ as usize].group = self.out_.groups.len() as u32;
             vector::push(&mut self.out_.groups, group)?;
         } else {
-            self.section(name.to_bytes(), SectionKind::Text, 0, false, false, false)?;
+            self.section(
+                name.to_bytes(),
+                SectionKind::Text,
+                SectionTraits::default(),
+                false,
+            )?;
         }
         let text = &mut self.out_.sections[self.section_ as usize];
         text.align = text.align.max(align);
@@ -186,7 +192,7 @@ pub(super) fn emit_assembly_function(
             dialect: module.templates[instruction.immediate as usize]
                 .base_
                 .dialect,
-            lines: expander.expand(&module_lines(&text, &symbols, &labels, lines)?, None)?,
+            lines: expander.expand(&module_lines(&text, &symbols, &labels, lines)?, None, None)?,
         };
         for line in &mut source.lines {
             remap_assembly_symbols(&mut line.symbols, mapping)?;

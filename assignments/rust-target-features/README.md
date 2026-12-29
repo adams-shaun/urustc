@@ -65,7 +65,9 @@ two to eight bytes just to fill space.
 A template may hold the [directives of an assembly file](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-directives/main.rs):
 `.set` for named numbers, tables of distances between labels, and storage of its own.
 It is then assembled as a file would be, and its parts are placed where the function
-and the other sections are.
+and the other sections are. A tracing library uses this to [record its trace points](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-section-groups/main.rs)
+in a section of their own. What all records need is defined once per object, inside of
+`.ifndef`, and once per program, in a `comdat` section group.
 
 Jumps between the labels of one template have the [shortest encoding](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-jump-lengths/main.rs)
 that reaches, which a program can see by subtracting addresses.

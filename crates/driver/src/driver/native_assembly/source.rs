@@ -136,9 +136,9 @@ pub fn compile_native_assembly(
                     let mut assembler = ModuleAssembler::new(object, target, code16gcc)?;
                     assembler.begin(dialect)?;
                     if dialect == Dialect::AArch64 {
-                        assembler.expand(&mut expander, &input)?;
+                        assembler.expand(&mut expander, &input, None)?;
                     } else {
-                        let lines = expander.expand(&input, None)?;
+                        let lines = expander.expand(&input, None, None)?;
                         for line in &lines {
                             assembler.declare(line)?;
                         }

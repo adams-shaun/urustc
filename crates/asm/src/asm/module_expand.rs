@@ -39,6 +39,8 @@ pub struct ModuleExpander {
     pub(super) budget_: InplaceShared<ExpansionBudget>,
     pub(super) registers_: PersistentMap<Register>,
     pub(super) constants_: PersistentMap<u64>,
+    /// The other names defined so far, for `.ifdef`.
+    pub(super) labels_: PersistentMap<()>,
     pub(super) macros_: PersistentMap<Shared<Macro>>,
     pub(super) dialect_: Dialect,
 }
@@ -54,6 +56,7 @@ impl ModuleExpander {
         Ok(Self {
             macros_: PersistentMap::default(),
             constants_: PersistentMap::default(),
+            labels_: PersistentMap::default(),
             registers_: PersistentMap::default(),
             budget_,
             dialect_: Dialect::Att,
@@ -67,8 +70,18 @@ impl ModuleExpander {
     }
 }
 
+/// What `.ifdef` in a template says of names that it does not define. Another
+/// template may do so, and which one comes first is not known yet.
+#[derive(Default)]
+pub struct UnknownNames {
+    /// The names, and whether each counts as defined. A name that is asked for
+    /// and missing is added as undefined.
+    pub names: Vec<(ByteString, bool)>,
+}
+
 pub(super) struct Output<'a> {
     pub(super) lines: Vec<ModuleLine>,
+    pub(super) unknown: Option<&'a mut UnknownNames>,
     pub(super) layout: Option<&'a mut dyn ExpansionLayout>,
 }
 

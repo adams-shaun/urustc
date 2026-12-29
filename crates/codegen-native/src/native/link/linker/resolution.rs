@@ -276,6 +276,9 @@ impl<'a> Linker<'a> {
         }
         for i in 0..file.groups.len() {
             let file = &self.objects_[index as usize];
+            if file.groups[i].plain {
+                continue;
+            }
             let offset = Self::group_signature_offset(file, &file.groups[i]);
             let key = key_of(string_in(self.objects_.strings(index as usize), offset));
             if self.groups_.find_mut(&key).is_none() {

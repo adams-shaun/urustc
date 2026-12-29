@@ -1,0 +1,20 @@
+#define SHARED_GROUP(value)                                                   \
+    asm(".pushsection .data.shared, \"awG\", @progbits, shared, comdat\n"     \
+        ".weak shared_value\n"                                                \
+        "shared_value: .long " #value "\n"                                    \
+        ".popsection\n")
+#define OWN_GROUP(name, value)                                                \
+    asm(".pushsection .data.own, \"awG\", @progbits, own\n"                   \
+        ".globl " #name "\n"                                                  \
+        #name ": .long " #value "\n"                                          \
+        ".popsection\n")
+
+SHARED_GROUP(2);
+OWN_GROUP(own_second, 20);
+
+extern "C" int shared_value, own_second;
+
+int second()
+{
+    return shared_value + own_second;
+}

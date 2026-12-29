@@ -174,10 +174,13 @@ impl ModuleSymbols {
         entry.r#type = SymbolType::Section;
     }
 
+    pub(super) fn find(&self, name: &[u8]) -> Option<u32> {
+        (self.names_.find_ref_by(|key| key.0.as_bytes().cmp(name))).copied()
+    }
+
     pub(super) fn defined(&self, out: &ObjectFile, name: &[u8]) -> bool {
-        self.names_
-            .find_ref_by(|key| key.0.as_bytes().cmp(name))
-            .is_some_and(|&id| out.symbols[id as usize].section != kUndefinedSection)
+        self.find(name)
+            .is_some_and(|id| out.symbols[id as usize].section != kUndefinedSection)
     }
 
     pub(super) fn define_register_alias(

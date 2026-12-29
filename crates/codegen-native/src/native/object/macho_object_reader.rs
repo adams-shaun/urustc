@@ -312,6 +312,7 @@ impl Reader<'_> {
             {
                 let mut group = Group {
                     signature: self.symbols_[k].output,
+                    plain: false,
                     sections: Vec::new(),
                 };
                 crate::compat::cpp_try!(vector::push(&mut group.sections, symbol.section));

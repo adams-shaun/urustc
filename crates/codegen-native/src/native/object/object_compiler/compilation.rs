@@ -2545,6 +2545,7 @@ impl<'a> ObjectCompiler<'a> {
             let symbol = (&self.grouped_)[i];
             let mut group = object::Group {
                 signature: crate::compat::cpp_try!(self.object_symbol(p, out, symbol)),
+                plain: false,
                 sections: Vec::new(),
             };
             let section = (&self.placement_)[self.slot(symbol) as usize].section;
@@ -2594,6 +2595,7 @@ impl<'a> ObjectCompiler<'a> {
             if c.shared {
                 let mut group = object::Group {
                     signature: c.symbol,
+                    plain: false,
                     sections: Vec::new(),
                 };
                 crate::compat::cpp_try!(vector::push(&mut group.sections, c.section));

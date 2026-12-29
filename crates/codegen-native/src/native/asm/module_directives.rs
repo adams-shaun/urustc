@@ -10,7 +10,9 @@ use super::{
     backend_error_h::BackendError,
     lowir_instruction_h::kNoId,
     native_asm_environment_h::EnvironmentError,
-    native_asm_module_h::{DataRelocation, DeferredSymbolValue, Literal, ModuleAssembler},
+    native_asm_module_h::{
+        DataRelocation, DeferredSymbolValue, Literal, ModuleAssembler, SectionTraits,
+    },
     native_asm_module_layout_h::{Fragment, Kind, ModuleLayout},
     native_asm_module_symbols_h::{ModuleSymbolLookup, ModuleSymbols},
     object_file_h::{
@@ -44,6 +46,10 @@ fn elf_section_default(name: &[u8]) -> SectionKind {
         SectionKind::Bss
     } else if name == b".rodata" || name.starts_with(b".rodata.") {
         SectionKind::Rodata
+    } else if name == b".init_array" || name.starts_with(b".init_array.") {
+        SectionKind::InitArray
+    } else if name == b".fini_array" || name.starts_with(b".fini_array.") {
+        SectionKind::FiniArray
     } else if name == b".tdata" || name.starts_with(b".tdata.") {
         SectionKind::TlsData
     } else if name == b".tbss" || name.starts_with(b".tbss.") {
@@ -439,7 +445,7 @@ impl ModuleAssembler<'_> {
                 .define(self.out_, id, object::kCommonSection, align)?;
         } else {
             let (section, previous) = (self.section_, self.previous_);
-            self.section(b".bss", SectionKind::Bss, 0, false, false, false)?;
+            self.section(b".bss", SectionKind::Bss, SectionTraits::default(), false)?;
             let bss = &mut self.out_.sections[self.section_ as usize];
             bss.align = bss.align.max(align);
             if self.layout_.pending(self.section_) {
@@ -1056,9 +1062,7 @@ impl ModuleAssembler<'_> {
                         b".rodata" => SectionKind::Rodata,
                         _ => SectionKind::Data,
                     },
-                    0,
-                    false,
-                    false,
+                    SectionTraits::default(),
                     false,
                 )?;
             }
@@ -1204,151 +1208,7 @@ impl ModuleAssembler<'_> {
                 if name == b".pushsection" {
                     vector::push(&mut self.section_stack_, self.section_)?;
                 }
-                let mut section_name = cursor.section_name()?;
-                if section_name.is_empty() {
-                    return Err(cursor
-                        .fail_literal(b"module section name cannot be empty")
-                        .into());
-                }
-                let attributes = cursor.take(b',');
-                let elf = !is_darwin(self.target_);
-                let inherit = elf && !attributes;
-                let mut kind = if inherit {
-                    elf_section_default(section_name.as_bytes())
-                } else {
-                    SectionKind::Data
-                };
-                let mut merge_size = 0;
-                let mut merge_strings = false;
-                let mut note = false;
-                if attributes {
-                    if self.target_ == Target::MacOS && section_name.as_bytes().starts_with(b"__") {
-                        let item = cursor.word()?;
-                        kind = if section_name.as_bytes() == b"__TEXT" {
-                            if item.as_bytes() == b"__text" {
-                                SectionKind::Text
-                            } else {
-                                SectionKind::Rodata
-                            }
-                        } else if item.as_bytes() == b"__bss" {
-                            SectionKind::Bss
-                        } else {
-                            SectionKind::Data
-                        };
-                        section_name = ByteString::from_bytes(match item.as_bytes() {
-                            b"__text" => b".text",
-                            b"__const" => b".rodata",
-                            b"__data" => b".data",
-                            b"__bss" => b".bss",
-                            item => item,
-                        })
-                        .map_err(Error::from)?;
-                        if cursor.take(b',') {
-                            return Err(cursor
-                                .fail_literal(b"Mach-O section attributes are not implemented yet")
-                                .into());
-                        }
-                    } else {
-                        let flags = cursor.quoted()?;
-                        let flags = flags.as_bytes();
-                        if flags.iter().any(|c| !b"awxMST".contains(c)) {
-                            return Err(cursor
-                                .fail_literal(b"module section flags are not implemented")
-                                .into());
-                        }
-                        // Linkers collect a thread's storage by these names.
-                        let thread = matches!(
-                            elf_section_default(section_name.as_bytes()),
-                            SectionKind::TlsData | SectionKind::TlsBss
-                        );
-                        if flags.contains(&b'T') && !(elf && thread) {
-                            return Err(cursor
-                                .fail_literal(
-                                    b"thread-local storage needs a .tdata or .tbss section",
-                                )
-                                .into());
-                        }
-                        kind = if flags.contains(&b'x') {
-                            SectionKind::Text
-                        } else if flags.contains(&b'T') {
-                            SectionKind::TlsData
-                        } else if flags.contains(&b'w') {
-                            SectionKind::Data
-                        } else if flags.contains(&b'a') {
-                            SectionKind::Rodata
-                        } else {
-                            SectionKind::Metadata
-                        };
-                        let merge = flags.contains(&b'M');
-                        merge_strings = flags.contains(&b'S');
-                        if (merge_strings && !merge) || (merge && !elf) {
-                            return Err(cursor
-                                .fail_literal(b"mergeable section flags require ELF M or MS")
-                                .into());
-                        }
-                        if cursor.take(b',') {
-                            cursor.take(b'@');
-                            cursor.take(b'%');
-                            let section_type = cursor.word()?;
-                            let section_type = section_type.as_bytes();
-                            if section_type == b"nobits" {
-                                kind = match kind {
-                                    SectionKind::TlsData => SectionKind::TlsBss,
-                                    _ => SectionKind::Bss,
-                                };
-                            } else if section_type == b"note" && elf && !merge {
-                                note = true;
-                            } else if section_type != b"progbits" {
-                                return Err(cursor
-                                    .fail_literal(b"unsupported module section type")
-                                    .into());
-                            }
-                            if merge {
-                                if section_type != b"progbits" || !cursor.take(b',') {
-                                    return Err(cursor
-                                        .fail_literal(
-                                            b"mergeable section requires a progbits entry size",
-                                        )
-                                        .into());
-                                }
-                                let size = assembly_integer_expression(cursor)?;
-                                if size == 0 || size > kModuleByteLimit {
-                                    return Err(cursor
-                                        .fail_literal(
-                                            b"mergeable section entry size is out of range",
-                                        )
-                                        .into());
-                                }
-                                merge_size = size as u32;
-                            }
-                        } else if merge {
-                            return Err(cursor
-                                .fail_literal(
-                                    b"mergeable section requires a section type and entry size",
-                                )
-                                .into());
-                        }
-                    }
-                }
-                match section_name.as_bytes() {
-                    b".text" => kind = SectionKind::Text,
-                    b".rodata" => kind = SectionKind::Rodata,
-                    b".bss" => kind = SectionKind::Bss,
-                    _ => {}
-                }
-                if note && kind.zeroed() {
-                    return Err(cursor
-                        .fail_literal(b"a note section requires file contents")
-                        .into());
-                }
-                self.section(
-                    section_name.as_bytes(),
-                    kind,
-                    merge_size,
-                    merge_strings,
-                    note,
-                    inherit,
-                )?;
+                self.named_section(cursor)?;
             }
             _ => return Ok(false),
         }
@@ -1357,6 +1217,138 @@ impl ModuleAssembler<'_> {
 }
 
 impl ModuleAssembler<'_> {
+    /// Enters the section that a `.section` directive describes.
+    fn named_section(&mut self, cursor: &mut ModuleCursor<'_>) -> Result<(), EnvironmentError> {
+        let mut section_name = cursor.section_name()?;
+        if section_name.is_empty() {
+            return Err(cursor
+                .fail_literal(b"module section name cannot be empty")
+                .into());
+        }
+        let attributes = cursor.take(b',');
+        let elf = !is_darwin(self.target_);
+        let inherit = elf && !attributes;
+        let mut kind = if inherit {
+            elf_section_default(section_name.as_bytes())
+        } else {
+            SectionKind::Data
+        };
+        let mut traits = SectionTraits::default();
+        let mut group = ByteString::new();
+        let mut plain = false;
+        if attributes {
+            if self.target_ == Target::MacOS && section_name.as_bytes().starts_with(b"__") {
+                let item = cursor.word()?;
+                kind = if section_name.as_bytes() == b"__TEXT" {
+                    if item.as_bytes() == b"__text" {
+                        SectionKind::Text
+                    } else {
+                        SectionKind::Rodata
+                    }
+                } else if item.as_bytes() == b"__bss" {
+                    SectionKind::Bss
+                } else {
+                    SectionKind::Data
+                };
+                section_name = ByteString::from_bytes(match item.as_bytes() {
+                    b"__text" => b".text",
+                    b"__const" => b".rodata",
+                    b"__data" => b".data",
+                    b"__bss" => b".bss",
+                    item => item,
+                })
+                .map_err(Error::from)?;
+                if cursor.take(b',') {
+                    return Err(cursor
+                        .fail_literal(b"Mach-O section attributes are not implemented yet")
+                        .into());
+                }
+            } else {
+                let flags = cursor.quoted()?;
+                let flags = flags.as_bytes();
+                kind = section_kind(section_name.as_bytes(), flags, elf, cursor)?;
+                let has = |flag| flags.contains(&flag);
+                traits.merge_strings = has(b'S');
+                traits.retain = has(b'R');
+                let mut end = !cursor.take(b',');
+                if !end {
+                    let section_type = section_type(cursor)?;
+                    let list = elf && (kind == SectionKind::Data || kind.startup());
+                    match section_type.as_bytes() {
+                        b"nobits" if kind == SectionKind::TlsData => kind = SectionKind::TlsBss,
+                        b"nobits" => kind = SectionKind::Bss,
+                        b"note" if elf && !has(b'M') => traits.note = true,
+                        b"init_array" if list => kind = SectionKind::InitArray,
+                        b"fini_array" if list => kind = SectionKind::FiniArray,
+                        b"progbits" => {}
+                        _ => {
+                            return Err(cursor
+                                .fail_literal(b"unsupported module section type")
+                                .into());
+                        }
+                    }
+                    end = !cursor.take(b',');
+                    if has(b'M') {
+                        if section_type.as_bytes() != b"progbits" || end {
+                            return Err(cursor
+                                .fail_literal(b"mergeable section requires a progbits entry size")
+                                .into());
+                        }
+                        let size = assembly_integer_expression(cursor)?;
+                        if size == 0 || size > kModuleByteLimit {
+                            return Err(cursor
+                                .fail_literal(b"mergeable section entry size is out of range")
+                                .into());
+                        }
+                        traits.merge_size = size as u32;
+                        end = !cursor.take(b',');
+                    }
+                } else if has(b'M') {
+                    return Err(cursor
+                        .fail_literal(b"mergeable section requires a section type and entry size")
+                        .into());
+                }
+                if has(b'G') {
+                    if !end {
+                        group = cursor.section_name()?;
+                    }
+                    if group.is_empty() {
+                        return Err(cursor
+                            .fail_literal(b"a section of a group requires a type and the group")
+                            .into());
+                    }
+                    plain = !cursor.take(b',');
+                    if !plain && cursor.word()?.as_bytes() != b"comdat" {
+                        return Err(cursor
+                            .fail_literal(b"the linkage of a section group can only be comdat")
+                            .into());
+                    }
+                } else if !end {
+                    return Err(cursor
+                        .fail_literal(b"unexpected token in module directive")
+                        .into());
+                }
+            }
+        }
+        match section_name.as_bytes() {
+            b".text" => kind = SectionKind::Text,
+            b".rodata" => kind = SectionKind::Rodata,
+            b".bss" => kind = SectionKind::Bss,
+            _ => {}
+        }
+        if traits.note && kind.zeroed() {
+            return Err(cursor
+                .fail_literal(b"a note section requires file contents")
+                .into());
+        }
+        traits.group = group.as_bytes();
+        self.section(section_name.as_bytes(), kind, traits, inherit)?;
+        if !group.is_empty() {
+            self.group(group.as_bytes(), plain)?;
+        }
+        Ok(())
+    }
+
     fn read_expression_symbol(
         out: &mut ObjectFile,
         symbols: &mut ModuleSymbols,
@@ -1420,6 +1412,58 @@ impl ExpressionSymbols for ModuleAssembler<'_> {
         );
         Ok(())
     }
+}
+
+/// The kind of a section with these flags.
+fn section_kind(
+    name: &[u8],
+    flags: &[u8],
+    elf: bool,
+    cursor: &ModuleCursor<'_>,
+) -> Result<SectionKind, EnvironmentError> {
+    let has = |flag| flags.contains(&flag);
+    if flags.iter().any(|c| !b"awxMSTGR".contains(c)) || (!elf && (has(b'G') || has(b'R'))) {
+        return Err(cursor
+            .fail_literal(b"module section flags are not implemented")
+            .into());
+    }
+    let default = elf_section_default(name);
+    // Linkers collect a thread's storage by these names.
+    let thread = matches!(default, SectionKind::TlsData | SectionKind::TlsBss);
+    if has(b'T') && !(elf && thread) {
+        return Err(cursor
+            .fail_literal(b"thread-local storage needs a .tdata or .tbss section")
+            .into());
+    }
+    if (has(b'S') && !has(b'M')) || (has(b'M') && !elf) {
+        return Err(cursor
+            .fail_literal(b"mergeable section flags require ELF M or MS")
+            .into());
+    }
+    Ok(if has(b'x') {
+        SectionKind::Text
+    } else if has(b'T') {
+        SectionKind::TlsData
+    } else if has(b'w') && has(b'a') && default.startup() {
+        default
+    } else if has(b'w') {
+        SectionKind::Data
+    } else if has(b'a') {
+        SectionKind::Rodata
+    } else {
+        SectionKind::Metadata
+    })
+}
+
+/// The type of a section: a word after `@` or `%`, or a string.
+fn section_type(cursor: &mut ModuleCursor<'_>) -> Result<ByteString, ModuleError> {
+    if cursor.quoted_start() {
+        return cursor.quoted();
+    }
+    if !cursor.take(b'@') {
+        cursor.take(b'%');
+    }
+    cursor.word()
 }
 
 /// The size of each value that the directive `name` writes, or zero for

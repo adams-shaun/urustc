@@ -6,7 +6,7 @@ use super::{
     asm_model_h::{Dialect, Register, SymbolReference, kNoId},
     assembler_h::{Assembler, FixupKind, RM},
     assembly_module_expand_h::{
-        ExpansionLayout, ModuleExpander, module_condition, module_text_condition,
+        ExpansionLayout, ModuleExpander, UnknownNames, module_condition, module_text_condition,
     },
     assembly_module_expression_h::{ExpressionSymbols, ModuleValue, module_expression_cursor},
     assembly_module_text_h::{
@@ -23,9 +23,9 @@ use super::{
     native_asm_environment_h::{AssemblyEnvironment, EnvironmentError},
     native_asm_functions_h::emit_assembly_function,
     native_asm_inline_module_h::{
-        Exit, InlineAssemblyModule, InlineModulePlacement, ModuleSubsection,
+        Exit, InlineAssemblyModule, InlineModulePlacement, Key, ModuleSubsection,
     },
-    native_asm_module_h::{DataRelocation, ModuleAssembler},
+    native_asm_module_h::{DataRelocation, ModuleAssembler, SectionTraits},
     native_asm_module_layout_h::{Fragment, ModuleLayout},
     native_asm_module_symbols_cpp::object_string,
     native_asm_module_symbols_h::{
@@ -176,40 +176,98 @@ pub fn build_inline_module(
     dialect: Dialect,
     target: Target,
     code16gcc: bool,
-    expander: Option<&mut ModuleExpander>,
+    expander: Option<(&mut ModuleExpander, &mut UnknownNames)>,
     stack_changes: Option<&mut Vec<i32>>,
+) -> Result<InlineAssemblyModule, EnvironmentError> {
+    let mut result = InlineAssemblyModule::new()?;
+    result.object.architecture = describe(target).architecture;
+    let mut inputs = InlineInputs::new(&mut result)?;
+    for line in &mut *lines {
+        for use_ in &mut line.symbols {
+            inputs.remap(&mut result, &mut use_.reference)?;
+        }
+    }
+    let mut exits = InlineExits::new();
+    for line in &mut *lines {
+        exits.remap(&mut result, line)?;
+    }
+    let mut assembler = ModuleAssembler::new(&mut result.object, target, code16gcc)?;
+    assembler.begin(dialect)?;
+    assembler.inline_ = true;
+    assembler.stack_changes_ = stack_changes;
+    if let Some((expander, unknown)) = expander {
+        assembler.expand(expander, lines, Some(unknown))?;
+    } else {
+        for line in &*lines {
+            assembler.declare(line)?;
+        }
+        for line in &*lines {
+            assembler.append(line)?;
+        }
+    }
+    assembler.finish(Some(&mut result.subsections))?;
+    drop(assembler);
+    Ok(result)
+}
+
+/// Completes a template whose conditions asked for names that it does not
+/// define. `build` assembles it for other answers.
+pub fn build_inline_variants(
+    mut module: InlineAssemblyModule,
+    names: Vec<(ByteString, bool)>,
+    mut build: impl FnMut(&mut UnknownNames) -> Result<InlineAssemblyModule, EnvironmentError>,
 ) -> Result<InplaceShared<InlineAssemblyModule>, EnvironmentError> {
-    InplaceShared::try_new_with(|| {
-        let mut result = InlineAssemblyModule::new()?;
-        result.object.architecture = describe(target).architecture;
-        let mut inputs = InlineInputs::new(&mut result)?;
-        for line in &mut *lines {
-            for use_ in &mut line.symbols {
-                inputs.remap(&mut result, &mut use_.reference)?;
-            }
+    const LIMIT: usize = 32;
+    module.unknown = names;
+    let mut pending = Vec::new();
+    push_answers(&mut pending, &module.unknown, 0)?;
+    let mut count = 0;
+    while let Some(names) = pending.pop() {
+        count += 1;
+        if count == LIMIT {
+            return Err(Error::from(BackendError::from_cstr(
+                c"the conditions of a template depend on too many names",
+            )?)
+            .into());
         }
-        let mut exits = InlineExits::new();
-        for line in &mut *lines {
-            exits.remap(&mut result, line)?;
+        let given = names.len();
+        let mut unknown = UnknownNames { names };
+        // An error is one only where the names are as assumed.
+        let built = build(&mut unknown);
+        push_answers(&mut pending, &unknown.names, given)?;
+        if let Ok(mut variant) = built
+            && variant.main().bytes == module.main().bytes
+            && variant.main().align == module.main().align
+            && variant.exits.len() == module.exits.len()
+            && (variant.exits.iter().zip(&module.exits)).all(|(a, b)| a.operand == b.operand)
+            && variant
+                .inputs
+                .iter()
+                .all(|input| module.inputs.contains(input))
+        {
+            variant.unknown = unknown.names;
+            vector::push(&mut module.variants, variant)?;
         }
-        let mut assembler = ModuleAssembler::new(&mut result.object, target, code16gcc)?;
-        assembler.begin(dialect)?;
-        assembler.inline_ = true;
-        assembler.stack_changes_ = stack_changes;
-        if let Some(expander) = expander {
-            assembler.expand(expander, lines)?;
-        } else {
-            for line in &*lines {
-                assembler.declare(line)?;
-            }
-            for line in &*lines {
-                assembler.append(line)?;
-            }
+    }
+    InplaceShared::try_new_with(|| Ok(module))
+}
+
+/// Adds the answers in which one name from `first` on, unlike in `names`, is
+/// defined, and those after it are still to be asked for.
+fn push_answers(
+    pending: &mut Vec<Vec<(ByteString, bool)>>,
+    names: &[(ByteString, bool)],
+    first: usize,
+) -> Result<(), Error> {
+    for last in first..names.len() {
+        let mut answers = Vec::new();
+        for (i, (name, defined)) in names[..=last].iter().enumerate() {
+            let name = ByteString::from_bytes(name.as_bytes())?;
+            vector::push(&mut answers, (name, *defined || i == last))?;
         }
-        assembler.finish(Some(&mut result.subsections))?;
-        drop(assembler);
-        Ok(result)
-    })
+        vector::push(pending, answers)?;
+    }
+    Ok(())
 }
 
 pub fn inline_has_symbol_names(instructions: &[Instruction]) -> bool {
@@ -262,23 +320,43 @@ impl<'a> InlineModulePlacement<'a> {
             out_: out,
             symbols_: symbols,
             sections_: OrderedMap::new(),
+            grouped_: false,
         };
-        for (id, section) in placement.out_.sections.iter().enumerate().skip(1) {
-            if section.group == object::kNoGroup {
-                placement.sections_.emplace_owned(
-                    (
-                        ByteString::from_bytes(object_string(placement.out_, section.name))
-                            .map_err(Error::from)?,
-                        section.kind as u8,
-                        section.merge_size,
-                        section.merge_strings,
-                        section.elf_note,
-                    ),
-                    id as u32,
-                )?;
+        placement.index_sections()?;
+        Ok(placement)
+    }
+
+    /// Finds the sections outside of groups, or those within.
+    fn index_sections(&mut self) -> Result<(), Error> {
+        for (id, section) in self.out_.sections.iter().enumerate().skip(1) {
+            if (section.group != object::kNoGroup) == self.grouped_ {
+                let key = section_key(self.out_, section)?;
+                self.sections_.emplace_owned(key, id as u32)?;
             }
         }
-        Ok(placement)
+        Ok(())
+    }
+
+    /// Chooses the variant of a template by the names defined before it.
+    fn variant<'m>(
+        &self,
+        module: &'m InlineAssemblyModule,
+    ) -> Result<&'m InlineAssemblyModule, Error> {
+        let agrees = |(name, defined): &(ByteString, bool)| {
+            self.symbols_.defined(self.out_, name.as_bytes()) == *defined
+        };
+        let Some((name, _)) = module.unknown.iter().find(|name| !agrees(name)) else {
+            return Ok(module);
+        };
+        let mut variants = module.variants.iter();
+        if let Some(variant) = variants.find(|variant| variant.unknown.iter().all(agrees)) {
+            return Ok(variant);
+        }
+        let message = ByteString::concat(
+            b"the code of a template cannot depend on whether another one defines ",
+            name.as_bytes(),
+        )?;
+        Err(BackendError::from_string(message.as_bytes())?.into())
     }
 
     fn place_section(
@@ -288,29 +366,51 @@ impl<'a> InlineModulePlacement<'a> {
         offset: &mut u64,
     ) -> Result<u32, EnvironmentError> {
         let contents = &source.sections[section as usize];
-        let name = object_string(source, contents.name);
+        if contents.group != object::kNoGroup && !self.grouped_ {
+            self.grouped_ = true;
+            self.index_sections()?;
+        }
         let (&id, inserted) = self.sections_.emplace_owned_entry(
-            (
-                ByteString::from_bytes(name).map_err(Error::from)?,
-                contents.kind as u8,
-                contents.merge_size,
-                contents.merge_strings,
-                contents.elf_note,
-            ),
+            section_key(source, contents)?,
             self.out_.sections.len() as u32,
         )?;
         if inserted {
-            let name = self.out_.add_string(name)?;
+            let name = self.out_.add_string(object_string(source, contents.name))?;
             self.out_.add_section(name, contents.kind, contents.align)?;
             self.out_.sections[id as usize].merge_size = contents.merge_size;
             self.out_.sections[id as usize].merge_strings = contents.merge_strings;
             self.out_.sections[id as usize].elf_note = contents.elf_note;
+            self.out_.sections[id as usize].retain = contents.retain;
         }
         *offset = append_section_contents(
             &mut self.out_.sections[id as usize],
             contents,
             self.out_.architecture,
         )?;
+        Ok(id)
+    }
+
+    /// Adds a symbol that only this object sees. Other templates refer to it
+    /// by its name, but each may define the name again for itself.
+    fn place_local(&mut self, mut symbol: object::Symbol, name: &[u8]) -> Result<u32, Error> {
+        if name.is_empty() {
+            symbol.name = 0;
+            return Ok(self.out_.add_symbol(&symbol)?);
+        }
+        let known = self.symbols_.find(name);
+        if let Some(id) = known {
+            let record = &mut self.out_.symbols[id as usize];
+            if record.section == object::kUndefinedSection {
+                symbol.name = record.name;
+                *record = symbol;
+                return Ok(id);
+            }
+        }
+        symbol.name = self.out_.add_string(name)?;
+        let id = self.out_.add_symbol(&symbol)?;
+        if known.is_none() {
+            self.symbols_.add_name(name, id)?;
+        }
         Ok(id)
     }
 
@@ -322,6 +422,7 @@ impl<'a> InlineModulePlacement<'a> {
         symbols: &[u32],
         exit_offsets: &[u32],
     ) -> Result<(), EnvironmentError> {
+        let module = self.variant(module)?;
         let source = &module.object;
         let mut section_map = Vec::new();
         vector::resize(&mut section_map, source.sections.len(), 0)?;
@@ -380,12 +481,7 @@ impl<'a> InlineModulePlacement<'a> {
                 symbol.section = section_map[symbol.section as usize];
             }
             if symbol.binding == object::Binding::Local {
-                symbol.name = if name.is_empty() {
-                    0
-                } else {
-                    self.out_.add_string(name)?
-                };
-                *moved = self.out_.add_symbol(&symbol)?;
+                *moved = self.place_local(symbol, name)?;
             } else {
                 let name = ByteString::from_bytes(name).map_err(Error::from)?;
                 let global = self.symbols_.named(self.out_, &name)?;
@@ -404,6 +500,29 @@ impl<'a> InlineModulePlacement<'a> {
                     }
                     symbol.name = record.name;
                     *record = symbol;
+                }
+            }
+        }
+        for group in &source.groups {
+            let signature = object_string(source, source.symbols[group.signature as usize].name);
+            let id = match find_group(self.out_, signature) {
+                Some(id) => id,
+                None => {
+                    let group = object::Group {
+                        signature: moved[group.signature as usize],
+                        plain: group.plain,
+                        sections: Vec::new(),
+                    };
+                    vector::push(&mut self.out_.groups, group)?;
+                    self.out_.groups.len() - 1
+                }
+            };
+            for &member in &group.sections {
+                let member = section_map[member as usize];
+                let section = &mut self.out_.sections[member as usize];
+                if section.group == object::kNoGroup {
+                    section.group = id as u32;
+                    vector::push(&mut self.out_.groups[id].sections, member)?;
                 }
             }
         }
@@ -432,6 +551,24 @@ impl<'a> InlineModulePlacement<'a> {
         }
         Ok(())
     }
+}
+
+/// What the sections that templates share have in common.
+fn section_key(out: &ObjectFile, section: &object::Section) -> Result<Key, Error> {
+    let traits = SectionTraits::of(out, section);
+    Ok((
+        ByteString::from_bytes(object_string(out, section.name))?,
+        section.kind as u8,
+        traits.merge_size,
+        [traits.merge_strings, traits.note, traits.retain],
+        ByteString::from_bytes(traits.group)?,
+    ))
+}
+
+fn find_group(out: &ObjectFile, signature: &[u8]) -> Option<usize> {
+    (out.groups.iter()).position(|group| {
+        object_string(out, out.symbols[group.signature as usize].name) == signature
+    })
 }
 
 fn append_section_contents(
@@ -520,7 +657,7 @@ impl<'a> ModuleAssembler<'a> {
             inline_: false,
             stack_changes_: None,
         };
-        assembler.section(b".text", SectionKind::Text, 0, false, false, false)?;
+        assembler.section(b".text", SectionKind::Text, SectionTraits::default(), false)?;
         Ok(assembler)
     }
 
@@ -532,22 +669,19 @@ impl<'a> ModuleAssembler<'a> {
         &mut self,
         name: &[u8],
         kind: SectionKind,
-        merge_size: u32,
-        merge_strings: bool,
-        note: bool,
+        traits: SectionTraits<'_>,
         inherit: bool,
     ) -> Result<(), EnvironmentError> {
         self.flush()?;
         self.previous_ = self.section_;
         for (i, section) in self.out_.sections.iter().enumerate().skip(1) {
             if name == object_string(self.out_, section.name)
-                && section.group == object::kNoGroup
                 && self.subsection_parents_.find_ref(&(i as u32)).is_none()
-                && (inherit
-                    || (section.kind == kind
-                        && section.merge_size == merge_size
-                        && section.merge_strings == merge_strings
-                        && section.elf_note == note))
+                && if inherit {
+                    section.group == object::kNoGroup
+                } else {
+                    section.kind == kind && SectionTraits::of(self.out_, section) == traits
+                }
             {
                 self.section_ = i as u32;
                 return Ok(());
@@ -557,10 +691,53 @@ impl<'a> ModuleAssembler<'a> {
         let spelling = self.out_.add_string(&name[..count])?;
         self.section_ = self.out_.add_section(spelling, kind, 1)?;
         let section = &mut self.out_.sections[self.section_ as usize];
-        section.merge_size = merge_size;
-        section.merge_strings = merge_strings;
-        section.elf_note = note;
+        section.merge_size = traits.merge_size;
+        section.merge_strings = traits.merge_strings;
+        section.elf_note = traits.note;
+        section.retain = traits.retain;
         Ok(())
+    }
+
+    /// Puts the current section into the group with the signature `name`,
+    /// unless it is there already.
+    pub(super) fn group(&mut self, name: &[u8], plain: bool) -> Result<(), EnvironmentError> {
+        let member = self.section_;
+        if self.out_.sections[member as usize].group != object::kNoGroup {
+            return Ok(());
+        }
+        let found = find_group(self.out_, name);
+        let id = match found {
+            Some(id) => id,
+            None => {
+                let name = ByteString::from_bytes(name).map_err(Error::from)?;
+                let signature = self.symbols_.named(self.out_, &name)?;
+                let group = object::Group {
+                    signature,
+                    plain,
+                    sections: Vec::new(),
+                };
+                vector::push(&mut self.out_.groups, group)?;
+                self.out_.groups.len() - 1
+            }
+        };
+        self.out_.sections[member as usize].group = id as u32;
+        Ok(vector::push(&mut self.out_.groups[id].sections, member)?)
+    }
+
+    /// A signature that is no other symbol only lends its name to the group.
+    fn finish_groups(&mut self) {
+        for i in 0..self.out_.groups.len() {
+            let group = &self.out_.groups[i];
+            let (id, first) = (group.signature, group.sections[0]);
+            let defined = self.out_.symbols[id as usize].section != object::kUndefinedSection;
+            let used =
+                |section: &object::Section| section.relocations.iter().any(|r| r.symbol == id);
+            if !defined && !self.out_.sections.iter().any(used) {
+                let symbol = &mut self.out_.symbols[id as usize];
+                symbol.section = first;
+                symbol.binding = object::Binding::Local;
+            }
+        }
     }
 
     pub(super) fn subsection(&mut self, number: u32) -> Result<(), EnvironmentError> {
@@ -1215,9 +1392,10 @@ impl<'a> ModuleAssembler<'a> {
         &mut self,
         expander: &mut ModuleExpander,
         lines: &[ModuleLine],
+        unknown: Option<&mut UnknownNames>,
     ) -> Result<(), EnvironmentError> {
         self.layout_.enable_live_expressions();
-        expander.expand(lines, Some(self))?;
+        expander.expand(lines, Some(self), unknown)?;
         Ok(())
     }
 
@@ -1255,6 +1433,7 @@ impl<'a> ModuleAssembler<'a> {
         self.type_thread_symbols();
         self.finish_data()?;
         self.name_targets(&renamed);
+        self.finish_groups();
         self.unwind_.finish(self.out_, &self.layout_)?;
         self.finish_subsections(inline_subsections)?;
         if self.syntax_.dialect == Dialect::AArch64 {

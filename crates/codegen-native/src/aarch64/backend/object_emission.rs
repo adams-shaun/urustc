@@ -483,6 +483,7 @@ pub fn compile_object(
         if comdat {
             let mut group = obj::Group {
                 signature: index,
+                plain: false,
                 sections: Vec::new(),
             };
             for k in first_section as u32..object.sections.len() as u32 {
@@ -531,6 +532,7 @@ fn finish_object(
                 vector::push_with(&mut object.groups, || {
                     Ok::<_, BadAlloc>(obj::Group {
                         signature: group.signature,
+                        plain: false,
                         sections: std::mem::take(&mut group.sections),
                     })
                 })?;

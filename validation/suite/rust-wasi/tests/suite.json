@@ -13,6 +13,7 @@
       "pa42/assembly-directives",
       "pa42/assembly-jump-lengths",
       "pa42/assembly-operand-forms",
+      "pa42/assembly-section-groups",
       "pa42/assembly-thread-locals",
       "pa42/assembly-written-statics",
       "pa42/avx-floating-tests",

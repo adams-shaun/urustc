@@ -306,6 +306,17 @@ bytes from a named file, with optional byte offset and count.
 byte-sized pattern can use the same deferred repeat count as `.space`.
 Each element is at most eight bytes and only its low four bytes come from
 `value`.
+The type after the flags is a word with `@` or `%`, or a string, as in `"progbits"`.
+`init_array` and `fini_array` hold the addresses of functions that run before and after
+`main`; so do the sections with these names.
+
+The flag `G` puts a section into a [group](tests/source/200-module-section-groups.t),
+whose signature follows the type and which linkers keep or drop as a whole. With the
+word `comdat` they take one group of each signature from all objects, as they do for
+an inline function. Sections of one name in different groups are different sections. If
+no symbol has the name of the signature, a local one only carries the name. The flag
+`R` keeps a section to which nothing refers.
+
 On ELF, `@note` selects a note section. Instructions can supply byte
 sequences in a file-backed data section while preserving its section flags.
 When an ELF `.section` omits flags, keep an existing section's attributes.
@@ -374,6 +385,14 @@ in the end. `.float` and `.double` write decimal fractions. `.comm` leaves zeroe
 storage to the linker, which merges the requests of all objects into the largest, and
 after `.local`, or as `.lcomm`, reserves it here. The offset of a template within its
 section is not known while it is assembled, so an absolute `.org` is an error there.
+
+A template refers to the labels that other templates of the file define, and its
+[conditions](tests/source/200-inline-conditions.t) see them: `.ifndef` around a definition
+makes many templates share one. A template is assembled before it is known which others
+come first, or whether an optimizer copies or drops one. So assemble it for each answer
+that its `.ifdef` directives can get, and choose when the object is put together. The
+code in the function itself must be the same for all answers, since the function has
+its final size by then; report an error where it is not.
 For x86-64 ELF object output, a literal external name in an inline
 instruction can also name a linker symbol, including a direct
 `call symbol@PLT` or a RIP-relative memory operand. Resolve local labels

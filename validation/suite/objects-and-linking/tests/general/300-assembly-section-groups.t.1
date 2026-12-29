@@ -1,0 +1,25 @@
+// Two objects define the same group, and each a group of its own. A linker
+// takes the first shared group, and both of the others.
+#define SHARED_GROUP(value)                                                   \
+    asm(".pushsection .data.shared, \"awG\", @progbits, shared, comdat\n"     \
+        ".weak shared_value\n"                                                \
+        "shared_value: .long " #value "\n"                                    \
+        ".popsection\n")
+#define OWN_GROUP(name, value)                                                \
+    asm(".pushsection .data.own, \"awG\", @progbits, own\n"                   \
+        ".globl " #name "\n"                                                  \
+        #name ": .long " #value "\n"                                          \
+        ".popsection\n")
+
+SHARED_GROUP(1);
+OWN_GROUP(own_first, 10);
+
+extern "C" int shared_value, own_first;
+int second();
+
+int main()
+{
+    if (shared_value != 1 || own_first != 10)
+        return 1;
+    return second() != 21;
+}

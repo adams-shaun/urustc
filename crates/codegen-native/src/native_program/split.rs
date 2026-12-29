@@ -63,7 +63,7 @@ fn candidates(object: &ObjectFile, frame: usize) -> Result<Vec<Candidate>, Error
         if section.link_order != 0 {
             parts[section.link_order as usize].blocked = true;
         }
-        if section.group != kNoGroup || section.link_order != 0 {
+        if section.group != kNoGroup || section.link_order != 0 || section.retain {
             parts[index].blocked = true;
         }
         if index == frame {
@@ -416,6 +416,7 @@ mod tests {
             file.sections[data as usize].group = 0;
             file.groups.push(Group {
                 signature: cell,
+                plain: false,
                 sections: vec![data],
             });
             let rels = &mut file.sections[frame].relocations;

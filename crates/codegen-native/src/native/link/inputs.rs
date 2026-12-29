@@ -79,6 +79,7 @@ mod link_objects_tests {
             .unwrap() as usize;
         file.groups.push(Group {
             signature: 0,
+            plain: false,
             sections: vec![index as u32],
         });
         let mut objects = vec![file];

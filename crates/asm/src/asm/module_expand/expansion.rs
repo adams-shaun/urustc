@@ -4,7 +4,7 @@ use crate::compat::{byte_string::ByteString, vector};
 
 use super::asm_model_h::Dialect;
 use super::asm_registers_h::{parse_aarch64_register, parse_register};
-use super::assembly_module_expand_h::{ExpansionLayout, Output};
+use super::assembly_module_expand_h::{ExpansionLayout, Output, UnknownNames};
 use super::assembly_module_expression_h::{
     ExpressionSymbols, ModuleValue, evaluate_module_expression, module_expression,
     parse_module_expression,
@@ -108,13 +108,15 @@ pub fn module_block_end(
 }
 
 impl ModuleExpander {
-    pub fn expand(
+    pub fn expand<'e>(
         &mut self,
         input: &[ModuleLine],
-        layout: Option<&mut dyn ExpansionLayout>,
+        layout: Option<&'e mut (dyn ExpansionLayout + 'e)>,
+        unknown: Option<&'e mut UnknownNames>,
     ) -> Result<Vec<ModuleLine>, ModuleError> {
         let mut result = Output {
             lines: Vec::new(),
+            unknown,
             layout,
         };
         for line in input {
@@ -205,12 +207,32 @@ impl ModuleExpander {
         cursor.finish()?;
         if plan.has_symbols {
             self.constants_.erase(name)?;
+            self.labels_.set(name, &())?;
             return Ok(());
         }
         line.absolute_assignment = true;
         line.assignment = evaluate_module_expression(&plan, &mut constants)?.bits;
         self.constants_.set(name, &line.assignment)?;
         Ok(())
+    }
+
+    fn defined(&self, name: ByteString, output: &mut Output<'_>) -> Result<bool, ModuleError> {
+        let symbol = name.as_bytes();
+        if self.constants_.lookup(symbol).is_some()
+            || self.registers_.lookup(symbol).is_some()
+            || self.labels_.lookup(symbol).is_some()
+            || (output.layout.as_deref()).is_some_and(|layout| layout.expansion_defined(symbol))
+        {
+            return Ok(true);
+        }
+        let Some(unknown) = &mut output.unknown else {
+            return Ok(false);
+        };
+        if let Some((_, defined)) = unknown.names.iter().find(|(known, _)| *known == name) {
+            return Ok(*defined);
+        }
+        vector::push(&mut unknown.names, (name, false))?;
+        Ok(false)
     }
 
     pub(super) fn range(
@@ -279,13 +301,7 @@ impl ModuleExpander {
                     let mut enabled = if matches!(kind, b".ifdef" | b".ifndef") {
                         let symbol = cursor.word()?;
                         cursor.finish()?;
-                        let symbol = symbol.as_bytes();
-                        let defined = self.constants_.lookup(symbol).is_some()
-                            || self.registers_.lookup(symbol).is_some()
-                            || output
-                                .layout
-                                .as_deref()
-                                .is_some_and(|layout| layout.expansion_defined(symbol));
+                        let defined = self.defined(symbol, output)?;
                         defined == (kind == b".ifdef")
                     } else {
                         evaluate(&self.constants_, kind, &mut cursor, line, output)?
@@ -377,12 +393,15 @@ impl ModuleExpander {
                     // The frozen const lvalue is copied into the by-value name parameter.
                     let spelling = ByteString::from_bytes(name.as_bytes())?;
                     let macro_ = self.macros_.find(module_macro_name(spelling).as_bytes());
-                    if !macro_.is_null() && !cursor.take(b':') {
+                    let label = cursor.take(b':');
+                    if !macro_.is_null() && !label {
                         self.invoke(line, cursor.position(), macro_, output, depth + 1)?;
                     } else {
                         let mut emitted = line.copy()?;
                         let name = name.as_bytes();
-                        if module_assignment(name) {
+                        if label {
+                            self.labels_.set(name, &())?;
+                        } else if module_assignment(name) {
                             let symbol = cursor.word()?;
                             if cursor.take(b',') {
                                 self.assignment(symbol.as_bytes(), &mut cursor, &mut emitted)?;

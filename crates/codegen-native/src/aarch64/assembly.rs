@@ -4,6 +4,7 @@ use super::aarch64_mir_h::{AssemblyPacket, Fixup, FrameRule, Op};
 use super::aarch64_selector_h::Selector;
 use super::allocation_cpp::Error;
 use super::asm_model_h::*;
+use super::assembly_module_expand_h::UnknownNames;
 use super::assembly_module_text_h::{ModuleErrorKind, append_symbol_use, module_lines};
 use super::assembly_parser_h::SymbolUse;
 use super::elf_format_h::get_le;
@@ -15,7 +16,9 @@ use super::native_asm_constraints_h::{
     AssemblyBinding, assign_assembly_operands, kAArch64BindingRegisters,
 };
 use super::native_asm_environment_h::{AssemblyEnvironment, EnvironmentError};
-use super::native_asm_inline_module_h::{InlineAssemblyModule, build_inline_module};
+use super::native_asm_inline_module_h::{
+    InlineAssemblyModule, build_inline_module, build_inline_variants,
+};
 use super::object_file_h::{AssemblyFragment, ObjectFile, SectionKind};
 use super::target_model_h::Target;
 use crate::compat::{
@@ -655,14 +658,21 @@ fn assemble_inline(
     let assembled = (|| -> Result<InplaceShared<InlineAssemblyModule>, EnvironmentError> {
         let mut expander = environment.snapshot(program, prefix)?;
         let mut lines = module_lines(source, uses, &[], Dialect::AArch64)?;
+        let mut unknown = UnknownNames::default();
         let module = build_inline_module(
             &mut lines,
             Dialect::AArch64,
             target,
             false,
-            Some(&mut expander),
+            Some((&mut expander, &mut unknown)),
             stack_changes,
         )?;
+        let module = build_inline_variants(module, unknown.names, |unknown| {
+            let mut expander = environment.snapshot(program, prefix)?;
+            let mut lines = module_lines(source, uses, &[], Dialect::AArch64)?;
+            let expander = Some((&mut expander, unknown));
+            build_inline_module(&mut lines, Dialect::AArch64, target, false, expander, None)
+        })?;
         let text = module.main();
         if text.bytes.len() & 3 != 0 || text.align > 4 {
             return Err(Error::from(AArch64Error::new(&ByteString::from_bytes(

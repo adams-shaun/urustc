@@ -359,6 +359,7 @@ impl<'a> Decoder<'a> {
             }
             let mut group = Group {
                 signature: header.info,
+                plain: false,
                 sections: Vec::new(),
             };
             let mut k = 4u64;

@@ -62,6 +62,7 @@ fn section_flags(section: &Section) -> u64 {
         } else {
             0
         }
+        | if section.retain { kShfRetain } else { 0 }
 }
 fn merge_entry_size(section: &Section) -> u32 {
     if section.kind == SectionKind::MetadataStrings {
@@ -279,7 +280,8 @@ impl<'a, const ELF32: bool> Encoder<'a, ELF32> {
             section.info = self.symbol_index_[group.signature as usize];
             section.align = 4;
             section.entry_size = 4;
-            crate::compat::cpp_try!(put32(&mut section.built, kGrpComdat as u64));
+            let kind = if group.plain { 0 } else { kGrpComdat };
+            crate::compat::cpp_try!(put32(&mut section.built, kind as u64));
             for &member in &group.sections {
                 crate::compat::cpp_try!(put32(
                     &mut section.built,
@@ -591,6 +593,11 @@ impl<'a, const ELF32: bool> Encoder<'a, ELF32> {
         let image_size = usize::try_from(image_size).map_err(|_| BadAlloc)?;
         crate::compat::cpp_try!(vector::reserve(out, image_size));
         crate::compat::cpp_try!(put_elf_ident(out, if ELF32 { 1 } else { 2 }));
+        if self.object_.sections.iter().any(|section| section.retain) {
+            // The flag belongs to the system interface of GNU.
+            let at = out.len() - kElfIdentBytes + kElfOsAbi;
+            out[at] = kElfOsAbiGnu;
+        }
         crate::compat::cpp_try!(put16(out, kEtRel as u64));
         put16(
             out,
@@ -966,7 +973,7 @@ impl<'a, 'b> AssemblyWriter<'a, 'b> {
         assembly_quote_string(self.out_, &name);
         drop(name);
         self.out_.insert_bytes(b",\"");
-        let attributes = b"awxMST";
+        let attributes = b"awxMSTR";
         let bits = [
             kShfAlloc,
             kShfWrite,
@@ -974,6 +981,7 @@ impl<'a, 'b> AssemblyWriter<'a, 'b> {
             kShfMerge,
             kShfStrings,
             kShfTls,
+            kShfRetain,
         ];
         for i in 0..attributes.len() {
             if flags & bits[i] != 0 {
