@@ -155,10 +155,9 @@ mod tests {
 
     #[test]
     fn braces_stand_for_a_name() {
-        assert_eq!(
-            all("{}: 0{x}: {a:b}:", false),
-            [("{}", false), ("0{x}", false)]
-        );
+        assert_eq!(all("{}: 0{x}:", false), [("{}", false), ("0{x}", false)]);
+        // (As in rustc, a format's colon ends a label too.)
+        assert_eq!(all("{a:b}: nop", false), [("{a", false)]);
         assert_eq!(all("{}:", true), []);
         assert_eq!(all("a{}:", true), []);
     }
