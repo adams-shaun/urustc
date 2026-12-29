@@ -84,6 +84,11 @@ pointer that comes from an integer, or that points to a value without bytes, is 
 number. A function item or closure becomes a function pointer first. A wide pointer
 does not fit, neither here nor in a register.
 
+An `f16` in a register is [its 16 bits](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-half-floats/main.rs).
+Vector registers have no move of that size, so 32 bits are moved and the
+upper ones ignored: an output is written to a word of its own first, or it would
+overwrite what follows the `f16`.
+
 Functions of [`extern "custom"`](../../validation/suite/rust-target-features/tests/spec/hosted-custom-convention/main.rs) keep to a
 convention that only their assembly knows. Give the convention its own type
 identity. Its functions are `unsafe` and have

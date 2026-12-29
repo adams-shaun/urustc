@@ -11,6 +11,7 @@
       "pa42/assembly-labels",
       "pa42/assembly-later-values",
       "pa42/assembly-directives",
+      "pa42/assembly-half-floats",
       "pa42/assembly-jump-lengths",
       "pa42/assembly-operand-forms",
       "pa42/assembly-pointer-constants",

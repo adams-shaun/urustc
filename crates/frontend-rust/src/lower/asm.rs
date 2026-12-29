@@ -143,6 +143,7 @@ impl Lower<'_> {
             fields,
             operand: 0,
             distances: Vec::new(),
+            halves: Vec::new(),
         };
         let mut operands = Vec::with_capacity(block_operands.len());
         // Each source operand's LowIR operand ([`NONE`] for a clobber-only
@@ -273,6 +274,15 @@ impl Lower<'_> {
             args: a.start as u32,
             count,
         });
+        for (slot, field) in std::mem::take(&mut a.halves) {
+            let word = self.slot_addr(slot);
+            let half = self.load_ptr(Ty::U16, word);
+            self.emit(Inst::StorePtr {
+                ty: Ty::U16,
+                value: half,
+                ptr: field,
+            });
+        }
         // Only a function that enables AVX may name a wide register for more
         // than a clobber, and only there is it certain that there are any.
         let wide = |o: &typed_asm::AsmOperand| {
@@ -402,7 +412,10 @@ impl Lower<'_> {
             let arg = self.b.args[a.args as usize + 1 + a.input];
             a.input += 1;
             let t = self.val(frame, arg).0;
-            operand.ty = self.asm_value(frame, t, vector, node)?;
+            operand.ty = match self.half_word(t, vector) {
+                Some(word) => Some(word),
+                None => self.asm_value(frame, t, vector, node)?,
+            };
             operand.storage = operand.ty.is_none();
             if operand.storage {
                 operand.bytes = self.asm_bytes(frame, t, node)?;
@@ -419,6 +432,14 @@ impl Lower<'_> {
                     self.slot_addr(slot)
                 }
                 None => self.object_address(frame, arg, node)?,
+                Some(word) if self.half_word(t, vector).is_some() => {
+                    let address = self.object_address(frame, arg, node)?;
+                    let half = self.load_ptr(Ty::U16, address);
+                    match word {
+                        Ty::U16 => half,
+                        _ => self.resize(Ty::U16, false, word, half),
+                    }
+                }
                 // A pointer in a vector register is its integer, stored
                 // and loaded as the reference does.
                 Some(Ty::I64) if vector && self.is_pointer(frame, t, node)? => {
@@ -480,7 +501,11 @@ impl Lower<'_> {
             // A split pair's register holds its input's type, written to
             // the output of the same assembly type
             // (`asm-native/tied-control.rs`: `inout(reg) p => word`).
-            let written = self.asm_value(frame, field, vector, node)?;
+            let half = self.half_word(field, vector);
+            let written = match half {
+                Some(word) => Some(word),
+                None => self.asm_value(frame, field, vector, node)?,
+            };
             // A mask register's byte output would write past its field.
             if matches!(regs, AsmRegs::Kreg) && matches!(written, Some(Ty::U8 | Ty::I8)) {
                 return Err(self.error(frame, node, UNSUPPORTED));
@@ -494,12 +519,28 @@ impl Lower<'_> {
                     operand.bytes = self.asm_bytes(frame, field, node)?;
                 }
             }
-            let address = self.asm_field(a, a.output);
+            let mut address = self.asm_field(a, a.output);
             a.output += 1;
+            // The register's word is larger than the field.
+            if half == Some(Ty::U32) {
+                let slot = self.obj_slot(4, 4);
+                a.halves.push((slot, address));
+                address = self.slot_addr(slot);
+            }
             operand.output = (self.p.args.len() - a.start) as u32;
             self.p.args.push(address);
         }
         Ok(operand)
+    }
+
+    /// The word that a register of x86 holds for an `f16` of type `t`: its
+    /// bits, or in a vector register those of a word that can move there.
+    fn half_word(&self, t: TyId, vector: bool) -> Option<Ty> {
+        let half = super::wide_float_ty(t) == Some(crate::literal::FloatTy::F16);
+        (half && self.platform == Platform::X86_64Linux).then_some(match vector {
+            true => Ty::U32,
+            false => Ty::U16,
+        })
     }
 
     /// The address of field `field` of the block's result.
@@ -749,6 +790,8 @@ struct AsmArgs {
     /// Operands that are pointers into an object, with the distance from its
     /// start.
     distances: Vec<(u32, i64)>,
+    /// The slots of words whose lower half is an output, and where it goes.
+    halves: Vec<(u32, Operand)>,
 }
 
 /// The mask registers' names.

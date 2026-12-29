@@ -9,6 +9,7 @@
       "pa30/assembly-section-names",
       "pa42/assembly-address-scales",
       "pa42/assembly-directives",
+      "pa42/assembly-half-floats",
       "pa42/assembly-jump-lengths",
       "pa42/assembly-labels",
       "pa42/assembly-later-values",

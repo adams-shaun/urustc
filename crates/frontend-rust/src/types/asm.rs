@@ -1372,7 +1372,7 @@ impl Body<'_, '_> {
                 }
                 // x86's vector registers hold 128-bit integers and floats.
                 (Some(_), _) if !arm && reg.is_vector() => Held::Int(128),
-                (_, Some(f)) if arm || matches!(f.bits(), 32 | 64) => Held::Float(f.bits()),
+                (_, Some(f)) if arm || f.bits() <= 64 => Held::Float(f.bits()),
                 (_, Some(FloatTy::F128)) if reg.is_vector() => Held::Float(128),
                 _ => return Err(self.error(node, UNSUPPORTED_TYPE)),
             },
