@@ -48,6 +48,7 @@ pub mod longeval;
 mod names;
 pub mod naming;
 pub mod nativelibs;
+mod nodes;
 pub mod nullargs;
 pub mod optimize;
 pub mod packed;
@@ -63,6 +64,7 @@ pub mod underscore;
 pub mod unimplemented;
 pub mod uninhabited;
 pub mod unreachable;
+pub mod unsafecode;
 pub mod unsafeops;
 
 pub use catalog::Lint;
@@ -393,6 +395,9 @@ pub struct Linter<'a> {
     pub target_attrs: Vec<targetfeatures::Pending>,
     /// Whether some item's levels ask for `dead_code`.
     pub asks_dead_code: bool,
+    /// Whether a level of the crate may be other than `allow` for
+    /// `unsafe_code`.
+    asks_unsafe_code: std::cell::Cell<bool>,
     /// Whether some attribute may ask for `unreachable_code`.
     pub asks_unreachable: bool,
     /// The crate's lint expectations in report order.
@@ -484,6 +489,7 @@ impl<'a> Linter<'a> {
             tracked: FxMap::default(),
             target_attrs: Vec::new(),
             asks_dead_code: false,
+            asks_unsafe_code: Default::default(),
             asks_unreachable: false,
             expectations: Vec::new(),
             expectation_at: FxMap::default(),

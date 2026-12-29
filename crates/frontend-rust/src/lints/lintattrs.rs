@@ -101,12 +101,13 @@ pub fn check_written(linter: &mut Linter<'_>) -> LResult<Vec<(u32, NodeId)>> {
     }
     let mut idle = Vec::new();
     for (file, source) in (0u32..).zip(&linter.k.files) {
+        let written = Written {
+            linter,
+            file,
+            removed: false,
+        };
+        written.asks(&linter.base_levels(linter.k.crate_of_file(file)));
         for owner in &source.configured.owners {
-            let written = Written {
-                linter,
-                file,
-                removed: false,
-            };
             let mut suspect = written.idle(owner.node, &mut idle, owner.enabled);
             if owner.enabled {
                 suspect |= written.check(owner.node)?;
@@ -158,6 +159,14 @@ struct Written<'l, 'a> {
 }
 
 impl<'a> Written<'_, 'a> {
+    /// Notes whether `levels`, an attribute's or the options', want the lints
+    /// whose search is long and that few crates want.
+    fn asks(&self, levels: &Levels) {
+        if levels.level(Lint::UnsafeCode) != Level::Allow {
+            self.linter.asks_unsafe_code.set(true);
+        }
+    }
+
     /// The attributes of node `owner` that are no comments, each with its
     /// name's node and the end of its nodes. A path's name is its first
     /// segment, with `true`.
@@ -234,8 +243,9 @@ impl<'a> Written<'_, 'a> {
                 let tools = &linter.expanded.state.config.tools;
                 // (A forbidden change is an error of the levels, not of a
                 // form.)
-                levels.levels = [Level::Warn; super::COUNT];
+                levels.levels = [Level::Allow; super::COUNT];
                 apply_to(&mut levels, forest, src, file, &effect, tools, None, true)?;
+                self.asks(&levels);
             }
         }
         Ok(suspect)

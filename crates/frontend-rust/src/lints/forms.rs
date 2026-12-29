@@ -88,6 +88,9 @@ fn rule(name: &str) -> Option<(Arguments, Second)> {
 /// `after` is one that [`Reader::formed`] has to read.
 pub(super) fn suspects(forest: &Forest, name: &str, at: u32, after: u32) -> bool {
     let word = at + 1 >= after;
+    if super::unsafecode::unsafe_attribute(name).is_some() {
+        return true;
+    }
     match (rule(name), name) {
         (Some((Arguments::Here, _)), "macro_use" | "macro_export" | "ignore") => !word,
         (Some((Arguments::Here, _)), "link") => !word && forest.node(at + 1).is_punct(Punct::Eq),

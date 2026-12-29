@@ -58,12 +58,16 @@ impl State {
     /// `context` comes from.
     fn context_edition(&self, mut file: u32, mut context: u32) -> Source {
         while context != 0 && context != INHERIT {
-            let mac = &self.macros[self.invocations[context as usize - 1].mac as usize];
+            let at = self.invocations[context as usize - 1].mac;
+            let mac = &self.macros[at as usize];
             match mac.kind {
                 // A library's builtin has rules without a unit.
                 MacroKind::Rules { file: NONE, .. }
                 | MacroKind::Builtin(_)
                 | MacroKind::Attr(_) => return Source::Macro(Edition::LIBRARY),
+                MacroKind::Rules { .. } if self.macro_makers.contains_key(&at) => {
+                    return Source::Macro(self.macro_makers[&at]);
+                }
                 MacroKind::Rules { file: def_file, .. } => {
                     (file, context) = (def_file, mac.context);
                 }
@@ -71,6 +75,14 @@ impl State {
             }
         }
         Source::Unit(file)
+    }
+
+    /// Notes that macro `mac`, defined at `(file, lo)`, is one that a
+    /// procedural macro spelled, if so.
+    pub(super) fn note_maker(&mut self, mac: u32, (file, lo): (u32, u32)) {
+        if let Some(edition) = self.files[file as usize].made_edition(lo) {
+            self.macro_makers.insert(mac, edition);
+        }
     }
 
     /// The edition of position `offset` of unit `file`.

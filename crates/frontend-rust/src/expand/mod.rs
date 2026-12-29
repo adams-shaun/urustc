@@ -470,6 +470,8 @@ pub struct State {
     pub engine: Engine,
     textual: Vec<TextNode>,
     pub macros: Vec<MacroRec>,
+    /// The edition of the procedural macro that spelled a definition.
+    macro_makers: FxMap<u32, crate::edition::Edition>,
     builtin_macro: [u32; 13],
     pub invocations: Vec<InvRec>,
     /// The `macro` items whose bodies are opaque (rustc's default
@@ -746,6 +748,7 @@ impl State {
             },
         });
         self.rec_of_def.insert(def, mac);
+        self.note_maker(mac, (file, span.lo));
         if let Some(name) = bound {
             self.declared
                 .insert(mac, (declared::Declared::of(&name), name.into()));
@@ -970,6 +973,7 @@ impl State {
             self.opaque_macros.insert(mac);
         }
         self.rec_of_def.insert(def, mac);
+        self.note_maker(mac, (file, span.lo));
         if let Some(name) = bound {
             self.declared
                 .insert(mac, (declared::Declared::of(&name), name.into()));
@@ -1852,6 +1856,7 @@ pub fn expand_crate(
         engine,
         textual: vec![TextNode::Root],
         macros: Vec::new(),
+        macro_makers: FxMap::default(),
         builtin_macro: [NONE; 13],
         invocations: Vec::new(),
         found: Vec::new(),

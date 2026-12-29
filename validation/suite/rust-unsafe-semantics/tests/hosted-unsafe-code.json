@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2021",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-unsafe-code/main.rs",
+  "source_sha256": "08fb3af13afee99c5f0e563ad0f1757bf26c050a0864923c3f14eff361537436",
+  "opponents": [
+    {
+      "cfg": "block",
+      "oracle": "usage of an `unsafe` block"
+    },
+    {
+      "cfg": "function",
+      "oracle": "declaration of an `unsafe` function"
+    },
+    {
+      "cfg": "method",
+      "oracle": "declaration of an `unsafe` function"
+    },
+    {
+      "cfg": "imp",
+      "oracle": "implementation of an `unsafe` trait"
+    },
+    {
+      "cfg": "item",
+      "oracle": "usage of an `unsafe extern` block"
+    },
+    {
+      "cfg": "inner",
+      "oracle": "usage of an `unsafe` block"
+    },
+    {
+      "cfg": "macros",
+      "oracle": "usage of an `unsafe` block"
+    },
+    {
+      "cfg": "attribute",
+      "oracle": "unsafe attribute used without unsafe"
+    },
+    {
+      "cfg": "wrapped",
+      "oracle": "usage of the unsafe `export_name` attribute"
+    },
+    {
+      "cfg": "bare",
+      "oracle": "unsafe attribute used without unsafe"
+    },
+    {
+      "cfg": "always",
+      "oracle": "unsafe attribute used without unsafe"
+    },
+    {
+      "cfg": "constant",
+      "oracle": "const items should never be `#[no_mangle]`"
+    },
+    {
+      "cfg": "handler",
+      "oracle": "`#[no_mangle]` has no effect beside `#[export_name]`"
+    }
+  ],
+  "stdout": "0 2\n3 4\n5 6\n"
+}

@@ -118,6 +118,7 @@ const WHERE: Kinds = of(&[On::WherePredicate]);
 const CLOSURE: Kinds = of(&[On::Closure]);
 const MACRO: Kinds = of(&[On::MacroDef]);
 const STATIC: Kinds = of(&[On::Static]);
+pub(super) const CONST: Kinds = of(&[On::Const]);
 const FOREIGN_FN: Kinds = of(&[On::ForeignFn]);
 const FOREIGN_VALUES: Kinds = of(&[On::ForeignFn, On::ForeignStatic]);
 const TYPES: Kinds = of(&[On::Struct, On::Enum, On::Union]);
@@ -671,6 +672,7 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
             }
         }
         reader.documentation(attrs)?;
+        reader.exported(attrs)?;
         if !reader.found.is_empty() {
             found.push((file, owner, reader.kind, reader.found));
         }
@@ -792,6 +794,7 @@ impl Reader<'_, '_> {
                 if self.kind != CALL {
                     self.formed(at, name, item)?;
                 }
+                self.safety(at, name, item)?;
                 self.further(at, name, item)?;
                 match rule(name).filter(refused) {
                     Some(rule) => (rule, name.to_owned()),

@@ -145,6 +145,10 @@ lints! {
     UnknownCrateTypes = "unknown_crate_types", Deny;
     DuplicateFeatures = "duplicate_features", Deny;
     InvalidMacroExportArguments = "invalid_macro_export_arguments", Deny;
+    /// [`super::unsafecode`].
+    UnsafeCode = "unsafe_code", Allow;
+    NoMangleConstItems = "no_mangle_const_items", Deny;
+    UnsafeAttrOutsideUnsafe = "unsafe_attr_outside_unsafe", Allow;
     /// [`super::targets`].
     UnusedDocComments = "unused_doc_comments", Warn;
 }
@@ -208,7 +212,11 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::EllipsisInclusiveRangePatterns,
             Lint::BareTraitObjects,
         ],
-        "rust_2024_compatibility" => &[Lint::StaticMutRefs, Lint::UnsafeOpInUnsafeFn],
+        "rust_2024_compatibility" => &[
+            Lint::StaticMutRefs,
+            Lint::UnsafeAttrOutsideUnsafe,
+            Lint::UnsafeOpInUnsafeFn,
+        ],
         "rust_2018_idioms" => &[Lint::BareTraitObjects, Lint::EllipsisInclusiveRangePatterns],
         "nonstandard_style" | "bad_style" => &[Lint::NonCamelCaseTypes],
         // The group `let_underscore` has no drop guards.

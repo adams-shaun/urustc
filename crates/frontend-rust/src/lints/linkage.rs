@@ -190,14 +190,18 @@ pub fn attribute(
 ) -> LResult<()> {
     let error = |message| Err(LintError::new(file, at, message));
     if kind != Attr::LinkName && !item_owner {
-        return error(OWNER);
+        // (For a rustc command line [`super::targets`] says so, or a lint.)
+        return match linter.k.hosted {
+            true => Ok(()),
+            false => error(OWNER),
+        };
     }
     // `#[unsafe(..)]` export attributes are permitted in every edition and
-    // required from 2024 (rustc's attribute safety by the attribute path's
-    // edition); `link_name` is never unsafe.
+    // required from 2024 (for a rustc command line [`super::unsafecode`]
+    // checks that); `link_name` is never unsafe.
     let wrapped = safety == Safety::Unsafe;
     let edition = linter.expanded.state.edition_at(linter.k, file, at);
-    let required = kind != Attr::LinkName && edition.at_least_2024();
+    let required = kind != Attr::LinkName && !linter.k.hosted && edition.at_least_2024();
     if wrapped && kind == Attr::LinkName || !wrapped && required {
         return error(UNSAFE_WRAPPER);
     }
@@ -263,7 +267,7 @@ pub fn section(
 ) -> LResult<()> {
     let error = |message| Err(LintError::new(file, at, message));
     let edition = linter.expanded.state.edition_at(linter.k, file, at);
-    if safety != Safety::Unsafe && edition.at_least_2024() {
+    if safety != Safety::Unsafe && !linter.k.hosted && edition.at_least_2024() {
         return error(UNSAFE_WRAPPER);
     }
     let AttrInput::Value { first, after } = input else {

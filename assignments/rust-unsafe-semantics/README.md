@@ -25,6 +25,14 @@ validity requirements.
   reach nested items independently of unsafe permission. An explicit unsafe
   block satisfies the unsafe-operation lint. Descendant `allow` or `warn`
   cannot weaken `forbid`.
+- `unsafe_code`, allowed by default, reports [everything written `unsafe`](../../validation/suite/rust-unsafe-semantics/tests/spec/hosted-unsafe-code/main.rs):
+  blocks, functions, traits, their impls and external blocks, and also `global_asm!`
+  and the attributes that promise something, such as `#[no_mangle]`. These
+  attributes belong in `#[unsafe(..)]`. Most may stand without it before
+  edition 2024, which is `unsafe_attr_outside_unsafe`. The edition is that of the
+  attribute's name, which a macro may have taken from its caller. A lint level
+  counts for any node below it, and code that another crate's macro wrote is not
+  reported.
 - Emit warnings with their original source or expansion location. Preserve
   warnings even if a later error rejects the program. Report a use only once.
   Where allowed by a lint, continue normal type, move, initialization, loan,
