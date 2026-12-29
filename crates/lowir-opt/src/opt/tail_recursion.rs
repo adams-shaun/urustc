@@ -126,6 +126,7 @@ impl<'a, 'ctx> TailRecursion<'a, 'ctx> {
                 && add.sub == BinaryOp::Add.0
                 && add.r#type.is_integer()
                 && add.r#type.kind() != TypeKind::I1
+                && add.r#type.is_phi_type()
                 && *returned == Value::temp(add.result)
             {
                 let at = previous_in_block(body, block, site.call);
@@ -381,8 +382,8 @@ impl<'a, 'ctx> TailRecursion<'a, 'ctx> {
             return Ok(false);
         }
         for k in 0..self.c.body.parameter_count {
-            let kind = self.c.body.temps[k as usize].r#type.kind();
-            if kind == TypeKind::Obj || kind == TypeKind::F80 || kind == TypeKind::V128 {
+            let ty = self.c.body.temps[k as usize].r#type;
+            if !ty.is_phi_type() || ty.kind() == TypeKind::V128 {
                 return Ok(false);
             }
         }

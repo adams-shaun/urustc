@@ -1,0 +1,3 @@
+# Bounded search loops with live-out i128 values keep valid LowIR at -O1.
+instructions <= 80
+blocks <= 12

@@ -647,6 +647,13 @@ impl ShortLoopUnrolling<'_, '_> {
                 let mut i = r!(body, blocks, b).first;
                 while i != kNoId {
                     let inst = r!(body, instructions, i);
+                    if s.bottom
+                        && inst.result != kNoId
+                        && self.escapes.get(inst.result as usize).copied().unwrap_or(0) != 0
+                        && !r!(body, temps, inst.result).r#type.is_phi_type()
+                    {
+                        return false;
+                    }
                     if inst.op == Opcode::Phi {
                         if b != s.header || inst.extra_count != 4 {
                             return false;

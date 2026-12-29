@@ -1324,7 +1324,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         // indexed again after appending operands.
         let select = self.body().instructions[id as usize];
         if select.op != Opcode::Select
-            || select.r#type.is_object()
+            || !select.r#type.is_phi_type()
             || self.handler_reached[block as usize] != 0
             || self.first_opener[block as usize] != kNoId
         {
