@@ -320,15 +320,17 @@ impl Cx<'_> {
     /// is not known.
     fn reach(&mut self, expr: (u32, NodeId)) -> TResult<Option<Reach>> {
         let mut reach = Reach::default();
-        let mut work = Work {
-            nodes: vec![expr],
-            ..Work::default()
-        };
+        let mut work = Work::default();
         // Its calls are `const` ones; a function's are checked with it.
         self.scan(expr.0, expr.1, &mut Vec::new())?;
-        // It is in no function: a parameter it names has no value.
+        // It is in no function: a parameter it names has no value, nor does
+        // one that its `Self` has.
         if self.first_param_use_at(expr.0, expr.1).is_some() {
             return Ok(None);
+        }
+        self.reach_body(expr, &mut reach, &mut work);
+        if (work.types.iter()).any(|&ty| self.out.types.has_params(ty)) {
+            return Err(self.error(expr.0, expr.1, super::generics::CONST_GENERIC));
         }
         loop {
             if let Some(body) = work.nodes.pop() {
