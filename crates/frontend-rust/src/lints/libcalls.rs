@@ -32,7 +32,7 @@ use crate::literal::Literal;
 use crate::metadata::DIAGNOSTIC_ROLE;
 use crate::names::walk::parents;
 use crate::names::{Crate, DefKind, FxMap, NONE};
-use crate::syntax::{Ast, BinOp, ItemKind, Kind, LitValue, NodeId, UnOp};
+use crate::syntax::{Ast, BinOp, ItemKind, Kind, LitValue, Node, NodeId, UnOp};
 use crate::types::ty::{List, TyId, TyKind};
 use crate::types::{Fact, Typed};
 
@@ -173,6 +173,7 @@ pub(super) fn collect(linter: &Linter<'_>, typed: &Typed) -> Vec<Finding> {
         roles: ROLES.iter().filter_map(role).collect(),
         lets: FxMap::default(),
         parents: FxMap::default(),
+        dereferenced: FxMap::default(),
         found: Vec::new(),
     };
     if linter.silent() {
@@ -216,8 +217,11 @@ struct Reader<'a> {
     roles: FxMap<u32, Role>,
     /// Per file, its plain `let` bindings' initializers by pattern.
     lets: FxMap<u32, FxMap<u32, NodeId>>,
-    /// Per file, the parent of each node.
+    /// The parent of each node in the items asked about, by file.
     parents: FxMap<u32, FxMap<u32, u32>>,
+    /// Per file, the expressions that a `*` stands before, without the casts
+    /// and parentheses around them.
+    dereferenced: FxMap<u32, FxMap<u32, ()>>,
     found: Vec<Finding>,
 }
 
@@ -443,7 +447,20 @@ impl<'a> Reader<'a> {
     /// below that.
     fn up(&mut self, file: u32, node: NodeId) -> Option<(NodeId, NodeId)> {
         let ast = self.ast(file);
-        let parents = (self.parents.entry(file)).or_insert_with(|| parents(ast, ast.root()));
+        let known = self.parents.entry(file).or_default();
+        for whole in [false, true] {
+            // (Every node of a unit is below its root.)
+            if known.contains_key(&node.index()) {
+                break;
+            }
+            let around = if whole {
+                ast.root()
+            } else {
+                item_around(ast, node)
+            };
+            known.extend(parents(ast, around));
+        }
+        let parents = &*known;
         let mut below = node;
         loop {
             let up = NodeId::from_index(*parents.get(&below.index())?);
@@ -610,6 +627,11 @@ impl<'a> Reader<'a> {
     /// Looks whether null pointer `node` is dereferenced where it is written,
     /// other than for its address.
     fn null_at(&mut self, file: u32, mut node: NodeId) {
+        let ast = self.ast(file);
+        let dereferenced = (self.dereferenced.entry(file)).or_insert_with(|| dereferenced(ast));
+        if !dereferenced.contains_key(&uncast(ast, node).index()) {
+            return;
+        }
         loop {
             let pointee = self.pointee(file, node);
             if pointee.is_none_or(|t| self.size(t).is_some_and(|(size, _)| size == 0)) {
@@ -895,4 +917,42 @@ fn has_effects(ast: &Ast, node: NodeId) -> bool {
         }
         _ => true,
     }
+}
+
+/// The item whose nodes `node` is among, or the root: the storage has an item
+/// after what is in it.
+fn item_around(ast: &Ast, node: NodeId) -> NodeId {
+    let span = ast.node(node).span;
+    let after = (node.index()..).zip(&ast.nodes()[node.index() as usize..]);
+    let mut items = after.filter(|(_, around)| {
+        matches!(around.kind, Kind::Item(_))
+            && around.span.lo <= span.lo
+            && span.hi <= around.span.hi
+    });
+    items
+        .next()
+        .map_or(ast.root(), |(at, _)| NodeId::from_index(at))
+}
+
+/// `node` without the casts and parentheses around it.
+fn uncast(ast: &Ast, mut node: NodeId) -> NodeId {
+    while let Kind::Group(inner)
+    | Kind::Attributed { owned: inner, .. }
+    | Kind::Cast { value: inner, .. } = ast.node(node).kind
+    {
+        node = inner;
+    }
+    node
+}
+
+/// The expressions that a `*` stands before, each [`uncast`].
+fn dereferenced(ast: &Ast) -> FxMap<u32, ()> {
+    let operand = |node: &Node| match node.kind {
+        Kind::Unary {
+            op: UnOp::Deref,
+            operand,
+        } => Some((uncast(ast, operand).index(), ())),
+        _ => None,
+    };
+    ast.nodes().iter().filter_map(operand).collect()
 }
