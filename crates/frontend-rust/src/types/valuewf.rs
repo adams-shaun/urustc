@@ -349,6 +349,11 @@ impl Body<'_, '_> {
         inputs: &[T],
     ) {
         if !self.cx.semantics {
+            if wf.through.is_some() {
+                for (&arg, &t) in args.iter().zip(inputs) {
+                    self.input_wf(NodeId::from_index(arg), t);
+                }
+            }
             return;
         }
         let (node, callee, signature) = call;

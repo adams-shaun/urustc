@@ -99,6 +99,13 @@ A type with lifetimes of its own needs
 `for<'a> Self::View<'a>: Copy` is a bound of `View`. With `type Pair<'a, 'b>`,
 `for<'a> Self::Pair<'a, 'a>: Copy` is none.
 
+The types in a clause must be well formed: `F: Fn(Batch<T>)` with `struct Batch<T:
+Unit>` needs `T: Unit`. An argument of the clause that
+[names one of its quantified lifetimes](../../validation/suite/rust-generic-bounds/tests/spec/hosted-arguments-under-quantified-lifetimes/main.rs)
+is not checked there. The inputs of `Fn` are one argument, a tuple, so `F:
+Fn(&u8, Batch<T>)` is accepted without `T: Unit`. The inputs of a closure and the
+arguments of a call through `F` are checked instead.
+
 A [supertrait](../../validation/suite/rust-generic-bounds/tests/spec/contracts/projected-supertrait-inputs/) can
 supply `for<'a> Accept<&'a Self::Input>`. When an inherited equality
 fixes `Input = Self`, a receiver of type `T` accepts `&T` at each

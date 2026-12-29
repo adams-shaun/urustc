@@ -49,7 +49,7 @@ use super::TypeError;
 use super::assume::{ARGUMENT_CLONE, ARGUMENT_COPY};
 use super::body::{Body, PFact};
 use super::elab::{Lower, Mode, NominalUse, OpenUse};
-use super::infer::T;
+use super::infer::{Children, T, View};
 use super::ty::{Region, TyId, TyKind};
 use crate::names::{FxMap, NONE};
 use crate::syntax::{Kind, NodeId};
@@ -109,6 +109,10 @@ pub(super) struct LateWf {
     /// neither type nor initializer (`let (ref a, b); a = "x";`), whose
     /// aggregates' predicates nothing else asks (true).
     shapes: Vec<(u32, NodeId, T, bool)>,
+    /// The inputs of closures, and the inputs that a called pointer or
+    /// callable bound takes, with the closure body (or `NONE`) each is in
+    /// ([`Body::input_wf`]).
+    inputs: Vec<(u32, NodeId, T)>,
     /// Where a written aggregate's trait predicates are goals because it
     /// is over arguments the body infers: they take part in deciding those,
     /// are done once they are known, and report nothing, as the known type
@@ -477,6 +481,80 @@ impl Body<'_, '_> {
         self.late_wf.open_types.extend(open);
     }
 
+    /// Notes that `t`, the type of a closure's input or of one that a call
+    /// through a pointer or callable bound passes, is to be well formed at
+    /// `site`: the bound `F: Fn(&W<T>)` that a closure takes its inputs
+    /// from does not check them ([`super::Cx::bound_nominals`]).
+    pub(super) fn input_wf(&mut self, site: NodeId, t: T) {
+        if self.cx.semantics || !self.names_bounded(t) {
+            return;
+        }
+        let entry = self.late_wf.open.last().map_or(NONE, |o| o.entry);
+        self.late_wf.inputs.push((entry, site, t));
+    }
+
+    /// Whether `t` names an aggregate that declares something of its
+    /// arguments, or takes an unsized one.
+    fn names_bounded(&mut self, t: T) -> bool {
+        let mut stack = vec![t];
+        while let Some(t) = stack.pop() {
+            let list = match self.view(t) {
+                View::Adt(def, _) if self.cx.bounds_arguments(def) => return true,
+                View::Adt(_, list) => {
+                    let args = stack.len();
+                    self.push_children(list, &mut stack);
+                    for at in args..stack.len() {
+                        if self.unsized_tail(stack[at]) {
+                            return true;
+                        }
+                    }
+                    continue;
+                }
+                View::Tuple(list) => list,
+                View::Reference(_, _, e)
+                | View::Pointer(_, e)
+                | View::Slice(e)
+                | View::Array(e, _)
+                | View::ArrayN(e, _) => {
+                    stack.push(e);
+                    continue;
+                }
+                _ => continue,
+            };
+            self.push_children(list, &mut stack);
+        }
+        false
+    }
+
+    fn push_children(&self, list: Children, stack: &mut Vec<T>) {
+        let types = &self.cx.out.types;
+        let count = self.inf.child_count(list, types);
+        stack.extend((0..count).map(|at| self.inf.child(list, types, at)));
+    }
+
+    /// Checks the types that [`Body::input_wf`] noted. What they need of
+    /// lifetimes is the caller's to give.
+    fn inputs_wf(&mut self) {
+        let mut held: FxMap<TyId, ()> = FxMap::default();
+        for (entry, site, t) in std::mem::take(&mut self.late_wf.inputs) {
+            let rank = self.late_wf.rank(entry);
+            let known = self.resolve(t).filter(|&ty| held.insert(ty, ()).is_none());
+            let Some(ty) = known else {
+                continue;
+            };
+            let mut uses = super::elab::applications(&self.cx.out.types, &[ty], 0);
+            let types = &self.cx.out.types;
+            uses.retain(|u| !u.targs.iter().any(|&t| types.unstated_closure(t)));
+            let outer = self.cx.proofs.needs.replace(Vec::new());
+            let checked = (uses.iter())
+                .try_for_each(|u| self.cx.body_obligation(self.def, self.file, site, u));
+            self.cx.proofs.needs = outer;
+            if let Err(e) = checked {
+                self.late_wf.keep(rank, e);
+            }
+        }
+    }
+
     /// Checks the shapes of the `let`s' types that waited, then
     /// the aggregates of the types [`Body::defer_open`] kept, each
     /// type once, as those of a written type known as it was lowered. One
@@ -567,6 +645,7 @@ impl Body<'_, '_> {
     pub(super) fn finish_late_wf(&mut self) -> super::TResult<()> {
         self.lets_wf(HOLDER);
         self.open_wf();
+        self.inputs_wf();
         match self.late_wf.first.take() {
             Some((_, e)) => Err(e),
             None => Ok(()),

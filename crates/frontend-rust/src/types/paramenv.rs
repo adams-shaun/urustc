@@ -1342,6 +1342,16 @@ impl Cx<'_> {
             })
     }
 
+    /// Whether item `def` declares anything of its type arguments but that
+    /// they are sized.
+    pub(super) fn bounds_arguments(&self, def: u32) -> bool {
+        let records = &self.out.records;
+        !self.out.traits.preds_of(def).is_empty()
+            || records.fn_bounds.contains_key(&def)
+            || (self.params_of(def).iter())
+                .any(|p| records.param_bounds.get(&p.def).is_some_and(|&b| b != 0))
+    }
+
     /// The trait predicates and built-in parameter bounds a use of item
     /// `def` must satisfy, as `(trait, argument templates)` over `def`'s
     /// parameters.

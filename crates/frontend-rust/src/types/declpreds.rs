@@ -1002,16 +1002,18 @@ impl Cx<'_> {
     /// Checks the aggregate uses in the types declared predicate `p` of
     /// `owner` applies its trait to (rustc's well-formedness of the
     /// predicate: `fn f<T: L<W<u8>>>` for `struct W<T: B>` and no `u8:
-    /// B`), reported at the bound. One naming a quantified lifetime of
-    /// the predicate is not checked.
+    /// B`), reported at the bound. An argument naming a quantified
+    /// lifetime of the predicate is not checked, whatever else it names:
+    /// for `F: Fn(&W<u8>)`, whose inputs are one argument, those who call
+    /// and write such a function are ([`super::body::Body::input_wf`]).
     fn bound_nominals(&mut self, owner: u32, p: &TraitPred) -> TResult<()> {
         let types = &self.out.types;
-        let mut found = super::elab::applications(types, types.list(p.tref.targs), 0);
-        found.retain(|u| {
-            use super::quantified::{has_local, is_local};
-            !(u.targs.iter().any(|&t| has_local(types, t))
-                || u.regions.iter().any(|&r| is_local(r)))
-        });
+        let mut found = Vec::new();
+        for &arg in types.list(p.tref.targs) {
+            if !super::quantified::has_local(types, arg) {
+                found.extend(super::elab::applications(types, &[arg], 0));
+            }
+        }
         self.owner_uses_hold(owner, p.file, NodeId::from_index(p.node), &found)
     }
 

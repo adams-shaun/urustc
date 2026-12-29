@@ -504,6 +504,7 @@ impl Body<'_, '_> {
             };
             self.bind_pattern(pat, inputs[at], true, None)?;
             self.record(param, inputs[at]);
+            self.input_wf(param, inputs[at]);
         }
         let result = match self.cx.semantics {
             true => result,

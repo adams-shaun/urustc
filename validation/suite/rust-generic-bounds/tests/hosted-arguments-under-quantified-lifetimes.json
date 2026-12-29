@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-arguments-under-quantified-lifetimes/main.rs",
+  "source_sha256": "b6e4446f7fe25b4f18e83740d952f4d596f4a1207fb8b72e95cea91e728125a3",
+  "opponents": [
+    {
+      "cfg": "beside",
+      "oracle": "nominal type argument must implement its declared trait"
+    },
+    {
+      "cfg": "output",
+      "oracle": "nominal type argument must implement its declared trait"
+    },
+    {
+      "cfg": "closure",
+      "oracle": "user trait obligation requires a matching assumption or implementation"
+    },
+    {
+      "cfg": "passed",
+      "oracle": "user trait obligation requires a matching assumption or implementation"
+    }
+  ],
+  "stdout": "Batch([7])\n2\n6\n"
+}
