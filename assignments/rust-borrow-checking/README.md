@@ -96,6 +96,13 @@ of type `&mut T`. After `total += part`, `part` is usable again. A result that
 holds the reference, as `scaled = factor * field` may, keeps the loan until its
 last use.
 
+An array of `&mut T` and `&T` elements holds shared references, and
+[a mutable one is reborrowed](../../validation/suite/rust-borrow-checking/tests/spec/hosted-arrays-reborrow-their-elements/main.rs)
+for it, wherever it stands. In `[a, &5]` the first element is typed before the
+second one shows that `a` is not moved. Give the array the lifetime of the loan, or
+`*a = 1` is accepted while the array is still used. If the elements are raw
+pointers, the array keeps no loan.
+
 A [comparison of two results](../../validation/suite/rust-borrow-checking/tests/spec/hosted-compared-method-results/main.rs),
 `old.key() != value.key()`, makes four loans: each call borrows its receiver, and
 the comparison borrows both results. Record each loan with a lifetime of its own.

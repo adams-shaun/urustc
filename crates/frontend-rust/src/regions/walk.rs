@@ -2089,6 +2089,7 @@ impl<'r, 'a> Walk<'r, 'a> {
                         None if v.ty != NEVER => {
                             let fresh = match self.element_reborrow(item, v.ty) {
                                 Some(fresh) => {
+                                    self.note_coerced(item, fresh);
                                     self.coerce(item, v, fresh, false);
                                     fresh
                                 }
@@ -2118,6 +2119,7 @@ impl<'r, 'a> Walk<'r, 'a> {
                                 self.rx.relate(v.ty, e, Variance::Co, item.index());
                                 given = true;
                             }
+                            self.note_coerced(item, e);
                             self.coerce(item, v, e, false);
                         }
                         None => {}

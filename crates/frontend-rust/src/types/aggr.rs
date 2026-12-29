@@ -535,20 +535,24 @@ impl Body<'_, '_> {
 
     /// Whether element type `t` takes over `elem`, one of them still being
     /// inferred or a struct (`[&v, s]` of a vector of integers and a
-    /// slice, `[Box::new(1), b]` with `b: Box<dyn Debug>`): the branches'
-    /// least upper bound.
+    /// slice, `[&mut a, &2]`, `[Box::new(1), b]` with `b: Box<dyn Debug>`):
+    /// the branches' least upper bound.
     fn open_lub(&mut self, elem: T, t: T) -> TResult<bool> {
         Ok(match (self.view(elem), self.view(t)) {
             (View::Reference(m1, _, x), View::Reference(m2, _, y)) => {
                 match self.inferred_array_slice(elem, t) {
                     Some(_) => (m1 || !m2) && matches!(self.view(y), View::Slice(_)),
-                    None if self.referents_unify(x, y) => false,
+                    None if self.referents_unify(x, y) => m1 && !m2,
                     None => {
                         self.deref_target_branch((m1, x), (m2, y))?
                             == Some(super::derefsource::Branch::Later)
                     }
                 }
             }
+            (View::Reference(m1, _, x), View::Pointer(m2, y)) => {
+                (m1 || !m2) && self.referents_unify(x, y)
+            }
+            (View::Pointer(true, x), View::Pointer(false, y)) => self.referents_unify(x, y),
             (View::Adt(..), View::Adt(..)) => self.struct_join((elem, t), Expect::None)? == Some(t),
             _ => false,
         })

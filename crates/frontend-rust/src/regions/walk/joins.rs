@@ -12,8 +12,8 @@ use crate::regions::graph;
 use crate::regions::relate::Variance;
 use crate::regions::rty::{self, RTy};
 use crate::syntax::{Kind, ListId, NodeId};
-use crate::types::Fact;
 use crate::types::ty::TyKind;
+use crate::types::{AdjustKind, Fact};
 
 /// What tells a join that its first branch's type can be its own.
 #[derive(Clone, Copy)]
@@ -855,18 +855,18 @@ impl Walk<'_, '_> {
     }
 
     /// The type of another shape type checking coerced value `item` of
-    /// type `ty` to: a reborrow's, a closure's coerced function pointer,
-    /// or a smart pointer's unsized one.
+    /// type `ty` to: a reborrow's, a closure's coerced function pointer, a
+    /// raw pointer, or a smart pointer's unsized one.
     pub(super) fn reshaped(&mut self, item: NodeId, ty: RTy) -> Option<RTy> {
         if ty == NEVER {
             return None;
         }
-        if let crate::types::ty::TyKind::Closure { id, .. } = self.rx.rt.kind(ty)
+        if let TyKind::Closure { id, .. } = self.rx.rt.kind(ty)
             && self.facts(item).iter().any(|&(_, f)| {
                 matches!(
                     f,
-                    crate::types::Fact::Adjust {
-                        kind: crate::types::AdjustKind::FunctionPointer,
+                    Fact::Adjust {
+                        kind: AdjustKind::FunctionPointer,
                         ..
                     }
                 )
@@ -876,9 +876,9 @@ impl Walk<'_, '_> {
             return Some(sig);
         }
         let reached = self.facts(item).iter().find_map(|&(_, f)| match f {
-            crate::types::Fact::Reborrow { borrow, .. } => self.is_reference(ty).then_some(borrow),
-            crate::types::Fact::Adjust {
-                kind: crate::types::AdjustKind::Unsize,
+            Fact::Reborrow { borrow, .. } => self.is_reference(ty).then_some(borrow),
+            Fact::Adjust {
+                kind: AdjustKind::Unsize | AdjustKind::RawPointer,
                 target,
             } => Some(target),
             _ => None,

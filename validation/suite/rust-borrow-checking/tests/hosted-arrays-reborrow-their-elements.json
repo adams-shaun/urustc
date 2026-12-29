@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-arrays-reborrow-their-elements/main.rs",
+  "source_sha256": "5f1ec1237f444e4f65e5c59c648aa863735e64f292ad0a21b79873d0ad90946f",
+  "opponents": [
+    {
+      "cfg": "first",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "later",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "slice",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "field",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "[1, 5, 2]\n11 12\n[[1, 2], [3]]\n[1, 2, 4]\n[7, 6]\n9\n2 true\n3 3\n"
+}
