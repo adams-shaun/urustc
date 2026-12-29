@@ -10,6 +10,8 @@ mod analysis_reuse;
 
 #[path = "tests/inlining.rs"]
 mod inlining;
+#[path = "tests/phi_types.rs"]
+mod phi_types;
 
 #[path = "tests/scans.rs"]
 mod scans;

@@ -149,6 +149,7 @@ impl<'a> VirtualCalls<'a> {
         };
         if sig.parameter_count != call.extra_count
             || sig.result != call.r#type
+            || (call.result != kNoId && !call.r#type.is_phi_type())
             || instruction_count(target_body) > K_SPECULATED_TARGET_CAP as u64
         {
             return Ok(kNoId);

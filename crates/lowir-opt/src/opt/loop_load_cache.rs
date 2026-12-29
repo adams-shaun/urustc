@@ -133,6 +133,7 @@ impl LoopLoadCache<'_, '_> {
                 let inst = &body.instructions[i as usize];
                 if inst.op == Opcode::Load
                     && inst.r#type.is_integer()
+                    && inst.r#type.is_phi_type()
                     && inst.flags & (IF_TYPED.0 | IF_VOLATILE.0) == IF_TYPED.0
                 {
                     if pair.first == kNoId {

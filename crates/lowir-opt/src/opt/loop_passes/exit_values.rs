@@ -1149,19 +1149,26 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             }
             let mut reads = false;
             let mut phi_reads = false;
+            let mut non_phi_value = false;
             let mut i = r!(body, blocks, b).first;
-            while i != kNoId && !reads {
+            while i != kNoId && (!reads || !non_phi_value) {
                 let inst = r!(body, instructions, i);
                 if inst.op == Opcode::Phi {
                     for k in (0..inst.extra_count).step_by(2) {
-                        phi_reads = phi_reads
-                            || (member[r!(body, operands, inst.extra_first + k).index as usize]
-                                == 0
-                                && loop_value(r!(body, operands, inst.extra_first + k + 1)));
+                        let incoming = r!(body, operands, inst.extra_first + k + 1);
+                        if member[r!(body, operands, inst.extra_first + k).index as usize] == 0
+                            && loop_value(incoming)
+                        {
+                            phi_reads = true;
+                            non_phi_value |= !r!(body, temps, incoming.index).r#type.is_phi_type();
+                        }
                     }
                 } else {
                     crate::compat::cpp_try!(for_each_operand_const(body, &inst, |v| {
-                        reads = reads || loop_value(*v);
+                        if loop_value(*v) {
+                            reads = true;
+                            non_phi_value |= !r!(body, temps, v.index).r#type.is_phi_type();
+                        }
                         Ok::<_, BadAlloc>(())
                     },));
                 }
@@ -1196,6 +1203,9 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                     i = r!(body, instructions, i).next;
                 }
                 continue;
+            }
+            if non_phi_value {
+                return Ok(None);
             }
             live_through = true;
         }
@@ -1291,6 +1301,12 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                         }
                     }
                     i = r!(body, instructions, i).next;
+                }
+            }
+            for &r in &reads {
+                let v = *Self::exit_operand(body, r);
+                if !r!(body, temps, v.index).r#type.is_phi_type() {
+                    return Ok(false);
                 }
             }
             let SearchExits::Single(exit) = exits else {
