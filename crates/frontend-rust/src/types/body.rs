@@ -380,9 +380,9 @@ pub struct Body<'c, 'a> {
     /// the projection's index: one still pending as typing ends requires
     /// normalization ([`Body::projection_casts`]).
     pub(super) projection_casts: Vec<(NodeId, u32, T)>,
-    /// Casts to a raw pointer of an inferred pointee: node, source and
-    /// target pointees ([`Body::coercion_casts`]).
-    pub(super) coercion_casts: Vec<(NodeId, T, T)>,
+    /// Casts to a raw pointer of an inferred pointee: node, source (none for
+    /// an address) and target pointees ([`Body::coercion_casts`]).
+    pub(super) coercion_casts: Vec<(NodeId, Option<T>, T)>,
     /// The casts whose form later typing decides, checked as the body ends
     /// ([`Body::is_open_cast`]): node, operand and types.
     pub(super) open_casts: Vec<(NodeId, NodeId, T, T)>,

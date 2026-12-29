@@ -2599,10 +2599,10 @@ impl Body<'_, '_> {
                 {
                     self.constrain_ptr_source(value, reference, x, y);
                 }
-                self.coercion_casts.push((value, x, y));
+                self.coercion_casts.push((value, Some(x), y));
             } else if self.has_vars(x) && (m1 || !m2) {
                 self.constrain_ptr_source(value, reference, x, y);
-                self.coercion_casts.push((value, x, y));
+                self.coercion_casts.push((value, Some(x), y));
             }
             let unsize = self.unsizes(x, y) || self.tail_unsizing(x, y).is_some();
             self.pointer_coercion(
@@ -2611,6 +2611,14 @@ impl Body<'_, '_> {
                 (reference, reference && m1, unsize),
                 ((m2, x), target),
             );
+        }
+        // An address has no pointee for the target, which may be known by the
+        // time that the cast is checked.
+        if let View::Pointer(_, y) = self.view(target)
+            && matches!(self.view(y), View::Var(_))
+            && self.is_address(tv)
+        {
+            self.coercion_casts.push((node, None, y));
         }
         // A closure cast to a function pointer is its coercion.
         if let (View::Closure(id), View::Function { is_unsafe, .. }) =

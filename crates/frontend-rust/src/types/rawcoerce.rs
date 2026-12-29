@@ -27,6 +27,8 @@ use super::{AdjustKind, RegionRecord, TResult};
 use crate::names::NONE;
 use crate::syntax::{Kind, NodeId};
 
+const UNKNOWN_POINTEE: &str = "cannot cast to a pointer of an unknown kind";
+
 impl Body<'_, '_> {
     /// Coerces `from`, a reference (`reference`) or raw pointer to `x`
     /// with mutability `m1`, to raw pointer type `to` (to `y` with
@@ -278,9 +280,18 @@ impl Body<'_, '_> {
     /// dereferenced into `Dropper(&mut *drop_back)` for `&mut [?T]`)
     /// meets the operand's the same way when it unifies, or through the
     /// array's unsizing. One it decided decides the operand's (`let p: *const
-    /// Vec<u8> = &Vec::new() as *const _;`).
+    /// Vec<u8> = &Vec::new() as *const _;`). An address has none to give: its
+    /// cast needs a pointee known by then, and later casts come too late.
     fn coercion_casts(&mut self) -> TResult<()> {
         for (node, x, y) in std::mem::take(&mut self.coercion_casts) {
+            let Some(x) = x else {
+                // One that stays unknown is an annotation's error first.
+                if matches!(self.view(y), View::Var(_)) {
+                    let e = self.error(node, UNKNOWN_POINTEE);
+                    self.late_wf.defer(e);
+                }
+                continue;
+            };
             if matches!(self.view(y), View::Var(_)) {
                 self.unify(node, x, y)?;
             } else if self.has_vars(y) && self.pending_tail(x, y).is_none() {
@@ -302,6 +313,16 @@ impl Body<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    /// Whether a value of type `t` casts to a pointer by its address: an
+    /// integer or a function.
+    pub(super) fn is_address(&mut self, t: T) -> bool {
+        match self.view(t) {
+            View::Var(var) => self.inf.var_kind(var) == VarKind::Int,
+            View::FnItem(..) | View::Function { .. } => true,
+            _ => t.as_canon().and_then(super::ty::as_int).is_some(),
+        }
     }
 
     /// Equates pointees `x` and `y` of a coercion, or what the unsizing of

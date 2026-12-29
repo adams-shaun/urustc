@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-pointers-from-addresses/main.rs",
+  "source_sha256": "57a47e301e4b200f9d78000342aace3ea7c1d46a89375eaf2964bc76f8ce1dcd",
+  "opponents": [
+    {
+      "cfg": "late",
+      "oracle": "cannot cast to a pointer of an unknown kind"
+    },
+    {
+      "cfg": "function",
+      "oracle": "cannot cast to a pointer of an unknown kind"
+    },
+    {
+      "cfg": "part",
+      "oracle": "type annotations needed"
+    }
+  ],
+  "stdout": "20\n8\nfalse\n4\nhello\nworld\n"
+}

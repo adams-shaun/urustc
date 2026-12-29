@@ -145,6 +145,9 @@ meets a closure that returns an `i32`, and one that only panics returns `!`.
 [A raw pointer's `_` or an operand that is still open](../../validation/suite/rust-type-inference/tests/spec/hosted-pointees-decided-later/main.rs)
 is no error at the cast. The code after it can decide the type, as in
 `&Vec::new() as *const _` where a `*const Vec<i32>` is expected.
+[An address](../../validation/suite/rust-type-inference/tests/spec/hosted-pointers-from-addresses/main.rs)
+has no pointee to give. The `_` in `0 as *const _` must be known when the cast is
+checked, and the casts are checked in order, so a later cast cannot supply it.
 
 A statement leaves behind [what its calls decide](../../validation/suite/rust-type-inference/tests/spec/hosted-statements-decide-later-coercions/main.rs).
 After `parts.extend(vec![String::from("two")])`, the elements of `parts` are
