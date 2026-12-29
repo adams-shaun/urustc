@@ -307,6 +307,14 @@ impl Eval<'_, '_> {
         result
     }
 
+    /// Whether type `ty` of the running body, which names parameters, has a
+    /// layout: one with a parameter that stands for itself (`Option<T>` in a
+    /// constant of `impl<T> S<T>` which that impl names) has none yet.
+    pub(super) fn has_layout(&self, ty: TyId) -> bool {
+        let env = self.frame_env();
+        !self.is_open(env) || self.layout_in(MTy { ty, env }, 0).is_ok()
+    }
+
     /// A type is laid out once per evaluation outside any environment,
     /// once per walk under one that outlives the walk (`P<P<..P<T>..>>`
     /// with `struct P<T>(T, T)` is linear in its depth, not in its

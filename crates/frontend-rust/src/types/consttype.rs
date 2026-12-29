@@ -246,6 +246,25 @@ impl Eval<'_, '_> {
         self.machine.borrow_mut().envs.push(args)
     }
 
+    /// Whether an argument of environment `env` still names a parameter.
+    pub(super) fn is_open(&self, env: u32) -> bool {
+        let types = &self.cx.out.types;
+        let mut stack = vec![env];
+        while let Some(env) = stack.pop() {
+            if env == NONE && self.env == NONE {
+                return true;
+            }
+            for arg in (0..).map_while(|index| self.argument(env, index)) {
+                match arg.env {
+                    _ if !types.has_params(arg.ty) => {}
+                    NONE => return true,
+                    env => stack.push(env),
+                }
+            }
+        }
+        false
+    }
+
     /// `m`'s head: a parameter replaced by its argument and a projection
     /// by the definition it selects, repeatedly; `None` when one is
     /// unknown (a parameter outside any environment, an unselected

@@ -29,6 +29,14 @@ impl<T> Cell<T> {
         [5u8; Self::THREE].len()
     }
 
+    fn local() -> usize {
+        [5u8; {
+            let reference: Option<&Self> = None;
+            reference.is_none() as usize + 5
+        }]
+            .len()
+    }
+
     fn pointers() -> bool {
         let thin = [5u8; Self::THIN];
         thin.len() == size_of::<usize>() && [0u8; size_of::<&Self>()].len() == thin.len()
@@ -49,6 +57,16 @@ impl<T> Cell<T> {
     #[cfg(OFFSET)]
     fn offset() -> usize {
         [5u8; std::mem::offset_of!(Self, 0)].len()
+    }
+    // A local needs a layout, whatever its value.
+    #[cfg(STORAGE)]
+    fn storage() -> usize {
+        [5u8; {
+            let value: Option<Self> = None;
+            std::mem::forget(value);
+            3
+        }]
+            .len()
     }
     #[cfg(FUNCTION)]
     const CALLED: usize = size::<T>();
@@ -85,5 +103,6 @@ impl<const N: usize> Row<N> {
 fn main() {
     println!("{} {}", Cell::<u64>::constant(), Cell::<String>::pointers());
     println!("{} {}", Pointer::<u64>::sized(), Pointer::<u64>::KIND);
+    println!("{}", Cell::<String>::local());
     println!("{} {}", Cell::<u16>::SIZE, Row::<7>::LENGTH);
 }

@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-lengths-of-generic-self/main.rs",
-  "source_sha256": "cf975ceddd6299ae349731f6d7c290182e555dd04de7ddfc7af64d5d4e208869",
+  "source_sha256": "f57ce545a613b15cb17b292d2025c006637b0533c0a48f6c59e3ca2493bc5c7c",
   "opponents": [
     {
       "cfg": "SIZE",
@@ -28,6 +28,10 @@
       "oracle": "constant expression cannot use an enclosing generic parameter"
     },
     {
+      "cfg": "STORAGE",
+      "oracle": "constant expression cannot use an enclosing generic parameter"
+    },
+    {
       "cfg": "TRAIT",
       "oracle": "no applicable trait method for this prefix"
     },
@@ -36,5 +40,5 @@
       "oracle": "constant expression cannot use an enclosing generic parameter"
     }
   ],
-  "stdout": "3 true\ntrue 4\n2 7\n"
+  "stdout": "3 true\ntrue 4\n6\n2 7\n"
 }

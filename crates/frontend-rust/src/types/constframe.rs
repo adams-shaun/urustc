@@ -1050,6 +1050,11 @@ impl Eval<'_, '_> {
                 let Some(&def) = self.cx.def_at.get(&node_key(file, pat.index())) else {
                     return Err(self.error(file, pat, NOT_CONSTANT));
                 };
+                // It needs storage, though its value may need none.
+                let ty = self.node_ty(file, pat);
+                if self.cx.out.types.has_params(ty) && !self.has_layout(ty) {
+                    return Err(self.error(file, pat, NOT_CONSTANT));
+                }
                 let value = match value {
                     Some(value) => self.owned(file, pat, value)?,
                     None => Value::Vacant,

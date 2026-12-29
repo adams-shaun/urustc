@@ -300,7 +300,8 @@ either. Its body, like a closure's, is no part of the constant.
 [A repeat count can name a generic `Self`](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-lengths-of-generic-self/main.rs).
 Its value then must not depend on the parameters: `size_of::<&Self>()` is a
 number and `size_of::<Self>()` is an error. Take care that a layout without
-its arguments is unknown and not empty.
+its arguments is unknown and not empty, also that of a local whose value takes
+no part in the result.
 
 [A length can name its own type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-lengths-of-own-type/main.rs):
 `links: [u8; size_of::<&Node>()]` in `Node` needs no layout of `Node`, and
