@@ -611,12 +611,54 @@ impl<'c, 'a> Body<'c, 'a> {
     }
 
     /// Whether type argument `t` is known to name a region, `'static`
-    /// included; an inference variable does not yet.
-    fn names_region(&mut self, t: T) -> bool {
-        match self.inf.shallow(t).as_canon() {
-            Some(t) => self.cx.out.types.mentions_region(t),
-            None => !matches!(self.view(t), View::Var(_)),
+    /// included; an inference variable (or a compound type whose only open
+    /// leaves are variables, such as `Vec<_>`) does not yet.
+    pub(super) fn names_region(&mut self, t: T) -> bool {
+        let mut stack = vec![t];
+        while let Some(cur) = stack.pop() {
+            let cur = self.inf.shallow(cur);
+            if let Some(canon) = cur.as_canon() {
+                if self.cx.out.types.mentions_region(canon) {
+                    return true;
+                }
+                continue;
+            }
+            match self.view(cur) {
+                View::Var(_) | View::Never | View::Prim | View::Rigid | View::Len(_) => {}
+                View::Reference(..) | View::FnItem(..) | View::Closure(..) => return true,
+                View::Adt(def, children) => {
+                    if !self.cx.out.generics_of(def).0.is_empty() {
+                        return true;
+                    }
+                    let n = self.inf.child_count(children, &self.cx.out.types);
+                    for i in 0..n {
+                        stack.push(self.inf.child(children, &self.cx.out.types, i));
+                    }
+                }
+                View::Tuple(children) => {
+                    let n = self.inf.child_count(children, &self.cx.out.types);
+                    for i in 0..n {
+                        stack.push(self.inf.child(children, &self.cx.out.types, i));
+                    }
+                }
+                View::Array(elem, _)
+                | View::Slice(elem)
+                | View::Pattern(elem, _)
+                | View::Pointer(_, elem) => stack.push(elem),
+                View::ArrayN(elem, len) => {
+                    stack.push(elem);
+                    stack.push(len);
+                }
+                View::Function { params, result, .. } => {
+                    let n = self.inf.child_count(params, &self.cx.out.types);
+                    for i in 0..n {
+                        stack.push(self.inf.child(params, &self.cx.out.types, i));
+                    }
+                    stack.push(result);
+                }
+            }
         }
+        false
     }
 
     /// The type of a path to item `def` without parameters (nor, for a

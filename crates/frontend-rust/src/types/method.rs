@@ -2734,6 +2734,8 @@ impl Body<'_, '_> {
             };
             return Err(self.error(at, super::generics::VALUE_COUNT));
         }
+        let mut written_regions = 0u32;
+        let is_method_call = matches!(self.ast.node(node).kind, Kind::GenericMethodCall { .. });
         for (at, (param, arg)) in params.iter().zip(written).enumerate() {
             // An ill-formed argument's built-in failure is reported late,
             // at the argument ([`super::builtinwf`]).
@@ -2751,7 +2753,13 @@ impl Body<'_, '_> {
                 Err(e) => return Err(e),
             };
             let t = self.aliased_own(node, method, t);
+            if is_method_call && self.names_region(t) {
+                written_regions |= 1 << (owner + at).min(31);
+            }
             self.unify(arg, vars[owner + at], t)?;
+        }
+        if written_regions != 0 {
+            self.fact(node, PFact::WrittenArgs(written_regions));
         }
         Ok(())
     }

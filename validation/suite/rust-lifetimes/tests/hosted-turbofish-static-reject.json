@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-turbofish-static-reject/main.rs",
+  "source_sha256": "108e6802820943e68c0819d7b71fc7d2feba1d064f7312efa1f421dc9a83c2d9",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}
