@@ -40,6 +40,7 @@ fn main() -> io::Result<()> {
         pic,
         loaded,
         movable: true,
+        got_calls: true,
     };
     let bytes = compile_placed_object(program, level, placement, sections, Threads::exactly(1))?;
     fs::write(output, bytes)

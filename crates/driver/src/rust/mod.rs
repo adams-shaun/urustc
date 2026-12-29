@@ -238,6 +238,7 @@ fn build(
                     .iter()
                     .any(|kind| !matches!(kind, CrateType::Bin | CrateType::ProcMacro)),
                 movable: true,
+                ..Placement::default()
             },
             text: outputs.wants(Emit::Ir),
             library,

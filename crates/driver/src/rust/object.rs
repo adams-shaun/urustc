@@ -38,6 +38,11 @@ pub fn compile(program: Program, code: Code) -> Result<Object, String> {
         function_sections: code.sections,
         data_sections: code.sections,
     };
+    // As rustc's objects call the functions of libraries.
+    let placement = Placement {
+        got_calls: true,
+        ..code.placement
+    };
     super::inspect::write_program(&program)?;
     let mut members = Vec::new();
     let bytes = if program.target == Target::Wasi {
@@ -46,7 +51,7 @@ pub fn compile(program: Program, code: Code) -> Result<Object, String> {
         compile_placed_members(
             program,
             code.level,
-            code.placement,
+            placement,
             sections,
             code.threads,
             code.members.then_some(&mut members),

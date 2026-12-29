@@ -40,6 +40,9 @@ pub struct Placement {
     /// linker for Arm64 lets such code reach what a library defines by its
     /// distance, so it uses the global offset table there, too.
     pub movable: bool,
+    /// Calls of what the object only declares go through the global offset
+    /// table on x86-64 ([`emitter_h::X86CodeOptions::got_calls`]).
+    pub got_calls: bool,
 }
 
 /// Compile a constructed graph once. Its ownership ends after object emission.
@@ -247,7 +250,7 @@ impl<'a> LibraryNative<'a> {
             emitter_h::X86CodeOptions {
                 data_sections: sections.data_sections,
                 tls_descriptors: placement.loaded,
-                got_calls: !is_darwin(self.0.target),
+                got_calls: placement.got_calls && !is_darwin(self.0.target),
                 threads,
                 ..Default::default()
             },
