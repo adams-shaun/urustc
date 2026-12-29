@@ -79,7 +79,8 @@ ranges describe the code in each object even when another shared library
 exports a function under the same name. A position-independent object with
 public functions must link into a shared library. The platform linker also
 checks that read-only objects containing addresses can be relocated before
-their storage is protected.
+their storage is protected. This includes an object in a section that the
+program names: make that section writable.
 Test both forms of a weak ELF import. Its address is null when the linker
 finds no definition and names the linked definition when one is present.
 

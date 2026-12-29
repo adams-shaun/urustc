@@ -80,8 +80,7 @@ fn define_global(
         && explicit_name.is_none_or(|name| name.to_bytes().starts_with(b".bss"))
         && global_is_zero(program, global)?;
     // The loader rebases address initializers before making this data read-only.
-    let relro =
-        host && readonly && source.metadata.section == 0 && global_has_addresses(program, global);
+    let relro = host && readonly && global_has_addresses(program, global);
     let name = if let Some(name) = explicit_name {
         name
     } else if tls {
