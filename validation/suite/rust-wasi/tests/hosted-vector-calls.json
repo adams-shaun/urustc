@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "wasm32-wasip1",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/vector-calls/main.rs",
+  "source_sha256": "220c92c66aab9d9a1febd9ccd99e78ed22c1704d1214074128b381f5d928721a",
+  "opponents": [
+    {
+      "cfg": "definition",
+      "oracle": "this function definition requires the `simd128` target feature, which is not enabled"
+    },
+    {
+      "cfg": "call",
+      "oracle": "this function call requires the `simd128` target feature, which is not enabled in the caller"
+    }
+  ],
+  "stdout": "14\n"
+}

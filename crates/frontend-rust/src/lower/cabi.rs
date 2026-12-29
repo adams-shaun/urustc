@@ -32,8 +32,9 @@
 use super::aggr::Repr;
 use super::func::Frame;
 use super::{LResult, Lower, Native};
+use crate::bodies::Term as BodyTerm;
 use crate::configuration::Platform;
-use crate::lowered::{Classes, Element, ObjAbi, Ty};
+use crate::lowered::{Classes, Element, ObjAbi, Operand, Ty};
 use crate::names::NONE;
 use crate::types::ty::{TyId, TyKind};
 
@@ -43,6 +44,21 @@ const MICROSOFT_CONVENTION: &str =
 /// A SIMD vector of another size or alignment at a C boundary.
 pub const SIMD_BOUNDARY: &str =
     "C SIMD boundary requires a naturally aligned 128-, 256- or 512-bit vector";
+
+/// A vector that a definition's signature, or a call's, passes in registers
+/// that need a target feature.
+const NEEDS_AVX: [&str; 2] = [
+    "this function definition requires the `avx` target feature, which is not enabled",
+    "this function call requires the `avx` target feature, which is not enabled in the caller",
+];
+const NEEDS_AVX512F: [&str; 2] = [
+    "this function definition requires the `avx512f` target feature, which is not enabled",
+    "this function call requires the `avx512f` target feature, which is not enabled in the caller",
+];
+const NEEDS_SIMD128: [&str; 2] = [
+    "this function definition requires the `simd128` target feature, which is not enabled",
+    "this function call requires the `simd128` target feature, which is not enabled in the caller",
+];
 
 /// What an aggregate's members are, for the conventions that ask it.
 #[derive(Clone, Copy)]
@@ -106,8 +122,64 @@ impl Lower<'_> {
         if !c {
             return Ok((self.repr_at(frame, t, node)?, Classes::UNSTATED));
         }
-        self.c_repr(t)
-            .map_err(|message| self.error(frame, node, message))
+        let found = self
+            .c_repr(t)
+            .map_err(|message| self.error(frame, node, message))?;
+        self.c_registers(frame, node, found.1)?;
+        Ok(found)
+    }
+
+    /// Checks that the function whose body this is has the registers of a
+    /// vector of `classes`, which its own signature or that of its call at
+    /// `node` passes: without them the vector would travel in others.
+    fn c_registers(&self, frame: Frame, node: u32, classes: Classes) -> LResult<()> {
+        let (feature, needed) = match classes {
+            Classes::SSE256 => ("avx", &NEEDS_AVX),
+            Classes::SSE512 => ("avx512f", &NEEDS_AVX512F),
+            _ if self.platform == Platform::Wasm32Wasi
+                && classes == Classes::shape(Element::V128, 1) =>
+            {
+                ("simd128", &NEEDS_SIMD128)
+            }
+            _ => return Ok(()),
+        };
+        let own = self.b.bodies[self.f.body].source.1 == node;
+        if self.enables(feature) || !own && !self.runs(frame) {
+            return Ok(());
+        }
+        Err(self.error(frame, node, needed[usize::from(!own)]))
+    }
+
+    /// Whether the block being lowered may run: a branch on a constant goes
+    /// one way only (rustc's `mono_reachable`).
+    #[cold]
+    fn runs(&self, frame: Frame) -> bool {
+        let count = self.b.ranges(self.f.body)[3].len();
+        let blocks = &self.b.blocks[frame.blocks..frame.blocks + count];
+        let mut reached = vec![false; count];
+        let mut next = vec![0u32];
+        while let Some(block) = next.pop() {
+            if block == self.f.block {
+                return true;
+            }
+            if std::mem::replace(&mut reached[block as usize], true) {
+                continue;
+            }
+            match blocks[block as usize].term {
+                BodyTerm::Jump(to) | BodyTerm::FalseEdge { real: to, .. } => next.push(to),
+                BodyTerm::Branch { cond, then, els } => match self.f.vals[cond as usize] {
+                    Some(Operand::Int(0)) => next.push(els),
+                    Some(Operand::Int(_)) => next.push(then),
+                    _ => next.extend([then, els]),
+                },
+                // An unwind's blocks call nothing but destructors.
+                BodyTerm::Unwind { next: to, .. }
+                | BodyTerm::Cleanup { next: to, .. }
+                | BodyTerm::Suspend { next: to, .. } => next.push(to),
+                _ => {}
+            }
+        }
+        false
     }
 
     /// [`Lower::sig_repr`] of a parameter, which may be passed by address.

@@ -27,6 +27,13 @@ may stand on a function with `#[target_feature]` since Rust 1.101. Inline it int
 callers that have all of its features. Any other caller gets a call, for the
 instructions of the body are not available there.
 
+A C function takes a 256-bit or 512-bit vector in a register that needs AVX or
+AVX-512F. Refuse a [definition or a call](../../validation/suite/rust-target-features/tests/spec/hosted-wide-vector-calls/main.rs)
+of one in a function without the feature: its two sides could disagree about the
+register. Look at how each parameter and the result travel, not at their types. A
+Rust function passes these vectors in memory and needs nothing. A call that a
+constant condition rules out isn't checked.
+
 [`#[optimize(size)]`, `#[optimize(speed)]` and `#[optimize(none)]`](../../validation/suite/rust-target-features/tests/spec/hosted-optimize-attribute/main.rs)
 ask for a trade-off in one function with a body. Check the single argument and the
 owner, and reject `none` together with `#[inline]`. The attribute is a hint and

@@ -149,6 +149,8 @@ vector operations, they serve here, with a step more where the two differ:
 A `relaxed` one may give any of a few results at the edges, so it needs no such step.
 `memory.size` and `memory.grow` are the LowIR operations `memory_size` and `memory_grow`.
 [`simd`](../../validation/suite/rust-wasi/tests/spec/simd/main.rs) has operands at the edges.
+[C functions](../../validation/suite/rust-wasi/tests/spec/vector-calls/main.rs) that take
+or return a vector, and their calls, need `simd128` in their own function.
 
 `f32::floor`, `ceil`, `trunc` and `round_ties_even` are single instructions. Rust's `as`
 and `i32.trunc_sat_f64_s` agree on every input.

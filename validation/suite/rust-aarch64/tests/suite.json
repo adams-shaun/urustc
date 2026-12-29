@@ -102,6 +102,7 @@
       "pa42/wide-division-overlap",
       "pa42/wide-float-predicates",
       "pa42/wide-register-blocks",
+      "pa42/wide-vector-calls",
       "pa42/x86-control",
       "pa42/xcr",
       "pa42/xstate"

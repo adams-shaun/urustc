@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-wide-vector-calls/main.rs",
+  "source_sha256": "ecaf57783e3888161083cc61c492207bab7fb52205f44d649e06ae66f50d3177",
+  "opponents": [
+    {
+      "cfg": "definition",
+      "oracle": "this function definition requires the `avx` target feature, which is not enabled"
+    },
+    {
+      "cfg": "call",
+      "oracle": "this function call requires the `avx` target feature, which is not enabled in the caller"
+    },
+    {
+      "cfg": "pointer",
+      "oracle": "this function call requires the `avx` target feature, which is not enabled in the caller"
+    },
+    {
+      "cfg": "wrapped",
+      "oracle": "this function call requires the `avx` target feature, which is not enabled in the caller"
+    },
+    {
+      "cfg": "wide",
+      "oracle": "this function definition requires the `avx512f` target feature, which is not enabled"
+    },
+    {
+      "cfg": "result",
+      "oracle": "this function definition requires the `avx` target feature, which is not enabled"
+    },
+    {
+      "cfg": "later",
+      "oracle": "this function call requires the `avx` target feature, which is not enabled in the caller"
+    }
+  ],
+  "stdout": "4 10 18\n"
+}
