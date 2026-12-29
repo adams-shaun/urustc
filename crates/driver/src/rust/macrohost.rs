@@ -285,18 +285,31 @@ impl Timed<'_> {
         }
         Ok(left)
     }
+
+    /// macOS refuses a time limit once the other end is gone. What that end
+    /// has sent is still there to read, and nothing waits any more.
+    fn limited(set: io::Result<()>) -> io::Result<()> {
+        match set {
+            Err(error)
+                if cfg!(target_os = "macos") && error.kind() == io::ErrorKind::InvalidInput =>
+            {
+                Ok(())
+            }
+            set => set,
+        }
+    }
 }
 
 impl Read for Timed<'_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.connection.set_read_timeout(Some(self.left()?))?;
+        Self::limited(self.connection.set_read_timeout(Some(self.left()?)))?;
         (&mut &*self.connection).read(buf)
     }
 }
 
 impl Write for Timed<'_> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.connection.set_write_timeout(Some(self.left()?))?;
+        Self::limited(self.connection.set_write_timeout(Some(self.left()?)))?;
         (&mut &*self.connection).write(buf)
     }
 
