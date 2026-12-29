@@ -1052,6 +1052,38 @@ impl Cx<'_> {
         ready
     }
 
+    /// Elaborates the signature of trait or impl member `def`, if it is a
+    /// function, for an early evaluation; its turn then skips it.
+    pub(super) fn ready_member(&mut self, def: u32) -> TResult<()> {
+        let of_impl = self.out.traits.impl_member.get(&def).copied();
+        if self.out.def_ty[def as usize] != crate::names::NONE
+            || self.k.defs[def as usize].kind != crate::names::DefKind::Function
+            || of_impl.is_none() && !self.out.traits.member_of.contains_key(&def)
+        {
+            return Ok(());
+        }
+        if !self.first_declared(def) {
+            let (file, node, _) = self.item_of(def);
+            return Err(self.error(file, node, super::elab::CYCLE));
+        }
+        match of_impl {
+            Some(_) => self.trait_impl_member(def),
+            None => self.trait_member(def),
+        }
+    }
+
+    /// Makes the impls of `const` trait `trait_def` ready, and its member
+    /// `method`'s signature, for an early evaluation's method call, which
+    /// selects the member by them. Another trait's member is no `const`
+    /// call.
+    pub(super) fn ready_const_member(&mut self, trait_def: u32, method: u32) -> TResult<()> {
+        if !self.out.traits.const_items.contains_key(&trait_def) {
+            return Ok(());
+        }
+        self.ready_member(method)?;
+        self.ready_trait(trait_def)
+    }
+
     /// Readies what the initializer of free constant or static `def`
     /// names before an early evaluation that reads it (in the body rooted
     /// at `root`) lowers its declared type: in source order,

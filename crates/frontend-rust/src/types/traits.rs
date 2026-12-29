@@ -1565,6 +1565,12 @@ impl Cx<'_> {
         }
     }
 
+    /// Notes that member `def`'s signature is declared before its turn;
+    /// whether it was not.
+    pub(super) fn first_declared(&mut self, def: u32) -> bool {
+        self.lang_declared.insert(def, ()).is_none()
+    }
+
     /// The constants view of a source crate
     /// ([`Cx::lists_source_constants`]) interns the trait member
     /// functions' signatures before every implementation header.

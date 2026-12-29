@@ -784,7 +784,7 @@ impl Body<'_, '_> {
         }
         let types = &self.cx.out.types;
         // The length in a declaration is typed before the signatures of
-        // traits: it can call no trait's method.
+        // traits: it can call no method but a `const` trait's.
         let item = self.cx.out.def_ty[method as usize];
         if item == NONE {
             return true;

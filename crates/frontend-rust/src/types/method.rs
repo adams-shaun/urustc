@@ -441,6 +441,11 @@ impl Body<'_, '_> {
             }
             cands.bounds = self.bound_candidates(owners, &name);
             cands.lexical = self.lexical_methods(&name);
+            if self.cx.anon.depth > 0 && !self.cx.ready.indexed && cands.inherent.is_empty() {
+                for &(trait_def, method) in &cands.lexical {
+                    self.cx.ready_const_member(trait_def, method)?;
+                }
+            }
             cands.objects = self.object_methods(owners, &name);
             // A method a procedural macro named at its def site answers
             // only that expansion's def-site calls.

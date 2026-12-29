@@ -196,7 +196,11 @@ Evaluate the call yourself, as for one without a body. A crate that
 doesn't have that body among its instances. A length is typed before the
 traits' signatures are known: a trait method that it calls
 [is an error](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-trait-call-in-length-reject/main.rs),
-as a trait's methods are not `const`.
+as a trait's methods are not `const`. With the unstable feature `const_trait_impl`
+a trait can have such methods: elaborate the signature that a
+[call in a field's type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-const-traits-in-lengths/main.rs)
+names and make the trait's impls ready, then select the method as usual. A
+signature that needs its own method for a length is a cycle.
 
 The [rust-constant-evaluation manifest](../../validation/suite/rust-constant-evaluation/tests/manifest.json) also covers constant memory, symbolic
 allocation graphs, slice and unsized constant values, and const callables

@@ -654,6 +654,7 @@ impl Cx<'_> {
                 Err(super::TypeError::new(0, 0, super::constframe::BODY_CYCLE))
             }
             DefKind::Function => {
+                self.ready_member(def)?;
                 self.leaks.early.insert(def, ());
                 let body = self.out.library_types.body;
                 let checked = self.check_leaking(scratch, def);

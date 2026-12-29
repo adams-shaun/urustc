@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-const-traits-in-lengths/main.rs",
+  "source_sha256": "ebe9c8439602a678c65a42da88de10cda7ca13399639b638dbb523520e328439",
+  "opponents": [
+    {
+      "cfg": "RUNTIME",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "CYCLE",
+      "oracle": "cycle in enum discriminant or constant dependencies"
+    },
+    {
+      "cfg": "UNKNOWN",
+      "oracle": "no applicable method for this receiver"
+    }
+  ],
+  "stdout": "7 12 12\n5 21 3\nfour of 9\n",
+  "rustc_bootstrap": true
+}
