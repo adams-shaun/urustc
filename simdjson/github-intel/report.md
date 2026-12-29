@@ -1,6 +1,6 @@
 # simdjson benchmarks
 
-Compiler: `7acb7850c23494116f6b41d0134ea4567229e447` · CPU: INTEL(R) XEON(R) PLATINUM 8573C
+Compiler: `d0c3ed3a7c69c066fd3838a316a724471b4af2d5` · CPU: Intel(R) Xeon(R) 6975P-C
 
 Unmodified simdjson v5.1.1 (`40a686ab89dc5ee58ec10d0514dd5c99abbc472b`), C++17 `-O3 -g0 -DNDEBUG`. Each backend is compiled separately; the SSE profile enables `-mpopcnt` for all three compilers. Compile times cover `src/simdjson.cpp` to an object; runtime covers repeated DOM parsing of hot input with a reused parser. One GCC-built driver per backend isolates library code generation. All three libraries produce identical canonical JSON for both inputs.
 
@@ -8,14 +8,14 @@ Ratios are reference time / cppgm time: **higher is better**. Medians of paired 
 
 | Backend | Measurement | vs GCC CPU | vs Clang CPU | vs GCC wall | vs Clang wall |
 |---|---|---:|---:|---:|---:|
-| scalar | Compile | 7.380× | 3.525× | 7.176× | 3.427× |
-| scalar | twitter.json | 1.209× | 1.063× | 1.209× | 1.063× |
-| scalar | citm_catalog.json | 1.143× | 1.117× | 1.142× | 1.117× |
-| sse | Compile | 7.168× | 3.536× | 6.969× | 3.417× |
-| sse | twitter.json | 0.983× | 0.983× | 0.983× | 0.983× |
-| sse | citm_catalog.json | 1.019× | 1.051× | 1.019× | 1.051× |
+| scalar | Compile | 7.471× | 3.417× | 7.270× | 3.403× |
+| scalar | twitter.json | 1.152× | 1.034× | 1.152× | 1.034× |
+| scalar | citm_catalog.json | 1.145× | 1.126× | 1.145× | 1.126× |
+| sse | Compile | 7.189× | 3.470× | 6.990× | 3.421× |
+| sse | twitter.json | 1.009× | 0.989× | 1.009× | 0.989× |
+| sse | citm_catalog.json | 1.010× | 1.047× | 1.010× | 1.047× |
 
-Calibration variation above 2%: none. No observations are dropped.
+Calibration variation above 2%: sse twitter.json clang cpu A/A before: 1.031×; sse twitter.json clang wall A/A before: 1.031×. No observations are dropped.
 
 ## Toolchains
 
@@ -25,4 +25,4 @@ Calibration variation above 2%: none. No observations are dropped.
 
 [Results and per-block ratios](results.json) · [Provenance and header hashes](metadata.json) · [Compile observations](compile-observations.jsonl) · [Runtime observations](runtime-observations.jsonl)
 
-[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52422796166)
+[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52429661755)
