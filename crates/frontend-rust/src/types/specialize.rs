@@ -616,6 +616,14 @@ impl Cx<'_> {
         self.out.over_source_core(self.k)
     }
 
+    /// Whether the crate's `core` is one compiled from its source: a source
+    /// core, its libraries, and any crate of the hosted toolchain, a program
+    /// included. What the library declares itself with, such a crate may
+    /// declare too, behind the same feature.
+    pub(super) fn knows_source_core(&self) -> bool {
+        self.source_core() || self.k.hosted && self.k.imported.has_source_core()
+    }
+
     /// Impl `at`'s error for an omitted required item `message`: an
     /// overlap with another source impl of its trait is the error
     /// instead, at the later impl (the reference orders the impls before

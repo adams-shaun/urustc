@@ -1835,6 +1835,9 @@ pub(crate) struct Cx<'a> {
     /// written: the parameter, the method, the receiver's referent and
     /// the impl's `Self` ([`Cx::check_late_receivers`]).
     pub(super) late_receivers: Vec<(NodeId, u32, TyId, TyId)>,
+    /// The crate's `extern "rust-call"` functions, whose one input must be a
+    /// tuple ([`Cx::check_rust_calls`]).
+    pub(super) rust_calls: Vec<u32>,
     /// Whether that view is the constants view, which runs every check
     /// LowIR runs: its constant uses record their region needs.
     pub constants_view: bool,
@@ -2043,9 +2046,10 @@ census!(Cx<'_> {
         deferred_unions body_builtins closure_bounds type_modules member_equalities_done
         wrappers inline_dead inline_roots pending_fields c_abi early_const_impls
         member_preds field_uses field_sizes signature_sizes late_sizes open_definitions
-        late_field_uses semantics own_projections late_receivers constants_view types_view
-        patterns_view assign_typed names_projection fields_projected impl_frames early_bounds
-        early_adts declaration_dry probed opaque_owner member_args family_params family_parents
+        late_field_uses semantics own_projections late_receivers rust_calls constants_view
+        types_view patterns_view assign_typed names_projection fields_projected impl_frames
+        early_bounds early_adts declaration_dry probed opaque_owner member_args family_params
+        family_parents
         deferred_contracts quantifier carried_elision quantifiers generic_semantics
         canonical_quantifier unconstrained_late family_aliases family_lifetime
         deferred_elaboration bounds_collected super_equalities deferred_conflicts contract_paths
@@ -2425,6 +2429,7 @@ impl<'a> Cx<'a> {
             semantics: false,
             own_projections: false,
             late_receivers: Vec::new(),
+            rust_calls: Vec::new(),
             constants_view: false,
             types_view: false,
             patterns_view: false,

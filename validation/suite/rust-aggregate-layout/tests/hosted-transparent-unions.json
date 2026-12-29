@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-transparent-unions/main.rs",
+  "source_sha256": "db571754000ed46c3b47b5066aa553d6af32086f6abcb309092abdf0f4361eee",
+  "opponents": [
+    {
+      "cfg": "ungated",
+      "oracle": "transparent union representation requires transparent_unions"
+    },
+    {
+      "cfg": "nontrivial",
+      "oracle": "transparent aggregate has more than one nontrivial field"
+    }
+  ],
+  "stdout": "1.5\n2 2\n()\n"
+}

@@ -77,7 +77,7 @@ impl Body<'_, '_> {
         if let Some(found) = self.open_opaque_callee(callee) {
             return Ok(found);
         }
-        self.source_call_callee(node, callee)?
+        self.source_call_callee(node, callee, arity)?
             .ok_or_else(|| self.not_callable(node, callee))
     }
 

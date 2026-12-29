@@ -987,6 +987,16 @@ the closure in the crate's metadata, for a client that compiles a
 [generic function](../../validation/suite/rust-closures/tests/spec/hosted-closure-hints/hints.rs)
 compiles its closures too.
 
+### Types that implement the callable traits
+
+A crate with `fn_traits` and `unboxed_closures` may
+[implement `FnOnce` for its own type](../../validation/suite/rust-closures/tests/spec/hosted-types-that-implement-fn/main.rs).
+A call of such a value first looks for a callable trait that may hold, `Fn`
+before `FnMut` before `FnOnce`. If several implementations do, only the number
+of inputs is known: give the call that many open inputs, and let the arguments
+select the implementation. An `extern "rust-call"` function takes exactly one
+input besides `self`, a sized tuple, or a type that its bounds say is one.
+
 ## Runtime and text contract
 
 Use rust-procedural-lowering's `rustgm --emit-lowir` interface and input/output options.

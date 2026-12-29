@@ -46,6 +46,7 @@ impl Body<'_, '_> {
         &mut self,
         node: NodeId,
         callee: T,
+        arity: usize,
     ) -> TResult<Option<(T, super::callee::CallForm)>> {
         let Some((subject, derefs)) = self.open_callee_subject(callee) else {
             return Ok(None);
@@ -84,6 +85,15 @@ impl Body<'_, '_> {
             if !own.is_empty() {
                 self.normalize_projections()?;
                 self.reject_unnormalizable(&own, node)?;
+            }
+            // Several implementations leave the inputs to the arguments, of
+            // which only the count is known (rustc's `opt_input_type`).
+            if let View::Var(_) = self.view(args) {
+                let inputs: Vec<T> = (0..arity)
+                    .map(|_| self.inf.new_var(VarKind::General))
+                    .collect();
+                let inputs = self.inf.tuple(&inputs);
+                self.unify(node, args, inputs)?;
             }
             let View::Tuple(items) = self.view(args) else {
                 return Ok(None);

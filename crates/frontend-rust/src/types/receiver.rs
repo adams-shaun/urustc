@@ -96,7 +96,7 @@ impl Cx<'_> {
                     .source_role(crate::metadata::LANG_ROLE, role))
                 .is_some()
         };
-        (self.source_core() || self.k.hosted && self.k.imported.has_source_core())
+        self.knows_source_core()
             && [
                 (Lang::LegacyReceiver, "legacy_receiver"),
                 (Lang::Deref, "deref"),

@@ -1970,7 +1970,7 @@ impl Cx<'_> {
     /// Whether `ty` is sized under `owner` and `env`, normalizing any
     /// projection through `env`'s equalities when needed (`r14.rs`'s
     /// `T::Target` equated to `<T as Counted>::Base`).
-    fn sized_under(&mut self, owner: u32, env: &[TraitRef], ty: TyId) -> bool {
+    pub(super) fn sized_under(&mut self, owner: u32, env: &[TraitRef], ty: TyId) -> bool {
         if self.sized_in(owner, ty) {
             return true;
         }

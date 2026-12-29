@@ -94,6 +94,8 @@ packed type as an error by default
 All `repr` attributes of a type make one list of hints. If one
 [is there twice](../../validation/suite/rust-aggregate-layout/tests/spec/hosted-repeated-hints/main.rs),
 `repeated_reprs` warns at the first; two alignments are different hints.
+A [transparent union](../../validation/suite/rust-aggregate-layout/tests/spec/hosted-transparent-unions/main.rs)
+needs the feature `transparent_unions`, in a program as in a library.
 C enum layout uses a tag followed by a maximally sized,
 aligned payload union. An integer-representation enum uses a union of per-variant
 structs with the tag first. Combined C/integer hints use C payload placement with

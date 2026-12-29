@@ -1730,12 +1730,12 @@ impl Cx<'_> {
             }
             // A union is one record variant. rustc's E0784 and the
             // `transparent_unions` gate are checked at the item; the
-            // reference honors the feature in a source core alone
+            // reference honors the feature in a crate over a source core
             // (`MaybeUninit`; a plain crate declaring it is still
             // denied).
             ItemKind::Union { fields } => {
                 if repr.transparent
-                    && !(self.source_core() && self.feature(file, Feature::TransparentUnions))
+                    && !(self.knows_source_core() && self.feature(file, Feature::TransparentUnions))
                 {
                     return Err(self.error(file, node, TRANSPARENT_UNION));
                 }

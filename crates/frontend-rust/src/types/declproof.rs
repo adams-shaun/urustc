@@ -1757,6 +1757,7 @@ impl Cx<'_> {
             checked?;
         }
         self.check_source_drops()?;
+        self.check_rust_calls()?;
         self.check_contracts_early()?;
         // A family application's lifetime contract at a use yields to
         // every owner's other needs and the impl method contracts (the

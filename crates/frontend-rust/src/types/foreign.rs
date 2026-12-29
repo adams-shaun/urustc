@@ -24,6 +24,7 @@ use super::body::Body;
 use super::extent::census;
 use super::features::Feature;
 use super::infer::{T, View};
+use super::traits::Lang;
 use super::ty::{Region, TyId, TyKind};
 use super::{CastKind, Cx, INCOMPATIBLE, TResult, UNSUPPORTED, ty};
 use crate::literal::Literal;
@@ -43,6 +44,9 @@ const INTRINSIC: &str = "cannot coerce intrinsics to function pointers";
 pub const MUT_STATIC: &str = "mutable static access requires an unsafe context";
 /// A convention that no target of this compiler has, or no stable program.
 const UNSUPPORTED_ABI: &str = "unsupported callable ABI";
+/// (rustc E0277, or an error without a code for another count.)
+const RUST_CALL_INPUT: &str =
+    "functions with the \"rust-call\" ABI must take a single non-self tuple argument";
 /// One of another target (rustc E0570).
 const ABI_OF_OTHER_TARGET: &str = "this calling convention is not supported for the current target";
 pub const UNION_FIELD: &str = "union field access requires an unsafe context";
@@ -497,11 +501,11 @@ impl Cx<'_> {
     }
 
     /// Whether function `def` declares the `"rust-call"` convention as a
-    /// source core may: with `unboxed_closures` requested, a bodiless
+    /// crate over a source core may: with `unboxed_closures` requested, a bodiless
     /// member of the `fn_once`, `fn_mut` or `fn` language item, or any
-    /// function of a source core (rustc's feature gate: core's `AsyncFn`
-    /// traits and its callable impls for references). Any other is the
-    /// reference's unsupported ABI.
+    /// function of such a crate (rustc's feature gate: core's `AsyncFn`
+    /// traits, its callable impls for references, and a program's own).
+    /// Any other is the reference's unsupported ABI.
     fn declares_rust_call(&self, def: u32, file: u32, abi: NodeId, sig: FnSig) -> bool {
         let source = &self.k.files[file as usize];
         let rust_call = match source.ast.node(abi).kind {
@@ -513,7 +517,7 @@ impl Cx<'_> {
         };
         rust_call
             && self.feature(file, Feature::UnboxedClosures)
-            && (self.source_core()
+            && (self.knows_source_core()
                 || sig.body.is_none()
                     && self
                         .out
@@ -522,13 +526,56 @@ impl Cx<'_> {
                         .is_some_and(|t| t.lang.is_some_and(|l| l.callable_kind().is_some())))
     }
 
-    /// Whether pointer type ABI `abi` is `"rust-call"`, which a source
-    /// core requesting `unboxed_closures` may write
+    /// Checks that each `extern "rust-call"` function of the crate has one
+    /// input besides `self`, a sized tuple or a type that its assumptions
+    /// say is one: a call through a callable trait passes its arguments as
+    /// that tuple's items.
+    pub(super) fn check_rust_calls(&mut self) -> TResult<()> {
+        let calls = std::mem::take(&mut self.rust_calls);
+        if calls.is_empty() {
+            return Ok(());
+        }
+        let Some(tuple) = self.demand_lang_trait(Lang::Tuple, "tuple_trait") else {
+            return Ok(());
+        };
+        for def in calls {
+            let (file, node, item) = self.item_of(def);
+            let (ItemKind::Function(sig), Some((inputs, ..))) =
+                (item.kind, self.signature_parts(def))
+            else {
+                continue;
+            };
+            let ast = &self.k.files[file as usize].ast;
+            let params = ast.list(sig.params);
+            // Only `self` without a type is none of the inputs, as rustc's
+            // `has_implicit_self`.
+            let implicit = params.first().is_some_and(|&first| {
+                let first = ast.node(NodeId::from_index(first));
+                matches!(first.kind, Kind::Parameter { ty: None, .. })
+            });
+            let at = params.last().map_or(node, |&last| NodeId::from_index(last));
+            let takes_tuple = match inputs[usize::from(implicit)..] {
+                [input] => {
+                    let env = self.assumptions(def);
+                    self.proves(&env, tuple, &[input], &[], 0, file, at)?
+                        && self.sized_under(def, &env, input)
+                }
+                _ => false,
+            };
+            if !takes_tuple {
+                return Err(self.error(file, at, RUST_CALL_INPUT));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether pointer type ABI `abi` is `"rust-call"`, which a crate
+    /// over a source core requesting `unboxed_closures` may write
     /// (`ineffective-unstable-impl/source-rust-call`).
     pub(super) fn rust_call_pointer(&self, file: u32, abi: NodeId) -> bool {
         let source = &self.k.files[file as usize];
         self.feature(file, Feature::UnboxedClosures)
-            && self.source_core()
+            && self.knows_source_core()
             && matches!(source.ast.node(abi).kind, Kind::Literal(lit)
                 if matches!(source.ast.literal_value(&source.text, lit), Literal::Str("rust-call")))
     }

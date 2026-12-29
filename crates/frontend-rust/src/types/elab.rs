@@ -2913,6 +2913,9 @@ impl Cx<'_> {
             return Err(self.error(file, node, UNSUPPORTED));
         };
         let callable = self.callable(def, file, node, &item, sig)?;
+        if callable.c_abi == ty::Conv::RustCall {
+            self.rust_calls.push(def);
+        }
         let ast = &self.k.files[file as usize].ast;
         let impl_count = drop.map_or(0, |frame| frame.count);
         let mut lifetimes = match drop {
