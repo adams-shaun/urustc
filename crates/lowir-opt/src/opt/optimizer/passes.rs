@@ -2034,6 +2034,7 @@ fn finish_optimization_passes(
     // Sinking leaves an address on each of the two edges that joined tests
     // would share, but it also empties the block between other tests.
     changed = options.level >= 3 && join_tests(context, options)? || changed;
+    changed = run_pass(context, &super::bit_tests::TEST_LOW_BITS, c"test_low_bits")? || changed;
     let sink = if options.level >= 3 && context.program().target == Target::Linux {
         &super::code_sinking_cpp::SINK_BRANCH_VALUES
     } else {

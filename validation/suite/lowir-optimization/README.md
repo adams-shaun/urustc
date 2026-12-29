@@ -1315,6 +1315,13 @@ an address of loads and stores, compute it from the other one: an access adds a
 constant for free, while two pointers take two registers and a move in each
 round. In `apart` they move by different steps.
 
+In `802-a-branch-on-a-stored-flag` (`tests/regression/o2`), a branch reads the
+lowest bit of a byte. If only branches read that bit, give them the byte with a
+mask of 1. The mask then becomes part of the test, and the byte can stay in
+memory. A bit that is stored as well has to be made anyway (`kept`). Do this
+late, as other rules look for the truncation. A branch of WebAssembly takes 32
+bits, so cut a 64-bit number there first.
+
 In `750-a-variant-found-by-a-mask`, the number of an enum's variant is computed
 from a tag without a branch: `tag - 250` where that is below 2, and 2 anywhere
 else. This is a function in a few pieces, each of them a constant or the tag

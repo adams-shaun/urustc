@@ -21,6 +21,8 @@ pub mod allocation_origins_h;
 pub mod bit_recurrences_cpp;
 #[path = "opt/bit_recurrences.rs"]
 pub mod bit_recurrences_h;
+#[path = "opt/bit_tests.rs"]
+mod bit_tests;
 #[path = "opt/block_lanes.rs"]
 pub mod block_lanes_cpp;
 #[path = "opt/function_ir/borrowed.rs"]
