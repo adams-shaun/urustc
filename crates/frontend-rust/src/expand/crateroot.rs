@@ -72,6 +72,18 @@ pub(super) fn root_attributes(
             }
         };
         if item.path.is_word(forest, &root.text, "recursion_limit") {
+            // The limit counts before any macro call expands, this one too.
+            if let AttrInput::Value { first, after } = item.input
+                && after != first + 1
+                && config.session.is_some()
+            {
+                return Err(ExpandError {
+                    file,
+                    offset: forest.node(first).span.lo,
+                    message: super::attrs::ATTR_VALUE.into(),
+                    notes: Vec::new(),
+                });
+            }
             limit = limit.or_else(|| value(item)?.parse::<u32>().ok());
         } else if item.path.is_word(forest, &root.text, "crate_name") {
             let offset = effect.attr.span.lo;

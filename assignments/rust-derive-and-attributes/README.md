@@ -36,6 +36,11 @@ jointness across host token conversions.
 - **Attributes of an invocation.** Those of `m!(..);` are read before it
   expands and then dropped. Reject [a value that is not a literal](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-invocation-values/main.rs)
   there, such as `#[doc = concat!("a", "b")]`, which expands on any other item.
+- **Attribute values.** The value after `=` is an expression that must
+  [expand to a literal](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-attribute-values/main.rs),
+  whatever the attribute is and even if nothing reads it. A macro call there
+  resolves in the scope of the item, and that of a module inside the module.
+  `#![recursion_limit]` counts before any expansion, so it takes no call.
 - **Derives.** A procedural derive keeps its item and appends each member's
   output after it, in list order. The derive sees the item configured: a field
   or variant whose `cfg` fails is gone with its comma, and nested `cfg_attr`s

@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2021",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-attribute-values/main.rs",
+  "source_sha256": "b10b79af44491ac51ce6d89afb117bb117324964cf0ebfd5219606561b10484f",
+  "opponents": [
+    {
+      "cfg": "later",
+      "oracle": "unresolved macro is not in textual scope or path scope"
+    },
+    {
+      "cfg": "sum",
+      "oracle": "attribute value requires a string literal"
+    },
+    {
+      "cfg": "name",
+      "oracle": "attribute value requires a string literal"
+    },
+    {
+      "cfg": "number",
+      "oracle": "attribute value requires a string literal"
+    },
+    {
+      "cfg": "tool",
+      "oracle": "attribute value requires a string literal"
+    },
+    {
+      "cfg": "ignored",
+      "oracle": "attribute value requires a string literal"
+    },
+    {
+      "cfg": "called",
+      "oracle": "unresolved macro is not in textual scope or path scope"
+    }
+  ],
+  "stdout": "3\n"
+}

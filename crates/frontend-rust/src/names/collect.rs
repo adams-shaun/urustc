@@ -831,22 +831,40 @@ impl Collector {
         Ok(())
     }
 
+    /// Lists the values of attributed node `outer`'s attributes that are to
+    /// become literals, for a rustc command line. Macro calls on a module
+    /// are resolved inside it, so they wait until it is `entered`.
+    fn open_values(&mut self, ctx: Ctx, outer: NodeId, entered: bool) -> Result<(), NameError> {
+        if !(self.pa8.as_deref()).is_some_and(|state| state.config.session.is_some()) {
+            return Ok(());
+        }
+        let textual = self.textual;
+        let (k, state) = self.state();
+        let source = &k.files[ctx.file as usize];
+        let (ast, text) = (&source.ast, source.text.as_str());
+        if !crate::expand::values::has_open(ast, outer) {
+            return Ok(());
+        }
+        let mut owned = outer;
+        while let Kind::Attributed { owned: inner, .. } = ast.node(owned).kind {
+            owned = inner;
+        }
+        let module = matches!(ast.node(owned).kind,
+            Kind::Item(id) if matches!(ast.item(id).kind, ItemKind::Module { .. }));
+        if module != entered {
+            return Ok(());
+        }
+        state
+            .open_values((ast, text), ctx, (outer, textual))
+            .map_err(|error| NameError::new(ctx.file, error.offset, error.message))
+    }
+
     /// `ctx` under attributed node `outer` once its `#[deprecated]` and
     /// lint attributes are checked (expansion only): the reference parses
     /// a node's attributes as collection reaches it, and the first error
     /// by attribute is reported.
     fn attributed(&mut self, ctx: Ctx, outer: NodeId) -> Result<Ctx, NameError> {
-        if (self.pa8.as_deref()).is_some_and(|state| state.config.session.is_some()) {
-            let textual = self.textual;
-            let (k, state) = self.state();
-            let source = &k.files[ctx.file as usize];
-            let (ast, text) = (&source.ast, source.text.as_str());
-            if crate::expand::values::documents(ast, text, outer) {
-                state
-                    .documentation((ast, text), ctx, (outer, textual))
-                    .map_err(|error| NameError::new(ctx.file, error.offset, error.message))?;
-            }
-        }
+        self.open_values(ctx, outer, false)?;
         if let Some(state) = self.pa8.as_deref() {
             use crate::lints::lintattrs;
             use crate::sysroot::deprecation;
@@ -1776,6 +1794,14 @@ impl Collector {
             assoc: Assoc::None,
             lint: ctx.lint,
         };
+        if outer != node {
+            let own = Ctx {
+                file: ctx.file,
+                unit: ctx.unit,
+                ..inner
+            };
+            self.open_values(own, outer, true)?;
+        }
         if self.pa8.is_some() {
             let textual = self.textual;
             let (k, state) = self.state();

@@ -2,9 +2,10 @@
 //! item's `link_name`, `export_name` or `link_section` spells, the message
 //! of its `deprecated` or `must_use`, or the role its `lang` or
 //! `rustc_diagnostic_item` names, which may be a macro call or a
-//! substituted fragment. For the crate of a rustc command line also
-//! documentation that a macro call gives: nothing here reads the text, but
-//! the call names a macro and maybe a crate, and `include_str!` a file.
+//! substituted fragment. For the crate of a rustc command line the value
+//! of every other attribute is one too, of documentation above all: nothing
+//! here reads the text, but a call in it names a macro and maybe a crate,
+//! and `include_str!` a file.
 //!
 //! Collection lists such a value where it reaches its owner. Once the
 //! collection is done its tokens parse as an expression of their own,
@@ -81,31 +82,68 @@ pub(super) fn expanding(forest: &Forest, src: &str, attr: &Attr) -> Option<(u32,
         .then_some((first, after))
 }
 
-/// Whether an attribute of `node` may have documentation that a macro
-/// call gives.
-pub(crate) fn documents(ast: &Ast, src: &str, node: NodeId) -> bool {
+/// Whether a token of kind `kind` is a literal, `true` and `false` aside.
+fn is_literal(kind: TokenKind) -> bool {
+    matches!(
+        kind,
+        TokenKind::Integer
+            | TokenKind::Float
+            | TokenKind::Char
+            | TokenKind::Byte
+            | TokenKind::Str
+            | TokenKind::RawStr
+            | TokenKind::ByteStr
+            | TokenKind::RawByteStr
+            | TokenKind::CStr
+            | TokenKind::RawCStr
+    )
+}
+
+/// Whether an attribute of `node` may have a value that is no written
+/// literal: a macro call, what a macro captured or an error.
+pub(crate) fn has_open(ast: &Ast, node: NodeId) -> bool {
     let Kind::Attributed { first, end, .. } = ast.node(node).kind else {
         return false;
     };
     let forest = ast.attr_forest();
-    let calls = |id: u32| {
-        let is_doc = forest.node(id).kind == NodeKind::Token(TokenKind::Ident)
-            && &src[forest.node(id).span.range()] == "doc";
-        is_doc
-            && forest.node(id + 1).is_punct(Punct::Eq)
-            && matches!(
-                forest.node(id + 2).kind,
-                NodeKind::Token(TokenKind::Ident | TokenKind::Punct(Punct::PathSep))
-            )
+    let open = |id: u32| {
+        forest.node(id).is_punct(Punct::Eq)
+            && !matches!(forest.node(id + 1).kind, NodeKind::Token(kind) if is_literal(kind))
     };
-    // `# [ doc = NAME ! ( ) ]` at least.
+    // `# [ name = value ]` at least.
     (ast.attr_captures()[first as usize..end as usize].iter())
-        .any(|c| c.after > c.first + 6 && (c.first..c.after - 3).any(calls))
+        .any(|c| c.after > c.first + 4 && (c.first + 3..c.after - 1).any(open))
 }
 
+/// The attributes whose values [`State::attribute_values`] lists.
+const LISTED: [&str; 7] = [
+    "deprecated",
+    "export_name",
+    "lang",
+    "link_name",
+    "link_section",
+    "must_use",
+    DIAGNOSTIC,
+];
+
 impl State {
-    /// Lists the macro calls that give attributed node `node` documentation.
-    pub(crate) fn documentation(
+    /// Whether token node `at` in the attributes of unit `file` is a literal
+    /// as written or captured.
+    fn is_literal(&self, file: u32, ast: &Ast, src: &str, at: u32) -> bool {
+        let node = ast.attr_forest().node(at);
+        let captured = self.captured_token(file, src, node);
+        match captured.as_ref().unwrap_or(node).kind {
+            NodeKind::Token(TokenKind::Ident) => {
+                matches!(&src[node.span.range()], "true" | "false")
+            }
+            NodeKind::Token(kind) => is_literal(kind),
+            _ => false,
+        }
+    }
+
+    /// Lists the values of attributed node `node`'s other attributes that
+    /// are to become literals: rustc expands the value of every one.
+    pub(crate) fn open_values(
         &mut self,
         (ast, src): (&Ast, &str),
         ctx: Ctx,
@@ -115,8 +153,11 @@ impl State {
         for effect in self.effective_attrs(ast, src, ctx.file, node)?.iter() {
             if let AttrKind::Normal(item) = effect.attr.kind
                 && let AttrInput::Value { first, after } = item.input
-                && after > first + 1
-                && item.path.is_word(forest, src, "doc")
+                && first < after
+                && !LISTED
+                    .iter()
+                    .any(|name| item.path.is_word(forest, src, name))
+                && !(after == first + 1 && self.is_literal(ctx.file, ast, src, first))
             {
                 self.found_values.push(ValueWork {
                     ctx,
