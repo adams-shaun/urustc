@@ -3040,6 +3040,24 @@ impl super::Typed {
         self.bind_equalities_at(self_def, params, out, nx, (&mut Work::new(), 1));
     }
 
+    /// [`Self::bind_equalities`] under the assumptions `env`.
+    pub(super) fn bind_equalities_under(
+        &mut self,
+        self_def: u32,
+        params: &[u32],
+        out: &mut [TyId],
+        env: &[TraitRef],
+    ) {
+        let nx = Norm {
+            imp: None,
+            env: Some(env),
+            regions: false,
+            bound: self.types.keeps_binders(),
+            binders: 0,
+        };
+        self.bind_equalities_at(self_def, params, out, nx, (&mut Work::new(), 1));
+    }
+
     /// [`Self::bind_equalities`] under normalization `nx`, `depth`
     /// definitions deep. A cyclic or growing equality (`where
     /// Flat<Flat<I>>: It<Item = U>`) overflows: it binds nothing and the

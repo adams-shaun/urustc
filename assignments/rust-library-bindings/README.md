@@ -225,6 +225,10 @@ actual source signatures and selected bodies.
   an attempted override. Carry a specializing impl's parent, generic
   substitution and written method defaultness. Fresh clients use inherited
   methods and associated types through the provider's checked impls.
+  A type parameter of the parent may be fixed by an associated type alone, as
+  `T` in `impl<'a, I: Iterator<Item = &'a T>, T: 'a> Iterator for Copies<I>`.
+  Where `I` is still a parameter, find `T` through
+  [the conditions of the specializing impl](../../validation/suite/rust-library-bindings/tests/spec/hosted-specialized-impls-inherit-by-equality/copies.rs).
   Preserve both specialization-trait policies on their defining trait
   headers. Check the client's feature request when it supplies a new
   implementation of an imported always-applicable trait. When instantiating an

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-specialized-impls-inherit-by-equality/copies.rs": "dfa107af0054c08ae579f98e167ee61ecc9d9c62a963fcc89709a8a200c5a1ad",
+    "spec/hosted-specialized-impls-inherit-by-equality/main.rs": "3f52b2f9cb2506c7c274ebaa5c5e1e9ad0eb862c199e09f4cb0ef48a979c38a5"
+  },
+  "guests": [
+    {
+      "name": "copies",
+      "edition": "2024",
+      "source": "spec/hosted-specialized-impls-inherit-by-equality/copies.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-specialized-impls-inherit-by-equality/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "owned_items",
+      "oracle": "no applicable method for this receiver"
+    },
+    {
+      "cfg": "not_default",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "counts_text",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "103 2\nSome(3) Some(\"one\") 3000\n3 8\n"
+}

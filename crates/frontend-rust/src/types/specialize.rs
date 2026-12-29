@@ -162,7 +162,24 @@ impl super::Typed {
         if out.contains(&NONE) {
             self.bind_equalities(self_def, &params, &mut out);
         }
-        Some((at, out))
+        // At `imp`'s own header its predicates hold: `I: Iterator<Item = &'a
+        // T>` fixes the parent's `T` though `I` is a parameter.
+        if out.contains(&NONE) {
+            let own = &self.traits.impls[imp as usize];
+            let (own_def, header) = (own.self_def, self.types.list(own.tref.targs));
+            if (header.iter().zip(goal))
+                .all(|(&t, &g)| super::assoc::same_erased(&self.types, t, g))
+            {
+                let env: Vec<_> = self
+                    .traits
+                    .preds_of(own_def)
+                    .iter()
+                    .map(|p| p.tref)
+                    .collect();
+                self.bind_equalities_under(self_def, &params, &mut out, &env);
+            }
+        }
+        (kind != Item::Assoc || !out.contains(&NONE)).then_some((at, out))
     }
 
     /// Among several impls matching a projection's goal before the
