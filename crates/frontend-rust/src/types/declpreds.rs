@@ -675,24 +675,25 @@ impl Cx<'_> {
         lifetimes: &[(u32, u32)],
         (normal, unnormalized, outlives): ClauseEnv<'_>,
     ) -> TResult<()> {
-        // Each written type's innermost binder: a bound's own is listed
-        // before its clause's.
-        let mut binders = Vec::new();
+        // Each written type's binders, the outermost, listed last, first.
+        let mut binders: Vec<Vec<u32>> = Vec::new();
         if !quantified.is_empty() {
-            binders.resize(written.len(), None);
+            binders.resize(written.len(), Vec::new());
             for &(from, to, own) in quantified.iter().rev() {
-                binders[from..to].fill(Some(own));
+                let own = self.binder_lifetimes(file, own);
+                binders[from..to]
+                    .iter_mut()
+                    .for_each(|b| b.extend_from_slice(&own));
             }
         }
         let mut assumed = None;
         for (i, &(subject, at)) in written.iter().enumerate() {
-            let own = binders.get(i).copied().flatten();
-            let binder = own.map(|own| self.binder_lifetimes(file, own));
+            let binder = binders.get(i).filter(|own| !own.is_empty());
             let mut nodes = Vec::new();
             let mut uses = {
                 let mut lower = Lower::new(file, Mode::Signature, None, &mut nodes);
                 lower.declare(lifetimes.to_vec());
-                if let Some(own) = &binder {
+                if let Some(own) = binder {
                     lower.quantifier = Some((own.clone(), lower.frame_depth()));
                 }
                 lower.nominal = Some(Vec::new());
@@ -773,15 +774,72 @@ impl Cx<'_> {
     ) {
         let from = written.len();
         self.bound_roots(file, bound, written);
+        if written.len() == from {
+            return;
+        }
+        // The bounds of its constraints first, which are inside its own.
+        let ast = &self.k.files[file as usize].ast;
+        let Kind::Bound { value, .. } = ast.node(bound).kind else {
+            return;
+        };
+        for a in self.path_args(file, value) {
+            let Kind::Constraint { bounds, .. } = ast.node(a).kind else {
+                continue;
+            };
+            for &b in ast.list(bounds) {
+                self.nested_binders(file, NodeId::from_index(b), (from, written), quantified);
+            }
+        }
         if let Kind::Bound {
             has_binder: true,
             binders,
             ..
-        } = self.k.files[file as usize].ast.node(bound).kind
-            && written.len() > from
+        } = ast.node(bound).kind
         {
             quantified.push((from, written.len(), binders));
         }
+    }
+
+    /// Adds the binder of `bound`, a constraint's bound, and those of its own
+    /// constraints' to `quantified`, for the types `written` in them since
+    /// `from`.
+    fn nested_binders(
+        &self,
+        file: u32,
+        bound: NodeId,
+        (from, written): (usize, &[(NodeId, Site)]),
+        quantified: &mut Vec<(usize, usize, crate::syntax::ListId)>,
+    ) {
+        let ast = &self.k.files[file as usize].ast;
+        let mut stack = vec![bound];
+        let mut found = Vec::new();
+        while let Some(bound) = stack.pop() {
+            let Kind::Bound {
+                value,
+                has_binder,
+                binders,
+                ..
+            } = ast.node(bound).kind
+            else {
+                continue;
+            };
+            for a in self.path_args(file, value) {
+                if let Kind::Constraint { bounds, .. } = ast.node(a).kind {
+                    stack.extend(ast.list(bounds).iter().map(|&b| NodeId::from_index(b)));
+                }
+            }
+            if !has_binder {
+                continue;
+            }
+            let all = ast.node(bound).span;
+            for (at, &(root, _)) in written.iter().enumerate().skip(from) {
+                let own = ast.node(root).span;
+                if all.lo <= own.lo && own.hi <= all.hi {
+                    found.push((at, at + 1, binders));
+                }
+            }
+        }
+        quantified.extend(found.into_iter().rev());
     }
 
     /// The outermost projection types written in bound `bound`, each

@@ -2367,6 +2367,9 @@ impl Cx<'_> {
             }
             // A where-clause binder scopes its subject and bounds.
             let own = binder.map(|b| self.binder_lifetimes(file, b));
+            if own.is_some() {
+                self.check_clause_binders(file, &bound_nodes)?;
+            }
             let outer = self.open_quantifier(own);
             let done = self.push_where_bounds(file, lifetimes, subject, &bound_nodes);
             self.close_quantifier(outer);
@@ -2456,14 +2459,15 @@ impl Cx<'_> {
         let Some(own) = self.bound_binder(file, bound)? else {
             return self.push_trait_bound_in(file, lifetimes, subject, (bound, value, trait_def));
         };
+        let within = self.quantifier.is_some();
         let outer = self.open_quantifier(Some(own));
-        // The subject, lowered outside the binder, sits under it; a new
-        // shifted one interns after the bound's constraint values
+        // The subject, lowered outside the binder (but under one it adds
+        // to), sits under it; a new shifted one interns after the bound's constraint values
         // (`result-captured-owner`: `type Item: for<'a> A<'a, Out = (&'a
         // u8, &'x u8)>` in `trait Family<'x>` interns `&'^1_0 u8` and the
         // tuple before `<Self as Family<'^1_0>>::Item`).
         let subject = match subject.as_canon() {
-            Some(t) => {
+            Some(t) if !within => {
                 let mark = self.out.types.mark();
                 let mut shifted = self.canonical_subject(t);
                 if shifted as usize >= mark.types() {
@@ -2473,7 +2477,7 @@ impl Cx<'_> {
                 }
                 T::canon(shifted)
             }
-            None => subject,
+            _ => subject,
         };
         let done = self.push_trait_bound_in(file, lifetimes, subject, (bound, value, trait_def));
         self.close_quantifier(outer);

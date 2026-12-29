@@ -413,12 +413,15 @@ impl Cx<'_> {
         ) else {
             return;
         };
-        // A binder scopes the constraints too. (One inside another is an
-        // error.)
-        let own = self.scoping_binder(file, bound);
-        let opened = own.is_some() && lower.quantifier.is_none();
-        if opened {
-            lower.quantifier = own.map(|own| (own, lower.frame_depth()));
+        // A binder scopes the constraints too, a constraint's bound's with
+        // the one around it.
+        let around = lower.quantifier.clone();
+        match (self.scoping_binder(file, bound), &mut lower.quantifier) {
+            (Some(own), None) => lower.quantifier = Some((own, lower.frame_depth())),
+            (Some(own), Some((active, _))) if own.iter().any(|d| !active.contains(d)) => {
+                active.extend(own);
+            }
+            _ => {}
         }
         let active = lower.quantifier.as_ref().map(|q| q.0.clone());
         let outer = self.open_quantifier(active);
@@ -452,9 +455,7 @@ impl Cx<'_> {
             }
         }
         self.close_quantifier(outer);
-        if opened {
-            lower.quantifier = None;
-        }
+        lower.quantifier = around;
     }
 
     /// Adds what a use of a member of trait `def` requires of the associated

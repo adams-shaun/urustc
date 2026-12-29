@@ -75,6 +75,12 @@ declares. With `trait Owned: for<'a> Decode<'a>`, the bound `T: Owned<Error =
 Failed>` states the equality for every `'a`. The shorthand `T::Error` names no
 single lifetime: infer it in a body and reject the shorthand in a signature.
 
+A constraint's bound can have a [binder of its own](../../validation/suite/rust-generic-bounds/tests/spec/hosted-binders-in-constraints/main.rs).
+`T: for<'a> Decode<'a, Error: for<'x> PartialEq<&'x u8>>` is one clause for the
+lifetimes of both binders, `for<'a, 'x> <T as Decode<'a>>::Error: PartialEq<&'x u8>`.
+Only a where-clause with a binder may not have another at a bound, as in `for<'a>
+T: for<'b> Decode<'b>`.
+
 A [supertrait](../../validation/suite/rust-generic-bounds/tests/spec/contracts/projected-supertrait-inputs/) can
 supply `for<'a> Accept<&'a Self::Input>`. When an inherited equality
 fixes `Input = Self`, a receiver of type `T` accepts `&T` at each

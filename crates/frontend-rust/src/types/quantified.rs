@@ -495,7 +495,9 @@ impl Cx<'_> {
     }
 
     /// The binder `bound`, a bound node, opens: `None` without one, else
-    /// its lifetimes; a binder inside another is an error.
+    /// its lifetimes. A constraint's bound inside another binder adds to
+    /// that one's: `for<'a> T: De<'a, Error: for<'x> Eq<&'x u8>>` is
+    /// `for<'a, 'x> <T as De<'a>>::Error: Eq<&'x u8>`.
     pub(super) fn bound_binder(
         &self,
         file: u32,
@@ -512,10 +514,18 @@ impl Cx<'_> {
         if !self.quantifiers {
             return Err(self.error(file, bound, super::traits::HIGHER_RANKED));
         }
-        if self.quantifier.is_some() {
-            return Err(self.error(file, bound, NESTED));
-        }
-        Ok(Some(self.binder_lifetimes(file, binders)))
+        let mut own = self.quantifier.clone().unwrap_or_default();
+        own.extend(self.binder_lifetimes(file, binders));
+        Ok(Some(own))
+    }
+
+    /// Reports the first of a quantified where-clause's `bounds` with a
+    /// binder of its own (rustc's E0316).
+    pub(super) fn check_clause_binders(&self, file: u32, bounds: &[u32]) -> super::TResult<()> {
+        let ast = &self.k.files[file as usize].ast;
+        let nested = (bounds.iter().map(|&b| NodeId::from_index(b)))
+            .find(|&b| matches!(ast.node(b).kind, Kind::Bound { has_binder, .. } if has_binder));
+        nested.map_or(Ok(()), |b| Err(self.error(file, b, NESTED)))
     }
 
     /// The lifetimes that bound `bound`'s own binder declares, or that of
