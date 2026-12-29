@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-clauses-on-associated-types/main.rs",
+  "source_sha256": "c827b9d2d483cded8a3fde1d9a31e13a137cf70bd1a36f37d120c0bdf0dc8628",
+  "opponents": [
+    {
+      "cfg": "supertrait",
+      "oracle": "trait argument does not satisfy its declaration requirements"
+    },
+    {
+      "cfg": "every_lifetime",
+      "oracle": "trait argument lifetime requirement is not satisfied: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "swapped",
+      "oracle": "trait argument does not satisfy its declaration requirements"
+    },
+    {
+      "cfg": "impl_",
+      "oracle": "trait implementation does not satisfy the trait's requirements"
+    }
+  ],
+  "stdout": "true true\n[4, 4] 2\n0\n"
+}

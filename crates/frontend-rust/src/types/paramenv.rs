@@ -700,7 +700,6 @@ impl Cx<'_> {
             if decl.assoc.is_empty() {
                 continue;
             }
-            let self_term = decl.self_term;
             let assoc = decl.assoc.clone();
             let mut implied: Vec<TraitRef> = Vec::new();
             for &d in &assoc {
@@ -717,12 +716,10 @@ impl Cx<'_> {
                 }
                 implied.extend(self.out.traits.preds_of(d).iter().map(|p| p.tref));
             }
+            let formal = self.trait_of_self(t);
             for p in self.out.traits.preds_of(r.def) {
                 let subject = self.out.types.list(p.tref.targs).first().copied();
-                if let Some(TyKind::Projection { targs, .. }) =
-                    subject.map(|s| self.out.types.kind(s))
-                    && self.out.types.list(targs).first() == Some(&self_term)
-                {
+                if subject.is_some_and(|s| self.bounds_own_member(s, &assoc, formal)) {
                     implied.push(p.tref);
                 }
             }
@@ -1174,6 +1171,29 @@ impl Cx<'_> {
         self.env_cache.subst = subst;
         self.env_cache.raw_args = raw_args;
         out
+    }
+
+    /// Whether a trait's where-clause on `subject` is a bound of one of the
+    /// trait's associated types `assoc`, and so implied: the subject is
+    /// `<Self as Trait<..>>::Out` with the trait's own parameters
+    /// (`formal`), or a projection of it. rustc's
+    /// `remap_gat_vars_and_recurse_into_nested_projections`; any other
+    /// clause is owed where the trait is named.
+    fn bounds_own_member(&self, mut subject: TyId, assoc: &[u32], formal: TraitRef) -> bool {
+        let types = &self.out.types;
+        while let TyKind::Projection {
+            def, args, targs, ..
+        } = types.kind(subject)
+        {
+            if assoc.contains(&def) && (args, targs) == (formal.args, formal.targs) {
+                return true;
+            }
+            let Some(&inner) = types.list(targs).first() else {
+                return false;
+            };
+            subject = inner;
+        }
+        false
     }
 
     /// The value `decisions` give template projection `t` under `sub`

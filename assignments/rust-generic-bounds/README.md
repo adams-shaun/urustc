@@ -87,6 +87,14 @@ such as `for<'a> <L as Lend<'a>>::Item: Tag` proves it with `'z` for `'a`. The
 same holds for `Copy`: under `L: for<'a> Lend<'a, Item: Copy>` a value of type
 `<L as Lend<'z>>::Item` is copied, not moved.
 
+A trait's clause on [one of its own associated types](../../validation/suite/rust-generic-bounds/tests/spec/hosted-clauses-on-associated-types/main.rs)
+is a bound of that type, which every use of the trait assumes: `where Self::Part:
+Shape, <Self::Part as Shape>::Unit: Copy` with `type Part`. This holds only for
+the trait applied to its own parameters. A clause on a supertrait's associated
+type, or one such as `for<'b> <Self as Lend<'b>>::Item: Clone` in `trait
+Lend<'a>`, has to be proved wherever the trait is named. A constraint in the
+supertrait list, `trait Copied: Shape<Unit: Copy>`, is assumed.
+
 A [supertrait](../../validation/suite/rust-generic-bounds/tests/spec/contracts/projected-supertrait-inputs/) can
 supply `for<'a> Accept<&'a Self::Input>`. When an inherited equality
 fixes `Input = Self`, a receiver of type `T` accepts `&T` at each
