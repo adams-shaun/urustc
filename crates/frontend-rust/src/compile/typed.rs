@@ -242,6 +242,9 @@ pub(super) fn compile(
         )?;
         lints::knownpanics::report_late(linter, std::mem::take(&mut program.late))
             .map_err(|error| report::lint(expanded, error))?;
+        if let Some(error) = linter.after_constants.take() {
+            return Err(report::lint(expanded, error));
+        }
         return kept(expanded, typed);
     }
     // No phase after the loan check reads the checked-only bodies; the
@@ -282,7 +285,10 @@ pub(super) fn compile(
     )?;
     lints::knownpanics::report_late(linter, std::mem::take(&mut lowered.0.late))
         .map_err(|error| report::lint(expanded, error))?;
-    let linter = checked_linter.expect("a linted crate");
+    let mut linter = checked_linter.expect("a linted crate");
+    if let Some(error) = linter.after_constants.take() {
+        return Err(report::lint(expanded, error));
+    }
     let checked = (typed, linter, deprecations, promoted);
     finish(expanded, checked, lowered, request, (host, out))
 }

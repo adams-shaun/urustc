@@ -6,6 +6,9 @@
   "also_test_installed_o3": true,
   "source": "spec/hosted-asm-labels/main.rs",
   "source_sha256": "be6ef18f21089b64931ba1460f477e717c6126ec31db93ab963d09416af4643d",
+  "required_cpu_features": [
+    "sse2"
+  ],
   "opponents": [
     {
       "cfg": "named",

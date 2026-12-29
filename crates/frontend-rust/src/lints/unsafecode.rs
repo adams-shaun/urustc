@@ -5,6 +5,7 @@
 //! edition before 2024 lets stand without it. A constant has no symbol whose
 //! name `#[no_mangle]` could keep: `no_mangle_const_items`.
 
+use super::linkage::UNSAFE_WRAPPER;
 use super::nodes::{self, Nodes};
 use super::targets::{self, Reader};
 use super::{LResult, Lint, LintError, Linter, node_key};
@@ -46,7 +47,11 @@ impl Reader<'_, '_> {
             let named = self.ast.attr_forest().node(item.path.lo).span.lo;
             let (state, k) = (&self.linter.expanded.state, self.linter.k);
             if since == Since::Always || state.edition_at(k, self.file, named).at_least_2024() {
-                return self.error(named, OUTSIDE);
+                let message = match since {
+                    Since::Always => OUTSIDE.to_owned(),
+                    Since::Edition2024 => format!("{OUTSIDE}: {UNSAFE_WRAPPER}"),
+                };
+                return self.error(named, message);
             }
             self.lint(Lint::UnsafeAttrOutsideUnsafe, named, OUTSIDE);
         }

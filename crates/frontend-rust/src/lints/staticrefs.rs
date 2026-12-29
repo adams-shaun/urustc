@@ -126,7 +126,9 @@ pub fn check_body_lints(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
 
 /// The late lint pass's call lints: each body's invalid atomic orderings,
 /// null arguments and implicit autorefs of raw pointer places, per
-/// closure unit in that order (see the module docs).
+/// closure unit in that order (see the module docs). An error in a constant
+/// or static waits until they are evaluated ([`Linter::after_constants`]):
+/// rustc reports first what evaluation finds.
 pub fn check_call_lints(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
     let mut found = Vec::new();
     let mut add = |lint, message, calls: Vec<(u64, u32)>| {
@@ -168,14 +170,19 @@ pub fn check_call_lints(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
     let bodies = typed
         .functions
         .iter()
-        .map(|f| (f.def, f.body))
-        .chain(typed.initializers.iter().map(|i| (i.def, i.value)));
+        .map(|f| (f.def, f.body, false))
+        .chain(typed.initializers.iter().map(|i| (i.def, i.value, true)));
     let mut scratch = Scratch::default();
-    for (def, (file, root)) in bodies {
+    for (def, (file, root), evaluated) in bodies {
         if calls.files.binary_search(&file).is_ok() {
             let at = (def, file, NodeId::from_index(root), None);
             let sources = (&statics, &provenance, &calls);
-            check_body(linter, typed, sources, at, &[], &mut scratch)?;
+            match check_body(linter, typed, sources, at, &[], &mut scratch) {
+                Err(error) if evaluated && linter.k.hosted => {
+                    linter.after_constants.get_or_insert(error);
+                }
+                checked => checked?,
+            }
         }
     }
     Ok(())

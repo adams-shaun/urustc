@@ -337,6 +337,8 @@ const LIST_PARENS: &str = "attribute list requires parentheses";
 pub struct Linter<'a> {
     pub expanded: &'a Expanded,
     pub k: &'a Crate,
+    /// The first denied lint that waits for the evaluation of constants.
+    pub after_constants: Option<LintError>,
     /// The attribute owner of each attributed item node.
     wrappers: FxMap<u64, NodeId>,
     /// The levels at each definition asked for, an index into `kept`: most
@@ -470,6 +472,7 @@ impl<'a> Linter<'a> {
         Linter {
             expanded,
             k,
+            after_constants: None,
             wrappers,
             memo: FxMap::default(),
             kept: Vec::new(),
