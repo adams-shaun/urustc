@@ -605,8 +605,8 @@
     "test": "lowir-optimization/tests/regression/o3/804-copies-in-reverse-order.t",
     "path": "lowir-optimization/tests/regression/o3/500-vectorize-backward.ref",
     "before": "cb317dd356c62194b0f686788c22359d0bbcbd6e",
-    "after": "5ee60224cd9d98ee6cdd6c14117d6a0a132ef27b",
-    "reason": "An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. The sum of the loop that walks down gains a wide phi. The loop that shifts down tests its count against four once and masks what is left over, in place of two tests and a subtraction. The loop that reads upwards and writes downwards is wide too: it turns the lanes of each store round, behind a test that the ranges do not overlap. Within each range the order of accesses is unchanged."
+    "after": "f282aafda516a41281ac69608023b7fbd677deb3",
+    "reason": "An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. The sum of the loop that walks down gains a wide phi. The loop that shifts down tests its count against four once and masks what is left over, in place of two tests and a subtraction. The loop that reads upwards and writes downwards is wide too: it turns the lanes of each store round, behind a test that the ranges do not overlap. Within each range the order of accesses is unchanged. The fixed part of the index that goes down is added to the pointer before the loop, and a counter of its own goes down."
   },
   {
     "test": "lowir-optimization/tests/regression/o3/804-copies-in-reverse-order.t",
@@ -614,6 +614,20 @@
     "before": "734bb9a751becb36908b4f2aff4ec3304aede8c8",
     "after": "6bf67ba52d0384e5bc79453edd9525d402434e1a",
     "reason": "A comment only. It said that a loop with one access up and one down is refused, which is no longer so."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o2/805-fixed-parts-of-an-index.t",
+    "path": "lowir-optimization/tests/regression/o2/500-counter-offsets.ref",
+    "before": "8c0014266e34390cf1420eddbe30af54ebe56c21",
+    "after": "ab530ffc797e0606bc9f20a295dd706a31e7d63c",
+    "reason": "In `@tested` the test of the loop reads the counter too, so the counter cannot start at the sum. The invariant part of the index is now added to the pointer before the loop, and the addition in the loop goes there as well. The loads are the same."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o2/805-fixed-parts-of-an-index.t",
+    "path": "lowir-optimization/tests/regression/o3/500-vectorize-overlap.ref",
+    "before": "2cf4e325e98e9e0ee7df5b417e9d67e7c1d59fe3",
+    "after": "1e9799e7ad3e7fd86cf59d26c8cc7e09181f3d3b",
+    "reason": "In `@rows_of_one_object` the start of the source range is added to the address of the table once before the loop, not to the counter in each round. The loads, the stores and the test for an overlap are the same."
   },
   {
     "test": "lowir-optimization/tests/o3/712-paired-running-sums.t",

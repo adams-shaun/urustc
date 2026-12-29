@@ -890,6 +890,16 @@ ranges do not overlap, as `main` calls it with ranges that do. The sum in
 `products` keeps its order. `shorts` stays scalar, because one `pshufd` cannot
 reverse eight lanes.
 
+In `805-fixed-parts-of-an-index` (`tests/regression/o2`), the index of an access
+is a sum, and one part of it is the same in every round. Add that part to the
+pointer before the loop, so that the counter alone is the index. Copies that
+unrolling makes then differ by a constant, which an address holds for free. An
+index that goes down, as in `turned`, needs a second counter. In `total` the
+index counts bytes, and for a negative `%a` the new pointer lies before the
+object: it must not promise to stay inside. Leave a sum alone that something
+else reads, as in `within`, and an access that only some rounds reach, as in
+`some`.
+
 In `713-a-value-made-before-a-merged-test`, `first_byte` tests a length for
 zero and then for one. At O3, test it once. The block of the second test
 also makes a pointer that the next block loads through, so keep that value

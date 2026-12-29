@@ -325,37 +325,36 @@ function @rows_of_one_object(%k : i64, %n : i64) -> void [no_inline=yes] {
 
   block ^loop_preheader_2:
     %t12 = binary add i64 %n, -8
+    %t13 = index i32 @table, %k
     jump ^wide_loop_3
 
   block ^wide_loop_3:
-    %t13 = phi i64 [^loop_preheader_2: 0, ^wide_loop_3: %t23]
-    %t14 = binary add nowrap i64 %k, %t13
-    %t15 = index i32 @table, %t14
+    %t14 = phi i64 [^loop_preheader_2: 0, ^wide_loop_3: %t22]
+    %t15 = index i32 %t13, %t14
     %t16 = load v128 %t15
-    %t17 = index i32 @table, %t13
+    %t17 = index i32 @table, %t14
     store v128 %t16, %t17
-    %t18 = binary add nowrap i64 %t13, 4
-    %t19 = binary add nowrap i64 %k, %t18
-    %t20 = index i32 @table, %t19
-    %t21 = load v128 %t20
-    %t22 = index i32 @table, %t18
-    store v128 %t21, %t22
-    %t23 = binary add nowrap i64 %t13, 8
-    %t24 = cmp le i64 %t23, %t12
-    branch %t24, ^wide_loop_3, ^loop_exit_4
+    %t18 = binary add nowrap i64 %t14, 4
+    %t19 = index i32 %t15, 4
+    %t20 = load v128 %t19
+    %t21 = index i32 @table, %t18
+    store v128 %t20, %t21
+    %t22 = binary add nowrap i64 %t14, 8
+    %t23 = cmp le i64 %t22, %t12
+    branch %t23, ^wide_loop_3, ^loop_exit_4
 
   block ^loop_exit_4:
-    %t25 = cmp lt i64 %t23, %n
-    branch %t25, ^loop_preheader_5, ^done
+    %t24 = cmp lt i64 %t22, %n
+    branch %t24, ^loop_preheader_5, ^done
 
   block ^loop_preheader_5:
-    %t26 = phi i64 [^entry: 0, ^loop_preheader_1: 0, ^loop_exit_4: %t23]
+    %t25 = phi i64 [^entry: 0, ^loop_preheader_1: 0, ^loop_exit_4: %t22]
+    %t26 = index i32 @table, %k
     jump ^body
 
   block ^body:
-    %i = phi i64 [^loop_preheader_5: %t26, ^body: %next]
-    %j = binary add nowrap i64 %k, %i
-    %p = index i32 @table, %j
+    %i = phi i64 [^loop_preheader_5: %t25, ^body: %next]
+    %p = index i32 %t26, %i
     %v = load typed i32 %p
     %o = index i32 @table, %i
     store typed i32 %v, %o

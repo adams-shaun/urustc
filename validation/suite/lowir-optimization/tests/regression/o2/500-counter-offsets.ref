@@ -185,13 +185,13 @@ function @some_passes(%base : ptr, %step : i32, %row : i32, %n : i32) -> i64 [no
 }
 function @tested(%base : ptr, %row : i64, %n : i64) -> i64 [no_inline=yes] {
   block ^entry:
+    %t2 = index f64 %base, %row
     jump ^body
 
   block ^body:
     %at = phi i64 [^entry: 0, ^body: %at1]
     %t = phi i64 [^entry: 0, ^body: %t1]
-    %a = binary add i64 %row, %at
-    %p = index f64 %base, %a
+    %p = index f64 %t2, %at
     %v = load i64 %p
     %t1 = binary add i64 %t, %v
     %at1 = binary add i64 %at, 3

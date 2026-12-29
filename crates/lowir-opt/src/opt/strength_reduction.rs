@@ -480,23 +480,28 @@ impl StrengthReduction<'_, '_> {
         }
         Ok(())
     }
+    /// Whether the loop calls a function, which takes registers from its counters.
+    fn calls_in_each_round(&self, loop_id: u32) -> bool {
+        let body = &*self.c.body;
+        self.forest.loops[loop_id as usize].blocks.iter().any(|&b| {
+            let mut i = body.blocks[b as usize].first;
+            while let Some(inst) = body.instructions.get(i as usize) {
+                if inst.op == Opcode::Call && !rare_float_path(body, &self.c.cfg, b) {
+                    return true;
+                }
+                i = inst.next;
+            }
+            false
+        })
+    }
     fn reduce(&mut self, loop_id: u32) -> Result<(), BadAlloc> {
         crate::compat::cpp_try!(self.read_counters(loop_id, false));
         if self.counters.is_empty() {
             return Ok(());
         }
         self.scaled.clear();
-        let body_ref = &*self.c.body;
-        for &b in &self.forest.loops[loop_id as usize].blocks {
-            let mut i = (&body_ref.blocks)[b as usize].first;
-            while i != kNoId {
-                if (&body_ref.instructions)[i as usize].op == Opcode::Call
-                    && !rare_float_path(body_ref, &self.c.cfg, b)
-                {
-                    return Ok(());
-                }
-                i = (&body_ref.instructions)[i as usize].next;
-            }
+        if self.calls_in_each_round(loop_id) {
+            return Ok(());
         }
         for bi in 0..self.forest.loops[loop_id as usize].blocks.len() {
             let b = self.forest.loops[loop_id as usize].blocks[bi];
@@ -607,6 +612,9 @@ impl StrengthReduction<'_, '_> {
         }
         if self.c.level >= 3 && is_wasm(self.c.program().target) && self.has_two_counters(l.header)
         {
+            return true;
+        }
+        if self.indexes_a_sum(loop_id) && !self.calls_in_each_round(loop_id) {
             return true;
         }
         {
@@ -1394,6 +1402,7 @@ impl StrengthReduction<'_, '_> {
         for loop_id in (0..self.forest.loops.len() as u32).rev() {
             if self.forest.loops[loop_id as usize].preheader != kNoId {
                 crate::compat::cpp_try!(self.reduce(loop_id));
+                self.move_fixed_index_parts(loop_id)?;
             }
         }
         crate::compat::cpp_try!(self.read_uses());
@@ -2124,3 +2133,5 @@ pub fn lower_wide_indexes(context: &mut FunctionContext) -> Result<bool, BadAllo
 
 #[path = "strength_reduction/counters_in_step.rs"]
 mod counters_in_step;
+#[path = "strength_reduction/fixed_index_parts.rs"]
+mod fixed_index_parts;

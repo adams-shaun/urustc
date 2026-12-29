@@ -1,0 +1,11 @@
+# explicit-outcomes
+
+# No sum of the counter and a fixed part is left in the loops.
+none(/binary (add|sub) i64 %[an], /) in @turned
+none(/binary (add|sub) i64 %[ab], /) in @total
+none(/binary mul nowrap/) in @total
+# The sum is needed for the test.
+count(/binary add i64 %a, /) == 1 in @within
+none(/index i32 %x, %a/) in @within
+# Before the loop there is no need for the pointer yet.
+count(/binary add i64 %a, /) == 1 in @some
