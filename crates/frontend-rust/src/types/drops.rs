@@ -769,6 +769,19 @@ impl Cx<'_> {
         Ok(())
     }
 
+    /// Whether function `user` may not name `method`: one of the library's
+    /// `Drop`, but in that trait itself. What is destroyed by a call would be
+    /// again at the end of its scope.
+    pub(super) fn is_destructor_use(&self, method: u32, user: u32) -> bool {
+        let traits = &self.out.traits;
+        let source = self.drops.source_trait;
+        let of = |def: u32| {
+            let at = traits.member_of.get(&def);
+            at.map_or(NONE, |&at| traits.decls[at as usize].def)
+        };
+        source != NONE && of(method) == source && of(user) != source
+    }
+
     /// Whether a value path names the destructor method: an associated
     /// `drop` of a Drop impl's `Self`, a destructor's aggregate or the
     /// `Drop` trait.

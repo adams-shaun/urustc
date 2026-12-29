@@ -23,7 +23,10 @@ a mutable reference receiver, unit result and the Rust calling convention.
 Validate receiver lifetimes, implied bounds, duplicate implementations and the
 incompatibility of `Copy` with custom destruction. An implementation cannot
 specialize lifetimes or require stronger bounds than its target type.
-Direct calls to or extraction of the destructor method are rejected. General
+Direct calls to or extraction of the destructor method are rejected. In a hosted
+program, this holds for
+[the destructors of the library's types](../../validation/suite/rust-drop/tests/spec/hosted-library-destructors-stay-automatic/main.rs)
+and of a type parameter too: `list.drop()` would free the list twice. General
 trait/inherent methods and type/const-generic instances remain rust-generics–rust-trait-solving work.
 
 A custom destructor runs before automatic destruction of its fields. Struct

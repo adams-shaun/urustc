@@ -1424,6 +1424,9 @@ impl Body<'_, '_> {
         if !defer && !view_pick {
             self.intern_probe_steps(probes);
         }
+        if self.cx.is_destructor_use(c.method, self.def) {
+            return Err(self.error(node, super::drops::EXPLICIT_CALL));
+        }
         let general = freshens.map(|(at, own)| self.freshened_self(at, own));
         // The semantic view interns the adjusted receiver once the
         // callee is instantiated (an inherent probe interns none). A

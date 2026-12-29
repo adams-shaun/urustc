@@ -64,6 +64,9 @@ impl<'c, 'a> Body<'c, 'a> {
             },
         };
         if prefix.is_some() {
+            if self.cx.is_destructor_use(def, self.def) {
+                return Err(self.error(node, super::drops::EXPLICIT_CALL));
+            }
             self.stable_path(node, def)?;
         }
         // An associated item or variant a procedural macro named at

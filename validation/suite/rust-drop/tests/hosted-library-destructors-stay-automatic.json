@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-library-destructors-stay-automatic/main.rs",
+  "source_sha256": "cf637ab7feb236b77b92f237b606dd19a6895588d03d657119b471fb58c38fb6",
+  "opponents": [
+    {
+      "cfg": "by_path",
+      "oracle": "explicit destructor calls or function values are forbidden"
+    },
+    {
+      "cfg": "by_method",
+      "oracle": "explicit destructor calls or function values are forbidden"
+    },
+    {
+      "cfg": "through_a_box",
+      "oracle": "explicit destructor calls or function values are forbidden"
+    },
+    {
+      "cfg": "as_a_value",
+      "oracle": "explicit destructor calls or function values are forbidden"
+    },
+    {
+      "cfg": "of_a_parameter",
+      "oracle": "explicit destructor calls or function values are forbidden"
+    }
+  ],
+  "stdout": "drop first\nrelease 2\nrelease 0\ndrop last\n"
+}
