@@ -1235,6 +1235,24 @@ impl State {
             .then(|| self.macros[mac as usize].module)
     }
 
+    /// The expansion of an opaque `macro` whose body wrote the token at
+    /// `offset` of unit `file`, as itself or in the rules of a macro that it
+    /// defines (rustc's `normalize_to_macros_2_0`).
+    pub(crate) fn opaque_expansion(&self, file: u32, offset: u32) -> Option<u32> {
+        if self.opaque_macros.is_empty() {
+            return None;
+        }
+        let mut at = (file, offset);
+        loop {
+            let (mark, written) = self.mark_at(at.0, at.1)?;
+            let mac = self.invocations[mark as usize - 1].mac;
+            if self.opaque_macros.contains(&mac) {
+                return Some(mark);
+            }
+            at = written?;
+        }
+    }
+
     /// Whether a derive that expansion implements wrote the token at
     /// `offset` of unit `file`.
     pub(crate) fn derived(&self, file: u32, offset: u32) -> bool {

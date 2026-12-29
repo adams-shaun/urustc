@@ -53,6 +53,11 @@ outer invocation. A local introduced by the inner macro can have the
 use through its own expansion history. A local first declared after the
 outer invocation cannot supply a missing binding.
 
+A `macro` item is stricter than `macro_rules!`: an
+[item that it writes](../../validation/suite/rust-macro-expansion/tests/spec/hosted-statics-of-opaque-macros/main.rs)
+under a name of its own is visible only inside that expansion. Two uses in one block make
+two statics.
+
 A module can expose a local `macro_rules!` definition within the crate
 using `pub(crate) use`. A private alias stays private. A public re-export
 across the crate boundary requires `#[macro_export]`. A macro that

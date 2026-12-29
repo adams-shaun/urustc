@@ -1075,10 +1075,10 @@ impl Collector {
     ) -> Result<(), NameError> {
         let d = self.krate.defs[def as usize];
         let scope = d.scope;
-        if member && let Some(context) = self.def_site_name(d.file, d.node) {
+        if member && let Some(context) = self.def_site_name(d.file, d.node, d.ns) {
             self.krate.def_site_members.insert(def, context);
         }
-        if !member && let Some(context) = self.def_site_name(d.file, d.node) {
+        if !member && let Some(context) = self.def_site_name(d.file, d.node, d.ns) {
             let key = (super::binding_key(scope, d.ns, d.name), context);
             if self.krate.def_site_items.contains_key(&key) && d.ns != Ns::Macro {
                 let name = self.krate.name(d.name);
@@ -1121,21 +1121,25 @@ impl Collector {
     /// spelled the name of item or variant `node` of unit `file` with.
     /// rustc's def-site hygiene keeps such an item out of reach of every
     /// path the invocation's own code writes: the module binds it apart
-    /// (`Crate::def_site_items`), for that expansion's def-site paths.
-    fn def_site_name(&self, file: u32, node: u32) -> Option<u32> {
+    /// (`Crate::def_site_items`), for that expansion's def-site paths. The
+    /// items that the body of an opaque `macro` names are apart likewise, but
+    /// for macros, which are found by where they are.
+    fn def_site_name(&self, file: u32, node: u32, ns: Ns) -> Option<u32> {
         let state = self.pa8.as_deref()?;
-        if state.files.get(file as usize)?.def_site.is_empty() {
+        let procedural = !state.files.get(file as usize)?.def_site.is_empty();
+        if !procedural && (ns == Ns::Macro || state.opaque_macros.is_empty()) {
             return None;
         }
         let ast = self.ast(file);
         let name = match ast.node(NodeId::from_index(node)).kind {
             Kind::Item(id) => ast.item(id).name.get()?,
-            Kind::Variant(id) => ast.variant(id).name,
+            Kind::Variant(id) if procedural => ast.variant(id).name,
             _ => return None,
         };
-        state
-            .procedural_def_site(file, name.lo)
-            .map(|(_, context)| context)
+        match procedural {
+            true => (state.procedural_def_site(file, name.lo)).map(|(_, context)| context),
+            false => state.opaque_expansion(file, name.lo),
+        }
     }
 
     /// Applies the first attribute-macro candidate of attributed list

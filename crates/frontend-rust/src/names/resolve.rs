@@ -292,6 +292,12 @@ impl Resolver<'_> {
         if let Some(site) = self.def_site_at(ctx.file, offset) {
             return self.def_site_lookup(ctx.scope, site, ns, name);
         }
+        let opaque = (self.pa8).and_then(|state| state.opaque_expansion(ctx.file, offset));
+        if let Some(context) = opaque
+            && let Some(binding) = self.named_apart(ctx.scope, context, ns, name)
+        {
+            return Some(binding);
+        }
         let Some(module) = self.def_site_module(ctx.file, offset) else {
             return self.k.lexical(ctx.scope, ns, name);
         };
@@ -318,6 +324,16 @@ impl Resolver<'_> {
         ns: Ns,
         name: NameId,
     ) -> Option<Binding> {
+        self.named_apart(scope, context, ns, name)
+            .or_else(|| self.k.def_site_root_lookup(krate, scope, ns, name))
+    }
+
+    /// The item `name` that the expansion with `context` named at its
+    /// definition site in `scope` or one around it, up to its module.
+    fn named_apart(&self, scope: u32, context: u32, ns: Ns, name: NameId) -> Option<Binding> {
+        if self.k.def_site_items.is_empty() {
+            return None;
+        }
         let mut at = scope;
         loop {
             if let Some(binding) = self.k.def_site_binding(at, ns, name, context) {
@@ -325,11 +341,10 @@ impl Resolver<'_> {
             }
             let sc = self.k.scopes[at as usize];
             if matches!(sc.kind, ScopeKind::Module | ScopeKind::Library) || sc.parent == NONE {
-                break;
+                return None;
             }
             at = sc.parent;
         }
-        self.k.def_site_root_lookup(krate, scope, ns, name)
     }
 
     /// The procedural crate and expansion context of a token a procedural
