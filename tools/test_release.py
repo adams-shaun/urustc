@@ -1,10 +1,11 @@
 """Release integrity and target selection checks without building a compiler."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase
+from unittest import TestCase, mock
 
 from check_release import MACHINES, check_machine
 import release
+import released_compiler
 
 
 class Release(TestCase):
@@ -36,3 +37,15 @@ class Release(TestCase):
             path.unlink()
             with self.assertRaises(FileNotFoundError):
                 release.verify(assets, 'revision')
+
+    def test_the_released_compiler_is_pinned_for_both_linux_hosts(self):
+        pinned = released_compiler.PINNED
+        self.assertRegex(pinned['tag'], r'^v\d+\.\d+\.\d+$')
+        self.assertEqual(set(pinned['archives']), {n for n in release.TARGETS if n.startswith('linux')})
+        for sha256 in pinned['archives'].values():
+            self.assertRegex(sha256, r'^[0-9a-f]{64}$')
+        with TemporaryDirectory() as directory, mock.patch.object(
+                released_compiler, 'archive_name', return_value=('changed.tar.gz', '0' * 64)):
+            (Path(directory) / 'changed.tar.gz').write_bytes(b'changed')
+            with self.assertRaisesRegex(SystemExit, 'not the archive'):
+                released_compiler.install(Path(directory), [])

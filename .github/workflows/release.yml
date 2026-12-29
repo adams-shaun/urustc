@@ -82,6 +82,9 @@ jobs:
         with:
           python-version: '3.13'
       - uses: ./.github/actions/rust
+      # No urustc compiles for macOS, so rustc builds those tools.
+      - uses: ./.github/actions/urustc
+        if: runner.os == 'Linux'
       - uses: actions/download-artifact@v7
         with:
           name: release-sources
@@ -127,13 +130,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/rust
-      - name: Build and exercise all WASI commands
+      - name: Get Wasmtime and the C library for WASI
         run: |
-          rustup target add wasm32-wasip1
           rustup component add rust-docs
           perl validation/suite/scripts/install_wasm_tools.pl --prefix "$RUNNER_TEMP/wasm-tools"
-          export WASI_SDK_PATH="$RUNNER_TEMP/wasm-tools/wasi-sdk"
-          export PATH="$RUNNER_TEMP/wasm-tools/bin:$PATH"
+          echo "$RUNNER_TEMP/wasm-tools/bin" >> "$GITHUB_PATH"
+          echo "WASI_SDK_PATH=$RUNNER_TEMP/wasm-tools/wasi-sdk" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/urustc
+        with:
+          targets: wasm32-wasip1
+      - name: Build and exercise all WASI commands
+        run: |
           sh tools/wasm.sh --all-tools
           python3 tools/release.py wasm32-wasip1 --cxx "$CPPGM_BUILD_HOST_CXX" \
             --build target/wasm32-wasip1/release --output "$RUNNER_TEMP/upload"

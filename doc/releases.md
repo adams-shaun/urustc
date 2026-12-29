@@ -166,6 +166,20 @@ cargo build --release --locked --workspace --bins --offline
 make library
 ```
 
+The tests and the Linux and WASI downloads are built in this way, with the release that
+[released_compiler.json](../tools/released_compiler.json) names. From a checkout,
+[released_compiler.py](../tools/released_compiler.py) downloads that release, compares its digest,
+builds its libraries and prints its path:
+
+```sh
+export RUSTC=$(python3 tools/released_compiler.py target/released)
+```
+
+rustc remains in three places. It builds the macOS downloads, since `urustc` does not compile for
+macOS. Clippy and rustdoc read only rustc's metadata. The Rust benchmarks and the generated
+programs compare `urustc` with it. After a release, name it in `released_compiler.json` with the
+digests of its two Linux archives, so that the next one is built by the latest.
+
 With `source-with-tests`, try the following on Linux with Python 3.12, Make
 and Perl installed. The [validation guide](validation.md) covers extra
 dependencies for the full suite. Historical comparisons use the Git history

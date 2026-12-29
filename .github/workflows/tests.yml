@@ -75,11 +75,12 @@ jobs:
           (cd 01-rust-tokens && perl test.pl --check)
           test -L 06-rust-name-resolution/tests/spec/modules/requested_root_alias/lib.rs
           test -f 49-rust-frontend-acceptance/tests/suite.json
-      - run: cargo test --workspace --locked
-      # The other jobs test the tools with the single unit of a release.
-      - run: cargo test --workspace --locked --release
-        env:
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      # Clippy and rustdoc work with rustc's metadata, so the steps above and
+      # the documentation's examples use rustc.
+      - run: cargo test --workspace --locked --doc
+      - uses: ./.github/actions/urustc
+      - run: cargo test --workspace --locked --lib --bins --tests
+      - run: cargo test --workspace --locked --lib --bins --tests --release
 
   rust-course:
     name: Rust course and self-hosting
@@ -97,9 +98,9 @@ jobs:
           perl validation/suite/scripts/install_wasm_tools.pl --prefix "$RUNNER_TEMP/wasm-tools"
           echo "$RUNNER_TEMP/wasm-tools/bin" >> "$GITHUB_PATH"
           echo "WASI_SDK_PATH=$RUNNER_TEMP/wasm-tools/wasi-sdk" >> "$GITHUB_ENV"
-      - name: Build the compiler and get the pinned Rust sources and crates
+      - uses: ./.github/actions/urustc
+      - name: Build the compiler and get the pinned Rust crates
         run: |
-          rustup component add rust-src
           python3 validation/suite/rust-course/graphs.py --fetch
           cargo build --release --locked --workspace --bins
       - name: Run every lesson
@@ -151,6 +152,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/rust
+      - uses: ./.github/actions/urustc
       - name: Build Rust tools and stage the urustc tests
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -234,7 +236,7 @@ jobs:
       - if: matrix.suite == 'LowIR'
         uses: ./.github/actions/rust
       - if: matrix.suite == 'LowIR'
-        name: Build the library for C with urustc
+        name: Build the library for C with the tested urustc
         run: |
           rustup component add rust-src
           self="$RUNNER_TEMP/self"

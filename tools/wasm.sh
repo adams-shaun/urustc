@@ -25,8 +25,13 @@ for tool in $tools; do
     if [ "$tool" = urustc ]; then
         features=rust stack=67108864
     fi
+    set -- -C link-arg=-z -C link-arg=stack-size=$stack
+    # urustc links the module itself and takes these files from the SDK.
+    case ${RUSTC:-rustc} in
+    *urustc) ;;
+    *) set -- -C link-self-contained=no -C link-arg="$lib/crt1-command.o" \
+        -C link-arg="$builtins" "$@" ;;
+    esac
     cargo rustc --target wasm32-wasip1 --release --locked -p urc-c-api --no-default-features \
-        --features "$features" --bin "$tool" -- \
-        -C link-self-contained=no -C link-arg="$lib/crt1-command.o" \
-        -C link-arg="$builtins" -C link-arg=-z -C link-arg=stack-size=$stack
+        --features "$features" --bin "$tool" -- "$@"
 done

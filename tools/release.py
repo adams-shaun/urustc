@@ -4,6 +4,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import shutil
@@ -33,6 +34,16 @@ API = Path('crates/c-api/include')
 
 def output(*args):
     return subprocess.check_output(args, cwd=ROOT, text=True).strip()
+
+
+def builder():
+    """The compiler that built the tools: rustc, or the urustc that RUSTC names."""
+    compiler = os.environ.get('RUSTC', 'rustc')
+    version = output(compiler, '--version')
+    if Path(compiler).name == 'urustc':
+        own = output(Path(compiler).with_name('urc'), '--version').split()[1]
+        return f'urustc {own} for {version}'
+    return version
 
 
 def digest(path):
@@ -150,7 +161,7 @@ def binary(destination, revision, name, build, cxx):
         (root / 'bin').mkdir(parents=True)
         runtime_notices(root)
         host = output(cxx, '--version').splitlines()[0]
-        rust = output('rustc', '--version')
+        rust = builder()
         lines = [f'urustc {TAG} for {name}', f'https://github.com/urustc/urustc/tree/{revision}',
                  rust, f'Host configuration: {host}', '']
         if wasm:

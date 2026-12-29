@@ -1,0 +1,15 @@
+name: Build with urustc
+description: Let Cargo compile with the released urustc that tools/released_compiler.json names
+inputs:
+  targets:
+    description: Further targets whose Rust libraries to build
+    default: ''
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        rustup component add rust-src
+        compiler=$(python3 tools/released_compiler.py "$RUNNER_TEMP/released" ${{ inputs.targets }})
+        "$compiler" -vV
+        echo "RUSTC=$compiler" >> "$GITHUB_ENV"
