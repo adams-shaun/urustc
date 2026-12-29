@@ -44,7 +44,7 @@
 //! the state.
 
 use super::adt::Adts;
-use super::compactlayout::{self, Carrier, Order, Part, Range, Tag};
+use super::compactlayout::{self, Carrier, Order, Part, Range, Stated, Tag};
 use super::extent::census;
 use super::maydrop::{MayDrop, Sources};
 use super::niche::{NicheKind, range_niche, width_mask};
@@ -1019,12 +1019,8 @@ impl Group {
     /// The fields of tuple or closure type `ty`.
     fn product(types: &Types, out: &mut Layouts, ty: TyId, fields: &[TyId]) -> Group {
         if out.compact {
-            let tail = fields.last().map(|&t| out.layouts[t as usize].flags);
-            let order = match tail.is_some_and(|flags| flags & UNSIZED != 0) {
-                true => Order::Tailed,
-                false => Order::Struct,
-            };
-            return Group::placed(types, out, ty, fields, order);
+            let order = compactlayout::product_order(types, ty);
+            return Group::placed(types, out, ty, fields, (order, Stated::default()));
         }
         let mut group = Group::new(0, 0);
         for &field in fields {
@@ -1039,12 +1035,18 @@ impl Group {
 
     /// The fields of `ty` placed by the compact model, whose niche is
     /// recorded.
-    fn placed(types: &Types, out: &mut Layouts, ty: TyId, fields: &[TyId], order: Order) -> Group {
+    fn placed(
+        types: &Types,
+        out: &mut Layouts,
+        ty: TyId,
+        fields: &[TyId],
+        (order, stated): (Order, Stated),
+    ) -> Group {
         let parts: Vec<Part> = fields.iter().map(|&f| part(types, out, f)).collect();
-        let run = compactlayout::place(&parts, 0, order, &mut out.offsets);
+        let run = compactlayout::place(&parts, order, stated, &mut out.offsets);
         out.set_niche(ty, run.niche);
         let mut group = Group::new(0, 0);
-        group.end = run.end;
+        group.end = run.size;
         group.align = u32::try_from(run.align).unwrap_or(1 << 29);
         for &field in fields {
             group.hold(out.layouts[field as usize].flags);
@@ -1233,7 +1235,7 @@ fn aggregate(
                     Some(false) => Order::Struct,
                     _ => Order::Tailed,
                 };
-                Group::placed(types, out, ty, &fields, order)
+                Group::placed(types, out, ty, &fields, (order, repr.stated()))
             }
             false => {
                 let mut group = Group::new(0, repr.packed);
@@ -1472,7 +1474,7 @@ fn placed(types: &Types, adts: &Adts, ty: TyId) -> bool {
         TyKind::Tuple(_) | TyKind::Closure { .. } => true,
         TyKind::Adt { .. } => adts.of_ty(types, ty).is_some_and(|a| {
             let a = &adts.adts[a as usize];
-            a.repr.is_default() && !a.is_union
+            a.repr.is_ordered() && !a.is_union
         }),
         _ => false,
     }
@@ -1543,7 +1545,7 @@ fn compact_niche(types: &Types, adts: &Adts, out: &Layouts, ty: TyId) -> Option<
                 let range = adts.discr_range(adt, types.platform, |v| exists(adts, out, v))?;
                 return compactlayout::tag_niche(int, range, types.platform);
             }
-            if a.is_union || a.repr.simd || a.repr.packed != 0 || def == adts.unsafe_cell {
+            if a.is_union || a.repr.simd || def == adts.unsafe_cell {
                 return None;
             }
             let mut best = None;
@@ -1572,7 +1574,8 @@ fn compact_enum(
     out.units.remove(&ty);
     if a.count == 1 {
         let fields: Vec<TyId> = adts.variant_fields(a.first).iter().map(|f| f.ty).collect();
-        let group = Group::placed(types, out, ty, &fields, Order::Struct);
+        let placing = (Order::Struct, a.repr.stated());
+        let group = Group::placed(types, out, ty, &fields, placing);
         let layout = group.finish(first, a.repr.align);
         return Layout {
             flags: layout.flags | explicit,

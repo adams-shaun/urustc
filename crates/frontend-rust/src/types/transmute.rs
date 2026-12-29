@@ -14,7 +14,7 @@
 
 use super::Cx;
 use super::TResult;
-use super::compactlayout::{self, Order, Part};
+use super::compactlayout::{self, Order, Part, Stated};
 use super::layout::{GENERIC, Layouts, Niche, UNSIZED, enum_tag, prim_size};
 use super::niche::{NicheKind, range_niche};
 use super::tails::{relaxed_assoc, sized_param};
@@ -341,12 +341,11 @@ impl Cx<'_> {
                     fields.push(lay);
                 }
                 Some(Skeleton::Known(layout_struct_fields(
-                    layouts.compact,
+                    layouts.compact.then_some(Order::Tailed),
                     layouts.compact,
                     &fields,
-                    0,
+                    Stated::default(),
                     false,
-                    1,
                     false,
                 )))
             }
@@ -526,14 +525,21 @@ impl Cx<'_> {
             let fields = self.variant_skeletons(layouts, env, sized, a.first, &args, depth)?;
             let hide = def == self.out.records.unsafe_cell;
             if let Some(known) = all_known(&fields) {
-                let compact = layouts.compact && a.repr.is_default();
+                let records = &self.out.records;
+                let index = |def: u32| records.of_def.get(&def).copied();
+                let order = (layouts.compact && a.repr.is_ordered()).then(|| {
+                    let types = &self.out.types;
+                    match compactlayout::may_be_unsized(types, records, &index, def) {
+                        Some(false) => Order::Struct,
+                        _ => Order::Tailed,
+                    }
+                });
                 let lay = layout_struct_fields(
-                    compact,
+                    order,
                     layouts.compact,
                     &known,
-                    u64::from(a.repr.packed),
+                    a.repr.stated(),
                     a.repr.transparent,
-                    min_align,
                     hide,
                 );
                 return Some(Skeleton::Known(lay));
@@ -618,12 +624,11 @@ impl Cx<'_> {
         if layouts.compact && a.repr.is_default() {
             if a.count == 1 {
                 return Some(layout_struct_fields(
-                    true,
+                    Some(Order::Struct),
                     true,
                     &variants[0],
-                    0,
+                    a.repr.stated(),
                     false,
-                    min_align,
                     false,
                 ));
             }
@@ -763,24 +768,24 @@ fn all_known(fields: &[Skeleton]) -> Option<Vec<KnownLay>> {
     Some(out)
 }
 
+/// The layout of a struct of `fields`: in the compact model's `order`, or as
+/// declared.
 fn layout_struct_fields(
-    compact_order: bool,
+    order: Option<Order>,
     compact_niche: bool,
     fields: &[KnownLay],
-    packed: u64,
+    stated: Stated,
     transparent: bool,
-    min_align: u64,
     hide_niche: bool,
 ) -> KnownLay {
     let inhabited = fields.iter().all(|f| f.inhabited);
-    if compact_order {
+    if let Some(order) = order {
         let parts: Vec<Part> = fields.iter().map(|f| f.as_part()).collect();
         let mut offsets = Vec::with_capacity(parts.len());
-        let run = compactlayout::place(&parts, 0, Order::Struct, &mut offsets);
-        let align = run.align.max(min_align);
+        let run = compactlayout::place(&parts, order, stated, &mut offsets);
         return KnownLay {
-            size: round_up(run.end, align),
-            align,
+            size: run.size,
+            align: run.align,
             inhabited,
             niche: run.niche.filter(|_| !hide_niche),
         };
@@ -789,7 +794,7 @@ fn layout_struct_fields(
     let mut align = 1u64;
     let mut niche = None;
     for f in fields {
-        let f_align = match packed {
+        let f_align = match stated.packed {
             0 => f.align.max(1),
             p => f.align.max(1).min(p),
         };
@@ -802,12 +807,12 @@ fn layout_struct_fields(
         align = align.max(f_align);
         if transparent && (f.size != 0 || f.align > 1) {
             niche = f.niche;
-        } else if compact_niche && packed == 0 {
+        } else if compact_niche {
             let shifted = f.niche.and_then(|n| n.at(offset));
             niche = compactlayout::larger(niche, shifted);
         }
     }
-    let align = align.max(min_align);
+    let align = align.max(stated.align);
     KnownLay {
         size: round_up(end, align),
         align,

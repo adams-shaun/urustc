@@ -7,11 +7,14 @@
 //! ([`super::constlayout`]) both ask it, so that `size_of` in a constant
 //! is the size a value has.
 //!
-//! - A struct's or tuple's fields are placed by descending alignment,
-//!   among equals the one with the most niche values first; one whose
-//!   last field may be unsized keeps that field last, after the others in
-//!   an order that does not depend on it, so that the struct unsizes in
-//!   place.
+//! - A struct's or tuple's fields are placed by descending alignment, an
+//!   array of bytes with the words it is as large as, and among equals the
+//!   one with the most niche values first; a tuple and a struct whose last
+//!   field may be unsized keep that field last, after the others in an
+//!   order that does not depend on it, so that the struct unsizes in place.
+//!   Where the niche is then at neither end, the fields are placed again
+//!   with the niches last, if that leaves more room before it than there
+//!   was on either side: other variants of an enum need room beside it.
 //! - An enum of several variants has either a tag, the smallest integer
 //!   that holds its discriminants, before the fields of each variant by
 //!   ascending alignment (widened to the bytes before the first field: a
@@ -27,11 +30,19 @@
 //! - A type's niche is its fields' (or its tag's) with the most invalid
 //!   values left: a `bool`'s, a `char`'s, a reference's or function
 //!   pointer's null, a range pattern's, a tag's. An `UnsafeCell` hides
-//!   its contents' (a shared reference may write there), a union, an
-//!   array and a packed struct have none.
+//!   its contents' (a shared reference may write there), and a union has
+//!   none.
+//! - A packed struct is placed by the same rules, with no alignment above
+//!   the stated one.
 //!
-//! An explicit representation (`C`, an integer, `transparent`, `simd`,
-//! `packed`) keeps the layout it states, and any other unit the course's.
+//! Two things differ from rustc. A tag has eight bytes at most, also before
+//! fields aligned to sixteen, so an enum around such an enum may be smaller.
+//! And an enum with a stated alignment and no value keeps the alignment.
+//!
+//! An explicit representation (`C`, an integer, `transparent`, `simd`)
+//! keeps the layout it states, and any other unit the course's.
+
+use std::cmp::Reverse;
 
 use super::adt::Adts;
 use super::layout::Niche;
@@ -247,12 +258,31 @@ fn end_of_type(
     })
 }
 
-/// What a run of placed fields comes to.
+/// The order of tuple or closure type `ty`'s parts. A tuple's last stays
+/// last, sized or not.
+pub fn product_order(types: &Types, ty: TyId) -> Order {
+    match types.kind(ty) {
+        TyKind::Tuple(_) => Order::Tailed,
+        _ => Order::Struct,
+    }
+}
+
+/// What a run of placed fields comes to: its size is padded to its alignment.
 #[derive(Clone, Copy, Debug)]
 pub struct Run {
-    pub end: u64,
+    pub size: u64,
     pub align: u64,
     pub niche: Option<Niche>,
+}
+
+impl Run {
+    /// The bytes before and after its niche.
+    fn beside_niche(&self) -> Option<(u64, u64)> {
+        let niche = self.niche?;
+        let before = u64::from(niche.offset);
+        let end = before + u64::from(niche.width);
+        Some((before, self.size.saturating_sub(end)))
+    }
 }
 
 /// The order a run's fields are placed in.
@@ -260,11 +290,34 @@ pub struct Run {
 pub enum Order {
     /// By descending alignment: a struct's.
     Struct,
-    /// By descending alignment, the last field last: a struct's whose
-    /// last field may be unsized.
+    /// By descending alignment, the last field last: a tuple's, and a
+    /// struct's whose last field may be unsized.
     Tailed,
-    /// By ascending alignment: a variant's after its tag.
-    Tagged,
+    /// By ascending alignment: a variant's after its tag of so many bytes.
+    Tagged(u64),
+}
+
+/// The alignments that a representation states.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stated {
+    /// The greatest of a field, or zero.
+    pub packed: u64,
+    /// The least of the type, or zero.
+    pub align: u64,
+}
+
+impl Stated {
+    /// Only a least alignment.
+    pub fn least(align: u64) -> Stated {
+        Stated { packed: 0, align }
+    }
+
+    fn field(&self, part: &Part) -> u64 {
+        match self.packed {
+            0 => part.align.max(1),
+            packed => part.align.max(1).min(packed),
+        }
+    }
 }
 
 pub fn round_up(value: u64, align: u64) -> u64 {
@@ -272,42 +325,133 @@ pub fn round_up(value: u64, align: u64) -> u64 {
     value.saturating_add(align - 1) / align * align
 }
 
-/// Places `parts` from `start`, pushing their offsets in declaration
-/// order.
-pub fn place(parts: &[Part], start: u64, order: Order, offsets: &mut Vec<u64>) -> Run {
+/// Places `parts`, pushing their offsets in declaration order.
+pub fn place(parts: &[Part], order: Order, stated: Stated, offsets: &mut Vec<u64>) -> Run {
+    let first = offsets.len();
+    if parts.len() <= 1 {
+        let mut run = Placed::new(order, stated);
+        offsets.extend(parts.iter().map(|part| run.add(part, false)));
+        return run.finish();
+    }
+    let run = place_toward(parts, (order, false), stated, offsets);
+    if order != Order::Tailed
+        && let Some((before, after)) = run.beside_niche()
+        && before != 0
+        && after != 0
+    {
+        let end = offsets.len();
+        let other = place_toward(parts, (order, true), stated, offsets);
+        if (other.beside_niche()).is_some_and(|(room, _)| room > before && room > after) {
+            offsets.drain(first..end);
+            return other;
+        }
+        offsets.truncate(end);
+    }
+    run
+}
+
+/// Places `parts` with the greatest niches of an alignment first, or last
+/// if `late`.
+fn place_toward(
+    parts: &[Part],
+    (order, late): (Order, bool),
+    stated: Stated,
+    offsets: &mut Vec<u64>,
+) -> Run {
     let first = offsets.len();
     offsets.resize(first + parts.len(), 0);
-    let mut by: Vec<u32> = (0..parts.len() as u32).collect();
     let sorted = match order {
         Order::Tailed => parts.len().saturating_sub(1),
         _ => parts.len(),
     };
-    let free = |i: u32| std::cmp::Reverse(parts[i as usize].free());
-    let align = |i: u32| parts[i as usize].align.max(1);
-    match order {
-        Order::Tagged => by.sort_by_key(|&i| (align(i), free(i))),
-        _ => by[..sorted].sort_by_key(|&i| (std::cmp::Reverse(align(i)), free(i))),
+    // Each field's sort key, least first, and its index.
+    let mut by: Vec<(u32, u128, u64, u32)> =
+        (0..parts.len() as u32).map(|i| (0, 0, 0, i)).collect();
+    if sorted > 1 {
+        let movable = &parts[..sorted];
+        let widest = movable.iter().map(|p| p.align.max(1)).max().unwrap_or(1);
+        let most = movable.iter().map(Part::free).max().unwrap_or(0);
+        for (part, key) in movable.iter().zip(&mut by) {
+            let free = part.free();
+            // The logarithm of the alignment that its size allows as well.
+            let align = stated.field(part);
+            let by_size = align.max(part.size).trailing_zeros();
+            let class = match late {
+                _ if stated.packed != 0 => align.trailing_zeros(),
+                _ if most == 0 => by_size,
+                false => by_size.min(widest.trailing_zeros()),
+                true if free == most => align.trailing_zeros(),
+                true => by_size,
+            };
+            let (before, width) = part.niche.map_or((0, 0), |n| (n.offset, n.width));
+            let before = u64::from(before);
+            let after = part.size.saturating_sub(before + u64::from(width));
+            (key.0, key.1, key.2) = match order {
+                Order::Tagged(_) => (class, free, 0),
+                _ if late => (!class, free, !after),
+                _ => (!class, !free, before),
+            };
+        }
+        by[..sorted].sort_unstable();
     }
-    let mut run = Run {
-        end: start,
-        align: 1,
-        niche: None,
-    };
-    let mut most = 0;
-    for i in by {
-        let part = &parts[i as usize];
-        let offset = round_up(run.end, part.align);
-        offsets[first + i as usize] = offset;
-        run.end = offset.saturating_add(part.size);
-        run.align = run.align.max(part.align);
-        if part.free() > most
-            && let Some(niche) = part.niche.and_then(|n| n.at(offset))
-        {
-            most = part.free();
-            run.niche = Some(niche);
+    let mut run = Placed::new(order, stated);
+    for (_, _, _, i) in by {
+        offsets[first + i as usize] = run.add(&parts[i as usize], late);
+    }
+    run.finish()
+}
+
+/// The fields placed so far.
+struct Placed {
+    stated: Stated,
+    end: u64,
+    align: u64,
+    niche: Option<Niche>,
+    /// How many values its niche has left.
+    free: u128,
+}
+
+impl Placed {
+    fn new(order: Order, stated: Stated) -> Placed {
+        let end = match order {
+            Order::Tagged(tag) => tag,
+            _ => 0,
+        };
+        Placed {
+            stated,
+            end,
+            align: end.max(stated.align).max(1),
+            niche: None,
+            free: 0,
         }
     }
-    run
+
+    /// Places `part` next, at the offset it gives. Of equal niches the first
+    /// is kept, or the last if `late`.
+    fn add(&mut self, part: &Part, late: bool) -> u64 {
+        let align = self.stated.field(part);
+        let offset = round_up(self.end, align);
+        self.end = offset.saturating_add(part.size);
+        self.align = self.align.max(align);
+        if let Some(niche) = part.niche {
+            let free = part.free();
+            if (free > self.free || late && free == self.free && free != 0)
+                && let Some(niche) = niche.at(offset)
+            {
+                self.free = free;
+                self.niche = Some(niche);
+            }
+        }
+        offset
+    }
+
+    fn finish(self) -> Run {
+        Run {
+            size: round_up(self.end, self.align),
+            align: self.align,
+            niche: self.niche,
+        }
+    }
 }
 
 /// How an enum's variants are told apart.
@@ -403,7 +547,7 @@ pub fn enumerate(variants: &[Vec<Part>], range: Range, min_align: u64, on: Platf
     match carried(variants, min_align) {
         Some(carried) => {
             let left = |e: &Enum| e.niche.map_or(0, |n| n.kind.available(n.used));
-            let key = |e: &Enum| (e.size, std::cmp::Reverse(left(e)));
+            let key = |e: &Enum| (e.size, Reverse(left(e)));
             match key(&carried) < key(&tagged) {
                 true => carried,
                 false => tagged,
@@ -423,12 +567,12 @@ fn sole(variants: &[Vec<Part>], v: usize, min_align: u64) -> Enum {
     let before = variants[..v].iter().map(Vec::len).sum();
     let after = variants[v + 1..].iter().map(Vec::len).sum::<usize>();
     let mut offsets = vec![0; before];
-    let run = place(&variants[v], 0, Order::Struct, &mut offsets);
+    let stated = Stated::least(min_align);
+    let run = place(&variants[v], Order::Struct, stated, &mut offsets);
     offsets.resize(offsets.len() + after, 0);
-    let align = run.align.max(min_align);
     Enum {
-        size: round_up(run.end, align),
-        align,
+        size: run.size,
+        align: run.align,
         offsets,
         tag: Tag::Sole(v as u32),
         niche: run.niche,
@@ -473,27 +617,32 @@ fn tagged(variants: &[Vec<Part>], range: Range, min_align: u64, on: Platform) ->
     let narrow = tag_of(range, 1, on);
     let start = u64::from(narrow.bits(on) / 8);
     let mut offsets = Vec::new();
-    let (mut end, mut align) = (start, min_align.max(start));
-    // The bytes before every field.
-    let mut room = 8;
+    let (mut size, mut align) = (start, min_align.max(start));
+    // The alignment of the fields that directly follow the tag.
+    let mut next = u64::MAX;
     for parts in variants {
         let first = offsets.len();
-        let run = place(parts, start, Order::Tagged, &mut offsets);
-        end = end.max(run.end);
+        let stated = Stated::least(min_align);
+        let run = place(parts, Order::Tagged(start), stated, &mut offsets);
+        size = size.max(run.size);
         align = align.max(run.align);
-        for (part, &offset) in parts.iter().zip(&offsets[first..]) {
-            if part.size != 0 {
-                room = room.min(offset);
-            }
+        let placed = parts.iter().zip(&offsets[first..]);
+        let sized = placed.filter(|(part, _)| part.size != 0 || part.align > 1);
+        if let Some((_, align)) = sized.map(|(part, &at)| (at, part.align)).min() {
+            next = next.min(align);
         }
     }
-    let mut wide = start;
-    while wide * 2 <= room.min(align) {
-        wide *= 2;
+    let wide = match next {
+        2 | 4 | 8 => next.max(start),
+        16 => 8,
+        _ => start,
+    };
+    for offset in &mut offsets {
+        *offset = (*offset).max(wide);
     }
     let int = tag_of(range, wide, on);
     Enum {
-        size: round_up(end.max(wide), align),
+        size: round_up(size, align),
         align,
         offsets,
         tag: Tag::Discriminant(int),
@@ -503,14 +652,18 @@ fn tagged(variants: &[Vec<Part>], range: Range, min_align: u64, on: Platform) ->
 
 /// The layout over the largest variant's niche, when it has one.
 fn carried(variants: &[Vec<Part>], min_align: u64) -> Option<Enum> {
+    if variants.iter().flatten().all(|part| part.niche.is_none()) {
+        return None;
+    }
     let mut offsets = Vec::new();
     let mut runs = Vec::with_capacity(variants.len());
     for parts in variants {
         let first = offsets.len();
-        runs.push((first, place(parts, 0, Order::Struct, &mut offsets)));
+        let stated = Stated::least(min_align);
+        runs.push((first, place(parts, Order::Struct, stated, &mut offsets)));
     }
     let align = runs.iter().fold(min_align, |a, (_, run)| a.max(run.align));
-    let payload = (0..runs.len()).max_by_key(|&v| runs[v].1.end)?;
+    let payload = (0..runs.len()).max_by_key(|&v| runs[v].1.size)?;
     let niche = runs[payload].1.niche?;
     // The others from the first to the last that can exist. Rustc keeps a
     // value for the payload's place between them.
@@ -520,17 +673,17 @@ fn carried(variants: &[Vec<Part>], min_align: u64) -> Option<Enum> {
     let count = u32::try_from(last - first + 1).ok()?;
     let others = count - u32::from(first < payload && payload < last);
     let (start, left) = niche.take(count)?;
-    let size = round_up(runs[payload].1.end, align);
+    let size = round_up(runs[payload].1.size, align);
     let (lo, hi) = (
         u64::from(niche.offset),
         u64::from(niche.offset) + u64::from(niche.width),
     );
     for (v, &(first, run)) in runs.iter().enumerate() {
-        if v == payload || run.end <= lo {
+        if v == payload || run.size <= lo {
             continue;
         }
         let shift = round_up(hi, run.align);
-        if shift.saturating_add(run.end) > size {
+        if shift.saturating_add(run.size) > size {
             return None;
         }
         for offset in &mut offsets[first..first + variants[v].len()] {
@@ -587,27 +740,74 @@ mod tests {
         }
     }
 
-    fn placed(parts: &[Part], start: u64, order: Order) -> (Vec<u64>, u64, u64) {
+    fn placed(parts: &[Part], order: Order) -> (Vec<u64>, u64, u64) {
         let mut offsets = Vec::new();
-        let run = place(parts, start, order, &mut offsets);
-        (offsets, run.end, run.align)
+        let run = place(parts, order, Stated::default(), &mut offsets);
+        (offsets, run.size, run.align)
     }
 
     #[test]
     fn structs() {
         // (u8, u32, u8): the word first, then the bytes.
         let parts = [int(1), int(4), int(1)];
-        assert_eq!(placed(&parts, 0, Order::Struct), (vec![4, 0, 5], 6, 4));
+        assert_eq!(placed(&parts, Order::Struct), (vec![4, 0, 5], 8, 4));
         // A tail that may be unsized stays last.
         let parts = [int(1), int(4), int(8)];
-        assert_eq!(placed(&parts, 0, Order::Tailed), (vec![4, 0, 8], 16, 8));
+        assert_eq!(placed(&parts, Order::Tailed), (vec![4, 0, 8], 16, 8));
         // After a byte tag the narrow field comes first.
         let parts = [int(4), int(1)];
-        assert_eq!(placed(&parts, 1, Order::Tagged), (vec![4, 1], 8, 4));
-        assert_eq!(placed(&[], 0, Order::Tailed), (vec![], 0, 1));
+        assert_eq!(placed(&parts, Order::Tagged(1)), (vec![4, 1], 8, 4));
+        assert_eq!(placed(&[], Order::Tailed), (vec![], 0, 1));
         // Of two words the one with the niche is first.
         let parts = [int(8), with(8, 8, 1 << 63, 1 << 63)];
-        assert_eq!(placed(&parts, 0, Order::Struct).0, [8, 0]);
+        assert_eq!(placed(&parts, Order::Struct).0, [8, 0]);
+        // Four bytes go with the word, after it.
+        let bytes = |size| Part {
+            size,
+            align: 1,
+            ..Part::default()
+        };
+        let parts = [int(4), int(1), bytes(4)];
+        assert_eq!(placed(&parts, Order::Struct), (vec![0, 8, 4], 12, 4));
+        // The stated alignments: of the fields at most two bytes, and of
+        // the type at least eight.
+        let mut offsets = Vec::new();
+        let stated = Stated {
+            packed: 2,
+            align: 8,
+        };
+        let run = place(&[int(1), int(8)], Order::Struct, stated, &mut offsets);
+        assert_eq!((run.size, run.align, &offsets[..]), (16, 8, &[8, 0][..]));
+    }
+
+    #[test]
+    fn room_beside_niches() {
+        let flags = |size: u64, at: u64| {
+            let flag = with(1, 1, 2, 254);
+            let niche = flag.niche.and_then(|n| n.at(at));
+            Part {
+                size,
+                niche,
+                ..flag
+            }
+        };
+        // The flag at the start of the shorter field would be at 2, with
+        // nine bytes after it, and that at the end of the longer has eleven
+        // before it.
+        let parts = [flags(8, 7), flags(4, 2)];
+        let mut offsets = Vec::new();
+        let run = place(&parts, Order::Struct, Stated::default(), &mut offsets);
+        assert_eq!((run.beside_niche(), run.size), (Some((11, 0)), 12));
+        assert_eq!(offsets, [4, 0]);
+        // A tuple's last stays last, and a variant of ten bytes fits.
+        let run = place(&parts, Order::Tailed, Stated::default(), &mut offsets);
+        assert_eq!(run.beside_niche(), Some((7, 4)));
+        let ten = Part {
+            size: 10,
+            align: 1,
+            ..Part::default()
+        };
+        assert_eq!(enumerate(&[parts.to_vec(), vec![ten]], (0, 1), 1).size, 12);
     }
 
     #[test]
@@ -671,7 +871,7 @@ mod tests {
         assert_eq!(e.niche.unwrap().take(1).unwrap().0, 1 << 63);
         // One with a sized field beside the empty one keeps its place.
         let e = enumerate(&[vec![never, int(4)], vec![int(4)]], (0, 1), 1);
-        assert_eq!((e.size, &e.offsets[..]), (8, &[1, 4, 4][..]));
+        assert_eq!((e.size, &e.offsets[..]), (8, &[4, 4, 4][..]));
         // Two others: told apart as ever.
         let e = enumerate(&[vec![never], vec![int(4)], vec![]], (0, 2), 1);
         assert_eq!(e.size, 8);

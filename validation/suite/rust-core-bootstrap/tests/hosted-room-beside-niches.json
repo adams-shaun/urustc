@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-room-beside-niches/main.rs",
+  "source_sha256": "36033856a8e810c53df08cc21d0af42caf808c0cf09b2bb2927e6f7f1cab448d",
+  "opponents": [
+    {
+      "cfg": "PACKED",
+      "oracle": "constant evaluation panicked: assertion failed: size_of::<Option<Packed>>() > size_of::<Packed>()"
+    },
+    {
+      "cfg": "BESIDE",
+      "oracle": "constant evaluation panicked: assertion failed: size_of::<Beside>() > 6"
+    }
+  ],
+  "stdout": "bytes 12 16 16\nmiddle 4 4 4\nlate 12 12 12\npacked 7 7 7\nhalf 10 10 10\nbeside 6 6 6\nmany 12 12 12\ntuple 10 10 10\n0 0\ntrue\nBytes { word: 1, byte: 2, array: [3, 3, 3, 3] }\nPacked(600, true, 70000)\nPacked(0, false, 1)\nHalf(1, 2, 'x')\nFlags(Some(1), (true, 2))\nFlags(None, (false, 3))\nPair([4, 65535])\nFirst(1, [2, 2, 2], None)\nSecond([4, 4, 4, 4, 4, 4])\nThird(5, 6)\n"
+}

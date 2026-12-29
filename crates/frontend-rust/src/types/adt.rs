@@ -101,7 +101,21 @@ impl Repr {
     /// Whether the layout is the compiler's to choose, over an explicit
     /// alignment at most.
     pub fn is_default(&self) -> bool {
-        !self.c && !self.transparent && !self.simd && self.packed == 0 && self.int.is_none()
+        self.is_ordered() && self.packed == 0
+    }
+
+    /// Whether the compiler chooses the order of the fields, whose
+    /// alignment may be stated.
+    pub fn is_ordered(&self) -> bool {
+        !self.c && !self.transparent && !self.simd && self.int.is_none()
+    }
+
+    /// The alignments it states.
+    pub fn stated(&self) -> super::compactlayout::Stated {
+        super::compactlayout::Stated {
+            packed: u64::from(self.packed),
+            align: u64::from(self.align),
+        }
     }
 }
 

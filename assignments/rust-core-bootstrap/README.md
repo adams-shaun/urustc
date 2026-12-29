@@ -136,6 +136,13 @@ requires no discriminator. For other enums, compare the available
 invalid values in the fields and allow alternate payloads to fit on
 either side of the chosen field.
 
+The order of the fields decides [how much room there is beside the niche](../../validation/suite/rust-core-bootstrap/tests/spec/hosted-room-beside-niches/main.rs).
+Sort by alignment, and let an array of bytes count as aligned as its size
+allows. Then put the greatest niche first. If it is not at the start of the
+type, sort again with it last, and keep that order if it leaves more room than
+the first one had on either side. The type's own size is the same, but an enum
+around it may be smaller. A packed struct has niches as well.
+
 In [a shared enum payload](../../validation/suite/rust-core-bootstrap/tests/spec/hosted-shared-payload/main.rs),
 one variant can store a boolean where another stores a byte of a pair.
 Copy all eight bits of that byte. Apply boolean conversion only when

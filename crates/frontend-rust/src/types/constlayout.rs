@@ -30,7 +30,7 @@
 //! discriminant, a value outside its pattern type, a reference from a
 //! number.
 
-use super::compactlayout::{self, Order, Part, Tag};
+use super::compactlayout::{self, Order, Part, Stated, Tag};
 use super::consttype::MTy;
 use super::discr::{Eval, NOT_CONSTANT, Stop, Value};
 use super::layout::{Niche, TOO_BIG, size_bound};
@@ -153,14 +153,14 @@ enum Placing {
         transparent: bool,
     },
     /// As the compact model places them.
-    Compact(Order),
+    Compact(Order, Stated),
 }
 
 impl Placing {
     /// A tuple's.
     fn product(compact: bool) -> Placing {
         match compact {
-            true => Placing::Compact(Order::Struct),
+            true => Placing::Compact(Order::Tailed, Stated::default()),
             false => Placing::from(0),
         }
     }
@@ -541,13 +541,13 @@ impl Eval<'_, '_> {
     /// Lays out `fields` as `placing` says.
     fn group(&self, fields: &[MTy], placing: Placing, depth: u32) -> LResult<Group> {
         let (start, packed, transparent) = match placing {
-            Placing::Compact(order) => {
+            Placing::Compact(order, stated) => {
                 let mut offsets = Vec::with_capacity(fields.len());
                 let parts = self.parts(fields, depth)?;
-                let run = compactlayout::place(&parts, 0, order, &mut offsets);
+                let run = compactlayout::place(&parts, order, stated, &mut offsets);
                 return Ok(Group {
                     offsets,
-                    end: run.end,
+                    end: run.size,
                     align: run.align,
                     niche: run.niche,
                 });
@@ -580,7 +580,7 @@ impl Eval<'_, '_> {
             group.offsets.push(offset);
             if transparent && (lay.size != 0 || lay.align > 1) {
                 group.niche = lay.niche;
-            } else if self.compact() && packed == 0 {
+            } else if self.compact() {
                 let inner = lay.niche.and_then(|n| n.at(offset));
                 group.niche = compactlayout::larger(group.niche, inner);
             }
@@ -592,7 +592,7 @@ impl Eval<'_, '_> {
     fn placing(&self, a: u32) -> LResult<Placing> {
         let adts = &self.cx.out.records;
         let adt = adts.adts[a as usize];
-        if !self.compact() || !adt.repr.is_default() {
+        if !self.compact() || !adt.repr.is_ordered() {
             return Ok(Placing::Run {
                 start: 0,
                 packed: u64::from(adt.repr.packed),
@@ -600,7 +600,7 @@ impl Eval<'_, '_> {
             });
         }
         if adt.is_enum {
-            return Ok(Placing::Compact(Order::Struct));
+            return Ok(Placing::Compact(Order::Struct, adt.repr.stated()));
         }
         let types = &self.cx.out.types;
         let TyKind::Adt { def, .. } = types.kind(adt.ty) else {
@@ -608,10 +608,11 @@ impl Eval<'_, '_> {
         };
         let index = |def: u32| self.adt_index(def).ok();
         let tailed = compactlayout::may_be_unsized(types, adts, &index, def);
-        Ok(Placing::Compact(match tailed.ok_or(NOT_CONSTANT)? {
+        let order = match tailed.ok_or(NOT_CONSTANT)? {
             true => Order::Tailed,
             false => Order::Struct,
-        }))
+        };
+        Ok(Placing::Compact(order, adt.repr.stated()))
     }
 
     /// The layout of aggregate `def` applied to `targs` under `env`.
