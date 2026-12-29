@@ -20,7 +20,7 @@ mod drops;
 pub mod edition;
 pub mod expand;
 mod frames;
-mod isa;
+pub mod isa;
 mod lexer;
 pub mod lints;
 mod literal;

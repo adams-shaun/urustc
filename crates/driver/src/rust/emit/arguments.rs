@@ -114,6 +114,7 @@ pub fn parse(args: &[OsString]) -> Parsed<Invocation> {
     let request = Request {
         view,
         platform: Default::default(),
+        features: None,
         cfg: Vec::new(),
         edition: Edition::default(),
         crate_name: None,

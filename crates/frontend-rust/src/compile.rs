@@ -20,6 +20,7 @@ pub use view::View;
 use crate::configuration::{CfgOption, Platform};
 use crate::edition::Edition;
 use crate::expand::{ExpandProvider, Guest, procedural};
+use crate::isa::features::Features;
 use crate::lints::externs::UnusedExterns;
 use crate::metadata::Graph;
 use crate::metadata::link::Link;
@@ -63,6 +64,9 @@ pub struct Source {
 pub struct Request {
     pub view: View,
     pub platform: Platform,
+    /// The target features of all the crate's code, if they aren't the
+    /// target's usual ones, and whether `cfg` tells of unstable ones.
+    pub features: Option<(Features, bool)>,
     /// The options beyond the target's.
     pub cfg: Vec<CfgOption>,
     pub edition: Edition,

@@ -26,6 +26,7 @@ mod object;
 mod options;
 mod outputs;
 mod platform;
+mod processor;
 mod queries;
 mod render;
 mod report;
@@ -105,9 +106,11 @@ fn run(options: &Options, empty: bool) -> Result<bool, String> {
     if let Some(named) = &options.build_library {
         return install::one(&sysroot, options.platform, named);
     }
-    let config = configuration(options, &options.crate_types);
+    let bootstrap = unstable(options.crate_name.as_deref());
+    processor::tell(&options.doubts, bootstrap);
+    let configured = |types: &[CrateType]| configuration(options, types, bootstrap);
+    let config = configured(&options.crate_types);
     if queries::any(options) && !queries::needs_crate(options) {
-        let bootstrap = unstable(options.crate_name.as_deref());
         let answers = queries::answers(options, &sysroot, None, (&config, bootstrap));
         return tell(&answers);
     }
@@ -153,12 +156,13 @@ fn run(options: &Options, empty: bool) -> Result<bool, String> {
     let outputs = Outputs::new(options, &name, &types);
     let bootstrap = unstable(Some(&name));
     if queries::any(options) {
-        let config = configuration(options, &types);
+        let config = configured(&types);
         let named = Some((name.as_str(), &outputs));
         let answers = queries::answers(options, &sysroot, named, (&config, bootstrap));
         return tell(&answers);
     }
-    build(options, &sysroot, (root, &name, &types), &outputs, |root| {
+    let given = (root, name.as_str(), types.as_slice(), bootstrap);
+    build(options, &sysroot, given, &outputs, |root| {
         if bootstrap {
             return true;
         }
@@ -174,7 +178,7 @@ fn run(options: &Options, empty: bool) -> Result<bool, String> {
 fn build(
     options: &Options,
     sysroot: &Sysroot,
-    (root, name, types): (Root, &str, &[CrateType]),
+    (root, name, types, bootstrap): (Root, &str, &[CrateType], bool),
     outputs: &Outputs<'_>,
     gates: impl FnOnce(&Root) -> bool,
 ) -> Result<bool, String> {
@@ -218,6 +222,7 @@ fn build(
         },
         names_only: refused,
         platform: options.platform,
+        features: (options.features, bootstrap),
         // A macro's panic is an error of its caller's compilation.
         unwind: !options.aborts() || hosts,
         overflow_checks: options.codegen.overflow_checks(),
@@ -470,10 +475,12 @@ fn link(
     }
 }
 
-/// The whole configuration a crate of `types` is compiled under.
-fn configuration(options: &Options, types: &[CrateType]) -> Config {
+/// The whole configuration a crate of `types` is compiled under, whose
+/// predicates see the target features that aren't stable if `unstable`.
+fn configuration(options: &Options, types: &[CrateType], unstable: bool) -> Config {
     let mut config = Config::of(options.platform, &own_configuration(options, types));
     config.edition = options.edition;
+    config.set_features(options.features, unstable);
     if !options.aborts() {
         config.set_unwind();
     }

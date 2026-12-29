@@ -47,6 +47,8 @@ pub struct Unit<'a> {
     /// What locates the call sites of caller locations.
     pub sites: Option<&'a super::Sites<'a>>,
     pub platform: crate::configuration::Platform,
+    /// The target features of all its code.
+    pub features: crate::isa::features::Features,
     /// Whether the session unwinds (`--panic=unwind`, a hosted build
     /// macro hosts): `catch_unwind` installs a handler.
     pub unwind: bool,

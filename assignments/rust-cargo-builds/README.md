@@ -299,6 +299,10 @@ because Cargo and build scripts parse them.
 - **Sysroot.** Keep the std sources and the hosted configuration in a
   sysroot laid out as rustc's, `lib/rustlib` beside your compiler's `bin`.
   `--sysroot` overrides it, and `--print sysroot` names it.
+- **Processors.** `-C target-cpu` names a processor, `native` this computer's, and
+  `-C target-feature=+avx2,-fma` changes its features. Tell `cfg(target_feature)`, and
+  [compile for them](../rust-target-features/README.md#features-of-a-whole-crate). They
+  decide a unit's result, so a rebuild for another processor can't use the old unit.
 - **Queries.** Compute every answer. `--print cfg` must list exactly the
   cfgs your compiler evaluates as true, because Cargo picks
   target-specific dependencies from it.

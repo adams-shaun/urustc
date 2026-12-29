@@ -10,6 +10,9 @@ use crate::metadata::profiles::{BOOTSTRAP_PROFILE, SourceRole};
 pub(super) fn configuration(request: &Request) -> Config {
     let mut config = Config::of(request.platform, &request.cfg);
     config.edition = request.edition;
+    if let Some((set, unstable)) = request.features {
+        config.set_features(set, unstable);
+    }
     config
 }
 

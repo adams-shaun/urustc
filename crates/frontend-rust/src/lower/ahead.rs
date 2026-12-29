@@ -106,6 +106,7 @@ struct Base<'a, 'b> {
     sites: Option<&'a super::caller::ImportedSites>,
     hints: &'a FxMap<u32, u8>,
     program: (crate::configuration::Platform, bool),
+    features: crate::isa::features::Features,
     /// [`Lower::word`] and the flags after it.
     word: crate::lowered::Ty,
     flags: [bool; 3],
@@ -181,6 +182,7 @@ impl<'a> Base<'a, '_> {
             expansion: None,
             lines: Default::default(),
             platform,
+            features: self.features,
             word: self.word,
             unwind,
             slice_len: self.slice_len,
@@ -282,6 +284,7 @@ impl<'a> Lower<'a> {
             sites: self.sites,
             hints: self.hints,
             program: (self.platform, self.p.object_view),
+            features: self.features,
             word: self.word,
             flags: [self.unwind, self.core, self.unchecked],
             slice_len: self.slice_len,

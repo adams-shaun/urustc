@@ -1007,12 +1007,254 @@
         "target-cpu=native"
       ],
       "status": 0,
+      "compare": "status"
+    },
+    {
+      "name": "target-cpu-level",
+      "args": [
+        "--print",
+        "cfg",
+        "-C",
+        "target-cpu=x86-64-v3"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "target-cpu-last",
+      "args": [
+        "--print",
+        "cfg",
+        "-C",
+        "target-cpu=x86-64-v3",
+        "-Ctarget-cpu=nehalem"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "target-cpu-plain",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-cpu=generic"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "target-cpu-with-features",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-cpu=znver5",
+        "-Ctarget-feature=-avx512f,+sse4a",
+        "-Ctarget-feature=-sha"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "target-cpu-arm",
+      "args": [
+        "--print",
+        "cfg",
+        "--target",
+        "aarch64-unknown-linux-gnu",
+        "-Ctarget-cpu=neoverse-v2"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "target-cpu-missing",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-cpu"
+      ],
+      "status": 1,
+      "compare": "status"
+    },
+    {
+      "name": "target-feature-implied",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-feature=+avx2"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "target-feature-taken-back",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-feature=+avx512vl,-avx,+popcnt"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "target-feature-without-sign",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-feature=avx2,,+fma"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "target-feature-unstable",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-feature=+avx10.1"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "target-feature-shared-libc",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-feature=-crt-static"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "target-feature-arm",
+      "args": [
+        "--print",
+        "cfg",
+        "--target",
+        "aarch64-unknown-linux-gnu",
+        "-Ctarget-feature=+v8.4a,-lse"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "target-feature-tied",
+      "args": [
+        "--print",
+        "cfg",
+        "--target",
+        "aarch64-unknown-linux-gnu",
+        "-Ctarget-feature=+paca"
+      ],
+      "status": 1,
+      "compare": "status"
+    },
+    {
+      "name": "target-feature-wasi",
+      "args": [
+        "--print",
+        "cfg",
+        "--target",
+        "wasm32-wasip1",
+        "-Ctarget-feature=+simd128,+crt-static"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "target-cpu-unknown",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-cpu=nonesuch"
+      ],
+      "status": 0,
       "compare": "status",
       "difference": {
         "status": 1,
-        "names": "-C target-cpu",
-        "class": "later"
+        "names": "nonesuch",
+        "class": "rejected"
       }
+    },
+    {
+      "name": "target-feature-unknown",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-feature=+nonesuch"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "nonesuch",
+        "class": "rejected"
+      }
+    },
+    {
+      "name": "target-feature-needed",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-feature=-sse2"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "sse2",
+        "class": "rejected"
+      }
+    },
+    {
+      "name": "target-feature-forbidden",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-feature=+soft-float"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "soft-float",
+        "class": "rejected"
+      }
+    },
+    {
+      "name": "target-feature-static-libc",
+      "args": [
+        "--print",
+        "cfg",
+        "-Ctarget-feature=+crt-static"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "crt-static",
+        "class": "rejected"
+      }
+    },
+    {
+      "name": "target-feature-call",
+      "base": "direct",
+      "files": [
+        "processor.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "-Ctarget-cpu=x86-64-v2",
+            "--cfg=careless",
+            "processor.rs"
+          ],
+          "status": 1
+        }
+      ],
+      "compare": "status"
     },
     {
       "name": "codegen-llvm-args",
@@ -5939,6 +6181,102 @@
             "equal"
           ],
           "status": 101
+        }
+      ]
+    },
+    {
+      "name": "processors",
+      "files": [
+        "processor.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "-o",
+            "usual",
+            "processor.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Ctarget-cpu=x86-64-v2",
+            "-o",
+            "second",
+            "processor.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Ctarget-cpu=x86-64-v2",
+            "-Copt-level=3",
+            "-o",
+            "fast",
+            "processor.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Ctarget-feature=+sse4.1",
+            "-Ctarget-feature=-ssse3,+sse3",
+            "-o",
+            "back",
+            "processor.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Ctarget-cpu=x86-64-v3",
+            "-o",
+            "third",
+            "processor.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Ctarget-cpu=x86-64-v3",
+            "-Copt-level=3",
+            "-o",
+            "third-fast",
+            "processor.rs"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "usual",
+          "status": 0
+        },
+        {
+          "program": "second",
+          "status": 0
+        },
+        {
+          "program": "fast",
+          "status": 0
+        },
+        {
+          "program": "back",
+          "status": 0
+        },
+        {
+          "program": "third",
+          "status": 0
+        },
+        {
+          "program": "third-fast",
+          "status": 0
         }
       ]
     }

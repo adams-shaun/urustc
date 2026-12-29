@@ -41,6 +41,26 @@ cannot change what the program does. For `none` it is enough to keep the functio
 out of its callers. Its own code may still be optimized. A
 [closure](../rust-closures/README.md#attributes-of-a-closure) can have the attribute too.
 
+## Features of a whole crate
+
+`-C target-cpu` gives all of a crate's code the features of a processor, and
+`-C target-feature` adds and removes some, in order. A feature comes with those that it
+implies. It leaves with those that imply it: `-avx` takes `avx2` away too. The
+[same program for several processors](../../validation/suite/rust-cargo-builds/tests/direct/processor.rs)
+shows where the set counts:
+
+- `cfg(target_feature)` holds for the stable features of the set, and with it
+  `is_x86_feature_detected!` is `true` without asking the processor
+- every function has the registers of the set, for `asm!` and for the vectors of C functions
+- an operation such as `mul_add` may use an instruction of the set
+- a call of a function with `#[target_feature]` is still safe only in a function that lists
+  its features
+
+Keep a table of each processor's features. rustc's `--print cfg -C target-cpu=NAME` is the
+reference. Refuse the names that you don't know, and a set without the features that your
+calling convention or your instructions need, such as `sse2` or `neon`. If you ignored one,
+the program would be for another processor than its author thinks.
+
 ## Broader target closure
 
 Complete the target configurations, operand and modifier forms, explicit

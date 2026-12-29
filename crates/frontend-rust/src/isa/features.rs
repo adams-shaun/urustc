@@ -316,6 +316,18 @@ impl Features {
     pub fn union(self, other: Features) -> Features {
         Features(self.0 | other.0)
     }
+
+    pub fn without(self, other: Features) -> Features {
+        Features(self.0 & !other.0)
+    }
+
+    /// The names of the features in `table`, in its order.
+    pub fn names(self, table: Table) -> Vec<&'static str> {
+        (0..table.rows().len())
+            .filter(|at| self.0 & (1 << at) != 0)
+            .map(|at| table.name(at))
+            .collect()
+    }
 }
 
 /// The features of a target.
@@ -364,6 +376,28 @@ impl Table {
     /// The stability of the feature at `at`.
     pub fn stability(self, at: usize) -> Stability {
         self.rows()[at].1
+    }
+
+    /// The name of the feature at `at`.
+    pub fn name(self, at: usize) -> &'static str {
+        self.rows()[at].0
+    }
+
+    /// The features of `names`, which are the table's, with everything they
+    /// imply.
+    pub fn set<'n>(self, names: impl IntoIterator<Item = &'n str>) -> Features {
+        let enabled = |name| self.enabled(self.index(name).expect("a feature of the table"));
+        names
+            .into_iter()
+            .map(enabled)
+            .fold(Features::EMPTY, Features::union)
+    }
+
+    /// The feature at `at` with everything that implies it.
+    pub fn dependents(self, at: usize) -> Features {
+        let implies = |&other: &usize| self.enabled(other).0 & (1 << at) != 0;
+        let all = (0..self.rows().len()).filter(implies);
+        Features(all.fold(0, |set, other| set | 1 << other))
     }
 
     /// The feature at `at` with everything it implies.

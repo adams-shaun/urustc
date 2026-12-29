@@ -16,6 +16,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::attr::{AttrError, AttrErrorKind};
 use crate::diagnostics::SourceError;
+use crate::isa::cpus::usual;
+use crate::isa::features::{Features, Stability, Table};
 use crate::lexer::{Lexer, Punct, TokenKind, keyword};
 use crate::literal::{self, Literal, LiteralErrorKind};
 
@@ -245,6 +247,10 @@ pub struct Config {
     /// The unit a rustc command line compiles.
     pub session: Option<std::sync::Arc<crate::session::Session>>,
     pub platform: Platform,
+    /// The target features that all code of the crate can use.
+    pub features: Features,
+    /// Whether predicates can name those that aren't stable.
+    unstable_features: bool,
 }
 
 impl Config {
@@ -252,6 +258,7 @@ impl Config {
     /// target's (a whole-graph guest's own `--source-guest-cfg`).
     pub fn with_options(&self, custom: &[CfgOption]) -> Config {
         let mut course = Config::of(self.platform, custom);
+        course.set_features(self.features, self.unstable_features);
         if self.unwind {
             course.set_unwind();
         }
@@ -268,6 +275,25 @@ impl Config {
         let panic = self.values.entry("panic".into()).or_default();
         panic.clear();
         panic.insert("unwind".into());
+    }
+
+    /// Gives the crate's code the target features `set`, which `cfg` tells
+    /// it about, the ones that aren't stable only if `unstable`.
+    pub fn set_features(&mut self, set: Features, unstable: bool) {
+        (self.features, self.unstable_features) = (set, unstable);
+        let table = Table::of(self.platform);
+        let told = self.values.entry("target_feature".into()).or_default();
+        told.retain(|name| &**name == "crt-static");
+        let stable = |name| {
+            let at = table.index(name).expect("a feature of the table");
+            table.stability(at) == Stability::Stable
+        };
+        let names = set.names(table).into_iter();
+        told.extend(
+            names
+                .filter(|&name| unstable || stable(name))
+                .map(Box::from),
+        );
     }
 
     /// Marks a procedural-macro crate: `cfg(proc_macro)`, as rustc sets
@@ -287,6 +313,7 @@ impl Config {
             ..Config::default()
         };
         platform.target().configure(&mut config);
+        config.set_features(usual(platform), false);
         config.insert_value("panic", "abort");
         for option in custom {
             match &option.value {
@@ -355,8 +382,6 @@ struct Target {
     endian: &'static str,
     families: &'static [&'static str],
     pointer_width: u32,
-    /// Enabled target features.
-    features: &'static [&'static str],
     min_atomic_width: u32,
     max_atomic_width: u32,
     /// Whether atomic compare-and-swap is available.
@@ -453,10 +478,9 @@ impl Platform {
     }
 }
 
-/// `aarch64-unknown-linux-gnu` with the features of Armv8-A.
+/// `aarch64-unknown-linux-gnu`.
 const AARCH64_LINUX: Target = Target {
     arch: "aarch64",
-    features: &["neon"],
     max_atomic_width: 128,
     reliable_floats: &[
         "target_has_reliable_f16",
@@ -468,7 +492,7 @@ const AARCH64_LINUX: Target = Target {
     ..X86_64_LINUX
 };
 
-/// `x86_64-unknown-linux-gnu` with baseline x86-64 features.
+/// `x86_64-unknown-linux-gnu`.
 const X86_64_LINUX: Target = Target {
     arch: "x86_64",
     os: "linux",
@@ -478,7 +502,6 @@ const X86_64_LINUX: Target = Target {
     endian: "little",
     families: &["unix"],
     pointer_width: 64,
-    features: &["fxsr", "sse", "sse2"],
     min_atomic_width: 8,
     max_atomic_width: 64,
     atomic_cas: true,
@@ -496,22 +519,13 @@ const X86_64_LINUX: Target = Target {
     pointer_align: 64,
 };
 
-/// `wasm32-wasip1` with the features of LLVM's generic processor. It has no
-/// threads, so every access is atomic.
+/// `wasm32-wasip1`. It has no threads, so every access is atomic.
 const WASM32_WASI: Target = Target {
     arch: "wasm32",
     os: "wasi",
     env: "p1",
     families: &["wasm"],
     pointer_width: 32,
-    features: &[
-        "bulk-memory",
-        "multivalue",
-        "mutable-globals",
-        "nontrapping-fptoint",
-        "reference-types",
-        "sign-ext",
-    ],
     pointer_align: 32,
     threads: false,
     static_library: true,
@@ -540,9 +554,6 @@ impl Target {
                 "windows" => config.insert_flag("windows"),
                 _ => {}
             }
-        }
-        for &feature in self.features {
-            config.insert_value("target_feature", feature);
         }
         if self.static_library {
             config.insert_value("target_feature", "crt-static");

@@ -115,6 +115,7 @@ use std::collections::VecDeque;
 
 use crate::bodies::{Bodies, BodyKind};
 use crate::configuration::Platform;
+use crate::isa::features::Features;
 use crate::lints::explicitlinkage::Definition;
 use crate::lowered::{
     Block, CallSite, Function, Inst, Operand, Program, SYM_ABORT, SYM_MAIN, SYM_REM_F32,
@@ -335,6 +336,8 @@ pub(crate) struct Lower<'a> {
     expansion: Option<&'a crate::expand::State>,
     lines: crate::expand::location::Lines,
     platform: Platform,
+    /// The target features of all the unit's code.
+    features: Features,
     /// The integer of a pointer's size: `usize`, a wide pointer's length,
     /// the size and the alignment in a table.
     word: Ty,
@@ -608,6 +611,7 @@ pub fn lower_crate(
         expansion: unit.sites.map(|sites| sites.expansion),
         lines: Default::default(),
         platform: unit.platform,
+        features: unit.features,
         word: Ty::word(unit.platform),
         unwind: unit.unwind,
         slice_len: k

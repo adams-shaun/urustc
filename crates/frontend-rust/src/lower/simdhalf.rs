@@ -266,8 +266,8 @@ impl Lower<'_> {
         self.widen(def, features);
     }
 
-    /// Whether the function whose body this is enables target feature
-    /// `name` for itself.
+    /// Whether the function whose body this is has target feature `name`:
+    /// all the crate's code does, or the function enables it for itself.
     pub(super) fn enables(&self, name: &str) -> bool {
         let def = self.b.bodies[self.f.body].def;
         let features = match self.typed.fn_features.get(&def) {
@@ -275,8 +275,8 @@ impl Lower<'_> {
             // A library's inline function is compiled here as well.
             None => self.k.imported.features(def),
         };
-        let table = Table::of(self.platform);
-        features.is_some_and(|f| table.has(f.set, name))
+        let own = features.map_or(self.features, |f| f.set.union(self.features));
+        Table::of(self.platform).has(own, name)
     }
 
     /// The integer that carries a small object to or from a vector

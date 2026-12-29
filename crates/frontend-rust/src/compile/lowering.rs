@@ -115,6 +115,7 @@ pub(super) fn lower_program(
         threads: request.threads,
         sites: None,
         platform: request.platform,
+        features: expanded.state.config.features,
         unwind: expanded.state.config.unwind,
         overflow_checks: !request.wrapping,
         object_view: request.wants.program || request.wants.object_view,

@@ -73,8 +73,8 @@ pub const CODEGEN: &[(&str, Class)] = &[
     ("split-debuginfo", Accepted),
     ("strip", Accepted),
     ("symbol-mangling-version", Rejected),
-    ("target-cpu", Rejected),
-    ("target-feature", Rejected),
+    ("target-cpu", Accepted),
+    ("target-feature", Accepted),
     ("unsafe-allow-abi-mismatch", Rejected),
 ];
 

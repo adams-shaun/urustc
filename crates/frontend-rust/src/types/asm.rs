@@ -1594,15 +1594,16 @@ impl super::Cx<'_> {
         self.expansion.config.platform
     }
 
-    /// The vector target features function `def` enables.
+    /// The vector target features function `def` has, by itself or as all
+    /// the crate's code.
     fn asm_features(&self, def: u32) -> u8 {
-        let Some(f) = self.out.fn_features.get(&def) else {
-            return 0;
-        };
+        let all = self.expansion.config.features;
+        let own = self.out.fn_features.get(&def);
+        let set = own.map_or(all, |f| f.set.union(all));
         let table = crate::isa::features::Table::of(self.platform());
         [("avx", AVX), ("avx512f", AVX512F), ("avx512bw", AVX512BW)]
             .iter()
-            .filter(|(name, _)| table.has(f.set, name))
+            .filter(|(name, _)| table.has(set, name))
             .fold(0, |bits, (_, bit)| bits | bit)
     }
 }

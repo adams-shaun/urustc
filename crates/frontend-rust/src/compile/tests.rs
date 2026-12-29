@@ -146,6 +146,7 @@ fn mapped_library(
     let request = Request {
         view: View::LowIr,
         platform: Default::default(),
+        features: None,
         cfg: Vec::new(),
         edition: crate::edition::Edition::E2024,
         crate_name: Some(name.into()),

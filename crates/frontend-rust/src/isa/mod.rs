@@ -7,6 +7,7 @@
 //! ([`crate::types::Typed::fn_features`]) for its call, coercion and
 //! assembly checks, and metadata publishes it for consumers.
 
+pub mod cpus;
 pub mod features;
 pub mod llvmarm;
 pub mod llvmx86;

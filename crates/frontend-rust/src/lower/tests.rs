@@ -96,6 +96,7 @@ fn lowered(
         sites: None,
         unwind: false,
         platform: Default::default(),
+        features: Default::default(),
         overflow_checks: true,
         object_view: false,
         values_only: false,

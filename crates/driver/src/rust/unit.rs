@@ -18,6 +18,7 @@ use urc_frontend_rust::diagnostics;
 use urc_frontend_rust::edition::Edition;
 use urc_frontend_rust::expand::procedural::interface::library_identity;
 use urc_frontend_rust::expand::reads::Reads;
+use urc_frontend_rust::isa::features::Features;
 use urc_frontend_rust::lints::commandline::CommandLine;
 use urc_frontend_rust::metadata::asked::Asked;
 use urc_frontend_rust::metadata::link::Link;
@@ -65,6 +66,9 @@ pub struct Unit {
     /// Whether the crate is refused already, and only its reads matter.
     pub names_only: bool,
     pub platform: Platform,
+    /// The target features of all its code, and whether its predicates see
+    /// the ones that aren't stable.
+    pub features: (Features, bool),
     pub unwind: bool,
     pub overflow_checks: bool,
     pub opt_level: u32,
@@ -199,6 +203,7 @@ fn attempt(unit: &Unit, set: &Set, asked: &[String]) -> (Outcome, Vec<String>) {
     let request = Request {
         view: View::LowIr,
         platform: unit.platform,
+        features: Some(unit.features),
         cfg: unit.cfg.clone(),
         edition: unit.edition,
         crate_name: Some(unit.name.clone()),

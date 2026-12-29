@@ -8,10 +8,13 @@ use std::sync::Arc;
 
 use super::census::{self, Class};
 use super::platform::HOST;
+use super::processor;
 use super::report::{Format, Rendering};
 use urc_frontend_rust::configuration::checkcfg::Expected;
 use urc_frontend_rust::configuration::{CfgOption, Platform, parse_option};
 use urc_frontend_rust::edition::Edition;
+use urc_frontend_rust::isa::cpus::Doubt;
+use urc_frontend_rust::isa::features::Features;
 use urc_frontend_rust::lints::nativelibs::{MODIFIER, Named, Wrong, modify};
 pub use urc_frontend_rust::metadata::link::NativeLibrary;
 pub use urc_frontend_rust::session::Passed;
@@ -187,6 +190,10 @@ pub struct Codegen {
     pub incremental: Option<PathBuf>,
     /// `-C save-temps`: whether the files that a build makes on its way stay.
     pub save_temps: bool,
+    /// `-C target-cpu`.
+    pub processor: Option<String>,
+    /// The words of every `-C target-feature`, in order.
+    pub feature_changes: Vec<String>,
 }
 
 impl Codegen {
@@ -238,6 +245,10 @@ pub struct Options {
     pub expected: Option<Arc<Expected>>,
     pub test: bool,
     pub codegen: Codegen,
+    /// The target features of all the crate's code, as `codegen` asks, and
+    /// what is odd about that.
+    pub features: Features,
+    pub doubts: Vec<Doubt>,
     pub rendering: Rendering,
     /// `--remap-path-prefix` and `--remap-path-scope`.
     pub renames: Renames,
@@ -720,6 +731,11 @@ impl Parser {
             }
             "incremental" => codegen.incremental = Some(PathBuf::from(string()?)),
             "prefer-dynamic" => codegen.prefer_dynamic = boolean()?,
+            "target-cpu" => codegen.processor = Some(string()?.to_owned()),
+            "target-feature" => {
+                let words = string()?.split(',');
+                codegen.feature_changes.extend(words.map(str::to_owned));
+            }
             "save-temps" => codegen.save_temps = boolean()?,
             // A library file always has its whole metadata.
             "rpath" | "embed-bitcode" | "embed-metadata" => drop(boolean()?),
@@ -788,6 +804,10 @@ impl Parser {
         }
         options.emit.sort();
         options.input = self.free.pop();
+        let codegen = &options.codegen;
+        let processor = codegen.processor.as_deref();
+        (options.features, options.doubts) =
+            processor::features(options.platform, processor, &codegen.feature_changes)?;
         Ok(self.options)
     }
 }

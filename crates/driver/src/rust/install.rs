@@ -240,6 +240,7 @@ fn request(library: &Library, set: &Set) -> Result<Request, String> {
     Ok(Request {
         view: View::LowIr,
         platform: set.platform,
+        features: None,
         cfg: (options.iter())
             .map(|option| urc_frontend_rust::configuration::parse_option(option))
             .collect::<Result<_, _>>()?,

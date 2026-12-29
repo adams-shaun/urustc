@@ -398,7 +398,7 @@ rustc's errors for unstable and removed options stay errors.
 | `control-flow-guard`, `dlltool` | same | later | No effect on this target, as in rustc |
 | `default-linker-libraries`, `link-dead-code`, `relro-level`, `linker-flavor`, `linker-features`, `link-self-contained` | same | later | The host link; `gcc` flavour and no self-contained runtime |
 | `symbol-mangling-version` | same | later | `v0`; `legacy` and `hashed` are unstable errors |
-| `target-cpu`, `target-feature` | same | later | They change `cfg(target_feature)` |
+| `target-cpu`, `target-feature` | same | required | They change `cfg(target_feature)` and what all code of the crate can use. Refuse a name that you do not know, a feature that your code cannot do without, and `+crt-static` |
 | `save-temps` | difference | required | Keep the object and the files that you write for the linker. There is no bitcode |
 | `help`, `unsafe-allow-abi-mismatch` | same | later | |
 | `llvm-args`, `passes` | rejected | — | They pass text to LLVM |
