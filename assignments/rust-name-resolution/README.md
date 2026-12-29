@@ -189,6 +189,12 @@ survive aliases, reexports and globs. Prelude lookup respects `no_std` and
 `no_implicit_prelude`, explicit external declarations and lexical shadowing.
 An `r#` is not a part of a name: [`extern crate r#helper`](../../validation/suite/rust-name-resolution/tests/spec/hosted-raw-crate-names/main.rs)
 finds the library `helper` and its `#[macro_use]` macros, and binds `helper`.
+An `extern crate` item is private like any other, and it stands before the
+crate's name in the extern prelude. Yet [a public import may widen it](../../validation/suite/rust-name-resolution/tests/spec/hosted-reexported-crate-declarations/main.rs):
+that is the lint `pub_use_of_private_extern_crate`, denied by default, and the
+import keeps its own visibility. `use NAME::{self as OTHER}` names the crate's
+root instead, which is public.
+
 Explicit crate-root `extern crate self as NAME` declarations make that actual
 crate available through the extern prelude, including in nested modules and
 macros. Inner declarations remain local; lexical shadowing, privacy and

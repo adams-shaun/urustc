@@ -177,6 +177,8 @@ lints! {
     ExplicitBuiltinCfgsInFlags = "explicit_builtin_cfgs_in_flags", Deny;
     /// [`super::forms`].
     DuplicateTools = "duplicate_tools", Deny;
+    /// [`super::imports`].
+    PubUseOfPrivateExternCrate = "pub_use_of_private_extern_crate", Deny;
     /// [`super::targets`].
     UnusedDocComments = "unused_doc_comments", Warn;
 }
@@ -233,6 +235,7 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::IllFormedAttributeInput,
             Lint::PatternsInFnsWithoutBody,
             Lint::InvalidTypeParamDefault,
+            Lint::PubUseOfPrivateExternCrate,
         ],
         "rust_2018_compatibility" => &[Lint::AnonymousParameters],
         // The reference's group of its edition-2021 lints, the or patterns

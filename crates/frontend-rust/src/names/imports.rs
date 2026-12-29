@@ -23,7 +23,9 @@ use std::collections::VecDeque;
 use super::intern::NameId;
 use super::lookup::{PathStart, synthetic};
 use super::walk::node_id;
-use super::{Binding, Crate, DefKind, FxMap, NONE, NameError, Ns, Origin, ScopeKind, binding_key};
+use super::{
+    Binding, Crate, DefKind, FxMap, NONE, NameError, Ns, Origin, PUBLIC, ScopeKind, binding_key,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportKind {
@@ -1283,6 +1285,14 @@ fn bind_module(k: &mut Crate, w: &mut Worklist, id: u32, mut container: Binding)
     if container.def == NONE && !import.underscore {
         container.def = k.root_module_def();
     }
+    // `krate::{self}` is the crate's root, whatever its declaration is.
+    let is_crate = |def: u32| {
+        let def = k.defs.get(def as usize);
+        def.is_some_and(|def| def.kind == DefKind::ExternCrate)
+    };
+    if is_crate(container.def) {
+        container.access = PUBLIC;
+    }
     bind_single(k, w, id, &[container], true)
 }
 
@@ -1347,6 +1357,21 @@ fn bind_single(
 ) -> Attempt {
     let import = k.imports[id as usize];
     let err = |message: String| NameError::new(import.file, import.offset, message);
+    // rustc lets a public import widen the declaration of a crate, with a
+    // lint ([`crate::lints::imports`]).
+    let widens = |b: &Binding| k.widens_private_crate(&import, b);
+    let widened: Vec<Binding>;
+    let found = match found.iter().any(widens) && k.imported.has_hosted_library() {
+        true => {
+            let public = |&b: &Binding| Binding {
+                access: PUBLIC,
+                ..b
+            };
+            widened = found.iter().map(public).collect();
+            &widened
+        }
+        false => found,
+    };
     let available: Vec<Binding> = found
         .iter()
         .copied()
@@ -1603,6 +1628,18 @@ impl Crate {
     /// are visible from one module, so they are ordered.
     pub fn strictly_wider(&self, a: u32, b: u32) -> bool {
         a != b && (a == super::PUBLIC || (b != super::PUBLIC && self.is_within(b, a)))
+    }
+
+    /// Whether public import `import` names `b`, a crate that a private
+    /// `extern crate` declares in a module that the import sees.
+    pub fn widens_private_crate(&self, import: &Import, b: &Binding) -> bool {
+        let declared = &self.defs[b.def as usize];
+        import.access == PUBLIC
+            && import.kind == ImportKind::Single
+            && declared.kind == DefKind::ExternCrate
+            && b.import == NONE
+            && declared.access != PUBLIC
+            && self.accessible(declared.access, import.module)
     }
 
     /// Whether `inner` access is no wider than `outer`.

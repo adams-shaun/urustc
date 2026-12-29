@@ -93,9 +93,7 @@ pub(super) fn expand_crate(
     k.source_layout = !matches!(role, SourceRole::None);
     k.source_library = matches!(role, SourceRole::Client { library: true, .. });
     let hosted = |profile: Option<&str>| profile.is_some_and(crate::metadata::is_hosted);
-    k.hosted = !k.guests.is_empty()
-        || hosted(role.profile())
-        || (k.imported.graph.crates.iter()).any(|a| hosted(a.source.as_deref()));
+    k.hosted = !k.guests.is_empty() || hosted(role.profile()) || k.imported.has_hosted_library();
     if !listed {
         expanded.release_post_expand(request.wants.metadata);
     }

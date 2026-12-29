@@ -43,6 +43,7 @@ pub(super) fn declarations(
         linter.report(&levels, expected.lint, error)?;
     }
     lints::globs::check(linter)?;
+    lints::imports::check(linter)?;
     sysroot::reservation::check(linter)?;
     sysroot::stability::check(linter)?;
     sysroot::intrinsics::check(linter)?;

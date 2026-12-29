@@ -37,6 +37,7 @@ pub mod explicitlinkage;
 pub mod externs;
 mod forms;
 pub mod globs;
+pub mod imports;
 pub mod inline;
 pub mod interface;
 pub mod internal;

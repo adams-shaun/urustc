@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-reexported-crate-declarations/main.rs",
+  "source_sha256": "98ff7c9230ec46adc4d555e3b61616f420a6375bd41050793c8d2f9f0ed40ef3",
+  "opponents": [
+    {
+      "cfg": "by_name",
+      "oracle": "extern crate `alloc` is private and cannot be re-exported"
+    },
+    {
+      "cfg": "by_path",
+      "oracle": "extern crate `alloc` is private and cannot be re-exported"
+    },
+    {
+      "cfg": "renamed",
+      "oracle": "extern crate `base` is private and cannot be re-exported"
+    },
+    {
+      "cfg": "in_a_module",
+      "oracle": "extern crate `nested` is private and cannot be re-exported"
+    },
+    {
+      "cfg": "through_an_import",
+      "oracle": "private import or widened visibility"
+    },
+    {
+      "cfg": "other_item",
+      "oracle": "private import or widened visibility"
+    }
+  ],
+  "stdout": "[1, 2] 3 inner\n2 1\n"
+}

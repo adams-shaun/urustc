@@ -94,6 +94,12 @@ impl Imported {
         self.roots.is_empty()
     }
 
+    /// Whether the crate graph holds a library of the hosted toolchain.
+    pub fn has_hosted_library(&self) -> bool {
+        let mut profiles = self.graph.crates.iter().map(|a| a.source.as_deref());
+        profiles.any(|profile| profile.is_some_and(super::is_hosted))
+    }
+
     /// Whether the crate graph holds a source core.
     pub fn has_source_core(&self) -> bool {
         self.graph.crates.iter().any(|a| a.is_source_core())
