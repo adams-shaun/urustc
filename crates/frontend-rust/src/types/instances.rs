@@ -17,15 +17,50 @@ use crate::names::{FxSet, NONE};
 
 /// The most aggregate instances across one crate.
 pub const MAX_RECORDS: usize = 2_000_000;
-/// The deepest by-value instantiation chain or type-argument nesting before
-/// rejecting a growing polymorphic aggregate (rustc E0320).
-pub const MAX_DEPTH: usize = 256;
+/// The deepest by-value instantiation chain or type-argument nesting of a
+/// crate that sets no larger `recursion_limit` ([`Types::instance_depth`]).
+const MAX_DEPTH: usize = 256;
 
 const RECORD_LIMIT: &str = "generic aggregate instantiation exceeds its limit";
 
+impl Types {
+    /// How deep aggregates may hold or name one another before the crate
+    /// counts as one whose instantiations grow without end (rustc E0320).
+    pub fn instance_depth(&self) -> usize {
+        MAX_DEPTH.max(self.recursion_limit as usize)
+    }
+}
+
+/// Whether the types of `args`, counted as often as they are written, have
+/// fewer than `limit` parts.
+fn few_parts(types: &Types, args: List, limit: usize) -> bool {
+    fn count(types: &Types, list: &[TyId], left: &mut usize) -> bool {
+        list.iter().all(|&t| {
+            *left -= 1;
+            *left > 0
+                && match types.kind(t) {
+                    TyKind::Adt { targs, .. } => count(types, types.list(targs), left),
+                    TyKind::Tuple(items) => count(types, types.list(items), left),
+                    TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } => {
+                        count(types, &[elem], left)
+                    }
+                    _ => true,
+                }
+        })
+    }
+    count(types, types.list(args), &mut limit.min(256))
+}
+
 /// Whether any type argument in `args` nests aggregates, tuples, or arrays
-/// deeper than `limit` (a growing projection instantiation left in `types`).
-fn exceeds_nesting(types: &Types, args: List, limit: usize) -> bool {
+/// deeper than [`Types::instance_depth`] (a growing projection instantiation
+/// left in `types`).
+fn exceeds_nesting(types: &Types, args: List) -> bool {
+    // Few names nest at all: one that has fewer parts than the limit has
+    // fewer levels.
+    let limit = types.instance_depth();
+    if few_parts(types, args, limit) {
+        return false;
+    }
     let mut stack: Vec<(TyId, usize)> = types.list(args).iter().map(|&t| (t, 1)).collect();
     let mut best: crate::names::FxMap<TyId, usize> = crate::names::FxMap::default();
     while let Some((t, depth)) = stack.pop() {
@@ -120,7 +155,7 @@ impl Adts {
         let mut work: Vec<(TyId, usize)> = roots.into_iter().map(|ty| (ty, 0)).collect();
         let mut children = Vec::new();
         while let Some((ty, depth)) = work.pop() {
-            if depth > MAX_DEPTH {
+            if depth > types.instance_depth() {
                 return Err(TypeError::new(0, 0, RECORD_LIMIT));
             }
             let TyKind::Adt { def, targs, .. } = types.kind(ty) else {
@@ -144,8 +179,7 @@ impl Adts {
                 self.recorded.push(ty);
                 continue;
             }
-            if self.inst_key.len() >= MAX_RECORDS || exceeds_nesting(types, erased_args, MAX_DEPTH)
-            {
+            if self.inst_key.len() >= MAX_RECORDS || exceeds_nesting(types, erased_args) {
                 return Err(TypeError::new(0, 0, RECORD_LIMIT));
             }
             let record = self.copy_record(types, template, erased, erased_args);

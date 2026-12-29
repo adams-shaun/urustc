@@ -123,7 +123,8 @@ impl Body<'_, '_> {
             // `Z<T: A> { v: T::Out }`) never ends: the walk stops once the
             // chain exceeds the instance depth limit, leaving the nested
             // type for the instance pass to report (rustc E0320).
-            if depth > super::instances::MAX_DEPTH + 1 || seen.len() > super::instances::MAX_RECORDS
+            if depth > self.cx.out.types.instance_depth() + 1
+                || seen.len() > super::instances::MAX_RECORDS
             {
                 break;
             }

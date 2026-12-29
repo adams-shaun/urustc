@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-deeply-nested-types/main.rs",
+  "source_sha256": "d41e3474db72471d67a1f64a7bbc9a8b1cdda643cd797d04eb0cb50d096f6bc0",
+  "opponents": [
+    {
+      "cfg": "grows",
+      "oracle": "generic aggregate instantiation exceeds its limit"
+    }
+  ],
+  "stdout": "320 34656\n320 321\n2 7\n"
+}

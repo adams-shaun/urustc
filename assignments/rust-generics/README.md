@@ -344,6 +344,13 @@ completed within the applicable bound. A crate that [Cargo builds](../rust-cargo
 may use more than 100,000 instances of small library functions. Allow it 64 times
 as many bodies and as much instantiation work.
 
+A struct can [hold itself with larger arguments](../../validation/suite/rust-generics/tests/spec/hosted-polymorphic-recursion-reject/main.rs),
+without an end. Find that by how deep structs hold each other or nest in type
+arguments, not by how many a crate has: a large crate may have millions. Stop at
+256, or at the crate's `recursion_limit` if that is larger, as
+[a list of 320 links](../../validation/suite/rust-generics/tests/spec/hosted-deeply-nested-types/main.rs)
+needs.
+
 Count only data kept across bodies toward retained storage. In
 [the guarded classifier](../../validation/suite/rust-generics/tests/spec/demand/guard-storage.rs), the checker
 can discard the match decisions when it moves on to `short`. Clearing

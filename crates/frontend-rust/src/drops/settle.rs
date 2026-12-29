@@ -7,8 +7,8 @@
 //! fields' boxes' pointees. Each body's types are followed here before its
 //! destructions are planned, and a destroyed type before its recipe is
 //! constructed. A type is followed once, nearest first, and one behind
-//! more than [`MAX_DEPTH`] boxes is refused: rustc's drop check stops
-//! there too, as it must for a type that grows without end.
+//! more boxes than the crate's `recursion_limit` is refused: rustc's drop
+//! check stops there too, as it must for a type that grows without end.
 
 use super::Recipes;
 use crate::bodies::Bodies;
@@ -18,9 +18,6 @@ use crate::types::ty::{List, TyId, TyKind};
 use crate::types::{TypeError, Typed};
 use std::collections::VecDeque;
 
-/// The boxes a destruction passes through (rustc's default
-/// `recursion_limit`).
-const MAX_DEPTH: u32 = 128;
 const TOO_DEEP: &str = "overflow while adding drop-check rules";
 
 /// The types followed so far.
@@ -102,7 +99,7 @@ impl Settled {
             Recipes::reached(typed, box_def, ty, &mut parts);
             let boxed = matches!(typed.types.kind(ty), TyKind::Adt { def, .. } if def == box_def);
             let depth = depth + u32::from(boxed);
-            if depth > MAX_DEPTH && !parts.is_empty() {
+            if depth > typed.types.recursion_limit && !parts.is_empty() {
                 return Err(refused());
             }
             for part in parts.drain(..) {
