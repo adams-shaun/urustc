@@ -28,8 +28,9 @@
 use super::Rx;
 use super::rty::RTy;
 use crate::names::FxMap;
-use crate::types::Subject;
+use crate::syntax::NodeId;
 use crate::types::ty::{Region, Subst, TyKind};
+use crate::types::{Subject, TResult, TypeError};
 
 /// One predicate template `subject: bound(0, index)` over an
 /// aggregate's own parameters.
@@ -47,7 +48,17 @@ struct Node {
     uses: Vec<u32>,
     facts: Vec<Fact>,
     known: FxMap<Fact, ()>,
+    /// How many visits added facts.
+    grown: u32,
+    /// Its file and item.
+    source: (u32, u32),
 }
+
+/// How often an aggregate's predicates may grow. Those of `struct L<'a, T:
+/// Tr>(Box<L<'a, T::Next>>, &'a T)` have no end: `T::Next: 'a`,
+/// `T::Next::Next: 'a` and so on.
+const GROWTH: u32 = 256;
+const OVERFLOW: &str = "overflow computing implied lifetime bounds";
 
 /// The parameter index of region `r` met `depth` function binders down.
 fn param(r: Region, depth: u32) -> Option<u32> {
@@ -60,7 +71,7 @@ fn param(r: Region, depth: u32) -> Option<u32> {
 impl Rx<'_> {
     /// Each aggregate's inferred predicates (module docs) beyond those
     /// type checking recorded, by definition.
-    pub(super) fn inferred_outlives(&mut self) -> FxMap<u32, Vec<Fact>> {
+    pub(super) fn inferred_outlives(&mut self) -> TResult<FxMap<u32, Vec<Fact>>> {
         let typed = self.typed;
         let adts = &typed.adts;
         let mut index: FxMap<u32, u32> = FxMap::default();
@@ -103,6 +114,8 @@ impl Rx<'_> {
                 uses: Vec::new(),
                 facts: Vec::new(),
                 known,
+                grown: 0,
+                source: (a.file, a.node),
             });
         }
         for at in 0..nodes.len() {
@@ -123,6 +136,14 @@ impl Rx<'_> {
         while let Some(at) = queue.pop() {
             queued[at as usize] = false;
             if self.infer_pass(&mut nodes, &index, at) {
+                let node = &mut nodes[at as usize];
+                node.grown += 1;
+                if node.grown > GROWTH {
+                    let (file, item) = node.source;
+                    let ast = &self.k.files[file as usize].ast;
+                    let lo = ast.node(NodeId::from_index(item)).span.lo;
+                    return Err(TypeError::new(file, lo, OVERFLOW));
+                }
                 for &user in &nodes[at as usize].users {
                     if !queued[user as usize] {
                         queued[user as usize] = true;
@@ -131,11 +152,11 @@ impl Rx<'_> {
                 }
             }
         }
-        nodes
+        Ok(nodes
             .into_iter()
             .filter(|n| !n.facts.is_empty())
             .map(|n| (n.def, n.facts))
-            .collect()
+            .collect())
     }
 
     /// The aggregates (by index) `ty` names.

@@ -215,6 +215,14 @@ For `fn view<'a>(&'a self) -> Self::View<'a, Self::Id<u16>>`, the
 outlives the borrow. The declaration of `View<'a, T>` therefore requires
 both `Self: 'a` and `T: 'a`.
 
+A struct needs no such clause: a field `&'a T` implies `T: 'a`, and a field that
+is another struct brings what that struct requires of its arguments. Repeat this
+until nothing is added. It never ends for
+[a list that stores itself](../../validation/suite/rust-generic-bounds/tests/spec/hosted-implied-bounds-without-end/main.rs)
+for `T::Below` next to a `&'a T`, which requires `T::Below: 'a`, then
+`<T::Below as Layer>::Below: 'a` and so on. Report an error after a fixed number
+of rounds.
+
 A declaration can need a bound that
 [another clause of it supplies](../../validation/suite/rust-generic-bounds/tests/spec/hosted-bounds-of-bounded-types/main.rs). If `Accumulator`
 requires `<Self as Radix>::Item: Register`, then `type Access:

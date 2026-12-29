@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-implied-bounds-without-end/main.rs",
+  "source_sha256": "eea542c17bf66530acc80f088ffbd02bc3ac6921895f205bd9db782a057d1b12",
+  "opponents": [
+    {
+      "cfg": "endless",
+      "oracle": "overflow computing implied lifetime bounds"
+    },
+    {
+      "cfg": "mutual",
+      "oracle": "overflow computing implied lifetime bounds"
+    },
+    {
+      "cfg": "stated",
+      "oracle": "overflow computing implied lifetime bounds"
+    }
+  ],
+  "stdout": "7\n7 Some((2, true))\n3\n"
+}

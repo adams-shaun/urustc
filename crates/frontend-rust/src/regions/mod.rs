@@ -276,7 +276,7 @@ pub fn check_contracts(k: &Crate, typed: &Typed) -> TResult<()> {
         return Ok(());
     }
     let mut rx = Rx::new(k, typed, false);
-    rx.declare_items();
+    rx.declare_items()?;
     rx.contracts(&mut CheckScratch::default())
 }
 
@@ -351,7 +351,7 @@ impl<'a> Checked<'a> {
 /// Checks the crate's contracts, then each body.
 fn check_bodies(rx: &mut Rx<'_>, threads: Threads) -> TResult<Regions> {
     let (k, typed) = (rx.k, rx.typed);
-    rx.declare_items();
+    rx.declare_items()?;
     let mut out = Regions::default();
     let mut scratch = CheckScratch::default();
     rx.contracts(&mut scratch)?;
@@ -563,11 +563,11 @@ impl Rx<'_> {
     }
 
     /// Each function item's and aggregate's template.
-    fn declare_items(&mut self) {
+    fn declare_items(&mut self) -> TResult<()> {
         let typed = self.typed;
         // An aggregate's contract is its predicates, then those rustc
         // infers beyond type checking's ([`inferred`]).
-        let mut inferred = self.inferred_outlives();
+        let mut inferred = self.inferred_outlives()?;
         for (at, a) in typed.adts.adts.iter().enumerate() {
             let TyKind::Adt { def, .. } = typed.types.kind(a.ty) else {
                 continue;
@@ -618,6 +618,7 @@ impl Rx<'_> {
                 self.declare_item(def, sig);
             }
         }
+        Ok(())
     }
 
     /// Function item `def`'s template, of its signature `sig`.
