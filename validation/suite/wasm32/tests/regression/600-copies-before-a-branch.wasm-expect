@@ -1,0 +1,37 @@
+{
+  "source": true,
+  "wasi": true,
+  "exports": [
+    "same",
+    "kind",
+    "kept"
+  ],
+  "commands": [
+    {
+      "stdout": "",
+      "exit": 0
+    }
+  ],
+  "quality": {
+    "levels": [
+      1,
+      2,
+      3
+    ],
+    "functions": {
+      "same": {
+        "instructions": 38,
+        "locals": 1
+      },
+      "kind": {
+        "instructions": 30,
+        "locals": 1
+      },
+      "kept": {
+        "instructions": 58,
+        "locals": 4
+      }
+    }
+  },
+  "target": "wasm32-wasip1"
+}

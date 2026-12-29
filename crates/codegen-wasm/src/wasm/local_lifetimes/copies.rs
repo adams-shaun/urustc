@@ -6,7 +6,7 @@
 
 use super::{
     wasm_local_lifetimes_cpp::{Accesses, Graph, Leaving, Life, local_op, none},
-    wasm_mir_h::{Function, Op},
+    wasm_mir_h::{Function, Instruction, Op, ValueType, block_type},
     wasm_module_h::Module,
     wasm_operand_stack::stack_effect,
 };
@@ -197,6 +197,117 @@ impl Joiner<'_> {
     }
 }
 
+/// A conditional branch at `test` over an arm of copies that ends in a branch.
+#[derive(Clone, Copy)]
+struct Skip {
+    test: u32,
+    leave: u32,
+}
+
+/// The most values that an arm copies for its branch to go into one with the
+/// test.
+const EARLY: u32 = 4;
+
+impl Joiner<'_> {
+    /// The end of the arm of copies after the test at `test`, if the way past
+    /// it wants nothing that they overwrite. The arm has at most `most` copies.
+    fn copies_to_leave(&mut self, test: usize, most: u32, gone: &[bool]) -> Option<usize> {
+        let block = self.graph.block[test];
+        let (mut height, mut stores) = (0u32, 0);
+        for at in test + 1..(test + 1 + WINDOW).min(gone.len()) {
+            if gone[at] {
+                continue;
+            }
+            let inst = &self.function.instructions[at];
+            match inst.op {
+                Op::LocalGet | Op::I32Const | Op::I64Const | Op::F32Const | Op::F64Const => {
+                    height += 1;
+                }
+                Op::LocalSet if height != 0 && stores < most => {
+                    let local = self.named(at as u32);
+                    let group = self.group_of(local);
+                    if self.leaves(group).binary_search(&block).is_ok() {
+                        return None;
+                    }
+                    height -= 1;
+                    stores += 1;
+                }
+                Op::Br if height == 0 => return Some(at),
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    /// The tests whose branch over some copies can be the branch after them.
+    fn skips(&mut self, gone: &[bool]) -> Result<Vec<Skip>, BadAlloc> {
+        let mut found = Vec::new();
+        let mut open = Vec::new();
+        let mut loops = 0;
+        for test in 0..gone.len() {
+            let inst = &self.function.instructions[test];
+            let operand = |inst: &Instruction| self.function.operands[inst.operands.first as usize];
+            let own = match inst.op {
+                Op::Block | Op::Loop | Op::TryTable => {
+                    vector::push(&mut open, inst.op)?;
+                    loops += u32::from(inst.op == Op::Loop);
+                    continue;
+                }
+                Op::End => {
+                    loops -= u32::from(open.pop() == Some(Op::Loop));
+                    continue;
+                }
+                Op::If => {
+                    vector::push(&mut open, inst.op)?;
+                    operand(inst) == block_type(ValueType::Void)
+                }
+                Op::BrIf => operand(inst) == 0 && !matches!(open.last(), None | Some(&Op::Loop)),
+                _ => continue,
+            };
+            let arm = inst.op == Op::If;
+            if !own {
+                continue;
+            }
+            // In a loop, the way past the copies may be the one that is taken.
+            let most = if loops != 0 { 0 } else { EARLY };
+            let Some(leave) = self.copies_to_leave(test, most, gone) else {
+                continue;
+            };
+            let after = self
+                .function
+                .instructions
+                .get(leave + 1)
+                .map(|inst| inst.op);
+            let to = self.named(leave as u32);
+            if to != 0 && (after == Some(Op::End) || (after == Some(Op::Else) && !arm)) {
+                let skip = Skip {
+                    test: test as u32,
+                    leave: leave as u32,
+                };
+                vector::push(&mut found, skip)?;
+            }
+        }
+        Ok(found)
+    }
+}
+
+/// Makes each of `skips` one conditional branch behind the copies.
+fn leave_after_copies(function: &mut Function, skips: &[Skip]) {
+    for skip in skips {
+        let (test, leave) = (skip.test as usize, skip.leave as usize);
+        if function.instructions[test].op == Op::If {
+            function.instructions[test].op = Op::Nop;
+            function.instructions[leave + 1].op = Op::Nop;
+            let to = function.instructions[leave].operands.first as usize;
+            function.operands[to] -= 1;
+        } else {
+            function.instructions[test].op = Op::I32Eqz;
+        }
+        function.instructions[test].operands.count = 0;
+        function.instructions[leave].op = Op::BrIf;
+    }
+}
+
 /// Joins the locals that values are copied between, those in the innermost
 /// loops first, and drops the copies and the stores that nothing reads then.
 /// What is dropped is a `Nop`.
@@ -287,6 +398,7 @@ pub(super) fn join_copies(
             }
         }
     }
+    let skips = joiner.skips(&dropped)?;
     let mut parents = std::mem::take(&mut joiner.parents);
     for local in 0..parents.len() {
         // A group's first local comes before the others.
@@ -311,5 +423,6 @@ pub(super) fn join_copies(
         };
         inst.operands.count = 0;
     }
+    leave_after_copies(function, &skips);
     Ok(())
 }

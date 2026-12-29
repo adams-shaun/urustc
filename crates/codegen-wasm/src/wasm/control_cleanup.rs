@@ -135,10 +135,119 @@ impl Tidier<'_> {
     }
 }
 
+/// A region in the order in which they open. The first one is the function.
+struct Nest {
+    r#loop: bool,
+    void: bool,
+    parent: u32,
+    level: u32,
+    /// The instruction after its end.
+    after: u32,
+    /// The label that control gets to from there, if it does nothing before.
+    next: u32,
+}
+
+const NOWHERE: u32 = u32::MAX;
+
+/// The regions of a function, and in what order they end.
+fn regions_of(function: &Function) -> Result<(Vec<Nest>, Vec<u32>), BadAlloc> {
+    let (mut all, mut ended) = (Vec::new(), Vec::new());
+    // A branch to the end of the function may need its result.
+    let whole = Nest {
+        r#loop: false,
+        void: false,
+        parent: 0,
+        level: 0,
+        after: NOWHERE,
+        next: NOWHERE,
+    };
+    vector::push(&mut all, whole)?;
+    let mut inner = 0u32;
+    for (i, inst) in function.instructions.iter().enumerate() {
+        if opens(inst.op) {
+            let ty = function.operands[inst.operands.first as usize];
+            let region = Nest {
+                r#loop: inst.op == Op::Loop,
+                void: ty == block_type(ValueType::Void),
+                parent: inner,
+                level: all[inner as usize].level + 1,
+                after: NOWHERE,
+                next: NOWHERE,
+            };
+            inner = all.len() as u32;
+            vector::push(&mut all, region)?;
+        } else if inst.op == Op::End && inner != 0 {
+            all[inner as usize].after = i as u32 + 1;
+            vector::push(&mut ended, inner)?;
+            inner = all[inner as usize].parent;
+        }
+    }
+    Ok((all, ended))
+}
+
+/// Sends the branches to the end of a region on to where control goes from
+/// there: to the end of the region around it, or along the branch after it.
+fn follow_ends(function: &mut Function) -> Result<(), BadAlloc> {
+    let (mut all, ended) = regions_of(function)?;
+    let mut any = false;
+    // What a region's end leads to ends later.
+    for &region in ended.iter().rev() {
+        let around = all[region as usize].parent;
+        let Some(inst) = function
+            .instructions
+            .get(all[region as usize].after as usize)
+        else {
+            continue;
+        };
+        let to = match inst.op {
+            Op::End | Op::Else => around,
+            Op::Br => {
+                let out = function.operands[inst.operands.first as usize];
+                (0..out).fold(around, |at, _| all[at as usize].parent)
+            }
+            _ => continue,
+        };
+        let label = &all[to as usize];
+        all[region as usize].next = match inst.op {
+            _ if !label.void => NOWHERE,
+            Op::End if label.r#loop => label.next,
+            _ if label.r#loop || label.next == NOWHERE => to,
+            _ => label.next,
+        };
+        any |= all[region as usize].next != NOWHERE;
+    }
+    if !any {
+        return Ok(());
+    }
+    let mut open = Vec::new();
+    vector::push(&mut open, 0u32)?;
+    let mut count = 0;
+    for i in 0..function.instructions.len() {
+        let inst = function.instructions[i];
+        if branches(inst.op) {
+            let inside = open.len() - 1;
+            labels(&mut function.operands, &inst, |depth| {
+                let region = &all[open[inside - *depth as usize] as usize];
+                if !region.r#loop && region.void && region.next != NOWHERE {
+                    *depth = inside as u64 - u64::from(all[region.next as usize].level);
+                }
+            });
+        }
+        if opens(inst.op) {
+            count += 1;
+            vector::push(&mut open, count)?;
+        } else if inst.op == Op::End && open.len() > 1 {
+            open.pop();
+        }
+    }
+    Ok(())
+}
+
 /// Drops what cannot run, branches to where control gets anyway, and blocks
 /// that nothing branches to; tests one condition once where a branch over
 /// another one leaves the region.
 pub(super) fn tidy_control(function: &mut Function) -> Result<(), BadAlloc> {
+    follow_ends(function)?;
     let count = function.instructions.len();
     let mut unused = Vec::new();
     vector::resize(&mut unused, count, false)?;

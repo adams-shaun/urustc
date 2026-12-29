@@ -72,7 +72,18 @@ Then give the locals that a phi is copied between one place, if no store
 overwrites a value of the other that is still wanted. A loop whose next values
 are made for its variables alone has no copies at its end. What is left are
 blocks that nothing branches to, branches to where control gets anyway and
-tests over another branch. Drop them and count the depths again. Two opposite
+tests over another branch. Drop them and count the depths again. Where the end
+of a region leads to another end or to a branch, go on from there at once
+(`600-ends-that-lead-on`).
+
+A way out of a test that only brings some values along needs no arm of its own:
+store them before the test's branch and leave with that one
+(`600-copies-before-a-branch`). The way on must not want what they overwrite,
+which a phi of a later block never does and a loop's variable may. Decide this
+when the locals are joined, because a store that comes early keeps two of them
+apart. Leave it out in loops, where the way on would store them in each round
+for nothing. A row of tests then stores one constant again and again. Keep the
+first store, and none for a zero in a local that has had no other value. Two opposite
 shifts, a product with a power of two and a comparison with zero each have
 one shorter instruction; a shift needs no mask for its count and a narrow
 store none for its value.

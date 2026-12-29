@@ -70,6 +70,8 @@ mod wasm_linker_cpp;
 mod wasm_linker_h;
 #[path = "wasm/local_cleanup.rs"]
 pub mod wasm_local_cleanup_cpp;
+#[path = "wasm/local_constants.rs"]
+mod wasm_local_constants;
 #[path = "wasm/local_lifetimes/copies.rs"]
 mod wasm_local_copies;
 #[path = "wasm/local_lifetimes/reuse.rs"]

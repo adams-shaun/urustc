@@ -1,6 +1,7 @@
 use super::{
     machine_model_h::{Call, Control, MayThrow, WriteGlobal, WriteMemory},
     wasm_control_cleanup::tidy_control,
+    wasm_local_constants::drop_held_constants,
     wasm_local_lifetimes_h::reuse_locals,
     wasm_mir_h::{Function, Instruction, Op, effects},
     wasm_module_h::Module,
@@ -637,6 +638,8 @@ pub fn cleanup_locals(
     reuse_locals(function, module)?;
     // Copies that are gone lay between values and their reads, and were all
     // that some blocks had in them.
+    tidy_control(function)?;
+    drop_held_constants(function)?;
     shorten(function, module, &mut uses)?;
     drop_unnamed(function, &mut uses)?;
     order_relocations(function)
