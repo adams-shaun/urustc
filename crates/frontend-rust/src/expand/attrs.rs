@@ -921,6 +921,11 @@ impl Session<'_> {
         self.want = Want::Bang;
         // A macro the module may not name is not there.
         let found = found.filter(|&(_, access)| self.c.krate.accessible(access, w.ctx.module));
+        if let ([(name, _)], false) = (segments.as_slice(), blocked && !force)
+            && let Some(helper) = self.early_helper(w, *name, found.is_some())?
+        {
+            return Ok(helper);
+        }
         match found {
             Some((mac, _)) => Ok(Resolved::Macro(mac)),
             None if blocked && !force => Ok(Resolved::Undetermined),

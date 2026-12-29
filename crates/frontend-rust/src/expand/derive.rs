@@ -1577,7 +1577,7 @@ impl Session<'_> {
 
     /// The macro and access derive path `segments` (`absolute`: rooted)
     /// names in the derive sub-namespace at derive `w`.
-    fn derive_macro(
+    pub(super) fn derive_macro(
         &mut self,
         w: &AttrWork,
         absolute: bool,
@@ -1673,7 +1673,7 @@ impl Session<'_> {
     /// `None` unless it is a parenthesized list of paths.
     /// The comma-separated paths of a `derive` attribute, each with
     /// whether it is `::`-rooted.
-    fn derive_paths(&self, w: &AttrWork) -> Option<Vec<(bool, Vec<Span>)>> {
+    pub(super) fn derive_paths(&self, w: &AttrWork) -> Option<Vec<(bool, Vec<Span>)>> {
         let AttrKind::Normal(item) = w.attr.kind else {
             return None;
         };

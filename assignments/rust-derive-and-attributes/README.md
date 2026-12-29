@@ -97,6 +97,10 @@ jointness across host token conversions.
   entries. The derive still brings its helper attributes with it.
 - **Helpers.** A derive's helper attributes are inert inside the item it
   derives from. On any other item, a helper name is an unresolved attribute.
+  One [in front of its derive](../../validation/suite/rust-cargo-builds/tests/direct/early_helper_user.rs)
+  is the lint `legacy_derive_helpers`, denied by default, which only the crate's
+  levels decide, or those around the macro call that made the item. If an
+  attribute macro in scope has the helper's name, that place is ambiguous.
   A derive entry used as an attribute is unresolved as well.
 - **Re-exports.** A library may re-export a macro crate's entries, as serde
   re-exports serde_derive's `Serialize` and `Deserialize`. Its metadata names

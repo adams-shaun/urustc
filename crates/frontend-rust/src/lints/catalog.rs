@@ -177,6 +177,8 @@ lints! {
     ExplicitBuiltinCfgsInFlags = "explicit_builtin_cfgs_in_flags", Deny;
     /// [`super::forms`].
     DuplicateTools = "duplicate_tools", Deny;
+    /// Expansion reports it, [`crate::expand`].
+    LegacyDeriveHelpers = "legacy_derive_helpers", Deny;
     /// [`super::imports`].
     PubUseOfPrivateExternCrate = "pub_use_of_private_extern_crate", Deny;
     /// [`super::targets`].
@@ -236,6 +238,7 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::PatternsInFnsWithoutBody,
             Lint::InvalidTypeParamDefault,
             Lint::PubUseOfPrivateExternCrate,
+            Lint::LegacyDeriveHelpers,
         ],
         "rust_2018_compatibility" => &[Lint::AnonymousParameters],
         // The reference's group of its edition-2021 lints, the or patterns

@@ -2011,6 +2011,87 @@
       }
     },
     {
+      "name": "early-helpers",
+      "files": [
+        "early_helper.rs",
+        "early_helper_user.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=proc-macro",
+            "early_helper.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "early_helper_user.rs",
+            "--extern",
+            "early_helper=libearly_helper.so",
+            "--cfg",
+            "denied",
+            "--cap-lints=allow"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "early_helper_user.rs",
+            "--extern",
+            "early_helper=libearly_helper.so"
+          ],
+          "status": 0
+        }
+      ],
+      "run": {
+        "program": "early_helper_user",
+        "status": 0
+      }
+    },
+    {
+      "name": "early-helpers-refused",
+      "files": [
+        "early_helper.rs",
+        "early_helper_user.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=proc-macro",
+            "early_helper.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "early_helper_user.rs",
+            "--extern",
+            "early_helper=libearly_helper.so",
+            "--cfg",
+            "denied"
+          ],
+          "status": 1
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "early_helper_user.rs",
+            "--extern",
+            "early_helper=libearly_helper.so",
+            "--cfg",
+            "no_derive"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
       "name": "checked-constants",
       "base": "diagnostics",
       "files": [

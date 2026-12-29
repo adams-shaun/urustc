@@ -30,6 +30,7 @@ mod effects;
 mod format;
 pub mod gates;
 pub mod harness;
+mod helpers;
 mod image;
 pub(crate) mod imported;
 mod inject;
@@ -2074,6 +2075,8 @@ enum Resolved {
     Undetermined,
     /// An attribute macro nothing declares ([`Session::missing_attr`]).
     Missing,
+    /// A helper attribute of the derive, which follows it on its item.
+    Helper(u32),
 }
 
 impl Session<'_> {
@@ -2417,6 +2420,10 @@ impl Session<'_> {
                             progress = true;
                             self.apply_attr(&work, mac)?;
                         }
+                        Resolved::Helper(mac) => {
+                            progress = true;
+                            self.keep_early_helper(&work, mac)?;
+                        }
                     }
                     continue;
                 }
@@ -2430,7 +2437,9 @@ impl Session<'_> {
             };
             match self.resolve(&pending, force)? {
                 Resolved::Undetermined => self.undetermined.push(Work::Invocation(pending)),
-                Resolved::Missing => unreachable!("only attributes may be missing"),
+                Resolved::Missing | Resolved::Helper(_) => {
+                    unreachable!("only attributes may be missing or a derive's")
+                }
                 Resolved::Macro(mac) => {
                     progress = true;
                     let ast = &self.c.krate.files[pending.ctx.file as usize].ast;
