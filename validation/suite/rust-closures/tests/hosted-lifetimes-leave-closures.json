@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-lifetimes-leave-closures/main.rs",
+  "source_sha256": "d1efaf6c94a2b20cf8f16db4962fae79fd903509312eef3b98d9506aef20a6df",
+  "opponents": [
+    {
+      "cfg": "result",
+      "oracle": "main.rs:32:9"
+    },
+    {
+      "cfg": "early",
+      "oracle": "main.rs:41:20"
+    },
+    {
+      "cfg": "generic",
+      "oracle": "main.rs:52:9"
+    },
+    {
+      "cfg": "stored",
+      "oracle": "main.rs:62:21"
+    },
+    {
+      "cfg": "listed",
+      "oracle": "main.rs:72:9"
+    }
+  ],
+  "stdout": "three [3, 5, 4]\n"
+}

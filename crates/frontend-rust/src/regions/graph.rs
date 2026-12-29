@@ -1171,7 +1171,8 @@ impl Graph {
                     self.scope_of(u as u32),
                     self.scope_of(to),
                     scratch.path.last(),
-                ) {
+                ) && !self.hosted
+                {
                     return Ok(Some(if own != NONE {
                         own
                     } else {

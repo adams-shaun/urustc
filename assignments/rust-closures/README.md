@@ -958,6 +958,12 @@ For a [closure parameter with an open field](../../validation/suite/rust-closure
 apply the enclosing type's bounds to reads and writes in the body.
 An unused closure still needs a well-typed parameter and body.
 
+An input annotated as `|word: &str|` has a lifetime of its own in each call.
+When a value under it leaves the closure, report the
+[expression that lets it out](../../validation/suite/rust-closures/tests/spec/hosted-lifetimes-leave-closures/main.rs):
+the tail or the operand of `return`, or the argument that a captured
+collection keeps.
+
 ### Closures in the types of an impl
 
 An impl may match by a [projection from a type that holds a closure](../../validation/suite/rust-closures/tests/spec/hosted-impls-over-own-closures/main.rs).

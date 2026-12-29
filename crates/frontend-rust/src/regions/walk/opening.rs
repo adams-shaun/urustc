@@ -67,8 +67,9 @@ impl Rx<'_> {
     /// Where a late-bound lifetime of a closure's input that leaves the
     /// closure is reported, and whether as one of its signature that
     /// nothing names: in the body when a region outside that has a value
-    /// is what it reaches, else at the closure; there the lifetime is named
-    /// when the body's value is the input's own part, or a tuple of it.
+    /// is what it reaches, else at the closure (in a hosted unit where the
+    /// body lets it out); there the lifetime is named when the body's value
+    /// is the input's own part, or a tuple of it.
     pub(in crate::regions) fn input_escape(&self, file: u32, path: &[u32]) -> Option<(u32, bool)> {
         let (closure, to) = self.g.late_escape(path)?;
         let kind = |k: u32| {
@@ -85,8 +86,12 @@ impl Rx<'_> {
             })
         );
         let sources = self.g.sources_of(closure, to, path);
+        let at = match self.g.hosted {
+            true => self.made_within(file, closure, path).unwrap_or(closure),
+            false => closure,
+        };
         if sources.open {
-            return Some((closure, false));
+            return Some((at, false));
         }
         if sources.outside || borrows || last == 0 || self.gives_expected(file, closure) {
             return Some((self.g.edges[first as usize].source, false));
@@ -94,7 +99,25 @@ impl Rx<'_> {
         let own = path[1..last]
             .iter()
             .all(|&k| matches!(kind(k), Some(Kind::Tuple(_))));
-        Some((closure, sources.inputs > 1 || !own))
+        Some((at, sources.inputs > 1 || !own))
+    }
+
+    /// The last expression in the body of closure `closure` that made a
+    /// requirement of `path`: the one through which a lifetime leaves it.
+    fn made_within(&self, file: u32, closure: u32, path: &[u32]) -> Option<u32> {
+        let ast = &self.k.files[file as usize].ast;
+        let node = |n: u32| ast.node(NodeId::from_index(n));
+        let Kind::Closure { body, .. } = node(closure).kind else {
+            return None;
+        };
+        let body = ast.node(body).span;
+        let mut sources = path.iter().map(|&k| self.g.edges[k as usize].source);
+        sources.rfind(|&n| {
+            n != NONE && {
+                let span = node(n).span;
+                body.lo <= span.lo && span.hi <= body.hi
+            }
+        })
     }
 
     /// How many requirements of blamed path `path` a `for` loop's pattern
