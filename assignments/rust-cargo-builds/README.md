@@ -480,6 +480,12 @@ Work through these with the [static library cases](../../validation/suite/rust-c
   in the order in which the linker needs them, after `native-static-libs: ` in a
   note on standard error. `--print=KIND=FILE` writes the arguments
   to a file instead.
+- **Statics for C.** A `cdylib` shows the `#[no_mangle]` statics of all its crates. A C
+  program that isn't position-independent has a [copy of such a static](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/meter.rs)
+  in its own data, and the library has to use that copy. So in the code of a library, reach
+  each exported static through the global offset table (`mov x@GOTPCREL(%rip), %rax`), also
+  in the crate that defines it. State the C name in LowIR (`linkage=c`): the backend can't
+  tell it from the name of an ordinary static, which needs no table.
 - **No standard library.** With `#![no_std]` the C program supplies whatever
   [the crate declares](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/plain.rs).
 - **Dynamic dependencies.** Refuse a crate that is there only as a `dylib`.

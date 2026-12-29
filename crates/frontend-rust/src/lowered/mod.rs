@@ -1298,6 +1298,10 @@ pub struct Program {
     /// of the statics among them.
     pub linkages: Definitions,
     pub global_linkages: Definitions,
+    /// The globals of the statics whose names are the source's own
+    /// (`#[no_mangle]`, `#[export_name]`): code in any language can use
+    /// them, and a shared library shows them.
+    pub global_exports: crate::names::FxMap<u32, ()>,
     /// The object section `#[link_section]` names for each definition
     /// that has one, and for the globals of the statics among them.
     pub sections: crate::names::FxMap<u32, Box<str>>,

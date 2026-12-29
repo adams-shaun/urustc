@@ -2743,7 +2743,7 @@ function @total(%from : ptr, %count : i64, %limit : i64) -> {ty} [no_inline=yes]
 
 /// The code of `.text` and its relocations' types and offsets, for a
 /// function that adds to its thread's `@total` around a call.
-fn thread_storage(tls_descriptors: bool) -> (Vec<u8>, Vec<(object::RelocationType, u64)>) {
+fn thread_storage(loaded: bool) -> (Vec<u8>, Vec<(object::RelocationType, u64)>) {
     let source = r#"
 global @total : i64 [storage=thread_local, section=.tdata.total] = 1
 declare function @next(%x : i64) -> i64
@@ -2780,7 +2780,7 @@ function @add(%x : i64) -> i64 [no_inline=yes] {
         (EhModel::Host, 3, false),
         (Target::Linux, true, false),
         X86CodeOptions {
-            tls_descriptors,
+            loaded,
             ..Default::default()
         },
     );
@@ -2820,6 +2820,66 @@ fn a_loaded_library_asks_for_the_address_by_its_descriptor() {
     assert_eq!(call, lea + 4);
     // The resolver is called with an aligned stack, so behind `push`.
     assert!(matches!(code[0], 0x50..=0x57), "{:x?}", &code[..4]);
+}
+
+/// The relocations of a function that reads and changes three globals.
+fn shared_data(loaded: bool) -> Vec<object::RelocationType> {
+    let mut program = frame_pair_program(
+        r#"
+global @plain : i64 = 1
+global @shown : i64 [linkage=c] = 2
+global @own : i64 [linkage=c, binding=internal] = 3
+function @add() -> i64 {
+  block ^entry:
+    %a = load i64 @plain
+    %b = load i64 @shown
+    %c = load i64 @own
+    %d = binary add i64 %a, %b
+    %e = binary add i64 %d, %c
+    store i64 %e, @plain
+    store i64 %e, @own
+    store i64 %d, @shown
+    return i64 %e
+}
+"#,
+    );
+    let mut out = ObjectFile::new().unwrap();
+    let mut error = ByteString::new();
+    let options = X86CodeOptions {
+        loaded,
+        ..Default::default()
+    };
+    let compiled = compile_object(
+        &mut program,
+        &mut out,
+        &mut error,
+        None,
+        (EhModel::Host, 3, false),
+        (Target::Linux, true, false),
+        options,
+    );
+    assert!(
+        compiled.unwrap(),
+        "{}",
+        String::from_utf8_lossy(error.as_bytes())
+    );
+    let code = out.sections.iter().find(|s| s.kind == SectionKind::Text);
+    let relocations = code.unwrap().relocations.iter();
+    relocations.map(|r| r.r#type).collect()
+}
+
+#[test]
+fn a_loaded_library_looks_up_the_data_that_it_may_show() {
+    let table = |loaded| {
+        let relocations = shared_data(loaded);
+        let table = relocations
+            .iter()
+            .filter(|&&r| r == object::R_X86_64_REX_GOTPCRELX);
+        let direct = relocations.iter().filter(|&&r| r == object::R_X86_64_PC32);
+        (table.count() > 0, direct.count() >= 4)
+    };
+    assert_eq!(table(false), (false, true));
+    assert_eq!(table(true), (true, true));
 }
 
 pub(super) fn optimized_host_object(source: &str) -> ObjectFile {

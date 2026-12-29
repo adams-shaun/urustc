@@ -48,6 +48,12 @@ pub extern "C" fn plugin_threads() -> u64 {
         .sum()
 }
 
+/// The function of the crate `gauge`, which the program can also find itself.
+#[unsafe(no_mangle)]
+pub extern "C" fn plugin_check() -> extern "C" fn(u64) -> bool {
+    gauge::check()
+}
+
 /// The C library holds the variables, which is another shared object.
 #[unsafe(no_mangle)]
 pub extern "C" fn plugin_variables() -> usize {

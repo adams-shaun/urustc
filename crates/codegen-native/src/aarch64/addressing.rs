@@ -2,7 +2,7 @@ use super::aarch64_abi_h::memory_value;
 use super::aarch64_mir_h::{Fixup, Function, Op};
 use super::aarch64_selector_h::Selector;
 use super::allocation_cpp::Error;
-use super::ir_symbol_model_h::{GSM_THREAD_LOCAL, SBM_INTERNAL, SBM_WEAK};
+use super::ir_symbol_model_h::{GSM_THREAD_LOCAL, LLM_C, SBM_INTERNAL, SBM_WEAK};
 use super::lowir_instruction_h::{
     InstId, Instruction, SymbolId, Value, convert_source_type, kNoId,
 };
@@ -192,14 +192,19 @@ impl Selector<'_> {
     /// from the global offset table. In position-independent code that is any
     /// symbol others can see. An object that may be put in a loaded library,
     /// or in a program that can move, has to expect it of the symbols that it
-    /// only declares.
+    /// only declares. In a loaded library that is so for what the library may
+    /// show, too: functions, and data with a name of the source's own.
     pub(super) fn may_be_elsewhere(&self, symbol: SymbolId) -> bool {
         let target = &self.program_.symbols[symbol as usize];
         let declared = matches!(
             target.kind,
             SymbolKind::GlobalDeclaration | SymbolKind::FunctionDeclaration
         );
-        (self.pic_ || (declared && (self.loaded_ || self.movable_)))
+        let shown = || match target.kind {
+            SymbolKind::GlobalDefinition => target.metadata.facts.linkage == LLM_C,
+            kind => kind == SymbolKind::FunctionDefinition,
+        };
+        (self.pic_ || (declared && (self.loaded_ || self.movable_)) || (self.loaded_ && shown()))
             && target.metadata.facts.binding != SBM_INTERNAL
             && !self.program_.has_local_elf_visibility(symbol)
     }

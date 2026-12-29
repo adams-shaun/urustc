@@ -85,8 +85,8 @@ impl Selector {
         self.state_.get_mut().set_kernel_model(enabled);
     }
 
-    pub fn set_tls_descriptors(&mut self, enabled: bool) {
-        self.state_.get_mut().set_tls_descriptors(enabled);
+    pub fn set_loaded(&mut self, enabled: bool) {
+        self.state_.get_mut().set_loaded(enabled);
     }
     pub fn set_got_calls(&mut self, enabled: bool) {
         self.state_.get_mut().set_got_calls(enabled);

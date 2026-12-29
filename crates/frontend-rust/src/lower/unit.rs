@@ -371,6 +371,7 @@ impl Lower<'_> {
             if k.defs[def as usize].kind == DefKind::Static {
                 if self.init_of[def as usize] != NONE {
                     self.data.static_names.insert(def, symbol);
+                    self.data.exported.insert(def, ());
                     self.published_statics.push(def);
                 }
                 continue;

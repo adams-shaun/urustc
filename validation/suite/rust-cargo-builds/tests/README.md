@@ -166,6 +166,9 @@ failing case keeps its folders for diagnosis.
     `#[link]` and `-l`, and `-l` gives a library another name
   - `cdylib-shows-its-parts`: a C program calls functions of a dependency
     and of a C library through a shared library
+  - `cdylib-shares-statics`: a [C program](direct/staticlib/panel.c) changes the
+    statics of a [crate](direct/staticlib/meter.rs) in a shared library. Without
+    position-independent code it has copies of them, which the library must use
   - `-C overflow-checks`, `-C panic` and `-C debug-assertions`
   - `@file`
   - `--test`: a harness with top-level and nested tests, `#[ignore]`,

@@ -121,11 +121,15 @@ fn arm_code_asks_for_what_may_be_elsewhere() {
         let mut program = parse(
             b"global @total : i64 [storage=thread_local] = 1\n\
               global @shared : i64 [binding=strong] = 1\n\
+              global @shown : i64 [linkage=c] = 1\n\
               declare global @environ : ptr\n\
               function @get(%x : i64) -> i64 {\n  block ^entry:\n\
                 %a = load i64 @total\n    %b = load i64 @environ\n\
                 %c = load i64 @shared\n    %d = binary add i64 %a, %b\n\
-                %e = binary add i64 %d, %c\n    return i64 %e\n}\n",
+                %e = load i64 @shown\n    %f = binary add i64 %d, %c\n\
+                %g = binary add i64 %f, %e\n    return i64 %g\n}\n\
+              function @pick() -> ptr {\n  block ^entry:\n\
+                return ptr @get\n}\n",
         );
         program.target = target_h::Target::AArch64Linux;
         let sections = SectionOptions::default();
@@ -134,6 +138,7 @@ fn arm_code_asks_for_what_may_be_elsewhere() {
         )
     };
     let direct = [AdrPrelPage21, Ldst64Lo12];
+    let function = [AdrPrelPage21, AddLo12];
     let table = [GotPage, GotLo12];
     let distance = [TlsAddHi12, TlsAddLo12];
     let fixed = Placement::default();
@@ -148,11 +153,11 @@ fn arm_code_asks_for_what_may_be_elsewhere() {
     for level in [2, 3] {
         assert_eq!(
             object(fixed, level),
-            [&distance[..], &direct, &direct].concat()
+            [&distance[..], &direct, &direct, &direct, &function].concat()
         );
         assert_eq!(
             object(movable, level),
-            [&distance[..], &table, &direct].concat()
+            [&distance[..], &table, &direct, &direct, &function].concat()
         );
         let descriptor = [
             TlsDescriptorPage,
@@ -162,7 +167,7 @@ fn arm_code_asks_for_what_may_be_elsewhere() {
         ];
         assert_eq!(
             object(loaded, level),
-            [&descriptor[..], &table, &direct].concat()
+            [&descriptor[..], &table, &direct, &table, &table].concat()
         );
     }
 }

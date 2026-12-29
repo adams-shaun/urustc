@@ -514,7 +514,9 @@ impl<W: Write> Writer<'_, '_, W> {
             true => None,
             false => self.p.global_linkages.get(&id).copied(),
         };
+        let exported = self.p.object_view && self.p.global_exports.contains_key(&id);
         for (stated, spelled) in [
+            (exported && !g.declare, "linkage=c"),
             (g.weak || linkage.is_some(), "binding=weak"),
             (linkage == Some(Definition::Replaceable), "replaceable=yes"),
             (linkage == Some(Definition::Merged), "object_root=yes"),

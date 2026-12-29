@@ -210,6 +210,9 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         if custom {
             facts.flags |= ir::SF_OBJECT_ROOT.0;
         }
+        if !g.declare && p.global_exports.contains_key(&id) {
+            facts.linkage = ir::LLM_C;
+        }
         facts.storage = match (g.thread_local, g.writable) {
             _ if custom => ir::GSM_METADATA,
             (true, _) => ir::GSM_THREAD_LOCAL,

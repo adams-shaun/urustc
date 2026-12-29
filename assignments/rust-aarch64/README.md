@@ -180,6 +180,12 @@ up in a shared object. There it can't use the address computation of a program:
   object. Load its address from the global offset table (`:got:` and `:got_lo12:`).
   Do this for programs, too: `cc` makes them position-independent, and some versions of
   GNU `ld` refuse to give them the distance to a library's data.
+- So does a symbol that the object defines and the library shows. The static and the function
+  of the crate [`gauge`](../../validation/suite/rust-aarch64/tests/workspace/gauge/src/lib.rs)
+  have names of their own (`#[no_mangle]`), and a program may have its own copy of the
+  static. The linker refuses `adrp` with such a symbol in a shared object. The code of the
+  crate doesn't know yet where it will end up. In a library, take the address of every
+  function and of each such static from the table. A call needs no change.
 
 A later pass of yours may know that `blr` ends the life of `x2` to `x18`. That is wrong for
 this one.

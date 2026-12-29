@@ -1,6 +1,7 @@
 //! Loads the plugin while other threads run, and calls it from several.
 
 use std::ffi::{CStr, c_char, c_int, c_void};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 unsafe extern "C" {
     fn dlopen(name: *const c_char, flags: c_int) -> *mut c_void;
@@ -42,4 +43,11 @@ fn main() {
     println!("{:?}", [1, 2, 3, 5, 8].map(|seed| many(seed)));
     println!("{} {}", threads(), add(0));
     println!("{}", variables() == std::env::vars_os().count());
+
+    let limit = symbol!(library, c"GAUGE_LIMIT": &'static AtomicU64);
+    let within = symbol!(library, c"gauge_within": extern "C" fn(u64) -> bool);
+    let check = symbol!(library, c"plugin_check": extern "C" fn() -> extern "C" fn(u64) -> bool)();
+    print!("{} ", check(12));
+    limit.store(20, Ordering::Relaxed);
+    println!("{} {}", check(12), check as usize == within as usize);
 }

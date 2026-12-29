@@ -285,6 +285,8 @@ pub struct Data {
     /// A library's published statics' linker names, until their globals
     /// are made; exported statics' and foreign statics'.
     pub(super) static_names: FxMap<u32, String>,
+    /// The exported ones among them.
+    pub(super) exported: FxMap<u32, ()>,
     /// Per linker name, its global: foreign statics naming one symbol,
     /// or an exported static's, share it.
     by_name: FxMap<String, u32>,
@@ -582,6 +584,9 @@ impl Lower<'_> {
             self.p.globals[id as usize].name = self.p.symbols.globals.len() as u32;
             self.data.by_name.insert(name.clone(), id);
             self.p.symbols.globals.push(name);
+            if self.data.exported.contains_key(&def) {
+                self.p.global_exports.insert(id, ());
+            }
             match self.p.linkages.get(&def) {
                 Some(Definition::Elsewhere) => {
                     let global = &mut self.p.globals[id as usize];

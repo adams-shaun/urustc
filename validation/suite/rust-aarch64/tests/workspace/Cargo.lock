@@ -12,8 +12,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gauge"
+version = "0.1.0"
+
+[[package]]
 name = "plugin"
 version = "0.1.0"
+dependencies = [
+ "gauge",
+]
 
 [[package]]
 name = "shout"

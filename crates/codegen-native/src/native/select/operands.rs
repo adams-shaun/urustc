@@ -4,7 +4,7 @@ use super::call_abi_cpp::value_bytes;
 use super::function_selector_h::Selecting;
 use super::internal_error_h::InternalError;
 use super::ir_symbol_model_h::{
-    GSM_THREAD_LOCAL, SBM_DEFAULT, SBM_INTERNAL, SBM_WEAK, SF_REPLACEABLE,
+    GSM_THREAD_LOCAL, LLM_C, SBM_DEFAULT, SBM_INTERNAL, SBM_WEAK, SF_REPLACEABLE,
 };
 use super::lowir_instruction_h::{Value, kNoId};
 use super::lowir_literals_h::{float_literal, float_value};
@@ -67,10 +67,11 @@ impl<'q> Selecting<'q> {
         let host = host_symbol_access(
             program,
             symbol,
-            self.state_.position_independent_,
+            self.state_.position_independent_
+                || (self.state_.loaded_ && may_be_shown(program, symbol)),
             self.state_.kernel_model_,
         );
-        if self.state_.tls_descriptors_ && host.is_thread_local() {
+        if self.state_.loaded_ && host.is_thread_local() {
             return SymbolAccess::TlsDescriptor;
         }
         if !self.state_.i386_ || host.is_thread_local() {
@@ -92,6 +93,17 @@ impl<'q> Selecting<'q> {
         SymbolAccess::PcRelative
     }
 }
+/// Whether a library with this object may show the data `symbol`, which has a
+/// name of the source's own (`linkage=c`). A program that is linked with the
+/// library can have a copy of it, which the library's code has to use too.
+pub fn may_be_shown(program: &Program, symbol: u32) -> bool {
+    let s = &program.symbols[symbol as usize];
+    s.kind == SymbolKind::GlobalDefinition
+        && s.metadata.facts.linkage == LLM_C
+        && s.metadata.facts.storage != GSM_THREAD_LOCAL
+        && s.metadata.facts.binding != SBM_INTERNAL
+}
+
 pub fn host_symbol_access(
     program: &Program,
     symbol: u32,

@@ -156,6 +156,7 @@ pub(super) struct ObjectCompiler<'a> {
     grouped_: Vec<u32>,
     eh_model_: EhModel,
     position_independent_: bool,
+    loaded_: bool,
     kernel_model_: bool,
     unwind_tables_: bool,
     function_sections_: bool,
@@ -254,6 +255,7 @@ impl<'a> ObjectCompiler<'a> {
             grouped_: Vec::new(),
             eh_model_: eh_model,
             position_independent_: position_independent,
+            loaded_: code_options.loaded && !i386,
             kernel_model_: code_options.kernel_model,
             unwind_tables_: code_options.unwind_tables && !i386,
             function_sections_: function_sections && target == Target::Linux,
@@ -2356,7 +2358,8 @@ impl<'a> ObjectCompiler<'a> {
                     && super::operands_cpp::host_symbol_access(
                         p,
                         fixup.target,
-                        self.position_independent_,
+                        self.position_independent_
+                            || (self.loaded_ && super::operands_cpp::may_be_shown(p, fixup.target)),
                         self.kernel_model_,
                     ) == SymbolAccess::Direct
                     && at >= 3

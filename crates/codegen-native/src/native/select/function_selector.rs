@@ -101,8 +101,8 @@ impl FunctionSelector {
         self.state_.kernel_model_ = enabled;
     }
 
-    pub fn set_tls_descriptors(&mut self, enabled: bool) {
-        self.state_.tls_descriptors_ = enabled;
+    pub fn set_loaded(&mut self, enabled: bool) {
+        self.state_.loaded_ = enabled;
     }
     pub fn set_got_calls(&mut self, enabled: bool) {
         self.state_.got_calls_ = enabled;

@@ -2657,6 +2657,110 @@
       ]
     },
     {
+      "name": "cdylib-shares-statics",
+      "files": [
+        "staticlib/meter.rs",
+        "staticlib/panel.rs",
+        "staticlib/panel.c"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "staticlib/meter.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=cdylib",
+            "--extern=meter=libmeter.rlib",
+            "staticlib/panel.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/panel.c",
+            "-L.",
+            "-lpanel",
+            "-Wl,-rpath,$ORIGIN",
+            "-o",
+            "movable"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "-no-pie",
+            "-fno-pie",
+            "staticlib/panel.c",
+            "-L.",
+            "-lpanel",
+            "-Wl,-rpath,$ORIGIN",
+            "-o",
+            "fixed"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "-Copt-level=3",
+            "-o",
+            "libmeter.rlib",
+            "staticlib/meter.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=cdylib",
+            "-Copt-level=3",
+            "--extern=meter=libmeter.rlib",
+            "-o",
+            "libfast.so",
+            "staticlib/panel.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "-no-pie",
+            "-fno-pie",
+            "staticlib/panel.c",
+            "-L.",
+            "-lfast",
+            "-Wl,-rpath,$ORIGIN",
+            "-o",
+            "fast"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "movable",
+          "status": 0
+        },
+        {
+          "program": "fixed",
+          "status": 0
+        },
+        {
+          "program": "fast",
+          "status": 0
+        }
+      ]
+    },
+    {
       "name": "extern-library-wrapping",
       "files": [
         "counter.rs",
