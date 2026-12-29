@@ -247,6 +247,10 @@ that no constant depends on the hash, and they become its numbers in the
 program's data. [Comparing two](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-type-ids/main.rs)
 asks which type all the words name.
 
+[References in a `ManuallyDrop`](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-dangling-in-manually-drop/main.rs)
+may dangle, since what they refer to may be freed first. They are not followed,
+but null, an unaligned address and metadata of no type are errors there too.
+
 [Memory compared by its bytes](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-compared-bytes/main.rs)
 must hold numbers: a pointer's bytes, padding and bytes never written have
 none. The access is checked before the first byte is, so that two ranges which

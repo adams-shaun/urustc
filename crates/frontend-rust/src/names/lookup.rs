@@ -238,6 +238,13 @@ impl Crate {
     /// at every dereference, once the crate's items are collected.
     pub fn index_lang_structs(&mut self) {
         self.owned_box = self.lang_struct("owned_box").unwrap_or(NONE);
+        self.maybe_dangling = self.lang_struct("maybe_dangling").unwrap_or(NONE);
+    }
+
+    /// Core's `MaybeDangling` (`#[lang = "maybe_dangling"]`), or [`NONE`]:
+    /// references in one may lead nowhere.
+    pub fn maybe_dangling_def(&self) -> u32 {
+        self.maybe_dangling
     }
 
     /// The `ManuallyDrop` struct: the crate's or its source core's

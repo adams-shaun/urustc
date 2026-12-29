@@ -519,6 +519,8 @@ pub struct Crate {
     pub lang_structs: Vec<(String, u32)>,
     /// [`Crate::owned_box_def`].
     owned_box: u32,
+    /// [`Crate::maybe_dangling_def`].
+    maybe_dangling: u32,
     pub no_std: bool,
     /// `#![no_core]`: no library, extern crates, preludes or builtin
     /// macros.
@@ -699,6 +701,7 @@ impl Crate {
             source_prelude: NONE,
             lang_structs: Vec::new(),
             owned_box: NONE,
+            maybe_dangling: NONE,
             no_std: false,
             no_core: false,
             edition: Default::default(),

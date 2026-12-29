@@ -50,14 +50,14 @@ use crate::types::ty::{TyId, TyKind};
 const TOO_LONG: &str = "constant slice is bigger than any object";
 pub(super) const OTHER_TABLE: &str = "constant object pointer has another trait's vtable";
 pub(super) const NO_PROVENANCE: &str = "constant pointer has no allocation provenance";
-const NULL_REFERENCE: &str = "constant reference is null";
+pub(super) const NULL_REFERENCE: &str = "constant reference is null";
 const DANGLING: &str = "constant reference is dangling without allocation provenance";
 pub(super) const ADDRESS_BOUNDS: &str = "constant byte address is outside allocation bounds";
 const UNALIGNED: &str = "constant reference is unaligned";
 pub(super) const UNINHABITED: &str = "constant reference requires inhabited storage";
 const SLICE_BOUNDS: &str = "constant raw slice element is outside backing bounds";
 const RANGE_BOUNDS: &str = "constant range is out of bounds";
-const BYTES_UNALIGNED: &str = "constant raw byte access is unaligned";
+pub(super) const BYTES_UNALIGNED: &str = "constant raw byte access is unaligned";
 /// The two faults of a slice of other elements than its storage's.
 const SEQUENCE_BOUNDS: &str = "constant byte sequence exceeds its original allocation";
 const SEQUENCE_UNALIGNED: &str = "constant byte sequence is unaligned";

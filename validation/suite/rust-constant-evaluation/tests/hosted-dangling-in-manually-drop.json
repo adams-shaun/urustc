@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-dangling-in-manually-drop/main.rs",
+  "source_sha256": "ffa7fab57478d8214c8c3baa22b1b0a1acade54d43368715f7632e2f1c262463",
+  "opponents": [
+    {
+      "cfg": "NULL",
+      "oracle": "constant reference is null"
+    },
+    {
+      "cfg": "UNALIGNED",
+      "oracle": "constant raw byte access is unaligned"
+    },
+    {
+      "cfg": "TOO_LONG",
+      "oracle": "constant slice is bigger than any object"
+    },
+    {
+      "cfg": "EMPTY",
+      "oracle": "constant reference requires inhabited storage"
+    },
+    {
+      "cfg": "VALUE",
+      "oracle": "constant is outside the valid range of its type"
+    },
+    {
+      "cfg": "TABLE",
+      "oracle": "constant object pointer has no vtable"
+    },
+    {
+      "cfg": "BESIDE",
+      "oracle": "constant reference is dangling without allocation provenance"
+    },
+    {
+      "cfg": "BEHIND",
+      "oracle": "constant reference is dangling without allocation provenance"
+    },
+    {
+      "cfg": "LOCAL",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "TARGET_VALUE",
+      "oracle": "constant has an invalid bool representation"
+    }
+  ],
+  "stdout": "500 2\n1 true false\n3\n"
+}

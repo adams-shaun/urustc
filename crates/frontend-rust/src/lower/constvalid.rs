@@ -28,6 +28,7 @@
 
 use super::Lower;
 use super::consteval::{Base, CPlace, EResult, Eval, NO_LEN, POINTER_BYTES, Stop, Value, bits_of};
+use super::constplace::{BYTES_UNALIGNED, NULL_REFERENCE};
 use super::data::{MAX_WRITES, Target, Write};
 use crate::bodies::{Place, Rvalue, StmtKind, Term};
 use crate::names::{FxMap, FxSet, NONE};
@@ -120,6 +121,9 @@ struct Image {
     full: bool,
     /// Whether a cyclic reference led here.
     cyclic: bool,
+    /// Whether the walk is in a `ManuallyDrop` or `MaybeDangling`, whose
+    /// references and boxes may lead nowhere, and are not followed.
+    dangles: bool,
 }
 
 type Checked<V = ()> = Result<V, &'static str>;
@@ -400,6 +404,7 @@ impl Lower<'_> {
             padded: None,
             full: forged.values,
             cyclic: false,
+            dangles: false,
         };
         let mut found = Vec::new();
         self.check(&image, ty, (0, NO_LEN), &mut found)?;
@@ -454,6 +459,7 @@ impl Lower<'_> {
                     padded: None,
                     full: true,
                     cyclic,
+                    dangles: false,
                 });
             }
             Target::Function(_) | Target::Table(..) | Target::TypeId(_) => return None,
@@ -474,6 +480,7 @@ impl Lower<'_> {
             padded: (full && !forged.padding && self.has_padding(storage)).then_some(storage),
             full,
             cyclic,
+            dangles: false,
         })
     }
 
@@ -656,6 +663,18 @@ impl Lower<'_> {
                 self.check_safe_pointer(image, (boxed, true), at + layouts.offset(t, 0), found)?;
                 let at = at + layouts.offset(t, 1);
                 self.check(image, allocator, (at, NO_LEN), found)
+            }
+            TyKind::Adt { def, .. }
+                if !image.dangles
+                    && (def == self.typed.adts.manually_drop
+                        || def == self.k.maybe_dangling_def()) =>
+            {
+                let inside = Image {
+                    writes: image.writes.clone(),
+                    dangles: true,
+                    ..*image
+                };
+                self.check(&inside, t, (at, meta), found)
             }
             TyKind::Function { .. } => {
                 let word = image.range(at, at + self.word_size());
@@ -847,12 +866,24 @@ impl Lower<'_> {
         let meta = self.check_pointer(image, referent, at)?;
         let words = if types.is_thin(referent) { 1 } else { 2 };
         let value = image.window(at, words * self.word_size());
-        let valid = self.check_reference_value((referent, mutable), &value);
+        let valid = match image.dangles {
+            false => self.check_reference_value((referent, mutable), &value),
+            true if self.null_at(image, at) => Err(Stop::Fault(NULL_REFERENCE)),
+            true => {
+                let shape = self.referent_shape(referent, meta);
+                let need = shape.map_or(1, |(_, need)| need);
+                let possible = match self.typed.layouts.get(referent).is_sized() {
+                    true => Ok(()),
+                    false => self.check_meta(referent, meta, shape.map(|(size, _)| size)),
+                };
+                possible.and_then(|()| self.check_pointer_align(&value, need, BYTES_UNALIGNED))
+            }
+        };
         let valid = valid.and_then(|()| self.check_inhabited(referent, meta));
         if let Err(Stop::Fault(message)) = valid {
             return Err(message);
         }
-        let Some(word) = value.iter().find(|w| w.offset == 0) else {
+        let Some(word) = value.iter().find(|w| w.offset == 0 && !image.dangles) else {
             return Ok(());
         };
         let Some((target, at)) = word.target() else {
