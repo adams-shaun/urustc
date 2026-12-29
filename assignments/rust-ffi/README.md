@@ -99,6 +99,10 @@ even if nothing is linked: [`kind` can follow the modifiers](../../validation/su
 can be there twice. Keep the library, its kind and its modifiers in the crate's metadata, as
 the last link step needs them.
 [rust-cargo-builds](../rust-cargo-builds/README.md#libraries-for-c) gives them their effect.
+A block of [`extern "Rust"`](../../validation/suite/rust-ffi/tests/spec/hosted-link-rust-blocks/main.rs)
+functions gets the same checks, but leave its library out: no library of another language has
+such functions. `#[link_ordinal(N)]` is for Windows. Elsewhere check that it is there once with
+one plain number below 65536, without `link_name`, and in no block that names a library.
 
 Retain a foreign static's type, mutability, and access safety. An imported
 object is a declaration of external storage. Exported storage keeps its

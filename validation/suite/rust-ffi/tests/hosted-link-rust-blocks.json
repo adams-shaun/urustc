@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-link-rust-blocks/main.rs",
+  "source_sha256": "7daec2711712eb50c7de2740d80bd11a198f691ace37043c801437477bd81ac5",
+  "opponents": [
+    {
+      "cfg": "number",
+      "oracle": "`#[link_ordinal]` is only supported if link kind is `raw-dylib`"
+    },
+    {
+      "cfg": "two_numbers",
+      "oracle": "malformed `link_ordinal` attribute input"
+    },
+    {
+      "cfg": "large",
+      "oracle": "ordinal value in `link_ordinal` is too large: `65536`"
+    },
+    {
+      "cfg": "typed",
+      "oracle": "suffixed literals are not allowed in attributes"
+    },
+    {
+      "cfg": "named",
+      "oracle": "cannot use `#[link_name]` with `#[link_ordinal]`"
+    },
+    {
+      "cfg": "again",
+      "oracle": "multiple `link_ordinal` attributes"
+    },
+    {
+      "cfg": "assigned",
+      "oracle": "malformed `link_ordinal` attribute input"
+    }
+  ],
+  "stdout": "5 [3, 4]\n"
+}

@@ -672,6 +672,7 @@ fn contracts(
     // Whether an attribute exports the owner.
     let mut exported = false;
     let mut explicit_linkage = false;
+    let mut ordinal = None;
     let mut naked = false;
     let mut no_link = false;
     let mut optimize = super::optimize::Optimize::default();
@@ -872,6 +873,9 @@ fn contracts(
                 super::explicitlinkage::attribute(linter, (file, at), def, item.input, written)?;
                 exported |= linter.linkage.definitions.contains_key(&def);
             }
+            (Some("link_ordinal"), None, _) => {
+                nativelibs::ordinal(linter, (file, at), def, item.input, &mut ordinal)?;
+            }
             // The panic handler is exported as the weak language item a
             // source core's extern blocks declare.
             (Some("panic_handler"), None, _) if target == Target::Function && def != NONE => {
@@ -1027,6 +1031,11 @@ fn contracts(
     }
     if exported {
         inline.check_exported(linter, file)?;
+    }
+    if let Some(at) = ordinal
+        && linter.linkage.names.contains_key(&def)
+    {
+        return Err(LintError::new(file, at, nativelibs::ORDINAL_NAME));
     }
     let hints = &mut linter.linkage;
     match (def, target) {

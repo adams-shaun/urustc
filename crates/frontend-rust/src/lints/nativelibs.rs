@@ -5,11 +5,13 @@
 use super::linkage::IMPORT_MODULE;
 use super::{LResult, LintError, Linter, elements};
 use crate::attr::{Attr, AttrInput, AttrKind};
-use crate::lexer::Punct;
+use crate::lexer::{Punct, Token, TokenKind};
+use crate::literal::Literal;
 use crate::metadata::link::NativeLibrary;
 use crate::names::FxMap;
 use crate::session::Passed;
-use crate::tree::{Delim, ident_name};
+use crate::syntax::{self, ItemKind, NodeId};
+use crate::tree::{Delim, NodeKind, ident_name};
 
 pub const LINK_CFG_GATE: &str = "conditional native links require the link_cfg crate feature";
 const FORM: &str = "malformed `link` attribute input";
@@ -23,6 +25,11 @@ const IMPORT_NAME: &str = "import name type is only supported on x86";
 const AS_NEEDED: &str = "linking modifier `as-needed` is unstable";
 const AS_NEEDED_KIND: &str = "linking modifier `as-needed` is only compatible with `dylib`, `framework` and `raw-dylib` linking kinds";
 pub const MODIFIER: &str = "invalid linking modifier syntax, expected '+' or '-' prefix before one of: bundle, verbatim, whole-archive, as-needed, export-symbols";
+const ORDINAL_FORM: &str = "malformed `link_ordinal` attribute input";
+const ORDINAL_KIND: &str = "`#[link_ordinal]` is only supported if link kind is `raw-dylib`";
+const ORDINALS: &str = "multiple `link_ordinal` attributes";
+pub const ORDINAL_NAME: &str = "cannot use `#[link_name]` with `#[link_ordinal]`";
+const SUFFIXED: &str = "suffixed literals are not allowed in attributes";
 const OVERRIDE: &str = "overriding linking modifiers from command line is not supported";
 
 /// What a `#[link]` attribute states.
@@ -230,6 +237,79 @@ pub fn check(
     Ok(())
 }
 
+/// Whether the external block `node` of unit `file` declares functions of the
+/// Rust ABI. No foreign library has those: the block's `#[link]` attributes
+/// are checked, and mean nothing.
+pub fn is_rust_abi(linter: &Linter<'_>, file: u32, node: u32) -> bool {
+    let source = &linter.k.files[file as usize];
+    let ast = &source.ast;
+    let syntax::Kind::Item(item) = ast.node(NodeId::from_index(node)).kind else {
+        return false;
+    };
+    let ItemKind::ExternBlock { abi: Some(abi), .. } = ast.item(item).kind else {
+        return false;
+    };
+    matches!(ast.node(abi).kind, syntax::Kind::Literal(name)
+        if ast.literal_value(&source.text, name) == Literal::Str("Rust"))
+}
+
+/// Checks the `#[link_ordinal(N)]` at `at` of declaration `def`: the number
+/// of a symbol in a Windows library that lists it without a name. Another
+/// attribute was on the item before if one is `written`.
+pub fn ordinal(
+    linter: &Linter<'_>,
+    (file, at): (u32, u32),
+    def: u32,
+    input: AttrInput,
+    written: &mut Option<u32>,
+) -> LResult<()> {
+    let error = |message| Err(LintError::new(file, at, message));
+    let Some(&block) = linter.k.foreign.get(&def) else {
+        return Ok(());
+    };
+    let source = &linter.k.files[file as usize];
+    let (forest, src) = (source.ast.attr_forest(), &source.text);
+    let AttrInput::Group(group) = input else {
+        return error(ORDINAL_FORM);
+    };
+    let mut arguments = elements(forest, group);
+    let (Some(argument), None) = (arguments.next(), arguments.next()) else {
+        return error(ORDINAL_FORM);
+    };
+    let node = forest.node(argument.start);
+    let NodeKind::Token(kind @ TokenKind::Integer) = node.kind else {
+        return error(ORDINAL_FORM);
+    };
+    if argument.end != argument.start + 1 {
+        return error(ORDINAL_FORM);
+    }
+    let span = node.span;
+    let mut scratch = Vec::new();
+    match crate::literal::decode(src, Token { kind, span }, &mut scratch) {
+        Ok(Some(Literal::Int(number))) if number.ty.is_some() => return error(SUFFIXED),
+        Ok(Some(Literal::Int(number))) if number.magnitude > u128::from(u16::MAX) => {
+            let message = format!(
+                "ordinal value in `link_ordinal` is too large: `{}`",
+                number.magnitude
+            );
+            return Err(LintError::new(file, at, message));
+        }
+        Ok(Some(Literal::Int(_))) => {}
+        _ => return error(ORDINAL_FORM),
+    }
+    if written.replace(at).is_some() {
+        return error(ORDINALS);
+    }
+    if !is_rust_abi(linter, file, block) {
+        for effect in linter.wrapper_attrs(file, block)?.iter() {
+            if crate::configuration::is_link(forest, src, &effect.attr) {
+                return error(ORDINAL_KIND);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The libraries that the crate's external blocks name, in their order, each
 /// once, but for those that a `cfg(..)` leaves out.
 pub fn named(linter: &Linter<'_>) -> LResult<Vec<Named>> {
@@ -237,6 +317,9 @@ pub fn named(linter: &Linter<'_>) -> LResult<Vec<Named>> {
     let mut found = Vec::new();
     let mut seen: FxMap<Named, ()> = FxMap::default();
     for &(file, node, _) in &k.extern_blocks {
+        if is_rust_abi(linter, file, node) {
+            continue;
+        }
         let source = &k.files[file as usize];
         for effect in linter.wrapper_attrs(file, node)?.iter() {
             let attr = &effect.attr;

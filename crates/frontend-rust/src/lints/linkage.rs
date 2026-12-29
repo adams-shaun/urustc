@@ -658,6 +658,9 @@ pub fn name_host_imports(linter: &mut Linter<'_>) -> LResult<()> {
     }
     let mut modules: FxMap<(u32, u32), String> = FxMap::default();
     for &(file, node, _) in &k.extern_blocks {
+        if nativelibs::is_rust_abi(linter, file, node) {
+            continue;
+        }
         let source = &k.files[file as usize];
         let (forest, src) = (source.ast.attr_forest(), &source.text);
         for effect in linter.wrapper_attrs(file, node)?.iter() {
