@@ -265,9 +265,10 @@ impl Body<'_, '_> {
         let expect = self.for_branches(expect);
         let outer_div = std::mem::replace(&mut self.div, false);
         let goals = self.inf.goal_serial;
-        let input = self.expr(scrutinee, Expect::None)?;
+        let mut input = self.expr(scrutinee, Expect::None)?;
         self.decide_stored(input, goals)?;
-        if !self.place_calls_empty() {
+        let never = self.is_never(input);
+        if never || !self.place_calls_empty() {
             let ast = self.ast;
             let pats: Vec<NodeId> = self
                 .active_list(arms)
@@ -278,6 +279,15 @@ impl Body<'_, '_> {
                 })
                 .collect();
             self.ref_mut_scrutinee(scrutinee, &pats)?;
+            // A diverging input coerces to the patterns' type, as in a
+            // condition ([`Body::condition`]), unless one binds it by
+            // reference and so needs its own type (rustc's
+            // `demand_scrutinee_type`).
+            if never && !pats.is_empty() && !self.binds_by_ref(&pats) {
+                let var = self.inf.new_var(VarKind::General);
+                self.coerce(scrutinee, input, var)?;
+                input = var;
+            }
         }
         let scrutinee_div = self.div;
         // The match and its arms precede the matches nested in its guards
@@ -358,6 +368,20 @@ impl Body<'_, '_> {
         };
         self.div = outer_div || scrutinee_div || all_div;
         Ok(t)
+    }
+
+    /// Whether a pattern of `pats` has a binding written `ref`.
+    #[cold]
+    fn binds_by_ref(&self, pats: &[NodeId]) -> bool {
+        let mut stack = pats.to_vec();
+        while let Some(pat) = stack.pop() {
+            match self.ast.node(pat).kind {
+                Kind::Binding { by_ref: true, .. } => return true,
+                Kind::Binding { sub, .. } => stack.extend(sub),
+                _ => crate::names::walk::children(self.ast, pat, &mut stack),
+            }
+        }
+        false
     }
 
     /// Whether `pat` is a simple value binding or wildcard, which binds

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2021",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-never-returning-inputs/main.rs",
+  "source_sha256": "ab07f2b5f7a48f691c2f6b4041d4d46ddafa292f5751a18d5a4b6ea0ee9801ae",
+  "opponents": [
+    {
+      "cfg": "missing",
+      "oracle": "non-exhaustive match; missing { $ = Option, $.0 = 0 }"
+    },
+    {
+      "cfg": "mixed",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "reference",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "unknown",
+      "oracle": "type annotations needed"
+    }
+  ],
+  "stdout": "7 0\n5\n9 10 11 12 \nstopped with 100\n"
+}

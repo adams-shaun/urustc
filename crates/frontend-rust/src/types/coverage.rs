@@ -48,8 +48,8 @@ use std::collections::BTreeMap;
 use self::literals::{Literals, Rest};
 use super::select::{FieldSel, PatKind, ScalarClass};
 use super::ty::{TyId, TyKind};
-use super::{TResult, TypeError, Typed, UNSUPPORTED};
-use crate::names::{Crate, FxMap, NONE};
+use super::{AdjustKind, Fact, TResult, TypeError, Typed, UNSUPPORTED};
+use crate::names::{Crate, FxMap, NONE, node_key};
 use crate::syntax::{Kind, NodeId, UnOp};
 
 /// The most operations one coverage query may perform.
@@ -1573,10 +1573,32 @@ fn is_empty_enum(k: &Crate, t: &Typed, module: u32, ty: TyId) -> bool {
         })
 }
 
+/// The type that the `!` of the node with `key` coerces to.
+#[cold]
+fn never_target(t: &Typed, key: u64) -> Option<TyId> {
+    let first = t.facts.partition_point(|&(at, _)| at < key);
+    t.facts[first..]
+        .iter()
+        .take_while(|&&(at, _)| at == key)
+        .find_map(|&(_, fact)| match fact {
+            Fact::Adjust {
+                kind: AdjustKind::Never,
+                target,
+            } => Some(target),
+            _ => None,
+        })
+}
+
 fn check_match(k: &Crate, typed: &mut Typed, m: u32) -> TResult<()> {
     let rec = typed.patterns.matches[m as usize];
-    let root_ty = typed.node_types[rec.file as usize][rec.scrutinee as usize];
-    let valid = !deref_place(k, typed, rec.file, NodeId::from_index(rec.scrutinee));
+    let mut root_ty = typed.node_types[rec.file as usize][rec.scrutinee as usize];
+    let mut valid = !deref_place(k, typed, rec.file, NodeId::from_index(rec.scrutinee));
+    // A coerced diverging input is a value of the patterns' type.
+    if root_ty == super::ty::NEVER
+        && let Some(target) = never_target(typed, node_key(rec.file, rec.scrutinee))
+    {
+        (root_ty, valid) = (target, true);
+    }
     let arms: Vec<(u32, bool)> = (rec.first..rec.end)
         .map(|a| {
             let arm = typed.patterns.arms[a as usize];

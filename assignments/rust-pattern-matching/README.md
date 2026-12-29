@@ -289,6 +289,14 @@ lowering follows only the real successor and allocates no storage used solely
 on imaginary paths. Non-final irrefutable match arms use the same rule to check
 later arms. A diverging input has no such failure continuation. None of these
 rules bypass pending region or loan obligations.
+
+The type of such an input comes from the patterns. In
+`match (return) { () => {} }`, the `!` of `return` coerces to a type that the
+first arm decides, [as in a `let` or a condition](../../validation/suite/rust-pattern-matching/tests/spec/hosted-never-returning-inputs/main.rs).
+Coverage then uses that type, so the arms must still cover it. A match without
+arms keeps `!`, and so does one with a `ref` binding, which borrows the input
+as it is.
+
 Conditional match guards and their let chains can be parsed, resolved and
 selected using these same conditional facts. Initializers retain pre-shadowing
 binding identities; later operands and arm bodies see the new bindings. This
