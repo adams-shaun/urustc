@@ -69,7 +69,7 @@ pub struct Unsafety {
     /// What the body lints report ([`UnsafeReport`]).
     pub report: UnsafeReport,
     /// The lint uses recorded, by node key.
-    seen: FxMap<u64, ()>,
+    pub(super) seen: FxMap<u64, ()>,
     /// The bodies with an error recorded, by root key.
     erred: FxMap<u64, ()>,
     /// The dereference node a raw address operator takes directly

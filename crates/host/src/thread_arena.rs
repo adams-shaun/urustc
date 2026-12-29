@@ -176,7 +176,7 @@ fn share_large_blocks() {
     // SAFETY: `mallopt` takes any parameter and value, and locks the
     // allocator's state while it changes it.
     unsafe {
-        mallopt(ARENA_MAX, 1);
+        mallopt(ARENA_MAX, 8);
         mallopt(MMAP_THRESHOLD, 1 << 20);
     }
 }

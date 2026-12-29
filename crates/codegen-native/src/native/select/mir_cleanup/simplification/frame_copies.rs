@@ -751,8 +751,140 @@ pub fn forward_frame_copies(f: &mut Function, objects: &Vec<FrameObject>) -> Res
         lo: i32,
         hi: i32,
         src: Operand,
+        src_object: u32,
         regs: u32,
+        gen_id: u32,
     }
+    struct LargeCopied {
+        by_dst: std::collections::BTreeMap<(u32, i32), Copied>,
+        by_src: std::collections::BTreeMap<u32, Vec<(u32, i32, u32)>>,
+        non_frame_srcs: Vec<(u32, i32, u32)>,
+        by_reg: [Vec<(u32, i32, u32)>; 16],
+        regs_mask: u32,
+        next_gen: u32,
+    }
+    impl LargeCopied {
+        fn new() -> Self {
+            Self {
+                by_dst: std::collections::BTreeMap::new(),
+                by_src: std::collections::BTreeMap::new(),
+                non_frame_srcs: Vec::new(),
+                by_reg: std::array::from_fn(|_| Vec::new()),
+                regs_mask: 0,
+                next_gen: 1,
+            }
+        }
+        fn clear(&mut self) {
+            self.by_dst.clear();
+            self.by_src.clear();
+            self.non_frame_srcs.clear();
+            let mut m = self.regs_mask;
+            while m != 0 {
+                let r = m.trailing_zeros() as usize;
+                m &= m - 1;
+                self.by_reg[r].clear();
+            }
+            self.regs_mask = 0;
+        }
+        fn push(&mut self, mut c: Copied) {
+            let g = self.next_gen;
+            self.next_gen = self.next_gen.wrapping_add(1);
+            c.gen_id = g;
+            let key = (c.object, c.lo);
+            self.by_dst.insert(key, c);
+            if c.src_object != kNoId {
+                self.by_src
+                    .entry(c.src_object)
+                    .or_default()
+                    .push((c.object, c.lo, g));
+            } else {
+                self.non_frame_srcs.push((c.object, c.lo, g));
+            }
+            let mut m = c.regs;
+            self.regs_mask |= m;
+            while m != 0 {
+                let r = m.trailing_zeros() as usize;
+                m &= m - 1;
+                self.by_reg[r].push((c.object, c.lo, g));
+            }
+        }
+        fn find(&self, o: u32, at: i32, past: i64) -> Option<Copied> {
+            let (&(obj, _), &c) = self.by_dst.range(..=(o, at)).next_back()?;
+            if obj == o && c.lo <= at && past <= c.hi as i64 {
+                Some(c)
+            } else {
+                None
+            }
+        }
+        fn invalidate_write(&mut self, o: u32, lo: i32, hi: i32, untracked_o: bool) {
+            let mut to_remove: Vec<(u32, i32)> = Vec::new();
+            if let Some((&(obj, k_lo), &c)) = self.by_dst.range(..(o, lo)).next_back()
+                && obj == o
+                && lo < c.hi
+            {
+                to_remove.push((obj, k_lo));
+            }
+            for (&(obj, k_lo), &c) in self.by_dst.range((o, lo)..(o, hi)) {
+                if obj == o && c.lo < hi && lo < c.hi {
+                    to_remove.push((obj, k_lo));
+                }
+            }
+            for k in to_remove {
+                self.by_dst.remove(&k);
+            }
+            if let Some(list) = self.by_src.get_mut(&o) {
+                let mut keep = 0;
+                for idx in 0..list.len() {
+                    let (d_obj, d_lo, g) = list[idx];
+                    if let Some(&c) = self.by_dst.get(&(d_obj, d_lo))
+                        && c.gen_id == g
+                    {
+                        let src_lo = c.src.disp;
+                        let src_hi = c.src.disp.wrapping_add(c.hi - c.lo);
+                        if src_lo < hi && lo < src_hi {
+                            self.by_dst.remove(&(d_obj, d_lo));
+                        } else {
+                            list[keep] = (d_obj, d_lo, g);
+                            keep += 1;
+                        }
+                    }
+                }
+                list.truncate(keep);
+            }
+            if untracked_o && !self.non_frame_srcs.is_empty() {
+                for (d_obj, d_lo, g) in self.non_frame_srcs.drain(..) {
+                    if self
+                        .by_dst
+                        .get(&(d_obj, d_lo))
+                        .is_some_and(|c| c.gen_id == g)
+                    {
+                        self.by_dst.remove(&(d_obj, d_lo));
+                    }
+                }
+            }
+        }
+        fn invalidate_clobber(&mut self, clobbered: u32) {
+            let mut m = self.regs_mask & clobbered;
+            if m == 0 {
+                return;
+            }
+            self.regs_mask &= !m;
+            while m != 0 {
+                let r = m.trailing_zeros() as usize;
+                m &= m - 1;
+                for (d_obj, d_lo, g) in self.by_reg[r].drain(..) {
+                    if self
+                        .by_dst
+                        .get(&(d_obj, d_lo))
+                        .is_some_and(|c| c.gen_id == g)
+                    {
+                        self.by_dst.remove(&(d_obj, d_lo));
+                    }
+                }
+            }
+        }
+    }
+    const LARGE_THRESHOLD: usize = 32;
     const CLOBBERS: u32 =
         (1u32 << R10) | (1u32 << R11) | (1u32 << RDI) | (1u32 << RSI) | (1u32 << RCX);
     let direct_object = |op: &Operand| {
@@ -776,9 +908,14 @@ pub fn forward_frame_copies(f: &mut Function, objects: &Vec<FrameObject>) -> Res
         m
     };
     let mut copied: Vec<Copied> = Vec::new();
+    let mut large: Option<LargeCopied> = None;
     let mut rewritten = 0u32;
     for block in &f.blocks {
         copied.clear();
+        if let Some(l) = &mut large {
+            l.clear();
+        }
+        let mut use_large = false;
         for i in block.first..block.first + block.count {
             let inst = &mut f.insts[i as usize];
             if opcode(inst) == Op::Nop || opcode(inst) == Op::Jcc || opcode(inst) == Op::Jmp {
@@ -791,15 +928,25 @@ pub fn forward_frame_copies(f: &mut Function, objects: &Vec<FrameObject>) -> Res
                 }
                 let at = inst.ops[operand].disp;
                 let past = at as i64 + register_bytes(inst.r#type) as i64;
-                for c in &copied {
-                    if c.object == o && c.lo <= at && past <= c.hi as i64 {
+                if use_large {
+                    if let Some(c) = large.as_ref().unwrap().find(o, at, past) {
                         let displacement = c.src.disp as i64 + at as i64 - c.lo as i64;
-                        if displacement < i32::MIN as i64 || displacement > i32::MAX as i64 {
-                            continue;
+                        if displacement >= i32::MIN as i64 && displacement <= i32::MAX as i64 {
+                            inst.ops[operand] = c.src.displaced(at - c.lo);
+                            *rewritten = rewritten.wrapping_add(1);
                         }
-                        inst.ops[operand] = c.src.displaced(at - c.lo);
-                        *rewritten = rewritten.wrapping_add(1);
-                        break;
+                    }
+                } else {
+                    for c in &copied {
+                        if c.object == o && c.lo <= at && past <= c.hi as i64 {
+                            let displacement = c.src.disp as i64 + at as i64 - c.lo as i64;
+                            if displacement < i32::MIN as i64 || displacement > i32::MAX as i64 {
+                                continue;
+                            }
+                            inst.ops[operand] = c.src.displaced(at - c.lo);
+                            *rewritten = rewritten.wrapping_add(1);
+                            break;
+                        }
                     }
                 }
             };
@@ -830,12 +977,20 @@ pub fn forward_frame_copies(f: &mut Function, objects: &Vec<FrameObject>) -> Res
                     && opcode(inst) != Op::Bt);
             if !simple_inst(inst) && !bulk {
                 copied.clear();
+                if use_large {
+                    large.as_mut().unwrap().clear();
+                    use_large = false;
+                }
                 continue;
             }
             if writes_memory {
                 let o = direct_object(&inst.ops[0]);
                 if o == kNoId {
                     copied.clear();
+                    if use_large {
+                        large.as_mut().unwrap().clear();
+                        use_large = false;
+                    }
                 } else {
                     let lo = inst.ops[0].disp;
                     let hi = lo.wrapping_add(if bulk {
@@ -843,21 +998,30 @@ pub fn forward_frame_copies(f: &mut Function, objects: &Vec<FrameObject>) -> Res
                     } else {
                         register_bytes(inst.r#type)
                     } as i32);
-                    let mut keep = 0;
-                    for k in 0..copied.len() {
-                        let c = copied[k];
-                        let src_object = direct_object(&c.src);
-                        let src_lo = c.src.disp;
-                        let src_hi = c.src.disp.wrapping_add(c.hi - c.lo);
-                        let hit = (c.object == o && c.lo < hi && lo < c.hi)
-                            || (src_object == o && src_lo < hi && lo < src_hi)
-                            || (src_object == kNoId && tracked[o as usize] == 0);
-                        if !hit {
-                            copied[keep] = c;
-                            keep += 1;
+                    if use_large {
+                        large.as_mut().unwrap().invalidate_write(
+                            o,
+                            lo,
+                            hi,
+                            tracked[o as usize] == 0,
+                        );
+                    } else {
+                        let mut keep = 0;
+                        for k in 0..copied.len() {
+                            let c = copied[k];
+                            let src_object = c.src_object;
+                            let src_lo = c.src.disp;
+                            let src_hi = c.src.disp.wrapping_add(c.hi - c.lo);
+                            let hit = (c.object == o && c.lo < hi && lo < c.hi)
+                                || (src_object == o && src_lo < hi && lo < src_hi)
+                                || (src_object == kNoId && tracked[o as usize] == 0);
+                            if !hit {
+                                copied[keep] = c;
+                                keep += 1;
+                            }
                         }
+                        copied.truncate(keep);
                     }
-                    copied.truncate(keep);
                 }
             }
             let direct_clobbers = (1u32 << R10) | (1u32 << R11);
@@ -886,14 +1050,18 @@ pub fn forward_frame_copies(f: &mut Function, objects: &Vec<FrameObject>) -> Res
                 clobbered |= 1u32 << w;
             }
             if clobbered != 0 {
-                let mut keep = 0;
-                for k in 0..copied.len() {
-                    if copied[k].regs & clobbered == 0 {
-                        copied[keep] = copied[k];
-                        keep += 1;
+                if use_large {
+                    large.as_mut().unwrap().invalidate_clobber(clobbered);
+                } else {
+                    let mut keep = 0;
+                    for k in 0..copied.len() {
+                        if copied[k].regs & clobbered == 0 {
+                            copied[keep] = copied[k];
+                            keep += 1;
+                        }
                     }
+                    copied.truncate(keep);
                 }
-                copied.truncate(keep);
             }
             let mut source = if inst.nops >= 2 {
                 inst.ops[1]
@@ -903,6 +1071,22 @@ pub fn forward_frame_copies(f: &mut Function, objects: &Vec<FrameObject>) -> Res
             if source.kind == OperandKind::Reg && source.reg < 16 {
                 source = Operand::make_mem(source.reg, 0, kNoReg, 1);
             }
+            let mut push_copied = |entry: Copied| -> Result<(), BadAlloc> {
+                if use_large {
+                    large.as_mut().unwrap().push(entry);
+                } else if copied.len() >= LARGE_THRESHOLD {
+                    let l = large.get_or_insert_with(LargeCopied::new);
+                    l.clear();
+                    for c in copied.drain(..) {
+                        l.push(c);
+                    }
+                    l.push(entry);
+                    use_large = true;
+                } else {
+                    crate::compat::cpp_try!(vector::push(&mut copied, entry));
+                }
+                Ok(())
+            };
             if opcode(inst) == Op::CopyBytes
                 && bulk
                 && inst.aux <= 16
@@ -913,16 +1097,15 @@ pub fn forward_frame_copies(f: &mut Function, objects: &Vec<FrameObject>) -> Res
             {
                 let o = direct_object(&inst.ops[0]);
                 if o != kNoId {
-                    crate::compat::cpp_try!(vector::push(
-                        &mut copied,
-                        Copied {
-                            object: o,
-                            lo: inst.ops[0].disp,
-                            hi: inst.ops[0].disp.wrapping_add(inst.aux as i32),
-                            src: source,
-                            regs: registers_of(&source),
-                        },
-                    ));
+                    push_copied(Copied {
+                        object: o,
+                        lo: inst.ops[0].disp,
+                        hi: inst.ops[0].disp.wrapping_add(inst.aux as i32),
+                        src: source,
+                        src_object: direct_object(&source),
+                        regs: registers_of(&source),
+                        gen_id: 0,
+                    })?;
                 }
             }
             if opcode(inst) == Op::Store
@@ -944,18 +1127,17 @@ pub fn forward_frame_copies(f: &mut Function, objects: &Vec<FrameObject>) -> Res
                     && load.ops[1].symbol == kNoId
                     && registers_of(&load.ops[1]) & (1u32 << R11) == 0
                 {
-                    crate::compat::cpp_try!(vector::push(
-                        &mut copied,
-                        Copied {
-                            object: o,
-                            lo: inst.ops[0].disp,
-                            hi: inst.ops[0]
-                                .disp
-                                .wrapping_add(register_bytes(inst.r#type) as i32),
-                            src: load.ops[1],
-                            regs: registers_of(&load.ops[1]),
-                        },
-                    ));
+                    push_copied(Copied {
+                        object: o,
+                        lo: inst.ops[0].disp,
+                        hi: inst.ops[0]
+                            .disp
+                            .wrapping_add(register_bytes(inst.r#type) as i32),
+                        src: load.ops[1],
+                        src_object: direct_object(&load.ops[1]),
+                        regs: registers_of(&load.ops[1]),
+                        gen_id: 0,
+                    })?;
                 }
             }
         }

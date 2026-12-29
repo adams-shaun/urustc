@@ -117,6 +117,8 @@ pub(super) struct Ahead {
     refreshed: bool,
     /// The folded copies the task has asked for.
     pub(super) asked: Vec<Asked>,
+    pub(super) asked_index: std::collections::HashMap<(u32, u32, u64), Vec<usize>>,
+    pub(super) asked_failures: std::collections::HashMap<u32, (u32, usize)>,
 }
 
 impl Ahead {
@@ -131,6 +133,8 @@ impl Ahead {
             spent: [const { Cell::new(Spent::NOTHING) }; 4],
             refreshed: false,
             asked: Vec::new(),
+            asked_index: std::collections::HashMap::new(),
+            asked_failures: std::collections::HashMap::new(),
         }
     }
 
@@ -147,6 +151,8 @@ impl Ahead {
         self.spent = [const { Cell::new(Spent::NOTHING) }; 4];
         self.refreshed = false;
         self.asked.clear();
+        self.asked_index.clear();
+        self.asked_failures.clear();
     }
 
     pub(super) fn place(&self, f: u32) -> u32 {
@@ -416,7 +422,7 @@ impl InlineWaveRunner<'_> {
         let unrolled = self.unrolled_size_.clone();
         let failed = AtomicBool::new(false);
         let work = |hand: &Hand<'_, &mut Self>| {
-            let settle = |task: usize, main: &mut Self, again: bool| {
+            let settle_one = |task: usize, main: &mut Self, again: bool| {
                 let done = main.settle_task(wave, task, again);
                 let go_on = !main.program_.differs_from_copies();
                 if again && !done {
@@ -431,10 +437,25 @@ impl InlineWaveRunner<'_> {
                 match hand.next() {
                     None => return,
                     Some(Job::Try(task)) => break task,
-                    Some(Job::Settle { task, main, again }) => {
-                        let (done, go_on) = settle(task, main, again);
-                        hand.settled(task, main, done, go_on);
-                    }
+                    Some(Job::Settle {
+                        mut task,
+                        mut main,
+                        mut again,
+                    }) => loop {
+                        let (done, go_on) = settle_one(task, main, again);
+                        match hand.settled_or_next(task, main, done, go_on) {
+                            Some(Job::Settle {
+                                task: nt,
+                                main: nm,
+                                again: na,
+                            }) => {
+                                task = nt;
+                                main = nm;
+                                again = na;
+                            }
+                            _ => break,
+                        }
+                    },
                 }
             };
             let Ok(mut program) = copy.copy_for_thread() else {
@@ -461,14 +482,39 @@ impl InlineWaveRunner<'_> {
             own.graph_ = Arc::clone(&graph);
             own.notes_removed_ = true;
             own.ahead_ = Some(Ahead::new(Arc::clone(wave)));
-            hand.tried(task, own.try_task(wave, task));
+            let mut since_drain = 0u32;
+            let mut run_one = |own: &mut InlineWaveRunner<'_>, task: usize| {
+                let outcome = own.try_task(wave, task);
+                hand.tried(task, outcome);
+                since_drain += 1;
+                if since_drain >= 16 {
+                    since_drain = 0;
+                    wave.phase.drain_retired();
+                }
+            };
+            run_one(&mut own, task);
             while let Some(job) = hand.next() {
                 match job {
-                    Job::Try(task) => hand.tried(task, own.try_task(wave, task)),
-                    Job::Settle { task, main, again } => {
-                        let (done, go_on) = settle(task, main, again);
-                        hand.settled(task, main, done, go_on);
-                    }
+                    Job::Try(task) => run_one(&mut own, task),
+                    Job::Settle {
+                        mut task,
+                        mut main,
+                        mut again,
+                    } => loop {
+                        let (done, go_on) = settle_one(task, main, again);
+                        match hand.settled_or_next(task, main, done, go_on) {
+                            Some(Job::Settle {
+                                task: nt,
+                                main: nm,
+                                again: na,
+                            }) => {
+                                task = nt;
+                                main = nm;
+                                again = na;
+                            }
+                            _ => break,
+                        }
+                    },
                 }
             }
         };
@@ -585,6 +631,8 @@ impl InlineWaveRunner<'_> {
         let f = self.graph_.bottom_up[place as usize] as usize;
         if tried.refreshed {
             self.folded_first_[f] = kNoId;
+            self.folded_oversized_first_[f] = kNoId;
+            self.folded_gen_[f] = self.folded_gen_[f].wrapping_add(1);
         }
         if let Some(shape) = wave.after[f].get() {
             self.shapes_[f] = *shape;

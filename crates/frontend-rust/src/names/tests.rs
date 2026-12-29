@@ -468,3 +468,75 @@ fn block_globs_may_import_their_enclosing_module() {
         assert!(rejects(src).ends_with("unresolved import"), "{src:?}");
     }
 }
+
+#[test]
+fn parallel_sibling_loading_matches_single_thread_and_preserves_error_order() {
+    use std::fmt::Write;
+    use urc_common::compat::threads::Threads;
+
+    let mut lib = String::new();
+    let mut list: Vec<(String, String)> = Vec::new();
+    for i in 0..24usize {
+        let _ = writeln!(lib, "mod m{i};");
+        let body = if i == 5 {
+            "mod nested;\npub fn f5() -> usize { nested::g() }\n".to_owned()
+        } else {
+            format!("pub fn f{i}() -> usize {{ {i} }}\n")
+        };
+        list.push((format!("m{i}.rs"), body));
+    }
+    list.push((
+        "m5/nested.rs".to_owned(),
+        "pub fn g() -> usize { 42 }\n".to_owned(),
+    ));
+    list.push(("lib.rs".to_owned(), lib));
+
+    let load_with = |items: &[(String, String)], threads: Threads| {
+        let refs: Vec<(&str, &str)> = items
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        let mut mem = Memory::new(&refs);
+        let root = PathBuf::from("lib.rs");
+        let source = RootSource {
+            text: mem.files[&root].clone(),
+            path: root.clone(),
+            identity: Some(root),
+        };
+        super::load::load_with_threads(source, None, &mut mem, &Config::course(&[]), false, threads)
+    };
+
+    let one = load_with(&list, Threads::ONE).expect("serial load succeeds");
+    for count in [2, 4, 8] {
+        let par = load_with(&list, Threads::exactly(count)).expect("parallel load succeeds");
+        assert_eq!(one.files.len(), par.files.len());
+        assert_eq!(one.plans.len(), par.plans.len());
+        assert_eq!(one.names.count(), par.names.count());
+        for (a, b) in one.plans.iter().zip(&par.plans) {
+            assert_eq!(
+                (a.name, a.file, a.unit, a.parent),
+                (b.name, b.file, b.unit, b.parent)
+            );
+        }
+        for (a, b) in one.files.iter().zip(&par.files) {
+            assert_eq!(a.text, b.text);
+            assert_eq!(a.ast.nodes().len(), b.ast.nodes().len());
+        }
+    }
+
+    // Syntax errors in two siblings must report the earlier sibling's exact
+    // file ID and offset regardless of thread count.
+    let mut bad = list.clone();
+    bad[10].1 = "pub fn broken( {".to_owned();
+    bad[18].1 = "pub fn later_broken( {".to_owned();
+    let err_one = load_with(&bad, Threads::ONE).err().expect("syntax error");
+    for count in [2, 4, 8] {
+        let err_par = load_with(&bad, Threads::exactly(count))
+            .err()
+            .expect("syntax error");
+        assert_eq!(
+            (err_par.file, err_par.offset, &err_par.message),
+            (err_one.file, err_one.offset, &err_one.message)
+        );
+    }
+}

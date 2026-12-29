@@ -3,7 +3,7 @@ use crate::compat::byte_string::{ByteString, StringError};
 use crate::compat::hash_map::UnorderedMap;
 use crate::compat::{BadAlloc, vector};
 use crate::executable_file_h::{layout_executable, write_executable_file};
-use crate::image_h::{DataFixup, Image, ImageSymbol, RodataPc32Fixup, Section};
+use crate::image_h::{DataFixup, Image, ImageSymbol, MiniOutput, RodataPc32Fixup, Section};
 use crate::target_h::Target;
 
 fn align_up(value: u64, align: u64) -> u64 {
@@ -41,17 +41,53 @@ impl Image {
             rodata_address_: 0,
             data_address_: 0,
             bss_address_: 0,
+            local_base_: Self::kLocalSymbols,
+            mini_symbol_: u32::MAX,
+            mini_sym_info_: ImageSymbol::default(),
+            mini_const_bytes_: Vec::new(),
+            mini_local_consts_: Vec::new(),
         }
+    }
+
+    /// Resets this image for encoding a single function in isolation on a
+    /// worker thread; [`Self::splice_mini`] later merges it into the crate's
+    /// main image in program order.
+    pub fn reset_mini(&mut self, target: Target, symbol: u32) {
+        self.target = target;
+        self.local_base_ = Self::kMiniLocalBase;
+        self.mini_symbol_ = symbol;
+        self.mini_sym_info_ = ImageSymbol::default();
+        self.text_.clear();
+        self.rodata_.clear();
+        self.data_.clear();
+        self.bss_size_ = 0;
+        self.symbols_.clear();
+        self.locals_.clear();
+        self.code_fixups_.clear();
+        self.data_fixups_.clear();
+        self.rodata_pc32_fixups_.clear();
+        if !self.mini_const_bytes_.is_empty() {
+            self.constants_ = UnorderedMap::new();
+            self.mini_const_bytes_.clear();
+        }
+        self.mini_local_consts_.clear();
     }
 
     pub fn add_symbol(&mut self) -> Result<u32, BadAlloc> {
         crate::compat::cpp_try!(vector::push(&mut self.locals_, ImageSymbol::default()));
-        Ok(Self::kLocalSymbols.wrapping_add(self.locals_.len().wrapping_sub(1) as u32))
+        if self.mini_symbol_ != u32::MAX {
+            crate::compat::cpp_try!(vector::push(&mut self.mini_local_consts_, (0, 0, 0)));
+        }
+        Ok(self
+            .local_base_
+            .wrapping_add(self.locals_.len().wrapping_sub(1) as u32))
     }
 
     pub fn define(&mut self, symbol: u32, section: Section, offset: u64) -> Result<(), BadAlloc> {
-        let defined = if symbol >= Self::kLocalSymbols {
-            &mut self.locals_[symbol.wrapping_sub(Self::kLocalSymbols) as usize]
+        let defined = if symbol >= self.local_base_ {
+            &mut self.locals_[symbol.wrapping_sub(self.local_base_) as usize]
+        } else if self.mini_symbol_ != u32::MAX && symbol == self.mini_symbol_ {
+            &mut self.mini_sym_info_
         } else {
             if symbol as usize >= self.symbols_.len() {
                 crate::compat::cpp_try!(vector::resize_default(
@@ -67,8 +103,10 @@ impl Image {
     }
 
     pub fn align_code(&mut self, symbol: u32, align: u32, window: u32) {
-        let code = if symbol >= Self::kLocalSymbols {
-            Some(&mut self.locals_[symbol.wrapping_sub(Self::kLocalSymbols) as usize])
+        let code = if symbol >= self.local_base_ {
+            Some(&mut self.locals_[symbol.wrapping_sub(self.local_base_) as usize])
+        } else if self.mini_symbol_ != u32::MAX && symbol == self.mini_symbol_ {
+            Some(&mut self.mini_sym_info_)
         } else if (symbol as usize) < self.symbols_.len() {
             Some(&mut self.symbols_[symbol as usize])
         } else {
@@ -122,6 +160,16 @@ impl Image {
         if let Some(found) = self.constants_.find(key.as_bytes()) {
             return Ok(found);
         }
+        if self.mini_symbol_ != u32::MAX {
+            let const_off = self.mini_const_bytes_.len() as u32;
+            crate::compat::cpp_try!(vector::insert_copy(&mut self.mini_const_bytes_, bytes));
+            let symbol = crate::compat::cpp_try!(self.add_symbol());
+            let idx = self.locals_.len() - 1;
+            self.mini_local_consts_[idx] = (const_off, size, align);
+            crate::compat::cpp_try!(self.define(symbol, Section::Rodata, const_off as u64));
+            crate::compat::cpp_try!(self.constants_.emplace(key.as_bytes(), symbol));
+            return Ok(symbol);
+        }
         let offset =
             crate::compat::cpp_try!(self.reserve(Section::Rodata, size as u64, align as u64,));
         self.rodata_[offset as usize..offset as usize + bytes.len()].copy_from_slice(bytes);
@@ -132,6 +180,108 @@ impl Image {
         // The source's default u32 then assignment cannot throw or be observed.
         crate::compat::cpp_try!(self.constants_.emplace(key.as_bytes(), symbol));
         Ok(symbol)
+    }
+
+    /// Swaps this mini image's encoded buffers into `out`, preserving
+    /// capacities in both directions for reuse across functions.
+    pub fn swap_mini_output(&mut self, out: &mut MiniOutput) {
+        out.symbol = self.mini_symbol_;
+        out.sym_info = self.mini_sym_info_;
+        std::mem::swap(&mut self.text_, &mut out.text);
+        std::mem::swap(&mut self.rodata_, &mut out.rodata);
+        std::mem::swap(&mut self.locals_, &mut out.locals);
+        std::mem::swap(&mut self.code_fixups_, &mut out.code_fixups);
+        std::mem::swap(&mut self.rodata_pc32_fixups_, &mut out.rodata_pc32_fixups);
+        std::mem::swap(&mut self.mini_const_bytes_, &mut out.const_bytes);
+        std::mem::swap(&mut self.mini_local_consts_, &mut out.local_consts);
+        if !out.const_bytes.is_empty() {
+            self.constants_ = UnorderedMap::new();
+        }
+    }
+
+    /// Splices a single-function mini output into this image in program order,
+    /// returning `(text_base, remapped_hot_local, remapped_cold_sym)`.
+    pub fn splice_mini(
+        &mut self,
+        mini: &MiniOutput,
+        hot_local: u32,
+        cold_sym: u32,
+    ) -> Result<(u64, u32, u32), StringError> {
+        let sym = mini.symbol;
+        let info = mini.sym_info;
+        let align = info.code_align.max(1) as usize;
+        while !self.text_.len().is_multiple_of(align) {
+            crate::compat::cpp_try!(vector::push(&mut self.text_, 0xcc));
+        }
+        let new_base = self.text_.len() as u64;
+        crate::compat::cpp_try!(vector::insert_copy(&mut self.text_, &mini.text));
+        crate::compat::cpp_try!(self.define(sym, Section::Text, new_base));
+        self.align_code(sym, info.code_align, info.code_window);
+
+        let mut remap = Vec::new();
+        if !mini.locals.is_empty() {
+            crate::compat::cpp_try!(vector::resize(&mut remap, mini.locals.len(), 0u32));
+            for i in 0..mini.locals.len() {
+                let (coff, csize, calign) = mini.local_consts[i];
+                if csize != 0 {
+                    let bytes = &mini.const_bytes[coff as usize..(coff + csize) as usize];
+                    remap[i] = self.constant(bytes, csize, calign)?;
+                } else if mini.locals[i].section == Section::Text {
+                    let mapped = crate::compat::cpp_try!(self.add_symbol());
+                    crate::compat::cpp_try!(self.define(
+                        mapped,
+                        Section::Text,
+                        new_base.wrapping_add(mini.locals[i].offset),
+                    ));
+                    self.align_code(
+                        mapped,
+                        mini.locals[i].code_align,
+                        mini.locals[i].code_window,
+                    );
+                    remap[i] = mapped;
+                } else {
+                    remap[i] = crate::compat::cpp_try!(self.add_symbol());
+                }
+            }
+        }
+        let map_sym = |s: u32| -> u32 {
+            if s >= Self::kMiniLocalBase {
+                let idx = (s - Self::kMiniLocalBase) as usize;
+                if idx < remap.len() {
+                    return remap[idx];
+                }
+            }
+            s
+        };
+        if !mini.rodata.is_empty() {
+            while !self.rodata_.len().is_multiple_of(4) {
+                crate::compat::cpp_try!(vector::push(&mut self.rodata_, 0));
+            }
+            let rodata_base = self.rodata_.len() as u64;
+            crate::compat::cpp_try!(vector::insert_copy(&mut self.rodata_, &mini.rodata));
+            for i in 0..mini.locals.len() {
+                if mini.local_consts[i].1 == 0 && mini.locals[i].section == Section::Rodata {
+                    crate::compat::cpp_try!(self.define(
+                        remap[i],
+                        Section::Rodata,
+                        rodata_base.wrapping_add(mini.locals[i].offset),
+                    ));
+                }
+            }
+            for fixup in &mini.rodata_pc32_fixups {
+                let mut f = *fixup;
+                f.rodata_offset = f.rodata_offset.wrapping_add(rodata_base);
+                f.target = map_sym(f.target);
+                crate::compat::cpp_try!(self.add_rodata_pc32_fixup(f));
+            }
+        }
+        for fixup in &mini.code_fixups {
+            let mut f = *fixup;
+            f.offset = f.offset.wrapping_add(new_base as u32);
+            f.target = map_sym(f.target);
+            crate::compat::cpp_try!(vector::push(&mut self.code_fixups_, f));
+        }
+        Ok((new_base, map_sym(hot_local), map_sym(cold_sym)))
     }
 
     pub fn add_code_fixups(&mut self, fixups: &[CodeFixup], base: u64) -> Result<(), BadAlloc> {

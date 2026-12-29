@@ -61,6 +61,22 @@ pub(super) struct Asked {
     reused_after: bool,
 }
 
+/// Fast deterministic hash for a constant-argument slice.
+pub(super) fn hash_constants(constants: &[FoldedConstant]) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for c in constants {
+        let words = [
+            ((c.parameter as u64) << 32) | (c.global as u64),
+            c.low,
+            c.high,
+        ];
+        for w in words {
+            h = (h ^ w).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    h ^ (h >> 32)
+}
+
 /// The copies of one callee up to the wave's turn, for the threads ahead.
 #[derive(Default)]
 pub(super) struct Known {
@@ -68,12 +84,46 @@ pub(super) struct Known {
     settled: bool,
     failures: u32,
     copies: Vec<(Vec<FoldedConstant>, Option<Arc<Folded>>)>,
+    by_hash: std::collections::HashMap<u64, Vec<usize>>,
 }
 
 impl Known {
     pub(super) fn add(&mut self, constants: &[FoldedConstant], entry: &FoldedEntry, failures: u32) {
         self.failures = failures;
+        let idx = self.copies.len();
         self.copies.push((constants.to_vec(), entry.folded.clone()));
+        if self.copies.len() > 8 {
+            if self.by_hash.is_empty() {
+                for (i, (cs, _)) in self.copies.iter().enumerate() {
+                    self.by_hash.entry(hash_constants(cs)).or_default().push(i);
+                }
+            } else {
+                self.by_hash
+                    .entry(hash_constants(constants))
+                    .or_default()
+                    .push(idx);
+            }
+        }
+    }
+
+    pub(super) fn find(&self, constants: &[FoldedConstant]) -> Option<Option<Arc<Folded>>> {
+        if !self.settled {
+            return None;
+        }
+        if !self.by_hash.is_empty() {
+            let h = hash_constants(constants);
+            let bucket = self.by_hash.get(&h)?;
+            for &i in bucket {
+                if self.copies[i].0 == constants {
+                    return Some(self.copies[i].1.clone());
+                }
+            }
+            return None;
+        }
+        self.copies
+            .iter()
+            .find(|(cs, _)| cs.as_slice() == constants)
+            .map(|(_, folded)| folded.clone())
     }
 
     /// The callee has had its visit.
@@ -81,6 +131,7 @@ impl Known {
         self.settled = true;
         if changed {
             self.copies.clear();
+            self.by_hash.clear();
         }
     }
 }
@@ -91,31 +142,44 @@ impl Known {
 // to the callee.
 fn lookup(
     entries: &[FoldedEntry],
-    mut head: u32,
+    oversized_head: u32,
+    index: &std::collections::HashMap<(u32, u32, u64), Vec<u32>>,
+    (g, gen_id, hash): (u32, u32, u64),
     constants: &[FoldedConstant],
     first: usize,
-    cap: u32,
-    level: i32,
+    (cap, level): (u32, i32),
 ) -> Lookup {
     let current = &constants[first..];
+    if let Some(bucket) = index.get(&(g, gen_id, hash)) {
+        for &at in bucket.iter().rev() {
+            let entry = &entries[at as usize];
+            let start = entry.first as usize;
+            let previous = &constants[start..start + entry.count as usize];
+            if previous == current {
+                return Lookup::Hit(entry.folded.clone());
+            }
+        }
+    }
+    if level < 2 {
+        return Lookup::Miss;
+    }
     let mut oversized = 0;
     let mut repeated = false;
+    let mut head = oversized_head;
     while head != kNoId {
         let entry = &entries[head as usize];
-        let start = entry.first as usize;
-        let previous = &constants[start..start + entry.count as usize];
-        if previous == current {
-            return Lookup::Hit(entry.folded.clone());
+        if entry.size > cap {
+            let start = entry.first as usize;
+            let previous = &constants[start..start + entry.count as usize];
+            if similar_address_arguments(previous, current) {
+                if oversized == entry.size {
+                    repeated = true;
+                    break;
+                }
+                oversized = entry.size;
+            }
         }
-        if entry.size > cap
-            && level >= 2
-            && !repeated
-            && similar_address_arguments(previous, current)
-        {
-            repeated = oversized == entry.size;
-            oversized = entry.size;
-        }
-        head = entry.next;
+        head = entry.oversized_next;
     }
     if repeated { Lookup::Skip } else { Lookup::Miss }
 }
@@ -259,20 +323,38 @@ impl InlineWaveRunner<'_> {
         &mut self,
         g: u32,
         first: usize,
+        hash: u64,
         folded: Option<Arc<Folded>>,
     ) -> Result<(), BadAlloc> {
         if !is_usable(folded.as_ref()) {
             self.folded_failures_[g as usize] += 1;
         }
+        let size = folded.as_ref().map_or(0, |folded| folded.size);
+        let is_oversized = size > kFoldedCap;
+        let idx = self.folded_entries_.len() as u32;
         let entry = FoldedEntry {
             callee: g,
             next: self.folded_first_[g as usize],
+            oversized_next: if is_oversized {
+                self.folded_oversized_first_[g as usize]
+            } else {
+                kNoId
+            },
+            hash,
             first: first as u32,
             count: (self.folded_constants_.len() - first) as u32,
-            size: folded.as_ref().map_or(0, |folded| folded.size),
+            size,
             folded,
         };
-        self.folded_first_[g as usize] = self.folded_entries_.len() as u32;
+        self.folded_first_[g as usize] = idx;
+        if is_oversized {
+            self.folded_oversized_first_[g as usize] = idx;
+        }
+        let gen_id = self.folded_gen_[g as usize];
+        self.folded_index_
+            .entry((g, gen_id, hash))
+            .or_default()
+            .push(idx);
         vector::push(&mut self.folded_entries_, entry)
     }
 
@@ -283,6 +365,16 @@ impl InlineWaveRunner<'_> {
         {
             let g = entry.callee as usize;
             self.folded_first_[g] = entry.next;
+            if entry.size > kFoldedCap {
+                self.folded_oversized_first_[g] = entry.oversized_next;
+            }
+            let gen_id = self.folded_gen_[g];
+            if let Some(bucket) = self
+                .folded_index_
+                .get_mut(&(entry.callee, gen_id, entry.hash))
+            {
+                bucket.pop();
+            }
             self.folded_constants_.truncate(entry.first as usize);
             if !is_usable(entry.folded.as_ref()) {
                 self.folded_failures_[g] -= 1;
@@ -398,13 +490,15 @@ impl InlineWaveRunner<'_> {
         }
         let first = self.folded_constants_.len();
         self.folded_constants_.extend_from_slice(&request.constants);
+        let hash = hash_constants(&request.constants);
         let found = lookup(
             &self.folded_entries_,
-            self.folded_first_[g as usize],
+            self.folded_oversized_first_[g as usize],
+            &self.folded_index_,
+            (g, self.folded_gen_[g as usize], hash),
             &self.folded_constants_,
             first,
-            request.cap,
-            self.options_.level,
+            (request.cap, self.options_.level),
         );
         let folded = match found {
             Lookup::Hit(folded) => {
@@ -423,7 +517,7 @@ impl InlineWaveRunner<'_> {
                 folded
             }
         };
-        self.remember_fold(g, first, folded.clone())?;
+        self.remember_fold(g, first, hash, folded.clone())?;
         Ok(folded)
     }
 
@@ -434,33 +528,38 @@ impl InlineWaveRunner<'_> {
         call: &Instruction,
     ) -> Result<Option<Arc<Folded>>, BadAlloc> {
         let ahead = self.ahead_.as_mut().expect("a thread ahead of the turn");
-        let failed = |asked: &Asked| {
-            asked.request.callee == request.callee && !is_usable(asked.folded.as_ref())
+        let h = hash_constants(&request.constants);
+        let key = (request.callee, request.cap, h);
+        let hit_at = if let Some(bucket) = ahead.asked_index.get(&key) {
+            bucket
+                .iter()
+                .copied()
+                .find(|&at| ahead.asked[at].request == request)
+        } else {
+            None
         };
-        if let Some(at) = ahead
-            .asked
-            .iter()
-            .position(|asked| asked.request == request)
-        {
+        if let Some(at) = hit_at {
             let folded = ahead.asked[at].folded.clone();
             // Even a hit needs room under the failure limit. Only the last
             // intervening failure of this callee needs a check in the turn.
             if is_usable(folded.as_ref())
-                && let Some(last) = ahead.asked[at + 1..].iter_mut().rev().find(|a| failed(a))
+                && let Some(&(_, last_fail)) = ahead.asked_failures.get(&request.callee)
+                && last_fail > at
             {
-                last.reused_after = true;
+                ahead.asked[last_fail].reused_after = true;
             }
             return Ok(folded);
         }
-        let failures = ahead.asked.iter().filter(|a| failed(a)).count() as u32;
+        let failures = ahead
+            .asked_failures
+            .get(&request.callee)
+            .map_or(0, |&(c, _)| c);
         let known = {
             let known = ahead.known_folds(request.callee);
-            let mut copies = known.copies.iter().filter(|_| known.settled);
             if known.failures + failures >= kFoldedFailures {
                 Some(None)
             } else {
-                let copy = copies.find(|(constants, _)| *constants == request.constants);
-                copy.map(|(_, folded)| folded.clone())
+                known.find(&request.constants)
             }
         };
         let folded = match known {
@@ -471,6 +570,14 @@ impl InlineWaveRunner<'_> {
             return Err(BadAlloc);
         }
         let ahead = self.ahead_.as_mut().expect("a thread ahead of the turn");
+        let idx = ahead.asked.len();
+        let callee = request.callee;
+        if !is_usable(folded.as_ref()) {
+            let entry = ahead.asked_failures.entry(callee).or_insert((0, 0));
+            entry.0 += 1;
+            entry.1 = idx;
+        }
+        ahead.asked_index.entry(key).or_default().push(idx);
         ahead.asked.push(Asked {
             request,
             folded: folded.clone(),
@@ -677,17 +784,39 @@ mod tests {
             args(6, 40, 0),
         ]
         .concat();
-        let entry = |next, first, size| FoldedEntry {
+        let entry = |next, oversized_next, first: u32, size| FoldedEntry {
             callee: 0,
             next,
+            oversized_next,
+            hash: hash_constants(&constants[first as usize..first as usize + 3]),
             first,
             count: 3,
             size,
             folded: Some(folded(size, size <= 80)),
         };
-        let entries = [entry(kNoId, 0, 20), entry(0, 3, 90), entry(1, 6, 90)];
-        let find = |constants: &[FoldedConstant], head, level| {
-            lookup(&entries, head, constants, 9, 80, level)
+        let entries = [
+            entry(kNoId, kNoId, 0, 20),
+            entry(0, kNoId, 3, 90),
+            entry(1, 1, 6, 90),
+        ];
+        let mut index = std::collections::HashMap::new();
+        for (i, e) in entries.iter().enumerate() {
+            index
+                .entry((0u32, 0u32, e.hash))
+                .or_insert_with(Vec::new)
+                .push(i as u32);
+        }
+        let find = |constants: &[FoldedConstant], oversized_head, level| {
+            let h = hash_constants(&constants[9..]);
+            lookup(
+                &entries,
+                oversized_head,
+                &index,
+                (0, 0, h),
+                constants,
+                9,
+                (80, level),
+            )
         };
         assert!(matches!(find(&constants, 1, 3), Lookup::Miss));
         assert!(matches!(find(&constants, 2, 1), Lookup::Miss));
@@ -699,5 +828,37 @@ mod tests {
             panic!("the first copy is made with these constants");
         };
         assert_eq!((first.size, first.body.is_some()), (20, true));
+    }
+
+    #[test]
+    fn known_hash_index_matches_linear_scan_past_threshold() {
+        let mut known = Known::default();
+        known.settle(false);
+        for i in 0..48u64 {
+            let key = args(i as u32, i * 10, i % 2);
+            let entry = FoldedEntry {
+                callee: 0,
+                next: kNoId,
+                oversized_next: kNoId,
+                hash: hash_constants(&key),
+                first: 0,
+                count: 3,
+                size: 10 + i as u32,
+                folded: Some(folded(10 + i as u32, true)),
+            };
+            known.add(&key, &entry, 0);
+        }
+        assert!(!known.by_hash.is_empty());
+        for i in 0..48u64 {
+            let key = args(i as u32, i * 10, i % 2);
+            let found = known
+                .find(&key)
+                .expect("cached entry")
+                .expect("folded body");
+            assert_eq!(found.size, 10 + i as u32);
+        }
+        assert!(known.find(&args(999, 0, 0)).is_none());
+        known.settle(true);
+        assert!(known.find(&args(0, 0, 0)).is_none());
     }
 }

@@ -51,6 +51,19 @@ pub struct RodataPc32Fixup {
     pub owner: u32,
 }
 
+#[derive(Default)]
+pub struct MiniOutput {
+    pub symbol: u32,
+    pub sym_info: ImageSymbol,
+    pub text: Vec<u8>,
+    pub rodata: Vec<u8>,
+    pub locals: Vec<ImageSymbol>,
+    pub code_fixups: Vec<CodeFixup>,
+    pub rodata_pc32_fixups: Vec<RodataPc32Fixup>,
+    pub const_bytes: Vec<u8>,
+    pub local_consts: Vec<(u32, u32, u32)>,
+}
+
 pub struct Image {
     pub target: Target,
     pub(crate) text_: Vec<u8>,
@@ -68,6 +81,11 @@ pub struct Image {
     pub(crate) rodata_address_: u64,
     pub(crate) data_address_: u64,
     pub(crate) bss_address_: u64,
+    pub(crate) local_base_: u32,
+    pub(crate) mini_symbol_: u32,
+    pub(crate) mini_sym_info_: ImageSymbol,
+    pub(crate) mini_const_bytes_: Vec<u8>,
+    pub(crate) mini_local_consts_: Vec<(u32, u32, u32)>,
 }
 
 impl Image {
@@ -91,10 +109,14 @@ impl Image {
     }
 
     pub const kLocalSymbols: u32 = 0x4000_0000;
+    pub const kMiniLocalBase: u32 = 0x6000_0000;
 
     pub fn symbol(&self, symbol: u32) -> &ImageSymbol {
-        if symbol >= Self::kLocalSymbols {
-            return &self.locals_[symbol.wrapping_sub(Self::kLocalSymbols) as usize];
+        if symbol >= self.local_base_ {
+            return &self.locals_[symbol.wrapping_sub(self.local_base_) as usize];
+        }
+        if self.mini_symbol_ != u32::MAX && symbol == self.mini_symbol_ {
+            return &self.mini_sym_info_;
         }
         if (symbol as usize) < self.symbols_.len() {
             &self.symbols_[symbol as usize]
@@ -123,6 +145,8 @@ impl Drop for Image {
     fn drop(&mut self) {
         // C++ releases members in reverse declaration order. Empty replacements
         // let Rust's subsequent automatic member drops do no further work.
+        drop(std::mem::take(&mut self.mini_local_consts_));
+        drop(std::mem::take(&mut self.mini_const_bytes_));
         drop(std::mem::replace(&mut self.constants_, UnorderedMap::new()));
         drop(std::mem::take(&mut self.rodata_pc32_fixups_));
         drop(std::mem::take(&mut self.data_fixups_));

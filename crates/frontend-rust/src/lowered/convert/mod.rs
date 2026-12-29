@@ -20,6 +20,7 @@ use crate::lowered::text::{self, Names};
 use crate::lowered::{DataItem, Function, Global, ObjAbi, ParamFact, Program, Sym, Ty};
 use crate::names::FxMap;
 use std::sync::Arc;
+use urc_common::compat::threads::Threads;
 use urc_common::target_model_h::Target;
 use urc_lowir::ir_symbol_model_h as ir;
 use urc_lowir::lowir_instruction_h::{Constant, Literal, Parameter, Signature, kNoId as NO_ID};
@@ -48,7 +49,17 @@ const NOTHING: values::Encoded = (ValueKind::None, TypeKind::Void, Literal { low
 ///
 /// `bodies` are those of `program`, which nothing reads any more once they
 /// are stated.
+#[allow(dead_code)]
 pub fn state(bodies: Bodies, program: Arc<Program>) -> Result<shared::Program, String> {
+    state_with_threads(bodies, program, Threads::ONE)
+}
+
+/// [`state`], building and validating function bodies on `threads`.
+pub fn state_with_threads(
+    bodies: Bodies,
+    program: Arc<Program>,
+    threads: Threads,
+) -> Result<shared::Program, String> {
     text::with_names(&program, |names| {
         let mut empty = shared::Program::new().map_err(memory)?;
         empty.target = match program.platform {
@@ -58,7 +69,7 @@ pub fn state(bodies: Bodies, program: Arc<Program>) -> Result<shared::Program, S
         };
         // A program without a profile is x86-64's.
         empty.explicit_target = program.platform != Platform::X86_64Linux;
-        Encoder::new(&program, names, empty).program(bodies)
+        Encoder::new(&program, names, empty).program(bodies, threads)
     })
 }
 
@@ -101,7 +112,7 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
     /// States the program in its text's order: the live globals, the
     /// assembly templates, the live functions (a naked one's body after
     /// its declaration), the module assembly.
-    fn program(mut self, bodies: Bodies) -> Result<shared::Program, String> {
+    fn program(mut self, bodies: Bodies, threads: Threads) -> Result<shared::Program, String> {
         let p = self.p;
         for (id, global) in p.globals.iter().enumerate() {
             if !p.dead_globals.contains_key(&(id as u32)) {
@@ -109,7 +120,7 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
             }
         }
         self.assemblies()?;
-        self.definitions(bodies)?;
+        self.definitions(bodies, threads)?;
         Ok(self.program)
     }
 

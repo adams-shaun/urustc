@@ -174,3 +174,55 @@ fn an_object_is_the_same_whatever_the_number_of_threads() {
         }
     }
 }
+
+#[test]
+fn large_frame_copies_and_switches_are_deterministic_across_threads() {
+    use std::fmt::Write;
+    let mut text = String::new();
+    for k in 0..24usize {
+        writeln!(
+            text,
+            "function @big.{k}(%src : ptr, %dst : ptr, %sel : i64) -> i64 {{"
+        )
+        .unwrap();
+        for s in 0..48usize {
+            writeln!(text, "  slot $s{s} : obj<16x8>").unwrap();
+        }
+        writeln!(text, "  block ^entry:").unwrap();
+        for s in 0..48usize {
+            writeln!(text, "    copyobj 16x8 %src, $s{s}").unwrap();
+        }
+        writeln!(
+            text,
+            "    switch %sel, ^def, 0:^c0, 1:^c1, 2:^c2, 3:^c3, 4:^c4, 5:^c5, 6:^c6, 7:^c7"
+        )
+        .unwrap();
+        for c in 0..8usize {
+            let slot = (c * 7 + k) % 48;
+            writeln!(
+                text,
+                "  block ^c{c}:\n    copyobj 16x8 $s{slot}, %dst\n    return i64 {}",
+                c + k
+            )
+            .unwrap();
+        }
+        writeln!(text, "  block ^def:\n    return i64 {k}\n}}").unwrap();
+    }
+    for level in [1, 3] {
+        let object = |count| {
+            let program = parse(text.as_bytes());
+            compile_object_on_threads(
+                program,
+                level,
+                true,
+                SectionOptions::default(),
+                Threads::exactly(count),
+            )
+            .unwrap()
+        };
+        let one = object(1);
+        for count in [2, 8] {
+            assert!(object(count) == one, "level {level}, {count} threads");
+        }
+    }
+}

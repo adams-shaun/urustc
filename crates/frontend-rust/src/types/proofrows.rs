@@ -415,7 +415,7 @@ impl Body<'_, '_> {
             return;
         }
         let key = super::ref_key(self.file, c.node.index(), crate::names::Ns::Value);
-        let Some(&def) = self.cx.refs.get(&key) else {
+        let Some(def) = self.cx.ref_by_key(key) else {
             return;
         };
         let traits = &self.cx.out.traits;

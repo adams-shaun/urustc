@@ -965,7 +965,7 @@ pub struct Typed {
     pub imported_mut_statics: Vec<u32>,
     /// The body templates of the source-core functions the crate calls,
     /// which instance discovery instantiates.
-    pub imported_templates: Vec<crate::bodies::Template>,
+    pub imported_templates: Vec<Arc<crate::bodies::Template>>,
     /// The crate's `#[rustc_promotable]` `const fn`s; an imported one's
     /// flag is its metadata's ([`Typed::is_promotable`]).
     pub promotable: FxMap<u32, ()>,
@@ -1041,7 +1041,7 @@ pub struct Typed {
     /// The semantic view's retained proofs in insertion order.
     pub proofs: Vec<proofrows::Proof>,
     /// Per file, the type of each syntax node or [`NONE`].
-    pub node_types: Vec<Vec<TyId>>,
+    pub node_types: Vec<Arc<Vec<TyId>>>,
     /// Sparse node facts keyed by `node_key(file, node)`.
     pub facts: Vec<(u64, Fact)>,
     /// Expansion's resolved references: `(file, node, namespace)` to
@@ -1314,7 +1314,7 @@ pub struct Typed {
 
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
 census!(Typed {
-    carried: hidden_needs functions const_uses regions node_types facts use_needs use_sigs openings;
+    carried: hidden_needs functions initializers const_uses regions node_types facts use_needs use_sigs openings;
     dropped: object_refs decoding origin hosts inhabited_memo region_heads;
     views: def_types self_rows destructor_rows proofs semantic assoc constants;
     nested: unsafety item_bounds param_names callers suspension library_types types closures objects inherent value_regions adts records layouts patterns traits
@@ -1324,7 +1324,7 @@ census!(Typed {
     guarded: lent library_traits iter_methods range_impls slice_methods clone_methods layout_only
         view_only quantified_alias object_closures object_optouts dyn_verdicts
         quantified_canon quantified_instances super_instances hidden_quantified contract_mark
-        template_of settled_signatures initializers anon_typed anon_marks imported_mut_statics
+        template_of settled_signatures anon_typed anon_marks imported_mut_statics
         imported_templates promotable const_drops fn_features requests naked
         late_input drop_glue runtime_panics identity_word declarations asked marks_values
         use_callables async_fns va_lists async_drop const_regions lifetime_anons refs early_order
@@ -1642,8 +1642,10 @@ pub(crate) struct Cx<'a> {
     ahead: Option<Box<ahead::Notes>>,
     /// `(file, node, namespace)` to the referenced definition.
     refs: FxMap<u64, u32>,
+    /// Shared read-only base of [`Cx::refs`] while bodies type ahead.
+    refs_base: Option<Arc<FxMap<u64, u32>>>,
     /// The definition whose source is `(file, node)`.
-    pub def_at: FxMap<u64, u32>,
+    pub def_at: Arc<FxMap<u64, u32>>,
     /// Each crate's requested features ([`features`]).
     features: features::Features,
     /// The guest items' stability policies read so far ([`unstable`]).
@@ -1715,7 +1717,7 @@ pub(crate) struct Cx<'a> {
     tail_memo: tails::TailMemo,
     /// With that feature, the module of each type-namespace use of an
     /// aggregate by node key (a qualified `<S>::A`'s privacy).
-    type_modules: FxMap<u64, u32>,
+    type_modules: Arc<FxMap<u64, u32>>,
     pub next_region: u32,
     /// The semantic view's annotation pass regions ([`prepass`]).
     annotation_regions: prepass::AnnotationRegions,
@@ -1732,7 +1734,7 @@ pub(crate) struct Cx<'a> {
     pub aliases: elab::Aliases,
     /// `node_key(file, item)` to the attributed node wrapping an aggregate
     /// item, for its representation and derive hints.
-    pub wrappers: FxMap<u64, NodeId>,
+    pub wrappers: Arc<FxMap<u64, NodeId>>,
     /// `(type, module)` to whether the type names a definition that is
     /// private from the module.
     privacy: FxMap<u64, bool>,
@@ -1976,20 +1978,20 @@ pub(crate) struct Cx<'a> {
     callable_supers: callable::CallableSupers,
     /// Value paths `Self` by node key: the impl's or trait's `Self`
     /// definition name resolution resolved.
-    pub self_ctors: FxMap<u64, u32>,
+    pub self_ctors: Arc<FxMap<u64, u32>>,
     /// Type-namespace paths `Self::V` (struct expressions and patterns)
     /// by node key: the `Self` definition they are relative to.
-    pub self_paths: FxMap<u64, u32>,
+    pub self_paths: Arc<FxMap<u64, u32>>,
     /// Type-namespace paths `Alias::V` by node key: the type alias they
     /// are relative to.
-    pub alias_paths: FxMap<u64, u32>,
+    pub alias_paths: Arc<FxMap<u64, u32>>,
     /// Type-namespace paths `T::Item` by node key: the type parameter
     /// they are relative to.
-    pub param_paths: FxMap<u64, u32>,
+    pub param_paths: Arc<FxMap<u64, u32>>,
     /// Type-namespace paths `S::A` relative to an aggregate by node key:
     /// the aggregate and the module of the use (inherent associated
     /// types).
-    pub type_paths: FxMap<u64, (u32, u32)>,
+    pub type_paths: Arc<FxMap<u64, (u32, u32)>>,
     /// Each type parameter's written user-trait bounds `(trait, file,
     /// bound node)`, indexed at the first shorthand projection.
     pub param_bounds: Option<FxMap<u32, Vec<ParamBound>>>,
@@ -2013,7 +2015,7 @@ pub(crate) struct Cx<'a> {
 census!(Cx<'_> {
     carried: refs next_region pattern_ranges pattern_consts operand_consts place_borrows
         transmute_uses deprecated;
-    dropped: ahead k transmute_name expansion fact_hint def_at features policies comptime
+    dropped: ahead refs_base k transmute_name expansion fact_hint def_at features policies comptime
         auto_frontiers tail_memo env_direct pin_memo privacy storage_projected scope_traits
         impl_crates underscore_traits trait_value_names;
     views: application_sweep valued_storage annotation_regions assoc_wheres projected_fields
@@ -2141,7 +2143,7 @@ impl Typed {
         let node_types = k
             .files
             .iter()
-            .map(|file| vec![NONE; file.ast.nodes().len()])
+            .map(|file| Arc::new(vec![NONE; file.ast.nodes().len()]))
             .collect();
         Typed::over(k, platform, node_types)
     }
@@ -2152,7 +2154,7 @@ impl Typed {
         Typed::over(k, platform, Vec::new())
     }
 
-    fn over(k: &Crate, platform: Platform, node_types: Vec<Vec<TyId>>) -> Typed {
+    fn over(k: &Crate, platform: Platform, node_types: Vec<Arc<Vec<TyId>>>) -> Typed {
         let mut types = Types::new();
         types.platform = platform;
         types.fn_traits = k.library.fn_traits;
@@ -2336,7 +2338,8 @@ impl<'a> Cx<'a> {
             out,
             fact_hint: Default::default(),
             refs,
-            def_at,
+            refs_base: None,
+            def_at: Arc::new(def_at),
             features,
             policies: FxMap::default(),
             spec: specialize::Pending::default(),
@@ -2353,7 +2356,7 @@ impl<'a> Cx<'a> {
             application_sweep: None,
             valued_storage: Default::default(),
             closure_owed: capture::Owed::default(),
-            type_modules,
+            type_modules: Arc::new(type_modules),
             deferred_wheres: Vec::new(),
             deferred_nominals: k.no_core.then(Vec::new),
             deferred_uses: Some(Vec::new()),
@@ -2369,7 +2372,7 @@ impl<'a> Cx<'a> {
             env_direct: FxMap::default(),
             pin_memo: FxMap::default(),
             aliases: elab::Aliases::new(),
-            wrappers: FxMap::default(),
+            wrappers: Arc::new(FxMap::default()),
             pattern_ranges: Vec::new(),
             pattern_consts: Vec::new(),
             operand_consts: Vec::new(),
@@ -2383,7 +2386,7 @@ impl<'a> Cx<'a> {
             unsafety: foreign::Unsafety::new(),
             deprecated: None,
             drops: drops::DropImpls {
-                associated,
+                associated: Arc::new(associated),
                 source_trait: NONE,
                 ..drops::DropImpls::default()
             },
@@ -2453,11 +2456,11 @@ impl<'a> Cx<'a> {
             assoc_bounds_done: FxMap::default(),
             callables: FxMap::default(),
             callable_supers: callable::CallableSupers::default(),
-            self_ctors,
-            self_paths,
-            alias_paths,
-            param_paths,
-            type_paths,
+            self_ctors: Arc::new(self_ctors),
+            self_paths: Arc::new(self_paths),
+            alias_paths: Arc::new(alias_paths),
+            param_paths: Arc::new(param_paths),
+            type_paths: Arc::new(type_paths),
             param_bounds: None,
             binder_bounds: FxMap::default(),
             method_self_bounds: FxMap::default(),
@@ -2529,9 +2532,17 @@ impl<'a> Cx<'a> {
         ) || self.feature(file, Feature::SuperLet)
     }
 
+    /// The definition a node references by precomputed key.
+    pub(super) fn ref_by_key(&self, key: u64) -> Option<u32> {
+        self.refs
+            .get(&key)
+            .or_else(|| self.refs_base.as_deref().and_then(|base| base.get(&key)))
+            .copied()
+    }
+
     /// The definition a node references in `ns`.
     pub fn reference(&self, file: u32, node: NodeId, ns: Ns) -> Option<u32> {
-        self.refs.get(&ref_key(file, node.index(), ns)).copied()
+        self.ref_by_key(ref_key(file, node.index(), ns))
     }
 
     /// Whether type-relative value path `node` has more than one segment
@@ -2560,10 +2571,78 @@ impl<'a> Cx<'a> {
     }
 
     pub fn set_node_type(&mut self, file: u32, node: NodeId, ty: TyId) {
-        self.out.node_types[file as usize][node.index() as usize] = ty;
+        Arc::make_mut(&mut self.out.node_types[file as usize])[node.index() as usize] = ty;
         if let Some(notes) = &mut self.ahead {
             notes.nodes.push((file, node.index()));
         }
+    }
+
+    /// Clones this context for ahead-of-turn worker threads, omitting
+    /// write-only carried result tables and recomputable caches so both
+    /// snapshot publishing and worker copies stay small and fast.
+    pub(super) fn clone_for_ahead(&mut self) -> Self {
+        let functions = std::mem::take(&mut self.out.functions);
+        let regions = std::mem::take(&mut self.out.regions);
+        let openings = std::mem::take(&mut self.out.openings);
+        let use_needs = std::mem::take(&mut self.out.use_needs);
+        let use_sigs = std::mem::take(&mut self.out.use_sigs);
+        let hidden_needs = std::mem::take(&mut self.out.hidden_needs);
+        let closure_needs = std::mem::take(&mut self.out.closures.needs);
+        let closure_calls = std::mem::take(&mut self.out.closures.calls);
+        let closure_placed = std::mem::take(&mut self.out.closures.placed);
+        let operand_consts = std::mem::take(&mut self.operand_consts);
+        let place_borrows = std::mem::take(&mut self.place_borrows);
+        let transmute_uses = std::mem::take(&mut self.transmute_uses);
+        let unsafe_entries = std::mem::take(&mut self.unsafety.report.entries);
+        let unsafe_seen = std::mem::take(&mut self.unsafety.seen);
+        let dep_saved = self
+            .deprecated
+            .as_mut()
+            .map(|d| (std::mem::take(&mut d.found), std::mem::take(&mut d.seen)));
+        let object_refs = std::mem::take(&mut self.out.object_refs);
+        let inhabited_memo = std::mem::take(&mut self.out.inhabited_memo);
+        let region_heads = std::mem::take(&mut self.out.region_heads);
+        let auto_frontiers = std::mem::take(&mut self.auto_frontiers);
+        let tail_memo = std::mem::take(&mut self.tail_memo);
+        let privacy = std::mem::take(&mut self.privacy);
+        let storage_projected = std::mem::take(&mut self.storage_projected);
+        let scope_traits = std::mem::take(&mut self.scope_traits);
+        let env_direct = std::mem::take(&mut self.env_direct);
+        let pin_memo = std::mem::take(&mut self.pin_memo);
+        let env_cache = std::mem::take(&mut self.env_cache);
+
+        let snap = self.clone();
+
+        self.out.functions = functions;
+        self.out.regions = regions;
+        self.out.openings = openings;
+        self.out.use_needs = use_needs;
+        self.out.use_sigs = use_sigs;
+        self.out.hidden_needs = hidden_needs;
+        self.out.closures.needs = closure_needs;
+        self.out.closures.calls = closure_calls;
+        self.out.closures.placed = closure_placed;
+        self.operand_consts = operand_consts;
+        self.place_borrows = place_borrows;
+        self.transmute_uses = transmute_uses;
+        self.unsafety.report.entries = unsafe_entries;
+        self.unsafety.seen = unsafe_seen;
+        if let (Some(d), Some((found, seen))) = (self.deprecated.as_mut(), dep_saved) {
+            d.found = found;
+            d.seen = seen;
+        }
+        self.out.object_refs = object_refs;
+        self.out.inhabited_memo = inhabited_memo;
+        self.out.region_heads = region_heads;
+        self.auto_frontiers = auto_frontiers;
+        self.tail_memo = tail_memo;
+        self.privacy = privacy;
+        self.storage_projected = storage_projected;
+        self.scope_traits = scope_traits;
+        self.env_direct = env_direct;
+        self.pin_memo = pin_memo;
+        self.env_cache = env_cache;
+        snap
     }
 
     pub fn fact(&mut self, file: u32, node: NodeId, fact: Fact) {
@@ -2982,7 +3061,12 @@ pub fn check_crate(
 type Report<'r> = dyn FnMut(&mut Cx<'_>) -> TResult<()> + 'r;
 
 /// Evaluates what the bodies ask of constants, and the initializers.
-fn check_constants(cx: &mut Cx<'_>, semantics: bool, constants: bool) -> TResult<()> {
+fn check_constants(
+    cx: &mut Cx<'_>,
+    semantics: bool,
+    constants: bool,
+    threads: Threads,
+) -> TResult<()> {
     cx.resolve_const_uses()?;
     let mut solved = cx.discriminants()?;
     cx.check_inline_constants()?;
@@ -2993,7 +3077,7 @@ fn check_constants(cx: &mut Cx<'_>, semantics: bool, constants: bool) -> TResult
     // The eager pass leaves a method call to the demand that reads it,
     // which the constants view is.
     cx.anon.facts_sorted = constants;
-    cx.evaluate_initializers(&mut solved)?;
+    cx.evaluate_initializers(&mut solved, threads)?;
     // The semantic views const-check inline constants but never run
     // them (the reference: `pub fn f() -> u8 { const { 1u8 / 0 } }`
     // prints its tables; LowIR and the constants view reject it).
@@ -3247,7 +3331,20 @@ fn check_items(
         initializers(cx, &mut scratch, def, report)?;
         return Err(error);
     }
-    initializers(cx, &mut scratch, k.defs.len() as u32, report)?;
+    let init_defs: Vec<u32> = (k.own_defs())
+        .filter(|&def| {
+            sourced(def)
+                && matches!(kind(def), DefKind::Const | DefKind::Static)
+                && !cx.anon.checked.contains_key(&def)
+                && !(cx.out.traits.member_of.contains_key(&def) && !cx.const_has_value(def))
+        })
+        .collect();
+    let init_threads = cx.body_threads(init_defs.len(), threads);
+    if init_threads == Threads::ONE || cx.deferred_callable.is_some() {
+        initializers(cx, &mut scratch, k.defs.len() as u32, report)?;
+    } else {
+        cx.check_initializers_ahead(&mut scratch, &init_defs, (init_threads, report))?;
+    }
     cx.semantics = semantics;
     cx.out.library_types.body = NONE;
     cx.check_waiting_results()?;
@@ -3274,7 +3371,7 @@ fn check_items(
     cx.anon.facts_sorted = true;
     // Closures' captures and kinds follow every body's typing.
     cx.analyze_captures()?;
-    check_constants(cx, semantics, constants)?;
+    check_constants(cx, semantics, constants, threads)?;
     if !semantics {
         cx.imply_outlives();
     }

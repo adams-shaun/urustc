@@ -8,12 +8,12 @@
 
 use crate::static_destructors;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::thread::Scope;
 
 /// The most threads one compilation takes. The largest programs measured
 /// gain nothing from more, which other compilers of the build can use.
-const MOST: usize = 8;
+const MOST: usize = 16;
 
 /// A worker's stack, as large as the one the compilers give themselves:
 /// passes recurse over the program's nesting. Only touched pages cost.
@@ -109,16 +109,38 @@ pub struct Crew<'scope, 'env> {
     /// Threads yet to start.
     open: AtomicUsize,
     started: AtomicUsize,
+    /// Earliest timestamp (ns) at which `grow` may poll the job server after a miss.
+    next_poll_ns: AtomicU64,
 }
 
 impl Crew<'_, '_> {
+    /// Whether this crew still wants more workers from the job server.
+    pub fn wants_tokens(&self) -> bool {
+        self.threads.asks && self.open.load(Ordering::Relaxed) != 0
+    }
+
     /// Starts every worker still wanted that the build has a token for.
     /// Cheap once all run; a build that is busy at first has tokens later.
     pub fn grow(&self) {
+        if self.open.load(Ordering::Relaxed) == 0 {
+            return;
+        }
+        if self.threads.asks {
+            let now = crate::host_metrics::steady_now() as u64;
+            let next = self.next_poll_ns.load(Ordering::Relaxed);
+            if now < next {
+                return;
+            }
+        }
         while self.open.load(Ordering::Relaxed) != 0 {
             let token = if self.threads.asks {
                 match job_server::take() {
-                    None => return,
+                    None => {
+                        let now = crate::host_metrics::steady_now() as u64;
+                        self.next_poll_ns
+                            .store(now.saturating_add(2_000_000), Ordering::Relaxed);
+                        return;
+                    }
                     token => token,
                 }
             } else {
@@ -166,6 +188,7 @@ pub fn crew<R>(
             threads,
             open: AtomicUsize::new(helpers.min(threads.most() - 1)),
             started: AtomicUsize::new(0),
+            next_poll_ns: AtomicU64::new(0),
         })
     })
 }

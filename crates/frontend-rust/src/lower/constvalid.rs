@@ -74,8 +74,8 @@ pub(super) struct Validity {
     pub(super) run: Forged,
     /// The finished runs that forged: per definition, and the disjoint
     /// ranges of targets they made, ascending.
-    defs: FxMap<u32, Forged>,
-    targets: Vec<(u32, u32, Forged)>,
+    pub(super) defs: FxMap<u32, Forged>,
+    pub(super) targets: Vec<(u32, u32, Forged)>,
     /// The finished targets viewed, whose writes are sorted, and whether
     /// they hold pointers or uninitialized bytes.
     images: FxMap<u32, bool>,
@@ -86,9 +86,19 @@ pub(super) struct Validity {
     /// definition each is a part of.
     deferred: Vec<(u32, Referent)>,
     /// The forged statics not yet known to be on a cycle.
-    statics: Vec<u32>,
+    pub(super) statics: Vec<u32>,
     /// Whether a type has padding.
     padded: FxMap<TyId, bool>,
+}
+
+impl Validity {
+    pub(super) fn deferred_len(&self) -> usize {
+        self.deferred.len()
+    }
+
+    pub(super) fn truncate_deferred(&mut self, len: usize) {
+        self.deferred.truncate(len);
+    }
 }
 
 /// A referent: its target, offset, type and metadata.
@@ -223,6 +233,38 @@ impl Lower<'_> {
             values: imported,
             padding: imported,
         })
+    }
+
+    /// Records what the finished run of `def`, which made the targets from
+    /// `first`, forged, without re-checking its value (already checked on a
+    /// worker with no deferred static references).
+    pub(super) fn record_forged_run(&mut self, def: u32, first: u32, forged: Forged) {
+        if !forged.values {
+            return;
+        }
+        let validity = &mut self.data.validity;
+        validity.defs.insert(def, forged);
+        let end = self.data.targets.len() as u32;
+        let mut range = (first, end, forged);
+        while let Some(&(lo, _, inner)) = validity.targets.last()
+            && lo >= first
+        {
+            range.2.add(inner);
+            validity.targets.pop();
+        }
+        if first < end {
+            validity.targets.push(range);
+        }
+        if self.is_static(def) {
+            let follow = (self.data.values[&def].iter())
+                .filter_map(Write::target)
+                .any(
+                    |(t, _)| matches!(self.data.targets[t as usize], Target::Static(d) if d == def),
+                );
+            if !follow {
+                self.data.validity.statics.push(def);
+            }
+        }
     }
 
     /// Records what the finished run of `def`, which made the targets from

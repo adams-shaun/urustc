@@ -198,7 +198,9 @@ impl Cx<'_> {
             crate::metadata::template::read(&mut r, def, &mut d).map_err(|_| bad_import())?;
         template.origin.0 = p.c;
         template.closure = p.id;
-        self.out.imported_templates.push(template);
+        self.out
+            .imported_templates
+            .push(std::sync::Arc::new(template));
         Ok(())
     }
 

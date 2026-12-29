@@ -384,17 +384,17 @@ pub struct Data {
 
 /// A constant on the evaluation path: its unevaluated dependencies, in
 /// statement order, and the next one to visit.
-struct Visit {
-    def: u32,
-    deps: Vec<u32>,
-    next: usize,
+pub(super) struct Visit {
+    pub(super) def: u32,
+    pub(super) deps: Vec<u32>,
+    pub(super) next: usize,
     /// Its initializer's run, waiting for a constant it reached.
-    run: Option<Run>,
+    pub(super) run: Option<Run>,
 }
 
 /// A constant's initializer: its body, frame and entry block.
-struct Init {
-    at: usize,
+pub(super) struct Init {
+    pub(super) at: usize,
     frame: Frame,
     block: Block,
 }
@@ -1498,7 +1498,7 @@ impl Lower<'_> {
     }
 
     /// Constant or static `def`'s initializer body and its entry block.
-    fn initializer(&self, def: u32) -> LResult<Init> {
+    pub(super) fn initializer(&self, def: u32) -> LResult<Init> {
         let at = self.init_of.get(def as usize).copied().unwrap_or(NONE);
         if at == NONE {
             return Err(self.def_error(def, UNSUPPORTED));
@@ -1523,7 +1523,7 @@ impl Lower<'_> {
 
     /// Visits constant `def`: the unevaluated constants its initializer
     /// names before its first construct outside the profile.
-    fn visit(&self, def: u32) -> LResult<Visit> {
+    pub(super) fn visit(&self, def: u32) -> LResult<Visit> {
         let init = self.initializer(def)?;
         let mut deps = Vec::new();
         for at in init.block.first..init.block.end {
@@ -1568,7 +1568,7 @@ impl Lower<'_> {
     /// Evaluates constant or static `def`'s initializer on the constant
     /// machine ([`super::machine`]); its named constants are evaluated.
     /// `Err` names a constant or static a read needs first.
-    fn attempt(&mut self, run: &mut Run) -> LResult<Result<Value, u32>> {
+    pub(super) fn attempt(&mut self, run: &mut Run) -> LResult<Result<Value, u32>> {
         let outer = std::mem::replace(&mut self.data.validity.run, run.forged);
         let ended = self.run_body(run);
         run.forged = std::mem::replace(&mut self.data.validity.run, outer);

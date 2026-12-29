@@ -481,6 +481,7 @@ impl Collector {
         at: load::GeneratedAt,
         root: NodeId,
         ext: crate::configuration::Ext<'_>,
+        threads: urc_common::compat::threads::Threads,
     ) -> Result<(), NameError> {
         let parts = load::LoadParts {
             names: &mut self.krate.names,
@@ -490,7 +491,7 @@ impl Collector {
             children: &mut self.children,
             resume: &mut self.resume,
         };
-        load::load_generated(parts, provider, config, at, root, ext)
+        load::load_generated_with_threads(parts, provider, config, at, root, ext, threads)
     }
 
     /// Where module `module`'s `mod name;` children are found.

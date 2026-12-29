@@ -1,9 +1,9 @@
 use super::lowir_builder_h::FunctionBuilder;
 use super::lowir_instruction_h::*;
 use super::lowir_local_kinds_h::{BlockKind, SlotKind, TempKind};
-use super::lowir_program_h::{Block, Temp};
+use super::lowir_program_h::{Block, FunctionBody, Program, Temp};
 use super::lowir_types_h::*;
-use crate::compat::{BadAlloc, vector};
+use crate::compat::{BadAlloc, owned::Owned, vector};
 
 // A value supplied here is C++ value-initialization for the pool's record type.
 fn grow<T: Copy>(values: &mut Vec<T>, minimum: u32, zero: T) -> Result<(), BadAlloc> {
@@ -53,6 +53,117 @@ pub struct BodyParts {
     pub layout: Vec<u32>,
     pub facts: Vec<super::lowir_program_h::ArgumentFacts>,
     pub temps: u32,
+}
+
+/// Build and validate a detached `FunctionBody` from `parts` using only
+/// read-only access to `program` (so many bodies may be built in parallel).
+pub fn build_owned_body(
+    program: &Program,
+    signature: SignatureId,
+    parts: BodyParts,
+) -> Result<Result<Owned<FunctionBody>, &'static std::ffi::CStr>, BadAlloc> {
+    let mut body = crate::compat::cpp_try!(Owned::try_new_with(|| Ok::<_, BadAlloc>(
+        FunctionBody::default()
+    )));
+    super::lowir_builder_h::OwnedBodyBuilder::prepare_body(body.get_mut(), program, signature)?;
+    let b = body.get_mut();
+    let lengths = [
+        parts.instructions.len(),
+        parts.operands.len(),
+        parts.literals.len(),
+        parts.slots.len(),
+        parts.layout.len(),
+    ];
+    if lengths.iter().any(|&n| n > u32::MAX as usize) {
+        return Ok(Err(c"body exceeds LowIR index range"));
+    }
+    let blocks_count = parts.layout.len() as u32;
+    vector::resize(
+        &mut b.blocks,
+        parts.layout.len(),
+        Block {
+            name: 0,
+            first: kNoId,
+            last: kNoId,
+            kind: BlockKind::Plain,
+        },
+    )?;
+    b.instructions = parts.instructions;
+    b.operands = parts.operands;
+    b.literals = parts.literals;
+    b.slots = parts.slots;
+    b.layout = parts.layout;
+    b.argument_facts = parts.facts;
+    b.construction_state = 2;
+    if parts.temps < b.parameter_count {
+        return Ok(Err(c"direct body omits parameters"));
+    }
+    vector::resize(
+        &mut b.temps,
+        parts.temps as usize,
+        Temp {
+            name: 0,
+            r#type: Type::scalar(TypeKind::Void),
+            def: kNoId,
+            kind: TempKind::Plain,
+        },
+    )?;
+    for slot in &b.slots {
+        if !valid_type(slot.r#type)
+            || slot.r#type.is_void()
+            || slot.name != 0
+            || slot.kind != SlotKind::Plain
+            || slot.reserved != 0
+            || slot.index != 0
+        {
+            return Ok(Err(c"invalid direct slot"));
+        }
+    }
+    for operand in &b.operands {
+        if !valid_value(operand) {
+            return Ok(Err(c"invalid direct operand"));
+        }
+    }
+    let pointer_type = program.pointer_type();
+    for id in 0..b.instructions.len() {
+        let inst = &mut b.instructions[id];
+        if inst.op.0 as u32 >= kOpcodeCount
+            || !valid_type(inst.r#type)
+            || inst.location >= blocks_count
+            || (is_conversion(inst.op) && !valid_type(convert_source_type(inst)))
+        {
+            return Ok(Err(c"invalid direct instruction"));
+        }
+        let block_id = inst.location as usize;
+        inst.location = 0;
+        inst.next = kNoId;
+        let last = b.blocks[block_id].last;
+        if last == kNoId {
+            b.blocks[block_id].first = id as u32;
+        } else {
+            b.instructions[last as usize].next = id as u32;
+        }
+        b.blocks[block_id].last = id as u32;
+        let inst = b.instructions[id];
+        for operand in &inst.ops {
+            if !valid_value(operand) {
+                return Ok(Err(c"invalid direct operand"));
+            }
+        }
+        if !defines_value(inst.op) || (inst.op == Opcode::Call && inst.r#type.is_void()) {
+            continue;
+        }
+        if inst.result < b.parameter_count
+            || inst.result >= parts.temps
+            || b.temps[inst.result as usize].def != kNoId
+        {
+            return Ok(Err(c"invalid direct result"));
+        }
+        let t = &mut b.temps[inst.result as usize];
+        t.r#type = instruction_result_type(&inst, pointer_type);
+        t.def = id as u32;
+    }
+    Ok(Ok(body))
 }
 
 impl FunctionBuilder<'_> {

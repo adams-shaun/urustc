@@ -7,10 +7,15 @@ use super::values::{self, Ctx};
 use crate::lowered::refs::Ref;
 use crate::lowered::{CallAbi, CallSite, FnAbi, Function, ObjAbi, ParamFact, Program, Sym, Ty};
 use std::ops::Range;
+use urc_common::compat::owned::Owned;
+use urc_common::compat::threads::Threads;
+use urc_common::in_order::in_order;
 use urc_lowir::lowir_assembly_builder_h::asm_model_h::FunctionUnwind;
 use urc_lowir::lowir_assembly_functions_cpp::retain_assembly_function;
 use urc_lowir::lowir_assembly_h::AssemblyGlobal;
-use urc_lowir::lowir_builder_h::BodyParts;
+use urc_lowir::lowir_builder_h::{BodyParts, build_owned_body};
+use urc_lowir::lowir_instruction_h::kNoId as NO_ID;
+use urc_lowir::lowir_program_h::FunctionBody;
 use urc_lowir::lowir_types_h::ValueKind;
 
 /// The only uses requiring information about the unit. Their order
@@ -341,7 +346,7 @@ impl Encoder<'_, '_, '_> {
         }
     }
 
-    pub(super) fn definitions(&mut self, bodies: Bodies) -> Result<(), String> {
+    pub(super) fn definitions(&mut self, bodies: Bodies, threads: Threads) -> Result<(), String> {
         let Bodies {
             functions,
             modules,
@@ -351,17 +356,116 @@ impl Encoder<'_, '_, '_> {
         } = bodies;
         let mut functions = functions.into_iter().peekable();
         let p = self.p;
-        for (at, function) in p.functions.iter().enumerate() {
-            let body = functions.next_if(|body| body.index == at);
-            if p.dead_functions.contains_key(&(at as u32)) {
-                continue;
+        let par_threads = threads.for_load(p.functions.len(), 2048);
+        if par_threads == Threads::ONE {
+            for (at, function) in p.functions.iter().enumerate() {
+                let body = functions.next_if(|body| body.index == at);
+                if p.dead_functions.contains_key(&(at as u32)) {
+                    continue;
+                }
+                let symbol = self.function(function)?;
+                if let Some(ready) = body {
+                    let blocks = ready.blocks;
+                    let parts = self.bind(ready, &patches, &signatures)?;
+                    self.commit(symbol, blocks, parts)?;
+                    if function.declare {
+                        retain_assembly_function(&mut self.program, symbol, FunctionUnwind::None)
+                            .map_err(super::memory)?;
+                    }
+                }
             }
-            let symbol = self.function(function)?;
-            if let Some(ready) = body {
-                let blocks = ready.blocks;
-                let parts = self.bind(ready, &patches, &signatures)?;
-                self.commit(symbol, blocks, parts)?;
-                if function.declare {
+        } else {
+            let mut pending: Vec<(u32, usize, u32, u32, bool)> = Vec::new();
+            let mut all_parts: Vec<BodyParts> = Vec::new();
+            for (at, function) in p.functions.iter().enumerate() {
+                let body = functions.next_if(|body| body.index == at);
+                if p.dead_functions.contains_key(&(at as u32)) {
+                    continue;
+                }
+                let symbol = self.function(function)?;
+                if let Some(ready) = body {
+                    let blocks = ready.blocks;
+                    let parts = self.bind(ready, &patches, &signatures)?;
+                    let detail = self.program.symbols[symbol as usize].detail as usize;
+                    let signature = self.program.functions[detail].signature;
+                    pending.push((symbol, detail, signature, blocks, function.declare));
+                    all_parts.push(parts);
+                }
+            }
+            struct PendingBody {
+                symbol: u32,
+                detail: usize,
+                signature: u32,
+                blocks: u32,
+                declare: bool,
+                parts: BodyParts,
+            }
+            const CHUNK: usize = 64;
+            let mut chunks: Vec<Vec<PendingBody>> =
+                Vec::with_capacity(pending.len().div_ceil(CHUNK));
+            let mut p_iter = pending.into_iter().zip(all_parts);
+            loop {
+                let mut batch = Vec::with_capacity(CHUNK);
+                for ((symbol, detail, signature, blocks, declare), parts) in
+                    p_iter.by_ref().take(CHUNK)
+                {
+                    batch.push(PendingBody {
+                        symbol,
+                        detail,
+                        signature,
+                        blocks,
+                        declare,
+                        parts,
+                    });
+                }
+                if batch.is_empty() {
+                    break;
+                }
+                chunks.push(batch);
+            }
+            let chunk_slots: Vec<std::sync::Mutex<Vec<PendingBody>>> =
+                chunks.into_iter().map(std::sync::Mutex::new).collect();
+            let shared_prog = &self.program;
+            type BuiltItem = (u32, usize, bool, Result<Owned<FunctionBody>, String>);
+            let mut built_bodies: Vec<(u32, usize, bool, Owned<FunctionBody>)> =
+                Vec::with_capacity(chunk_slots.len() * CHUNK);
+            in_order(
+                par_threads,
+                chunk_slots.len(),
+                || (),
+                |_, idx, out: &mut Vec<BuiltItem>| {
+                    out.clear();
+                    let batch = {
+                        let mut guard = chunk_slots[idx]
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        std::mem::take(&mut *guard)
+                    };
+                    for item in batch {
+                        let res = if item.parts.layout.len() as u32 != item.blocks
+                            || item.parts.layout.contains(&NO_ID)
+                        {
+                            Err(String::from("a block of the body has no place"))
+                        } else {
+                            match build_owned_body(shared_prog, item.signature, item.parts) {
+                                Ok(Ok(body)) => Ok(body),
+                                Ok(Err(msg)) => Err(msg.to_string_lossy().into_owned()),
+                                Err(err) => Err(super::memory(err)),
+                            }
+                        };
+                        out.push((item.symbol, item.detail, item.declare, res));
+                    }
+                },
+                |_, out| {
+                    for (symbol, detail, declare, res) in out.drain(..) {
+                        built_bodies.push((symbol, detail, declare, res?));
+                    }
+                    Ok::<(), String>(())
+                },
+            )?;
+            for (symbol, detail, declare, body) in built_bodies {
+                self.program.functions[detail].body.reset(Some(body));
+                if declare {
                     retain_assembly_function(&mut self.program, symbol, FunctionUnwind::None)
                         .map_err(super::memory)?;
                 }

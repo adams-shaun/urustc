@@ -235,6 +235,7 @@ fn export(from: &Types, to: &mut Types, ty: TyId) -> Option<TyId> {
             params,
             result,
         } => {
+            let binders = to.binder_from(from, binders);
             let params: Option<Vec<TyId>> = from
                 .list(params)
                 .iter()
@@ -243,8 +244,65 @@ fn export(from: &Types, to: &mut Types, ty: TyId) -> Option<TyId> {
             let result = export(from, to, result)?;
             return Some(to.function_abi(binders, &params?, result, is_unsafe, c_abi));
         }
-        TyKind::ConstValue { ty, value } => return Some(to.const_value(ty, from.value(value))),
+        TyKind::ConstValue { ty, value } => {
+            let ty = export(from, to, ty)?;
+            return Some(to.const_value(ty, from.value(value)));
+        }
         _ => return None,
     };
     Some(to.intern(kind))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::export;
+    use crate::types::ty::{self, Binders, Region, TyKind, Types};
+
+    #[test]
+    fn export_remaps_higher_ranked_fn_binders_and_const_value() {
+        let mut from = Types::new();
+        from.keep_erased();
+        // Intern extra lists first so the erased binder's list ID is well past
+        // the end of a fresh destination `Types` table.
+        for i in 0..8u32 {
+            let _ = from.intern_list(&[i, i + 1, i + 2]);
+        }
+        let bound_ref = from.intern(TyKind::Reference {
+            mutable: false,
+            region: Region::bound(0, 0),
+            referent: ty::U8,
+        });
+        let fn_ty = from.function(Binders::declared(1), &[bound_ref], bound_ref, false);
+        let erased_fn = from.erase_regions(fn_ty);
+        let const_ty = from.const_value(ty::USIZE, 42);
+
+        let mut to = Types::new();
+        let exported_fn = export(&from, &mut to, erased_fn).expect("function exports");
+        let TyKind::Function {
+            binders,
+            params,
+            result,
+            ..
+        } = to.kind(exported_fn)
+        else {
+            panic!("expected function type");
+        };
+        let TyKind::Function {
+            binders: orig_binders,
+            ..
+        } = from.kind(erased_fn)
+        else {
+            panic!("expected erased function type");
+        };
+        assert_eq!(to.binder_count(binders), 1);
+        assert_eq!(to.binder_words(binders), from.binder_words(orig_binders));
+        assert_eq!(to.list(params).len(), 1);
+        assert_eq!(result, to.list(params)[0]);
+
+        let exported_const = export(&from, &mut to, const_ty).expect("const value exports");
+        let TyKind::ConstValue { ty, value } = to.kind(exported_const) else {
+            panic!("expected const value type");
+        };
+        assert_eq!((ty, to.value(value)), (ty::USIZE, 42));
+    }
 }

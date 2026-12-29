@@ -462,6 +462,9 @@ pub fn extend(
 ) -> TResult<()> {
     let n = types.len();
     let from = out.layouts.len();
+    if n <= from {
+        return Ok(());
+    }
     out.layouts.resize(n, Layout::PENDING);
     // The new types' states; an earlier type is done.
     let mut state = vec![State::Pending; n - from];
@@ -2070,7 +2073,7 @@ const INTERIOR_WORK_BUDGET: usize = 1 << 20;
 /// Lazy, on-demand value-based interior-mutability analyzer for imported
 /// non-trait constants.
 pub(super) struct ImportedInterior {
-    templates: FxMap<u32, crate::bodies::Template>,
+    templates: FxMap<u32, std::sync::Arc<crate::bodies::Template>>,
     def_tys: FxMap<u32, TyId>,
     union_variants: FxSet<u32>,
     verdicts: std::sync::Mutex<FxMap<u32, InteriorVerdict>>,
@@ -2188,7 +2191,7 @@ impl InteriorGraph {
 
 impl ImportedInterior {
     pub(super) fn new(
-        templates: FxMap<u32, crate::bodies::Template>,
+        templates: FxMap<u32, std::sync::Arc<crate::bodies::Template>>,
         def_tys: FxMap<u32, TyId>,
         union_variants: FxSet<u32>,
     ) -> ImportedInterior {
@@ -2572,7 +2575,7 @@ mod tests {
         // Add 1,000 unrelated clean templates; only queried ones should be analyzed.
         let mut templates = FxMap::default();
         let mut def_tys = FxMap::default();
-        templates.insert(10, t);
+        templates.insert(10, std::sync::Arc::new(t));
         def_tys.insert(10, opt_ty);
         for id in 1000..2000u32 {
             let mut clean = blank_template(id, opt_ty);
@@ -2582,7 +2585,7 @@ mod tests {
             });
             clean.stmts.push(stmt(StmtKind::Value(0)));
             clean.blocks.push(block(0, 1, Term::Return(0)));
-            templates.insert(id, clean);
+            templates.insert(id, std::sync::Arc::new(clean));
             def_tys.insert(id, opt_ty);
         }
 
@@ -2669,7 +2672,7 @@ mod tests {
         let mut templates = FxMap::default();
         let mut def_tys = FxMap::default();
         for (id, tmpl) in [(20, deep), (30, c1), (31, c2), (40, tiny)] {
-            templates.insert(id, tmpl);
+            templates.insert(id, std::sync::Arc::new(tmpl));
             def_tys.insert(id, opt_ty);
         }
         let ii = ImportedInterior::new(templates, def_tys, FxSet::default());

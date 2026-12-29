@@ -205,6 +205,27 @@ fn a_program_is_the_same_on_any_number_of_threads() {
 }
 
 #[test]
+fn level_one_is_the_same_on_any_number_of_threads() {
+    let source = program(1);
+    let run_o1 = |threads| {
+        let mut program = parse_program(&source);
+        let options = OptimizerOptions {
+            level: 1,
+            threads,
+            ..Default::default()
+        };
+        optimize_program(&mut program, &options, None).unwrap();
+        let mut text = ByteString::new();
+        write_program(&program, &mut text).unwrap();
+        String::from_utf8(text.as_bytes().to_vec()).unwrap()
+    };
+    let one = run_o1(Threads::ONE);
+    for count in [2, 8] {
+        assert_eq!(run_o1(Threads::exactly(count)), one, "O1 {count} threads");
+    }
+}
+
+#[test]
 fn a_repeated_fold_obeys_the_failure_limit_on_every_thread() {
     // A zero mode leaves one call. Each other mode makes a different
     // oversized copy. The last zero is a cache hit only below the limit.
