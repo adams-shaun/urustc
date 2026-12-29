@@ -354,6 +354,11 @@ fields. An empty rest still requires and protects its containing array's shallow
 state; moving disjoint elements remains possible. These are internal view checks,
 separate from user-reference regions.
 
+The view of `bound` in [`bound @ Op::Second { .. } if ready`](../../validation/suite/rust-pattern-matching/tests/spec/hosted-guarded-at-binding-temporary/main.rs)
+refers to the matched value, which has to be in memory for it. When that value is
+a temporary, its slot is filled on the way to this guard only. An arm that can be
+reached without passing there must not read it.
+
 Retry paths retain imaginary ownership edges for bypassed guards and later
 alternatives. They do not invent a guard-failure edge after an irrefutable
 conditional guard. Native lowering follows only real edges. Static retry paths

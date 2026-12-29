@@ -52,6 +52,8 @@ A path can start with [`self::super`](../../validation/suite/rust-name-resolutio
 Start in the current module and go up one level for each leading `super`.
 Apply the same rule to named imports, globs and expressions. Reject a
 path that [climbs above the crate root](../../validation/suite/rust-name-resolution/tests/spec/self-aliases/above.rs).
+An import may end in `super` if it [gives the module a name](../../validation/suite/rust-name-resolution/tests/spec/hosted-relative-super-alias/main.rs),
+as `use super::super as top;` does. Reject it [without one](../../validation/suite/rust-name-resolution/tests/spec/hosted-relative-super-unnamed-reject/main.rs).
 
 Collect forward-visible items before resolving bodies. Keep primitive-type
 fallback, block items, generics, parameter/local shadowing, closure capture,

@@ -164,6 +164,11 @@ grow longer at each step: `<<T as Layer>::Below as Layer>::Below`. Compare norma
 forms when you ask whether a type was met before. If the types themselves grow,
 as `Endless<Vec<T>>` inside `Endless<T>` does, report an error.
 
+One expression can destroy values of several types: in `pair.map(convert)`, a
+`[Input; 2]` and a [`[Output; 2]`](../../validation/suite/rust-drop/tests/spec/hosted-array-map-drop-recipes/main.rs).
+If you look up a recipe by the expression, compare the whole types too, lifetimes
+aside. Both being arrays is not enough: the wrong destructor would run.
+
 Earlier type and body inspection modes may expose pending destructor facts.
 The rust-moves–rust-borrow-checking ownership, region and loan inspection modes retain their explicit
 pending-destruction boundary; they do not inspect the completed rust-drop execution

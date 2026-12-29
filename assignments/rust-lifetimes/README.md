@@ -29,6 +29,11 @@ supplies its elided result only through a reference to something that names
 lifetime of `other`. If [two references in the receiver](../../validation/suite/rust-lifetimes/tests/spec/hosted-receivers-without-self-references/main.rs)
 hold `Self`, as in `self: &Rc<&Self>`, the result has no lifetime to take: reject it.
 
+A method's type arguments can be written in part. In `names.collect::<Vec<_>>()`
+[the `_` is inferred with its lifetimes](../../validation/suite/rust-lifetimes/tests/spec/hosted-turbofish-inferred-lifetime/main.rs).
+A [written `'static`](../../validation/suite/rust-lifetimes/tests/spec/hosted-turbofish-static-reject/main.rs)
+is not: hold the call's values to it.
+
 A [struct update](../../validation/suite/rust-lifetimes/tests/spec/contracts/record-update/) takes the
 unwritten fields from the base value. Check their lifetimes against
 the result. A replaced field supplies no borrow from the base. For

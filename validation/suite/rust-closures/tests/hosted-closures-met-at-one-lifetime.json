@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-closures-met-at-one-lifetime/main.rs",
+  "source_sha256": "235b9e04624f73b01f4f6b654f7b8909e11a7e573255f2e2b132d791a02835ac",
+  "opponents": [
+    {
+      "cfg": "by_a_call",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "by_a_variable",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "by_a_name",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "18 12\n[9, 4]\n"
+}

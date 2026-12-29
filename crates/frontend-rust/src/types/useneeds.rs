@@ -1299,9 +1299,9 @@ impl Body<'_, '_> {
     /// check, `'static` ones too (rustc infers them; the typer's carry the
     /// receiver's: `C.contains(&name)` for `C: &[&'static str]` and `name:
     /// &'a str` takes `T = &'a str`).
-    fn fresh_slots(&mut self, (key, node): (u64, NodeId), def: u32, written: &FxMap<u32, u32>) {
+    fn fresh_slots(&mut self, (key, node): (u64, NodeId), written: &FxMap<u32, u32>) {
         let kind = self.ast.node(node).kind;
-        let inferred = inferred_args(key, kind, || self.cx.receiver_params(def));
+        let inferred = inferred_args(key, kind);
         let method_written = if matches!(kind, Kind::GenericMethodCall { .. }) && !is_step(key) {
             written.get(&node.index()).copied().unwrap_or(0)
         } else {
@@ -1338,7 +1338,7 @@ impl Body<'_, '_> {
                 continue;
             }
             let key = crate::names::node_key(self.file, node.index());
-            self.fresh_slots((key, node), def, &written);
+            self.fresh_slots((key, node), &written);
             let site = (self.file, node);
             let needs = self.cx.argument_needs(self.def, (def, targs), site);
             if !needs.is_empty() {
@@ -1431,7 +1431,7 @@ impl Body<'_, '_> {
                 _ => crate::names::node_key(self.file, node.index()),
             };
             if callee || is_step(key) {
-                self.fresh_slots((key, node), def, &written);
+                self.fresh_slots((key, node), &written);
             }
             let value = matches!(item, RegionUse::Signature(_) | RegionUse::Reified(_));
             self.cx.proofs.slots_whole = value;
@@ -1520,44 +1520,6 @@ impl Cx<'_> {
         self.forget_unnamed(mark, needs.iter().map(|n| n.0));
         needs
     }
-
-    /// How many type parameters method `def`'s trait or impl declares,
-    /// which its type arguments list first ([`Typed::receiver_params`]'s,
-    /// from the typer's own records).
-    ///
-    /// [`Typed::receiver_params`]: super::Typed::receiver_params
-    pub(super) fn receiver_params(&self, def: u32) -> usize {
-        if let Some(&t) = self.out.traits.member_of.get(&def) {
-            return self.params_of(self.out.traits.decls[t as usize].def).len();
-        }
-        if let Some(&i) = self.out.traits.impl_member.get(&def) {
-            return self
-                .params_of(self.out.traits.impls[i as usize].self_def)
-                .len();
-        }
-        match self.out.inherent.members.get(&def) {
-            Some(&s) if self.out.inherent.selfs.contains_key(&s) => self.params_of(s).len(),
-            _ => 0,
-        }
-    }
-}
-
-impl super::Typed {
-    /// How many type parameters method `def`'s trait or impl declares,
-    /// which its type arguments list first: a dot call's receiver ones,
-    /// whose `'static` regions the region check makes fresh
-    /// ([`fresh_statics`]).
-    pub fn receiver_params(&self, def: u32) -> usize {
-        if let Some(&t) = self.traits.member_of.get(&def) {
-            return self.params_of(self.traits.decls[t as usize].def).len();
-        }
-        if let Some(&i) = self.traits.impl_member.get(&def) {
-            return self.params_of(self.traits.impls[i as usize].self_def).len();
-        }
-        self.inherent_impls
-            .get(&def)
-            .map_or(0, |&s| self.params_of(s).len())
-    }
 }
 
 /// How many of its first type arguments the call at an expression or
@@ -1566,20 +1528,17 @@ impl super::Typed {
 /// typer's carry whichever value it unified last (`(x,) != (d,)` for `x:
 /// Option<&'a str>` and `d: Option<&'static str>` took `T =
 /// Option<&'static str>` from `d`, so `x` had to be `'static`; a self
-/// build's `lints/unimplemented.rs`, probes `operator-statics/`). Only a
-/// path and a dot call with a turbofish write any: a path's are
-/// [`infers_path_args`]'s, the dot call infers its `receiver`'s
-/// ([`super::Typed::receiver_params`]), and every other call (a plain dot
-/// call, an operator, a loop's `into_iter` and `next`) all of them
-/// (`names.chain(["a"])` over `&'a str` items: the array's element is no
-/// `&'static str`). So does an overloaded step the call at `key` takes
+/// build's `lints/unimplemented.rs`, probes `operator-statics/`). A path's
+/// are [`infers_path_args`]'s. Every other call (a dot call, an operator, a
+/// loop's `into_iter` and `next`) infers all (`names.chain(["a"])` over `&'a
+/// str` items: the array's element is no `&'static str`) but those that a
+/// turbofish wrote, which the region check knows. So does an overloaded step the call at `key` takes
 /// ([`step_key`]): `names.iter()` dereferences a `Vec<&'a str>` whose first
 /// elements were `&'static str`.
-pub fn inferred_args(key: u64, kind: Kind, _receiver: impl FnOnce() -> usize) -> usize {
+pub fn inferred_args(key: u64, kind: Kind) -> usize {
     match kind {
         _ if is_step(key) => usize::MAX,
         Kind::Name | Kind::Path { .. } | Kind::Qualified { .. } => 0,
-        Kind::GenericMethodCall { .. } => usize::MAX,
         _ => usize::MAX,
     }
 }

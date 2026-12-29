@@ -344,6 +344,8 @@ because Cargo and build scripts parse them.
   is on the same list. libtest runs it once as a test unless it is given `--bench`.
   In a test's name, a [keyword](../../validation/suite/rust-cargo-builds/tests/direct/raw_names_harness.rs)
   has its `r#`, as in `module_path!`.
+  A crate can have [tens of thousands of tests](../../validation/suite/rust-cargo-builds/tests/direct/many_tests_harness.rs).
+  Make the list a constant, so that `main` borrows no temporary for each test.
   `cargo test --lib --bins --tests` must report rustc's results.
   `-C panic=abort` with `--test` is an error, as on stable rustc.
 - **Build-script environment.** A unit's environment, `OUT_DIR` and its build
