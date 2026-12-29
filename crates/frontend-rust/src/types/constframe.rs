@@ -786,11 +786,11 @@ impl Eval<'_, '_> {
         // Its body's direct variant casts are its dependencies, even in
         // an untaken branch (rustc builds their discriminants into its
         // MIR; `enum-dependency-readiness/skipped-cycle`).
-        let mut memo = cx.anon.cast_deps.borrow_mut();
-        let casts = memo
-            .entry(def)
-            .or_insert_with(|| cx.body_cast_variants(body_file, body));
-        for &v in casts.iter() {
+        let mut memo = cx.anon.body_needs.borrow_mut();
+        let needs = memo
+            .entry(node_key(body_file, body.index()))
+            .or_insert_with(|| cx.body_needs(body_file, body));
+        for &v in needs.variants.iter() {
             self.variant_discr(v)?;
         }
         drop(memo);
@@ -827,9 +827,29 @@ impl Eval<'_, '_> {
         }
         self.in_frame((body_file, body), env, || {
             self.note_unsafe(body_file, body);
+            self.need_constants(body_file, body, depth + 1)?;
             self.bind_params(body_file, params, values)
                 .and_then(|()| self.expr(body_file, body, depth + 1))
         })
+    }
+
+    /// Evaluates the constants that `body` names for the type arguments of
+    /// this call, also on the paths it does not take (rustc's required
+    /// constants). The machine tells whether a failed one rejects the
+    /// program.
+    fn need_constants(&self, file: u32, body: NodeId, depth: u32) -> EResult<()> {
+        let anon = &self.cx.anon;
+        let constants = match anon.body_needs.borrow().get(&node_key(file, body.index())) {
+            Some(needs) if !needs.constants.is_empty() => needs.constants.clone(),
+            _ => return Ok(()),
+        };
+        for node in constants {
+            match self.expr(file, node, depth) {
+                Err(Stop::Fail(_)) => anon.doubtful.set(true),
+                value => drop(value?),
+            }
+        }
+        Ok(())
     }
 
     /// A call at `node` of function value `callee` (a `const fn` item's

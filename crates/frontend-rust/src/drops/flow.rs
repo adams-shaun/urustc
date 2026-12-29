@@ -167,21 +167,6 @@ impl Planner<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn successors(term: Term) -> [u32; 2] {
-        match term {
-            Term::Jump(t) => [t, NONE],
-            Term::FalseEdge { real, imaginary } => [real, imaginary],
-            Term::Branch { then, els, .. } => [then, els],
-            Term::Unwind { next, cleanup, .. } | Term::Cleanup { next, cleanup, .. } => {
-                [next, cleanup]
-            }
-            Term::Suspend { next, cancel, .. } => [next, cancel],
-            Term::Return(_) | Term::Unreachable | Term::Open | Term::Resume | Term::Cancelled => {
-                [NONE, NONE]
-            }
-        }
-    }
-
     /// Ranks the blocks reachable from the entry in reverse postorder of
     /// the flow's edges.
     fn rank_blocks(&mut self, count: usize) {
@@ -194,7 +179,9 @@ impl Planner<'_, '_> {
         s.stack.push((0, 0));
         s.rank[0] = 0;
         while let Some((block, next)) = s.stack.last_mut() {
-            let succ = Self::successors(self.b.blocks[blocks + *block as usize].term)
+            let succ = self.b.blocks[blocks + *block as usize]
+                .term
+                .successors()
                 .get(usize::from(*next))
                 .copied();
             *next += 1;
@@ -279,7 +266,7 @@ impl Planner<'_, '_> {
                 None
             };
             let unmade = self.unmade_result(record);
-            for (succ, then) in Self::successors(record.term).into_iter().zip([true, false]) {
+            for (succ, then) in record.term.successors().into_iter().zip([true, false]) {
                 if succ == NONE {
                     continue;
                 }

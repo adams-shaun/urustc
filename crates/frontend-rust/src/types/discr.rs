@@ -287,6 +287,17 @@ struct Visit {
     machine: bool,
 }
 
+/// What a `const fn`'s body needs before it runs, whether or not the paths
+/// that name it are taken.
+#[derive(Clone, Default)]
+pub struct BodyNeeds {
+    /// The unit variants it casts directly, whose discriminants rustc
+    /// builds into its MIR.
+    pub(super) variants: Vec<u32>,
+    /// The paths of associated constants and the `const` blocks.
+    pub(super) constants: Vec<NodeId>,
+}
+
 pub(super) enum Stop {
     Need(Dep),
     Fail(TypeError),
@@ -1165,32 +1176,46 @@ impl Cx<'_> {
         true
     }
 
-    /// The unit variants a `const fn` body casts directly (`F::B as
-    /// isize`, through groups), taken or not, up to a block's first
-    /// diverging statement (rustc's MIR has none of the code after it,
-    /// `after-return-cast`): its nested items and closures are their own.
-    pub(super) fn body_cast_variants(&self, file: u32, body: NodeId) -> Vec<u32> {
+    /// What the statements of `const fn` body `body` that may be reached
+    /// need before it runs, those of its items and closures apart.
+    pub(super) fn body_needs(&self, file: u32, body: NodeId) -> BodyNeeds {
         let ast = &self.k.files[file as usize].ast;
-        let mut out = Vec::new();
+        let mut needs = BodyNeeds::default();
         let mut stack = vec![body];
         let mut children = Vec::new();
         while let Some(node) = stack.pop() {
             children.clear();
             match ast.node(node).kind {
                 Kind::Item(_) | Kind::Closure { .. } => continue,
-                Kind::Cast { value, .. } => out.extend(self.cast_variant(file, value)),
+                Kind::Cast { value, .. } => {
+                    needs.variants.extend(self.cast_variant(file, value));
+                }
+                Kind::Block {
+                    flavor: BlockFlavor::Const,
+                    ..
+                } if node != body => {
+                    needs.constants.push(node);
+                    continue;
+                }
                 Kind::Block { .. } => {
                     let source = &self.k.files[file as usize];
                     (self.out).reached_statements(source, file, node, &mut children);
                     stack.extend(children.iter().rev());
                     continue;
                 }
+                Kind::Name | Kind::Path { .. } | Kind::Qualified { .. }
+                    if (self.out.const_uses)
+                        .get(&node_key(file, node.index()))
+                        .is_some_and(|&(def, _)| self.const_owner(def).is_some()) =>
+                {
+                    needs.constants.push(node);
+                }
                 _ => {}
             }
             walk::children(ast, node, &mut children);
             stack.extend(children.iter().rev());
         }
-        out
+        needs
     }
 
     /// The unit variant a cast operand names directly (parentheses

@@ -93,6 +93,9 @@ pub(super) enum Stop {
     Budget,
     /// The value of constant or static `def` is not evaluated yet.
     Need(u32),
+    /// So is that of constant `def`, which a body names and nothing has
+    /// read yet.
+    Unread(u32),
     /// An evaluation error: an overflow, an out-of-bounds index, a limit.
     Fault(&'static str),
     /// A read only a static's own evaluation outside inline constants
@@ -238,7 +241,7 @@ impl Lower<'_> {
                 Err(Stop::Unsupported) => return Err(self.error(frame, node, UNSUPPORTED)),
                 Err(Stop::Budget) => return Err(self.error(frame, node, WALK_LIMIT)),
                 Err(Stop::Fault(_) | Stop::StaticOnly(_)) => break None,
-                Err(Stop::Need(def)) => self.evaluate(def)?,
+                Err(Stop::Need(def) | Stop::Unread(def)) => self.evaluate(def)?,
             }
         };
         self.end_eval(e);

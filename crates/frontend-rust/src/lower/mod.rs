@@ -359,6 +359,9 @@ pub(crate) struct Lower<'a> {
     /// recorded in `failed` and left out, with the data items its
     /// failure left unresolved in `broken`.
     tolerant: bool,
+    /// The inline constants' instances whose evaluation failed: an error
+    /// of the functions that name them ([`Lower::check_named`]).
+    faulty: FxMap<u32, LowerError>,
     /// The instances of other crates declared so far, by the names of
     /// [`crate::lowered::Symbols::shared`].
     external: FxMap<(u32, u64), ()>,
@@ -624,6 +627,7 @@ pub(super) fn begin<'a>(
         unchecked: !unit.overflow_checks,
         wrapping: !unit.overflow_checks,
         tolerant: false,
+        faulty: FxMap::default(),
         external: FxMap::default(),
         failed: Vec::new(),
         broken: Vec::new(),
@@ -712,7 +716,12 @@ pub fn lower_crate(
             match lower.evaluate(first + i as u32) {
                 Err(error)
                     if error.message == UNSUPPORTED || error.message == data::IMPORTED_VALUE => {}
-                evaluated => evaluated?,
+                // (The function naming it may only run in constants, which
+                // have evaluated what they need.)
+                Err(error) => {
+                    lower.faulty.insert(first + i as u32, error);
+                }
+                Ok(()) => {}
             }
         }
     }

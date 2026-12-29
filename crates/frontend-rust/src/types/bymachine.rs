@@ -204,9 +204,15 @@ impl Cx<'_> {
         trusted
     }
 
-    /// [`Cx::trusted_types`] of imported template `t`.
+    /// [`Cx::trusted_types`] of imported template `t`, or [`NONE`] for one
+    /// that may name a constant on a path it does not take, which the
+    /// machine evaluates.
     fn template_trusts(&self, t: &Template) -> Vec<TyId> {
         let mut trusted = Vec::new();
+        if t.blocks.len() > 1 && (t.values.iter()).any(|v| matches!(v.rvalue, Rvalue::Assoc { .. }))
+        {
+            trusted.push(NONE);
+        }
         for p in &t.projections {
             let base = match p.base {
                 Place::Local(at) => t.locals[at as usize].ty,

@@ -240,6 +240,13 @@ an address without provenance has 0 bytes.
 [An element taken unchecked](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-unchecked-elements/main.rs)
 must be in its slice, and a call that aborts the program is an error.
 
+[A body runs only when the constants it names have values](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-required-constants/main.rs),
+those on a path that it does not take included. An operation there may go
+wrong, but naming a constant whose value is an error is itself one. This also
+holds for `const` blocks and for functions called in lengths. Code after a
+`return` names nothing, and a function that is named but not called needs
+nothing yet.
+
 [A length can name its own type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-lengths-of-own-type/main.rs):
 `links: [u8; size_of::<&Node>()]` in `Node` needs no layout of `Node`, and
 neither does an associated constant of it. `size_of::<Node>()` there is a

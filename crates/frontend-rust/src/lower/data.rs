@@ -382,6 +382,9 @@ pub struct Data {
     pub(super) template_bodies: FxMap<(u32, u32, u32), usize>,
     /// The activations started so far (each one's serial number).
     pub(super) activations: u32,
+    /// The bodies that have run, whose named constants have values
+    /// ([`super::machine`]).
+    pub(super) entered: FxMap<usize, ()>,
     /// Whether the machine's statement may make a static-only read
     /// ([`super::consteval::Stop::StaticOnly`]): a static's evaluation
     /// outside inline constants.
@@ -396,6 +399,9 @@ struct Visit {
     next: usize,
     /// Its initializer's run, waiting for a constant it reached.
     run: Option<Run>,
+    /// Whether a body only names it and nothing has read it yet: it may be
+    /// outside the evaluator.
+    unread: bool,
 }
 
 /// A constant's initializer: its body, frame and entry block.
@@ -1396,65 +1402,86 @@ impl Lower<'_> {
         let mut open: FxMap<u32, ()> = FxMap::default();
         open.insert(root, ());
         let mut path = vec![self.visit(root)?];
-        while let Some(top) = path.last_mut() {
-            if let Some(&dep) = top.deps.get(top.next) {
-                top.next += 1;
-                if self.data.values.contains_key(&dep) {
-                    continue;
-                }
-                if let Some(value) = self.primitive_value(dep) {
-                    self.data.values.insert(dep, value);
-                    continue;
-                }
-                if self.unvalued_import(dep) {
-                    return Err(self.def_error(top.def, IMPORTED_VALUE));
-                }
-                if open.insert(dep, ()).is_some() {
-                    return Err(self.cycle_error(dep));
-                }
-                let visit = self.visit(dep)?;
-                path.push(visit);
+        while !path.is_empty() {
+            let Err(error) = self.evaluate_next(&mut path, &mut open) else {
                 continue;
-            }
-            let def = top.def;
-            let mut run = match top.run.take() {
-                Some(run) => run,
-                None => self.start_run(self.initializer(def)?.at),
             };
-            match self.attempt(&mut run)? {
-                Ok(value) => {
-                    self.data.values.insert(def, value);
-                    if let Err(message) = self.finish_run(def, run.first_target, run.forged) {
-                        self.data.values.remove(&def);
-                        return Err(self.value_error(def, message));
+            let unread = path.iter().rposition(|visit| visit.unread);
+            match unread {
+                Some(at) if error.message == UNSUPPORTED || error.message == IMPORTED_VALUE => {
+                    for visit in path.drain(at..) {
+                        open.remove(&visit.def);
                     }
-                    open.remove(&def);
-                    path.pop();
                 }
-                // A constant past the entry block's scan, or a read
-                // through a reference that needs a static's value: the
-                // run waits for it.
-                Err(dep) => {
-                    if let Some(value) = self.primitive_value(dep) {
-                        self.data.values.insert(dep, value);
-                        if let Some(top) = path.last_mut() {
-                            top.run = Some(run);
-                        }
-                        continue;
-                    }
-                    if self.unvalued_import(dep) {
-                        return Err(self.def_error(def, IMPORTED_VALUE));
-                    }
-                    if open.insert(dep, ()).is_some() {
-                        return Err(self.cycle_error(dep));
-                    }
-                    if let Some(top) = path.last_mut() {
-                        top.run = Some(run);
-                    }
-                    let visit = self.visit(dep)?;
-                    path.push(visit);
-                }
+                _ => return Err(error),
             }
+        }
+        Ok(())
+    }
+
+    /// Goes on with the last constant of `path`: visits its next
+    /// dependency, or runs its initializer to its value or to another
+    /// dependency. `open` holds the constants of the path.
+    fn evaluate_next(&mut self, path: &mut Vec<Visit>, open: &mut FxMap<u32, ()>) -> LResult<()> {
+        let top = path.last_mut().expect("an open constant");
+        if let Some(&dep) = top.deps.get(top.next) {
+            top.next += 1;
+            if self.data.values.contains_key(&dep) {
+                return Ok(());
+            }
+            if let Some(value) = self.primitive_value(dep) {
+                self.data.values.insert(dep, value);
+                return Ok(());
+            }
+            if self.unvalued_import(dep) {
+                return Err(self.def_error(top.def, IMPORTED_VALUE));
+            }
+            if open.insert(dep, ()).is_some() {
+                return Err(self.cycle_error(dep));
+            }
+            path.push(self.visit(dep)?);
+            return Ok(());
+        }
+        let def = top.def;
+        let mut run = match top.run.take() {
+            Some(run) => run,
+            None => self.start_run(self.initializer(def)?.at),
+        };
+        // A constant past the entry block's scan, or a read through a
+        // reference that needs a static's value: the run waits for it.
+        let (dep, unread) = match self.attempt(&mut run)? {
+            Ok(value) => {
+                self.data.values.insert(def, value);
+                if let Err(message) = self.finish_run(def, run.first_target, run.forged) {
+                    self.data.values.remove(&def);
+                    return Err(self.value_error(def, message));
+                }
+                open.remove(&def);
+                path.pop();
+                return Ok(());
+            }
+            Err(dep) => dep,
+        };
+        top.run = Some(run);
+        if let Some(value) = self.primitive_value(dep) {
+            self.data.values.insert(dep, value);
+            return Ok(());
+        }
+        if self.unvalued_import(dep) {
+            return match unread {
+                true => Ok(()),
+                false => Err(self.def_error(def, IMPORTED_VALUE)),
+            };
+        }
+        if open.insert(dep, ()).is_some() {
+            return Err(self.cycle_error(dep));
+        }
+        match self.visit(dep) {
+            Ok(visit) => path.push(Visit { unread, ..visit }),
+            Err(error) if unread && error.message == UNSUPPORTED => {
+                open.remove(&dep);
+            }
+            Err(error) => return Err(error),
         }
         Ok(())
     }
@@ -1601,6 +1628,7 @@ impl Lower<'_> {
             deps,
             next: 0,
             run: None,
+            unread: false,
         })
     }
 
@@ -1612,8 +1640,9 @@ impl Lower<'_> {
 
     /// Evaluates constant or static `def`'s initializer on the constant
     /// machine ([`super::machine`]); its named constants are evaluated.
-    /// `Err` names a constant or static a read needs first.
-    fn attempt(&mut self, run: &mut Run) -> LResult<Result<Value, u32>> {
+    /// `Err` names a constant or static that a read needs first, or a
+    /// constant that a body names and nothing has read yet.
+    fn attempt(&mut self, run: &mut Run) -> LResult<Result<Value, (u32, bool)>> {
         let outer = std::mem::replace(&mut self.data.validity.run, run.forged);
         let ended = self.run_body(run);
         run.forged = std::mem::replace(&mut self.data.validity.run, outer);
@@ -1626,7 +1655,11 @@ impl Lower<'_> {
             Err(Halt {
                 stop: Stop::Need(dep),
                 ..
-            }) => Ok(Err(dep)),
+            }) => Ok(Err((dep, false))),
+            Err(Halt {
+                stop: Stop::Unread(dep),
+                ..
+            }) => Ok(Err((dep, true))),
             Err(Halt {
                 stop: Stop::Unsupported | Stop::StaticOnly(_),
                 file,

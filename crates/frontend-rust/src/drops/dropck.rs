@@ -426,7 +426,7 @@ impl Plan {
                     return;
                 }
             }
-            stack.extend(super::Planner::successors(block.term));
+            stack.extend(block.term.successors());
         }
     }
 }

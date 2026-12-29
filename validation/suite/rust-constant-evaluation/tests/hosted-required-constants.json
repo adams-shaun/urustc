@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-required-constants/main.rs": "41b7780e72b646140239ea5e6184b6455943cd51790947b6de97df676b53b5af",
+    "spec/hosted-required-constants/sizes.rs": "edc4828aa13319db95cd69dea54dfbb37a91ae18adf4bbd59a4a4119de81c9e6"
+  },
+  "guests": [
+    {
+      "name": "sizes",
+      "edition": "2024",
+      "source": "spec/hosted-required-constants/sizes.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-required-constants/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "PANIC",
+      "oracle": "constant integer arithmetic overflows or divides by zero"
+    },
+    {
+      "cfg": "LENGTH",
+      "oracle": "constant integer arithmetic overflows or divides by zero"
+    },
+    {
+      "cfg": "MATCHED",
+      "oracle": "constant integer arithmetic overflows or divides by zero"
+    },
+    {
+      "cfg": "STATIC",
+      "oracle": "constant integer arithmetic overflows or divides by zero"
+    },
+    {
+      "cfg": "OWNED",
+      "oracle": "constant integer arithmetic overflows or divides by zero"
+    },
+    {
+      "cfg": "DEFAULT",
+      "oracle": "constant integer arithmetic overflows or divides by zero"
+    },
+    {
+      "cfg": "CYCLE",
+      "oracle": "cycle in enum discriminant or constant dependencies"
+    },
+    {
+      "cfg": "IMPORTED",
+      "oracle": "file crate sizes[bf3de8ad69438d84] body 3 site 0: 0: constant integer arithmetic overflows or divides by zero"
+    },
+    {
+      "cfg": "FUNCTION",
+      "oracle": "constant evaluation panicked: assertion failed: size_of::<T>() == 0"
+    }
+  ],
+  "stdout": "5 6 1 5\n7 8\n9 9\n0 3\n5\n"
+}

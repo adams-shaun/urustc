@@ -355,6 +355,24 @@ pub enum Term {
     Cancelled,
 }
 
+impl Term {
+    /// The blocks that may follow, [`NONE`] in the place of one less.
+    pub fn successors(self) -> [u32; 2] {
+        match self {
+            Term::Jump(t) => [t, NONE],
+            Term::FalseEdge { real, imaginary } => [real, imaginary],
+            Term::Branch { then, els, .. } => [then, els],
+            Term::Unwind { next, cleanup, .. } | Term::Cleanup { next, cleanup, .. } => {
+                [next, cleanup]
+            }
+            Term::Suspend { next, cancel, .. } => [next, cancel],
+            Term::Return(_) | Term::Unreachable | Term::Open | Term::Resume | Term::Cancelled => {
+                [NONE, NONE]
+            }
+        }
+    }
+}
+
 /// A block: its statements `first..end` in [`Bodies::stmts`] and its
 /// terminator. A block is filled while it is current, so its statements
 /// are contiguous.

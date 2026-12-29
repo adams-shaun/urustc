@@ -45,7 +45,7 @@ use super::constvalid::Forged;
 use super::data::{Permit, Target, Write};
 use super::func::Frame;
 use super::{Lower, LowerError};
-use crate::bodies::{Place, Role, Rvalue, StmtKind, Term};
+use crate::bodies::{Block, Place, Role, Rvalue, StmtKind, Term};
 use crate::lints::longeval;
 use crate::names::{FxMap, NONE};
 use crate::syntax::NodeId;
@@ -92,6 +92,9 @@ struct Activation {
     /// A tracked body's caller location.
     location: Option<Value>,
     drops: Drops,
+    /// The constants its body names that are still to evaluate, last
+    /// first ([`Lower::next_required`]).
+    required: Vec<u32>,
 }
 
 /// Where an evaluation halted: why, the body's file and root, and the
@@ -415,7 +418,14 @@ impl Lower<'_> {
         e.machine = true;
         self.data.activations += 1;
         e.serial = self.data.activations;
-        if self.typed.layouts.immense || self.data.validity.unread {
+        let required = match self.data.entered.contains_key(&at) {
+            true => Vec::new(),
+            false => self.required_constants(at),
+        };
+        if required.is_empty() {
+            self.data.entered.insert(at, ());
+        }
+        if self.typed.layouts.immense || self.data.validity.unread || !required.is_empty() {
             e.watched = Some(self.listed(at));
         }
         for (l, local) in self.b.locals[locals].iter().enumerate() {
@@ -438,7 +448,66 @@ impl Lower<'_> {
             dst,
             location: None,
             drops: self.const_drops(at),
+            required,
         }
+    }
+
+    /// Stops for the next unevaluated constant that the body of activation
+    /// `top` names, before its first statement: a body runs only once they
+    /// all have values, those on the paths it does not take too (rustc's
+    /// required constants). One outside the evaluator is asked for once and
+    /// left to a read.
+    #[cold]
+    fn next_required(&mut self, top: &mut Activation) -> EResult<()> {
+        while let Some(def) = top.required.pop() {
+            if !self.data.values.contains_key(&def) {
+                return Err(Stop::Unread(def));
+            }
+        }
+        self.data.entered.insert(top.body, ());
+        Ok(())
+    }
+
+    /// The unevaluated constants that reachable blocks of body `at` name,
+    /// last first. (A body without a branch reads all it names.)
+    fn required_constants(&self, at: usize) -> Vec<u32> {
+        let [_, values, _, blocks, _] = self.b.ranges(at);
+        let branches =
+            |block: &Block| matches!(block.term, Term::Branch { .. } | Term::FalseEdge { .. });
+        if !self.b.blocks[blocks.clone()].iter().any(branches) {
+            return Vec::new();
+        }
+        let unevaluated = |rvalue: Rvalue| match rvalue {
+            Rvalue::Constant(def) => (!self.data.values.contains_key(&def)).then_some(def),
+            _ => None,
+        };
+        if !(self.b.values[values.clone()].iter()).any(|v| unevaluated(v.rvalue).is_some()) {
+            return Vec::new();
+        }
+        let mut seen = vec![false; blocks.len()];
+        let mut open = vec![0];
+        while let Some(block) = open.pop() {
+            if block == NONE || std::mem::replace(&mut seen[block as usize], true) {
+                continue;
+            }
+            open.extend(
+                self.b.blocks[blocks.start + block as usize]
+                    .term
+                    .successors(),
+            );
+        }
+        let mut required = Vec::new();
+        for (block, _) in self.b.blocks[blocks].iter().zip(seen).filter(|b| b.1) {
+            for stmt in &self.b.stmts[block.first as usize..block.end as usize] {
+                if let StmtKind::Value(id) = stmt.kind {
+                    required.extend(unevaluated(
+                        self.b.values[values.start + id as usize].rvalue,
+                    ));
+                }
+            }
+        }
+        required.reverse();
+        required
     }
 
     /// The caller location a call or `caller_location` of activation
@@ -469,6 +538,9 @@ impl Lower<'_> {
             return self.destroy(top, next, budget);
         }
         if let Some(listed) = top.e.watched {
+            if !top.required.is_empty() {
+                self.next_required(top)?;
+            }
             self.end_temporaries(&mut top.e, listed, (top.block, top.at));
             self.check_size(&top.e, top.at)?;
             if self.data.validity.unread {

@@ -108,9 +108,9 @@ pub struct AnonState {
     /// The `const fn`s whose bodies the constant machine const-checked
     /// before first running them ([`super::Cx::const_check`]).
     pub const_checked: Shared<FxMap<u32, ()>>,
-    /// Per `const fn` the machine called, the unit variants its body
-    /// casts directly ([`super::Cx::body_cast_variants`]).
-    pub cast_deps: Shared<FxMap<u32, Vec<u32>>>,
+    /// What the body of each called `const fn` needs before it runs, by
+    /// the body's key.
+    pub body_needs: Shared<FxMap<u64, super::discr::BodyNeeds>>,
     /// The aggregate whose unelaborated fields stopped the last solve's
     /// constant layout ([`super::constlayout`]).
     pub missing_fields: Shared<Option<u32>>,
@@ -155,7 +155,7 @@ pub struct AnonState {
 census!(AnonState {
     nested: solved;
     guarded: values open nesting too_deep failed checked const_typed checking declared forced
-        headers_done early facts_sorted missing missing_import const_checked cast_deps
+        headers_done early facts_sorted missing missing_import const_checked body_needs
         missing_fields missing_drops lifetimes depth module alone doubtful unsafe_code handed range_family module_spans;
 });
 

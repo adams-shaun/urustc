@@ -142,7 +142,7 @@ impl Planner<'_, '_> {
         l.pred_start.clear();
         l.pred_start.resize(count + 1, 0);
         for b in 0..count {
-            for s in Self::successors(self.b.blocks[blocks.start + b].term) {
+            for s in self.b.blocks[blocks.start + b].term.successors() {
                 if s != NONE {
                     l.pred_start[s as usize + 1] += 1;
                 }
@@ -155,7 +155,7 @@ impl Planner<'_, '_> {
         l.preds.resize(l.pred_start[count] as usize, 0);
         let mut fill = l.pred_start.clone();
         for b in 0..count {
-            for s in Self::successors(self.b.blocks[blocks.start + b].term) {
+            for s in self.b.blocks[blocks.start + b].term.successors() {
                 if s != NONE {
                     l.preds[fill[s as usize] as usize] = b as u32;
                     fill[s as usize] += 1;

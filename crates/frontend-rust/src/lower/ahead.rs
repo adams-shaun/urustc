@@ -17,7 +17,7 @@ use super::consteval::Value;
 use super::data::{Data, Target};
 use super::object::Objects;
 use super::{Demand, LResult, Lower, compact, func, helperids};
-use crate::bodies::{Bodies, BodyKind};
+use crate::bodies::{Bodies, BodyKind, Rvalue};
 use crate::lowered::convert::Piece;
 use crate::lowered::refs::Ref;
 use crate::lowered::{Program, SYM_VIRTUAL, Sym, is_virtual};
@@ -190,6 +190,7 @@ impl<'a> Base<'a, '_> {
             unchecked,
             wrapping: unchecked,
             tolerant: false,
+            faulty: FxMap::default(),
             external: FxMap::default(),
             failed: Vec::new(),
             broken: Vec::new(),
@@ -348,6 +349,9 @@ impl<'a> Lower<'a> {
 
     /// Makes the procedure of body `at`, whose turn it is.
     pub(super) fn body_in_turn(&mut self, at: usize) -> LResult<()> {
+        if !self.faulty.is_empty() {
+            self.check_named(at)?;
+        }
         if let Some(mut early) = self.early.take() {
             let settled = match early.bodies.remove(&(at as u32)) {
                 Some(body) => self.settle(at, body, &mut early),
@@ -361,6 +365,18 @@ impl<'a> Lower<'a> {
         let lowered = self.body(at);
         self.given.clear();
         lowered
+    }
+
+    /// The error of an inline constant that function body `at` names,
+    /// whether or not it reads it.
+    #[cold]
+    fn check_named(&self, at: usize) -> LResult<()> {
+        let [_, values, ..] = self.b.ranges(at);
+        let mut errors = self.b.values[values].iter().filter_map(|v| match v.rvalue {
+            Rvalue::Constant(def) => self.faulty.get(&def),
+            _ => None,
+        });
+        errors.next().map_or(Ok(()), |error| Err(error.clone()))
     }
 
     /// Asks for what `body`, lowered ahead, wants and adds it to the unit.
