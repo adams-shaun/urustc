@@ -1,0 +1,477 @@
+global @from : obj<176x8> = zero
+global @to : obj<176x8> = zero
+global @__vector_literal_00000064000000640000006400000064 : obj<16x16> [storage=readonly, binding=internal] = {
+  i64 429496729700
+  i64 429496729700
+}
+global @__vector_literal_00000001000000010000000100000001 : obj<16x16> [storage=readonly, binding=internal] = {
+  i64 4294967297
+  i64 4294967297
+}
+global @__vector_literal_00000002000000020000000200000002 : obj<16x16> [storage=readonly, binding=internal] = {
+  i64 8589934594
+  i64 8589934594
+}
+global @__vector_literal_00000003000000030000000300000003 : obj<16x16> [storage=readonly, binding=internal] = {
+  i64 12884901891
+  i64 12884901891
+}
+
+function @pairs(%d : ptr, %x : ptr, %left : i64, %n : i64) -> void [no_inline=yes] {
+  block ^entry:
+    %last = binary sub i64 %n, 1
+    %t2 = cmp ne i64 %n, 0
+    %t3 = cmp uge i64 %n, 4
+    %t4 = binary and i64 %t2, %t3
+    branch %t4, ^loop_preheader_1, ^loop_preheader_5
+
+  block ^loop_preheader_1:
+    %t5 = binary add i64 %n, -1
+    %t6 = index obj<8x4> %x, %t5
+    %t7 = index obj<8x4> %d, %left
+    %t8 = binary mul i64 %n, 8
+    %t9 = binary sub i64 8, %t8
+    %t10 = index i8 %t6, %t9
+    %t11 = index i8 %t6, 8
+    %t12 = index i8 %t7, %t8
+    %t13 = cmp ule ptr %t11, %t7
+    %t14 = cmp ule ptr %t12, %t10
+    %t15 = binary or i64 %t13, %t14
+    branch %t15, ^loop_preheader_2, ^loop_preheader_5
+
+  block ^loop_preheader_2:
+    %t16 = binary add i64 %n, -4
+    jump ^wide_loop_3
+
+  block ^wide_loop_3:
+    %t17 = phi i64 [^loop_preheader_2: 0, ^wide_loop_3: %t33]
+    %t18 = binary sub i64 %last, %t17
+    %t19 = index obj<8x4> %x, %t18
+    %t20 = binary add i64 %left, %t17
+    %t21 = index obj<8x4> %d, %t20
+    %t22 = index i8 %t19, -8
+    %t23 = load v128 %t22
+    %t24 = vector pshufd %t23, 78
+    store v128 %t24, %t21
+    %t25 = binary add nowrap i64 %t17, 2
+    %t26 = binary sub i64 %last, %t25
+    %t27 = index obj<8x4> %x, %t26
+    %t28 = binary add i64 %left, %t25
+    %t29 = index obj<8x4> %d, %t28
+    %t30 = index i8 %t27, -8
+    %t31 = load v128 %t30
+    %t32 = vector pshufd %t31, 78
+    store v128 %t32, %t29
+    %t33 = binary add nowrap i64 %t17, 4
+    %t34 = cmp ule i64 %t33, %t16
+    branch %t34, ^wide_loop_3, ^loop_exit_4
+
+  block ^loop_exit_4:
+    %t35 = cmp ult i64 %t33, %n
+    branch %t35, ^loop_preheader_5, ^done
+
+  block ^loop_preheader_5:
+    %t36 = phi i64 [^entry: 0, ^loop_preheader_1: 0, ^loop_exit_4: %t33]
+    jump ^body
+
+  block ^body:
+    %i = phi i64 [^loop_preheader_5: %t36, ^body: %next]
+    %m = binary sub i64 %last, %i
+    %p = index obj<8x4> %x, %m
+    %k = binary add i64 %left, %i
+    %o = index obj<8x4> %d, %k
+    %t42 = load i64 %p
+    store i64 %t42, %o
+    %next = binary add i64 %i, 1
+    %c = cmp ult i64 %next, %n
+    branch %c, ^body, ^done
+
+  block ^done:
+    return void
+}
+function @words(%d : ptr, %x : ptr, %n : i64) -> void [no_inline=yes] {
+  block ^entry:
+    %last = binary sub i64 %n, 1
+    %t2 = cmp ne i64 %n, 0
+    %t3 = cmp uge i64 %n, 8
+    %t4 = binary and i64 %t2, %t3
+    branch %t4, ^loop_preheader_1, ^loop_preheader_5
+
+  block ^loop_preheader_1:
+    %t5 = binary add i64 %n, -1
+    %t6 = index i32 %d, %t5
+    %t7 = binary mul i64 %n, 4
+    %t8 = index i8 %x, %t7
+    %t9 = binary sub i64 4, %t7
+    %t10 = index i8 %t6, %t9
+    %t11 = index i8 %t6, 4
+    %t12 = cmp ule ptr %t8, %t10
+    %t13 = cmp ule ptr %t11, %x
+    %t14 = binary or i64 %t12, %t13
+    branch %t14, ^loop_preheader_2, ^loop_preheader_5
+
+  block ^loop_preheader_2:
+    %t15 = binary add i64 %n, -8
+    %t16 = addr @__vector_literal_00000064000000640000006400000064
+    %t17 = load v128 %t16
+    jump ^wide_loop_3
+
+  block ^wide_loop_3:
+    %t18 = phi i64 [^loop_preheader_2: 0, ^wide_loop_3: %t34]
+    %t19 = index i32 %x, %t18
+    %t20 = load v128 %t19
+    %t21 = vector paddd %t20, %t17
+    %t22 = binary sub i64 %last, %t18
+    %t23 = index i32 %d, %t22
+    %t24 = vector pshufd %t21, 27
+    %t25 = index i8 %t23, -12
+    store v128 %t24, %t25
+    %t26 = binary add nowrap i64 %t18, 4
+    %t27 = index i32 %x, %t26
+    %t28 = load v128 %t27
+    %t29 = vector paddd %t28, %t17
+    %t30 = binary sub i64 %last, %t26
+    %t31 = index i32 %d, %t30
+    %t32 = vector pshufd %t29, 27
+    %t33 = index i8 %t31, -12
+    store v128 %t32, %t33
+    %t34 = binary add nowrap i64 %t18, 8
+    %t35 = cmp ule i64 %t34, %t15
+    branch %t35, ^wide_loop_3, ^loop_exit_4
+
+  block ^loop_exit_4:
+    %t36 = cmp ult i64 %t34, %n
+    branch %t36, ^loop_preheader_5, ^done
+
+  block ^loop_preheader_5:
+    %t37 = phi i64 [^entry: 0, ^loop_preheader_1: 0, ^loop_exit_4: %t34]
+    jump ^body
+
+  block ^body:
+    %i = phi i64 [^loop_preheader_5: %t37, ^body: %next]
+    %p = index i32 %x, %i
+    %v = load i32 %p
+    %w = binary add i32 %v, 100
+    %m = binary sub i64 %last, %i
+    %o = index i32 %d, %m
+    store i32 %w, %o
+    %next = binary add i64 %i, 1
+    %c = cmp ult i64 %next, %n
+    branch %c, ^body, ^done
+
+  block ^done:
+    return void
+}
+function @products(%x : ptr, %y : ptr, %n : i64) -> f64 [no_inline=yes] {
+  block ^entry:
+    %last = binary sub i64 %n, 1
+    %t2 = cmp ne i64 %n, 0
+    %t3 = cmp uge i64 %n, 4
+    %t4 = binary and i64 %t2, %t3
+    branch %t4, ^loop_preheader_1, ^loop_preheader_4
+
+  block ^loop_preheader_1:
+    %t5 = binary add i64 %n, -4
+    jump ^wide_loop_2
+
+  block ^wide_loop_2:
+    %t6 = phi f64 [^loop_preheader_1: 0, ^wide_loop_2: %t34]
+    %t7 = phi i64 [^loop_preheader_1: 0, ^wide_loop_2: %t35]
+    %t8 = index f64 %x, %t7
+    %t9 = load v128 %t8
+    %t10 = binary sub i64 %last, %t7
+    %t11 = index f64 %y, %t10
+    %t12 = index i8 %t11, -8
+    %t13 = load v128 %t12
+    %t14 = vector pshufd %t13, 78
+    %t15 = vector mulpd %t9, %t14
+    %t16 = vector tof64 %t15
+    %t17 = binary add f64 %t6, %t16
+    %t18 = vector pshufd %t15, 238
+    %t19 = vector tof64 %t18
+    %t20 = binary add f64 %t17, %t19
+    %t21 = binary add nowrap i64 %t7, 2
+    %t22 = index f64 %x, %t21
+    %t23 = load v128 %t22
+    %t24 = binary sub i64 %last, %t21
+    %t25 = index f64 %y, %t24
+    %t26 = index i8 %t25, -8
+    %t27 = load v128 %t26
+    %t28 = vector pshufd %t27, 78
+    %t29 = vector mulpd %t23, %t28
+    %t30 = vector tof64 %t29
+    %t31 = binary add f64 %t20, %t30
+    %t32 = vector pshufd %t29, 238
+    %t33 = vector tof64 %t32
+    %t34 = binary add f64 %t31, %t33
+    %t35 = binary add nowrap i64 %t7, 4
+    %t36 = cmp ule i64 %t35, %t5
+    branch %t36, ^wide_loop_2, ^loop_exit_3
+
+  block ^loop_exit_3:
+    %t37 = cmp ult i64 %t35, %n
+    branch %t37, ^loop_preheader_4, ^done
+
+  block ^loop_preheader_4:
+    %t38 = phi f64 [^entry: 0, ^loop_exit_3: %t34]
+    %t39 = phi i64 [^entry: 0, ^loop_exit_3: %t35]
+    jump ^body
+
+  block ^body:
+    %i = phi i64 [^loop_preheader_4: %t39, ^body: %next]
+    %s = phi f64 [^loop_preheader_4: %t38, ^body: %sum]
+    %p = index f64 %x, %i
+    %a = load f64 %p
+    %m = binary sub i64 %last, %i
+    %q = index f64 %y, %m
+    %b = load f64 %q
+    %ab = binary mul f64 %a, %b
+    %sum = binary add f64 %s, %ab
+    %next = binary add i64 %i, 1
+    %c = cmp ult i64 %next, %n
+    branch %c, ^body, ^done
+
+  block ^done:
+    %t51 = phi f64 [^body: %sum, ^loop_exit_3: %t34]
+    return f64 %t51
+}
+function @shorts(%d : ptr, %x : ptr, %n : i64) -> void [no_inline=yes] {
+  block ^entry:
+    %last = binary sub i64 %n, 1
+    %t2 = binary and i64 %n, -4
+    branch %t2, ^unrolled_1, ^wide_tail_3
+
+  block ^unrolled_1:
+    %t3 = phi i64 [^unrolled_1: %t23, ^entry: 0]
+    %t4 = index i16 %x, %t3
+    %t5 = load i16 %t4
+    %t6 = binary sub i64 %last, %t3
+    %t7 = index i16 %d, %t6
+    store i16 %t5, %t7
+    %t8 = binary add i64 %t3, 1
+    %t9 = index i16 %t4, 1
+    %t10 = load i16 %t9
+    %t11 = binary sub i64 %last, %t8
+    %t12 = index i16 %d, %t11
+    store i16 %t10, %t12
+    %t13 = binary add i64 %t3, 2
+    %t14 = index i16 %t4, 2
+    %t15 = load i16 %t14
+    %t16 = binary sub i64 %last, %t13
+    %t17 = index i16 %d, %t16
+    store i16 %t15, %t17
+    %t18 = binary add i64 %t3, 3
+    %t19 = index i16 %t4, 3
+    %t20 = load i16 %t19
+    %t21 = binary sub i64 %last, %t18
+    %t22 = index i16 %d, %t21
+    store i16 %t20, %t22
+    %t23 = binary add i64 %t3, 4
+    %t24 = cmp ne i64 %t2, %t23
+    branch %t24, ^unrolled_1, ^loop_exit_2
+
+  block ^loop_exit_2:
+    %t25 = cmp ult i64 %t23, %n
+    branch %t25, ^wide_tail_3, ^done
+
+  block ^wide_tail_3:
+    %t26 = phi i64 [^entry: 0, ^loop_exit_2: %t23]
+    jump ^body
+
+  block ^body:
+    %i = phi i64 [^wide_tail_3: %t26, ^body: %next]
+    %p = index i16 %x, %i
+    %v = load i16 %p
+    %m = binary sub i64 %last, %i
+    %o = index i16 %d, %m
+    store i16 %v, %o
+    %next = binary add i64 %i, 1
+    %c = cmp ult i64 %next, %n
+    branch %c, ^body, ^done
+
+  block ^done:
+    return void
+}
+function @fill() -> void [no_inline=yes] {
+  block ^entry:
+    %at = addr @from
+    %t2 = vector fromi64 4294967296
+    %t3 = vector fromi32 0
+    %t4 = vector pshufd %t3, 0
+    %t5 = vector paddd %t4, %t2
+    %t6 = addr @__vector_literal_00000001000000010000000100000001
+    %t7 = load v128 %t6
+    %t8 = addr @__vector_literal_00000002000000020000000200000002
+    %t9 = load v128 %t8
+    %t10 = addr @__vector_literal_00000003000000030000000300000003
+    %t11 = load v128 %t10
+    jump ^unrolled_1
+
+  block ^unrolled_1:
+    %t12 = phi v128 [^unrolled_1: %t28, ^entry: %t5]
+    %t13 = phi i64 [^unrolled_1: %t27, ^entry: 0]
+    %t14 = vector pshufd %t12, 80
+    %t15 = vector pmuludq %t14, %t11
+    %t16 = vector pshufd %t15, 8
+    %t17 = vector paddd %t16, %t7
+    %t18 = index i32 %at, %t13
+    %t19 = vector toi64 %t17
+    store i64 %t19, %t18
+    %t20 = vector paddd %t12, %t9
+    %t21 = vector pshufd %t20, 80
+    %t22 = vector pmuludq %t21, %t11
+    %t23 = vector pshufd %t22, 8
+    %t24 = vector paddd %t23, %t7
+    %t25 = index i32 %t18, 2
+    %t26 = vector toi64 %t24
+    store i64 %t26, %t25
+    %t27 = binary add nowrap i64 %t13, 4
+    %t28 = vector paddd %t20, %t9
+    %t29 = cmp ne i64 %t27, 44
+    branch %t29, ^unrolled_1, ^loop_exit_2
+
+  block ^loop_exit_2:
+    return void
+}
+function @hash(%at : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    jump ^unrolled_1
+
+  block ^unrolled_1:
+    %t1 = phi i64 [^unrolled_1: %t23, ^entry: 0]
+    %t2 = phi i64 [^unrolled_1: %t22, ^entry: 7]
+    %t3 = index i32 %at, %t1
+    %t4 = load u32 %t3
+    %t5 = convert zext i64 u32 %t4
+    %t6 = binary mul i64 %t2, 31
+    %t7 = binary add i64 %t5, %t6
+    %t8 = binary mul i64 %t7, 31
+    %t9 = index i32 %t3, 1
+    %t10 = load u32 %t9
+    %t11 = convert zext i64 u32 %t10
+    %t12 = binary add i64 %t11, %t8
+    %t13 = binary mul i64 %t12, 31
+    %t14 = index i32 %t3, 2
+    %t15 = load u32 %t14
+    %t16 = convert zext i64 u32 %t15
+    %t17 = binary add i64 %t16, %t13
+    %t18 = binary mul i64 %t17, 31
+    %t19 = index i32 %t3, 3
+    %t20 = load u32 %t19
+    %t21 = convert zext i64 u32 %t20
+    %t22 = binary add i64 %t21, %t18
+    %t23 = binary add i64 %t1, 4
+    %t24 = cmp ne i64 %t23, 44
+    branch %t24, ^unrolled_1, ^loop_exit_2
+
+  block ^loop_exit_2:
+    return i64 %t22
+}
+function @fill_doubles() -> void [no_inline=yes] {
+  block ^entry:
+    %at = addr @from
+    %t2 = copy f64 7
+    jump ^unrolled_1
+
+  block ^unrolled_1:
+    %t3 = phi i64 [^unrolled_1: %t15, ^entry: 0]
+    %t4 = binary mul i64 %t3, %t3
+    %t5 = binary add i64 %t4, 1
+    %t6 = convert sitofp f64 i64 %t5
+    %t7 = binary div f64 %t6, %t2
+    %t8 = index f64 %at, %t3
+    %t9 = binary add i64 %t3, 1
+    %t10 = binary mul i64 %t9, %t9
+    %t11 = binary add i64 %t10, 1
+    %t12 = convert sitofp f64 i64 %t11
+    %t13 = binary div f64 %t12, %t2
+    store f64 %t7, %t8
+    %t14 = index f64 %t8, 1
+    store f64 %t13, %t14
+    %t15 = binary add i64 %t3, 2
+    %t16 = cmp ne i64 %t15, 22
+    branch %t16, ^unrolled_1, ^loop_exit_2
+
+  block ^loop_exit_2:
+    return void
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %from = addr @from
+    %to = addr @to
+    call void @fill()
+    zeroinit 176x8 %to
+    call void @pairs(%to, %from, 2, 17)
+    %h0 = call i64 @hash(%to)
+    %c0 = cmp eq i64 %h0, 880242028533655962
+    branch %c0, ^case1, ^bad0
+
+  block ^bad0:
+    return i32 1
+
+  block ^case1:
+    call void @fill()
+    zeroinit 176x8 %to
+    call void @pairs(%from, %from, 0, 21)
+    %h1 = call i64 @hash(%from)
+    %c1 = cmp eq i64 %h1, 4322538720973128457
+    branch %c1, ^case2, ^bad1
+
+  block ^bad1:
+    return i32 2
+
+  block ^case2:
+    call void @fill()
+    zeroinit 176x8 %to
+    call void @words(%to, %from, 19)
+    %h2 = call i64 @hash(%to)
+    %c2 = cmp eq i64 %h2, 4093838461717298887
+    branch %c2, ^case3, ^bad2
+
+  block ^bad2:
+    return i32 3
+
+  block ^case3:
+    call void @fill()
+    zeroinit 176x8 %to
+    %from3 = index i32 %from, 3
+    call void @words(%from3, %from, 40)
+    %h3 = call i64 @hash(%from)
+    %c3 = cmp eq i64 %h3, 8808018681940940299
+    branch %c3, ^case4, ^bad3
+
+  block ^bad3:
+    return i32 4
+
+  block ^case4:
+    call void @fill()
+    zeroinit 176x8 %to
+    call void @shorts(%to, %from, 37)
+    %h4 = call i64 @hash(%to)
+    %c4 = cmp eq i64 %h4, -1904826891795892693
+    branch %c4, ^case5, ^bad4
+
+  block ^bad4:
+    return i32 5
+
+  block ^case5:
+    call void @fill()
+    zeroinit 176x8 %to
+    call void @pairs(%to, %from, 0, 3)
+    %h5 = call i64 @hash(%to)
+    %c5 = cmp eq i64 %h5, -6572801381950453968
+    branch %c5, ^case6, ^bad5
+
+  block ^bad5:
+    return i32 6
+
+  block ^case6:
+    call void @fill_doubles()
+    %later = index f64 %from, 2
+    %s = call f64 @products(%from, %later, 20)
+    store f64 %s, %to
+    %bits = load i64 %to
+    %cs = cmp ne i64 %bits, 4658570271308371507
+    %out = select i32 %cs, 7, 0
+    return i32 %out
+}

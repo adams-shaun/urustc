@@ -671,8 +671,24 @@ impl LoopVectorizer<'_, '_> {
         self.wides[inst.result as usize] = out;
         Ok(())
     }
-    pub(super) fn lane_address(&mut self, address: Value, r#type: Type) -> Result<Value, BadAlloc> {
-        if !self.backward {
+    /// The lanes of `v` in reverse, where the access `origin` goes down in a
+    /// loop whose lanes go up.
+    fn in_order(&mut self, v: Value, origin: InstId) -> Result<Value, BadAlloc> {
+        match self.accesses.iter().find(|a| a.inst == origin) {
+            Some(a) if self.reversed(a) => {
+                let order = if self.lanes == 2 { 0x4e } else { 0x1b };
+                self.vector(VectorOp::Pshufd, v, Value::none(), order)
+            }
+            _ => Ok(v),
+        }
+    }
+    pub(super) fn lane_address(
+        &mut self,
+        address: Value,
+        r#type: Type,
+        origin: InstId,
+    ) -> Result<Value, BadAlloc> {
+        if !self.accesses.iter().any(|a| a.inst == origin && a.down) {
             {
                 if !is_aarch64(self.c.program().target)
                     || self.lanes * lane_bytes(r#type) != 16
@@ -876,20 +892,26 @@ impl LoopVectorizer<'_, '_> {
                 {
                     return Ok(());
                 }
-                let address = crate::compat::cpp_try!(
-                    self.lane_address(self.scalar(inst.ops[0]), inst.r#type)
-                );
-                self.wides[inst.result as usize] = crate::compat::cpp_try!(self.widen_load(
+                let address = crate::compat::cpp_try!(self.lane_address(
+                    self.scalar(inst.ops[0]),
+                    inst.r#type,
+                    origin
+                ));
+                let loaded = crate::compat::cpp_try!(self.widen_load(
                     address,
                     self.lanes * lane_bytes(inst.r#type),
                     origin
                 ));
+                self.wides[inst.result as usize] = self.in_order(loaded, origin)?;
             }
             Opcode::Store => {
                 let value = crate::compat::cpp_try!(self.wide(inst.ops[0], inst.r#type));
-                let address = crate::compat::cpp_try!(
-                    self.lane_address(self.scalar(inst.ops[1]), inst.r#type)
-                );
+                let value = self.in_order(value, origin)?;
+                let address = crate::compat::cpp_try!(self.lane_address(
+                    self.scalar(inst.ops[1]),
+                    inst.r#type,
+                    origin
+                ));
                 crate::compat::cpp_try!(self.widen_store(
                     value,
                     address,
@@ -1030,7 +1052,7 @@ impl LoopVectorizer<'_, '_> {
                 index.ops[1] = by;
                 this.emit(index, pointer)
             };
-            if this.backward {
+            if a.down {
                 let scale = crate::compat::cpp_try!(this.literal(this.groups[g].scale));
                 let down =
                     crate::compat::cpp_try!(this.binary(BinaryOp::Sub, i64, scale, bytes, i64,));

@@ -88,6 +88,8 @@ struct Access {
     object: Value,
     group: u32,
     pair: bool,
+    /// Whether the address goes down with each pass.
+    down: bool,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -156,6 +158,8 @@ struct LoopVectorizer<'a, 'ctx> {
     in_scalar: Vec<u8>,
     in_wide: Vec<u8>,
     counter: u32,
+    /// Whether all addresses go down, so that the last pass has lane 0.
+    /// Where only some do, their lanes are reversed instead.
     backward: bool,
     bound: Value,
     bound_add: i64,
@@ -432,9 +436,17 @@ impl LoopVectorizer<'_, '_> {
             false
         }
     }
+    /// Whether `a` goes down in a loop whose lanes go up.
+    fn reversed(&self, a: &Access) -> bool {
+        a.down && !self.backward
+    }
     fn same_group(&self, a: &Access, group: &Group, high: i64) -> bool {
         let b = &self.accesses[group.lowest as usize];
-        if a.base != b.base || a.at.term != b.at.term || a.at.term_scale != b.at.term_scale {
+        if a.base != b.base
+            || a.at.term != b.at.term
+            || a.at.term_scale != b.at.term_scale
+            || a.down != b.down
+        {
             return false;
         }
         if a.at.scale != 0 || b.at.scale != 0 {
@@ -463,6 +475,9 @@ impl LoopVectorizer<'_, '_> {
         };
         for i in 0..self.accesses.len() {
             let a = self.accesses[i];
+            if self.reversed(&a) && (self.lanes * lane_bytes(a.r#type) != 16 || self.lanes > 4) {
+                return Ok(false);
+            }
             let bytes = if a.at.scale == 0 {
                 lane_bytes(a.r#type) as i64
             } else {
@@ -514,7 +529,7 @@ impl LoopVectorizer<'_, '_> {
                         .at
                         .offset
                         .wrapping_sub(first.at.offset)
-                        .wrapping_mul(if self.backward { -1 } else { 1 });
+                        .wrapping_mul(if first.down { -1 } else { 1 });
                     let whole =
                         (self.lanes as i64).wrapping_mul(first.at.scale.max(later.at.scale));
                     if (apart == 0 && first.at.scale == later.at.scale)
@@ -737,6 +752,7 @@ impl LoopVectorizer<'_, '_> {
                 return Ok(false);
             }
         }
+        self.read_word_copies()?;
         if !crate::compat::cpp_try!(self.read_code()) {
             return Ok(false);
         }
@@ -882,4 +898,6 @@ mod byte_counts;
 mod reductions;
 #[path = "loop_vectorizer/widening.rs"]
 mod widening;
+#[path = "loop_vectorizer/word_copies.rs"]
+mod word_copies;
 pub use widening::vectorize_loops;

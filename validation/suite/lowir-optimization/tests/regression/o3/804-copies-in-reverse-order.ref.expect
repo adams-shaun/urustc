@@ -1,0 +1,12 @@
+# explicit-outcomes
+
+# Two registers in each round, each with its lanes exchanged once.
+count(/load v128/) == 2 in @pairs
+count(/vector pshufd %t[0-9]+, 78/) == 2 in @pairs
+count(/store v128/) == 2 in @pairs
+none(/copyobj/) in @pairs
+count(/vector pshufd %t[0-9]+, 27/) == 2 in @words
+# Only the load that goes down needs it.
+count(/load v128/) == 4 in @products
+count(/vector pshufd %t[0-9]+, 78/) >= 2 in @products
+none(/v128/) in @shorts

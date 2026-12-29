@@ -881,6 +881,15 @@ that neither waits for the other. Seed only one of them and add the two
 once after the loop. Signed overflow wraps in both functions. Check the
 lengths that leave a few passes to the scalar loop.
 
+In `804-copies-in-reverse-order` (`tests/regression/o3`), one address of a loop
+goes up while another goes down. A wide loop still counts up: take the lanes of
+the address that goes down from the elements below it, and exchange them after a
+load or before a store. In `pairs` the elements are objects of eight bytes that
+the loop copies whole, and each is one lane. Test before the loop that the
+ranges do not overlap, as `main` calls it with ranges that do. The sum in
+`products` keeps its order. `shorts` stays scalar, because one `pshufd` cannot
+reverse eight lanes.
+
 In `713-a-value-made-before-a-merged-test`, `first_byte` tests a length for
 zero and then for one. At O3, test it once. The block of the second test
 also makes a pointer that the next block loads through, so keep that value

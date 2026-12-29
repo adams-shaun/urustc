@@ -136,7 +136,7 @@ function @shift_down(%d : ptr, %n : i64) -> void [no_inline=yes] {
     return void
 }
 
-# Refused: one access up, one down.
+# One access up, one down: the lanes of the store are turned round.
 function @reverse_copy(%d : ptr, %x : ptr, %n : i64) -> void [no_inline=yes] {
   block ^entry:
     jump ^body

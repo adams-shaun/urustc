@@ -602,11 +602,18 @@
     "reason": "Neighbouring stores that hold the next bits of one value, low part at the low address, are one store of those bits. In `@main` the four `u8` literals 3, 4, 0 and 5 that fill the slot are one `store u32 83887107`."
   },
   {
-    "test": "lowir-optimization/tests/o3/712-paired-running-sums.t",
+    "test": "lowir-optimization/tests/regression/o3/804-copies-in-reverse-order.t",
     "path": "lowir-optimization/tests/regression/o3/500-vectorize-backward.ref",
     "before": "cb317dd356c62194b0f686788c22359d0bbcbd6e",
-    "after": "1171a62ed149f301eacd151e87a868f1fab09462",
-    "reason": "An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. The sum of the loop that walks down gains a wide phi. The loop that shifts down tests its count against four once and masks what is left over, in place of two tests and a subtraction. The order of all accesses is unchanged."
+    "after": "5ee60224cd9d98ee6cdd6c14117d6a0a132ef27b",
+    "reason": "An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. The sum of the loop that walks down gains a wide phi. The loop that shifts down tests its count against four once and masks what is left over, in place of two tests and a subtraction. The loop that reads upwards and writes downwards is wide too: it turns the lanes of each store round, behind a test that the ranges do not overlap. Within each range the order of accesses is unchanged."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o3/804-copies-in-reverse-order.t",
+    "path": "lowir-optimization/tests/regression/o3/500-vectorize-backward.t",
+    "before": "734bb9a751becb36908b4f2aff4ec3304aede8c8",
+    "after": "6bf67ba52d0384e5bc79453edd9525d402434e1a",
+    "reason": "A comment only. It said that a loop with one access up and one down is refused, which is no longer so."
   },
   {
     "test": "lowir-optimization/tests/o3/712-paired-running-sums.t",

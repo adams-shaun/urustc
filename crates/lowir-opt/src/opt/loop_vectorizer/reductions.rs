@@ -576,7 +576,7 @@ impl LoopVectorizer<'_, '_> {
                 if inst.op != Opcode::Phi {
                     if self.code.len() == kExpandedBodyInstructions
                         || inst.r#type.is_vector()
-                        || inst.r#type.is_object()
+                        || (inst.r#type.is_object() && inst.op != Opcode::Index)
                     {
                         return Ok(false);
                     }
@@ -1373,6 +1373,7 @@ impl LoopVectorizer<'_, '_> {
         self.accesses.clear();
         self.fixed_reads.clear();
         self.backward = false;
+        let mut up = false;
         let p = &*self.c.body;
         {
             for k in 0..self.code.len() {
@@ -1392,6 +1393,7 @@ impl LoopVectorizer<'_, '_> {
                     object: Value::none(),
                     group: 0,
                     pair: self.pair_sum(id, &mut role).is_some(),
+                    down: false,
                 };
                 if !self.address(
                     inst.ops[usize::from(a.store)],
@@ -1402,9 +1404,7 @@ impl LoopVectorizer<'_, '_> {
                     return Ok(false);
                 }
                 if a.pair {
-                    if !self.accesses.is_empty() && self.backward {
-                        return Ok(false);
-                    }
+                    up = true;
                     vector::push(&mut self.accesses, a)?;
                     continue;
                 }
@@ -1414,16 +1414,16 @@ impl LoopVectorizer<'_, '_> {
                     vector::push(&mut self.accesses, a)?;
                     continue;
                 }
-                if bytes == 0
-                    || (a.at.scale != bytes && a.at.scale != -bytes)
-                    || (!self.accesses.is_empty() && (a.at.scale < 0) != self.backward)
-                {
+                if bytes == 0 || (a.at.scale != bytes && a.at.scale != -bytes) {
                     return Ok(false);
                 }
-                self.backward = a.at.scale < 0;
+                a.down = a.at.scale < 0;
+                self.backward |= a.down;
+                up |= !a.down;
                 a.at.scale = bytes;
                 crate::compat::cpp_try!(vector::push(&mut self.accesses, a));
             }
+            self.backward &= !up;
             for k in 0..self.reductions.len() {
                 let r = self.reductions[k];
                 if r.store != kNoId {
@@ -1443,6 +1443,7 @@ impl LoopVectorizer<'_, '_> {
                         object: Value::none(),
                         group: 0,
                         pair: false,
+                        down: false,
                     };
                     if !self.address(r.cell, &mut a.at, &mut a.base, &mut a.object) {
                         return Ok(false);
