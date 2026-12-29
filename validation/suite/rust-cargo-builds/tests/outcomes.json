@@ -2062,6 +2062,64 @@
       "status": 0
     },
     {
+      "name": "decided-options",
+      "base": "diagnostics",
+      "files": [
+        "decided_options.rs"
+      ],
+      "args": [
+        "--crate-type=lib",
+        "--edition=2024",
+        "--emit=metadata",
+        "--cfg",
+        "target_os=\"none\"",
+        "--cfg",
+        "debug_assertions",
+        "decided_options.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "decided-options-allowed",
+      "base": "diagnostics",
+      "files": [
+        "decided_options.rs"
+      ],
+      "args": [
+        "--crate-type=lib",
+        "--edition=2024",
+        "--emit=metadata",
+        "--cfg",
+        "allowed",
+        "--cfg",
+        "target_os=\"none\"",
+        "--cfg",
+        "debug_assertions",
+        "-Dwarnings",
+        "decided_options.rs"
+      ],
+      "status": 0
+    },
+    {
+      "name": "decided-options-capped",
+      "base": "diagnostics",
+      "files": [
+        "decided_options.rs"
+      ],
+      "args": [
+        "--crate-type=lib",
+        "--edition=2024",
+        "--emit=metadata",
+        "--cfg",
+        "target_os=\"none\"",
+        "--cfg",
+        "debug_assertions",
+        "--cap-lints=warn",
+        "decided_options.rs"
+      ],
+      "status": 0
+    },
+    {
       "name": "cdylib-and-rlib",
       "files": [
         "dual.rs",

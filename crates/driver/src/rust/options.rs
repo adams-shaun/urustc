@@ -11,7 +11,7 @@ use super::platform::HOST;
 use super::processor;
 use super::report::{Format, Rendering};
 use urc_frontend_rust::configuration::checkcfg::Expected;
-use urc_frontend_rust::configuration::{CfgOption, Platform, parse_option};
+use urc_frontend_rust::configuration::{CfgOption, Platform, parse_any_option};
 use urc_frontend_rust::edition::Edition;
 use urc_frontend_rust::isa::cpus::Doubt;
 use urc_frontend_rust::isa::features::Features;
@@ -496,7 +496,7 @@ impl Parser {
             "O" => options.codegen.opt_level = 3,
             // No debug information is written (the census's difference).
             "g" => {}
-            "cfg" => options.cfg.push(parse_option(&value)?),
+            "cfg" => options.cfg.push(parse_any_option(&value)?),
             "check-cfg" => options.check_cfg.push(value),
             "crate-name" => options.crate_name = Some(value),
             "crate-type" => self.crate_types(&value)?,

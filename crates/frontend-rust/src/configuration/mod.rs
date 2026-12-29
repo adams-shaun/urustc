@@ -283,9 +283,9 @@ impl Config {
     /// target's (a whole-graph guest's own `--source-guest-cfg`).
     pub fn with_options(&self, custom: &[CfgOption]) -> Config {
         let mut course = Config::of(self.platform, custom);
-        course.set_features(self.features, self.unstable_features);
+        course.set_features(self.features, self.unstable_features, custom);
         if self.unwind {
-            course.set_unwind();
+            course.set_unwind(custom);
         }
         Config {
             flags: course.flags,
@@ -294,17 +294,20 @@ impl Config {
         }
     }
 
-    /// Selects the unwinding panic strategy: `cfg(panic = "unwind")`.
-    pub fn set_unwind(&mut self) {
+    /// Selects the unwinding panic strategy: `cfg(panic = "unwind")`, beside
+    /// what the options `custom` say of it.
+    pub fn set_unwind(&mut self, custom: &[CfgOption]) {
         self.unwind = true;
         let panic = self.values.entry("panic".into()).or_default();
         panic.clear();
         panic.insert("unwind".into());
+        panic.extend(stated(custom, "panic"));
     }
 
     /// Gives the crate's code the target features `set`, which `cfg` tells
-    /// it about, the ones that aren't stable only if `unstable`.
-    pub fn set_features(&mut self, set: Features, unstable: bool) {
+    /// it about, the ones that aren't stable only if `unstable`, beside what
+    /// the options `custom` say of them.
+    pub fn set_features(&mut self, set: Features, unstable: bool, custom: &[CfgOption]) {
         (self.features, self.unstable_features) = (set, unstable);
         let table = Table::of(self.platform);
         let told = self.values.entry("target_feature".into()).or_default();
@@ -312,6 +315,7 @@ impl Config {
         let shown = |&at: &usize| unstable || table.stability(at) == Stability::Stable;
         let shown = set.places().filter(shown);
         told.extend(shown.map(|at| Box::from(table.name(at))));
+        told.extend(stated(custom, "target_feature"));
     }
 
     /// Says whether programs have the C library in them.
@@ -340,7 +344,7 @@ impl Config {
             ..Config::default()
         };
         platform.target().configure(&mut config);
-        config.set_features(Table::of(platform).usual(), false);
+        config.set_features(Table::of(platform).usual(), false, &[]);
         config.insert_value("panic", "abort");
         for option in custom {
             match &option.value {
@@ -637,22 +641,46 @@ fn is_gated(name: &str) -> bool {
 /// feature of a processor.
 const STATIC_C: &str = "crt-static";
 
-/// Options the compiler controls: `--cfg` cannot set them, nor any
-/// `target_*` key.
-const CONTROLLED: &[&str] = &[
-    "contract_checks",
-    "debug_assertions",
-    "fmt_debug",
-    "overflow_checks",
-    "panic",
-    "proc_macro",
-    "relocation_model",
-    "sanitize",
-    "sanitizer_cfi_generalize_pointers",
-    "sanitizer_cfi_normalize_integers",
-    "ub_checks",
-    "unix",
-    "windows",
+/// Options the compiler controls, and the option of rustc that decides
+/// each: `--cfg` cannot set them, nor any `target_*` key.
+const CONTROLLED: &[(&str, &str)] = &[
+    ("contract_checks", "-Z contract-checks"),
+    ("debug_assertions", "-C debug-assertions"),
+    ("fmt_debug", "-Z fmt-debug"),
+    ("overflow_checks", "-C overflow-checks"),
+    ("panic", "-C panic"),
+    ("proc_macro", "--crate-type proc-macro"),
+    ("relocation_model", "--target"),
+    ("sanitize", "-Z sanitizer"),
+    ("sanitizer_cfi_generalize_pointers", "-Z sanitizer=cfi"),
+    ("sanitizer_cfi_normalize_integers", "-Z sanitizer=cfi"),
+    ("ub_checks", "-Z ub-checks"),
+    ("unix", "--target"),
+    ("windows", "--target"),
+];
+
+/// The `target_*` options, with whether each has a value, a value or none
+/// (`None`) or none.
+const TARGET: &[(&str, Option<bool>)] = &[
+    ("target_abi", None),
+    ("target_arch", Some(true)),
+    ("target_endian", Some(true)),
+    ("target_env", None),
+    ("target_family", Some(true)),
+    ("target_has_atomic", Some(true)),
+    ("target_has_atomic_load_store", Some(true)),
+    ("target_has_atomic_primitive_alignment", Some(true)),
+    ("target_has_reliable_f128", None),
+    ("target_has_reliable_f128_math", None),
+    ("target_has_reliable_f16", None),
+    ("target_has_reliable_f16_math", None),
+    ("target_has_reliable_f16b", None),
+    ("target_has_threads", None),
+    ("target_object_format", Some(true)),
+    ("target_os", Some(true)),
+    ("target_pointer_width", Some(true)),
+    ("target_thread_local", Some(false)),
+    ("target_vendor", None),
 ];
 
 /// A command-line configuration option: `NAME` or `NAME="VALUE"`.
@@ -662,10 +690,67 @@ pub struct CfgOption {
     pub value: Option<String>,
 }
 
+impl CfgOption {
+    /// The option of rustc that decides this one, which a rustc command
+    /// line's `--cfg` should not (`explicit_builtin_cfgs_in_flags`).
+    pub fn controlled_by(&self) -> Option<&'static str> {
+        let value = self.value.as_deref();
+        match (self.name.as_str(), value) {
+            ("panic", Some("abort" | "unwind" | "immediate-abort")) => Some("-C panic"),
+            ("panic", _) => None,
+            ("target_feature", _) => value.map(|_| "-C target-feature"),
+            ("fmt_debug" | "sanitize", _) => controller(&self.name),
+            (name, _) if name.starts_with("sanitizer_cfi") => controller(name),
+            ("relocation_model", _) => controller(&self.name).filter(|_| value.is_some()),
+            (name, _) if name.starts_with("target_") => (TARGET.iter())
+                .any(|&(known, valued)| {
+                    known == name && valued.is_none_or(|valued| valued == value.is_some())
+                })
+                .then_some("--target"),
+            (name, None) => controller(name),
+            _ => None,
+        }
+    }
+}
+
+/// The values that the options `custom` give `name`.
+fn stated<'c>(custom: &'c [CfgOption], name: &'c str) -> impl Iterator<Item = Box<str>> + 'c {
+    let of_name = custom.iter().filter(move |option| option.name == name);
+    of_name.filter_map(|option| option.value.as_deref().map(Box::from))
+}
+
+/// The option that decides `name`, if it is one of [`CONTROLLED`].
+fn controller(name: &str) -> Option<&'static str> {
+    let named = CONTROLLED.iter().find(|&&(known, _)| known == name);
+    named.map(|&(_, option)| option)
+}
+
+impl std::fmt::Display for CfgOption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.value {
+            Some(value) => write!(f, "{}=\"{value}\"", self.name),
+            None => f.write_str(&self.name),
+        }
+    }
+}
+
 /// Parses a `--cfg` operand. The name is an identifier (raw identifiers
 /// allow keyword names) and the value an ordinary or raw string literal
-/// without a suffix. Whitespace may separate the tokens.
+/// without a suffix. Whitespace may separate the tokens. It cannot be an
+/// option that the compiler controls.
 pub fn parse_option(text: &str) -> Result<CfgOption, String> {
+    let option = parse_any_option(text)?;
+    let name = &option.name;
+    if name.starts_with("target_") || controller(name).is_some() {
+        return Err(format!(
+            "--cfg cannot set the compiler-controlled option {name}"
+        ));
+    }
+    Ok(option)
+}
+
+/// [`parse_option`] for a rustc command line, which may set any option.
+pub fn parse_any_option(text: &str) -> Result<CfgOption, String> {
     let invalid = || format!("invalid --cfg option {text:?}; expected NAME or NAME=\"VALUE\"");
     let mut tokens = Lexer::at(text, 0).filter(|token| {
         !matches!(
@@ -715,11 +800,6 @@ pub fn parse_option(text: &str) -> Result<CfgOption, String> {
         }
         Some(_) => return Err(invalid()),
     };
-    if name.starts_with("target_") || CONTROLLED.contains(&name) {
-        return Err(format!(
-            "--cfg cannot set the compiler-controlled option {name}"
-        ));
-    }
     Ok(CfgOption {
         name: name.to_owned(),
         value,

@@ -281,6 +281,11 @@ because Cargo and build scripts parse them.
   not one that the same item has: an `allow` below a `#[cfg(..)]` comes too
   late. Only the crate's own attributes have the crate's levels. A module's file
   has those around its `mod` item, and what a macro returns has those of the call.
+- **Options that the compiler decides.** `--cfg` with one of them, such as
+  `windows`, `panic="abort"` or a `target_os`, is the lint
+  `explicit_builtin_cfgs_in_flags`, denied by default, at the crate's own levels.
+  A crate that [allows it](../../validation/suite/rust-cargo-builds/tests/diagnostics/decided_options.rs)
+  gets the option beside those of the target.
 - **Lint options.** `-A`, `-W`, `-D` and `-F` take any lint or group, with `-` or
   `_`. [Names that no lint has](../../validation/suite/rust-cargo-builds/tests/diagnostics/lint_options.rs)
   are `unknown_lints`, at the level that the options before it set. The message

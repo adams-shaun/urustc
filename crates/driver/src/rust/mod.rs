@@ -492,9 +492,9 @@ fn link(
 fn configuration(options: &Options, types: &[CrateType], unstable: bool) -> Config {
     let mut config = Config::of(options.platform, &own_configuration(options, types));
     config.edition = options.edition;
-    config.set_features(options.features, unstable);
+    config.set_features(options.features, unstable, &options.cfg);
     if !options.aborts() {
-        config.set_unwind();
+        config.set_unwind(&options.cfg);
     }
     config
 }
@@ -546,6 +546,9 @@ fn lints(options: &Options) -> CommandLine {
             })
             .collect(),
         cap: cap.map_or(Level::Forbid, level),
+        controlled: (options.cfg.iter())
+            .filter_map(|cfg| Some((cfg.to_string(), cfg.controlled_by()?)))
+            .collect(),
         expected: options.expected.clone(),
     }
 }

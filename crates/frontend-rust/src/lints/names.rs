@@ -550,7 +550,8 @@ pub(super) fn check(linter: &mut Linter<'_>, file: u32, owner: NodeId) -> LResul
 }
 
 /// Reports the names that are no lint's in the options of a rustc command
-/// line, each at the levels that the options before it set.
+/// line, each at the levels that the options before it set; then the options
+/// of `--cfg` that the compiler decides.
 pub(super) fn check_options(linter: &mut Linter<'_>) -> LResult<()> {
     let k = linter.k;
     let Some(session) = &linter.expanded.state.config.session else {
@@ -586,6 +587,17 @@ pub(super) fn check_options(linter: &mut Linter<'_>) -> LResult<()> {
             ..options.clone()
         };
         linter.report(&before.base(k.edition_of(file)), lint, error)?;
+    }
+    if !options.controlled.is_empty() {
+        let levels = linter.levels(k.root_def)?;
+        for (option, decided) in &options.controlled {
+            let message = format!(
+                "unexpected `--cfg {option}` flag; the option is only supposed to be controlled \
+                 by `{decided}`"
+            );
+            let error = LintError::new(INPUT, 0, message);
+            linter.report(&levels, Lint::ExplicitBuiltinCfgsInFlags, error)?;
+        }
     }
     Ok(())
 }

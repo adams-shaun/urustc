@@ -172,6 +172,8 @@ lints! {
     InvalidTypeParamDefault = "invalid_type_param_default", Deny;
     /// [`super::variantnames`].
     BindingsWithVariantName = "bindings_with_variant_name", Deny;
+    /// [`super::names`].
+    ExplicitBuiltinCfgsInFlags = "explicit_builtin_cfgs_in_flags", Deny;
     /// [`super::forms`].
     DuplicateTools = "duplicate_tools", Deny;
     /// [`super::targets`].

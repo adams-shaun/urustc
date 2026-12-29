@@ -11,7 +11,7 @@ pub(super) fn configuration(request: &Request) -> Config {
     let mut config = Config::of(request.platform, &request.cfg);
     config.edition = request.edition;
     if let Some((set, unstable)) = request.features {
-        config.set_features(set, unstable);
+        config.set_features(set, unstable, &request.cfg);
     }
     config
 }
@@ -53,7 +53,7 @@ pub(super) fn expand_crate(
         _ => SourceGate::Ordinary,
     };
     if request.unwind {
-        config.set_unwind();
+        config.set_unwind(&request.cfg);
     }
     config.wrapping = request.wrapping;
     let procedural = &request.procedural;

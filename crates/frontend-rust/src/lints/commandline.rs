@@ -27,6 +27,9 @@ pub struct CommandLine {
     /// Each option's level, whether it is `--force-warn`, and its lint.
     pub specs: Vec<(Level, bool, String)>,
     pub cap: Level,
+    /// The options of `--cfg` that the compiler decides itself, and the
+    /// option of rustc for each.
+    pub controlled: Vec<(String, &'static str)>,
     /// The configuration options `--check-cfg` expects; without one,
     /// `unexpected_cfgs` reports nothing.
     pub expected: Option<Arc<Expected>>,
@@ -37,6 +40,7 @@ impl Default for CommandLine {
         CommandLine {
             specs: Vec::new(),
             cap: Level::Forbid,
+            controlled: Vec::new(),
             expected: None,
         }
     }

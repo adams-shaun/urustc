@@ -120,6 +120,22 @@ fn course_profile() {
 }
 
 #[test]
+fn stated_features_stay_beside_the_processors() {
+    let custom = [CfgOption {
+        name: "target_feature".into(),
+        value: Some("made-up".into()),
+    }];
+    let mut config = Config::course(&custom);
+    let table = Table::of(config.platform);
+    let has = |config: &Config, name: &str| config.values["target_feature"].contains(name);
+    config.set_features(table.usual().union(table.set(["avx"])), false, &custom);
+    assert!(has(&config, "made-up") && has(&config, "avx"));
+    let again = config.with_options(&custom);
+    assert!(has(&again, "made-up") && has(&again, "avx"));
+    assert!(!has(&config.with_options(&[]), "made-up"));
+}
+
+#[test]
 fn command_line_options() {
     let custom = config(&[
         "a",
