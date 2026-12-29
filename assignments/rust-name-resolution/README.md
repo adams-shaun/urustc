@@ -124,7 +124,11 @@ tuple-constructor field visibility.
 Direct trait members inherit the trait's visibility; items nested inside a
 default method retain their own visibility. Anonymous imports retain their final
 resolved type target and import identity without creating a binding named `_`.
-An explicit import cannot widen its target's visibility. A dependency worklist
+An explicit import cannot widen its target's visibility.
+[`self` and `super`](../../validation/suite/rust-name-resolution/tests/spec/hosted-keyword-reexports/main.rs)
+stand for a module with the visibility of its `mod` item: `pub use super as
+parent;` is an error in a module of a private one. The crate's root is public.
+A dependency worklist
 must wake affected paths and propagate changed glob bindings; do not rescan the
 whole crate. Provisional ambiguity is not a final error while a stronger import
 is still resolving. Replaced targets must update downstream aliases and globs.

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-keyword-reexports/main.rs",
+  "source_sha256": "039d60dc8cb3a966cb81de4acfce1a2dcaefa47f6726cade6e853845113735fa",
+  "opponents": [
+    {
+      "cfg": "SUPER_OF_CRATE",
+      "oracle": "private import or widened visibility"
+    },
+    {
+      "cfg": "SUPER_IN_GROUP",
+      "oracle": "private import or widened visibility"
+    },
+    {
+      "cfg": "SUPER_AFTER_SELF",
+      "oracle": "private import or widened visibility"
+    },
+    {
+      "cfg": "GROUPED_SUPER",
+      "oracle": "private import or widened visibility"
+    },
+    {
+      "cfg": "OWN_MODULE",
+      "oracle": "private import or widened visibility"
+    },
+    {
+      "cfg": "OWN_IN_CRATE",
+      "oracle": "private import or widened visibility"
+    },
+    {
+      "cfg": "PARENT_IN_PRIVATE",
+      "oracle": "private import or widened visibility"
+    },
+    {
+      "cfg": "PARENT_IN_CRATE",
+      "oracle": "private import or widened visibility"
+    },
+    {
+      "cfg": "BY_NAME",
+      "oracle": "private import or widened visibility"
+    }
+  ],
+  "stdout": "root deep\nopen open\nroot root\n[\"hidden\", \"open\", \"hidden\", \"open\"]\nshut shut\n"
+}

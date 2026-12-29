@@ -1309,6 +1309,13 @@ fn bind_module(k: &mut Crate, w: &mut Worklist, id: u32, mut container: Binding)
     };
     if is_crate(container.def) {
         container.access = PUBLIC;
+    } else if container.scope == NONE
+        && let Some(module) = k.defs.get(container.def as usize)
+        && module.kind == DefKind::Module
+    {
+        // A keyword names the module as its own item declares it: `pub use
+        // super as parent;` cannot show a private one.
+        container.access = module.access;
     }
     bind_single(k, w, id, &[container], true)
 }
