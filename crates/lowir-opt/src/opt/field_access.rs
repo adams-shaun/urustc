@@ -1131,6 +1131,8 @@ struct FieldMoves<'a, 'ctx> {
     block_of: bool,
     uses_ready: bool,
     snapshot: Option<(BlockId, InstId, InstId)>,
+    /// The two halves that were loaded as one word last, and the word.
+    word: [Value; 3],
 }
 impl<'a, 'ctx> FieldMoves<'a, 'ctx> {
     fn new(c: &'a mut FunctionContext<'ctx>) -> Self {
@@ -1139,6 +1141,7 @@ impl<'a, 'ctx> FieldMoves<'a, 'ctx> {
             block_of: false,
             uses_ready: false,
             snapshot: None,
+            word: [Value::none(); 3],
         }
     }
 
@@ -1355,6 +1358,9 @@ impl<'a, 'ctx> FieldMoves<'a, 'ctx> {
         if later == kNoId {
             return Ok(kNoId);
         }
+        if low_load.r#type.is_integer() && (later == low_id || self.reads_reach(low_id, high_id)) {
+            return self.widen_first(low_id, low, high);
+        }
         let mut load = make_instruction(Opcode::Load, Type::scalar(TypeKind::I64));
         load.ops[0] = self.body().instructions[low_id as usize].ops[0];
         load.location = self.body().instructions[later as usize].location;
@@ -1364,6 +1370,32 @@ impl<'a, 'ctx> FieldMoves<'a, 'ctx> {
         body.instructions[at as usize].result = t;
         insert_after(body, block_of[later as usize], later, at);
         Ok(at)
+    }
+    /// Makes load `id` of the value `low` load the whole word, whose upper half
+    /// is `high`, and takes `low` out of that. A program that compares a field
+    /// and then moves the object reads the field once more otherwise.
+    fn widen_first(&mut self, id: InstId, low: Value, high: Value) -> Result<InstId, BadAlloc> {
+        let (body, block_of) = self.c.body_with_block_map();
+        let load = body.instructions[id as usize];
+        let ty = Type::scalar(TypeKind::I64);
+        let mut half = make_instruction(Opcode::Convert, load.r#type);
+        half.sub = ConvertOp::Trunc.0;
+        set_convert_source_type(&mut half, ty);
+        half.location = load.location;
+        half.result = low.index;
+        let whole = append_temp(body, ty, id)?;
+        half.ops[0] = Value::temp(whole);
+        let at = append_instruction(&mut *body, half)?;
+        body.temps[low.index as usize].def = at;
+        let load = &mut body.instructions[id as usize];
+        load.r#type = ty;
+        load.result = whole;
+        load.flags &= !IF_TYPED.0;
+        // What the half is less than says nothing about the word.
+        load.immediate = 0;
+        insert_after(body, block_of[id as usize], id, at);
+        self.word = [low, high, Value::temp(whole)];
+        Ok(id)
     }
     // A caller often reads the returned object a word at a time. A load
     // spanning two stores then has to wait for both to drain on x86.
@@ -1529,6 +1561,8 @@ impl<'a, 'ctx> FieldMoves<'a, 'ctx> {
             if whole.is(ValueKind::None) {
                 return Ok(false);
             }
+        } else if self.word[..2] == [low.ops[0], high.ops[0]] {
+            whole = self.word[2];
         } else if !self.halves(low.ops[0], high.ops[0], &mut whole) {
             let at = self.wide_load(low.ops[0], high.ops[0])?;
             if at == kNoId {
@@ -1543,10 +1577,13 @@ impl<'a, 'ctx> FieldMoves<'a, 'ctx> {
                     return Ok(false);
                 }
             } else {
-                if self.body().instructions[at as usize].next == first {
-                    before = at;
-                }
                 whole = Value::temp(self.body().instructions[at as usize].result);
+                // The half of a word that was widened comes after it.
+                for id in [at, self.body().instructions[at as usize].next] {
+                    if self.body().instructions[id as usize].next == first {
+                        before = id;
+                    }
+                }
             }
         }
         let address = low.ops[1];

@@ -1,0 +1,8 @@
+# explicit-outcomes
+
+# One load gets both fields, and the first one is taken out of its word.
+count(/ = load /) == 1 in @first_match
+count(/ = load i64 /) == 1 in @first_match
+none(/below 3 i64/) in @limited
+# The second field changes between the two loads.
+count(/ = load u32 /) >= 1 in @changed

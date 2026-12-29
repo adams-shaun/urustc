@@ -1,0 +1,76 @@
+global @records : obj<16x8> [binding=internal] = {
+  u32 2
+  u32 70
+  u32 5
+  u32 90
+}
+
+function @first_match(%from : ptr, %to : ptr, %key : u32) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = load i64 %from
+    %a = convert trunc u32 i64 %t1
+    %same = cmp eq u32 %key, %a
+    branch %same, ^copy, ^done
+
+  block ^copy:
+    store i64 %t1, %to
+    jump ^done
+
+  block ^done:
+    %r = phi i64 [^entry: 0, ^copy: 1]
+    return i64 %r
+}
+function @limited(%from : ptr, %to : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = load i64 %from
+    %a = convert trunc u32 i64 %t1
+    store i64 %t1, %to
+    %c = convert zext i64 u32 %a
+    %d = binary add i64 %c, 10
+    %word = load i64 %to
+    %small = cmp ult i64 %word, 3
+    %t7 = select i64 %small, 1, %d
+    return i64 %t7
+}
+function @changed(%from : ptr, %to : ptr, %n : u32) -> u32 [no_inline=yes] {
+  block ^entry:
+    %a = load u32 %from
+    %b_at = index i8 %from, 4
+    store u32 %n, %b_at
+    store u32 %a, %to
+    %to_b = index i8 %to, 4
+    store u32 %n, %to_b
+    return u32 %a
+}
+function @main() -> i32 [role=entry] {
+  slot $out : obj<8x8>
+
+  block ^entry:
+    %out = addr $out
+    %r = addr @records
+    %second = index i8 %r, 8
+    %x = call i64 @first_match(%r, %out, 5)
+    %y = call i64 @first_match(%second, %out, 5)
+    %w1 = load i64 %out
+    %z = call i64 @limited(%r, %out)
+    %w2 = load i64 %out
+    %q = call u32 @changed(%r, %out, 6)
+    %e1 = binary xor i64 %w1, 386547056645
+    %e2 = binary xor i64 %w2, 300647710722
+    %o1 = binary or i64 %e1, %e2
+    %w3 = load i64 %out
+    %e3 = binary xor i64 %w3, 25769803778
+    %o2 = binary or i64 %e3, %o1
+    %y1 = binary xor i64 %y, 1
+    %z1 = binary xor i64 %z, 12
+    %q1 = convert zext i64 u32 %q
+    %q2 = binary xor i64 %q1, 2
+    %o3 = binary or i64 %x, %y1
+    %o4 = binary or i64 %z1, %o3
+    %o5 = binary or i64 %q2, %o4
+    %o6 = binary or i64 %o2, %o5
+    %ok = cmp eq i64 %o6, 0
+    %t25 = cmp eq i64 %ok, 0
+    %t26 = convert trunc i32 i64 %t25
+    return i32 %t26
+}

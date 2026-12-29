@@ -1295,6 +1295,13 @@ three moves. Load both at once if they lie next to each other and nothing betwee
 the two loads can write there. The store into the private copy cannot (`signs`),
 but a store through another pointer can (`signs_between`).
 
+In `801-a-word-below-its-first-field` (`tests/regression/o2`), a search compares
+the first field of a record before it copies both. The load of the word for the
+copy reads the field a second time. Load the word in place of the field and take
+the field out of it, if nothing writes the second one before it is read
+(`changed`). What a load says of its integer, like `below 3`, does not hold for
+the word (`limited`).
+
 In `799-a-mask-between-three-phis` (`tests/regression/o3`), the marks of a group
 share a word with a half that nothing reads. Give them phis of their own as in
 `662-packed-phi`, although the rest of the word passes through several phis before
