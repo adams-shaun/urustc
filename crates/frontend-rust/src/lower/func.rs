@@ -185,7 +185,17 @@ impl Lower<'_> {
     /// and it does not inherit its client's (rustc's assertions in a
     /// library's own bodies).
     fn wraps(&self, at: usize) -> bool {
+        self.unchecked || self.wraps_as_written(at)
+    }
+
+    /// Whether body `at` was compiled without overflow checks, which is
+    /// what a constant that calls it goes by: a body that inherits them
+    /// has them there, and so has every body that is no function's.
+    pub(super) fn wraps_as_written(&self, at: usize) -> bool {
         let record = &self.b.bodies[at];
+        if !matches!(record.kind, BodyKind::Function { .. }) {
+            return false;
+        }
         let template = record.source.0.checked_sub(crate::bodies::IMPORTED_FILE);
         let provider = template
             .zip(self.sites)
@@ -199,7 +209,7 @@ impl Lower<'_> {
             NONE => self.k.imported.inherits_checks(record.def),
             closure => self.typed.closures.recs[closure as usize].inherits,
         };
-        self.unchecked || !checks && !inherits
+        !checks && !inherits
     }
 
     /// Lowers body `at` as procedure `rg.<def>`.

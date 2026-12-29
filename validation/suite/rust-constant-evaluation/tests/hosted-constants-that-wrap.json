@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "installed_o3_overflow_checks": false,
+  "source": "spec/hosted-constants-that-wrap/main.rs",
+  "source_sha256": "ebfcfacc24ff69d36448fb797eaab904c58e6d28fd9368afc0f20d200688af6a",
+  "opponents": [
+    {
+      "cfg": "INITIALIZER",
+      "oracle": "constant integer arithmetic overflows or divides by zero"
+    },
+    {
+      "cfg": "DIVISION",
+      "oracle": "constant integer arithmetic overflows or divides by zero"
+    },
+    {
+      "cfg": "REMAINDER",
+      "oracle": "constant integer arithmetic overflows or divides by zero"
+    },
+    {
+      "cfg": "BLOCK",
+      "oracle": "constant integer arithmetic overflows or divides by zero"
+    },
+    {
+      "cfg": "POWER",
+      "oracle": "constant evaluation panicked: attempt to exponentiate with overflow"
+    },
+    {
+      "cfg": "UNCHECKED_LENGTH",
+      "oracle": "constant integer arithmetic overflows or divides by zero"
+    }
+  ],
+  "stdout": "[[-126, 126, 0, -128, 0, 0], [-66, 10, 40, -100, -112, 40]]\n4 true\n"
+}

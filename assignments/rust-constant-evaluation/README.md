@@ -263,6 +263,11 @@ holds for `const` blocks and for functions called in lengths. Code after a
 `return` names nothing, and a function that is named but not called needs
 nothing yet.
 
+[A function compiled without overflow checks](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-constants-that-wrap/main.rs)
+wraps in a constant too, so that a call has one value in the whole program.
+Initializers, lengths and `const` blocks have the checks whatever the options
+say, and a division by zero is always an error.
+
 [An `async` block](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-async-in-constants/main.rs)
 is not allowed in a constant or a `const fn`, on a path that is not taken
 either. Its body, like a closure's, is no part of the constant.

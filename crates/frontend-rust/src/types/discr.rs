@@ -2115,7 +2115,7 @@ impl Eval<'_, '_> {
                         .filter(|&n| fits(n, int, self.cx.platform()))
                     {
                         Some(n) => Value::Int(n as u128 & mask(int, self.cx.platform()), int),
-                        None => return Err(self.error(file, node, NEGATION)),
+                        None => return Err(self.error(file, node, self.overflowed(NEGATION))),
                     }
                 }
             }
@@ -2149,6 +2149,17 @@ impl Eval<'_, '_> {
         self.combine(file, node, op, l, r)
     }
 
+    /// The error of an operation that overflowed with `fault`: without
+    /// overflow checks it wraps in a function, which the constant machine
+    /// knows.
+    #[cold]
+    fn overflowed(&self, fault: &'static str) -> &'static str {
+        match self.cx.expansion.config.wrapping {
+            true => super::constintrinsic::NOT_IMPLEMENTED,
+            false => fault,
+        }
+    }
+
     /// `l op r` of evaluated operands (a compound assignment's too).
     pub(super) fn combine(
         &self,
@@ -2174,7 +2185,7 @@ impl Eval<'_, '_> {
                         b as i128
                     };
                     if amount < 0 || amount >= i128::from(int.bits(self.cx.platform())) {
-                        return fail(SHIFT);
+                        return fail(self.overflowed(SHIFT));
                     }
                     let bits = match op {
                         BinOp::Shl => a << amount,
@@ -2199,7 +2210,7 @@ impl Eval<'_, '_> {
                     BinOp::BitXor => Value::Int(a ^ b, int),
                     _ => match int_arith(op, a, b, int, self.cx.platform()) {
                         Ok(bits) => Value::Int(bits, int),
-                        Err(message) => return fail(message),
+                        Err(message) => return fail(self.overflowed(message)),
                     },
                 }
             }

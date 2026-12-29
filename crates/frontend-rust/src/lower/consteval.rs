@@ -542,16 +542,23 @@ impl Lower<'_> {
                 literal,
                 operand,
             } => {
-                return self.ev_unary(
-                    ty_of(operand),
-                    negate,
-                    e.machine && !literal,
-                    &get(operand)?,
-                );
+                let (t, x, checked) = (ty_of(operand), get(operand)?, e.machine && !literal);
+                return match self.ev_unary(t, negate, checked, &x) {
+                    Err(Stop::Fault(NEGATION)) if self.wraps_in(e.frame) => {
+                        self.ev_unary(t, negate, false, &x)
+                    }
+                    known => known,
+                };
             }
             Rvalue::Binary { op, left, right } => {
                 let (l, r) = (get(left)?, get(right)?);
-                return self.ev_binary(op, (ty_of(left), value.ty), &l, &r, e.machine);
+                let types = (ty_of(left), value.ty);
+                return match self.ev_binary(op, types, &l, &r, e.machine) {
+                    Err(Stop::Fault(fault)) if self.wraps_in(e.frame) => {
+                        self.ev_wrapped(op, types, (&l, &r), fault)
+                    }
+                    known => known,
+                };
             }
             Rvalue::Cast {
                 kind: CastKind::Unsize,
@@ -1271,6 +1278,34 @@ impl Lower<'_> {
             _ => return Err(Stop::Unsupported),
         };
         Ok(Value::scalar(out & mask(bytes), bytes))
+    }
+
+    /// Whether `frame` is a function's compiled without overflow checks.
+    #[cold]
+    fn wraps_in(&self, frame: Frame) -> bool {
+        (self.body_of_frame(frame)).is_some_and(|at| self.wraps_as_written(at))
+    }
+
+    /// Operation `op` that stopped with `fault` in a function compiled
+    /// without overflow checks: it wraps, and a shift's amount is taken
+    /// modulo the width. A division has the same faults there.
+    #[cold]
+    fn ev_wrapped(
+        &self,
+        op: BinOp,
+        (t, result): (TyId, TyId),
+        (l, r): (&[Write], &[Write]),
+        fault: &'static str,
+    ) -> EResult<Value> {
+        let r = match op {
+            BinOp::Add | BinOp::Sub | BinOp::Mul => Value::new(r.to_vec()),
+            BinOp::Shl | BinOp::Shr => {
+                let (bytes, _) = self.int_shape(t).ok_or(Stop::Unsupported)?;
+                Value::scalar(bits_of(r) & u128::from(8 * bytes - 1), 16)
+            }
+            _ => return Err(Stop::Fault(fault)),
+        };
+        self.ev_binary(op, (t, result), l, &r, false)
     }
 
     /// A cast of operand `x`, the value `(at, from)` (its index in the
