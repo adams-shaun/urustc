@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-attributes-on-expressions/main.rs",
+  "source_sha256": "950e0f07d2f4d82be92c6f53cea35dfbbc6c4335ce982cc3f5751ab203b93525",
+  "opponents": [
+    {
+      "cfg": "field",
+      "oracle": "attributes on expressions are experimental"
+    },
+    {
+      "cfg": "block",
+      "oracle": "attributes on expressions are experimental"
+    },
+    {
+      "cfg": "removed",
+      "oracle": "attributes on expressions are experimental"
+    },
+    {
+      "cfg": "tool",
+      "oracle": "attributes on expressions are experimental"
+    },
+    {
+      "cfg": "argument",
+      "oracle": "attributes on expressions are experimental"
+    }
+  ],
+  "stdout": "9 3\nnegative zero positive\nnone some 2\n"
+}

@@ -56,6 +56,13 @@ jointness across host token conversions.
   `ill_formed_attribute_input`, `invalid_macro_export_arguments` and
   `unknown_crate_types`. A second attribute of the same name is `unused_attributes`
   or an error, depending on the attribute, except where the two lists add up.
+  The list of a builtin attribute stands [in parentheses](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-attribute-targets-and-forms/main.rs):
+  `#[doc[hidden]]` is an error.
+- **Parameters.** Those of a function pointer's type are [parameters like a
+  function's](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-attribute-targets-and-forms/main.rs):
+  `#[cfg]` can remove one, `#[allow]` may stand there and `#[inline]` may not.
+  The `...` of a pointer or a declaration drops its attributes, except `cfg`,
+  unread. A comment is an error there as on any parameter.
 - **Names of lints.** A lint attribute may name [any lint of rustc](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-lint-names/main.rs),
   one that your compiler never reports too. `unknown_lints` warns about every other
   name, and `renamed_and_removed_lints` about a former one. Names count in order,

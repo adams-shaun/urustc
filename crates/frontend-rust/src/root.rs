@@ -35,7 +35,7 @@ impl Attributes {
         let Ok(attrs) = walk::effective_attrs(&ast, text, config, ast.root()) else {
             return found;
         };
-        found.features = walk::named_attrs(&ast, text, &attrs, "feature")
+        found.features = walk::feature_requests(&ast, text, &attrs)
             .map(|span| (span.lo, span.hi))
             .collect();
         let forest = ast.attr_forest();

@@ -25,7 +25,8 @@ use crate::expand::attrs::{is_builtin_attr, mentions, peek_path};
 use crate::lexer::{Punct, TokenKind};
 use crate::names::{FxMap, NONE, node_key};
 use crate::syntax::{Ast, GenericKind, ItemKind, Kind, ListId, NodeId};
-use crate::tree::{Forest, NodeKind, Style};
+use crate::tree::{Delim, Forest, NodeKind, Style};
+use crate::types::foreign::is_variadic_param;
 
 const INNER: &str = "custom inner attributes are unstable";
 const ON_EXPRESSION: &str = "attributes on expressions are experimental";
@@ -113,6 +114,8 @@ pub(super) const fn of(kinds: &[On]) -> Kinds {
 
 pub(super) const CRATE: Kinds = of(&[On::Crate]);
 pub(super) const PARAM: Kinds = of(&[On::Param]);
+/// What has attributes that rustc drops with it.
+const UNREAD: Kinds = 0;
 const CALL: Kinds = of(&[On::MacroCall]);
 const WHERE: Kinds = of(&[On::WherePredicate]);
 const CLOSURE: Kinds = of(&[On::Closure]);
@@ -365,7 +368,7 @@ fn kinds(ast: &Ast, file: u32, owner: NodeId) -> Kinds {
             GenericKind::Type => On::TypeParam,
             GenericKind::Const => On::ConstParam,
         },
-        Kind::Parameter { .. } | Kind::Receiver { .. } => On::Param,
+        Kind::Parameter { .. } | Kind::Receiver { .. } | Kind::Variadic => On::Param,
         Kind::PatternField { .. } => On::PatField,
         Kind::FieldInit { .. } => On::ExprField,
         Kind::Arm { .. } => On::Arm,
@@ -444,12 +447,15 @@ pub(super) fn suspects((ast, src): (&Ast, &str), file: u32, owner: NodeId) -> bo
         let (list, path) = match at + 1 < after {
             true => {
                 let next = forest.node(at + 1);
-                (next.group().is_some(), next.is_punct(Punct::PathSep))
+                (next.group(), next.is_punct(Punct::PathSep))
             }
-            false => (false, false),
+            false => (None, false),
         };
         if path {
             return word == "diagnostic" || kinds & EXPRESSIONS != 0;
+        }
+        if list.is_some_and(|delim| delim != Delim::Paren) {
+            return true;
         }
         match word {
             "repr" => kinds & !of(&[On::Struct]) != 0,
@@ -457,7 +463,7 @@ pub(super) fn suspects((ast, src): (&Ast, &str), file: u32, owner: NodeId) -> bo
             "track_caller" if kinds & CLOSURE != 0 => true,
             "doc" if kinds & (UNDOCUMENTED | PARAM) != 0 => true,
             // Its options are read unless it is a comment.
-            "doc" => list || string_value(forest, src, at + 2, after).is_none(),
+            "doc" => list.is_some() || string_value(forest, src, at + 2, after).is_none(),
             "deprecated" if kinds & of(&[On::ImplConst, On::ImplTy]) != 0 => true,
             "macro_export" if kinds & MACRO != 0 => {
                 is_macro_item(ast, owner) || super::forms::suspects(forest, word, at, after)
@@ -519,8 +525,9 @@ enum Member {
     TraitImpl,
     Trait,
     Foreign,
-    /// A parameter of a function pointer's type.
-    Pointer,
+    /// A parameter of a function pointer's type, or the `...` of a function
+    /// with a body.
+    Parameter,
 }
 
 impl Settled {
@@ -538,7 +545,8 @@ impl Settled {
         }
     }
 
-    /// The kind of attributed node `owner` of unit `file`.
+    /// The kind of attributed node `owner` of unit `file`: [`UNREAD`] for
+    /// the `...` of a declaration or of a function pointer.
     fn kind(&mut self, ast: &Ast, file: u32, owner: NodeId) -> Kinds {
         let node = owned(ast, owner);
         let found = kinds(ast, file, owner);
@@ -548,7 +556,8 @@ impl Settled {
                 return CALL;
             }
         }
-        if found.count_ones() == 1 {
+        let variadic = is_variadic_param(ast, node);
+        if found.count_ones() == 1 && !variadic {
             return found;
         }
         if !self.read.contains(&file) {
@@ -556,6 +565,9 @@ impl Settled {
             self.read(ast, file);
         }
         let key = node_key(file, owner.index());
+        if variadic && !self.members.contains_key(&key) {
+            return UNREAD;
+        }
         let found = match found & (EXPRESSIONS | CALL) {
             0 => found,
             _ if self.bodies.contains_key(&key) => DEFINED,
@@ -569,7 +581,7 @@ impl Settled {
                     of(&[On::RequiredFn, On::ProvidedFn, On::TraitConst, On::TraitTy])
                 }
                 Some(Member::Foreign) => FOREIGN_VALUES | of(&[On::ForeignTy]),
-                Some(Member::Pointer) => PARAM,
+                Some(Member::Parameter) => PARAM,
                 None => STATIC | EXPRESSIONS | of(&[On::Fn, On::Const, On::TyAlias, On::Field]),
             }
     }
@@ -579,10 +591,19 @@ impl Settled {
         for item in ast.items() {
             let (items, member) = match item.kind {
                 ItemKind::Function(sig) => {
-                    if let Some(body) = sig.body
-                        && matches!(ast.node(body).kind, Kind::Attributed { .. })
-                    {
+                    let Some(body) = sig.body else {
+                        continue;
+                    };
+                    if let Kind::Attributed { .. } = ast.node(body).kind {
                         self.bodies.insert(node_key(file, body.index()), ());
+                    }
+                    let last = ast.list(sig.params).last();
+                    let last = last.map(|&raw| NodeId::from_index(raw));
+                    if let Some(tail) = last.filter(|&at| is_variadic_param(ast, at))
+                        && let Some(around) = ast.settled_wrapper(tail)
+                    {
+                        let key = node_key(file, around.index());
+                        self.members.insert(key, Member::Parameter);
                     }
                     continue;
                 }
@@ -599,13 +620,19 @@ impl Settled {
             self.list(ast, file, items, member);
         }
         for pointer in ast.fn_types() {
-            self.list(ast, file, pointer.params, Member::Pointer);
+            self.list(ast, file, pointer.params, Member::Parameter);
         }
     }
 
     fn list(&mut self, ast: &Ast, file: u32, items: ListId, member: Member) {
         for &raw in ast.list(items) {
             let mut node = NodeId::from_index(raw);
+            if is_variadic_param(ast, node) {
+                continue;
+            }
+            if let Some(around) = ast.settled_wrapper(node) {
+                (self.members).insert(node_key(file, around.index()), member);
+            }
             while let Kind::Attributed { owned, .. } = ast.node(node).kind {
                 self.members.insert(node_key(file, node.index()), member);
                 node = owned;
@@ -652,13 +679,14 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
     let k = linter.k;
     for_indexed_layers(linter, LayerKind::Targets, |file, owner, attrs| {
         let source = &k.files[file as usize];
+        let kind = settled.kind(&source.ast, file, owner);
         let mut reader = Reader {
             linter,
             ast: &source.ast,
             src: &source.text,
             file,
             owner,
-            kind: settled.kind(&source.ast, file, owner),
+            kind: if kind == UNREAD { PARAM } else { kind },
             attribute_at: 0,
             said: Default::default(),
             seen: Vec::new(),
@@ -668,7 +696,9 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
             found: Vec::new(),
         };
         for effect in attrs {
-            if let AttrKind::Normal(item) = effect.attr.kind {
+            if let AttrKind::Normal(item) = effect.attr.kind
+                && kind != UNREAD
+            {
                 reader.attribute(effect, &item)?;
             }
         }
@@ -765,6 +795,15 @@ impl Reader<'_, '_> {
             AttrInput::Group(group) => heads(forest, src, group),
             _ => Vec::new(),
         };
+        if let AttrInput::Group(group) = item.input
+            && forest.node(group).group() != Some(Delim::Paren)
+            && is_builtin_attr(name)
+        {
+            return self.error(
+                at,
+                format!("wrong delimiters of the `{name}` attribute's list"),
+            );
+        }
         let kind = self.kind;
         let refused = |rule: &Rule| kind & rule.allowed == 0;
         let (rule, full) = match name {

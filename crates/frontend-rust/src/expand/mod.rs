@@ -2241,7 +2241,7 @@ impl Session<'_> {
             }
             attrs.retain(|a| a.effect == Effect::Keep);
             if guest.stable
-                && let Some(span) = walk::named_attrs(&ast, &text, &attrs, "feature").next()
+                && let Some(span) = walk::feature_requests(&ast, &text, &attrs).next()
             {
                 return Err(ExpandError {
                     file: unit,

@@ -39,7 +39,7 @@ use crate::lexer::{Lexer, Punct, Span, Token, TokenKind};
 use crate::names::{NONE, NameError, walk};
 use crate::syntax::generated::{Grammar, ItemContext, OpaqueRef};
 use crate::syntax::{Ast, ItemKind, Kind, NodeId, Shape, Tok, TyFlavor, classify};
-use crate::tree::{NodeKind, ident_name};
+use crate::tree::{Delim, NodeKind, ident_name};
 
 const PATH_LIST: &str = "derive requires a parenthesized path list";
 pub(super) const TARGET: &str = "this source derive requires a struct or enum";
@@ -1682,6 +1682,9 @@ impl Session<'_> {
         };
         let source = &self.c.krate.files[w.ctx.file as usize];
         let forest = source.ast.attr_forest();
+        if forest.node(group).group() != Some(Delim::Paren) {
+            return None;
+        }
         let range = forest.children(group);
         let mut paths = vec![(false, Vec::new())];
         let mut id = range.start;

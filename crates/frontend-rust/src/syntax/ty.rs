@@ -370,22 +370,15 @@ impl Parser<'_> {
         self.bump()?;
         self.expect(Punct::OpenParen)?;
         let mark = self.mark();
+        let mut attributed = false;
         loop {
             if self.eat(Punct::CloseParen)? {
                 break;
             }
             let attrs = self.outer_attributes()?;
+            attributed |= attrs.has_captures();
             let start = self.next_id();
             let tok = self.tok()?;
-            if tok.is(Punct::DotDotDot) {
-                self.bump()?;
-                let variadic = self.variadic(tok.span.lo);
-                let variadic = self.attributed(attrs, start, variadic);
-                self.push_item(variadic);
-                self.eat(Punct::Comma)?;
-                self.expect(Punct::CloseParen)?;
-                break;
-            }
             let name = if self.peek(1)?.is(Punct::Colon) {
                 if !(tok.is_name() || tok.is_kw(Keyword::Underscore)) {
                     return Err(self.error_at(tok, ErrorKind::ExpectedIdentifier));
@@ -396,6 +389,15 @@ impl Parser<'_> {
             } else {
                 OptSpan::NONE
             };
+            if self.tok()?.is(Punct::DotDotDot) {
+                self.bump()?;
+                let variadic = self.variadic(tok.span.lo);
+                let variadic = self.attributed(attrs, start, variadic);
+                self.push_item(variadic);
+                self.eat(Punct::Comma)?;
+                self.expect(Punct::CloseParen)?;
+                break;
+            }
             let ty = self.ty()?;
             let field = self.ast.push_field(FieldDef {
                 name,
@@ -411,6 +413,9 @@ impl Parser<'_> {
             }
         }
         let params = self.finish_list(mark);
+        if attributed {
+            self.ast.note_attributed_params(params);
+        }
         let result = if self.eat(Punct::RArrow)? {
             Some(self.ty_no_plus()?)
         } else {

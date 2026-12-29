@@ -1501,7 +1501,10 @@ impl Ast {
     /// unwrapped.
     pub(crate) fn settled_wrapper(&self, node: NodeId) -> Option<NodeId> {
         match self.node(node).kind {
-            Kind::Parameter { .. } | Kind::Generic(_) => self.param_wrapper(node).1,
+            // (That of a function pointer is a field.)
+            Kind::Parameter { .. } | Kind::Generic(_) | Kind::FieldDef(_) | Kind::Variadic => {
+                self.param_wrapper(node).1
+            }
             _ => None,
         }
     }

@@ -463,6 +463,25 @@ pub fn named_attrs<'a>(
         })
 }
 
+/// The spans of the `#![feature(..)]`s among `attrs` that request something.
+pub fn feature_requests<'a>(
+    ast: &'a Ast,
+    src: &'a str,
+    attrs: &'a [AttrEffect],
+) -> impl Iterator<Item = crate::lexer::Span> + 'a {
+    let forest = ast.attr_forest();
+    attrs
+        .iter()
+        .filter_map(move |effect| match effect.attr.kind {
+            AttrKind::Normal(item) if item.path.is_word(forest, src, "feature") => {
+                let empty = matches!(item.input,
+                    AttrInput::Group(group) if forest.children(group).is_empty());
+                (!empty).then_some(effect.attr.span)
+            }
+            _ => None,
+        })
+}
+
 /// Whether an attribute `name(...)` among `attrs` lists the word `word`,
 /// as `#![feature(cfg_target_has_atomic)]` does.
 pub fn lists_word(ast: &Ast, src: &str, attrs: &[AttrEffect], name: &str, word: &str) -> bool {

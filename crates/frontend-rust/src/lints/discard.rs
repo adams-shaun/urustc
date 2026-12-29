@@ -51,17 +51,20 @@ pub fn check_discards(
     scoped: &[Levels],
 ) -> LResult<()> {
     for discard in &lints.discards {
-        let levels = match scoped.get(discard.scope as usize) {
+        let mut levels = match scoped.get(discard.scope as usize) {
             Some(&levels) => levels,
             None => linter.levels(discard.def)?,
         };
-        if levels.suppressed(Lint::UnusedMustUse) {
-            continue;
-        }
         let file = discard.file;
         let source = &linter.k.files[file as usize];
         let ast = &source.ast;
-        let expr = discarded(ast, &source.configured, discard.expr);
+        let (expr, written) = discarded(ast, &source.configured, discard.expr);
+        for node in written {
+            levels = linter.levels_at(levels, file, node)?;
+        }
+        if levels.suppressed(Lint::UnusedMustUse) {
+            continue;
+        }
         let at = ast.node(expr).span.lo;
         let kind = ast.node(expr).kind;
         if matches!(kind, Kind::Return(_)) {
@@ -110,18 +113,30 @@ pub fn check_discards(
 }
 
 /// The expression whose value a statement discards: through groups,
-/// attributes and the tails of blocks and expansions.
+/// attributes and the tails of blocks and expansions. Then the attributed
+/// nodes of a macro's output that is the whole statement, whose lint levels
+/// are the statement's as well: its lint scope has only those of the call.
 fn discarded(
     ast: &crate::syntax::Ast,
     configured: &crate::syntax::config::Configured,
     mut expr: NodeId,
-) -> NodeId {
+) -> (NodeId, Vec<NodeId>) {
+    let mut written = Vec::new();
+    let (mut output, mut inside) = (false, false);
     loop {
-        expr = match ast.node(expr).kind {
+        let kind = ast.node(expr).kind;
+        output |= matches!(kind, Kind::Expansion { .. });
+        inside |= matches!(kind, Kind::Block { .. } | Kind::Label { .. });
+        expr = match kind {
             Kind::Group(inner) => inner,
             Kind::Attributed { .. } => match walk::active(ast, configured, expr) {
-                Some(owned) if owned != expr => owned,
-                _ => return expr,
+                Some(owned) if owned != expr => {
+                    if output && !inside {
+                        written.push(expr);
+                    }
+                    owned
+                }
+                _ => return (expr, written),
             },
             Kind::Block {
                 tail: Some(tail), ..
@@ -133,9 +148,9 @@ fn discarded(
                 Kind::Block {
                     tail: Some(tail), ..
                 } => tail,
-                _ => return expr,
+                _ => return (expr, written),
             },
-            _ => return expr,
+            _ => return (expr, written),
         };
     }
 }

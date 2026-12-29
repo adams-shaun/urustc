@@ -81,6 +81,17 @@ ungrouped `||` and range operands. Guard expressions and let scrutinees permit
 unparenthesized struct expressions because `=>` delimits the guard; if/while
 conditions retain their separate struct-expression ambiguity restriction.
 
+### Attributes on expressions
+
+Once items and macros carry attributes, an expression can have them where
+[configuration could remove it](../../validation/suite/rust-expressions/tests/spec/hosted-attributes-on-expressions/main.rs):
+as a statement, as a method's receiver, or as an element of a call, an array or
+a tuple. Nothing could take the place of a field's value or an initializer, so
+an attribute there is an error without `stmt_expr_attributes`, even if its
+`cfg_attr` turns it off. The attributes that a macro writes before the expression
+it was given count for the whole statement: `#[allow(unused_must_use)] $e`
+silences the lint.
+
 ### rust-items-and-patterns boundary
 
 rust-expressions supports the type and pattern atoms its body grammar needs. Types include

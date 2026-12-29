@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-attribute-targets-and-forms/main.rs",
+  "source_sha256": "174e9b1b82442621cfde8096c3677571ccc58dbc60de5b0745e0a41e3f376759",
+  "opponents": [
+    {
+      "cfg": "parameter",
+      "oracle": "`#[must_use]` attribute cannot be used on function params"
+    },
+    {
+      "cfg": "pointer",
+      "oracle": "`#[inline]` attribute cannot be used on function params"
+    },
+    {
+      "cfg": "comment",
+      "oracle": "documentation comments cannot be applied to function parameters"
+    },
+    {
+      "cfg": "inner",
+      "oracle": "`#[no_link]` attribute cannot be used on functions"
+    },
+    {
+      "cfg": "method",
+      "oracle": "`#[used]` attribute cannot be used on inherent methods: `#[used]` requires a static definition"
+    },
+    {
+      "cfg": "handler",
+      "oracle": "found duplicate lang item `panic_impl`, which `std` defines"
+    },
+    {
+      "cfg": "delimiters",
+      "oracle": "wrong delimiters of the `doc` attribute's list"
+    },
+    {
+      "cfg": "braces",
+      "oracle": "derive requires a parenthesized path list"
+    },
+    {
+      "cfg": "unknown",
+      "oracle": "cannot find attribute `course` in this scope"
+    },
+    {
+      "cfg": "alias",
+      "oracle": "`#[doc(alias = ..)]` isn't allowed on inherent impl blocks"
+    },
+    {
+      "cfg": "closure",
+      "oracle": "`#[track_caller]` on closures is currently unstable"
+    }
+  ],
+  "stdout": "at 7 1 9\ntrue 3\n4 true\n"
+}
