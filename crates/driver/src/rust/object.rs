@@ -148,6 +148,41 @@ pub fn around(platform: Platform, metadata: &[u8], kept: bool) -> (Vec<u8>, Vec<
     (out, after)
 }
 
+/// The bytes that `object` holds, if it is [`around`] some.
+pub fn content(object: &[u8]) -> Option<&[u8]> {
+    const HEADER: usize = 64;
+    let word = |bytes: &[u8], at: usize| {
+        let word = bytes.get(at..at + 8)?.try_into().ok()?;
+        usize::try_from(u64::from_le_bytes(word)).ok()
+    };
+    if object.starts_with(OBJECT) {
+        // The one section, whose record follows that of none.
+        let record = object.get(word(object, 0x28)?..)?.get(HEADER..)?;
+        let (at, length) = (word(record, 0x18)?, word(record, 0x20)?);
+        let (content, names) = object.get(at..)?.split_at_checked(length)?;
+        let own = at == HEADER && names.strip_prefix(b"\0")?.starts_with(SECTION.as_bytes());
+        return own.then_some(content);
+    }
+    let empty = module_before(0);
+    let (before, mut rest) = object.split_at_checked(empty.len() - 2 - SECTION.len())?;
+    if !empty.starts_with(before) {
+        return None;
+    }
+    // How long the custom section is.
+    let (mut length, mut shift) = (0, 0);
+    loop {
+        let byte = *rest.split_off_first()?;
+        length |= usize::from(byte & 0x7f).checked_shl(shift)?;
+        shift += 7;
+        if byte & 0x80 == 0 {
+            break;
+        }
+    }
+    let whole = (rest.len() == length).then_some(rest)?;
+    let content = whole.strip_prefix(&[SECTION.len() as u8])?;
+    content.strip_prefix(SECTION.as_bytes())
+}
+
 /// What precedes `length` bytes of metadata in a relocatable WebAssembly
 /// module whose last section holds them: a linker takes a module only with a
 /// section `linking`, here one that lists nothing.
@@ -239,7 +274,7 @@ impl Elf<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{HOST, Platform, RUST, around, bind_personality, definitions};
+    use super::{HOST, Platform, RUST, around, bind_personality, content, definitions};
     use urc_frontend_rust::metadata::extent::Extent;
 
     #[test]
@@ -258,6 +293,23 @@ mod tests {
             std::fs::remove_file(&path).unwrap();
             assert!(found == Ok(metadata.clone()), "{}", platform.name());
             assert!(short.is_err(), "{}", platform.name());
+        }
+    }
+
+    #[test]
+    fn an_object_gives_back_what_it_holds() {
+        for (platform, length) in Platform::ALL
+            .into_iter()
+            .flat_map(|platform| [0, 1, 200, 70_000].map(|length| (platform, length)))
+        {
+            let held: Vec<u8> = (0..length).map(|at| at as u8).collect();
+            let (before, after) = around(platform, &held, false);
+            let object = [&before[..], &held, &after].concat();
+            assert_eq!(content(&object), Some(&held[..]), "{}", platform.name());
+            for short in [0, 7, 20, before.len() - 1 + held.len() / 2] {
+                assert_eq!(content(&object[..short]), None, "{}", platform.name());
+            }
+            assert_eq!(content(&held), None);
         }
     }
 

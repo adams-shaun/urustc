@@ -1314,6 +1314,73 @@
       ],
       "status": 0,
       "compare": "status"
+    },
+    {
+      "name": "link-library-missing",
+      "base": "direct",
+      "files": [
+        "staticlib/given.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "-lstatic=inside",
+            "staticlib/given.rs"
+          ],
+          "status": 1
+        }
+      ],
+      "compare": "status"
+    },
+    {
+      "name": "link-library-left-out",
+      "base": "direct",
+      "files": [
+        "staticlib/inside.c",
+        "staticlib/beside.c",
+        "staticlib/wrap.rs",
+        "staticlib/wrapped.rs"
+      ],
+      "steps": [
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/inside.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libinside.a",
+            "inside.o"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "-Lnative=.",
+            "staticlib/wrap.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=cdylib",
+            "--extern=wrap=libwrap.rlib",
+            "staticlib/wrapped.rs"
+          ],
+          "status": 1
+        }
+      ],
+      "compare": "status"
     }
   ],
   "direct": [
@@ -2585,6 +2652,408 @@
         },
         {
           "program": "renamed",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "link-carried",
+      "files": [
+        "staticlib/inside.c",
+        "staticlib/enrol.c",
+        "staticlib/above.c",
+        "staticlib/carried.rs",
+        "staticlib/carrier.rs",
+        "staticlib/shown.rs",
+        "staticlib/carried.c"
+      ],
+      "steps": [
+        {
+          "tool": "cc",
+          "args": [
+            "-fPIC",
+            "-c",
+            "staticlib/inside.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libinside.a",
+            "inside.o"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "-fPIC",
+            "-c",
+            "staticlib/enrol.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libenrol.a",
+            "enrol.o"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/above.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libabove.a",
+            "above.o"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "-Lnative=.",
+            "staticlib/carried.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Lnative=.",
+            "--extern=carried=libcarried.rlib",
+            "-o",
+            "plain",
+            "staticlib/carrier.rs"
+          ],
+          "status": 0,
+          "remove": [
+            "libinside.a",
+            "libenrol.a",
+            "inside.o",
+            "enrol.o",
+            "above.o"
+          ]
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Lnative=.",
+            "-Copt-level=3",
+            "--extern=carried=libcarried.rlib",
+            "-o",
+            "fast",
+            "staticlib/carrier.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=staticlib,cdylib",
+            "--extern=carried=libcarried.rlib",
+            "--print=native-static-libs=needs",
+            "staticlib/shown.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/carried.c",
+            "libshown.a",
+            "@needs",
+            "-o",
+            "with_archive"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/carried.c",
+            "-L.",
+            "-l:libshown.so",
+            "-Wl,-rpath,$ORIGIN",
+            "-o",
+            "with_shared"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "plain",
+          "status": 0
+        },
+        {
+          "program": "fast",
+          "status": 0
+        },
+        {
+          "program": "with_archive",
+          "status": 0
+        },
+        {
+          "program": "with_shared",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "link-carried-given",
+      "files": [
+        "staticlib/inside.c",
+        "staticlib/given.rs",
+        "staticlib/user.rs"
+      ],
+      "steps": [
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/inside.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libinside.a",
+            "inside.o"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "-Lnative=.",
+            "-lstatic=inside",
+            "staticlib/given.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--extern=given=libgiven.rlib",
+            "-o",
+            "program",
+            "staticlib/user.rs"
+          ],
+          "status": 0,
+          "remove": [
+            "libinside.a",
+            "inside.o"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "program": "program",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "link-carried-again",
+      "files": [
+        "staticlib/inside.c",
+        "staticlib/later.c",
+        "staticlib/given.rs",
+        "staticlib/user.rs"
+      ],
+      "steps": [
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/inside.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libinside.a",
+            "inside.o"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/later.c"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "-Cincremental=kept",
+            "-Lnative=.",
+            "-lstatic=inside",
+            "staticlib/given.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--extern=given=libgiven.rlib",
+            "-Cincremental=kept",
+            "-o",
+            "early",
+            "staticlib/user.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libinside.a",
+            "later.o"
+          ],
+          "status": 0,
+          "remove": [
+            "libinside.a"
+          ]
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "-Cincremental=kept",
+            "-Lnative=.",
+            "-lstatic=inside",
+            "staticlib/given.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--extern=given=libgiven.rlib",
+            "-Cincremental=kept",
+            "-o",
+            "late",
+            "staticlib/user.rs"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "early",
+          "status": 0
+        },
+        {
+          "program": "late",
+          "status": 0
+        }
+      ],
+      "private": [
+        "kept"
+      ]
+    },
+    {
+      "name": "link-left-out",
+      "files": [
+        "staticlib/inside.c",
+        "staticlib/beside.c",
+        "staticlib/wrap.rs",
+        "staticlib/wrapped.rs",
+        "staticlib/wrapped.c"
+      ],
+      "steps": [
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/inside.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libinside.a",
+            "inside.o"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "-c",
+            "staticlib/beside.c"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "ar",
+          "args": [
+            "rcs",
+            "libbeside.a",
+            "beside.o"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=rlib",
+            "-Lnative=.",
+            "staticlib/wrap.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=cdylib",
+            "-Lnative=.",
+            "--extern=wrap=libwrap.rlib",
+            "staticlib/wrapped.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "staticlib/wrapped.c",
+            "-L.",
+            "-l:libwrapped.so",
+            "-Wl,-rpath,$ORIGIN",
+            "-o",
+            "program"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "program",
           "status": 0
         }
       ]

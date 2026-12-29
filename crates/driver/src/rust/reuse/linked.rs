@@ -19,13 +19,14 @@ use urc_frontend_rust::metadata::link::{Link, NativeLibrary};
 use urc_frontend_rust::metadata::pack::hash;
 use urc_frontend_rust::metadata::wire::{Malformed, Reader, WResult, Writer};
 
+use super::super::bundle::Packed;
 use super::super::link::{self, Inputs};
 use super::super::options::Options;
 use super::record::{read_stat, read_wide, stat, wide};
 use super::store::Store;
 
 /// The first bytes of a note. The last one is the format's version.
-const MAGIC: &[u8; 8] = b"urclink\x02";
+const MAGIC: &[u8; 8] = b"urclink\x03";
 
 /// Folders where a linker looks by itself. A new file in one can hide the
 /// library that it took before.
@@ -67,6 +68,7 @@ pub struct Plan {
     pub kept: Vec<String>,
     pub exports: Vec<String>,
     pub native: Vec<NativeLibrary>,
+    pub packed: Vec<Packed>,
 }
 
 /// What is known about a file that a linker wrote.
@@ -264,6 +266,11 @@ impl Note {
                 ..Link::default()
             };
             contract.write(&mut w);
+            w.u32(plan.packed.len() as u32);
+            for packed in &plan.packed {
+                w.str(packed.archive.to_str()?);
+                w.str(&packed.member);
+            }
         }
         let end = hash(&[&w.buf]);
         wide(&mut w, end);
@@ -294,12 +301,20 @@ impl Note {
                     let n = r.count(4)?;
                     let archives = r.list(n, |r| Ok(r.str()?.into()))?;
                     let contract = Link::read(r)?;
+                    let n = r.count(8)?;
+                    let packed = r.list(n, |r| {
+                        Ok(Packed {
+                            archive: r.str()?.into(),
+                            member: r.str()?.to_owned(),
+                        })
+                    })?;
                     Some(Plan {
                         key,
                         archives,
                         kept: contract.kept,
                         exports: contract.exports,
                         native: contract.libraries,
+                        packed,
                     })
                 }
             },
@@ -401,6 +416,7 @@ mod tests {
                 archives: std::slice::from_ref(&self.archive),
                 kept: &[],
                 native: &[],
+                packed: &[],
                 provided: "".as_ref(),
             };
             let runs = || fs::read_to_string(self.beside("runs")).map_or(0, |text| text.len());
@@ -522,6 +538,10 @@ mod tests {
                     name: "z".into(),
                     as_needed: true,
                     ..NativeLibrary::default()
+                }],
+                packed: vec![Packed {
+                    archive: "/deps/libb.rlib".into(),
+                    member: "libz.a".into(),
                 }],
             }),
         };

@@ -7,6 +7,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use super::bundle::Packed;
 use super::options::{CrateType, NativeLibrary, Options, Print, Strip};
 use super::{platform, queries};
 use urc_frontend_rust::configuration::Platform;
@@ -27,8 +28,11 @@ pub struct Inputs<'i> {
     pub archives: &'i [PathBuf],
     /// The statics the crates keep with `#[used]`.
     pub kept: &'i [String],
-    /// The native libraries that the crates name, dependents first.
+    /// The native libraries that the crates name, dependents first, but for
+    /// those that the archives have in them.
     pub native: &'i [NativeLibrary],
+    /// Those of the others that are linked whole.
+    pub packed: &'i [Packed],
     /// The folder of the libraries that come with the compiler
     /// ([`super::libraries::Set::provided`]).
     pub provided: &'i Path,
@@ -81,6 +85,9 @@ pub fn run(
     std::fs::create_dir_all(&folder)
         .map_err(|error| format!("cannot create {}: {error}", folder.display()))?;
     let linked = write(&object, inputs.object).and_then(|()| {
+        for (at, packed) in inputs.packed.iter().enumerate() {
+            write(&unpacked(&object, at, packed), &packed.read()?)?;
+        }
         let mut args = arguments(options, inputs, &object);
         if let Some(metadata) = inputs.interface {
             let (before, after) = super::object::around(options.platform, metadata, true);
@@ -185,7 +192,7 @@ pub fn exports<'a>(options: &Options, inputs: &'a Inputs<'a>) -> Result<Cow<'a, 
         .iter()
         .filter(|library| library.export_symbols)
     {
-        let path = find(options, inputs, library)?;
+        let path = find((options, inputs.provided), library)?;
         let explained = |why: String| {
             let name = &library.name;
             format!("failed to process C static library `{name}`: {why}")
@@ -205,21 +212,30 @@ pub fn exports<'a>(options: &Options, inputs: &'a Inputs<'a>) -> Result<Cow<'a, 
     Ok(all)
 }
 
-/// The file of the static `library`, in the folders that `-L` names or among
-/// the libraries that come with the compiler.
-pub fn find(
-    options: &Options,
-    inputs: &Inputs<'_>,
-    library: &NativeLibrary,
-) -> Result<PathBuf, String> {
-    let name = match library.verbatim {
+/// The name of the static `library`'s file.
+pub fn file_name(library: &NativeLibrary) -> String {
+    match library.verbatim {
         true => library.name.clone(),
         false => format!("lib{}.a", library.name),
-    };
+    }
+}
+
+/// Where the static `library` can be, in order: the folders that `-L` names,
+/// and the libraries that come with the compiler, which are `provided`.
+pub fn places<'a>(
+    (options, provided): (&'a Options, &'a Path),
+    library: &NativeLibrary,
+) -> impl Iterator<Item = PathBuf> + use<'a> {
+    let name = file_name(library);
     let folders = options.native_search.iter().map(PathBuf::as_path);
-    let mut paths = folders
-        .chain([inputs.provided])
-        .map(|folder| folder.join(&name));
+    folders
+        .chain([provided])
+        .map(move |folder| folder.join(&name))
+}
+
+/// The file of the static `library`: the first of its [`places`] with one.
+pub fn find(at: (&Options, &Path), library: &NativeLibrary) -> Result<PathBuf, String> {
+    let mut paths = places(at, library);
     paths.find(|path| path.is_file()).ok_or_else(|| {
         format!(
             "could not find native static library `{}`, perhaps an -L flag is missing?",
@@ -283,6 +299,13 @@ fn spawn(options: &Options, args: Vec<OsString>) -> Result<(), String> {
     ))
 }
 
+/// Where the library `packed` is during a link, the one `at` this place:
+/// beside the unit's `object`.
+fn unpacked(object: &Path, at: usize, packed: &Packed) -> PathBuf {
+    object.with_file_name(format!("{at}-{}", packed.member))
+}
+
+/// The linker's arguments for `inputs`, whose object is in the file `object`.
 pub fn arguments(options: &Options, inputs: &Inputs<'_>, object: &Path) -> Vec<OsString> {
     let codegen = &options.codegen;
     let mut args: Vec<OsString> = Vec::new();
@@ -301,6 +324,11 @@ pub fn arguments(options: &Options, inputs: &Inputs<'_>, object: &Path) -> Vec<O
     // The libraries call one another both ways: `core` panics in `std`.
     args.push("-Wl,--start-group".into());
     args.extend(inputs.archives.iter().map(|path| path.clone().into()));
+    for (at, packed) in inputs.packed.iter().enumerate() {
+        args.push("-Wl,--whole-archive".into());
+        args.push(unpacked(object, at, packed).into());
+        args.push("-Wl,--no-whole-archive".into());
+    }
     args.push("-Wl,--end-group".into());
     args.push("-o".into());
     args.push(inputs.output.into());
@@ -397,6 +425,7 @@ mod tests {
             archives: &["l.rlib".into()],
             kept: &["k".into()],
             native: &[whole, shared.clone()],
+            packed: &[],
             provided: "".as_ref(),
         };
         let shown: Vec<_> = (arguments(&options, &inputs, "p.o".as_ref()).iter())
@@ -422,6 +451,7 @@ mod tests {
             archives: &[],
             kept: &[],
             native: &[],
+            packed: &[],
             provided: "".as_ref(),
         };
         let shown: Vec<_> = (arguments(&options, &inputs, "dir,a/unit.o".as_ref()).iter())

@@ -256,6 +256,7 @@ impl Reuse {
                 archives: &plan.archives,
                 kept: &plan.kept,
                 native: &plan.native,
+                packed: &plan.packed,
                 provided,
             };
             let interface = match kind {
@@ -384,6 +385,7 @@ impl Reuse {
             kept: inputs.kept.to_vec(),
             exports: inputs.exports.unwrap_or_default().to_vec(),
             native: inputs.native.to_vec(),
+            packed: inputs.packed.to_vec(),
         });
         let note = self.store.link(output);
         let holds = match (&parts, &note) {

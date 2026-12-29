@@ -398,8 +398,10 @@ pub struct LinkPlan {
     /// Concrete native artifacts (`.rlib` and `.so`) to pass to the linker,
     /// dependents first.
     pub inputs: Vec<PathBuf>,
-    /// Indices into `needed` of crates linked statically into this unit.
+    /// Indices into `needed` of crates linked statically into this unit, and
+    /// the archive of each.
     pub static_crates: Vec<usize>,
+    pub archives: Vec<PathBuf>,
     /// Per graph crate (`0..graph_len`), how this unit linked it (embedded in
     /// `section::DYLIB_DEPS` when linking a `dylib`).
     pub dep_formats: Vec<DepLink>,
@@ -650,8 +652,11 @@ fn solve_plan(
     if !prefer_dynamic && !any_explicit_dyn && resolved.iter().all(|c| c.rlib.is_some()) {
         let mut inputs = Vec::with_capacity(n);
         let mut static_crates = Vec::with_capacity(n);
+        let mut archives = Vec::with_capacity(n);
         for (i, (krate, cand)) in needed.iter().zip(resolved.iter()).enumerate() {
-            inputs.push(cand.rlib.clone().expect("checked"));
+            let archive = cand.rlib.clone().expect("checked");
+            archives.push(archive.clone());
+            inputs.push(archive);
             static_crates.push(i);
             if (krate.at as usize) < dep_formats.len() {
                 dep_formats[krate.at as usize] = DepLink::Static;
@@ -661,6 +666,7 @@ fn solve_plan(
             needed,
             inputs,
             static_crates,
+            archives,
             dep_formats,
         });
     }
@@ -833,6 +839,7 @@ fn solve_plan(
 
     let mut inputs = Vec::with_capacity(n);
     let mut static_crates = Vec::new();
+    let mut archives = Vec::new();
     for i in 0..n {
         let at = needed[i].at as usize;
         if want_dynamic[i] {
@@ -841,7 +848,9 @@ fn solve_plan(
                 dep_formats[at] = DepLink::Dynamic;
             }
         } else if local_static[i] {
-            inputs.push(resolved[i].rlib.as_ref().expect("checked").clone());
+            let archive = resolved[i].rlib.clone().expect("checked");
+            archives.push(archive.clone());
+            inputs.push(archive);
             static_crates.push(i);
             if at < dep_formats.len() {
                 dep_formats[at] = DepLink::Static;
@@ -854,6 +863,7 @@ fn solve_plan(
         needed,
         inputs,
         static_crates,
+        archives,
         dep_formats,
     })
 }

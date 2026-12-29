@@ -2,6 +2,8 @@
 //! objects, a static library's the objects of many. The symbol index lets the
 //! linker select only the members it needs.
 
+use std::borrow::Cow;
+
 use super::object;
 use urc_common::archive_h;
 use urc_common::compat::byte_string::ByteString;
@@ -15,7 +17,7 @@ const OBJECT: &str = "unit.o";
 pub struct Entry<'e> {
     pub name: String,
     /// Its bytes, one part after another.
-    pub parts: Vec<&'e [u8]>,
+    pub parts: Vec<Cow<'e, [u8]>>,
     /// The symbols that a linker takes it for.
     pub defines: Vec<Vec<u8>>,
 }
@@ -26,9 +28,15 @@ impl Entry<'_> {
     }
 }
 
-/// The archive of a library's `metadata` and `code`.
-pub fn library(platform: Platform, metadata: &[u8], code: &[u8]) -> Result<Vec<u8>, String> {
-    with_members(platform, metadata, code, &[])
+/// The archive of a library's `metadata` and `code`, with the members of its
+/// native libraries `beside` them ([`super::bundle`]).
+pub fn library(
+    platform: Platform,
+    metadata: &[u8],
+    code: &[u8],
+    beside: Vec<Entry<'_>>,
+) -> Result<Vec<u8>, String> {
+    with_members(platform, metadata, (code, &[]), beside)
 }
 
 /// The archive of a library whose object is in several members: `code`, and
@@ -36,19 +44,19 @@ pub fn library(platform: Platform, metadata: &[u8], code: &[u8]) -> Result<Vec<u
 pub fn with_members(
     platform: Platform,
     metadata: &[u8],
-    code: &[u8],
-    members: &[Vec<u8>],
+    (code, members): (&[u8], &[Vec<u8>]),
+    beside: Vec<Entry<'_>>,
 ) -> Result<Vec<u8>, String> {
     // An object of its own, as linkers read every member as one.
     let (before, after) = object::around(platform, metadata, false);
     let mut entries = vec![Entry {
         name: MEMBER.to_owned(),
-        parts: vec![&before, metadata, &after],
+        parts: vec![before.into(), metadata.into(), after.into()],
         defines: Vec::new(),
     }];
     let object = |name: String, bytes| Entry {
         name,
-        parts: vec![bytes],
+        parts: vec![Cow::Borrowed(bytes)],
         defines: (object::definitions(bytes).iter())
             .map(|name| name.to_vec())
             .collect(),
@@ -56,6 +64,7 @@ pub fn with_members(
     entries.push(object(OBJECT.to_owned(), code));
     let parts = members.iter().enumerate();
     entries.extend(parts.map(|(i, bytes)| object(format!("part{i}.o"), bytes)));
+    entries.extend(beside);
     write(&entries)
 }
 
@@ -105,9 +114,9 @@ pub fn write(entries: &[Entry<'_>]) -> Result<Vec<u8>, String> {
     }
     let mut out = Vec::with_capacity(offset);
     out.extend_from_slice(ARCHIVE);
-    member(&mut out, "/", &[&table]);
+    member(&mut out, "/", &[table.into()]);
     if !long.is_empty() {
-        member(&mut out, "//", &[&long]);
+        member(&mut out, "//", &[long.into()]);
     }
     for (entry, name) in entries.iter().zip(&names) {
         member(&mut out, name, &entry.parts);
@@ -118,7 +127,7 @@ pub fn write(entries: &[Entry<'_>]) -> Result<Vec<u8>, String> {
 
 /// Appends member `name`: name, time, owner, group, mode, size and the
 /// header's end, then its bytes in `parts`, padded to an even length.
-fn member(out: &mut Vec<u8>, name: &str, parts: &[&[u8]]) {
+fn member(out: &mut Vec<u8>, name: &str, parts: &[Cow<'_, [u8]>]) {
     let length: usize = parts.iter().map(|part| part.len()).sum();
     let header = format!(
         "{name:<16}{:<12}{:<6}{:<6}{:<8}{length:<10}`\n",
@@ -214,7 +223,7 @@ mod tests {
 
     #[test]
     fn members_are_even() {
-        let bytes = library(Platform::X86_64Linux, b"xyz", b"").unwrap();
+        let bytes = library(Platform::X86_64Linux, b"xyz", b"", Vec::new()).unwrap();
         // The index has no symbol: its count alone.
         assert_eq!(&bytes[8..10], b"/ ");
         assert_eq!(&bytes[72..82], b"lib.rmeta/");
@@ -230,7 +239,7 @@ mod tests {
     fn members_read_back() {
         let entry = |name: &str, bytes: &'static [u8], defines: &[&str]| Entry {
             name: name.into(),
-            parts: vec![bytes],
+            parts: vec![bytes.into()],
             defines: defines.iter().map(|name| name.as_bytes().into()).collect(),
         };
         let bytes = write(&[

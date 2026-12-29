@@ -498,11 +498,27 @@ With `-C incremental` the archive is also [made again](../../validation/suite/ru
 when only a dependency changed. [rust-aarch64](../rust-aarch64/README.md) and
 [rust-wasi](../rust-wasi/README.md) have a C program for their targets.
 
+An `rlib` carries the C libraries of its crate in the same way. Whoever uses
+[the crate](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/carried.rs) needs
+neither the files nor `-L`:
+
+- Look for the library when you write the `rlib`, first in the folders of `-L`. If it isn't
+  there, report that. Its objects become members, and the archive's index has their symbols.
+- A link with the `rlib` doesn't name the library again.
+- With `+whole-archive` the linker has to take every object. It can't tell those of the
+  library from the others, so put the library into the `rlib` as one member. Before a link,
+  write it to a file again and name that between `--whole-archive` and
+  `--no-whole-archive`. A linker shouldn't mistake the member for an object: wrap it in one,
+  as you do with `lib.rmeta`.
+- With `-C incremental`, [another version of the C library](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/later.c)
+  makes the `rlib` out of date. So does a library of the same name that appears in an
+  earlier folder.
+
 The modifiers of `#[link]` and `-l` change what the linker does with a C library:
 
 | Modifier | Effect |
 | --- | --- |
-| `-bundle` | A static library doesn't contain the C library. Whoever links it names both |
+| `-bundle` | An `rlib` or static library doesn't contain the C library. Whoever links it names both |
 | `+whole-archive` | Every object is linked, even one that [only registers itself](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/enrol.c) |
 | `+verbatim` | The name is a file name, without `lib` before it or `.a` after it |
 | `+export-symbols` | A `cdylib` [shows the library's functions](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/relay.rs) as its own |

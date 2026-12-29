@@ -164,6 +164,11 @@ failing case keeps its folders for diagnosis.
   - `link-*`: an object that [only registers itself](direct/staticlib/enrol.c)
     counts how much of an archive the program has under each modifier of
     `#[link]` and `-l`, and `-l` gives a library another name
+  - `link-carried*`: a [crate](direct/staticlib/carried.rs) has two C libraries
+    in its `rlib`, one of them whole. Their files are gone when programs and
+    libraries for C are linked with it. A build script's `-l` does the same,
+    and `-C incremental` notices a new version of the C library.
+    `link-left-out` still needs the file of a library with `-bundle`
   - `cdylib-shows-its-parts`: a C program calls functions of a dependency
     and of a C library through a shared library
   - `cdylib-shares-statics`: a [C program](direct/staticlib/panel.c) changes the
@@ -315,7 +320,7 @@ rustc's errors for unstable and removed options stay errors.
 | `-o`, `--out-dir` | same | required | |
 | `--extern NAME[=PATH]` | same | required | A compiled library at `.rlib`/`.rmeta`, or a macro host at `.so`. The `priv:` and `noprelude:` modifiers are unstable errors |
 | `-L [KIND=]PATH` | same | required | `framework` is an Apple-only error, as in rustc |
-| `-l [KIND[:MODIFIERS]=]NAME[:RENAME]` | same | required | `static` and `dylib` with `bundle`, `verbatim`, `whole-archive` and `export-symbols` reach the host link. `framework` is an error, and so is `as-needed` on the stable channel |
+| `-l [KIND[:MODIFIERS]=]NAME[:RENAME]` | same | required | `static` and `dylib` with `bundle`, `verbatim`, `whole-archive` and `export-symbols` reach the host link. An `rlib` or `staticlib` contains a `static` one, except with `-bundle`. `framework` is an error, and so is `as-needed` on the stable channel |
 | `--target` | same | required | Only `x86_64-unknown-linux-gnu`; reject any other tuple or target file by name |
 | `--sysroot` | same | required | Your RustGM sysroot |
 | `-A`, `-W`, `--force-warn`, `-D`, `-F` and long forms | same | required | Tool lints such as `clippy::` are accepted, as rustc accepts them |

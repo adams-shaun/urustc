@@ -83,19 +83,19 @@ impl Module {
         Ok(())
     }
 
-    /// Adds the objects of the archive `bytes`, but for the member `apart`:
+    /// Adds the objects of the archive `bytes`, but for the members `apart`:
     /// each is linked where another needs it, or `whole` ones all.
     pub fn archive(
         &mut self,
         name: &str,
         bytes: &[u8],
-        apart: &str,
+        apart: &[&str],
         whole: bool,
     ) -> Result<(), String> {
         let first = self.0.objects.len();
         let mut add = || {
             let path = ByteString::from_bytes(name.as_bytes())?;
-            let wanted = |member: &[u8]| member != apart.as_bytes();
+            let wanted = |member: &[u8]| apart.iter().all(|name| member != name.as_bytes());
             chosen_objects(bytes, &path, &mut self.0.objects, wanted)
         };
         add().map_err(explained)?;

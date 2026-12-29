@@ -8,6 +8,7 @@
 //! Diagnostics go through [`report`] in rustc's forms.
 
 mod archive;
+mod bundle;
 pub mod cargo;
 mod census;
 mod emit;
@@ -48,6 +49,7 @@ use urc_frontend_rust::lints::commandline::CommandLine;
 use urc_frontend_rust::root::Attributes;
 use urc_frontend_rust::session::Entrance;
 
+use bundle::Packed;
 use files::Root;
 use libraries::Set;
 use options::{CrateType, Emit, NativeLibrary, Options};
@@ -269,8 +271,8 @@ fn build(
         unit.wants.trace = true;
         report::keep();
     }
-    let outcome = unit::compile(&unit, &set);
-    let mut written = write(outputs, types, &outcome);
+    let mut outcome = unit::compile(&unit, &set);
+    let mut written = write((options, &set.provided()), outputs, types, &mut outcome);
     if let Some(reuse) = &mut reuse
         && outcome.checked
         && written.is_ok()
@@ -297,7 +299,12 @@ fn build(
 
 /// Writes the outputs `outcome` has but for those that are linked: dep-info
 /// once names resolved, the others when the crate has no error.
-fn write(outputs: &Outputs<'_>, types: &[CrateType], outcome: &Outcome) -> Result<(), String> {
+fn write(
+    (options, provided): (&Options, &Path),
+    outputs: &Outputs<'_>,
+    types: &[CrateType],
+    outcome: &mut Outcome,
+) -> Result<(), String> {
     if outcome.resolved && outputs.wants(Emit::DepInfo) {
         let text = outputs.dependencies(&outcome.reads);
         outputs::write(&outputs.dep_info(), text.as_bytes(), Emit::DepInfo)?;
@@ -320,7 +327,13 @@ fn write(outputs: &Outputs<'_>, types: &[CrateType], outcome: &Outcome) -> Resul
         outputs::write(&outputs.metadata(), &outcome.metadata, Emit::Metadata)?;
     }
     if outputs.wants(Emit::Link) && types.contains(&CrateType::Rlib) {
-        let archive = archive::library(outputs.platform(), &outcome.metadata, &outcome.code)?;
+        let platform = outputs.platform();
+        let sources = bundle::sources((options, provided), &outcome.link.libraries)?;
+        let beside = bundle::members(platform, &sources)?;
+        if let Some(trace) = &mut outcome.trace {
+            bundle::record(trace, (options, provided), &sources);
+        }
+        let archive = archive::library(platform, &outcome.metadata, &outcome.code, beside)?;
         outputs::write(&outputs.linked(CrateType::Rlib), &archive, Emit::Link)?;
     }
     Ok(())
@@ -382,10 +395,18 @@ fn link(
         _ => return Err(allocator::MULTIPLE.into()),
     }
     let own = &outcome.link.libraries;
-    let theirs = plan.static_crates.iter();
-    let theirs = theirs.flat_map(|&i| plan.needed[i].link.libraries.iter().cloned());
+    let theirs = plan.static_crates.iter().zip(&plan.archives);
+    let theirs = theirs.flat_map(|(&i, archive)| {
+        let libraries = plan.needed[i].link.libraries.iter();
+        libraries.map(move |library| (library, archive))
+    });
+    let packed: Vec<_> = (theirs.clone())
+        .filter_map(|(library, archive)| Packed::of(library, archive))
+        .collect();
     // A crate shows the symbols of its own libraries alone.
     let theirs: Vec<_> = theirs
+        .filter(|(library, _)| !bundle::is_bundled(library))
+        .map(|(library, _)| library.clone())
         .map(|library| NativeLibrary {
             export_symbols: false,
             ..library
@@ -427,6 +448,7 @@ fn link(
         archives: &plan.inputs,
         kept: &kept,
         native: &native,
+        packed: &packed,
         provided: &set.provided(),
     };
     // Whether the crates alone decide what is linked: not what else a folder

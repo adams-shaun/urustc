@@ -100,17 +100,26 @@ pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, Strin
     module.object("the crate's object", inputs.object.to_vec())?;
     for path in inputs.archives {
         let (name, bytes) = read(path.clone())?;
-        module.archive(&name, &bytes, MEMBER, false)?;
+        let packed = inputs
+            .packed
+            .iter()
+            .filter(|packed| packed.archive == *path);
+        let mut apart = vec![MEMBER];
+        apart.extend(packed.map(|packed| packed.member.as_str()));
+        module.archive(&name, &bytes, &apart, false)?;
+    }
+    for packed in inputs.packed {
+        module.archive(&packed.member, &packed.read()?, &[], true)?;
     }
     for library in inputs.native.iter().filter(|library| !library.is_argument) {
         let path = folders.library(library)?;
         let (name, bytes) = read(path)?;
-        module.archive(&name, &bytes, MEMBER, library.whole_archive)?;
+        module.archive(&name, &bytes, &[], library.whole_archive)?;
     }
     for path in asked.files {
         let (name, bytes) = read(path)?;
         if bytes.starts_with(ARCHIVE) {
-            module.archive(&name, &bytes, MEMBER, false)?;
+            module.archive(&name, &bytes, &[MEMBER], false)?;
         } else {
             module.object(&name, bytes)?;
         }

@@ -192,7 +192,12 @@ fn compile(
         return Ok(false);
     };
     let metadata = files.metadata.unwrap_or_default();
-    let bytes = archive::with_members(set.platform, &metadata, &object.bytes, &object.members);
+    let bytes = archive::with_members(
+        set.platform,
+        &metadata,
+        (&object.bytes, &object.members),
+        Vec::new(),
+    );
     let written =
         bytes.and_then(|bytes| outputs::write(&set.archive(library.name), &bytes, Emit::Link));
     match written {
