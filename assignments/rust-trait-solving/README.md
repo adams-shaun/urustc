@@ -687,6 +687,14 @@ The pointer inside a `Vec` or a `NonNull` has a pattern type, which no
 implementation names: it has the auto traits of the pointer that it restricts.
 Every proof that walks through a type's parts needs this rule.
 
+When two headers meet, an auto trait condition keeps them apart only if
+[a part of the type](../../validation/suite/rust-trait-solving/tests/spec/hosted-auto-traits-refute-by-parts/main.rs) can never have the
+trait. With `impl<T: Send> Describe for T`, a struct that holds a type of your crate with
+`impl !Send`, or an object that does not name `Send`, may have an impl of its
+own. One that holds a `*const u8` may not: only the library's crate decides
+whether pointers are `Send`, and a later version could change it. Most structs
+have no part that refutes the trait, so their impls overlap.
+
 Coherence asks whether headers can coexist, separately from whether a particular
 caller proves their predicates. Missing implementations in the current registry
 are not general negative evidence about other compatible implementations. Preserve

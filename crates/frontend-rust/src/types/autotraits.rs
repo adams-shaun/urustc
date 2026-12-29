@@ -868,16 +868,6 @@ impl super::Typed {
             }
             kids.clear();
             match kind {
-                TyKind::Tuple(list) => kids.extend_from_slice(self.types.list(list)),
-                TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } | TyKind::Slice(elem) => {
-                    kids.push(elem)
-                }
-                TyKind::Pointer { pointee: e, .. } | TyKind::Reference { referent: e, .. } => {
-                    kids.push(e)
-                }
-                TyKind::Adt { def, args, targs } => {
-                    self.auto_fields(def, args, targs, &mut kids);
-                }
                 TyKind::Closure { id, targs, .. } => {
                     let shape = self.types.closures[id as usize];
                     if shape.copy_fields {
@@ -903,7 +893,7 @@ impl super::Typed {
                     });
                 }
                 TyKind::Dynamic { .. } | TyKind::Foreign { .. } => return false,
-                _ => {}
+                _ => self.auto_parts(t, &mut kids),
             }
             stack.extend(kids.iter().rev().map(|&k| (def, k)));
         }
@@ -948,6 +938,22 @@ impl super::Typed {
             return true;
         }
         false
+    }
+
+    /// Adds the parts of `t` that decide whether an auto trait holds for it,
+    /// which a written type shows.
+    pub(super) fn auto_parts(&mut self, t: TyId, kids: &mut Vec<TyId>) {
+        match self.types.kind(t) {
+            TyKind::Tuple(list) => kids.extend_from_slice(self.types.list(list)),
+            TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } | TyKind::Slice(elem) => {
+                kids.push(elem)
+            }
+            TyKind::Pointer { pointee: e, .. } | TyKind::Reference { referent: e, .. } => {
+                kids.push(e)
+            }
+            TyKind::Adt { def, args, targs } => self.auto_fields(def, args, targs, kids),
+            _ => {}
+        }
     }
 
     /// Adds the components of aggregate `def` over `args` and `targs`: a

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-auto-traits-refute-by-parts/main.rs",
+  "source_sha256": "5dafbafbfda195f2eca067c4e1771f476c9262ed7b58277718514e563b7e7e3d",
+  "rustc_bootstrap": true,
+  "opponents": [
+    {
+      "cfg": "no_parts",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "unknown_part",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "generic_part",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "met_again",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "by_reference",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "inherent",
+      "oracle": "duplicate inherent method in overlapping implementations"
+    }
+  ],
+  "stdout": "sent 5\nholder 7\nshape of 4 sides\nborrowed 4\n1 3\nmarked 8\n2 true\n"
+}

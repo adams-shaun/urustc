@@ -5,6 +5,7 @@
 //! [`impl_binds`], [`may_unify`]) treats unbound parameters and
 //! projections as wildcards and never decides on regions.
 
+use super::autotraits::Rule;
 use super::features::Feature;
 use super::quantified::local_slot;
 use super::traits::{Lang, OVERLAP, TraitRef, Traits, head_key};
@@ -576,7 +577,75 @@ impl Cx<'_> {
             return self.features.any(Feature::WithNegativeCoherence)
                 && self.goal_negated(p.def, &goal, subst);
         }
-        let matching = self.matching_impls(p.def, &goal, subst);
+        if self.out.traits.is_auto(p.def)
+            && let &[subject] = &goal[..]
+        {
+            return self.auto_refuted((p.def, subject), subst, depth);
+        }
+        self.impls_refuted(p.def, &goal, subst, depth)
+    }
+
+    /// Whether auto trait goal `(def, subject)` cannot hold under `subst`: an
+    /// impl that names the type decides it, positive or negative, else its
+    /// parts do, of which one that is not known ([`Self::goal_known`]) refutes
+    /// nothing: the crate of `*const u8` may still make it `Send`. A goal met
+    /// again holds, as auto traits are coinductive.
+    fn auto_refuted(&mut self, goal: (u32, TyId), subst: &FxMap<u32, TyId>, depth: u32) -> bool {
+        let autos = self.out.traits.library_autos;
+        let mut stack = vec![goal];
+        let mut seen: FxMap<(u32, TyId), ()> = FxMap::default();
+        let mut parts = Vec::new();
+        while let Some((def, t)) = stack.pop() {
+            let t = self.resolve_param(t, subst);
+            if seen.len() > super::autoproof::AUTO_COMPONENTS
+                || seen.insert((def, t), ()).is_some()
+                || !self.goal_known(def, &[t], subst)
+            {
+                continue;
+            }
+            let kind = self.out.types.kind(t);
+            let index = autos.iter().position(|&d| d == def);
+            match index.and_then(|i| super::autotraits::library_rule(i, kind)) {
+                Some(Rule::Fails) => return true,
+                Some(Rule::Holds) => continue,
+                Some(Rule::Pointee(index)) => {
+                    stack.push((autos[index], super::autotraits::pointee(kind)));
+                    continue;
+                }
+                None => {}
+            }
+            // An object has the auto traits that its type names alone.
+            if let TyKind::Dynamic { .. } = kind {
+                match self.out.object_meets_auto(def, t) {
+                    true => continue,
+                    false => return true,
+                }
+            }
+            if self.out.traits.relevant(def, head_key(&self.out.types, t)) {
+                if self.goal_negated(def, &[t], subst)
+                    || self.impls_refuted(def, &[t], subst, depth)
+                {
+                    return true;
+                }
+                continue;
+            }
+            parts.clear();
+            self.with_records(|out| out.auto_parts(t, &mut parts));
+            stack.extend(parts.iter().map(|&part| (def, part)));
+        }
+        false
+    }
+
+    /// Whether no impl of trait `def` may hold for `goal`, a known one, under
+    /// `subst`.
+    fn impls_refuted(
+        &mut self,
+        def: u32,
+        goal: &[TyId],
+        subst: &FxMap<u32, TyId>,
+        depth: u32,
+    ) -> bool {
+        let matching = self.matching_impls(def, goal, subst);
         !matching.into_iter().any(|(c, binds)| {
             // An incomplete header match keeps the candidate alive
             // conservatively without refuting via partial bindings.
