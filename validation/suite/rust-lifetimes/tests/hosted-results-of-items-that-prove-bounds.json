@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-results-of-items-that-prove-bounds/main.rs",
+  "source_sha256": "a1cb46510634ddf189561ff1d940e43b07e1f8daf84cbcbfc941ef339daa3507",
+  "opponents": [
+    {
+      "cfg": "by_a_method",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "by_a_path",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "by_a_bound",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "unapplied",
+      "oracle": "no applicable method for this receiver"
+    },
+    {
+      "cfg": "own_lifetimes",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "long\nstatic\n5\n3\ntrue\n"
+}

@@ -169,6 +169,13 @@ Compare the pointer's type with the signature whose associated types have
 their values, since `F::Text<'a>` names no lifetime until it is `&'a str`. An
 array or a branch that joins two functions makes pointers of them too.
 
+A function item [that proves `F: Fn() -> R`](../../validation/suite/rust-lifetimes/tests/spec/hosted-results-of-items-that-prove-bounds/main.rs)
+gives `R` to somebody who relies on it. `R = PhantomData<&'b &'a ()>` says that
+`'a` outlives `'b`, so require the result to be well formed at the lifetimes
+chosen for the item. An associated type in the signature owes its clauses only
+where it has a value: `T::View<'x>` of a parameter `T` stays as it is, and
+`values.iter().map(T::view)` needs no `T: 'x`.
+
 `impl<T> Kept for &'static T` meets `trait Kept: 'static` because its header
 [implies `T: 'static`](../../validation/suite/rust-lifetimes/tests/spec/hosted-implementations-under-implied-bounds/main.rs).
 A function with the clause `&'static T: Kept` relies on it, so whoever calls

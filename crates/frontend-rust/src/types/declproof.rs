@@ -2151,9 +2151,15 @@ impl Cx<'_> {
         }
         // A source core's function items, pointers and closures.
         if let Some(holds) = self.source_callable_proves(trait_def, raw) {
+            if holds {
+                self.item_needs(env, raw);
+            }
             return Ok(holds);
         }
         if let Some((holds, future)) = self.async_callable_proves(trait_def, raw) {
+            if holds {
+                self.item_needs(env, raw);
+            }
             let known = self.suspension().future;
             let (Some(future), Some(known), true) = (future, known, holds) else {
                 return Ok(holds);

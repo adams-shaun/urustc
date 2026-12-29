@@ -353,12 +353,11 @@ impl Rx<'_> {
                 let view = self.fn_view(def, &args, targs);
                 // The pointer's type does not show what the item's
                 // signature needs.
-                let applies = self.item(def).applies;
-                if applies {
+                if self.item(def).applies {
                     self.require_applications(view, source);
                 }
                 if self.g.hosted {
-                    self.reify(view, b, applies, source);
+                    self.reify(view, b, source);
                 }
                 self.relate(view, b, v, source);
             }
@@ -396,9 +395,8 @@ impl Rx<'_> {
     /// which pointer type `to` does not: a call of the pointer cannot prove
     /// what the inputs imply. Toward a pointer without a binder, the item's
     /// own lifetimes are chosen here, and its signature is well formed at
-    /// these. The clauses of associated types that it `applies` are asked for
-    /// all its lifetimes, as their values do not show them.
-    fn reify(&mut self, view: RTy, to: RTy, applies: bool, source: u32) {
+    /// these.
+    fn reify(&mut self, view: RTy, to: RTy, source: u32) {
         let count = |this: &Self, ty: RTy| match this.rt.kind(ty) {
             TyKind::Function { binders, .. } => Some(this.rt.t.binder_count(binders)),
             _ => None,
@@ -409,9 +407,6 @@ impl Rx<'_> {
         if own == 0 {
             return self.require_wf(view, source);
         }
-        if applies {
-            self.require_item_clauses(view, source);
-        }
         if bound == 0 {
             let view = self.opened(view, own, false);
             self.require_wf(view, source);
@@ -420,16 +415,34 @@ impl Rx<'_> {
     }
 
     /// Requires the clauses of the associated types that a function item's
-    /// signature `view` applies for all of the item's own lifetimes: their
-    /// values do not show them, so nobody else asks (rustc normalizes the
-    /// signature below its binder).
-    pub(super) fn require_item_clauses(&mut self, view: RTy, source: u32) {
-        if let TyKind::Function { binders, .. } = self.rt.kind(view)
-            && !self.decls.families.is_empty()
-        {
-            let own = self.rt.t.binder_count(binders);
-            let view = self.opened(view, own, true);
-            self.require_applied_clauses(view, source);
+    /// signature `view` applies for all of the item's own lifetimes, if they
+    /// have a value in `normal`, what type checking made of it: the values do
+    /// not show them, so nobody else asks (rustc normalizes the signature
+    /// below its binder). `T::Out<'a>` of a parameter `T` stays as it is,
+    /// and nothing is read from it.
+    pub(super) fn require_item_clauses(&mut self, view: RTy, normal: RTy, source: u32) {
+        let TyKind::Function { binders, .. } = self.rt.kind(view) else {
+            return;
+        };
+        if self.decls.families.is_empty() {
+            return;
+        }
+        let own = self.rt.t.binder_count(binders);
+        let view = self.opened(view, own, true);
+        let mut stack = vec![(view, normal)];
+        while let Some((from, to)) = stack.pop() {
+            if !self.rt.t.has_projections(from) {
+                continue;
+            }
+            let applied = matches!(self.rt.kind(from), TyKind::Projection { .. });
+            if applied && self.rt.t.erase_regions(from) != self.rt.t.erase_regions(to) {
+                self.require_applied_clauses(from, source);
+                continue;
+            }
+            let (mut parts, mut values) = (Vec::new(), Vec::new());
+            self.rt.t.parts(from, &mut parts);
+            self.rt.t.parts(to, &mut values);
+            stack.extend(parts.into_iter().zip(values));
         }
     }
 

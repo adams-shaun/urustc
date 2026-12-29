@@ -266,10 +266,13 @@ impl Walk<'_, '_> {
             Some(found) => {
                 // (The lifetimes that the comparison chooses are the next
                 // universe's.)
-                self.item_clauses(a, source);
                 let (node, next) = (NodeId::from_index(source), self.rx.universe + 1);
-                let found = match self.reified(node, self.unreferenced(a), next) {
-                    Some(found) => found,
+                let item = self.unreferenced(a);
+                let found = match self.reified(node, item, next) {
+                    Some(found) => {
+                        self.item_clauses(item, found, source);
+                        found
+                    }
                     None => self.closure_aliased(a, found),
                 };
                 self.rx.callable_eq(found, sig, source);
@@ -285,19 +288,20 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// Requires what the signature of `subject`, if a function item, needs
-    /// where an object takes it ([`Rx::require_item_clauses`]).
+    /// Requires what the signature of function item `item`, which type
+    /// checking normalized to `normal`, needs where a pointer or an object
+    /// takes the item ([`Rx::require_item_clauses`]).
     ///
     /// [`Rx::require_item_clauses`]: crate::regions::Rx::require_item_clauses
-    fn item_clauses(&mut self, subject: RTy, source: u32) {
+    pub(super) fn item_clauses(&mut self, item: RTy, normal: RTy, source: u32) {
         if let TyKind::FnItem {
             def, args, targs, ..
-        } = self.rx.rt.kind(self.unreferenced(subject))
+        } = self.rx.rt.kind(item)
             && self.rx.item(def).applies
         {
             let args = self.rx.region_args(args);
             let view = self.rx.fn_view(def, &args, targs);
-            self.rx.require_item_clauses(view, source);
+            self.rx.require_item_clauses(view, normal, source);
         }
     }
 

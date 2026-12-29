@@ -29,6 +29,7 @@ impl Walk<'_, '_> {
             return;
         };
         self.rx.universe = universe;
+        self.item_clauses(item, sig, node.index());
         let bound: Vec<Option<Rg>> = (0..self.rx.rt.t.binder_count(binders))
             .map(|_| Some(self.rx.g.hidden(universe, true)))
             .collect();

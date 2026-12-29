@@ -23,7 +23,7 @@ use super::declregions::RNode;
 use super::features::Feature;
 use super::infer::{Projection, T, View};
 use super::solve::Outcome;
-use super::traits::{Lang, Traits};
+use super::traits::{Lang, TraitRef, Traits};
 use super::ty::{List, Region, TyId, TyKind, Types};
 use crate::names::{Crate, NONE, ScopeKind};
 use crate::syntax::{ItemKind, Kind, NodeId};
@@ -383,53 +383,83 @@ impl super::Cx<'_> {
             let mut late = vec![None; self.out.types.binder_count(binders) as usize];
             self.relate(inputs, args, &[], &mut [], Some(&mut late));
         }
-        if holds && self.proofs.needs.is_some() {
-            self.applied_clause_needs(subject, raw);
-        }
         Some(holds)
     }
 
-    /// Records what the associated types in the signature of `subject`, if
-    /// a function item, need of lifetimes (`type Out<'a, 'b: 'a>`) where the
-    /// item proves the callable goal over `goal`: for all of the item's own
+    /// Records what the signature of a function item needs of lifetimes
+    /// where the item, first in `goal`, proves this callable goal. Its
+    /// result is well formed as far as it names no lifetime of the item's
+    /// own: who has the goal takes the result for so (`fn proof<'b, 'a>() ->
+    /// PhantomData<&'b &'a ()>`). The associated types that it names meet
+    /// their own clauses (`type Out<'a, 'b: 'a>`) for all of the item's own
     /// lifetimes, the slots of a binder, as rustc normalizes the signature
     /// below it. The values, which the goal's arguments meet, show none of
-    /// it.
-    fn applied_clause_needs(&mut self, subject: TyId, goal: &[TyId]) {
+    /// that.
+    pub(super) fn item_needs(&mut self, env: &[TraitRef], goal: &[TyId]) {
+        if self.proofs.needs.is_none() {
+            return;
+        }
         let TyKind::FnItem {
             def, args, targs, ..
-        } = self.out.types.kind(subject)
+        } = self.out.types.kind(goal[0])
         else {
             return;
         };
-        if self.out.traits.families.is_empty() {
-            return;
-        }
         let TyKind::FnItem { sig, .. } = self.out.types.kind(self.out.def_ty[def as usize]) else {
             return;
         };
-        let TyKind::Function { binders, .. } = self.out.types.kind(sig) else {
+        let TyKind::Function {
+            binders, result, ..
+        } = self.out.types.kind(sig)
+        else {
             return;
         };
-        if !self.out.types.has_projections(sig) {
+        let types = &self.out.types;
+        let applies = !self.out.traits.families.is_empty() && types.has_projections(sig);
+        let formed = self.k.hosted && types.has_regions(result);
+        if !applies && !formed {
             return;
         }
-        let regions = self.out.types.list(args).iter();
-        let regions: Vec<Region> = regions.map(|&raw| Region::from_raw(raw)).collect();
         let types = self.out.types.list(targs).to_vec();
+        // The declaration numbers all lifetimes in its binder, and the
+        // item's arguments are those of the early ones.
         let first = self.out.types.slots_given(goal, []);
-        let own: Vec<Region> = (0..self.out.types.binder_count(binders))
-            .map(|i| Region::bound(super::quantified::QDEPTH, first + i))
+        let mut chosen = match args == self.out.types.item_marker {
+            true => &[],
+            false => self.out.types.list(args),
+        }
+        .iter();
+        let lifetimes = self.out.generics_of(def).0;
+        let opened: Vec<Region> = (0..self.out.types.binder_count(binders))
+            .map(|i| match lifetimes.get(i as usize) {
+                Some(p) if p.early => chosen.next().map(|&raw| Region::from_raw(raw)),
+                _ => None,
+            })
+            .zip(first..)
+            .map(|(given, own)| given.unwrap_or(Region::bound(super::quantified::QDEPTH, own)))
             .collect();
+        let given = super::ty::Subst {
+            regions: None,
+            types: &types,
+        };
         let mut pairs: Vec<(RNode, RNode)> = Vec::new();
-        for part in self.condition_parts(sig) {
-            let part = self.out.types.open_binder(part, &own);
-            let given = super::ty::Subst {
-                regions: Some(&regions),
-                types: &types,
+        if formed {
+            let result = self.out.types.open_binder(result, &opened);
+            let result = self.out.types.subst(result, given);
+            self.wf_pairs(result, 0, &mut pairs);
+            let own = |n: RNode| {
+                matches!(n, RNode::Region(r) if r.as_bound().is_some_and(|(d, i)| {
+                    d == super::quantified::QDEPTH && i >= first
+                }))
             };
-            let part = self.out.types.subst(part, given);
-            self.applied_pairs(part, &mut pairs);
+            pairs.retain(|&(long, short)| !own(long) && !own(short));
+        }
+        if applies {
+            for part in self.condition_parts(sig) {
+                let part = self.out.types.open_binder(part, &opened);
+                let part = self.out.types.subst(part, given);
+                self.applied_pairs(env, part, &mut pairs);
+            }
         }
         for (long, short) in pairs {
             self.need(long, short);
@@ -437,8 +467,10 @@ impl super::Cx<'_> {
     }
 
     /// Pushes the outlives pairs that the declarations of the associated
-    /// types `ty` names need, but not what else of `ty` does.
-    fn applied_pairs(&mut self, ty: TyId, out: &mut Vec<(RNode, RNode)>) {
+    /// types `ty` names need, but not what else of `ty` does. One without a
+    /// value under `env` (`T::Out<'a>` of a parameter `T`) needs none:
+    /// nothing is read from it.
+    fn applied_pairs(&mut self, env: &[TraitRef], ty: TyId, out: &mut Vec<(RNode, RNode)>) {
         let (mut stack, mut seen) = (vec![ty], crate::names::FxSet::default());
         while let Some(ty) = stack.pop() {
             if !self.out.types.has_projections(ty) || !seen.insert(ty) {
@@ -451,8 +483,9 @@ impl super::Cx<'_> {
                     let types = self.out.types.list(targs).to_vec();
                     if let Some(f) = self.out.traits.families.get(&def)
                         && !f.outlives.is_empty()
+                        && let outlives = f.outlives.clone()
+                        && self.has_value(env, ty)
                     {
-                        let outlives = f.outlives.clone();
                         let regions = self.out.types.list(args).iter();
                         let regions: Vec<Region> =
                             regions.map(|&raw| Region::from_raw(raw)).collect();
@@ -465,6 +498,14 @@ impl super::Cx<'_> {
                 _ => self.out.types.parts(ty, &mut stack),
             }
         }
+    }
+
+    /// Whether associated type `ty` normalizes under `env` to more than
+    /// itself with other arguments.
+    fn has_value(&mut self, env: &[TraitRef], ty: TyId) -> bool {
+        let normal = self.normalize_keeping(ty, env);
+        let types = &mut self.out.types;
+        types.erase_regions(normal) != types.erase_regions(ty)
     }
 }
 
