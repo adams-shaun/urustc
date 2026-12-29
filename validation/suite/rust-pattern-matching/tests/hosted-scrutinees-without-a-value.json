@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-scrutinees-without-a-value/main.rs",
+  "source_sha256": "a960fbcd26ef3b25d965657c0b1af526c72156f98bb4251e729bd78c74c80827",
+  "opponents": [
+    {
+      "cfg": "borrowed",
+      "oracle": "can't compare `!` with `&str`"
+    },
+    {
+      "cfg": "missing",
+      "oracle": "non-exhaustive match; missing false"
+    },
+    {
+      "cfg": "two_types",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "no_arms_place",
+      "oracle": "non-exhaustive match; missing false"
+    }
+  ],
+  "stdout": "none some\n3 (1, \"known\") 4\n"
+}

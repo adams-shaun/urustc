@@ -317,6 +317,11 @@ impl Body<'_, '_> {
                     } else if self.cx.semantics {
                         self.binder_regions_value(t);
                         self.declared_constant_element(node, item, t).unwrap_or(t)
+                    } else if self.is_never(t) && self.cx.k.hosted {
+                        // (One that diverges has any type.)
+                        let var = self.inf.new_var(super::infer::VarKind::General);
+                        self.coerce(item, t, var)?;
+                        var
                     } else if self.is_never(t) || self.built_aggregate(item) {
                         t
                     } else {

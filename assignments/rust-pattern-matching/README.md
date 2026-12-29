@@ -252,6 +252,12 @@ own type is directly empty: `!` or an enum without variants. An arm that
 covers only values of an empty field or variant below any other input remains
 reachable, as `Res::Ok(n) => match n {}` does for `Res<Never, u8>`, although
 exhaustiveness lets it be omitted (`tests/spec/empty-arms/`).
+A `match` on an expression that diverges, `match stop() { true => .., false =>
+.. }`, takes its type from the patterns: coerce the `!` to a fresh type before
+the arms, and check the arms' coverage over the type that they gave it. The
+input stays `!` when there is no arm, or when a `ref` binding borrows its place.
+An element of a tuple that diverges gets a fresh type too
+([test](../../validation/suite/rust-pattern-matching/tests/spec/hosted-scrutinees-without-a-value/main.rs)).
 Retained `allow`, `warn`, `deny` and `forbid(unreachable_patterns)` policies
 control rejection of wholly unreachable arms. The default warning level does not
 reject them: default and explicit `warn` emit a typed
