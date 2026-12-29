@@ -105,3 +105,16 @@ Report a missing capability instead of weakening an expectation.
 | Does compile cost grow with the program? | [frontend_scaling](../validation/suite/benchmarks/frontend_scaling/) doubles generated programs |
 
 Measure with a release build of the compiler. One with many codegen units, as a developer uses for quick builds, needs about a quarter more instructions for the same work.
+
+### Units and threads
+
+urustc compiles a crate as one unit on several threads. rustc splits it into units, 16 in Cargo's default release profile, and has a parallel frontend behind an unstable option. This table compares them on a clean Cargo build of urustc itself, in elapsed seconds (CPU seconds in brackets):
+
+| Compiler | `-O0`, 16 CPUs | `-O3`, 16 CPUs | `-O0`, 8 CPUs | `-O3`, 8 CPUs |
+| --- | ---: | ---: | ---: | ---: |
+| rustc, 1 unit | 101.1 (175) | 260.4 (481) | | |
+| rustc, 16 units | 57.5 (184) | 90.0 (568) | 60.2 (191) | 94.1 (566) |
+| rustc, 16 units, one frontend thread per CPU | 36.6 (247) | 70.5 (623) | 43.6 (225) | 79.5 (596) |
+| urustc | 16.8 (103) | 25.8 (210) | 20.6 (100) | 31.3 (201) |
+
+Measured on 27 December 2026 with urustc at `68bc9028a` and rustc 1.101.0 (`-Zunstable-options --jobs-frontend=N`) on an otherwise idle virtual machine with AMD processors, Google's `c2d-standard-32`, limited to 8 or 16 CPUs by `taskset`. Each number is the mean of two builds, which differ by less than 7 %. More units and threads cost rustc CPU time and gain elapsed time. urustc is faster in both than any of these settings.
