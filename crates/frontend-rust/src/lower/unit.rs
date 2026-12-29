@@ -58,6 +58,9 @@ pub struct Unit<'a> {
     /// Only checked: the constants and statics are evaluated, and nothing
     /// is lowered.
     pub values_only: bool,
+    /// Whether the command generates code: of a crate that is only
+    /// checked, rustc looks at the functions that constants may run.
+    pub code: bool,
     /// Only a listing needs to retain the course's per-function records.
     pub native: bool,
     /// Whether integer arithmetic checks for overflow, as it does unless

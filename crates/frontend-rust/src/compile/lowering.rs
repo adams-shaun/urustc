@@ -120,6 +120,7 @@ pub(super) fn lower_program(
         overflow_checks: !request.wrapping,
         object_view: request.wants.program || request.wants.object_view,
         values_only: checked_only,
+        code: request.wants.program,
         native: request.wants.program && !request.wants.text,
     };
     let mut plan = plan.unwrap_or_default();

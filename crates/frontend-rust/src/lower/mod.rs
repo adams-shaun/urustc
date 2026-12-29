@@ -125,8 +125,8 @@ use crate::lowered::{
 };
 use crate::names::{Crate, DefKind, FxMap, NONE, Ns};
 use crate::syntax::{Kind, ListId, NodeId};
-use crate::types::Typed;
 use crate::types::ty::{self, Binders, TyKind};
+use crate::types::{Typed, const_fn_or_assoc_const};
 use ahead::Want;
 
 /// A lowering error at a unit offset.
@@ -693,19 +693,12 @@ pub fn lower_crate(
     if let Err((def, message)) = lower.check_deferred() {
         return Err(lower.value_error(def, message));
     }
+    lower.inline_constants(unit)?;
     // What functions ask of generic types' constants is the program's.
     if unit.values_only {
         return Ok(lower.p);
     }
     let first = k.defs.len() as u32;
-    // A suppressed inline constant's value is never read but as a
-    // zero-length repeat's operand: empty.
-    for (i, inline) in b.inlines.iter().enumerate() {
-        if inline.suppressed {
-            let empty = constvalue::Value::default();
-            lower.data.values.insert(first + i as u32, empty);
-        }
-    }
     // Every inline constant's instance an instance demanded is evaluated,
     // used or not (rustc's required constants: `[const { .. }; N]` with
     // `N = 0` still faults; `inline-specialized/zero-repeat`).
@@ -830,6 +823,43 @@ impl Lower<'_> {
             self.custom_section(def)?;
         }
         Ok(module_asms)
+    }
+
+    /// Evaluates the inline constants of functions without type and const
+    /// parameters, called or not. A failed one is an error where the walk
+    /// of [`crate::lints::knownpanics`] comes by it, and of a function that
+    /// is lowered.
+    fn inline_constants(&mut self, unit: &Unit<'_>) -> LResult<()> {
+        let first = self.k.defs.len() as u32;
+        for (i, inline) in self.b.inlines.iter().enumerate() {
+            let def = first + i as u32;
+            // A suppressed one's value is never read but as a zero-length
+            // repeat's operand: empty.
+            if inline.suppressed {
+                let empty = constvalue::Value::default();
+                self.data.values.insert(def, empty);
+            } else if !self.mono.template[inline.body as usize]
+                && (unit.code || const_fn_or_assoc_const(self.k, self.typed, inline.holder))
+                && let Err(error) = self.evaluate(def)
+                && error.message != UNSUPPORTED
+                && error.message != data::IMPORTED_VALUE
+            {
+                self.faulty.insert(def, error);
+            }
+        }
+        if self.faulty.is_empty() {
+            return Ok(());
+        }
+        let compiles = crate::lints::knownpanics::Compiles {
+            checks: unit.overflow_checks,
+            code: unit.code,
+        };
+        let bodies = (self.k, self.typed, self.b);
+        let asked = |def| self.faulty.contains_key(&def);
+        match crate::lints::knownpanics::first_reached(bodies, self.platform, compiles, asked) {
+            Some(def) => Err(self.faulty[&def].clone()),
+            None => Ok(()),
+        }
     }
 
     /// Lowers the demanded procedures until none is left. Pending data

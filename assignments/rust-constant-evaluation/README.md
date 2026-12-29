@@ -263,6 +263,11 @@ holds for `const` blocks and for functions called in lengths. Code after a
 `return` names nothing, and a function that is named but not called needs
 nothing yet.
 
+[A `const` block of a function that nothing calls](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-unused-const-blocks/main.rs)
+is evaluated too, so that an assertion in one holds for the whole crate. Two
+things excuse it: a type or const parameter in scope, on which its value may
+depend, and a path that known conditions rule out.
+
 [A function compiled without overflow checks](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-constants-that-wrap/main.rs)
 wraps in a constant too, so that a call has one value in the whole program.
 Initializers, lengths and `const` blocks have the checks whatever the options

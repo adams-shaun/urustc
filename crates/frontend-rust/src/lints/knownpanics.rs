@@ -94,16 +94,8 @@ pub fn check(
         return Ok(());
     }
     let mut found = Vec::new();
-    let mut pass = Pass {
-        k: linter.k,
-        typed,
-        b: built,
-        on: linter.expanded.state.config.platform,
-        checks: compiles.checks,
-        initializers: None,
-        constants: FxMap::default(),
-        open: 0,
-    };
+    let on = linter.expanded.state.config.platform;
+    let mut pass = Pass::new(linter.k, typed, built, on, compiles.checks);
     // An anonymous constant's body is evaluated, not linted.
     let end = (built.checked_only.as_ref()).map_or(built.bodies.len(), |marks| marks.bodies());
     let mut scratch = Scratch::default();
@@ -147,6 +139,47 @@ pub fn check(
         linter.report(&levels, lint, error)?;
     }
     Ok(())
+}
+
+/// The first constant that `asked` holds of in the functions of the crate,
+/// called or not: rustc evaluates each constant that this walk comes by and
+/// that names no parameter. `None` if it comes by none of them.
+#[cold]
+pub fn first_reached(
+    (k, typed, built): (&Crate, &Typed, &Bodies),
+    on: Platform,
+    compiles: Compiles,
+    asked: impl Fn(u32) -> bool,
+) -> Option<u32> {
+    let mut pass = Pass::new(k, typed, built, on, compiles.checks);
+    let mut scratch = Scratch::default();
+    for (at, record) in built.bodies.iter().enumerate() {
+        let named = |v: u32| match built.values[(record.values + v) as usize].rvalue {
+            Rvalue::Constant(def) if asked(def) => Some(def),
+            _ => None,
+        };
+        let [_, values, _, blocks, _] = built.ranges(at);
+        let runs = compiles.code || const_fn_or_assoc_const(k, typed, record.def);
+        if !(runs && pass.linted(record)) || (0..values.len() as u32).all(|v| named(v).is_none()) {
+            continue;
+        }
+        pass.plan(at, &mut scratch);
+        pass.follow(at, &mut scratch, None);
+        let reached = built.blocks[blocks].iter().zip(&scratch.visited);
+        let first = reached
+            .filter(|(_, visited)| **visited)
+            .find_map(|(block, _)| {
+                let stmts = &built.stmts[block.first as usize..block.end as usize];
+                stmts.iter().find_map(|stmt| match stmt.kind {
+                    StmtKind::Value(v) => named(v),
+                    _ => None,
+                })
+            });
+        if first.is_some() {
+            return first;
+        }
+    }
+    None
 }
 
 /// Where the operator of the operation at `site` starts.
@@ -207,7 +240,20 @@ struct Pass<'a> {
     open: u32,
 }
 
-impl Pass<'_> {
+impl<'a> Pass<'a> {
+    fn new(k: &'a Crate, typed: &'a Typed, b: &'a Bodies, on: Platform, checks: bool) -> Self {
+        Pass {
+            k,
+            typed,
+            b,
+            on,
+            checks,
+            initializers: None,
+            constants: FxMap::default(),
+            open: 0,
+        }
+    }
+
     /// Whether body `record` is a function's, a closure's or an associated
     /// constant's: any other constant is evaluated, and a generated body is
     /// a coroutine's.

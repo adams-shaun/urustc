@@ -112,6 +112,7 @@ fn evaluate(
         overflow_checks: !state.config.wrapping,
         object_view: false,
         values_only: true,
+        code: false,
         native: false,
     };
     plan.release_liveness();

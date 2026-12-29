@@ -73,7 +73,7 @@ use crate::regions::facts::Retained;
 use crate::regions::ident::Idents;
 use crate::regions::rty::RTy;
 use crate::types::ty::{self, List, Subst, TyId, TyKind};
-use crate::types::{Bits, Scalar, Typed};
+use crate::types::{Bits, Scalar, Typed, const_fn_or_assoc_const};
 
 /// The most instances of one declaration active on the walk at once.
 pub const MAX_ACTIVE: u32 = 128;
@@ -846,7 +846,7 @@ pub fn instantiate(
     while let Some(at) = walk.next_const(0) {
         walk.walk(at)?;
     }
-    walk.unused_constants()?;
+    walk.unused_constants(checked_only)?;
     // A `const_eval_select` call's compile-time function is instantiated
     // last, its instances numbered after every other (the reference's
     // runtime numbering), for the constant evaluator to call.
@@ -972,10 +972,11 @@ impl Walk<'_> {
     }
 
     /// Walks every closed constant and static initializer that no function
-    /// uses: each is evaluated, and an unused one's demands come last, so
-    /// their instances number after every used one's. An imported one is a
-    /// template.
-    fn unused_constants(&mut self) -> LResult<()> {
+    /// uses, and those of inline constants (of a crate that is only
+    /// checked, a `const fn`'s): each is evaluated, and an unused one's
+    /// demands come last, so their instances number after every used one's.
+    /// An imported one is a template.
+    fn unused_constants(&mut self, checked_only: bool) -> LResult<()> {
         for def in self.k.own_defs() {
             if !matches!(
                 self.k.defs[def as usize].kind,
@@ -985,13 +986,30 @@ impl Walk<'_> {
                 continue;
             }
             let at = self.init_of[def as usize];
-            if at == NONE || self.templated(at) || self.visited[at as usize] {
+            self.unused_constant(at)?;
+        }
+        // Nor any that a function holds which nothing calls.
+        for i in 0..self.b.inlines.len() {
+            let inline = self.b.inlines[i];
+            if inline.suppressed
+                || checked_only && !const_fn_or_assoc_const(self.k, self.typed, inline.holder)
+            {
                 continue;
             }
+            self.unused_constant(inline.body)?;
+        }
+        Ok(())
+    }
+
+    /// Walks the initializer `at` of a constant unless it is a template or
+    /// a function used the constant.
+    fn unused_constant(&mut self, at: u32) -> LResult<()> {
+        if at == NONE || self.templated(at) || self.visited[at as usize] {
+            return Ok(());
+        }
+        self.walk(at)?;
+        while let Some(at) = self.next_const(0) {
             self.walk(at)?;
-            while let Some(at) = self.next_const(0) {
-                self.walk(at)?;
-            }
         }
         Ok(())
     }

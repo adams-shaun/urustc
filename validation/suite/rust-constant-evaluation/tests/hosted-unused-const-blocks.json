@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-unused-const-blocks/main.rs",
+  "source_sha256": "758675f763560f41b6c9900c5b261043948d3db5dedf9e5968558592c1d44a01",
+  "opponents": [
+    {
+      "cfg": "FUNCTION",
+      "oracle": "constant evaluation panicked: explicit panic"
+    },
+    {
+      "cfg": "CONST_FUNCTION",
+      "oracle": "constant evaluation panicked: attempt to exponentiate with overflow"
+    },
+    {
+      "cfg": "METHOD",
+      "oracle": "constant evaluation panicked: assertion failed: square(2) == 4"
+    },
+    {
+      "cfg": "CLOSURE",
+      "oracle": "constant evaluation panicked: explicit panic"
+    },
+    {
+      "cfg": "NESTED",
+      "oracle": "constant evaluation panicked: explicit panic"
+    },
+    {
+      "cfg": "BRANCH",
+      "oracle": "constant evaluation panicked: explicit panic"
+    },
+    {
+      "cfg": "ARM",
+      "oracle": "constant evaluation panicked: explicit panic"
+    },
+    {
+      "cfg": "ENDLESS",
+      "oracle": "constant evaluation panicked: explicit panic"
+    },
+    {
+      "cfg": "LIFETIME",
+      "oracle": "constant evaluation panicked: explicit panic"
+    },
+    {
+      "cfg": "SIZE",
+      "oracle": "constant evaluation panicked: a unit has no size"
+    }
+  ],
+  "stdout": "11\n"
+}
