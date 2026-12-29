@@ -9,6 +9,14 @@ function @record(%first : i64, %second : i64) -> void
     return void
 }
 
+function @record_turned(%first : i64, %second : i64) -> void
+    [binding=internal, no_inline=yes, unwind=no] {
+  block ^entry:
+    store i64 %second, @seen
+    store i64 %first, @written
+    return void
+}
+
 function @tail_transfer(%first : i64, %second : i64) -> void
     [binding=internal, no_inline=yes, unwind=no] {
   block ^entry:
@@ -95,8 +103,91 @@ function @beside_stack_arguments(%first : i64, %second : i64) -> void
     return void
 }
 
+global @choices : obj<16x8> [binding=internal] = {
+  ptr addr @record
+  ptr addr @record_turned
+}
+
+# The target of a jump may be in a register, or in memory at an address made of
+# registers. It is still there after the epilogue if that restores none of them.
+function @through_argument(%first : i64, %second : i64, %to : ptr) -> void
+    [binding=internal, no_inline=yes, unwind=no] {
+  block ^entry:
+    call void %to(%first, %second) as (%a : i64, %b : i64) -> void
+    return void
+}
+
+function @through_table(%first : i64, %second : i64, %table : ptr, %i : i64) -> void
+    [binding=internal, no_inline=yes, unwind=no] {
+  block ^entry:
+    %place = index ptr %table, %i
+    %to = load ptr %place
+    call void %to(%first, %second) as (%a : i64, %b : i64) -> void
+    return void
+}
+
+# A register that keeps its value across a call belongs to the caller of this
+# function once the frame is gone.
+function @through_saved(%first : i64, %second : i64, %to : ptr) -> void
+    [binding=internal, no_inline=yes, unwind=no] {
+  block ^entry:
+    call void @record(0, 0)
+    call void %to(%first, %second) as (%a : i64, %b : i64) -> void
+    return void
+}
+
+function @through_saved_table(%first : i64, %second : i64, %table : ptr, %i : i64) -> void
+    [binding=internal, no_inline=yes, unwind=no] {
+  block ^entry:
+    call void @record(0, 0)
+    %place = index ptr %table, %i
+    %to = load ptr %place
+    call void %to(%first, %second) as (%a : i64, %b : i64) -> void
+    return void
+}
+
+# Whether the last call recorded these two numbers.
+function @recorded(%first : i64, %second : i64) -> i32
+    [binding=internal, no_inline=yes, unwind=no] {
+  block ^entry:
+    %a = load i64 @seen
+    %b = load i64 @written
+    %same_a = cmp eq i64 %a, %first
+    %same_b = cmp eq i64 %b, %second
+    %same = binary and i32 %same_a, %same_b
+    return i32 %same
+}
+
 function @main() -> i32 [role=entry, unwind=no] {
   block ^entry:
+    %record = addr @record
+    %turned = addr @record_turned
+    %choices = addr @choices
+    %others = index ptr %choices, 1
+    call void @through_argument(51, 53, %record)
+    %was0 = call i32 @recorded(51, 53)
+    call void @through_argument(56, 58, %turned)
+    %was1 = call i32 @recorded(58, 56)
+    %all1 = binary and i32 %was0, %was1
+    call void @through_table(61, 63, %others, -1)
+    %was2 = call i32 @recorded(61, 63)
+    %all2 = binary and i32 %all1, %was2
+    call void @through_table(66, 68, %choices, 1)
+    %was3 = call i32 @recorded(68, 66)
+    %all3 = binary and i32 %all2, %was3
+    call void @through_saved(71, 73, %record)
+    %was4 = call i32 @recorded(71, 73)
+    %all4 = binary and i32 %all3, %was4
+    call void @through_saved(76, 78, %turned)
+    %was5 = call i32 @recorded(78, 76)
+    %all5 = binary and i32 %all4, %was5
+    call void @through_saved_table(81, 83, %others, -1)
+    %was6 = call i32 @recorded(81, 83)
+    %all6 = binary and i32 %all5, %was6
+    call void @through_saved_table(86, 88, %choices, 1)
+    %was7 = call i32 @recorded(88, 86)
+    %all7 = binary and i32 %all6, %was7
+    %through_bad = binary xor i32 %all7, 1
     call void @beside_stack_arguments(0, 9)
     %wide_seen = load i64 @seen
     %wide_written = load i64 @written
@@ -123,6 +214,7 @@ function @main() -> i32 [role=entry, unwind=no] {
     %bad2 = binary or i32 %wide_seen_bad, %wide_written_bad
     %bad3 = binary or i32 %bad2, %narrow_seen_bad
     %bad4 = binary or i32 %bad3, %dynamic_bad
-    %bad = binary or i32 %bad1, %bad4
+    %bad5 = binary or i32 %bad1, %bad4
+    %bad = binary or i32 %bad5, %through_bad
     return i32 %bad
 }

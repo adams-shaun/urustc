@@ -57,6 +57,18 @@ sub branch_targets
 	return @targets;
 }
 
+# The operands of the indirect jumps: a register or a place in memory.
+sub indirect_jumps
+{
+	my ($code) = @_;
+	my @operands;
+	while($code =~ /^\s+[0-9a-f]+:\s+(?:notrack\s+)?jmp\s+
+	                (r\w+|QWORD\sPTR\s\[[^\]\n]+\])\s*$/mgx) {
+		push(@operands, $1);
+	}
+	return @operands;
+}
+
 sub run_program
 {
 	my ($test, $program, $label, $directory) = @_;
@@ -169,6 +181,24 @@ for my $test (@tests)
 			die "$test: host $level kept the call beside stack arguments\n"
 				if scalar(@beside_jumps) != 1 || $beside_jumps[0] ne 'record' ||
 				   scalar(@beside_calls) != 1 || $beside_calls[0] ne 'wide_record';
+		}
+		# A pointer is jumped through as well. Where the epilogue leaves it
+		# alone, the jump reads it from where it is; a register that the
+		# epilogue restores no longer holds it.
+		for my $name (qw(through_argument through_table through_saved
+		                 through_saved_table)) {
+			last if $level eq 'O0';
+			my $through = object_function($test, $code, $name);
+			my @operands = indirect_jumps($through);
+			die "$test: host $level did not jump through the pointer in $name\n"
+				if scalar(@operands) != 1;
+			die "$test: host $level jumps through a restored register in $name\n"
+				if $operands[0] =~ /\br(?:bx|bp|1[2-5])\b/;
+			next if $name =~ /saved/;
+			my $moves = () = $through =~ /^\s+[0-9a-f]+:\s+mov\s/mg;
+			my $frame = () = $through =~ /^\s+[0-9a-f]+:\s+mov\s+rbp,rsp/mg;
+			die "$test: host $level copies the target in $name before the jump\n"
+				if $moves > $frame;
 		}
 		# The callee receives the address of the caller's slot, so the
 		# frame must outlive the call: an ordinary call at every level.

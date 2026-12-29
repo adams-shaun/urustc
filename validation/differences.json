@@ -2553,5 +2553,12 @@
     "before": "b42427f69ff35877d1f14142406738d71869e0e2",
     "after": "5ce27aa710c7072868638f48807ec5ef9e18a796",
     "reason": "The name on the left of an assignment that is a constant is a pattern, as rustc reads it (E0005), so the error says what the pattern does not match."
+  },
+  {
+    "test": "machine-optimization/tests/regression/controls/400-host-tail-jump-transfer.t",
+    "path": "machine-optimization/tests/regression/controls/400-host-tail-jump-transfer.t",
+    "before": "df8de69bcbc100a9812cd5ebd7c437f0299f6dac",
+    "after": "69aa59300281d69f665dee40ab74fbbd415d4fd1",
+    "reason": "Add tail jumps through a pointer: in an argument, in a table that an argument points to, and in both cases kept across a call. The jump reads its target where it is unless the epilogue restores one of the registers that takes. The functions of the control and their calls are unchanged."
   }
 ]

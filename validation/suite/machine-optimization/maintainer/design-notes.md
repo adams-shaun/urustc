@@ -206,7 +206,9 @@ the encoder adds no threading of its own.
   frame address and never names RSP, the call has no stack arguments,
   landing or `strlen` prefix and is not noreturn, and the `ret` returns
   nothing or `rax` or `xmm0`. No dump shows `tail_jump`; the census counts
-  it among a loop's `calls`.
+  it among a loop's `calls`. An indirect jump reads its target where it is,
+  unless the epilogue restores one of the registers that takes, or an option
+  asks for a thunk. Then the target moves to the scratch register first.
 
 ### Reading a dump
 

@@ -865,9 +865,30 @@ impl<'q> Emitting<'q> {
         crate::compat::cpp_try!(vector::push(&mut self.unwind_.returns, ret));
         Ok(())
     }
+    /// Whether the target of a jump is in a register that the epilogue leaves
+    /// alone, or in memory at an address made of such registers.
+    fn outlives_frame(&self, function: &Function, target: &Operand) -> bool {
+        let kept =
+            |reg: Reg| reg < 16 && kCallerSavedGprs & !function.preserve_mask & (1 << reg) != 0;
+        !self.i386()
+            && self.code_options_.indirect_branch == IndirectBranch::Keep
+            && !self.code_options_.indirect_register_only
+            && match target.kind {
+                OperandKind::Reg => kept(target.reg),
+                OperandKind::Mem => {
+                    target.symbol == kNoId
+                        && kept(target.reg)
+                        && (target.index == kNoReg || kept(target.index))
+                }
+                _ => false,
+            }
+    }
     pub(crate) fn tail_jump(&mut self, function: &Function, inst: &Inst) -> Result<(), Error> {
         let target = &inst.ops[0];
-        if target.kind == OperandKind::Reg {
+        let direct = self.outlives_frame(function, target);
+        if direct {
+            // It is still there once the frame is gone.
+        } else if target.kind == OperandKind::Reg {
             let scratch = self.emit_scratch();
             crate::compat::cpp_try!(self.asm_.mov_rr(scratch, target.reg));
         } else if target.kind == OperandKind::Mem {
@@ -892,8 +913,11 @@ impl<'q> Emitting<'q> {
                 self.asm_.jmp_symbol(target.symbol)?;
             }
         } else {
-            let scratch = self.emit_scratch();
-            ret.thunk_capture = self.indirect_transfer(&RM::r(scratch), false, true)?;
+            let place = match direct {
+                true => self.rm(target)?,
+                false => RM::r(self.emit_scratch()),
+            };
+            ret.thunk_capture = self.indirect_transfer(&place, false, true)?;
         }
         if !frameless {
             ret.ret_end = self.asm_.size().wrapping_sub(self.base_ as u32);
