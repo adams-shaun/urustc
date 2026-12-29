@@ -185,10 +185,14 @@ mod tests {
 
         /// What macros that start now learn from `asked`.
         fn trace(&self, asked: &[(Access, &str)]) -> Trace {
+            self.trace_from(SystemTime::now(), asked)
+        }
+
+        fn trace_from(&self, started: SystemTime, asked: &[(Access, &str)]) -> Trace {
             let name = |name: &str| self.0.join(name).display().to_string();
             let asked = asked.iter().map(|&(access, path)| (access, name(path)));
             let mut trace = Trace::default();
-            settle(&mut trace, &asked.collect(), SystemTime::now());
+            settle(&mut trace, &asked.collect(), started);
             trace
         }
     }
@@ -245,6 +249,7 @@ mod tests {
     #[test]
     fn what_changed_while_macros_ran_is_not_known() {
         let folder = Folder::new("changed");
+        let started = SystemTime::now();
         folder.write("a.txt", "one");
         folder.write("names/one", "");
         let asked = [
@@ -253,7 +258,8 @@ mod tests {
             (Access::Entry, "gone"),
         ];
         for asked in asked {
-            assert!(folder.trace(&[asked]).beyond.is_some(), "{asked:?}");
+            let trace = folder.trace_from(started, &[asked]);
+            assert!(trace.beyond.is_some(), "{asked:?}");
         }
         settled();
         assert_eq!(folder.trace(&asked).beyond, None);

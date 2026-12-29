@@ -430,7 +430,14 @@ fn default_float_is_the_six_digit_general_format() {
     let nan = default_float(f64::NAN, &mut buffer).to_vec();
     assert!(nan == b"nan" || nan == b"-nan");
     let mut buffer = [0; 64];
-    assert_eq!(default_float(-f64::NAN, &mut buffer), b"-nan");
+    // The C library of macOS prints no sign.
+    let negative = if cfg!(target_os = "macos") {
+        "nan"
+    } else {
+        "-nan"
+    };
+    let nan = default_float(-f64::NAN, &mut buffer);
+    assert_eq!(nan, negative.as_bytes());
 }
 
 // ---------------------------------------------------------------- DiagnosticStream
@@ -767,8 +774,14 @@ fn float_input_accepts_text_as_specified() {
             .extract_long_double()
             .map(|value| value.words())
     };
-    assert_eq!(long(b"1e5000"), Some((u64::MAX, 0x7ffe)));
-    assert_eq!(long(b"-1e5000"), Some((u64::MAX, 0xfffe)));
+    // The largest number: `long double` is no more than `double` on Arm Macs.
+    let (digits, exponent) = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        (u64::MAX << 11, 0x43fe)
+    } else {
+        (u64::MAX, 0x7ffe)
+    };
+    assert_eq!(long(b"1e5000"), Some((digits, exponent)));
+    assert_eq!(long(b"-1e5000"), Some((digits, exponent | 0x8000)));
     assert_eq!(long(b"2.5"), Some((0xa000_0000_0000_0000, 0x4000)));
     assert_eq!(long(b"-1"), Some((1 << 63, 0xbfff)));
     assert_eq!(long(b"1e"), Some((0, 0)));
@@ -954,7 +967,9 @@ fn contents(path: &Path) -> Vec<u8> {
 }
 
 /// Other threads can open, close or reuse any descriptor number while we
-/// check. Only the test owning this scratch file can have it open.
+/// check. Only the test owning this scratch file can have it open. (Linux
+/// alone lists the files of the open descriptors.)
+#[cfg(target_os = "linux")]
 fn file_is_open(expected: FileId) -> bool {
     std::fs::read_dir("/proc/self/fd")
         .unwrap()
@@ -1001,10 +1016,12 @@ fn file_output_buffer_failure_closes_the_descriptor() {
     let path = scratch_path("refused");
     std::fs::write(&path, b"old").unwrap();
     let name = byte_path(&path);
+    #[cfg(target_os = "linux")]
     let id = file_id(&path).unwrap();
     let (result, events) = watch(&[0], || FileOutput::open(&name));
     assert!(matches!(result, Err(BadAlloc)));
     assert_eq!(events, [Refused(8192, 1)]);
+    #[cfg(target_os = "linux")]
     assert!(!file_is_open(id));
     // The file was created (here: truncated) before the buffer request.
     assert_eq!(contents(&path), b"");
@@ -1079,6 +1096,7 @@ fn file_output_characters_fill_the_whole_buffer() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 #[cfg_attr(miri, ignore)]
 fn file_output_releases_the_buffer_before_closing() {
     let path = scratch_path("order");
@@ -1107,6 +1125,7 @@ fn file_output_releases_the_buffer_before_closing() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 #[cfg_attr(miri, ignore)]
 fn file_output_write_failure_keeps_the_pending_bytes() {
     let full = ByteString::from_bytes(b"/dev/full").unwrap();
@@ -1128,6 +1147,7 @@ fn file_output_write_failure_keeps_the_pending_bytes() {
 
 /// A pipe whose write end refuses to block, so a large write is partial.
 #[test]
+#[cfg(target_os = "linux")]
 #[cfg_attr(miri, ignore)]
 fn file_output_partial_write_keeps_and_rewrites_the_pending_bytes() {
     use std::io::Read;

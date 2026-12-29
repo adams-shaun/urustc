@@ -220,6 +220,7 @@ impl Drop for HostMallocBlock {
 /// window size. When a message does not fit, its contents are not published.
 #[cfg(not(target_os = "linux"))]
 pub fn errno_window(code: c_int, storage: &mut [u8]) -> (usize, usize) {
+    use std::io::Write;
     const DOES_NOT_FIT: c_int = if cfg!(target_os = "wasi") { 68 } else { 34 };
     let window = storage.len().checked_sub(1).expect("missing terminator");
     // SAFETY: libc writes at most window bytes into the live buffer.
@@ -229,12 +230,11 @@ pub fn errno_window(code: c_int, storage: &mut [u8]) -> (usize, usize) {
     }
     if status != 0 {
         // No window makes a message for a number the system does not know.
-        let message = format!("Unknown error {code}");
-        if message.len() > window {
-            return (0, message.len());
-        }
-        storage[..message.len()].copy_from_slice(message.as_bytes());
-        return (message.len(), window);
+        let mut rest = &mut storage[..window];
+        return match write!(rest, "Unknown error {code}") {
+            Ok(()) => (window - rest.len(), window),
+            Err(_) => (0, window.saturating_mul(2).max(1)),
+        };
     }
     (
         storage.iter().position(|&b| b == 0).unwrap_or(window),
@@ -373,8 +373,9 @@ impl Drop for OutputDescriptor {
     }
 }
 
-// Pinned Linux x86-64 fcntl commands and flags.
-const F_DUPFD_CLOEXEC: c_int = 1030;
+// The fcntl commands of macOS and Linux. The two for a pipe's capacity are
+// Linux's alone.
+const F_DUPFD_CLOEXEC: c_int = if cfg!(target_os = "macos") { 67 } else { 1030 };
 const F_GETFL: c_int = 3;
 const F_SETFL: c_int = 4;
 const F_SETPIPE_SZ: c_int = 1031;
@@ -622,6 +623,7 @@ mod descriptor_tests {
     use std::os::fd::AsFd;
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn pipe_capacity_and_blocking_mode_follow_the_requests() {
         let (mut reader, mut writer) = std::io::pipe().unwrap();
         let capacity = set_pipe_capacity(writer.as_fd(), 4096).unwrap();
@@ -691,21 +693,27 @@ mod descriptor_tests {
     /// on drop; a second live guard is refused.
     #[test]
     fn stdin_redirect_is_single_and_restores_descriptor_zero() {
-        let identity = |path: &str| {
+        let identity = |file: std::fs::File| {
             use std::os::unix::fs::MetadataExt;
-            let metadata = std::fs::metadata(path).unwrap();
+            let metadata = file.metadata().unwrap();
             (metadata.dev(), metadata.ino())
         };
-        let original = identity("/proc/self/fd/0");
+        let input = || {
+            identity(
+                std::io::stdin()
+                    .as_fd()
+                    .try_clone_to_owned()
+                    .unwrap()
+                    .into(),
+            )
+        };
+        let original = input();
         let path = std::env::temp_dir().join(format!("cppgm-host-stdin-{}", std::process::id()));
         std::fs::write(&path, b"redirected").unwrap();
         let source = std::fs::File::open(&path).unwrap();
         let guard = StdinRedirect::new(source.as_fd()).unwrap();
         drop(source);
-        assert_eq!(
-            identity("/proc/self/fd/0"),
-            identity(path.to_str().unwrap())
-        );
+        assert_eq!(input(), identity(std::fs::File::open(&path).unwrap()));
         let (_reader, writer) = std::io::pipe().unwrap();
         assert_eq!(
             StdinRedirect::new(writer.as_fd())
@@ -715,10 +723,10 @@ mod descriptor_tests {
             Some(EBUSY)
         );
         drop(guard);
-        assert_eq!(identity("/proc/self/fd/0"), original);
+        assert_eq!(input(), original);
         // A new guard may follow once the first is gone.
         drop(StdinRedirect::new(writer.as_fd()).unwrap());
-        assert_eq!(identity("/proc/self/fd/0"), original);
+        assert_eq!(input(), original);
         std::fs::remove_file(&path).unwrap();
     }
 }

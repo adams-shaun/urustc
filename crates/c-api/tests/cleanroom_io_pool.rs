@@ -4,7 +4,7 @@
 //! This binary defines `malloc` itself, logging the size of each call and
 //! forwarding it to the C library's allocator, so the request made from the
 //! start-up initializer list is seen.
-#![cfg(not(miri))]
+#![cfg(all(not(miri), target_os = "linux"))]
 // Another `safe` or pointer type than std's declaration, for the same ABI.
 #![allow(suspicious_runtime_symbol_definitions)]
 use std::ffi::c_void;

@@ -180,7 +180,7 @@ fn record<R>(refuse: Option<usize>, run: impl FnOnce() -> R) -> (R, Vec<String>)
 }
 
 /// `record`, with the interposed C library calls logged too.
-#[cfg(not(miri))]
+#[cfg(all(not(miri), target_os = "linux"))]
 fn record_host<R>(refuse: Option<usize>, run: impl FnOnce() -> R) -> (R, Vec<String>) {
     record_calls(true, refuse, run)
 }
@@ -193,7 +193,7 @@ fn quiet<R>(run: impl FnOnce() -> R) -> R {
 
 /// The C library calls the test interposes, forwarded to glibc's own entries.
 /// Each reads and writes only the atomics above and calls glibc.
-#[cfg(not(miri))]
+#[cfg(all(not(miri), target_os = "linux"))]
 mod interposed {
     use super::{HOST_CALLS, RUST_BUSY, note, watching};
     use std::ffi::{c_int, c_void};
@@ -903,7 +903,7 @@ fn comparisons_order_by_unsigned_bytes_with_prefixes_first() {
 // ---------------------------------------------------------------------------
 // FileInput and the path helpers (outside Miri: they call the host).
 
-#[cfg(not(miri))]
+#[cfg(all(not(miri), target_os = "linux"))]
 mod files {
     use super::{ByteString, quiet, record, record_host, string};
     use std::ffi::c_int;
