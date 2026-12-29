@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-inherited-types/main.rs",
+  "source_sha256": "ca422464210b8c57405b65dcb45e17269f7c09f31c9f80f8acaec7001aa9e3de",
+  "opponents": [
+    {
+      "cfg": "OVERRIDES",
+      "oracle": "input: specializing implementation overrides a final parent associated type"
+    },
+    {
+      "cfg": "UNRELATED",
+      "oracle": "overlapping implementation headers have no specialization ordering"
+    }
+  ],
+  "stdout": "104\n2\nSome(4)\nSome(\"a\")\n",
+  "rustc_bootstrap": true
+}

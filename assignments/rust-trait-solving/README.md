@@ -651,6 +651,13 @@ type may name `'a`, and at a use `'a` is the lifetime of that stream's items.
 Accept a struct's parameter that only such a bound names. An outlives bound or a
 trait's lifetime argument decides nothing.
 
+With `specialization`, an unstable feature, an implementation inherits the
+associated types it leaves out from the one that it specializes. Match the
+inherited type's owner against the goal. If a parameter there
+[follows from an equality only](../../validation/suite/rust-trait-solving/tests/spec/hosted-inherited-types/main.rs),
+as `T` from `I: Iterator<Item = &'a T>`, and is not known yet, neither is the
+type. Leave the projection as it is, and let the assumptions decide.
+
 ### Coherence and recursive obligations
 
 Validate all impls, including unused ones, for orphan legality and overlap within

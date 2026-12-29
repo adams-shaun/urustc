@@ -179,6 +179,7 @@ impl super::Typed {
                 self.bind_equalities_under(self_def, &params, &mut out, &env);
             }
         }
+        // A type that names a parameter which is not known has no value.
         (kind != Item::Assoc || !out.contains(&NONE)).then_some((at, out))
     }
 
