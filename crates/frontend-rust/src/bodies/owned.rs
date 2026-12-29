@@ -316,7 +316,7 @@ impl Builder<'_> {
 
     /// Expression `node` below its groups, attributes and the macros that
     /// expand to it alone, none an expression of its own in rustc's HIR.
-    fn peeled(&self, mut node: NodeId) -> NodeId {
+    pub(super) fn peeled(&self, mut node: NodeId) -> NodeId {
         loop {
             node = match self.ast.node(node).kind {
                 Kind::Group(inner) | Kind::Attributed { owned: inner, .. } => inner,

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-block-values-outlive-their-locals/main.rs",
+  "source_sha256": "2a036fe5ee2dc4e919e6de82d50d574e130096f388a0309fd5daa5764e912859",
+  "opponents": [
+    {
+      "cfg": "wildcard",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "assigned",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "matched",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "condition",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "discarded_object",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "made four\ndrop four\n6\n"
+}

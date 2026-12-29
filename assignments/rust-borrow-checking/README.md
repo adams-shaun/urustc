@@ -156,6 +156,12 @@ only mentions the place. [`let _: &mut u8 = x;`](../../validation/suite/rust-bor
 reborrows through the pointer, so it must be initialized and available.
 Check the new loan against existing loans even if the result is unused.
 
+A block's locals end before anything takes the block's value. So
+[a value that borrows one of them is an error](../../validation/suite/rust-borrow-checking/tests/spec/hosted-block-values-outlive-their-locals/main.rs)
+although nothing reads it: in `let _ = { let n = 3; &n };`, as the value of
+a `match` whose arm is a wildcard, or as a cast to `Box<dyn Display + '_>`
+that the statement discards.
+
 A shared-reference expectation can request a reborrow of the source place,
 for example when a call introduces a fresh expected lifetime or a local
 annotation leaves its pointee unresolved. Prove the fresh borrow's lifetime

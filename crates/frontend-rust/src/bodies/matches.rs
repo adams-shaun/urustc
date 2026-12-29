@@ -53,7 +53,7 @@ use super::guard::StepKey;
 use super::{Place, ProjKind, Role, Rvalue, StmtKind, Term};
 use crate::literal::IntTy;
 use crate::names::{NONE, node_key};
-use crate::syntax::{BinOp, NodeId};
+use crate::syntax::{BinOp, Kind, NodeId};
 use crate::types::select::{Capture, FieldSel, PatKind, ScalarClass};
 use crate::types::ty::{self, TyId, TyKind};
 use crate::types::{Bits, Scalar};
@@ -204,6 +204,9 @@ impl Builder<'_> {
 
     pub(super) fn match_arms(&mut self, node: NodeId) {
         let place = self.pop_place();
+        if let Kind::Match { scrutinee, .. } = self.ast.node(node).kind {
+            self.mention_block(scrutinee, place, node);
+        }
         let depth = self.depth();
         let state = self.matches.last_mut().expect("the match");
         state.place = place;

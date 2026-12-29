@@ -17,8 +17,8 @@ use crate::bodies::{Bodies, Place, ProjKind, Role, Rvalue, StmtKind};
 use crate::names::{FxMap, NONE};
 use crate::regions::facts::{BodyView, NodeFacts};
 use crate::regions::rty::{self, RTy, RTypes};
-use crate::types::Typed;
 use crate::types::ty::{Region, TyKind};
+use crate::types::{CastKind, Typed};
 
 /// The region types of one body, by body-relative index.
 pub struct Typing {
@@ -527,6 +527,14 @@ impl Typer<'_> {
                 if n.coerced != NONE
                     && matches!(self.rt.kind(n.coerced), TyKind::Pointer { .. }) =>
             {
+                n.coerced
+            }
+            // So has a box's or another owner's to an object, whose
+            // destruction uses the lifetime that hides the referent's.
+            Rvalue::Cast {
+                kind: CastKind::Unsize,
+                ..
+            } if n.coerced != NONE && matches!(self.rt.kind(n.coerced), TyKind::Adt { .. }) => {
                 n.coerced
             }
             Rvalue::Call { .. } if let Some(ty) = self.facts.for_result(source) => ty,

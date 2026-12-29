@@ -2877,6 +2877,18 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// Mentions `place`, the value of `operand` that a pattern takes, when
+    /// `operand` is a block: the storage of the block's locals ended before
+    /// the pattern, which need not read the value (`let _ = { .. &x };`).
+    pub(super) fn mention_block(&mut self, operand: NodeId, place: Place, node: NodeId) {
+        if self.coercions.is_some()
+            && matches!(place, Place::Temporary(_))
+            && matches!(self.ast.node(self.peeled(operand)).kind, Kind::Block { .. })
+        {
+            self.emit(StmtKind::Mention(place), node);
+        }
+    }
+
     fn discard(&self, expr: NodeId) -> Discard {
         Discard {
             def: self.out.bodies.last().expect("the current body").def,
@@ -2902,6 +2914,11 @@ impl<'a> Builder<'a> {
             self.join_extended();
         }
         let pat = stmt.pat;
+        if self.is_wildcard(pat)
+            && let Some(init) = stmt.init
+        {
+            self.mention_block(init, Place::Temporary(value), node);
+        }
         let local = self.bind(pat, self.ty(pat), Role::Binding);
         if local != NONE {
             self.store(Place::Local(local), value, node);

@@ -11,7 +11,7 @@
 use super::build::{Builder, Task};
 use super::{Place, Rvalue, StmtKind};
 use crate::names::NONE;
-use crate::syntax::NodeId;
+use crate::syntax::{Kind, NodeId};
 use crate::types::Fact;
 use crate::types::destructure::{Assignee, AssigneeKind, assignees, names_unit};
 
@@ -58,6 +58,9 @@ impl Builder<'_> {
     /// the first leaf's value on top, and ends the operand's temporaries.
     pub(super) fn destructure_read(&mut self, node: NodeId, left: NodeId) {
         let place = self.pop_place();
+        if let Kind::Binary { right, .. } = self.ast.node(node).kind {
+            self.mention_block(right, place, node);
+        }
         let entries = self.assignees(left);
         // Only a component holding a leaf is projected (the reference
         // forms no `_` component's place).

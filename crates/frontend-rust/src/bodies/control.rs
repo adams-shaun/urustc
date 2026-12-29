@@ -275,9 +275,10 @@ impl Builder<'_> {
 
     pub(super) fn chain_let_end(&mut self, node: NodeId, then: u32, els: u32, depth: u32) {
         let place = self.pop_place();
-        let Kind::LetCondition { pat, .. } = self.ast.node(node).kind else {
+        let Kind::LetCondition { pat, value, .. } = self.ast.node(node).kind else {
             unreachable!("a let operand");
         };
+        self.mention_block(value, place, node);
         let root = self
             .typed
             .patterns
