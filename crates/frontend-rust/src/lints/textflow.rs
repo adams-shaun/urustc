@@ -52,6 +52,9 @@ pub(super) fn check(linter: &mut Linter<'_>) -> LResult<()> {
 
 /// Whether `text` has one of U+202A to U+202E and U+2066 to U+2069.
 fn redirects(text: &str) -> bool {
+    if text.is_ascii() {
+        return false;
+    }
     let mut rest = text.as_bytes();
     // (Few files have a character that starts with this byte.)
     while rest.contains(&0xE2) {

@@ -100,6 +100,7 @@ pub fn check_written(linter: &mut Linter<'_>) -> LResult<Vec<(u32, NodeId)>> {
         return Ok(named);
     }
     let mut idle = Vec::new();
+    let mut attributes = Vec::new();
     for (file, source) in (0u32..).zip(&linter.k.files) {
         let written = Written {
             linter,
@@ -108,9 +109,14 @@ pub fn check_written(linter: &mut Linter<'_>) -> LResult<Vec<(u32, NodeId)>> {
         };
         written.asks(&linter.base_levels(linter.k.crate_of_file(file)));
         for owner in &source.configured.owners {
-            let mut suspect = written.idle(owner.node, &mut idle, owner.enabled);
+            attributes.clear();
+            attributes.extend(written.captures(owner.node));
+            if attributes.is_empty() {
+                continue;
+            }
+            let mut suspect = written.idle((owner.node, owner.enabled), &attributes, &mut idle);
             if owner.enabled {
-                suspect |= written.check(owner.node)?;
+                suspect |= written.check(&attributes)?;
                 if suspect {
                     named.push((file, owner.node));
                 }
@@ -125,7 +131,9 @@ pub fn check_written(linter: &mut Linter<'_>) -> LResult<Vec<(u32, NodeId)>> {
         for removed in &source.configured.disabled {
             for node in removed.clone().map(NodeId::from_index) {
                 if source.ast.node(node).span.lo < output {
-                    written.check(node)?;
+                    attributes.clear();
+                    attributes.extend(written.captures(node));
+                    written.check(&attributes)?;
                 }
             }
         }
@@ -153,6 +161,9 @@ pub fn check_names(linter: &mut Linter<'_>, nodes: &[(u32, NodeId)]) -> LResult<
     Ok(())
 }
 
+/// What [`Written::captures`] gives of an attribute.
+type Capture = (u32, u32, u32, bool);
+
 /// Reads the attributes that unit `file` has written.
 struct Written<'l, 'a> {
     linter: &'l Linter<'a>,
@@ -173,7 +184,7 @@ impl<'a> Written<'_, 'a> {
     /// The attributes of node `owner` that are no comments, each with its
     /// name's node and the end of its nodes. A path's name is its first
     /// segment, with `true`.
-    fn captures(&self, owner: NodeId) -> impl Iterator<Item = (u32, u32, u32, bool)> + 'a {
+    fn captures(&self, owner: NodeId) -> impl Iterator<Item = Capture> + 'a {
         let k = self.linter.k;
         let source = &k.files[self.file as usize];
         let (ast, src) = (&source.ast, source.text.as_str());
@@ -190,14 +201,19 @@ impl<'a> Written<'_, 'a> {
             })
     }
 
-    /// Lists the `cfg_attr`s of node `owner` that hold no attribute, unless
-    /// a `cfg` before them removes it, and says whether one may hold a lint
-    /// attribute.
-    fn idle(&self, owner: NodeId, idle: &mut Vec<(u32, u32)>, enabled: bool) -> bool {
+    /// Lists the `cfg_attr`s among the `attributes` of `owner` that hold no
+    /// attribute, unless a `cfg` before them removes it, and says whether one
+    /// may hold a lint attribute.
+    fn idle(
+        &self,
+        (owner, enabled): (NodeId, bool),
+        attributes: &[Capture],
+        idle: &mut Vec<(u32, u32)>,
+    ) -> bool {
         let source = &self.linter.k.files[self.file as usize];
         let mut holds = false;
         let forest = source.ast.attr_forest();
-        for (first, at, after, path) in self.captures(owner) {
+        for &(first, at, after, path) in attributes {
             match &source.text[forest.node(at).span.range()] {
                 "cfg_attr" if !path && at + 1 < after => {}
                 "cfg" if !path && !enabled => break,
@@ -213,16 +229,16 @@ impl<'a> Written<'_, 'a> {
         holds && mentions(&source.ast, &source.text, owner)
     }
 
-    /// Checks the forms of the lint attributes of node `owner`, and says
-    /// whether one has a name that may be no lint's. rustc's first pass
+    /// Checks the forms of the lint attributes among a node's `attributes`,
+    /// and says whether one has a name that may be no lint's. rustc's first pass
     /// takes no notice of a list that is not one of paths and literals, which
     /// only matters where configuration keeps the syntax.
-    fn check(&self, owner: NodeId) -> LResult<bool> {
+    fn check(&self, attributes: &[Capture]) -> LResult<bool> {
         let mut suspect = false;
         let (linter, file) = (self.linter, self.file);
         let source = &linter.k.files[file as usize];
         let (forest, src) = (source.ast.attr_forest(), source.text.as_str());
-        for (first, at, after, path) in self.captures(owner) {
+        for &(first, at, after, path) in attributes {
             let word = &src[forest.node(at).span.range()];
             if path
                 || Level::from_attr(word).is_none()

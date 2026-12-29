@@ -264,9 +264,7 @@ type Fields = FxMap<u32, (u32, Box<str>)>;
 fn fields(linter: &Linter<'_>, typed: &Typed, deprecations: &Deprecations) -> LResult<Fields> {
     let k = linter.k;
     let mut out = Fields::default();
-    let written: Vec<bool> = (k.files.iter())
-        .map(|source| source.text.contains("deprecated"))
-        .collect();
+    let written = super::docattrs::names_deprecated(linter);
     for (&def, &at) in &typed.adts.variant_of {
         let d = &k.defs[def as usize];
         let variant = &typed.adts.variants[at as usize];

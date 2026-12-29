@@ -72,6 +72,8 @@ pub(crate) struct LayerIndex {
     coroutine: Vec<(u32, NodeId)>,
     gated: Vec<(u32, NodeId)>,
     targets: Vec<(u32, NodeId)>,
+    /// Whether each unit names `deprecated` in an attribute.
+    deprecated: Vec<bool>,
 }
 
 impl LayerIndex {
@@ -104,6 +106,7 @@ impl LayerIndex {
             coroutine: Vec::new(),
             gated: Vec::new(),
             targets: Vec::new(),
+            deprecated: vec![false; k.files.len()],
         };
         let hosted = linter.expanded.state.config.session.is_some();
         for (file, source) in k.files.iter().enumerate() {
@@ -152,6 +155,7 @@ impl LayerIndex {
                             "unsafe" => mask |= 1 << 2,
                             "lang" | "rustc_diagnostic_item" => mask |= 1 << 3,
                             "coroutine" => mask |= 1 << 4,
+                            "deprecated" => idx.deprecated[file as usize] = true,
                             _ => {}
                         }
                         if check_gated && (mask & (1 << 5)) == 0 && gated_set.contains(word) {
@@ -199,6 +203,13 @@ impl LayerIndex {
             LayerKind::Targets => &self.targets,
         }
     }
+}
+
+/// Whether each unit names `deprecated` in an attribute, a `cfg_attr`'s
+/// among them.
+pub(crate) fn names_deprecated<'l>(linter: &'l Linter<'_>) -> &'l [bool] {
+    let index = linter.layer_index.get_or_init(|| LayerIndex::build(linter));
+    &index.deprecated
 }
 
 /// Calls `visit` with each pre-indexed enabled owner's configured attributes

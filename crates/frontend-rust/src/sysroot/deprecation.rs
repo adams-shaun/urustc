@@ -36,6 +36,7 @@ use crate::configuration::AttrEffect;
 use crate::expand::State;
 use crate::expand::values::is_open;
 use crate::lexer::Punct;
+use crate::lints::docattrs::names_deprecated;
 use crate::lints::{LResult, Lint, LintError, Linter};
 use crate::names::imports::ImportKind;
 use crate::names::{Crate, DefKind, FxMap, NONE, Ns, Origin, ScopeKind};
@@ -359,14 +360,16 @@ fn is_item(kind: DefKind) -> bool {
 }
 
 /// Reads every item's `#[deprecated]` and assigns each definition its
-/// nearest. Ordinary crates without one pay one attribute peek per
-/// attributed item.
+/// nearest.
 pub fn collect(linter: &Linter<'_>, staged: bool) -> LResult<Deprecations> {
     let k = linter.k;
     let mut out = Deprecations {
         staged,
         ..Deprecations::default()
     };
+    if !names_deprecated(linter).contains(&true) {
+        return Ok(out);
+    }
     for def in k.own_defs() {
         let d = k.defs[def as usize];
         if d.file == NONE || !is_item(d.kind) || k.imported.contains(def) {
