@@ -12,7 +12,7 @@
 use super::Cx;
 use super::adt::IMPL_BUILTINS;
 use super::body::Body;
-use super::declregions::{RNode, components};
+use super::declregions::{RNode, components, components_at};
 use super::generics::SIZED_BOUND;
 use super::infer::T;
 use super::solve::Outcome;
@@ -134,6 +134,86 @@ impl Cx<'_> {
         for (long, short) in pairs {
             self.need(long, short);
         }
+    }
+
+    /// Records the outlives pairs `pairs` that taking an implementation
+    /// needs, as its own at a use without other blame.
+    pub(super) fn impl_outlives_needs(&mut self, env: &[TraitRef], pairs: Vec<(RNode, RNode)>) {
+        let pairs = match self.proofs.use_site || self.proofs.annotation {
+            true => self.use_pairs(env, pairs),
+            false => pairs,
+        };
+        let site = self.proofs.site;
+        if self.proofs.use_site && site.2.is_empty() || self.proofs.annotation {
+            self.proofs.site.2 = super::declregions::IMPL_OUTLIVES;
+        }
+        for (long, short) in pairs {
+            self.need(long, short);
+        }
+        self.proofs.site = site;
+    }
+
+    /// Records what an implementation of trait `def` for goal `goal` under
+    /// its lifetime arguments `regions` needs besides its own clauses: the
+    /// bounds of `Self` by lifetimes that the trait and its supertraits
+    /// have, and what their constraints say of associated types. The
+    /// implementation was checked under what its header implies, `T: 'static`
+    /// of `impl<T> Tr for &'static T`, which a goal does not (rustc's
+    /// `impl_super_outlives`).
+    pub(super) fn super_outlives_needs(
+        &mut self,
+        env: &[TraitRef],
+        def: u32,
+        (goal, regions): (&[TyId], &[Region]),
+    ) {
+        if self.semantics || !self.k.hosted {
+            return;
+        }
+        let (mut pairs, at) = (Vec::new(), (0, self.out.marks_values));
+        if self.bounds_self(def) {
+            let space = regions.iter().map(|&r| Some(r)).collect();
+            for r in self.supertrait_self_outlives(vec![(def, space)]) {
+                components_at(&self.out.types, goal[0], at, RNode::Region(r), &mut pairs);
+            }
+        }
+        if self.implies_constraints(def) {
+            let raws: Vec<u32> = regions.iter().map(|r| r.raw()).collect();
+            let tref = TraitRef {
+                def,
+                args: self.out.types.intern_list(&raws),
+                targs: self.out.types.intern_list(goal),
+            };
+            let mut implied = Vec::new();
+            self.implied_constraints(tref, &mut implied);
+            for p in implied {
+                if let super::Subject::Type(t) = p.subject {
+                    components_at(&self.out.types, t, at, RNode::Region(p.bound), &mut pairs);
+                }
+            }
+        }
+        if !pairs.is_empty() {
+            self.impl_outlives_needs(env, pairs);
+        }
+    }
+
+    /// Whether trait `def` or a supertrait bounds `Self` by a lifetime.
+    fn bounds_self(&mut self, def: u32) -> bool {
+        if let Some(&known) = self.proofs.bounds_self.get(&def) {
+            return known;
+        }
+        let closure = self.trait_closure(def);
+        let traits = &self.out.traits;
+        // Whether the headers of all of them are recorded.
+        let settled = closure
+            .iter()
+            .all(|t| traits.supers.contains_key(t) || !traits.of_def.contains_key(t));
+        let bounds = closure.iter().any(|&t| {
+            self.out.traits.of_def.contains_key(&t) && !self.self_outlives_of(t).is_empty()
+        });
+        if bounds || settled {
+            self.proofs.bounds_self.insert(def, bounds);
+        }
+        bounds
     }
 }
 

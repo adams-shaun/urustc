@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-implementations-under-implied-bounds/main.rs",
+  "source_sha256": "35bd53225ed5be84c2aee1e3807eab9a31273242f7ba2226a689a8a46f5c1e99",
+  "opponents": [
+    {
+      "cfg": "inferred",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "generic",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "by_supertrait",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "method",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "long given\n2\nc\n"
+}

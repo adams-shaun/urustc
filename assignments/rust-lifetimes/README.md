@@ -164,6 +164,13 @@ Compare the pointer's type with the signature whose associated types have
 their values, since `F::Text<'a>` names no lifetime until it is `&'a str`. An
 array or a branch that joins two functions makes pointers of them too.
 
+`impl<T> Kept for &'static T` meets `trait Kept: 'static` because its header
+[implies `T: 'static`](../../validation/suite/rust-lifetimes/tests/spec/hosted-implementations-under-implied-bounds/main.rs).
+A function with the clause `&'static T: Kept` relies on it, so whoever calls
+that function has to prove it. Besides an implementation's own clauses, require
+at each use what its trait and the supertraits say of the lifetimes that
+`Self` outlives.
+
 Use typed borrow-place provenance to bound references into local storage.
 References into parameters' referents differ from references into the parameter
 variables themselves. Static storage and eligible promoted constants have

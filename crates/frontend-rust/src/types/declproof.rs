@@ -206,6 +206,9 @@ pub struct DeclProofs {
     /// bound of it implies any ([`Cx::implied_constraints`]).
     pub trait_constraints: FxMap<u32, std::sync::Arc<super::constraints::TraitConstraints>>,
     pub implies_constraints: FxMap<u32, bool>,
+    /// Per trait, whether it or a supertrait bounds `Self` by a lifetime
+    /// ([`Cx::super_outlives_needs`]).
+    pub bounds_self: FxMap<u32, bool>,
     /// The existential regions a use's quantified obligation gave its
     /// impls' unconstrained lifetimes ([`super::quantified::EXISTENTIAL`]).
     pub existentials: u32,
@@ -257,7 +260,7 @@ census!(DeclProofs {
     guarded: queue dispatch ready supers lang_supers lifetime_supers object_owes apart undecided self_supers header_uses impls_of stack cycles step
         alias_proved alias_env alias_top needs site use_site annotation slot_statics slot_written slots_whole
         exact_families env field_outlives const_types const_lifetimes alias_self self_outlives
-        trait_constraints implies_constraints asked_opaque unknown
+        trait_constraints implies_constraints bounds_self asked_opaque unknown
         existentials owner closed_goal condition method_predicates probing assumed_free
         quantified_failure;
 });
@@ -3033,6 +3036,7 @@ impl Cx<'_> {
                     .iter()
                     .all(|&t| super::callable::closed_type(&self.out.types, t, 0));
             if self.impl_holds(env, self_def, &params, (&types, &bound), depth, file, node)? {
+                self.super_outlives_needs(env, trait_def, (goal, regions));
                 return Ok(true);
             }
             if let Some(needs) = self.proofs.needs.as_mut() {
@@ -3358,17 +3362,7 @@ impl Cx<'_> {
             let outlives = self.owner_outlives(self_def);
             let mut pairs = Vec::new();
             self.predicate_pairs(&outlives, regions, out, 0, &mut pairs);
-            if self.proofs.use_site || self.proofs.annotation {
-                pairs = self.use_pairs(env, pairs);
-            }
-            let site = self.proofs.site;
-            if self.proofs.use_site && site.2.is_empty() || self.proofs.annotation {
-                self.proofs.site.2 = super::declregions::IMPL_OUTLIVES;
-            }
-            for (long, short) in pairs {
-                self.need(long, short);
-            }
-            self.proofs.site = site;
+            self.impl_outlives_needs(env, pairs);
             if self.proofs.use_site && !self.semantics {
                 let bounds = self.callables.get(&self_def).cloned().unwrap_or_default();
                 self.callable_condition_needs(env, &bounds, (out, regions), closed);

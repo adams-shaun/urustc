@@ -565,7 +565,7 @@ impl Cx<'_> {
 
     /// Whether trait `def` or one of its supertraits constrains a
     /// supertrait's associated type by a lifetime.
-    fn implies_constraints(&mut self, def: u32) -> bool {
+    pub(super) fn implies_constraints(&mut self, def: u32) -> bool {
         if let Some(&known) = self.proofs.implies_constraints.get(&def) {
             return known;
         }
