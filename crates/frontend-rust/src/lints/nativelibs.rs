@@ -11,7 +11,8 @@ use crate::metadata::link::NativeLibrary;
 use crate::names::FxMap;
 use crate::session::Passed;
 use crate::syntax::{self, ItemKind, NodeId};
-use crate::tree::{Delim, NodeKind, ident_name};
+use crate::tree::{Delim, Forest, NodeKind, ident_name};
+use std::borrow::Cow;
 
 pub const LINK_CFG_GATE: &str = "conditional native links require the link_cfg crate feature";
 const FORM: &str = "malformed `link` attribute input";
@@ -253,6 +254,41 @@ pub fn is_rust_abi(linter: &Linter<'_>, file: u32, node: u32) -> bool {
         if ast.literal_value(&source.text, name) == Literal::Str("Rust"))
 }
 
+/// Checks the arguments `input` of a `link_ordinal`: one number of 16 bits
+/// without a type.
+pub(super) fn ordinal_form(
+    forest: &Forest,
+    src: &str,
+    input: AttrInput,
+) -> Result<(), Cow<'static, str>> {
+    let form = Err(ORDINAL_FORM.into());
+    let AttrInput::Group(group) = input else {
+        return form;
+    };
+    let mut arguments = elements(forest, group);
+    let (Some(argument), None) = (arguments.next(), arguments.next()) else {
+        return form;
+    };
+    let node = forest.node(argument.start);
+    let NodeKind::Token(kind @ TokenKind::Integer) = node.kind else {
+        return form;
+    };
+    if argument.end != argument.start + 1 {
+        return form;
+    }
+    let span = node.span;
+    let mut scratch = Vec::new();
+    match crate::literal::decode(src, Token { kind, span }, &mut scratch) {
+        Ok(Some(Literal::Int(number))) if number.ty.is_some() => Err(SUFFIXED.into()),
+        Ok(Some(Literal::Int(number))) if number.magnitude > u128::from(u16::MAX) => {
+            let ordinal = number.magnitude;
+            Err(format!("ordinal value in `link_ordinal` is too large: `{ordinal}`").into())
+        }
+        Ok(Some(Literal::Int(_))) => Ok(()),
+        _ => form,
+    }
+}
+
 /// Checks the `#[link_ordinal(N)]` at `at` of declaration `def`: the number
 /// of a symbol in a Windows library that lists it without a name. Another
 /// attribute was on the item before if one is `written`.
@@ -269,34 +305,7 @@ pub fn ordinal(
     };
     let source = &linter.k.files[file as usize];
     let (forest, src) = (source.ast.attr_forest(), &source.text);
-    let AttrInput::Group(group) = input else {
-        return error(ORDINAL_FORM);
-    };
-    let mut arguments = elements(forest, group);
-    let (Some(argument), None) = (arguments.next(), arguments.next()) else {
-        return error(ORDINAL_FORM);
-    };
-    let node = forest.node(argument.start);
-    let NodeKind::Token(kind @ TokenKind::Integer) = node.kind else {
-        return error(ORDINAL_FORM);
-    };
-    if argument.end != argument.start + 1 {
-        return error(ORDINAL_FORM);
-    }
-    let span = node.span;
-    let mut scratch = Vec::new();
-    match crate::literal::decode(src, Token { kind, span }, &mut scratch) {
-        Ok(Some(Literal::Int(number))) if number.ty.is_some() => return error(SUFFIXED),
-        Ok(Some(Literal::Int(number))) if number.magnitude > u128::from(u16::MAX) => {
-            let message = format!(
-                "ordinal value in `link_ordinal` is too large: `{}`",
-                number.magnitude
-            );
-            return Err(LintError::new(file, at, message));
-        }
-        Ok(Some(Literal::Int(_))) => {}
-        _ => return error(ORDINAL_FORM),
-    }
+    ordinal_form(forest, src, input).map_err(|message| LintError::new(file, at, message))?;
     if written.replace(at).is_some() {
         return error(ORDINALS);
     }

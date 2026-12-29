@@ -23,7 +23,7 @@
   "opponents": [
     {
       "cfg": "REQUIRED",
-      "oracle": "the `linkage` attribute can only be applied to functions with a body, statics and foreign items"
+      "oracle": "`#[linkage]` attribute cannot be used on required trait methods"
     },
     {
       "cfg": "UNKNOWN",

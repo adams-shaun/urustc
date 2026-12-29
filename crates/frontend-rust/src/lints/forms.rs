@@ -237,22 +237,9 @@ impl<'a> Reader<'_, 'a> {
                 [("on" | "off", _)] => {}
                 _ => return self.malformed(at, name),
             },
-            ("link_ordinal", _, Some(group)) => {
-                let mut list = elements(forest, group);
-                let (Some(ordinal), None) = (list.next(), list.next()) else {
-                    return self.malformed(at, name);
-                };
-                let span = forest.node(ordinal.start).span;
-                let digits = self.src[span.range()].replace('_', "");
-                match digits.parse::<u128>() {
-                    Ok(ordinal) if ordinal <= u128::from(u16::MAX) => {}
-                    Ok(ordinal) => {
-                        let message =
-                            format!("ordinal value in `link_ordinal` is too large: `{ordinal}`");
-                        return self.error(at, message);
-                    }
-                    Err(_) => return self.malformed(at, name),
-                }
+            ("link_ordinal", _, Some(_)) => {
+                super::nativelibs::ordinal_form(forest, self.src, item.input)
+                    .or_else(|message| self.error(at, message))?;
             }
             ("debugger_visualizer", _, Some(group)) => match self.named(name, group)?[..] {
                 [("natvis_file" | "gdb_script_file", _)] => {}
