@@ -20,8 +20,9 @@ use super::ty::{TyId, TyKind};
 use crate::names::{FxMap, NONE};
 use crate::syntax::{Kind, NodeId};
 
-/// A closure that rustc has no type for (E0308).
+/// Closures that rustc has no type for (E0308, E0644).
 pub(super) const CAPTURES_ITSELF: &str = "closure captures a value whose type names the closure";
+pub(super) const TAKES_ITSELF: &str = "closure has a signature that names the closure";
 
 /// Where a failure is (unit and offset), and its message.
 pub(super) type KindFailure = ((u32, u32), &'static str);
@@ -101,18 +102,24 @@ impl Cx<'_> {
         self.reaches_closure(vec![ty], id, false)
     }
 
-    /// Whether closure `id` captures a value whose type names it, itself or
-    /// through the captures of closures analyzed before (`let mut p = None;
-    /// p = Some(|| drop(&p))`): such a type has no end.
-    pub(super) fn captures_itself(&self, id: u32) -> bool {
+    /// The error of closure `id` when its type has no end: it captures a value
+    /// whose type names it (`let mut p = None; p = Some(|| drop(&p))`), or its
+    /// signature does (`f(|_, n| n)` for `f<F: Fn(&F, u8) -> u8>`), itself or
+    /// through closures analyzed before.
+    pub(super) fn names_itself(&self, id: u32) -> Option<&'static str> {
         let types = &self.out.types;
-        let fields = types.list(types.closures[id as usize].fields);
-        self.reaches_closure(fields.to_vec(), id, true)
+        let shape = &types.closures[id as usize];
+        let fields = types.list(shape.fields).to_vec();
+        if self.reaches_closure(fields, id, true) {
+            return Some(CAPTURES_ITSELF);
+        }
+        self.reaches_closure(vec![shape.sig], id, true)
+            .then_some(TAKES_ITSELF)
     }
 
-    /// Whether one of `stack` names closure `id`, or, with `captured`, one
-    /// that captures it.
-    fn reaches_closure(&self, mut stack: Vec<TyId>, id: u32, captured: bool) -> bool {
+    /// Whether one of `stack` names closure `id`, or, `through` others, one
+    /// that captures it or has it in its signature.
+    fn reaches_closure(&self, mut stack: Vec<TyId>, id: u32, through: bool) -> bool {
         let types = &self.out.types;
         let mut seen: FxMap<TyId, ()> = FxMap::default();
         while let Some(ty) = stack.pop() {
@@ -124,8 +131,13 @@ impl Cx<'_> {
                 if at == id {
                     return true;
                 }
-                if captured {
-                    stack.extend_from_slice(types.list(types.closures[at as usize].fields));
+                if through {
+                    let shape = &types.closures[at as usize];
+                    // (An async closure's future holds that closure.)
+                    if shape.maker != id {
+                        stack.extend_from_slice(types.list(shape.fields));
+                        stack.push(shape.sig);
+                    }
                 }
             }
             super::variance::push_children(types, kind, &mut stack);

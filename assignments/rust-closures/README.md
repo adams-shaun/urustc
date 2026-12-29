@@ -192,6 +192,10 @@ LowIR instances.
   through the captures of another closure, has a type without end: reject it as
   soon as its captures are known. Before edition 2021 a closure captures whole
   variables, so this is easier to run into there.
+  A closure's signature is part of its type, so [a closure that takes or gives
+  itself](../../validation/suite/rust-closures/tests/spec/hosted-closures-that-take-themselves/main.rs)
+  has no end either. `fn fix<F: Fn(&F)>(f: F)` is a valid function that no closure
+  can be passed to.
   A match in a closure can borrow a field through a reference returned
   by a call in the body. Preserve the origin of that borrow even when
   the closure has no borrowed parameters. Only a field reached through

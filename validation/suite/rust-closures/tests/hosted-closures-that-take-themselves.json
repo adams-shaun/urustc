@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-closures-that-take-themselves/main.rs",
+  "source_sha256": "fa67507e6e4aa18c6669884d7a14c7350eea362aae8698c415abe7ccdd588f05",
+  "opponents": [
+    {
+      "cfg": "reference",
+      "oracle": "closure has a signature that names the closure"
+    },
+    {
+      "cfg": "inside",
+      "oracle": "closure has a signature that names the closure"
+    },
+    {
+      "cfg": "output",
+      "oracle": "closure has a signature that names the closure"
+    },
+    {
+      "cfg": "twice",
+      "oracle": "closure has a signature that names the closure"
+    }
+  ],
+  "stdout": "8\n8\n18\n"
+}
