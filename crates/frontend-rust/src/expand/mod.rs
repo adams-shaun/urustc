@@ -27,6 +27,7 @@ pub mod declared;
 mod derive;
 pub mod editions;
 mod effects;
+mod exported;
 mod format;
 pub mod gates;
 pub mod harness;
@@ -607,6 +608,9 @@ pub struct State {
     /// The `#[macro_export]` macros of a whole-graph build by crate, name
     /// and record, which `#[macro_use] extern crate` imports.
     exported: Vec<(u32, NameId, u32)>,
+    /// Those that an expansion defines, for a rustc command line
+    /// ([`exported`]).
+    made_exports: Vec<u32>,
     /// The graph crate and the macro of each imported macro's unit
     /// ([`Session::compile_imported`]).
     imported_units: FxMap<u32, (u32, u32)>,
@@ -770,6 +774,7 @@ impl State {
             k.bind_direct(k.modules[root as usize].scope, def, false);
             self.exported
                 .push((k.modules[ctx.module as usize].krate, name, mac));
+            self.note_made_export(mac, file, span.lo);
         }
         *self.def_epoch.entry(name).or_insert(0) += 1;
         self.textual.push(TextNode::Def {
@@ -1922,6 +1927,7 @@ pub fn expand_crate(
         decl_macro: false,
         macro_use_prelude: FxMap::default(),
         exported: Vec::new(),
+        made_exports: Vec::new(),
         deprecated_attr: None,
         imported_units: FxMap::default(),
         dollar_sites: FxMap::default(),
@@ -2146,6 +2152,7 @@ impl Session<'_> {
         }
         self.c.finish_primitives();
         self.resolve_imports()?;
+        self.check_export_imports();
         self.check_gates()?;
         if let Some(error) = self.missing_attr.take() {
             return Err(error);
@@ -2538,6 +2545,7 @@ impl Session<'_> {
             let at = (p.ctx.module, p.ctx.scope);
             return match self.rooted_path_macro(p.ctx.file, at, true, &segments, &mut blocked) {
                 Some((mac, access)) if self.c.krate.accessible(access, p.ctx.module) => {
+                    self.check_export_path((p.ctx.file, p.ctx.lint), at, (true, &segments), mac);
                     Ok(Resolved::Macro(mac))
                 }
                 None if blocked && !force => Ok(Resolved::Undetermined),
@@ -2553,9 +2561,13 @@ impl Session<'_> {
                 None => None,
             };
             let found = match local_inner {
-                Some(scope) => self
-                    .scope_macro(scope, name, p.ctx.module, &mut blocked)
-                    .map(|(mac, _)| mac),
+                Some(scope) => {
+                    let found = self.scope_macro(scope, name, p.ctx.module, &mut blocked);
+                    if let Some((mac, _)) = found {
+                        self.check_export_at(p, scope, mac);
+                    }
+                    found.map(|(mac, _)| mac)
+                }
                 None => self.textual_lookup(p.textual, name),
             };
             match found {
@@ -2583,9 +2595,14 @@ impl Session<'_> {
             }
         } else {
             // A macro the module may not name is not there.
-            (self.path_lookup(p, &segments, &mut blocked))
+            let found = (self.path_lookup(p, &segments, &mut blocked))
                 .filter(|&(_, access)| self.c.krate.accessible(access, p.ctx.module))
-                .map(|(mac, _)| mac)
+                .map(|(mac, _)| mac);
+            if let Some(mac) = found {
+                let start = (p.ctx.module, p.ctx.scope);
+                self.check_export_path((p.ctx.file, p.ctx.lint), start, (false, &segments), mac);
+            }
+            found
         };
         match found {
             Some(mac) => Ok(Resolved::Macro(mac)),

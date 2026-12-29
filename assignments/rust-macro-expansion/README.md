@@ -55,7 +55,12 @@ outer invocation cannot supply a missing binding.
 
 A module can expose a local `macro_rules!` definition within the crate
 using `pub(crate) use`. A private alias stays private. A public re-export
-across the crate boundary requires `#[macro_export]`. A captured `path`
+across the crate boundary requires `#[macro_export]`. A macro that
+[another macro defines](../../validation/suite/rust-macro-expansion/tests/spec/hosted-exported-macros-of-macros/main.rs)
+with `#[macro_export]` is found by its bare name, in textual scope, at the root or
+through a glob import. `crate::made!()`, `$crate::made!()` and `use crate::made;` are
+the lint `macro_expanded_macro_exports_accessed_by_absolute_paths`, denied by default
+at the levels of the crate alone: such a path would need every expansion first. A captured `path`
 can supply the [attribute name](../../validation/suite/rust-macro-expansion/tests/spec/expansion/forwarded-attribute-path.rs)
 or the [macro path](../../validation/suite/rust-macro-expansion/tests/spec/resolution/crate-macro-paths.rs) of an
 item or statement invocation.

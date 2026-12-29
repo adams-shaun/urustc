@@ -11,7 +11,6 @@ use crate::attr::{Attr, AttrKind};
 use crate::lexer::Span;
 use crate::lints::Lint;
 use crate::names::{NONE, NameError};
-use crate::syntax::Kind;
 
 const EARLY: &str = "derive helper attribute is used before it is introduced";
 const AMBIGUOUS: &str = "attribute is ambiguous between a macro in scope and a derive's helper";
@@ -123,12 +122,6 @@ impl Session<'_> {
         if let Some(id) = w.parent.checked_sub(1) {
             return state.invocations[id as usize].lint;
         }
-        let ast = &k.files[0].ast;
-        let outermost = state.lint_links(w.ctx.lint).last().copied();
-        let root = outermost.filter(|link| {
-            let owned = unwrapped_entry(ast, link.node);
-            link.file == 0 && matches!(ast.node(owned).kind, Kind::Crate(_))
-        });
-        root.map_or(NONE, |link| state.link_of(0, link.node))
+        state.crate_link(k, w.ctx.lint)
     }
 }

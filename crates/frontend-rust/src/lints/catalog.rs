@@ -180,6 +180,8 @@ lints! {
     /// Expansion reports it, [`crate::expand`].
     IncompleteInclude = "incomplete_include", Deny;
     LegacyDeriveHelpers = "legacy_derive_helpers", Deny;
+    MacroExpandedMacroExportsAccessedByAbsolutePaths =
+        "macro_expanded_macro_exports_accessed_by_absolute_paths", Deny;
     OutOfScopeMacroCalls = "out_of_scope_macro_calls", Deny;
     /// [`super::imports`].
     PubUseOfPrivateExternCrate = "pub_use_of_private_extern_crate", Deny;
@@ -241,6 +243,7 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::InvalidTypeParamDefault,
             Lint::PubUseOfPrivateExternCrate,
             Lint::LegacyDeriveHelpers,
+            Lint::MacroExpandedMacroExportsAccessedByAbsolutePaths,
             Lint::OutOfScopeMacroCalls,
         ],
         "rust_2018_compatibility" => &[Lint::AnonymousParameters],

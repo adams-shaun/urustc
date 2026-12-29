@@ -81,6 +81,23 @@ impl State {
         (self.lint_chain.iter().rposition(around)).map_or(NONE, |at| at as u32)
     }
 
+    /// The link of the crate's own attributes, the outermost around `link`,
+    /// or [`NONE`]: for a lint that no other place decides.
+    pub(super) fn crate_link(&self, k: &Crate, mut link: u32) -> u32 {
+        while link != NONE {
+            let at = self.lint_chain[link as usize];
+            let ast = &k.files[at.file as usize].ast;
+            if at.parent == NONE {
+                let owned = super::derive::unwrapped_entry(ast, at.node);
+                let own =
+                    at.file == 0 && matches!(ast.node(owned).kind, crate::syntax::Kind::Crate(_));
+                return if own { link } else { NONE };
+            }
+            link = at.parent;
+        }
+        NONE
+    }
+
     /// The levels the root attributes of graph crate `krate` start from: a
     /// command line's for its own crate, and for [`None`], the crate being
     /// compiled.
