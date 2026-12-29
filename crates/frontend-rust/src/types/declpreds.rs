@@ -1659,7 +1659,7 @@ impl Cx<'_> {
             return Ok(false);
         }
         if self.proofs.needs.is_some() {
-            self.direct_needs(tref, (&args, &regions), supers, file, node);
+            self.direct_needs(env, tref, (&args, &regions), supers, (file, node));
         }
         Ok(true)
     }
@@ -1817,11 +1817,11 @@ impl Cx<'_> {
     /// well-formedness, reported at `node`.
     fn direct_needs(
         &mut self,
+        env: &[TraitRef],
         tref: TraitRef,
         (args, regions): (&[TyId], &[Region]),
         supers: bool,
-        file: u32,
-        node: NodeId,
+        (file, node): (u32, NodeId),
     ) {
         let self_term = self
             .out
@@ -1848,14 +1848,23 @@ impl Cx<'_> {
                 outlives.extend(self.alias_self_outlives(tref.def).iter().copied());
             }
         }
+        let own = self.trait_constraints(tref.def);
         if supers {
-            // An implementation meets its trait's constraints; a bound
-            // implies those of the supertraits.
-            let own = self.trait_constraints(tref.def);
+            // An implementation meets its trait's constraints.
             outlives.extend(own.supers.iter().chain(&own.results).copied());
         }
         let mut pairs = Vec::new();
         self.predicate_pairs(&outlives, regions, args, 0, &mut pairs);
+        let local = super::declregions::local_node;
+        let formed = |&(long, short): &(RNode, RNode)| !local(long) && !local(short);
+        if !supers && !own.supers.is_empty() {
+            // A bound implies those of the supertraits, but for a type that
+            // it states or an impl defines (`T: O<Out = &'a u8>` with `trait
+            // O: A<Out: 'static>`).
+            let mut stated = Vec::new();
+            self.predicate_pairs(&own.supers, regions, args, 0, &mut stated);
+            pairs.extend((self.use_pairs(env, stated)).into_iter().filter(formed));
+        }
         if !supers {
             let mut wf = Vec::new();
             for &a in args.iter().skip(1) {
@@ -1866,11 +1875,7 @@ impl Cx<'_> {
             // rustc's well-formedness skips arguments naming a quantified
             // bound's own binder (`for<'a> C: Tr<&'a T>`, `C: Fn(&T)`,
             // `for<'a> F: FnOnce(&'this <Y as Yokeable<'a>>::Output)`).
-            let local = super::declregions::local_node;
-            pairs.extend(
-                wf.into_iter()
-                    .filter(|&(long, short)| !local(long) && !local(short)),
-            );
+            pairs.extend(wf.into_iter().filter(formed));
         }
         let message = if supers {
             IMPL_LIFETIME

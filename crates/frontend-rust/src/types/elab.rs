@@ -3025,6 +3025,9 @@ impl Cx<'_> {
             });
             if let Some(frame) = drop {
                 predicates.extend(self.impl_predicates(&mut lower, frame)?);
+                if let Some(owner) = self.out.traits.trait_of_member(def).map(|t| t.def) {
+                    self.super_constraints(owner, &mut lower, &mut predicates);
+                }
             }
             predicates
         };

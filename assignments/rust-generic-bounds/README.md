@@ -229,6 +229,12 @@ a reference to a freed value. In a trait's supertraits, as in `trait Lasting:
 Load<Out: 'static>`, check the constraint at each impl. The bound `T: Lasting`
 then implies it.
 
+A bound cannot imply it for a type that it states itself. For
+[`T: Lasting<Out = V>`](../../validation/suite/rust-generic-bounds/tests/spec/hosted-constraints-of-supertraits/main.rs),
+the body may assume `V: 'static`, but `T: Lasting<Out = &'x str>` needs `'x:
+'static` where it is written. An object type `dyn Lasting<Out = &'x str>` can be
+named without that. Check it where a member of `Lasting` is used on the object.
+
 The trait itself holds where you check its clauses, and with it all that its
 associated types declare. For `trait Table: Index<usize, Output =
 Entry<Self::Key>>`, the bound in `type Key: Key` proves what `Entry<K: Key>`

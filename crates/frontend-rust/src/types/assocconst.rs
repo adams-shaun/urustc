@@ -310,7 +310,10 @@ impl Cx<'_> {
             return Err(self.error(file, node, ITEM_TYPE));
         }
         // Its early lifetimes and outlives assumptions are its owner's.
-        let preds = self.owner_outlives(params_owner);
+        let mut preds = self.owner_outlives(params_owner);
+        let mut lower = Lower::new(file, Mode::Signature, None, &mut nodes);
+        lower.declare(frame.lifetimes.clone());
+        self.super_constraints(params_owner, &mut lower, &mut preds);
         let lifetimes: Vec<LifetimeParam> = frame
             .lifetimes
             .iter()

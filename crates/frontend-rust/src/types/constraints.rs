@@ -457,6 +457,31 @@ impl Cx<'_> {
         }
     }
 
+    /// Adds what a use of a member of trait `def` requires of the associated
+    /// types that the trait's supertraits constrain
+    /// ([`TraitConstraints::supers`]): `object.method()` on a `dyn O<Out =
+    /// &'a u8>` needs `&'a u8: 'static` for `trait O: A<Out: 'static>`.
+    pub(super) fn super_constraints(
+        &mut self,
+        def: u32,
+        lower: &mut Lower<'_>,
+        predicates: &mut Vec<Predicate>,
+    ) {
+        let traits = &self.out.traits;
+        let Some(&t) = traits.of_def.get(&def).filter(|_| !self.semantics) else {
+            return;
+        };
+        let term = traits.decls[t as usize].self_term;
+        // Not one over the lifetimes of a supertrait's binder, which the
+        // bound that proves the trait implies as it is written.
+        let file = lower.file;
+        let bounds = self.self_bounds(def).into_iter().map(|(_, b)| b);
+        let bounds = bounds.filter(|&b| self.scoping_binder(file, b).is_none());
+        for bound in bounds.collect::<Vec<_>>() {
+            self.constraint_outlives(lower, term, bound, predicates);
+        }
+    }
+
     /// The outlives predicates that the constraints in trait `def`'s own
     /// bounds write, over its parameters. An implementation must meet them.
     pub(super) fn trait_constraints(&mut self, def: u32) -> std::sync::Arc<TraitConstraints> {

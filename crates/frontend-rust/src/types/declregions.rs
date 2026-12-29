@@ -1650,8 +1650,9 @@ impl Cx<'_> {
         out
     }
 
-    /// Adds the lifetime clauses of `def` whose subject is a projection
-    /// that an impl or an equality decides, on what it is: `<T as
+    /// Adds the lifetime clauses of `def`, and those `out` that its bounds
+    /// imply, whose subject is a projection that an impl or an equality
+    /// decides, on what it is: `<T as
     /// Same>::Out: 'static` is `T: 'static` for `impl<T> Same for T { type
     /// Out = T; }`. One that is neither a parameter nor a projection then
     /// says nothing more (the clauses are elaborated as written).
@@ -1660,7 +1661,7 @@ impl Cx<'_> {
             Subject::Type(t) if types.has_projections(t) => Some((t, p.bound)),
             _ => None,
         };
-        let own = self.out.generics_of(def).1.iter();
+        let own = self.out.generics_of(def).1.iter().chain(&*out);
         let own: Vec<_> = own.filter_map(|p| projected(&self.out.types, p)).collect();
         if own.is_empty() {
             return;
