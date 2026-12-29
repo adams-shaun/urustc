@@ -18,7 +18,7 @@
 use super::ty::{self, TyId, TyKind};
 use super::{Fact, TypeError, Typed};
 use crate::names::{Crate, DefKind, FxMap, NONE, SourceFile, node_key, walk};
-use crate::syntax::{ItemKind, Kind, NodeId};
+use crate::syntax::{BlockFlavor, ItemKind, Kind, NodeId};
 
 const CALL: &str = "non-const calls are not allowed in const functions";
 /// A call of a closure that is not `const`.
@@ -29,6 +29,9 @@ const UNKNOWN_CALLEE: &str = "call requires a known function type";
 /// method) in a constant context.
 pub(super) const RUNTIME_ONLY: &str =
     "runtime-only intrinsic is not allowed during constant evaluation";
+
+const ASYNC_BLOCK: &str = "`async` blocks are not allowed in constants";
+const GEN_BLOCK: &str = "`gen` blocks are not allowed in constants";
 
 /// A comptime function called where code runs.
 pub(super) const COMPTIME_CALL: &str = "comptime functions can only be called at compile time";
@@ -211,6 +214,22 @@ impl Typed {
         self.node_types[file as usize].get(node.index() as usize) == Some(&ty::NEVER)
     }
 
+    /// The error of a block of `flavor`, which makes a future or an
+    /// iterator, in a constant of unit `file`: only a feature allows `async`
+    /// ones (rustc's E0658). The block's body is not the constant's.
+    pub(super) fn coroutine_error(
+        &self,
+        k: &Crate,
+        file: u32,
+        flavor: BlockFlavor,
+    ) -> Option<&'static str> {
+        let requests = &self.requests[k.crate_of_file(file) as usize];
+        match flavor {
+            BlockFlavor::Gen | BlockFlavor::GenMove => Some(GEN_BLOCK),
+            _ => (!requests.contains_key("const_async_blocks")).then_some(ASYNC_BLOCK),
+        }
+    }
+
     /// Appends the statements of the block at `block` and its tail to
     /// `out`, up to the first statement that diverges, whose expression or
     /// `let` initializer has type `!`: MIR has no reachable block for the
@@ -354,6 +373,12 @@ impl Check<'_> {
                 Kind::Repeat { value, .. } => {
                     stack.push(value);
                     continue;
+                }
+                Kind::Block { flavor, .. } if flavor.suspends() => {
+                    match self.typed.coroutine_error(self.k, self.file, flavor) {
+                        Some(message) => return Some((message, Some(node))),
+                        None => continue,
+                    }
                 }
                 Kind::Block { .. } => {
                     (self.typed).reached_statements(source, self.file, node, children);

@@ -258,6 +258,10 @@ holds for `const` blocks and for functions called in lengths. Code after a
 `return` names nothing, and a function that is named but not called needs
 nothing yet.
 
+[An `async` block](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-async-in-constants/main.rs)
+is not allowed in a constant or a `const fn`, on a path that is not taken
+either. Its body, like a closure's, is no part of the constant.
+
 [A length can name its own type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-lengths-of-own-type/main.rs):
 `links: [u8; size_of::<&Node>()]` in `Node` needs no layout of `Node`, and
 neither does an associated constant of it. `size_of::<Node>()` there is a

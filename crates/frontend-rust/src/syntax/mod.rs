@@ -678,6 +678,12 @@ pub enum BlockFlavor {
 }
 
 impl BlockFlavor {
+    /// Whether the block makes a future or an iterator that runs it.
+    pub fn suspends(self) -> bool {
+        use BlockFlavor::{Async, AsyncMove, Gen, GenMove};
+        matches!(self, Async | AsyncMove | Gen | GenMove)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             BlockFlavor::Plain => "Plain",

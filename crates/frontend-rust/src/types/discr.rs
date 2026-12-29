@@ -896,7 +896,13 @@ impl Cx<'_> {
         let mut children = Vec::new();
         while let Some(node) = stack.pop() {
             children.clear();
-            if let Kind::Block { .. } = ast.node(node).kind {
+            if let Kind::Block { flavor, .. } = ast.node(node).kind {
+                if flavor.suspends() {
+                    match self.out.coroutine_error(self.k, file, flavor) {
+                        Some(message) => return Err(self.error(file, node, message)),
+                        None => continue,
+                    }
+                }
                 let source = &self.k.files[file as usize];
                 (self.out).reached_statements(source, file, node, &mut children);
                 stack.extend(children.iter().rev());

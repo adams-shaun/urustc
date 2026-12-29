@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-async-in-constants/main.rs",
+  "source_sha256": "ade8c9f25db615223e5699053309b425a04e99fd250199b7e034a1ef2f8529bf",
+  "opponents": [
+    {
+      "cfg": "CONSTANT",
+      "oracle": "`async` blocks are not allowed in constants"
+    },
+    {
+      "cfg": "STATIC",
+      "oracle": "`async` blocks are not allowed in constants"
+    },
+    {
+      "cfg": "FUNCTION",
+      "oracle": "`async` blocks are not allowed in constants"
+    },
+    {
+      "cfg": "MEMBER",
+      "oracle": "`async` blocks are not allowed in constants"
+    },
+    {
+      "cfg": "LENGTH",
+      "oracle": "`async` blocks are not allowed in constants"
+    },
+    {
+      "cfg": "DEAD",
+      "oracle": "`async` blocks are not allowed in constants"
+    }
+  ],
+  "stdout": "4 5\n"
+}
