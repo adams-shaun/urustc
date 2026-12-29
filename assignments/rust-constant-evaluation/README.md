@@ -208,6 +208,14 @@ to a small one. A constant fails only when it evaluates such an operation, a
 function when it is compiled. An object of 2^46 bytes or more may exist in a
 run, but not in the evaluator's memory.
 
+An [enum with a `repr`](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-enum-tags/main.rs)
+keeps its tag, even when it has one variant. The tag is one of the value's
+bytes, so `E::A` can be transmuted to a `u8`. In the other direction, bytes
+that are no variant's tag are an error, in the finished value and at each cast
+or match that reads the tag. A wildcard arm stands for the remaining variants,
+not for other tags. The tag of a variant with an uninhabited field is an error
+too.
+
 [A length can name its own type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-lengths-of-own-type/main.rs):
 `links: [u8; size_of::<&Node>()]` in `Node` needs no layout of `Node`, and
 neither does an associated constant of it. `size_of::<Node>()` there is a

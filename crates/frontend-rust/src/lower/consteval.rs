@@ -1427,6 +1427,7 @@ impl Lower<'_> {
         } else if layout.tag != NONE {
             let bytes = self.typed.layouts.get(layout.tag).size as u32;
             let raw = bits_of(tag) & mask(bytes);
+            self.check_tag(t, raw)?;
             if ty::as_int(layout.tag).is_some_and(crate::literal::IntTy::is_signed) {
                 sign_extend(raw, bytes) as u128
             } else {

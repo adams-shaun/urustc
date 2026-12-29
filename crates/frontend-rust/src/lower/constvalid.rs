@@ -35,7 +35,7 @@ use crate::types::ty::{self, TyId, TyKind};
 
 const INVALID_BOOL: &str = "constant has an invalid bool representation";
 const INVALID_CHAR: &str = "constant has an invalid char representation";
-const INVALID_TAG: &str = "constant has an invalid enum tag";
+pub(super) const INVALID_TAG: &str = "constant has an invalid enum tag";
 const INVALID_RANGE: &str = "constant is outside the valid range of its type";
 const INVALID_FUNCTION: &str = "constant function pointer does not address a function";
 const INVALID_TABLE: &str = "constant object pointer has no vtable";
@@ -190,6 +190,28 @@ impl Lower<'_> {
         self.push_padding(t, &mut out)?;
         self.data.validity.run.padding |= over;
         Ok(Value::new(out))
+    }
+
+    /// Faults if a run that forged values reads the tag of the enum of type
+    /// `t`, which has bits `tag` and is no niche, and no variant with values
+    /// has it.
+    pub(super) fn check_tag(&self, t: TyId, tag: u128) -> EResult<()> {
+        if !self.data.validity.run.values {
+            return Ok(());
+        }
+        let (adts, layouts) = (&self.typed.adts, &self.typed.layouts);
+        let a = adts.of_ty(&self.typed.types, t).ok_or(Stop::Unsupported)?;
+        let a = &adts.adts[a as usize];
+        let mask = super::consteval::mask(layouts.get(layouts.get(t).tag).size as u32);
+        let held = |&v: &u32| adts.discrs[v as usize] & mask == tag & mask;
+        let Some(variant) = (a.first..a.first + a.count).find(held) else {
+            return Err(Stop::Fault(INVALID_TAG));
+        };
+        let mut fields = adts.variant_fields(variant).iter();
+        match fields.all(|field| layouts.get(field.ty).is_inhabited()) {
+            true => Ok(()),
+            false => Err(Stop::Fault(super::constplace::UNINHABITED)),
+        }
     }
 
     /// Marks the run as making a mutable reference to raw place `p` as type
@@ -559,7 +581,7 @@ impl Lower<'_> {
                 Some(concrete) => self.check(image, concrete, (at, NO_LEN), found),
                 None => Ok(()),
             },
-            _ if let Some(fields) = self.product_fields(t) => {
+            _ if let Some(fields) = self.untagged_fields(t) => {
                 for (i, field) in (0..).zip(fields) {
                     let Some(offset) = self.field_place(t, i, field, meta) else {
                         continue;
@@ -814,7 +836,7 @@ impl Lower<'_> {
                 self.has_padding(elem)
             } else if size == 0 {
                 false
-            } else if let Some(fields) = self.product_fields(t) {
+            } else if let Some(fields) = self.untagged_fields(t) {
                 let used: u64 = fields.iter().map(|&f| layouts.get(f).size).sum();
                 // (Each field is looked at, so that all are known.)
                 (fields.into_iter()).fold(used < size, |padded, f| self.has_padding(f) | padded)
@@ -888,7 +910,7 @@ impl Lower<'_> {
         }
         // The parts that hold a value: a type's, or a tag.
         let mut parts: Vec<(u64, u64, TyId)> = Vec::new();
-        if let Some(fields) = self.product_fields(t) {
+        if let Some(fields) = self.untagged_fields(t) {
             parts.extend(
                 (0..)
                     .zip(fields)

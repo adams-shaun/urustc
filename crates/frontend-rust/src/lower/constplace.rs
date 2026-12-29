@@ -43,6 +43,7 @@
 use super::Lower;
 use super::consteval::{Base, CPlace, EResult, EXPIRED, Raw, Stop};
 use super::data::{FRAGMENT, Permit, Target, Write, meta_table};
+use crate::names::NONE;
 use crate::types::ty::{TyId, TyKind};
 
 pub(super) const NO_PROVENANCE: &str = "constant pointer has no allocation provenance";
@@ -245,6 +246,15 @@ impl Lower<'_> {
                 let fields = single.then(|| adts.variant_fields(a.first))?;
                 Some(fields.iter().map(|f| erased(f.ty)).collect())
             }
+            _ => None,
+        }
+    }
+
+    /// The fields that are all of a value of type `t` but its padding; `None`
+    /// for an enum with a tag too, which may have one variant (`repr(u8)`).
+    pub(super) fn untagged_fields(&self, t: TyId) -> Option<Vec<TyId>> {
+        match self.typed.layouts.get(t).tag {
+            NONE => self.product_fields(t),
             _ => None,
         }
     }

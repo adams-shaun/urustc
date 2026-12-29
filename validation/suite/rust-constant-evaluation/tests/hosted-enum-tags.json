@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-enum-tags/main.rs",
+  "source_sha256": "4f34d9e56700be779cba3ccc89e94ff4e92989c1462494a8e5c4b98afee3c1bd",
+  "opponents": [
+    {
+      "cfg": "ONLY",
+      "oracle": "constant has an invalid enum tag"
+    },
+    {
+      "cfg": "OPTION",
+      "oracle": "constant has an invalid enum tag"
+    },
+    {
+      "cfg": "ELEMENT",
+      "oracle": "constant has an invalid enum tag"
+    },
+    {
+      "cfg": "REFERENT",
+      "oracle": "constant has an invalid enum tag"
+    },
+    {
+      "cfg": "CAST",
+      "oracle": "constant has an invalid enum tag"
+    },
+    {
+      "cfg": "IDENTITY",
+      "oracle": "constant has an invalid enum tag"
+    },
+    {
+      "cfg": "WILDCARD",
+      "oracle": "constant has an invalid enum tag"
+    },
+    {
+      "cfg": "EMPTY",
+      "oracle": "constant reference requires inhabited storage"
+    },
+    {
+      "cfg": "STATIC",
+      "oracle": "constant has an invalid enum tag"
+    }
+  ],
+  "stdout": "7 [7, 7] [5, 6, 7] 8 9 3 true\n"
+}

@@ -1112,7 +1112,9 @@ impl Lower<'_> {
             let held = self.carried_variant(layout.tag, &tag, carrier);
             return Ok(held == adts.variant_index(variant));
         }
-        Ok(bits_of(&tag) == adts.discrs[variant as usize] & mask)
+        let bits = bits_of(&tag);
+        self.check_tag(t, bits)?;
+        Ok(bits == adts.discrs[variant as usize] & mask)
     }
 }
 
