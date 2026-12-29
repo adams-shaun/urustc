@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-array-map-drop-recipes/main.rs",
+  "source_sha256": "47bb36afcf3bab7da999f1def38621f152752035913db7b883a68b9ded2aa36a",
+  "stdout": "2 4\n"
+}
