@@ -335,6 +335,7 @@ impl<'q> Emitting<'q> {
             ));
         }
         self.emitter_.carries_.clear();
+        self.emitter_.scratch_fate_ = Default::default();
         self.emitter_.scratch_imm_reg_ = kNoReg;
         self.emitter_.block_first_ = block.first;
         let next = self

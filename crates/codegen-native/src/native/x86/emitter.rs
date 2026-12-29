@@ -261,6 +261,7 @@ pub struct FunctionEmitter {
     pub(crate) block_first_: u32, // 0
     pub(crate) inst_index_: u32,  // 0
     pub(crate) carries_: Vec<function_emitter::Carry>,
+    pub(crate) scratch_fate_: crate::emitter_cpp::ScratchFate,
     pub(crate) temp_homes_: Vec<i32>,
     pub(crate) pending_copy_: Reg,    // kNoReg
     pub(crate) scratch_imm_reg_: Reg, // kNoReg

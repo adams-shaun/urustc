@@ -422,6 +422,7 @@ impl FunctionEmitter {
             block_first_: 0,
             inst_index_: 0,
             carries_: Vec::new(),
+            scratch_fate_: ScratchFate::default(),
             temp_homes_: Vec::new(),
             pending_copy_: kNoReg,
             scratch_imm_reg_: kNoReg,
@@ -1081,6 +1082,43 @@ impl<'q> Emitting<'q> {
 
 const kCarryWindow: u32 = 64;
 
+/// What becomes of the scratch register in a stretch of a block, so that a
+/// long block with many spills is not read to its end for each of them.
+/// Places are counted from the block's end.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ScratchFate {
+    from: usize,
+    until: usize,
+    live: bool,
+}
+
+impl ScratchFate {
+    /// Whether the register is read in `rest`, the instructions up to the
+    /// block's end, before it is overwritten. `fate` says so of one that
+    /// does either.
+    fn live_from(&mut self, rest: &[Inst], fate: impl Fn(&Inst) -> Option<bool>) -> bool {
+        let known = *self;
+        *self = ScratchFate {
+            from: rest.len(),
+            until: 0,
+            live: false,
+        };
+        let mut left = rest;
+        while let Some((inst, after)) = left.split_first() {
+            if (known.until..=known.from).contains(&left.len()) {
+                (self.until, self.live) = (known.until, known.live);
+                break;
+            }
+            if let Some(live) = fate(inst) {
+                (self.until, self.live) = (left.len(), live);
+                break;
+            }
+            left = after;
+        }
+        self.live
+    }
+}
+
 impl Emitting<'_> {
     /// Whether an instruction behind `index` reads the flags before one sets
     /// them. The instructions of a function ask in turn, so a long run that
@@ -1297,55 +1335,53 @@ impl<'q> Emitting<'q> {
     // instructions in the block (for example holding a reused `0` for `cmov`).
     // Refuse to borrow `scratch` for a carried spill when anything from the
     // reload onward reads it before a full overwrite.
-    fn scratch_live_from(&self, rest: &[Inst], scratch: Reg) -> bool {
+    fn scratch_live_from(&mut self, rest: &[Inst], scratch: Reg) -> bool {
+        let mut fate = self.emitter_.scratch_fate_;
+        let live = fate.live_from(rest, |inst| self.scratch_fate(inst, scratch));
+        self.emitter_.scratch_fate_ = fate;
+        live
+    }
+
+    /// Whether `inst` reads `scratch` before it overwrites all of it, or
+    /// [`None`] if it leaves the register as it is.
+    fn scratch_fate(&self, inst: &Inst, scratch: Reg) -> Option<bool> {
         let bit = 1u32 << scratch;
-        for later in rest {
-            let op = later.opcode();
-            if op == Op::Nop {
-                continue;
-            }
-            if op == Op::Asm {
-                if later.aux & bit != 0 {
-                    return true;
-                }
-                if later.aux2 & bit != 0 {
-                    return false;
-                }
-                continue;
-            }
-            let ops = &later.ops[..usize::from(later.nops).min(3)];
-            for (k, operand) in ops.iter().enumerate() {
-                if (operand.kind == OperandKind::Mem
-                    && (operand.reg == scratch || operand.index == scratch))
-                    || (operand.kind == OperandKind::Reg && operand.reg == scratch && k > 0)
-                {
-                    return true;
-                }
-            }
-            if ops
-                .first()
-                .is_some_and(|o| o.kind == OperandKind::Reg && o.reg == scratch)
+        let op = inst.opcode();
+        if op == Op::Nop {
+            return None;
+        }
+        if op == Op::Asm {
+            return if inst.aux & bit != 0 {
+                Some(true)
+            } else {
+                (inst.aux2 & bit != 0).then_some(false)
+            };
+        }
+        let ops = &inst.ops[..usize::from(inst.nops).min(3)];
+        for (k, operand) in ops.iter().enumerate() {
+            if (operand.kind == OperandKind::Mem
+                && (operand.reg == scratch || operand.index == scratch))
+                || (operand.kind == OperandKind::Reg && operand.reg == scratch && k > 0)
             {
-                let full_overwrite = match op {
-                    Op::Mov | Op::Load | Op::Lea | Op::Movzx => {
-                        self.operand_bytes(later.r#type) >= 4
-                    }
-                    Op::LoadException | Op::LoadSelector | Op::TlsAddr | Op::StackSave => true,
-                    _ => false,
-                };
-                return !full_overwrite;
-            }
-            if op == Op::Call && !self.i386() {
-                return false;
-            }
-            if matches!(
-                op,
-                Op::Ret | Op::FRet | Op::Throw | Op::Resume | Op::Trap | Op::Exit
-            ) {
-                return false;
+                return Some(true);
             }
         }
-        false
+        if ops
+            .first()
+            .is_some_and(|o| o.kind == OperandKind::Reg && o.reg == scratch)
+        {
+            let full_overwrite = match op {
+                Op::Mov | Op::Load | Op::Lea | Op::Movzx => self.operand_bytes(inst.r#type) >= 4,
+                Op::LoadException | Op::LoadSelector | Op::TlsAddr | Op::StackSave => true,
+                _ => false,
+            };
+            return Some(!full_overwrite);
+        }
+        let ends = matches!(
+            op,
+            Op::Ret | Op::FRet | Op::Throw | Op::Resume | Op::Trap | Op::Exit
+        );
+        (ends || op == Op::Call && !self.i386()).then_some(false)
     }
     pub(crate) fn track_carries(&mut self, inst: &Inst, after: &[Inst]) -> Result<(), Error> {
         if !plain_inst(inst) {
@@ -2010,6 +2046,46 @@ mod carry_tests {
     use super::*;
     use crate::lowir_types_h::Type;
     use crate::mir_h::{Block, FrameBinding};
+
+    #[test]
+    fn the_remembered_fate_is_that_of_a_new_scan() {
+        // Reads at 40 and 90, overwrites at 60 and 120.
+        let fate = |inst: &Inst| match inst.aux {
+            40 | 90 => Some(true),
+            60 | 120 => Some(false),
+            _ => None,
+        };
+        let block: Vec<Inst> = (0..150)
+            .map(|aux| Inst {
+                aux,
+                ..Default::default()
+            })
+            .collect();
+        for step in [1, 7, 63, 64, 101] {
+            let mut remembered = ScratchFate::default();
+            // (A reload that is looked for later may be an earlier one.)
+            for at in (0..block.len()).map(|k| k * step % block.len()) {
+                let fresh = ScratchFate::default().live_from(&block[at..], fate);
+                assert_eq!(remembered.live_from(&block[at..], fate), fresh);
+                assert_eq!(fresh, (0..=40).contains(&at) || (61..=90).contains(&at));
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_block_is_read_once() {
+        let looked = std::cell::Cell::new(0);
+        let fate = |_: &Inst| {
+            looked.set(looked.get() + 1);
+            None
+        };
+        let block = vec![Inst::default(); 1000];
+        let mut remembered = ScratchFate::default();
+        for at in 0..block.len() {
+            assert!(!remembered.live_from(&block[at..], fate));
+        }
+        assert_eq!(looked.get(), block.len());
+    }
 
     fn mk(op: Op, ty: TypeKind, ops: &[Operand]) -> Inst {
         let mut inst = Inst {
