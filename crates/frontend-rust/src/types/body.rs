@@ -2379,6 +2379,8 @@ impl<'c, 'a> Body<'c, 'a> {
             Some(def) if projected && self.cx.k.defs[def as usize].kind == DefKind::Const => {
                 Ok(NONE)
             }
+            // (So is one of a type's constant, which typing finds.)
+            None if projected => Ok(NONE),
             // A static is a place of its own
             // (`generic-captures/cleanup`: `unsafe { COUNT += 1 }` in a
             // destructor).

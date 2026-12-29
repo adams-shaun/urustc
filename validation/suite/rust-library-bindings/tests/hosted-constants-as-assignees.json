@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-constants-as-assignees/main.rs",
+  "source_sha256": "f5256fa2117ab7946030a1b88628699df1a56881b4ed415653669487fb8e2ff2",
+  "opponents": [
+    {
+      "cfg": "NUMBER",
+      "oracle": "refutable binding; missing 0"
+    },
+    {
+      "cfg": "PART",
+      "oracle": "refutable binding; missing 0"
+    },
+    {
+      "cfg": "VARIANT",
+      "oracle": "refutable binding; missing { $ = Mode::Off }"
+    },
+    {
+      "cfg": "FREE",
+      "oracle": "assignment requires a local place"
+    },
+    {
+      "cfg": "TRAIT",
+      "oracle": "assignment requires a place"
+    },
+    {
+      "cfg": "GENERIC",
+      "oracle": "concrete dispatch cannot use a symbolic assumption"
+    },
+    {
+      "cfg": "TEXT",
+      "oracle": "refutable binding; missing { $.* = other string }"
+    },
+    {
+      "cfg": "COMPOUND",
+      "oracle": "assignment requires a local place"
+    },
+    {
+      "cfg": "FUNCTION",
+      "oracle": "assignment requires a place"
+    },
+    {
+      "cfg": "REFERENT",
+      "oracle": "cannot assign through a shared reference"
+    }
+  ],
+  "stdout": "drop\none 1\ndrop\ndrop\ntwo\ndrop\n1 5\n[1, 2]\n"
+}

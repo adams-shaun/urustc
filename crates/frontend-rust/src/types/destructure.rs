@@ -14,6 +14,8 @@
 //! - a path is a unit constructor's by what it names: `X = value` stores if
 //!   `X` is a variable. Typing decides it and leaves the constructor's fact
 //!   at the path, by which the later phases tell ([`names_unit`]);
+//! - a path that starts at a type and names its constant (`S::ZERO`) is a
+//!   pattern too, for a type of one value;
 //! - an enum's constructor is an assignee where a `let` could match it: no
 //!   other variant can have a value;
 //! - one `..` among its components ignores the parts they leave, as in a
@@ -94,7 +96,7 @@ pub enum AssigneeKind {
         fields: ListId,
         base: Option<NodeId>,
     },
-    /// The unit constructor the path names.
+    /// The unit constructor or the type's constant the path names.
     Unit,
     Wildcard,
     /// A second `..` of one assignee.
@@ -167,7 +169,8 @@ fn constructed(facts: &[(u64, Fact)]) -> Option<u32> {
 }
 
 /// Whether a typed path with `facts` on the left of an assignment is a unit
-/// constructor's, not a place.
+/// constructor's, not a place. (A type's constant has the fact of a
+/// constructor without a variant.)
 pub fn names_unit(facts: &[(u64, Fact)]) -> bool {
     constructed(facts).is_some()
 }

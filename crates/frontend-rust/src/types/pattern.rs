@@ -1774,9 +1774,43 @@ impl Body<'_, '_> {
                 self.assigned_variant(path, variant, input, value);
                 Ok(Some(self.with_lifetimes(input)))
             }
-            Err(error) if error.message == NOT_CONSTRUCTOR => Ok(None),
+            Err(error) if error.message == NOT_CONSTRUCTOR => {
+                match self.constant_assignee(path, input, value) {
+                    Ok(()) => Ok(Some(self.with_lifetimes(input))),
+                    Err(error) if error.message == NOT_CONSTRUCTOR => Ok(None),
+                    Err(error) => Err(error),
+                }
+            }
             Err(error) => Err(error),
         }
+    }
+
+    /// Has destructuring assignee `path`, a type's constant (`S::ZERO`), for
+    /// a part of `value` of type `input`, checked as a `let`'s pattern is: no
+    /// other value may be one of the type. (A path that a trait or a module
+    /// starts names a value, which is no place.)
+    fn constant_assignee(&mut self, path: NodeId, input: T, value: NodeId) -> TResult<()> {
+        let of_trait = matches!(
+            self.ast.node(path).kind,
+            Kind::Qualified {
+                trait_path: Some(_),
+                ..
+            }
+        );
+        if of_trait || !self.assoc_path(path) {
+            return Err(self.error(path, NOT_CONSTRUCTOR));
+        }
+        let pat = self.alloc_pats(1);
+        let kind = self.assoc_pattern(path, input)?;
+        if let PKind::Const(_) = kind {
+            let in_const = self.const_context();
+            self.pp.consts.push((pat, in_const));
+        }
+        self.set(pat, path, input, kind);
+        let check = PCheck::Binding(path.index(), pat, false, value.index());
+        self.pp.checks.push(check);
+        self.fact(path, super::body::PFact::Aggregate(NONE));
+        Ok(())
     }
 
     /// Has assignee `node`, of variant `variant` of type `input`, for a part

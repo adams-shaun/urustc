@@ -93,7 +93,9 @@ nothing.
 So is [a unit constructor](../../validation/suite/rust-library-bindings/tests/spec/hosted-unit-assignees/main.rs),
 as in `(n, Ready) = next();`. Its path looks like a variable's, so decide by what
 the path names, once, and let capture analysis, the region check and the body
-builder use that decision. A constant or a function is no assignee. The variant
+builder use that decision. A constant or a function is no assignee, except that
+[a type's constant](../../validation/suite/rust-library-bindings/tests/spec/hosted-constants-as-assignees/main.rs),
+as in `(Token::ONLY, n) = next();`, is a pattern as in a `let`. The variant
 of an enum is one only if no other variant can have a value, which depends on
 the type found: `Ok(n) = parse()` needs an error type without values. Check
 this as for a `let`. An assignee that stores nothing neither reads nor moves
