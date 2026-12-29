@@ -171,6 +171,12 @@ that function has to prove it. Besides an implementation's own clauses, require
 at each use what its trait and the supertraits say of the lifetimes that
 `Self` outlives.
 
+A caller takes the type behind `impl Lengthen<'a, 'b>`
+[for well formed](../../validation/suite/rust-lifetimes/tests/spec/hosted-hidden-types-are-well-formed/main.rs).
+The body may never write that type: `None` becomes an `Option<&'b &'a ()>`
+because of the implementation it selects. Require each hidden type to be well
+formed at the body that returns it.
+
 Use typed borrow-place provenance to bound references into local storage.
 References into parameters' referents differ from references into the parameter
 variables themselves. Static storage and eligible promoted constants have

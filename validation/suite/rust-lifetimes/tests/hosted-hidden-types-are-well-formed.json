@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-hidden-types-are-well-formed/main.rs",
+  "source_sha256": "6842169f4e502f79a48a353b8593618f44b53f1e965fb84662faa25e66067e01",
+  "opponents": [
+    {
+      "cfg": "written_holes",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "inferred",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "in_a_list",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "in_a_trait",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "by_default",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "awaited",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "outlives_only",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "text\ntext\ntext\ntext\n"
+}

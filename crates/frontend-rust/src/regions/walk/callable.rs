@@ -170,13 +170,19 @@ impl Walk<'_, '_> {
         })
     }
 
-    /// The hidden types of `f`'s opaque results, in `result`, meet their
-    /// opaque types' callable bounds at the body `root` (`impl Fn() ->
-    /// &'static u8` of `let c = move || x; c`); a source core's meet them
-    /// as any bound ([`crate::types::Typed::hidden_needs`]).
+    /// The hidden types of `f`'s opaque results, in `result`, are well
+    /// formed at the body `root` and meet their opaque types' callable
+    /// bounds there (`impl Fn() -> &'static u8` of `let c = move || x; c`);
+    /// a source core's meet them as any bound
+    /// ([`crate::types::Typed::hidden_needs`]).
     pub fn hidden_callables(&mut self, f: &FnRecord, root: NodeId, result: RTy) {
         let universals: Vec<Rg> = (0..self.rx.g.universals).map(graph::universal).collect();
         for (id, hidden) in self.rx.opaque_results(f, result) {
+            // Callers take the hidden type for well formed (`None` as an
+            // `Option<&'b &'a ()>`).
+            if self.rx.g.hosted {
+                self.rx.require_wf(hidden, root.index());
+            }
             let decl = &self.rx.typed.opaques.decls[id as usize];
             if !(decl.refs.iter()).any(|r| self.rx.k.callable_kind(r.def).is_some()) {
                 continue;
