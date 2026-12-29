@@ -129,11 +129,17 @@ impl Body<'_, '_> {
         });
     }
 
-    pub fn loop_expr(&mut self, node: NodeId, inner: NodeId, expect: Expect) -> TResult<T> {
-        let target = match expect {
-            Expect::Has(t) => Some(t),
+    /// What the breaks of a loop or block that `expect` is expected of coerce
+    /// to: no value has an unsized type, which `&loop { break v }` may expect.
+    fn break_target(&mut self, expect: Expect) -> Option<T> {
+        match expect {
+            Expect::Has(t) if !self.unsized_tail(t) => Some(t),
             _ => None,
-        };
+        }
+    }
+
+    pub fn loop_expr(&mut self, node: NodeId, inner: NodeId, expect: Expect) -> TResult<T> {
+        let target = self.break_target(expect);
         let apart = self.for_branches(expect);
         self.push_frame(node, FrameKind::Loop, target);
         let unit = T::canon(ty::UNIT);
@@ -283,10 +289,7 @@ impl Body<'_, '_> {
         tail: Option<NodeId>,
         expect: Expect,
     ) -> TResult<T> {
-        let target = match expect {
-            Expect::Has(t) => Some(t),
-            _ => None,
-        };
+        let target = self.break_target(expect);
         let apart = self.for_branches(expect);
         self.pending_label = Some(label);
         self.push_frame(node, FrameKind::Block, target);
@@ -1740,7 +1743,8 @@ impl Body<'_, '_> {
     }
 
     /// Whether `operand` (parentheses aside) is a block, an `if` or a
-    /// `match`, whose value is that of an expression in it.
+    /// `match`, whose value is that of an expression in it, or a `?` or
+    /// `.await`, which are such a `match`.
     fn block_like(&self, operand: NodeId) -> bool {
         matches!(
             self.ast.node(self.ungrouped(operand)).kind,
@@ -1750,6 +1754,10 @@ impl Body<'_, '_> {
                 ..
             } | Kind::If { .. }
                 | Kind::Match { .. }
+                | Kind::Unary {
+                    op: UnOp::Try | UnOp::Await,
+                    ..
+                }
         )
     }
 
@@ -1799,7 +1807,7 @@ impl Body<'_, '_> {
             self.let_borrow = NONE;
         }
         let mut t = t?;
-        // A block's tail or a branch meets the referent itself, unless it
+        // A block's tail or a branch meets the referent itself, unless that
         // is unsized: `&{ boxed }` is no `&i32` (rustc's `CoerceMany`).
         if let Expect::Has(referent) = hint
             && self.block_like(operand)

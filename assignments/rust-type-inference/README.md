@@ -130,6 +130,11 @@ The tail of a [borrowed block](../../validation/suite/rust-type-inference/tests/
 borrow's target. With a parameter of type `&str`, `&{ String::new() }` makes a
 `&String` first, and the borrow coerces. If the target is sized, its type does reach
 the tail, where a `Box` of a closure becomes a `Box<dyn Fn()>`.
+[The operators `?` and `.await`](../../validation/suite/rust-type-inference/tests/spec/hosted-borrowed-operator-values/main.rs)
+stand for a `match`, so `&value?` and `&value.await` follow the same rule, as does the
+value of a `break` in `&loop { .. }`. Under `&i32`, a `Box<i32>` that they give is an
+error. Look for the end of a struct to tell whether it is sized: `Path` ends in a
+slice.
 
 Decide [the type of a scrutinee](../../validation/suite/rust-type-inference/tests/spec/hosted-open-scrutinees/main.rs)
 before its arms, as that of a stored value. `NonNull::from(&data)` belongs to

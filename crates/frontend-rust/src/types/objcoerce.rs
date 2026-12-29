@@ -1018,16 +1018,22 @@ impl Body<'_, '_> {
         }
     }
 
-    /// Whether `y`'s struct tail (through each nested struct's tail
-    /// parameter and each tuple's last item, rustc's `struct_tail_raw`) is a slice, `str` or an
-    /// object: an unsized referent ([`Body::object_tailed`] without the
+    /// Whether `y`'s struct tail (through each nested struct's last field
+    /// and each tuple's last item, rustc's `struct_tail_raw`) is a slice,
+    /// `str` or an object: an unsized referent ([`Body::object_tailed`] without the
     /// struct).
     pub(super) fn unsized_tail(&mut self, mut y: T) -> bool {
         loop {
             match self.view(y) {
                 View::Adt(def, cy) => {
-                    let Some(at) = self.cx.out.records.tail_param(&self.cx.out.types, def) else {
-                        return false;
+                    let types = &self.cx.out.types;
+                    let Some(at) = self.cx.out.records.tail_param(types, def) else {
+                        // A tail of its own (`CStr`'s bytes).
+                        let Some(tail) = types.fixed_tail(def) else {
+                            return false;
+                        };
+                        y = T::canon(tail);
+                        continue;
                     };
                     let types = &self.cx.out.types;
                     if at as usize >= self.inf.child_count(cy, types) {
