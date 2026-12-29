@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-branches-reborrow-in-place/main.rs",
+  "source_sha256": "249708438c1866bd8dbc4724a48468e4bfe3896857f11b1918bb2482a9e64a34",
+  "opponents": [
+    {
+      "cfg": "moved",
+      "oracle": "dereferenced pointer may be uninitialized or moved"
+    },
+    {
+      "cfg": "read",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "invariant",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "8\n[2, 2, 4, 6, 8] [3, 5, 7]\n10\n[2, 2, 4, 6, 8, 4, 6, 8] [4, 5, 7, 5, 7]\n5\n4\nnone text\n"
+}

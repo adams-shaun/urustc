@@ -1088,8 +1088,18 @@ impl<'r, 'a> Walk<'r, 'a> {
         let mut own = None;
         let ty = match stmt.ty {
             Some(ty_node) => {
-                let template = self.annotation(ty_node, 0);
-                let hole = self.rx.rt.has_hole(template);
+                let mut template = self.annotation(ty_node, 0);
+                let mut hole = self.rx.rt.has_hole(template);
+                if hole
+                    && self.outside_views()
+                    && (stmt.init).is_some_and(|init| self.coerces_branches(init, template))
+                {
+                    // Each branch reborrows into the annotation where it is,
+                    // before the block around it could move its value.
+                    let own = self.fresh_pattern_type(stmt.pat);
+                    template = self.rx.rt.fill(template, own);
+                    hole = false;
+                }
                 if !hole {
                     self.rx.require_wf(template, ty_node.index());
                 }
@@ -1245,6 +1255,50 @@ impl<'r, 'a> Walk<'r, 'a> {
             init = inner;
         }
         init.index()
+    }
+
+    /// Whether branches give the value of `node` or one of its elements and
+    /// coerce to their part of annotation `ty`. Those of a `_` coerce to
+    /// nothing: they join once each has moved its value.
+    fn coerces_branches(&self, node: NodeId, ty: RTy) -> bool {
+        let (mut stack, mut found) = (vec![(node, ty)], false);
+        while let Some((node, ty)) = stack.pop() {
+            let leaf = self.tail_leaf(self.peeled(node));
+            match self.ast.node(leaf).kind {
+                Kind::If { .. } | Kind::Match { .. } | Kind::Loop(_) | Kind::Label { .. } => {
+                    if ty != self.rx.rt.hole {
+                        found = true;
+                    } else if super::node_type(self.rx.typed, self.file, leaf)
+                        .is_none_or(|ty| self.rx.typed.types.has_regions(ty))
+                    {
+                        return false;
+                    }
+                }
+                Kind::Tuple(items) => {
+                    let of = match self.rx.rt.kind(ty) {
+                        TyKind::Tuple(of) => self.rx.rt.list(of),
+                        _ => &[],
+                    };
+                    let of = of.iter().copied().chain(std::iter::repeat(self.rx.rt.hole));
+                    let items = self
+                        .ast
+                        .list(items)
+                        .iter()
+                        .map(|&raw| NodeId::from_index(raw));
+                    stack.extend(items.zip(of));
+                }
+                Kind::Array(items) => {
+                    let of = match self.rx.rt.kind(ty) {
+                        TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } => elem,
+                        _ => self.rx.rt.hole,
+                    };
+                    let items = self.ast.list(items).iter();
+                    stack.extend(items.map(|&raw| (NodeId::from_index(raw), of)));
+                }
+                _ => {}
+            }
+        }
+        found
     }
 
     /// Whether `pat` binds or discards its value whole: a by-value binding

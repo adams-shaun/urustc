@@ -111,6 +111,15 @@ The results are temporaries that end one after the other, and a bound such as
 the lifetime of its receiver's loan, it would still be live when that result
 ends, because the first result is dropped later.
 
+[Branches with an expected type](../../validation/suite/rust-borrow-checking/tests/spec/hosted-branches-reborrow-in-place/main.rs)
+coerce to it one by one, where each value stands. In `let s: &[_] = { if c { a }
+else { b } }`, `a` and `b` are reborrowed inside the inner blocks, so both are
+usable after the last use of `s`. The hole changes nothing: fill the annotation
+from the type that inference found before you walk the branches. If the whole
+type is `_`, no branch has a target. Each block then moves its value before the
+join coerces it. Relate each branch only to the target. Two mutable references
+that a shared one reads through may refer to types with different lifetimes.
+
 The type of a field can be a [projection that names a lifetime](../../validation/suite/rust-borrow-checking/tests/spec/hosted-fields-keep-projected-lifetimes/main.rs),
 as in `inner: <&'a Map<T> as IntoIterator>::IntoIter`. Keep the lifetime when you
 normalize the field's type. Reading the field, building the struct and matching
