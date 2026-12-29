@@ -77,7 +77,13 @@ fn rule(name: &str) -> Option<(Arguments, Second)> {
         "recursion_limit" | "type_length_limit" | "windows_subsystem" | "macro_use"
         | "macro_export" => (Here, Second::Unused),
         "linkage" | "link_ordinal" | "coverage" | "sanitize" => (Here, Second::Refused),
-        "crate_type" | "feature" | "debugger_visualizer" | "link" => (Here, Second::Elsewhere),
+        "crate_type"
+        | "feature"
+        | "debugger_visualizer"
+        | "link"
+        | "register_tool"
+        | "register_attribute_tool"
+        | "register_lint_tool" => (Here, Second::Elsewhere),
         "ignore" => (Here, Second::Unused),
         "link_name" | "link_section" | "path" | "used" => (Elsewhere, Second::Unused),
         _ => return None,
@@ -222,6 +228,11 @@ impl<'a> Reader<'_, 'a> {
                         | "weak_odr"
                 ) => {}
             ("feature", _, Some(group)) => self.features(at, group)?,
+            (
+                "register_tool" | "register_attribute_tool" | "register_lint_tool",
+                _,
+                Some(group),
+            ) => self.tools(at, name, group)?,
             ("coverage", _, Some(group)) => match self.words(name, group)?[..] {
                 [("on" | "off", _)] => {}
                 _ => return self.malformed(at, name),
@@ -313,6 +324,35 @@ impl<'a> Reader<'_, 'a> {
                     self.lint(Lint::DuplicateFeatures, at, message);
                 }
                 false => self.features.push(word),
+            }
+        }
+        Ok(())
+    }
+
+    /// The tools that attribute `name` registers for attributes, for lints
+    /// or for both: each once.
+    fn tools(&mut self, at: u32, name: &'a str, group: u32) -> LResult<()> {
+        let words = self.words(name, group)?;
+        if words.is_empty() {
+            self.lint(Lint::UnusedAttributes, at, IDLE);
+        }
+        let kinds: &[bool] = match name {
+            "register_attribute_tool" => &[false],
+            "register_lint_tool" => &[true],
+            _ => &[false, true],
+        };
+        for (word, at) in words {
+            if word == "rustc" {
+                return self.error(at, "tool `rustc` is reserved and cannot be registered");
+            }
+            let mut again = false;
+            for &lints in kinds {
+                again |= self.tools.contains(&(lints, word));
+                self.tools.push((lints, word));
+            }
+            if again {
+                let message = format!("duplicate tool `{word}` registered");
+                self.lint(Lint::DuplicateTools, at, message);
             }
         }
         Ok(())

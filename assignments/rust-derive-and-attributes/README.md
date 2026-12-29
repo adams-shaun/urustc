@@ -73,6 +73,10 @@ jointness across host token conversions.
   after `=` or an operator, the first attribute is an error without
   `stmt_expr_attributes`. What a macro returns follows its call's place. A
   tool's inner attribute (`#![rustfmt::skip]`) is unstable everywhere.
+- **Registered tools.** A crate root can [register more tools](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-registered-tools/main.rs)
+  (`register_tool`, unstable), for attributes, for lints or for both. One
+  registered twice for the same use is `duplicate_tools`, denied by default, and
+  `rustc` is reserved.
 - **Documentation.** The options of `#[doc(..)]` are checked although only
   rustdoc reads them. An unknown one is `invalid_doc_attributes`; an alias
   that is empty or the item's own name, and `inline` beside `no_inline`, are

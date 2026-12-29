@@ -172,6 +172,8 @@ lints! {
     InvalidTypeParamDefault = "invalid_type_param_default", Deny;
     /// [`super::variantnames`].
     BindingsWithVariantName = "bindings_with_variant_name", Deny;
+    /// [`super::forms`].
+    DuplicateTools = "duplicate_tools", Deny;
     /// [`super::targets`].
     UnusedDocComments = "unused_doc_comments", Warn;
 }

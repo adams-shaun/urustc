@@ -663,6 +663,7 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
             said: Default::default(),
             seen: Vec::new(),
             features: Vec::new(),
+            tools: Vec::new(),
             lists: Vec::new(),
             found: Vec::new(),
         };
@@ -721,6 +722,8 @@ pub(super) struct Reader<'l, 'a> {
     /// features they ask for.
     pub(super) seen: Vec<&'a str>,
     pub(super) features: Vec<&'a str>,
+    /// The tools registered so far, for lints or else for attributes.
+    pub(super) tools: Vec<(bool, &'a str)>,
     /// The `macro_use` attributes that name macros.
     pub(super) lists: Vec<u32>,
     /// The lints, and whether each says that the attribute has no effect.
