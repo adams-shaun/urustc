@@ -847,12 +847,39 @@
         "emit_names.rs"
       ],
       "status": 0,
-      "compare": "status",
-      "difference": {
-        "status": 1,
-        "names": "--emit=obj",
-        "class": "stage B"
-      }
+      "compare": "files"
+    },
+    {
+      "name": "emit-object-named",
+      "files": [
+        "emit_names.rs"
+      ],
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=obj=out/own.o,dep-info,metadata",
+        "-Cextra-filename=-x",
+        "emit_names.rs"
+      ],
+      "status": 0,
+      "compare": "files"
+    },
+    {
+      "name": "codegen-save-temps-value",
+      "files": [
+        "emit_names.rs"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "-Csave-temps=some",
+        "emit_names.rs"
+      ],
+      "status": 1,
+      "compare": "status"
     },
     {
       "name": "emit-assembly",
@@ -969,12 +996,7 @@
         "target-list"
       ],
       "status": 0,
-      "compare": "status",
-      "difference": {
-        "status": 1,
-        "names": "--print target-list",
-        "class": "later"
-      }
+      "compare": "status"
     },
     {
       "name": "codegen-target-cpu",
@@ -1729,6 +1751,144 @@
           "program": "dual_rust",
           "status": 0
         }
+      ]
+    },
+    {
+      "name": "object-for-c",
+      "files": [
+        "object/scale.rs",
+        "object/scale.c"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=obj",
+            "-Copt-level=3",
+            "object/scale.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "cc",
+          "args": [
+            "object/scale.c",
+            "scale.o",
+            "-o",
+            "program"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "program",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "object-beside-program",
+      "files": [
+        "object/hello.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--emit=obj,link,dep-info",
+            "object/hello.rs"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "hello",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "print-link-args",
+      "files": [
+        "object/hello.rs",
+        "object/scale.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--print=link-args=args",
+            "object/hello.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--print=link-args",
+            "--print=link-args=none",
+            "--crate-type=rlib",
+            "object/scale.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "grep",
+          "args": [
+            "-q",
+            "\"-o\" \"hello\"",
+            "args"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "hello",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "save-temps",
+      "files": [
+        "object/hello.rs"
+      ],
+      "directories": [
+        "kept"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "-Csave-temps",
+            "-Ccodegen-units=1",
+            "--out-dir=kept",
+            "object/hello.rs"
+          ],
+          "status": 0
+        },
+        {
+          "tool": "sh",
+          "args": [
+            "-c",
+            "nm kept/hello.*-cgu.0.rcgu.o | grep -c main > found && mv kept/hello hello"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "hello",
+          "status": 0
+        }
+      ],
+      "private": [
+        "kept",
+        "found"
       ]
     },
     {

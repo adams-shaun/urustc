@@ -72,6 +72,8 @@ pub enum Emit {
     /// The lowered program's text (rustc's place for LLVM IR).
     Ir,
     Metadata,
+    /// The unit's object, which a link or an archive would take.
+    Object,
 }
 
 impl Emit {
@@ -81,6 +83,7 @@ impl Emit {
             "link" => Emit::Link,
             "llvm-ir" => Emit::Ir,
             "metadata" => Emit::Metadata,
+            "obj" => Emit::Object,
             _ => return None,
         })
     }
@@ -92,6 +95,7 @@ impl Emit {
             Emit::Link => "link",
             Emit::Ir => "llvm-ir",
             Emit::Metadata => "metadata",
+            Emit::Object => "obj",
         }
     }
 }
@@ -103,12 +107,15 @@ pub enum Print {
     CrateName,
     FileNames,
     HostTuple,
+    /// The linker's command line, told as it is started.
+    LinkArgs,
     /// What a static library is linked with, told once it is written.
     NativeStaticLibs,
     SplitDebuginfo,
     Sysroot,
     TargetFeatures,
     TargetLibdir,
+    TargetList,
 }
 
 impl Print {
@@ -118,11 +125,13 @@ impl Print {
             "crate-name" => Print::CrateName,
             "file-names" => Print::FileNames,
             "host-tuple" => Print::HostTuple,
+            "link-args" => Print::LinkArgs,
             "native-static-libs" => Print::NativeStaticLibs,
             "split-debuginfo" => Print::SplitDebuginfo,
             "sysroot" => Print::Sysroot,
             "target-features" => Print::TargetFeatures,
             "target-libdir" => Print::TargetLibdir,
+            "target-list" => Print::TargetList,
             _ => return None,
         })
     }
@@ -176,6 +185,8 @@ pub struct Codegen {
     pub prefer_dynamic: bool,
     /// `-C incremental`: where units are kept to be used again.
     pub incremental: Option<PathBuf>,
+    /// `-C save-temps`: whether the files that a build makes on its way stay.
+    pub save_temps: bool,
 }
 
 impl Codegen {
@@ -709,6 +720,7 @@ impl Parser {
             }
             "incremental" => codegen.incremental = Some(PathBuf::from(string()?)),
             "prefer-dynamic" => codegen.prefer_dynamic = boolean()?,
+            "save-temps" => codegen.save_temps = boolean()?,
             // A library file always has its whole metadata.
             "rpath" | "embed-bitcode" | "embed-metadata" => drop(boolean()?),
             "debuginfo" => one_of(

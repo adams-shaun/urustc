@@ -228,7 +228,9 @@ fn build(
         native: options.native.clone(),
         words: options.codegen.metadata.clone(),
         wants: Wants {
-            object: outputs.wants(Emit::Link),
+            object: outputs.wants(Emit::Link)
+                || outputs.wants(Emit::Object)
+                || options.codegen.save_temps,
             placement: Placement {
                 pic: types
                     .iter()
@@ -245,7 +247,7 @@ fn build(
             links: outputs.wants(Emit::Link) && *types != [CrateType::Rlib],
             trace: false,
         },
-        named: types.contains(&CrateType::Staticlib),
+        named: types.contains(&CrateType::Staticlib) || outputs.wants(Emit::Object),
         metadata: (library && outputs.wants(Emit::Metadata)).then(|| outputs.metadata()),
     };
     let set = sysroot.set(options.platform, unit.unwind);
@@ -275,6 +277,11 @@ fn build(
     {
         written = reuse.keep(&outcome, stored, started);
     }
+    if options.codegen.save_temps && outcome.checked && written.is_ok() {
+        let path = outputs.kept_object();
+        written = std::fs::write(&path, &outcome.code)
+            .map_err(|error| format!("cannot write {}: {error}", path.display()));
+    }
     let done = written.and_then(|()| match outcome.checked {
         true => link_all(options, outputs, (types, &set), &outcome, reuse.as_mut()),
         false => Ok(()),
@@ -297,6 +304,10 @@ fn write(outputs: &Outputs<'_>, types: &[CrateType], outcome: &Outcome) -> Resul
     }
     if !outcome.checked {
         return Ok(());
+    }
+    if outputs.wants(Emit::Object) {
+        let path = outputs.text(Emit::Object, "o");
+        outputs::write(&path, &outcome.code, Emit::Object)?;
     }
     if outputs.wants(Emit::Ir) {
         outputs::write(&outputs.text(Emit::Ir, "ll"), &outcome.text, Emit::Ir)?;

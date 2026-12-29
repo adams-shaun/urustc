@@ -150,6 +150,10 @@ failing case keeps its folders for diagnosis.
     function remains callable and a direct call to its private helper fails.
   - a `cdylib` and `rlib` built together, with one client using the shared
     library's C functions and static and another using its Rust API
+  - `object-*`: `--emit=obj` for a [C program](direct/object/scale.c) that is
+    linked with the [crate's object](direct/object/scale.rs) alone, and beside a
+    program. `print-link-args` and `save-temps` tell and keep what a build
+    otherwise hides
   - `staticlib-*`: a [C program](direct/staticlib/shelf.c) is linked with a
     static library, with the arguments that `--print=native-static-libs`
     names. One of them no longer has the Rust sources. The same
@@ -343,7 +347,7 @@ rustc's errors for unstable and removed options stay errors.
 | `dep-info` | same | required | Every file read and one `# env-dep:` line per variable |
 | `llvm-ir` | difference | required | A probe; it succeeds exactly when rustc's does, and the file holds your LowIR text |
 | `llvm-bc` | difference | later | As `llvm-ir` |
-| `obj` | same | stage B | |
+| `obj` | same | required | The unit's object, whether or not a link or an archive takes it too |
 | `asm` | rejected | — | The backend writes ELF directly and has no assembly text |
 | `mir` | rejected | — | RustGM has no MIR |
 | `thin-link-bitcode` | rejected | — | Unstable in rustc too |
@@ -356,8 +360,9 @@ rustc's errors for unstable and removed options stay errors.
 | `sysroot`, `target-libdir` | same | required | Your RustGM sysroot |
 | `file-names` | same | required | Every crate type |
 | `crate-name`, `split-debuginfo`, `host-tuple` | same | required | |
-| `target-list`, `target-cpus`, `target-features`, `code-models`, `relocation-models`, `tls-models`, `stack-protector-strategies`, `calling-conventions` | same | later | What your compiler supports: one target, and the CPUs, features and models it can honour |
-| `link-args` | same | later | The host link command you run |
+| `target-list` | same | required | The targets your compiler has |
+| `link-args` | same | required | The host link command, as you run it. A build goes on, and a crate that needs no linker prints nothing |
+| `target-cpus`, `target-features`, `code-models`, `relocation-models`, `tls-models`, `stack-protector-strategies`, `calling-conventions` | same | later | What your compiler supports: the CPUs, features and models it can honour |
 | `deployment-target` | same | later | An Apple-only error, as in rustc |
 | `native-static-libs` | same | required | The linker arguments that a `staticlib` needs beside it |
 | `all-target-specs-json`, `backend-has-mnemonic`, `backend-has-zstd`, `check-cfg`, `crate-root-lint-levels`, `supported-crate-types`, `target-spec-json`, `target-spec-json-schema`, `wasm-proc-macro-tuple` | rejected | — | Unstable in rustc too |
@@ -386,7 +391,8 @@ rustc's errors for unstable and removed options stay errors.
 | `default-linker-libraries`, `link-dead-code`, `relro-level`, `linker-flavor`, `linker-features`, `link-self-contained` | same | later | The host link; `gcc` flavour and no self-contained runtime |
 | `symbol-mangling-version` | same | later | `v0`; `legacy` and `hashed` are unstable errors |
 | `target-cpu`, `target-feature` | same | later | They change `cfg(target_feature)` |
-| `save-temps`, `help`, `unsafe-allow-abi-mismatch` | same | later | |
+| `save-temps` | difference | required | Keep the object and the files that you write for the linker. There is no bitcode |
+| `help`, `unsafe-allow-abi-mismatch` | same | later | |
 | `llvm-args`, `passes` | rejected | — | They pass text to LLVM |
 | `instrument-coverage`, `profile-generate`, `profile-use`, `profile-sample-use` | rejected | — | They need LLVM's profiling runtime |
 | `ar`, `inline-threshold`, `no-stack-check`, `soft-float` | same | — | Removed options: errors, as in rustc |

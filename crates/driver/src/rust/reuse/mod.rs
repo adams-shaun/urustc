@@ -34,7 +34,7 @@ use urc_frontend_rust::metadata::{self, Artifact, Build, Graph, section_name};
 use super::files::Value;
 use super::libraries::{self, Set};
 use super::link;
-use super::options::{CrateType, Emit, Options};
+use super::options::{CrateType, Emit, Options, Print};
 use super::outputs::Outputs;
 use super::queries;
 use super::unit::{Outcome, Unit};
@@ -95,8 +95,10 @@ impl Reuse {
         if unit.root.text.is_some()
             || unit.names_only
             || outputs.wants(Emit::Ir)
-            // A link that is left out tells nothing.
-            || queries::native_static_libs(options).is_some()
+            // A link that is left out tells nothing and leaves nothing.
+            || queries::told(options, Print::NativeStaticLibs).is_some()
+            || queries::told(options, Print::LinkArgs).is_some()
+            || options.codegen.save_temps
             || INSPECTED
                 .iter()
                 .any(|name| std::env::var_os(name).is_some())

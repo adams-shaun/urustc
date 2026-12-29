@@ -7,7 +7,7 @@ use super::options::{Options, Print};
 use super::outputs::Outputs;
 use super::platform::HOST;
 use super::sysroot::Sysroot;
-use urc_frontend_rust::configuration::Config;
+use urc_frontend_rust::configuration::{Config, Platform};
 use urc_frontend_rust::lints::targetfeatures::Table;
 
 /// The language version implemented: rustc 1.101.0's own identity, which
@@ -31,11 +31,12 @@ Options:
         --crate-type TYPES  bin, lib, rlib, dylib, cdylib, staticlib or
                             proc-macro
         --edition YEAR      2015, 2018, 2021 or 2024 (rustc's default: 2015)
-        --emit KINDS        link, metadata, dep-info or llvm-ir (LowIR text),
-                            each with an optional =PATH
+        --emit KINDS        link, metadata, dep-info, obj or llvm-ir (LowIR
+                            text), each with an optional =PATH
         --print KIND[=PATH] cfg, crate-name, file-names, host-tuple,
-                            native-static-libs, split-debuginfo, sysroot,
-                            target-features or target-libdir
+                            link-args, native-static-libs, split-debuginfo,
+                            sysroot, target-features, target-libdir or
+                            target-list
     -o FILE, --out-dir DIR  Name the output or its folder
         --extern NAME=PATH  Use a compiled library
     -L [KIND=]PATH          Search a folder for libraries
@@ -82,7 +83,7 @@ pub fn answers<'o>(
             out.push('\n');
         };
         match print {
-            Print::NativeStaticLibs => continue,
+            Print::NativeStaticLibs | Print::LinkArgs => continue,
             Print::Cfg => config.list(unstable).iter().for_each(|cfg| line(cfg)),
             Print::HostTuple => line(HOST.name()),
             Print::SplitDebuginfo => ["off", "packed", "unpacked"]
@@ -102,6 +103,11 @@ pub fn answers<'o>(
                 }
             }
             Print::TargetLibdir => line(&sysroot.libraries(options.platform).display().to_string()),
+            Print::TargetList => {
+                let mut names = Platform::ALL.map(Platform::name);
+                names.sort_unstable();
+                names.into_iter().for_each(&mut line);
+            }
             Print::CrateName => named.iter().for_each(|(name, _)| line(name)),
             Print::FileNames => (named.iter())
                 .flat_map(|(_, outputs)| outputs.file_names())
@@ -114,13 +120,14 @@ pub fn answers<'o>(
 
 /// Whether `options` ask for answers instead of a build.
 pub fn any(options: &Options) -> bool {
-    (options.print.iter()).any(|(print, _)| *print != Print::NativeStaticLibs)
+    let mut asked = options.print.iter();
+    asked.any(|(print, _)| !matches!(print, Print::NativeStaticLibs | Print::LinkArgs))
 }
 
-/// Where to tell what a static library is linked with, if that is asked.
-pub fn native_static_libs(options: &Options) -> Option<Option<&Path>> {
+/// Where to tell what a build finds out for `print`, if that is asked.
+pub fn told(options: &Options, print: Print) -> Option<Option<&Path>> {
     let mut asked = options.print.iter();
-    let asked = asked.find(|(print, _)| *print == Print::NativeStaticLibs);
+    let asked = asked.find(|(given, _)| *given == print);
     asked.map(|(_, file)| file.as_deref())
 }
 

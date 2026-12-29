@@ -277,6 +277,12 @@ because Cargo and build scripts parse them.
   A program leaves `<crate><extra>`. A procedural macro or `cdylib` leaves
   `lib<crate><extra>.so`, and a `staticlib` leaves `lib<crate><extra>.a`. Report each `.rmeta` and `.rlib` with a JSON
   artifact message on standard error when Cargo asks for `--json=artifacts`.
+- **Object and link.** `--emit=obj` writes the object that a link or an archive
+  would take, for example for [a C program](../../validation/suite/rust-cargo-builds/tests/direct/object/scale.c).
+  Its private symbols need the crate's name, as in a
+  [static library](#libraries-for-c). `--print=link-args` tells the linker's
+  command line without stopping the build, unlike the other `--print` kinds.
+  With `-C save-temps` leave the object and what you write for the linker.
 - **File names.** Cargo passes `--remap-path-prefix=FROM=TO` for the profile
   option `trim-paths`. A path that starts with the folders of FROM is
   [called TO and the rest](../../validation/suite/rust-cargo-builds/tests/direct/renamed_paths.rs),

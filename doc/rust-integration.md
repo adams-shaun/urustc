@@ -88,7 +88,7 @@ Keep renames separate from changes in behavior so that a regression can be bisec
 ## Known limits
 
 * `-C debuginfo` is accepted and writes no debug information for Rust code. Turn it off for both compilers when comparing a build with rustc.
-* `-C codegen-units` and `-C lto` are accepted without effect. [`-C incremental`](incremental-builds.md) reuses whole units, not parts of one. `--emit=obj`, `--emit=asm`, `-C save-temps`, coverage and profile-guided optimization are refused.
+* `-C codegen-units` and `-C lto` are accepted without effect. [`-C incremental`](incremental-builds.md) reuses whole units, not parts of one. `-C save-temps` keeps the unit's object and what the linker is given; there is no bitcode to keep. `--emit=asm`, coverage and profile-guided optimization are refused: the backend writes objects directly and has no assembly text.
 * A constant that a type depends on, such as an array length, cannot write through raw pointers. Other constants can.
 * The lint `unused_unsafe` is not reported.
 * A module for WASI may contain `v128` instructions whether or not the program enables `simd128`, so the host needs them. `cfg(target_feature = "simd128")` still follows the options, as in rustc. A panic always aborts, and `asm!` takes empty templates only. `-C link-arg` takes `-z stack-size=N` and `--export NAME`.

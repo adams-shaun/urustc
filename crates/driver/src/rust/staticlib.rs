@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::archive::{self, Entry};
 use super::link::{self, Inputs};
-use super::options::{NativeLibrary, Options};
+use super::options::{NativeLibrary, Options, Print};
 use super::{object, queries, report};
 use urc_frontend_rust::configuration::Platform;
 use urc_frontend_rust::metadata::extent::MEMBER;
@@ -118,7 +118,7 @@ pub fn tell(
     crates: &[NativeLibrary],
     own: &[NativeLibrary],
 ) -> Result<(), String> {
-    let Some(file) = queries::native_static_libs(options) else {
+    let Some(file) = queries::told(options, Print::NativeStaticLibs) else {
         return Ok(());
     };
     let gnu = options.platform != Platform::Wasm32Wasi;

@@ -7,8 +7,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::options::{CrateType, NativeLibrary, Options, Strip};
-use super::platform;
+use super::options::{CrateType, NativeLibrary, Options, Print, Strip};
+use super::{platform, queries};
 use urc_frontend_rust::configuration::Platform;
 
 /// What is linked besides the options' own libraries and arguments.
@@ -53,6 +53,11 @@ pub fn run(
         return super::staticlib::run(options, inputs).map(Some);
     }
     if links_itself(options.platform) {
+        if queries::told(options, Print::LinkArgs).is_some() {
+            return Err(
+                "`--print link-args` has no answer: urustc links WebAssembly modules itself".into(),
+            );
+        }
         return super::module::run(options, inputs).map(Some);
     }
     if options.codegen.self_contained == Some(true) {
@@ -101,8 +106,10 @@ pub fn run(
         }
         spawn(options, args).map(|()| None)
     });
-    // What stays of it does no harm.
-    let _ = std::fs::remove_dir_all(&folder);
+    if !options.codegen.save_temps {
+        // What stays of it does no harm.
+        let _ = std::fs::remove_dir_all(&folder);
+    }
     linked
 }
 
@@ -252,11 +259,12 @@ fn version_script(exports: &[String]) -> String {
 fn spawn(options: &Options, args: Vec<OsString>) -> Result<(), String> {
     let linker = (options.codegen.linker.as_deref()).unwrap_or(Path::new("cc"));
     let shown = linker.display();
-    let output = Command::new(linker)
-        .args(args)
-        .stdin(Stdio::null())
-        .output();
-    let output = match output {
+    let mut command = Command::new(linker);
+    command.args(args).stdin(Stdio::null());
+    if let Some(file) = queries::told(options, Print::LinkArgs) {
+        super::tell(&[(file, format!("{command:?}\n"))])?;
+    }
+    let output = match command.output() {
         Ok(output) => output,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Err(format!("linker `{shown}` not found: {error}"));

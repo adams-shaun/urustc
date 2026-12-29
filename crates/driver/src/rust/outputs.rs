@@ -163,7 +163,14 @@ impl<'o> Outputs<'o> {
             .unwrap_or_else(|| self.folder.join(format!("lib{}.rmeta", self.library)))
     }
 
-    /// Where the text output `emit` goes, `extension` after the stem.
+    /// Where the unit's object stays with `-C save-temps`. rustc has one for
+    /// each codegen unit, and there is one here.
+    pub fn kept_object(&self) -> PathBuf {
+        (self.folder).join(format!("{}.{}-cgu.0.rcgu.o", self.stem, self.library))
+    }
+
+    /// Where the output `emit` goes that is named after the unit, with
+    /// `extension`.
     pub fn text(&self, emit: Emit, extension: &str) -> PathBuf {
         self.given(emit)
             .unwrap_or_else(|| self.folder.join(format!("{}.{extension}", self.stem)))
@@ -199,6 +206,7 @@ impl<'o> Outputs<'o> {
                 }
                 Emit::Ir => outputs.push(self.text(Emit::Ir, "ll")),
                 Emit::Metadata => outputs.push(self.metadata()),
+                Emit::Object => outputs.push(self.text(Emit::Object, "o")),
             }
         }
         reads.rules(outputs)
