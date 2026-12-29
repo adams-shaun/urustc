@@ -351,6 +351,13 @@ constant is also stricter than a run. Of `-0.0` and `0.0`, `max` gives the
 left one, for every float type, although the body that core writes for it
 gives the right one.
 
+`const_allocate` is such an intrinsic: its body returns null, for the running
+program, and the evaluator returns
+[new uninitialized memory](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-allocations-of-constants/main.rs).
+`const_deallocate` ends it and needs the size and alignment it was made with.
+After `const_make_global` nothing may write to it. A constant's value must not
+reach memory that is neither, as it must not reach a local.
+
 The [rust-constant-evaluation manifest](../../validation/suite/rust-constant-evaluation/tests/manifest.json) also covers constant memory, symbolic
 allocation graphs, slice and unsized constant values, and const callables
 (including closures and method/associated calls). rust-frontend-acceptance

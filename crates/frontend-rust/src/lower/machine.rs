@@ -815,6 +815,7 @@ impl Lower<'_> {
         // optimization nothing asks for the instance of its fallback body.
         if body == NONE && super::declintrinsic::intrinsic_decl(self.k, self.typed, def)
             || super::declintrinsic::is_native_constant(self.k, self.typed, def)
+            || super::declintrinsic::is_const_heap(self.k, self.typed, def)
         {
             return Ok(Some(Callee::Intrinsic(item)));
         }

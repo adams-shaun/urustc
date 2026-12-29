@@ -64,6 +64,10 @@ impl Lower<'_> {
         if self.typed.layouts.immense && self.asks_too_big(name, targs) {
             return Err(Stop::Fault(TOO_BIG));
         }
+        if super::constheap::is_heap_call(name) {
+            let args = self.arg_list(args).to_vec();
+            return self.ev_heap(e, name, &args);
+        }
         match (name, self.arg_list(args)) {
             ("ptr_metadata", _) => return self.ev_ptr_metadata(e, targs, args),
             ("aggregate_raw_ptr", &[data, meta]) => {

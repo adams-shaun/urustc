@@ -325,6 +325,9 @@ pub struct Data {
     /// ([`super::machine`]): storage that expires with its frame, so a
     /// constant's final value must not reach one.
     pub(super) expiring: FxMap<u32, ()>,
+    /// The allocations of running constants, neither deallocated nor made
+    /// global ([`super::constheap`]).
+    pub(super) heap: crate::names::FxSet<u32>,
     /// The object targets a mutable reference may store to (a mutably
     /// borrowed local's or temporary's storage), whose writes stay
     /// sorted by offset ([`super::machine`]).

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-allocations-of-constants/main.rs",
+  "source_sha256": "12a346e7be842148889cb0d3e91a29f7d546defd74073dd412c396556bc353d1",
+  "opponents": [
+    {
+      "cfg": "kept",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "shape",
+      "oracle": "constant deallocation has another size or alignment"
+    },
+    {
+      "cfg": "late",
+      "oracle": "constant execution cannot write static storage"
+    },
+    {
+      "cfg": "twice",
+      "oracle": "constant pointer is not to the start of allocated memory"
+    }
+  ],
+  "stdout": "10 11 0\ntrue\n"
+}

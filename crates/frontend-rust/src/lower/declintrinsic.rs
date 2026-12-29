@@ -152,6 +152,13 @@ fn is_overflow_checks(k: &Crate, typed: &crate::types::Typed, def: u32) -> bool 
     k.name(k.defs[def as usize].name) == "overflow_checks" && intrinsic_decl(k, typed, def)
 }
 
+/// Whether `def` is an intrinsic for the constant machine's memory
+/// ([`super::constheap`]).
+pub(super) fn is_const_heap(k: &Crate, typed: &crate::types::Typed, def: u32) -> bool {
+    super::constheap::is_heap_call(k.name(k.defs[def as usize].name))
+        && intrinsic_decl(k, typed, def)
+}
+
 impl Lower<'_> {
     /// A call of a declared intrinsic, expanded in place: its result
     /// operand or slot, or `None` for any other callee.

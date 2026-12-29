@@ -41,6 +41,7 @@ mod compact;
 mod constcells;
 mod constdrops;
 mod consteval;
+mod constheap;
 mod constpanic;
 mod constplace;
 mod constptr;
