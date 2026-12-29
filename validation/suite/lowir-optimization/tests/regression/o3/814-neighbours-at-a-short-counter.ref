@@ -1,0 +1,43 @@
+target wasm32 1
+
+function @mixed(%numbers : ptr, %seed : u32) -> u32 [no_inline=yes] {
+  block ^entry:
+    %t1 = vector pzero
+    %t2 = copy i32 %seed
+    %t3 = vector fromi32 %t2
+    %t4 = vector pshufd %t3, 0
+    %t5 = vector fromi32 3
+    %t6 = vector pshufd %t5, 0
+    %t7 = vector fromi32 11
+    %t8 = vector fromi32 17
+    %t9 = vector fromi32 23
+    %t10 = vector fromi32 29
+    %t11 = vector punpckldq %t7, %t8
+    %t12 = vector punpckldq %t9, %t10
+    %t13 = vector punpcklqdq %t11, %t12
+    jump ^round
+
+  block ^round:
+    %t14 = phi v128 [^round: %t23, ^entry: %t1]
+    %at = phi u32 [^entry: 0, ^round: %next]
+    %place0 = index inbounds u32 %numbers, %at
+    %t17 = load v128 %place0
+    %t18 = vector pmulld %t17, %t6
+    %t19 = vector paddd %t4, %t18
+    %t20 = vector psrldi %t17, 5
+    %t21 = vector paddd %t20, %t13
+    %t22 = vector pxor %t19, %t21
+    %t23 = vector paddd %t14, %t22
+    %next = binary add nowrap u32 %at, 4
+    %more = cmp ult u32 %next, 2048
+    branch %more, ^round, ^done
+
+  block ^done:
+    %t26 = vector pshufd %t23, 78
+    %t27 = vector paddd %t23, %t26
+    %t28 = vector pshufd %t27, 177
+    %t29 = vector paddd %t27, %t28
+    %t30 = vector toi32 %t29
+    %t31 = copy u32 %t30
+    return u32 %t31
+}

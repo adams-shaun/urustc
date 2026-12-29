@@ -1522,6 +1522,13 @@ counter. When you unroll a loop, spell the later addresses of a group as steps
 from the first one. That needs a counter as wide as an address, not one of 64
 bits.
 
+Such a counter still needs the rest of what widening does. In
+`814-neighbours-at-a-short-counter` (`tests/regression/o3`), a round reads four
+numbers at `%at`, `%at + 1`, `%at + 2` and `%at + 3`. Take the constants out of
+these sums and into the addresses, as for a counter that became wider. Then all
+four are steps from one address, and a vector can take them. For an access
+without a vector, the constant can go into the offset of the instruction.
+
 In `763-counters-end-with-their-loop` (`tests/regression/o3`), a loop moves on a
 position that the code around it uses too. An engine for WebAssembly gives the
 values that phis join one place, which can be in memory in a large function.

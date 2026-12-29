@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+none(/i64/) in @mixed
+none(/load u32/) in @mixed
+count(/load v128/) == 1 in @mixed

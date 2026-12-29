@@ -68,12 +68,16 @@ struct CounterWidening<'a, 'ctx> {
     role: Vec<i32>,
     preheader_end: InstId,
     current: u32,
+    /// The type of an index as wide as an address.
+    index: Type,
     changed: bool,
 }
 impl<'a, 'ctx> CounterWidening<'a, 'ctx> {
     fn new(context: &'a mut FunctionContext<'ctx>) -> Self {
+        let short = context.body.pointer_type().pointer_bytes() == 4;
         Self {
             c: context,
+            index: Type::scalar(if short { TypeKind::I32 } else { TypeKind::I64 }),
             forest: LoopForest::default(),
             counters: Vec::new(),
             reads: Vec::new(),
@@ -87,6 +91,20 @@ impl<'a, 'ctx> CounterWidening<'a, 'ctx> {
     }
 }
 impl CounterWidening<'_, '_> {
+    /// Whether a counter has the width of an address already. Then only the
+    /// sums in the indexes are taken apart.
+    fn wide_enough(&self) -> bool {
+        self.index.kind() == TypeKind::I32
+    }
+    /// Whether `sum` has a part that can move into the address.
+    fn divides(&self, loop_id: u32, base: Value, sum: &Sum) -> bool {
+        sum.offset != 0
+            || (sum.count != 0 && self.outside(loop_id, base))
+            || (sum.stepped
+                && self.counters[sum.counter as usize]
+                    .by
+                    .is(ValueKind::Integer))
+    }
     fn outside(&self, loop_id: u32, v: Value) -> bool {
         let body_ref = &*self.c.body;
         {
@@ -315,6 +333,7 @@ impl CounterWidening<'_, '_> {
                     let v = if inst.op == Opcode::Index {
                         inst.ops[1]
                     } else if inst.op == Opcode::Convert
+                        && !self.wide_enough()
                         && inst.r#type.kind() == TypeKind::I64
                         && (inst.sub == ConvertOp::SExt.0 || inst.sub == ConvertOp::ZExt.0)
                     {
@@ -324,6 +343,7 @@ impl CounterWidening<'_, '_> {
                     };
                     if v.kind != ValueKind::None
                         && self.sum_of(loop_id, v, &mut read.sum, kSumDepth)
+                        && (!self.wide_enough() || self.divides(loop_id, inst.ops[0], &read.sum))
                     {
                         let counter = &mut self.counters[read.sum.counter as usize];
                         if !(inst.op == Opcode::Convert
@@ -368,6 +388,9 @@ impl CounterWidening<'_, '_> {
         if v.kind == ValueKind::Integer {
             let literal = integer_literal(self.literal_of(v, is_signed));
             return integer_value(&mut self.c.body, literal);
+        }
+        if self.wide_enough() {
+            return Ok(v);
         }
         for known in &self.extended {
             if known.value == v {
@@ -444,6 +467,12 @@ impl CounterWidening<'_, '_> {
     }
     // counter is an index into counters, which nothing here grows.
     fn widen_counter(&mut self, loop_id: u32, counter: usize) -> Result<(), BadAlloc> {
+        if self.wide_enough() {
+            let counter = &mut self.counters[counter];
+            counter.wide = Value::temp(counter.phi);
+            counter.wide_next = Value::temp(counter.next);
+            return Ok(());
+        }
         let i64 = Type::scalar(TypeKind::I64);
         let narrow = self.c.body.temps[self.counters[counter].phi as usize].r#type;
         self.counters[counter].wide = Value::temp(crate::compat::cpp_try!(append_temp(
@@ -542,19 +571,18 @@ impl CounterWidening<'_, '_> {
     ) -> Result<Value, BadAlloc> {
         let read = self.reads[read];
         let counter = self.counters[read.sum.counter as usize];
-        let loop_id = self.current;
-        let i64 = Type::scalar(TypeKind::I64);
+        let (loop_id, index) = (self.current, self.index);
         let mut sum = if read.sum.stepped {
             counter.wide_next
         } else {
             counter.wide
         };
         let mut add = |this: &mut Self, term: Value| -> Result<(), BadAlloc> {
-            let mut inst = make_instruction(Opcode::Binary, i64);
+            let mut inst = make_instruction(Opcode::Binary, index);
             inst.sub = BinaryOp::Add.0;
             inst.ops[0] = sum;
             inst.ops[1] = term;
-            sum = crate::compat::cpp_try!(this.c.emit_after(block, at, inst, i64));
+            sum = crate::compat::cpp_try!(this.c.emit_after(block, at, inst, index));
             Ok(())
         };
         for k in 0..read.sum.count {
@@ -1456,10 +1484,6 @@ pub static WIDEN_COUNTERS: PassFunction = PassFunction {
     run: widen_counters,
 };
 pub fn widen_counters(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
-    // An index needs the width of an address, which a counter of 32 bits has.
-    if context.body.pointer_type().pointer_bytes() == 4 {
-        return Ok(false);
-    }
     let mut pass = CounterWidening::new(context);
     pass.run()
 }
