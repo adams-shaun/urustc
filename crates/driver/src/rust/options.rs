@@ -57,7 +57,7 @@ impl CrateType {
 
     /// Whether `-C prefer-dynamic` gives it the shared libraries of crates.
     pub fn takes_shared(self) -> bool {
-        matches!(self, CrateType::Bin | CrateType::Dylib)
+        matches!(self, CrateType::Bin | CrateType::Dylib | CrateType::Cdylib)
     }
 
     pub fn name(self) -> &'static str {

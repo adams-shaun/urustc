@@ -28,6 +28,10 @@ libraries its dependencies produced.
   [those of the crates it uses](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/idle.rs).
   When Cargo asks for both `cdylib` and `rlib`, produce both from the same
   compilation.
+- **Shared Rust library.** A `dylib` has the crates that it uses in it, the standard library
+  too. So a program that has its own can't use it, and you refuse to link the two. Of a crate
+  that is a `dylib` and an `rlib` Cargo names both files, in two `--extern` arguments:
+  [link the `rlib`](../../validation/suite/rust-cargo-builds/tests/direct/greet_user.rs).
 - **Static library.** Write a `staticlib` as one archive that a C program can
   be linked with. See [libraries for C](#libraries-for-c).
 - **Procedural macro.** Build a host as in [rust-proc-macro-host](../rust-proc-macro-host/README.md) and

@@ -148,6 +148,8 @@ failing case keeps its folders for diagnosis.
     `diagnostic-const-limit` checks the denied evaluation and its location.
   - `compiled-visibility` removes a metadata-only provider. A public generic
     function remains callable and a direct call to its private helper fails.
+  - `extern-dylib-and-rlib`: a program with both files of a crate, as Cargo
+    names them, has the `rlib` in it
   - a `cdylib` and `rlib` built together, with one client using the shared
     library's C functions and static and another using its Rust API
   - `object-*`: `--emit=obj` for a [C program](direct/object/scale.c) that is

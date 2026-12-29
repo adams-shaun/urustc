@@ -10,7 +10,7 @@ use urc_frontend_rust::configuration::Platform;
 use urc_frontend_rust::expand::procedural::root::SERVER;
 use urc_frontend_rust::metadata::extent::Container;
 use urc_frontend_rust::metadata::link::DepLink;
-use urc_frontend_rust::metadata::{self, Artifact, Build, Entry, Graph, Identity};
+use urc_frontend_rust::metadata::{self, Artifact, Build, Entry, Graph, Identity, Probe};
 use urc_frontend_rust::names::{FxMap, FxSet};
 
 /// The disambiguator of the sysroot's crates but `core`.
@@ -19,51 +19,18 @@ pub const HOSTED: &str = "hosted";
 /// The extension of a macro crate's host, rustc's for its library.
 const HOST: &str = "so";
 
-/// Native linkage format of a Rust library artifact.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LinkFormat {
-    Static,
-    Dynamic,
+/// The linkable files that `--extern NAME=PATH` names for one crate. A link
+/// takes no others for it.
+#[derive(Clone, Debug, Default)]
+struct Supplied {
+    rlib: Option<PathBuf>,
+    dylib: Option<PathBuf>,
 }
 
-/// An explicit concrete artifact supplied on `--extern NAME=PATH`.
-#[derive(Clone, Debug)]
-struct ExplicitSupply {
-    format: LinkFormat,
-    path: PathBuf,
-    conflict: Option<PathBuf>,
-}
-
-/// The admitted crate graph together with any explicit concrete artifact
-/// format constraints supplied by `--extern`.
+/// The admitted crate graph together with the files that `--extern` names.
 pub struct ResolvedGraph {
     pub graph: Graph,
-    explicit: FxMap<Identity, ExplicitSupply>,
-}
-
-/// Records an explicit concrete `--extern` artifact constraint for `id`.
-fn record_explicit(
-    explicit: &mut FxMap<Identity, ExplicitSupply>,
-    id: Identity,
-    format: LinkFormat,
-    path: PathBuf,
-) {
-    match explicit.get_mut(&id) {
-        None => {
-            explicit.insert(
-                id,
-                ExplicitSupply {
-                    format,
-                    path,
-                    conflict: None,
-                },
-            );
-        }
-        Some(existing) if existing.format != format => {
-            existing.conflict.get_or_insert(path);
-        }
-        Some(_) => {}
-    }
+    supplied: FxMap<Identity, Supplied>,
 }
 
 /// The compiled hosted libraries for one panic strategy.
@@ -184,7 +151,7 @@ pub fn graph(
     let mut named = Vec::new();
     // Reported where the name is used, as rustc's.
     let mut missing = Vec::new();
-    let mut explicit: FxMap<Identity, ExplicitSupply> = FxMap::default();
+    let mut supplied: FxMap<Identity, Supplied> = FxMap::default();
     let mut own = set.externs();
     if hosts {
         own.push(metadata::Extern {
@@ -199,22 +166,16 @@ pub fn graph(
                 if let Ok(probe) = Artifact::probe(path)
                     && !probe.hosts_macros
                 {
+                    let id = probe.identity;
+                    let path = || path.clone();
                     match probe.container {
                         Container::Archive => {
-                            record_explicit(
-                                &mut explicit,
-                                probe.identity,
-                                LinkFormat::Static,
-                                path.clone(),
-                            );
+                            let files = supplied.entry(id).or_default();
+                            files.rlib.get_or_insert_with(path);
                         }
                         Container::Object => {
-                            record_explicit(
-                                &mut explicit,
-                                probe.identity,
-                                LinkFormat::Dynamic,
-                                path.clone(),
-                            );
+                            let files = supplied.entry(id).or_default();
+                            files.dylib.get_or_insert_with(path);
                         }
                         Container::Metadata => {}
                     }
@@ -284,7 +245,7 @@ pub fn graph(
     let mut graph = graph;
     graph.unusable.extend(missing);
     graph.fix(|krate| krate.disambiguator == HOSTED || krate.disambiguator == CORE);
-    Ok(ResolvedGraph { graph, explicit })
+    Ok(ResolvedGraph { graph, supplied })
 }
 
 /// The library that the source names `name`, in the `-L` folders for it.
@@ -334,10 +295,8 @@ pub struct Linked {
     /// Its place in the graph, and those of the crates it needs.
     at: u32,
     needs: Vec<u32>,
-    /// Explicit concrete `--extern` artifact constraint, if supplied.
-    explicit: Option<(LinkFormat, PathBuf)>,
-    /// Conflicting explicit concrete `--extern` artifact for the same identity.
-    explicit_conflict: Option<PathBuf>,
+    /// Its files that `--extern` names, if any.
+    supplied: Option<Supplied>,
 }
 
 impl Linked {
@@ -355,22 +314,14 @@ pub fn linked(resolved: &ResolvedGraph) -> Vec<Linked> {
     let linked = linked.filter(|(_, krate)| !krate.hosts_macros());
     let linked = linked.map(|(at, krate)| {
         let id = krate.identity();
-        let (explicit, explicit_conflict) = match resolved.explicit.get(&id) {
-            Some(supply) => (
-                Some((supply.format, supply.path.clone())),
-                supply.conflict.clone(),
-            ),
-            None => (None, None),
-        };
         Linked {
+            supplied: resolved.supplied.get(&id).cloned(),
             id,
             build: krate.build,
             path: krate.path.clone(),
             link: krate.link.clone(),
             at: at as u32,
             needs: krate.linked_deps().collect(),
-            explicit,
-            explicit_conflict,
         }
     });
     linked.collect()
@@ -492,7 +443,7 @@ impl IdentityIndex {
 }
 
 /// Resolves one consistent link plan across the full reachable dependency graph,
-/// respecting explicit `--extern` concrete artifacts and rejecting any graph
+/// respecting the files that `--extern` names and rejecting any graph
 /// where a crate would be statically duplicated.
 pub fn plan(
     set: &Set,
@@ -510,9 +461,25 @@ pub fn plan(
     solve_plan(needed, &mut resolved, uses, graph_len, prefer_dynamic)
 }
 
-/// Collects valid concrete candidates for every crate in `needed`, honoring
-/// explicit `--extern` format constraints and resolving companions by exact
-/// crate [`Identity`].
+/// The file `path` that `--extern` names for `krate`, unless it changed since
+/// its metadata was read.
+fn supplied_as(krate: &Linked, path: &Path) -> Result<Probe, String> {
+    let name = &krate.id.name;
+    let shown = path.display();
+    let probe = Artifact::probe(path).map_err(|why| {
+        format!("failed to read explicit artifact `{shown}` for crate `{name}`: {why}")
+    })?;
+    match (&probe.identity, probe.build) == (&krate.id, krate.build) {
+        true => Ok(probe),
+        false => Err(format!(
+            "explicit artifact `{shown}` for crate `{name}` no longer matches compiled metadata"
+        )),
+    }
+}
+
+/// Collects valid concrete candidates for every crate in `needed`: the files
+/// that `--extern` names, or else companions found by exact crate
+/// [`Identity`].
 fn resolve_candidates(
     set: &Set,
     needed: &[Linked],
@@ -522,46 +489,23 @@ fn resolve_candidates(
     let mut resolved = Vec::with_capacity(needed.len());
     let mut needs_scan = false;
     for krate in needed {
-        if let (Some((_, first)), Some(second)) = (&krate.explicit, &krate.explicit_conflict) {
-            return Err(format!(
-                "crate `{}` cannot be linked both statically and dynamically (`{}` and `{}`)",
-                krate.id.name,
-                first.display(),
-                second.display()
-            ));
-        }
         let mut cand = Candidates::default();
-        if let Some((format, path)) = &krate.explicit {
-            let probe = Artifact::probe(path).map_err(|why| {
-                format!(
-                    "failed to read explicit artifact `{}` for crate `{}`: {why}",
-                    path.display(),
-                    krate.id.name
-                )
-            })?;
-            if (&probe.identity, probe.build) != (&krate.id, krate.build) {
-                return Err(format!(
-                    "explicit artifact `{}` for crate `{}` no longer matches compiled metadata",
-                    path.display(),
-                    krate.id.name
-                ));
+        if let Some(supplied) = &krate.supplied {
+            if let Some(path) = &supplied.rlib {
+                supplied_as(krate, path)?;
+                cand.rlib = Some(path.clone());
             }
-            match format {
-                LinkFormat::Static => cand.rlib = Some(path.clone()),
-                LinkFormat::Dynamic => {
-                    cand.dylib = Some(DylibCandidate {
-                        path: path.clone(),
-                        deps: probe.dylib_deps,
-                    })
-                }
-            }
-            if *format == LinkFormat::Dynamic {
-                needs_scan = true;
+            if let Some(path) = &supplied.dylib {
+                cand.dylib = Some(DylibCandidate {
+                    path: path.clone(),
+                    deps: supplied_as(krate, path)?.dylib_deps,
+                });
+                needs_scan |= prefer_dynamic || cand.rlib.is_none();
             }
             resolved.push(cand);
             continue;
         }
-        // Fast direct probes for non-explicit inputs: exact path, adjacent rlib,
+        // Fast direct probes for crates without named files: exact path, adjacent rlib,
         // and sysroot archive (for hosted/core crates).
         let probe_match = |path: &Path| {
             Artifact::probe(path)
@@ -612,14 +556,14 @@ fn resolve_candidates(
             index.scan_dir(&folder.path);
         }
         for krate in needed {
-            if krate.explicit.is_none()
+            if krate.supplied.is_none()
                 && let Some(parent) = krate.path.parent()
             {
                 index.scan_dir(parent);
             }
         }
         for (krate, cand) in needed.iter().zip(&mut resolved) {
-            if krate.explicit.is_some() {
+            if krate.supplied.is_some() {
                 continue;
             }
             if let Some(found) = index.by_id.get(&(krate.id.clone(), krate.build)) {
@@ -645,11 +589,8 @@ fn solve_plan(
 ) -> Result<LinkPlan, String> {
     let n = needed.len();
     let mut dep_formats = vec![DepLink::NotLinked; graph_len];
-    let any_explicit_dyn = needed
-        .iter()
-        .any(|k| matches!(k.explicit, Some((LinkFormat::Dynamic, _))));
     // Fast path: all crates available statically and nothing asks for dynamic.
-    if !prefer_dynamic && !any_explicit_dyn && resolved.iter().all(|c| c.rlib.is_some()) {
+    if !prefer_dynamic && resolved.iter().all(|c| c.rlib.is_some()) {
         let mut inputs = Vec::with_capacity(n);
         let mut static_crates = Vec::with_capacity(n);
         let mut archives = Vec::with_capacity(n);
@@ -683,14 +624,7 @@ fn solve_plan(
         .collect();
 
     let mut want_dynamic: Vec<bool> = (0..n)
-        .map(|i| {
-            let explicit = needed[i].explicit.as_ref().map(|(f, _)| *f);
-            explicit == Some(LinkFormat::Dynamic)
-                || (resolved[i].rlib.is_none() && resolved[i].dylib.is_some())
-                || (prefer_dynamic
-                    && resolved[i].dylib.is_some()
-                    && explicit != Some(LinkFormat::Static))
-        })
+        .map(|i| resolved[i].dylib.is_some() && (prefer_dynamic || resolved[i].rlib.is_none()))
         .collect();
 
     // Propagate dynamic requirements transitively across dylibs' recorded deps.
@@ -717,12 +651,6 @@ fn solve_plan(
                 let Some(&u) = id_to_idx.get(dep_id) else {
                     continue;
                 };
-                if matches!(needed[u].explicit, Some((LinkFormat::Static, _))) {
-                    return Err(format!(
-                        "cannot satisfy dependencies so `{}` only shows up once: `{}` links it dynamically while it was explicitly provided in static format",
-                        needed[u].id.name, needed[d].id.name
-                    ));
-                }
                 if resolved[u].dylib.is_none() {
                     return Err(format!(
                         "crate `{}` required to be available in dylib format, but was not found in this form",
@@ -870,9 +798,7 @@ fn solve_plan(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Candidates, DepLink, DylibCandidate, Identity, LinkFormat, Linked, needed, solve_plan,
-    };
+    use super::{Candidates, DepLink, DylibCandidate, Identity, Linked, needed, solve_plan};
 
     fn krate(at: u32, name: &str, needs: &[u32]) -> Linked {
         Linked {
@@ -886,8 +812,7 @@ mod tests {
             link: Default::default(),
             at,
             needs: needs.to_vec(),
-            explicit: None,
-            explicit_conflict: None,
+            supplied: None,
         }
     }
 
@@ -912,10 +837,7 @@ mod tests {
     #[test]
     fn duplicate_static_dependency_via_dylib_is_rejected() {
         let common = krate(0, "common", &[]);
-        let mut dep = krate(1, "dep", &[0]);
-        dep.explicit = Some((LinkFormat::Dynamic, "libdep.so".into()));
-        let mut common_explicit = common.clone();
-        common_explicit.explicit = Some((LinkFormat::Static, "libcommon.rlib".into()));
+        let dep = krate(1, "dep", &[0]);
         let mut resolved = vec![
             Candidates {
                 rlib: None,
@@ -929,7 +851,7 @@ mod tests {
                 dylib: None,
             },
         ];
-        let err = solve_plan(vec![dep, common_explicit], &mut resolved, &[0, 1], 2, false)
+        let err = solve_plan(vec![dep, common], &mut resolved, &[0, 1], 2, false)
             .err()
             .expect("conflicting duplicate static common must fail");
         assert!(
@@ -939,10 +861,26 @@ mod tests {
     }
 
     #[test]
+    fn a_crate_with_both_files_is_shared_only_as_asked() {
+        for (prefer_dynamic, input) in [(false, "libdep.rlib"), (true, "libdep.so")] {
+            let mut resolved = vec![Candidates {
+                rlib: Some("libdep.rlib".into()),
+                dylib: Some(DylibCandidate {
+                    path: "libdep.so".into(),
+                    deps: Some(Vec::new()),
+                }),
+            }];
+            let needed = vec![krate(0, "dep", &[])];
+            let plan = solve_plan(needed, &mut resolved, &[0], 1, prefer_dynamic);
+            let inputs = plan.expect("either file will do").inputs;
+            assert_eq!(inputs, [std::path::PathBuf::from(input)]);
+        }
+    }
+
+    #[test]
     fn shared_dynamic_dependency_plan_succeeds_once() {
         let common = krate(0, "common", &[]);
-        let mut dep = krate(1, "dep", &[0]);
-        dep.explicit = Some((LinkFormat::Dynamic, "libdep.so".into()));
+        let dep = krate(1, "dep", &[0]);
         let mut resolved = vec![
             Candidates {
                 rlib: None,

@@ -3589,6 +3589,53 @@
       }
     },
     {
+      "name": "extern-dylib-and-rlib",
+      "files": [
+        "greet.rs",
+        "greet_user.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--crate-type=dylib,rlib",
+            "--edition=2021",
+            "greet.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "greet_user.rs",
+            "-o",
+            "first",
+            "--extern=greet=libgreet.so",
+            "--extern=greet=libgreet.rlib"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "greet_user.rs",
+            "-o",
+            "second",
+            "--extern=greet=libgreet.rlib",
+            "--extern=greet=libgreet.so"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "first",
+          "status": 0
+        },
+        {
+          "program": "second",
+          "status": 0
+        }
+      ]
+    },
+    {
       "name": "extern-crate-searched",
       "files": [
         "searched/measure.rs",
