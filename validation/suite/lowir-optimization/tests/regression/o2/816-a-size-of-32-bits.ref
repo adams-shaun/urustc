@@ -1,0 +1,82 @@
+global @given : u32 = 0
+
+function @give(%size : u32) -> void [no_inline=yes] {
+  block ^entry:
+    %old = load u32 @given
+    %new = binary add u32 %size, %old
+    store u32 %new, @given
+    return void
+}
+function @release(%count : u32) -> void [no_inline=yes] {
+  block ^entry:
+    %t1 = cmp eq u32 %count, 0
+    branch %t1, ^done, ^has
+
+  block ^has:
+    %size = binary mul nowrap u32 %count, 12
+    call void @give(%size)
+    jump ^done
+
+  block ^done:
+    return void
+}
+function @release_wrapping(%count : u32) -> void [no_inline=yes] {
+  block ^entry:
+    %none = cmp eq u32 %count, 0
+    branch %none, ^done, ^some
+
+  block ^some:
+    %size = binary mul u32 %count, 4
+    branch %size, ^has, ^done
+
+  block ^has:
+    call void @give(%size)
+    jump ^done
+
+  block ^done:
+    return void
+}
+function @fits(%count : u32) -> u32 [no_inline=yes] {
+  block ^entry:
+    %small = cmp ule u32 %count, 5
+    return u32 %small
+}
+function @words(%count : u32) -> u32 [no_inline=yes] {
+  block ^entry:
+    %words = binary mul nowrap u32 %count, 3
+    return u32 %words
+}
+function @clamped(%x : i32) -> i32 [no_inline=yes] {
+  block ^entry:
+    %product = binary mul nowrap i32 %x, 3
+    %over = cmp gt i32 %product, 127
+    %low = select i32 %over, 127, %product
+    return i32 %low
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    call void @release(0)
+    call void @release(5)
+    call void @release_wrapping(1073741824)
+    call void @release_wrapping(1)
+    %given = load u32 @given
+    %a = call u32 @fits(5)
+    %b = call u32 @fits(6)
+    %c = call u32 @fits(268435456)
+    %d = call u32 @words(268435456)
+    %aa = binary mul u32 %a, 100
+    %x = binary add u32 %given, %aa
+    %bb = binary mul u32 %b, 1000
+    %y = binary add u32 %bb, %x
+    %cc = binary mul u32 %c, 10000
+    %z = binary add u32 %cc, %y
+    %all = binary xor u32 %d, %z
+    %sizes = cmp ne u32 %all, 805306532
+    %e = call i32 @clamped(42)
+    %f = call i32 @clamped(43)
+    %ef = binary add i32 %e, %f
+    %limits = cmp ne i32 %ef, 253
+    %wrong = binary or i64 %sizes, %limits
+    %status = convert trunc i32 i64 %wrong
+    return i32 %status
+}

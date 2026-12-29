@@ -2692,8 +2692,11 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                     continue;
                 }
             }
+            // A product that loses no bit is zero only for a zero.
+            let kept = def.flags & IF_EXACT.0 != 0
+                || (def.flags & IF_NO_WRAP.0 != 0 && BinaryOp(def.sub) == BinaryOp::Mul);
             if def.op == Opcode::Binary
-                && def.flags & IF_EXACT.0 != 0
+                && kept
                 && def.ops[0].is(ValueKind::Temp)
                 && def.ops[1].is(ValueKind::Integer)
                 && (self.c.body.literals[def.ops[1].index as usize].low != 0

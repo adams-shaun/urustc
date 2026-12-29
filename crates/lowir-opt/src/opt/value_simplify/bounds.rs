@@ -85,9 +85,17 @@ impl Simplifier<'_, '_> {
     pub(super) fn tested(&self) -> &[Tested] {
         &self.bounds[self.bounds.len().saturating_sub(kBounds)..]
     }
-    /// Whether `v * factor` is less than 2^64 in the current block.
+    /// Whether `v * factor` keeps its bits in the current block, read as
+    /// unsigned numbers.
     pub(super) fn product_fits(&self, v: Value, r#type: Type, factor: u64) -> bool {
-        self.upper_bound(v, r#type) <= u64::MAX / factor
+        let bits = super::super::lowir_types_h::integer_bits(r#type.kind());
+        self.upper_bound(v, r#type) <= (u64::MAX >> (64 - bits)) / factor
+    }
+    /// Whether the facts of `product` say that it keeps its bits, read as
+    /// unsigned numbers.
+    fn stated_to_fit(product: &Instruction) -> bool {
+        product.flags & IF_EXACT.0 != 0
+            || (product.flags & IF_NO_WRAP.0 != 0 && is_unsigned(product.r#type.kind()))
     }
     /// `n * c / d` is `n * (c / d)` where the product does not wrap and `d`
     /// divides `c`; so is a shift.
@@ -95,8 +103,11 @@ impl Simplifier<'_, '_> {
         let divide = self.inst(id);
         let (ty, op) = (divide.r#type, BinaryOp(divide.sub));
         // The distance of two pointers is a pointer's bits.
+        let address = 8 * self.body().pointer_type().pointer_bytes();
         let distance = |def: &&Instruction| {
-            def.op == Opcode::Copy && def.r#type.is_pointer() && ty.kind() == TypeKind::I64
+            def.op == Opcode::Copy
+                && def.r#type.is_pointer()
+                && super::super::lowir_types_h::integer_bits(ty.kind()) == address
         };
         let mut scaled = self.producer_view(divide.ops[0]);
         if let Some(copied) = scaled.filter(distance) {
@@ -131,8 +142,7 @@ impl Simplifier<'_, '_> {
         let unsigned = matches!(op, BinaryOp::UDiv | BinaryOp::UShr);
         let fits = product.flags & IF_NO_WRAP.0 != 0 && unsigned == is_unsigned(ty.kind());
         let within = unsigned
-            && ty.kind() == TypeKind::I64
-            && (product.flags & IF_EXACT.0 != 0 || self.product_fits(product.ops[0], ty, factor));
+            && (Self::stated_to_fit(&product) || self.product_fits(product.ops[0], ty, factor));
         if !(fits || within) {
             return Ok(false);
         }
@@ -161,7 +171,17 @@ impl Simplifier<'_, '_> {
     pub(super) fn unscale_comparison(&mut self, id: InstId) -> Result<bool, BadAlloc> {
         let test = self.inst(id);
         let ty = test.r#type;
-        if ty.kind() != TypeKind::I64 || !test.ops[1].is(ValueKind::Integer) {
+        let same = matches!(
+            ComparePredicate(test.sub),
+            ComparePredicate::Eq | ComparePredicate::Ne
+        );
+        // The order of an `i32` and a limit is often half of a clamp, which
+        // needs the number that it goes on with.
+        let kind = match ty.kind() {
+            TypeKind::I32 => same,
+            kind => matches!(kind, TypeKind::U32 | TypeKind::I64),
+        };
+        if !kind || !test.ops[1].is(ValueKind::Integer) {
             return Ok(false);
         }
         let Some(product) = self.producer_view(test.ops[0]) else {
@@ -177,12 +197,16 @@ impl Simplifier<'_, '_> {
         {
             return Ok(false);
         }
-        let literal = |v: Value| self.body().literals[v.index as usize].low;
+        let bits = super::super::lowir_types_h::integer_bits(ty.kind());
+        let literal =
+            |v: Value| self.body().literals[v.index as usize].low & (u64::MAX >> (64 - bits));
         let (limit, factor) = (literal(test.ops[1]), literal(product.ops[1]));
         // A signed product that fits is in order with `n` as far as a limit
         // that is not negative.
-        let signed = product.flags & IF_NO_WRAP.0 != 0 && (factor | limit) >> 63 == 0;
-        let fits = signed || product.flags & IF_EXACT.0 != 0;
+        let signed = product.flags & IF_NO_WRAP.0 != 0
+            && !is_unsigned(ty.kind())
+            && (factor | limit) >> (bits - 1) == 0;
+        let fits = signed || Self::stated_to_fit(&product);
         if factor == 0 || !(fits || self.product_fits(product.ops[0], ty, factor)) {
             return Ok(false);
         }

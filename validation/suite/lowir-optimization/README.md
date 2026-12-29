@@ -983,6 +983,12 @@ test, and `fits` and `words` ask the count. The product in `release_wrapping`
 can be zero for a count that is not. A change of the operands of a product, or a
 move to where it did not run, has to drop `exact` as it drops `nowrap`.
 
+In `816-a-size-of-32-bits` (`tests/regression/o2`), the sizes are `u32`, as they
+are where an address has 32 bits. That type is unsigned, so `nowrap` says of its
+products what `exact` says of those of an `i64`. A rule about sizes that asks for
+`i64` finds nothing on such a target. `clamped` compares a signed product and
+goes on with it: leave that test, or the clamp is no longer seen as one.
+
 In `795-an-integer-that-says-what-it-is-less-than` (`tests/regression/o2`), a
 load and a parameter say what their integer is
 [`below`](../lowir/lowir.md#instruction-facts). Start the range of the value
