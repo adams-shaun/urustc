@@ -449,7 +449,7 @@ fn classify(forest: &Forest, src: &str, attr: &Attr, config: &Config) -> Class {
 /// The first path node of the attribute captured at `first..after`, and
 /// whether a `::` follows it; `None` for a doc comment. Configuration has
 /// already validated the capture.
-fn peek_path(forest: &Forest, src: &str, first: u32, after: u32) -> Option<(u32, bool)> {
+pub(crate) fn peek_path(forest: &Forest, src: &str, first: u32, after: u32) -> Option<(u32, bool)> {
     if !forest.node(first).is_punct(Punct::Pound) {
         return None;
     }

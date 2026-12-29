@@ -57,6 +57,8 @@ pub(crate) enum LayerKind {
     Roles,
     Coroutine,
     Gated,
+    /// An attribute that its owner may not take ([`super::targets`]).
+    Targets,
 }
 
 /// Enabled attribute owners pre-indexed in one scan over non-doc captures,
@@ -69,6 +71,7 @@ pub(crate) struct LayerIndex {
     roles: Vec<(u32, NodeId)>,
     coroutine: Vec<(u32, NodeId)>,
     gated: Vec<(u32, NodeId)>,
+    targets: Vec<(u32, NodeId)>,
 }
 
 impl LayerIndex {
@@ -100,7 +103,9 @@ impl LayerIndex {
             roles: Vec::new(),
             coroutine: Vec::new(),
             gated: Vec::new(),
+            targets: Vec::new(),
         };
+        let hosted = linter.expanded.state.config.session.is_some();
         for (file, source) in k.files.iter().enumerate() {
             let file = file as u32;
             let ast = &source.ast;
@@ -118,6 +123,9 @@ impl LayerIndex {
                     continue;
                 };
                 let mut mask = 0u8;
+                if hosted && super::targets::suspects((ast, src), file, owner.node) {
+                    mask |= 1 << 6;
+                }
                 for capture in &captures[first as usize..end as usize] {
                     if capture.first < capture.after
                         && matches!(
@@ -172,6 +180,9 @@ impl LayerIndex {
                 if (mask & (1 << 5)) != 0 {
                     idx.gated.push((file, owner.node));
                 }
+                if (mask & (1 << 6)) != 0 {
+                    idx.targets.push((file, owner.node));
+                }
             }
         }
         idx
@@ -185,6 +196,7 @@ impl LayerIndex {
             LayerKind::Roles => &self.roles,
             LayerKind::Coroutine => &self.coroutine,
             LayerKind::Gated => &self.gated,
+            LayerKind::Targets => &self.targets,
         }
     }
 }

@@ -51,7 +51,8 @@ pub const CUSTOM_SECTION: &str = "a custom section of this name is written by th
 pub const USED_OWNER: &str = "`#[used]` requires a static definition";
 pub const USED_FORM: &str = "`#[used]` takes no argument but `compiler` or `linker`";
 pub const USED_GATE: &str = "`#[used(compiler)]` and `#[used(linker)]` require used_with_arg";
-pub const UNSAFE_HANDLER: &str = "`#[panic_handler]` functions can't be `unsafe`";
+pub const SECOND_HANDLER: &str = "found duplicate lang item `panic_impl`, which `std` defines";
+const UNSAFE_HANDLER: &str = "`#[panic_handler]` functions can't be `unsafe`";
 pub const COLLISION: &str = "multiple definitions export the same exact symbol";
 pub const GENERIC_EXPORT: &str =
     "generic function exports require a stable external argument identity";
@@ -428,6 +429,9 @@ pub fn panic_handler(linter: &mut Linter<'_>, def: u32) -> LResult<()> {
         let levels = linter.levels(def)?;
         let error = LintError::new(d.file, node.span.lo, UNSAFE_HANDLER);
         linter.report(&levels, Lint::UnsafePanicHandlers, error)?;
+    }
+    if super::runtimesymbols::links_std(linter) {
+        return Err(LintError::new(d.file, node.span.lo, SECOND_HANDLER));
     }
     let linkage = &mut linter.linkage;
     if linkage.exported.last() != Some(&def) {

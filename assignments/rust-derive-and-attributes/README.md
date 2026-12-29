@@ -41,6 +41,25 @@ jointness across host token conversions.
   whatever the attribute is and even if nothing reads it. A macro call there
   resolves in the scope of the item, and that of a module inside the module.
   `#![recursion_limit]` counts before any expansion, so it takes no call.
+- **Owners.** For a rustc command line, every builtin attribute has a table
+  of the [kinds of node it may stand on](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-attribute-owners/main.rs):
+  a method and a closure count as functions, and so does the block that is a
+  function's body. Elsewhere the attribute has no effect. Some are an error
+  there (`#[inline]` on a struct), others `unused_attributes`, and
+  `#[deprecated]` on an `impl` of a trait is `useless_deprecated`. Find the
+  kind first, from the syntax and the block around it, then look it up. The
+  lint has the level around the owner.
+- **Attributes of expressions.** A statement, a tail, an argument and an
+  element of a list take attributes. Where the syntax needs the expression, as
+  after `=` or an operator, the first attribute is an error without
+  `stmt_expr_attributes`. What a macro returns follows its call's place. A
+  tool's inner attribute (`#![rustfmt::skip]`) is unstable everywhere.
+- **Documentation.** The options of `#[doc(..)]` are checked although only
+  rustdoc reads them. An unknown one is `invalid_doc_attributes`; an alias
+  that is empty or the item's own name, and `inline` beside `no_inline`, are
+  errors. A comment on a statement, a match arm, a field of a pattern or a
+  macro call documents nothing: `unused_doc_comments`. One on a parameter is an
+  error.
 - **Derives.** A procedural derive keeps its item and appends each member's
   output after it, in list order. The derive sees the item configured: a field
   or variant whose `cfg` fails is gone with its comma, and nested `cfg_attr`s

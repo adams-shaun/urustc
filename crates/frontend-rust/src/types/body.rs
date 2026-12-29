@@ -45,7 +45,6 @@ const PRIVATE_TYPE: &str = "semantic type or associated item is private";
 const UNSIZED_LOCAL: &str = "local bindings must be sized";
 const SUPER_LET: &str = "super let requires super_let";
 pub(super) const ILL_FORMED_BODY: &str = "body uses an ill-formed type";
-const CFG_POSITION: &str = "`cfg` is not supported in this position";
 pub(super) const UNARY: &str = "unary operator is not defined for this scalar type";
 const BINARY: &str = "binary operator is not defined for these scalar types";
 const COMPOUND: &str = "compound assignment is not defined for these types";
@@ -260,7 +259,7 @@ pub struct Body<'c, 'a> {
     unsized_params: usize,
     /// The expression typed next that its block holds as a statement or its
     /// tail, which configuration may remove.
-    optional: u32,
+    pub(super) optional: u32,
     pub(super) locals: &'c mut FxMap<u32, T>,
     /// The body's pattern selections.
     pub(super) pp: &'c mut super::pattern::Pending,
@@ -640,6 +639,8 @@ pub fn check_function(cx: &mut Cx<'_>, scratch: &mut Scratch, def: u32) -> TResu
     }
     let module = cx.def_module(def);
     let mut body = Body::new(cx, scratch, file, root, Some(T::canon(result)));
+    // The attributes in it are the function's.
+    body.optional = root.index();
     body.cx.install_annotation_regions(def);
     body.def = def;
     body.module = module;
@@ -1973,25 +1974,6 @@ impl<'c, 'a> Body<'c, 'a> {
                 }
                 _ => return Some((node, statement)),
             }
-        }
-    }
-
-    /// Rejects a `cfg` on expression `node`, which stands where the syntax
-    /// needs one, whether its predicate holds or not.
-    fn required(&self, node: NodeId) -> TResult<()> {
-        if self.optional == node.index() || self.ast.is_attributed_arg(node) {
-            return Ok(());
-        }
-        let source = &self.cx.k.files[self.file as usize];
-        let effects = (self.cx.expansion).attr_effects(self.ast, &source.text, self.file, node);
-        let forest = self.ast.attr_forest();
-        let cfg = effects.iter().flatten().find(|effect| {
-            matches!(effect.attr.kind, crate::attr::AttrKind::Normal(item)
-                if item.path.is_word(forest, &source.text, "cfg"))
-        });
-        match cfg {
-            Some(effect) => Err(TypeError::new(self.file, effect.attr.span.lo, CFG_POSITION)),
-            None => Ok(()),
         }
     }
 

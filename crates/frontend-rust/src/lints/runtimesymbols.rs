@@ -81,15 +81,21 @@ const SYMBOLS: [Symbol; 14] = [
     std("close", &[C::Int], C::Int),
 ];
 
+/// Whether the crate has a compiled std among those it links.
+pub(super) fn links_std(linter: &Linter<'_>) -> bool {
+    let imported = &linter.k.imported;
+    (0..)
+        .zip(&imported.graph.crates)
+        .any(|(c, library)| library.name == "std" && imported.is_linked(c))
+}
+
 /// Reports each such function or static of the crate, in definition order.
 pub fn check(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
     let k = linter.k;
     let Some(void) = k.imported.source_role(LANG_ROLE, "c_void") else {
         return Ok(());
     };
-    let with_std = (0..)
-        .zip(&k.imported.graph.crates)
-        .any(|(c, library)| library.name == "std" && k.imported.is_linked(c));
+    let with_std = links_std(linter);
     // Only a foreign item or an exported definition has a symbol of its own.
     let foreign = k.foreign.keys().copied();
     let mut defs: Vec<u32> = foreign

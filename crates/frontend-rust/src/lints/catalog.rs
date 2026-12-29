@@ -1,0 +1,209 @@
+//! The lints this compiler emits: their names and default levels, and the
+//! groups that cover them.
+
+use super::Level;
+
+/// Declares the lints, one per line: variant, name and default level.
+macro_rules! lints {
+    ($($(#[$doc:meta])* $lint:ident = $name:literal, $level:ident;)*) => {
+        /// The lints this compiler emits.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Lint {
+            $($(#[$doc])* $lint,)*
+        }
+
+        /// Every lint, in the order of the variants.
+        pub(super) static LINTS: [Lint; COUNT] = [$(Lint::$lint,)*];
+
+        /// The number of lints.
+        pub(super) const COUNT: usize = [$(Level::$level,)*].len();
+
+        /// The default level of each.
+        pub(super) const DEFAULTS: [Level; COUNT] = [$(Level::$level,)*];
+
+        impl Lint {
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(Lint::$lint => $name,)*
+                }
+            }
+        }
+    };
+}
+
+lints! {
+    UnusedMustUse = "unused_must_use", Warn;
+    UnusedAttributes = "unused_attributes", Warn;
+    MisplacedDiagnosticAttributes = "misplaced_diagnostic_attributes", Warn;
+    MalformedDiagnosticAttributes = "malformed_diagnostic_attributes", Warn;
+    MalformedDiagnosticFormatLiterals = "malformed_diagnostic_format_literals", Warn;
+    /// One behind a feature gate the crate does not request is unknown too.
+    UnknownDiagnosticAttributes = "unknown_diagnostic_attributes", Warn;
+    ConflictingReprHints = "conflicting_repr_hints", Deny;
+    UnreachablePatterns = "unreachable_patterns", Warn;
+    /// The default is that of edition 2024.
+    StaticMutRefs = "static_mut_refs", Deny;
+    /// The default is that of edition 2024.
+    UnsafeOpInUnsafeFn = "unsafe_op_in_unsafe_fn", Warn;
+    InvalidAtomicOrdering = "invalid_atomic_ordering", Deny;
+    UnreachablePub = "unreachable_pub", Allow;
+    MissingDocs = "missing_docs", Allow;
+    /// [`crate::sysroot::deprecation`].
+    Deprecated = "deprecated", Warn;
+    /// [`super::expect`].
+    UnfulfilledLintExpectations = "unfulfilled_lint_expectations", Warn;
+    /// [`super::provenance`].
+    ImplicitProvenanceCasts = "implicit_provenance_casts", Allow;
+    /// The source transmutes: [`super::provenance`].
+    PtrToIntegerTransmuteInConsts = "ptr_to_integer_transmute_in_consts", Warn;
+    /// [`super::editions`].
+    Rust2021IncompatibleOrPatterns = "rust_2021_incompatible_or_patterns", Allow;
+    /// [`super::nullargs`].
+    InvalidNullArguments = "invalid_null_arguments", Deny;
+    /// [`crate::types::foreign::BodyLint`].
+    FfiUnwindCalls = "ffi_unwind_calls", Allow;
+    /// A second direct `#[test]`.
+    DuplicateMacroAttributes = "duplicate_macro_attributes", Warn;
+    /// [`crate::sysroot::impl_stability`].
+    IneffectiveUnstableTraitImpl = "ineffective_unstable_trait_impl", Deny;
+    /// [`super::globs`].
+    HiddenGlobReexports = "hidden_glob_reexports", Warn;
+    /// Before edition 2021 (typing reports an `a...b` pattern as it reaches
+    /// it).
+    EllipsisInclusiveRangePatterns = "ellipsis_inclusive_range_patterns", Warn;
+    /// Edition 2015's anonymous trait parameters, [`super::editions`].
+    AnonymousParameters = "anonymous_parameters", Warn;
+    /// Before edition 2021 (a trait object type without `dyn`, [`super::editions`]).
+    BareTraitObjects = "bare_trait_objects", Warn;
+    /// [`super::autorefs`].
+    DangerousImplicitAutorefs = "dangerous_implicit_autorefs", Deny;
+    /// [`super::docattrs`]: `doc(masked)` off an `extern crate`.
+    InvalidDocAttributes = "invalid_doc_attributes", Warn;
+    /// The literals of a rustc command line's crate; the course modes' are
+    /// errors.
+    OverflowingLiterals = "overflowing_literals", Deny;
+    /// What `--check-cfg` does not expect ([`crate::expand::unexpected`]).
+    UnexpectedCfgs = "unexpected_cfgs", Warn;
+    /// [`super::longeval`].
+    LongRunningConstEval = "long_running_const_eval", Deny;
+    /// Reported on request ([`super::deadcode`]).
+    DeadCode = "dead_code", Allow;
+    /// Reported on request ([`super::unreachable`]).
+    UnreachableCode = "unreachable_code", Allow;
+    /// Warn on rustc's command line ([`super::naming`]).
+    NonCamelCaseTypes = "non_camel_case_types", Allow;
+    /// Known but not reported: a function defined with a bare `...` is an
+    /// error ([`super::linkage`]), and rustc's lint adds those that expansion
+    /// discards.
+    VarargsWithoutPattern = "varargs_without_pattern", Deny;
+    /// Typing reports the arguments as it reaches them, [`super::unsafeops`].
+    LateBoundLifetimeArguments = "late_bound_lifetime_arguments", Warn;
+    /// Warn on rustc's command line ([`super::interface`]).
+    PrivateBounds = "private_bounds", Allow;
+    /// [`super::packed`].
+    AlignedFieldsInPacked = "aligned_fields_in_packed", Deny;
+    /// `#[no_link]`.
+    NoLinkAttributes = "no_link_attributes", Deny;
+    /// [`super::externs`].
+    UnusedCrateDependencies = "unused_crate_dependencies", Allow;
+    /// [`super::knownpanics`].
+    ArithmeticOverflow = "arithmetic_overflow", Deny;
+    /// [`super::knownpanics`].
+    UnconditionalPanic = "unconditional_panic", Deny;
+    /// [`super::unsafeops`].
+    CoherenceLeakCheck = "coherence_leak_check", Warn;
+    /// Typing reports the call as it reaches it, [`super::unsafeops`].
+    MethodCallOnDivergingInferVar = "method_call_on_diverging_infer_var", Warn;
+    /// [`super::underscore`].
+    LetUnderscoreLock = "let_underscore_lock", Deny;
+    /// [`super::underscore`].
+    LetUnderscoreDropGuard = "let_underscore_drop_guard", Deny;
+    /// [`super::uninhabited`].
+    UninhabitedStatic = "uninhabited_static", Deny;
+    /// [`crate::sysroot::unstable_paths`].
+    UnstableImports = "unstable_imports", Deny;
+    FloatLiteralF32Fallback = "float_literal_f32_fallback", Warn;
+    /// [`super::runtimesymbols`].
+    InvalidRuntimeSymbolDefinitions = "invalid_runtime_symbol_definitions", Deny;
+    SuspiciousRuntimeSymbolDefinitions = "suspicious_runtime_symbol_definitions", Warn;
+    /// Expansion reports it, [`crate::expand`].
+    UnreachableCfgSelectPredicates = "unreachable_cfg_select_predicates", Warn;
+    /// Expansion reports it.
+    SemicolonInExpressionsFromNonLocalMacros =
+        "semicolon_in_expressions_from_non_local_macros", Warn;
+    RepeatedReprs = "repeated_reprs", Warn;
+    RawBorrowsViaReferences = "raw_borrows_via_references", Allow;
+    /// Only the group `warnings` names it: rustc does not know its name.
+    UnsafePanicHandlers = "unsafe_panic_handlers", Warn;
+    /// [`super::targets`].
+    UselessDeprecated = "useless_deprecated", Deny;
+    /// [`super::targets`].
+    UnusedDocComments = "unused_doc_comments", Warn;
+}
+
+impl Lint {
+    /// The lint's bit in a set of lints.
+    pub(super) fn bit(self) -> u128 {
+        1 << self as u32
+    }
+
+    /// The lint's name in a forbid-weakening diagnostic.
+    pub(super) fn display(self) -> &'static str {
+        match self {
+            Lint::UnreachablePatterns => "unreachable pattern",
+            // The reference's unsafe-policy lint name.
+            Lint::StaticMutRefs | Lint::UnsafeOpInUnsafeFn => "unsafe",
+            Lint::InvalidAtomicOrdering => "atomic ordering",
+            lint => lint.name(),
+        }
+    }
+}
+
+/// The lints a lint or group name covers.
+pub(super) fn named(name: &str) -> &'static [Lint] {
+    match name {
+        "unused" => &[
+            Lint::UnusedMustUse,
+            Lint::UnusedAttributes,
+            Lint::UnreachablePatterns,
+            Lint::DeadCode,
+            Lint::UnreachableCode,
+            Lint::UnreachableCfgSelectPredicates,
+            Lint::RepeatedReprs,
+            Lint::UnusedDocComments,
+        ],
+        "unknown_or_malformed_diagnostic_attributes" => &[
+            Lint::MisplacedDiagnosticAttributes,
+            Lint::MalformedDiagnosticAttributes,
+            Lint::MalformedDiagnosticFormatLiterals,
+            Lint::UnknownDiagnosticAttributes,
+        ],
+        "future_incompatible" => &[
+            Lint::ConflictingReprHints,
+            Lint::VarargsWithoutPattern,
+            Lint::LateBoundLifetimeArguments,
+            Lint::NoLinkAttributes,
+            Lint::CoherenceLeakCheck,
+            Lint::MethodCallOnDivergingInferVar,
+            Lint::UninhabitedStatic,
+            Lint::UnstableImports,
+            Lint::FloatLiteralF32Fallback,
+            Lint::SemicolonInExpressionsFromNonLocalMacros,
+        ],
+        "rust_2018_compatibility" => &[Lint::AnonymousParameters],
+        // The reference's group of its edition-2021 lints, the or patterns
+        // included (is an error at the crate root's `deny`).
+        "rust_2021_compatibility" => &[
+            Lint::Rust2021IncompatibleOrPatterns,
+            Lint::EllipsisInclusiveRangePatterns,
+            Lint::BareTraitObjects,
+        ],
+        "nonstandard_style" | "bad_style" => &[Lint::NonCamelCaseTypes],
+        // The group `let_underscore` has no drop guards.
+        "let_underscore" => &[Lint::LetUnderscoreLock],
+        _ => match LINTS.iter().position(|lint| lint.name() == name) {
+            Some(at) if LINTS[at] != Lint::UnsafePanicHandlers => &LINTS[at..at + 1],
+            _ => &[],
+        },
+    }
+}

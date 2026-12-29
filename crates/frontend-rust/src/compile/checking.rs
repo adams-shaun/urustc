@@ -44,6 +44,7 @@ pub(super) fn declarations(
     sysroot::reservation::check(linter)?;
     sysroot::stability::check(linter)?;
     sysroot::intrinsics::check(linter)?;
+    lints::targets::check(linter)?;
     lints::attrs::check_must_use(linter)?;
     let found = deprecation::collect(linter, linter.expanded.state.staged)?;
     deprecation::check_imports(linter, &found)?;

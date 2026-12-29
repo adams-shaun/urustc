@@ -578,7 +578,7 @@ pub struct State {
     def_epoch: FxMap<NameId, u32>,
     textual_cache: FxMap<u64, (u32, u32)>,
     /// The lint chain ([`imported::LintLink`]).
-    lint_chain: Vec<imported::LintLink>,
+    pub(crate) lint_chain: Vec<imported::LintLink>,
     /// The deprecated macros in effect, by record: their notes and whether
     /// the note came from a deferred attribute value (a macro call), which
     /// only other crates see.

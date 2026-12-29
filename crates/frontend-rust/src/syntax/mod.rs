@@ -1818,6 +1818,16 @@ impl Ast {
         &self.captures[id.0 as usize]
     }
 
+    /// Every item, disabled ones too.
+    pub(crate) fn items(&self) -> &[Item] {
+        &self.items
+    }
+
+    /// Every function-pointer type.
+    pub(crate) fn fn_types(&self) -> &[FnType] {
+        &self.fn_types
+    }
+
     pub fn item(&self, id: ItemId) -> &Item {
         &self.items[id.0 as usize]
     }

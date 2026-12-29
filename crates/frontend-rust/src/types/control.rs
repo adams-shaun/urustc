@@ -132,6 +132,7 @@ impl Body<'_, '_> {
         };
         self.push_frame(node, FrameKind::Loop, target);
         let unit = T::canon(ty::UNIT);
+        self.optional = inner.index();
         self.expr_coerce(inner, unit)?;
         let frame = self.frames.pop().expect("the loop frame");
         if frame.may_break {
@@ -149,6 +150,7 @@ impl Body<'_, '_> {
         self.frames.last_mut().expect("the frame").in_cond = true;
         self.condition(cond)?;
         self.frames.last_mut().expect("the frame").in_cond = false;
+        self.optional = inner.index();
         self.expr_coerce(inner, unit)?;
         self.frames.pop();
         self.div = false;
@@ -233,6 +235,7 @@ impl Body<'_, '_> {
         self.bind_pattern(pat, item, true, None)?;
         let unit = T::canon(ty::UNIT);
         self.push_frame(node, FrameKind::For, Some(unit));
+        self.optional = inner.index();
         self.expr_coerce(inner, unit)?;
         self.frames.pop();
         self.div = false;

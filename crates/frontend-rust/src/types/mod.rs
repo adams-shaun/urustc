@@ -142,6 +142,7 @@ mod eqconflict;
 mod eqproof;
 mod eqshape;
 mod expected;
+mod exprattrs;
 mod extent;
 pub mod facts;
 pub mod finals;

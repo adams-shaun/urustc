@@ -63,7 +63,7 @@ impl CommandLine {
             let group = !matches!(lints, [only] if only.name() == name);
             for &lint in lints {
                 let slot = lint as usize;
-                let bit = 1u64 << (lint as u8);
+                let bit = lint.bit();
                 levels.levels[slot] = *level;
                 if group && *level == Level::Forbid {
                     levels.group_forbid |= bit;

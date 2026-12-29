@@ -504,6 +504,10 @@ pub fn check_invocation(
     attrs: &[AttrEffect],
     levels: &Levels,
 ) -> LResult<()> {
+    // `targets` reported those of a rustc command line's crate.
+    if linter.expanded.state.config.session.is_some() {
+        return Ok(());
+    }
     let source = &linter.k.files[file as usize];
     let forest = source.ast.attr_forest();
     let src = source.text.as_str();
@@ -695,6 +699,9 @@ fn contracts(
             continue;
         };
         let at = effect.attr.span.lo;
+        if !linter.misplaced.is_empty() && linter.misplaced.contains_key(&(file, at)) {
+            continue;
+        }
         let error = |message: &'static str| Err(LintError::new(file, at, message));
         let unused = |message: &'static str| LintError::new(file, at, message);
         let mut segments = item.path.segments(forest, src);
@@ -811,7 +818,8 @@ fn contracts(
             (Some("target_feature"), None, _) => {
                 let function = target == Target::Function
                     && def != NONE
-                    && effect.attr.style != crate::tree::Style::Inner;
+                    && (linter.expanded.state.config.session.is_some()
+                        || effect.attr.style != crate::tree::Style::Inner);
                 linter.target_attrs.push(super::targetfeatures::Pending {
                     file,
                     def,
@@ -1184,18 +1192,21 @@ fn declared_abi(k: &crate::names::Crate, def: u32) -> &str {
     let d = k.defs[def as usize];
     let source = &k.files[d.file as usize];
     let ast = &source.ast;
-    let Kind::Item(id) = ast.node(NodeId::from_index(d.node)).kind else {
+    let node = k.foreign.get(&def).copied().unwrap_or(d.node);
+    let Kind::Item(id) = ast.node(NodeId::from_index(node)).kind else {
         return "Rust";
     };
-    match ast.item(id).kind {
-        ItemKind::Function(sig) if sig.is_extern => match sig.abi.map(|abi| ast.node(abi).kind) {
-            Some(Kind::Literal(lit)) => match ast.literal_value(&source.text, lit) {
-                crate::literal::Literal::Str(name) => name,
-                _ => "",
-            },
-            _ => "C",
+    let abi = match ast.item(id).kind {
+        ItemKind::Function(sig) if sig.is_extern => sig.abi,
+        ItemKind::ExternBlock { abi, .. } => abi,
+        _ => return "Rust",
+    };
+    match abi.map(|abi| ast.node(abi).kind) {
+        Some(Kind::Literal(lit)) => match ast.literal_value(&source.text, lit) {
+            crate::literal::Literal::Str(name) => name,
+            _ => "",
         },
-        _ => "Rust",
+        _ => "C",
     }
 }
 

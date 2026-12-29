@@ -22,12 +22,14 @@ pub mod atomics;
 pub mod attrlits;
 pub mod attrs;
 pub mod autorefs;
+mod catalog;
 pub mod commandline;
 pub mod coroutines;
 pub mod deadcode;
 pub mod deprecated;
 pub mod discard;
 pub mod docattrs;
+mod docoptions;
 pub mod editions;
 pub mod expect;
 pub mod explicitlinkage;
@@ -54,11 +56,15 @@ pub mod runtimesymbols;
 pub mod staticrefs;
 pub mod syntaxgates;
 pub mod targetfeatures;
+pub mod targets;
 pub mod underscore;
 pub mod unimplemented;
 pub mod uninhabited;
 pub mod unreachable;
 pub mod unsafeops;
+
+pub use catalog::Lint;
+use catalog::{COUNT, named};
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -105,367 +111,15 @@ impl Level {
     }
 }
 
-/// The lints this compiler emits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Lint {
-    UnusedMustUse,
-    UnusedAttributes,
-    MisplacedDiagnosticAttributes,
-    MalformedDiagnosticAttributes,
-    MalformedDiagnosticFormatLiterals,
-    /// Warn by default (one behind a feature gate the crate does not
-    /// request is unknown too).
-    UnknownDiagnosticAttributes,
-    /// Deny by default.
-    ConflictingReprHints,
-    UnreachablePatterns,
-    /// Deny by default (edition 2024).
-    StaticMutRefs,
-    /// Warn by default (edition 2024).
-    UnsafeOpInUnsafeFn,
-    /// Deny by default.
-    InvalidAtomicOrdering,
-    /// Allow by default.
-    UnreachablePub,
-    /// Allow by default.
-    MissingDocs,
-    /// Warn by default ([`crate::sysroot::deprecation`]).
-    Deprecated,
-    /// Warn by default ([`expect`]).
-    UnfulfilledLintExpectations,
-    /// Allow by default ([`provenance`]).
-    ImplicitProvenanceCasts,
-    /// Warn by default (the source transmutes: [`provenance`]).
-    PtrToIntegerTransmuteInConsts,
-    /// Allow by default ([`editions`]).
-    Rust2021IncompatibleOrPatterns,
-    /// Deny by default ([`nullargs`]).
-    InvalidNullArguments,
-    /// Allow by default ([`crate::types::foreign::BodyLint`]).
-    FfiUnwindCalls,
-    /// Warn by default (a second direct `#[test]`).
-    DuplicateMacroAttributes,
-    /// Deny by default ([`crate::sysroot::impl_stability`]).
-    IneffectiveUnstableTraitImpl,
-    /// Warn by default ([`globs`]).
-    HiddenGlobReexports,
-    /// Warn by default before edition 2021 (typing reports an `a...b`
-    /// pattern as it reaches it).
-    EllipsisInclusiveRangePatterns,
-    /// Warn by default (edition 2015's anonymous trait parameters,
-    /// [`editions`]).
-    AnonymousParameters,
-    /// Warn by default before edition 2021 (a trait object type without
-    /// `dyn`, [`editions`]).
-    BareTraitObjects,
-    /// Deny by default ([`autorefs`]).
-    DangerousImplicitAutorefs,
-    /// Warn by default ([`docattrs`]: `doc(masked)` off an `extern
-    /// crate`).
-    InvalidDocAttributes,
-    /// Deny by default: the literals of a rustc command line's crate;
-    /// the course modes' are errors.
-    OverflowingLiterals,
-    /// Warn by default: what `--check-cfg` does not expect
-    /// ([`crate::expand::unexpected`]).
-    UnexpectedCfgs,
-    /// Deny by default ([`longeval`]).
-    LongRunningConstEval,
-    /// Reported on request ([`deadcode`]).
-    DeadCode,
-    /// Reported on request ([`unreachable`]).
-    UnreachableCode,
-    /// Allow by default, warn on rustc's command line ([`naming`]).
-    NonCamelCaseTypes,
-    /// Known but not reported: a function defined with a bare `...` is an
-    /// error ([`linkage`]), and rustc's lint adds those that expansion
-    /// discards.
-    VarargsWithoutPattern,
-    /// Warn by default (typing reports the arguments as it reaches them,
-    /// [`unsafeops`]).
-    LateBoundLifetimeArguments,
-    /// Allow by default, warn on rustc's command line ([`interface`]).
-    PrivateBounds,
-    /// Deny by default ([`packed`]).
-    AlignedFieldsInPacked,
-    /// Deny by default: `#[no_link]`.
-    NoLinkAttributes,
-    /// Allow by default ([`externs`]).
-    UnusedCrateDependencies,
-    /// Deny by default ([`knownpanics`]).
-    ArithmeticOverflow,
-    /// Deny by default ([`knownpanics`]).
-    UnconditionalPanic,
-    /// Warn by default ([`unsafeops`]).
-    CoherenceLeakCheck,
-    /// Warn by default (typing reports the call as it reaches it,
-    /// [`unsafeops`]).
-    MethodCallOnDivergingInferVar,
-    /// Deny by default ([`underscore`]).
-    LetUnderscoreLock,
-    /// Deny by default ([`underscore`]).
-    LetUnderscoreDropGuard,
-    /// Deny by default ([`uninhabited`]).
-    UninhabitedStatic,
-    /// Deny by default ([`crate::sysroot::unstable_paths`]).
-    UnstableImports,
-    FloatLiteralF32Fallback,
-    /// Deny by default ([`runtimesymbols`]).
-    InvalidRuntimeSymbolDefinitions,
-    SuspiciousRuntimeSymbolDefinitions,
-    /// Warn by default (expansion reports it, [`crate::expand`]).
-    UnreachableCfgSelectPredicates,
-    /// Warn by default (expansion reports it).
-    SemicolonInExpressionsFromNonLocalMacros,
-    RepeatedReprs,
-    RawBorrowsViaReferences,
-    /// Only the group `warnings` names it: rustc does not know its name.
-    UnsafePanicHandlers,
-}
-
-const LINTS: [Lint; 56] = [
-    Lint::UnusedMustUse,
-    Lint::UnusedAttributes,
-    Lint::MisplacedDiagnosticAttributes,
-    Lint::MalformedDiagnosticAttributes,
-    Lint::MalformedDiagnosticFormatLiterals,
-    Lint::UnknownDiagnosticAttributes,
-    Lint::ConflictingReprHints,
-    Lint::UnreachablePatterns,
-    Lint::StaticMutRefs,
-    Lint::UnsafeOpInUnsafeFn,
-    Lint::InvalidAtomicOrdering,
-    Lint::UnreachablePub,
-    Lint::MissingDocs,
-    Lint::Deprecated,
-    Lint::UnfulfilledLintExpectations,
-    Lint::ImplicitProvenanceCasts,
-    Lint::PtrToIntegerTransmuteInConsts,
-    Lint::Rust2021IncompatibleOrPatterns,
-    Lint::InvalidNullArguments,
-    Lint::FfiUnwindCalls,
-    Lint::DuplicateMacroAttributes,
-    Lint::IneffectiveUnstableTraitImpl,
-    Lint::HiddenGlobReexports,
-    Lint::EllipsisInclusiveRangePatterns,
-    Lint::AnonymousParameters,
-    Lint::BareTraitObjects,
-    Lint::DangerousImplicitAutorefs,
-    Lint::InvalidDocAttributes,
-    Lint::OverflowingLiterals,
-    Lint::UnexpectedCfgs,
-    Lint::LongRunningConstEval,
-    Lint::DeadCode,
-    Lint::UnreachableCode,
-    Lint::NonCamelCaseTypes,
-    Lint::VarargsWithoutPattern,
-    Lint::LateBoundLifetimeArguments,
-    Lint::PrivateBounds,
-    Lint::AlignedFieldsInPacked,
-    Lint::NoLinkAttributes,
-    Lint::UnusedCrateDependencies,
-    Lint::ArithmeticOverflow,
-    Lint::UnconditionalPanic,
-    Lint::CoherenceLeakCheck,
-    Lint::MethodCallOnDivergingInferVar,
-    Lint::LetUnderscoreLock,
-    Lint::LetUnderscoreDropGuard,
-    Lint::UninhabitedStatic,
-    Lint::UnstableImports,
-    Lint::FloatLiteralF32Fallback,
-    Lint::InvalidRuntimeSymbolDefinitions,
-    Lint::SuspiciousRuntimeSymbolDefinitions,
-    Lint::UnreachableCfgSelectPredicates,
-    Lint::SemicolonInExpressionsFromNonLocalMacros,
-    Lint::RepeatedReprs,
-    Lint::RawBorrowsViaReferences,
-    Lint::UnsafePanicHandlers,
-];
-
-impl Lint {
-    pub fn name(self) -> &'static str {
-        match self {
-            Lint::UnusedMustUse => "unused_must_use",
-            Lint::UnusedAttributes => "unused_attributes",
-            Lint::MisplacedDiagnosticAttributes => "misplaced_diagnostic_attributes",
-            Lint::MalformedDiagnosticAttributes => "malformed_diagnostic_attributes",
-            Lint::MalformedDiagnosticFormatLiterals => "malformed_diagnostic_format_literals",
-            Lint::UnknownDiagnosticAttributes => "unknown_diagnostic_attributes",
-            Lint::ConflictingReprHints => "conflicting_repr_hints",
-            Lint::UnreachablePatterns => "unreachable_patterns",
-            Lint::StaticMutRefs => "static_mut_refs",
-            Lint::UnsafeOpInUnsafeFn => "unsafe_op_in_unsafe_fn",
-            Lint::InvalidAtomicOrdering => "invalid_atomic_ordering",
-            Lint::UnreachablePub => "unreachable_pub",
-            Lint::MissingDocs => "missing_docs",
-            Lint::Deprecated => "deprecated",
-            Lint::UnfulfilledLintExpectations => "unfulfilled_lint_expectations",
-            Lint::ImplicitProvenanceCasts => "implicit_provenance_casts",
-            Lint::PtrToIntegerTransmuteInConsts => "ptr_to_integer_transmute_in_consts",
-            Lint::Rust2021IncompatibleOrPatterns => "rust_2021_incompatible_or_patterns",
-            Lint::InvalidNullArguments => "invalid_null_arguments",
-            Lint::FfiUnwindCalls => "ffi_unwind_calls",
-            Lint::DuplicateMacroAttributes => "duplicate_macro_attributes",
-            Lint::IneffectiveUnstableTraitImpl => "ineffective_unstable_trait_impl",
-            Lint::HiddenGlobReexports => "hidden_glob_reexports",
-            Lint::EllipsisInclusiveRangePatterns => "ellipsis_inclusive_range_patterns",
-            Lint::AnonymousParameters => "anonymous_parameters",
-            Lint::BareTraitObjects => "bare_trait_objects",
-            Lint::DangerousImplicitAutorefs => "dangerous_implicit_autorefs",
-            Lint::InvalidDocAttributes => "invalid_doc_attributes",
-            Lint::OverflowingLiterals => "overflowing_literals",
-            Lint::UnexpectedCfgs => "unexpected_cfgs",
-            Lint::LongRunningConstEval => "long_running_const_eval",
-            Lint::DeadCode => "dead_code",
-            Lint::UnreachableCode => "unreachable_code",
-            Lint::NonCamelCaseTypes => "non_camel_case_types",
-            Lint::VarargsWithoutPattern => "varargs_without_pattern",
-            Lint::LateBoundLifetimeArguments => "late_bound_lifetime_arguments",
-            Lint::PrivateBounds => "private_bounds",
-            Lint::AlignedFieldsInPacked => "aligned_fields_in_packed",
-            Lint::NoLinkAttributes => "no_link_attributes",
-            Lint::UnusedCrateDependencies => "unused_crate_dependencies",
-            Lint::ArithmeticOverflow => "arithmetic_overflow",
-            Lint::UnconditionalPanic => "unconditional_panic",
-            Lint::CoherenceLeakCheck => "coherence_leak_check",
-            Lint::MethodCallOnDivergingInferVar => "method_call_on_diverging_infer_var",
-            Lint::LetUnderscoreLock => "let_underscore_lock",
-            Lint::LetUnderscoreDropGuard => "let_underscore_drop_guard",
-            Lint::UninhabitedStatic => "uninhabited_static",
-            Lint::UnstableImports => "unstable_imports",
-            Lint::FloatLiteralF32Fallback => "float_literal_f32_fallback",
-            Lint::InvalidRuntimeSymbolDefinitions => "invalid_runtime_symbol_definitions",
-            Lint::SuspiciousRuntimeSymbolDefinitions => "suspicious_runtime_symbol_definitions",
-            Lint::UnreachableCfgSelectPredicates => "unreachable_cfg_select_predicates",
-            Lint::SemicolonInExpressionsFromNonLocalMacros => {
-                "semicolon_in_expressions_from_non_local_macros"
-            }
-            Lint::RepeatedReprs => "repeated_reprs",
-            Lint::RawBorrowsViaReferences => "raw_borrows_via_references",
-            Lint::UnsafePanicHandlers => "unsafe_panic_handlers",
-        }
-    }
-
-    /// The lint's name in a forbid-weakening diagnostic.
-    fn display(self) -> &'static str {
-        match self {
-            Lint::UnreachablePatterns => "unreachable pattern",
-            // The reference's unsafe-policy lint name.
-            Lint::StaticMutRefs | Lint::UnsafeOpInUnsafeFn => "unsafe",
-            Lint::InvalidAtomicOrdering => "atomic ordering",
-            lint => lint.name(),
-        }
-    }
-}
-
-/// The lints a lint or group name covers.
-fn named(name: &str) -> &'static [Lint] {
-    match name {
-        "unused_must_use" => &[Lint::UnusedMustUse],
-        "unused_attributes" => &[Lint::UnusedAttributes],
-        "misplaced_diagnostic_attributes" => &[Lint::MisplacedDiagnosticAttributes],
-        "malformed_diagnostic_attributes" => &[Lint::MalformedDiagnosticAttributes],
-        "malformed_diagnostic_format_literals" => &[Lint::MalformedDiagnosticFormatLiterals],
-        "unknown_diagnostic_attributes" => &[Lint::UnknownDiagnosticAttributes],
-        "unused" => &[
-            Lint::UnusedMustUse,
-            Lint::UnusedAttributes,
-            Lint::UnreachablePatterns,
-            Lint::DeadCode,
-            Lint::UnreachableCode,
-            Lint::UnreachableCfgSelectPredicates,
-            Lint::RepeatedReprs,
-        ],
-        "unknown_or_malformed_diagnostic_attributes" => &[
-            Lint::MisplacedDiagnosticAttributes,
-            Lint::MalformedDiagnosticAttributes,
-            Lint::MalformedDiagnosticFormatLiterals,
-            Lint::UnknownDiagnosticAttributes,
-        ],
-        "conflicting_repr_hints" => &[Lint::ConflictingReprHints],
-        "future_incompatible" => &[
-            Lint::ConflictingReprHints,
-            Lint::VarargsWithoutPattern,
-            Lint::LateBoundLifetimeArguments,
-            Lint::NoLinkAttributes,
-            Lint::CoherenceLeakCheck,
-            Lint::MethodCallOnDivergingInferVar,
-            Lint::UninhabitedStatic,
-            Lint::UnstableImports,
-            Lint::FloatLiteralF32Fallback,
-            Lint::SemicolonInExpressionsFromNonLocalMacros,
-        ],
-        "unreachable_patterns" => &[Lint::UnreachablePatterns],
-        "static_mut_refs" => &[Lint::StaticMutRefs],
-        "unsafe_op_in_unsafe_fn" => &[Lint::UnsafeOpInUnsafeFn],
-        "invalid_atomic_ordering" => &[Lint::InvalidAtomicOrdering],
-        "unreachable_pub" => &[Lint::UnreachablePub],
-        "missing_docs" => &[Lint::MissingDocs],
-        "deprecated" => &[Lint::Deprecated],
-        "unfulfilled_lint_expectations" => &[Lint::UnfulfilledLintExpectations],
-        "implicit_provenance_casts" => &[Lint::ImplicitProvenanceCasts],
-        "ptr_to_integer_transmute_in_consts" => &[Lint::PtrToIntegerTransmuteInConsts],
-        "rust_2021_incompatible_or_patterns" => &[Lint::Rust2021IncompatibleOrPatterns],
-        "invalid_null_arguments" => &[Lint::InvalidNullArguments],
-        "ffi_unwind_calls" => &[Lint::FfiUnwindCalls],
-        "duplicate_macro_attributes" => &[Lint::DuplicateMacroAttributes],
-        "ineffective_unstable_trait_impl" => &[Lint::IneffectiveUnstableTraitImpl],
-        "hidden_glob_reexports" => &[Lint::HiddenGlobReexports],
-        "ellipsis_inclusive_range_patterns" => &[Lint::EllipsisInclusiveRangePatterns],
-        "anonymous_parameters" | "rust_2018_compatibility" => &[Lint::AnonymousParameters],
-        // The reference's group of its edition-2021 lints, the or patterns
-        // included (is an error at the crate root's `deny`).
-        "rust_2021_compatibility" => &[
-            Lint::Rust2021IncompatibleOrPatterns,
-            Lint::EllipsisInclusiveRangePatterns,
-            Lint::BareTraitObjects,
-        ],
-        "bare_trait_objects" => &[Lint::BareTraitObjects],
-        "dangerous_implicit_autorefs" => &[Lint::DangerousImplicitAutorefs],
-        "invalid_doc_attributes" => &[Lint::InvalidDocAttributes],
-        "overflowing_literals" => &[Lint::OverflowingLiterals],
-        "unexpected_cfgs" => &[Lint::UnexpectedCfgs],
-        "long_running_const_eval" => &[Lint::LongRunningConstEval],
-        "dead_code" => &[Lint::DeadCode],
-        "unreachable_code" => &[Lint::UnreachableCode],
-        "non_camel_case_types" | "nonstandard_style" | "bad_style" => &[Lint::NonCamelCaseTypes],
-        "varargs_without_pattern" => &[Lint::VarargsWithoutPattern],
-        "late_bound_lifetime_arguments" => &[Lint::LateBoundLifetimeArguments],
-        "private_bounds" => &[Lint::PrivateBounds],
-        "aligned_fields_in_packed" => &[Lint::AlignedFieldsInPacked],
-        "no_link_attributes" => &[Lint::NoLinkAttributes],
-        "unused_crate_dependencies" => &[Lint::UnusedCrateDependencies],
-        "arithmetic_overflow" => &[Lint::ArithmeticOverflow],
-        "unconditional_panic" => &[Lint::UnconditionalPanic],
-        "coherence_leak_check" => &[Lint::CoherenceLeakCheck],
-        "method_call_on_diverging_infer_var" => &[Lint::MethodCallOnDivergingInferVar],
-        // The group `let_underscore` has no drop guards.
-        "let_underscore_lock" | "let_underscore" => &[Lint::LetUnderscoreLock],
-        "let_underscore_drop_guard" => &[Lint::LetUnderscoreDropGuard],
-        "uninhabited_static" => &[Lint::UninhabitedStatic],
-        "unstable_imports" => &[Lint::UnstableImports],
-        "float_literal_f32_fallback" => &[Lint::FloatLiteralF32Fallback],
-        "invalid_runtime_symbol_definitions" => &[Lint::InvalidRuntimeSymbolDefinitions],
-        "suspicious_runtime_symbol_definitions" => &[Lint::SuspiciousRuntimeSymbolDefinitions],
-        "unreachable_cfg_select_predicates" => &[Lint::UnreachableCfgSelectPredicates],
-        "semicolon_in_expressions_from_non_local_macros" => {
-            &[Lint::SemicolonInExpressionsFromNonLocalMacros]
-        }
-        "repeated_reprs" => &[Lint::RepeatedReprs],
-        "raw_borrows_via_references" => &[Lint::RawBorrowsViaReferences],
-        _ => &[],
-    }
-}
-
 /// The levels in effect at a definition.
 #[derive(Clone, Copy, Debug)]
 pub struct Levels {
-    levels: [Level; LINTS.len()],
+    levels: [Level; COUNT],
     /// Bitmask: whether a lint's `forbid` came from a group, which rustc lets
     /// an inner attribute weaken (with only a compatibility warning).
-    group_forbid: u64,
+    group_forbid: u128,
     /// Bitmask: the lints `--force-warn` keeps at `warn`.
-    forced: u64,
+    forced: u128,
     /// The expectation of each lint at `expect`, a frame of
     /// [`Linter::frames`], or [`NONE`].
     expects: u32,
@@ -477,64 +131,7 @@ pub struct Levels {
 
 impl Levels {
     const DEFAULT: Levels = Levels {
-        levels: [
-            Level::Warn,
-            Level::Warn,
-            Level::Warn,
-            Level::Warn,
-            Level::Warn,
-            Level::Warn,
-            Level::Deny,
-            Level::Warn,
-            Level::Deny,
-            Level::Warn,
-            Level::Deny,
-            Level::Allow,
-            Level::Allow,
-            Level::Warn,
-            Level::Warn,
-            Level::Allow,
-            Level::Warn,
-            Level::Allow,
-            Level::Deny,
-            Level::Allow,
-            Level::Warn,
-            Level::Deny,
-            Level::Warn,
-            Level::Warn,
-            Level::Warn,
-            Level::Warn,
-            Level::Deny,
-            Level::Warn,
-            Level::Deny,
-            Level::Warn,
-            Level::Deny,
-            Level::Allow,
-            Level::Allow,
-            Level::Allow,
-            Level::Deny,
-            Level::Warn,
-            Level::Allow,
-            Level::Deny,
-            Level::Deny,
-            Level::Allow,
-            Level::Deny,
-            Level::Deny,
-            Level::Warn,
-            Level::Warn,
-            Level::Deny,
-            Level::Deny,
-            Level::Deny,
-            Level::Deny,
-            Level::Warn,
-            Level::Deny,
-            Level::Warn,
-            Level::Warn,
-            Level::Warn,
-            Level::Warn,
-            Level::Allow,
-            Level::Warn,
-        ],
+        levels: catalog::DEFAULTS,
         group_forbid: 0,
         forced: 0,
         expects: NONE,
@@ -579,7 +176,7 @@ impl Levels {
 
     /// Whether `--force-warn` decides `lint`'s level.
     pub fn is_forced(&self, lint: Lint) -> bool {
-        self.forced & (1u64 << (lint as u8)) != 0
+        self.forced & lint.bit() != 0
     }
 
     /// Whether `lint` is allowed or expected here, so reporting it would
@@ -747,6 +344,9 @@ pub struct Linter<'a> {
     /// The `#[must_use]` functions, types and traits (a projection's
     /// bound) and their messages.
     pub must_use: FxMap<u32, Option<String>>,
+    /// The attributes that their owner does not take, by unit and offset
+    /// ([`targets`]): they were reported and have no effect.
+    pub misplaced: FxMap<(u32, u32), ()>,
     /// The exported definitions and exact linker names.
     pub linkage: linkage::Linkage,
     /// The features each crate of the graph requests, the root's first
@@ -798,7 +398,7 @@ pub struct Linter<'a> {
     /// Each expectation by its list element, `node_key(file, offset)`.
     expectation_at: FxMap<u64, u32>,
     /// The expectation of each expected lint, per [`Levels::expects`].
-    frames: Vec<[u32; LINTS.len()]>,
+    frames: Vec<[u32; COUNT]>,
     /// The warnings held back while a pass's order with another's is
     /// decided ([`Linter::hold`]).
     held: std::cell::RefCell<Option<Vec<Held>>>,
@@ -865,6 +465,7 @@ impl<'a> Linter<'a> {
             blocks,
             foreign_block: None,
             must_use: FxMap::default(),
+            misplaced: FxMap::default(),
             linkage: linkage::Linkage::default(),
             features,
             no_attrs: Arc::from(Vec::new()),
@@ -1570,7 +1171,7 @@ fn apply_to(
             let group = !matches!(named(lint_name), [only] if only.name() == lint_name);
             for &lint in named(lint_name) {
                 let slot = lint as usize;
-                let bit = 1u64 << (lint as u8);
+                let bit = lint.bit();
                 // Under `--cap-lints` the old level is capped first
                 // (rustc's `reveal_actual_level`), so no forbid holds.
                 let forbidden = levels.levels[slot] == Level::Forbid
@@ -1635,10 +1236,11 @@ impl Linter<'_> {
                     _ => scope.node,
                 };
                 let at = source.ast.node(owner).span.lo;
-                let closure = matches!(
-                    source.ast.node(owner).kind,
-                    Kind::Closure { .. } | Kind::ConstClosure(_)
-                );
+                let closure = match source.ast.node(owner).kind {
+                    Kind::Closure { .. } | Kind::ConstClosure(_) => true,
+                    Kind::Block { flavor, .. } => flavor.is_coroutine(),
+                    _ => false,
+                };
                 attrs::check_expression(self, scope.file, &effects, &levels, (at, closure))?;
             }
             out.push(levels);

@@ -21,7 +21,7 @@
 use std::cell::Cell;
 
 use super::{
-    LINTS, LResult, Level, Levels, Lint, LintError, LintPath, Linter, elements, is_reason,
+    COUNT, LResult, Level, Levels, Lint, LintError, LintPath, Linter, elements, is_reason,
     lint_path, named,
 };
 use crate::attr::{AttrInput, AttrKind};
@@ -143,7 +143,7 @@ pub struct Expectation {
 pub struct Sink<'s> {
     /// Each expectation by its list element, `node_key(file, offset)`.
     pub at: &'s FxMap<u64, u32>,
-    pub frames: &'s mut Vec<[u32; LINTS.len()]>,
+    pub frames: &'s mut Vec<[u32; COUNT]>,
     /// The expectations the attributes wrote, for their levels.
     pub touched: &'s mut Vec<u32>,
 }
@@ -163,7 +163,7 @@ impl Sink<'_> {
         let lints = named(name);
         if !lints.is_empty() {
             let mut frame = match levels.expects {
-                NONE => [NONE; LINTS.len()],
+                NONE => [NONE; COUNT],
                 at => self.frames[at as usize],
             };
             for &lint in lints {
@@ -325,10 +325,12 @@ impl Linter<'_> {
                             // rustc's command line takes every lint, a
                             // tool's too; whether one without a producer
                             // here held is unknown.
-                            Some(_) if hosted => {
+                            Some(path) if hosted => {
+                                let produced = matches!(path, LintPath::Name(name)
+                                    if !named(name).is_empty());
                                 p.lints.push(Expected {
                                     offset,
-                                    known: false,
+                                    known: produced,
                                     itself: false,
                                     dead: false,
                                 });
