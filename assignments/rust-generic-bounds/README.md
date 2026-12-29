@@ -81,6 +81,12 @@ lifetimes of both binders, `for<'a, 'x> <T as Decode<'a>>::Error: PartialEq<&'x 
 Only a where-clause with a binder may not have another at a bound, as in `for<'a>
 T: for<'b> Decode<'b>`.
 
+Where a signature or a body needs `<L as Lend<'z>>::Item: Tag`, a
+[clause for every lifetime](../../validation/suite/rust-generic-bounds/tests/spec/hosted-quantified-associated-types/main.rs)
+such as `for<'a> <L as Lend<'a>>::Item: Tag` proves it with `'z` for `'a`. The
+same holds for `Copy`: under `L: for<'a> Lend<'a, Item: Copy>` a value of type
+`<L as Lend<'z>>::Item` is copied, not moved.
+
 A [supertrait](../../validation/suite/rust-generic-bounds/tests/spec/contracts/projected-supertrait-inputs/) can
 supply `for<'a> Accept<&'a Self::Input>`. When an inherited equality
 fixes `Input = Self`, a receiver of type `T` accepts `&T` at each

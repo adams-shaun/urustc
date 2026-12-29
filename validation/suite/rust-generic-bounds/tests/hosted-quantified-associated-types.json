@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-quantified-associated-types/main.rs",
+  "source_sha256": "9adf347ccca625dab841fad5113347e49525bd92429fb18309a191db53ba6d3a",
+  "opponents": [
+    {
+      "cfg": "other_lifetime",
+      "oracle": "associated type requires an unambiguous implementation"
+    },
+    {
+      "cfg": "not_copied",
+      "oracle": "local may be uninitialized or moved at this read"
+    },
+    {
+      "cfg": "twice",
+      "oracle": "local may be uninitialized or moved at this read"
+    }
+  ],
+  "stdout": "4\n[[2, 3, 4], [2, 3, 4]]\n5\n[(1, 2), (1, 2)]\n"
+}

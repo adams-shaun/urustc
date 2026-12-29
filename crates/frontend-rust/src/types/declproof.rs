@@ -1997,26 +1997,36 @@ impl Cx<'_> {
             {
                 continue;
             }
-            let items: Vec<TyId> = x.to_vec();
             // Item by item, `Self` first (most assumptions differ there).
-            let matched = items.len() == goal.len()
-                && items.iter().zip(&goal).all(|(&t, &g)| {
-                    let t = erase(&mut self.out.types, t);
-                    match_erased(&mut self.out.types, t, g, &[], &mut [])
-                })
+            let mut holds = |types: &mut Types, a: TraitRef| {
+                let items: Vec<TyId> = types.list(a.targs).to_vec();
+                items.len() == goal.len()
+                    && items.iter().zip(&goal).all(|(&t, &g)| {
+                        let t = erase(types, t);
+                        match_erased(types, t, g, &[], &mut [])
+                    })
+            };
+            let (written, mut a) = (a.targs, *a);
+            let mut matched = holds(&mut self.out.types, a);
+            // The lifetimes of a projection are not erased: `for<'a> <T as
+            // De<'a>>::Error: Tr` has them from the goal.
+            if !matched && !deep && super::quantified::ref_has_local(&self.out.types, &a) {
+                a = self.instantiate_quantified(a, raw, regions);
+                matched = holds(&mut self.out.types, a);
+            }
+            let types = &self.out.types;
+            let matched = matched
                 && !(exact
-                    && items
-                        .iter()
-                        .zip(raw)
-                        .any(|(&t, &g)| family_arguments_differ(&self.out.types, t, g)));
+                    && (types.list(written).iter().zip(raw))
+                        .any(|(&t, &g)| family_arguments_differ(types, t, g)));
             // An elaborated premise on a family projection meets no impl
             // condition (the reference, [`super::familycond`]).
-            if matched && condition && self.elaborated_family_premise(*a) {
+            if matched && condition && self.elaborated_family_premise(a) {
                 continue;
             }
             if matched {
                 if self.proofs.needs.is_some() {
-                    let (a, before) = (*a, self.proofs.needs.as_ref().map_or(0, Vec::len));
+                    let before = self.proofs.needs.as_ref().map_or(0, Vec::len);
                     self.assumption_needs(a, raw, regions, deep);
                     if self.proofs.assumed_free
                         && matches!(

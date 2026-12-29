@@ -87,11 +87,7 @@ impl Cx<'_> {
                 }
                 _ => self.out.records.implements(types, subject, flag),
             };
-            let known = !types.has_params(subject)
-                || traits.quantified_refs.contains_key(r)
-                || super::quantified::ref_has_local(types, r)
-                || unmet.contains(&(subject, flag))
-                || met(flag);
+            let known = !types.has_params(subject) || unmet.contains(&(subject, flag)) || met(flag);
             if !known {
                 unmet.push((subject, flag));
             }
