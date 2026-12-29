@@ -206,8 +206,6 @@ pub enum ErrorKind {
     /// A token after the expression, type or pattern a macro expansion
     /// must produce.
     ExpansionTrailing,
-    /// Tokens after the expression of an included source.
-    IncludeTrailing,
     /// An opaque fragment where the grammar cannot take its kind.
     OpaqueFragment,
     /// An `expr` fragment as a pattern that is no literal.
@@ -324,7 +322,6 @@ impl ErrorKind {
             RangeAttribute => "range starting with .. cannot have attributes",
             BlockFragmentAttribute => "block fragment cannot contain inner attributes",
             ExpansionTrailing => "unexpected token after macro expansion",
-            IncludeTrailing => "include expected a single expression",
             PatternExpression => "arbitrary expressions aren't allowed in patterns",
             OpaqueFragment => "opaque fragment is not allowed in this position",
             ExpectedLiteral => "expected literal",

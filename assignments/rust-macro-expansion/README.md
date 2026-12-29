@@ -243,6 +243,12 @@ ordinary macro shadowing. `concat_bytes!` remains unstable in Rust 1.101.0 and i
 outside this stable-language profile. Library-dependent builtin expansion is
 owned by the later language/library hooks rather than fabricated external names.
 
+An `include!` in expression or statement position stands for
+[one expression](../../validation/suite/rust-macro-expansion/tests/spec/hosted-include-one-expression/main.rs).
+More tokens in the file are the lint `incomplete_include`, denied by default, at
+the levels of the place that includes it. Where it is allowed, ignore them, but
+they must still be tokens with matched delimiters.
+
 `env!`, `include_str!` and `include_bytes!` also expand their arguments eagerly.
 `env!` requires a string name and optionally a string diagnostic for an absent
 variable. Missing values and non-Unicode values fail; the custom diagnostic

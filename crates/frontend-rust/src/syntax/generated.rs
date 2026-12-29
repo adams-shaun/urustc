@@ -214,12 +214,13 @@ impl IncludeGrammar {
 
 /// Parses an included source (normalized text) as `grammar` into its own
 /// arena. Items skip a BOM and a shebang; an expression keeps a shebang.
+/// Also returns the offset of what follows a whole expression, if anything.
 pub fn parse_included(
     src: &str,
     grammar: IncludeGrammar,
     edition: crate::edition::Edition,
     skip_docs: bool,
-) -> Result<Ast, ParseError> {
+) -> Result<(Ast, Option<u32>), ParseError> {
     let start = match grammar {
         IncludeGrammar::Items => crate::lexer::content_start(src),
         _ if src.starts_with('\u{feff}') => '\u{feff}'.len_utf8(),
@@ -232,10 +233,11 @@ pub fn parse_included(
         parser.has_cr = crate::source::find_byte(src.as_bytes(), 0, b'\r').is_some();
     }
     let root = parser.included_body(grammar)?;
+    let next = parser.tok()?;
     parser.finish_attributes();
     let mut ast = parser.ast;
     ast.root = Some(root);
-    Ok(ast)
+    Ok((ast, (!next.is_eof()).then_some(next.span.lo)))
 }
 
 /// Installs a copy of the whole parsed `template` into `to`, its spans
@@ -262,10 +264,6 @@ impl Parser<'_> {
             return self.generated_body(Grammar::Items(ItemContext::Module), 0);
         }
         let expr = self.expr()?;
-        let tok = self.tok()?;
-        if !tok.is_eof() {
-            return Err(self.error_at(tok, ErrorKind::IncludeTrailing));
-        }
         if grammar == IncludeGrammar::Statements {
             let span = self.ast.node(expr).span;
             return Ok(self.node_span(

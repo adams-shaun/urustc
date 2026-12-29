@@ -178,6 +178,7 @@ lints! {
     /// [`super::forms`].
     DuplicateTools = "duplicate_tools", Deny;
     /// Expansion reports it, [`crate::expand`].
+    IncompleteInclude = "incomplete_include", Deny;
     LegacyDeriveHelpers = "legacy_derive_helpers", Deny;
     OutOfScopeMacroCalls = "out_of_scope_macro_calls", Deny;
     /// [`super::imports`].

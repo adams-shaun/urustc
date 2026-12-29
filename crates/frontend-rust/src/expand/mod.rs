@@ -214,6 +214,8 @@ pub struct FileInfo {
     pub origins: Vec<OriginRec>,
     /// For a cached include source, the grammar it was parsed for.
     pub template: Option<&'static str>,
+    /// Where the text after its one expression starts.
+    pub rest: Option<u32>,
     /// The opaque tokens of the image, by offset.
     pub opaques: Vec<OpaqueRef>,
     /// The requested path `file!` reports.
@@ -3424,6 +3426,15 @@ impl Session<'_> {
             cause: id + 1,
             path,
         });
+        if let Some(at) = state.files[template as usize].rest {
+            let lint = crate::lints::Lint::IncompleteInclude;
+            state.hold_lint(
+                p.ctx.lint,
+                lint,
+                (file, lo + at),
+                builtins::INCOMPLETE.into(),
+            );
+        }
         let allowance = |offset, feature: &str| state.allows_cfg(file, offset, feature);
         let ext = state.cfg_ext(file, slot_lo, &allowance);
         let configured = config::configure_more(

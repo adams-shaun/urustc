@@ -26,6 +26,9 @@ use crate::syntax::generated::{
 use crate::syntax::{Kind, NodeId, Tok, UnOp, classify};
 use crate::tree::{self, Forest, NodeKind};
 
+/// A file whose text goes on after the expression `include!` stands for.
+pub(super) const INCOMPLETE: &str = "include macro expected single expression in source";
+
 pub const NAMES: [&str; 12] = [
     "cfg",
     "line",
@@ -724,13 +727,24 @@ impl Session<'_> {
             return Err(unit_error(self, 0, "included source is not UTF-8".into()));
         };
         let skip_docs = state.config.skip_docs;
-        let mut ast = match parse_included(&text, grammar, edition, skip_docs) {
-            Ok(ast) => ast,
+        let (mut ast, rest) = match parse_included(&text, grammar, edition, skip_docs) {
+            Ok(parsed) => parsed,
             Err(error) => {
                 let error = SourceError::from(error);
                 return Err(unit_error(self, error.offset, error.message.into()));
             }
         };
+        // Of a file for a rustc command line only the expression counts, but
+        // the rest must be tokens.
+        if let Some(at) = rest {
+            if self.state().config.session.is_none() {
+                let message = "include expected a single expression";
+                return Err(unit_error(self, at, message.into()));
+            }
+            if let Err(error) = crate::tree::Forest::build_range(&text, at..text.len() as u32) {
+                return Err(unit_error(self, error.offset, error.kind.message().into()));
+            }
+        }
         let (k, state) = self.parts();
         crate::names::load::intern_parse_names(&mut k.names, &ast, &text);
         let configured = match config::configure(&mut ast, &text, &state.config) {
@@ -741,6 +755,7 @@ impl Session<'_> {
         state.files.push(super::FileInfo {
             src_len: text.len() as u32,
             template: Some(grammar.name()),
+            rest,
             path: resolved.to_string_lossy().into_owned(),
             ..super::FileInfo::default()
         });
