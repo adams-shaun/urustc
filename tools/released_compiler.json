@@ -1,7 +1,7 @@
 {
-  "tag": "v0.18.0",
+  "tag": "v0.18.1",
   "archives": {
-    "linux-x86_64": "77942ee60b36478255b3892685ad6dcdf9428926cb305b420dfb71e711e36a1f",
-    "linux-aarch64": "7edd41cf43bdb6bb5963c188bee498a311ebbc6771ebe2114fbd508f86de5687"
+    "linux-x86_64": "9d27498420804ebaab104caa71ba8e729a047e13ce5bafd39f79b72bd793c42e",
+    "linux-aarch64": "cfabb02d995c12763026da98ea92af496da5bc85386ae63e687d0014b761c029"
   }
 }
