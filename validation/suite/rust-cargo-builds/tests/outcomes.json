@@ -2026,6 +2026,23 @@
       "status": 0
     },
     {
+      "name": "options-around",
+      "base": "diagnostics",
+      "files": [
+        "options_around/main.rs",
+        "options_around/apart.rs"
+      ],
+      "args": [
+        "--edition=2024",
+        "--emit=metadata",
+        "--check-cfg",
+        "cfg(crate_itself, inside, after, file)",
+        "-Dwarnings",
+        "options_around/main.rs"
+      ],
+      "status": 0
+    },
+    {
       "name": "cdylib-and-rlib",
       "files": [
         "dual.rs",
@@ -7195,6 +7212,78 @@
       ],
       "status": 1,
       "position": "links.rs:11:48"
+    },
+    {
+      "name": "options-around-crate-itself",
+      "files": [
+        "options_around/main.rs",
+        "options_around/apart.rs"
+      ],
+      "format": "human",
+      "position": "options_around/main.rs:4:13",
+      "args": [
+        "--edition=2024",
+        "--emit=metadata",
+        "--check-cfg",
+        "cfg(crate_itself, inside, after, file)",
+        "--cfg=crate_itself",
+        "options_around/main.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "options-around-inside",
+      "files": [
+        "options_around/main.rs",
+        "options_around/apart.rs"
+      ],
+      "format": "human",
+      "position": "options_around/main.rs:61:15",
+      "args": [
+        "--edition=2024",
+        "--emit=metadata",
+        "--check-cfg",
+        "cfg(crate_itself, inside, after, file)",
+        "--cfg=inside",
+        "options_around/main.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "options-around-after",
+      "files": [
+        "options_around/main.rs",
+        "options_around/apart.rs"
+      ],
+      "format": "human",
+      "position": "options_around/main.rs:69:11",
+      "args": [
+        "--edition=2024",
+        "--emit=metadata",
+        "--check-cfg",
+        "cfg(crate_itself, inside, after, file)",
+        "--cfg=after",
+        "options_around/main.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "options-around-file",
+      "files": [
+        "options_around/main.rs",
+        "options_around/apart.rs"
+      ],
+      "format": "human",
+      "position": "options_around/apart.rs:1:11",
+      "args": [
+        "--edition=2024",
+        "--emit=metadata",
+        "--check-cfg",
+        "cfg(crate_itself, inside, after, file)",
+        "--cfg=file",
+        "options_around/main.rs"
+      ],
+      "status": 1
     }
   ],
   "workspaces": [

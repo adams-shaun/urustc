@@ -275,6 +275,12 @@ because Cargo and build scripts parse them.
   item belongs to the macro when either its first or its last token does. As
   in rustc, some lints are reported in any code, such as `unused_must_use`,
   `deprecated`, `missing_docs` and `unreachable_code`.
+- **Checked options.** With `--check-cfg`, `unexpected_cfgs` warns about an
+  option that nothing declares. Its level is the one
+  [around the attribute](../../validation/suite/rust-cargo-builds/tests/diagnostics/options_around/main.rs),
+  not one that the same item has: an `allow` below a `#[cfg(..)]` comes too
+  late. Only the crate's own attributes have the crate's levels. A module's file
+  has those around its `mod` item, and what a macro returns has those of the call.
 - **Outputs.** Leave every file the requested emit kinds name, using Cargo's
   names. A library built with `--emit=dep-info,metadata,link` leaves
   `lib<crate><extra>.rlib`, `lib<crate><extra>.rmeta` and `<crate><extra>.d`.

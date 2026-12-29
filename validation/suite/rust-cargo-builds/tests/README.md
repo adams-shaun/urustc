@@ -229,6 +229,8 @@ failing case keeps its folders for diagnosis.
   - an error inside a macro expansion
   - a lint capped to a warning
   - a constant that panics while a program is only checked
+  - an option that nothing declares, at the lint level
+    [around its attribute](diagnostics/options_around/main.rs)
 - `workspaces/` (**workspaces**): each case runs
   `cargo build --offline --locked --message-format=json` (or `check`) with
   `RUSTC` set to each compiler, a private `CARGO_HOME` and target folder.

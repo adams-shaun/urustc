@@ -13,7 +13,7 @@ use super::State;
 use crate::configuration::{Configurer, Demand};
 use crate::lints::Lint;
 use crate::names::{Crate, FxMap, NONE};
-use crate::syntax::Kind;
+use crate::syntax::{Kind, NodeId};
 
 /// The lint chain links of a crate's units.
 #[derive(Default)]
@@ -22,7 +22,8 @@ struct Links {
     of: FxMap<(u32, u32), u32>,
     /// The chain around each unit's first link.
     around: FxMap<u32, u32>,
-    /// The crate's own.
+    /// The crate root's unit and node, and its own link or [`NONE`].
+    at: (u32, u32),
     root: u32,
 }
 
@@ -70,31 +71,49 @@ impl State {
                 links.around.entry(link.file).or_insert(link.parent);
             }
         }
-        // The crate's own attributes are its root unit's first link.
         let root = k.modules[k.root_of_crate(krate) as usize].file;
-        let first = self.lint_chain.iter().position(|link| link.file == root);
-        links.root = first.map_or(NONE, |at| at as u32);
+        links.at = (root, k.files[root as usize].ast.root().index());
+        links.root = links.of.get(&links.at).copied().unwrap_or(NONE);
         for file in 0..k.files.len() as u32 {
             if k.crate_of_file(file) == krate {
-                for (link, demanded) in self.demanded_by(k, file, &links) {
+                for (link, demanded) in self.demanded_by(k, file, &mut links) {
                     self.hold_unexpected(link, file, Some(demanded));
                 }
             }
         }
     }
 
+    /// The chain around unit `file`: its first link's, or for a module's
+    /// file without one, the chain around the module's item.
+    fn around(&self, k: &Crate, file: u32, links: &mut Links) -> u32 {
+        if let Some(&link) = links.around.get(&file) {
+            return if link == NONE { links.root } else { link };
+        }
+        let mut item = k.modules.iter().filter(|m| m.file == file && m.def != NONE);
+        let item = item.next().map(|m| &k.defs[m.def as usize]);
+        let link = match item.filter(|item| item.file != NONE && item.file != file) {
+            Some(item) => {
+                let ast = &k.files[item.file as usize].ast;
+                let lo = ast.node(NodeId::from_index(item.node)).span.lo;
+                match self.link_around(k, item.file, lo) {
+                    NONE => self.around(k, item.file, links),
+                    link => link,
+                }
+            }
+            None => links.root,
+        };
+        links.around.insert(file, link);
+        link
+    }
+
     /// The options each owner of unit `file` demands, with the lint chain
     /// around the owner.
-    fn demanded_by(&self, k: &Crate, file: u32, links: &Links) -> Vec<(u32, Vec<Demand>)> {
+    fn demanded_by(&self, k: &Crate, file: u32, links: &mut Links) -> Vec<(u32, Vec<Demand>)> {
         let source = &k.files[file as usize];
         let (ast, src) = (&source.ast, source.text.as_str());
         let forest = ast.attr_forest();
-        let around = match links.around.get(&file) {
-            Some(&parent) if parent != NONE => parent,
-            _ => links.root,
-        };
         let mut out = Vec::new();
-        // The owners around the one being visited, with their chains.
+        // The owners with links around the one being visited, with those.
         let mut outer: Vec<(u32, u32)> = Vec::new();
         for owner in &source.configured.owners {
             let Kind::Attributed { first, end, .. } = ast.node(owner.node).kind else {
@@ -109,16 +128,9 @@ impl State {
                 continue;
             };
             let own = links.of.get(&(file, node)).copied().unwrap_or(NONE);
-            let context = super::syntax_context(&self.files, file, start);
-            let link = match (own, outer.last()) {
-                (NONE, Some(&(_, link))) => link,
-                (NONE, None) if context != 0 && context != super::INHERIT => {
-                    self.invocations[context as usize - 1].lint
-                }
-                (NONE, None) => around,
-                (own, _) => self.lint_chain[own as usize].parent,
-            };
-            outer.push((node, if own == NONE { link } else { own }));
+            if own != NONE {
+                outer.push((node, own));
+            }
             let allowance = |offset, feature: &str| self.allows_cfg(file, offset, feature);
             let mut ext = self.cfg_ext(file, start, &allowance);
             if let Some(captured) = &mut ext.captured {
@@ -141,9 +153,28 @@ impl State {
                 }
             }
             let demanded = configurer.take_demanded();
-            if !demanded.is_empty() {
-                out.push((link, demanded));
+            if demanded.is_empty() {
+                continue;
             }
+            let context = super::syntax_context(&self.files, file, start);
+            let link = match (own, outer.last()) {
+                (NONE, Some(&(_, link))) => link,
+                (NONE, None) if context != 0 && context != super::INHERIT => {
+                    self.invocations[context as usize - 1].lint
+                }
+                // What a macro was given may come out of it unchanged.
+                (NONE, None) if start >= self.files[file as usize].src_len => (self.invocations)
+                    .iter()
+                    .find(|inv| {
+                        inv.file == file && inv.generated.range().contains(&(start as usize))
+                    })
+                    .map_or(NONE, |inv| inv.lint),
+                (NONE, None) => self.around(k, file, links),
+                // rustc has the crate's levels before it configures anything.
+                _ if (file, node) == links.at => own,
+                (own, _) => self.lint_chain[own as usize].parent,
+            };
+            out.push((link, demanded));
         }
         out
     }
