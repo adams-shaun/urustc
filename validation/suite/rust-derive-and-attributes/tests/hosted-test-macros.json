@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2021",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-test-macros/main.rs",
+  "source_sha256": "1603eef5c488c64644c3239709ee03579dfe85fe6bd6027671bfc40682d3d3f9",
+  "rustc_bootstrap": true,
+  "opponents": [
+    {
+      "cfg": "structure",
+      "oracle": "test attribute requires a free function"
+    },
+    {
+      "cfg": "method",
+      "oracle": "test attribute requires a free function"
+    },
+    {
+      "cfg": "bench_word",
+      "oracle": "attribute must be of the form `#[bench]`"
+    },
+    {
+      "cfg": "cases_word",
+      "oracle": "malformed `test_case` attribute input"
+    },
+    {
+      "cfg": "both",
+      "oracle": "duplicated test attribute"
+    }
+  ],
+  "stdout": "2 3\n"
+}

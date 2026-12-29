@@ -335,6 +335,8 @@ because Cargo and build scripts parse them.
   or no active items must run an empty test list successfully, and so must one
   that its own [`#![cfg]` removes](../../validation/suite/rust-cargo-builds/tests/direct/configured_out_harness.rs).
   If a test repeats `#[ignore]` or `#[should_panic]`, the [first one counts](../../validation/suite/rust-cargo-builds/tests/direct/repeated_harness.rs).
+  A [`#[bench]` function](../../validation/suite/rust-cargo-builds/tests/direct/benchmark_harness.rs)
+  is on the same list. libtest runs it once as a test unless it is given `--bench`.
   In a test's name, a [keyword](../../validation/suite/rust-cargo-builds/tests/direct/raw_names_harness.rs)
   has its `r#`, as in `module_path!`.
   `cargo test --lib --bins --tests` must report rustc's results.

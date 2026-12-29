@@ -29,6 +29,7 @@
 
 use std::sync::OnceLock;
 
+use super::declared::Declared;
 use super::values::{expanding, expands_value};
 use super::{ExpandError, InvPos, MacroKind, MacroRec, Pending, Resolved, Session, State};
 use crate::attr::{Attr, AttrInput, AttrKind, Safety};
@@ -632,22 +633,23 @@ pub(crate) fn is_test(forest: &Forest, src: &str, attr: &Attr) -> bool {
 }
 
 /// rustc's `duplicate_macro_attributes` message.
-pub(crate) const DUPLICATE_TEST: &str = "duplicated test attribute";
+pub(crate) const DUPLICATE: &str = "duplicated test attribute";
 
-/// The offset of the second directly written `#[test]` of attributed node
-/// `outer` of unit `file`, if any: rustc's `duplicate_macro_attributes`
-/// lint reports it once.
-pub(crate) fn duplicate_test(
+/// The offset of the second directly written `#[name]` (`test`, say) of
+/// attributed node `outer` of unit `file`, if any: rustc's
+/// `duplicate_macro_attributes` lint reports it once.
+pub(crate) fn duplicate(
     ast: &Ast,
     src: &str,
     (state, file): (&State, u32),
     outer: NodeId,
+    name: &str,
 ) -> Option<u32> {
     let forest = ast.attr_forest();
     let effects = state.effective_attrs(ast, src, file, outer).ok()?;
-    let mut tests = effects
-        .iter()
-        .filter(|effect| is_test(forest, src, &effect.attr));
+    let mut tests = effects.iter().filter(|effect| {
+        matches!(effect.attr.kind, AttrKind::Normal(item) if item.path.is_word(forest, src, name))
+    });
     tests.nth(1).map(|effect| effect.attr.span.lo)
 }
 
@@ -780,6 +782,9 @@ impl Session<'_> {
                     | Declared::AllocErrorHandler
                     | Declared::SkipBody
                     | Declared::Test
+                    | Declared::Bench
+                    | Declared::TestCase
+                    | Declared::CfgEval
             )
         );
         let entry_derive = matches!(
@@ -1031,10 +1036,7 @@ impl Session<'_> {
         };
         let state = self.c.pa8.as_deref().expect("expansion state");
         let test = matches!(state.macros[mac as usize].kind, MacroKind::Attr(_))
-            || matches!(
-                state.declared.get(&mac),
-                Some((super::declared::Declared::Test, _))
-            );
+            || matches!(state.declared.get(&mac), Some((Declared::Test, _)));
         if item.safety != Safety::Unsafe || test {
             return Ok(());
         }
@@ -1053,26 +1055,17 @@ impl Session<'_> {
     /// Applies the attribute macro a candidate resolved to.
     pub(super) fn apply_attr(&mut self, w: &AttrWork, mac: u32) -> Result<(), ExpandError> {
         self.safe_attr(w, mac)?;
-        match self.state().declared.get(&mac) {
-            Some(&(super::declared::Declared::GlobalAllocator, _)) => {
-                return self.apply_global_allocator(w, mac);
-            }
-            Some(&(super::declared::Declared::AllocErrorHandler, _)) => {
-                return self.apply_alloc_error_handler(w, mac);
-            }
-            Some(&(super::declared::Declared::SkipBody, _)) => {
-                return self.apply_skip_body(w, mac);
-            }
-            // A source core's `test` (serde_core's `#[test]`).
-            Some(&(super::declared::Declared::Test, _)) => {
-                return test_contract(w.ctx.file, &w.attr, w.owner)
-                    .map_err(|error| self.name_error(error))
-                    .and_then(|()| self.apply_test(w, mac));
-            }
-            _ => {}
-        }
-        if self.state().declared.contains_key(&mac) {
-            return self.apply_derive(w, mac);
+        if let Some(&(declared, _)) = self.state().declared.get(&mac) {
+            return match declared {
+                Declared::GlobalAllocator => self.apply_global_allocator(w, mac),
+                Declared::AllocErrorHandler => self.apply_alloc_error_handler(w, mac),
+                Declared::SkipBody => self.apply_skip_body(w, mac),
+                // A source core's `test` (serde_core's `#[test]`).
+                Declared::Test | Declared::Bench | Declared::TestCase | Declared::CfgEval => {
+                    self.apply_testing(w, mac, declared)
+                }
+                _ => self.apply_derive(w, mac),
+            };
         }
         match self.state().macros[mac as usize].kind {
             MacroKind::Attr(AttrMacro::Test) => {

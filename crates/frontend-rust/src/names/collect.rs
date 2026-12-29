@@ -1167,10 +1167,10 @@ impl Collector {
         if !state.config.no_prelude && attrs::is_test(ast.attr_forest(), text, &attr) {
             attrs::test_contract(ctx.file, &attr, owner)?;
             state.direct_test = true;
-            if let Some(at) = attrs::duplicate_test(ast, text, (state, ctx.file), outer) {
+            if let Some(at) = attrs::duplicate(ast, text, (state, ctx.file), outer, "test") {
                 let lint = crate::lints::Lint::DuplicateMacroAttributes;
                 let site = (ctx.file, at);
-                state.hold_lint(ctx.lint, lint, site, attrs::DUPLICATE_TEST.into());
+                state.hold_lint(ctx.lint, lint, site, attrs::DUPLICATE.into());
             }
         } else {
             let (_, state) = self.state();

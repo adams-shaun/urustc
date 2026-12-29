@@ -148,6 +148,14 @@ pub enum Declared {
     /// test builds, attribute checking's `#[test]` reached through a
     /// source prelude.
     Test,
+    /// `bench`: a `test` whose function takes a `test::Bencher`.
+    Bench,
+    /// `test_case`: the attribute macro that removes an item outside test
+    /// builds.
+    TestCase,
+    /// `cfg_eval`: the attribute macro that configures the tokens of its
+    /// item before a macro reads them, which every expansion here does.
+    CfgEval,
     /// A builtin this profile does not expand.
     Other,
 }
@@ -197,6 +205,9 @@ impl Declared {
             "alloc_error_handler" => return Declared::AllocErrorHandler,
             "rustdoc_skip_body" => return Declared::SkipBody,
             "test" => return Declared::Test,
+            "bench" => return Declared::Bench,
+            "test_case" => return Declared::TestCase,
+            "cfg_eval" => return Declared::CfgEval,
             _ => {}
         }
         if let Some(derivable) = super::derive::Derivable::of(name) {
@@ -319,6 +330,9 @@ impl Session<'_> {
             | Declared::AllocErrorHandler
             | Declared::SkipBody
             | Declared::Test
+            | Declared::Bench
+            | Declared::TestCase
+            | Declared::CfgEval
             | Declared::Other => {
                 let lo = self.c.krate.files[p.ctx.file as usize]
                     .ast

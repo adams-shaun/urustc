@@ -4190,6 +4190,46 @@
       ]
     },
     {
+      "name": "test-harness-benchmarks",
+      "files": [
+        "benchmark_harness.rs"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "args": [
+        "--edition",
+        "2024",
+        "--test",
+        "benchmark_harness.rs"
+      ],
+      "status": 0,
+      "runs": [
+        {
+          "program": "benchmark_harness",
+          "args": [
+            "--test-threads=1"
+          ],
+          "status": 0,
+          "results": [
+            [
+              5,
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "program": "benchmark_harness",
+          "args": [
+            "--list"
+          ],
+          "status": 0,
+          "results": []
+        }
+      ]
+    },
+    {
       "name": "test-harness-many",
       "files": [
         "many_tests_harness.rs"

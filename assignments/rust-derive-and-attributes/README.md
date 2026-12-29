@@ -63,6 +63,11 @@ jointness across host token conversions.
   in front of `tool::lint` must be known. rustc reads lint attributes before
   it expands anything, so an unknown tool is an error even on an item that
   `#[cfg]` removes.
+- **Test macros.** `#[bench]`, `#[test_case]` and `#[cfg_eval]` are attribute macros
+  too, each behind a feature. Without `--test` the first two
+  [remove their item](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-test-macros/main.rs)
+  before anything in it is resolved, like `#[test]`. The last one configures its
+  item, as a derive does, and changes nothing else.
 - **Attributes of expressions.** A statement, a tail, an argument and an
   element of a list take attributes. Where the syntax needs the expression, as
   after `=` or an operator, the first attribute is an error without
