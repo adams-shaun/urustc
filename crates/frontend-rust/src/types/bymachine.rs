@@ -202,6 +202,10 @@ impl Cx<'_> {
         let mut stack = vec![root];
         let mut children = Vec::new();
         while let Some(node) = stack.pop() {
+            // An item in a block does not run with it.
+            if node != root && matches!(ast.node(node).kind, Kind::Item(_)) {
+                continue;
+            }
             let of_node = |node: NodeId| {
                 let ty = self.out.node_types[file as usize][node.index() as usize];
                 (ty != NONE).then(|| (ty, types.kind(ty)))
