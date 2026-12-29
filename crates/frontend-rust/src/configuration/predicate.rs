@@ -2,9 +2,14 @@
 //!
 //! ```text
 //! predicate = name | name "=" string | ("all" | "any" | "not") "(" list ")"
-//!           | "true" | "false"
+//!           | "target" "(" [target ("," target)* [","]] ")"
+//!           | "version" "(" string ")" | "true" | "false"
 //! list      = [predicate ("," predicate)* [","]]
+//! target    = name "=" string
 //! ```
+//!
+//! `target(os = "linux", ..)` is `all(target_os = "linux", ..)`; it and
+//! `version(..)` are operators for a rustc command line only.
 //!
 //! Every operand is validated and evaluated, even when the result is
 //! already known. Nesting is bounded by [`NESTING_LIMIT`], so the
@@ -35,6 +40,8 @@ pub struct Evaluator<'a> {
     single: bool,
     /// A fragment's evaluator, whose gates its parent reports.
     nested: bool,
+    /// Inside `target(..)`: names lack `target_` and need a value.
+    compact: bool,
     /// The first gate violation, reported once the whole predicate is
     /// valid: the reference parses a predicate before it gates it.
     pending: Option<CfgError>,
@@ -56,7 +63,9 @@ pub struct Demand {
 
 /// The cfg names a documentation predicate may only query with a feature
 /// or a macro allowance of it, as the reference's `doc(cfg)` gate.
-const DOC_GATES: [(&str, &str); 12] = [
+const DOC_GATES: [(&str, &str); 14] = [
+    ("target(..)", "cfg_target_compact"),
+    ("version(..)", "cfg_version"),
     ("sanitize", "cfg_sanitize"),
     ("ub_checks", "cfg_ub_checks"),
     (
@@ -131,6 +140,8 @@ enum Operator {
     All,
     Any,
     Not,
+    /// All operands, each naming an option without its `target_`.
+    Target,
 }
 
 impl<'a> Evaluator<'a> {
@@ -143,6 +154,7 @@ impl<'a> Evaluator<'a> {
             ext: Ext::default(),
             single: false,
             nested: false,
+            compact: false,
             pending: None,
             gated: Vec::new(),
             demanded: None,
@@ -226,6 +238,17 @@ impl<'a> Evaluator<'a> {
         };
         let next = at + 1;
         let sequence = at..end;
+        let full;
+        let name = match self.compact {
+            true if !forest.is_punct_in(next, &sequence, Punct::Eq) => {
+                return Err(error(start, E::ExpectedTargetValue));
+            }
+            true => {
+                full = format!("target_{name}");
+                full.as_str()
+            }
+            false => name,
+        };
         // Non-raw `true` and `false` are boolean literals, complete
         // predicates that take no arguments or value (as in rustc, where
         // `true = "x"` and `true(x)` leave `=` or `(` unexpected).
@@ -239,15 +262,29 @@ impl<'a> Evaluator<'a> {
             if group.group() != Some(Delim::Paren) {
                 return Err(error(start, E::ExpectedArguments));
             }
+            // rustc's unstable operators are none of the course's compiler.
+            let unstable = self.config.session.is_some();
+            if name == "version" && unstable {
+                let value = self.version(start, forest.children(next))?;
+                self.gate("version(..)", start)?;
+                return self.closed((value, group.after), (start, end), level);
+            }
             let operator = match name {
                 "all" => Operator::All,
                 "any" => Operator::Any,
                 "not" => Operator::Not,
+                "target" if unstable => Operator::Target,
                 _ => return Err(error(start, E::UnknownOperator)),
             };
-            let list = self.list(forest.children(next), level + 1)?;
+            if let Operator::Target = operator {
+                self.gate("target(..)", start)?;
+                self.compact = true;
+            }
+            let list = self.list(forest.children(next), level + 1);
+            self.compact = false;
+            let list = list?;
             let value = match operator {
-                Operator::All => list.all,
+                Operator::All | Operator::Target => list.all,
                 Operator::Any => list.any,
                 Operator::Not if list.count == 1 => !list.all,
                 Operator::Not => return Err(error(start, E::NotArity)),
@@ -294,10 +331,45 @@ impl<'a> Evaluator<'a> {
             }
             (self.config.has_flag(name), next)
         };
-        if after < end && !separator(after) {
+        self.closed((value, after), (start, end), level)
+    }
+
+    /// The predicate at `start` of a list ending at `end`, once a comma or
+    /// the end follows it.
+    fn closed(
+        &mut self,
+        (value, after): (bool, u32),
+        (start, end): (u32, u32),
+        level: u32,
+    ) -> Result<(bool, u32), CfgError> {
+        let single = self.single && level == 1;
+        if after < end && (single || !self.forest.node(after).is_punct(Punct::Comma)) {
             return Err(error(start, E::ExpectedArguments));
         }
         self.settled((value, after), level)
+    }
+
+    /// Whether this release is the one `version(..)` at `start` names with
+    /// its operand, the nodes `range`, or a later one. A version that no
+    /// release can have is a future one.
+    fn version(&mut self, start: u32, range: Range<u32>) -> Result<bool, CfgError> {
+        let invalid = error(start, E::ExpectedVersion);
+        let comma = |at: u32| self.forest.node(at).is_punct(Punct::Comma);
+        let one = range.start + 1;
+        if range.is_empty() || !(one == range.end || one + 1 == range.end && comma(one)) {
+            return Err(invalid);
+        }
+        let node = self.forest.node(range.start);
+        let text = if node.kind == NodeKind::Token(TokenKind::Opaque) {
+            let captured = self.ext.captured;
+            captured_string(self.src, captured, node, &mut self.scratch, self.single)?
+        } else {
+            string(self.src, node, &mut self.scratch).map_err(|error| match error.kind {
+                E::ExpectedString => invalid,
+                _ => error,
+            })?
+        };
+        Ok(super::release(text).is_some_and(|asked| asked <= super::RELEASE))
     }
 
     /// A valid predicate at `level`: a whole one reports its first gate
@@ -362,6 +434,7 @@ impl Evaluator<'_> {
             },
             single: self.single,
             nested: true,
+            compact: self.compact,
             pending: None,
             gated: Vec::new(),
             demanded: self.demanded.is_some().then(Vec::new),
@@ -433,6 +506,7 @@ impl Evaluator<'_> {
             ext: self.ext,
             single: self.single,
             nested: true,
+            compact: self.compact,
             pending: self.pending.take(),
             gated: std::mem::take(&mut self.gated),
             demanded: self.demanded.take(),

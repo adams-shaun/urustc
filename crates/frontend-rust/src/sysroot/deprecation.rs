@@ -264,15 +264,8 @@ fn staged_version(text: &str) -> bool {
 /// Whether a staged crate's `since` version is not after 1.101.0; an
 /// invalid version is in effect (rustc's `DeprecatedSince::Err`).
 fn version_in_effect(version: &str) -> bool {
-    if version == "CURRENT_RUSTC_VERSION" {
-        return true;
-    }
-    let parts: Vec<Option<u32>> = version.split('.').map(|part| part.parse().ok()).collect();
-    match parts[..] {
-        [Some(major), Some(minor)] => (major, minor, 0) <= (1, 101, 0),
-        [Some(major), Some(minor), Some(patch)] => (major, minor, patch) <= (1, 101, 0),
-        _ => true,
-    }
+    use crate::configuration::{RELEASE, release};
+    version == "CURRENT_RUSTC_VERSION" || release(version).is_none_or(|since| since <= RELEASE)
 }
 
 /// Whether attributed node `node` lists a `deprecated` attribute, or a

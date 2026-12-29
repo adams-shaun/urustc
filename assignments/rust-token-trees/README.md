@@ -47,6 +47,13 @@ predicate lists, including the `cfg(unix,)` and `not(unix,)` forms.
 A name/value predicate requires a rust-literals-valid ordinary or raw string without a
 suffix. Unsupported operators, wrong arity and malformed arguments are errors.
 Predicate and `cfg_attr` nesting each have an explicit limit of 128 levels.
+
+Two more operators are unstable, and each needs its feature.
+`target(os = "linux", arch = "x86_64")` [asks for all of its options](../../validation/suite/rust-token-trees/tests/spec/hosted-compact-targets/main.rs),
+whose names lack `target_`. Its operands are options with a string value, not
+predicates, so `not(..)` cannot stand inside. `version("1.50")` is true from that
+Rust release on, and false for a text that names no release.
+
 Token-tree nesting itself is iterative and has no such depth limit.
 
 The fixed profile sets `unix`, the Linux/GNU/x86-64 target strings, the features

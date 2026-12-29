@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2021",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-compact-targets/main.rs",
+  "source_sha256": "9c85fa967290775ff5776288fe93721a67acb0c8255e70a85393b9c254c2c8b1",
+  "rustc_bootstrap": true,
+  "opponents": [
+    {
+      "cfg": "stable",
+      "oracle": "cfg(target(..)) requires cfg_target_compact or its actual macro allowance"
+    },
+    {
+      "cfg": "name",
+      "oracle": "cfg(target(..)) requires options with string values"
+    },
+    {
+      "cfg": "nested",
+      "oracle": "cfg(target(..)) requires options with string values"
+    },
+    {
+      "cfg": "number",
+      "oracle": "expected cfg string"
+    },
+    {
+      "cfg": "version",
+      "oracle": "cfg(version(..)) requires one string literal"
+    }
+  ],
+  "stdout": "true true false true\ntrue false\ntrue false\n"
+}

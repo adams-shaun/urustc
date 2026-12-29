@@ -27,6 +27,18 @@ pub use link::{is_link, operands as link_operands};
 #[allow(unused_imports)]
 pub use predicate::{Captured, Demand, Evaluator, Ext, List, captured_str};
 
+/// The Rust release this compiler stands for.
+pub const RELEASE: (u16, u16, u16) = (1, 101, 0);
+
+/// The release `text` names, `1.50` or `1.50.0` (rustc's `parse_version`).
+pub fn release(text: &str) -> Option<(u16, u16, u16)> {
+    let mut parts = text.splitn(3, '.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next().unwrap_or("0").parse().ok()?;
+    Some((major, minor, patch))
+}
+
 /// Options a crate may only ask for with a feature, or in a macro whose
 /// definition allows that feature.
 pub struct CfgGate {
@@ -38,7 +50,7 @@ pub struct CfgGate {
 
 /// The gates, by their bit in [`Config::cfg_features`] (rustc's
 /// `GATED_CFGS`).
-pub const CFG_GATES: [CfgGate; 13] = [
+pub const CFG_GATES: [CfgGate; 15] = [
     CfgGate {
         feature: "cfg_target_has_atomic",
         options: &["target_has_atomic_load_store"],
@@ -111,6 +123,17 @@ pub const CFG_GATES: [CfgGate; 13] = [
         feature: "fmt_debug",
         options: &["fmt_debug"],
         message: "cfg(fmt_debug) requires fmt_debug or its actual macro allowance",
+    },
+    // The operators `target(..)` and `version(..)`, spelled as no option.
+    CfgGate {
+        feature: "cfg_target_compact",
+        options: &["target(..)"],
+        message: "cfg(target(..)) requires cfg_target_compact or its actual macro allowance",
+    },
+    CfgGate {
+        feature: "cfg_version",
+        options: &["version(..)"],
+        message: "cfg(version(..)) requires cfg_version or its actual macro allowance",
     },
 ];
 
@@ -721,7 +744,7 @@ pub enum CfgErrorKind {
     /// A predicate name followed by something other than `(...)`,
     /// `= "value"`, a comma or the end; reported at the predicate.
     ExpectedArguments,
-    /// `name(...)` other than `all`, `any` or `not`.
+    /// `name(...)` other than `all`, `any`, `not`, `target` or `version`.
     UnknownOperator,
     /// A non-raw `true` or `false` followed by anything but a comma or
     /// the end; reported at the predicate.
@@ -730,6 +753,12 @@ pub enum CfgErrorKind {
     NotArity,
     /// `cfg` with several predicates; reported at the attribute.
     CfgArity,
+    /// An operand of `target(..)` that is no name/value predicate;
+    /// reported at the operand.
+    ExpectedTargetValue,
+    /// `version(..)` without exactly one string literal; reported at
+    /// `version`.
+    ExpectedVersion,
     /// A name/value predicate whose value is not a string literal.
     ExpectedString,
     /// A name/value predicate whose value is not one token (none, several
@@ -786,6 +815,10 @@ impl CfgErrorKind {
             CfgErrorKind::BoolArguments => "boolean cfg predicate takes no arguments",
             CfgErrorKind::NotArity => "not requires exactly one cfg predicate",
             CfgErrorKind::CfgArity => "cfg requires exactly one predicate",
+            CfgErrorKind::ExpectedTargetValue => {
+                "cfg(target(..)) requires options with string values"
+            }
+            CfgErrorKind::ExpectedVersion => "cfg(version(..)) requires one string literal",
             CfgErrorKind::ExpectedString => "expected cfg string",
             CfgErrorKind::ExpectedOneString => "expected one cfg string value",
             CfgErrorKind::ExpectedCapturedString => "expected captured string literal",
