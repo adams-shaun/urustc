@@ -93,7 +93,9 @@ pub fn parts(
     own: [u128; 2],
 ) -> Option<Parts> {
     let command = link::arguments(options, inputs, Path::new("unit.o"));
-    if !options.codegen.link_args.iter().all(|arg| plain(arg)) {
+    let args = inputs.native.iter().filter(|library| library.is_argument);
+    let args = args.map(|library| &library.name);
+    if !(args.chain(&options.codegen.link_args)).all(|arg| plain(arg)) {
         return None;
     }
     let folder = std::env::current_dir().ok()?;
@@ -134,7 +136,7 @@ pub fn parts(
     Some(parts)
 }
 
-/// Whether `arg` of `-C link-arg` is known to ask for no other output, and to
+/// Whether `arg`, which the linker is given, is known to ask for no other output, and to
 /// name no file but one that the linker reads as an input.
 fn plain(arg: &str) -> bool {
     const BEGINNINGS: [&str; 4] = ["-fuse-ld=", "-l", "-O", "-z"];
@@ -353,6 +355,7 @@ mod tests {
         folder: PathBuf,
         output: PathBuf,
         archive: PathBuf,
+        native: Vec<NativeLibrary>,
     }
 
     impl Drop for Bench {
@@ -374,6 +377,7 @@ mod tests {
             let bench = Bench {
                 output: folder.join("app"),
                 archive: folder.join("libleaf-1.rlib"),
+                native: Vec::new(),
                 folder,
             };
             write(&bench.beside("text"), "program");
@@ -415,7 +419,7 @@ mod tests {
                 interface: None,
                 archives: std::slice::from_ref(&self.archive),
                 kept: &[],
-                native: &[],
+                native: &self.native,
                 packed: &[],
                 provided: "".as_ref(),
             };
@@ -465,6 +469,21 @@ mod tests {
         assert_eq!(kept(), 0);
         assert!(link("true", &[], false).is_ok());
         assert_eq!(kept(), 0);
+    }
+
+    #[test]
+    fn the_arguments_of_crates_count_too() {
+        let mut bench = Bench::new("arguments");
+        for (name, again) in [("--gc-sections", false), ("-Map=x", true)] {
+            bench.native = vec![NativeLibrary {
+                name: name.into(),
+                is_argument: true,
+                ..NativeLibrary::default()
+            }];
+            let link = || bench.link(bench.reuse(None), OBJECT, &[]);
+            assert_eq!(link(), Ok(true), "{name}");
+            assert_eq!(link(), Ok(again), "{name}");
+        }
     }
 
     #[test]

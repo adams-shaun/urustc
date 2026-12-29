@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-link-arguments/bell.rs": "eb4c45dccd5c57cade2b8faea1b03e280da8df2e80dc44b0dc39de66dc6b1f8b",
+    "spec/hosted-link-arguments/main.rs": "a6d46f27334679b1965634872e9f2b1d7ae6cf59f5a6af29da3454bc4ffdface"
+  },
+  "guests": [
+    {
+      "name": "bell",
+      "edition": "2024",
+      "source": "spec/hosted-link-arguments/bell.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-link-arguments/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "empty",
+      "oracle": "link name must not be empty"
+    },
+    {
+      "cfg": "twice",
+      "oracle": "multiple `verbatim` modifiers in a single `modifiers` argument"
+    }
+  ],
+  "stdout": "31 30\n120\n"
+}

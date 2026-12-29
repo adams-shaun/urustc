@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "target": "wasm32-wasip1",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/link-arguments/attic.rs": "40c458dad130e3f0d68b1a692bc637daf4aa3b898229e226d1fcbdb5e96acf21",
+    "spec/link-arguments/main.rs": "1f18a1506e6b752d23684e18ace2f663d8b9937d72fdc6b4d9685be6b88ac175"
+  },
+  "guests": [
+    {
+      "name": "attic",
+      "edition": "2024",
+      "source": "spec/link-arguments/attic.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/link-arguments/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "unknown",
+      "oracle": "the linker argument `--dust` is not supported"
+    }
+  ],
+  "stdout": "5024\n"
+}

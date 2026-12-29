@@ -175,6 +175,9 @@
       "pa30/shared-section-names",
       "pa45/kept-statics"
     ],
+    "arguments of a linker for ELF files": [
+      "pa30/link-arguments"
+    ],
     "two declarations of a function with different signatures": [
       "pa30/clashing-declarations"
     ]

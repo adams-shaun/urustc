@@ -22,7 +22,8 @@ const INITIALIZE: &str = "_initialize";
 /// What an archive begins with.
 const ARCHIVE: &[u8] = b"!<arch>\n";
 
-/// What `-C link-arg` changes.
+/// What arguments for the linker change: those of `-C link-arg` and of
+/// `#[link(kind = "link-arg")]`.
 #[derive(Debug, PartialEq)]
 struct Asked {
     stack: u32,
@@ -33,17 +34,17 @@ struct Asked {
 
 impl Asked {
     /// What `args` ask for, in the words of LLVM's linker.
-    fn of(args: &[String]) -> Result<Asked, String> {
+    fn of(args: &[&str]) -> Result<Asked, String> {
         let mut asked = Asked {
             stack: 1 << 20,
             exports: Vec::new(),
             files: Vec::new(),
         };
-        let mut words = args.iter().map(String::as_str);
+        let mut words = args.iter().copied();
         while let Some(word) = words.next() {
             let next = |words: &mut dyn Iterator<Item = &str>| {
                 let value = words.next().map(str::to_owned);
-                value.ok_or_else(|| format!("`-C link-arg={word}` has no value"))
+                value.ok_or_else(|| format!("the linker argument `{word}` has no value"))
             };
             if let Some(rest) = word.strip_prefix("-z") {
                 let setting = match rest {
@@ -69,7 +70,7 @@ impl Asked {
 }
 
 fn unknown(arg: &str) -> String {
-    format!("`-C link-arg={arg}` is not supported: urustc links WebAssembly modules itself")
+    format!("the linker argument `{arg}` is not supported: urustc links WebAssembly modules itself")
 }
 
 /// Links `inputs` as `options` say, and gives the files that it read.
@@ -80,7 +81,11 @@ pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, Strin
             linker.display()
         ));
     }
-    let asked = Asked::of(&options.codegen.link_args)?;
+    let (args, libraries): (Vec<_>, Vec<_>) =
+        (inputs.native.iter()).partition(|library| library.is_argument);
+    let args = args.iter().map(|library| &library.name);
+    let args = args.chain(&options.codegen.link_args).map(String::as_str);
+    let asked = Asked::of(&args.collect::<Vec<_>>())?;
     let folders = Folders::of(options, inputs);
     let mut module = Module::default();
     let mut files = Vec::new();
@@ -111,7 +116,7 @@ pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, Strin
     for packed in inputs.packed {
         module.archive(&packed.member, &packed.read()?, &[], true)?;
     }
-    for library in inputs.native.iter().filter(|library| !library.is_argument) {
+    for library in libraries {
         let path = folders.library(library)?;
         let (name, bytes) = read(path)?;
         module.archive(&name, &bytes, &[], library.whole_archive)?;
@@ -200,10 +205,7 @@ mod tests {
 
     #[test]
     fn link_arguments_are_those_of_llvms_linker() {
-        let of = |args: &[&str]| {
-            let args: Vec<String> = args.iter().map(|&arg| arg.into()).collect();
-            Asked::of(&args)
-        };
+        let of = Asked::of;
         let asked = |stack, exports: &[&str]| {
             let exports = exports.iter().map(|&name| name.into()).collect();
             Ok(Asked {
