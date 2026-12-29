@@ -5,9 +5,9 @@ use super::call_abi_h::arg_gpr_slot;
 use super::frame_layout_h::FrameObject;
 use super::function_selector_h::Selecting;
 use super::internal_error_h::InternalError;
-use super::lowir_instruction_h::{Value, kNoId};
-use super::lowir_program_h::{FunctionBody, own_name_slot, own_name_temp};
-use super::lowir_types_h::{Opcode, Type, TypeKind, ValueKind};
+use super::lowir_instruction_h::{Instruction, Value, kNoId};
+use super::lowir_program_h::{FunctionBody, Program, own_name_slot, own_name_temp};
+use super::lowir_types_h::{IF_SIGNATURE, IF_VOLATILE, Opcode, Type, TypeKind, ValueKind};
 use super::mir_h::*;
 use super::selector_facts_h::*;
 use super::selector_state_h::SelectorState;
@@ -77,6 +77,297 @@ pub fn fixed_stack(f: &Function) -> bool {
     !areas || accesses <= kAreaFrameAccessCap || f.preserve_mask & (1 << RBP) != 0
 }
 const kSharedSlots: usize = 512;
+const kMinSequentialSlotBytes: u64 = 128;
+const kMixedSlotRoot: u32 = u32::MAX - 1;
+const kMaxSlotFlowSweeps: usize = 64;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FrameBuiltinCopy {
+    Copy,
+    Set,
+}
+
+fn frame_builtin_copy(program: &Program, inst: &Instruction) -> Option<FrameBuiltinCopy> {
+    if inst.op != Opcode::Call
+        || inst.flags & IF_SIGNATURE.0 != 0
+        || inst.extra_count < 3
+        || !inst.ops[0].is(ValueKind::Symbol)
+    {
+        return None;
+    }
+    let sym = inst.ops[0].index;
+    if (sym as usize) >= program.symbols.len() {
+        return None;
+    }
+    if program.memcpy_function(sym) || program.memmove_function(sym) {
+        Some(FrameBuiltinCopy::Copy)
+    } else if program.memset_function(sym) {
+        Some(FrameBuiltinCopy::Set)
+    } else {
+        None
+    }
+}
+
+fn slot_root_of(v: Value, root: &[u32], off: &[i64]) -> Option<(u32, i64, bool)> {
+    if v.is(ValueKind::Slot) {
+        Some((v.index, 0, true))
+    } else if v.is(ValueKind::Temp) && (v.index as usize) < root.len() {
+        let r = root[v.index as usize];
+        if r != kNoId && r != kMixedSlotRoot {
+            Some((r, off[v.index as usize], false))
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+fn merge_slot_root(
+    temp: u32,
+    slot: u32,
+    offset: i64,
+    root: &mut [u32],
+    off: &mut [i64],
+    escaped: &mut [u8],
+) -> bool {
+    let idx = temp as usize;
+    let cur = root[idx];
+    if cur == kNoId {
+        root[idx] = slot;
+        off[idx] = offset;
+        true
+    } else if cur == slot {
+        if off[idx] != offset && off[idx] != -1 {
+            off[idx] = -1;
+            true
+        } else {
+            false
+        }
+    } else {
+        escaped[slot as usize] = 1;
+        if cur != kMixedSlotRoot {
+            escaped[cur as usize] = 1;
+        }
+        root[idx] = kMixedSlotRoot;
+        off[idx] = -1;
+        cur != kMixedSlotRoot
+    }
+}
+
+struct FrameSlotRoots {
+    root: Vec<u32>,
+    off: Vec<i64>,
+    escaped: Vec<u8>,
+}
+
+fn trace_nonescaping_slots(
+    program: &Program,
+    state: &SelectorState,
+    body: &FunctionBody,
+) -> Result<FrameSlotRoots, Error> {
+    let slot_count = body.slots.len();
+    let mut root = Vec::new();
+    let mut off = Vec::new();
+    let mut escaped = Vec::new();
+    vector::assign(&mut root, body.temps.len(), kNoId)?;
+    vector::assign(&mut off, body.temps.len(), -1i64)?;
+    vector::assign(&mut escaped, slot_count, 0u8)?;
+    for s in 0..slot_count {
+        if state.slot_state_[s] != SS_NORMAL
+            || value_bytes(body.slots[s].r#type)? == 0
+            || slot_bytes(body.slots[s].r#type)? < kMinSequentialSlotBytes
+        {
+            escaped[s] = 1;
+        }
+    }
+    for block in &state.blocks_ {
+        if !block.reachable {
+            continue;
+        }
+        let mut i = body.blocks[block.id as usize].first;
+        while i != kNoId {
+            let inst = &body.instructions[i as usize];
+            if matches!(
+                inst.op,
+                Opcode::Asm
+                    | Opcode::StackAlloc
+                    | Opcode::FrameAddress
+                    | Opcode::VaStart
+                    | Opcode::VaArg
+            ) {
+                escaped.fill(1);
+                return Ok(FrameSlotRoots { root, off, escaped });
+            }
+            i = inst.next;
+        }
+    }
+    let mut grew = true;
+    let mut rounds = 0u32;
+    while grew {
+        if rounds >= 8 {
+            escaped.fill(1);
+            return Ok(FrameSlotRoots { root, off, escaped });
+        }
+        rounds += 1;
+        grew = false;
+        for block in &state.blocks_ {
+            if !block.reachable {
+                continue;
+            }
+            let mut i = body.blocks[block.id as usize].first;
+            while i != kNoId {
+                let inst = &body.instructions[i as usize];
+                if inst.result != kNoId {
+                    match inst.op {
+                        Opcode::Addr if inst.ops[0].is(ValueKind::Slot) => {
+                            grew |= merge_slot_root(
+                                inst.result,
+                                inst.ops[0].index,
+                                0,
+                                &mut root,
+                                &mut off,
+                                &mut escaped,
+                            );
+                        }
+                        Opcode::Copy if inst.r#type.is_pointer() => {
+                            if let Some((s, o, false)) = slot_root_of(inst.ops[0], &root, &off) {
+                                grew |= merge_slot_root(
+                                    inst.result,
+                                    s,
+                                    o,
+                                    &mut root,
+                                    &mut off,
+                                    &mut escaped,
+                                );
+                            }
+                        }
+                        Opcode::Index => {
+                            if let Some((s, o, false)) = slot_root_of(inst.ops[0], &root, &off) {
+                                let mut next_o = -1i64;
+                                if o >= 0 && inst.ops[1].is(ValueKind::Integer) {
+                                    let lit = body.literals[inst.ops[1].index as usize];
+                                    if lit.high == 0 {
+                                        let elem = value_bytes(inst.r#type)? as i128;
+                                        let idx = lit.low as i64 as i128;
+                                        if let Some(delta) = idx.checked_mul(elem)
+                                            && let Some(sum) = (o as i128).checked_add(delta)
+                                            && (0..=(i64::MAX as i128)).contains(&sum)
+                                        {
+                                            next_o = sum as i64;
+                                        }
+                                    }
+                                }
+                                grew |= merge_slot_root(
+                                    inst.result,
+                                    s,
+                                    next_o,
+                                    &mut root,
+                                    &mut off,
+                                    &mut escaped,
+                                );
+                            }
+                        }
+                        Opcode::Call if frame_builtin_copy(program, inst).is_some() => {
+                            let arg0 = body.operands[inst.extra_first as usize];
+                            if let Some((s, o, false)) = slot_root_of(arg0, &root, &off) {
+                                grew |= merge_slot_root(
+                                    inst.result,
+                                    s,
+                                    o,
+                                    &mut root,
+                                    &mut off,
+                                    &mut escaped,
+                                );
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                i = inst.next;
+            }
+        }
+    }
+    for block in &state.blocks_ {
+        if !block.reachable {
+            continue;
+        }
+        let mut i = body.blocks[block.id as usize].first;
+        while i != kNoId {
+            let inst = &body.instructions[i as usize];
+            let volatile = inst.flags & IF_VOLATILE.0 != 0;
+            let builtin = if inst.op == Opcode::Call {
+                frame_builtin_copy(program, inst)
+            } else {
+                None
+            };
+            let mut check = |v: Value, at: u32| {
+                let Some((s, _o, direct)) = slot_root_of(v, &root, &off) else {
+                    return;
+                };
+                if volatile {
+                    escaped[s as usize] = 1;
+                    return;
+                }
+                let ok = match inst.op {
+                    Opcode::Addr => at == 0 && direct,
+                    Opcode::Copy => at == 0 && !direct && inst.r#type.is_pointer(),
+                    Opcode::Index => at == 0 && !direct,
+                    Opcode::Load => at == 0,
+                    Opcode::Store => at == 1,
+                    Opcode::CopyObject => at == 0 || at == 1,
+                    Opcode::ZeroInit => at == 0,
+                    Opcode::Call if at >= 3 && !direct => {
+                        let k = at - 3;
+                        match builtin {
+                            Some(FrameBuiltinCopy::Copy) => k == 0 || k == 1,
+                            Some(FrameBuiltinCopy::Set) => k == 0,
+                            None => false,
+                        }
+                    }
+                    _ => false,
+                };
+                if !ok {
+                    escaped[s as usize] = 1;
+                }
+            };
+            for (k, &op) in inst.ops.iter().enumerate() {
+                check(op, k as u32);
+            }
+            for k in 0..inst.extra_count {
+                check(
+                    body.operands[inst.extra_first.wrapping_add(k) as usize],
+                    k + 3,
+                );
+            }
+            i = inst.next;
+        }
+    }
+    Ok(FrameSlotRoots { root, off, escaped })
+}
+
+#[derive(Clone, Copy)]
+struct FrameSlotAccess {
+    cand: u16,
+    read: bool,
+    full_write: bool,
+}
+
+#[inline]
+fn frame_bit_set(bits: &mut [u64], idx: usize) {
+    bits[idx / 64] |= 1u64 << (idx % 64);
+}
+
+#[inline]
+fn frame_bit_clear(bits: &mut [u64], idx: usize) {
+    bits[idx / 64] &= !(1u64 << (idx % 64));
+}
+
+#[inline]
+fn frame_bit_has(bits: &[u64], idx: usize) -> bool {
+    (bits[idx / 64] & (1u64 << (idx % 64))) != 0
+}
+
 pub fn slot_bytes(ty: Type) -> Result<u64, Error> {
     let bytes = (value_bytes(ty)? as u64).wrapping_add(7) & !7u64;
     Ok(if bytes == 0 { 8 } else { bytes })
@@ -124,6 +415,7 @@ pub fn landing_edges(
     }
 }
 pub fn share_frame_slots(
+    program: &Program,
     state: &SelectorState,
     body: &FunctionBody,
     landings: bool,
@@ -131,207 +423,504 @@ pub fn share_frame_slots(
     bytes: &mut Vec<u64>,
     align: &mut Vec<u32>,
 ) -> Result<(), Error> {
-    // carry uses indexed word values, including self edges, without aliased
-    // mutable references. No element borrow survives vector growth.
-    {
-        if state.blocks_.len() < 3 {
-            return Ok(());
+    if state.blocks_.is_empty() || body.slots.len() < 2 {
+        return Ok(());
+    }
+    let blocks = state.blocks_.len();
+    let roots = trace_nonescaping_slots(program, state, body)?;
+    let mut in_entry = Vec::new();
+    vector::assign(&mut in_entry, body.slots.len(), 0u8)?;
+    for &named in &state.slot_blocks_ {
+        if named.1 == 0 {
+            in_entry[named.0 as usize] = 1;
         }
-        let mut position = Vec::new();
-        vector::assign(&mut position, body.slots.len(), kNoId)?;
-        for &named in &state.slot_blocks_ {
-            if named.1 == 0 {
-                position[named.0 as usize] = 0;
+    }
+    let mut candidates = Vec::new();
+    let mut has_nonescaping = false;
+    for s in 0..body.slots.len() {
+        if state.slot_state_[s] != SS_NORMAL || value_align(body.slots[s].r#type)? > 16 {
+            continue;
+        }
+        if roots.escaped[s] == 0 {
+            has_nonescaping = true;
+            vector::push(&mut candidates, s as u32)?;
+        } else if blocks >= 3 && in_entry[s] == 0 {
+            vector::push(&mut candidates, s as u32)?;
+        }
+    }
+    if candidates.len() < 2 {
+        return Ok(());
+    }
+    // A Result cannot escape the pinned bool comparator. Retain the first
+    // exception, suppress further demands, then propagate before any later
+    // source operation. The sort's remaining writes affect only local ids;
+    // it allocates no further storage after obtaining its initial buffer.
+    let failed = std::cell::RefCell::new(None);
+    crate::compat::stable_sort::stable_sort(&mut candidates, |x, y| {
+        if failed.borrow().is_some() {
+            return false;
+        }
+        let comparison = (|| -> Result<bool, Error> {
+            let a = slot_bytes(body.slots[*x as usize].r#type)?;
+            let b = slot_bytes(body.slots[*y as usize].r#type)?;
+            Ok(a > b)
+        })();
+        match comparison {
+            Ok(less) => less,
+            Err(e) => {
+                *failed.borrow_mut() = Some(e);
+                false
             }
         }
-        let mut candidates = Vec::new();
-        for (s, slot_position) in position[..body.slots.len()].iter().enumerate() {
-            if state.slot_state_[s] == SS_NORMAL
-                && *slot_position == kNoId
-                && value_align(body.slots[s].r#type)? <= 16
-            {
-                vector::push(&mut candidates, s as u32)?;
-            }
+    });
+    if let Some(e) = failed.into_inner() {
+        return Err(e);
+    }
+    if candidates.len() > kSharedSlots {
+        vector::resize(&mut candidates, kSharedSlots, 0)?;
+    }
+    let count = candidates.len();
+    let words = count.div_ceil(64);
+    let mut position = Vec::new();
+    vector::assign(&mut position, body.slots.len(), kNoId)?;
+    let mut cand_bytes = Vec::new();
+    vector::assign(&mut cand_bytes, count, 0u64)?;
+    let mut escaped_mask = Vec::new();
+    vector::assign(&mut escaped_mask, words, 0u64)?;
+    for c in 0..count {
+        let s = candidates[c] as usize;
+        position[s] = c as u32;
+        cand_bytes[c] = value_bytes(body.slots[s].r#type)? as u64;
+        if roots.escaped[s] != 0 {
+            frame_bit_set(&mut escaped_mask, c);
         }
-        if candidates.len() < 2 {
-            return Ok(());
-        }
-        // A Result cannot escape the pinned bool comparator. Retain the first
-        // exception, suppress further demands, then propagate before any later
-        // source operation. The sort's remaining writes affect only local ids;
-        // it allocates no further storage after obtaining its initial buffer.
-        let failed = std::cell::RefCell::new(None);
-        crate::compat::stable_sort::stable_sort(&mut candidates, |x, y| {
-            if failed.borrow().is_some() {
-                return false;
-            }
-            let comparison = (|| -> Result<bool, Error> {
-                let a = slot_bytes(body.slots[*x as usize].r#type)?;
-                let b = slot_bytes(body.slots[*y as usize].r#type)?;
-                Ok(a > b)
-            })();
-            match comparison {
-                Ok(less) => less,
-                Err(e) => {
-                    *failed.borrow_mut() = Some(e);
-                    false
-                }
-            }
-        });
-        if let Some(e) = failed.into_inner() {
-            return Err(e);
-        }
-        if candidates.len() > kSharedSlots {
-            vector::resize(&mut candidates, kSharedSlots, 0)?;
-        }
-        let count = candidates.len();
-        let words = count.div_ceil(64);
-        vector::assign(&mut position, body.slots.len(), kNoId)?;
-        for c in 0..count {
-            position[candidates[c] as usize] = c as u32;
-        }
-        let blocks = state.blocks_.len();
-        let mut named = Vec::new();
-        vector::assign(&mut named, blocks * words, 0u64)?;
-        let mut pending = Vec::new();
-        vector::assign(&mut pending, blocks, 0u8)?;
-        for &at in &state.slot_blocks_ {
-            let c = position[at.0 as usize];
-            if c == kNoId {
+    }
+    let mut landing_block = Vec::new();
+    let mut entered = Vec::new();
+    if landings {
+        for (b, &index) in state.eh_.eh_landing_index_.iter().enumerate() {
+            if index == kNoId {
                 continue;
             }
-            named[at.1 as usize * words + c as usize / 64] |= 1u64 << (c % 64);
-            pending[at.1 as usize] = 1;
-        }
-        let mut reach = Vec::new();
-        vector::assign_copy(&mut reach, &named)?;
-        let mut entered = Vec::new();
-        if landings {
-            entered = landing_edges(state, body)?;
-        }
-        let mut again = true;
-        let carry = |b: usize,
-                     target: usize,
-                     reach: &mut Vec<u64>,
-                     pending: &mut Vec<u8>,
-                     again: &mut bool| {
-            let mut grew = false;
-            for w in 0..words {
-                let from = reach[b * words + w];
-                grew = grew || (from & !reach[target * words + w]) != 0;
-                reach[target * words + w] |= from;
+            if landing_block.len() <= index as usize {
+                vector::resize(&mut landing_block, index as usize + 1, kNoId)?;
             }
-            if grew {
-                pending[target] = 1;
-                *again = *again || target <= b;
+            landing_block[index as usize] = b as u32;
+        }
+        entered = landing_edges(state, body)?;
+    }
+    let mut named_escaped = Vec::new();
+    vector::assign(&mut named_escaped, blocks * words, 0u64)?;
+    for &at in &state.slot_blocks_ {
+        let c = position[at.0 as usize];
+        if c != kNoId && frame_bit_has(&escaped_mask, c as usize) {
+            frame_bit_set(
+                &mut named_escaped[at.1 as usize * words..(at.1 as usize + 1) * words],
+                c as usize,
+            );
+        }
+    }
+    let mut gen_init = Vec::new();
+    vector::assign_copy(&mut gen_init, &named_escaped)?;
+    let mut accesses: Vec<FrameSlotAccess> = Vec::new();
+    let mut event_spans: Vec<(u32, u16, u32)> = Vec::new();
+    let mut block_events: Vec<(u32, u32)> = Vec::new();
+    if has_nonescaping {
+        vector::reserve(&mut block_events, blocks)?;
+        for (b, block) in state.blocks_.iter().enumerate() {
+            let ev_start = event_spans.len() as u32;
+            if block.reachable {
+                let mut i = body.blocks[block.id as usize].first;
+                while i != kNoId {
+                    let inst = &body.instructions[i as usize];
+                    let acc_start = accesses.len() as u32;
+                    let mut record = |v: Value,
+                                      read: bool,
+                                      write_bytes: Option<u64>,
+                                      off_ok: bool|
+                     -> Result<(), BadAlloc> {
+                        let Some((s, o, _)) = slot_root_of(v, &roots.root, &roots.off) else {
+                            return Ok(());
+                        };
+                        let c = position[s as usize];
+                        if c == kNoId || frame_bit_has(&escaped_mask, c as usize) {
+                            return Ok(());
+                        }
+                        frame_bit_set(&mut gen_init[b * words..(b + 1) * words], c as usize);
+                        let full_write = off_ok
+                            && o == 0
+                            && write_bytes.is_some_and(|n| n >= cand_bytes[c as usize]);
+                        vector::push(
+                            &mut accesses,
+                            FrameSlotAccess {
+                                cand: c as u16,
+                                read,
+                                full_write,
+                            },
+                        )
+                    };
+                    match inst.op {
+                        Opcode::Load => {
+                            record(inst.ops[0], true, None, false)?;
+                        }
+                        Opcode::Store => {
+                            let sz = value_bytes(inst.r#type)? as u64;
+                            record(inst.ops[1], false, Some(sz), true)?;
+                        }
+                        Opcode::CopyObject => {
+                            record(inst.ops[0], true, None, false)?;
+                            let sz = (inst.immediate >= 0).then_some(inst.immediate as u64);
+                            record(inst.ops[1], false, sz, true)?;
+                        }
+                        Opcode::ZeroInit => {
+                            let sz = (inst.immediate >= 0).then_some(inst.immediate as u64);
+                            record(inst.ops[0], false, sz, true)?;
+                        }
+                        Opcode::Call => {
+                            if let Some(kind) = frame_builtin_copy(program, inst) {
+                                let len_v =
+                                    body.operands[inst.extra_first.wrapping_add(2) as usize];
+                                let len = if len_v.is(ValueKind::Integer) {
+                                    let lit = body.literals[len_v.index as usize];
+                                    (lit.high == 0).then_some(lit.low)
+                                } else {
+                                    None
+                                };
+                                if kind == FrameBuiltinCopy::Copy {
+                                    let src =
+                                        body.operands[inst.extra_first.wrapping_add(1) as usize];
+                                    record(src, true, None, false)?;
+                                }
+                                let dst = body.operands[inst.extra_first as usize];
+                                record(dst, false, len, true)?;
+                            }
+                        }
+                        _ => {}
+                    }
+                    let mut lp = kNoId;
+                    if landings && (i as usize) < state.eh_.eh_sites_.len() {
+                        let site = state.eh_.eh_sites_[i as usize];
+                        if site != 0 {
+                            let to = if matches!(inst.op, Opcode::Call | Opcode::Asm)
+                                && (site.wrapping_sub(1) as usize) < landing_block.len()
+                            {
+                                landing_block[site.wrapping_sub(1) as usize]
+                            } else if (inst.op == Opcode::Resume || inst.op == Opcode::Jump)
+                                && site != kResumeTerminal
+                            {
+                                site.wrapping_sub(1)
+                            } else {
+                                kNoId
+                            };
+                            if to != kNoId && (to as usize) < blocks {
+                                lp = to;
+                            }
+                        }
+                    }
+                    let acc_len = (accesses.len() as u32) - acc_start;
+                    if acc_len > 0 || lp != kNoId {
+                        vector::push(&mut event_spans, (acc_start, acc_len as u16, lp))?;
+                    }
+                    i = inst.next;
+                }
             }
-        };
-        while again {
-            again = false;
-            let mut edge = 0;
+            vector::push(&mut block_events, (ev_start, event_spans.len() as u32))?;
+        }
+    }
+    // Forward may-be-initialized dataflow over normal and landing edges.
+    let mut init_in = Vec::new();
+    let mut init_out = Vec::new();
+    vector::assign(&mut init_in, blocks * words, 0u64)?;
+    vector::assign_copy(&mut init_out, &gen_init)?;
+    {
+        let mut converged = false;
+        for _ in 0..kMaxSlotFlowSweeps {
+            let mut changed = false;
+            let mut edge = 0usize;
             for b in 0..blocks {
                 while edge != entered.len() && (entered[edge].0 as usize) < b {
                     edge += 1;
                 }
-                if pending[b] == 0 {
+                if !state.blocks_[b].reachable {
+                    while edge != entered.len() && entered[edge].0 as usize == b {
+                        edge += 1;
+                    }
                     continue;
                 }
-                pending[b] = 0;
+                for w in 0..words {
+                    let out = init_in[b * words + w] | gen_init[b * words + w];
+                    if out != init_out[b * words + w] {
+                        init_out[b * words + w] = out;
+                        changed = true;
+                    }
+                }
                 for k in state.succ_first_[b]..state.succ_first_[b + 1] {
-                    carry(
-                        b,
-                        state.succs_[k as usize] as usize,
-                        &mut reach,
-                        &mut pending,
-                        &mut again,
-                    );
+                    let t = state.succs_[k as usize] as usize;
+                    for w in 0..words {
+                        let before = init_in[t * words + w];
+                        let after = before | init_out[b * words + w];
+                        if after != before {
+                            init_in[t * words + w] = after;
+                            changed = true;
+                        }
+                    }
                 }
                 while edge != entered.len() && entered[edge].0 as usize == b {
-                    carry(
-                        b,
-                        entered[edge].1 as usize,
-                        &mut reach,
-                        &mut pending,
-                        &mut again,
-                    );
+                    let t = entered[edge].1 as usize;
+                    for w in 0..words {
+                        let before = init_in[t * words + w];
+                        let after = before | init_out[b * words + w];
+                        if after != before {
+                            init_in[t * words + w] = after;
+                            changed = true;
+                        }
+                    }
                     edge += 1;
                 }
             }
+            if !changed {
+                converged = true;
+                break;
+            }
         }
-        let mut meets = Vec::new();
-        vector::assign(&mut meets, count * words, 0u64)?;
-        for b in 0..blocks {
-            for w in 0..words {
-                let mut left = named[b * words + w];
-                while left != 0 {
-                    let row = (w * 64 + left.trailing_zeros() as usize) * words;
-                    for v in 0..words {
-                        meets[row + v] |= reach[b * words + v];
+        if !converged {
+            init_in.fill(u64::MAX);
+            init_out.fill(u64::MAX);
+        }
+    }
+    // Backward liveness for non-escaping slots; escaped slots stay live once reached.
+    let mut live_in = Vec::new();
+    let mut live_out = Vec::new();
+    vector::assign(&mut live_in, blocks * words, 0u64)?;
+    vector::assign(&mut live_out, blocks * words, 0u64)?;
+    for b in 0..blocks {
+        for w in 0..words {
+            live_in[b * words + w] = escaped_mask[w];
+            live_out[b * words + w] = escaped_mask[w];
+        }
+    }
+    if has_nonescaping {
+        let mut cur_live = Vec::new();
+        vector::assign(&mut cur_live, words, 0u64)?;
+        let mut converged = false;
+        for _ in 0..kMaxSlotFlowSweeps {
+            let mut changed = false;
+            for b in (0..blocks).rev() {
+                if !state.blocks_[b].reachable {
+                    continue;
+                }
+                for w in 0..words {
+                    let mut out = escaped_mask[w];
+                    for k in state.succ_first_[b]..state.succ_first_[b + 1] {
+                        let s = state.succs_[k as usize] as usize;
+                        out |= live_in[s * words + w];
                     }
-                    left &= left - 1;
+                    if out != live_out[b * words + w] {
+                        live_out[b * words + w] = out;
+                        changed = true;
+                    }
+                    cur_live[w] = out;
+                }
+                let (ev_start, ev_end) = block_events[b];
+                for ev in (ev_start..ev_end).rev() {
+                    let (acc_start, acc_len, lp) = event_spans[ev as usize];
+                    let slice =
+                        &accesses[acc_start as usize..acc_start as usize + acc_len as usize];
+                    for &acc in slice {
+                        if acc.full_write && !slice.iter().any(|a| a.cand == acc.cand && a.read) {
+                            frame_bit_clear(&mut cur_live, acc.cand as usize);
+                        }
+                    }
+                    for &acc in slice {
+                        if acc.read {
+                            frame_bit_set(&mut cur_live, acc.cand as usize);
+                        }
+                    }
+                    if lp != kNoId {
+                        let lbase = lp as usize * words;
+                        for w in 0..words {
+                            cur_live[w] |= live_in[lbase + w];
+                        }
+                    }
+                }
+                for w in 0..words {
+                    let next_in = cur_live[w] | escaped_mask[w];
+                    if next_in != live_in[b * words + w] {
+                        live_in[b * words + w] = next_in;
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                converged = true;
+                break;
+            }
+        }
+        if !converged {
+            live_in.fill(u64::MAX);
+            live_out.fill(u64::MAX);
+        }
+    }
+    // Build symmetric interference matrix from (cur_init & cur_live) at every access.
+    let mut meets = Vec::new();
+    vector::assign(&mut meets, count * words, 0u64)?;
+    let mut cur_init = Vec::new();
+    let mut cur_live = Vec::new();
+    vector::assign(&mut cur_init, words, 0u64)?;
+    vector::assign(&mut cur_live, words, 0u64)?;
+    let mut clears_init: Vec<(u32, u16)> = Vec::new();
+    for b in 0..blocks {
+        if !state.blocks_[b].reachable {
+            continue;
+        }
+        let base = b * words;
+        for w in 0..words {
+            let mut left = named_escaped[base + w];
+            while left != 0 {
+                let row = (w * 64 + left.trailing_zeros() as usize) * words;
+                for v in 0..words {
+                    meets[row + v] |= (init_out[base + v]
+                        & (live_in[base + v] | live_out[base + v]))
+                        | named_escaped[base + v];
+                }
+                left &= left - 1;
+            }
+        }
+        if !has_nonescaping {
+            continue;
+        }
+        let (ev_start, ev_end) = block_events[b];
+        if ev_start == ev_end {
+            continue;
+        }
+        for w in 0..words {
+            cur_init[w] = init_in[base + w] | named_escaped[base + w];
+            cur_live[w] = live_out[base + w];
+        }
+        clears_init.clear();
+        for ev in ev_start..ev_end {
+            let (acc_start, acc_len, _) = event_spans[ev as usize];
+            let slice = &accesses[acc_start as usize..acc_start as usize + acc_len as usize];
+            for &acc in slice {
+                if !frame_bit_has(&cur_init, acc.cand as usize) {
+                    frame_bit_set(&mut cur_init, acc.cand as usize);
+                    vector::push(&mut clears_init, (ev, acc.cand))?;
                 }
             }
         }
-        let mut met = Vec::new();
-        vector::assign_copy(&mut met, &meets)?;
-        for c in 0..count {
-            for w in 0..words {
-                let mut left = meets[c * words + w];
-                while left != 0 {
-                    met[(w * 64 + left.trailing_zeros() as usize) * words + c / 64] |=
-                        1u64 << (c % 64);
-                    left &= left - 1;
+        for ev in (ev_start..ev_end).rev() {
+            let (acc_start, acc_len, lp) = event_spans[ev as usize];
+            if lp != kNoId {
+                let lbase = lp as usize * words;
+                for w in 0..words {
+                    cur_live[w] |= live_in[lbase + w];
                 }
             }
-        }
-        let mut group = Vec::new();
-        let mut joined = Vec::new();
-        vector::assign(&mut joined, count, 0u32)?;
-        let mut groups = 0;
-        let mut shared = false;
-        for c in 0..count {
-            let mut g = 0;
-            while g < groups {
-                let mut w = 0;
-                while w < words && (group[g * words + w] & met[c * words + w]) == 0 {
-                    w += 1;
+            let slice = &accesses[acc_start as usize..acc_start as usize + acc_len as usize];
+            for &acc in slice {
+                let row = acc.cand as usize * words;
+                for w in 0..words {
+                    meets[row + w] |= cur_init[w] & cur_live[w];
                 }
-                if w == words {
+                for &peer in slice {
+                    frame_bit_set(&mut meets[row..row + words], peer.cand as usize);
+                }
+            }
+            for &acc in slice {
+                if acc.full_write && !slice.iter().any(|a| a.cand == acc.cand && a.read) {
+                    frame_bit_clear(&mut cur_live, acc.cand as usize);
+                }
+            }
+            for &acc in slice {
+                if acc.read {
+                    frame_bit_set(&mut cur_live, acc.cand as usize);
+                }
+            }
+            if lp != kNoId {
+                let lbase = lp as usize * words;
+                for w in 0..words {
+                    cur_live[w] |= live_in[lbase + w];
+                }
+            }
+            while let Some(&(e, c)) = clears_init.last() {
+                if e != ev {
                     break;
                 }
-                g += 1;
+                clears_init.pop();
+                frame_bit_clear(&mut cur_init, c as usize);
             }
-            if g == groups {
-                groups += 1;
-                vector::resize(&mut group, groups * words, 0u64)?;
-            } else {
-                shared = true;
+            for &acc in slice {
+                if acc.read {
+                    let row = acc.cand as usize * words;
+                    for w in 0..words {
+                        meets[row + w] |= cur_init[w] & cur_live[w];
+                    }
+                }
             }
-            group[g * words + c / 64] |= 1u64 << (c % 64);
-            joined[c] = g as u32;
         }
-        if !shared {
-            return Ok(());
-        }
-        let mut first = Vec::new();
-        vector::assign(&mut first, groups, kNoId)?;
-        for c in 0..count {
-            first[joined[c] as usize] = first[joined[c] as usize].min(candidates[c]);
-        }
-        vector::resize(owner, body.slots.len(), 0)?;
-        for (s, owner_entry) in owner.iter_mut().enumerate() {
-            *owner_entry = s as u32;
-        }
-        vector::assign(bytes, body.slots.len(), 0u64)?;
-        vector::assign(align, body.slots.len(), 0u32)?;
-        for c in 0..count {
-            let lead = first[joined[c] as usize] as usize;
-            owner[candidates[c] as usize] = lead as u32;
-            bytes[lead] = bytes[lead].max(slot_bytes(body.slots[candidates[c] as usize].r#type)?);
-            align[lead] = align[lead].max(slot_align(body.slots[candidates[c] as usize].r#type)?);
-        }
-        Ok(())
     }
+    let mut met = Vec::new();
+    vector::assign_copy(&mut met, &meets)?;
+    for c in 0..count {
+        frame_bit_set(&mut met[c * words..(c + 1) * words], c);
+        for w in 0..words {
+            let mut left = meets[c * words + w];
+            while left != 0 {
+                let other = w * 64 + left.trailing_zeros() as usize;
+                if other < count {
+                    frame_bit_set(&mut met[other * words..(other + 1) * words], c);
+                }
+                left &= left - 1;
+            }
+        }
+    }
+    let mut group = Vec::new();
+    let mut joined = Vec::new();
+    vector::assign(&mut joined, count, 0u32)?;
+    let mut groups = 0;
+    let mut shared = false;
+    for c in 0..count {
+        let mut g = 0;
+        while g < groups {
+            let mut w = 0;
+            while w < words && (group[g * words + w] & met[c * words + w]) == 0 {
+                w += 1;
+            }
+            if w == words {
+                break;
+            }
+            g += 1;
+        }
+        if g == groups {
+            groups += 1;
+            vector::resize(&mut group, groups * words, 0u64)?;
+        } else {
+            shared = true;
+        }
+        group[g * words + c / 64] |= 1u64 << (c % 64);
+        joined[c] = g as u32;
+    }
+    if !shared {
+        return Ok(());
+    }
+    let mut first = Vec::new();
+    vector::assign(&mut first, groups, kNoId)?;
+    for c in 0..count {
+        first[joined[c] as usize] = first[joined[c] as usize].min(candidates[c]);
+    }
+    vector::resize(owner, body.slots.len(), 0)?;
+    for (s, owner_entry) in owner.iter_mut().enumerate() {
+        *owner_entry = s as u32;
+    }
+    vector::assign(bytes, body.slots.len(), 0u64)?;
+    vector::assign(align, body.slots.len(), 0u32)?;
+    for c in 0..count {
+        let lead = first[joined[c] as usize] as usize;
+        owner[candidates[c] as usize] = lead as u32;
+        bytes[lead] = bytes[lead].max(slot_bytes(body.slots[candidates[c] as usize].r#type)?);
+        align[lead] = align[lead].max(slot_align(body.slots[candidates[c] as usize].r#type)?);
+    }
+    Ok(())
 }
 
 impl<'q> Selecting<'q> {
@@ -547,6 +1136,7 @@ impl<'q> Selecting<'q> {
             && (!self.state_.has_eh_ || self.state_.eh_model_ == EhModel::Host)
         {
             share_frame_slots(
+                self.program(),
                 self.state_,
                 body,
                 self.state_.has_eh_,
@@ -555,7 +1145,9 @@ impl<'q> Selecting<'q> {
                 &mut shared_align,
             )?;
         }
-        if self.state_.level_ >= 1 && !self.state_.has_eh_ {
+        if self.state_.level_ >= 1
+            && (!self.state_.has_eh_ || self.state_.eh_model_ == EhModel::Host)
+        {
             let copies =
                 super::machine_frame_lifetimes_h::sequential_copy_slots(self.program(), body)?;
             if !copies.is_empty() {

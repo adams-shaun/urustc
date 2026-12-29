@@ -1,0 +1,3 @@
+# explicit-outcomes
+stack_size <= 1280 in @seq_entry
+stack_size >= 2048 in @overlap_entry

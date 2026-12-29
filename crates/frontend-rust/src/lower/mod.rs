@@ -87,6 +87,7 @@ mod simdplan;
 mod simdshuffle;
 mod simdvector;
 mod sliceiter;
+mod slotshare;
 mod softfloat;
 mod spill;
 mod srcintrinsic;

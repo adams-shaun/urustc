@@ -24,6 +24,15 @@ fn lowered(
     library: Option<(&str, &str)>,
     native: bool,
 ) -> Result<crate::lowered::Program, String> {
+    lowered_with(source, library, native, false)
+}
+
+fn lowered_with(
+    source: &str,
+    library: Option<(&str, &str)>,
+    native: bool,
+    object_view: bool,
+) -> Result<crate::lowered::Program, String> {
     let root = RootSource {
         text: source.into(),
         path: "<stdin>".into(),
@@ -97,7 +106,7 @@ fn lowered(
         unwind: false,
         platform: Default::default(),
         overflow_checks: true,
-        object_view: false,
+        object_view,
         values_only: false,
         native,
     };
@@ -411,4 +420,50 @@ fn exported_and_foreign_functions_keep_their_names() {
     let source = "unsafe extern \"C\" {fn run();}\
                   #[unsafe(no_mangle)]pub extern \"C\" fn run(){}fn main(){}";
     assert!(lower(source).is_err());
+}
+
+#[test]
+fn disjoint_large_borrowed_locals_share_one_object_slot() {
+    let source = "
+unsafe extern \"C\" { fn touch(p: *const u64) -> u64; }
+#[unsafe(no_mangle)]
+pub extern \"C\" fn seq(x: u64) -> u64 {
+    let r1 = {
+        let a = [x; 32];
+        unsafe { touch(&a[0] as *const u64) }
+    };
+    let r2 = {
+        let b = [r1; 32];
+        unsafe { touch(&b[0] as *const u64) }
+    };
+    r1 + r2
+}
+#[unsafe(no_mangle)]
+pub extern \"C\" fn overlap(x: u64) -> u64 {
+    let a = [x; 32];
+    let b = [x + 1; 32];
+    unsafe { touch(&a[0] as *const u64) + touch(&b[0] as *const u64) }
+}
+fn main() { let _ = seq(1) + overlap(2); }
+";
+    let program = lowered_with(source, None, false, true).expect("lowers");
+    let mut out = Vec::new();
+    crate::lowered::text::write_program(&program, &mut out).expect("in-memory output");
+    let text = String::from_utf8(out).expect("UTF-8");
+    let body = |name: &str| {
+        let after = text.split(&format!("function @{name}(")).nth(1).unwrap();
+        after.split("\n}\n").next().unwrap()
+    };
+    assert_eq!(
+        body("seq").matches("obj<256x8>").count(),
+        1,
+        "disjoint 256-byte borrowed locals should share one slot:\n{}",
+        body("seq")
+    );
+    assert_eq!(
+        body("overlap").matches("obj<256x8>").count(),
+        2,
+        "overlapping 256-byte borrowed locals must keep separate slots:\n{}",
+        body("overlap")
+    );
 }

@@ -1,0 +1,11 @@
+# explicit-outcomes
+
+# @call_clone partial-inlines the empty-length fast guard while leaving the slow
+# path and its eh_cleanup out of line behind @clone_vec.
+count(/\bbranch /) >= 1 in @call_clone
+count(/call void @clone_vec\(/) >= 1 in @call_clone
+none(eh_cleanup) in @call_clone
+
+# @dirty_entry writes %out before branching, so @call_dirty keeps the whole call.
+none(/\bbranch /) in @call_dirty
+count(/call void @dirty_entry\(/) == 1 in @call_dirty

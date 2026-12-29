@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-library-match-and-closure-getters/getters.rs": "d69d00a9858faaa330311727fb34f7a2c511c4ecb8ceefa26568f0e8e8034ae3",
+    "spec/hosted-library-match-and-closure-getters/main.rs": "61b1d2b5f3f7763e9ab1148086d938e28b7e9d7803fb7df92c0ccf4744489fc5"
+  },
+  "guests": [
+    {
+      "name": "getters",
+      "edition": "2024",
+      "source": "spec/hosted-library-match-and-closure-getters/getters.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-library-match-and-closure-getters/main.rs"
+    }
+  ],
+  "stdout": "91 7 9 103 448 640 10\n"
+}

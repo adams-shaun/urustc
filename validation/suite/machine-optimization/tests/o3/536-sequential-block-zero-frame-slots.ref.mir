@@ -1,0 +1,125 @@
+machine_ir x86_64 linux
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+function @side
+  abi
+    param %x -> rdi : i64
+    return void -> void
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    ret
+
+function @seq_entry
+  abi
+    param %src1 -> rdi : ptr
+    param %src2 -> rsi : ptr
+    param %dst -> rdx : ptr
+    param %x -> rcx : i64
+    return i64 -> rax
+  frame
+    stack_size 1056
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx r14 r15
+    slot $a -> [rbp-1024] : obj<1024x8>
+    slot $b -> [rbp-1024] : obj<1024x8>
+
+  block ^entry
+    mov rax, rdi
+    mov rbx, rsi
+    mov r14, rdx
+    mov r8, rcx
+    copy_bytes 1024x8, [rbp-1024], rax
+    load.i64 r15, [rbp-1024]
+    mov rdi, r8
+    call @side [args=(rdi)]
+    copy_bytes 1024x8, [rbp-1024], rbx
+    copy_bytes 1024x8, r14, [rbp-1024]
+    mov rax, r15
+    add rax, [rbp-1024]
+    ret rax
+
+function @overlap_entry
+  abi
+    param %src1 -> rdi : ptr
+    param %src2 -> rsi : ptr
+    param %dst -> rdx : ptr
+    param %x -> rcx : i64
+    return i64 -> rax
+  frame
+    stack_size 2064
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx r14
+    slot $a -> [rbp-2048] : obj<1024x8>
+    slot $b -> [rbp-1024] : obj<1024x8>
+
+  block ^entry
+    mov rax, rdi
+    mov rbx, rsi
+    mov r14, rdx
+    mov r8, rcx
+    copy_bytes 1024x8, [rbp-2048], rax
+    mov rdi, r8
+    call @side [args=(rdi)]
+    copy_bytes 1024x8, [rbp-1024], rbx
+    copy_bytes 1024x8, r14, [rbp-1024]
+    load.i64 rax, [rbp-2048]
+    add rax, [rbp-1024]
+    ret rax
+
+function @main
+  abi
+    return i32 -> rax
+  frame
+    stack_size 3088
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx r14
+    slot $s1 -> [rbp-1024] : obj<1024x8>
+    slot $s2 -> [rbp-2048] : obj<1024x8>
+    slot $dst -> [rbp-3072] : obj<1024x8>
+
+  block ^entry
+    zero_bytes 1024x8, [rbp-1024]
+    zero_bytes 1024x8, [rbp-2048]
+    store.i64 [rbp-1024], 17
+    store.i64 [rbp-2048], 25
+    lea rdi, [rbp-1024]
+    lea rsi, [rbp-2048]
+    lea rdx, [rbp-3072]
+    mov rcx, 1
+    call @seq_entry [args=(rcx,rdx,rsi,rdi)]
+    mov rbx, rax
+    load.i64 r14, [rbp-3072]
+    lea rdi, [rbp-1024]
+    lea rsi, [rbp-2048]
+    lea rdx, [rbp-3072]
+    mov rcx, 2
+    call @overlap_entry [args=(rcx,rdx,rsi,rdi)]
+    cmp.i64 rbx, 42
+    sete rbx
+    movzx rbx, rbx
+    cmp.i64 r14, 25
+    sete r14
+    movzx r14, r14
+    cmp.i64 rax, 42
+    sete rax
+    movzx rax, rax
+    and.u32 rbx, r14
+    and.u32 rbx, rax
+    mov rax, 1
+    sub.i32 rax, rbx
+    ret rax

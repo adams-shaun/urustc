@@ -458,6 +458,7 @@ impl Lower<'_> {
         locals: std::ops::Range<usize>,
     ) -> LResult<()> {
         self.f.local_slots.clear();
+        let pooled = self.plan_large_local_slots(frame, locals.clone())?;
         let mut param = self.leading_params();
         for (index, at) in locals.enumerate() {
             let local = self.b.locals[at];
@@ -497,6 +498,7 @@ impl Lower<'_> {
                 }
                 Repr::Zero => NONE,
                 Repr::Scalar(ty) => self.slot(ty),
+                Repr::Obj { .. } if pooled.get(index).is_some_and(|&s| s != NONE) => pooled[index],
                 Repr::Obj { size, align, .. } => self.obj_slot(size, align),
             };
             self.f.local_slots.push(slot);

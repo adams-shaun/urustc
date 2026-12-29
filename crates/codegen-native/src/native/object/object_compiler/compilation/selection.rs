@@ -78,7 +78,7 @@ impl ObjectCompiler<'_> {
                 program,
                 symbol,
                 kLibraryCopyBytes,
-                kLoopCopyBytes,
+                u64::MAX,
             ));
         }
         Ok(())
