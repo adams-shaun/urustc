@@ -1,5 +1,6 @@
-//! What a closure's written types leave out of their lifetimes, read
-//! through aliases by the parts of their targets.
+//! What written types leave out: the `_` parts of an annotation, and the
+//! lifetimes of a closure's types, read through aliases by the parts of
+//! their targets.
 //!
 //! Type checking resolves a `_` to the type it met, whose lifetimes it
 //! states as that value's or as `'static`; rustc's borrow check infers
@@ -10,7 +11,7 @@ use super::Walk;
 use crate::names::{DefKind, FxMap, NONE, Ns};
 use crate::regions::graph::Rg;
 use crate::regions::rty::{self, RTy};
-use crate::syntax::{Kind, NodeId, TyFlavor};
+use crate::syntax::{Kind, ListId, NodeId, TyFlavor};
 use crate::types::ty::{Region, TyId, TyKind, Types};
 
 /// How deep written types are read.
@@ -21,6 +22,87 @@ const DEPTH: u32 = 64;
 type Read = FxMap<TyId, RTy>;
 
 impl Walk<'_, '_> {
+    /// For type syntax with a `_` among a path's arguments (`Pair<_>`,
+    /// `S<'a, _>`) or an object's, the universal indices of the lifetimes
+    /// it writes (`u32::MAX` for `'static`).
+    pub(super) fn inferred_lifetimes(&self, node: NodeId) -> Option<Vec<u32>> {
+        let text = &self.rx.k.files[self.file as usize].text;
+        let mut written = Vec::new();
+        let mut inferred = false;
+        let mut stack = vec![node];
+        while let Some(node) = stack.pop() {
+            let list = |list: ListId| self.ast.list(list).iter().map(|&r| NodeId::from_index(r));
+            match self.ast.node(node).kind {
+                Kind::InferType => inferred = true,
+                Kind::Name => {
+                    let name = &text[self.ast.node(node).span.range()];
+                    if name == "'static" {
+                        written.push(u32::MAX);
+                    } else if name.starts_with('\'') && name != "'_" {
+                        let def = self.rx.typed.ref_of(self.file, node, Ns::Lifetime);
+                        if let Some(index) = def.and_then(|def| self.universal_of(def)) {
+                            written.push(index as u32);
+                        }
+                    }
+                }
+                Kind::Group(inner) => stack.push(inner),
+                Kind::Type { children, .. } => stack.extend(list(children)),
+                Kind::Path { segments, .. } => stack.extend(list(segments)),
+                Kind::Applied { args, output, .. } => {
+                    stack.extend(list(args));
+                    stack.extend(output);
+                }
+                // An object's (`&dyn A<_>`, `Box<dyn Iterator<Item = _>>`).
+                Kind::TraitType { bounds, .. } => stack.extend(list(bounds)),
+                Kind::Bound { value, .. } => stack.push(value),
+                Kind::Constraint { eq, .. } => stack.extend(eq),
+                Kind::FunctionType(id) => {
+                    let fn_ty = *self.ast.fn_type(id);
+                    for p in list(fn_ty.params) {
+                        match self.ast.node(p).kind {
+                            Kind::FieldDef(field) => stack.push(self.ast.field(field).ty),
+                            _ => stack.push(p),
+                        }
+                    }
+                    stack.extend(fn_ty.result);
+                }
+                _ => {}
+            }
+        }
+        inferred.then_some(written)
+    }
+
+    /// Whether type syntax holds a `_`.
+    pub(super) fn has_hole_syntax(&self, node: NodeId) -> bool {
+        let mut stack = vec![node];
+        while let Some(node) = stack.pop() {
+            match self.ast.node(node).kind {
+                Kind::InferType => return true,
+                Kind::Group(inner) => stack.push(inner),
+                Kind::Type { children, .. } => stack.extend(
+                    self.ast
+                        .list(children)
+                        .iter()
+                        .map(|&r| NodeId::from_index(r)),
+                ),
+                Kind::FunctionType(id) => {
+                    let fn_ty = *self.ast.fn_type(id);
+                    for &raw in self.ast.list(fn_ty.params) {
+                        match self.ast.node(NodeId::from_index(raw)).kind {
+                            Kind::FieldDef(field) => stack.push(self.ast.field(field).ty),
+                            _ => stack.push(NodeId::from_index(raw)),
+                        }
+                    }
+                    if let Some(result) = fn_ty.result {
+                        stack.push(result);
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
     /// `ty` with each item lifetime, `'static` among them (`|| { if c {
     /// return "a"; } s.as_str() }`), and each missing aggregate lifetime
     /// argument (an unannotated struct expression inside a closure), a fresh
