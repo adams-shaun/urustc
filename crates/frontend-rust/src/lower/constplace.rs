@@ -46,6 +46,9 @@ use super::data::{FRAGMENT, Permit, Target, Write, meta_table};
 use crate::names::NONE;
 use crate::types::ty::{TyId, TyKind};
 
+/// A slice's length, or its struct's size with it, is past any object's.
+const TOO_LONG: &str = "constant slice is bigger than any object";
+pub(super) const OTHER_TABLE: &str = "constant object pointer has another trait's vtable";
 pub(super) const NO_PROVENANCE: &str = "constant pointer has no allocation provenance";
 const NULL_REFERENCE: &str = "constant reference is null";
 const DANGLING: &str = "constant reference is dangling without allocation provenance";
@@ -215,6 +218,49 @@ impl Lower<'_> {
         Some((size, align))
     }
 
+    /// Faults if the metadata `meta` of a pointer to a `t`, which gave no
+    /// shape or one of `size` bytes, says that no object can be its referent:
+    /// it is too big, or the vtable is another trait's.
+    #[cold]
+    pub(super) fn check_meta(&self, t: TyId, meta: u64, size: Option<u64>) -> EResult<()> {
+        let tail = self.typed.adts.sized_tail(&self.typed.types, t);
+        let object = matches!(self.typed.types.kind(tail), TyKind::Dynamic { .. });
+        match size {
+            _ if object => match self.table_type(meta) {
+                Some(_) if !self.is_table_of(meta, tail) => Err(Stop::Fault(OTHER_TABLE)),
+                _ => Ok(()),
+            },
+            Some(size) if self.is_distance(size.into()) => Ok(()),
+            None if tail != crate::types::ty::STR && self.typed.types.is_thin(t) => Ok(()),
+            _ => Err(Stop::Fault(TOO_LONG)),
+        }
+    }
+
+    /// Whether vtable target `meta` is one of object type `object`'s trait:
+    /// the auto traits say nothing, and regions are no part of a table.
+    pub(super) fn is_table_of(&self, meta: u64, object: TyId) -> bool {
+        let types = &self.typed.types;
+        let table = meta_table(meta).map(|t| &self.data.targets[t as usize]);
+        let Some(&Target::Table(_, held)) = table else {
+            return false;
+        };
+        if held == object {
+            return true;
+        }
+        let parts = |t: TyId| match types.kind(t) {
+            TyKind::Dynamic { shape, targs, .. } => Some((types.dyn_shape(shape), targs)),
+            _ => None,
+        };
+        let (Some((a, s)), Some((b, t))) = (parts(held), parts(object)) else {
+            return false;
+        };
+        let erased = |t: TyId| types.find_erased(t).unwrap_or(t);
+        let (s, t) = (types.list(s), types.list(t));
+        (a.principal, a.assoc) == (b.principal, b.assoc)
+            && s.len() == t.len()
+            && (s.iter().zip(t)).all(|(&s, &t)| s == t || erased(s) == erased(t))
+    }
+
     /// The offset of field `ordinal`, of type `field`, of a struct, tuple
     /// or closure environment of type `t` with metadata `meta`: an object
     /// tail's follows the fields before it at the alignment its vtable
@@ -356,7 +402,10 @@ impl Lower<'_> {
             return Err(Stop::Fault(EXPIRED));
         }
         let Some((size, align)) = shape else {
-            return Ok(());
+            return match self.has_struct_tail(t) {
+                true => Ok(()),
+                false => self.check_meta(t, p.len, None),
+            };
         };
         let object = self.object_shape(target)?.0;
         if p.offset.checked_add(size).is_none_or(|end| end > object) {
@@ -412,15 +461,13 @@ impl Lower<'_> {
         }
     }
 
-    /// Faults unless reference value `value` of type `t` is valid: see
-    /// the module documentation.
-    pub(super) fn check_reference_value(&self, t: TyId, value: &[Write]) -> EResult<()> {
-        let TyKind::Reference {
-            referent, mutable, ..
-        } = self.typed.types.kind(t)
-        else {
-            return Ok(());
-        };
+    /// Faults unless the value `value` of a reference (`mutable` or shared) or
+    /// a box to a `referent` is valid: see the module documentation.
+    pub(super) fn check_reference_value(
+        &self,
+        (referent, mutable): (TyId, bool),
+        value: &[Write],
+    ) -> EResult<()> {
         let word = self.word_size();
         let len = || {
             value
@@ -451,7 +498,7 @@ impl Lower<'_> {
             true => (layout.size, u64::from(layout.align), false),
             false => match self.referent_shape(referent, len()) {
                 Some((size, need)) => (size, need, true),
-                None => return Ok(()),
+                None => return self.check_meta(referent, len(), None),
             },
         };
         let Ok((object, align)) = self.object_shape(target) else {

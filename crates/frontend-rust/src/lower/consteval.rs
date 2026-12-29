@@ -578,10 +578,12 @@ impl Lower<'_> {
                 let read = self.view_read(p, value.ty, size, read);
                 self.check_scalar(value.ty, &read)?;
                 if e.machine
-                    && let TyKind::Reference { referent, .. } = self.typed.types.kind(value.ty)
+                    && let TyKind::Reference {
+                        referent, mutable, ..
+                    } = self.typed.types.kind(value.ty)
                     && !(matches!(place, Place::Local(_)) && self.has_struct_tail(referent))
                 {
-                    self.check_reference_value(value.ty, &read)?;
+                    self.check_reference_value((referent, mutable), &read)?;
                 }
                 return Ok(read);
             }
@@ -619,10 +621,14 @@ impl Lower<'_> {
                 let holds = self.ev_is_variant(e, variant, p, t)?;
                 return Ok(Value::scalar(u128::from(holds), 1));
             }
-            Rvalue::Len(place) => match self.ev_place(e, place)?.len {
-                NO_LEN => return Err(Stop::Unsupported),
-                len => return Ok(self.word_value(len)),
-            },
+            Rvalue::Len(place) => {
+                let len = self.ev_place(e, place)?.len;
+                // (A slice may have as many elements, of no bytes.)
+                if len == NO_LEN && self.typed.types.is_sized(self.place_type(e.frame, place)) {
+                    return Err(Stop::Unsupported);
+                }
+                return Ok(self.word_value(len));
+            }
             Rvalue::Validate(_) => Vec::new(),
             Rvalue::TextEq { .. } => return Err(Stop::Fault(TEXT_PATTERN)),
             Rvalue::Reify(item) => {
@@ -729,10 +735,9 @@ impl Lower<'_> {
                 layouts.get(elem).size,
                 u64::from(len_lo) | u64::from(len_hi) << 32,
             )),
-            // (A raw slice may have the length `usize::MAX`.)
-            TyKind::Slice(elem) if base.len != NO_LEN || base.raw != Raw::No => {
-                Ok((layouts.get(elem).size, base.len))
-            }
+            // (A raw slice, or one of elements without bytes, may have the
+            // length `usize::MAX`.)
+            TyKind::Slice(elem) => Ok((layouts.get(elem).size, base.len)),
             _ => Err(Stop::Unsupported),
         };
         let limit = 1 << (8 * self.word_size() - 1);
@@ -786,8 +791,10 @@ impl Lower<'_> {
                     {
                         (Some(referent), None)
                     }
-                    TyKind::Reference { referent, .. } if e.machine && !view => {
-                        self.check_reference_value(base_ty, &r)?;
+                    TyKind::Reference {
+                        referent, mutable, ..
+                    } if e.machine && !view => {
+                        self.check_reference_value((referent, mutable), &r)?;
                         (None, Some(referent))
                     }
                     _ => (None, None),
@@ -1073,9 +1080,10 @@ impl Lower<'_> {
     /// place's.
     fn borrow_len(&self, p: CPlace, place_ty: TyId) -> EResult<u64> {
         let tail = self.typed.adts.sized_tail(&self.typed.types, place_ty);
-        match array_len(self, tail).unwrap_or(p.len) {
-            NO_LEN => Err(Stop::Unsupported),
-            len => Ok(len),
+        match array_len(self, tail) {
+            Some(len) => Ok(len),
+            None if self.typed.types.is_sized(tail) => Err(Stop::Unsupported),
+            None => Ok(p.len),
         }
     }
 
@@ -1423,11 +1431,11 @@ impl Lower<'_> {
         let layout = *self.typed.layouts.get(t);
         let discr = if layout.flags & NULL_CARRIER != 0 {
             let carrier = self.typed.layouts.carrier(t).ok_or(Stop::Unsupported)?;
-            adts.discrs[(first + self.carried_variant(layout.tag, tag, carrier)) as usize]
+            adts.discrs[(first + self.carried_variant(layout.tag, tag, carrier)?) as usize]
         } else if layout.tag != NONE {
             let bytes = self.typed.layouts.get(layout.tag).size as u32;
             let raw = bits_of(tag) & mask(bytes);
-            self.check_tag(t, raw)?;
+            self.check_tag(t, tag)?;
             if ty::as_int(layout.tag).is_some_and(crate::literal::IntTy::is_signed) {
                 sign_extend(raw, bytes) as u128
             } else {
@@ -1447,13 +1455,24 @@ impl Lower<'_> {
     /// The index of the variant a niche-encoded enum holds whose niche,
     /// of type `niche`, is `tag`: an address (whole or in part) is the
     /// payload's, and the unwritten null is zero.
-    pub(super) fn carried_variant(&self, niche: TyId, tag: &[Write], carrier: Carrier) -> u32 {
-        let address = |w: &Write| w.bytes == 0 || w.bytes == super::data::FRAGMENT;
-        if tag.iter().any(address) {
-            return carrier.payload;
+    pub(super) fn carried_variant(
+        &self,
+        niche: TyId,
+        tag: &[Write],
+        carrier: Carrier,
+    ) -> EResult<u32> {
+        let odd = |w: &&Write| w.pointer_bytes().is_some() || w.is_uninit();
+        if let Some(pointer) = tag.iter().find(odd) {
+            return match pointer.target() {
+                _ if pointer.is_uninit() => Err(Stop::Fault(super::constvalid::UNINIT)),
+                Some((t, addend @ 1..)) if self.may_be_null(t, addend)? => {
+                    Err(Stop::Fault(super::constvalid::INVALID_TAG))
+                }
+                _ => Ok(carrier.payload),
+            };
         }
         let bits = bits_of(tag) & mask(self.typed.layouts.get(niche).size as u32);
-        carrier.variant(bits)
+        Ok(carrier.variant(bits))
     }
 
     /// `discriminant_value::<T>(p)` (a constant `mem::discriminant`): the

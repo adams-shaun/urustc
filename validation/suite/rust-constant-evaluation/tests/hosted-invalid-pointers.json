@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-invalid-pointers/main.rs",
+  "source_sha256": "95d575d7ada00b4fce48a93fb8d4fbb353407f750ef70263290335df6584dad3",
+  "opponents": [
+    {
+      "cfg": "NOWHERE",
+      "oracle": "constant reference is dangling without allocation provenance"
+    },
+    {
+      "cfg": "UNALIGNED",
+      "oracle": "constant raw byte access is unaligned"
+    },
+    {
+      "cfg": "BOXED",
+      "oracle": "constant mutable reference or box points to read-only memory"
+    },
+    {
+      "cfg": "BOUNDS",
+      "oracle": "constant range is out of bounds"
+    },
+    {
+      "cfg": "READ_ONLY",
+      "oracle": "constant mutable reference or box points to read-only memory"
+    },
+    {
+      "cfg": "LENT",
+      "oracle": "constant mutable reference or box points to read-only memory"
+    },
+    {
+      "cfg": "TOO_LONG",
+      "oracle": "constant slice is bigger than any object"
+    },
+    {
+      "cfg": "LENGTH",
+      "oracle": "constant scalar read cannot turn symbolic pointer bytes into a number"
+    },
+    {
+      "cfg": "NO_TABLE",
+      "oracle": "constant object pointer has no vtable"
+    },
+    {
+      "cfg": "OTHER_TABLE",
+      "oracle": "constant object pointer has another trait's vtable"
+    },
+    {
+      "cfg": "UPCAST",
+      "oracle": "constant object pointer has another trait's vtable"
+    },
+    {
+      "cfg": "SIZE",
+      "oracle": "constant object pointer has another trait's vtable"
+    },
+    {
+      "cfg": "MAYBE_NULL",
+      "oracle": "constant is outside the valid range of its type"
+    },
+    {
+      "cfg": "NICHE",
+      "oracle": "constant has an invalid enum tag"
+    },
+    {
+      "cfg": "FUNCTION",
+      "oracle": "constant function pointer does not address a function"
+    }
+  ],
+  "stdout": "[] None [5, 7] true false\n7 1 2\n0\n"
+}

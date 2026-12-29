@@ -216,6 +216,16 @@ or match that reads the tag. A wildcard arm stands for the remaining variants,
 not for other tags. The tag of a variant with an uninhabited field is an error
 too.
 
+[Each pointer in a constant's value](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-invalid-pointers/main.rs)
+is checked with its metadata. A slice must not be bigger than any object. A
+vtable must belong to the trait that the type names, also when the pointer is
+raw, is upcast or is asked for the size of its referent; auto traits do not
+count. A `Box` is checked as a mutable reference. What either points to must
+be the memory of a mutable static, unless it has no bytes. A `NonNull` or the
+payload of a niche must not be null, and an address past the end of an object
+may be: only an offset that the object's alignment does not divide rules that
+out.
+
 [A length can name its own type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-lengths-of-own-type/main.rs):
 `links: [u8; size_of::<&Node>()]` in `Node` needs no layout of `Node`, and
 neither does an associated constant of it. `size_of::<Node>()` there is a

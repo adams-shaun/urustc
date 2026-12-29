@@ -40,6 +40,8 @@ use std::collections::VecDeque;
 use super::aggr::{Addr, At};
 use super::ahead::Want;
 use super::consteval::{EResult, Eval, Stop};
+use super::constplace::OTHER_TABLE;
+use super::constvalid::INVALID_TABLE;
 use super::data::{Target, meta_table};
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
@@ -575,11 +577,15 @@ impl Lower<'_> {
         }
         let source = || match meta_table(meta).map(|t| &self.data.targets[t as usize]) {
             Some(&Target::Table(source, object)) => Ok((source, object)),
+            _ if self.data.validity.run.values => Err(Stop::Fault(INVALID_TABLE)),
             _ => Err(Stop::Unsupported),
         };
         let (source, object) = match self.mono.objects.get(&(e.frame.values as u32 + v)) {
             Some(&ObjectUse::Coerce(table)) => (table, self.mono.tables[table as usize].object),
-            Some(&ObjectUse::Upcast { to, .. }) => (source()?.0, to),
+            Some(&ObjectUse::Upcast { from, to }) => match source()?.0 {
+                _ if !self.is_table_of(meta, from) => return Err(Stop::Fault(OTHER_TABLE)),
+                source => (source, to),
+            },
             _ => source()?,
         };
         Ok(Some(self.target(Target::Table(source, object))))

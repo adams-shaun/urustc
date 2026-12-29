@@ -271,14 +271,11 @@ impl Lower<'_> {
         let (s, x, t, y) = match (pointer(a), pointer(b)) {
             (Ptr::Address(a), Ptr::Address(b)) => return Ok(u8::from(a == b)),
             // `object + addend == address` is `object + (addend - address)`
-            // being null, which nothing within the object is, nor what its
-            // alignment keeps from zero.
+            // being null.
             (Ptr::At { target, addend, .. }, Ptr::Address(address))
             | (Ptr::Address(address), Ptr::At { target, addend, .. }) => {
-                let (size, align) = self.address_shape(target)?;
-                let offset = addend.wrapping_sub(address);
-                let apart = offset <= size || offset % align != 0;
-                return Ok(if apart { 0 } else { UNKNOWN });
+                let null = self.may_be_null(target, addend.wrapping_sub(address))?;
+                return Ok(if null { UNKNOWN } else { 0 });
             }
             (
                 Ptr::At {
@@ -305,6 +302,14 @@ impl Lower<'_> {
             (Target::Static(_), Target::Static(_)) if x < first.0 && y < second.0 => 0,
             _ => UNKNOWN,
         })
+    }
+
+    /// Whether the address `addend` bytes into target `target` may be null:
+    /// none in the object is, its end included, nor one that the object's
+    /// alignment keeps from zero.
+    pub(super) fn may_be_null(&self, target: u32, addend: u64) -> EResult<bool> {
+        let (size, align) = self.address_shape(target)?;
+        Ok(addend > size && addend % align == 0)
     }
 
     /// How many elements of type `t` pointer `to` is past `from`, for

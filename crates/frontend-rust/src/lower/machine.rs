@@ -234,7 +234,13 @@ impl Lower<'_> {
             return Some(EXPIRED);
         }
         let result = self.b.bodies[run.body].result;
-        match self.check_reference_value(result, value) {
+        let TyKind::Reference {
+            referent, mutable, ..
+        } = self.typed.types.kind(result)
+        else {
+            return None;
+        };
+        match self.check_reference_value((referent, mutable), value) {
             Err(Stop::Fault(fault)) => Some(fault),
             _ => None,
         }
@@ -1109,12 +1115,11 @@ impl Lower<'_> {
             let Some(carrier) = self.typed.layouts.carrier(t) else {
                 return Err(Stop::Unsupported);
             };
-            let held = self.carried_variant(layout.tag, &tag, carrier);
+            let held = self.carried_variant(layout.tag, &tag, carrier)?;
             return Ok(held == adts.variant_index(variant));
         }
-        let bits = bits_of(&tag);
-        self.check_tag(t, bits)?;
-        Ok(bits == adts.discrs[variant as usize] & mask)
+        self.check_tag(t, &tag)?;
+        Ok(bits_of(&tag) == adts.discrs[variant as usize] & mask)
     }
 }
 

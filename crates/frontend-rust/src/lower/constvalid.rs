@@ -38,11 +38,12 @@ const INVALID_CHAR: &str = "constant has an invalid char representation";
 pub(super) const INVALID_TAG: &str = "constant has an invalid enum tag";
 const INVALID_RANGE: &str = "constant is outside the valid range of its type";
 const INVALID_FUNCTION: &str = "constant function pointer does not address a function";
-const INVALID_TABLE: &str = "constant object pointer has no vtable";
+pub(super) const INVALID_TABLE: &str = "constant object pointer has no vtable";
+const READ_ONLY: &str = "constant mutable reference or box points to read-only memory";
 const INVALID_TEXT: &str = "constant string is not valid UTF-8";
 /// Only of a compiler with less memory than the target.
 pub(super) const LONG_TEXT: &str = "constant string is too long for this compiler to check";
-const UNINIT: &str = "constant uses uninitialized bytes";
+pub(super) const UNINIT: &str = "constant uses uninitialized bytes";
 const CYCLIC_UNINIT: &str = "cyclic reference uses uninitialized bytes";
 const CYCLIC_POINTER: &str = "cyclic numeric reference uses symbolic pointer bytes";
 
@@ -98,6 +99,9 @@ struct Referent {
     at: u64,
     ty: TyId,
     meta: u64,
+    /// Whether a mutable reference or a box leads to it, so that it is only
+    /// valid in the memory of a mutable static.
+    exclusive: bool,
 }
 
 /// The bytes a walk checks: the writes, sorted.
@@ -193,12 +197,15 @@ impl Lower<'_> {
     }
 
     /// Faults if a run that forged values reads the tag of the enum of type
-    /// `t`, which has bits `tag` and is no niche, and no variant with values
-    /// has it.
-    pub(super) fn check_tag(&self, t: TyId, tag: u128) -> EResult<()> {
+    /// `t`, which is `tag` and no niche, and no variant with values has it.
+    pub(super) fn check_tag(&self, t: TyId, tag: &[Write]) -> EResult<()> {
         if !self.data.validity.run.values {
             return Ok(());
         }
+        if tag.iter().any(Write::is_uninit) {
+            return Err(Stop::Fault(UNINIT));
+        }
+        let tag = bits_of(tag);
         let (adts, layouts) = (&self.typed.adts, &self.typed.layouts);
         let a = adts.of_ty(&self.typed.types, t).ok_or(Stop::Unsupported)?;
         let a = &adts.adts[a as usize];
@@ -314,7 +321,11 @@ impl Lower<'_> {
                 at,
                 ty,
                 meta,
+                exclusive,
             } = referent;
+            if exclusive && !(self.is_static(def) && self.static_mutable(def)) {
+                return Err(READ_ONLY);
+            }
             if let Target::Static(d) = self.data.targets[target as usize] {
                 // A mutable static's content is the program's.
                 if !follow || self.static_mutable(d) || self.static_interior(d) {
@@ -525,7 +536,7 @@ impl Lower<'_> {
             TyKind::Prim(_) => self.check_scalar_value(image, t, at),
             TyKind::Pattern { base, pat } => {
                 if pat == ty::NOT_NULL {
-                    if image.full && image.range(at, at + self.word_size()).is_empty() {
+                    if image.full && self.null_at(image, at) {
                         return Err(INVALID_RANGE);
                     }
                     return self.check(image, base, (at, meta), found);
@@ -539,25 +550,18 @@ impl Lower<'_> {
                 Ok(())
             }
             TyKind::Pointer { pointee, .. } => self.check_pointer(image, pointee, at).map(|_| ()),
-            TyKind::Reference { referent, .. } => {
-                let meta = self.check_pointer(image, referent, at)?;
-                let size = layout.size;
-                let value = image.window(at, size);
-                let valid = self.check_reference_value(t, &value);
-                let valid = valid.and_then(|()| self.check_inhabited(referent, meta));
-                if let Err(Stop::Fault(message)) = valid {
-                    return Err(message);
-                }
-                let word = value.iter().find(|w| w.offset == 0);
-                if let Some((target, at)) = word.and_then(Write::target) {
-                    found.push(Referent {
-                        target,
-                        at,
-                        ty: types.find_erased(referent).unwrap_or(referent),
-                        meta,
-                    });
-                }
-                Ok(())
+            TyKind::Reference {
+                referent, mutable, ..
+            } => self.check_safe_pointer(image, (referent, mutable), at, found),
+            // A box's pointer is what its first field wraps, and its referent
+            // no other value's.
+            TyKind::Adt { def, targs, .. } if def == self.k.owned_box_def() => {
+                let &[boxed, allocator, ..] = types.list(targs) else {
+                    return Ok(());
+                };
+                self.check_safe_pointer(image, (boxed, true), at + layouts.offset(t, 0), found)?;
+                let at = at + layouts.offset(t, 1);
+                self.check(image, allocator, (at, NO_LEN), found)
             }
             TyKind::Function { .. } => {
                 let word = image.range(at, at + self.word_size());
@@ -565,8 +569,8 @@ impl Lower<'_> {
                     .first()
                     .filter(|w| w.offset == at)
                     .and_then(Write::target);
-                match target.map(|(t, _)| &self.data.targets[t as usize]) {
-                    Some(Target::Function(_)) => Ok(()),
+                match target.map(|(t, offset)| (&self.data.targets[t as usize], offset)) {
+                    Some((Target::Function(_), 0)) => Ok(()),
                     _ if !image.full => Ok(()),
                     _ => Err(INVALID_FUNCTION),
                 }
@@ -736,6 +740,59 @@ impl Lower<'_> {
         }
     }
 
+    /// Checks the reference (`mutable` or shared) or box to a `referent` at
+    /// `at`, adding what it leads to to `found`.
+    fn check_safe_pointer(
+        &self,
+        image: &Image,
+        (referent, mutable): (TyId, bool),
+        at: u64,
+        found: &mut Vec<Referent>,
+    ) -> Checked {
+        let types = &self.typed.types;
+        let meta = self.check_pointer(image, referent, at)?;
+        let words = if types.is_thin(referent) { 1 } else { 2 };
+        let value = image.window(at, words * self.word_size());
+        let valid = self.check_reference_value((referent, mutable), &value);
+        let valid = valid.and_then(|()| self.check_inhabited(referent, meta));
+        if let Err(Stop::Fault(message)) = valid {
+            return Err(message);
+        }
+        let Some(word) = value.iter().find(|w| w.offset == 0) else {
+            return Ok(());
+        };
+        let Some((target, at)) = word.target() else {
+            return Ok(());
+        };
+        let mut exclusive = false;
+        if mutable && image.full && self.object_shape(target).is_ok_and(|(size, _)| size > 0) {
+            match self.data.targets[target as usize] {
+                Target::Static(d) if self.static_mutable(d) || self.static_interior(d) => {}
+                // (What only shared references lead to is no mutable static's
+                // to change either.)
+                Target::Object(..) if !word.permit().writes_nothing() => exclusive = true,
+                _ => return Err(READ_ONLY),
+            }
+        }
+        found.push(Referent {
+            target,
+            at,
+            ty: types.find_erased(referent).unwrap_or(referent),
+            meta,
+            exclusive,
+        });
+        Ok(())
+    }
+
+    /// Whether the pointer at `at` is or may be null.
+    fn null_at(&self, image: &Image, at: u64) -> bool {
+        match image.range(at, at + self.word_size()) {
+            [] => true,
+            [w] => (w.target()).is_some_and(|(t, at)| matches!(self.may_be_null(t, at), Ok(true))),
+            _ => false,
+        }
+    }
+
     /// Checks the words of a pointer to `pointee` at `at`: its metadata.
     fn check_pointer(&self, image: &Image, pointee: TyId, at: u64) -> Checked<u64> {
         let wide = !self.typed.types.is_thin(pointee);
@@ -748,17 +805,24 @@ impl Lower<'_> {
             return Ok(NO_LEN);
         }
         let word = image.range(at + word_size, at + size);
-        let meta = match word.first() {
-            Some(w) if word.len() == 1 && w.offset == at + word_size && w.width() == word_size => {
-                w.meta()
-            }
-            _ => bits_of(&image.window(at + word_size, word_size)) as u64,
-        };
-        let object = self.meta_ty(pointee) == crate::lowered::Ty::Ptr;
-        match object == self.table_type(meta).is_some() {
-            true => Ok(meta),
-            false if object => Err(INVALID_TABLE),
-            false => Err(POINTER_BYTES),
+        let whole = (word.first())
+            .filter(|w| word.len() == 1 && w.offset == at + word_size && w.width() == word_size);
+        let tail = self.typed.adts.sized_tail(&self.typed.types, pointee);
+        if !matches!(self.typed.types.kind(tail), TyKind::Dynamic { .. }) {
+            return match word.iter().any(|w| w.pointer_bytes().is_some()) {
+                true => Err(POINTER_BYTES),
+                false => Ok(match whole {
+                    Some(w) => w.meta(),
+                    None => bits_of(&image.window(at + word_size, word_size)) as u64,
+                }),
+            };
+        }
+        let table = whole.filter(|w| w.target().is_some_and(|(_, addend)| addend == 0));
+        match table.map(Write::meta) {
+            Some(meta) if self.table_type(meta).is_none() => Err(INVALID_TABLE),
+            Some(meta) if !self.is_table_of(meta, tail) => Err(super::constplace::OTHER_TABLE),
+            Some(meta) => Ok(meta),
+            None => Err(INVALID_TABLE),
         }
     }
 
@@ -812,7 +876,9 @@ impl Lower<'_> {
         let tag = at + u64::from(layout.tag_offset);
         let tag = super::image::window(writes, tag, size)?;
         if layout.flags & NULL_CARRIER != 0 {
-            return Some(self.carried_variant(layout.tag, &tag, layouts.carrier(t)?));
+            return self
+                .carried_variant(layout.tag, &tag, layouts.carrier(t)?)
+                .ok();
         }
         let bits = bits_of(&tag);
         let mask = super::consteval::mask(size as u32);

@@ -407,12 +407,16 @@ impl Lower<'_> {
     /// (`Lower::dst_size_align` at compile time).
     fn ev_value_shape(&self, t: TyId, ptr: &[Write]) -> EResult<(u64, u64)> {
         let meta = ptr.iter().find(|w| w.offset == self.word_size());
-        self.referent_shape(t, meta.map_or(0, Write::meta))
-            .ok_or(Stop::Unsupported)
+        let meta = meta.map_or(0, Write::meta);
+        let shape = self.referent_shape(t, meta);
+        if !self.typed.types.is_sized(t) {
+            self.check_meta(t, meta, shape.map(|(size, _)| size))?;
+        }
+        shape.ok_or(Stop::Unsupported)
     }
 
     /// Whether `distance` is an `isize`.
-    fn is_distance(&self, distance: i128) -> bool {
+    pub(super) fn is_distance(&self, distance: i128) -> bool {
         match self.word_size() {
             4 => i32::try_from(distance).is_ok(),
             _ => i64::try_from(distance).is_ok(),
