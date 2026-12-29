@@ -145,6 +145,7 @@ pub fn check_written(linter: &mut Linter<'_>) -> LResult<Vec<(u32, NodeId)>> {
 /// and the text that the crate's own levels decide about.
 pub fn check_names(linter: &mut Linter<'_>, nodes: &[(u32, NodeId)]) -> LResult<()> {
     super::textflow::check(linter)?;
+    super::linkage::check_removed_tails(linter)?;
     super::names::check_options(linter)?;
     for &(file, node) in nodes {
         super::names::check(linter, file, node)?;

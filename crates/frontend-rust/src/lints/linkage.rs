@@ -30,6 +30,7 @@ use super::nativelibs::{self, Stated};
 use super::{LResult, Lint, LintError, Linter};
 use crate::attr::{AttrInput, AttrItem, Safety};
 use crate::configuration::Platform;
+use crate::edition::Edition;
 use crate::literal::Literal;
 use crate::lowered::hostimport;
 use crate::metadata::link::{NativeLibrary, When};
@@ -520,6 +521,65 @@ fn variadic(k: &crate::names::Crate, file: u32, sig: crate::syntax::FnSig) -> Op
     let ast = &k.files[file as usize].ast;
     let last = NodeId::from_index(*ast.list(sig.params).last()?);
     crate::types::foreign::is_variadic_param(ast, last).then_some(last)
+}
+
+/// Reports the functions that configuration removes and whose variadic tail
+/// has no pattern, at the crate's levels: rustc's parser does, which knows no
+/// attribute yet. A foreign function's tail needs none, nor does that of a
+/// trait's function in edition 2015.
+pub(super) fn check_removed_tails(linter: &mut Linter<'_>) -> LResult<()> {
+    let k = linter.k;
+    let mut found = Vec::new();
+    for (file, source) in (0u32..).zip(&k.files) {
+        let ast = &source.ast;
+        if !ast.variadics || source.configured.disabled.is_empty() {
+            continue;
+        }
+        let state = &linter.expanded.state;
+        let exempt = |item: &Item, at: u32| match item.kind {
+            ItemKind::ExternBlock { items, .. } => Some(items),
+            ItemKind::Trait { items, .. } => {
+                (state.edition_at(k, file, at) == Edition::E2015).then_some(items)
+            }
+            _ => None,
+        };
+        let items = |node: &syntax::Node| match node.kind {
+            Kind::Item(id) => Some(ast.item(id)),
+            _ => None,
+        };
+        let mut skipped: FxMap<u32, ()> = FxMap::default();
+        for node in ast.nodes() {
+            if let Some(members) = items(node).and_then(|item| exempt(item, node.span.lo)) {
+                for &raw in ast.list(members) {
+                    let member = super::targets::owned(ast, NodeId::from_index(raw));
+                    skipped.insert(member.index(), ());
+                }
+            }
+        }
+        for at in source.configured.disabled.iter().cloned().flatten() {
+            let Some(item) = items(ast.node(NodeId::from_index(at))) else {
+                continue;
+            };
+            if let ItemKind::Function(sig) = item.kind
+                && !skipped.contains_key(&at)
+                && let Some(tail) = variadic(k, file, sig)
+                && matches!(ast.node(tail).kind, Kind::Variadic)
+            {
+                found.push((file, ast.node(tail).span.lo));
+            }
+        }
+    }
+    if found.is_empty() {
+        return Ok(());
+    }
+    found.sort_unstable();
+    found.dedup();
+    let levels = linter.levels(k.root_def)?;
+    for (file, at) in found {
+        let error = LintError::new(file, at, VARIADIC_UNNAMED);
+        linter.report(&levels, Lint::VarargsWithoutPattern, error)?;
+    }
+    Ok(())
 }
 
 /// The rules of function `def` with the variadic `tail`: `extern "C"` or

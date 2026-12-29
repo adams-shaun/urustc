@@ -50,7 +50,9 @@ stays a type of its own.
 A [function you define](../../validation/suite/rust-ffi/tests/spec/hosted-variadic-definitions/main.rs)
 with a tail is `unsafe extern "C"` or `"C-unwind"`, and the tail has a pattern
 (`_: ...`). Other conventions are left to naked functions, whose
-assembly finds the arguments itself. A variadic method
+assembly finds the arguments itself. The tail takes a pattern even in a
+function that is [configured out](../../validation/suite/rust-ffi/tests/spec/hosted-removed-variadic-functions/main.rs):
+the parser reports it, at the crate's levels. A variadic method
 [keeps its trait from having objects](../../validation/suite/rust-ffi/tests/spec/hosted-variadic-method-object-reject/main.rs)
 unless it asks for `Self: Sized`.
 

@@ -94,9 +94,8 @@ lints! {
     UnreachableCode = "unreachable_code", Allow;
     /// Warn on rustc's command line ([`super::naming`]).
     NonCamelCaseTypes = "non_camel_case_types", Allow;
-    /// Known but not reported: a function defined with a bare `...` is an
-    /// error ([`super::linkage`]), and rustc's lint adds those that expansion
-    /// discards.
+    /// The functions that configuration removes; one that stays is an error
+    /// ([`super::linkage`]).
     VarargsWithoutPattern = "varargs_without_pattern", Deny;
     /// Typing reports the arguments as it reaches them, [`super::unsafeops`].
     LateBoundLifetimeArguments = "late_bound_lifetime_arguments", Warn;
