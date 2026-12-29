@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-types-beside-divergence/main.rs",
+  "source_sha256": "a480fc6ad5e5e7d970a2138b5acff68b8bda0bcbed72c337f1195ab72f96f47a",
+  "opponents": [
+    {
+      "cfg": "other_value",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "no_type",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "bound",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    }
+  ],
+  "stdout": "7 1\n(0, \"none\") (1, \"one\") (2, \"two\") (3, \"many\")\n[(0,)] [] [(5,)]\n"
+}

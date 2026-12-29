@@ -359,6 +359,10 @@ impl Body<'_, '_> {
                 {
                     self.only_value(node, (body, t));
                 }
+                // (As in [`Self::join`], the other arms may leave it open.)
+                if !nevers.is_empty() {
+                    self.inf.mark_diverging(t);
+                }
                 for body in nevers {
                     self.adjust(body, super::AdjustKind::Never, t);
                 }

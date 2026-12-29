@@ -798,6 +798,9 @@ impl Body<'_, '_> {
             if never_b {
                 self.adjust(b, AdjustKind::Never, t);
             }
+            // The other branch may leave its type open (`z()` of `fn z<T>()
+            // -> T`): it is `!` unless something decides it.
+            self.inf.mark_diverging(t);
             return Ok(t);
         }
         // The expected pointer can hold what neither branch's own can: a

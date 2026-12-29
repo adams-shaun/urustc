@@ -8,7 +8,7 @@
 
 use super::AdjustKind;
 use super::body::{Body, Expect, PFact};
-use super::infer::{Shape, T, View};
+use super::infer::{Shape, T, VarKind, View};
 use super::storagefields::{FieldValue, LiteralListing};
 use super::ty::{self, List, Region, TyKind};
 use super::{INCOMPATIBLE, TResult};
@@ -308,7 +308,13 @@ impl Body<'_, '_> {
                         self.sem.inferred_element = true;
                     }
                     let t = self.inf.shallow(t);
-                    if self.cx.semantics {
+                    if self.diverges(item, t) {
+                        // One that diverges takes any type, which the
+                        // other tuples it meets may decide.
+                        let open = self.inf.new_var(VarKind::General);
+                        self.coerce(item, t, open)?;
+                        open
+                    } else if self.cx.semantics {
                         self.binder_regions_value(t);
                         self.declared_constant_element(node, item, t).unwrap_or(t)
                     } else if self.is_never(t) || self.built_aggregate(item) {

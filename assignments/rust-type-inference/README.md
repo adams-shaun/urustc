@@ -87,6 +87,11 @@ The code after such an expression is unreachable but still needs its types.
 `x.clone()`, then [the call is one on `!`](../../validation/suite/rust-type-inference/tests/spec/hosted-diverging-receivers/main.rs).
 Report `method_call_on_diverging_infer_var` at the method's name.
 
+The same holds for [the value beside a diverging one](../../validation/suite/rust-type-inference/tests/spec/hosted-types-beside-divergence/main.rs):
+in `if done { return } else { make() };` nothing decides what the generic
+`make` returns, and it is `!`. An element of a tuple that diverges is open too,
+so that `(return, "a")` joins `(1, "b")`.
+
 Coercions include never-to-expected-type and function-item reification at an
 expected function-pointer type. Compatible different function items can join
 in `if` expressions. So can [two instances of one function](../../validation/suite/rust-type-inference/tests/spec/hosted-item-joins/main.rs)
