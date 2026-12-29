@@ -215,16 +215,26 @@ impl Drop for HostMallocBlock {
     }
 }
 
-/// WASI implements POSIX strerror_r. Storage includes an extra terminator byte.
-/// The result is the committed text length and the next window size.
-/// When a static message does not fit, its contents are not published.
+/// POSIX strerror_r, as macOS and WASI have it. Storage includes an extra
+/// terminator byte. The result is the committed text length and the next
+/// window size. When a message does not fit, its contents are not published.
 #[cfg(not(target_os = "linux"))]
 pub fn errno_window(code: c_int, storage: &mut [u8]) -> (usize, usize) {
+    const DOES_NOT_FIT: c_int = if cfg!(target_os = "wasi") { 68 } else { 34 };
     let window = storage.len().checked_sub(1).expect("missing terminator");
-    // SAFETY: WASI libc writes at most window bytes into the live buffer.
+    // SAFETY: libc writes at most window bytes into the live buffer.
     let status = unsafe { strerror_r(code, storage.as_mut_ptr().cast(), window) };
-    if status != 0 {
+    if status == DOES_NOT_FIT {
         return (0, window.saturating_mul(2).max(1));
+    }
+    if status != 0 {
+        // No window makes a message for a number the system does not know.
+        let message = format!("Unknown error {code}");
+        if message.len() > window {
+            return (0, message.len());
+        }
+        storage[..message.len()].copy_from_slice(message.as_bytes());
+        return (message.len(), window);
     }
     (
         storage.iter().position(|&b| b == 0).unwrap_or(window),
