@@ -130,7 +130,8 @@ pub fn check_written(linter: &mut Linter<'_>) -> LResult<Vec<(u32, NodeId)>> {
         let output = state.files[file as usize].src_len;
         for removed in &source.configured.disabled {
             for node in removed.clone().map(NodeId::from_index) {
-                if source.ast.node(node).span.lo < output {
+                let around = source.ast.node(node);
+                if matches!(around.kind, Kind::Attributed { .. }) && around.span.lo < output {
                     attributes.clear();
                     attributes.extend(written.captures(node));
                     written.check(&attributes)?;

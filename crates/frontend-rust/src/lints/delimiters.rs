@@ -191,7 +191,7 @@ impl<'a> Finder<'_, 'a> {
     fn is_suspect(&mut self) -> bool {
         let before = self.found.len();
         let is_suspect = (0..).zip(self.ast().nodes()).any(|(at, node)| {
-            // (Most nodes are of these kinds.)
+            // (Most nodes are of these kinds, for which there is no rule.)
             let is_idle = matches!(
                 node.kind,
                 Kind::Name
@@ -200,6 +200,20 @@ impl<'a> Finder<'_, 'a> {
                     | Kind::Field { .. }
                     | Kind::Unary { .. }
                     | Kind::Group(_)
+                    | Kind::Attributed { .. }
+                    | Kind::Statement { semi: true, .. }
+                    | Kind::Block { tail: None, .. }
+                    | Kind::Binding { sub: None, .. }
+                    | Kind::Wildcard
+                    | Kind::Tuple(_)
+                    | Kind::Array(_)
+                    | Kind::Struct { .. }
+                    | Kind::FieldInit { .. }
+                    | Kind::StructPattern { .. }
+                    | Kind::Bound { .. }
+                    | Kind::Expansion { .. }
+                    | Kind::MethodName { .. }
+                    | Kind::Receiver { .. }
             );
             if !is_idle {
                 self.node(NodeId::from_index(at));
