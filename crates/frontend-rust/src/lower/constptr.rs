@@ -348,7 +348,7 @@ impl Lower<'_> {
             return Ok(true);
         }
         let (size, align) = self.object_shape(target)?;
-        Ok(addend > size && addend % align == 0)
+        Ok(addend > size && addend.is_multiple_of(align))
     }
 
     /// How many elements of type `t` pointer `to` is past `from`, for
