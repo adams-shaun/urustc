@@ -167,6 +167,9 @@ lints! {
     /// [`super::asmlabels`].
     NamedAsmLabels = "named_asm_labels", Deny;
     BinaryAsmLabels = "binary_asm_labels", Deny;
+    /// Typing reports them, [`super::unsafeops`].
+    PatternsInFnsWithoutBody = "patterns_in_fns_without_body", Deny;
+    InvalidTypeParamDefault = "invalid_type_param_default", Deny;
     /// [`super::targets`].
     UnusedDocComments = "unused_doc_comments", Warn;
 }
@@ -221,6 +224,8 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::SemicolonInExpressionsFromNonLocalMacros,
             Lint::InvalidMacroExportArguments,
             Lint::IllFormedAttributeInput,
+            Lint::PatternsInFnsWithoutBody,
+            Lint::InvalidTypeParamDefault,
         ],
         "rust_2018_compatibility" => &[Lint::AnonymousParameters],
         // The reference's group of its edition-2021 lints, the or patterns

@@ -83,6 +83,7 @@ pub(super) fn node_levels(
     let ast = &source.ast;
     let mut path = Vec::new();
     let mut at = target.index();
+    path.extend(ast.settled_wrapper(target));
     while let Some(&up) = parent.get(&at) {
         if up == root.index() {
             break;
@@ -93,6 +94,7 @@ pub(super) fn node_levels(
         ) {
             path.push(NodeId::from_index(up));
         }
+        path.extend(ast.settled_wrapper(NodeId::from_index(up)));
         at = up;
     }
     // The scopes' expectations took their levels when evaluated.

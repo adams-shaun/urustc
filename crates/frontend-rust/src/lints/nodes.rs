@@ -66,6 +66,9 @@ impl Nodes {
                 break def;
             }
             let up = unit.parent.get(&at.index()).copied();
+            // (That of a parameter whose list is settled is no parent.)
+            let settled = ast.settled_wrapper(at);
+            attributed.extend(settled.filter(|around| up != Some(around.index())));
             if let Kind::Attributed { .. } = ast.node(at).kind {
                 // A function's inner attributes are among its own.
                 let is_body = up.is_some_and(|up| {

@@ -239,8 +239,7 @@ impl Body<'_, '_> {
     /// crate a rustc command line compiles, an error in a course mode
     /// unless its lints are capped.
     fn overflows(&mut self, node: NodeId, message: &'static str) -> TResult<()> {
-        let session = self.cx.expansion.config.session.as_ref();
-        if session.is_some_and(|s| s.krate == self.cx.k.crate_of_file(self.file)) {
+        if self.cx.is_command_line_file(self.file) {
             let site = super::foreign::UnsafeLint {
                 file: self.file,
                 def: self.def,

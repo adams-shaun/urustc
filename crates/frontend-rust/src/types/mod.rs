@@ -2731,6 +2731,12 @@ pub enum SiteLint {
     /// The statement (`true`) or tail expression after control has left
     /// its block (`unreachable_code`).
     Unreachable(bool),
+    /// A `mut` parameter of a method without a body
+    /// (`patterns_in_fns_without_body`).
+    BodilessPattern,
+    /// The default of a function's or an impl's type parameter
+    /// (`invalid_type_param_default`).
+    ParameterDefault,
 }
 
 /// The reporter of the lints typing finds at their sites: a site
@@ -2817,6 +2823,35 @@ impl Cx<'_> {
             true => self.site_lint(site, SiteLint::Deprecated(target)),
             false => Ok(()),
         }
+    }
+
+    /// Reports `lint` at `node` of item `def`, whose node is `root`, if a
+    /// rustc command line compiles its file: `false` elsewhere, where it is
+    /// an error.
+    pub(crate) fn item_lint(
+        &mut self,
+        (file, def, root): (u32, u32, NodeId),
+        (node, offset): (NodeId, u32),
+        lint: SiteLint,
+    ) -> TResult<bool> {
+        if !self.is_command_line_file(file) {
+            return Ok(false);
+        }
+        let site = foreign::UnsafeLint {
+            file,
+            def,
+            root: root.index(),
+            node: node.index(),
+            offset,
+        };
+        self.site_lint(site, lint)?;
+        Ok(true)
+    }
+
+    /// Whether a rustc command line compiles the crate of `file`.
+    pub(crate) fn is_command_line_file(&self, file: u32) -> bool {
+        let session = self.expansion.config.session.as_ref();
+        session.is_some_and(|session| session.krate == self.k.crate_of_file(file))
     }
 
     /// Reports `lint` at `site`, once per node.

@@ -1497,6 +1497,15 @@ impl Ast {
         (entry, wrapped.then_some(wrapper))
     }
 
+    /// The attributes' node of a parameter that [`Ast::settle_params`]
+    /// unwrapped.
+    pub(crate) fn settled_wrapper(&self, node: NodeId) -> Option<NodeId> {
+        match self.node(node).kind {
+            Kind::Parameter { .. } | Kind::Generic(_) => self.param_wrapper(node).1,
+            _ => None,
+        }
+    }
+
     /// Whether `node` is a call argument with attributes, which
     /// configuration may remove.
     pub(crate) fn is_attributed_arg(&self, node: NodeId) -> bool {

@@ -36,7 +36,7 @@ const INHERENT_WF: &str = "inherent implementation target must be well-formed";
 impl Cx<'_> {
     /// A trait member's qualifiers and, without a body, its parameter
     /// patterns.
-    pub(super) fn check_member_header(&self, method: u32) -> TResult<()> {
+    pub(super) fn check_member_header(&mut self, method: u32) -> TResult<()> {
         let (file, node, item) = self.item_of(method);
         let ItemKind::Function(sig) = item.kind else {
             return Ok(());
@@ -55,7 +55,8 @@ impl Cx<'_> {
         if sig.body.is_some() {
             return Ok(());
         }
-        let source = &self.k.files[file as usize];
+        let k = self.k;
+        let source = &k.files[file as usize];
         let ast = &source.ast;
         for &raw in ast.list(sig.params) {
             let Kind::Parameter { pat, ty } = ast.node(NodeId::from_index(raw)).kind else {
@@ -69,6 +70,18 @@ impl Cx<'_> {
                     sub,
                 } => {
                     let is_self = &source.text[name.range()] == "self";
+                    let place = ast.node(pat).span.lo;
+                    if mutable
+                        && !by_ref
+                        && sub.is_none()
+                        && self.item_lint(
+                            (file, method, node),
+                            (node, place),
+                            super::SiteLint::BodilessPattern,
+                        )?
+                    {
+                        continue;
+                    }
                     if mutable && is_self {
                         return Err(self.error(file, pat, REQUIRED_MUT_RECEIVER));
                     }

@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-idle-parameter-defaults/main.rs",
+  "source_sha256": "a811fe0474ea75dab047418261543224869c9dd66ad1acf38290466fac603686",
+  "opponents": [
+    {
+      "cfg": "function",
+      "oracle": "defaults for generic parameters are not allowed here"
+    },
+    {
+      "cfg": "method",
+      "oracle": "defaults for generic parameters are not allowed here"
+    },
+    {
+      "cfg": "implementation",
+      "oracle": "defaults for generic parameters are not allowed here"
+    },
+    {
+      "cfg": "associated",
+      "oracle": "associated type parameters cannot have defaults"
+    },
+    {
+      "cfg": "constant",
+      "oracle": "function generic parameters cannot have defaults"
+    },
+    {
+      "cfg": "unknown",
+      "oracle": "unresolved type name"
+    },
+    {
+      "cfg": "weakened",
+      "oracle": "forbidden invalid_type_param_default lint cannot be weakened"
+    }
+  ],
+  "stdout": "0 a\n(1, 2)\n['b']\n"
+}

@@ -31,6 +31,8 @@ pub const CONTRACT: &str = "associated family definition does not satisfy the de
 pub const METHOD_CONTRACT: &str = "implementation method lifetime contract does not satisfy trait: required lifetime does not outlive its target";
 pub const LIFETIME_CONTRACT: &str = "associated family lifetime contract is not satisfied: required lifetime does not outlive its target";
 
+const DEFAULT: &str = "associated type parameters cannot have defaults";
+
 /// One family: a generic associated type declaration or definition.
 #[derive(Clone, Debug, Default)]
 pub struct Family {
@@ -169,6 +171,11 @@ impl Cx<'_> {
         }
         let prefix: Vec<ParamDecl> = self.params_of(parent).to_vec();
         self.declare_params_after(def, &prefix)?;
+        let own = self.params_of(def).iter().skip(prefix.len());
+        if let Some(param) = own.into_iter().find(|param| param.default != super::NONE) {
+            let (file, _, _) = self.item_of(def);
+            return Err(self.error(file, NodeId::from_index(param.node), DEFAULT));
+        }
         // Its shape is known before its contract lowers: a header's
         // constraint may apply it (`trait A: F<Out<u8> = u8>`).
         let regions = super::generics::declared_lifetimes(self.k, def);

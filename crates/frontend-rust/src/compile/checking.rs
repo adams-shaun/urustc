@@ -145,6 +145,14 @@ pub(super) fn type_crate(
                     lints::unsafeops::single_float(linter, &mut site_bodies, site)
                         .map_err(static_type_error)
                 }
+                (types::SiteLint::BodilessPattern, _) => {
+                    lints::unsafeops::bodiless_pattern(linter, &mut site_bodies, site)
+                        .map_err(static_type_error)
+                }
+                (types::SiteLint::ParameterDefault, _) => {
+                    lints::unsafeops::parameter_default(linter, &mut site_bodies, site)
+                        .map_err(static_type_error)
+                }
                 (types::SiteLint::Unreachable(statement), _) => {
                     lints::unreachable::report(linter, &mut site_bodies, site, statement)
                         .map_err(static_type_error)

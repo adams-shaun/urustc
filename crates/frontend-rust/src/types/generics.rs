@@ -167,7 +167,7 @@ impl Cx<'_> {
     /// `prefix` (a member's parameters follow its trait's or impl's,
     /// whose indices they continue).
     pub(super) fn declare_params_after(&mut self, def: u32, prefix: &[ParamDecl]) -> TResult<()> {
-        let (file, _, item) = self.item_of(def);
+        let (file, owner, item) = self.item_of(def);
         if item.generics == crate::syntax::ListId::EMPTY && prefix.is_empty() {
             return Ok(());
         }
@@ -200,12 +200,23 @@ impl Cx<'_> {
                 continue;
             }
             typed = true;
-            match g.default {
-                Some(_) if kind == DefKind::Function => {
-                    return Err(self.error(file, node, FN_DEFAULT));
-                }
-                Some(_) if kind == DefKind::SelfType => {
-                    return Err(self.error(file, node, IMPL_DEFAULT));
+            let mut default = g.default;
+            match default {
+                Some(_) if matches!(kind, DefKind::Function | DefKind::SelfType) => {
+                    let place = (node, ast.node(node).span.lo);
+                    let lint = super::SiteLint::ParameterDefault;
+                    if g.kind == GenericKind::Const
+                        || !self.item_lint((file, def, owner), place, lint)?
+                    {
+                        let message = match kind {
+                            DefKind::Function => FN_DEFAULT,
+                            _ => IMPL_DEFAULT,
+                        };
+                        return Err(self.error(file, node, message));
+                    }
+                    // (It does nothing.)
+                    default = None;
+                    defaulted = true;
                 }
                 Some(_) => defaulted = true,
                 None if defaulted => return Err(self.error(file, node, DEFAULT_ORDER)),
@@ -241,7 +252,7 @@ impl Cx<'_> {
                 term,
                 ty,
                 node: node.index(),
-                default: g.default.map_or(NONE, NodeId::index),
+                default: default.map_or(NONE, NodeId::index),
             });
             self.out.param_defaults.push(NONE);
             index += 1;

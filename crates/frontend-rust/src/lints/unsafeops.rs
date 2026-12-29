@@ -19,6 +19,8 @@ use crate::types::foreign::{BodyLint, UnsafeLint};
 const UNSAFE_OP: &str = "unsafe operation in unsafe function requires an explicit unsafe block";
 const LEAKING: &str = "conflicting implementations but for bound lifetimes";
 const NEVER_RECEIVER: &str = "method call on a diverging inference variable";
+const BODILESS_PATTERN: &str = "patterns aren't allowed in functions without bodies";
+const PARAMETER_DEFAULT: &str = "defaults for generic parameters are not allowed here";
 const SINGLE_FLOAT: &str =
     "falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied";
 const BESIDE_LATE: &str =
@@ -92,6 +94,30 @@ pub fn never_receiver(
     let levels = site_levels(linter, bodies, site)?;
     let error = LintError::new(site.file, site.offset, NEVER_RECEIVER);
     linter.report(&levels, Lint::MethodCallOnDivergingInferVar, error)
+}
+
+/// Reports `patterns_in_fns_without_body` at a `mut` parameter of a method
+/// without a body.
+pub fn bodiless_pattern(
+    linter: &mut Linter<'_>,
+    bodies: &mut Bodies,
+    site: &UnsafeLint,
+) -> LResult<()> {
+    let levels = site_levels(linter, bodies, site)?;
+    let error = LintError::new(site.file, site.offset, BODILESS_PATTERN);
+    linter.report(&levels, Lint::PatternsInFnsWithoutBody, error)
+}
+
+/// Reports `invalid_type_param_default` at a type parameter of a function or
+/// an impl.
+pub fn parameter_default(
+    linter: &mut Linter<'_>,
+    bodies: &mut Bodies,
+    site: &UnsafeLint,
+) -> LResult<()> {
+    let levels = site_levels(linter, bodies, site)?;
+    let error = LintError::new(site.file, site.offset, PARAMETER_DEFAULT);
+    linter.report(&levels, Lint::InvalidTypeParamDefault, error)
 }
 
 /// Reports `float_literal_f32_fallback` at an unsuffixed float.

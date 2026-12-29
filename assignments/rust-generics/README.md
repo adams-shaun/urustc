@@ -53,7 +53,11 @@ one simultaneous substitution environment; a default can use earlier parameters.
 Explicit arguments need no unused defaults, but all default declarations still
 need validation. Finite applications such as `type A<T=A<u8>>=T` are valid;
 actual default or alias-body cycles are errors. Ordinary function and impl
-parameters cannot introduce defaults. Alias bounds are checked as declarations,
+parameters cannot introduce defaults. For a type parameter that is the lint
+`invalid_type_param_default`, denied by default: if allowed, such a default
+[decides nothing](../../validation/suite/rust-generics/tests/spec/hosted-idle-parameter-defaults/main.rs).
+The default of a const parameter there, or of an associated type's parameter, is
+always an error. Alias bounds are checked as declarations,
 but do not grant proof assumptions to a caller using the alias. A variant path
 through an alias, such as `A::<u8>::V`, in an expression or a pattern, writes
 the enum's arguments on the alias segment; its variant segment takes none

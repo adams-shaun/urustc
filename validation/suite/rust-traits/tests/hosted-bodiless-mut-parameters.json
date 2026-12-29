@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-bodiless-mut-parameters/main.rs",
+  "source_sha256": "62126d9bfcff6e7b1f472c425d9c0e6aacbebc5d8127e042dc8024cf7872c0a6",
+  "opponents": [
+    {
+      "cfg": "parameter",
+      "oracle": "patterns aren't allowed in functions without bodies"
+    },
+    {
+      "cfg": "receiver",
+      "oracle": "patterns aren't allowed in functions without bodies"
+    },
+    {
+      "cfg": "other_pattern",
+      "oracle": "required trait parameters must be identifiers or wildcards"
+    },
+    {
+      "cfg": "reference",
+      "oracle": "required trait parameters must be identifiers or wildcards"
+    },
+    {
+      "cfg": "foreign",
+      "oracle": "construct is outside the type profile"
+    }
+  ],
+  "stdout": "7 10\n"
+}

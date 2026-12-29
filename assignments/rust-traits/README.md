@@ -30,6 +30,11 @@ method parameters, early/late lifetime distinctions and receiver output elision.
 Check unused methods and reject invalid Self placement, foreign parameters,
 unconstrained impl parameters and invalid parameter defaults.
 
+A parameter of a method without a body is a name or `_`. A `mut` there
+[says nothing](../../validation/suite/rust-traits/tests/spec/hosted-bodiless-mut-parameters/main.rs)
+and is the lint `patterns_in_fns_without_body`, denied by default. Any other
+pattern is an error, as is a `mut` in a foreign function's declaration.
+
 Inside an impl, value-form `Self` selects its actual tuple or unit struct
 constructor, including the impl's type, const and lifetime arguments. It may
 be called or coerced to the matching function pointer. Constructor visibility
