@@ -924,6 +924,13 @@ the only reader of one of them, move it out: its result is kept instead of that
 operand. Then the next operation may follow. In `the_parts_too` the operands are
 needed in the loop as well.
 
+In `810-the-cosine-of-a-constant` (`tests/regression/o2`), `sinf` and `cosf` get
+a constant. Compute the result with more precision than an `f32` has, and take
+the nearest `f32`. If the result is so close to the middle between two of them
+that your error could decide, keep the call. Use only operations that give the
+same bits on every machine that may run your compiler, not its math library. An
+infinite angle is an error that the function reports.
+
 In `713-a-value-made-before-a-merged-test`, `first_byte` tests a length for
 zero and then for one. At O3, test it once. The block of the second test
 also makes a pointer that the next block loads through, so keep that value

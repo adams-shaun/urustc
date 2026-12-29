@@ -1,0 +1,45 @@
+declare function @sinf(%x : f32) -> f32 [linkage=c, binding=strong, object=sinf]
+declare function @cosf(%x : f32) -> f32 [linkage=c, binding=strong, object=cosf]
+
+function @of_5_degrees() -> i32 {
+  block ^entry:
+    return i32 1
+}
+function @of_a_third() -> i32 {
+  block ^entry:
+    return i32 1
+}
+function @of_negative() -> i32 {
+  block ^entry:
+    return i32 1
+}
+function @of_many_turns() -> i32 {
+  block ^entry:
+    return i32 1
+}
+function @of_zero() -> i32 {
+  block ^entry:
+    return i32 1
+}
+function @of_near_a_half_turn() -> i32 {
+  block ^entry:
+    return i32 1
+}
+function @of_near_a_quarter_turn() -> i32 {
+  block ^entry:
+    return i32 1
+}
+function @of_negative_zero() -> i32 {
+  block ^entry:
+    return i32 1
+}
+function @of_infinity() -> f32 {
+  block ^entry:
+    %r = call f32 @cosf(INFINITYf)
+    return f32 %r
+}
+function @of_any(%x : f32) -> f32 {
+  block ^entry:
+    %r = call f32 @sinf(%x)
+    return f32 %r
+}

@@ -1,0 +1,21 @@
+# explicit-outcomes
+
+instructions <= 1 in @of_5_degrees
+has(/return i32 1/) in @of_5_degrees
+instructions <= 1 in @of_a_third
+has(/return i32 1/) in @of_a_third
+instructions <= 1 in @of_negative
+has(/return i32 1/) in @of_negative
+instructions <= 1 in @of_many_turns
+has(/return i32 1/) in @of_many_turns
+instructions <= 1 in @of_zero
+has(/return i32 1/) in @of_zero
+instructions <= 1 in @of_near_a_half_turn
+has(/return i32 1/) in @of_near_a_half_turn
+instructions <= 1 in @of_near_a_quarter_turn
+has(/return i32 1/) in @of_near_a_quarter_turn
+instructions <= 1 in @of_negative_zero
+has(/return i32 1/) in @of_negative_zero
+# The library reports the error.
+count(call @cosf) == 1 in @of_infinity
+count(call @sinf) == 1 in @of_any

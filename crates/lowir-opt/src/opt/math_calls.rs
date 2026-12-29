@@ -1,5 +1,6 @@
 use super::function_ir_h::*;
 use super::ir_symbol_model_h::*;
+use super::loop_unrolling_cpp::EMPTY_CONSTANT;
 use super::lowir_builder_cpp::{integer_literal, make_instruction};
 use super::lowir_instruction_h::*;
 use super::lowir_local_kinds_h::{BlockKind, SlotKind};
@@ -8,6 +9,9 @@ use super::lowir_types_h::*;
 use super::passes_h::{FunctionContext, HeldBody, HeldFunction, PassFunction};
 use super::scalar_fold_h::*;
 use crate::compat::{BadAlloc, vector};
+
+#[path = "math_calls/sine_of_constant.rs"]
+mod sine_of_constant;
 
 const kEntryMathEffects: InstId = kNoId - 2;
 const kJoinedMathEffects: InstId = kNoId - 1;
@@ -1133,6 +1137,16 @@ fn nonnegative(body: &FunctionBody, v: Value, depth: u32) -> bool {
     }
 }
 
+/// Turns a call into `by`, an operation of the same type.
+fn replace_call(call: &mut Instruction, by: &Instruction) {
+    call.op = by.op;
+    call.sub = by.sub;
+    call.ops = by.ops;
+    call.extra_count = 0;
+    call.extra_first = 0;
+    call.flags = 0;
+}
+
 // The owning instruction walk copies the call immediately before this demand.
 pub fn simplify_math_call(
     context: &mut FunctionContext,
@@ -1152,16 +1166,37 @@ pub fn simplify_math_call(
             return Ok(false);
         }
         let function = context.program().math_function(call.ops[0].index);
-        if matches!(
-            function,
-            MathFunction::None | MathFunction::Sin | MathFunction::Cos
-        ) {
+        if function == MathFunction::None {
             return Ok(false);
         }
         let body = &mut *context.body;
         let x = body.operands[call.extra_first as usize];
         let t = call.r#type;
         let kind = t.kind();
+        if matches!(function, MathFunction::Sin | MathFunction::Cos) {
+            let mut angle = EMPTY_CONSTANT;
+            if kind != TypeKind::F32
+                || call.extra_count != 1
+                || !literal_constant(body, x, &mut angle)
+                || angle.kind != ValueKind::Float
+                || angle.float_kind != kind
+            {
+                return Ok(false);
+            }
+            let angle = f32::from_bits(angle.bits.low as u32);
+            let Some(result) = sine_of_constant::sine_of_constant(function, angle) else {
+                return Ok(false);
+            };
+            let bits = Literal {
+                low: u64::from(result.to_bits()),
+                high: 0,
+            };
+            let value = literal_value(body, ValueKind::Float, kind, bits)?;
+            let mut copy = make_instruction(Opcode::Copy, t);
+            copy.ops[0] = value;
+            replace_call(&mut body.instructions[id as usize], &copy);
+            return Ok(true);
+        }
         let typed = if x.is(ValueKind::Temp) {
             body.temps[x.index as usize].r#type == t
         } else {
@@ -1262,16 +1297,7 @@ pub fn simplify_math_call(
             }
             _ => return Ok(false),
         }
-        let replaced = &mut body.instructions[id as usize];
-        replaced.op = last.op;
-        replaced.sub = last.sub;
-        replaced.r#type = t;
-        replaced.ops[0] = last.ops[0];
-        replaced.ops[1] = last.ops[1];
-        replaced.ops[2] = last.ops[2];
-        replaced.extra_count = 0;
-        replaced.extra_first = 0;
-        replaced.flags = 0;
+        replace_call(&mut body.instructions[id as usize], &last);
         Ok(true)
     }
 }
