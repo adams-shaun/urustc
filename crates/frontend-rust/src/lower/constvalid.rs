@@ -646,7 +646,13 @@ impl Lower<'_> {
                 return Err(super::constplace::UNINHABITED);
             }
         }
-        if image.fixed && self.is_changing(t) {
+        // (An empty value has nothing that changes, whatever its type.)
+        if image.fixed
+            && self.is_changing(t)
+            && self
+                .referent_shape(t, meta)
+                .is_none_or(|(size, _)| size != 0)
+        {
             return Err(FIXED_CELL);
         }
         match types.kind(t) {

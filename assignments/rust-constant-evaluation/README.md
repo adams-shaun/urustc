@@ -264,7 +264,8 @@ as in another constant's data. A static has storage whatever its size.
 
 A reference to [a cell in read-only memory](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-cells-in-read-only-memory/main.rs)
 is an error, since a write through it is allowed. Only the value tells where
-cells are: an `Option<Cell<u8>>` that is `None` has none.
+cells are: an `Option<Cell<u8>>` that is `None` has none, and neither has a
+`Cell<[u8]>` of length zero.
 
 A constant may refer to another only if that holds no memory that can change.
 For a value of a type parameter, [a `Freeze` bound](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-freeze-bounds/main.rs)

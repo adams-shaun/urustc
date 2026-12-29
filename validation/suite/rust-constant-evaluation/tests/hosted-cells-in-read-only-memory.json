@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-cells-in-read-only-memory/main.rs",
-  "source_sha256": "eb68e49f1dc0527721d36a1776b129c0584df8a8ef3ff978662d81d573054c73",
+  "source_sha256": "bf445a7a62771e89c3c9206c32e5dfadf05a6c6d666ea20db92ea033945f33ab",
   "opponents": [
     {
       "cfg": "SHARED",
@@ -30,7 +30,11 @@
     {
       "cfg": "STATIC",
       "oracle": "constant reference to interior mutable data points to read-only memory"
+    },
+    {
+      "cfg": "SLICE",
+      "oracle": "constant reference to interior mutable data points to read-only memory"
     }
   ],
-  "stdout": "-5\ntrue 0\nfalse 7\n"
+  "stdout": "-5\ntrue 0\nfalse 7\n0 0\n"
 }
