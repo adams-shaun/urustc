@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-no-features-named/main.rs",
+  "source_sha256": "e6887ba91876f90f24d22323002a9a6d83f3442c35eb074324388160bcaa645d",
+  "required_cpu_features": [
+    "sse2"
+  ],
+  "opponents": [
+    {
+      "cfg": "method",
+      "oracle": "target_feature cannot be applied to a safe trait method"
+    },
+    {
+      "cfg": "required",
+      "oracle": "target_feature cannot be applied to a safe trait method"
+    },
+    {
+      "cfg": "named",
+      "oracle": "target feature is invalid or forbidden for this target"
+    }
+  ],
+  "stdout": "2 3\n"
+}

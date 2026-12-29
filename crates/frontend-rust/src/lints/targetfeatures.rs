@@ -16,7 +16,7 @@
 
 use std::collections::hash_map::Entry;
 
-use super::{LResult, LintError, Linter};
+use super::{LResult, Lint, LintError, Linter};
 use crate::attr::AttrInput;
 pub use crate::isa::features::Table;
 use crate::isa::features::{self, Stability};
@@ -59,9 +59,21 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
         if p.unsafe_wrapper {
             return Err(error(p.at, features::FORM));
         }
+        // An empty list requests nothing, but its function has the attribute.
+        let empty = k.hosted
+            && matches!(p.input, AttrInput::Group(group)
+                if super::is_paren(forest, group) && forest.children(group).is_empty());
+        if empty {
+            let levels = linter.levels(p.def)?;
+            let unused = error(p.at, features::EMPTY);
+            linter.report(&levels, Lint::UnusedAttributes, unused)?;
+        }
         let captured = |node: &_| linter.expanded.state.captured_str(p.file, src, node);
-        let requests = features::requests(forest, src, p.input, &captured)
-            .map_err(|e| error(e.at.unwrap_or(p.at), e.message))?;
+        let requests = match empty {
+            true => Vec::new(),
+            false => features::requests(forest, src, p.input, &captured)
+                .map_err(|e| error(e.at.unwrap_or(p.at), e.message))?,
+        };
         for request in &requests {
             for name in request.value.split(',') {
                 let Some(at) = table.index(name) else {

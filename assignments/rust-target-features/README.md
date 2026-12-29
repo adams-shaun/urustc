@@ -34,6 +34,11 @@ register. Look at how each parameter and the result travel, not at their types. 
 Rust function passes these vectors in memory and needs nothing. A call that a
 constant condition rules out isn't checked.
 
+[`#[target_feature()]`](../../validation/suite/rust-target-features/tests/spec/hosted-no-features-named/main.rs)
+names no feature, so its function can be called from anywhere. That is worth a
+warning. It still is an attribute of its function: on x86, reject it like any other
+on a safe method of a trait or of a trait's impl.
+
 [`#[optimize(size)]`, `#[optimize(speed)]` and `#[optimize(none)]`](../../validation/suite/rust-target-features/tests/spec/hosted-optimize-attribute/main.rs)
 ask for a trade-off in one function with a body. Check the single argument and the
 owner, and reject `none` together with `#[inline]`. The attribute is a hint and

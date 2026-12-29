@@ -813,14 +813,6 @@ fn contracts(
             (Some("target_feature"), None, _) if phase == Phase::All => {
                 return error(crate::isa::features::OWNER);
             }
-            (Some("target_feature"), None, _)
-                if k.hosted
-                    && matches!(item.input, AttrInput::Group(group)
-                        if super::is_paren(forest, group) && forest.children(group).is_empty()) =>
-            {
-                let error = unused(crate::isa::features::EMPTY);
-                linter.report(levels, Lint::UnusedAttributes, error)?;
-            }
             // A function body's inner attribute is no function's (the
             // reference's owner, `tf/p/r01`, `k02`).
             (Some("target_feature"), None, _) => {
