@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-idle-braces/main.rs",
+  "source_sha256": "570bf17f3b234db95e28a24ad54ddbd61946c7ad93d562731cd626c6b6677853",
+  "opponents": [
+    {
+      "cfg": "condition",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "repeated",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "argument",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "method",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "assigned",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "returned",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "left_with",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "tail",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "statement",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "index",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "constant",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "length",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "count",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "parameter",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "discriminant",
+      "oracle": "unnecessary braces"
+    },
+    {
+      "cfg": "passed_on",
+      "oracle": "unnecessary braces"
+    }
+  ],
+  "stdout": "6 4\none\n3 3\n[0, 0] 2\n2 3\n3\n"
+}

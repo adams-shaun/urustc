@@ -86,6 +86,10 @@ lints! {
     UngatedAsyncFnTrackCaller = "ungated_async_fn_track_caller", Warn;
     /// [`super::unusedmut`].
     UnusedMut = "unused_mut", Warn;
+    /// [`super::delimiters`].
+    UnusedParens = "unused_parens", Warn;
+    /// [`super::delimiters`].
+    UnusedBraces = "unused_braces", Warn;
     /// What `--check-cfg` does not expect ([`crate::expand::unexpected`]).
     UnexpectedCfgs = "unexpected_cfgs", Warn;
     /// [`super::longeval`].
@@ -227,6 +231,8 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::RepeatedReprs,
             Lint::UnusedDocComments,
             Lint::UnusedMut,
+            Lint::UnusedParens,
+            Lint::UnusedBraces,
         ],
         "unknown_or_malformed_diagnostic_attributes" => &[
             Lint::MisplacedDiagnosticAttributes,

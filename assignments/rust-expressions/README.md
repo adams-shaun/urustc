@@ -81,6 +81,24 @@ ungrouped `||` and range operands. Guard expressions and let scrutinees permit
 unparenthesized struct expressions because `=>` delimits the guard; if/while
 conditions retain their separate struct-expression ambiguity restriction.
 
+Those rules also say which parentheses
+[do nothing](../../validation/suite/rust-expressions/tests/spec/hosted-idle-parentheses/main.rs), which is
+the warning `unused_parens`. It looks at whole conditions, scrutinees, arguments,
+assigned and returned values, block tails and indices, at patterns and at types,
+but not at operands. Report a pair only if the program would keep its meaning
+without it: not around a struct literal or a `return` before a block, a value
+that starts with a block, a braced value before `else`, a range pattern, `mut x`
+below `&`, or `dyn A + B` where the `+` would belong to something else. A macro's
+own parentheses around a value are left alone, and those of its arguments count.
+Keep the group nodes in the tree until this check has run.
+
+`unused_braces` is the same check for
+[a plain block with one expression](../../validation/suite/rust-expressions/tests/spec/hosted-idle-braces/main.rs)
+on one line. It leaves out initializers, scrutinees and arms, where braces have a
+use, and constants that are more than a literal. An argument's block ends the
+life of its temporaries since edition 2024, so there it says nothing if the
+expression has a call or a field access in it.
+
 ### Attributes on expressions
 
 Once items and macros carry attributes, an expression can have them where

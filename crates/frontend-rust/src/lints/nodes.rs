@@ -111,27 +111,39 @@ impl Nodes {
     }
 }
 
+/// The units of the crate that a command line compiles.
+pub(super) fn units(linter: &Linter<'_>) -> Vec<u32> {
+    let k = linter.k;
+    let Some(session) = &linter.expanded.state.config.session else {
+        return Vec::new();
+    };
+    let files = 0..k.files.len() as u32;
+    files
+        .filter(|&file| k.crate_of_file(file) == session.krate)
+        .collect()
+}
+
 /// Calls `visit` on every node that configuration keeps in the units of the
 /// crate that a command line compiles, in source order.
 pub(super) fn visit(linter: &Linter<'_>, mut visit: impl FnMut(u32, NodeId)) {
-    let k = linter.k;
-    let Some(session) = &linter.expanded.state.config.session else {
-        return;
-    };
-    for (file, source) in (0u32..).zip(&k.files) {
-        if k.crate_of_file(file) != session.krate {
+    for file in units(linter) {
+        visit_unit(linter, file, |node| visit(file, node));
+    }
+}
+
+/// Calls `visit` on every node that configuration keeps in unit `file`, in
+/// source order.
+pub(super) fn visit_unit(linter: &Linter<'_>, file: u32, mut visit: impl FnMut(NodeId)) {
+    let source = &linter.k.files[file as usize];
+    let mut stack = vec![source.ast.root()];
+    let mut below = Vec::new();
+    while let Some(node) = stack.pop() {
+        let Some(node) = active(&source.ast, &source.configured, node) else {
             continue;
-        }
-        let mut stack = vec![source.ast.root()];
-        let mut below = Vec::new();
-        while let Some(node) = stack.pop() {
-            let Some(node) = active(&source.ast, &source.configured, node) else {
-                continue;
-            };
-            visit(file, node);
-            below.clear();
-            children(&source.ast, node, &mut below);
-            stack.extend(below.iter().rev());
-        }
+        };
+        visit(node);
+        below.clear();
+        children(&source.ast, node, &mut below);
+        stack.extend(below.iter().rev());
     }
 }

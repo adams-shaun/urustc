@@ -27,6 +27,7 @@ mod catalog;
 pub mod commandline;
 pub mod coroutines;
 pub mod deadcode;
+pub mod delimiters;
 pub mod deprecated;
 pub mod discard;
 pub mod docattrs;
@@ -70,8 +71,8 @@ pub mod uninhabited;
 pub mod unreachable;
 pub mod unsafecode;
 pub mod unsafeops;
-pub mod variantnames;
 pub mod unusedmut;
+pub mod variantnames;
 
 pub use catalog::Lint;
 use catalog::{COUNT, named};

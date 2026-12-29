@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-idle-parentheses/main.rs",
+  "source_sha256": "89976aa1b697fc1b1f6db44eba18bf17a59f9189347e28475aff31d24656bfa9",
+  "opponents": [
+    {
+      "cfg": "condition",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "scrutinee",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "taken_apart",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "iterated",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "argument",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "method",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "initial",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "assigned",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "added",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "returned",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "left_with",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "tail",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "arm",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "index",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "closure",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "constant",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "pattern",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "alternative",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "parameter",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "length",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "named_type",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "bounds",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "bound",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "output",
+      "oracle": "unnecessary parentheses"
+    },
+    {
+      "cfg": "passed_on",
+      "oracle": "unnecessary parentheses"
+    }
+  ],
+  "stdout": "(3, 1, \"made\")\n\"equal\"\nPoint { x: 9, y: 9 }\n6\n[6, 6]\ntrue\n"
+}
