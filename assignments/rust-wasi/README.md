@@ -171,9 +171,9 @@ one function, a table and a struct around a pointer.
 speak the words of LLVM's linker. An argument without a hyphen is an object or an archive to link
 after the crates. Follow `-z stack-size=N` and `--export=NAME`, and refuse each word
 that you don't know. The stack has 1 MiB by default, but a function can have
-[a larger frame](../../validation/suite/wasm32/tests/runtime/500-big-frames.t): compile it, and
-let the test at its start find out whether there is room. A build can bring its own startup file
-and C library: with `-C link-self-contained=no` leave out yours.
+a larger frame: compile it, and let the test at its start find out whether there is room.
+A build can bring its own startup file and C library: with `-C link-self-contained=no`
+leave out yours.
 
 A `cdylib` has no `main`. Link it with `crt1-reactor.o`. The host calls `_initialize` first and
 then any `#[no_mangle]` function:

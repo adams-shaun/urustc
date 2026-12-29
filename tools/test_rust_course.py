@@ -77,7 +77,7 @@ class RustCourse(TestCase):
         for feature, flags, error in [
             ('rust-core-bootstrap', [], 'has no Rust 1.101.0 sources'),
             ('rust-literals', ['--case', 'unknown.rs'], 'no case has that name'),
-            ('rust-moves', ['--hosted-only'], 'has no such checks'),
+            ('rust-tokens', ['--hosted-only'], 'has no such checks'),
             ('rust-literals', [], 'differs'),
         ]:
             with self.subTest(feature=feature, flags=flags), TemporaryDirectory() as tmp:
