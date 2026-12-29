@@ -302,6 +302,7 @@ fn self_const_at(
                 && const_through(k, typed, pred.tref.def, trait_def)
         });
         return bound
+            && family_conditions(k, typed, owner, (assoc, targs), depth)
             && typed.types.list(targs).first().is_some_and(|&subject| {
                 self_const_at(k, typed, owner, (parent, subject), Goal::default(), depth)
             });
@@ -410,6 +411,50 @@ fn owner_ranges(typed: &Typed, owner: u32) -> [(u32, u32); 2] {
             .and_then(|d| traits.pred_range.get(&d).copied())
             .unwrap_or((0, 0)),
     ]
+}
+
+/// Whether the `[const]` (and `const`) bounds that generic associated type
+/// `assoc` has on its parameters hold in `owner`'s const context for its
+/// application to `targs`, whose own bounds they condition: `type A<U>:
+/// [const] Tr where U: [const] Ot`.
+fn family_conditions(
+    k: &Crate,
+    typed: &Typed,
+    owner: u32,
+    (assoc, targs): (u32, super::ty::List),
+    depth: u32,
+) -> bool {
+    let (types, traits) = (&typed.types, &typed.traits);
+    let Some(family) = traits.families.get(&assoc) else {
+        return true;
+    };
+    let formal = match typed.def_ty.get(assoc as usize).map(|&t| types.kind(t)) {
+        Some(TyKind::Projection { targs: formal, .. }) => formal,
+        _ => return true,
+    };
+    let binds: Vec<(TyId, TyId)> = (types.list(formal).iter())
+        .zip(types.list(targs))
+        .map(|(&parameter, &argument)| (parameter, argument))
+        .collect();
+    let (a, b) = family.preds;
+    let mut conditions = (a..b).filter(|&p| pred_constness(k, typed, p) != BOUND_PLAIN);
+    conditions.all(|p| {
+        let pred = traits.preds[p as usize];
+        let Some((&subject, args)) = types.list(pred.tref.targs).split_first() else {
+            return true;
+        };
+        let goal = Goal {
+            args,
+            binds: &binds,
+        };
+        match binds.iter().find(|b| b.0 == subject) {
+            Some(&(_, actual)) => {
+                let goal_of = (pred.tref.def, actual);
+                depth < 64 && self_const_at(k, typed, owner, goal_of, goal, depth + 1)
+            }
+            None => true,
+        }
+    })
 }
 
 /// Whether impl `at`'s `[const]` (and `const`) bounds on its parameters

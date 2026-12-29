@@ -437,6 +437,11 @@ method from receiver lookup. Beside two impls of a trait with a constant,
 settles `T` before the field read; with two such impls the type stays unknown
 (`tests/spec/constants/member-lookup/`).
 
+In a `const fn`, `S::Row::<U>::measure()` calls through the bound of `type
+Row<U>: [const] Measure where U: [const] Measure`. The bound is `[const]` only
+[where the conditions on `U` are](../../validation/suite/rust-trait-solving/tests/spec/hosted-const-conditions-of-families/main.rs).
+With `U: Measure` alone the call is valid at run time and an error in a constant.
+
 A [value path inside a trait impl](../../validation/suite/rust-trait-solving/tests/spec/constants/impl-value-paths/)
 can name an inherent constant that has the same spelling as a trait
 method. For example, `Self::answer` denotes the constant even in the

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-const-conditions-of-families/main.rs",
+  "source_sha256": "926b5b0b0cc40cfe17412e8e9a08e561888087e27e35c8f1a159534e630b9879",
+  "opponents": [
+    {
+      "cfg": "parameter",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "concrete",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "inline",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    }
+  ],
+  "stdout": "10 200 20\n3\n"
+}
