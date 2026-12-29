@@ -804,6 +804,7 @@ impl Walk<'_, '_> {
     ) -> Val {
         let site = self.site;
         let s = self.eval(scrutinee, None);
+        let matched = self.matched(scrutinee, s.place);
         let own = Own {
             expected: None,
             first: self.rx.g.vars,
@@ -836,7 +837,7 @@ impl Walk<'_, '_> {
                 continue;
             };
             self.resume(flow);
-            self.bind_fresh(pat, s.ty, s.place);
+            self.bind_fresh(pat, s.ty, matched);
             if let Some(guard) = guard {
                 self.expr(guard, None);
             }

@@ -94,6 +94,19 @@ impl Walk<'_, '_> {
         )
     }
 
+    /// The place that a pattern matches for the value of `node`, evaluated
+    /// to `place`: what a `ref` binding there borrows. A constant whose value
+    /// needs dropping or whose base has interior mutability is a temporary, as
+    /// a borrow's operand is ([`Walk::borrow`]), and not promoted: `let ref a =
+    /// G(1);` and `match G(1) { ref a => .. }` with `G: Drop`.
+    pub(super) fn matched(&mut self, node: NodeId, place: Place) -> Place {
+        let constant = matches!(place, Place::Const | Place::ConstBase);
+        match constant && (self.drop_base(node) || self.interior_base(node)) {
+            true => Place::Local,
+            false => place,
+        }
+    }
+
     /// Whether a place expression's storage is a local variable (or a
     /// parameter) rather than a temporary.
     pub(super) fn names_variable(&self, mut node: NodeId) -> bool {

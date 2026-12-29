@@ -63,6 +63,78 @@ fn bad() -> &'static std::cell::Cell<u32> {
     cell
 }
 
+/// A value with a destructor is no constant to promote: it is dropped where the
+/// statement ends, whatever borrowed it.
+struct Loud(u8);
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("dropped {}", self.0);
+    }
+}
+const HELD: (Loud, u8) = (Loud(9), 90);
+
+fn dropped(second: bool) {
+    match Loud(1) {
+        ref loud => println!("matched {}", loud.0),
+    }
+    if let Some(ref loud) = Some(Loud(2))
+        && second
+    {
+        println!("held {}", loud.0);
+    } else {
+        println!("passed");
+    }
+    let mut turn = 0;
+    while let (ref loud, 3) = (Loud(3), 3 + turn) {
+        println!("turn {}", loud.0);
+        turn += 1;
+    }
+    match HELD.1 {
+        ref number => println!("beside {number}"),
+    }
+    let ref loud = Loud(4);
+    println!("kept {}", loud.0);
+}
+
+/// A value that holds none is one, though its type has a destructor.
+fn nothing() -> (&'static Option<Loud>, &'static Option<Loud>) {
+    let ref first = None;
+    match None {
+        ref second => (first, second),
+    }
+}
+
+#[cfg(MATCHED)]
+fn bad() -> &'static Loud {
+    match Loud(1) {
+        ref loud => loud,
+    }
+}
+#[cfg(CONDITION)]
+fn bad() -> &'static Loud {
+    if let Some(ref loud) = Some(Loud(1)) { loud } else { loop {} }
+}
+#[cfg(LOOPED)]
+fn bad() -> &'static Loud {
+    while let ref loud = Loud(1) {
+        return loud;
+    }
+    loop {}
+}
+#[cfg(BESIDE)]
+fn bad() -> &'static u8 {
+    match HELD {
+        (_, ref number) => number,
+    }
+}
+#[cfg(MATCHED_CELL)]
+fn bad() -> &'static std::cell::Cell<u32> {
+    match Some(const { std::cell::Cell::new(5) }) {
+        Some(ref cell) => cell,
+        None => loop {},
+    }
+}
+
 /// Writes over what a finished call left on the stack.
 #[inline(never)]
 fn overwrite(with: u32) {
@@ -76,6 +148,10 @@ fn main() {
     println!("{found:?} {first:?}");
     println!("{middle:?}");
     println!("{LAST} {}", MIDDLE[1].0 as u32 + MIDDLE[0].1);
+    let (first, second) = nothing();
+    println!("{} {}", first.is_none(), second.is_none());
+    dropped(false);
+    dropped(true);
     // Each turn has its own storage for what is not promoted.
     for turn in 0..2 {
         let ref mut count = 5;

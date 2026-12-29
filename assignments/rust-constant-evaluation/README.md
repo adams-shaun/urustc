@@ -55,7 +55,10 @@ evaluating checked constant bodies, and inspecting the resulting values.
   A [`ref` binding](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-promoted-bindings/main.rs)
   borrows what its pattern matches. Promote a constant there under the same
   rules, or `let ref last = 2; last` returns a pointer into the frame that the
-  function leaves.
+  function leaves. The rules are the same in a `match`, an `if let` and a
+  `while let`. A value that needs dropping is never promoted, or its destructor
+  does not run: `match Guard(1) { ref guard => .. }` drops the guard after the
+  `match`.
   Arithmetic that overflows is still promoted. The code around it makes the
   check, so the promoted value wraps, and [the amount of a shift](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-promoted-shifts/main.rs)
   is taken modulo the width.

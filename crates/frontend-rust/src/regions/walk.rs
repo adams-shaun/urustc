@@ -1227,19 +1227,8 @@ impl<'r, 'a> Walk<'r, 'a> {
                 },
             },
         };
-        // A constant initializer whose value needs dropping or whose base
-        // has interior mutability is a temporary, as a borrow's operand is
-        // ([`Walk::borrow`]): its `ref` bindings are not promoted (`let
-        // ref a = G(1);` with `G: Drop`).
-        if let Some(init) = stmt.init
-            && matches!(place, Place::Const | Place::ConstBase)
-        {
-            let pa9 = self.rx.typed.node_types[self.file as usize][init.index() as usize];
-            if pa9 != crate::names::NONE && self.rx.typed.layouts.get(pa9).needs_drop()
-                || self.interior_base(init)
-            {
-                place = Place::Local;
-            }
+        if let Some(init) = stmt.init {
+            place = self.matched(init, place);
         }
         self.bind_own(stmt.pat, ty, own.unwrap_or(ty), place);
         if let Some(els) = stmt.els {
@@ -2196,7 +2185,8 @@ impl<'r, 'a> Walk<'r, 'a> {
             // borrowed capture has a pattern-borrow region).
             Kind::LetCondition { pat, value } => {
                 let v = self.eval(value, None);
-                self.bind_fresh(pat, v.ty, v.place);
+                let place = self.matched(value, v.place);
+                self.bind_fresh(pat, v.ty, place);
                 local(self.node_type(node))
             }
             Kind::Closure { .. } => self.closure_value(node),
