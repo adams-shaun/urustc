@@ -1,0 +1,238 @@
+declare global @__external_rtti_vtable____class_type_info [role=rtti_class, binding=strong, object=_ZTVN10__cxxabiv117__class_type_infoE]
+
+declare function @__external_runtime____cxa_allocate_exception(%arg0 : i64) -> ptr [role=eh_allocate_exception, linkage=c, binding=strong, object=__cxa_allocate_exception]
+declare function @__external_runtime____cxa_throw(%arg0 : ptr, %arg1 : ptr, %arg2 : ptr) -> void [return=noreturn, role=eh_throw, linkage=c, binding=strong, object=__cxa_throw]
+declare function @__external_runtime____cxa_begin_catch(%arg0 : ptr) -> ptr [role=eh_begin_catch, linkage=c, binding=strong, object=__cxa_begin_catch]
+declare function @__external_runtime____cxa_end_catch() -> void [role=eh_end_catch, linkage=c, binding=strong, object=__cxa_end_catch]
+
+global @__typeinfo_name__struct_Err [storage=readonly, binding=weak, object=_ZTS3Err] = {
+  i8 51
+  i8 69
+  i8 114
+  i8 114
+  i8 0
+}
+global @__rtti_struct_Err [storage=readonly, binding=weak, object=_ZTI3Err] = {
+  ptr addr @__external_rtti_vtable____class_type_info + 16
+  ptr addr @__typeinfo_name__struct_Err
+}
+global @seen : i64 [binding=internal] = zero
+global @cleaned : i64 [binding=internal] = zero
+
+function @take(%x : i64) -> void [binding=internal, no_inline=yes] {
+  block ^entry:
+    %old = load i64 @seen
+    %turned = binary mul i64 %old, 31
+    %new = binary add i64 %x, %turned
+    store i64 %new, @seen
+    %bad = cmp eq i64 %x, 13
+    branch %bad, ^throw, ^done
+
+  block ^throw:
+    %e = call ptr @__external_runtime____cxa_allocate_exception(8)
+    store i64 -1, %e
+    %info = addr @__rtti_struct_Err
+    call void @__external_runtime____cxa_throw(%e, %info, 0)
+    unreachable
+
+  block ^done:
+    return void
+}
+function @rounds(%x : i64, %y : i64, %n : i64) -> i64 [binding=internal] {
+  block ^entry:
+    jump ^round
+
+  block ^round:
+    %i = phi i64 [^entry: 0, ^round: %next]
+    %s = phi i64 [^entry: %x, ^round: %nd13]
+    eh_cleanup ^cleanup
+    call void @take(%y)
+    eh_end
+    %na0 = binary mul i64 %s, 2654435761
+    %nb0 = binary ushr i64 %na0, 13
+    %nc0 = binary xor i64 %na0, %nb0
+    %nd0 = binary add i64 %s, %nc0
+    %na1 = binary mul i64 %nd0, 2654435763
+    %nb1 = binary ushr i64 %na1, 14
+    %nc1 = binary xor i64 %na1, %nb1
+    %nd1 = binary add i64 %nd0, %nc1
+    %na2 = binary mul i64 %nd1, 2654435765
+    %nb2 = binary ushr i64 %na2, 15
+    %nc2 = binary xor i64 %na2, %nb2
+    %nd2 = binary add i64 %nd1, %nc2
+    %na3 = binary mul i64 %nd2, 2654435767
+    %nb3 = binary ushr i64 %na3, 16
+    %nc3 = binary xor i64 %na3, %nb3
+    %nd3 = binary add i64 %nd2, %nc3
+    %na4 = binary mul i64 %nd3, 2654435769
+    %nb4 = binary ushr i64 %na4, 17
+    %nc4 = binary xor i64 %na4, %nb4
+    %nd4 = binary add i64 %nd3, %nc4
+    %na5 = binary mul i64 %nd4, 2654435771
+    %nb5 = binary ushr i64 %na5, 18
+    %nc5 = binary xor i64 %na5, %nb5
+    %nd5 = binary add i64 %nd4, %nc5
+    %na6 = binary mul i64 %nd5, 2654435773
+    %nb6 = binary ushr i64 %na6, 19
+    %nc6 = binary xor i64 %na6, %nb6
+    %nd6 = binary add i64 %nd5, %nc6
+    %na7 = binary mul i64 %nd6, 2654435775
+    %nb7 = binary ushr i64 %na7, 20
+    %nc7 = binary xor i64 %na7, %nb7
+    %nd7 = binary add i64 %nd6, %nc7
+    %na8 = binary mul i64 %nd7, 2654435777
+    %nb8 = binary ushr i64 %na8, 21
+    %nc8 = binary xor i64 %na8, %nb8
+    %nd8 = binary add i64 %nd7, %nc8
+    %na9 = binary mul i64 %nd8, 2654435779
+    %nb9 = binary ushr i64 %na9, 22
+    %nc9 = binary xor i64 %na9, %nb9
+    %nd9 = binary add i64 %nd8, %nc9
+    %na10 = binary mul i64 %nd9, 2654435781
+    %nb10 = binary ushr i64 %na10, 23
+    %nc10 = binary xor i64 %na10, %nb10
+    %nd10 = binary add i64 %nd9, %nc10
+    %na11 = binary mul i64 %nd10, 2654435783
+    %nb11 = binary ushr i64 %na11, 24
+    %nc11 = binary xor i64 %na11, %nb11
+    %nd11 = binary add i64 %nd10, %nc11
+    %na12 = binary mul i64 %nd11, 2654435785
+    %nb12 = binary ushr i64 %na12, 25
+    %nc12 = binary xor i64 %na12, %nb12
+    %nd12 = binary add i64 %nd11, %nc12
+    %na13 = binary mul i64 %nd12, 2654435787
+    %nb13 = binary ushr i64 %na13, 26
+    %nc13 = binary xor i64 %na13, %nb13
+    %nd13 = binary add i64 %nd12, %nc13
+    %next = binary add nowrap i64 %i, 1
+    %more = cmp lt i64 %next, %n
+    branch %more, ^round, ^done
+
+  block ^done:
+    return i64 %nd13
+
+  block ^cleanup:
+    store i64 %i, @cleaned
+    eh_end
+    resume
+}
+function @first(%x : i64, %y : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    call void @take(%x)
+    eh_cleanup ^cleanup_1
+    call void @take(%y)
+    eh_end
+    %ma0_1 = binary mul i64 %x, 2654435761
+    %mb0_2 = binary ushr i64 %ma0_1, 13
+    %mc0_3 = binary xor i64 %ma0_1, %mb0_2
+    %md0_4 = binary add i64 %x, %mc0_3
+    %ma1_5 = binary mul i64 %md0_4, 2654435763
+    %mb1_6 = binary ushr i64 %ma1_5, 14
+    %mc1_7 = binary xor i64 %ma1_5, %mb1_6
+    %md1_8 = binary add i64 %md0_4, %mc1_7
+    %ma2_9 = binary mul i64 %md1_8, 2654435765
+    %mb2_10 = binary ushr i64 %ma2_9, 15
+    %mc2_11 = binary xor i64 %ma2_9, %mb2_10
+    %md2_12 = binary add i64 %md1_8, %mc2_11
+    %ma3_13 = binary mul i64 %md2_12, 2654435767
+    %mb3_14 = binary ushr i64 %ma3_13, 16
+    %mc3_15 = binary xor i64 %ma3_13, %mb3_14
+    %md3_16 = binary add i64 %md2_12, %mc3_15
+    %ma4_17 = binary mul i64 %md3_16, 2654435769
+    %mb4_18 = binary ushr i64 %ma4_17, 17
+    %mc4_19 = binary xor i64 %ma4_17, %mb4_18
+    %md4_20 = binary add i64 %md3_16, %mc4_19
+    %ma5_21 = binary mul i64 %md4_20, 2654435771
+    %mb5_22 = binary ushr i64 %ma5_21, 18
+    %mc5_23 = binary xor i64 %ma5_21, %mb5_22
+    %md5_24 = binary add i64 %md4_20, %mc5_23
+    %ma6_25 = binary mul i64 %md5_24, 2654435773
+    %mb6_26 = binary ushr i64 %ma6_25, 19
+    %mc6_27 = binary xor i64 %ma6_25, %mb6_26
+    %md6_28 = binary add i64 %md5_24, %mc6_27
+    %ma7_29 = binary mul i64 %md6_28, 2654435775
+    %mb7_30 = binary ushr i64 %ma7_29, 20
+    %mc7_31 = binary xor i64 %ma7_29, %mb7_30
+    %md7_32 = binary add i64 %md6_28, %mc7_31
+    %ma8_33 = binary mul i64 %md7_32, 2654435777
+    %mb8_34 = binary ushr i64 %ma8_33, 21
+    %mc8_35 = binary xor i64 %ma8_33, %mb8_34
+    %md8_36 = binary add i64 %md7_32, %mc8_35
+    %ma9_37 = binary mul i64 %md8_36, 2654435779
+    %mb9_38 = binary ushr i64 %ma9_37, 22
+    %mc9_39 = binary xor i64 %ma9_37, %mb9_38
+    %md9_40 = binary add i64 %md8_36, %mc9_39
+    %ma10_41 = binary mul i64 %md9_40, 2654435781
+    %mb10_42 = binary ushr i64 %ma10_41, 23
+    %mc10_43 = binary xor i64 %ma10_41, %mb10_42
+    %md10_44 = binary add i64 %md9_40, %mc10_43
+    %ma11_45 = binary mul i64 %md10_44, 2654435783
+    %mb11_46 = binary ushr i64 %ma11_45, 24
+    %mc11_47 = binary xor i64 %ma11_45, %mb11_46
+    %md11_48 = binary add i64 %md10_44, %mc11_47
+    %ma12_49 = binary mul i64 %md11_48, 2654435785
+    %mb12_50 = binary ushr i64 %ma12_49, 25
+    %mc12_51 = binary xor i64 %ma12_49, %mb12_50
+    %md12_52 = binary add i64 %md11_48, %mc12_51
+    %ma13_53 = binary mul i64 %md12_52, 2654435787
+    %mb13_54 = binary ushr i64 %ma13_53, 26
+    %mc13_55 = binary xor i64 %ma13_53, %mb13_54
+    %md13_56 = binary add i64 %md12_52, %mc13_55
+    %ma14_57 = binary mul i64 %md13_56, 2654435789
+    %mb14_58 = binary ushr i64 %ma14_57, 27
+    %mc14_59 = binary xor i64 %ma14_57, %mb14_58
+    %md14_60 = binary add i64 %md13_56, %mc14_59
+    %ma15_61 = binary mul i64 %md14_60, 2654435791
+    %mb15_62 = binary ushr i64 %ma15_61, 28
+    %mc15_63 = binary xor i64 %ma15_61, %mb15_62
+    %md15_64 = binary add i64 %md14_60, %mc15_63
+    call void @take(%md15_64)
+    %last = binary xor i64 %y, %md15_64
+    return i64 %last
+
+  block ^cleanup_1:
+    store i64 %y, @cleaned
+    eh_end
+    resume
+}
+function @second(%x : i64, %y : i64, %n : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    call void @take(%x)
+    %r = call i64 @rounds(%x, %y, %n)
+    %last = binary xor i64 %y, %r
+    return i64 %last
+}
+function @thrown(%x : i64, %y : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    eh_try ^caught
+    %r = call i64 @first(%x, %y)
+    eh_end
+    return i64 %r
+
+  block ^caught:
+    eh_catch @__rtti_struct_Err, 1
+    %e = exception ptr
+    %object = call ptr @__external_runtime____cxa_begin_catch(%e)
+    %code = load i64 %object
+    call void @__external_runtime____cxa_end_catch()
+    return i64 %code
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %a = call i64 @thrown(5, 7)
+    %b = call i64 @second(5, 7, 3)
+    %seen = load i64 @seen
+    %c0 = cmp eq i64 %a, 9120637621937405257
+    %c1 = cmp eq i64 %b, -8235103134867168574
+    %c2 = cmp eq i64 %seen, 3438544224752802798
+    %c = call i64 @thrown(5, 13)
+    %c3 = cmp eq i64 %c, -1
+    %cleaned = load i64 @cleaned
+    %c4 = cmp eq i64 %cleaned, 13
+    %a0 = binary and i32 %c0, %c1
+    %a1 = binary and i32 %c2, %a0
+    %a2 = binary and i32 %c3, %a1
+    %a3 = binary and i32 %c4, %a2
+    %r = binary xor i32 %a3, 1
+    return i32 %r
+}

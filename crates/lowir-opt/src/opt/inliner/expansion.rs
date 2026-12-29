@@ -1428,8 +1428,14 @@ impl<'a> InlineWaveRunner<'a> {
     fn cleanup_welcome(&self, shape: &Shape, handler_code: bool, loop_site: bool) -> bool {
         if handler_code
             || self.options_.level < 2
-            || (self.wave_ != InlineWave::Late && !loop_site)
-            || (shape.catches && !shape.fast_return)
+            || if self.budgets_.absorb_single {
+                // The closing wave copies nothing, so what the body cleans up
+                // does not matter. Next to a loop the call takes no time, and
+                // the caller knows less about what were its parameters.
+                shape.r#loop
+            } else {
+                self.wave_ != InlineWave::Late && !loop_site || shape.catches && !shape.fast_return
+            }
         {
             return false;
         }

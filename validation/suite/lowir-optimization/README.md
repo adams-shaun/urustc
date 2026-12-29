@@ -736,6 +736,14 @@ In `659-single-use`, the expanded `round` is large, but private.
 At O3, move its work into `run`, its only caller. Preserve every
 step in the sequence.
 
+In `812-a-cleanup-with-one-caller` (`tests/regression/o3`), `straight` is long,
+private and has a cleanup. It has one caller, so moving it there copies nothing.
+A processor remembers where the last few calls return to, often 16 of them; in a
+program that nests its calls deeper, every return from further out is predicted
+wrongly. Do this last, when no caller is copied any more. Leave `rounds` where
+it is: next to the work of its loop a call takes no time, and what is known about
+its parameters would be lost.
+
 In `660-narrow-load`, forward narrower integer loads from wider known
 loads, stored literals and private slots without emitting duplicate
 offset-zero loads. In `escaped_high`, keep the upper load while the

@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+functions == 6
+none(/call i64 @straight/)
+count(/call i64 @rounds/) == 1 in @second
