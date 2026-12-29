@@ -12,6 +12,10 @@
 //! only its pointers are followed. Its other bytes are checked where a
 //! reference views it at another type or where a forged run made it.
 //!
+//! What a reference leads to can change only in a static that is mutable or
+//! holds a cell, so a cell elsewhere is an error. This needs the value: an
+//! `Option<Cell<u8>>` may be `None`.
+//!
 //! A static's reference into a static is not followed, as in rustc, unless
 //! the static is on a cycle of references: the content of a cyclic
 //! reference is not known when it is made, so it is checked, with all it
@@ -42,6 +46,7 @@ const INVALID_RANGE: &str = "constant is outside the valid range of its type";
 const INVALID_FUNCTION: &str = "constant function pointer does not address a function";
 pub(super) const INVALID_TABLE: &str = "constant object pointer has no vtable";
 const READ_ONLY: &str = "constant mutable reference or box points to read-only memory";
+const FIXED_CELL: &str = "constant reference to interior mutable data points to read-only memory";
 const INVALID_TEXT: &str = "constant string is not valid UTF-8";
 /// Only of a compiler with less memory than the target.
 pub(super) const LONG_TEXT: &str = "constant string is too long for this compiler to check";
@@ -124,6 +129,9 @@ struct Image {
     /// Whether the walk is in a `ManuallyDrop` or `MaybeDangling`, whose
     /// references and boxes may lead nowhere, and are not followed.
     dangles: bool,
+    /// Whether the bytes are read-only memory's, and the type they are
+    /// checked at holds a cell.
+    fixed: bool,
 }
 
 type Checked<V = ()> = Result<V, &'static str>;
@@ -405,6 +413,7 @@ impl Lower<'_> {
             full: forged.values,
             cyclic: false,
             dangles: false,
+            fixed: false,
         };
         let mut found = Vec::new();
         self.check(&image, ty, (0, NO_LEN), &mut found)?;
@@ -438,7 +447,10 @@ impl Lower<'_> {
             if !self.data.validity.seen.insert((referent, follow)) {
                 continue;
             }
-            if let Some(image) = self.image(referent, cyclic) {
+            if let Some(mut image) = self.image(referent, cyclic) {
+                // (Only what a mutable static made for itself can change.)
+                image.fixed =
+                    self.holds_cell(ty, meta) && !(self.is_static(def) && self.static_mutable(def));
                 self.check(&image, ty, (at, meta), &mut work)?;
             }
         }
@@ -460,6 +472,7 @@ impl Lower<'_> {
                     full: true,
                     cyclic,
                     dangles: false,
+                    fixed: false,
                 });
             }
             Target::Function(_) | Target::Table(..) | Target::TypeId(_) => return None,
@@ -481,6 +494,7 @@ impl Lower<'_> {
             full,
             cyclic,
             dangles: false,
+            fixed: false,
         })
     }
 
@@ -625,12 +639,15 @@ impl Lower<'_> {
         let (types, layouts) = (&self.typed.types, &self.typed.layouts);
         let layout = layouts.get(t);
         if layout.is_sized() {
-            if !image.full && !image.is_special(at, at + layout.size) {
+            if !image.full && !image.fixed && !image.is_special(at, at + layout.size) {
                 return Ok(());
             }
             if image.full && !layout.is_inhabited() {
                 return Err(super::constplace::UNINHABITED);
             }
+        }
+        if image.fixed && self.is_changing(t) {
+            return Err(FIXED_CELL);
         }
         match types.kind(t) {
             TyKind::Prim(_) if t == ty::STR => self.check_text(image, at, meta),
@@ -739,6 +756,10 @@ impl Lower<'_> {
                     false => Err(INVALID_BOOL),
                 };
             }
+            return (0..count)
+                .try_for_each(|i| self.check(image, elem, (at + i * stride, NO_LEN), found));
+        }
+        if image.fixed && self.typed.layouts.get(elem).interior_mutable() {
             return (0..count)
                 .try_for_each(|i| self.check(image, elem, (at + i * stride, NO_LEN), found));
         }

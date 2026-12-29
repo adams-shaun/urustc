@@ -173,6 +173,16 @@ impl Lower<'_> {
         }
     }
 
+    /// Whether every value of type `t` has bytes that a shared reference may
+    /// change: an `UnsafeCell`'s or a union's that may hold one.
+    pub(super) fn is_changing(&self, t: TyId) -> bool {
+        let layout = self.typed.layouts.get(t);
+        let adt = (self.typed.adts).of_ty(&self.typed.types, t);
+        let union = adt.is_some_and(|a| self.typed.adts.adts[a as usize].is_union);
+        let empty = layout.is_sized() && layout.size == 0;
+        !empty && (self.is_cell(t) || union && layout.interior_mutable())
+    }
+
     /// Whether `t` is `UnsafeCell` (or the course library's `AtomicU32`).
     fn is_cell(&self, t: TyId) -> bool {
         matches!(self.typed.types.kind(t), TyKind::Adt { def, .. }

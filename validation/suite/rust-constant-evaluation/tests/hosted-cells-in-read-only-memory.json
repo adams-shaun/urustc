@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-cells-in-read-only-memory/main.rs",
+  "source_sha256": "eb68e49f1dc0527721d36a1776b129c0584df8a8ef3ff978662d81d573054c73",
+  "opponents": [
+    {
+      "cfg": "SHARED",
+      "oracle": "constant reference to interior mutable data points to read-only memory"
+    },
+    {
+      "cfg": "FIELD",
+      "oracle": "constant reference to interior mutable data points to read-only memory"
+    },
+    {
+      "cfg": "ELEMENT",
+      "oracle": "constant reference to interior mutable data points to read-only memory"
+    },
+    {
+      "cfg": "VARIANT",
+      "oracle": "constant reference to interior mutable data points to read-only memory"
+    },
+    {
+      "cfg": "UNION",
+      "oracle": "constant reference to interior mutable data points to read-only memory"
+    },
+    {
+      "cfg": "STATIC",
+      "oracle": "constant reference to interior mutable data points to read-only memory"
+    }
+  ],
+  "stdout": "-5\ntrue 0\nfalse 7\n"
+}
