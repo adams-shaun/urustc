@@ -6,6 +6,7 @@
   "requires_rust_src": true,
   "left_out": {
     "instructions, registers and features of x86": [
+      "pa27/asm-labels",
       "pa30/assembly-section-names",
       "pa42/assembly-address-scales",
       "pa42/assembly-labels",
@@ -68,6 +69,7 @@
       "pa42/naked-const-reject",
       "pa42/naked-library",
       "pa42/naked-variadic",
+      "pa42/no-features-named",
       "pa42/packed-conversions",
       "pa42/packed-float-integers",
       "pa42/packed-half-integers",
