@@ -20,11 +20,17 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 use std::ffi::{c_int, c_void};
 use std::ptr::null_mut;
-use std::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
+#[cfg(all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads"))]
+use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::sync::{Mutex, MutexGuard, Once, PoisonError};
 
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 unsafe extern "C" {
     fn mmap(
         addr: *mut c_void,
@@ -41,12 +47,16 @@ unsafe extern "C" {
 }
 
 /// `RLIMIT_AS` on Linux.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 const ADDRESS_SPACE: c_int = 9;
 
 /// `PROT_NONE`, `PROT_READ | PROT_WRITE`, and `MAP_PRIVATE |
 /// MAP_ANONYMOUS | MAP_NORESERVE` on Linux.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 const NO_ACCESS: c_int = 0;
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 const READ_WRITE: c_int = 3;
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 const PRIVATE_UNBACKED: c_int = 0x02 | 0x20 | 0x4000;
 
 /// The classes' step and every block's alignment.
@@ -54,11 +64,28 @@ const GRAIN: usize = 16;
 /// The largest block the region serves.
 const LARGEST: usize = 1024;
 const CLASSES: usize = LARGEST / GRAIN + 1;
+
 /// The most address space the region reserves, how much of it a seat
 /// claims at a time, and the share of a limited address space it takes.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 const RESERVED: usize = 64 << 30;
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 const STEP: usize = 8 << 20;
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 const SHARE: usize = 4;
+
+/// On WASI threads, each claimed part is 4 Wasm pages (256 KiB), aligned to
+/// one 64 KiB Wasm page and allocated through `System` (`dlmalloc`) so it
+/// never races `dlmalloc`'s `sbrk` state. Every owned 64 KiB page is marked
+/// in an 8 KiB bitmap covering the full 4 GiB 32-bit address space.
+#[cfg(all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads"))]
+const STEP_PAGES: usize = 4;
+#[cfg(all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads"))]
+const WASM_PAGE_SHIFT: u32 = 16;
+#[cfg(all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads"))]
+const WASM_PAGE: usize = 1 << WASM_PAGE_SHIFT;
+#[cfg(all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads"))]
+const STEP: usize = STEP_PAGES << WASM_PAGE_SHIFT;
 
 /// `M_MMAP_THRESHOLD` and `M_ARENA_MAX` of the GNU C library.
 #[cfg(target_env = "gnu")]
@@ -83,12 +110,22 @@ struct Seat {
 }
 
 /// The region's start and length; zero until it is reserved.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 static BASE: AtomicUsize = AtomicUsize::new(0);
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 static SPAN: AtomicUsize = AtomicUsize::new(0);
+
+/// On WASI threads, `READY` enables per-thread seating and `OWNED_PAGES`
+/// marks every 64 KiB Wasm page owned by this arena (65,536 pages = 8 KiB).
+#[cfg(all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads"))]
+static READY: AtomicBool = AtomicBool::new(false);
+#[cfg(all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads"))]
+static OWNED_PAGES: [AtomicU32; 2048] = [const { AtomicU32::new(0) }; 2048];
 
 /// What claiming a part of the region or a seat needs: the region's first
 /// unclaimed address and the first seat no thread holds.
 struct Common {
+    #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
     unclaimed: usize,
     vacant: *mut Seat,
 }
@@ -97,6 +134,7 @@ struct Common {
 unsafe impl Send for Common {}
 
 static COMMON: Mutex<Common> = Mutex::new(Common {
+    #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
     unclaimed: 0,
     vacant: null_mut(),
 });
@@ -112,10 +150,31 @@ thread_local! {
     static SEAT: Cell<*mut Seat> = const { Cell::new(null_mut()) };
 }
 
+/// Whether the region is ready to seat compiler threads.
+#[inline(always)]
+fn is_ready() -> bool {
+    #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+    {
+        SPAN.load(Ordering::Relaxed) != 0
+    }
+    #[cfg(all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads"))]
+    {
+        READY.load(Ordering::Relaxed)
+    }
+}
+
 /// Whether `block` lies in the region.
 #[inline(always)]
 fn in_region(block: *mut u8) -> bool {
-    (block as usize).wrapping_sub(BASE.load(Ordering::Relaxed)) < SPAN.load(Ordering::Relaxed)
+    #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+    {
+        (block as usize).wrapping_sub(BASE.load(Ordering::Relaxed)) < SPAN.load(Ordering::Relaxed)
+    }
+    #[cfg(all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads"))]
+    {
+        let page = (block as usize) >> WASM_PAGE_SHIFT;
+        (OWNED_PAGES[page >> 5].load(Ordering::Relaxed) >> (page & 31)) & 1 != 0
+    }
 }
 
 /// The class of a block of `size` bytes, at least one.
@@ -149,7 +208,7 @@ pub fn on_worker<R>(work: impl FnOnce() -> R) -> R {
             common.vacant = seat;
         }
     }
-    if SPAN.load(Ordering::Relaxed) == 0 || !SEAT.get().is_null() {
+    if !is_ready() || !SEAT.get().is_null() {
         return work();
     }
     let seat = take_seat();
@@ -184,6 +243,7 @@ fn share_large_blocks() {
 #[cfg(not(target_env = "gnu"))]
 fn share_large_blocks() {}
 
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 fn reserve() {
     let span = span();
     // SAFETY: an anonymous mapping without access reserves address space and
@@ -196,8 +256,16 @@ fn reserve() {
     }
 }
 
+#[cfg(all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads"))]
+fn reserve() {
+    // Zero upfront reservation: 64 KiB-aligned 256 KiB chunks are claimed on
+    // demand via `System.alloc` and recorded in `OWNED_PAGES`.
+    READY.store(true, Ordering::Relaxed);
+}
+
 /// Claims the next part of the region, of [`STEP`] bytes, and makes it
 /// usable; its start, or zero once the region is spent.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 fn claim(common: &mut Common) -> usize {
     let at = common.unclaimed;
     if at + STEP > BASE.load(Ordering::Relaxed) + SPAN.load(Ordering::Relaxed) {
@@ -210,6 +278,25 @@ fn claim(common: &mut Common) -> usize {
     }
     common.unclaimed = at + STEP;
     at
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads"))]
+fn claim(_common: &mut Common) -> usize {
+    let layout = Layout::from_size_align(STEP, WASM_PAGE).unwrap();
+    // SAFETY: `STEP` is non-zero and `WASM_PAGE` is a valid power-of-two
+    // alignment. Because `System` exclusively owns every byte of the returned
+    // `[addr, addr + STEP)` range and aligns it to `WASM_PAGE`, the `STEP_PAGES`
+    // pages are strictly disjoint from `dlmalloc` headers and other allocations.
+    let ptr = unsafe { System.alloc(layout) };
+    if ptr.is_null() {
+        return 0;
+    }
+    let addr = ptr as usize;
+    let first_page = addr >> WASM_PAGE_SHIFT;
+    for page in first_page..first_page + STEP_PAGES {
+        OWNED_PAGES[page >> 5].fetch_or(1u32 << (page & 31), Ordering::Release);
+    }
+    addr
 }
 
 /// A seat no thread holds: one an ended thread left, or a new one.
@@ -242,6 +329,7 @@ fn take_seat() -> *mut Seat {
 /// The address space to reserve: [`RESERVED`], or a share of the
 /// process's limit in whole steps, the rest left to the system
 /// allocator.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 fn span() -> usize {
     let limit = crate::resource::read_limit(ADDRESS_SPACE).map_or(u64::MAX, |l| l.rlim_cur);
     let share = usize::try_from(limit).unwrap_or(usize::MAX) / SHARE;
@@ -251,6 +339,7 @@ fn span() -> usize {
 /// Gives the region's unclaimed end back to the system, for an address
 /// space too small for both; whether any was given. The region grows
 /// no more.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 #[cold]
 #[inline(never)]
 fn give_back() -> bool {
@@ -267,6 +356,13 @@ fn give_back() -> bool {
     }
     SPAN.store(common.unclaimed - base, Ordering::Relaxed);
     true
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads"))]
+#[cold]
+#[inline(never)]
+fn give_back() -> bool {
+    false
 }
 
 /// A block from the system allocator, asked again once the region has
@@ -330,12 +426,13 @@ unsafe impl GlobalAlloc for Arena {
                 seat.free[class] = unsafe { first.cast::<*mut u8>().read() };
                 return first;
             }
-            let (block, end) = (seat.next, seat.next + class * GRAIN);
+            let bytes = class * GRAIN;
+            let (block, end) = (seat.next, seat.next + bytes);
             if end <= seat.usable {
                 seat.next = end;
                 return block as *mut u8;
             }
-            let block = seat.extend(class * GRAIN);
+            let block = seat.extend(bytes);
             if !block.is_null() {
                 return block;
             }

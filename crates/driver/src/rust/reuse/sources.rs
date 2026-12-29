@@ -115,9 +115,15 @@ impl Marks {
     /// Compares the files that `trace` read: gives their marks.
     fn same(&self, trace: &Trace) -> Result<Vec<Option<Mark>>, String> {
         let count = trace.files.len();
-        let threads = match count / SOME {
-            0 | 1 => Threads::ONE,
-            _ => inspect::threads().for_load(count, SOME),
+        // Browser WASI helper workers do not mount the preopened filesystem, so
+        // cache stat checks stay on the lead thread on WASI.
+        let threads = if cfg!(target_os = "wasi") {
+            Threads::ONE
+        } else {
+            match count / SOME {
+                0 | 1 => Threads::ONE,
+                _ => inspect::threads().for_load(count, SOME),
+            }
         };
         let mut marks = Vec::with_capacity(count);
         let compare = |(): &mut (), part: usize, found: &mut Vec<Option<Option<Mark>>>| {

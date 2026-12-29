@@ -5,6 +5,11 @@ edition = "2024"
 rust-version = "1.98"
 publish = false
 
+[features]
+# Enable persistent shared-memory worker threads and per-thread arena seating
+# when targeting `wasm32-wasip1-threads` (browser Web Workers / Wasmtime threads).
+wasi-threads = []
+
 # This boundary crate implements operations forbidden in urc-driver.
 # Cargo requires restating the other workspace lints when opting out.
 [lints.rust]

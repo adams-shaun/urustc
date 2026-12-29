@@ -332,8 +332,15 @@ fn wasi_sbrk_step(
 #[cfg(all(target_arch = "wasm32", target_os = "wasi"))]
 #[inline(always)]
 pub fn wasi_sbrk(increment: isize) -> *mut c_void {
-    // The frozen command host is single-threaded. Relaxed access allows
-    // shared static storage without constructing any Rust references to it.
+    // Under `wasm32-wasip1-threads`, concurrent threads may grow the heap
+    // simultaneously. `std::sync::Mutex` on WASI threads uses an
+    // allocation-free atomic futex.
+    #[cfg(feature = "wasi-threads")]
+    static HEAP: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    #[cfg(feature = "wasi-threads")]
+    let _lock = HEAP
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     static POSITION: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let Some(addr) = wasi_sbrk_step(
         &POSITION,

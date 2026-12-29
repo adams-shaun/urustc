@@ -35,7 +35,8 @@ use super::{
     wasm_source_assembly_h::{SourceAssembly, prepare_source_assembly},
     wasm_validation_h::validate_function,
 };
-use crate::compat::{byte_string::ByteString, threads::Threads, vector};
+use crate::compat::{BadAlloc, RuntimeError, byte_string::ByteString, threads::Threads, vector};
+use crate::in_order::in_order_weighted;
 
 fn set_object_features(
     object: &mut Object,
@@ -340,6 +341,111 @@ struct CodeFeatures {
     table: bool,
 }
 
+/// Instructions per worker thread before parallelizing Wasm function emission.
+const WASM_EMIT_LOAD: usize = 2000;
+
+enum WorkerEmitError {
+    Wasm(Vec<u8>),
+    Allocation,
+    Length(Vec<u8>),
+}
+
+impl WorkerEmitError {
+    fn from_error(error: Error) -> Self {
+        match error.into_kind() {
+            ErrorKind::Wasm(failure) => Self::Wasm(failure.0.what().to_bytes().to_vec()),
+            ErrorKind::Allocation(_) => Self::Allocation,
+            ErrorKind::Length(failure) => Self::Length(failure.what().to_bytes().to_vec()),
+        }
+    }
+
+    fn into_error(self) -> Error {
+        match self {
+            Self::Wasm(bytes) => match WasmError::from_literal(&bytes) {
+                Ok(err) => Error::Wasm(err),
+                Err(err) => err,
+            },
+            Self::Allocation => Error::Allocation(BadAlloc),
+            Self::Length(bytes) => match RuntimeError::new(&bytes) {
+                Ok(err) => Error::Length(err),
+                Err(err) => Error::Allocation(err),
+            },
+        }
+    }
+}
+
+#[derive(Default)]
+struct EmittedWasmFn {
+    bytes: Bytes,
+    relocations: Vec<Relocation>,
+    features: CodeFeatures,
+    error: Option<WorkerEmitError>,
+}
+
+struct EmitCtx<'a> {
+    program: &'a Program,
+    module: &'a Module<'a>,
+    types: &'a [Signature],
+    symbols: &'a [u32],
+    optimize: bool,
+    minimize_size: bool,
+}
+
+fn emit_single_object_function(
+    ctx: &EmitCtx<'_>,
+    id: u32,
+    scratch: &mut (Function, Bytes),
+    out: &mut EmittedWasmFn,
+) -> Result<(), Error> {
+    let (function, encoded) = scratch;
+    *function = Function::default();
+    let exceptions = ExceptionPlan::default();
+    Selector::new(
+        ctx.program,
+        ctx.module,
+        id,
+        function,
+        Some(&exceptions),
+        ctx.minimize_size,
+    )
+    .run()?;
+    cleanup_locals(function, ctx.optimize, ctx.minimize_size)?;
+    for &local in &function.locals {
+        out.features.simd = out.features.simd || local == ValueType::V128;
+    }
+    for inst in &function.instructions {
+        out.features.simd = out.features.simd || (inst.op.0 >> 8) == 0xfd;
+        out.features.tail_calls = out.features.tail_calls || inst.op == Op::ReturnCallIndirect;
+    }
+    let index = ctx.module.function_indices[id as usize] as usize;
+    let ty = ctx.module.definition_types[index] as usize;
+    match validate_function(function, &ctx.types[ty], ctx.module).map_err(Error::into_kind) {
+        Err(ErrorKind::Wasm(failure)) => {
+            let name = ctx
+                .program
+                .spelling_cstr(ctx.program.symbols[id as usize].name);
+            let mut message = ByteString::from_bytes(name.to_bytes())?;
+            message.append(b": ")?;
+            message.append(failure.0.what().to_bytes())?;
+            return Err(WasmError::new(&message)?.into());
+        }
+        Err(other) => return Err(Error::throw(other)),
+        Ok(()) => {}
+    }
+    encoded.data.clear();
+    out.relocations.clear();
+    encode_function(function, encoded, Some(&mut out.relocations))?;
+    let mut body = Cursor::from_bytes(encoded);
+    body.u32()?;
+    let prefix = body.position();
+    out.bytes = body.bytes()?;
+    for relocation in &mut out.relocations {
+        relocation.offset = relocation.offset.wrapping_sub(prefix);
+    }
+    relocate_symbols(&mut out.relocations, ctx.symbols, &mut out.features.table)?;
+    Ok(())
+}
+
 fn emit_object_functions(
     program: &Program,
     options: &Options,
@@ -359,6 +465,65 @@ fn emit_object_functions(
         }
         for &value in &ty.results {
             features.simd = features.simd || value == ValueType::V128;
+        }
+    }
+    let threads = options.optimizer.map_or(Threads::ONE, |o| o.threads);
+    if !module.exception_regions
+        && !options.assembly_text
+        && options.machine_ir.is_empty()
+        && threads != Threads::ONE
+        && module.definitions.len() > 1
+    {
+        let mut weights = Vec::with_capacity(module.definitions.len());
+        let mut total_load = 0usize;
+        for &id in &module.definitions {
+            let detail = program.symbols[id as usize].detail as usize;
+            let len = program.functions[detail]
+                .body
+                .get()
+                .map_or(1, |b| b.instructions.len().max(1));
+            weights.push(len.min(u32::MAX as usize) as u32);
+            total_load = total_load.saturating_add(len);
+        }
+        let par_threads = threads.for_load(total_load, WASM_EMIT_LOAD);
+        if par_threads != Threads::ONE {
+            let defs = &module.definitions;
+            let ctx = EmitCtx {
+                program,
+                module,
+                types: &object.types,
+                symbols,
+                optimize: options.optimization_level != 0,
+                minimize_size,
+            };
+            let dests = &mut object.functions;
+            in_order_weighted(
+                par_threads,
+                defs.len(),
+                &weights,
+                || (Function::default(), Bytes::default()),
+                |scratch, pos, slot: &mut EmittedWasmFn| {
+                    slot.features = CodeFeatures::default();
+                    slot.error = None;
+                    if let Err(err) = emit_single_object_function(&ctx, defs[pos], scratch, slot) {
+                        slot.error = Some(WorkerEmitError::from_error(err));
+                    }
+                },
+                |pos, slot| -> Result<(), Error> {
+                    if let Some(err) = slot.error.take() {
+                        return Err(err.into_error());
+                    }
+                    features.simd |= slot.features.simd;
+                    features.tail_calls |= slot.features.tail_calls;
+                    features.table |= slot.features.table;
+                    let index = module.function_indices[defs[pos] as usize] as usize;
+                    let destination = &mut dests[index];
+                    std::mem::swap(&mut destination.code.bytes, &mut slot.bytes);
+                    std::mem::swap(&mut destination.code.relocations, &mut slot.relocations);
+                    Ok(())
+                },
+            )?;
+            return Ok(features);
         }
     }
     for &id in &module.definitions {

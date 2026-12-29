@@ -24,13 +24,26 @@ pub fn symbol_map() -> Option<PathBuf> {
     std::env::var_os("URUSTC_SYMBOL_MAP").map(PathBuf::from)
 }
 
-/// The threads that may work on a program: as many as `URUSTC_THREADS` says,
-/// to compare runs that differ in nothing else, or what the build can spare.
+/// The threads that may work on a program: as many as `URUSTC_THREADS` or
+/// `URUSTC_MAX_THREADS` says, or what the build can spare. On WASI hosts
+/// without `available_parallelism`, `URUSTC_THREADS` acts as a load-aware
+/// ceiling (`Threads::up_to`) so small crates and phases stay on the lead.
 pub fn threads() -> Threads {
-    let asked = std::env::var("URUSTC_THREADS").ok();
-    asked
+    if let Some(count) = std::env::var("URUSTC_MAX_THREADS")
+        .ok()
         .and_then(|count| count.parse().ok())
-        .map_or_else(Threads::spare, Threads::exactly)
+    {
+        return Threads::up_to(count);
+    }
+    let asked = std::env::var("URUSTC_THREADS").ok();
+    asked.and_then(|count| count.parse().ok()).map_or_else(
+        Threads::spare,
+        if cfg!(target_os = "wasi") {
+            Threads::up_to
+        } else {
+            Threads::exactly
+        },
+    )
 }
 
 /// Observe an installed unit before personality binding and packaging.

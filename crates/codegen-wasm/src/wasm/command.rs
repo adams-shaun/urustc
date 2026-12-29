@@ -4,6 +4,7 @@
 use super::{
     backend_options_h::Options,
     lowir_program_h::Program,
+    optimizer_h::OptimizerOptions,
     target_model_h::Target,
     wasm_backend_h::build_object,
     wasm_bytes_h::Bytes,
@@ -15,13 +16,19 @@ use super::{
 use crate::compat::{
     byte_string::ByteString,
     standard_streams::{NullOutputStream, StandardError, StandardOutputBuffer},
+    threads::Threads,
 };
 use crate::wasm_archive_cpp::chosen_objects;
 
-/// The relocatable object of `program`, for WASI, optimized at `level`: or
-/// why it has none.
-pub fn compile(mut program: Program, level: u32) -> Result<Vec<u8>, String> {
+/// The relocatable object of `program`, for WASI, optimized at `level` on up
+/// to `threads` threads: or why it has none.
+pub fn compile(mut program: Program, level: u32, threads: Threads) -> Result<Vec<u8>, String> {
+    let optimizer = OptimizerOptions {
+        threads,
+        ..OptimizerOptions::default()
+    };
     let options = Options {
+        optimizer: Some(&optimizer),
         target: Target::Wasi,
         optimization_level: level as i32,
         // Without threads an atomic access is a plain one.
@@ -154,5 +161,68 @@ fn explained(error: Error) -> String {
         ErrorKind::Wasm(failure) => failure.0.what().to_string_lossy().into_owned(),
         ErrorKind::Allocation(_) => "the compiler is out of memory".into(),
         other => format!("{other:?}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compile;
+    use crate::compat::byte_string::ByteString;
+    use crate::compat::threads::Threads;
+    use crate::lowir_program_h::Program;
+    use crate::lowir_text_reader_cpp::read_program_text;
+    use std::fmt::Write;
+
+    fn sample_program(count: usize) -> String {
+        let mut text = String::from("target wasi 1\n\n");
+        for k in 0..count {
+            writeln!(
+                text,
+                "function @work.{k}(%x : i64, %n : i64) -> i64 {{
+  slot $acc : i64
+  block ^entry:
+    store i64 %x, $acc
+    %cmp = cmp gt i64 %n, 0
+    branch %cmp, ^loop, ^done
+  block ^loop:
+    %cur = load i64 $acc
+    %a = binary mul i64 %cur, {}
+    %b = binary add i64 %a, {k}
+    store i64 %b, $acc
+    %ok = cmp lt i64 %b, 1000
+    branch %ok, ^loop, ^done
+  block ^done:
+    %out = load i64 $acc
+    return i64 %out
+}}",
+                k + 3
+            )
+            .unwrap();
+        }
+        text
+    }
+
+    fn parse_wasi(text: &str) -> Program {
+        let mut program = Program::new().unwrap();
+        let text = ByteString::from_bytes(text.as_bytes()).unwrap();
+        let name = ByteString::from_bytes(b"test.lowir").unwrap();
+        let mut error = ByteString::new();
+        assert!(matches!(
+            read_program_text(&mut program, &text, &name, &mut error),
+            Ok(true)
+        ));
+        program
+    }
+
+    #[test]
+    fn wasm_object_is_deterministic_across_threads() {
+        let text = sample_program(48);
+        for level in [1, 3] {
+            let one = compile(parse_wasi(&text), level, Threads::ONE).unwrap();
+            for count in [2, 8] {
+                let many = compile(parse_wasi(&text), level, Threads::exactly(count)).unwrap();
+                assert_eq!(many, one, "level {level}, {count} threads");
+            }
+        }
     }
 }

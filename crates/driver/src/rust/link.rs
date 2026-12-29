@@ -232,6 +232,9 @@ fn push_linker_pair(args: &mut Vec<OsString>, option: &str, value: &std::ffi::Os
 
 /// Whether the host has LLVM's linker, which `cc` is then asked to use.
 fn has_lld() -> bool {
+    if cfg!(target_os = "wasi") {
+        return false;
+    }
     let folders = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&folders).any(|folder| folder.join("ld.lld").is_file())
 }

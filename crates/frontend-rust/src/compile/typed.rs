@@ -302,8 +302,15 @@ fn finish(
     }
     let generator = (request.wants.program).then(|| (host.generator(), Bodies::take(&mut program)));
     let threads = match generator {
-        Some(_) => (request.threads).for_load(program.functions.len(), METADATA_LOAD),
-        None => Threads::ONE,
+        Some(_)
+            if request
+                .threads
+                .for_load(program.functions.len(), METADATA_LOAD)
+                != Threads::ONE =>
+        {
+            request.threads
+        }
+        _ => Threads::ONE,
     };
     let program = Arc::new(program);
     let shared = Arc::clone(&program);

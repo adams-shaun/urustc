@@ -7,16 +7,35 @@ use std::process::ExitCode;
 #[cfg(not(target_os = "wasi"))]
 const STACK: usize = 256 << 20;
 
-#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+#[cfg(any(
+    all(target_os = "linux", target_pointer_width = "64"),
+    all(target_arch = "wasm32", target_os = "wasi", feature = "wasi-threads")
+))]
 #[global_allocator]
 static ARENA: urc_host::thread_arena::Arena = urc_host::thread_arena::Arena;
 
-/// A WASI command has no threads: its stack is the one that tools/wasm.sh
-/// links it with.
+/// A WASI command uses the stack that `tools/wasm.sh` links it with. When
+/// built with `wasi-threads` (`wasm32-wasip1-threads`), seat the lead thread in
+/// `thread_arena` and join persistent worker threads cleanly before `_start`
+/// returns.
 #[cfg(target_os = "wasi")]
 fn main() -> ExitCode {
+    struct Shutdown;
+    impl Drop for Shutdown {
+        fn drop(&mut self) {
+            urc_host::threads::shutdown();
+        }
+    }
+    let _shutdown = Shutdown;
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    urc_driver::rust::main(&args)
+    #[cfg(all(target_arch = "wasm32", feature = "wasi-threads"))]
+    {
+        urc_host::thread_arena::on(|| urc_driver::rust::main(&args))
+    }
+    #[cfg(not(all(target_arch = "wasm32", feature = "wasi-threads")))]
+    {
+        urc_driver::rust::main(&args)
+    }
 }
 
 #[cfg(not(target_os = "wasi"))]
