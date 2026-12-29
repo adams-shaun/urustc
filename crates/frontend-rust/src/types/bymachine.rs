@@ -77,8 +77,12 @@ impl Eval<'_, '_> {
     /// copies what is borrowed, so it does not see a pointer outlive its
     /// referent, or one of a stricter alignment, which safe code cannot
     /// make: a value that depends on such an operation is confirmed by the
-    /// machine.
+    /// machine. The standard library's own code is trusted, as its
+    /// templates are ([`Self::note_template`]).
     pub(super) fn scan_unsafe(&self, file: u32, node: NodeId) {
+        if self.cx.out.over_source_core(self.cx.k) {
+            return;
+        }
         let key = node_key(file, node.index());
         self.trust(key, || self.cx.trusted_types(file, node));
     }

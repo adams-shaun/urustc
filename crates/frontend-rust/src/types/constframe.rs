@@ -836,9 +836,12 @@ impl Eval<'_, '_> {
     /// Evaluates the constants that `body` names for the type arguments of
     /// this call, also on the paths it does not take (rustc's required
     /// constants). The machine tells whether a failed one rejects the
-    /// program.
+    /// program. The standard library has none that fail.
     fn need_constants(&self, file: u32, body: NodeId, depth: u32) -> EResult<()> {
         let anon = &self.cx.anon;
+        if self.cx.out.over_source_core(self.cx.k) {
+            return Ok(());
+        }
         let constants = match anon.body_needs.borrow().get(&node_key(file, body.index())) {
             Some(needs) if !needs.constants.is_empty() => needs.constants.clone(),
             _ => return Ok(()),
