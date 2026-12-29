@@ -40,11 +40,12 @@ use crate::bodies::Rvalue;
 use crate::configuration::Platform;
 use crate::literal::FloatTy;
 use crate::lowered::{
-    BinOp, FLOAT_KERNELS, Inst, LitKind, Operand, Pred, SYM_FLOAT, Sym, Term, Ty, UnOp,
+    BinOp, FLOAT_KERNELS, Inst, LitKind, Operand, Pred, SYM_FLOAT, Sym, Term, Ty, UnOp, VecOp,
 };
 use crate::names::NONE;
 use crate::types::constintrinsic::{algebraic, float_name};
 use crate::types::ty::{TyId, as_float};
+use urc_lowir::lowir_types_h::VectorOp;
 
 /// Intrinsic `name` over `targs` as this module knows it
 /// ([`crate::types::constintrinsic::float_name`]).
@@ -134,8 +135,13 @@ impl Lower<'_> {
             "round_ties_even_" => Some(UnOp::Nearest),
             _ => None,
         };
-        if let (Some(op), &[a], true) = (rounding, operands, self.platform.rounds()) {
-            return Some(self.unary_op(op, ty, a));
+        if let (Some(op), &[a]) = (rounding, operands) {
+            if self.platform.rounds() {
+                return Some(self.unary_op(op, ty, a));
+            }
+            if self.enables("sse4.1") {
+                return Some(self.sse_rounding(op, ty, a));
+            }
         }
         match (name, operands) {
             ("sqrtf32" | "sqrtf64", &[a]) => return Some(self.unary_op(UnOp::Sqrt, ty, a)),
@@ -154,6 +160,25 @@ impl Lower<'_> {
         let dst = self.temp();
         self.emit(Inst::Call { dst, ret: ty, call });
         Some(Operand::Temp(dst))
+    }
+
+    /// `a`, a float of type `ty`, rounded by SSE4.1's instruction, whose
+    /// immediate names the direction and, by bit 3, silences the exception
+    /// for an inexact result.
+    fn sse_rounding(&mut self, op: UnOp, ty: Ty, a: Operand) -> Operand {
+        let (from, round, to) = match ty {
+            Ty::F32 => (VectorOp::Fromf32, VectorOp::Roundss, VectorOp::Tof32),
+            _ => (VectorOp::Fromf64, VectorOp::Roundsd, VectorOp::Tof64),
+        };
+        let direction = match op {
+            UnOp::Floor => 1,
+            UnOp::Ceil => 2,
+            UnOp::Truncate => 3,
+            _ => 0,
+        };
+        let a = self.vector_of(VecOp::new(from), a);
+        let rounded = self.vector(VecOp::with(round, direction | 8), a, a);
+        self.vector_of(VecOp::new(to), rounded)
     }
 
     /// Demands float kernel `sym`: a C function is declared unless a

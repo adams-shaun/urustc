@@ -86,6 +86,7 @@
       "pa42/quoted-assembly",
       "pa42/reciprocal",
       "pa42/registers-of-32-bytes",
+      "pa42/rounding-instructions",
       "pa42/scalar-conversions",
       "pa42/scalar-status",
       "pa42/sha",

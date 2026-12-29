@@ -115,8 +115,8 @@ loop also costs the registers that it doesn't preserve.
 
 [Rounding](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-rounding/main.rs) down, up, toward
 zero and to the even neighbor is one instruction on AArch64 and WebAssembly:
-`unary floor`, `ceil`, `ftrunc` and `nearest`. An x86-64 processor may lack it,
-so call the C library there. `round` sends a half away from zero, for which only
+`unary floor`, `ceil`, `ftrunc` and `nearest`. An x86-64 processor has it with
+SSE4.1, so without that feature call the C library. `round` sends a half away from zero, for which only
 AArch64 has an instruction. Keep the sign of a zero result: `(-0.5).ceil()` is
 `-0.0`.
 
