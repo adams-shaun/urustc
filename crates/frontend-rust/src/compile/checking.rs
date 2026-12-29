@@ -158,6 +158,9 @@ pub(super) fn type_crate(
                     lints::unsafeops::parameter_default(linter, &mut site_bodies, site)
                         .map_err(static_type_error)
                 }
+                (types::SiteLint::VariantOrAssociated, _) => {
+                    lints::unsafeops::variant_or_associated(linter, site).map_err(static_type_error)
+                }
                 (types::SiteLint::Unreachable(statement), _) => {
                     lints::unreachable::report(linter, &mut site_bodies, site, statement)
                         .map_err(static_type_error)

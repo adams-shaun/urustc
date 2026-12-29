@@ -183,6 +183,8 @@ lints! {
     MacroExpandedMacroExportsAccessedByAbsolutePaths =
         "macro_expanded_macro_exports_accessed_by_absolute_paths", Deny;
     OutOfScopeMacroCalls = "out_of_scope_macro_calls", Deny;
+    /// [`super::unsafeops`].
+    AmbiguousAssociatedItems = "ambiguous_associated_items", Deny;
     /// [`super::imports`].
     PubUseOfPrivateExternCrate = "pub_use_of_private_extern_crate", Deny;
     /// [`super::targets`].
@@ -243,6 +245,7 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::InvalidTypeParamDefault,
             Lint::PubUseOfPrivateExternCrate,
             Lint::LegacyDeriveHelpers,
+            Lint::AmbiguousAssociatedItems,
             Lint::MacroExpandedMacroExportsAccessedByAbsolutePaths,
             Lint::OutOfScopeMacroCalls,
         ],

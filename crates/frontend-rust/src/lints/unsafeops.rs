@@ -133,6 +133,15 @@ pub fn parameter_default(
     linter.report(&levels, Lint::InvalidTypeParamDefault, error)
 }
 
+/// Reports `ambiguous_associated_items` at a type path through `Self`, which
+/// may be anywhere in an item.
+pub fn variant_or_associated(linter: &mut Linter<'_>, site: &UnsafeLint) -> LResult<()> {
+    let node = NodeId::from_index(site.node);
+    let levels = super::nodes::Nodes::default().levels(linter, site.file, node)?;
+    let error = LintError::new(site.file, site.offset, "ambiguous associated item");
+    linter.report(&levels, Lint::AmbiguousAssociatedItems, error)
+}
+
 /// Reports `float_literal_f32_fallback` at an unsuffixed float.
 pub fn single_float(
     linter: &mut Linter<'_>,

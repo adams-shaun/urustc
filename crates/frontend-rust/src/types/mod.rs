@@ -2741,6 +2741,9 @@ pub enum SiteLint {
     /// The default of a function's or an impl's type parameter
     /// (`invalid_type_param_default`).
     ParameterDefault,
+    /// `Self::Item` where `Self` is an enum with a variant `Item`
+    /// (`ambiguous_associated_items`).
+    VariantOrAssociated,
 }
 
 /// The reporter of the lints typing finds at their sites: a site

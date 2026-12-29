@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-variant-or-associated-type/main.rs",
+  "source_sha256": "5eeb465c3270617b83c5077c1d039b1fabdeb48239cbc65d12a18e4853947ee1",
+  "opponents": [
+    {
+      "cfg": "in_a_result",
+      "oracle": "ambiguous associated item"
+    },
+    {
+      "cfg": "in_a_body",
+      "oracle": "ambiguous associated item"
+    },
+    {
+      "cfg": "as_a_path",
+      "oracle": "ambiguous associated item"
+    },
+    {
+      "cfg": "in_a_member",
+      "oracle": "ambiguous associated item"
+    },
+    {
+      "cfg": "of_a_supertrait",
+      "oracle": "ambiguous associated item"
+    }
+  ],
+  "stdout": "[4, 1] 2 [4, 4, 4]\n0\n"
+}

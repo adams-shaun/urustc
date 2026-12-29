@@ -11,7 +11,8 @@ use super::infer::T;
 use super::traits::TraitRef;
 use super::ty::{List, Region, TyId, TyKind};
 use super::{Cx, TResult, UNSUPPORTED};
-use crate::names::{DefKind, NONE};
+use crate::names::intern::NameId;
+use crate::names::{DefKind, NONE, Ns};
 use crate::syntax::{Kind, NodeId};
 
 const SELF_SHORTHAND: &str = "shorthand Self associated type requires a prepared trait owner";
@@ -413,6 +414,7 @@ impl Cx<'_> {
             let defined = self.out.traits.impls[at as usize].assoc_defined.clone();
             let text = &self.k.files[file as usize].text[self.span(file, last).range()];
             let name = self.k.names.find(text);
+            self.check_variant_name(at, (file, node), name)?;
             let Some(&own) = defined
                 .iter()
                 .find(|&&d| Some(self.k.defs[d as usize].name) == name)
@@ -467,6 +469,34 @@ impl Cx<'_> {
             return Ok(t);
         }
         Err(self.error(file, node, SELF_SHORTHAND))
+    }
+
+    /// Reports `Self::Item` at `node` in trait impl `at` if `Self` is an enum
+    /// with a variant of that `name` (`ambiguous_associated_items`).
+    fn check_variant_name(
+        &mut self,
+        at: u32,
+        (file, node): (u32, NodeId),
+        name: Option<NameId>,
+    ) -> TResult<()> {
+        let targs = self.out.traits.impls[at as usize].tref.targs;
+        let Some(&target) = self.out.types.list(targs).first() else {
+            return Ok(());
+        };
+        let TyKind::Adt { def, .. } = self.out.types.kind(target) else {
+            return Ok(());
+        };
+        let k = self.k;
+        if k.defs[def as usize].kind == DefKind::Enum
+            && let Some((scope, name)) = k.members_of(def).zip(name)
+            && let Some(binding) = k.binding(scope, Ns::Type, name)
+            && k.defs[binding.def as usize].kind == DefKind::Variant
+        {
+            let place = (node, self.k.files[file as usize].ast.node(node).span.lo);
+            let lint = super::SiteLint::VariantOrAssociated;
+            self.item_lint((file, NONE, node), place, lint)?;
+        }
+        Ok(())
     }
 
     /// The definition `own` that an implementation member's signature

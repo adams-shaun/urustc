@@ -215,6 +215,11 @@ such as `<T as Trait<U>>::method`. Preserve the written Self and explicit trait
 arguments. Unwritten trait arguments are inferred without applying type-path
 defaults. Enum variants retain their preceding lookup and constant behavior.
 
+In a type, `Self::Item` never names a variant. If the impl's `Self` is an enum
+that also has a [variant `Item`](../../validation/suite/rust-traits/tests/spec/hosted-variant-or-associated-type/main.rs),
+the path is the lint `ambiguous_associated_items`, denied by default, wherever it
+is written. `<Self as Source>::Item` is not.
+
 A value path such as `Oid::max()` likewise leaves its owner's omitted arguments
 open even where they have defaults. The one inherent impl with that function
 fixes them, even a non-default instance, and two such impls are ambiguous. A
