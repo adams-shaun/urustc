@@ -681,6 +681,12 @@ header and definition: with `impl Step for Next<u8>` and `Unit = u16` there is
 no such `T`. With `Unit = u8`, or if several impls may apply, the headers
 overlap. So they do if this never ends.
 
+A clause that cannot hold keeps two impls apart. `Paper: Render<T>` may hold for a
+`T` of another crate even if this crate has no such impl. But if `Render` has a
+[supertrait that `Paper` does not implement](../../validation/suite/rust-trait-solving/tests/spec/hosted-supertraits-keep-impls-apart/main.rs)
+and only this crate could, no one can write the impl. When a goal is open to other
+crates, ask for the supertraits of its trait before you count it as possible.
+
 Auto traits have a stricter rule. A crate implements another crate's `Send`,
 `Sync` or `Unpin` for
 [its own structs, enums and unions](../../validation/suite/rust-trait-solving/tests/spec/hosted-auto-trait-subjects/main.rs),

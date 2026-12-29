@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-supertraits-keep-impls-apart/main.rs",
+  "source_sha256": "c361e7ac46ea24aadbb42d7425dbff76e934349878d9813ae0b46efb82954cd7",
+  "opponents": [
+    {
+      "cfg": "held",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "blanket",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "open",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    }
+  ],
+  "stdout": "RED on 1\npaper\n16 0\n"
+}

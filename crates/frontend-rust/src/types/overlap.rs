@@ -341,6 +341,19 @@ impl Cx<'_> {
         let preds: Vec<TraitRef> = (self.out.traits.preds[start as usize..end as usize].iter())
             .map(|p| p.tref)
             .collect();
+        let callables = self.callables.get(&self_def).cloned().unwrap_or_default();
+        self.clauses_refuted(preds, &callables, subst, depth)
+    }
+
+    /// Whether one of the clauses `preds` and `callables` cannot hold under
+    /// `subst`, `depth` impls deep.
+    fn clauses_refuted(
+        &mut self,
+        preds: Vec<TraitRef>,
+        callables: &[super::callable::Callable],
+        subst: &FxMap<u32, TyId>,
+        depth: u32,
+    ) -> bool {
         let traits = &self.out.traits;
         let (equal, goals): (Vec<TraitRef>, Vec<TraitRef>) =
             preds.into_iter().partition(|p| traits.is_equality(p.def));
@@ -348,7 +361,6 @@ impl Cx<'_> {
             return true;
         };
         let subst = bound.as_ref().unwrap_or(subst);
-        let callables = self.callables.get(&self_def).cloned().unwrap_or_default();
         callables
             .iter()
             .any(|c| self.callable_refuted((c.kind, c.subject), c.sig, subst))
@@ -702,7 +714,8 @@ impl Cx<'_> {
         }
         if !self.goal_known(p.def, &goal, subst) {
             return self.features.any(Feature::WithNegativeCoherence)
-                && self.goal_negated(p.def, &goal, subst);
+                && self.goal_negated(p.def, &goal, subst)
+                || self.supers_refuted(p.def, &goal, subst, depth);
         }
         if self.out.traits.is_auto(p.def)
             && let &[subject] = &goal[..]
@@ -710,6 +723,29 @@ impl Cx<'_> {
             return self.auto_refuted((p.def, subject), subst, depth);
         }
         self.impls_refuted(p.def, &goal, subst, depth)
+    }
+
+    /// Whether a supertrait of trait `def` cannot hold for `goal`, whose own
+    /// impls another crate may add: `(): Sub<?T>` with `trait Sub<T>: Super`
+    /// where `Super` is not implemented for `()`. (rustc's
+    /// `consider_coherence_unknowable_candidate`.)
+    fn supers_refuted(
+        &mut self,
+        def: u32,
+        goal: &[TyId],
+        subst: &FxMap<u32, TyId>,
+        depth: u32,
+    ) -> bool {
+        let supers: Vec<TraitRef> = self.out.traits.supers_of(def).map(|p| p.tref).collect();
+        if supers.is_empty() {
+            return false;
+        }
+        let params = self.params_of(def).iter().map(|p| p.def);
+        let binds = params.zip(goal.iter().copied()).collect();
+        match self.closed_binds(binds, subst) {
+            Some(inner) => self.clauses_refuted(supers, &[], &inner, depth),
+            None => false,
+        }
     }
 
     /// Whether auto trait goal `(def, subject)` cannot hold under `subst`: an
