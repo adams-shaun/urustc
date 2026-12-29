@@ -63,6 +63,13 @@ pub fn valid_parameter_shape(
             && shape.element == ir::AggregateElement::Mixed
             && shape.count == 0
             && shape.reserved == 0)
+        // Two words of a target where one has 32 bits, each passed as one.
+        || (target_model::is_wasm(target)
+            && target_model::describe(target).layout.pointer_bytes == 4
+            && r#type.kind() == TypeKind::I64
+            && shape.element == ir::AggregateElement::U32
+            && shape.count == 2
+            && shape.reserved == 0)
 }
 pub fn valid_this_return(program: &Program, signature: &Signature) -> bool {
     !signature.boundary.this_return

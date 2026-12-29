@@ -284,6 +284,13 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
                 metadata.shape = values::shape(obj.classes);
                 values::object((obj.size, obj.align))
             } else {
+                if ty == Ty::Words {
+                    metadata.shape = ir::AggregateShape {
+                        count: 2,
+                        element: ir::AggregateElement::U32,
+                        ..Default::default()
+                    };
+                }
                 values::scalar(ty, self.p.platform)
             };
             self.program.parameters.push(Parameter {

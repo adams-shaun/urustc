@@ -604,7 +604,10 @@ impl Selector<'_> {
                 return Err(WasmError::new(&msg)?.into());
             }
         }
-        self.normalize(self.body_.temps[inst.result as usize].r#type)?;
+        // A bit of a truth value has nothing above it.
+        if inst.op != Opcode::Convert || !self.truth(inst.ops[0]) {
+            self.normalize(self.body_.temps[inst.result as usize].r#type)?;
+        }
         self.out_
             .emit(Op::LocalSet, &[self.locals_[inst.result as usize].into()])?;
         Ok(())

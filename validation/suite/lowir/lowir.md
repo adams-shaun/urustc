@@ -1124,6 +1124,11 @@ at the call boundary. A plain `i128` retains 16-byte argument alignment.
 An unnamed member function pointer uses `obj<16x8>` with the same mixed
 shape at the call and at `va_arg`.
 
+Where a Wasm target has 32-bit pointers, a parameter of type `i64` may state
+`[shape=u32x2]` for an aggregate of two words, such as a slice. The first word
+is the lower half. At the boundary each half is an `i32` parameter of its own.
+In the body and at the call the value remains one `i64`.
+
 ## Object ABI Conventions
 
 LowIR stays semantic at the call boundary. Later object-aware milestones use explicit

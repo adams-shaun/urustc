@@ -1,0 +1,64 @@
+{
+  "source": true,
+  "wasi": true,
+  "exports": [
+    "either",
+    "both",
+    "upper",
+    "upper_below",
+    "extended",
+    "with_negative",
+    "with_large",
+    "sum",
+    "counted",
+    "masked",
+    "top_bit",
+    "is_empty",
+    "kept",
+    "small_number"
+  ],
+  "commands": [
+    {
+      "stdout": "",
+      "exit": 0
+    }
+  ],
+  "quality": {
+    "levels": [
+      1,
+      2,
+      3
+    ],
+    "functions": {
+      "either": {
+        "instructions": 9,
+        "locals": 0
+      },
+      "both": {
+        "instructions": 13,
+        "locals": 0
+      },
+      "upper_below": {
+        "instructions": 8,
+        "locals": 0
+      },
+      "extended": {
+        "instructions": 4,
+        "locals": 0
+      },
+      "sum": {
+        "instructions": 7,
+        "locals": 0
+      },
+      "counted": {
+        "instructions": 14,
+        "locals": 0
+      },
+      "kept": {
+        "instructions": 9,
+        "locals": 0
+      }
+    }
+  },
+  "target": "wasm32-wasip1"
+}

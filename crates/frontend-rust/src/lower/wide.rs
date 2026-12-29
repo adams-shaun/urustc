@@ -82,7 +82,7 @@ impl Lower<'_> {
     pub(super) fn wide_scalar(&self) -> Ty {
         match self.word {
             Ty::I64 => Ty::I128,
-            _ => Ty::I64,
+            _ => Ty::Words,
         }
     }
 

@@ -8,7 +8,10 @@ pub enum Passing {
     Direct,
     Ignore,
     Coerce,
+    /// Two integers of 64 bits.
     Expand,
+    /// Two integers of 32 bits.
+    Halves,
     Indirect,
 }
 

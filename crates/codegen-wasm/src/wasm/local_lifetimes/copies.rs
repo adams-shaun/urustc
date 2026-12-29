@@ -173,6 +173,21 @@ impl Joiner<'_> {
         Ok(true)
     }
 
+    /// Whether anything reads what the store at `at` leaves in `group`. The
+    /// `gone` instructions do not count.
+    fn read_later(&self, group: u32, at: u32, gone: &[bool]) -> bool {
+        let block = self.graph.block[at as usize];
+        let places = self.places(group);
+        let next = places[places.partition_point(|&place| place <= at)..]
+            .iter()
+            .take_while(|&&place| self.graph.block[place as usize] == block)
+            .find(|&&place| !gone[place as usize]);
+        match next {
+            Some(&next) => self.reads_at(next),
+            None => self.leaves(group).binary_search(&block).is_ok(),
+        }
+    }
+
     /// Whether the zero that `group` holds at the start may be read.
     fn leaves_entry(&self, group: u32) -> bool {
         match self.places(group).first() {
@@ -183,7 +198,8 @@ impl Joiner<'_> {
 }
 
 /// Joins the locals that values are copied between, those in the innermost
-/// loops first, and drops the copies. What is dropped is a `Nop`.
+/// loops first, and drops the copies and the stores that nothing reads then.
+/// What is dropped is a `Nop`.
 pub(super) fn join_copies(
     function: &mut Function,
     module: &Module,
@@ -204,7 +220,7 @@ pub(super) fn join_copies(
             }
             Op::Block | Op::If | Op::TryTable => vector::push(&mut open, false)?,
             Op::End => depth -= u32::from(open.pop() == Some(true)),
-            Op::LocalSet => {
+            Op::LocalSet | Op::LocalTee => {
                 if let Some(read) = copied_read(function, module, at) {
                     reads[at] = read as u32;
                     let copy = Copy {
@@ -217,9 +233,6 @@ pub(super) fn join_copies(
             }
             _ => {}
         }
-    }
-    if copies.is_empty() {
-        return Ok(());
     }
     copies.sort_by_key(|copy| std::cmp::Reverse(copy.depth));
     let mut groups = Vec::new();
@@ -256,6 +269,24 @@ pub(super) fn join_copies(
             whole.last = whole.last.max(last);
         }
     }
+    let mut dropped = Vec::new();
+    vector::assign(&mut dropped, count, false)?;
+    for copy in &gone {
+        dropped[copy.store as usize] = true;
+        // What goes on on the stack still needs the read.
+        dropped[copy.read as usize] = function.instructions[copy.store as usize].op == Op::LocalSet;
+    }
+    let mut unread = Vec::new();
+    for at in 0..count as u32 {
+        let op = function.instructions[at as usize].op;
+        if (op == Op::LocalSet || op == Op::LocalTee) && !dropped[at as usize] {
+            let local = joiner.named(at);
+            let group = joiner.group_of(local);
+            if !joiner.read_later(group, at, &dropped) {
+                vector::push(&mut unread, at)?;
+            }
+        }
+    }
     let mut parents = std::mem::take(&mut joiner.parents);
     for local in 0..parents.len() {
         // A group's first local comes before the others.
@@ -267,9 +298,18 @@ pub(super) fn join_copies(
             *operand = parents[*operand as usize].into();
         }
     }
-    for copy in &gone {
-        function.instructions[copy.read as usize].op = Op::Nop;
-        function.instructions[copy.store as usize].op = Op::Nop;
+    for (inst, gone) in function.instructions.iter_mut().zip(dropped) {
+        if gone {
+            inst.op = Op::Nop;
+        }
+    }
+    for at in unread {
+        let inst = &mut function.instructions[at as usize];
+        inst.op = match inst.op {
+            Op::LocalSet => Op::Drop,
+            _ => Op::Nop,
+        };
+        inst.operands.count = 0;
     }
     Ok(())
 }

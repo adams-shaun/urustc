@@ -542,7 +542,8 @@ fn fold_operations(function: &mut Function, module: &Module) -> Result<(), BadAl
     Ok(())
 }
 
-/// Drops the stores to locals that nothing reads, and what made the values.
+/// Drops the stores to locals that nothing reads, and what made the values
+/// for them and for a `drop`.
 fn drop_unread(function: &mut Function, uses: &mut Vec<u32>) -> Result<(), BadAlloc> {
     count_reads(function, uses)?;
     let mut again = true;
@@ -551,8 +552,9 @@ fn drop_unread(function: &mut Function, uses: &mut Vec<u32>) -> Result<(), BadAl
         let mut kept = 0;
         for i in 0..function.instructions.len() {
             let mut inst = function.instructions[i];
-            if (inst.op == Op::LocalSet || inst.op == Op::LocalTee)
-                && uses[function.operands[inst.operands.first as usize] as usize] == 0
+            if inst.op == Op::Drop
+                || (inst.op == Op::LocalSet || inst.op == Op::LocalTee)
+                    && uses[function.operands[inst.operands.first as usize] as usize] == 0
             {
                 if inst.op == Op::LocalTee {
                     continue;

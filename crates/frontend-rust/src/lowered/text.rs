@@ -734,6 +734,9 @@ impl<W: Write> Writer<'_, '_, W> {
                 self.classes("classes=", obj.classes);
             } else {
                 self.push(ty.name());
+                if *ty == Ty::Words {
+                    self.push(" [shape=u32x2]");
+                }
             }
             if let Some((&(at, fact), rest)) = facts.split_first()
                 && at == first + id as u32

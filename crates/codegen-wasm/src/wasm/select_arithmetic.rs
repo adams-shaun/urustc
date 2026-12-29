@@ -101,7 +101,9 @@ impl Selector<'_> {
             let at = self.body_.temps[operand.index as usize].def as usize;
             let def = self.body_.instructions.get(at)?;
             let by = def.ops[1];
-            (def.op == Opcode::Binary && by.is(ValueKind::Integer)).then(|| {
+            // A slot may have another value by now.
+            let kept = !def.ops[0].is(ValueKind::Slot);
+            (def.op == Opcode::Binary && by.is(ValueKind::Integer) && kept).then(|| {
                 let count = self.body_.literals[by.index as usize].low;
                 (BinaryOp(def.sub), def.ops[0], count)
             })
@@ -121,6 +123,9 @@ impl Selector<'_> {
     }
 
     pub(super) fn binary(&mut self, inst: &Instruction) -> Result<(), Error> {
+        if self.narrow(Value::temp(inst.result)) {
+            return self.narrow_binary(inst);
+        }
         let operation = BinaryOp(inst.sub);
         let ty = value_type(inst.r#type)?;
         let unsigned_view = matches!(operation, BinaryOp::UDiv | BinaryOp::UMod | BinaryOp::UShr);
@@ -320,7 +325,12 @@ impl Selector<'_> {
 
     pub(super) fn compare(&mut self, inst: &Instruction) -> Result<(), Error> {
         let predicate = ComparePredicate(inst.sub);
-        let ty = value_type(inst.r#type)?;
+        let (operands, predicate) = match inst.r#type.kind() {
+            TypeKind::I64 => self.narrow_comparison(inst, predicate),
+            _ => None,
+        }
+        .unwrap_or((inst.r#type, predicate));
+        let ty = value_type(operands)?;
         let floating = matches!(ty, ValueType::F32 | ValueType::F64);
         let unordered = matches!(
             predicate,
@@ -330,18 +340,18 @@ impl Selector<'_> {
                 | ComparePredicate::Uge
         );
         if floating {
-            self.value(inst.ops[0], inst.r#type)?;
-            self.value(inst.ops[1], inst.r#type)?;
+            self.value(inst.ops[0], operands)?;
+            self.value(inst.ops[1], operands)?;
         } else {
-            let mut signed_view = !unordered && inst.r#type.kind() != TypeKind::I1;
+            let mut signed_view = !unordered && operands.kind() != TypeKind::I1;
             if matches!(predicate, ComparePredicate::Eq | ComparePredicate::Ne)
-                && (self.in_view(inst.ops[0], inst.r#type, false)
-                    || self.in_view(inst.ops[1], inst.r#type, false))
+                && (self.in_view(inst.ops[0], operands, false)
+                    || self.in_view(inst.ops[1], operands, false))
             {
                 signed_view = false;
             }
-            self.viewed(inst.ops[0], inst.r#type, signed_view)?;
-            self.viewed(inst.ops[1], inst.r#type, signed_view)?;
+            self.viewed(inst.ops[0], operands, signed_view)?;
+            self.viewed(inst.ops[1], operands, signed_view)?;
         }
         let offset = match predicate {
             ComparePredicate::Eq => 0,
@@ -408,8 +418,7 @@ impl Selector<'_> {
         if floating && unordered {
             self.out_.emit(Op::I32Eqz, &[])?;
         }
-        self.out_.emit(Op::I64ExtendI32U, &[])?;
-        Ok(())
+        self.made_truth(inst)
     }
 
     pub(super) fn convert(&mut self, inst: &Instruction) -> Result<(), Error> {
@@ -417,8 +426,18 @@ impl Selector<'_> {
         let from = convert_source_type(inst);
         let source = value_type(from)?;
         let destination = value_type(inst.r#type)?;
+        if operation == ConvertOp::Trunc
+            && from.kind() == TypeKind::I64
+            && destination == ValueType::I32
+            && self.separate_half(inst.ops[0], false)?
+        {
+            return Ok(());
+        }
         if matches!(operation, ConvertOp::SExt | ConvertOp::ZExt) {
             self.viewed(inst.ops[0], from, operation == ConvertOp::SExt)?;
+            if self.narrow(Value::temp(inst.result)) {
+                return Ok(());
+            }
         } else {
             self.value(inst.ops[0], from)?;
         }

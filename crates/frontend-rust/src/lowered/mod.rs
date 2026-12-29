@@ -31,6 +31,10 @@ pub enum Ty {
     I32,
     U32,
     I64,
+    /// Two words of 32 bits in an `i64`, the first in the lower half. Where a
+    /// word has 32 bits, an aggregate crosses calls as this, and each half
+    /// has a parameter of its own.
+    Words,
     I128,
     F32,
     F64,
@@ -61,7 +65,7 @@ impl Ty {
             Ty::I16 | Ty::U16 => 2,
             Ty::I32 | Ty::U32 | Ty::F32 => 4,
             Ty::Ptr => on.word(),
-            Ty::I64 | Ty::F64 => 8,
+            Ty::I64 | Ty::Words | Ty::F64 => 8,
             Ty::I128 | Ty::V128 => 16,
         }
     }
@@ -76,7 +80,7 @@ impl Ty {
             Ty::U16 => "u16",
             Ty::I32 => "i32",
             Ty::U32 => "u32",
-            Ty::I64 => "i64",
+            Ty::I64 | Ty::Words => "i64",
             Ty::I128 => "i128",
             Ty::F32 => "f32",
             Ty::F64 => "f64",
@@ -94,7 +98,7 @@ impl Ty {
             Ty::I16 | Ty::U16 => 16,
             Ty::I32 | Ty::U32 | Ty::F32 => 32,
             Ty::Ptr => 8 * on.word() as u32,
-            Ty::I64 | Ty::F64 => 64,
+            Ty::I64 | Ty::Words | Ty::F64 => 64,
             Ty::I128 | Ty::V128 => 128,
             Ty::Obj => 0,
         }

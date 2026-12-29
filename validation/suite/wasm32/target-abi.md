@@ -49,6 +49,11 @@ arguments. Indirect by-value arguments belong to the caller and need a copy
 when the callee could modify them. Use LowIR's typed layout and shape facts;
 byte size alone cannot distinguish these cases.
 
+A language with a convention of its own may pass two words in one `i64` with
+the shape [`u32x2`](../lowir/lowir.md#aggregate-layout-facts). It takes two
+`i32` parameters, the lower half first. A caller that has both words, and a
+function that wants only one, need not make the whole.
+
 Apply default argument promotions to variadic arguments, then classify their
 typed values. Ignore empty records; coerce singleton records like their scalar
 member. Copy other records to caller-owned storage and pack a pointer to that

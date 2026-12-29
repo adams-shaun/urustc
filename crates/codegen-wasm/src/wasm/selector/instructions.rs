@@ -77,6 +77,7 @@ impl<'a> Selector<'a> {
             variadic_areas_: Vec::new(),
             call_areas_: Vec::new(),
             incoming_: Vec::new(),
+            widths_: Vec::new(),
             temp_order_: Vec::new(),
             objects_: Vec::new(),
             wide_locals_: Vec::new(),
@@ -151,6 +152,12 @@ impl<'a> Selector<'a> {
                 }
                 self.out_
                     .emit(Op::LocalGet, &[self.locals_[index].into()])?;
+                if self.narrow(operand) {
+                    if value_type(ty)? == ValueType::I32 {
+                        return Ok(());
+                    }
+                    self.out_.emit(Op::I64ExtendI32U, &[])?;
+                }
                 let actual = self.body_.temps[index].r#type;
                 if memory_value(actual) {
                     if !ty.is_pointer() || actual.kind() == TypeKind::I128 {
@@ -278,6 +285,9 @@ impl<'a> Selector<'a> {
             self.out_.emit(Op::I32Eqz, &[])?;
             return Ok(());
         }
+        if self.narrow(operand) {
+            return self.value(operand, Type::scalar(TypeKind::I32));
+        }
         self.value(operand, ty)?;
         if value_type(ty)? == ValueType::I64 {
             self.out_.emit(Op::I64Eqz, &[])?;
@@ -350,6 +360,7 @@ impl<'a> Selector<'a> {
         }
         self.plan_nonlocal_jumps()?;
         self.prepare_frame()?;
+        self.join_halves()?;
         let last = self.body_.instructions
             [self.body_.blocks[self.body_.layout[0] as usize].last as usize]
             .op;

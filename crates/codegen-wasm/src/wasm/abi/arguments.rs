@@ -36,6 +36,12 @@ pub fn classify_value(ty: Type, shape: AggregateShape, pointer: Type) -> Result<
             scalar: Type::scalar(TypeKind::I64),
         });
     }
+    if ty.kind() == TypeKind::I64 && shape.element == AggregateElement::U32 {
+        return Ok(AbiValue {
+            passing: Passing::Halves,
+            scalar: Type::scalar(TypeKind::U32),
+        });
+    }
     if !ty.is_object() {
         return Ok(AbiValue {
             passing: Passing::Direct,

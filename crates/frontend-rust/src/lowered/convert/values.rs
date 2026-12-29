@@ -105,7 +105,7 @@ pub fn kind(ty: Ty) -> TypeKind {
         Ty::U16 => TypeKind::U16,
         Ty::I32 => TypeKind::I32,
         Ty::U32 => TypeKind::U32,
-        Ty::I64 => TypeKind::I64,
+        Ty::I64 | Ty::Words => TypeKind::I64,
         Ty::I128 => TypeKind::I128,
         Ty::F32 => TypeKind::F32,
         Ty::F64 => TypeKind::F64,

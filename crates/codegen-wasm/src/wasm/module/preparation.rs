@@ -54,7 +54,7 @@ fn function_types(program: &Program, module: &mut Module) -> Result<(), Error> {
             if argument.passing != Passing::Ignore {
                 vector::push(&mut signature.parameters, value_type(argument.scalar)?)?;
             }
-            if argument.passing == Passing::Expand {
+            if matches!(argument.passing, Passing::Expand | Passing::Halves) {
                 vector::push(&mut signature.parameters, value_type(argument.scalar)?)?;
             }
         }

@@ -138,6 +138,7 @@ impl Lower<'_> {
             1 => Some(Ty::U8),
             2 => Some(Ty::U16),
             4 => Some(Ty::U32),
+            8 if self.platform.word() == 4 => Some(Ty::Words),
             8 => Some(Ty::I64),
             16 => Some(Ty::I128),
             _ => None,
@@ -156,6 +157,15 @@ impl Lower<'_> {
     /// crosses a call as.
     pub(super) fn load_whole(&mut self, t: TyId, ty: Ty, ptr: Operand) -> Operand {
         let layout = *self.typed.layouts.get(t);
+        if ty == Ty::Words && layout.size == 8 {
+            let low = self.load_ptr(Ty::U32, ptr);
+            let ptr = self.offset_ptr(ptr, 4);
+            let high = self.load_ptr(Ty::U32, ptr);
+            let low = self.convert(ConvOp::Zext, ty, Ty::U32, low);
+            let high = self.convert(ConvOp::Zext, ty, Ty::U32, high);
+            let high = self.bin(BinOp::Shl, ty, high, bits(4));
+            return self.bin(BinOp::Or, ty, low, high);
+        }
         match ty.size(self.platform) > layout.size {
             true => self.load_odd(layout.size, ty, ptr),
             false => self.load_valid((t, 0), ty, ptr),
@@ -205,7 +215,7 @@ impl Lower<'_> {
     /// call as, at address `ptr`.
     pub(super) fn store_whole(&mut self, t: TyId, ty: Ty, value: Operand, ptr: Operand) {
         let layout = *self.typed.layouts.get(t);
-        if ty.size(self.platform) <= layout.size {
+        if ty.size(self.platform) <= layout.size && ty != Ty::Words {
             return self.emit(Inst::StorePtr { ty, value, ptr });
         }
         let (mut ty, mut value, mut ptr) = (ty, value, ptr);
@@ -219,6 +229,18 @@ impl Lower<'_> {
             });
             (ty, value, left) = (Ty::I64, high, left - 8);
             ptr = self.offset_ptr(ptr, 8);
+        }
+        if ty == Ty::Words {
+            let low = self.resize(ty, false, Ty::U32, value);
+            self.emit(Inst::StorePtr {
+                ty: Ty::U32,
+                value: low,
+                ptr,
+            });
+            let high = self.bin(BinOp::UShr, ty, value, bits(4));
+            let high = self.resize(ty, false, Ty::U32, high);
+            (ty, value, left) = (Ty::U32, high, left - 4);
+            ptr = self.offset_ptr(ptr, 4);
         }
         // The largest integers first, each the low bytes of what is left.
         for part in [Ty::U32, Ty::U16, Ty::U8] {

@@ -1,0 +1,130 @@
+{
+  "exports": [
+    "apart",
+    "through"
+  ],
+  "calls": [
+    {
+      "export": "together",
+      "args": [
+        "4",
+        "3"
+      ],
+      "result": "41"
+    },
+    {
+      "export": "together",
+      "args": [
+        "-1",
+        "2"
+      ],
+      "result": "26"
+    },
+    {
+      "export": "forwarded",
+      "args": [
+        "6",
+        "2"
+      ],
+      "result": "27"
+    },
+    {
+      "export": "whole",
+      "args": [
+        "2",
+        "1"
+      ],
+      "result": "12884901894"
+    },
+    {
+      "export": "constant",
+      "args": [],
+      "result": "34"
+    },
+    {
+      "export": "computed",
+      "args": [
+        "4294967295"
+      ],
+      "result": "10"
+    },
+    {
+      "export": "plain",
+      "args": [
+        "-7"
+      ],
+      "result": "-7"
+    },
+    {
+      "export": "pointed",
+      "args": [
+        "4",
+        "3"
+      ],
+      "result": "39"
+    }
+  ],
+  "abi": {
+    "apart": {
+      "params": [
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "results": [
+        "i32"
+      ]
+    },
+    "forwarded": {
+      "params": [
+        "i32",
+        "i32"
+      ],
+      "results": [
+        "i32"
+      ]
+    },
+    "whole": {
+      "params": [
+        "i32",
+        "i32"
+      ],
+      "results": [
+        "i64"
+      ]
+    },
+    "plain": {
+      "params": [
+        "i64"
+      ],
+      "results": [
+        "i64"
+      ]
+    },
+    "through": {
+      "params": [
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "results": [
+        "i32"
+      ]
+    }
+  },
+  "quality": {
+    "levels": [
+      1,
+      2,
+      3
+    ],
+    "functions": {
+      "together": {
+        "instructions": 12
+      },
+      "forwarded": {
+        "instructions": 12
+      }
+    }
+  }
+}

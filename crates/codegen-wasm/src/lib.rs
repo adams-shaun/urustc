@@ -146,8 +146,12 @@ pub mod wasm_select_builtins_cpp;
 pub mod wasm_select_calls_cpp;
 #[path = "wasm/select_exceptions.rs"]
 pub mod wasm_select_exceptions_cpp;
+#[path = "wasm/select_halves.rs"]
+mod wasm_select_halves;
 #[path = "wasm/select_instructions.rs"]
 pub mod wasm_select_instructions_cpp;
+#[path = "wasm/select_narrow.rs"]
+mod wasm_select_narrow;
 #[path = "wasm/select_objects.rs"]
 pub mod wasm_select_objects_cpp;
 #[path = "wasm/select_switch.rs"]

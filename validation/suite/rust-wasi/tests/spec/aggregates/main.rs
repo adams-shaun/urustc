@@ -94,7 +94,21 @@ fn many(a: &str, b: u8, c: Words2, d: &[u16], e: u64, f: Words3, g: Option<u8>) 
     format!("{a} {b} {c:?} {d:?} {e} {f:?} {g:?}")
 }
 
+/// The LowIR states which `i64` is two words, in a definition and in a call through a pointer.
+#[unsafe(no_mangle)]
+#[inline(never)]
+fn whole_and_words(number: u64, words: &[u8]) -> u64 {
+    number + words.len() as u64
+}
+
+#[unsafe(no_mangle)]
+#[inline(never)]
+fn through_pointer(call: fn(u64, &[u8]) -> u64, words: &[u8]) -> u64 {
+    call(1 << 40, words)
+}
+
 fn main() {
+    assert_eq!(through_pointer(whole_and_words, b"words"), (1 << 40) + 5);
     through(black_box(Three(1, 2, 255)));
     through(black_box(Six(1, 65535, 3)));
     through(black_box(Words2(u32::MAX, -2)));

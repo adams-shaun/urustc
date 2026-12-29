@@ -160,7 +160,7 @@ impl Selector<'_> {
             }
             Opcode::Compare => {
                 self.wide_compare(inst)?;
-                self.out_.emit(Op::I64ExtendI32U, &[])?;
+                self.made_truth(inst)?;
                 self.out_
                     .emit(Op::LocalSet, &[self.locals_[inst.result as usize].into()])?;
             }

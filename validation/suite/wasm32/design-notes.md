@@ -77,6 +77,12 @@ shifts, a product with a power of two and a comparison with zero each have
 one shorter instruction; a shift needs no mask for its count and a narrow
 store none for its value.
 
+LowIR gives a comparison and an extended length 64 bits, but Wasm compares,
+branches and indexes with 32. Keep a value whose upper half is always zero in
+an `i32` local and extend it only where all 64 bits are read, which includes
+a reinterpretation as `f64` (`600-narrow-wide-values`). Where addresses have
+64 bits, an index is better left wide.
+
 ## Distinguish representations and index spaces
 
 An `i32` value may represent a signed integer, an unsigned integer, a memory

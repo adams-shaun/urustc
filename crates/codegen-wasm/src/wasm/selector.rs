@@ -11,6 +11,7 @@ use super::{
     wasm_mir_h::Function,
     wasm_module_h::Module,
     wasm_object_places_h::ObjectPlaces,
+    wasm_select_narrow::Width,
 };
 
 #[derive(Clone, Copy)]
@@ -103,6 +104,8 @@ pub struct Selector<'a> {
     pub(super) variadic_areas_: Vec<u32>,
     pub(super) call_areas_: Vec<u32>,
     pub(super) incoming_: Vec<u32>,
+    /// Which `i64` values have a local of 32 bits.
+    pub(super) widths_: Vec<Width>,
     pub(super) temp_order_: Vec<u32>,
     pub(super) objects_: Vec<u32>,
     pub(super) wide_locals_: Vec<u32>,

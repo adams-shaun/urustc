@@ -77,6 +77,8 @@ impl Selector<'_> {
                 let offset = self.memory_address(source)?;
                 self.out_
                     .emit(self.memory_op(argument.scalar, false)?, &[0, offset.into()])?;
+            } else if argument.passing == Passing::Halves {
+                self.halves(source)?;
             } else if argument.passing == Passing::Expand {
                 if self.program_.parameters[first + i].r#type.kind() == TypeKind::I128 {
                     self.wide_part(source, 0)?;

@@ -10,6 +10,7 @@ use super::{
         value_type,
     },
     wasm_object_places_h::plan_object_places,
+    wasm_select_narrow::Width,
     wasm_selector_h::Selector,
 };
 use crate::compat::{BadAlloc, vector};
@@ -26,7 +27,7 @@ impl Selector<'_> {
             if parameter.passing != Passing::Ignore {
                 self.add_local(value_type(parameter.scalar)?)?;
             }
-            if parameter.passing == Passing::Expand {
+            if matches!(parameter.passing, Passing::Expand | Passing::Halves) {
                 self.add_local(value_type(parameter.scalar)?)?;
             }
         }
@@ -35,6 +36,7 @@ impl Selector<'_> {
         }
         self.out_.parameter_count = self.out_.locals.len() as u32;
         vector::resize(&mut self.locals_, self.body_.temps.len(), kNoId)?;
+        vector::resize(&mut self.widths_, self.body_.temps.len(), Width::Any)?;
         vector::resize(
             &mut self.incoming_,
             self.body_.parameter_count as usize,
@@ -82,7 +84,7 @@ impl Selector<'_> {
                 if passing == Passing::Coerce {
                     self.incoming_[i] = next;
                     next = next.wrapping_add(1);
-                } else if passing == Passing::Expand {
+                } else if matches!(passing, Passing::Expand | Passing::Halves) {
                     self.incoming_[i] = next;
                     next = next.wrapping_add(2);
                 }
@@ -94,6 +96,9 @@ impl Selector<'_> {
             }
             let ty = if memory_value(temp.r#type) {
                 self.module_.address_type
+            } else if self.found_width(i) != Width::Any {
+                self.widths_[i] = self.found_width(i);
+                ValueType::I32
             } else {
                 value_type(temp.r#type)?
             };
