@@ -1,0 +1,23 @@
+{
+  "source": true,
+  "exports": [
+    "search",
+    "visit"
+  ],
+  "calls": [
+    {
+      "export": "visit",
+      "args": [
+        "2"
+      ],
+      "result": "2"
+    },
+    {
+      "export": "visit",
+      "args": [
+        "5"
+      ],
+      "trap": true
+    }
+  ]
+}

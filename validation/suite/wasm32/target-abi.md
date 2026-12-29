@@ -214,7 +214,10 @@ their dynamic size observations and growth effects through optimization.
 
 Source declarations of the linker boundary `__stack_low` and the backend's
 frame guard must refer to one object symbol. Do not emit duplicate undefined
-symbols when an SDK source file also takes that boundary's address.
+symbols when an SDK source file also takes that boundary's address. The guard
+alone decides whether a frame has room, since the link chooses the stack's size.
+So compile a function whose [frame is larger](tests/runtime/500-big-frames.t)
+than the usual stack, as long as its offsets fit in 31 bits.
 
 LowIR names with the same external `object` name share one object identity.
 Resolve declarations to their definition, prefer strong over weak definitions,

@@ -138,11 +138,9 @@ impl Selector<'_> {
             *bytes = bytes.wrapping_add(u64::from(align - 1)) & !u64::from(align - 1);
             let offset = *bytes;
             *bytes = bytes.wrapping_add(object.bytes);
-            if bytes.wrapping_add(u64::from(*alignment)) > 1024 * 1024 {
-                return Err(WasmError::from_literal(
-                    b"Wasm frame exceeds the configured stack reserve",
-                )?
-                .into());
+            // The prologue finds out whether the stack has room.
+            if bytes.wrapping_add(u64::from(*alignment)) > i32::MAX as u64 {
+                return Err(WasmError::from_literal(b"Wasm frame exceeds two gigabytes")?.into());
             }
             if !outgoing {
                 vector::push(
