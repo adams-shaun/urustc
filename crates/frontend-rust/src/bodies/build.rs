@@ -540,6 +540,7 @@ pub fn build_crate_with(
             builder.maker_closure(id);
         }
     }
+    builder.out.functions = builder.out.bodies.len();
     for init in &typed.initializers {
         builder.initializer(init);
         for &id in closures.get(&init.def).map_or(&[][..], |v| &v[..]) {

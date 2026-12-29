@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-library-match-and-closure-getters/getters.rs": "d69d00a9858faaa330311727fb34f7a2c511c4ecb8ceefa26568f0e8e8034ae3",
+    "spec/hosted-library-match-and-closure-getters/main.rs": "c9f69185d0478b8d2288a10b04d3469c1c9be767cae1cf9f81531e8e49a59f03"
+  },
+  "guests": [
+    {
+      "name": "getters",
+      "edition": "2024",
+      "source": "spec/hosted-library-match-and-closure-getters/getters.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-library-match-and-closure-getters/main.rs"
+    }
+  ],
+  "stdout": "94 7 9 103 448 640 10\n",
+  "lowir_checks": [
+    "@slot_of reaches binary mul",
+    "@current_of reaches binary add"
+  ]
+}

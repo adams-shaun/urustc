@@ -1193,12 +1193,7 @@ pub(super) fn partial_cut(
         let mut scratch = cell.borrow_mut();
         let cfg = get_cfg_slot(&mut scratch, 1);
         crate::compat::cpp_try!(build_cfg(program, kb, cfg));
-        // A recursive call can see handlers introduced by an earlier inline
-        // in this wave, after the callee's shape was recorded. Partial regions
-        // follow ordinary successors only, so check the actual body as well.
-        if cfg.flags.iter().any(|flags| flags & BF_EH != 0) {
-            return Ok(false);
-        }
+        let has_eh = cfg.flags.iter().any(|flags| flags & BF_EH != 0);
         let n = cfg.block_count as usize;
         let mut side = Vec::new();
         crate::compat::cpp_try!(vector::assign(&mut side, n, 0u8));
@@ -1210,19 +1205,22 @@ pub(super) fn partial_cut(
         IndexSpace::with2(n, kb.instructions.len(), |blks, insts| {
             let blocks = blks.slice(&kb.blocks);
             let instrs = insts.slice(&kb.instructions);
+            let flags = blks.slice(&cfg.flags);
             let mut calls_d = blks.slice_mut(&mut calls);
             let mut side_d = blks.slice_mut(&mut side);
             let mut fast_d = blks.slice_mut(&mut fast);
             for &b_raw in &kb.layout {
                 let b = blks.expect(b_raw);
                 let mut returns = false;
-                let mut has_call = false;
-                let mut has_side = false;
+                let mut has_call = (flags[b] & (BF_EH | BF_HANDLER)) != 0;
+                let mut has_side = has_call;
                 let mut i = blocks[b].first;
                 while let Some(id) = insts.next_link(i) {
                     let inst = &instrs[id];
-                    has_call =
-                        has_call || inst.op == Opcode::Call || (steps && atomic_step(inst.op));
+                    has_call = has_call
+                        || inst.op == Opcode::Call
+                        || is_eh_instruction(inst.op)
+                        || (steps && atomic_step(inst.op));
                     returns = returns || inst.op == Opcode::Return;
                     if !is_pure(inst)
                         && !is_terminator(inst.op)
@@ -1347,8 +1345,11 @@ pub(super) fn partial_cut(
             }
         });
         crate::compat::cpp_try!(partial_region(kb, cfg, out, &mut returns));
-        if out.cuts == 0 || !returns || out.size > cap {
-            if first_iteration {
+        let copied_clean = (0..n).all(|b| {
+            out.copy[b] == 0 || ((cfg.flags[b] & (BF_EH | BF_HANDLER)) == 0 && calls[b] == 0)
+        });
+        if out.cuts == 0 || !returns || out.size > cap || !copied_clean {
+            if first_iteration && !has_eh {
                 return first_iteration_cut(kb, cfg, &calls, &side, out, cap);
             }
             return Ok(false);

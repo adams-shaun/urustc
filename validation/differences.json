@@ -850,7 +850,7 @@
     "test": "rust-library-bindings/tests/spec/hosted-destructuring-order/main.rs",
     "path": "rust-cargo-builds/hosted/regressions.json",
     "before": "f0559303d2d6668854e8f4e2830d9b5209a93470",
-    "after": "e2b562a6d9cddad6e42a6e5d728d1267fbea711f",
+    "after": "ab4c569db39a7ac0055803d0be28993bc65987d2",
     "reason": "Lists the programs over the standard library that urustc adds to earlier lessons. None of RustGM's is removed."
   },
   {

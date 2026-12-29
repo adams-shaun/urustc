@@ -218,6 +218,8 @@ pub mod frame_extraction_h;
 pub mod frame_layout_cpp;
 #[path = "native/select/frame_layout.rs"]
 pub mod frame_layout_h;
+#[path = "native/select/frame_sharing.rs"]
+pub mod frame_sharing;
 #[path = "native/object/function_census/reporting.rs"]
 pub mod function_census_cpp;
 #[path = "native/object/function_census.rs"]

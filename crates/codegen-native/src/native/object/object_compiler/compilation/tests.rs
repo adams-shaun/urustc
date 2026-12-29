@@ -1204,6 +1204,12 @@ function @copy_3072(%dst : ptr, %src : ptr) -> void [no_inline=yes] {
     copyobj 3072x8 %src, %dst
     return void
 }
+
+function @copy_5168(%dst : ptr, %src : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    copyobj 5168x8 %src, %dst
+    return void
+}
 "#;
     let compile = |level: i32, model: EhModel| {
         let mut program = Program::new().unwrap();
@@ -1295,7 +1301,7 @@ function @copy_3072(%dst : ptr, %src : ptr) -> void [no_inline=yes] {
     assert!(string_copy(&c3072) && steps(&c3072) == 0, "{c3072:02x?}");
 
     // With one, the loop is kept below half a kilobyte and the library is
-    // called from there up to the string instruction.
+    // called from there on, including sizes that would otherwise use REP MOVSB.
     let hosted = compile(1, EhModel::Host);
     assert!(named(&hosted, b"memcpy"));
     let h496 = body(&hosted, b"copy_496");
@@ -1305,6 +1311,8 @@ function @copy_3072(%dst : ptr, %src : ptr) -> void [no_inline=yes] {
         (&b"copy_512"[..], 512u32),
         (b"copy_1049", 1049),
         (b"copy_3071", 3071),
+        (b"copy_3072", 3072),
+        (b"copy_5168", 5168),
     ] {
         // The two pointers are where the library wants them: the size in
         // `%edx` and a jump to the library are the whole function.
@@ -1316,8 +1324,6 @@ function @copy_3072(%dst : ptr, %src : ptr) -> void [no_inline=yes] {
     }
     let h256 = body(&hosted, b"copy_256");
     assert!(steps(&h256) == 0 && moves(&h256) == 16, "{h256:02x?}");
-    let h3072 = body(&hosted, b"copy_3072");
-    assert!(string_copy(&h3072) && steps(&h3072) == 0, "{h3072:02x?}");
 
     let plain = compile(0, EhModel::Host);
     assert!(!named(&plain, b"memcpy"));
@@ -3084,4 +3090,60 @@ function @replace(%n : i64) -> i64 {
     // One copy per function. The second selection needs a distinct value too.
     assert_eq!(loads((1 << 59) - 1), 2);
     assert_eq!(loads(1 << 59), 1);
+}
+
+#[test]
+fn sequential_nonescaping_slots_share_frame_space_in_eh_function() {
+    let out = optimized_host_object(
+        r#"
+declare function @may_throw(%x : i64) -> void
+declare function @recover() -> void
+function @seq_eh(%src1 : ptr, %src2 : ptr, %dst : ptr, %x : i64) -> i64 [no_inline=yes] {
+  slot $a : obj<1024x8>
+  slot $b : obj<1024x8>
+  block ^entry:
+    %pa = addr $a
+    copyobj 1024x8 %src1, %pa
+    %va = load i64 %pa
+    eh_cleanup ^clean
+    call void @may_throw(%x)
+    eh_end
+    %pb = addr $b
+    copyobj 1024x8 %src2, %pb
+    copyobj 1024x8 %pb, %dst
+    %vb = load i64 %pb
+    %sum = binary add i64 %va, %vb
+    return i64 %sum
+  block ^clean:
+    call void @recover()
+    resume
+}
+"#,
+    );
+    let code = out
+        .sections
+        .iter()
+        .find(|s| s.kind == SectionKind::Text)
+        .unwrap();
+    let sym = out
+        .symbols
+        .iter()
+        .find(|s| {
+            CStr::from_bytes_until_nul(&out.strings[s.name as usize..])
+                .unwrap()
+                .to_bytes()
+                == b"seq_eh"
+        })
+        .expect("seq_eh symbol");
+    let fn_bytes = &code.bytes[sym.value as usize..(sym.value + sym.size) as usize];
+    // Extract `sub $imm32, %rsp` (48 81 ec <imm32>) from the prologue.
+    let frame = fn_bytes
+        .windows(7)
+        .find(|w| w[0..3] == [0x48, 0x81, 0xec])
+        .map(|w| u32::from_le_bytes([w[3], w[4], w[5], w[6]]))
+        .expect("expected 32-bit stack allocation in prologue");
+    assert!(
+        frame < 1536,
+        "sequential 1024B non-escaping slots in an EH function should share frame space, got {frame}B"
+    );
 }

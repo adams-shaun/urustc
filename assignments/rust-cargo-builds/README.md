@@ -107,10 +107,13 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    Estimate the work a client would repeat. A short call that passes
    a closure or function to a generic helper can bring that helper and
    its callees into every client. For a concrete wrapper without an
-   inline hint, reuse the provider's native entry in this case. Keep
+   inline hint, reuse the provider's native entry in this case, unless both
+   the closure and the helper are short and the helper has no loop. Keep
    explicit inline hints and bodies needed for constant evaluation. A body
    that is [little more than a few calls](../../validation/suite/rust-cargo-builds/tests/spec/hosted-library-short-callers/postage.rs)
-   of ordinary functions is still small: what they do is not repeated.
+   of ordinary functions is still small: what they do is not repeated. So is a
+   [`match` that looks something up](../../validation/suite/rust-crate-metadata/tests/spec/hosted-library-match-and-closure-getters/getters.rs),
+   though its arms make several blocks.
    A private function that only ordinary functions of the library call can
    be reached by no client. An optimized library can keep it to itself: give
    it no symbol, and the optimizer may move its only call into place or leave

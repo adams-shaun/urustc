@@ -598,6 +598,9 @@ pub struct Bodies {
     /// less: only the loan check asks.
     pub leading: Vec<(u32, u32)>,
     pub bodies: Vec<BodyRecord>,
+    /// How many of them, from the first on, are functions by definition,
+    /// each with its closures behind it.
+    pub functions: usize,
     /// The inline constants read as constants, in key order.
     pub inlines: Vec<InlineBody>,
     pub locals: Vec<Local>,

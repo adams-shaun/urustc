@@ -2,7 +2,7 @@ use super::allocation_cpp::{Error, ErrorKind};
 use super::assembler_h::{CodeString, FixupKind};
 use super::assembly_module_text_h::ModuleErrorKind;
 use super::backend_error_h::BackendError;
-use super::bulk_policy_h::{kLibraryCopyBytes, kLoopCopyBytes};
+use super::bulk_policy_h::kLibraryCopyBytes;
 use super::dwarf_lines_h::DwarfLines;
 use super::emitter_h::{
     Emitting, FunctionEmitter, IndirectBranch, RuntimeSymbols, UnwindFacts, X86CodeOptions,

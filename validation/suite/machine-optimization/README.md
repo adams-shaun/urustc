@@ -287,6 +287,11 @@ The same holds for the second of two sides that rejoin, which the first jumps pa
 Far away it is one more cache line to fetch each time it runs, and a large
 program spends much of its time waiting for those.
 
+In `536-sequential-block-zero-frame-slots` at O3, two large non-escaping slots
+used sequentially in block 0 share stack frame space once the first slot's live
+range ends before the second begins (`seq_entry`), while slots with overlapping
+live ranges keep separate frame space (`overlap_entry`).
+
 In `530-vectors-of-32-bytes` (`tests/o1`) and `531-32-bytes-across-a-call`
 (`tests/o3`), functions with `avx2=yes` hold [`v256`](../lowir/lowir.md#vectors-of-32-bytes)
 values. In such a function encode every vector instruction with a VEX prefix,

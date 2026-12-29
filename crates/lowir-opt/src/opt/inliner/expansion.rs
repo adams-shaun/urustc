@@ -109,6 +109,11 @@ const kNestLevels: u32 = 8;
 // larger), doubled at a loop site.
 const kPartialCap: u32 = 24;
 const kPartialHintCap: u32 = 40;
+// A very short, single-cut fast-return guard (such as `Vec::clone`'s empty
+// check writing to an indirect result) stays admissible even once a large
+// straight-line caller has spent its ordinary growth budget.
+const kPartialFastGuard: u32 = 20;
+const kPartialFastGuardCaller: u32 = 4096;
 // A partial copy of a callee with at most two callers.
 const kPartialFewCap: u32 = 48;
 // A callee whose hot code allocates (a growth path) gets a partial copy of at
@@ -1708,7 +1713,7 @@ impl<'a> InlineWaveRunner<'a> {
 
     fn admit_partial(
         &self,
-        g: u32,
+        (caller_size, g): (u32, u32),
         call: &Instruction,
         (handler_code, loop_site): (bool, bool),
         partial: &mut PartialCut,
@@ -1723,7 +1728,6 @@ impl<'a> InlineWaveRunner<'a> {
             || self.options_.minimize_size
             || (m.flags & (SF_NO_INLINE.0 | SF_REPLACEABLE.0)) != 0
             || shape.r#unsafe
-            || shape.eh
             || (handler_code && shape.unwinds)
             || (call.result != kNoId && !inline_return_type(call.r#type))
         {
@@ -1732,13 +1736,23 @@ impl<'a> InlineWaveRunner<'a> {
         let function =
             &self.program_.functions[self.program_.symbols[callee as usize].detail as usize];
         let sig = &self.program_.signatures[function.signature as usize];
+        let mut indirect_result = false;
         for p in 0..sig.parameter_count {
             let parameter = &self.program_.parameters[sig.first_parameter as usize + p as usize];
-            if parameter.metadata.pass == PPM_INDIRECT_RESULT || parameter.r#type.is_object() {
+            if parameter.r#type.is_object() {
                 return Ok(false);
+            }
+            if parameter.metadata.pass == PPM_INDIRECT_RESULT {
+                indirect_result = true;
             }
         }
         let hint = (m.flags & (SF_INLINE_HINT.0 | SF_FORCE_INLINE.0)) != 0;
+        let giant_caller = self.options_.level >= 3
+            && !loop_site
+            && !is_wasm(self.program_.target)
+            && self.options_.limits.caller_budget == 0
+            && shape.calls > 0
+            && caller_size >= 2048;
         let ordinary_cap = if cycle {
             kPartialRecursiveCap
         } else {
@@ -1753,6 +1767,8 @@ impl<'a> InlineWaveRunner<'a> {
         };
         let first_iteration = self.options_.level >= 3
             && is_aarch64(self.program_.target)
+            && !indirect_result
+            && !shape.eh
             && shape.r#loop
             && shape.fast_return
             && !shape.allocates
@@ -1760,7 +1776,9 @@ impl<'a> InlineWaveRunner<'a> {
             && g != self.caller_
             && shape.calls <= 2
             && shape.size <= 144;
-        let cap = if first_iteration {
+        let cap = if giant_caller {
+            kPartialFastGuard
+        } else if first_iteration {
             ordinary_cap.max(3 * kHintAllowance)
         } else {
             ordinary_cap
@@ -1779,14 +1797,28 @@ impl<'a> InlineWaveRunner<'a> {
             partial,
             cap,
             first_iteration,
-            is_aarch64(self.program_.target) && !self.options_.minimize_size,
+            is_aarch64(self.program_.target)
+                && !self.options_.minimize_size
+                && !indirect_result
+                && !shape.eh,
         )) || partial.size > cap
             || (shape.allocates && partial.size > kPartialAllocatingCap)
         {
             return Ok(false);
         }
+        let fast_guard = self.options_.level >= 3
+            && self.options_.limits.caller_budget == 0
+            && !is_wasm(self.program_.target)
+            && partial.cuts <= 2
+            && partial.size <= kPartialFastGuard
+            && !cycle
+            && !first_iteration;
+        if giant_caller && !fast_guard {
+            return Ok(false);
+        }
         *charge = partial.size;
-        Ok(u64::from(*charge) <= self.budget_)
+        Ok(u64::from(*charge) <= self.budget_
+            || (fast_guard && caller_size <= kPartialFastGuardCaller))
     }
     fn cold_paths(
         &self,
@@ -2353,6 +2385,10 @@ impl<'a> InlineWaveRunner<'a> {
             })
         };
         let forced = copy.is_none() && (callee_flags & SF_FORCE_INLINE.0) != 0;
+        let partial_fast_guard = partly
+            && guard.runner.options_.level >= 3
+            && partial.cuts <= 2
+            && partial.size <= kPartialFastGuard;
         let outside_loop = guard.runner.options_.level >= 2
             && guard.runner.options_.limits.caller_budget == 0
             && !guard.runner.source_required_
@@ -2361,6 +2397,7 @@ impl<'a> InlineWaveRunner<'a> {
             && !free_leaf
             && !folds_result
             && !devirt
+            && !partial_fast_guard
             && copy.is_none()
             && !fully
             && !guard.runner.arm_fast_return(callee, callee_shape)
@@ -2597,16 +2634,9 @@ impl<'a> InlineWaveRunner<'a> {
                     crate::compat::cpp_try!(guard.runner.settle(body, layout_next, repl,));
                 }
                 let body = guard.owner.get().expect("a call graph function has a body");
-                let skip_giant_partial = guard.runner.options_.level >= 3
-                    && b_in_loop == 0
-                    && !is_wasm(guard.runner.program_.target)
-                    && guard.runner.options_.limits.caller_budget == 0
-                    && callee_shape.calls > 0
-                    && body.instructions.len() as u32 >= 2048;
                 partly = guard.runner.wave_ == InlineWave::Late
-                    && !skip_giant_partial
                     && crate::compat::cpp_try!(guard.runner.admit_partial(
-                        g,
+                        (body.instructions.len() as u32, g),
                         &body.instructions[i as usize],
                         (b_handler != 0, b_in_loop != 0),
                         &mut partial,

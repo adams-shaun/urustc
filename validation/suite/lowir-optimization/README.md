@@ -1177,6 +1177,12 @@ leaves zeros, and an `or` with a constant sets the rest. A way may also bring a
 word whose tag it has just tested, as in `eat`. Take the answer of that test. In
 `open` the payload is as wide as the word and reaches the tag.
 
+In `804-indirect-result-fast-guard` (`tests/regression/o3`), a callee taking an
+indirect result (`pass=indirect_result`) returns immediately on its clean fast
+path while its slow path carries exception cleanup. Partial inlining copies the
+fast guard into the caller and leaves the slow path and its cleanup behind the
+call; a callee that writes the indirect result before branching stays whole.
+
 In `781-a-constant-that-memory-kept` (`tests/regression/o3`), `even` and `odd`
 call each other, so what they do to memory is known only after both were
 optimized. Forward memory once more then: in `known` the call leaves the stored

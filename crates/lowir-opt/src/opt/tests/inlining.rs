@@ -550,3 +550,111 @@ function @top(%n : i64, %a : i64) -> i64 {
         assert!(!output.contains(left), "{left} is left:\n{output}");
     }
 }
+
+#[test]
+fn partial_inlines_indirect_result_fast_guard_with_slow_eh_path() {
+    let mut big_prefix = String::new();
+    for i in 0..160usize {
+        use std::fmt::Write;
+        writeln!(
+            big_prefix,
+            "    %p{i} = binary add i64 %a, {i}\n    call void @sink(%p{i})"
+        )
+        .unwrap();
+    }
+    let source = format!(
+        r#"
+declare function @sink(%x : i64) -> void
+declare function @slow_work(%out : ptr, %src : ptr, %n : i64) -> void
+declare function @recover() -> void
+
+function @clone_vec(%out : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=24], %src : ptr) -> void {{
+  block ^entry:
+    %len_ptr = index i8 %src, 16
+    %len = load i64 %len_ptr
+    %empty = cmp eq i64 %len, 0
+    branch %empty, ^fast, ^slow
+
+  block ^fast:
+    store i64 0, %out
+    %o8 = index i8 %out, 8
+    store i64 0, %o8
+    %o16 = index i8 %out, 16
+    store i64 0, %o16
+    return void
+
+  block ^slow:
+    eh_cleanup ^cleanup
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    eh_end
+    return void
+
+  block ^cleanup:
+    call void @recover()
+    resume
+}}
+
+function @dirty_entry(%out : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=24], %src : ptr) -> void {{
+  block ^entry:
+    store i64 7, %out
+    %len_ptr = index i8 %src, 16
+    %len = load i64 %len_ptr
+    %empty = cmp eq i64 %len, 0
+    branch %empty, ^fast, ^slow
+
+  block ^fast:
+    return void
+
+  block ^slow:
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    call void @slow_work(%out, %src, %len)
+    return void
+}}
+
+function @caller(%dst : ptr, %src : ptr, %a : i64) -> void [no_inline=yes] {{
+  block ^entry:
+{big_prefix}
+    call void @clone_vec(%dst, %src)
+    return void
+}}
+
+function @dirty_caller(%dst : ptr, %src : ptr) -> void [no_inline=yes] {{
+  block ^entry:
+    call void @dirty_entry(%dst, %src)
+    return void
+}}
+"#
+    );
+    let output = optimize(&source);
+    let body = |name: &str| {
+        let after = output.split(&format!("function @{name}(")).nth(1).unwrap();
+        after.split("\n}\n").next().unwrap()
+    };
+    let caller = body("caller");
+    assert!(
+        caller.contains("branch ") && caller.contains("call void @clone_vec("),
+        "expected fast guard partial-inlined into @caller with slow-path call retained:\n{caller}"
+    );
+    assert!(
+        !caller.contains("eh_cleanup"),
+        "slow-path EH must remain out of line in @clone_vec:\n{caller}"
+    );
+    let dirty = body("dirty_caller");
+    assert!(
+        !dirty.contains("branch ") && dirty.contains("call void @dirty_entry("),
+        "callee mutating sret before branching must not be partial-inlined:\n{dirty}"
+    );
+}

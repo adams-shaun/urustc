@@ -1,4 +1,3 @@
-use super::function_ir_h::is_eh_instruction;
 use super::loops_cpp::locate;
 use super::lowir_instruction_h::{Instruction, Value, kNoId};
 use super::lowir_program_h::{FunctionBody, Program};
@@ -181,7 +180,7 @@ pub fn sequential_copy_slots(program: &Program, body: &FunctionBody) -> Result<V
             vector::push(&mut lives, CopyLife::new(s as u32))?;
         }
     }
-    if lives.len() < 2 || lives.len() > 64 {
+    if lives.len() < 2 || lives.len() > 512 {
         return Ok(Vec::new());
     }
     let mut index = Vec::new();
@@ -194,8 +193,7 @@ pub fn sequential_copy_slots(program: &Program, body: &FunctionBody) -> Result<V
         let mut i = body.blocks[block as usize].first;
         while i != kNoId {
             let inst = &body.instructions[i as usize];
-            if is_eh_instruction(inst.op) || inst.op == Opcode::StackAlloc || inst.op == Opcode::Asm
-            {
+            if inst.op == Opcode::StackAlloc || inst.op == Opcode::Asm {
                 return Ok(Vec::new());
             }
             for k in 0..3 {
