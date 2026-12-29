@@ -359,7 +359,7 @@ impl Walk<'_, '_> {
         }
         let saved_ret = self.ret.replace(result);
         let saved_frames = std::mem::take(&mut self.frames);
-        let saved_reachable = self.reachable;
+        let saved_flow = self.flow();
         let saved_extending = std::mem::replace(&mut self.extending, false);
         let saved_promotes = std::mem::replace(&mut self.promotes_calls, false);
         let saved_reads = std::mem::replace(&mut self.reads_statics, false);
@@ -367,7 +367,7 @@ impl Walk<'_, '_> {
         let saved_waiting = self.waiting.take();
         let saved_captured = std::mem::take(&mut self.captured);
         let saved_yields = self.enter_generated(id, item, &inputs);
-        self.reachable = true;
+        (self.reachable, self.rx.g.dead) = (true, false);
         match self.ast.node(own).kind {
             Kind::Block { stmts, tail, .. } => {
                 self.own_block(own, stmts, tail, result);
@@ -377,6 +377,7 @@ impl Walk<'_, '_> {
             }
         }
         self.yields = saved_yields;
+        self.rx.g.dead = false;
         let from = self.rx.g.edges.len();
         for (id, args) in returned {
             // Another crate's closure, in the hidden type of a function's
@@ -406,7 +407,7 @@ impl Walk<'_, '_> {
         self.promotes_calls = saved_promotes;
         self.reads_statics = saved_reads;
         self.frames = saved_frames;
-        self.reachable = saved_reachable;
+        self.resume(saved_flow);
         self.extending = saved_extending;
         self.hint = saved_hint;
         self.waiting = saved_waiting;

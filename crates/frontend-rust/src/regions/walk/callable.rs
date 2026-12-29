@@ -32,7 +32,9 @@ impl Walk<'_, '_> {
     /// keys its instance: `t &= r` twice is one instance, each `t &= &w`
     /// its own.
     pub(super) fn assign_call(&mut self, node: NodeId, left: NodeId, right: NodeId) -> Val {
+        let dead = self.rx.g.dead;
         let v = self.eval(left, None);
+        self.rx.g.dead = dead;
         let place = self.borrowed(v.place, true, v.ty);
         let r = self.borrow_region(node, place);
         if let Some(n) = self.note(node) {

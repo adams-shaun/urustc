@@ -115,6 +115,8 @@ pub(super) struct Frame {
     /// a completing tail) is the construct's type.
     values: Vec<(NodeId, RTy)>,
     broke: bool,
+    /// Whether a break that runs leaves it.
+    left: bool,
     /// The completions that give the construct its value.
     done: Completed,
     /// A loop toward a reference target: its breaks' leaves and their
@@ -123,7 +125,31 @@ pub(super) struct Frame {
 }
 
 /// A loop's break leaves (node and type) and each one's held coercions.
-type LoopLeaves = Vec<(NodeId, RTy, Vec<(Site, Val, bool)>)>;
+type LoopLeaves = Vec<(NodeId, RTy, Vec<(Site, Val, Flow)>)>;
+
+/// Whether control reaches a point of the body.
+#[derive(Clone, Copy)]
+struct Flow {
+    /// By the types: a value of type `!` ends it.
+    reachable: bool,
+    /// By the statements that leave ([`Graph::dead`]): a place of type `!`
+    /// that nothing reads does not end it.
+    dead: bool,
+}
+
+impl Flow {
+    /// Where no branch has ended yet.
+    const NONE: Flow = Flow {
+        reachable: false,
+        dead: true,
+    };
+
+    /// Where either ends.
+    fn join(&mut self, other: Flow) {
+        self.reachable |= other.reachable;
+        self.dead &= other.dead;
+    }
+}
 
 /// The branches of a join that complete: their count and whether the
 /// last one's value is constant.
@@ -307,7 +333,7 @@ pub struct Walk<'r, 'a> {
 
 /// A reference-target join's target and its held leaf coercions (site,
 /// value, reachability).
-type Waiting = (RTy, Vec<(Site, Val, bool)>);
+type Waiting = (RTy, Vec<(Site, Val, Flow)>);
 
 const NEVER: RTy = ty::NEVER;
 const UNIT: RTy = ty::UNIT;
@@ -579,6 +605,44 @@ impl<'r, 'a> Walk<'r, 'a> {
         self.rx.rt.freshen(ty, &mut || g.var())
     }
 
+    /// Calls `requires` for path `node`: what a type that the path writes
+    /// needs is required of code that is never run too (rustc's user type
+    /// annotations, which no block holds).
+    fn as_written<R>(&mut self, node: NodeId, requires: impl FnOnce(&mut Self) -> R) -> R {
+        let dead = self.rx.g.dead;
+        if dead && self.writes_types(node) {
+            self.rx.g.dead = false;
+        }
+        let out = requires(self);
+        self.rx.g.dead = dead;
+        out
+    }
+
+    /// Whether type or value path `node` writes a type or an argument.
+    fn writes_types(&self, node: NodeId) -> bool {
+        match self.ast.node(node).kind {
+            Kind::Path { segments, .. } => {
+                let mut segments = self.ast.list(segments).iter();
+                segments.any(|&s| self.writes_types(NodeId::from_index(s)))
+            }
+            Kind::Applied { .. } | Kind::Qualified { .. } | Kind::GenericMethodCall { .. } => true,
+            _ => false,
+        }
+    }
+
+    fn flow(&self) -> Flow {
+        Flow {
+            reachable: self.reachable,
+            dead: self.rx.g.dead,
+        }
+    }
+
+    /// Goes on from a point that `flow` states.
+    fn resume(&mut self, flow: Flow) {
+        self.reachable = flow.reachable;
+        self.rx.g.dead = flow.dead;
+    }
+
     fn expr(&mut self, node: NodeId, target: Option<RTy>) -> RTy {
         let v = self.eval(node, target);
         if v.ty == NEVER {
@@ -754,24 +818,25 @@ impl<'r, 'a> Walk<'r, 'a> {
             Kind::While { cond, body } => {
                 self.promotes_calls = false;
                 self.expr(cond, None);
-                let reach = self.reachable;
+                let flow = self.flow();
                 self.frames.push(Frame {
                     node: node.index(),
                     target: Some(UNIT),
                     values: Vec::new(),
                     broke: false,
+                    left: false,
                     done: Completed::default(),
                     leaves: None,
                 });
                 self.expr(body, None);
                 self.frames.pop();
-                self.reachable = reach;
+                self.resume(flow);
                 self.coerced(node, value(UNIT), target)
             }
             Kind::For { pat, iter, body } => {
-                let reach = self.reachable;
+                let flow = self.flow();
                 self.for_loop(node, pat, iter, body);
-                self.reachable = reach;
+                self.resume(flow);
                 self.coerced(node, value(UNIT), target)
             }
             Kind::Label { body, .. } => match self.ast.node(body).kind {
@@ -791,13 +856,17 @@ impl<'r, 'a> Walk<'r, 'a> {
                     self.expr(inner, self.ret);
                     self.waiting = held;
                 }
+                self.rx.g.stop();
                 value(NEVER)
             }
             Kind::Break { value: inner, .. } => {
                 self.break_expr(node, inner);
                 value(NEVER)
             }
-            Kind::Continue(_) => value(NEVER),
+            Kind::Continue(_) => {
+                self.rx.g.stop();
+                value(NEVER)
+            }
             Kind::Repeat { value: operand, .. } => {
                 let v = self.repeat(node, operand, target);
                 self.site = site;
@@ -860,7 +929,11 @@ impl<'r, 'a> Walk<'r, 'a> {
                 && *joined == t
                 && v.ty != NEVER
             {
-                waiting.push((site, v, self.reachable));
+                let flow = Flow {
+                    reachable: self.reachable,
+                    dead: self.rx.g.dead,
+                };
+                waiting.push((site, v, flow));
                 let place = match v.place {
                     place if v.ty == t => place,
                     place => constant(self.constant_use(place)),
@@ -1101,7 +1174,9 @@ impl<'r, 'a> Walk<'r, 'a> {
                     hole = false;
                 }
                 if !hole {
+                    let dead = std::mem::take(&mut self.rx.g.dead);
                     self.rx.require_wf(template, ty_node.index());
+                    self.rx.g.dead = dead;
                 }
                 let saved = self.in_place;
                 self.in_place = self.matched_in_place(stmt.pat, stmt.init);
@@ -1226,9 +1301,9 @@ impl<'r, 'a> Walk<'r, 'a> {
         self.bind_own(stmt.pat, ty, own.unwrap_or(ty), place);
         if let Some(els) = stmt.els {
             self.promotes_calls = false;
-            let reach = self.reachable;
+            let flow = self.flow();
             self.expr(els, None);
-            self.reachable = reach;
+            self.resume(flow);
         }
     }
 
@@ -1896,7 +1971,9 @@ impl<'r, 'a> Walk<'r, 'a> {
                 ty: self.node_type(node),
                 place: Place::Const,
             },
-            Kind::Name | Kind::Path { .. } | Kind::Qualified { .. } => self.path(node),
+            Kind::Name | Kind::Path { .. } | Kind::Qualified { .. } => {
+                self.as_written(node, |walk| walk.path(node))
+            }
             Kind::Unary { op, operand } => match op {
                 // A source core's overloaded one.
                 UnOp::Deref if self.overloaded_deref(node) => {
@@ -2618,7 +2695,10 @@ impl<'r, 'a> Walk<'r, 'a> {
                     self.assign_deferred(def, left, right);
                     return local(UNIT);
                 }
+                // (The value is evaluated first.)
+                let dead = self.rx.g.dead;
                 let place = self.eval(left, None);
+                self.rx.g.dead = dead;
                 self.site = Site::operand(right, node);
                 let target = self.replacing_type((left, right), place.ty);
                 let ty = self.expr(right, Some(target));
@@ -2631,9 +2711,9 @@ impl<'r, 'a> Walk<'r, 'a> {
             BinOp::And | BinOp::Or => {
                 self.expr(left, None);
                 self.promotes_calls = false;
-                let reach = self.reachable;
+                let flow = self.flow();
                 self.expr(right, None);
-                self.reachable = reach;
+                self.resume(flow);
                 local(ty::BOOL)
             }
             // An overloaded operator is a method call of its left
@@ -2660,7 +2740,12 @@ impl<'r, 'a> Walk<'r, 'a> {
                 }
             }
             _ => {
+                let dead = self.rx.g.dead;
                 let l = self.operand(left);
+                // (A compound assignment evaluates its value first.)
+                if op.is_compound() {
+                    self.rx.g.dead = dead;
+                }
                 let r = self.operand(right);
                 let both = self.constant_use(l.place) && self.constant_use(r.place);
                 Val {
@@ -2796,7 +2881,9 @@ impl<'r, 'a> Walk<'r, 'a> {
         let target = self.annotation(ty_node, 0);
         self.extending = ext;
         let v = self.operand(value);
+        let dead = std::mem::take(&mut self.rx.g.dead);
         self.written_wf(ty_node);
+        self.rx.g.dead = dead;
         self.site = Site::operand(crate::types::cast_operand(self.ast, value), node);
         // A pointer exposed as an integer is not promotable.
         let exposes = ty::as_int(target).is_some()
@@ -3358,9 +3445,13 @@ impl<'r, 'a> Walk<'r, 'a> {
                 self.rx.require_wf(result, node.index());
                 // Nothing runs after a call that cannot return.
                 let typed = self.rx.typed;
-                self.reachable &= super::node_type(typed, self.file, node)
+                let returns = super::node_type(typed, self.file, node)
                     .zip(self.owner)
                     .is_none_or(|(ty, owner)| typed.call_returns(self.rx.k, owner, ty));
+                self.reachable &= returns;
+                if !returns {
+                    self.rx.g.stop();
+                }
             }
         }
         (result, all_constant)
@@ -3507,8 +3598,10 @@ impl<'r, 'a> Walk<'r, 'a> {
         let fields: Vec<(NodeId, NodeId)> =
             crate::names::walk::field_inits(self.ast, self.configured, fields).collect();
         let targs = self.fresh_targs(node);
-        self.written_path(path);
-        let ty = self.written_aggregate(path, (def, def), &args, targs);
+        let ty = self.as_written(path, |walk| {
+            walk.written_path(path);
+            walk.written_aggregate(path, (def, def), &args, targs)
+        });
         let mut written = std::mem::take(&mut self.written);
         self.local_needs(path);
         let mut given = Vec::with_capacity(fields.len());
@@ -3541,9 +3634,11 @@ impl<'r, 'a> Walk<'r, 'a> {
             let raws: Vec<u32> = args.iter().map(|&a| rty::region(a).raw()).collect();
             let mut pairs = Vec::new();
             self.rx.adt_pairs(def, &raws, targs, &mut pairs);
-            for (long, short) in pairs {
-                self.require(long, short, node);
-            }
+            self.as_written(path, |walk| {
+                for (long, short) in pairs {
+                    walk.require(long, short, node);
+                }
+            });
         }
         // What its trait predicates' selections require.
         self.callable_uses(node, def, &args, targs);

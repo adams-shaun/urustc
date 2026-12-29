@@ -5,7 +5,7 @@
 //! of the hint or of the first branch's type.
 
 use super::copies::Site;
-use super::{Completed, Frame, NEVER, Place, UNIT, Val, Waiting, Walk};
+use super::{Completed, Flow, Frame, NEVER, Place, UNIT, Val, Waiting, Walk};
 use crate::names::{FxMap, NONE};
 use crate::regions::dynobj::Unsized;
 use crate::regions::graph;
@@ -56,6 +56,7 @@ impl Walk<'_, '_> {
             target,
             values: Vec::new(),
             broke: false,
+            left: false,
             done: Completed::default(),
             leaves: None,
         });
@@ -64,9 +65,8 @@ impl Walk<'_, '_> {
         let completes = self.reachable && v.ty != NEVER;
         let constant = self.constant_use(v.place);
         frame.done.add(constant, completes);
-        if frame.broke {
-            self.reachable = true;
-        }
+        self.reachable |= frame.broke;
+        self.rx.g.dead &= !frame.left;
         // Without a target the breaks and a completing tail join like
         // branches (rustc's destination takes fresh regions each one
         // reaches).
@@ -112,6 +112,7 @@ impl Walk<'_, '_> {
             target,
             values: Vec::new(),
             broke: false,
+            left: false,
             done: Completed::default(),
             leaves: joins.map(|_| Box::default()),
         });
@@ -120,7 +121,10 @@ impl Walk<'_, '_> {
         self.expr(body, None);
         self.waiting = outer;
         let frame = self.frames.pop().expect("the loop frame");
-        self.reachable = frame.broke;
+        self.resume(Flow {
+            reachable: frame.broke,
+            dead: self.rx.g.hosted && !frame.left,
+        });
         if let (Some(t), Some(leaves)) = (joins, frame.leaves)
             && frame.broke
         {
@@ -196,12 +200,12 @@ impl Walk<'_, '_> {
                 }
             }
         }
-        if reachable {
-            self.frames[at].broke = true;
-        }
+        self.frames[at].broke |= reachable;
+        self.frames[at].left |= !self.rx.g.dead;
         let completes = self.reachable;
         let constant = self.constant_use(place);
         self.frames[at].done.add(constant, completes);
+        self.rx.g.stop();
     }
 
     pub(super) fn if_chain(
@@ -219,7 +223,7 @@ impl Walk<'_, '_> {
         // its own, whose branches coerce before the outer one's.
         let mut starts = Vec::new();
         let mut branches: Vec<(NodeId, RTy)> = Vec::new();
-        let mut reach_any = false;
+        let mut ends = Flow::NONE;
         let mut current = node;
         let mut has_else = true;
         let mut leaves = Vec::new();
@@ -232,22 +236,22 @@ impl Walk<'_, '_> {
             if let Some((_, held)) = &self.waiting {
                 starts.push(held.len());
             }
-            let reach = self.reachable;
+            let flow = self.flow();
             let own = self.join_site(current, self.join_site(node, site));
             self.site = own.branch((node, current), then);
             let v = self.branch(then, target, (ext, hint));
-            reach_any |= self.reachable;
+            ends.join(self.flow());
             done.add(self.constant_use(v.place), self.reachable);
             branches.push((then, v.ty));
             places.push(v.place);
             leaves.push((then, v.ty, self.leaf.take()));
-            self.reachable = reach;
+            self.resume(flow);
             match els {
                 Some(els) if matches!(self.ast.node(els).kind, Kind::If { .. }) => current = els,
                 Some(els) => {
                     self.site = own.branch((node, current), els);
                     let v = self.branch(els, target, (ext, hint));
-                    reach_any |= self.reachable;
+                    ends.join(self.flow());
                     done.add(self.constant_use(v.place), self.reachable);
                     branches.push((els, v.ty));
                     places.push(v.place);
@@ -262,13 +266,14 @@ impl Walk<'_, '_> {
         }
         if !has_else {
             self.reachable = true;
+            self.rx.g.dead &= ends.dead;
             self.release(saved);
             return Val {
                 ty: target.unwrap_or(UNIT),
                 place: Place::Local,
             };
         }
-        self.reachable = reach_any;
+        self.resume(ends);
         let own = Own {
             expected,
             first,
@@ -308,13 +313,15 @@ impl Walk<'_, '_> {
     }
 
     /// Performs held leaf coercions toward `target` in order.
-    pub(super) fn coerce_held(&mut self, target: RTy, held: Vec<(Site, Val, bool)>) {
-        let (reach, outer) = (self.reachable, self.site);
-        for (site, v, reachable) in held {
-            (self.reachable, self.site) = (reachable, site);
+    pub(super) fn coerce_held(&mut self, target: RTy, held: Vec<(Site, Val, Flow)>) {
+        let (after, outer) = (self.flow(), self.site);
+        for (site, v, flow) in held {
+            self.resume(flow);
+            self.site = site;
             self.coerced(site.node(), v, Some(target));
         }
-        (self.reachable, self.site) = (reach, outer);
+        self.resume(after);
+        self.site = outer;
     }
 
     fn branch(
@@ -799,8 +806,8 @@ impl Walk<'_, '_> {
             chain: &[],
         };
         let saved = self.wait_for(target);
-        let reach = self.reachable;
-        let mut reach_any = false;
+        let flow = self.flow();
+        let mut ends = Flow::NONE;
         let mut branches: Vec<(NodeId, RTy)> = Vec::new();
         // An attributed arm is its owned arm when configured (alloc's
         // `#[cfg(not(no_global_oom_handling))]` arms borrow too).
@@ -824,14 +831,14 @@ impl Walk<'_, '_> {
             let Kind::Arm { pat, guard, body } = self.ast.node(arm).kind else {
                 continue;
             };
-            self.reachable = reach;
+            self.resume(flow);
             self.bind_fresh(pat, s.ty, s.place);
             if let Some(guard) = guard {
                 self.expr(guard, None);
             }
             self.site = self.join_site(node, site).arm(node, body);
             let v = self.branch(body, target, (ext, hint));
-            reach_any |= self.reachable;
+            ends.join(self.flow());
             done.add(self.constant_use(v.place), self.reachable);
             let leaf = self.leaf.take();
             if let Some(joined) = joined
@@ -842,7 +849,9 @@ impl Walk<'_, '_> {
             branches.push((body, v.ty));
             places.push(v.place);
         }
-        self.reachable = reach_any;
+        // (Without arms, control does not leave.)
+        ends.dead &= self.rx.g.hosted;
+        self.resume(ends);
         let taken = Branches {
             places: &places,
             arms: true,

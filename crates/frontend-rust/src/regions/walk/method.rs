@@ -81,6 +81,7 @@ impl Walk<'_, '_> {
             target: Some(crate::types::ty::UNIT),
             values: Vec::new(),
             broke: false,
+            left: false,
             done: Default::default(),
             leaves: None,
         });
@@ -212,7 +213,7 @@ impl Walk<'_, '_> {
         // The builtin range index calls no item.
         let item = match self.rx.typed.types.kind(callee) {
             TyKind::FnItem { def, targs, .. } => {
-                let c = self.method_item(node, def, targs);
+                let c = self.as_written(node, |walk| walk.method_item(node, def, targs));
                 if let Some(rec) = self.rx.rec.as_mut() {
                     rec.insert_callee(node.index(), c);
                 }

@@ -36,6 +36,13 @@ example, replacing the only reference in a record can change its
 lifetime. An inherited reference still has to live long enough, and an
 invariant field still requires the same lifetime.
 
+Check only what control can reach. After `return`, `break`, `loop {}` without
+a break, or a call whose result has no value,
+[the rest requires nothing of lifetimes](../../validation/suite/rust-lifetimes/tests/spec/hosted-lifetimes-in-code-never-run/main.rs)
+in a hosted program, except for the types and arguments that it writes. A place
+of type `!` ends nothing until it is read. An assignment evaluates its value
+before its place.
+
 Collect declared outlives bounds and well-formedness assumptions from signatures.
 Function bounds may constrain a lifetime-only type, such as `&'a u8: 'b` or
 `[&'a u8; 0]: 'b`. Decompose explicit type bounds through every referent and

@@ -573,7 +573,9 @@ impl Rx<'_> {
             out.push((self.param_region_of(p), bound));
         }
         self.param_scratch = params;
-        self.type_tests.extend(tests.declared);
+        if !self.g.dead {
+            self.type_tests.extend(tests.declared);
+        }
         self.implied
             .extend(tests.assumed.into_iter().map(|t| (t, bound)));
         for p in tests.implied {
@@ -582,7 +584,9 @@ impl Rx<'_> {
         }
         for p in tests.verified {
             let own = self.param_region_of(p);
-            self.type_tests.push((own, bound));
+            if !self.g.dead {
+                self.type_tests.push((own, bound));
+            }
         }
         self.g.component_pairs.extend(tests.fallback);
     }

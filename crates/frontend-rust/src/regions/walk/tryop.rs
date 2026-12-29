@@ -37,6 +37,7 @@ impl Walk<'_, '_> {
             target: Some(ty),
             values: Vec::new(),
             broke: false,
+            left: false,
             done: Completed::default(),
             leaves: None,
         });
@@ -65,9 +66,8 @@ impl Walk<'_, '_> {
         if v.ty != super::NEVER {
             self.rx.relate(v.ty, ty, Variance::Co, node.index());
         }
-        if frame.broke {
-            self.reachable = true;
-        }
+        self.reachable |= frame.broke;
+        self.rx.g.dead &= !frame.left;
         self.coerced(
             node,
             Val {
@@ -118,9 +118,8 @@ impl Walk<'_, '_> {
                     self.rx.relate(result, exit, Variance::Co, node.index());
                 }
             }
-            if self.reachable {
-                self.frames[at].broke = true;
-            }
+            self.frames[at].broke |= self.reachable;
+            self.frames[at].left |= !self.rx.g.dead;
             let reachable = self.reachable;
             self.frames[at].done.add(false, reachable);
             return local(output);

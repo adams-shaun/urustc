@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-lifetimes-in-code-never-run/main.rs",
+  "source_sha256": "13357b717765023a5597d8b18749671d707f6677bdcdb6650ba91d56067770d1",
+  "opponents": [
+    {
+      "cfg": "conditional",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "left_loop",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "other_branch",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "question_mark",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "written_type",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "written_argument",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "assigned_value",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "returned 4\n5 zero\n"
+}

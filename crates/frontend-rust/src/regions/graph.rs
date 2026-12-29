@@ -216,6 +216,8 @@ pub struct Graph {
     /// The bounds of the projections that name inferred regions, by their
     /// regions, one after those its components name ([`super::open`]).
     pub(super) open: Vec<(Rg, Open)>,
+    /// Whether what is walked is never run ([`Graph::stop`]).
+    pub dead: bool,
     /// Whether a limit was exceeded.
     pub overflow: bool,
     /// Whether the unit is a hosted one ([`crate::names::room`]).
@@ -336,7 +338,15 @@ impl Graph {
         self.params.clear();
         self.aliases.clear();
         self.open.clear();
+        self.dead = false;
         self.overflow = false;
+    }
+
+    /// Control leaves here for good: what follows requires nothing. rustc
+    /// removes such blocks before its borrow check. (The course profile
+    /// checks them.)
+    pub fn stop(&mut self) {
+        self.dead |= self.hosted;
     }
 
     /// Marks the requirements `long: short` from edge `from` on as a
@@ -929,7 +939,7 @@ impl Graph {
     /// [`Graph::require`], marked as an object binding's requirement with
     /// `binding`.
     pub fn require_as(&mut self, long: Rg, short: Rg, source: u32, binding: bool) {
-        if long == short || long == STATIC {
+        if long == short || long == STATIC || self.dead {
             return;
         }
         self.edges.push(Edge {
