@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-aligned-statics/main.rs",
+  "source_sha256": "cd8fb30dbb080bbc319d301c844591e40eeeea804f17eda1346ac04ce4b94df4",
+  "opponents": [
+    {
+      "cfg": "ON_CONST",
+      "oracle": "`rustc_align_static` is for statics"
+    },
+    {
+      "cfg": "NOT_A_POWER",
+      "oracle": "alignment must be a power of two no greater than 2^29"
+    },
+    {
+      "cfg": "SUFFIXED",
+      "oracle": "alignment must be a power of two no greater than 2^29"
+    },
+    {
+      "cfg": "READ_PAST",
+      "oracle": "constant raw pointer read is unaligned"
+    }
+  ],
+  "stdout": "7 0\n2 0\n5 0\n0 0\n101010101010101 0\n0 0\n",
+  "rustc_bootstrap": true
+}

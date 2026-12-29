@@ -230,6 +230,17 @@ fn written(node: &Node, captured: Captured<'_>) -> Option<Node> {
     }
 }
 
+/// The alignment that attribute `item` states in a list of its own
+/// (`#[rustc_align_static(N)]`).
+pub fn stated(written: (&Forest, &str, Captured<'_>), item: &AttrItem) -> Option<u32> {
+    match item.input {
+        AttrInput::Group(group) if written.0.node(group).group() == Some(Delim::Paren) => {
+            alignment(written, group).ok()
+        }
+        _ => None,
+    }
+}
+
 /// An `align(N)` or `packed(N)` argument: one unsuffixed integer literal
 /// (any base) that is a power of two no greater than 2^29.
 fn alignment(

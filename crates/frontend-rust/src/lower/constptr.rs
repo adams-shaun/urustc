@@ -416,15 +416,19 @@ impl Lower<'_> {
     /// The size and alignment of object `t`. There is nothing to read where a
     /// function, a method table or a `TypeId`'s word points.
     pub(super) fn object_shape(&self, t: u32) -> EResult<(u64, u64)> {
+        let mut stated = 1;
         let ty = match &self.data.targets[t as usize] {
             Target::Object(_, ty) => *ty,
-            Target::Static(def) => self.static_ty(*def),
+            Target::Static(def) => {
+                stated = self.p.alignments.get(def).copied().unwrap_or(1);
+                self.static_ty(*def)
+            }
             Target::Text(bytes) => return Ok((bytes.len() as u64, 1)),
             Target::Function(_) | Target::TypeId(_) => return Ok((0, 1)),
             Target::Table(..) => return Ok((0, self.word_size())),
         };
         let layout = self.typed.layouts.get(ty);
-        Ok((layout.size, u64::from(layout.align)))
+        Ok((layout.size, u64::from(layout.align.max(stated))))
     }
 
     /// Whether the `bytes`-byte ranges at `a` and `b` overlap in one

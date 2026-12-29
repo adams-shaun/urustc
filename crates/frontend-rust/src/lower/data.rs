@@ -565,6 +565,10 @@ impl Lower<'_> {
             self.keep_mutable(&value);
         }
         let id = self.data_global(value.into_writes(), t);
+        if let Some(&align) = self.p.alignments.get(&def) {
+            let global = &mut self.p.globals[id as usize];
+            global.align = global.align.max(align);
+        }
         // A mutable static's global is written
         // (`generic-captures/cleanup`).
         if self.static_mutable(def) {

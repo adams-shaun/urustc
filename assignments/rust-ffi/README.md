@@ -137,6 +137,11 @@ stands for zeros without bytes in the object: refuse other values there.
 The section of a naked function is
 [a part of the assembly](../../validation/suite/rust-ffi/tests/spec/hosted-assembly-section-names/main.rs)
 made for it: there a name with a space must be written with quotes of its own.
+`#[rustc_align_static(N)]`, an unstable attribute, gives
+[a static](../../validation/suite/rust-ffi/tests/spec/hosted-aligned-statics/main.rs)
+at least the alignment `N`. The greatest one that is stated counts, and never
+less than the alignment of the type. State it on the LowIR global, and let
+constants that read the static's memory rely on it.
 From edition 2024 the attribute [must be written as unsafe](../../validation/suite/rust-ffi/tests/spec/hosted-safe-section-reject/main.rs).
 
 For an [optional C callback](../../validation/suite/rust-ffi/tests/spec/hosted-weak-callback/main.rs),

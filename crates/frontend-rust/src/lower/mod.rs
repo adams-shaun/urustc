@@ -670,6 +670,7 @@ pub fn lower_crate(
     lower.p.hints.clone_from(&unit.linkage.hints);
     lower.p.sections.clone_from(&unit.linkage.sections);
     lower.p.linkages.clone_from(&unit.linkage.definitions);
+    lower.p.alignments.clone_from(&unit.linkage.alignments);
     // Its instances and copies of a provider's functions have the
     // provider's hints.
     let imported = (b.bodies[..mono.first_body as usize].iter())

@@ -228,6 +228,7 @@ pub(super) fn compile(
         // checked whether a program is made or not. No function is a root.
         let linkage = Linkage {
             sections: linter.linkage.sections.clone(),
+            alignments: linter.linkage.alignments.clone(),
             ..Linkage::default()
         };
         lowering::lower_program(

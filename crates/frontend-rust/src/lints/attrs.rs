@@ -865,6 +865,9 @@ fn contracts(
                 let written = (item.safety, item.input);
                 linkage::section(linter, (file, at), (def, item_owner), written, src)?;
             }
+            (Some("rustc_align_static"), None, _) => {
+                linkage::alignment(linter, (file, at), def, &item)?;
+            }
             (Some("used"), None, _) => {
                 linkage::used(linter, (file, at), def, item.input, (forest, src))?;
             }

@@ -28,7 +28,7 @@
 
 use super::nativelibs::{self, Stated};
 use super::{LResult, Lint, LintError, Linter};
-use crate::attr::{AttrInput, Safety};
+use crate::attr::{AttrInput, AttrItem, Safety};
 use crate::configuration::Platform;
 use crate::literal::Literal;
 use crate::lowered::hostimport;
@@ -36,6 +36,7 @@ use crate::metadata::link::{NativeLibrary, When};
 use crate::names::{DefKind, FxMap, NONE, ScopeKind, walk};
 use crate::syntax::{self, GenericKind, Item, ItemKind, Kind, NodeId};
 use crate::tree::Forest;
+use crate::types::repr;
 use crate::types::ty::Conv;
 
 pub const UNSAFE_WRAPPER: &str = "invalid unsafe wrapper for linkage attribute";
@@ -63,6 +64,7 @@ pub const VARIADIC_ASYNC: &str = "functions cannot be both `async` and C-variadi
 pub const VARIADIC_CONST: &str = "c-variadic const function definitions are unstable";
 pub const VARIADIC_SAFE: &str = "functions with a C variable argument list must be unsafe";
 pub const VARIADIC_UNNAMED: &str = "missing pattern for `...` argument";
+const ALIGN_OWNER: &str = "`rustc_align_static` is for statics";
 pub const IMPORT_MODULE: &str =
     "`wasm_import_module` is incompatible with other arguments in `#[link]` attributes";
 /// The linker names of a compiler's own functions, each prefix with the
@@ -105,6 +107,9 @@ pub struct Linkage {
     /// The object section `#[link_section]` names for a function or
     /// static definition, the first one it carries.
     pub sections: FxMap<u32, Box<str>>,
+    /// The least alignment `#[rustc_align_static]` states for a static
+    /// definition, the greatest it carries.
+    pub alignments: FxMap<u32, u32>,
     /// The static definitions `#[used]` keeps, in definition order.
     pub used: Vec<u32>,
 }
@@ -295,6 +300,36 @@ fn linker_section(name: &str) -> bool {
         "target_features",
     ];
     known.contains(&name) || name.starts_with("reloc.")
+}
+
+/// Records `#[rustc_align_static(N)]` at static `def`. The storage of a
+/// foreign one is aligned where it is defined.
+pub fn alignment(
+    linter: &mut Linter<'_>,
+    (file, at): (u32, u32),
+    def: u32,
+    item: &AttrItem,
+) -> LResult<()> {
+    let error = |message| Err(LintError::new(file, at, message));
+    if def == NONE || linter.k.defs[def as usize].kind != DefKind::Static {
+        return error(ALIGN_OWNER);
+    }
+    let source = &linter.k.files[file as usize];
+    let src = source.text.as_str();
+    let captured = |node: &_| linter.expanded.state.captured_token(file, src, node);
+    let written = (
+        source.ast.attr_forest(),
+        src,
+        &captured as repr::Captured<'_>,
+    );
+    let Some(align) = repr::stated(written, item) else {
+        return error(repr::ALIGN_LIMIT);
+    };
+    if !linter.k.foreign.contains_key(&def) {
+        let stated = linter.linkage.alignments.entry(def).or_default();
+        *stated = align.max(*stated);
+    }
+    Ok(())
 }
 
 /// Settles the section of `def`, whose attributes are all read. An empty
