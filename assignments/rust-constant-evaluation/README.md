@@ -154,6 +154,12 @@ A constant can [unsize a struct around a pointer](../../validation/suite/rust-co
 such as a `NonNull<[T; 2]>` that becomes a `NonNull<[T]>`. Rebuild it field
 by field at the target's offsets, and give the pointer its length or vtable.
 
+[An element of a raw slice](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-raw-slice-elements/main.rs)
+is found from the start of the slice, and its length promises nothing: a raw
+pointer may claim `usize::MAX` elements. The start and the element must lie in
+the same object, unless they are the same address. Compute the offset without
+wrapping. One that does not fit in an `isize` is an error.
+
 [An array length can use a `&mut` again](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-used-mutable-references/main.rs)
 after a store through it, a reborrow or a call. Only a use of the reference as
 a value of its own moves it out of its variable.

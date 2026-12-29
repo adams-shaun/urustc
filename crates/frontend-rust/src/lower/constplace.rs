@@ -260,39 +260,37 @@ impl Lower<'_> {
     }
 
     /// Faults unless a field or array element at `offset` of raw place
-    /// `base`'s object is an address in it.
+    /// `base`'s object is an address in it, when it moves the address.
     pub(super) fn check_raw_address(&self, base: CPlace, offset: u64) -> EResult<()> {
-        match base.base {
-            Base::Address => Err(Stop::Fault(NO_PROVENANCE)),
-            Base::Target(t) => {
-                if self.expired(t) {
-                    return Err(Stop::Fault(EXPIRED));
-                }
-                if offset > self.object_shape(t)?.0 {
-                    return Err(Stop::Fault(ADDRESS_BOUNDS));
-                }
-                Ok(())
-            }
-            Base::Local(_) | Base::Temp(_) => Ok(()),
-        }
+        self.check_raw_move(base, (offset, 0), ADDRESS_BOUNDS)
     }
 
     /// Faults unless the element of `stride` bytes at `offset` of raw
     /// slice place `base` lies in its object, when it moves the address.
     pub(super) fn check_raw_element(&self, base: CPlace, offset: u64, stride: u64) -> EResult<()> {
+        self.check_raw_move(base, (offset, stride), SLICE_BOUNDS)
+    }
+
+    /// Faults with `outside` unless raw place `base` and the `size` bytes at
+    /// `offset`, another address, lie in one object.
+    fn check_raw_move(
+        &self,
+        base: CPlace,
+        (offset, size): (u64, u64),
+        outside: &'static str,
+    ) -> EResult<()> {
         if offset == base.offset {
             return Ok(());
         }
         match base.base {
             Base::Address => Err(Stop::Fault(NO_PROVENANCE)),
+            Base::Target(t) if self.expired(t) => Err(Stop::Fault(EXPIRED)),
             Base::Target(t) => {
-                if self.expired(t) {
-                    return Err(Stop::Fault(EXPIRED));
+                let object = self.object_shape(t)?.0;
+                match base.offset > object || offset.saturating_add(size) > object {
+                    true => Err(Stop::Fault(outside)),
+                    false => Ok(()),
                 }
-                if offset.saturating_add(stride) > self.object_shape(t)?.0 {
-                    return Err(Stop::Fault(SLICE_BOUNDS));
-                }
-                Ok(())
             }
             Base::Local(_) | Base::Temp(_) => Ok(()),
         }

@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-raw-slice-elements/main.rs",
+  "source_sha256": "9fede406633ff85bc9e3f204ff6a35087dd0dcf1a523beac668d39539439d2c1",
+  "opponents": [
+    {
+      "cfg": "PAST",
+      "oracle": "constant raw slice element is outside backing bounds"
+    },
+    {
+      "cfg": "OVERFLOW",
+      "oracle": "constant pointer offset does not fit in an `isize`"
+    },
+    {
+      "cfg": "GREATEST",
+      "oracle": "constant pointer offset does not fit in an `isize`"
+    },
+    {
+      "cfg": "WRITTEN",
+      "oracle": "constant pointer offset does not fit in an `isize`"
+    },
+    {
+      "cfg": "BEFORE",
+      "oracle": "constant raw slice element is outside backing bounds"
+    },
+    {
+      "cfg": "FIELD",
+      "oracle": "constant pointer has no allocation provenance"
+    },
+    {
+      "cfg": "LENGTH",
+      "oracle": "constant pointer offset does not fit in an `isize`"
+    }
+  ],
+  "stdout": "10 true (true, 15)\n"
+}

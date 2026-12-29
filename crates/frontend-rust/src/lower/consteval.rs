@@ -110,6 +110,8 @@ pub(super) const SHIFT: &str = "constant shift amount is out of range";
 /// `MIN % -1` (`MIN / -1` is an overflow).
 const REMAINDER: &str = "constant signed division overflows";
 const OUT_OF_BOUNDS: &str = "constant index is out of bounds";
+/// An element of a raw pointer's slice further away than an object is long.
+const OFFSET_OVERFLOW: &str = "constant pointer offset does not fit in an `isize`";
 pub(super) const TEXT_PATTERN: &str = "constant text pattern execution is not implemented";
 const MUTABLE_STATIC: &str = "constant execution cannot read mutable static storage";
 /// A constant's read of a static with interior mutability.
@@ -726,15 +728,24 @@ impl Lower<'_> {
                 layouts.get(elem).size,
                 u64::from(len_lo) | u64::from(len_hi) << 32,
             )),
-            TyKind::Slice(elem) if base.len != NO_LEN => Ok((layouts.get(elem).size, base.len)),
+            // (A raw slice may have the length `usize::MAX`.)
+            TyKind::Slice(elem) if base.len != NO_LEN || base.raw != Raw::No => {
+                Ok((layouts.get(elem).size, base.len))
+            }
             _ => Err(Stop::Unsupported),
         };
+        let limit = 1 << (8 * self.word_size() - 1);
         let element = |base: CPlace, index: u64| -> EResult<CPlace> {
             let (stride, len) = sequence(base)?;
             if index >= len {
                 return Err(Stop::Fault(OUT_OF_BOUNDS));
             }
-            let offset = base.offset + index * stride;
+            // (Only a raw pointer's length allows more bytes than an object
+            // can have.)
+            let bytes = index.checked_mul(stride).filter(|&bytes| bytes < limit);
+            let offset = base
+                .offset
+                .wrapping_add(bytes.ok_or(Stop::Fault(OFFSET_OVERFLOW))?);
             if base.raw != Raw::No {
                 match self.typed.types.kind(base_ty) {
                     TyKind::Slice(_) => self.check_raw_element(base, offset, stride)?,
