@@ -65,7 +65,7 @@ pub fn compile(program: Program, code: Code) -> Result<Object, String> {
 /// [`compile`] for WebAssembly, where every symbol is on its own.
 fn module(mut program: Program, level: u32, threads: Threads) -> Result<Vec<u8>, String> {
     match validate(&mut program, threads) {
-        Ok(None) => command::compile(program, level),
+        Ok(None) => command::compile(program, level, threads),
         Ok(Some(wrong)) => Err(String::from_utf8_lossy(wrong.as_bytes()).into_owned()),
         Err(error) => Err(format!("{:?}", error.into_kind())),
     }

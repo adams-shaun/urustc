@@ -4,6 +4,7 @@
 use super::{
     backend_options_h::Options,
     lowir_program_h::Program,
+    optimizer_h::OptimizerOptions,
     target_model_h::Target,
     wasm_backend_h::build_object,
     wasm_bytes_h::Bytes,
@@ -15,15 +16,21 @@ use super::{
 use crate::compat::{
     byte_string::ByteString,
     standard_streams::{NullOutputStream, StandardError, StandardOutputBuffer},
+    threads::Threads,
 };
 use crate::wasm_archive_cpp::chosen_objects;
 
-/// The relocatable object of `program`, for WASI, optimized at `level`: or
-/// why it has none.
-pub fn compile(mut program: Program, level: u32) -> Result<Vec<u8>, String> {
+/// The relocatable object of `program`, for WASI, optimized at `level` on as
+/// many of `threads` as there is work for: or why it has none.
+pub fn compile(mut program: Program, level: u32, threads: Threads) -> Result<Vec<u8>, String> {
+    let optimizer = OptimizerOptions {
+        threads,
+        ..OptimizerOptions::default()
+    };
     let options = Options {
         target: Target::Wasi,
         optimization_level: level as i32,
+        optimizer: Some(&optimizer),
         // Without threads an atomic access is a plain one.
         wasm_atomics: false,
         ..Options::default()
@@ -156,3 +163,7 @@ fn explained(error: Error) -> String {
         other => format!("{other:?}"),
     }
 }
+
+#[cfg(test)]
+#[path = "command/tests.rs"]
+mod tests;

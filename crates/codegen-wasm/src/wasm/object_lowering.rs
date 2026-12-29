@@ -25,8 +25,8 @@ use super::{
     wasm_nonlocal_jumps_h::append_nonlocal_objects,
     wasm_object_cursor_h::Cursor,
     wasm_object_h::{
-        Object, ObjectCustom, ObjectData, ObjectExport, ObjectGlobal, ObjectGroup, ObjectSymbol,
-        ObjectTag,
+        Object, ObjectChunk, ObjectCustom, ObjectData, ObjectExport, ObjectGlobal, ObjectGroup,
+        ObjectSymbol, ObjectTag,
     },
     wasm_object_h::{
         adapt_wasi_entry, append_object_aliases, append_startup_functions, write_assembly_body,
@@ -36,6 +36,7 @@ use super::{
     wasm_validation_h::validate_function,
 };
 use crate::compat::{byte_string::ByteString, threads::Threads, vector};
+use urc_common::in_order::in_order;
 
 fn set_object_features(
     object: &mut Object,
@@ -340,70 +341,47 @@ struct CodeFeatures {
     table: bool,
 }
 
-fn emit_object_functions(
-    program: &Program,
-    options: &Options,
-    module: &Module<'_>,
-    object: &mut Object,
-    dump: &mut ByteString,
-    groups: &[u32],
-    symbols: &mut Vec<u32>,
-) -> Result<CodeFeatures, Error> {
-    let minimize_size = options
-        .optimizer
-        .is_some_and(|options| options.minimize_size);
-    let mut features = CodeFeatures::default();
-    for ty in &module.signatures {
-        for &value in &ty.parameters {
-            features.simd = features.simd || value == ValueType::V128;
-        }
-        for &value in &ty.results {
-            features.simd = features.simd || value == ValueType::V128;
-        }
-    }
-    for &id in &module.definitions {
-        let mut exceptions = ExceptionPlan::default();
-        if module.exception_regions {
-            prepare_exception_plan(
-                program,
-                id,
-                object,
-                symbols,
-                groups[id as usize],
-                &mut exceptions,
-            )?;
-        }
+/// What one function's body becomes, before the object names its symbols.
+struct Emitted {
+    /// Kept for the text forms, which spell its instructions.
+    function: Option<Function>,
+    code: ObjectChunk,
+    simd: bool,
+    tail_calls: bool,
+}
+
+/// The functions of a module, each of which is emitted on its own.
+struct FunctionEmitter<'a> {
+    program: &'a Program,
+    module: &'a Module<'a>,
+    optimize: bool,
+    minimize_size: bool,
+    /// Whether the object needs the encoded code, and a text form the function.
+    encodes: bool,
+    keeps_function: bool,
+    /// One for each definition, or none in a module without regions.
+    exceptions: &'a [ExceptionPlan],
+}
+
+impl FunctionEmitter<'_> {
+    fn emit(&self, definition: usize) -> Result<Emitted, Error> {
+        let (program, module) = (self.program, self.module);
+        let id = module.definitions[definition];
+        let none = ExceptionPlan::default();
         let mut function = Function::default();
         Selector::new(
             program,
             module,
             id,
             &mut function,
-            Some(&exceptions),
-            minimize_size,
+            Some(self.exceptions.get(definition).unwrap_or(&none)),
+            self.minimize_size,
         )
         .run()?;
-        cleanup_locals(
-            &mut function,
-            options.optimization_level != 0,
-            minimize_size,
-        )?;
-        for &local in &function.locals {
-            features.simd = features.simd || local == ValueType::V128;
-        }
-        for inst in &function.instructions {
-            features.simd = features.simd || (inst.op.0 >> 8) == 0xfd;
-            features.tail_calls = features.tail_calls || inst.op == Op::ReturnCallIndirect;
-        }
+        cleanup_locals(&mut function, self.optimize, self.minimize_size)?;
         let index = module.function_indices[id as usize] as usize;
-        let destination = &mut object.functions[index];
-        match validate_function(
-            &function,
-            &object.types[destination.r#type as usize],
-            module,
-        )
-        .map_err(Error::into_kind)
-        {
+        let signature = &module.signatures[module.definition_types[index] as usize];
+        match validate_function(&function, signature, module).map_err(Error::into_kind) {
             Err(ErrorKind::Wasm(failure)) => {
                 let name = program.spelling_cstr(program.symbols[id as usize].name);
                 let mut message = ByteString::from_bytes(name.to_bytes())?;
@@ -414,36 +392,118 @@ fn emit_object_functions(
             Err(other) => return Err(Error::throw(other)),
             Ok(()) => {}
         }
-        if !options.machine_ir.is_empty() {
-            dump_function(&function, program, id, dump)?;
+        let mut code = ObjectChunk::default();
+        if self.encodes {
+            let mut encoded = Bytes::default();
+            encode_function(&function, &mut encoded, Some(&mut code.relocations))?;
+            let mut body = Cursor::from_bytes(&encoded);
+            body.u32()?;
+            let prefix = body.position();
+            code.bytes = body.bytes()?;
+            for relocation in &mut code.relocations {
+                relocation.offset = relocation.offset.wrapping_sub(prefix);
+            }
         }
-        if options.assembly_text {
-            relocate_symbols(&mut function.relocations, symbols, &mut features.table)?;
-            let mut output = std::mem::take(&mut object.assembly_bodies[index]);
-            let result = write_assembly_body(&function, object, &mut output);
-            object.assembly_bodies[index] = output;
-            result?;
-            continue;
-        }
-        let mut encoded = Bytes::default();
-        encode_function(
-            &function,
-            &mut encoded,
-            Some(&mut destination.code.relocations),
-        )?;
-        let mut body = Cursor::from_bytes(&encoded);
-        body.u32()?;
-        let prefix = body.position();
-        destination.code.bytes = body.bytes()?;
-        for relocation in &mut destination.code.relocations {
-            relocation.offset = relocation.offset.wrapping_sub(prefix);
-        }
-        relocate_symbols(
-            &mut destination.code.relocations,
-            symbols,
-            &mut features.table,
-        )?;
+        let instructions = &function.instructions;
+        Ok(Emitted {
+            simd: function.locals.contains(&ValueType::V128)
+                || instructions.iter().any(|inst| (inst.op.0 >> 8) == 0xfd),
+            tail_calls: instructions
+                .iter()
+                .any(|inst| inst.op == Op::ReturnCallIndirect),
+            code,
+            function: self.keeps_function.then_some(function),
+        })
     }
+}
+
+/// How many instructions are worth another thread.
+const THREAD_LOAD: usize = 8192;
+
+fn emit_object_functions(
+    program: &Program,
+    options: &Options,
+    module: &Module<'_>,
+    object: &mut Object,
+    dump: &mut ByteString,
+    groups: &[u32],
+    symbols: &mut Vec<u32>,
+) -> Result<CodeFeatures, Error> {
+    let mut features = CodeFeatures::default();
+    for ty in &module.signatures {
+        for &value in &ty.parameters {
+            features.simd = features.simd || value == ValueType::V128;
+        }
+        for &value in &ty.results {
+            features.simd = features.simd || value == ValueType::V128;
+        }
+    }
+    // A plan adds its table to the object, so the plans come in order.
+    let mut exceptions = Vec::new();
+    if module.exception_regions {
+        for &id in &module.definitions {
+            let mut plan = ExceptionPlan::default();
+            prepare_exception_plan(program, id, object, symbols, groups[id as usize], &mut plan)?;
+            vector::push(&mut exceptions, plan)?;
+        }
+    }
+    let emitter = FunctionEmitter {
+        program,
+        module,
+        optimize: options.optimization_level != 0,
+        minimize_size: options
+            .optimizer
+            .is_some_and(|options| options.minimize_size),
+        encodes: !options.assembly_text,
+        keeps_function: options.assembly_text || !options.machine_ir.is_empty(),
+        exceptions: &exceptions,
+    };
+    let size = |&id: &u32| {
+        let function = &program.functions[program.symbols[id as usize].detail as usize];
+        function
+            .body
+            .get()
+            .map_or(0, |body| body.instructions.len())
+    };
+    let threads = options
+        .optimizer
+        .map_or(Threads::ONE, |options| options.threads)
+        .for_load(module.definitions.iter().map(size).sum(), THREAD_LOAD);
+    in_order(
+        threads,
+        module.definitions.len(),
+        || (),
+        // An error rests on its thread: this one meets it again when the
+        // function's turn comes.
+        |(), definition, made: &mut Option<Emitted>| {
+            *made = emitter.emit(definition).ok();
+        },
+        |definition, made| {
+            let mut emitted = match made.take() {
+                Some(emitted) => emitted,
+                None => emitter.emit(definition)?,
+            };
+            let id = module.definitions[definition];
+            let index = module.function_indices[id as usize] as usize;
+            features.simd |= emitted.simd;
+            features.tail_calls |= emitted.tail_calls;
+            if let Some(function) = &mut emitted.function {
+                if !options.machine_ir.is_empty() {
+                    dump_function(function, program, id, dump)?;
+                }
+                if options.assembly_text {
+                    relocate_symbols(&mut function.relocations, symbols, &mut features.table)?;
+                    let mut output = std::mem::take(&mut object.assembly_bodies[index]);
+                    let result = write_assembly_body(function, object, &mut output);
+                    object.assembly_bodies[index] = output;
+                    return result;
+                }
+            }
+            relocate_symbols(&mut emitted.code.relocations, symbols, &mut features.table)?;
+            object.functions[index].code = emitted.code;
+            Ok(())
+        },
+    )?;
     Ok(features)
 }
 

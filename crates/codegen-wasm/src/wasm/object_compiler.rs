@@ -92,7 +92,8 @@ pub fn build_object(
     let _ = (cout, cerr);
     let result = (|| -> Result<bool, Error> {
         let mut stats = OptimizerStats::default();
-        optimize_object_program(program, options, Some(&mut stats))?;
+        // Counting them keeps the optimizer on one thread.
+        optimize_object_program(program, options, options.stats.then_some(&mut stats))?;
         #[cfg(not(feature = "telemetry-off"))]
         let object_start = host_metrics::steady_now();
         prepare_finalizers(program)?;
