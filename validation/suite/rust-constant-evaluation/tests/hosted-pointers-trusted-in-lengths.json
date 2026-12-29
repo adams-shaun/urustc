@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-pointers-trusted-in-lengths/main.rs",
+  "source_sha256": "95d8fb035d0e9eb1b76e4589c52de5bdebeae0fcfad61665f44f7c185a89ef37",
+  "opponents": [
+    {
+      "cfg": "EXPIRED",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "RETURNED",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "LENT",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "UNION",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "DISCRIMINANT",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "UNALIGNED",
+      "oracle": "constant raw byte access is unaligned"
+    },
+    {
+      "cfg": "BYTES",
+      "oracle": "file crate core[core_1_101_4fe8] body 1934 site 0: 0: constant memory access is unaligned"
+    },
+    {
+      "cfg": "OVERLAPPING",
+      "oracle": "file crate core[core_1_101_4fe8] body 2060 site 0: 0: constant copy of overlapping memory ranges"
+    },
+    {
+      "cfg": "GENERIC",
+      "oracle": "constant pointer refers to expired storage"
+    }
+  ],
+  "stdout": "8 8\n4 6 5\n5 8\n7\n3 4\n"
+}

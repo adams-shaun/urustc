@@ -397,8 +397,9 @@ impl Cx<'_> {
                 }
             }
             for v in a.first..a.first + a.count {
+                self.anon.doubtful.set(false);
                 let value = self.demand_root(&mut solved, Dep::Variant(v));
-                if value.is_err() {
+                if value.is_err() || self.anon.doubtful.take() {
                     solved.reopen();
                     let value = self.machine_dep(Dep::Variant(v), value)?;
                     solved.settle(Dep::Variant(v), value);
@@ -1822,6 +1823,14 @@ impl Eval<'_, '_> {
                 let value = self.place_inline(file, node, self.block(file, node, depth));
                 self.arena.borrow_mut().inline_active.pop();
                 value
+            }
+            Kind::Block {
+                flavor: BlockFlavor::Unsafe,
+                ..
+            } => {
+                self.scan_unsafe(file, node);
+                self.note_unsafe(file, node);
+                self.block(file, node, depth)
             }
             Kind::Block { .. } | Kind::Expansion { .. } => self.block(file, node, depth),
             Kind::If { cond, then, els } if super::constmatch::has_let(ast, cond) => {

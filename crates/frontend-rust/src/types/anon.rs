@@ -130,6 +130,13 @@ pub struct AnonState {
     /// Whether the context is a copy with one constant for the machine
     /// ([`super::bymachine`]).
     pub alone: bool,
+    /// Whether the evaluation under way ran unsafe code that handles
+    /// pointers, whose misuse only the machine finds
+    /// ([`super::bymachine`]).
+    pub doubtful: Shared<bool>,
+    /// Per unsafe block or body that an evaluation ran, the types it may
+    /// trust to hold pointers ([`super::discr::Eval::scan_unsafe`]).
+    pub unsafe_code: Shared<FxMap<u64, Vec<TyId>>>,
     /// The expressions whose reach is being found for the machine.
     pub handed: FxMap<u64, ()>,
     /// Which of the range pattern family's language items (`RangeMin`,
@@ -149,7 +156,7 @@ census!(AnonState {
     nested: solved;
     guarded: values open nesting too_deep failed checked const_typed checking declared forced
         headers_done early facts_sorted missing missing_import const_checked cast_deps
-        missing_fields missing_drops lifetimes depth module alone handed range_family module_spans;
+        missing_fields missing_drops lifetimes depth module alone doubtful unsafe_code handed range_family module_spans;
 });
 
 /// The nesting of an aggregate const argument's value term, and the
@@ -296,18 +303,26 @@ impl Cx<'_> {
 
     /// The value of typed const argument expression `expr` of type `ty`: the
     /// evaluator's, or the constant machine's where the evaluator does not
-    /// know an operation.
+    /// know an operation or cannot tell whether unsafe code went wrong.
     fn checked_value(&mut self, file: u32, expr: NodeId, ty: TyId) -> TResult<Value> {
-        let error = match self.early_value(Dep::Anon(file, expr.index())) {
-            Err(error) if is_machine_value(error.message) => error,
-            value => return value,
+        let outer = self.anon.doubtful.take();
+        let value = self.early_value(Dep::Anon(file, expr.index()));
+        let doubtful = self.anon.doubtful.take();
+        self.anon.doubtful.set(outer);
+        let known = match value {
+            Ok(value) if !doubtful => return Ok(value),
+            Err(error) if !is_machine_value(error.message) => return Err(error),
+            Ok(_) | Err(_) => value,
         };
         match self.machine_value((file, expr), ty) {
             Answer::Value(bits) => Ok(super::bymachine::scalar(ty, bits)),
             // The same fault stays where the evaluator found it.
-            Answer::Fault(fault) if fault.message == error.message => Err(error),
-            Answer::Fault(fault) | Answer::Stopped(fault) => Err(fault),
-            Answer::None => Err(error),
+            Answer::Fault(fault) => Err(match known {
+                Err(error) if error.message == fault.message => error,
+                _ => fault,
+            }),
+            Answer::Stopped(error) => known.or(Err(error)),
+            Answer::None => known,
         }
     }
 

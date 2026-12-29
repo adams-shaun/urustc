@@ -597,6 +597,12 @@ impl Imported {
         unusable.find(|u| u.0 == alias).map(|u| u.1.as_str())
     }
 
+    /// Whether graph crate `krate` has unstable declarations: it is of the
+    /// standard library.
+    pub fn is_staged(&self, krate: u32) -> bool {
+        self.artifact(krate).stability().has_unstable()
+    }
+
     /// The policy of imported unstable declaration `def`.
     pub fn unstable(&self, def: u32) -> Option<&crate::sysroot::stability::Unstable> {
         let (c, ordinal) = self.origin(def)?;

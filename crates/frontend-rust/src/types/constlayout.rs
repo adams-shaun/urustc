@@ -486,6 +486,18 @@ impl Eval<'_, '_> {
         })
     }
 
+    /// The fields of every variant of aggregate `def` applied to `targs`
+    /// under `env`.
+    pub(super) fn all_fields(&self, def: u32, targs: List, env: u32) -> Option<Vec<MTy>> {
+        let adt = self.cx.out.records.adts[self.adt_index(def).ok()? as usize];
+        let env = self.push_env(targs, env);
+        Some(
+            (adt.first..adt.first + adt.count)
+                .flat_map(|v| self.variant_fields(v, env))
+                .collect(),
+        )
+    }
+
     /// The field types of variant `v` under `env`.
     fn variant_fields(&self, v: u32, env: u32) -> Vec<MTy> {
         let adts = &self.cx.out.records;

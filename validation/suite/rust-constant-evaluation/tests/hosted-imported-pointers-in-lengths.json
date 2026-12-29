@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-imported-pointers-in-lengths/main.rs": "85624ffe16cc0553eeb73bf98a8af074a3444b63f243a1ceb3b335a65cf4d03e",
+    "spec/hosted-imported-pointers-in-lengths/tables.rs": "0dc39583503850bd59c994241afbaad9aa59cbac7e694e6a6a12d217636bfbc0"
+  },
+  "guests": [
+    {
+      "name": "tables",
+      "edition": "2024",
+      "source": "spec/hosted-imported-pointers-in-lengths/tables.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-imported-pointers-in-lengths/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "EXPIRED",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "GENERIC",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "UNALIGNED",
+      "oracle": "constant raw byte access is unaligned"
+    }
+  ],
+  "stdout": "6 2\n"
+}

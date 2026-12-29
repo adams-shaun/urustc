@@ -780,6 +780,9 @@ impl Eval<'_, '_> {
         }
         // Its body is const-checked before its first run.
         cx.const_check(body_file, def, body).map_err(Stop::Fail)?;
+        if sig.safety == crate::syntax::Safety::Unsafe {
+            self.scan_unsafe(body_file, body);
+        }
         // Its body's direct variant casts are its dependencies, even in
         // an untaken branch (rustc builds their discriminants into its
         // MIR; `enum-dependency-readiness/skipped-cycle`).
@@ -823,6 +826,7 @@ impl Eval<'_, '_> {
             return Err(self.error(body_file, body, NOT_CONSTANT));
         }
         self.in_frame((body_file, body), env, || {
+            self.note_unsafe(body_file, body);
             self.bind_params(body_file, params, values)
                 .and_then(|()| self.expr(body_file, body, depth + 1))
         })

@@ -175,6 +175,15 @@ machine is the program's; only what the machine does not know either leaves the
 first error. An expression that names a parameter of the function around it has
 no value, so it never goes there.
 
+The typed walk may copy a value where it is borrowed, since safe code cannot
+tell. [Unsafe code can](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-pointers-trusted-in-lengths/main.rs):
+a raw pointer may be read after its referent's scope or at an address that is
+not aligned, and a copy hides both. Note when an evaluation reaches code that
+dereferences a raw pointer, calls an unsafe function that takes or returns a
+pointer, or uses a union that holds one. The machine, which has allocations
+and lifetimes, then confirms the value. The same goes for the unsafe code of
+[another crate](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-imported-pointers-in-lengths/main.rs).
+
 The value of `needs_drop::<T>()` depends on impls that no path names. A
 [length in a struct or a static's type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-destructors-in-lengths/main.rs)
 is evaluated before the impls are checked: find the crate's `Drop` impls when

@@ -156,6 +156,7 @@ impl Eval<'_, '_> {
         depth: u32,
     ) -> EResult<Value> {
         self.in_frame(site, env, || {
+            self.note_template(t);
             let base = (self.machine.borrow_mut()).push_unnamed(t.locals.len());
             let mut a = Activation {
                 t,

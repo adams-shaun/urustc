@@ -16,11 +16,16 @@
 //! argument its error, as does whatever else stops the way there. The rest
 //! of the crate is not looked at: its layouts in the copy mean nothing.
 
-use super::discr::{Dep, Value, is_machine_value};
+use super::consttype::MTy;
+use super::discr::{Dep, Eval, Value, is_machine_value};
 use super::ty::{List, TyId, TyKind};
 use super::{Cx, Fact, InitKind, InitRecord, TResult, TypeError, Typed};
+use crate::bodies::{IMPORTED_FILE, Place, ProjKind, Rvalue, Template};
 use crate::names::{DefKind, FxMap, NONE, node_key};
-use crate::syntax::{ItemKind, Kind, NodeId};
+use crate::syntax::{ItemKind, Kind, NodeId, UnOp};
+
+/// The deepest type searched for a pointer.
+const TYPE_DEPTH: u32 = 32;
 
 /// What the constant machine said of a constant.
 pub enum Answer {
@@ -66,7 +71,184 @@ pub(super) fn scalar(ty: TyId, bits: u128) -> Value {
     }
 }
 
+impl Eval<'_, '_> {
+    /// Finds the unsafe operations on pointers in the unsafe code at
+    /// `node`, a block or a function's body, before it runs. The evaluator
+    /// copies what is borrowed, so it does not see a pointer outlive its
+    /// referent, or one of a stricter alignment, which safe code cannot
+    /// make: a value that depends on such an operation is confirmed by the
+    /// machine.
+    pub(super) fn scan_unsafe(&self, file: u32, node: NodeId) {
+        let key = node_key(file, node.index());
+        self.trust(key, || self.cx.trusted_types(file, node));
+    }
+
+    /// Notes that the scanned code at `node`, if it is unsafe, runs in the
+    /// innermost body.
+    pub(super) fn note_unsafe(&self, file: u32, node: NodeId) {
+        self.note_trusted(node_key(file, node.index()));
+    }
+
+    /// Scans and notes template `t` as it runs, whose unsafe code is not
+    /// told apart; the standard library's is trusted.
+    pub(super) fn note_template(&self, t: &Template) {
+        let (krate, body) = t.origin;
+        if self.cx.anon.doubtful.get() || self.cx.k.imported.is_staged(krate) {
+            return;
+        }
+        let key = node_key(IMPORTED_FILE + krate, body);
+        self.trust(key, || self.cx.template_trusts(t));
+        self.note_trusted(key);
+    }
+
+    /// Keeps the types that the code of `key` trusts, once, without those
+    /// that can hold no pointer.
+    fn trust(&self, key: u64, scan: impl FnOnce() -> Vec<TyId>) {
+        let anon = &self.cx.anon;
+        if anon.unsafe_code.borrow().contains_key(&key) {
+            return;
+        }
+        let types = &self.cx.out.types;
+        let mut trusted = scan();
+        trusted.sort_unstable();
+        trusted.dedup();
+        // A type without parameters is judged once.
+        let points =
+            |&ty: &TyId| ty == NONE || !types.has_params(ty) && self.may_point(MTy::closed(ty), 0);
+        match trusted.iter().any(points) {
+            true => trusted = vec![NONE],
+            false => trusted.retain(|&ty| types.has_params(ty)),
+        }
+        anon.unsafe_code.borrow_mut().insert(key, trusted);
+    }
+
+    fn note_trusted(&self, key: u64) {
+        let anon = &self.cx.anon;
+        if anon.doubtful.get() {
+            return;
+        }
+        if let Some(trusted) = anon.unsafe_code.borrow().get(&key)
+            && (trusted.iter()).any(|&ty| ty == NONE || self.may_point(self.here(ty), 0))
+        {
+            anon.doubtful.set(true);
+        }
+    }
+
+    /// Whether a value of `m` may hold a pointer or a reference.
+    fn may_point(&self, m: MTy, depth: u32) -> bool {
+        let Some(m) = self.resolve(m).filter(|_| depth < TYPE_DEPTH) else {
+            return true;
+        };
+        let any = |list: List| {
+            (self.cx.out.types.list(list).iter())
+                .any(|&ty| self.may_point(MTy { ty, env: m.env }, depth + 1))
+        };
+        match self.cx.out.types.kind(m.ty) {
+            TyKind::Prim(_) | TyKind::Never | TyKind::FnItem { .. } => false,
+            TyKind::Tuple(list) => any(list),
+            TyKind::Slice(ty)
+            | TyKind::Array { elem: ty, .. }
+            | TyKind::ArrayN { elem: ty, .. }
+            | TyKind::Pattern { base: ty, .. } => self.may_point(MTy { ty, env: m.env }, depth + 1),
+            TyKind::Adt { def, targs, .. } if !self.cx.pending_fields.contains_key(&def) => {
+                let mark = self.env_mark();
+                let fields = self.all_fields(def, targs, m.env);
+                let points = fields.is_none_or(|fields| {
+                    (fields.into_iter()).any(|field| self.may_point(field, depth + 1))
+                });
+                self.env_release(mark);
+                points
+            }
+            _ => true,
+        }
+    }
+}
+
 impl Cx<'_> {
+    /// The types that the unsafe operations below `root` trust to hold good
+    /// pointers: the inputs and results of called unsafe functions and the
+    /// unions in use; [`NONE`] for a dereferenced raw pointer.
+    fn trusted_types(&self, file: u32, root: NodeId) -> Vec<TyId> {
+        let ast = &self.k.files[file as usize].ast;
+        let types = &self.out.types;
+        let mut trusted = Vec::new();
+        let mut stack = vec![root];
+        let mut children = Vec::new();
+        while let Some(node) = stack.pop() {
+            let of_node = |node: NodeId| {
+                let ty = self.out.node_types[file as usize][node.index() as usize];
+                (ty != NONE).then(|| (ty, types.kind(ty)))
+            };
+            if let Kind::Unary {
+                op: UnOp::Deref,
+                operand,
+            } = ast.node(node).kind
+                && let Some((_, TyKind::Pointer { .. })) = of_node(operand)
+            {
+                trusted.push(NONE);
+            }
+            if let Some((ty, kind)) = of_node(node)
+                && self.is_union(kind)
+            {
+                trusted.push(ty);
+            }
+            for &(_, fact) in self.facts_at(file, node) {
+                if let Fact::Call { signature } = fact {
+                    self.trusted_call(signature, &mut trusted);
+                }
+            }
+            children.clear();
+            crate::names::walk::children(ast, node, &mut children);
+            stack.extend_from_slice(&children);
+        }
+        trusted
+    }
+
+    /// [`Cx::trusted_types`] of imported template `t`.
+    fn template_trusts(&self, t: &Template) -> Vec<TyId> {
+        let mut trusted = Vec::new();
+        for p in &t.projections {
+            let base = match p.base {
+                Place::Local(at) => t.locals[at as usize].ty,
+                Place::Temporary(at) => t.values[at as usize].ty,
+                Place::Projection(at) => t.projections[at as usize].ty,
+                Place::Static(def) => self.out.def_ty[def as usize],
+            };
+            match (p.kind, self.out.types.kind(base)) {
+                (ProjKind::Deref { .. }, TyKind::Pointer { .. }) => trusted.push(NONE),
+                (ProjKind::Field(_), kind) if self.is_union(kind) => trusted.push(base),
+                _ => {}
+            }
+        }
+        for value in &t.values {
+            if let Rvalue::Call { signature, .. } = value.rvalue {
+                self.trusted_call(signature, &mut trusted);
+            }
+        }
+        trusted
+    }
+
+    /// Adds what a call of `signature` trusts to `trusted`.
+    fn trusted_call(&self, signature: TyId, trusted: &mut Vec<TyId>) {
+        let types = &self.out.types;
+        if let TyKind::Function {
+            is_unsafe: true,
+            params,
+            result,
+            ..
+        } = types.kind(signature)
+        {
+            trusted.extend_from_slice(types.list(params));
+            trusted.push(result);
+        }
+    }
+
+    fn is_union(&self, kind: TyKind) -> bool {
+        let records = &self.out.records;
+        matches!(kind, TyKind::Adt { def, .. }
+            if (records.of_def.get(&def)).is_some_and(|&at| records.adts[at as usize].is_union))
+    }
+
     /// The value of const argument expression `expr` of type `ty` by the
     /// constant machine. The expression is typed.
     pub(super) fn machine_value(&mut self, (file, expr): (u32, NodeId), ty: TyId) -> Answer {
@@ -99,8 +281,8 @@ impl Cx<'_> {
     }
 
     /// The value of `dep`, a scalar constant or static or an explicit
-    /// discriminant, that the typer's evaluator does not know: the constant
-    /// machine's, or else the evaluator's `known`.
+    /// discriminant, that the typer's evaluator does not know or is not sure
+    /// of: the constant machine's, or else the evaluator's `known`.
     pub(super) fn machine_dep(&mut self, dep: Dep, known: TResult<Value>) -> TResult<Value> {
         let (expr, ty) = match dep {
             _ if matches!(&known, Err(error) if !is_machine_value(error.message)) => return known,
