@@ -305,6 +305,12 @@ inside a scalar initializer need not introduce a caller body. Repeating the
 same fully substituted call should reuse the instance. Keep the template's
 ownership and loan checks independent of the number of callers.
 
+`type_name` prints a type without its lifetimes, except for
+[those that the type binds itself](../../validation/suite/rust-generics/tests/spec/hosted-names-of-bound-lifetimes/main.rs):
+`fn(&u8)` is `fn(&'_ u8)` and `fn(&'static u8)` is `fn(&u8)`. An instance has no
+other lifetimes left, so keep with a function pointer or an object where its own
+are. An argument for `T` in `fn(T, &T)` has none of them.
+
 ## Bounds, efficiency and later assignments
 
 Keep source parsing, parameter elaboration and template checking shared. Canonical

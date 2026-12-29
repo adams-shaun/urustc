@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-names-of-bound-lifetimes/main.rs",
+  "source_sha256": "26f2a9cd2b4cd7c48f4537ad7c3ab0ac715ba6944cd16f688f6472d400779af3",
+  "stdout": "fn(&'_ u8) -> &'_ u8\nfn(&u8)\nfn(Pair<'_, &'_ u8>, (&u8,), [&'_ mut u8; 2])\nfn(&'_ u8, fn(&'_ u8, &'_ u8))\ndyn core::ops::function::Fn(&'_ u8) -> (u8,)\ndyn Visit<'_, &'_ u8, Out = (&'_ u8, &u8)>\nfn(&'_ (dyn core::fmt::Debug + core::marker::Send + '_), alloc::boxed::Box<dyn core::fmt::Debug>)\nfn(&u8, &'_ &u8) -> &u8 fn(fn(&'_ u8), &'_ fn(&'_ u8)) -> fn(&'_ u8)\n"
+}

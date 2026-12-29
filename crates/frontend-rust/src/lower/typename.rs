@@ -4,7 +4,8 @@
 //! trait objects by their syntax; a type with an identity (a nominal
 //! type, a function item, a closure) by its definition's path and
 //! arguments ([`Names::path`]). Lifetimes are omitted but where an
-//! argument list or a quantified reference has one, which prints `'_`.
+//! argument list or a quantified reference has one, which prints `'_`
+//! (`fn(&'_ u8)` for `fn(&u8)`, whose binder says where its lifetimes are).
 //! `type_id` is a type's identity hash ([`crate::types::typeid`]).
 
 use super::func::Frame;
@@ -14,7 +15,8 @@ use crate::metadata::marks::Within;
 use crate::metadata::{DeclKind, ROOT};
 use crate::names::{Crate, DefKind, NONE, PRIMITIVES, ScopeKind};
 use crate::types::Typed;
-use crate::types::ty::{Conv, NEVER, TyId, TyKind};
+use crate::types::ty::{Binders, Conv, Link, NEVER, Places, Step, TyId, TyKind};
+use std::rc::Rc;
 
 /// The printer of one name.
 struct Names<'a> {
@@ -23,6 +25,10 @@ struct Names<'a> {
     out: String,
     /// Whether paths leave out the crate's own name, as a diagnostic's do.
     brief: bool,
+    /// The function pointers and objects around the type at hand that bind
+    /// lifetimes in it: where, and the type's own node of those places.
+    /// Erasure leaves only this of the lifetimes.
+    bound: Vec<(Rc<Places<u32>>, u32)>,
 }
 
 /// What a scope's definitions are declared in.
@@ -38,6 +44,14 @@ pub enum Place {
     Type(u32),
     /// The trait or impl of this scope, its members'.
     Members(u32),
+}
+
+/// Where the step `step` from node `at` of `places` ends.
+fn link(places: &Places<u32>, at: u32, step: Step<u32>) -> Option<Link> {
+    let node = &places.nodes[at as usize];
+    node.iter()
+        .find(|&&(s, _)| s == step)
+        .map(|&(_, link)| link)
 }
 
 /// Where `def`, an own definition, is written, an impl's member with its
@@ -85,19 +99,19 @@ impl Names<'_> {
                 region,
             } => {
                 self.out.push('&');
-                if region.as_bound().is_some() {
+                if region.as_bound().is_some() || self.binds(Step::Part(0)) {
                     self.out.push_str("'_ ");
                 }
                 self.out.push_str(if mutable { "mut " } else { "" });
-                self.ty(referent, env);
+                self.part_ty(Step::Part(1), referent, env);
             }
             TyKind::Pointer { mutable, pointee } => {
                 (self.out).push_str(if mutable { "*mut " } else { "*const " });
-                self.ty(pointee, env);
+                self.part_ty(Step::Part(0), pointee, env);
             }
             TyKind::Slice(elem) => {
                 self.out.push('[');
-                self.ty(elem, env);
+                self.part_ty(Step::Part(0), elem, env);
                 self.out.push(']');
             }
             TyKind::Array {
@@ -106,13 +120,13 @@ impl Names<'_> {
                 len_hi,
             } => {
                 self.out.push('[');
-                self.ty(elem, env);
+                self.part_ty(Step::Part(0), elem, env);
                 let len = u64::from(len_hi) << 32 | u64::from(len_lo);
                 self.out.push_str(&format!("; {len}]"));
             }
             TyKind::ArrayN { elem, len } => {
                 self.out.push('[');
-                self.ty(elem, env);
+                self.part_ty(Step::Part(0), elem, env);
                 self.out.push_str("; ");
                 self.ty(len, env);
                 self.out.push(']');
@@ -120,15 +134,15 @@ impl Names<'_> {
             TyKind::Tuple(items) => {
                 let items = types.list(items);
                 self.out.push('(');
-                self.list(items, env);
+                self.list(0, items, env);
                 self.out.push_str(if items.len() == 1 { ",)" } else { ")" });
             }
             TyKind::Function {
+                binders,
                 is_unsafe,
                 c_abi,
                 params,
                 result,
-                ..
             } => {
                 (self.out).push_str(if is_unsafe { "unsafe " } else { "" });
                 (self.out).push_str(match c_abi {
@@ -148,18 +162,28 @@ impl Names<'_> {
                     Conv::Custom => "extern \"custom\" ",
                 });
                 self.out.push_str("fn(");
-                self.list(types.list(params), env);
+                let outer = self.enter(binders);
+                let params = types.list(params);
+                self.list(0, params, env);
                 (self.out).push_str(if c_abi.is_variadic() { ", ...)" } else { ")" });
-                self.result(result, env);
+                self.result(Step::Part(params.len() as u32), result, env);
+                self.bound = outer;
             }
             TyKind::Dynamic {
-                shape, args, targs, ..
+                shape,
+                args,
+                targs,
+                region,
             } => {
-                self.out.push_str("dyn ");
                 let shape = types.dyn_shape(shape);
                 let regions = types.list(args).len();
+                let own = regions + types.list(targs).len() - shape.assoc.len();
+                let bounded = region.as_bound().is_some() || self.binds(Step::Part(own as u32));
+                self.out.push_str(if bounded { "(dyn " } else { "dyn " });
                 let (principal, targs) = (shape.principal, types.list(targs));
+                let outer = self.enter(shape.word);
                 self.object(principal, shape.assoc, (regions, targs), env);
+                self.bound = outer;
                 let mut autos: Vec<String> = (shape.autos.iter())
                     .map(|&def| self.part().rendered(|n| n.path(def, 0, &[], env)))
                     .collect();
@@ -170,6 +194,7 @@ impl Names<'_> {
                     }
                     self.out.push_str(name);
                 }
+                self.out.push_str(if bounded { " + '_)" } else { "" });
             }
             TyKind::Adt { def, targs, .. } => {
                 let regions = typed.generics_of(def).0.len();
@@ -197,7 +222,7 @@ impl Names<'_> {
                 let text = self.constant(ty, types.value(value));
                 self.out.push_str(&text);
             }
-            TyKind::Pattern { base, .. } => self.ty(base, env),
+            TyKind::Pattern { base, .. } => self.part_ty(Step::Part(0), base, env),
             _ => self.out.push('_'),
         }
     }
@@ -208,6 +233,7 @@ impl Names<'_> {
             typed,
             out: String::new(),
             brief: false,
+            bound: Vec::new(),
         }
     }
 
@@ -215,6 +241,7 @@ impl Names<'_> {
     fn part(&self) -> Self {
         Names {
             out: String::new(),
+            bound: self.bound.clone(),
             ..*self
         }
     }
@@ -224,21 +251,60 @@ impl Names<'_> {
         self.out
     }
 
-    fn list(&mut self, items: &[TyId], env: &[TyId]) {
-        for (at, &item) in items.iter().enumerate() {
-            if at > 0 {
+    /// Goes into the binder with word `word`: what [`Self::bound`] was.
+    fn enter(&mut self, word: Binders) -> Vec<(Rc<Places<u32>>, u32)> {
+        let outer = self.bound.clone();
+        if let Some(places) = self.typed.types.binder_places(word)
+            && let Some(own) = places.nodes.len().checked_sub(1)
+        {
+            self.bound.push((Rc::new(places), own as u32));
+        }
+        outer
+    }
+
+    /// Whether a binder around the type at hand has the lifetime at `step`.
+    fn binds(&self, step: Step<u32>) -> bool {
+        let lifetime = |(places, at): &(Rc<Places<u32>>, u32)| {
+            matches!(link(places, *at, step), Some(Link::Lifetime(_)))
+        };
+        self.bound.iter().any(lifetime)
+    }
+
+    /// Appends the name of `t`, the part at `step` of the type at hand.
+    fn part_ty(&mut self, step: Step<u32>, t: TyId, env: &[TyId]) {
+        if self.bound.is_empty() {
+            return self.ty(t, env);
+        }
+        let outer = self.bound.clone();
+        self.bound
+            .retain_mut(|(places, at)| match link(places, *at, step) {
+                Some(Link::Node(to)) => {
+                    *at = to;
+                    true
+                }
+                _ => false,
+            });
+        self.ty(t, env);
+        self.bound = outer;
+    }
+
+    /// The parts `items` of the type at hand, the first of which is number
+    /// `from`.
+    fn list(&mut self, from: u32, items: &[TyId], env: &[TyId]) {
+        for (at, &item) in (from..).zip(items) {
+            if at > from {
                 self.out.push_str(", ");
             }
-            self.ty(item, env);
+            self.part_ty(Step::Part(at), item, env);
         }
     }
 
-    /// ` -> T`, unless `T` is `()`.
-    fn result(&mut self, result: TyId, env: &[TyId]) {
+    /// ` -> T` for the part `T` at `step`, unless `T` is `()`.
+    fn result(&mut self, step: Step<u32>, result: TyId, env: &[TyId]) {
         let types = &self.typed.types;
         if !matches!(types.kind(result), TyKind::Tuple(items) if types.list(items).is_empty()) {
             self.out.push_str(" -> ");
-            self.ty(result, env);
+            self.part_ty(step, result, env);
         }
     }
 
@@ -260,13 +326,16 @@ impl Names<'_> {
         let lang = self.typed.traits.lang_of(principal);
         if lang.is_some_and(|l| l.callable_kind().is_some())
             && let (&[inputs], &[output]) = (targs, values)
-            && let TyKind::Tuple(inputs) = types.kind(inputs)
+            && let TyKind::Tuple(_) = types.kind(inputs)
         {
             self.path(principal, 0, &[], env);
-            self.out.push('(');
-            self.list(types.list(inputs), env);
-            self.out.push(')');
-            return self.result(output, env);
+            self.part_ty(Step::Part(regions as u32), inputs, env);
+            // (One input's tuple ends in a comma, a call's list does not.)
+            if self.out.ends_with(",)") {
+                self.out.truncate(self.out.len() - 2);
+                self.out.push(')');
+            }
+            return self.result(Step::Value(assoc[0]), output, env);
         }
         let constraints: Vec<(u32, TyId)> = (assoc.iter().copied())
             .zip(values.iter().copied())
@@ -292,9 +361,12 @@ impl Names<'_> {
         env: &[TyId],
     ) {
         let args: Vec<TyId> = args.iter().map(|&t| self.given(t, env)).collect();
-        let name = |t: TyId| self.part().rendered(|n| n.ty(t, env));
+        let name = |step, t: TyId| self.part().rendered(|n| n.part_ty(step, t, env));
         let mut items = vec!["'_".to_owned(); regions];
-        items.extend(args[skip..].iter().map(|&t| name(t)));
+        // (An object's parts have no `Self`.)
+        let own = usize::from(self.k.defs[def as usize].kind == DefKind::Trait);
+        let step = |at: usize| Step::Part((regions + at - own) as u32);
+        items.extend((skip..args.len()).map(|at| name(step(at), args[at])));
         let params = self.typed.generics.get(&def).map_or((0, 0), |g| g.params);
         for at in (skip..args.len()).rev() {
             let at = params.0 as usize + at;
@@ -311,7 +383,7 @@ impl Names<'_> {
         }
         for &(def, value) in assoc {
             let of = self.k.name(self.k.defs[def as usize].name);
-            items.push(format!("{of} = {}", name(value)));
+            items.push(format!("{of} = {}", name(Step::Value(def), value)));
         }
         if !items.is_empty() {
             self.out.push('<');
