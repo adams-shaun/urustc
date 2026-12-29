@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-owned-forms-in-owned-forms/main.rs",
+  "source_sha256": "5a9318e08ff1fcfaadfcb3b282dce66a3429c9618346748c9bf0da3deedded8b",
+  "opponents": [
+    {
+      "cfg": "owned",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "borrowed",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "6 [6, 10] 7\n"
+}

@@ -425,6 +425,7 @@ impl Dropck {
             return true;
         }
         let mut stack = vec![ty];
+        let mut opened: FxMap<TyId, ()> = FxMap::default();
         while let Some(ty) = stack.pop() {
             if !may_drop(typed, ty) && !types.has_projections(ty) {
                 continue;
@@ -437,11 +438,18 @@ impl Dropck {
                     let need = self.need(typed, adt);
                     let targs = types.list(targs);
                     let held = |at: &u32| targs.get(*at as usize).is_some_and(|&t| holds(typed, t));
-                    if !need.regions.is_empty()
-                        || need.live.iter().any(held)
-                        || need.fields && holds(typed, ty)
-                    {
+                    if !need.regions.is_empty() || need.live.iter().any(held) {
                         return true;
+                    }
+                    if need.fields && holds(typed, ty) && opened.insert(ty, ()).is_none() {
+                        // The instance states what its projections are.
+                        let Some(adt) = typed.adts.of_ty(types, ty) else {
+                            return true;
+                        };
+                        let a = typed.adts.adts[adt as usize];
+                        let variants = a.first..a.first + a.count;
+                        let fields = variants.flat_map(|v| typed.adts.variant_fields(v));
+                        stack.extend(fields.map(|f| f.ty));
                     }
                     stack.extend(need.owned.iter().filter_map(|&at| targs.get(at as usize)));
                 }

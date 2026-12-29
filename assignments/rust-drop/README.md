@@ -86,6 +86,11 @@ no destruction, but the elements of a vector of them still count. Use the clause
 of the function that destroys the value: a method knows nothing of its sibling's
 `where S::Item<'a>: Copy`.
 
+Where the associated type is known, ask that type. A `Cow<'a, Name<'a>>` may own a
+`Name<'a>`, whose field may own a `String`: nothing in it needs `'a`, so
+[the value may outlive what it borrows](../../validation/suite/rust-drop/tests/spec/hosted-owned-forms-in-owned-forms/main.rs).
+Follow the owned forms through every level before you answer.
+
 Assignment evaluates its incoming value, destroys the initialized old destination
 and then stores the replacement. Preserve projection evaluation and one-time
 side effects. Reinitialization, conditional initialization and partial moves
