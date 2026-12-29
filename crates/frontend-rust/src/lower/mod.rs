@@ -535,7 +535,8 @@ pub(super) fn begin<'a>(
     (mono, frames): (&'a crate::monomorphization::Mono, &'a crate::frames::Frames),
 ) -> (Lower<'a>, Vec<u32>) {
     let mut body_of = vec![NONE; k.defs.len()];
-    let mut init_of = vec![NONE; k.defs.len()];
+    let mut init_of = Vec::with_capacity(k.defs.len() + mono.const_inits.len());
+    init_of.resize(k.defs.len(), NONE);
     let mut closure_body = vec![NONE; typed.closures.recs.len()];
     // The definitions with an initializer body, in definition order: a
     // client reads these and not every declaration its providers publish.

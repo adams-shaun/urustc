@@ -293,8 +293,9 @@
 //!
 //! Version 54: a function states that a call of it borrows nothing that a raw
 //! pointer points to ([`NO_AUTOREF`]), a closure what its attributes ask of
-//! its code ([`closure::ClosureRecord::hints`]), and a native library which
-//! programs it is for ([`link::When`]).
+//! its code ([`closure::ClosureRecord::hints`]), a native library which
+//! programs it is for ([`link::When`]), and a name whether the module's globs
+//! give it other definitions too ([`Binding::ambiguous`]).
 //!
 //! A source core's roles bind its language and diagnostic items to its
 //! own declarations: a role naming another crate's declaration is

@@ -960,10 +960,15 @@ fn bind_names(
     let artifact = imported.artifact(c);
     for b in artifact.bindings() {
         let scope = scopes.of(b.module);
-        if b.unnamed {
-            let def = imported.def_in(c, b.krate, b.ordinal);
-            k.underscore_imports.push((scope, def, PUBLIC));
-            continue;
+        let mut ambiguous = Ambiguous::No;
+        // (One test for what few names are.)
+        if b.unnamed | b.ambiguous {
+            if b.unnamed {
+                let def = imported.def_in(c, b.krate, b.ordinal);
+                k.underscore_imports.push((scope, def, PUBLIC));
+                continue;
+            }
+            ambiguous = Ambiguous::Abroad;
         }
         let Some(&name) = names.get(b.name as usize) else {
             super::refuse(super::wire::Malformed("invalid metadata binding"));
@@ -988,10 +993,7 @@ fn bind_names(
             import: NONE,
             ns: if b.value_ns { Ns::Value } else { Ns::Type },
             origin: Origin::Direct,
-            ambiguous: match b.ambiguous {
-                true => Ambiguous::Abroad,
-                false => Ambiguous::No,
-            },
+            ambiguous,
             member: false,
         });
     }
