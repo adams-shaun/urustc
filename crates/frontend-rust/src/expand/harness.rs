@@ -158,13 +158,13 @@ impl Session<'_> {
         let slot = self.harness.names.len();
         format!(
             "impl crate::__urustc_tests::Case for crate::__urustc_tests::Slot<{slot}> {{ \
-             fn case() -> {LIBRARY}::TestDescAndFn {{ {LIBRARY}::TestDescAndFn {{ \
+             const CASE: &'static {LIBRARY}::TestDescAndFn = &{LIBRARY}::TestDescAndFn {{ \
              desc: {LIBRARY}::TestDesc {{ name: {LIBRARY}::StaticTestName({path:?}), \
              ignore: {ignore}, ignore_message: {}, source_file: {shown:?}, \
              start_line: {line}, start_col: {column}, end_line: {line}, end_col: {end}, \
              should_panic: {LIBRARY}::ShouldPanic::{panics}, compile_fail: false, no_run: false, \
              test_type: {LIBRARY}::TestType::{kind} }}, \
-             testfn: {LIBRARY}::StaticTestFn(|| {LIBRARY}::assert_test_result({name}())) }} }} }}",
+             testfn: {LIBRARY}::StaticTestFn(|| {LIBRARY}::assert_test_result({name}())) }}; }}",
             match reason {
                 Some(reason) => format!("::core::option::Option::Some({reason:?})"),
                 None => String::from("::core::option::Option::None"),
@@ -191,15 +191,17 @@ impl Session<'_> {
         let cases: Vec<String> = (slots.iter())
             .map(|slot| {
                 format!(
-                    "&<crate::__urustc_tests::Slot<{slot}> as crate::__urustc_tests::Case>::case()"
+                    "<crate::__urustc_tests::Slot<{slot}> as crate::__urustc_tests::Case>::CASE"
                 )
             })
             .collect();
         let entry = format!(
             "mod __urustc_tests {{ pub(crate) extern crate test; \
-             pub(crate) trait Case {{ fn case() -> self::test::TestDescAndFn; }} \
+             pub(crate) trait Case {{ const CASE: &'static self::test::TestDescAndFn; }} \
              pub(crate) struct Slot<const N: usize>; }} \
-             fn {ENTRY}() -> {LIBRARY}::ExitCode {{ {LIBRARY}::test_main_env_args(&[{}]) }}",
+             fn {ENTRY}() -> {LIBRARY}::ExitCode {{ \
+             const TESTS: &'static [&'static {LIBRARY}::TestDescAndFn] = &[{}]; \
+             {LIBRARY}::test_main_env_args(TESTS) }}",
             cases.join(", ")
         );
         self.append_after(&w, mac, entry)?;

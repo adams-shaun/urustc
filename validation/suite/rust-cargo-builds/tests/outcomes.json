@@ -2911,6 +2911,43 @@
       ]
     },
     {
+      "name": "test-harness-many",
+      "files": [
+        "many_tests_harness.rs"
+      ],
+      "args": [
+        "--edition",
+        "2024",
+        "--test",
+        "many_tests_harness.rs"
+      ],
+      "status": 0,
+      "runs": [
+        {
+          "program": "many_tests_harness",
+          "args": [
+            "--test-threads=1"
+          ],
+          "status": 0,
+          "results": [
+            [
+              500,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "program": "many_tests_harness",
+          "args": [
+            "--list"
+          ],
+          "status": 0,
+          "results": []
+        }
+      ]
+    },
+    {
       "name": "test-dependency-overflow",
       "files": [
         "double.rs",

@@ -171,6 +171,7 @@ failing case keeps its folders for diagnosis.
     reports zero tests and accepts `--list`.
   - `--test` over tests that [repeat an attribute](direct/repeated_harness.rs)
   - `--test` over tests whose [names are keywords](direct/raw_names_harness.rs)
+  - `--test` over a [large set of tests](direct/many_tests_harness.rs)
   - `--test` over a crate that calls a library through `--extern`, where
     `#[should_panic]` and `catch_unwind` expect the library's overflow check
     to unwind
