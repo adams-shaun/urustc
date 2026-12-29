@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-statics-of-opaque-macros/main.rs",
+  "source_sha256": "4772d86a8653a2ec69ee104ca1521c3ebc9388cc47ed963921a40e47194f8e55",
+  "opponents": [
+    {
+      "cfg": "OUTSIDE",
+      "oracle": "unresolved value name"
+    }
+  ],
+  "stdout": "10 11 20\nthe caller's OWN\n7 7\n"
+}
