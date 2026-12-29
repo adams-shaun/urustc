@@ -81,6 +81,9 @@ An x86-64 local `register` declaration with an `asm` register name binds
 that variable's extended-assembly operand to the named general or vector register.
 Select a compatible constraint column and preserve matching operands.
 Normal code may allocate the variable's value in any storage.
+All inputs of a statement arrive at once: when two of them
+[change places](tests/source/200-exchanged-inputs.t), the register that a
+compiler uses in between may be the one that a third input names.
 
 The C++ adapter accepts GNU `vector_size` payload types and `target` annotations
 needed by the supplied assembly operands, plus `naked` and its incompatible
