@@ -750,4 +750,37 @@ impl Walk<'_, '_> {
         self.release(saved);
         v
     }
+
+    /// The type of another shape type checking coerced value `item` of
+    /// type `ty` to: a reborrow's, a closure's coerced function pointer,
+    /// or a smart pointer's unsized one.
+    pub(super) fn reshaped(&mut self, item: NodeId, ty: RTy) -> Option<RTy> {
+        if ty == NEVER {
+            return None;
+        }
+        if let crate::types::ty::TyKind::Closure { id, .. } = self.rx.rt.kind(ty)
+            && self.facts(item).iter().any(|&(_, f)| {
+                matches!(
+                    f,
+                    crate::types::Fact::Adjust {
+                        kind: crate::types::AdjustKind::FunctionPointer,
+                        ..
+                    }
+                )
+            })
+            && let Some(&sig) = self.closure_sigs.get(&id)
+        {
+            return Some(sig);
+        }
+        let reached = self.facts(item).iter().find_map(|&(_, f)| match f {
+            crate::types::Fact::Reborrow { borrow, .. } => self.is_reference(ty).then_some(borrow),
+            crate::types::Fact::Adjust {
+                kind: crate::types::AdjustKind::Unsize,
+                target,
+            } => Some(target),
+            _ => None,
+        })?;
+        let reached = self.import_type(reached, &mut false);
+        (self.rx.differs_beyond_regions(ty, reached)).then_some(reached)
+    }
 }
