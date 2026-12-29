@@ -6,11 +6,12 @@
 
 use super::{AsmReg, Held, RegClass, Units, numbered};
 
-pub(super) const CLASSES: [(&str, RegClass); 4] = [
+pub(super) const CLASSES: [(&str, RegClass); 5] = [
     ("reg", RegClass::Reg),
     ("vreg", RegClass::Vreg),
     ("vreg_low16", RegClass::VregLow16),
     ("preg", RegClass::Preg),
+    ("ffr", RegClass::Preg),
 ];
 
 /// `ffr`'s number among the predicate registers.

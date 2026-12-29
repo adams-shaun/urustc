@@ -46,6 +46,8 @@ fn assembly(value: u64) -> u64 {
         asm!("/* {} */", in(xmm_reg) 1.0f64);
         #[cfg(predicate_class)]
         asm!("/* {} */", in(preg) 1u64);
+        #[cfg(fault_class)]
+        asm!("/* {} */", out(ffr) _);
         #[cfg(wide_integer)]
         asm!("/* {} */", in(vreg) 1u128);
         #[cfg(x86_modifier)]

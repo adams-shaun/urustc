@@ -124,6 +124,9 @@ pub fn compile_placed_members(
         )),
         Err(error) => Err(std::io::Error::other(match error.into_kind() {
             ErrorKind::Allocation(_) => "the compiler is out of memory".into(),
+            ErrorKind::Backend(error) => {
+                String::from_utf8_lossy(error.0.what().to_bytes()).into_owned()
+            }
             kind => format!("native compilation failed: {kind:?}"),
         })),
     }

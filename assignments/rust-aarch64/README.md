@@ -130,7 +130,7 @@ Rust wants `unsafe` or the feature in the caller, and tell the assembler with
 | `reg` | `x0` to `x30` without `x19` and `x29` | `x0` | `w`, `x` |
 | `vreg` | `v0` to `v31` | `v0` | `b`, `h`, `s`, `d`, `q`, `v` |
 | `vreg_low16` | `v0` to `v15` | `v0` | the same |
-| `preg` | `p0` to `p15`, `ffr` | clobbers only | |
+| `preg`, `ffr` | `p0` to `p15`, `ffr` | clobbers only | |
 
 `w3` and `x3` are one register, and so are `s3`, `d3` and `v3`. `x19`, `x29` and `sp` can't
 be operands. `{}` is `x0` for a `u32` too. `options(att_syntax)` belongs to x86, and

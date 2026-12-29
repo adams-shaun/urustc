@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/refusals/main.rs",
-  "source_sha256": "e32dbe77d7c8c31b075805653b714835a05d60840e8b381cb3c20bef7da0ae6a",
+  "source_sha256": "ebcf9e09e50d91027e1e3434149e067bf248d453b9de8ea262bda6801cb0cedf",
   "opponents": [
     {
       "cfg": "x86_module",
@@ -61,6 +61,10 @@
     },
     {
       "cfg": "predicate_class",
+      "oracle": "assembly register class is clobber-only and requires an explicit discarded output"
+    },
+    {
+      "cfg": "fault_class",
       "oracle": "assembly register class is clobber-only and requires an explicit discarded output"
     },
     {
