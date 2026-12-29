@@ -1439,6 +1439,7 @@
     "pa14/tests/hosted-idle-mut.json",
     "pa15/tests/hosted-attributed-parameters.json",
     "pa15/tests/hosted-closure-inputs-that-imply-bounds.json",
+    "pa15/tests/hosted-contracts-under-trait-bounds.json",
     "pa15/tests/hosted-errors-that-only-return.json",
     "pa15/tests/hosted-headers-imply-what-types-are.json",
     "pa15/tests/hosted-hidden-types-are-well-formed.json",
