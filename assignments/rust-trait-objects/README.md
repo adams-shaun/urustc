@@ -91,6 +91,11 @@ existing LowIR backend contract.
   A supertrait or clause may not take `Self` or a projection of it as an
   argument, as in `trait Same: Source + PartialEq<Self::Item>`. An equality may
   name them, and `trait Twice: Source<Item: Copy>` does not make `Self` sized.
+- Reject the objects of traits that
+  [only the language implements](../../validation/suite/rust-trait-objects/tests/spec/hosted-objects-of-builtin-traits/main.rs),
+  and of traits below them. `[i32; 3]: Unsize<[i32]>` holds since the type has
+  the length. With `trait Numbers: Unsize<[i32]>`, a `dyn Numbers` has none,
+  and as a slice it would take the address of its vtable for one.
 - Naming `dyn Twice<Item = String>` proves nothing about `String`. Where a
   method of `Twice` is called on the object, prove
   [what the trait's header says of other types than `Self`](../../validation/suite/rust-trait-objects/tests/spec/hosted-clauses-of-object-traits/main.rs).

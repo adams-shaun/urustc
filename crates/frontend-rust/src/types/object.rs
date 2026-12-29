@@ -25,7 +25,7 @@ use super::elab::{Lower, Mode};
 use super::extent::census;
 use super::infer::T;
 use super::quantified::own_regions;
-use super::traits::TraitRef;
+use super::traits::{Lang, TraitRef};
 use super::ty::{self, Binders, Region, TyId, TyKind, Types};
 use super::{Cx, TResult, UNSUPPORTED};
 use crate::names::{DefKind, FxMap, NONE, Ns};
@@ -81,13 +81,16 @@ enum Violation {
     /// A method with C's variadic arguments, which a function pointer made
     /// from it could not pass on.
     Variadic,
+    /// A trait that the language alone implements (`Unsize<[u8]>`): an object
+    /// does not have what its value's type had.
+    Builtin,
 }
 
 /// How many codes a stated verdict has ([`Violation::ALL`]).
 pub const VERDICTS: usize = Violation::ALL.len();
 
 impl Violation {
-    const ALL: [Violation; 11] = [
+    const ALL: [Violation; 12] = [
         Violation::SizedSelf,
         Violation::AssocConst,
         Violation::GenericAssoc,
@@ -99,6 +102,7 @@ impl Violation {
         Violation::Receiverless,
         Violation::SuperArgument,
         Violation::Variadic,
+        Violation::Builtin,
     ];
 
     fn text(self) -> &'static str {
@@ -112,6 +116,7 @@ impl Violation {
             Violation::SelfUse => "uses Self outside its receiver",
             Violation::SuperArgument => "uses Self as a supertrait argument",
             Violation::Variadic => "is a C-variadic method",
+            Violation::Builtin => "is implemented by the language alone",
             Violation::Opaque => "has a dispatchable opaque result",
             Violation::SelfRequirement => "method has an unsupported Self requirement",
         }
@@ -972,6 +977,13 @@ impl Cx<'_> {
     /// The first dyn compatibility violation of trait `def` and its
     /// supertraits (memoized).
     fn compatibility(&mut self, def: u32) -> Option<(u32, Violation)> {
+        // (`Sized` is a violation of its own, and objects are `MetaSized`.)
+        let traits = &self.out.traits;
+        if traits.deny_explicit.contains_key(&def)
+            && !matches!(traits.lang_of(def), Some(Lang::Sized | Lang::Unsized))
+        {
+            return Some((def, Violation::Builtin));
+        }
         if let Some(&v) = self.out.objects.verdicts.get(&def) {
             return v;
         }
