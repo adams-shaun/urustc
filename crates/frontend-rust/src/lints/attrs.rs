@@ -924,30 +924,8 @@ fn contracts(
                     linter.comptime.insert(def, ());
                 }
             }
-            // A promotable `const fn`: its calls with constant
-            // arguments are promoted. Only a staged source core's
-            // declarations are (the reference's inventory).
             (Some("rustc_promotable"), None, _) => {
-                if !linter.expanded.state.staged {
-                    return error(PROMOTABLE_STAGED);
-                }
-                if !linter.source_core {
-                    return error(PROMOTABLE_SOURCE);
-                }
-                // Its own const stability, as rustc pairs them.
-                let const_stability = attrs.iter().any(|e| {
-                    matches!(e.attr.kind, AttrKind::Normal(i) if i.path.is_word(forest, src, "rustc_const_stable") || i.path.is_word(forest, src, "rustc_const_unstable"))
-                });
-                if !const_stability {
-                    return error(PROMOTABLE_CONST);
-                }
-                if linter.requests(file, "rustc_attrs")
-                    && target == Target::Function
-                    && def != NONE
-                    && is_const_fn(linter, def)
-                {
-                    linter.promotable.insert(def, ());
-                }
+                promotable(linter, (file, at), attrs, (target, def))?;
             }
             // A caller-tracking function: a word attribute of a
             // Rust-ABI function of a source core.
@@ -1057,6 +1035,41 @@ fn contracts(
         (NONE, _) => Ok(()),
         (def, _) => optimize.settle(&mut hints.hints, def, file),
     }
+}
+
+/// `#[rustc_promotable]` at `at`, among the attributes `attrs` of function
+/// `def`: a `const fn` whose calls with constant arguments are promoted. Only
+/// a staged source core's declarations are (the reference's inventory).
+fn promotable(
+    linter: &mut Linter<'_>,
+    (file, at): (u32, u32),
+    attrs: &[AttrEffect],
+    (target, def): (Target, u32),
+) -> LResult<()> {
+    let error = |message: &'static str| Err(LintError::new(file, at, message));
+    if !linter.expanded.state.staged {
+        return error(PROMOTABLE_STAGED);
+    }
+    if !linter.source_core {
+        return error(PROMOTABLE_SOURCE);
+    }
+    // Its own const stability, as rustc pairs them.
+    let source = &linter.k.files[file as usize];
+    let (forest, src) = (source.ast.attr_forest(), source.text.as_str());
+    let const_stability = attrs.iter().any(|e| {
+        matches!(e.attr.kind, AttrKind::Normal(i) if i.path.is_word(forest, src, "rustc_const_stable") || i.path.is_word(forest, src, "rustc_const_unstable"))
+    });
+    if !const_stability {
+        return error(PROMOTABLE_CONST);
+    }
+    if linter.requests(file, "rustc_attrs")
+        && target == Target::Function
+        && def != NONE
+        && is_const_fn(linter, def)
+    {
+        linter.promotable.insert(def, ());
+    }
+    Ok(())
 }
 
 /// What to say of `#[diagnostic::WORD]` if the compiler does not know it or

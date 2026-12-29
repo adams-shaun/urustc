@@ -1963,8 +1963,7 @@ impl Cx<'_> {
         self.fulfills(env, (trait_def, raw, regions), (file, node))
     }
 
-    /// [`Cx::proves`] of goal `raw` in normal form. A proof's key: the
-    /// tuple of `items`, which the plain types view never lists unless
+    /// A proof's key: the tuple of `items`, which the plain types view never lists unless
     /// something else interns it (the reference's table has none,
     /// `source-field-autorefs`).
     fn key_tuple(&mut self, items: &[TyId]) -> TyId {
@@ -1974,6 +1973,48 @@ impl Cx<'_> {
         }
     }
 
+    /// rustc's own `Copy` and `Clone` (`trait_def`) of tuples, pattern types,
+    /// functions and closures ([`Body::builtin_copy_clone`](super::body::Body)),
+    /// or `None` for a type `of` that has none.
+    fn copy_clone_proves(
+        &mut self,
+        env: &[TraitRef],
+        trait_def: u32,
+        of: TyId,
+        depth: u32,
+        (file, node): (u32, NodeId),
+    ) -> TResult<Option<bool>> {
+        let parts = match self.out.types.kind(of) {
+            TyKind::Tuple(items) => self.out.types.list(items).to_vec(),
+            TyKind::Pattern { base, .. } => vec![base],
+            TyKind::Function { .. } | TyKind::FnItem { .. } => Vec::new(),
+            TyKind::Closure { id, targs, .. } => {
+                // Its environment's fields once capture analysis states
+                // them; until then it holds for now (a wait).
+                let parts = match self.out.types.closures[id as usize].copy_fields {
+                    true => {
+                        let fields = self.out.types.closure_fields(id, targs);
+                        self.out.types.list(fields).to_vec()
+                    }
+                    false => {
+                        self.closure_owed.waits += 1;
+                        Vec::new()
+                    }
+                };
+                self.need_captures(trait_def, of, id);
+                parts
+            }
+            _ => return Ok(None),
+        };
+        for t in parts {
+            if !self.proves(env, trait_def, &[t], &[], depth + 1, file, node)? {
+                return Ok(Some(false));
+            }
+        }
+        Ok(Some(true))
+    }
+
+    /// [`Cx::proves`] of goal `raw` in normal form.
     fn proves_normal(
         &mut self,
         env: &[TraitRef],
@@ -2145,43 +2186,12 @@ impl Cx<'_> {
         if let Some(held) = self.callable_proves(env, (trait_def, raw), depth, (file, node)) {
             return held;
         }
-        // rustc's own `Copy` and `Clone` of tuples, pattern types and
-        // functions ([`Body::builtin_copy_clone`](super::body::Body)).
         if let Some(Lang::Copy | Lang::Clone | Lang::TrivialClone) =
             self.out.traits.lang_of(trait_def)
+            && let Some(held) =
+                self.copy_clone_proves(env, trait_def, raw[0], depth, (file, node))?
         {
-            let parts: Option<Vec<TyId>> = match self.out.types.kind(raw[0]) {
-                TyKind::Tuple(items) => Some(self.out.types.list(items).to_vec()),
-                TyKind::Pattern { base, .. } => Some(vec![base]),
-                TyKind::Function { .. } | TyKind::FnItem { .. } => Some(Vec::new()),
-                // A closure's environment fields once capture
-                // analysis states them; until then it holds for now
-                // (a wait).
-                TyKind::Closure { id, targs, .. } => {
-                    match self.out.types.closures[id as usize].copy_fields {
-                        true => {
-                            let fields = self.out.types.closure_fields(id, targs);
-                            Some(self.out.types.list(fields).to_vec())
-                        }
-                        false => {
-                            self.closure_owed.waits += 1;
-                            Some(Vec::new())
-                        }
-                    }
-                }
-                _ => None,
-            };
-            if let TyKind::Closure { id, .. } = self.out.types.kind(raw[0]) {
-                self.need_captures(trait_def, raw[0], id);
-            }
-            if let Some(parts) = parts {
-                for t in parts {
-                    if !self.proves(env, trait_def, &[t], &[], depth + 1, file, node)? {
-                        return Ok(false);
-                    }
-                }
-                return Ok(true);
-            }
+            return Ok(held);
         }
         let auto = self.out.traits.is_auto(trait_def);
         if auto
