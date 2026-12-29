@@ -117,6 +117,17 @@ const PARTLY: [&str; 9] = [
     "rust_2024_compatibility",
     "unused",
 ];
+
+/// Whether the group `name` has lints that this compiler does not have.
+fn partly(name: &str) -> bool {
+    PARTLY.binary_search(&name).is_ok()
+}
+
+/// Whether this compiler reports the lint, or a lint of the group, `name`.
+fn produced(name: &str) -> bool {
+    !named(name).is_empty()
+}
+
 const UNFULFILLED: &str = "this lint expectation is unfulfilled";
 const ITSELF: &str = "; unfulfilled_lint_expectations cannot be expected";
 const SELF_NAME: &str = "unfulfilled_lint_expectations";
@@ -313,10 +324,9 @@ impl Linter<'_> {
                             {
                                 let itself = name == SELF_NAME;
                                 let dead = hosted && name == "dead_code";
-                                let partly = hosted && PARTLY.binary_search(&name).is_ok();
                                 p.lints.push(Expected {
                                     offset,
-                                    known: itself || !partly && !named(name).is_empty(),
+                                    known: itself || !(hosted && partly(name)) && produced(name),
                                     itself,
                                     dead,
                                 });
@@ -327,11 +337,10 @@ impl Linter<'_> {
                             // tool's too; whether one without a producer
                             // here held is unknown.
                             Some(path) if hosted => {
-                                let produced = matches!(path, LintPath::Name(name)
-                                    if !named(name).is_empty());
                                 p.lints.push(Expected {
                                     offset,
-                                    known: produced,
+                                    known: matches!(path, LintPath::Name(name)
+                                        if !partly(name) && produced(name)),
                                     itself: false,
                                     dead: false,
                                 });

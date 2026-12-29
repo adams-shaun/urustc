@@ -50,7 +50,8 @@ deprecation and visibility events with their actual source or import.
 Report unmet expectations after their scope has completed.
 Report nothing where your lint does not look: a compiler that does not search for
 unused fields or traits cannot tell whether [an expectation there](../../validation/suite/rust-editions/tests/spec/hosted-uncovered-expectations/main.rs)
-held.
+held. The same goes for a [group of lints](../../validation/suite/rust-editions/tests/spec/hosted-expected-groups/main.rs)
+if some of them are missing.
 A lint cap can suppress optional diagnostics.
 Hard errors and semantic checks still apply.
 

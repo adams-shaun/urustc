@@ -82,6 +82,8 @@ lints! {
     /// The literals of a rustc command line's crate; the course modes' are
     /// errors.
     OverflowingLiterals = "overflowing_literals", Deny;
+    /// [`super::targets`]: without the feature `async_fn_track_caller`.
+    UngatedAsyncFnTrackCaller = "ungated_async_fn_track_caller", Warn;
     /// What `--check-cfg` does not expect ([`crate::expand::unexpected`]).
     UnexpectedCfgs = "unexpected_cfgs", Warn;
     /// [`super::longeval`].

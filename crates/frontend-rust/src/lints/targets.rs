@@ -460,7 +460,7 @@ pub(super) fn suspects((ast, src): (&Ast, &str), file: u32, owner: NodeId) -> bo
         match word {
             "repr" => kinds & !of(&[On::Struct]) != 0,
             "instruction_set" | "no_link" => true,
-            "track_caller" if kinds & CLOSURE != 0 => true,
+            "track_caller" if kinds & CLOSURE != 0 || is_async_body(ast, owner) => true,
             "doc" if kinds & (UNDOCUMENTED | PARAM) != 0 => true,
             // Its options are read unless it is a comment.
             "doc" => list.is_some() || string_value(forest, src, at + 2, after).is_none(),
@@ -499,6 +499,15 @@ pub(super) fn suspects((ast, src): (&Ast, &str), file: u32, owner: NodeId) -> bo
             }
             tool && forest.node(capture.first + 1).is_punct(Punct::Not) || suspect(at, after)
         })
+}
+
+/// Whether attributed node `owner` is an `async` function with a body.
+fn is_async_body(ast: &Ast, owner: NodeId) -> bool {
+    match ast.node(owned(ast, owner)).kind {
+        Kind::Item(id) => matches!(ast.item(id).kind,
+            ItemKind::Function(sig) if sig.is_async && sig.body.is_some()),
+        _ => false,
+    }
 }
 
 /// Whether attributed node `owner` is an `extern "Rust"` block.
@@ -811,6 +820,7 @@ impl Reader<'_, '_> {
         if let AttrInput::Group(group) = item.input
             && forest.node(group).group() != Some(Delim::Paren)
             && is_builtin_attr(name)
+            && name != "rustc_dummy"
         {
             return self.error(
                 at,
@@ -985,6 +995,17 @@ impl Reader<'_, '_> {
                 true => Ok(()),
                 false => self.error(at, "`#[track_caller]` on closures is currently unstable"),
             },
+            "track_caller"
+                if is_async_body(self.ast, self.owner)
+                    && !self.granted(at, "async_fn_track_caller") =>
+            {
+                self.lint(
+                    Lint::UngatedAsyncFnTrackCaller,
+                    at,
+                    "`#[track_caller]` on async functions is a no-op",
+                );
+                Ok(())
+            }
             "macro_export" if is_macro_item(self.ast, self.owner) => {
                 self.lint(
                     Lint::UnusedAttributes,
