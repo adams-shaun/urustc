@@ -155,7 +155,14 @@ of that name, [the enum's path was forgotten](../../validation/suite/rust-patter
 Apply the Reference's automatic dereferencing rule when a constant's type
 is a non-reference type. For example, the course pattern view accepts a
 non-reference constant `C` when matching its corresponding reference input.
-Rust 1.101.0's compiler requires an explicit `&C` pattern for these cases.
+Rust 1.101.0's compiler requires an explicit `&C` pattern for these cases,
+and so does a [hosted program](../../validation/suite/rust-pattern-matching/tests/spec/hosted-constants-match-as-they-are/main.rs).
+
+There the lifetimes count too: the constant's type, under the lifetimes that
+its path writes, must be a subtype of the value's type, for both ends of a
+range as well. A clause such as `T: Level` cannot supply a value for
+`T::LEVEL`, but it says nothing about `<u8 as Level>::LEVEL`, which takes the
+implementation's.
 
 ## Selected-pattern output
 

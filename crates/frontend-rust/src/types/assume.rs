@@ -611,7 +611,7 @@ pub(super) fn erased_key(types: &Types, ty: TyId, limit: u32) -> Option<(u64, u3
 
 /// Whether `a` and `b` are one type once regions and function binders
 /// are erased.
-fn erased_eq(types: &Types, a: TyId, b: TyId) -> bool {
+pub(super) fn erased_eq(types: &Types, a: TyId, b: TyId) -> bool {
     let mut stack = vec![(a, b)];
     while let Some((x, y)) = stack.pop() {
         if x == y {

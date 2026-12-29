@@ -1428,7 +1428,7 @@ impl<'r, 'a> Walk<'r, 'a> {
     pub(super) fn bind_pat(&mut self, pat: u32, ty: RTy, own: RTy, place: Place, fresh: bool) {
         let typed: &'a crate::types::Typed = self.rx.typed;
         let p = typed.patterns.pats[pat as usize];
-        self.pattern_const(p.node);
+        self.pattern_const(p.node, own);
         match p.kind {
             PatKind::Wildcard | PatKind::Range(_) | PatKind::Text(_) => {}
             PatKind::Bind {

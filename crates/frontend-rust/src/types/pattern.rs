@@ -18,7 +18,7 @@
 //! literal bits and publishes the records crate-wide. A match records its
 //! arms; coverage runs once every body is typed ([`super::coverage`]).
 
-use super::body::{Body, Expect, OpClass, Operator};
+use super::body::{Body, Expect, OpClass, Operator, PFact};
 use super::constpat::{CEnd, DeferredConst, DeferredRange};
 use super::diverges::{Diverges, Unreached};
 use super::infer::{Shape, T, VarKind, View};
@@ -641,8 +641,9 @@ impl Body<'_, '_> {
             ),
             Kind::Unary { .. } | Kind::PatternRange { .. } | Kind::StructPattern { .. } => true,
             Kind::Tuple(_) => true,
-            Kind::Qualified { .. } => !self.reference_constant(pat),
-            Kind::Name | Kind::Path { .. } => !self.reference_constant(pat),
+            Kind::Name | Kind::Path { .. } | Kind::Qualified { .. } => {
+                !self.reference_constant(pat)
+            }
             Kind::Pattern { flavor, .. } => flavor != PatFlavor::Or,
             Kind::Binding { .. } => {
                 self.cx.reference(self.file, pat, Ns::Value).is_some()
@@ -654,17 +655,20 @@ impl Body<'_, '_> {
 
     /// Whether `pat` names a constant of reference type, which matches a
     /// reference input itself. (So does one declared through a projection,
-    /// whatever that selects, as every constant does for rustc.)
+    /// whatever that selects, and in a hosted unit every constant, rustc's
+    /// `AdjustMode::Pass`.)
     fn reference_constant(&mut self, pat: NodeId) -> bool {
         let named = self.cx.reference(self.file, pat, Ns::Value);
         let associated = named.is_none() && self.assoc_path(pat);
+        let all = self.cx.k.hosted;
         let reference = |def: u32| {
             self.cx.k.defs[def as usize].kind == DefKind::Const
-                && self.cx.out.def_ty[def as usize] != NONE
-                && matches!(
-                    self.cx.out.types.kind(self.cx.out.def_ty[def as usize]),
-                    ty::TyKind::Reference { .. }
-                )
+                && (all
+                    || self.cx.out.def_ty[def as usize] != NONE
+                        && matches!(
+                            self.cx.out.types.kind(self.cx.out.def_ty[def as usize]),
+                            ty::TyKind::Reference { .. }
+                        ))
         };
         match named {
             Some(def) => reference(def) || self.projected_item(def),
@@ -967,7 +971,7 @@ impl Body<'_, '_> {
                 def
             }
         };
-        self.fact(pat, super::body::PFact::Binding(def));
+        self.fact(pat, PFact::Binding(def));
         let sub_id = match sub {
             Some(sub) => {
                 let child = self.alloc_pats(1);
@@ -1150,7 +1154,7 @@ impl Body<'_, '_> {
         self.check_class(node, t, OpClass::Signed, Operator::Unary)?;
         self.fact(
             node,
-            super::body::PFact::Unary {
+            PFact::Unary {
                 negate: true,
                 operand: t,
                 literal: true,
@@ -1372,7 +1376,7 @@ impl Body<'_, '_> {
             self.inf.adt(def, args, &targs)
         };
         self.unify(pat, input, expected)?;
-        self.fact(pat, super::body::PFact::Aggregate(variant));
+        self.fact(pat, PFact::Aggregate(variant));
         if def != NONE {
             self.region_fields(pat, input, def);
         }
@@ -1593,28 +1597,16 @@ impl Body<'_, '_> {
             Some(&def) if self.cx.const_owner(def).is_some() => def,
             _ => return Err(self.error(node, NOT_CONSTRUCTOR)),
         };
-        // A caller's symbolic assumption of the constant's trait (one
-        // naming a parameter or a lifetime) cannot supply a value; a
-        // concrete one (`where S: A`) leaves the impl's.
         let traits = &self.cx.out.traits;
         let owner = match (traits.member_of.get(&def), traits.impl_member.get(&def)) {
             (Some(&t), _) => Some(traits.decls[t as usize].def),
             (_, Some(&i)) => Some(traits.impls[i as usize].tref.def),
             _ => None,
         };
-        if let Some(trait_def) = owner {
-            let env = self.env();
-            let types = &self.cx.out.types;
-            if env.iter().any(|a| {
-                a.def == trait_def
-                    && (a.args != super::ty::List::EMPTY
-                        || types
-                            .list(a.targs)
-                            .iter()
-                            .any(|&t| types.has_params(t) || types.names_lifetime(t)))
-            }) {
-                return Err(self.error(node, SYMBOLIC));
-            }
+        if let Some(trait_def) = owner
+            && self.assumes_constant(node, trait_def)
+        {
+            return Err(self.error(node, SYMBOLIC));
         }
         // A trait's constant over an inferred `Self` (`A::C`) takes the
         // scrutinee's type, as the expected type of rustc's path pattern.
@@ -1634,6 +1626,36 @@ impl Body<'_, '_> {
         let id = (self.cx.k.defs.len() + self.cx.consts.pattern_keys.len()) as u32;
         self.cx.consts.pattern_keys.push(key);
         Ok((id, ty))
+    }
+
+    /// Whether a caller's symbolic assumption of trait `def` (one naming a
+    /// parameter or a lifetime) is what the constant use at `node` selects,
+    /// which cannot supply a value: one for the use's own arguments, up to
+    /// lifetimes. A concrete one (`where S: A`) leaves the impl's.
+    fn assumes_constant(&mut self, node: NodeId, def: u32) -> bool {
+        let env = self.env();
+        if !env.iter().any(|a| a.def == def) {
+            return false;
+        }
+        let used = self.facts.iter().rev().find_map(|f| match f.1 {
+            PFact::Constant { first, count, .. } if f.0 == node.index() => {
+                Some(first as usize..(first + count) as usize)
+            }
+            _ => None,
+        });
+        // (An argument still open may be any.)
+        let used: Vec<Option<TyId>> = (used.into_iter().flatten())
+            .map(|at| self.const_args[at])
+            .map(|t| self.inf.resolve(t, &mut self.cx.out.types))
+            .collect();
+        let types = &self.cx.out.types;
+        env.iter().filter(|a| a.def == def).any(|a| {
+            let targs = types.list(a.targs);
+            let symbolic = |&t: &TyId| types.has_params(t) || types.names_lifetime(t);
+            (a.args != super::ty::List::EMPTY || targs.iter().any(symbolic))
+                && (targs.iter().zip(&used))
+                    .all(|(&t, used)| used.is_none_or(|u| super::assume::erased_eq(types, t, u)))
+        })
     }
 
     /// A named constant's declared type as the pattern's input; endpoints
@@ -1747,7 +1769,7 @@ impl Body<'_, '_> {
         let (variant, selected) = self.tuple_struct_fields(pat, path, &children, input)?;
         for &(child, sel, _) in &selected {
             if let FieldSel::Nominal(field) = sel {
-                self.fact(child, super::body::PFact::Field(field));
+                self.fact(child, PFact::Field(field));
             }
         }
         let adt = self.cx.out.records.variants[variant as usize].adt;
@@ -1964,7 +1986,7 @@ impl Body<'_, '_> {
         };
         let mut selected = Vec::new();
         for (child, at) in self.positions(pat, &children, (elems.len() as u32, TUPLE_COUNT))? {
-            self.fact(child, super::body::PFact::Field(at));
+            self.fact(child, PFact::Field(at));
             selected.push((child, FieldSel::Tuple(at), elems[at as usize]));
         }
         let (first, end) = self.fields(&selected, mode)?;
@@ -2154,7 +2176,7 @@ impl Body<'_, '_> {
         let (variant, selected) = self.written_fields(pat, path, fields, rest, input)?;
         for &(sub, sel, _) in &selected {
             if let FieldSel::Nominal(field) = sel {
-                self.fact(sub, super::body::PFact::Field(field));
+                self.fact(sub, PFact::Field(field));
             }
         }
         let adt = self.cx.out.records.variants[variant as usize].adt;
@@ -2260,7 +2282,7 @@ impl Body<'_, '_> {
             }
             let ty = self.field_type(field, &targs);
             if sub != field_node {
-                self.fact(field_node, super::body::PFact::Field(field));
+                self.fact(field_node, PFact::Field(field));
                 self.record(field_node, ty);
             }
             selected.push((sub, FieldSel::Nominal(field), ty));

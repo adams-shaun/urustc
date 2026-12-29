@@ -17,6 +17,7 @@
 use super::Walk;
 use crate::names::{DefKind, FxMap, NONE, node_key};
 use crate::regions::graph::{self, Graph, Rg};
+use crate::regions::relate::Variance;
 use crate::regions::rty::{self, RTy};
 use crate::syntax::{BlockFlavor, Kind, NodeId};
 use crate::types::ty::{self, Region, TyKind};
@@ -195,7 +196,8 @@ impl Walk<'_, '_> {
     /// lifetimes, which are not the body's of their index, and the regions
     /// of an inferred argument are any value's. A type that names
     /// projections is the one normalized at the use ([`Walk::use_sig`]).
-    pub(super) fn own_const_type(&mut self, node: NodeId, def: u32) -> Option<RTy> {
+    /// (A pattern's use is one, `pattern`.)
+    pub(super) fn own_const_type(&mut self, node: NodeId, def: u32, pattern: bool) -> Option<RTy> {
         let typed = self.rx.typed;
         if !typed.inherent_headers.contains_key(&def) && !typed.traits.member_of.contains_key(&def)
         {
@@ -207,7 +209,7 @@ impl Walk<'_, '_> {
         if !projected && !regions && !typed.types.has_params(declared) {
             return None;
         }
-        let (full, targs) = self.const_use_args(node, false);
+        let (full, targs) = self.const_use_args(node, pattern);
         if projected {
             if let Some(given) = self.use_sig(node, &full, targs)
                 && let TyKind::Function { result, .. } = self.rx.rt.kind(given)
@@ -251,15 +253,28 @@ impl Walk<'_, '_> {
     }
 
     /// A selected pattern's node that is a constant use not yet seen
-    /// (an expanded constant's patterns all keep its node).
-    pub(super) fn pattern_const(&mut self, node: u32) {
-        if node == self.const_pat {
+    /// (an expanded constant's patterns all keep its node), or a range
+    /// between such uses, against a value of type `matched`: rustc
+    /// ascribes the constant's type under the lifetimes of its path, a
+    /// subtype of the value's.
+    pub(super) fn pattern_const(&mut self, node: u32, matched: RTy) {
+        if node == self.const_pat || self.rx.typed.const_uses.is_empty() {
+            return;
+        }
+        let at = NodeId::from_index(node);
+        if let Kind::PatternRange { start, end, .. } = self.ast.node(at).kind {
+            for end in [start, end].into_iter().flatten() {
+                self.pattern_const(end.index(), matched);
+            }
             return;
         }
         let key = node_key(self.file, node);
-        if self.rx.typed.const_uses.contains_key(&key) {
+        if let Some(&(def, _)) = self.rx.typed.const_uses.get(&key) {
             self.const_pat = node;
-            let _ = self.const_use(NodeId::from_index(node), true);
+            match self.own_const_type(at, def, true) {
+                Some(ty) => self.rx.relate(ty, matched, Variance::Co, node),
+                None => _ = self.const_use(at, true),
+            }
         }
     }
 }

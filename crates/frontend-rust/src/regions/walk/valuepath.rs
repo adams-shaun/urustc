@@ -71,7 +71,7 @@ impl Walk<'_, '_> {
                 let mut ty = self.node_type(node);
                 let key = node_key(self.file, node.index());
                 if let Some(&(def, _)) = typed.const_uses.get(&key) {
-                    if let Some(own) = self.own_const_type(node, def) {
+                    if let Some(own) = self.own_const_type(node, def, false) {
                         ty = own;
                     } else {
                         ty = self.aliased_type(node, ty);

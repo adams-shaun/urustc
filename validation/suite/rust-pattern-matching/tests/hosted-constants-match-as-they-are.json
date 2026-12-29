@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-constants-match-as-they-are/main.rs",
+  "source_sha256": "2e15a8e67d85b520fde66ee65e97a656b1a37794af3196ccac51c528f9719462",
+  "opponents": [
+    {
+      "cfg": "shorter",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "longer",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "range_end",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "other_lifetime",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "through_reference",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "of_parameter",
+      "oracle": "concrete dispatch cannot use a symbolic assumption"
+    }
+  ],
+  "stdout": "true false\ntrue\nlow byte list other true false\n"
+}
