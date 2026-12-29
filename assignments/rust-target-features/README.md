@@ -96,6 +96,10 @@ Operands may [select an encoding](../../validation/suite/rust-target-features/te
 `movabs` of the accumulator takes a 64-bit address, and `nop` takes one operand of
 two to eight bytes just to fill space.
 
+A name may [contain `$`](../../validation/suite/rust-target-features/tests/spec/hosted-names-with-dollar-signs/main.rs)
+after its first character, though a `$` in front marks a number in AT&T syntax. The C
+library of macOS has such names.
+
 A template may hold the [directives of an assembly file](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-directives/main.rs):
 `.set` for named numbers, tables of distances between labels, and storage of its own.
 It is then assembled as a file would be, and its parts are placed where the function

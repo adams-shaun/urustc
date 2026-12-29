@@ -8,7 +8,7 @@ use super::super::asm_model_h::{Register, RegisterBank};
 use super::super::asm_registers_cpp::parse_register;
 use super::super::assembly_module_text_h::ModuleError;
 use super::super::assembly_parser_h::{Address, Operand, OperandKind};
-use super::{Parser, alpha};
+use super::{Parser, alpha, continues_name};
 use crate::compat::byte_string::ByteString;
 
 /// How closely an operator binds, from the loosest on.
@@ -132,7 +132,7 @@ impl Parser<'_, '_, '_> {
             return Ok(ByteString::new());
         }
         let rest = &self.source_[self.pos_..];
-        let ends = |c: &u8| !alpha(*c) && !c.is_ascii_digit();
+        let ends = |c: &u8| !continues_name(*c);
         let length = rest.iter().position(ends).unwrap_or(rest.len());
         let mut word = ByteString::from_bytes(&rest[..length])?;
         word.as_mut_bytes().make_ascii_lowercase();

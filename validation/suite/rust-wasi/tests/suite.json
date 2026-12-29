@@ -70,6 +70,7 @@
       "pa42/naked-const-reject",
       "pa42/naked-library",
       "pa42/naked-variadic",
+      "pa42/names-with-dollar-signs",
       "pa42/no-features-named",
       "pa42/packed-conversions",
       "pa42/packed-float-integers",
