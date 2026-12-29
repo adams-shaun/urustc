@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-relative-super-unnamed-reject/main.rs",
+  "source_sha256": "fb6f80dfd170fac254028fbbb409c8377c84a3b4102651bab23668edaec14182",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "imports need to be explicitly named"
+  }
+}
