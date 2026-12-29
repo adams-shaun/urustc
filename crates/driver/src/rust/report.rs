@@ -133,9 +133,9 @@ impl Sink for Reporter {
         with(|report| report.error(at, message.to_owned()));
     }
 
-    fn warning(&mut self, lint: &'static str, at: Place, message: &str) {
+    fn warning(&mut self, lint: &'static str, at: Option<Place>, message: &str) {
         with(|report| {
-            let span = report.span(at);
+            let span = at.and_then(|at| report.span(at));
             report.start(Diagnostic {
                 level: Level::Warning,
                 code: Some(lint),

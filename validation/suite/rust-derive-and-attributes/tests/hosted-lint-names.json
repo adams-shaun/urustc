@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2021",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-lint-names/main.rs",
+  "source_sha256": "df89155e4917b6eec3db662169352dfe16ab4a254c68e0128320e443a84c8a71",
+  "opponents": [
+    {
+      "cfg": "unknown",
+      "oracle": "unknown lint: `a_lint_of_another_release`"
+    },
+    {
+      "cfg": "later",
+      "oracle": "unknown lint: `another_lint`"
+    },
+    {
+      "cfg": "removed",
+      "oracle": "lint `const_err` has been removed"
+    },
+    {
+      "cfg": "field",
+      "oracle": "unknown tool in a scoped lint"
+    },
+    {
+      "cfg": "parameter",
+      "oracle": "unknown tool in a scoped lint"
+    },
+    {
+      "cfg": "arm",
+      "oracle": "unknown tool in a scoped lint"
+    },
+    {
+      "cfg": "tool",
+      "oracle": "unknown tool in a scoped lint"
+    },
+    {
+      "cfg": "idle",
+      "oracle": "`#[cfg_attr]` does not expand to any attributes"
+    },
+    {
+      "cfg": "inner",
+      "oracle": "unknown lint: `a_lint_of_another_release`"
+    }
+  ],
+  "stdout": "1 2 3 4\n5 6\n"
+}

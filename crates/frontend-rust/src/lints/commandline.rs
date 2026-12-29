@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use super::{Level, Levels, Lint, Linter, named};
 use crate::configuration::checkcfg::Expected;
+use crate::lower::INPUT;
 
 /// The lints rustc reports in the expansion of another crate's macro:
 /// those that ask for it (`report_in_external_macro`), and what will be
@@ -107,6 +108,7 @@ impl Linter<'_> {
     pub(super) fn is_foreign(&self, lint: Lint, at: (u32, u32)) -> bool {
         let state = &self.expanded.state;
         state.config.session.is_some()
+            && at.0 != INPUT
             && !REPORTED_IN_FOREIGN_MACROS.contains(&lint)
             && !named("future_incompatible").contains(&lint)
             && state.in_foreign_macro(self.k, at)

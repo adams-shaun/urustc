@@ -231,6 +231,8 @@ failing case keeps its folders for diagnosis.
   - a constant that panics while a program is only checked
   - an option that nothing declares, at the lint level
     [around its attribute](diagnostics/options_around/main.rs)
+  - names of lints and tools that do not exist, in
+    [an attribute](diagnostics/lint_names.rs) and in [options](diagnostics/lint_options.rs)
 - `workspaces/` (**workspaces**): each case runs
   `cargo build --offline --locked --message-format=json` (or `check`) with
   `RUSTC` set to each compiler, a private `CARGO_HOME` and target folder.

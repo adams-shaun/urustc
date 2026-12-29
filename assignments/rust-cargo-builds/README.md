@@ -281,6 +281,10 @@ because Cargo and build scripts parse them.
   not one that the same item has: an `allow` below a `#[cfg(..)]` comes too
   late. Only the crate's own attributes have the crate's levels. A module's file
   has those around its `mod` item, and what a macro returns has those of the call.
+- **Lint options.** `-A`, `-W`, `-D` and `-F` take any lint or group, with `-` or
+  `_`. [Names that no lint has](../../validation/suite/rust-cargo-builds/tests/diagnostics/lint_options.rs)
+  are `unknown_lints`, at the level that the options before it set. The message
+  has no place in the source. An unknown tool in `tool::lint` is an error.
 - **Outputs.** Leave every file the requested emit kinds name, using Cargo's
   names. A library built with `--emit=dep-info,metadata,link` leaves
   `lib<crate><extra>.rlib`, `lib<crate><extra>.rmeta` and `<crate><extra>.d`.

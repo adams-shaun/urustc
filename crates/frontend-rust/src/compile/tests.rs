@@ -64,7 +64,7 @@ impl Sink for Errors {
         self.0.borrow_mut().push_str(message);
     }
 
-    fn warning(&mut self, _: &'static str, _: Place, _: &str) {}
+    fn warning(&mut self, _: &'static str, _: Option<Place>, _: &str) {}
 
     fn note(&mut self, _: &str) {}
 

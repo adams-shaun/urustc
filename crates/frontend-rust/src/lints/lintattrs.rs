@@ -22,11 +22,12 @@
 //! (`duplicate_macro_attributes`) are reported.
 
 use super::{
-    Element, LINT_TOOLS, Level, Levels, LintError, LintPath, apply_to, elements, is_reason_name,
-    lint_path,
+    Element, LINT_TOOLS, LResult, Level, Levels, Lint, LintError, LintPath, Linter, apply_to,
+    elements, is_reason_name, lint_path,
 };
-use crate::attr::{AttrInput, AttrItem, AttrKind, Safety};
-use crate::configuration::{AttrEffect, Captured, Tools};
+use crate::attr::{AttrInput, AttrItem, AttrKind, Safety, parse_attribute};
+use crate::configuration::{AttrEffect, Captured, Effect, Tools};
+use crate::expand::attrs::peek_path;
 use crate::lexer::{Punct, Token, TokenKind};
 use crate::names::{Crate, NONE};
 use crate::syntax::generated::OpaqueRoot;
@@ -44,6 +45,8 @@ const CAPPED_ARGUMENTS: &str = "capped lint attribute has malformed path argumen
 const CAPPED_TOOL_LINT: &str = "capped tool lint requires an identifier";
 pub(super) const UNKNOWN_TOOL: &str = "unknown tool in a scoped lint";
 pub(super) const CAPPED_TOOL: &str = "unregistered tool in capped lint attribute";
+
+const IDLE_CFG_ATTR: &str = "`#[cfg_attr]` does not expand to any attributes";
 
 /// Whether attributed node `node` may hold a lint attribute: a level word
 /// or a substituted fragment (a `meta` one may be the attribute) among
@@ -81,6 +84,162 @@ pub fn mentions(ast: &Ast, src: &str, node: NodeId) -> bool {
                 }
             })
         })
+}
+
+/// Checks, for a rustc command line, every lint attribute that the crate's
+/// sources have written: rustc's first lint pass reads them before any
+/// expansion, so those on syntax that configuration removes too. The macros'
+/// output it reads later, and only what configuration keeps of it. A
+/// `cfg_attr` without attributes is `unused_attributes` for the crate.
+/// Returns the nodes whose lint attributes may name no lint, for
+/// [`check_names`].
+pub fn check_written(linter: &mut Linter<'_>) -> LResult<Vec<(u32, NodeId)>> {
+    let state = &linter.expanded.state;
+    let mut named = Vec::new();
+    if state.config.session.is_none() {
+        return Ok(named);
+    }
+    let mut idle = Vec::new();
+    for (file, source) in (0u32..).zip(&linter.k.files) {
+        for owner in &source.configured.owners {
+            let written = Written {
+                linter,
+                file,
+                removed: false,
+            };
+            let mut suspect = written.idle(owner.node, &mut idle, owner.enabled);
+            if owner.enabled {
+                suspect |= written.check(owner.node)?;
+                if suspect {
+                    named.push((file, owner.node));
+                }
+            }
+        }
+        let written = Written {
+            linter,
+            file,
+            removed: true,
+        };
+        let output = state.files[file as usize].src_len;
+        for removed in &source.configured.disabled {
+            for node in removed.clone().map(NodeId::from_index) {
+                if source.ast.node(node).span.lo < output {
+                    written.check(node)?;
+                }
+            }
+        }
+    }
+    if !idle.is_empty() {
+        let levels = linter.levels(linter.k.root_def)?;
+        for (file, at) in idle {
+            let error = LintError::new(file, at, IDLE_CFG_ATTR);
+            linter.report(&levels, Lint::UnusedAttributes, error)?;
+        }
+    }
+    Ok(named)
+}
+
+/// Reports the names that are no lint's, in the command line's options and at
+/// the nodes that [`check_written`] lists, once the expectations are known.
+pub fn check_names(linter: &mut Linter<'_>, nodes: &[(u32, NodeId)]) -> LResult<()> {
+    super::names::check_options(linter)?;
+    for &(file, node) in nodes {
+        super::names::check(linter, file, node)?;
+    }
+    Ok(())
+}
+
+/// Reads the attributes that unit `file` has written.
+struct Written<'l, 'a> {
+    linter: &'l Linter<'a>,
+    file: u32,
+    /// Whether configuration removes the owners.
+    removed: bool,
+}
+
+impl<'a> Written<'_, 'a> {
+    /// The attributes of node `owner` that are no comments, each with its
+    /// name's node and the end of its nodes. A path's name is its first
+    /// segment, with `true`.
+    fn captures(&self, owner: NodeId) -> impl Iterator<Item = (u32, u32, u32, bool)> + 'a {
+        let k = self.linter.k;
+        let source = &k.files[self.file as usize];
+        let (ast, src) = (&source.ast, source.text.as_str());
+        let captures = match ast.node(owner).kind {
+            Kind::Attributed { first, end, .. } => first as usize..end as usize,
+            _ => 0..0,
+        };
+        ast.attr_captures()[captures]
+            .iter()
+            .filter_map(move |capture| {
+                let (first, after) = (capture.first, capture.after);
+                let (at, path) = peek_path(ast.attr_forest(), src, first, after)?;
+                Some((first, at, after, path))
+            })
+    }
+
+    /// Lists the `cfg_attr`s of node `owner` that hold no attribute, unless
+    /// a `cfg` before them removes it, and says whether one may hold a lint
+    /// attribute.
+    fn idle(&self, owner: NodeId, idle: &mut Vec<(u32, u32)>, enabled: bool) -> bool {
+        let source = &self.linter.k.files[self.file as usize];
+        let mut holds = false;
+        let forest = source.ast.attr_forest();
+        for (first, at, after, path) in self.captures(owner) {
+            match &source.text[forest.node(at).span.range()] {
+                "cfg_attr" if !path && at + 1 < after => {}
+                "cfg" if !path && !enabled => break,
+                _ => continue,
+            }
+            let list = forest.children(at + 1);
+            let comma = forest.find_sibling(list.start, list.end, Punct::Comma);
+            if comma + 1 == list.end {
+                idle.push((self.file, forest.node(first).span.lo));
+            }
+            holds = true;
+        }
+        holds && mentions(&source.ast, &source.text, owner)
+    }
+
+    /// Checks the forms of the lint attributes of node `owner`, and says
+    /// whether one has a name that may be no lint's. rustc's first pass
+    /// takes no notice of a list that is not one of paths and literals, which
+    /// only matters where configuration keeps the syntax.
+    fn check(&self, owner: NodeId) -> LResult<bool> {
+        let mut suspect = false;
+        let (linter, file) = (self.linter, self.file);
+        let source = &linter.k.files[file as usize];
+        let (forest, src) = (source.ast.attr_forest(), source.text.as_str());
+        for (first, at, after, path) in self.captures(owner) {
+            let word = &src[forest.node(at).span.range()];
+            if path
+                || Level::from_attr(word).is_none()
+                || self.removed
+                    && (at + 1 >= after || !super::forms::is_meta_list(forest, src, at + 1))
+            {
+                continue;
+            }
+            let parsed = parse_attribute(forest, src, first, after)
+                .map_err(|error| LintError::new(file, error.offset, error.kind.message()))?;
+            if let Some((attr, _)) = parsed {
+                suspect |= matches!(attr.kind, AttrKind::Normal(item)
+                    if matches!(item.input, AttrInput::Group(group)
+                        if super::names::suspects(forest, src, group)));
+                let effect = AttrEffect {
+                    attr,
+                    parent: None,
+                    effect: Effect::Keep,
+                };
+                let mut levels = linter.base_levels(linter.k.crate_of_file(file));
+                let tools = &linter.expanded.state.config.tools;
+                // (A forbidden change is an error of the levels, not of a
+                // form.)
+                levels.levels = [Level::Warn; super::COUNT];
+                apply_to(&mut levels, forest, src, file, &effect, tools, None, true)?;
+            }
+        }
+        Ok(suspect)
+    }
 }
 
 /// The first collection-time error of the lint attributes `effects` of
@@ -139,7 +298,8 @@ fn attr_error(
         return Some(LIST_REQUIRED);
     };
     for element in elements(forest, group) {
-        if is_reason_name(forest, src, element) {
+        let word = hosted && element.end == element.start + 1;
+        if is_reason_name(forest, src, element) && !word {
             match reason_error(forest, src, element, captured) {
                 Some(message) => return Some(message),
                 None => continue,

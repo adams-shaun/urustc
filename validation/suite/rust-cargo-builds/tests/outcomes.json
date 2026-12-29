@@ -2043,6 +2043,25 @@
       "status": 0
     },
     {
+      "name": "lint-options",
+      "base": "diagnostics",
+      "files": [
+        "lint_options.rs"
+      ],
+      "args": [
+        "--crate-type=lib",
+        "--edition=2024",
+        "--emit=metadata",
+        "-Aunknown-lints",
+        "-Wa-lint-of-a-later-release",
+        "-Aclippy::a_lint",
+        "-Astatic_mut_refs",
+        "-Dwarnings",
+        "lint_options.rs"
+      ],
+      "status": 0
+    },
+    {
       "name": "cdylib-and-rlib",
       "files": [
         "dual.rs",
@@ -7282,6 +7301,68 @@
         "cfg(crate_itself, inside, after, file)",
         "--cfg=file",
         "options_around/main.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "lint-names-removed-item",
+      "files": [
+        "lint_names.rs"
+      ],
+      "format": "human",
+      "position": "lint_names.rs:8:9",
+      "args": [
+        "--crate-type=lib",
+        "--edition=2024",
+        "--emit=metadata",
+        "lint_names.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "lint-options-unknown",
+      "files": [
+        "lint_options.rs"
+      ],
+      "format": "human",
+      "args": [
+        "--crate-type=lib",
+        "--edition=2024",
+        "--emit=metadata",
+        "-Dwarnings",
+        "-Wa-lint-of-a-later-release",
+        "lint_options.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "lint-options-former-name",
+      "files": [
+        "lint_options.rs"
+      ],
+      "format": "human",
+      "args": [
+        "--crate-type=lib",
+        "--edition=2024",
+        "--emit=metadata",
+        "-Dwarnings",
+        "-Aconst-err",
+        "lint_options.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "lint-options-unknown-tool",
+      "files": [
+        "lint_options.rs"
+      ],
+      "format": "human",
+      "args": [
+        "--crate-type=lib",
+        "--edition=2024",
+        "--emit=metadata",
+        "-Atool::lint",
+        "lint_options.rs"
       ],
       "status": 1
     }

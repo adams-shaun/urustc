@@ -106,12 +106,13 @@ pub(super) const EXPECTABLE: [&str; 66] = [
 pub(super) const UNSUPPORTED: &str =
     "unsupported lint expectation requires an implemented lint producer";
 /// The groups with lints that this compiler does not have, sorted.
-const PARTLY: [&str; 8] = [
+const PARTLY: [&str; 9] = [
     "bad_style",
     "future_incompatible",
     "let_underscore",
     "nonstandard_style",
     "rust_2018_compatibility",
+    "rust_2018_idioms",
     "rust_2021_compatibility",
     "rust_2024_compatibility",
     "unused",

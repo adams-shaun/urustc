@@ -169,6 +169,32 @@ def features(sources):
                   + table(folder / 'accepted.rs', r'\n\s*\(accepted, (\w+),'))
 
 
+def lints(sources):
+    """What the name of each lint and group stands for in a lint attribute."""
+    rows, builtin = {}, sources / 'compiler/rustc_lint_defs/src/builtin.rs'
+    library = sources / 'compiler/rustc_lint/src'
+    entry = r'\n\s+([A-Z][A-Z0-9_]+),'
+    # A lint declared there counts if a pass lists it.
+    listed = {*table(builtin, entry, 'pub fn lint_vec'), *table(library / 'builtin.rs', entry)}
+    for path in [builtin, *sorted(library.rglob('*.rs'))]:
+        text = re.sub(r'^\s*//.*', '', path.read_text(), flags=re.M)
+        for name, rest in re.findall(r'\n\s+(?:pub(?:\([a-z]+\))? )?([A-Z][A-Z0-9_]+),\s*(?:Allow|Warn|Deny|Forbid),'
+                                     r'(.*?)\n\s*}', text, re.S):
+            gate = re.search(r'@feature_gate = (\w+)', rest)
+            if path != builtin or name in listed:
+                rows[name.lower()] = (f'Gated("{gate[1]}")' if gate else
+                                      'OfCrate' if re.search(r'\bcrate_level_only', rest) else 'Known')
+    library /= 'lib.rs'
+    groups = [*table(library, r'add_lint_group!\(\s*"(\w+)"'),
+              *table(library, r'register_group_alias\("\w+", "(\w+)"\)'),
+              *table(library, r'\n\s+"(\w+)",', 'const RUSTDOC_LINTS'), 'warnings', 'future_incompatible',
+              *(f'rust_{edition}_compatibility' for edition in (2018, 2021, 2024))]
+    rows |= {name: 'Known' for name in groups}
+    rows |= {old: f'Renamed("{new}")' for old, new in table(library, r'register_renamed\("(\w+)", "(\w+)"\)')}
+    rows |= {name: 'Removed' for name in table(library, r'register_removed\(\s*"(\w+)"')}
+    return {name: f'("{name}", {row}),' for name, row in rows.items()}
+
+
 # Of each table: its file, its rows, its name and the type of a row.
 TABLES = [
     ('sysroot/intrinsic_table.rs', intrinsics, 'pub(super) static PINNED', 'Pinned'),
@@ -176,6 +202,7 @@ TABLES = [
     ('sysroot/language_features.rs', features, 'const LANGUAGE_FEATURES', '&str'),
     ('expand/attrs.rs', attributes, 'const BUILTIN_ATTRS', '&str'),
     ('expand/declared.rs', macros, 'const REGISTERED', '&str'),
+    ('lints/names.rs', lints, 'const NAMES', '(&str, Name)'),
 ]
 MARKED = re.compile(r'(// rust_tables: start\n).*?(// rust_tables: end\n)', re.S)
 

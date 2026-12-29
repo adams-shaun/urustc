@@ -5,6 +5,7 @@
 //! error: `ERROR: OFFSET: MESSAGE` for source errors and `ERROR: MESSAGE`
 //! for input and output errors.
 
+use crate::lower::INPUT;
 use std::cell::RefCell;
 use std::fmt::{Arguments, Display};
 use std::io::{self, Write};
@@ -20,7 +21,7 @@ pub type Place = (u32, u32);
 /// Where a driver takes the diagnostics of a compilation.
 pub trait Sink {
     fn error(&mut self, at: Option<Place>, message: &str);
-    fn warning(&mut self, lint: &'static str, at: Place, message: &str);
+    fn warning(&mut self, lint: &'static str, at: Option<Place>, message: &str);
     /// A continuation line of the diagnostic reported last.
     fn note(&mut self, line: &str);
     /// The paths of the source units, those already learned among them.
@@ -73,11 +74,17 @@ pub fn error(message: impl Display) {
     );
 }
 
+/// The place of `offset` in unit `file`, unless that is the input itself,
+/// such as an option.
+fn place(file: u32, offset: u32) -> Option<Place> {
+    (file != INPUT).then_some((file, offset))
+}
+
 /// `ERROR: file FILE: OFFSET: MESSAGE`: an error at a normalized offset
 /// of a source unit.
 pub fn error_in(file: u32, offset: u32, message: impl Display) {
     report(
-        |sink| sink.error(Some((file, offset)), &message.to_string()),
+        |sink| sink.error(place(file, offset), &message.to_string()),
         format_args!("ERROR: file {file}: {offset}: {message}"),
     );
 }
@@ -94,7 +101,7 @@ pub fn error_at(offset: u32, message: impl Display) {
 /// level.
 pub fn warning_in(lint: &'static str, file: u32, offset: u32, message: impl Display) {
     report(
-        |sink| sink.warning(lint, (file, offset), &message.to_string()),
+        |sink| sink.warning(lint, place(file, offset), &message.to_string()),
         format_args!("warning[{lint}]: file {file}: {offset}: {message}"),
     );
 }

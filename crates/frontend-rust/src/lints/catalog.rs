@@ -137,6 +137,9 @@ lints! {
     UnsafePanicHandlers = "unsafe_panic_handlers", Warn;
     /// [`super::targets`].
     UselessDeprecated = "useless_deprecated", Deny;
+    /// [`super::names`].
+    UnknownLints = "unknown_lints", Warn;
+    RenamedAndRemovedLints = "renamed_and_removed_lints", Warn;
     /// [`super::forms`].
     IllFormedAttributeInput = "ill_formed_attribute_input", Deny;
     UnknownCrateTypes = "unknown_crate_types", Deny;
@@ -205,12 +208,19 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::EllipsisInclusiveRangePatterns,
             Lint::BareTraitObjects,
         ],
+        "rust_2024_compatibility" => &[Lint::StaticMutRefs, Lint::UnsafeOpInUnsafeFn],
+        "rust_2018_idioms" => &[Lint::BareTraitObjects, Lint::EllipsisInclusiveRangePatterns],
         "nonstandard_style" | "bad_style" => &[Lint::NonCamelCaseTypes],
         // The group `let_underscore` has no drop guards.
         "let_underscore" => &[Lint::LetUnderscoreLock],
         _ => match LINTS.iter().position(|lint| lint.name() == name) {
             Some(at) if LINTS[at] != Lint::UnsafePanicHandlers => &LINTS[at..at + 1],
-            _ => &[],
+            Some(_) => &[],
+            // A lint's former name.
+            None => match super::names::of(name) {
+                Some(super::names::Name::Renamed(new)) => named(new),
+                _ => &[],
+            },
         },
     }
 }

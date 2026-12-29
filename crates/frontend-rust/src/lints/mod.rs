@@ -45,6 +45,7 @@ pub mod legacy;
 pub mod linkage;
 pub mod lintattrs;
 pub mod longeval;
+mod names;
 pub mod naming;
 pub mod nativelibs;
 pub mod nullargs;
@@ -1131,77 +1132,11 @@ fn apply_to(
         }
         let mut lints = 0;
         for element in elements(forest, group) {
-            let offset = forest.offset(element.start);
-            // A final `reason = "..."` explains the attribute; the
-            // reference rejects any other `reason` at the attribute
-            // ([`lintattrs`]).
-            if is_reason_name(forest, src, element) {
-                if let Some(message) = lintattrs::reason_error(forest, src, element, None) {
-                    return malformed(LintError::new(file, at, message));
-                }
-                continue;
-            }
-            lints += 1;
-            // A substituted fragment is not read as a lint (the
-            // reference takes `#[allow($p)]`).
-            if element.end == element.start + 1
-                && forest.node(element.start).kind == NodeKind::Token(TokenKind::Opaque)
-            {
-                continue;
-            }
-            let Some(path) = lint_path(forest, src, element) else {
-                return malformed(LintError::new(file, offset, LINT_INPUT));
-            };
-            let lint_name = match path {
-                LintPath::Name(lint_name) => lint_name,
-                // A tool lint `tool::name` is not ours.
-                LintPath::Tool(tool) if LINT_TOOLS.contains(&tool) || tools.lints(tool) => continue,
-                LintPath::Tool(_) => {
-                    let message = match levels.cap {
-                        Level::Forbid => lintattrs::UNKNOWN_TOOL,
-                        _ => lintattrs::CAPPED_TOOL,
-                    };
-                    return malformed(LintError::new(file, at, message));
-                }
-            };
-            if level == Level::Expect
-                && let Some(sink) = sink.as_deref_mut()
-                && sink.expect(levels, node_key(file, offset), lint_name)
-            {
-                continue;
-            }
-            if lint_name == "warnings" {
-                levels.warnings = level;
-                continue;
-            }
-            // A group is any name that is not its one lint's own name.
-            let group = !matches!(named(lint_name), [only] if only.name() == lint_name);
-            for &lint in named(lint_name) {
-                let slot = lint as usize;
-                let bit = lint.bit();
-                // Under `--cap-lints` the old level is capped first
-                // (rustc's `reveal_actual_level`), so no forbid holds.
-                let forbidden = levels.levels[slot] == Level::Forbid
-                    && levels.cap == Level::Forbid
-                    && (levels.group_forbid & bit) == 0;
-                // A `deny` inside a `forbid` is ignored (rustc's
-                // `LintLevelsBuilder::insert_spec`; `forbid-deny`).
-                if forbidden && level == Level::Deny {
-                    continue;
-                }
-                if forbidden && level != Level::Forbid {
-                    return Err(LintError::new(
-                        file,
-                        at,
-                        format!("forbidden {} lint cannot be weakened", lint.display()),
-                    ));
-                }
-                levels.levels[slot] = level;
-                if group && level == Level::Forbid {
-                    levels.group_forbid |= bit;
-                } else {
-                    levels.group_forbid &= !bit;
-                }
+            let source = (forest, src, file, tools);
+            match apply_element(levels, source, (level, at), element, sink.as_deref_mut()) {
+                Ok(counts) => lints += u32::from(counts),
+                Err(Refused::Form(error)) => return malformed(error),
+                Err(Refused::Forbidden(error)) => return Err(error),
             }
         }
         if lints == 0 {
@@ -1210,6 +1145,99 @@ fn apply_to(
         }
         Ok(None)
     }
+}
+
+/// Why [`apply_element`] applies nothing.
+enum Refused {
+    /// The element has no form that rustc reads.
+    Form(LintError),
+    /// It weakens a lint that a `forbid` holds.
+    Forbidden(LintError),
+}
+
+/// Applies `element` of a lint attribute at `at` that sets `level`, and says
+/// whether it names a lint, as all but a reason do.
+fn apply_element(
+    levels: &mut Levels,
+    (forest, src, file, tools): (&Forest, &str, u32, &Tools),
+    (level, at): (Level, u32),
+    element: Element,
+    sink: Option<&mut expect::Sink<'_>>,
+) -> Result<bool, Refused> {
+    let offset = forest.offset(element.start);
+    // A final `reason = "..."` explains the attribute; the
+    // reference rejects any other `reason` at the attribute
+    // ([`lintattrs`]). The word alone is a lint's name.
+    if is_reason_name(forest, src, element) && element.end > element.start + 1 {
+        return match lintattrs::reason_error(forest, src, element, None) {
+            Some(message) => Err(Refused::Form(LintError::new(file, at, message))),
+            None => Ok(false),
+        };
+    }
+    // A substituted fragment is not read as a lint (the
+    // reference takes `#[allow($p)]`).
+    if element.end == element.start + 1
+        && forest.node(element.start).kind == NodeKind::Token(TokenKind::Opaque)
+    {
+        return Ok(true);
+    }
+    let Some(path) = lint_path(forest, src, element) else {
+        return Err(Refused::Form(LintError::new(file, offset, LINT_INPUT)));
+    };
+    let lint_name = match path {
+        LintPath::Name(lint_name) => lint_name,
+        // A tool lint `tool::name` is not ours.
+        LintPath::Tool(tool) if LINT_TOOLS.contains(&tool) || tools.lints(tool) => {
+            return Ok(true);
+        }
+        LintPath::Tool(_) => {
+            let (at, message) = match levels.cap {
+                Level::Forbid => (offset, lintattrs::UNKNOWN_TOOL),
+                _ => (at, lintattrs::CAPPED_TOOL),
+            };
+            return Err(Refused::Form(LintError::new(file, at, message)));
+        }
+    };
+    if level == Level::Expect
+        && let Some(sink) = sink
+        && sink.expect(levels, node_key(file, offset), lint_name)
+    {
+        return Ok(true);
+    }
+    if lint_name == "warnings" {
+        levels.warnings = level;
+        return Ok(true);
+    }
+    // A group is any name that is not its one lint's own name.
+    let group = !matches!(named(lint_name), [only] if only.name() == lint_name);
+    for &lint in named(lint_name) {
+        let slot = lint as usize;
+        let bit = lint.bit();
+        // Under `--cap-lints` the old level is capped first
+        // (rustc's `reveal_actual_level`), so no forbid holds.
+        let forbidden = levels.levels[slot] == Level::Forbid
+            && levels.cap == Level::Forbid
+            && (levels.group_forbid & bit) == 0;
+        // A `deny` inside a `forbid` is ignored (rustc's
+        // `LintLevelsBuilder::insert_spec`; `forbid-deny`).
+        if forbidden && level == Level::Deny {
+            continue;
+        }
+        if forbidden && level != Level::Forbid {
+            return Err(Refused::Forbidden(LintError::new(
+                file,
+                at,
+                format!("forbidden {} lint cannot be weakened", lint.display()),
+            )));
+        }
+        levels.levels[slot] = level;
+        if group && level == Level::Forbid {
+            levels.group_forbid |= bit;
+        } else {
+            levels.group_forbid &= !bit;
+        }
+    }
+    Ok(true)
 }
 
 impl Linter<'_> {

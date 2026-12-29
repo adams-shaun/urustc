@@ -32,7 +32,9 @@ pub(super) fn declarations(
         linter.cap = lints::Level::Allow;
     }
     linter.source_core = request.source.provides();
+    let named = lints::lintattrs::check_written(linter)?;
     linter.collect_expectations()?;
+    lints::lintattrs::check_names(linter, &named)?;
     // The lints expansion found at `expect` fulfill their expectations.
     let expanded = linter.expanded;
     for expected in &expanded.state.expected_lints {

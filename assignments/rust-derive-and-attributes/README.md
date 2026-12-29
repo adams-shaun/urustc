@@ -56,6 +56,13 @@ jointness across host token conversions.
   `ill_formed_attribute_input`, `invalid_macro_export_arguments` and
   `unknown_crate_types`. A second attribute of the same name is `unused_attributes`
   or an error, depending on the attribute, except where the two lists add up.
+- **Names of lints.** A lint attribute may name [any lint of rustc](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-lint-names/main.rs),
+  one that your compiler never reports too. `unknown_lints` warns about every other
+  name, and `renamed_and_removed_lints` about a former one. Names count in order,
+  so an `allow(unknown_lints)` helps those after it, in its own list too. The tool
+  in front of `tool::lint` must be known. rustc reads lint attributes before
+  it expands anything, so an unknown tool is an error even on an item that
+  `#[cfg]` removes.
 - **Attributes of expressions.** A statement, a tail, an argument and an
   element of a list take attributes. Where the syntax needs the expression, as
   after `=` or an operator, the first attribute is an error without
