@@ -103,6 +103,7 @@ impl Body<'_, '_> {
         loop {
             match self.cx.storage_tail(ty) {
                 Tail::Sized => return Meta::Thin,
+                tail if tail.is_unsized() && self.assumes_sized(ty, tail) => return Meta::Thin,
                 Tail::Slice(_) | Tail::Str => return Meta::Length,
                 Tail::Object(_) => return Meta::Vtable,
                 Tail::Open(t) => {
@@ -122,6 +123,29 @@ impl Body<'_, '_> {
                 }
             }
         }
+    }
+
+    /// Whether a clause that can't hold sizes unsized `ty` or its `tail`
+    /// (`where [T]: Sized`). Its pointers are thin in this body, which
+    /// nothing can call.
+    fn assumes_sized(&mut self, ty: TyId, tail: Tail) -> bool {
+        let tail = match tail {
+            Tail::Slice(elem) => self.cx.out.types.intern(TyKind::Slice(elem)),
+            Tail::Object(tail) => tail,
+            _ => ty,
+        };
+        let (types, records) = (&self.cx.out.types, &self.cx.out.records);
+        if [ty, tail].iter().any(|&t| records.sizing_assumed(types, t)) {
+            return true;
+        }
+        let env = self.env();
+        let (types, traits) = (&self.cx.out.types, &self.cx.out.traits);
+        env.iter().any(|r| {
+            let subject = types.list(r.targs).first();
+            subject.is_some_and(|&t| {
+                super::assoc::same_erased(types, t, ty) || super::assoc::same_erased(types, t, tail)
+            }) && traits.lang_of(r.def) == Some(super::traits::Lang::Sized)
+        })
     }
 
     /// Whether pointee `ty`'s storage tail is an object.
@@ -312,9 +336,18 @@ impl Body<'_, '_> {
             return false;
         };
         match self.cx.out.types.kind(x) {
-            TyKind::Dynamic { .. } => !(raw && self.keeps_vtable(x, y)),
+            TyKind::Dynamic { .. } => !(raw && self.casts_object(x, y)),
             _ => self.cx.out.types.is_sized(x) || self.sized_by_clause(x),
         }
+    }
+
+    /// Whether a raw pointer to object `x` casts to one of object `y`
+    /// without a coercion: it keeps its vtable, or loses it as a clause
+    /// sizes `y`, which `x` does not upcast to.
+    pub(super) fn casts_object(&mut self, x: TyId, y: TyId) -> bool {
+        self.keeps_vtable(x, y)
+            || self.assumes_sized(y, Tail::Object(y))
+                && self.object_upcast(self.root, x, y).is_err()
     }
 
     /// Whether the vtable that a raw pointer has for object `x` serves as
@@ -360,7 +393,10 @@ impl Body<'_, '_> {
             };
         }
         match (self.meta(p), self.meta(q)) {
-            (Meta::Thin, Meta::Thin) => Ok(CastKind::PointerToPointer),
+            // (A clause can call a wide pointer thin.)
+            (Meta::Thin, Meta::Thin) if !self.cx.storage_tail(q).is_unsized() => {
+                Ok(CastKind::PointerToPointer)
+            }
             (_, Meta::Thin) => Ok(CastKind::PointerToThin),
             (Meta::Vtable, Meta::Vtable) => {
                 match (self.cx.storage_tail(p), self.cx.storage_tail(q)) {

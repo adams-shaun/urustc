@@ -114,6 +114,12 @@ casts discard metadata. When [extracting just the address](../../validation/suit
 of a slice, evaluate the input once and load only its data pointer. A cast
 that discards the length needs no separate load of it. This also applies to
 empty views and mutable pointers. Integer addresses require a thin pointer.
+A clause can assume that a type is sized though it is not, as `where [T]:
+Sized` does. Ask the clauses before the type: pointers to
+[such a type](../../validation/suite/rust-unsized-types/tests/spec/hosted-pointees-assumed-sized/main.rs)
+are thin in this body, so they cast to integers and not to `*const [u8]`.
+No call can meet the clause, but the body is still compiled. The pointer is wide
+in memory, and any metadata will do.
 Comparisons of wide pointers include the slice or string length. Ordering
 compares the address before the metadata.
 In a built-in comparison with a raw pointer on the left, coerce the

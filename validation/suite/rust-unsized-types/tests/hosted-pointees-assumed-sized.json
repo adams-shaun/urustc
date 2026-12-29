@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-pointees-assumed-sized/main.rs",
+  "source_sha256": "d219f1c6b945f8c433c858f2ed906b5b67408bda6c7cb8b7a3342ef52887c350",
+  "opponents": [
+    {
+      "cfg": "shorter",
+      "oracle": "pointer cast cannot invent or change metadata"
+    },
+    {
+      "cfg": "text",
+      "oracle": "pointer cast cannot invent or change metadata"
+    },
+    {
+      "cfg": "widened",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    }
+  ],
+  "stdout": "true 7\n3\n"
+}

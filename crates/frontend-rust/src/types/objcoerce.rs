@@ -894,7 +894,7 @@ impl Body<'_, '_> {
             // One raw pointer keeps the other's vtable where it serves the
             // target (`*mut dyn Send` as `*mut dyn Sync`).
             let raw = matches!(self.view(from), View::Pointer(..));
-            if dynamic && raw && self.keeps_vtable(xc, yc) {
+            if dynamic && raw && self.casts_object(xc, yc) {
                 return Ok(());
             }
             // An unsized pointee is no unsizing source: its goal fails

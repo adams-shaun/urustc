@@ -987,6 +987,10 @@ impl Lower<'_> {
                 value: inner,
             } if self.is_wide(v.ty) => self.wide_cast(frame, value, inner, node)?,
             Rvalue::Cast {
+                kind: kind @ (CastKind::PointerToThin | CastKind::IntegerToPointer),
+                value: inner,
+            } if self.is_wide(v.ty) => self.assumed_thin(frame, value, (inner, kind), node)?,
+            Rvalue::Cast {
                 kind:
                     kind @ (CastKind::PointerToPointer
                     | CastKind::PointerToThin

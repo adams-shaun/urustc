@@ -34,7 +34,13 @@ impl Lower<'_> {
                 addr: Addr::Slot(slot),
                 align: self.word_align(),
             };
-            return Ok(Some(self.load_at(frame, Ty::Ptr, at)));
+            let address = self.load_at(frame, Ty::Ptr, at);
+            return Ok(Some(match kind {
+                // A clause assumes the pointee to be sized
+                // ([`Lower::assumed_thin`]).
+                CastKind::PointerToInteger => self.copy(self.word, address),
+                _ => address,
+            }));
         }
         let a = match self.typed.types.kind(source) {
             TyKind::FnItem { .. } => self.reify(frame, operand, node)?,
@@ -58,5 +64,26 @@ impl Lower<'_> {
             }
             _ => a,
         }))
+    }
+
+    /// Cast `inner` to a pointer that is thin only because a clause that
+    /// can't hold sizes its pointee (`where [&'a u8]: Sized`). Nothing can
+    /// call the function, so any metadata does.
+    pub(super) fn assumed_thin(
+        &mut self,
+        frame: Frame,
+        value: u32,
+        (inner, kind): (u32, CastKind),
+        node: u32,
+    ) -> LResult<Option<Operand>> {
+        if self.is_wide(self.b.values[frame.values + inner as usize].ty) {
+            return self.wide_cast(frame, value, inner, node);
+        }
+        let t = self.b.values[frame.values + value as usize].ty;
+        if let Some(address) = self.pointer_cast(frame, inner, t, kind, node)? {
+            let len = self.p.int(0);
+            self.f.val_slots[value as usize] = self.wide(frame, address, len);
+        }
+        Ok(None)
     }
 }
