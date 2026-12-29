@@ -137,7 +137,7 @@ struct Subject {
     steps: u32,
 }
 
-fn most_of(ty: Type) -> Option<u64> {
+pub(super) fn most_of(ty: Type) -> Option<u64> {
     (ty.is_integer() && !matches!(ty.kind(), TypeKind::I1 | TypeKind::I128))
         .then(|| u64::MAX >> (64 - super::super::lowir_types_h::integer_bits(ty.kind())))
 }

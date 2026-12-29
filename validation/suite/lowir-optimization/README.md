@@ -907,6 +907,16 @@ with one bit, a comparison with that bit asks whether the value is not zero,
 which a branch tests without a constant (`has`, `lacks`). With two bits in the
 mask, neither holds.
 
+In `807-fields-put-together-again` (`tests/regression/o2`), `address` cuts a word
+into its fields and puts them together where they were. Follow each side of the
+sum down to the value it is made of, through masks, shifts and conversions, and
+keep three things: the value, how far it has moved, and which of its bits are
+left. Two sides with the same value and distance are one, with the bits of both.
+Several operations go for one mask, but only if nothing else reads them. A sum
+of parts that share a bit is no such union (`twice`), and neither are parts that
+moved by different distances (`packed`) or bits that a signed shift copied
+(`signed`).
+
 In `713-a-value-made-before-a-merged-test`, `first_byte` tests a length for
 zero and then for one. At O3, test it once. The block of the second test
 also makes a pointer that the next block loads through, so keep that value

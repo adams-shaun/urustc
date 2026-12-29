@@ -166,7 +166,7 @@ impl Simplifier<'_, '_> {
         self.count_reader(Value::none(), sum);
         Ok(true)
     }
-    fn integer_of(&mut self, ty: Type, low: u64) -> Result<Value, BadAlloc> {
+    pub(super) fn integer_of(&mut self, ty: Type, low: u64) -> Result<Value, BadAlloc> {
         let bits = normalize_integer(ty, Literal { low, high: 0 });
         self.literal(integer_constant(ty, bits))
     }
@@ -179,10 +179,20 @@ impl Simplifier<'_, '_> {
         op: BinaryOp,
         [x, y]: [Value; 2],
     ) -> Result<Value, BadAlloc> {
-        let ty = self.inst(id).r#type;
-        let mut made = make_instruction(Opcode::Binary, ty);
+        let mut made = make_instruction(Opcode::Binary, self.inst(id).r#type);
         made.sub = op.0;
         made.ops = [x, y, Value::none()];
+        self.operation_before(block, prev, id, made)
+    }
+    /// The value of a new operation before `id`, not yet read.
+    pub(super) fn operation_before(
+        &mut self,
+        block: BlockId,
+        prev: &mut InstId,
+        id: InstId,
+        mut made: Instruction,
+    ) -> Result<Value, BadAlloc> {
+        let ty = made.r#type;
         made.location = self.inst(id).location;
         let at = append_instruction(self.body_mut(), made)?;
         let temp = append_temp(self.body_mut(), ty, at)?;
@@ -190,8 +200,9 @@ impl Simplifier<'_, '_> {
         insert_after(self.body_mut(), block, *prev, at);
         *prev = at;
         self.grow_facts()?;
-        self.count_reader(Value::none(), x);
-        self.count_reader(Value::none(), y);
+        for v in made.ops {
+            self.count_reader(Value::none(), v);
+        }
         Ok(Value::temp(temp))
     }
 }

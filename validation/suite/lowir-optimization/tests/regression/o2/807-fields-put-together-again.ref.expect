@@ -1,0 +1,16 @@
+# explicit-outcomes
+
+# One mask, and the constant beside it.
+count(/binary and u16 %x, 4095/) == 1 in @address
+count(/binary /) == 2 in @address
+none(/convert/) in @address
+count(/binary /) == 2 in @down
+count(/binary and u32 %[a-z0-9]+, 255/) == 1 in @down
+none(/binary/) in @widened
+# The bits that are in both parts are added.
+count(/binary and u32 /) == 2 in @twice
+count(/binary add u32 /) == 1 in @twice
+count(/binary and u32 /) == 2 in @packed
+# The shift reads all of the word.
+count(/binary ushr i64 %x, 32/) >= 1 in @upper
+count(/binary shr i32 %x, 24/) == 1 in @signed

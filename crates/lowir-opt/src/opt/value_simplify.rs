@@ -1575,7 +1575,9 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         let rounded = match op {
             Opcode::Compare => self.compare_with_multiple(block, prev, id)?,
             Opcode::Select => self.round_up_quotient(block, prev, id)?,
-            Opcode::Binary => self.simplify_masked_sum(block, prev, id)?,
+            Opcode::Binary => {
+                self.simplify_masked_sum(block, prev, id)? || self.join_fields(block, prev, id)?
+            }
             _ => false,
         };
         if rounded {
@@ -1970,6 +1972,8 @@ mod canonicalization;
 mod edge_ranges;
 #[path = "value_simplify/identities.rs"]
 mod identities;
+#[path = "value_simplify/joined_fields.rs"]
+mod joined_fields;
 #[path = "value_simplify/joined_orders.rs"]
 mod joined_orders;
 #[path = "value_simplify/masked_sums.rs"]
