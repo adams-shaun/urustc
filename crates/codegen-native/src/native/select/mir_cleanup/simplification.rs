@@ -1259,10 +1259,19 @@ pub fn drop_redundant_copies(function: &mut Function) -> Result<u32, BadAlloc> {
                 crate::compat::cpp_try!(vector::push(&mut same, (d, s)));
                 continue;
             }
+            let scratch_clobber = !simple_inst(inst);
+            let scratch_mask = if function.word_bytes < 8 {
+                (1u32 << RBX) | (1u32 << RDI)
+            } else {
+                (1u32 << R10) | (1u32 << R11)
+            };
             let mut kept = 0;
             for k in 0..same.len() {
                 let p = same[k];
-                if !reads_or_writes(inst, p.0) && !reads_or_writes(inst, p.1) {
+                if !reads_or_writes(inst, p.0)
+                    && !reads_or_writes(inst, p.1)
+                    && (!scratch_clobber || ((1u32 << p.0) | (1u32 << p.1)) & scratch_mask == 0)
+                {
                     same[kept] = p;
                     kept += 1;
                 }

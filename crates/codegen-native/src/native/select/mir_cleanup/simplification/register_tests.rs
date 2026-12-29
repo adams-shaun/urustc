@@ -761,3 +761,34 @@ fn a_byte_test_can_reuse_setcc_flags_for_each_equality_reader() {
     assert_eq!(check(TypeKind::U32, CC_NE), (Op::Test, CC_E.0, CC_NE.0));
     assert_eq!(check(TypeKind::U8, CC_G), (Op::Test, CC_E.0, CC_G.0));
 }
+
+#[test]
+fn drop_redundant_copies_invalidates_scratch_registers_across_non_simple_insts() {
+    let mov = |dst, src| {
+        mk(
+            Op::Mov,
+            TypeKind::I64,
+            &[Operand::make_reg(dst), Operand::make_reg(src)],
+        )
+    };
+    let wide_cmp = mk(
+        Op::Cmp,
+        TypeKind::I64,
+        &[Operand::make_reg(RDI), Operand::make_imm(1i64 << 40, 0)],
+    );
+    let mut f = linear_block(&[
+        mov(R11, RAX),
+        mov(R10, RCX),
+        mov(RDX, RSI),
+        wide_cmp,
+        mov(RAX, R11),
+        mov(RCX, R10),
+        mov(RSI, RDX),
+    ]);
+    let removed = drop_redundant_copies(&mut f).unwrap();
+    // Only the non-scratch pair `(RDX, RSI)` survives the 64-bit immediate compare.
+    assert_eq!(removed, 1);
+    assert_eq!(f.insts[4].opcode(), Op::Mov);
+    assert_eq!(f.insts[5].opcode(), Op::Mov);
+    assert_eq!(f.insts[6].opcode(), Op::Nop);
+}
