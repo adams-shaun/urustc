@@ -40,7 +40,7 @@ impl<'a> Sites<'a> {
     /// their file order.
     pub fn new(
         expansion: &'a crate::expand::State,
-        templates: &[crate::bodies::Template],
+        templates: &[std::sync::Arc<crate::bodies::Template>],
     ) -> Sites<'a> {
         let imported = templates
             .iter()

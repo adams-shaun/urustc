@@ -537,15 +537,38 @@ impl Cx<'_> {
     /// reads it and to the constant machine, which lowering runs on the
     /// same initializers. Each initializer is solved once ([`Solved`]),
     /// so the pass is linear in the initializers.
-    pub(super) fn evaluate_initializers(&mut self, solved: &mut Solved) -> TResult<()> {
-        for def in self.k.own_defs() {
-            let d = &self.k.defs[def as usize];
-            if !matches!(d.kind, DefKind::Const | DefKind::Static)
-                || d.file == NONE
-                || self.const_owner(def).is_some()
-            {
-                continue;
+    pub(super) fn evaluate_initializers(
+        &mut self,
+        solved: &mut Solved,
+        threads: urc_common::compat::threads::Threads,
+    ) -> TResult<()> {
+        let defs: Vec<u32> = (self.k.own_defs())
+            .filter(|&def| {
+                let d = &self.k.defs[def as usize];
+                matches!(d.kind, DefKind::Const | DefKind::Static)
+                    && d.file != NONE
+                    && self.const_owner(def).is_none()
+            })
+            .collect();
+        let par_threads = if self.constants_view || defs.len() < 1024 {
+            urc_common::compat::threads::Threads::ONE
+        } else {
+            threads.for_load(defs.len(), 256)
+        };
+        if par_threads == urc_common::compat::threads::Threads::ONE {
+            for &def in &defs {
+                if let Err(error) = self.demand_root(solved, Dep::Def(def)) {
+                    solved.reopen();
+                    if FAULTS.contains(&error.message) {
+                        return Err(error);
+                    }
+                }
             }
+            return Ok(());
+        }
+        let warm = (defs.len() / 32).max(64).min(defs.len());
+        let (first, rest) = defs.split_at(warm);
+        for &def in first {
             if let Err(error) = self.demand_root(solved, Dep::Def(def)) {
                 solved.reopen();
                 if FAULTS.contains(&error.message) {
@@ -553,6 +576,52 @@ impl Cx<'_> {
                 }
             }
         }
+        if rest.is_empty() {
+            return Ok(());
+        }
+        let base = std::sync::Arc::new(self.clone_for_ahead());
+        const CHUNK: usize = 32;
+        urc_common::in_order::in_order(
+            par_threads,
+            rest.len().div_ceil(CHUNK),
+            || ((*base).clone(), Solved::default()),
+            |(wcx, wsolved), idx, out: &mut Vec<Option<u32>>| {
+                out.clear();
+                let from = idx * CHUNK;
+                let slice = &rest[from..rest.len().min(from + CHUNK)];
+                for &def in slice {
+                    wcx.anon.missing_import.set(None);
+                    let res = wcx.solve_root(wsolved, Dep::Def(def));
+                    let missed = wcx.anon.missing_import.take().is_some();
+                    if missed {
+                        wsolved.reopen();
+                        out.push(Some(def));
+                    } else if let Err(error) = res {
+                        wsolved.reopen();
+                        if FAULTS.contains(&error.message) {
+                            out.push(Some(def));
+                        } else {
+                            out.push(None);
+                        }
+                    } else {
+                        out.push(None);
+                    }
+                }
+            },
+            |_, out| {
+                for item in out.drain(..) {
+                    if let Some(def) = item
+                        && let Err(error) = self.demand_root(solved, Dep::Def(def))
+                    {
+                        solved.reopen();
+                        if FAULTS.contains(&error.message) {
+                            return Err(error);
+                        }
+                    }
+                }
+                Ok(())
+            },
+        )?;
         Ok(())
     }
 

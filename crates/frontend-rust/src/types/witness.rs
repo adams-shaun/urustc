@@ -130,7 +130,7 @@ impl<'a> Held<'a> {
     /// Takes back what the crate's names refer to: an implementation's
     /// lifetime clauses are read from its header.
     pub(super) fn keep_refs(&mut self, refs: FxMap<u64, u32>) {
-        self.cx.refs = refs;
+        self.cx.refs = refs.into();
     }
 
     /// Proves the waiting goals, now that the crate's generated bodies
@@ -148,9 +148,9 @@ impl<'a> Held<'a> {
     /// Records in `typed`, which states those lifetimes, what the uses need.
     /// Returns whether the crate's bodies must be region checked with it.
     pub fn settle(&mut self, typed: &mut Typed) -> bool {
-        std::mem::swap(&mut self.cx.refs, &mut typed.refs);
+        self.keep_refs(std::mem::take(&mut typed.refs));
         let changed = self.with(typed, Cx::renew_opaques);
-        std::mem::swap(&mut self.cx.refs, &mut typed.refs);
+        typed.refs = self.cx.refs.take();
         changed
     }
 
@@ -383,6 +383,6 @@ pub(super) fn release(cx: &mut Cx<'_>) -> Typed {
     // The records are the typed crate's from here on; the placeholder
     // they replace is the next ones under construction.
     out.swap_records();
-    out.refs = std::mem::take(&mut cx.refs);
+    out.refs = cx.refs.take();
     out
 }

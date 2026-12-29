@@ -244,7 +244,10 @@ fn export(from: &Types, to: &mut Types, ty: TyId) -> Option<TyId> {
             let binders = to.binder_from(from, binders);
             return Some(to.function_abi(binders, &params?, result, is_unsafe, c_abi));
         }
-        TyKind::ConstValue { ty, value } => return Some(to.const_value(ty, from.value(value))),
+        TyKind::ConstValue { ty, value } => {
+            let ty = export(from, to, ty)?;
+            return Some(to.const_value(ty, from.value(value)));
+        }
         _ => return None,
     };
     Some(to.intern(kind))
@@ -272,5 +275,19 @@ mod tests {
         to.intern_list(&[9; 40]);
         let moved = export(&from, &mut to, callable).expect("callables have a spelling");
         assert_eq!(to.binding(moved), from.binding(callable));
+    }
+
+    /// So has the value of a const argument.
+    #[test]
+    fn a_const_argument_takes_its_value_along() {
+        let mut from = Types::new();
+        from.const_value(U8, 7);
+        let argument = from.const_value(U8, 42);
+        let mut to = Types::new();
+        let moved = export(&from, &mut to, argument).expect("const arguments have a spelling");
+        let TyKind::ConstValue { ty, value } = to.kind(moved) else {
+            panic!("it is no const argument any more");
+        };
+        assert_eq!((ty, to.value(value)), (U8, 42));
     }
 }

@@ -44,7 +44,7 @@ pub(super) fn self_segments(cx: &super::Cx<'_>, rows: &[(u32, TyId)]) -> Vec<(u3
         Some(rows[at].1)
     };
     let mut found = Vec::new();
-    for (&key, &def) in cx.self_paths.iter().chain(&cx.drops.associated) {
+    for (&key, &def) in cx.self_paths.iter().chain(cx.drops.associated.iter()) {
         let (file, node) = ((key >> 32) as u32, key as u32);
         let ast = &cx.k.files[file as usize].ast;
         if let Kind::Path { segments, .. } = ast.node(NodeId::from_index(node)).kind

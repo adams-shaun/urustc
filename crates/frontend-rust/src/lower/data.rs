@@ -341,7 +341,7 @@ pub struct Data {
     pub(super) frozen: FxMap<u32, ()>,
     /// The objects a mutable static's value reaches through mutable
     /// pointers ([`Lower::keep_mutable`]).
-    mutable_memory: crate::names::FxSet<u32>,
+    pub(super) mutable_memory: crate::names::FxSet<u32>,
     /// Per target, an object's global ([`NONE`] before; statics and texts
     /// are found by identity).
     object_global: Vec<u32>,
@@ -401,20 +401,20 @@ pub struct Data {
 
 /// A constant on the evaluation path: its unevaluated dependencies, in
 /// statement order, and the next one to visit.
-struct Visit {
-    def: u32,
-    deps: Vec<u32>,
-    next: usize,
+pub(super) struct Visit {
+    pub(super) def: u32,
+    pub(super) deps: Vec<u32>,
+    pub(super) next: usize,
     /// Its initializer's run, waiting for a constant it reached.
-    run: Option<Run>,
+    pub(super) run: Option<Run>,
     /// Whether a body only names it and nothing has read it yet: it may be
     /// outside the evaluator.
     unread: bool,
 }
 
 /// A constant's initializer: its body, frame and entry block.
-struct Init {
-    at: usize,
+pub(super) struct Init {
+    pub(super) at: usize,
     frame: Frame,
     block: Block,
 }
@@ -1617,7 +1617,7 @@ impl Lower<'_> {
     }
 
     /// Constant or static `def`'s initializer body and its entry block.
-    fn initializer(&self, def: u32) -> LResult<Init> {
+    pub(super) fn initializer(&self, def: u32) -> LResult<Init> {
         let at = self.init_of.get(def as usize).copied().unwrap_or(NONE);
         if at == NONE {
             return Err(self.def_error(def, UNSUPPORTED));
@@ -1642,7 +1642,7 @@ impl Lower<'_> {
 
     /// Visits constant `def`: the unevaluated constants its initializer
     /// names before its first construct outside the profile.
-    fn visit(&self, def: u32) -> LResult<Visit> {
+    pub(super) fn visit(&self, def: u32) -> LResult<Visit> {
         let init = self.initializer(def)?;
         let mut deps = Vec::new();
         for at in init.block.first..init.block.end {
@@ -1689,7 +1689,7 @@ impl Lower<'_> {
     /// machine ([`super::machine`]); its named constants are evaluated.
     /// `Err` names a constant or static that a read needs first, or a
     /// constant that a body names and nothing has read yet.
-    fn attempt(&mut self, run: &mut Run) -> LResult<Result<Value, (u32, bool)>> {
+    pub(super) fn attempt(&mut self, run: &mut Run) -> LResult<Result<Value, (u32, bool)>> {
         let outer = std::mem::replace(&mut self.data.validity.run, run.forged);
         let ended = self.run_body(run);
         run.forged = std::mem::replace(&mut self.data.validity.run, outer);

@@ -720,7 +720,7 @@ pub fn lower_crate(
     lower.link_exports(&unit.linkage.exported, |def| {
         unit.linkage.symbol(k, def).to_owned()
     })?;
-    let module_asms = lower.closed_values(initialized)?;
+    let module_asms = lower.closed_values_ahead(initialized, unit.threads)?;
     lower.inherent_constants(unit);
     if let Err((def, message)) = lower.check_deferred() {
         return Err(lower.value_error(def, message));

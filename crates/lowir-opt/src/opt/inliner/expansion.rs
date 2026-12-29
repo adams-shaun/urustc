@@ -979,8 +979,11 @@ struct InlineWaveRunner<'a> {
     folded_budget_: u64,
     folded_failures_: Vec<u32>,
     folded_first_: Vec<u32>,
+    folded_oversized_first_: Vec<u32>,
+    folded_gen_: Vec<u32>,
     folded_entries_: Vec<FoldedEntry>,
     folded_constants_: Vec<FoldedConstant>,
+    folded_index_: std::collections::HashMap<(u32, u32, u64), Vec<u32>>,
     original_: NullableOwned<FunctionBody>,
     original_count_: u32,
     recursive_budget_: u32,
@@ -1009,6 +1012,8 @@ struct FoldedConstant {
 struct FoldedEntry {
     callee: u32,
     next: u32,
+    oversized_next: u32,
+    hash: u64,
     first: u32,
     count: u32,
     size: u32,
@@ -1017,8 +1022,11 @@ struct FoldedEntry {
 impl Drop for InlineWaveRunner<'_> {
     fn drop(&mut self) {
         self.original_.reset(None);
+        drop(mem::take(&mut self.folded_index_));
         drop(mem::take(&mut self.folded_constants_));
         drop(mem::take(&mut self.folded_entries_));
+        drop(mem::take(&mut self.folded_gen_));
+        drop(mem::take(&mut self.folded_oversized_first_));
         drop(mem::take(&mut self.folded_first_));
         drop(mem::take(&mut self.folded_failures_));
         drop(mem::take(&mut self.shapes_));
@@ -1123,8 +1131,11 @@ impl<'a> InlineWaveRunner<'a> {
             folded_budget_: 0,
             folded_failures_: Vec::new(),
             folded_first_: Vec::new(),
+            folded_oversized_first_: Vec::new(),
+            folded_gen_: Vec::new(),
             folded_entries_: Vec::new(),
             folded_constants_: Vec::new(),
+            folded_index_: std::collections::HashMap::new(),
             original_: NullableOwned::default(),
             original_count_: 0,
             recursive_budget_: 0,
@@ -2756,6 +2767,8 @@ impl<'a> InlineWaveRunner<'a> {
             ahead.refresh(None);
         } else if f < self.folded_first_.len() {
             self.folded_first_[f] = kNoId;
+            self.folded_oversized_first_[f] = kNoId;
+            self.folded_gen_[f] = self.folded_gen_[f].wrapping_add(1);
         }
         let isolated = self.graph_.observed[f] == 0
             && !self.has_sites(f)
@@ -2834,6 +2847,16 @@ impl<'a> InlineWaveRunner<'a> {
                 self.graph_.functions.len(),
                 kNoId
             ));
+            crate::compat::cpp_try!(vector::assign(
+                &mut self.folded_oversized_first_,
+                self.graph_.functions.len(),
+                kNoId
+            ));
+            crate::compat::cpp_try!(vector::assign(
+                &mut self.folded_gen_,
+                self.graph_.functions.len(),
+                0
+            ));
         }
         self.shape_all(threads)?;
         let begun = match team {
@@ -2848,6 +2871,7 @@ impl<'a> InlineWaveRunner<'a> {
         }
         self.folded_entries_.clear();
         self.folded_constants_.clear();
+        self.folded_index_.clear();
         Ok(())
     }
 

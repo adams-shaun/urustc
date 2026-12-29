@@ -2209,7 +2209,9 @@ impl Cx<'_> {
         template.origin.0 = c;
         let at = self.out.imported_templates.len() as u32;
         self.out.template_of.insert(def, at);
-        self.out.imported_templates.push(template);
+        self.out
+            .imported_templates
+            .push(std::sync::Arc::new(template));
         Ok(true)
     }
 }

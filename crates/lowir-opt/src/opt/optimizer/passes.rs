@@ -2970,6 +2970,46 @@ fn prepare_program_optimization(
     Ok((original, input_size))
 }
 
+fn finish_o1_function(
+    finisher: &mut Finisher,
+    findings: &Findings,
+    symbol: SymbolId,
+) -> Result<(), StringError> {
+    let options = findings.options;
+    let (program, stats) = (&mut *finisher.program, &mut *finisher.stats);
+    let mut owned_context = DetachedContext::new(program, symbol, stats, options.level);
+    with_context_pool(|pool| -> Result<(), StringError> {
+        let pooled = PooledContext::new(&mut owned_context, pool);
+        let context = &mut *pooled.context;
+        enable_verify(context, options);
+        let mut changed = false;
+        for _round in 0..kSelectRounds {
+            if !crate::compat::cpp_try!(run_pass(context, &FORM_SELECTS, c"form_selects")) {
+                break;
+            }
+            crate::compat::cpp_try!(run_pass(context, &CLEANUP_CFG, c"cleanup_cfg"));
+            changed = true;
+        }
+        if changed {
+            crate::compat::cpp_try!(scalar_rounds(context));
+        }
+        changed = (crate::compat::cpp_try!(has_loop(context))
+            && crate::compat::cpp_try!(run_pass(
+                context,
+                &SINK_COUNTER_STEPS,
+                c"sink_counter_steps"
+            )))
+            || changed;
+        changed = crate::compat::cpp_try!(narrow_fields(context, false)) || changed;
+        // Level one finishes here. Only higher levels reach finish_function.
+        changed = join_checked_moves(context, options)? || changed;
+        if changed {
+            crate::compat::cpp_try!(context.compact_body());
+        }
+        Ok(())
+    })
+}
+
 fn finish_program_optimization(
     program: &mut Program,
     options: &OptimizerOptions,
@@ -2977,58 +3017,36 @@ fn finish_program_optimization(
     threads: Threads,
 ) -> Result<(), StringError> {
     if options.level == 1 {
-        // Copy each order entry: no table borrow spans a pass demand. The
-        // context pool's guard restores scratch on every success/error exit.
-        for index in 0..program.order.len() {
-            let symbol = program.order[index];
-            let record = program.symbols[symbol as usize];
-            if record.kind != SymbolKind::FunctionDefinition {
-                continue;
-            }
-            let Some(body) = program.functions[record.detail as usize].body.get() else {
-                continue;
-            };
-            if !body.code_labels.is_empty() || holds_wide_vectors(program, symbol) {
-                continue;
-            }
-            {
-                let mut owned_context = DetachedContext::new(program, symbol, stats, options.level);
-                with_context_pool(|pool| -> Result<(), StringError> {
-                    let pooled = PooledContext::new(&mut owned_context, pool);
-                    let context = &mut *pooled.context;
-                    enable_verify(context, options);
-                    let mut changed = false;
-                    for _round in 0..kSelectRounds {
-                        if !crate::compat::cpp_try!(run_pass(
-                            context,
-                            &FORM_SELECTS,
-                            c"form_selects"
-                        )) {
-                            break;
-                        }
-                        crate::compat::cpp_try!(run_pass(context, &CLEANUP_CFG, c"cleanup_cfg"));
-                        changed = true;
-                    }
-                    if changed {
-                        crate::compat::cpp_try!(scalar_rounds(context));
-                    }
-                    changed = (crate::compat::cpp_try!(has_loop(context))
-                        && crate::compat::cpp_try!(run_pass(
-                            context,
-                            &SINK_COUNTER_STEPS,
-                            c"sink_counter_steps"
-                        )))
-                        || changed;
-                    changed = crate::compat::cpp_try!(narrow_fields(context, false)) || changed;
-                    // Level one finishes here. Only higher levels reach finish_function.
-                    changed = join_checked_moves(context, options)? || changed;
-                    if changed {
-                        crate::compat::cpp_try!(context.compact_body());
-                    }
-                    Ok(())
-                })?;
-            }
-        }
+        let symbols: Vec<SymbolId> = program
+            .order
+            .iter()
+            .copied()
+            .filter(|&symbol| {
+                is_open(program, symbol)
+                    && program
+                        .body_of(symbol)
+                        .is_some_and(|body| body.code_labels.is_empty())
+                    && !holds_wide_vectors(program, symbol)
+            })
+            .collect();
+        let mut nounwind = Vec::new();
+        let mut unwritten = Vec::new();
+        let sealed = Vec::new();
+        let mut return_table_names = 0u32;
+        let finisher = Finisher {
+            program,
+            stats,
+            nounwind: &mut nounwind,
+            unwritten: &mut unwritten,
+            return_table_names: &mut return_table_names,
+            bit_tables: BitTablePool::default(),
+        };
+        let findings = Findings {
+            options,
+            sealed: &sealed,
+            moved: None,
+        };
+        visit_functions(finisher, &findings, threads, (&symbols, finish_o1_function))?;
     }
     let probes_resolved = program.deferred_constant_probes
         && options.level >= 1

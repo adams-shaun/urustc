@@ -75,6 +75,10 @@ pub struct Phase {
     /// What the visits in their turn added to the program, in their order.
     additions: Mutex<Vec<Arc<Additions>>>,
     count: AtomicUsize,
+    /// Settled pre-visit bodies queued for parallel worker deallocation so
+    /// settling does not spend critical-path time freeing thousands of bodies.
+    retired: Mutex<Vec<Arc<Body>>>,
+    retired_len: AtomicUsize,
 }
 
 /// The records one visit added to a program.
@@ -155,8 +159,30 @@ impl Phase {
     /// The visit at `place` and all before it are final: no visit asks any
     /// more for the function as it was.
     pub fn settle(&self, place: usize) {
-        let before = self.visit(place as u32).before.take();
-        drop(before);
+        if let Some(before) = self.visit(place as u32).before.take() {
+            let mut retired = locked(&self.retired);
+            retired.push(before);
+            self.retired_len.store(retired.len(), Ordering::Relaxed);
+        }
+    }
+
+    /// Drops a batch of retired pre-visit bodies on a worker thread.
+    pub fn drain_retired(&self) {
+        if self.retired_len.load(Ordering::Relaxed) < 64 {
+            return;
+        }
+        let batch = {
+            let mut retired = locked(&self.retired);
+            if retired.len() < 64 {
+                self.retired_len.store(retired.len(), Ordering::Relaxed);
+                return;
+            }
+            let keep = retired.len().saturating_sub(64);
+            let batch = retired.split_off(keep);
+            self.retired_len.store(retired.len(), Ordering::Relaxed);
+            batch
+        };
+        drop(batch);
     }
 
     /// A visit that leaves its function as it is, about which `facts` are
@@ -404,6 +430,8 @@ impl Program {
             finds_facts,
             additions: Mutex::new(Vec::new()),
             count: AtomicUsize::new(0),
+            retired: Mutex::new(Vec::new()),
+            retired_len: AtomicUsize::new(0),
         });
         self.look_at(&phase, true);
         Ok(Some(phase))

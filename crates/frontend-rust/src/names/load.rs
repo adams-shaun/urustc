@@ -11,6 +11,8 @@
 //! identity keys the parse cache and the inclusion cycle check.
 
 use std::path::{Path, PathBuf};
+use urc_common::compat::threads::Threads;
+use urc_common::in_order::in_order;
 
 use super::intern::{Interner, NameId};
 use super::walk::{self, PathAttr};
@@ -105,6 +107,7 @@ pub struct LoadParts<'a> {
 /// their files (and their files' modules) through `provider`, as loading
 /// does for source modules. Module names and the parse names of loaded
 /// files are left for collection to intern in walk order.
+#[allow(dead_code)]
 pub fn load_generated(
     parts: LoadParts<'_>,
     provider: &mut dyn SourceProvider,
@@ -112,6 +115,20 @@ pub fn load_generated(
     at: GeneratedAt,
     root: NodeId,
     ext: crate::configuration::Ext<'_>,
+) -> Result<(), NameError> {
+    load_generated_with_threads(parts, provider, config, at, root, ext, Threads::ONE)
+}
+
+/// [`load_generated`], parsing batches of sibling external module files
+/// in parallel on `threads`.
+pub fn load_generated_with_threads(
+    parts: LoadParts<'_>,
+    provider: &mut dyn SourceProvider,
+    config: &Config,
+    at: GeneratedAt,
+    root: NodeId,
+    ext: crate::configuration::Ext<'_>,
+    threads: Threads,
 ) -> Result<(), NameError> {
     let resume = parts.resume;
     let mut active = vec![0; parts.files.len()];
@@ -134,6 +151,8 @@ pub fn load_generated(
         expanding: true,
         owners: Vec::new(),
         gone: FxMap::default(),
+        threads,
+        preparsed: FxMap::default(),
     };
     let ctx = Ctx {
         module: at.module,
@@ -185,6 +204,8 @@ pub fn load_guest(
         expanding: true,
         owners: Vec::new(),
         gone: FxMap::default(),
+        threads: Threads::ONE,
+        preparsed: FxMap::default(),
     };
     let result = loader.guest_root(root);
     *parts.names = loader.names;
@@ -254,6 +275,22 @@ struct Loader<'p> {
     /// Per file being walked: its `mod` items to remove, whose own files
     /// are not configured.
     gone: FxMap<u32, Vec<std::ops::Range<u32>>>,
+    threads: Threads,
+    /// External sibling module files already loaded, parsed and configured
+    /// ahead of their DFS visit, keyed by `(parent_file_id, mod_item_node)`.
+    preparsed: FxMap<(u32, u32), Preparsed>,
+}
+
+enum PreparseError {
+    NotUtf8,
+    Source(crate::diagnostics::SourceError),
+}
+
+struct Preparsed {
+    identity: PathBuf,
+    file_path: PathBuf,
+    relative: Option<String>,
+    parsed: Result<SourceFile, PreparseError>,
 }
 
 /// What the inner attributes of a crate's root say of the crate.
@@ -335,6 +372,19 @@ pub fn load(
     config: &Config,
     expanding: bool,
 ) -> Result<Loaded, NameError> {
+    load_with_threads(root, own, provider, config, expanding, Threads::ONE)
+}
+
+/// [`load`], parsing batches of sibling external module files in parallel
+/// on `threads`.
+pub fn load_with_threads(
+    root: RootSource,
+    own: Option<usize>,
+    provider: &mut dyn SourceProvider,
+    config: &Config,
+    expanding: bool,
+    threads: Threads,
+) -> Result<Loaded, NameError> {
     let mut loader = Loader {
         provider,
         names: Interner::new(),
@@ -353,6 +403,8 @@ pub fn load(
         expanding,
         owners: Vec::new(),
         gone: FxMap::default(),
+        threads,
+        preparsed: FxMap::default(),
     };
     let krate = loader.names.intern("crate");
     loader.parse_file(root.text, own)?;
@@ -608,10 +660,222 @@ impl Loader<'_> {
             let source = &self.files[file_id as usize];
             scratch.clear();
             walk::children(&source.ast, owned, &mut scratch);
+            if self.threads != Threads::ONE && scratch.len() >= 8 && self.owners.is_empty() {
+                self.preparse_siblings(&contexts[next as usize], &scratch);
+            }
             stack.extend(scratch.iter().rev().map(|&child| Step::Node(child, next)));
         }
         self.settle(file);
         Ok(())
+    }
+
+    /// Pre-loads and parses sibling external `mod name;` items in parallel
+    /// when a module lists enough of them to amortize worker dispatch,
+    /// preserving exact source-order file IDs, name interning and errors.
+    fn preparse_siblings(&mut self, ctx: &Ctx, children: &[NodeId]) {
+        let file_id = ctx.file;
+        let mut ext_mods = 0usize;
+        {
+            let source = &self.files[file_id as usize];
+            let ast = &source.ast;
+            for &child in children {
+                let owned = if let Kind::Attributed { .. } = ast.node(child).kind {
+                    match walk::active(ast, &source.configured, child) {
+                        Some(inner) => inner,
+                        None => continue,
+                    }
+                } else {
+                    child
+                };
+                if let Kind::Item(item_id) = ast.node(owned).kind
+                    && matches!(ast.item(item_id).kind, ItemKind::Module { items: None, .. })
+                {
+                    ext_mods += 1;
+                }
+            }
+        }
+        if ext_mods < 8 {
+            return;
+        }
+        struct RawSibling {
+            node_idx: u32,
+            identity: PathBuf,
+            file_path: PathBuf,
+            relative: Option<String>,
+            bytes: Vec<u8>,
+        }
+        let mut raw: Vec<RawSibling> = Vec::with_capacity(ext_mods);
+        let mut seen: FxMap<PathBuf, ()> = FxMap::default();
+        for &child in children {
+            let (owned, attributed, plain, path_attr) = {
+                let source = &self.files[file_id as usize];
+                let ast = &source.ast;
+                let (owned, attributed) = if let Kind::Attributed { .. } = ast.node(child).kind {
+                    match walk::active(ast, &source.configured, child) {
+                        Some(inner) => (inner, Some(child)),
+                        None => continue,
+                    }
+                } else {
+                    (child, None)
+                };
+                let Kind::Item(item_id) = ast.node(owned).kind else {
+                    continue;
+                };
+                let item = *ast.item(item_id);
+                let ItemKind::Module { items: None, .. } = item.kind else {
+                    continue;
+                };
+                let Some(name_span) = item.name.get() else {
+                    break;
+                };
+                let attrs = match attributed {
+                    Some(node) => match self.attrs_of(file_id, node) {
+                        Ok(attrs) => attrs,
+                        Err(_) => break,
+                    },
+                    None => Vec::new(),
+                };
+                let forest = ast.attr_forest();
+                if self.expanding
+                    && crate::expand::attrs::has_candidate(
+                        forest,
+                        &source.text,
+                        &attrs,
+                        &self.config,
+                    )
+                {
+                    continue;
+                }
+                let captured = (self
+                    .generated
+                    .filter(|&(generated, _)| generated == file_id))
+                .and_then(|(_, ext)| ext.captured);
+                let path_attr = walk::path_attr(ast, &source.text, &attrs, captured);
+                let spelling = &source.text[name_span.lo as usize..name_span.hi as usize];
+                let plain = spelling.strip_prefix("r#").unwrap_or(spelling).to_owned();
+                (owned, attributed, plain, path_attr)
+            };
+            let _ = attributed;
+            let (file_path, relative) = match path_attr {
+                PathAttr::Invalid(_) => break,
+                PathAttr::Value(path) => (ctx.dir.join(path), None),
+                PathAttr::None => {
+                    if !plain.is_ascii() || ctx.in_block {
+                        break;
+                    }
+                    let mut base = ctx.dir.clone();
+                    if let Some(relative) = &ctx.relative {
+                        base.push(relative);
+                    }
+                    let default = base.join(format!("{plain}.rs"));
+                    let secondary = base.join(&plain).join("mod.rs");
+                    match (
+                        self.provider.exists(&default),
+                        self.provider.exists(&secondary),
+                    ) {
+                        (true, false) => (default, Some(plain)),
+                        (false, true) => (secondary, None),
+                        _ => break,
+                    }
+                }
+            };
+            let Ok(provided) = self.provider.load(&file_path) else {
+                break;
+            };
+            let known = self.identities.get(&provided.identity).copied();
+            if known.is_some_and(|file| self.active[file as usize] > 0) {
+                break;
+            }
+            if !self.expanding
+                && (known.is_some() || seen.insert(provided.identity.clone(), ()).is_some())
+            {
+                continue;
+            }
+            raw.push(RawSibling {
+                node_idx: owned.index(),
+                identity: provided.identity,
+                file_path,
+                relative,
+                bytes: provided.bytes,
+            });
+        }
+        if raw.is_empty() {
+            return;
+        }
+        let config: &Config = &self.config;
+        let (edition, skip_docs) = (config.edition, config.skip_docs);
+        let parse_one = |bytes: Vec<u8>| -> Result<SourceFile, PreparseError> {
+            let text = crate::source::normalize(bytes).map_err(|_| PreparseError::NotUtf8)?;
+            let own = text.len();
+            let mut ast = syntax::parse_crate_appended(&text, own, edition, skip_docs)
+                .map_err(|error| PreparseError::Source(error.into()))?;
+            let configured = syntax::config::configure(&mut ast, &text, config)
+                .map_err(PreparseError::Source)?;
+            Ok(SourceFile {
+                text,
+                ast,
+                configured,
+            })
+        };
+        let par_threads = self.threads.for_load(raw.len(), 8);
+        if par_threads == Threads::ONE {
+            for item in raw {
+                let parsed = parse_one(item.bytes);
+                self.preparsed.insert(
+                    (file_id, item.node_idx),
+                    Preparsed {
+                        identity: item.identity,
+                        file_path: item.file_path,
+                        relative: item.relative,
+                        parsed,
+                    },
+                );
+            }
+            return;
+        }
+        let chunk = if raw.len() >= 128 { 16 } else { 4 };
+        let mut batches: Vec<std::sync::Mutex<Vec<RawSibling>>> =
+            Vec::with_capacity(raw.len().div_ceil(chunk));
+        let mut iter = raw.into_iter();
+        loop {
+            let batch: Vec<_> = iter.by_ref().take(chunk).collect();
+            if batch.is_empty() {
+                break;
+            }
+            batches.push(std::sync::Mutex::new(batch));
+        }
+        let done = in_order(
+            par_threads,
+            batches.len(),
+            || (),
+            |_, idx, out: &mut Vec<(u32, Preparsed)>| {
+                out.clear();
+                let batch = {
+                    let mut guard = batches[idx]
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    std::mem::take(&mut *guard)
+                };
+                for item in batch {
+                    out.push((
+                        item.node_idx,
+                        Preparsed {
+                            identity: item.identity,
+                            file_path: item.file_path,
+                            relative: item.relative,
+                            parsed: parse_one(item.bytes),
+                        },
+                    ));
+                }
+            },
+            |_, out| {
+                for (node_idx, pre) in out.drain(..) {
+                    self.preparsed.insert((file_id, node_idx), pre);
+                }
+                Ok::<(), std::convert::Infallible>(())
+            },
+        );
+        let Ok(()) = done;
     }
 
     /// Removes from `file`, which the walk leaves, the `mod` items whose
@@ -777,55 +1041,92 @@ impl Loader<'_> {
             })));
         }
         let error = |message: &'static str| NameError::new(file_id, name_span.lo, message);
-        let (file_path, relative) = match path_attr {
-            PathAttr::Invalid(_) => unreachable!("diagnosed above"),
-            PathAttr::Value(path) => (ctx.dir.join(path), None),
-            PathAttr::None => {
-                if !plain.is_ascii() {
-                    return Err(error("non-ASCII file module requires #[path]"));
-                }
-                if ctx.in_block {
-                    return Err(error("file module in a block requires #[path]"));
-                }
-                let mut base = ctx.dir.clone();
-                if let Some(relative) = &ctx.relative {
-                    base.push(relative);
-                }
-                let default = base.join(format!("{plain}.rs"));
-                let secondary = base.join(&plain).join("mod.rs");
-                match (
-                    self.provider.exists(&default),
-                    self.provider.exists(&secondary),
-                ) {
-                    (true, false) => (default, Some(plain.clone())),
-                    (false, true) => (secondary, None),
-                    (true, true) => return Err(error("module has both name.rs and name/mod.rs")),
-                    (false, false) => return Err(error("module source file not found")),
-                }
+        let (file, file_path, relative) = if let Some(pre) =
+            self.preparsed.remove(&(file_id, item_node.index()))
+        {
+            let known = self.identities.get(&pre.identity).copied();
+            if known.is_some_and(|file| self.active[file as usize] > 0) {
+                return Err(error("circular module file inclusion"));
             }
-        };
-        let provided = match self.provider.load(&file_path) {
-            Ok(provided) => provided,
-            Err(_) => return Err(error("module source file not found")),
-        };
-        // A file already on the inclusion path is circular.
-        let known = self.identities.get(&provided.identity).copied();
-        if known.is_some_and(|file| self.active[file as usize] > 0) {
-            return Err(error("circular module file inclusion"));
-        }
-        // What a compilation finds out about syntax it keeps by file, so a
-        // file that is several modules is read for each.
-        let file = match known.filter(|_| !self.expanding) {
-            Some(file) => file,
-            None => {
-                let text = crate::source::normalize(provided.bytes)
-                    .map_err(|_| error("module source file is not UTF-8"))?;
-                let file = self.parse_file(text, None)?;
-                self.identities.insert(provided.identity.clone(), file);
-                self.paths.resize(self.files.len() - 1, PathBuf::new());
-                self.paths.push(file_path.clone());
-                file
+            let file = match known.filter(|_| !self.expanding) {
+                Some(file) => file,
+                None => {
+                    let id = self.files.len() as u32;
+                    let source_file = match pre.parsed {
+                        Ok(source_file) => source_file,
+                        Err(PreparseError::NotUtf8) => {
+                            return Err(error("module source file is not UTF-8"));
+                        }
+                        Err(PreparseError::Source(e)) => {
+                            return Err(NameError::new(id, e.offset, e.message));
+                        }
+                    };
+                    if !self.defer_names {
+                        intern_parse_names(&mut self.names, &source_file.ast, &source_file.text);
+                    }
+                    self.files.push(source_file);
+                    self.active.push(0);
+                    self.identities.insert(pre.identity, id);
+                    self.paths.resize(self.files.len() - 1, PathBuf::new());
+                    self.paths.push(pre.file_path.clone());
+                    id
+                }
+            };
+            (file, pre.file_path, pre.relative)
+        } else {
+            let (file_path, relative) = match path_attr {
+                PathAttr::Invalid(_) => unreachable!("diagnosed above"),
+                PathAttr::Value(path) => (ctx.dir.join(path), None),
+                PathAttr::None => {
+                    if !plain.is_ascii() {
+                        return Err(error("non-ASCII file module requires #[path]"));
+                    }
+                    if ctx.in_block {
+                        return Err(error("file module in a block requires #[path]"));
+                    }
+                    let mut base = ctx.dir.clone();
+                    if let Some(relative) = &ctx.relative {
+                        base.push(relative);
+                    }
+                    let default = base.join(format!("{plain}.rs"));
+                    let secondary = base.join(&plain).join("mod.rs");
+                    match (
+                        self.provider.exists(&default),
+                        self.provider.exists(&secondary),
+                    ) {
+                        (true, false) => (default, Some(plain.clone())),
+                        (false, true) => (secondary, None),
+                        (true, true) => {
+                            return Err(error("module has both name.rs and name/mod.rs"));
+                        }
+                        (false, false) => return Err(error("module source file not found")),
+                    }
+                }
+            };
+            let provided = match self.provider.load(&file_path) {
+                Ok(provided) => provided,
+                Err(_) => return Err(error("module source file not found")),
+            };
+            // A file already on the inclusion path is circular.
+            let known = self.identities.get(&provided.identity).copied();
+            if known.is_some_and(|file| self.active[file as usize] > 0) {
+                return Err(error("circular module file inclusion"));
             }
+            // What a compilation finds out about syntax it keeps by file, so a
+            // file that is several modules is read for each.
+            let file = match known.filter(|_| !self.expanding) {
+                Some(file) => file,
+                None => {
+                    let text = crate::source::normalize(provided.bytes)
+                        .map_err(|_| error("module source file is not UTF-8"))?;
+                    let file = self.parse_file(text, None)?;
+                    self.identities.insert(provided.identity.clone(), file);
+                    self.paths.resize(self.files.len() - 1, PathBuf::new());
+                    self.paths.push(file_path.clone());
+                    file
+                }
+            };
+            (file, file_path, relative)
         };
         let file_attrs = self.root_attrs(file)?;
         // A file whose own `#![cfg]` fails takes its `mod` item with it.

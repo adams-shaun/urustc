@@ -20,6 +20,7 @@ use super::ty::{self, List, Region, TyId, TyKind};
 use super::{Cx, LifetimeParam, Predicate, Subject, TResult, UNSUPPORTED};
 use crate::names::{DefKind, FxMap, NONE, Ns, node_key, walk};
 use crate::syntax::{GenericKind, Item, ItemKind, Kind, NodeId, Safety};
+use std::sync::Arc;
 
 const POSITIVE: &str = "Drop requires a positive safe impl without trait arguments";
 pub(super) const LOCAL_TARGET: &str = "Drop requires a local struct or enum target";
@@ -76,7 +77,7 @@ pub struct DropImpls {
     pub selfs: FxMap<u32, SelfInfo>,
     /// The value paths name resolution resolved to an associated item
     /// of a type or trait, by node key: the type or trait definition.
-    pub associated: FxMap<u64, u32>,
+    pub associated: Arc<FxMap<u64, u32>>,
     /// Per generic impl, its parameters' target ordinals.
     pub inverse: FxMap<u32, Vec<u32>>,
     /// A source core's `#[lang = "drop"]` trait, its own or imported;

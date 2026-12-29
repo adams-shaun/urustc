@@ -161,11 +161,11 @@ pub fn on_worker<R>(work: impl FnOnce() -> R) -> R {
     work()
 }
 
-/// Has the system allocator keep the larger blocks for all threads
-/// together. By default each thread allocates in an arena of its own, and
-/// what another thread returns there serves none but that one: threads that
-/// take turns rewriting the function bodies would hold them several times
-/// over. The compiler asks for few enough of these blocks to share a lock.
+/// Has the system allocator keep the larger blocks in a few arenas. By
+/// default each thread allocates in one of its own, and what another thread
+/// returns there serves none but that one: threads that take turns rewriting
+/// the function bodies would hold them several times over. With a single
+/// arena, the most threads that a compilation takes would wait for its lock.
 ///
 /// A block of a megabyte or more is a mapping of its own, which grows
 /// without a copy and is gone when it is returned. The default moves that
@@ -176,7 +176,7 @@ fn share_large_blocks() {
     // SAFETY: `mallopt` takes any parameter and value, and locks the
     // allocator's state while it changes it.
     unsafe {
-        mallopt(ARENA_MAX, 1);
+        mallopt(ARENA_MAX, 8);
         mallopt(MMAP_THRESHOLD, 1 << 20);
     }
 }

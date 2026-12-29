@@ -1701,6 +1701,7 @@ pub const BUILTIN_COUNT: u32 = builtins::NAMES.len() as u32;
 struct Session<'p> {
     c: Collector,
     provider: &'p mut dyn ExpandProvider,
+    threads: urc_common::compat::threads::Threads,
     /// The expansion worklist, first in first out: invocations, and eager
     /// builtins whose arguments are ready.
     queue: std::collections::VecDeque<Work>,
@@ -1786,6 +1787,28 @@ pub struct Guest {
 
 /// Expands and resolves the crate rooted at `root`.
 pub fn expand_crate(
+    root: names::RootSource,
+    file_name: String,
+    provider: &mut dyn ExpandProvider,
+    config: &Config,
+    crate_name: Option<String>,
+    graph: crate::metadata::Graph,
+    guests: &[Guest],
+) -> Result<Expanded, ExpandError> {
+    expand_crate_with_threads(
+        root,
+        file_name,
+        provider,
+        config,
+        crate_name,
+        graph,
+        guests,
+        urc_common::compat::threads::Threads::ONE,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn expand_crate_with_threads(
     mut root: names::RootSource,
     file_name: String,
     provider: &mut dyn ExpandProvider,
@@ -1793,6 +1816,7 @@ pub fn expand_crate(
     crate_name: Option<String>,
     mut graph: crate::metadata::Graph,
     guests: &[Guest],
+    threads: urc_common::compat::threads::Threads,
 ) -> Result<Expanded, ExpandError> {
     let stem = file_name_stem(&file_name);
     let mut config = config.clone();
@@ -1844,7 +1868,8 @@ pub fn expand_crate(
         root.text.push_str(&injection);
         config.no_prelude = true;
     }
-    let mut loaded = names::load::load(root, own, provider, &config, true).map_err(plain)?;
+    let mut loaded = names::load::load_with_threads(root, own, provider, &config, true, threads)
+        .map_err(plain)?;
     loaded.no_core |= own.is_some();
     config.cfg_features = loaded.cfg_features;
     config.tools = loaded.tools.clone();
@@ -1985,6 +2010,7 @@ pub fn expand_crate(
     let mut session = Session {
         c,
         provider,
+        threads,
         queue: std::collections::VecDeque::new(),
         undetermined: Vec::new(),
         eagers: Vec::new(),
@@ -3407,9 +3433,14 @@ impl Session<'_> {
         // Expansion checked the gates of the generated attributes.
         let allowance = |_, _: &str| true;
         let ext = state.cfg_ext(file, 0, &allowance);
-        let loaded = self
-            .c
-            .load_generated(&mut *self.provider, &state.config, at, p.node, ext);
+        let loaded = self.c.load_generated(
+            &mut *self.provider,
+            &state.config,
+            at,
+            p.node,
+            ext,
+            self.threads,
+        );
         self.c.pa8 = Some(state);
         for id in files_before..self.c.krate.files.len() {
             let path = self

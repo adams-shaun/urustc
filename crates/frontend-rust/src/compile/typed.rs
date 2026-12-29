@@ -321,9 +321,10 @@ fn finish(
     };
     let program = Arc::new(program);
     let shared = Arc::clone(&program);
+    let gen_threads = request.threads;
     let generate = move || {
         let (generate, bodies) = generator?;
-        Some(convert::state(bodies, shared).map(generate))
+        Some(convert::state_with_threads(bodies, shared, gen_threads).map(generate))
     };
     // A library's metadata follows its checked, lowered program. The code
     // generator need not wait for it.

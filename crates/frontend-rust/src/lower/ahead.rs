@@ -105,6 +105,7 @@ struct Base<'a, 'b> {
     frames: &'a crate::frames::Frames,
     sites: Option<&'a super::caller::ImportedSites>,
     hints: &'a FxMap<u32, u8>,
+    expansion: Option<&'a crate::expand::State>,
     program: (crate::configuration::Platform, bool),
     features: crate::isa::features::Features,
     /// [`Lower::word`] and the flags after it.
@@ -179,7 +180,7 @@ impl<'a> Base<'a, '_> {
             c_checked: FxMap::default(),
             sites: self.sites,
             hints: self.hints,
-            expansion: None,
+            expansion: self.expansion,
             lines: Default::default(),
             platform,
             features: self.features,
@@ -284,6 +285,7 @@ impl<'a> Lower<'a> {
             frames: self.frames,
             sites: self.sites,
             hints: self.hints,
+            expansion: self.expansion,
             program: (self.platform, self.p.object_view),
             features: self.features,
             word: self.word,
@@ -493,4 +495,415 @@ impl<'a> Lower<'a> {
         self.data.targets[id as usize] = Target::Object(value, ty);
         Some(id)
     }
+
+    /// Evaluates closed constant and static initializers ahead of their turn
+    /// on several threads when there are enough to amortize cloning state.
+    pub(super) fn closed_values_ahead(
+        &mut self,
+        initialized: Vec<u32>,
+        threads: Threads,
+    ) -> LResult<Vec<u32>> {
+        let threads = threads.for_load(initialized.len(), 256);
+        if threads == Threads::ONE || self.p.native.is_none() {
+            return self.closed_values(initialized);
+        }
+        let warm = (initialized.len() / 32).max(16).min(initialized.len());
+        let (first_slice, rest) = initialized.split_at(warm);
+        let mut module_asms = self.closed_values(first_slice.to_vec())?;
+        if rest.is_empty() {
+            return Ok(module_asms);
+        }
+        self.data.spare = Vec::new();
+        let base = Base {
+            k: self.k,
+            typed: self.typed,
+            b: self.b,
+            promoted: self.promoted,
+            plan: self.plan,
+            mono: self.mono,
+            frames: self.frames,
+            sites: self.sites,
+            hints: self.hints,
+            expansion: self.expansion,
+            program: (self.platform, self.p.object_view),
+            features: self.features,
+            word: self.word,
+            flags: [self.unwind, self.core, self.unchecked],
+            slice_len: self.slice_len,
+            body_of: &self.body_of,
+            init_of: &self.init_of,
+            closure_body: &self.closure_body,
+            data: &self.data,
+            objects: &self.objects,
+            named: &self.p.symbols.named,
+        };
+        let first_target = self.data.targets.len();
+        let tables = Mutex::new(Vec::new());
+        let start = || {
+            let mut all = tables.lock().unwrap_or_else(PoisonError::into_inner);
+            all.push(Targets::default());
+            let table = all.len() - 1;
+            drop(all);
+            let mut lower = base.lower();
+            // Worker evaluates standalone closed values without `ahead` refusal.
+            lower.ahead = None;
+            Lowering {
+                lower,
+                first: first_target,
+                table,
+                tables: &tables,
+            }
+        };
+        let first_u32 = first_target as u32;
+        let mut evaluated: FxMap<u32, (usize, ClosedEval)> = FxMap::default();
+        let chunk = 32usize;
+        let done = in_order(
+            threads,
+            rest.len().div_ceil(chunk),
+            start,
+            |lowering, run, made: &mut Vec<(u32, usize, ClosedEval)>| {
+                let from = run * chunk;
+                let slice = &rest[from..rest.len().min(from + chunk)];
+                let lower = &mut lowering.lower;
+                for &def in slice {
+                    if let Ok(eval) = lower.try_eval_closed_ahead(def, first_u32) {
+                        made.push((def, lowering.table, eval));
+                    }
+                }
+            },
+            |_, made| {
+                for (def, table, eval) in made.drain(..) {
+                    evaluated.insert(def, (table, eval));
+                }
+                Ok::<(), std::convert::Infallible>(())
+            },
+        );
+        let Ok(()) = done;
+        let mut tables = tables.into_inner().unwrap_or_else(PoisonError::into_inner);
+        for &def in rest {
+            if !matches!(
+                self.k.defs[def as usize].kind,
+                crate::names::DefKind::Const | crate::names::DefKind::Static
+            ) || self.init_of[def as usize] == NONE
+                || self.typed.is_assoc_const(self.k, def)
+            {
+                continue;
+            }
+            if self.is_global_asm(def) {
+                module_asms.push(def);
+                continue;
+            }
+            if !self.data.values.contains_key(&def)
+                && let Some((table, eval)) = evaluated.remove(&def)
+                && !eval
+                    .deps
+                    .iter()
+                    .any(|d| d.has_new && self.data.values.contains_key(&d.def))
+            {
+                let mut ok = true;
+                let mut committed = Vec::new();
+                for dep in eval.deps {
+                    if self.data.values.contains_key(&dep.def) {
+                        continue;
+                    }
+                    let dep_first = self.data.targets.len() as u32;
+                    if let Some(moved_d) =
+                        self.move_value(&dep.value, first_u32, &mut tables[table])
+                    {
+                        self.data.values.insert(dep.def, moved_d);
+                        if dep.forged.values {
+                            if dep.validated {
+                                self.record_run(dep.def, dep_first, dep.forged);
+                            } else if let Err(message) =
+                                self.finish_run(dep.def, dep_first, dep.forged)
+                            {
+                                self.data.values.remove(&dep.def);
+                                return Err(self.value_error(dep.def, message));
+                            }
+                        }
+                        committed.push(dep.def);
+                    } else {
+                        ok = false;
+                        break;
+                    }
+                }
+                let root_first = self.data.targets.len() as u32;
+                if ok
+                    && let Some(moved) = self.move_value(&eval.value, first_u32, &mut tables[table])
+                {
+                    self.data.values.insert(def, moved);
+                    self.data.validity.unread |= eval.unread;
+                    if eval.forged.values {
+                        if eval.validated {
+                            self.record_run(def, root_first, eval.forged);
+                        } else if let Err(message) = self.finish_run(def, root_first, eval.forged) {
+                            self.data.values.remove(&def);
+                            return Err(self.value_error(def, message));
+                        }
+                    }
+                    self.custom_section(def)?;
+                    continue;
+                }
+                for d in committed {
+                    self.data.values.remove(&d);
+                }
+            }
+            match self.evaluate(def) {
+                Err(error)
+                    if error.message == super::UNSUPPORTED
+                        || error.message == super::data::IMPORTED_VALUE => {}
+                evaluated => evaluated?,
+            }
+            self.custom_section(def)?;
+        }
+        Ok(module_asms)
+    }
+
+    /// How much an evaluation has made that is no target and no value.
+    fn beyond_targets(&self) -> [usize; 5] {
+        [
+            self.data.writable.len(),
+            self.data.frozen.len(),
+            self.data.mutable_memory.len(),
+            self.p.globals.len(),
+            self.p.functions.len(),
+        ]
+    }
+
+    fn has_new_object(&self, val: &Value, first_target: u32) -> bool {
+        val.iter().any(|w| {
+            w.pointer().is_some_and(|t| {
+                t >= first_target
+                    && matches!(self.data.targets.get(t as usize), Some(Target::Object(..)))
+            })
+        })
+    }
+
+    fn can_eval_dep_ahead(&self, dep: u32) -> Result<(), u8> {
+        if !self.k.hosted {
+            return Err(1);
+        }
+        let ok_kind = match self.k.defs.get(dep as usize) {
+            Some(d) => {
+                d.kind == crate::names::DefKind::Const
+                    || (d.kind == crate::names::DefKind::Static && !self.static_mutable(dep))
+            }
+            None => (dep as usize) < self.init_of.len(),
+        };
+        if !ok_kind {
+            return Err(1);
+        }
+        if self.init_of.get(dep as usize).copied().unwrap_or(NONE) == NONE {
+            return Err(2);
+        }
+        Ok(())
+    }
+
+    /// Evaluates a single closed constant/static initializer along with any
+    /// pure constant dependencies not yet in the base snapshot, leaving no
+    /// side effects outside `targets`.
+    fn try_eval_closed_ahead(&mut self, root: u32, first_target: u32) -> Result<ClosedEval, u8> {
+        if !matches!(
+            self.k.defs[root as usize].kind,
+            crate::names::DefKind::Const | crate::names::DefKind::Static
+        ) || self.init_of[root as usize] == NONE
+            || self.typed.is_assoc_const(self.k, root)
+            || self.is_global_asm(root)
+            || self.data.values.contains_key(&root)
+            || self.primitive_value(root).is_some()
+        {
+            return Err(0);
+        }
+        // What is left of the root before: the values that its bodies name are
+        // no longer there, and an evaluation that was given up kept its memory.
+        self.data.entered.clear();
+        self.data.heap.clear();
+        let outside = self.beyond_targets();
+        let vt0 = self.data.validity.targets.len();
+        let vs0 = self.data.validity.statics.len();
+        let vd0 = self.data.validity.deferred_len();
+        let mut open: FxMap<u32, ()> = FxMap::default();
+        open.insert(root, ());
+        let mut path = vec![self.visit(root).map_err(|_| 0u8)?];
+        let mut local_deps: Vec<ClosedDep> = Vec::new();
+        let mut forged_saved: Vec<(u32, Option<super::constvalid::Forged>)> = Vec::new();
+        let mut result: Result<(Value, super::constvalid::Forged, bool), u8> = Err(6);
+        while let Some(top) = path.last_mut() {
+            if let Some(&dep) = top.deps.get(top.next) {
+                top.next += 1;
+                if self.data.values.contains_key(&dep) {
+                    continue;
+                }
+                if let Some(val) = self.primitive_value(dep) {
+                    let has_new = self.has_new_object(&val, first_target);
+                    self.data.values.insert(dep, val.clone());
+                    local_deps.push(ClosedDep {
+                        def: dep,
+                        value: val,
+                        has_new,
+                        forged: super::constvalid::Forged::default(),
+                        validated: true,
+                    });
+                    continue;
+                }
+                if local_deps.len() >= 128 || open.insert(dep, ()).is_some() {
+                    result = Err(3);
+                    break;
+                }
+                if let Err(code) = self.can_eval_dep_ahead(dep) {
+                    result = Err(code);
+                    break;
+                }
+                match self.visit(dep) {
+                    Ok(v) => path.push(v),
+                    Err(_) => {
+                        result = Err(2);
+                        break;
+                    }
+                }
+                continue;
+            }
+            let def = top.def;
+            let mut run = match top.run.take() {
+                Some(run) => run,
+                None => match self.initializer(def) {
+                    Ok(init) => self.start_run(init.at),
+                    Err(_) => {
+                        result = Err(0);
+                        break;
+                    }
+                },
+            };
+            match self.attempt(&mut run) {
+                Ok(Ok(value)) => {
+                    if self.beyond_targets() != outside {
+                        result = Err(7);
+                        break;
+                    }
+                    let mut validated = !run.forged.values;
+                    if run.forged.values {
+                        let prev = self.data.validity.defs.get(&def).copied();
+                        let d_before = self.data.validity.deferred_len();
+                        self.data.values.insert(def, value.clone());
+                        let checked = self.finish_run(def, run.first_target, run.forged);
+                        forged_saved.push((def, prev));
+                        if checked.is_err() {
+                            self.data.values.remove(&def);
+                            result = Err(6);
+                            break;
+                        }
+                        if self.data.validity.deferred_len() == d_before {
+                            validated = true;
+                        }
+                        if def == root {
+                            self.data.values.remove(&def);
+                        }
+                    } else if def != root {
+                        self.data.values.insert(def, value.clone());
+                    }
+                    open.remove(&def);
+                    path.pop();
+                    if def == root {
+                        result = Ok((value, run.forged, validated));
+                        break;
+                    }
+                    let has_new = self.has_new_object(&value, first_target);
+                    local_deps.push(ClosedDep {
+                        def,
+                        value,
+                        has_new,
+                        forged: run.forged,
+                        validated,
+                    });
+                }
+                // Whether a constant that is only named may fail depends on
+                // what has a value by then.
+                Ok(Err((_, true))) => {
+                    result = Err(5);
+                    break;
+                }
+                Ok(Err((dep, false))) => {
+                    if let Some(val) = self.primitive_value(dep) {
+                        let has_new = self.has_new_object(&val, first_target);
+                        self.data.values.insert(dep, val.clone());
+                        local_deps.push(ClosedDep {
+                            def: dep,
+                            value: val,
+                            has_new,
+                            forged: super::constvalid::Forged::default(),
+                            validated: true,
+                        });
+                        if let Some(top) = path.last_mut() {
+                            top.run = Some(run);
+                        }
+                        continue;
+                    }
+                    if local_deps.len() >= 128 || open.insert(dep, ()).is_some() {
+                        result = Err(3);
+                        break;
+                    }
+                    if let Err(code) = self.can_eval_dep_ahead(dep) {
+                        result = Err(if code == 1 { 4 } else { 5 });
+                        break;
+                    }
+                    if let Some(top) = path.last_mut() {
+                        top.run = Some(run);
+                    }
+                    match self.visit(dep) {
+                        Ok(v) => path.push(v),
+                        Err(_) => {
+                            result = Err(5);
+                            break;
+                        }
+                    }
+                }
+                Err(_) => {
+                    result = Err(6);
+                    break;
+                }
+            }
+        }
+        // Remove transient local dependencies and validation records so each
+        // evaluated item stays self-contained and never aliases another worker.
+        for dep in &local_deps {
+            self.data.values.remove(&dep.def);
+        }
+        for (dep, prev) in forged_saved.into_iter().rev() {
+            match prev {
+                Some(f) => {
+                    self.data.validity.defs.insert(dep, f);
+                }
+                None => {
+                    self.data.validity.defs.remove(&dep);
+                }
+            }
+        }
+        self.data.validity.targets.truncate(vt0);
+        self.data.validity.statics.truncate(vs0);
+        self.data.validity.truncate_deferred(vd0);
+        result.map(|(value, forged, validated)| ClosedEval {
+            value,
+            forged,
+            validated,
+            unread: self.data.validity.unread,
+            deps: local_deps,
+        })
+    }
+}
+
+struct ClosedDep {
+    def: u32,
+    value: Value,
+    has_new: bool,
+    forged: super::constvalid::Forged,
+    validated: bool,
+}
+
+struct ClosedEval {
+    value: Value,
+    forged: super::constvalid::Forged,
+    validated: bool,
+    /// Whether it may hold a scalar that a read would refuse.
+    unread: bool,
+    deps: Vec<ClosedDep>,
 }

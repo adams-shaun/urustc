@@ -1674,7 +1674,7 @@ impl Cx<'_> {
                 if let Kind::Attributed { owned, .. } = node.kind
                     && matches!(source.ast.node(owned).kind, Kind::Item(_))
                 {
-                    self.wrappers.insert(
+                    std::sync::Arc::make_mut(&mut self.wrappers).insert(
                         node_key(file as u32, owned.index()),
                         NodeId::from_index(at as u32),
                     );

@@ -160,7 +160,7 @@ fn known(k: &Crate, typed: &Typed, mono: &Mono, reach: &Reach) -> bool {
 
 /// `fault` where the typer's errors are: one inside another crate's body is
 /// at that body in its crate.
-fn located(fault: &LowerError, templates: &[bodies::Template]) -> TypeError {
+fn located(fault: &LowerError, templates: &[std::sync::Arc<bodies::Template>]) -> TypeError {
     match fault.file.checked_sub(IMPORTED_FILE) {
         Some(n) if fault.file != super::INPUT => {
             let (krate, body) = templates[n as usize].origin;

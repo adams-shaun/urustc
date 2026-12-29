@@ -63,7 +63,7 @@ pub(super) fn expand_crate(
     config.session = request.session.clone();
     // Doc comments are observable in a listing, by macros and by lints.
     config.skip_docs = request.cap_lints && !listed && config.procedural.is_none();
-    let expanded = crate::expand::expand_crate(
+    let expanded = crate::expand::expand_crate_with_threads(
         source.root,
         source.file_name,
         host,
@@ -71,6 +71,7 @@ pub(super) fn expand_crate(
         request.crate_name.clone(),
         source.graph,
         &request.guests,
+        request.threads,
     );
     let mut expanded = expanded.map_err(|error| match &request.session {
         Some(session) if !session.lacks().is_empty() => Stopped::Lacking,

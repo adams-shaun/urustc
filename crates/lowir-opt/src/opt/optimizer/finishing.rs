@@ -8,7 +8,7 @@ use super::optimizer_h::{OptimizerOptions, OptimizerStats};
 use crate::compat::BadAlloc;
 use crate::compat::byte_string::StringError;
 use crate::compat::threads::Threads;
-use crate::in_turn::{Job, Needs, Outcome, in_turn};
+use crate::in_turn::{Job, Needs, Outcome, in_turn_weighted};
 
 /// The instructions that keep one thread busy much longer than it takes to
 /// give it its copy of the program.
@@ -108,14 +108,25 @@ fn visit_side_by_side<'a>(
     let copy = finisher.program.copy_for_thread()?;
     let nounwind = finisher.nounwind.clone();
     let unwritten = finisher.unwritten.clone();
-    let (finisher, finished) = in_turn(
+    let count = phase.visits() - from;
+    let weights: Vec<u32> = (from..phase.visits())
+        .map(|place| {
+            finisher
+                .program
+                .body_of(phase.symbol(place))
+                .map_or(0, |b| b.instructions.len() as u32)
+        })
+        .collect();
+    let (finisher, finished) = in_turn_weighted(
         threads,
-        Needs::none(phase.visits() - from),
+        Needs::none(count),
+        weights,
         AHEAD * threads.most(),
         finisher,
         &|hand| {
             // A thread that only settles needs no copy.
             let mut own = None;
+            let mut since_drain = 0u32;
             while let Some(job) = hand.next() {
                 match job {
                     Job::Try(task) => {
@@ -126,26 +137,46 @@ fn visit_side_by_side<'a>(
                                 nounwind: nounwind.clone(),
                                 unwritten: unwritten.clone(),
                                 return_table_names: 0,
+                                bit_tables: BitTablePool::default(),
                             })
                         });
                         let made = (own.as_mut()).is_some_and(|own| {
-                            own.finisher().visit(step, findings, phase, from + task)
+                            let mut f = own.finisher();
+                            let ok = f.visit(step, findings, phase, from + task);
+                            own.bit_tables = f.bit_tables;
+                            ok
                         });
                         let outcome = if made { Outcome::Made } else { Outcome::Waits };
                         hand.tried(task, outcome);
+                        since_drain += 1;
+                        if since_drain >= 16 {
+                            since_drain = 0;
+                            phase.drain_retired();
+                        }
                     }
                     Job::Settle {
-                        task,
+                        mut task,
                         main: mut finisher,
-                        again,
-                    } => {
+                        mut again,
+                    } => loop {
                         let done = !again || finisher.visit(step, findings, phase, from + task);
                         if done {
                             phase.settle(from + task);
                         }
                         let go_on = !finisher.program.differs_from_copies();
-                        hand.settled(task, finisher, done, go_on);
-                    }
+                        match hand.settled_or_next(task, finisher, done, go_on) {
+                            Some(Job::Settle {
+                                task: nt,
+                                main: nm,
+                                again: na,
+                            }) => {
+                                task = nt;
+                                finisher = nm;
+                                again = na;
+                            }
+                            _ => break,
+                        }
+                    },
                 }
             }
         },
@@ -163,6 +194,7 @@ struct Copy {
     nounwind: Vec<u8>,
     unwritten: Vec<u8>,
     return_table_names: u32,
+    bit_tables: BitTablePool,
 }
 
 impl Copy {
@@ -173,7 +205,7 @@ impl Copy {
             nounwind: &mut self.nounwind,
             unwritten: &mut self.unwritten,
             return_table_names: &mut self.return_table_names,
-            bit_tables: BitTablePool::default(),
+            bit_tables: std::mem::take(&mut self.bit_tables),
         }
     }
 }

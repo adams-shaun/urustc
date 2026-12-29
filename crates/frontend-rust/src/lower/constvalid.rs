@@ -82,8 +82,8 @@ pub(super) struct Validity {
     pub(super) run: Forged,
     /// The finished runs that forged: per definition, and the disjoint
     /// ranges of targets they made, ascending.
-    defs: FxMap<u32, Forged>,
-    targets: Vec<(u32, u32, Forged)>,
+    pub(super) defs: FxMap<u32, Forged>,
+    pub(super) targets: Vec<(u32, u32, Forged)>,
     /// The finished targets viewed, whose writes are sorted, and whether
     /// they hold pointers or uninitialized bytes.
     images: FxMap<u32, bool>,
@@ -94,12 +94,22 @@ pub(super) struct Validity {
     /// definition each is a part of.
     deferred: Vec<(u32, Referent)>,
     /// The forged statics not yet known to be on a cycle.
-    statics: Vec<u32>,
+    pub(super) statics: Vec<u32>,
     /// Whether a type has padding.
     padded: FxMap<TyId, bool>,
     /// Whether a transmute made a scalar that a read would refuse
     /// ([`Lower::check_used`]).
     pub(super) unread: bool,
+}
+
+impl Validity {
+    pub(super) fn deferred_len(&self) -> usize {
+        self.deferred.len()
+    }
+
+    pub(super) fn truncate_deferred(&mut self, len: usize) {
+        self.deferred.truncate(len);
+    }
 }
 
 /// A referent: its target, offset, type and metadata.
@@ -366,6 +376,13 @@ impl Lower<'_> {
         if !forged.values {
             return Ok(());
         }
+        let follow = self.record_run(def, first, forged);
+        self.check_value(def, follow)
+    }
+
+    /// Records that run, and returns whether the check of its value follows
+    /// references into statics.
+    pub(super) fn record_run(&mut self, def: u32, first: u32, forged: Forged) -> bool {
         let validity = &mut self.data.validity;
         validity.defs.insert(def, forged);
         let end = self.data.targets.len() as u32;
@@ -391,7 +408,7 @@ impl Lower<'_> {
                 self.data.validity.statics.push(def);
             }
         }
-        self.check_value(def, follow)
+        follow
     }
 
     fn is_static(&self, def: u32) -> bool {

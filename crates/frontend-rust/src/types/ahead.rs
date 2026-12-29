@@ -18,7 +18,7 @@ use super::calleeplace::PlacedCall;
 use super::closure::{Capture, ClosureRec};
 use super::constpat::{CEnd, DeferredConst, DeferredRange};
 use super::declregions::RNode;
-use super::extent::{Census, Counted};
+use super::extent::{Census, Counted, Extent};
 use super::foreign::{UnsafeEntry, UnsafeLint};
 use super::generated::ValueRegion;
 use super::layout::PlaceBorrow;
@@ -28,8 +28,10 @@ use super::transmute::TransmuteUse;
 use super::ty::carry::{Added, Begin, Carried, Numbers, Renumber};
 use super::ty::{ClosureShape, List, Mark, Region, TyId};
 use super::useneeds::UseSig;
-use super::{Cx, Fact, FnRecord, RegionRecord, Report, SiteLint, SiteLints, TypeError, ref_key};
-use crate::names::{DefKind, NONE, Ns, node_key};
+use super::{
+    Cx, Fact, FnRecord, InitRecord, RegionRecord, Report, SiteLint, SiteLints, TypeError, ref_key,
+};
+use crate::names::{DefKind, FxMap, NONE, Ns, node_key};
 use crate::syntax::NodeId;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -46,6 +48,59 @@ const FIRST: usize = 32;
 /// How many copies the calling thread makes for the others before it goes
 /// on alone.
 const COPIES: usize = 32;
+
+/// The definitions that nodes name, by [`ref_key`]. While several threads
+/// type bodies, their copies share what was named before.
+#[derive(Clone, Default)]
+pub(super) struct Refs {
+    shared: Option<Arc<FxMap<u64, u32>>>,
+    since: FxMap<u64, u32>,
+}
+
+impl Refs {
+    pub(super) fn get(&self, key: &u64) -> Option<&u32> {
+        let shared = || self.shared.as_ref()?.get(key);
+        self.since.get(key).or_else(shared)
+    }
+
+    pub(super) fn insert(&mut self, key: u64, def: u32) {
+        self.since.insert(key, def);
+    }
+
+    /// Takes all of them.
+    pub(super) fn take(&mut self) -> FxMap<u64, u32> {
+        let since = std::mem::take(&mut self.since);
+        let Some(shared) = self.shared.take() else {
+            return since;
+        };
+        let mut all = Arc::try_unwrap(shared).unwrap_or_else(|shared| (*shared).clone());
+        all.extend(since);
+        all
+    }
+
+    /// Lets the copies from here on share what there is.
+    fn share(&mut self) {
+        self.shared = Some(Arc::new(self.take()));
+    }
+
+    /// Ends the sharing.
+    fn rejoin(&mut self) {
+        self.since = self.take();
+    }
+}
+
+impl From<FxMap<u64, u32>> for Refs {
+    fn from(since: FxMap<u64, u32>) -> Self {
+        let shared = None;
+        Self { shared, since }
+    }
+}
+
+impl Extent for Refs {
+    fn extent(&self) -> u64 {
+        self.shared.as_ref().map_or(0, |shared| shared.extent()) + self.since.extent()
+    }
+}
 
 /// What a body typed ahead does besides adding to the end of a table.
 #[derive(Clone, Default)]
@@ -187,6 +242,7 @@ macro_rules! listed {
 }
 listed! {
     functions: FnRecord = out.functions;
+    initializers: InitRecord = out.initializers;
     facts: (u64, Fact) = out.facts;
     regions: RegionRecord = out.regions;
     openings: (u64, Opening) = out.openings;
@@ -235,6 +291,13 @@ impl Row for FnRecord {
     fn numbers(&mut self, to: &mut impl Numbers) {
         to.ty(&mut self.signature);
         to.ty(&mut self.body_signature);
+    }
+}
+
+impl Row for InitRecord {
+    fn numbers(&mut self, to: &mut impl Numbers) {
+        to.ty(&mut self.ty);
+        to.ty(&mut self.storage);
     }
 }
 
@@ -664,13 +727,13 @@ impl Results {
         self.listed.append(cx);
         let out = &mut cx.out;
         for (file, node, ty) in self.nodes {
-            out.node_types[file as usize][node as usize] = ty;
+            Arc::make_mut(&mut out.node_types[file as usize])[node as usize] = ty;
         }
         let locals = out.def_ty.stated();
         for (def, ty) in self.locals {
             locals[def as usize] = ty;
         }
-        cx.refs.extend(self.refs);
+        cx.refs.since.extend(self.refs);
         out.const_uses.extend(self.const_uses);
         out.use_needs.extend(self.use_needs);
         out.use_sigs.extend(self.use_sigs);
@@ -770,8 +833,7 @@ fn census(cx: &Cx<'_>) -> Census {
 
 impl<'a> Ahead<'a> {
     fn copy(&self) -> Copy<'a> {
-        let latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
-        let latest = latest.clone();
+        let latest = Arc::clone(&self.latest.lock().unwrap_or_else(PoisonError::into_inner));
         let mut cx = (*latest).clone();
         cx.ahead = Some(Box::default());
         let mut copies = self.copies.lock().unwrap_or_else(PoisonError::into_inner);
@@ -786,8 +848,8 @@ impl<'a> Ahead<'a> {
 
     /// Has the threads go on with the context `cx`, in which the bodies
     /// before `next` are typed.
-    fn publish(&self, cx: &Cx<'a>, next: u32) {
-        let mut cx = cx.clone();
+    fn publish(&self, cx: &mut Cx<'a>, next: u32) {
+        let mut cx = cx.clone_for_ahead();
         cx.leaks.next = next;
         *self.latest.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(cx);
     }
@@ -798,6 +860,19 @@ impl Copy<'_> {
         let cx = &mut self.cx;
         let start = Start::of(cx);
         let typed = cx.check_item(&mut self.scratch, def);
+        self.finish(start, typed)
+    }
+
+    fn initializer(&mut self, def: u32) -> Body {
+        let cx = &mut self.cx;
+        let start = Start::of(cx);
+        cx.out.library_types.body = cx.out.types.len() as u32;
+        let typed = super::body::check_initializer(cx, &mut self.scratch, def);
+        self.finish(start, typed)
+    }
+
+    fn finish(&mut self, start: Start, typed: Result<(), TypeError>) -> Body {
+        let cx = &mut self.cx;
         let notes = cx.ahead.as_deref_mut().map(std::mem::take);
         let notes = notes.unwrap_or_default();
         let lints = (cx.deprecated.as_mut()).map_or(Vec::new(), SiteLints::take);
@@ -854,7 +929,8 @@ impl<'a> Cx<'a> {
         let Some(&next) = rest.first() else {
             return Ok(());
         };
-        let mut latest = self.clone();
+        self.refs.share();
+        let mut latest = self.clone_for_ahead();
         latest.leaks.next = next;
         let ahead = Ahead {
             latest: Mutex::new(Arc::new(latest)),
@@ -863,14 +939,15 @@ impl<'a> Cx<'a> {
         };
         let k = self.k;
         let mut copies = 0;
-        in_order(
+        let res = in_order(
             threads,
             rest.len(),
             || None,
             |copy: &mut Option<Copy<'a>>, at, body: &mut Option<Body>| {
                 let def = rest[at];
                 if k.defs[def as usize].kind == DefKind::Function && !ahead.alone.load(Relaxed) {
-                    let typed = copy.get_or_insert_with(|| ahead.copy()).body(def);
+                    let c = copy.get_or_insert_with(|| ahead.copy());
+                    let typed = c.body(def);
                     if !typed.kept {
                         *copy = None;
                     }
@@ -912,7 +989,102 @@ impl<'a> Cx<'a> {
                 }
                 Ok(())
             },
-        )
+        );
+        drop(ahead);
+        self.refs.rejoin();
+        res
+    }
+
+    /// Types the constant and static initializers `defs` on several threads.
+    pub(super) fn check_initializers_ahead(
+        &mut self,
+        scratch: &mut Scratch,
+        defs: &[u32],
+        (threads, report): (Threads, &mut Report<'_>),
+    ) -> Result<(), TypeError> {
+        let (first, rest) = defs.split_at(defs.len() / FIRST);
+        for &def in first {
+            if !self.anon.checked.contains_key(&def) {
+                self.out.library_types.body = self.out.types.len() as u32;
+                let checked = super::body::check_initializer(self, scratch, def);
+                report(self).and(checked)?;
+                self.anon.checked.insert(def, ());
+            }
+        }
+        let Some(&next) = rest.first() else {
+            return Ok(());
+        };
+        self.refs.share();
+        let mut latest = self.clone_for_ahead();
+        latest.leaks.next = next;
+        let ahead = Ahead {
+            latest: Mutex::new(Arc::new(latest)),
+            copies: Mutex::default(),
+            alone: AtomicBool::new(false),
+        };
+        let mut copies = 0;
+        let res = in_order(
+            threads,
+            rest.len(),
+            || None,
+            |copy: &mut Option<Copy<'a>>, at, body: &mut Option<Body>| {
+                let def = rest[at];
+                if !ahead.alone.load(Relaxed) {
+                    let c = copy.get_or_insert_with(|| ahead.copy());
+                    if c.cx.anon.checked.contains_key(&def) {
+                        *body = None;
+                        return;
+                    }
+                    let typed = c.initializer(def);
+                    if !typed.kept {
+                        *copy = None;
+                    }
+                    *body = Some(typed);
+                }
+            },
+            |at, body| {
+                let def = rest[at];
+                let mut body = body.take();
+                if self.anon.checked.contains_key(&def) {
+                    return Ok(());
+                }
+                if !self.leaks.early.contains_key(&def)
+                    && let Some(body) = &mut body
+                    && self.settle(&ahead, body)
+                {
+                    self.anon.checked.insert(def, ());
+                    return report(self);
+                }
+                let numbers = census(self).numbers;
+                let closures = self.out.closures.recs.len();
+                self.out.library_types.body = self.out.types.len() as u32;
+                let checked = super::body::check_initializer(self, scratch, def);
+                report(self).and(checked)?;
+                self.anon.checked.insert(def, ());
+                let Some(body) = body else {
+                    return Ok(());
+                };
+                if body.kept {
+                    let mut all = ahead.copies.lock().unwrap_or_else(PoisonError::into_inner);
+                    all[body.copy].typed_again(&mut self.out.types, &body.types);
+                }
+                let imports = |cx: &Self| {
+                    let new = &cx.out.closures.recs[closures..];
+                    new.iter().any(|rec| rec.origin.is_some())
+                };
+                if numbers != census(self).numbers || imports(self) {
+                    copies += 1;
+                    match copies <= COPIES {
+                        true => ahead.publish(self, def + 1),
+                        false => ahead.alone.store(true, Relaxed),
+                    }
+                }
+                Ok(())
+            },
+        );
+        drop(ahead);
+        self.refs.rejoin();
+        res
     }
 
     /// Takes over what `body` left on its thread. Returns false, with
@@ -1108,6 +1280,48 @@ pub const fn size@() -> usize { @ + 1 }
         assert!(one.starts_with(&format!("{wrong}: ")), "{one}");
         for threads in [2, 5] {
             assert_eq!(error(Threads::exactly(threads)), one);
+        }
+    }
+
+    #[test]
+    fn initializers_ahead_and_first_error_match_one_thread() {
+        use std::fmt::Write;
+        let mut src = String::from(
+            "pub struct Card { pub a: usize, pub b: u32, pub name: &'static str }\n\
+             pub const BASE: Card = Card { a: 7, b: 11, name: \"base\" };\n",
+        );
+        for i in 0..80usize {
+            let _ = writeln!(
+                src,
+                "pub const C{i}: usize = {i} * 3 + 1;\n\
+                 pub static S{i}: Card = Card {{ a: C{i}, b: {i}u32, ..BASE }};"
+            );
+        }
+        let sizes = |threads| {
+            let typed = typed(&src, threads).expect("initializers type");
+            let mut sizes = Vec::new();
+            typed.sizes(&mut sizes);
+            let types = &typed.types;
+            let kinds: Vec<_> = (0..types.len() as TyId).map(|ty| types.kind(ty)).collect();
+            (sizes, kinds)
+        };
+        let one = sizes(Threads::ONE);
+        for threads in [2, 5] {
+            let several = sizes(Threads::exactly(threads));
+            assert_eq!(one.0, several.0, "sizes with {threads} threads");
+            assert!(one.1 == several.1, "types with {threads} threads");
+        }
+        let bad = src
+            .replace("C55: usize = 55 * 3 + 1;", "C55: usize = true;")
+            .replace("C60: usize = 60 * 3 + 1;", "C60: usize = 'x';");
+        let err_one = typed(&bad, Threads::ONE).err().expect("type error");
+        let at = bad.find("true;").expect("first error");
+        assert!(err_one.starts_with(&format!("{at}: ")), "{err_one}");
+        for threads in [2, 5] {
+            assert_eq!(
+                typed(&bad, Threads::exactly(threads)).err().unwrap(),
+                err_one
+            );
         }
     }
 }
