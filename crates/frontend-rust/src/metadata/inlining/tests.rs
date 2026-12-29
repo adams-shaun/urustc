@@ -41,7 +41,13 @@ fn only_a_body_that_can_be_expanded_is_worth_another_encoding() {
         crate::bodies::Edges::None,
     );
     let without = (None, &Default::default());
-    let (bodies, _) = crate::bodies::build_crate_with(expanded, &typed, None, without, views);
+    let (bodies, _) = crate::bodies::build_crate_with(
+        (&expanded.krate, &expanded.state),
+        &typed,
+        None,
+        without,
+        views,
+    );
     let count = bodies.bodies.len();
     let first = |wanted: &dyn Fn(BodyKind, &str) -> bool| {
         let found = bodies.bodies.iter().position(|body| {

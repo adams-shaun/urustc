@@ -12,7 +12,7 @@ use crate::expand::Expanded;
 use crate::lints::linkage::Linkage;
 use crate::lints::{self, Linter};
 use crate::loans;
-use crate::lower::LResult;
+use crate::lower::{self, LResult};
 use crate::lowered::Program;
 use crate::lowered::convert::{self, Bodies};
 use crate::metadata::asked::Asked;
@@ -83,7 +83,9 @@ pub(super) fn compile(
     // Promotion reads the attribute contracts' promotable `const fn`s.
     if let Some(linter) = &checked_linter {
         typed.promotable = linter.promotable.clone();
-        checking::settle_tracked(k, linter, &mut typed);
+        lower::settle_roles(k, &mut typed, &linter.tracked, |name| {
+            linter.roles.lang_item(name)
+        });
     }
     checking::between(
         expanded,
@@ -136,7 +138,7 @@ pub(super) fn compile(
         let extended = retained.as_ref().map(|r| r.extended());
         let (outline, edges) = checking::body_forms(view, expanded, request.wants.metadata);
         let (mut built, lints) = bodies::build_crate_with(
-            expanded,
+            (k, &expanded.state),
             &typed,
             coercions.as_ref(),
             (extended.as_ref(), &promoted),

@@ -23,6 +23,7 @@ mod adapter;
 mod aggr;
 mod ahead;
 mod allocshim;
+pub(crate) mod alone;
 mod apart;
 mod arith;
 mod asm;
@@ -102,7 +103,7 @@ mod views;
 mod wide;
 mod x86vector;
 
-pub use caller::{Sites, reified_tracked};
+pub use caller::{Sites, reified_tracked, settle_roles};
 pub use declintrinsic::{caller_location, declared_intrinsic, intrinsic_decl};
 pub use evalselect::is_eval_select;
 pub use runtime::RUNTIME_PANICS;
@@ -517,16 +518,17 @@ pub fn entry(
     })
 }
 
-/// Lowers the crate rooted at the unit's `main` and exported functions.
-pub fn lower_crate(
-    k: &Crate,
-    typed: &Typed,
-    b: &Bodies,
-    unit: &Unit<'_>,
-    promoted: &FxMap<u64, ()>,
-    plan: &crate::drops::Plan,
-    (mono, frames): (&crate::monomorphization::Mono, &crate::frames::Frames),
-) -> LResult<Program> {
+/// The state before anything of the program is lowered, and the definitions
+/// with an initializer body in their order.
+pub(super) fn begin<'a>(
+    k: &'a Crate,
+    typed: &'a Typed,
+    b: &'a Bodies,
+    unit: &Unit<'a>,
+    promoted: &'a FxMap<u64, ()>,
+    plan: &'a crate::drops::Plan,
+    (mono, frames): (&'a crate::monomorphization::Mono, &'a crate::frames::Frames),
+) -> (Lower<'a>, Vec<u32>) {
     let mut body_of = vec![NONE; k.defs.len()];
     let mut init_of = vec![NONE; k.defs.len()];
     let mut closure_body = vec![NONE; typed.closures.recs.len()];
@@ -566,7 +568,7 @@ pub fn lower_crate(
         with_statics.push(def);
     }
     with_statics.sort_unstable();
-    let mut lower = Lower {
+    let lower = Lower {
         k,
         typed,
         b,
@@ -628,6 +630,20 @@ pub fn lower_crate(
         early: None,
         given: Default::default(),
     };
+    (lower, initialized)
+}
+
+/// Lowers the crate rooted at the unit's `main` and exported functions.
+pub fn lower_crate(
+    k: &Crate,
+    typed: &Typed,
+    b: &Bodies,
+    unit: &Unit<'_>,
+    promoted: &FxMap<u64, ()>,
+    plan: &crate::drops::Plan,
+    (mono, frames): (&crate::monomorphization::Mono, &crate::frames::Frames),
+) -> LResult<Program> {
+    let (mut lower, initialized) = begin(k, typed, b, unit, promoted, plan, (mono, frames));
     lower.p.symbols.instances = mono.instances.iter().map(|i| (i.def, i.index)).collect();
     // An imported function's instance takes its provider's symbol.
     for i in &mono.instances {

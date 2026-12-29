@@ -41,7 +41,7 @@ const INVALID_FUNCTION: &str = "constant function pointer does not address a fun
 const INVALID_TABLE: &str = "constant object pointer has no vtable";
 const INVALID_TEXT: &str = "constant string is not valid UTF-8";
 /// Only of a compiler with less memory than the target.
-const LONG_TEXT: &str = "constant string is too long for this compiler to check";
+pub(super) const LONG_TEXT: &str = "constant string is too long for this compiler to check";
 const UNINIT: &str = "constant uses uninitialized bytes";
 const CYCLIC_UNINIT: &str = "cyclic reference uses uninitialized bytes";
 const CYCLIC_POINTER: &str = "cyclic numeric reference uses symbolic pointer bytes";

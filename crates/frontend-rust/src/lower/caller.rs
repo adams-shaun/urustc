@@ -53,6 +53,33 @@ impl<'a> Sites<'a> {
     }
 }
 
+/// Settles what lowering asks of a typed crate's language items, `own`
+/// ones or its graph's: caller tracking, with the attributed and inherited
+/// tracked functions (`tracked` are the attributed) and the `Location`
+/// type, the drop glue function and the runtime's panic functions.
+pub fn settle_roles(
+    k: &crate::names::Crate,
+    typed: &mut crate::types::Typed,
+    tracked: &crate::names::FxMap<u32, ()>,
+    own: impl Fn(&str) -> Option<u32>,
+) {
+    let role =
+        |name: &str| own(name).or_else(|| k.imported.source_role(crate::metadata::LANG_ROLE, name));
+    typed.settle_tracked(k, tracked, role("panic_location"));
+    typed.drop_glue = role("drop_glue").unwrap_or(NONE);
+    typed.runtime_panics = super::RUNTIME_PANICS
+        .iter()
+        .map(|name| role(name).unwrap_or(NONE))
+        .collect();
+    // A client of hosted libraries calls their compiled panics, which it
+    // names nowhere else.
+    if k.hosted {
+        for def in typed.runtime_panics.clone() {
+            typed.demand_member(def);
+        }
+    }
+}
+
 /// A location's site outside the profile: no `Location` struct of the
 /// expected shape, or no recorded position.
 const NO_LOCATION: &str = UNSUPPORTED;

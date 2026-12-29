@@ -163,6 +163,18 @@ of [a local, a field or an array's elements](../../validation/suite/rust-constan
 Unless a cast changed the pointee, the storage has the type that the pointer names.
 Bytes that were never written are an error when the slice reads them.
 
+[A length or discriminant](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-lengths-the-machine-knows/main.rs)
+may use whatever a constant item may, such as `(a, b) = (b, a + b)` or
+`Location::caller()`. Do not write each operation twice for this. The
+evaluator that runs while the crate is typed can stop at one it does not know
+and leave the value to the machine of the items. First find what the value can
+depend on: the bodies it calls, the fields of the types they name, and the
+members of the impls they can select. Check these early, then lower and run
+them alone. A dependency that needs this very value is a cycle. A fault of the
+machine is the program's; only what the machine does not know either leaves the
+first error. An expression that names a parameter of the function around it has
+no value, so it never goes there.
+
 The value of `needs_drop::<T>()` depends on impls that no path names. A
 [length in a struct or a static's type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-destructors-in-lengths/main.rs)
 is evaluated before the impls are checked: find the crate's `Drop` impls when

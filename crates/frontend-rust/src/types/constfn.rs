@@ -161,28 +161,30 @@ pub fn is_const_fn(k: &Crate, typed: &Typed, def: u32) -> bool {
     declared || const_member(typed, def)
 }
 
-/// Const-checks typed `const fn` `def`'s body (`body` in `file`) as the
-/// constant machine first runs it: the reference checks a body an
-/// evaluation runs before running it, in every view and ahead of later
-/// bodies' errors (`if b { rt() } else { 5 }` evaluated at `false` is
-/// the non-const call).
-pub(super) fn check_on_entry(
-    (k, typed, expansion): (&Crate, &Typed, &crate::expand::State),
-    index: Option<&FxMap<u64, (u32, u32)>>,
-    (file, def, body): (u32, u32, NodeId),
-) -> Result<(), TypeError> {
-    if typed.traits.unchecked_const.contains_key(&def) {
-        return Ok(());
+impl super::Cx<'_> {
+    /// Const-checks typed `const fn` `def`'s body (`body` in `file`) as an
+    /// evaluation first runs it: the reference checks a body an evaluation
+    /// runs before running it, in every view and ahead of later bodies'
+    /// errors (`if b { rt() } else { 5 }` evaluated at `false` is the
+    /// non-const call).
+    pub(super) fn const_check(&self, file: u32, def: u32, body: NodeId) -> Result<(), TypeError> {
+        if self.anon.const_checked.borrow().contains_key(&def) {
+            return Ok(());
+        }
+        if !self.out.traits.unchecked_const.contains_key(&def) {
+            let check = Check {
+                k: self.k,
+                typed: &self.out,
+                expansion: self.expansion,
+                file,
+                owner: def,
+                index: self.anon.early.as_ref().map(|e| &e.index),
+            };
+            check.const_body(body, &mut Vec::new(), &mut Vec::new())?;
+        }
+        self.anon.const_checked.borrow_mut().insert(def, ());
+        Ok(())
     }
-    let check = Check {
-        k,
-        typed,
-        expansion,
-        file,
-        owner: def,
-        index,
-    };
-    check.const_body(body, &mut Vec::new(), &mut Vec::new())
 }
 
 struct Check<'a> {

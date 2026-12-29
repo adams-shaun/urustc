@@ -110,7 +110,7 @@ pub(super) const SHIFT: &str = "constant shift amount is out of range";
 /// `MIN % -1` (`MIN / -1` is an overflow).
 const REMAINDER: &str = "constant signed division overflows";
 const OUT_OF_BOUNDS: &str = "constant index is out of bounds";
-const TEXT_PATTERN: &str = "constant text pattern execution is not implemented";
+pub(super) const TEXT_PATTERN: &str = "constant text pattern execution is not implemented";
 const MUTABLE_STATIC: &str = "constant execution cannot read mutable static storage";
 /// A constant's read of a static with interior mutability.
 const INTERIOR: &str = "constant execution cannot read interior-mutable static storage";

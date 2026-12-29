@@ -768,6 +768,19 @@ impl Cx<'_> {
         })
     }
 
+    /// Makes the impls of every trait the crate implements ready.
+    pub(super) fn ready_every_trait(&mut self) -> TResult<()> {
+        self.impls_naming(crate::names::NONE);
+        let by_trait = self.ready.by_trait.as_ref();
+        let mut traits: Vec<u32> = by_trait
+            .into_iter()
+            .flat_map(FxMap::keys)
+            .copied()
+            .collect();
+        traits.sort_unstable();
+        traits.into_iter().try_for_each(|t| self.ready_trait(t))
+    }
+
     /// Maps each member of ready trait impl `at`'s trait to the impl's own
     /// of its name, which the impl check then does with its checks.
     pub(super) fn name_members(&mut self, at: u32) {

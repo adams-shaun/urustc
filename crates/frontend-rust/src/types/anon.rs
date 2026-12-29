@@ -26,7 +26,8 @@ use super::extent::census;
 use crate::memo::Shared;
 
 use super::body::{self, Scratch};
-use super::discr::{CYCLE, Dep, NOT_CONSTANT, Solved, Value};
+use super::bymachine::Answer;
+use super::discr::{CYCLE, Dep, NOT_CONSTANT, Solved, Value, is_machine_value};
 use super::ty::{TyId, TyKind};
 use super::{Cx, TResult, TypeError};
 
@@ -88,7 +89,7 @@ pub struct AnonState {
     /// Whether the impl headers are declared (the semantic view checks
     /// aggregate defaults after them).
     pub headers_done: bool,
-    solved: Solved,
+    pub solved: Solved,
     /// The fact index, from the first argument evaluation until the
     /// final sort.
     pub early: Option<EarlyFacts>,
@@ -105,7 +106,7 @@ pub struct AnonState {
     /// the last solve ([`Cx::demand_const_body`]).
     pub missing_import: Shared<Option<u32>>,
     /// The `const fn`s whose bodies the constant machine const-checked
-    /// before first running them ([`super::constfn::check_on_entry`]).
+    /// before first running them ([`super::Cx::const_check`]).
     pub const_checked: Shared<FxMap<u32, ()>>,
     /// Per `const fn` the machine called, the unit variants its body
     /// casts directly ([`super::Cx::body_cast_variants`]).
@@ -126,6 +127,11 @@ pub struct AnonState {
     /// expression without a scope of its own (the associated paths
     /// check privacy there).
     pub module: Option<u32>,
+    /// Whether the context is a copy with one constant for the machine
+    /// ([`super::bymachine`]).
+    pub alone: bool,
+    /// The expressions whose reach is being found for the machine.
+    pub handed: FxMap<u64, ()>,
     /// Which of the range pattern family's language items (`RangeMin`,
     /// `RangeMax`, `RangeSub`) a range pattern type's ends may owe the
     /// crate or its source core declares, found at the first one
@@ -143,7 +149,7 @@ census!(AnonState {
     nested: solved;
     guarded: values open nesting too_deep failed checked const_typed checking declared forced
         headers_done early facts_sorted missing missing_import const_checked cast_deps
-        missing_fields missing_drops lifetimes depth module range_family module_spans;
+        missing_fields missing_drops lifetimes depth module alone handed range_family module_spans;
 });
 
 /// The nesting of an aggregate const argument's value term, and the
@@ -272,7 +278,7 @@ impl Cx<'_> {
             self.anon_eval_proofs(file, expr);
         }
         let evaluated_from = self.ready.order.len();
-        let value = self.early_value(Dep::Anon(file, expr.index()))?;
+        let value = self.checked_value(file, expr, ty)?;
         // When the argument's evaluation readies impls beyond those its
         // typing did, the reference validates all of them in definition
         // order (`v3-default-override-breaks-cycle`: the default's
@@ -285,6 +291,23 @@ impl Cx<'_> {
         match self.value_bits(ty, value, 0) {
             Some(bits) => Ok(self.out.types.const_value(ty, bits)),
             None => Err(self.error(file, expr, NOT_CONSTANT)),
+        }
+    }
+
+    /// The value of typed const argument expression `expr` of type `ty`: the
+    /// evaluator's, or the constant machine's where the evaluator does not
+    /// know an operation.
+    fn checked_value(&mut self, file: u32, expr: NodeId, ty: TyId) -> TResult<Value> {
+        let error = match self.early_value(Dep::Anon(file, expr.index())) {
+            Err(error) if is_machine_value(error.message) => error,
+            value => return value,
+        };
+        match self.machine_value((file, expr), ty) {
+            Answer::Value(bits) => Ok(super::bymachine::scalar(ty, bits)),
+            // The same fault stays where the evaluator found it.
+            Answer::Fault(fault) if fault.message == error.message => Err(error),
+            Answer::Fault(fault) | Answer::Stopped(fault) => Err(fault),
+            Answer::None => Err(error),
         }
     }
 
@@ -439,7 +462,7 @@ impl Cx<'_> {
     }
 
     /// Evaluates `root`, checking the bodies its dependencies need.
-    fn early_value(&mut self, root: Dep) -> TResult<Value> {
+    pub(super) fn early_value(&mut self, root: Dep) -> TResult<Value> {
         let mut solved = std::mem::take(&mut self.anon.solved);
         let mut resume = false;
         let result = loop {
@@ -533,7 +556,7 @@ impl Cx<'_> {
     /// discriminants, for an argument's evaluation, with the unchecked
     /// bodies its static dependencies read (a chain at once, not one per
     /// solve).
-    fn check_dependency(&mut self, def: u32) -> TResult<()> {
+    pub(super) fn check_dependency(&mut self, def: u32) -> TResult<()> {
         if self.anon.checking.contains_key(&def) {
             if self.const_owner(def).is_some() {
                 return Err(self.initializer_cycle(def));

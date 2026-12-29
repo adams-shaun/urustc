@@ -75,7 +75,7 @@ fn lowered(
     )
     .map_err(|e| format!("{}: {}", e.offset, e.message))?;
     let (mut bodies, _) = crate::bodies::build_crate_with(
-        expanded,
+        (k, &expanded.state),
         &typed,
         None,
         (None, &Default::default()),
@@ -129,6 +129,7 @@ fn lowered(
             provided: &[],
             start: None,
             checked_only: false,
+            constant: crate::names::NONE,
         },
     )
     .map_err(located)?;

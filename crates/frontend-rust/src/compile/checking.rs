@@ -7,7 +7,6 @@ use crate::drops::Plan;
 use crate::expand::Expanded;
 use crate::lints::{self, LResult, LintError, Linter, unsafeops};
 use crate::loans;
-use crate::names::Crate;
 use crate::regions;
 use crate::sysroot::{self, deprecation, deprecation::Deprecations};
 use crate::types::{self, TResult, TypeError, Typed};
@@ -61,37 +60,6 @@ pub(super) fn declarations(
     lints::editions::check_or_patterns(linter)?;
     lints::editions::check_legacy_syntax(linter)?;
     Ok(Some(found).filter(|found| deprecation::any(linter.k, found)))
-}
-
-/// Caller tracking: the attributed and inherited tracked functions and
-/// the `Location` type, the crate's or its graph's; the drop glue
-/// function and the runtime's panic functions, likewise.
-pub(super) fn settle_tracked(k: &Crate, linter: &Linter<'_>, typed: &mut Typed) {
-    let location = linter.roles.lang_item("panic_location");
-    let location = location.or_else(|| {
-        k.imported
-            .source_role(crate::metadata::LANG_ROLE, "panic_location")
-    });
-    typed.settle_tracked(k, &linter.tracked, location);
-    let role = |name: &str| {
-        linter
-            .roles
-            .lang_item(name)
-            .or_else(|| k.imported.source_role(crate::metadata::LANG_ROLE, name))
-            .unwrap_or(crate::names::NONE)
-    };
-    typed.drop_glue = role("drop_glue");
-    typed.runtime_panics = crate::lower::RUNTIME_PANICS
-        .iter()
-        .map(|name| role(name))
-        .collect();
-    // A client of hosted libraries calls their compiled panics, which it
-    // names nowhere else.
-    if k.hosted {
-        for def in typed.runtime_panics.clone() {
-            typed.demand_member(def);
-        }
-    }
 }
 
 /// Types the crate with typing's lint callbacks, returning the linter

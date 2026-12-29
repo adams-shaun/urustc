@@ -607,6 +607,9 @@ pub struct Roots<'a> {
     pub start: Option<StartRoot>,
     /// Whether the start function's `main` is only checked and no root.
     pub checked_only: bool,
+    /// The definition that names a constant to evaluate alone, or [`NONE`]
+    /// ([`crate::lower::alone`]).
+    pub constant: u32,
 }
 
 /// Selects and builds the concrete instances demanded from the roots.
@@ -628,6 +631,7 @@ pub fn instantiate(
         provided,
         start,
         checked_only,
+        constant,
     }: Roots<'_>,
 ) -> LResult<Mono> {
     let mut own = None;
@@ -815,6 +819,9 @@ pub fn instantiate(
     };
     if checked_only && let Some(start) = start {
         walk.main_result(start)?;
+    }
+    if constant != NONE {
+        walk.walk(walk.init_of[constant as usize])?;
     }
     for (n, &root) in roots.iter().enumerate() {
         let at = walk.body(root)?;

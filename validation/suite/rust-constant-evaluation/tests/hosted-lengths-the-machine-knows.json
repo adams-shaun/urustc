@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-lengths-the-machine-knows/main.rs",
+  "source_sha256": "0a0342ce04003227e41e156587a36bab90cc5802b9ad6053c66e813a548f0022",
+  "opponents": [
+    {
+      "cfg": "PANICS",
+      "oracle": "constant evaluation panicked: a is smaller"
+    },
+    {
+      "cfg": "OVERFLOWS",
+      "oracle": "constant integer arithmetic overflows or divides by zero"
+    },
+    {
+      "cfg": "CALLS",
+      "oracle": "non-const calls are not allowed in constant initializers"
+    },
+    {
+      "cfg": "CYCLE",
+      "oracle": "cycle in nominal field dependencies"
+    },
+    {
+      "cfg": "PARAMETER",
+      "oracle": "constant expression cannot use an enclosing generic parameter"
+    },
+    {
+      "cfg": "OUTSIDE",
+      "oracle": "constant index is out of bounds"
+    },
+    {
+      "cfg": "UNSUITED",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "8 7\nLow 9 High 90\n3 0\n[0, 0, 120]\n4 24\n186\ninside edge outside\n"
+}

@@ -55,6 +55,7 @@ pub(super) fn expand_crate(
     if request.unwind {
         config.set_unwind();
     }
+    config.wrapping = request.wrapping;
     let procedural = &request.procedural;
     if procedural.crate_name.is_some() || !procedural.externs.is_empty() {
         config.procedural = Some(std::sync::Arc::new(procedural.clone()));

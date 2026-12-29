@@ -94,12 +94,23 @@ pub(super) const FAULTS: [&str; 19] = [
 ];
 
 /// Whether typing error `message` leaves a value to the constant
-/// machine: one outside the typer's evaluator ([`NOT_CONSTANT`]), or an
-/// imported constant without a published value ([`NO_INITIALIZER`],
+/// machine: one outside the typer's evaluator ([`NOT_CONSTANT`]), an
+/// operation or another crate's body that it does not run, bytes that it
+/// lost track of (a slice's `rotate_left` moves its elements in parts) or
+/// an imported constant without a published value ([`NO_INITIALIZER`],
 /// which lowering's machine evaluates from its template: core's
-/// `Duration::MAX` and `NonZero::<u8>::MAX` in runtime bodies).
+/// `Duration::MAX` and `NonZero::<u8>::MAX` in runtime bodies). What a
+/// type or a pattern needs is taken there at once
+/// ([`super::bymachine`]).
 pub(super) fn is_machine_value(message: &str) -> bool {
-    matches!(message, NOT_CONSTANT | NO_INITIALIZER)
+    matches!(
+        message,
+        NOT_CONSTANT
+            | NO_INITIALIZER
+            | super::constintrinsic::NOT_IMPLEMENTED
+            | super::constlayout::UNINIT
+            | crate::metadata::IMPORTED_BODY
+    )
 }
 
 /// The deepest expression nesting the evaluator walks.
@@ -326,6 +337,11 @@ impl Solved {
         }
     }
 
+    /// Settles `dep`, whose solve failed, on `value`.
+    pub(super) fn settle(&mut self, dep: Dep, value: Value) {
+        self.states.insert(dep, State::Done(value));
+    }
+
     /// Drops the open states the failed solves left, so a later demand
     /// evaluates them again (only those: early evaluations reopen after
     /// every stop, `constscale.py earlyargs`).
@@ -360,7 +376,11 @@ pub(super) fn fits(value: i128, int: IntTy, on: Platform) -> bool {
 impl Cx<'_> {
     /// Evaluates every enum's discriminants, in declaration order.
     pub fn discriminants(&mut self) -> TResult<Solved> {
-        let mut solved = Solved::default();
+        // A copy for the constant machine has those it needs.
+        let mut solved = match self.anon.alone {
+            true => std::mem::take(&mut self.anon.solved),
+            false => Solved::default(),
+        };
         for adt in 0..self.out.records.adts.len() {
             let a = self.out.records.adts[adt];
             if !a.is_enum || self.is_imported_enum(adt as u32) {
@@ -377,7 +397,12 @@ impl Cx<'_> {
                 }
             }
             for v in a.first..a.first + a.count {
-                self.demand_root(&mut solved, Dep::Variant(v))?;
+                let value = self.demand_root(&mut solved, Dep::Variant(v));
+                if value.is_err() {
+                    solved.reopen();
+                    let value = self.machine_dep(Dep::Variant(v), value)?;
+                    solved.settle(Dep::Variant(v), value);
+                }
             }
             let states = &solved.states;
             let mut seen: FxMap<u128, ()> = FxMap::default();

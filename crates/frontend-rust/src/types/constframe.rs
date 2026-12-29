@@ -779,15 +779,7 @@ impl Eval<'_, '_> {
             return fail();
         }
         // Its body is const-checked before its first run.
-        if !cx.anon.const_checked.borrow().contains_key(&def) {
-            super::constfn::check_on_entry(
-                (cx.k, &cx.out, cx.expansion),
-                cx.anon.early.as_ref().map(|e| &e.index),
-                (body_file, def, body),
-            )
-            .map_err(Stop::Fail)?;
-            cx.anon.const_checked.borrow_mut().insert(def, ());
-        }
+        cx.const_check(body_file, def, body).map_err(Stop::Fail)?;
         // Its body's direct variant casts are its dependencies, even in
         // an untaken branch (rustc builds their discriminants into its
         // MIR; `enum-dependency-readiness/skipped-cycle`).

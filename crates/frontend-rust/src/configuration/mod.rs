@@ -241,6 +241,9 @@ pub struct Config {
     pub edition: crate::edition::Edition,
     /// `--panic=unwind` (macro hosts): `cfg(panic = "unwind")`.
     pub unwind: bool,
+    /// Integer arithmetic wraps where nothing says otherwise
+    /// (`-C overflow-checks=off`).
+    pub wrapping: bool,
     /// The session's procedural-macro options.
     pub procedural: Option<std::sync::Arc<crate::expand::procedural::Options>>,
     /// The unit a rustc command line compiles.

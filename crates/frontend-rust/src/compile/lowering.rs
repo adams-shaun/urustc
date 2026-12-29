@@ -195,6 +195,7 @@ pub(super) fn lower_program(
             provided: &unit.provided.roots,
             start: entry.and_then(lower::Entry::start_root),
             checked_only,
+            constant: NONE,
         },
     )
     .and_then(|mono| {

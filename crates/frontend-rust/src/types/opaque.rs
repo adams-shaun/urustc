@@ -523,6 +523,11 @@ impl Typed {
         let mut changed = false;
         for id in 0..self.types.closures.len() {
             let shape = self.types.closures[id];
+            // One that the constant machine leaves aside has no captures
+            // yet ([`super::bymachine`]).
+            if shape.call == NONE {
+                continue;
+            }
             let (sig, call) = (self.reveal(shape.sig), self.reveal(shape.call));
             let fields = self.reveal_list(shape.fields);
             changed |= fields != shape.fields;

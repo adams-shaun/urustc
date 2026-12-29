@@ -7,7 +7,7 @@
 //! computes each demanded constant once, in use order, and the ranges
 //! receive their ranks before coverage runs.
 
-use super::discr::{Arena, Solved, Value};
+use super::discr::{Arena, Dep, Solved, Value};
 use super::select::{FieldSel, PField, Pat, PatKind, Range, ScalarClass};
 use super::ty::{TyId, TyKind};
 use super::{Cx, TResult, TypeError, UNSUPPORTED};
@@ -129,8 +129,8 @@ impl Cx<'_> {
     pub fn finish_pattern_ranges(&mut self, solved: &mut Solved) -> TResult<()> {
         let deferred = std::mem::take(&mut self.pattern_ranges);
         for d in &deferred {
-            let lo = self.end_rank(solved, d, d.lo)?;
-            let hi = self.end_rank(solved, d, d.hi)?;
+            let lo = self.end_rank(solved, d, (d.lo, &deferred))?;
+            let hi = self.end_rank(solved, d, (d.hi, &deferred))?;
             let Some(range) = bounds(lo, hi, d.exclusive, d.open) else {
                 return Err(self.error(d.file, d.node, EMPTY_RANGE));
             };
@@ -139,12 +139,18 @@ impl Cx<'_> {
         Ok(())
     }
 
-    fn end_rank(&mut self, solved: &mut Solved, d: &DeferredRange, end: CEnd) -> TResult<u128> {
+    /// The rank of `end` of range `d`, one of the `deferred`.
+    fn end_rank(
+        &mut self,
+        solved: &mut Solved,
+        d: &DeferredRange,
+        (end, deferred): (CEnd, &[DeferredRange]),
+    ) -> TResult<u128> {
         let def = match end {
             CEnd::Rank(rank) => return Ok(rank),
             CEnd::Const(def) => def,
         };
-        let bits = match self.constant(solved, def)? {
+        let bits = match self.pattern_constant(solved, def, (deferred, &[]))? {
             Value::Int(bits, _) => bits,
             Value::Bool(b) => u128::from(b),
             Value::Char(c) => u128::from(c),
@@ -155,6 +161,38 @@ impl Cx<'_> {
         d.class
             .rank(bits)
             .ok_or_else(|| self.error(d.file, d.node, NAN))
+    }
+}
+
+impl Cx<'_> {
+    /// The value of a pattern's constant `def`: the constant machine's, if
+    /// the evaluator leaves it one. The machine expands those of the
+    /// `deferred` ranges and constants that the bodies it runs have.
+    fn pattern_constant(
+        &mut self,
+        solved: &mut Solved,
+        def: u32,
+        (ranges, consts): (&[DeferredRange], &[DeferredConst]),
+    ) -> TResult<Value> {
+        let known = self.constant(solved, def);
+        if !matches!(&known, Err(error) if super::discr::is_machine_value(error.message)) {
+            return known;
+        }
+        solved.reopen();
+        self.pattern_ranges.extend_from_slice(ranges);
+        self.pattern_consts.extend_from_slice(consts);
+        let dep = match (def as usize) < self.k.defs.len() {
+            true => Dep::Def(def),
+            false => self.pattern_dep(def)?,
+        };
+        let value = self.machine_dep(dep, known);
+        if !ranges.is_empty() {
+            self.pattern_ranges.clear();
+        }
+        if !consts.is_empty() {
+            self.pattern_consts.clear();
+        }
+        value.inspect(|&value| solved.settle(dep, value))
     }
 }
 
@@ -182,7 +220,7 @@ impl Cx<'_> {
             let value = if d.def == NONE {
                 self.text_value(&mut solved.arena.borrow_mut(), d.file, d.lit)
             } else {
-                self.constant(solved, d.def)?
+                self.pattern_constant(solved, d.def, (&[], &deferred))?
             };
             let arena = solved.arena.borrow();
             let mut e = Expansion {

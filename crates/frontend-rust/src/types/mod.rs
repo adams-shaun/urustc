@@ -40,6 +40,7 @@ mod autotraits;
 mod body;
 mod boundinput;
 mod builtinwf;
+pub mod bymachine;
 mod callable;
 pub mod callee;
 mod calleeplace;

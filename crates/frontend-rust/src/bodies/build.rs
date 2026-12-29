@@ -33,7 +33,6 @@ use super::{
     Block, Bodies, BodyKind, BodyRecord, EndKind, Local, Place, Role, Rvalue, Stmt, StmtKind, Term,
 };
 use super::{ProjKind, Value, control::Arms};
-use crate::expand::Expanded;
 use crate::lints::Scope;
 use crate::lints::discard::{BodyLints, Discard};
 use crate::lints::underscore;
@@ -510,14 +509,14 @@ pub(super) struct Builder<'a> {
 /// destruction is built, and its promoted borrows' temporaries are not
 /// destroyed.
 pub fn build_crate_with(
-    expanded: &Expanded,
+    (k, expansion): (&Crate, &crate::expand::State),
     typed: &Typed,
     coercions: Option<&FxMap<u64, Coercion>>,
     (extended, promoted): (Option<&FxMap<u64, ()>>, &FxMap<u64, ()>),
     (drops, outline, edges): (bool, super::Outline, super::Edges),
 ) -> (Bodies, BodyLints) {
-    let mut builder = Builder::new(&expanded.krate, typed);
-    builder.expansion = Some(&expanded.state);
+    let mut builder = Builder::new(k, typed);
+    builder.expansion = Some(expansion);
     builder.coercions = coercions;
     builder.drops = drops && extended.is_some();
     builder.edges = edges;
@@ -553,7 +552,7 @@ pub fn build_crate_with(
     // like any typed body (rustc borrow-checks every one; the loan check
     // "check every typed body") and then dropped
     // ([`Bodies::drop_checked_only`]); its lints are not reported.
-    let anons = typed.anon_bodies(&expanded.krate);
+    let anons = typed.anon_bodies(k);
     if !anons.is_empty() {
         builder.out.checked_only = Some(super::Marks::of(&builder.out));
         let BodyLints {
@@ -562,7 +561,6 @@ pub fn build_crate_with(
             unbound,
         } = &builder.lints;
         let lints = (scopes.len(), discards.len(), unbound.len());
-        let k = &expanded.krate;
         let span = |file: u32, node: u32| {
             k.files[file as usize]
                 .ast

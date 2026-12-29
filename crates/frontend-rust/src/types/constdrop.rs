@@ -220,6 +220,10 @@ impl Cx<'_> {
             let Some((file, mutable, value)) = self.initializer_of(def) else {
                 continue;
             };
+            // One constant's copy has only the bodies it needs.
+            if self.anon.alone && !self.anon.checked.contains_key(&def) {
+                continue;
+            }
             let qualified = self.root_drops(layouts, &mut walk, (file, mutable, value))?;
             if self.looks_inside(def) {
                 walk.known.insert(def, qualified);
