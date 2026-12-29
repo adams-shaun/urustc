@@ -101,7 +101,8 @@ even if nothing is linked: [`kind` can follow the modifiers](../../validation/su
 `bundle`, `whole-archive` and `export-symbols` need `static`, and
 [no option or modifier](../../validation/suite/rust-crate-metadata/tests/spec/native-link-modifiers/cases.tsv)
 can be there twice. Keep the library, its kind and its modifiers in the crate's metadata, as
-the last link step needs them.
+the last link step needs them. On an [`extern "Rust"` block](../../validation/suite/rust-ffi/tests/spec/hosted-link-on-a-rust-block/main.rs)
+the attribute is `unused_attributes`, once for each block.
 [rust-cargo-builds](../rust-cargo-builds/README.md#libraries-for-c) gives them their effect.
 The unstable kind `link-arg` [hands the linker an argument](../../validation/suite/rust-ffi/tests/spec/hosted-link-arguments/main.rs)
 instead. Pass each one in its order, also one that comes again, for every program that

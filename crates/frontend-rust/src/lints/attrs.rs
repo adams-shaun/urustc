@@ -26,7 +26,7 @@ use crate::configuration::AttrEffect;
 use crate::lexer::{Token, TokenKind};
 use crate::literal::{self, Literal};
 use crate::names::{DefKind, FxMap, NONE, Ns, ScopeKind, walk};
-use crate::syntax::{ItemKind, Kind, NodeId, Shape};
+use crate::syntax::{Ast, ItemKind, Kind, NodeId, Shape};
 use crate::tree::{Forest, NodeKind};
 use crate::types::repr;
 
@@ -1064,9 +1064,30 @@ fn contracts(
     }
 }
 
+/// What to say of `#[diagnostic::WORD]` if the compiler does not know it or
+/// the crate does not request the feature that it needs.
+pub(super) fn unknown_diagnostic(
+    linter: &Linter<'_>,
+    file: u32,
+    word: &str,
+) -> Option<&'static str> {
+    let feature = match word {
+        "on_unimplemented" | "do_not_recommend" => return None,
+        "on_const" => "diagnostic_on_const",
+        "on_move" => "diagnostic_on_move",
+        "on_type_error" => "diagnostic_on_type_error",
+        "on_unknown" => "diagnostic_on_unknown",
+        "on_unmatched_args" => "diagnostic_on_unmatched_args",
+        "opaque" => "diagnostic_opaque",
+        _ => return Some(UNKNOWN_DIAGNOSTIC),
+    };
+    (!linter.requests(file, feature)).then_some(UNSTABLE_DIAGNOSTIC)
+}
+
 /// Whether the compiler knows `#[diagnostic::WORD]` at `at`, the crate
 /// requests the feature it needs, and it belongs on `def` (an item other
-/// than an implementation).
+/// than an implementation). For a rustc command line, where any syntax can
+/// have one, [`super::targets`] reports the first two.
 fn diagnostic_attribute(
     linter: &Linter<'_>,
     levels: &Levels,
@@ -1075,26 +1096,20 @@ fn diagnostic_attribute(
 ) -> LResult<()> {
     let kind = (def != NONE).then(|| linter.k.defs[def as usize].kind);
     let aggregate = matches!(kind, Some(DefKind::Struct | DefKind::Enum));
-    let (feature, belongs) = match word {
-        "do_not_recommend" => ("", false),
-        "on_const" => ("diagnostic_on_const", false),
-        "on_move" => ("diagnostic_on_move", aggregate),
-        "on_type_error" => ("diagnostic_on_type_error", aggregate),
-        "on_unknown" => (
-            "diagnostic_on_unknown",
-            matches!(kind, None | Some(DefKind::Module)),
-        ),
-        "on_unmatched_args" => ("diagnostic_on_unmatched_args", kind == Some(DefKind::Macro)),
-        "opaque" => ("diagnostic_opaque", kind == Some(DefKind::Macro)),
-        _ => {
-            let unknown = LintError::new(file, at, UNKNOWN_DIAGNOSTIC);
-            return linter.report(levels, Lint::UnknownDiagnosticAttributes, unknown);
-        }
-    };
-    if !feature.is_empty() && !linter.requests(file, feature) {
-        let unknown = LintError::new(file, at, UNSTABLE_DIAGNOSTIC);
-        return linter.report(levels, Lint::UnknownDiagnosticAttributes, unknown);
+    let hosted = linter.expanded.state.config.session.is_some();
+    if let Some(message) = unknown_diagnostic(linter, file, word) {
+        let unknown = LintError::new(file, at, message);
+        return match hosted {
+            true => Ok(()),
+            false => linter.report(levels, Lint::UnknownDiagnosticAttributes, unknown),
+        };
     }
+    let belongs = match word {
+        "on_move" | "on_type_error" => aggregate,
+        "on_unknown" => matches!(kind, None | Some(DefKind::Module)),
+        "on_unmatched_args" | "opaque" => kind == Some(DefKind::Macro),
+        _ => false,
+    };
     match belongs {
         true => Ok(()),
         false => {
@@ -1209,8 +1224,13 @@ fn declared_abi(k: &crate::names::Crate, def: u32) -> &str {
         ItemKind::ExternBlock { abi, .. } => abi,
         _ => return "Rust",
     };
+    abi_name(ast, &source.text, abi)
+}
+
+/// The name of the ABI that follows `extern`, C's if none does.
+pub(super) fn abi_name<'a>(ast: &'a Ast, src: &'a str, abi: Option<NodeId>) -> &'a str {
     match abi.map(|abi| ast.node(abi).kind) {
-        Some(Kind::Literal(lit)) => match ast.literal_value(&source.text, lit) {
+        Some(Kind::Literal(lit)) => match ast.literal_value(src, lit) {
             crate::literal::Literal::Str(name) => name,
             _ => "",
         },

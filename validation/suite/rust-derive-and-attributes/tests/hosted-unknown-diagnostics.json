@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-unknown-diagnostics/main.rs",
+  "source_sha256": "bd218a5a384a4007c240f501b5a66b51ed33ff8a1f9d707af20b92b4b443221c",
+  "opponents": [
+    {
+      "cfg": "on_impl",
+      "oracle": "unknown diagnostic attribute"
+    },
+    {
+      "cfg": "misspelled",
+      "oracle": "unknown diagnostic attribute"
+    },
+    {
+      "cfg": "both_names",
+      "oracle": "unknown diagnostic attribute"
+    }
+  ],
+  "stdout": "4 9\n5 0\n"
+}

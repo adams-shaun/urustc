@@ -218,7 +218,9 @@ function.
 
 Publish `#[must_use]` and its message for a trait too, not only for functions,
 structs and enums. A client that [discards](../../validation/suite/rust-crate-metadata/tests/spec/hosted-library-must-use-trait-reject/main.rs)
-an `impl Trait` result gets the lint of the trait.
+an `impl Trait` result gets the lint of the trait. Only the bounds of the value
+itself count: [`impl Service<Answer: Future>`](../../validation/suite/rust-crate-metadata/tests/spec/hosted-results-to-use/main.rs)
+is no future.
 
 When an imported function declares legacy const argument positions, a direct
 call without explicit generic arguments evaluates the marked operands as

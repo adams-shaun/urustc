@@ -49,6 +49,10 @@ jointness across host token conversions.
   `#[deprecated]` on an `impl` of a trait is `useless_deprecated`. Find the
   kind first, from the syntax and the block around it, then look it up. The
   lint has the level around the owner.
+- **Diagnostic attributes.** `diagnostic::` is a tool with a few names. Any
+  other name, or one whose feature the crate does not request, is a
+  [warning wherever it stands](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-unknown-diagnostics/main.rs),
+  `unknown_diagnostic_attributes`, and has no effect.
 - **Arguments.** Each builtin attribute also has a fixed form, for example a word,
   one string or a list of known words. Check [the form](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-attribute-arguments/main.rs)
   wherever the attribute may stand, even if nothing uses it. Most mistakes are

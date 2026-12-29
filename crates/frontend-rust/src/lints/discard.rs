@@ -17,6 +17,7 @@
 use super::{LResult, Levels, Lint, LintError, Linter, Scope};
 use crate::names::{DefKind, walk};
 use crate::syntax::{Kind, NodeId, UnOp};
+use crate::types::traits::TraitRef;
 use crate::types::{Typed, ty};
 
 /// A `;` statement's expression, or a pattern, in the body of `def`.
@@ -221,12 +222,14 @@ fn type_paths(
             None => false,
         },
         // An opaque type's published trait bounds likewise (rustc's
-        // opaque arm over its explicit item self bounds).
+        // opaque arm over its explicit item self bounds), not those of its
+        // associated types (`impl Service<Response: Future>`).
         ty::TyKind::Opaque { id, .. } => {
             let Some(decl) = typed.opaques.decls.get(id as usize) else {
                 return false;
             };
-            let roots: Vec<u32> = decl.refs.iter().map(|r| r.def).collect();
+            let own = |r: &&TraitRef| typed.types.list(r.targs).first() == Some(&decl.app);
+            let roots: Vec<u32> = decl.refs.iter().filter(own).map(|r| r.def).collect();
             match elaborated_must_use(linter, typed, roots) {
                 Some(message) => {
                     out.push(result_text(&message));

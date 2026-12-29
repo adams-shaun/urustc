@@ -16,7 +16,7 @@
 
 use std::borrow::Cow;
 
-use super::attrs::string_value;
+use super::attrs::{abi_name, string_value, unknown_diagnostic};
 use super::docattrs::{LayerKind, for_indexed_layers};
 use super::{LResult, Levels, Lint, LintError, Linter};
 use crate::attr::{AttrInput, AttrItem, AttrKind};
@@ -465,6 +465,7 @@ pub(super) fn suspects((ast, src): (&Ast, &str), file: u32, owner: NodeId) -> bo
             // Its options are read unless it is a comment.
             "doc" => list.is_some() || string_value(forest, src, at + 2, after).is_none(),
             "deprecated" if kinds & of(&[On::ImplConst, On::ImplTy]) != 0 => true,
+            "link" if is_rust_block(ast, src, owner) => true,
             "macro_export" if kinds & MACRO != 0 => {
                 is_macro_item(ast, owner) || super::forms::suspects(forest, word, at, after)
             }
@@ -498,6 +499,17 @@ pub(super) fn suspects((ast, src): (&Ast, &str), file: u32, owner: NodeId) -> bo
             }
             tool && forest.node(capture.first + 1).is_punct(Punct::Not) || suspect(at, after)
         })
+}
+
+/// Whether attributed node `owner` is an `extern "Rust"` block.
+fn is_rust_block(ast: &Ast, src: &str, owner: NodeId) -> bool {
+    match ast.node(owned(ast, owner)).kind {
+        Kind::Item(id) => match ast.item(id).kind {
+            ItemKind::ExternBlock { abi, .. } => abi_name(ast, src, abi) == "Rust",
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 /// Whether attributed node `owner` is a `macro` item, not a `macro_rules!`.
@@ -704,6 +716,7 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
         }
         reader.documentation(attrs)?;
         reader.exported(attrs)?;
+        reader.linked(attrs);
         if !reader.found.is_empty() {
             found.push((file, owner, reader.kind, reader.found));
         }
@@ -894,6 +907,11 @@ impl Reader<'_, '_> {
             return self.error(at, gate.1);
         }
         if tool == "diagnostic"
+            && let Some(message) = unknown_diagnostic(self.linter, self.file, name)
+        {
+            self.lint(Lint::UnknownDiagnosticAttributes, at, message);
+        }
+        if tool == "diagnostic"
             && let Some(rule) = diagnostic_rule(name)
             && self.kind & rule.allowed == 0
         {
@@ -976,6 +994,22 @@ impl Reader<'_, '_> {
                 Ok(())
             }
             _ => Ok(()),
+        }
+    }
+
+    /// Reports the first `#[link]` in `attrs` on an `extern "Rust"` block.
+    fn linked(&mut self, attrs: &[AttrEffect]) {
+        if !self.is(of(&[On::ForeignMod])) || !is_rust_block(self.ast, self.src, self.owner) {
+            return;
+        }
+        let forest = self.ast.attr_forest();
+        let link = attrs.iter().find(|effect| {
+            matches!(effect.attr.kind, AttrKind::Normal(item)
+                if item.path.is_word(forest, self.src, "link"))
+        });
+        if let Some(link) = link {
+            let message = "`#[link]` has no effect on an `extern` block of the Rust ABI";
+            self.lint(Lint::UnusedAttributes, link.attr.span.lo, message);
         }
     }
 

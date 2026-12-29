@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-results-to-use/guest.rs": "6b332742744f15ad00f1c48d75cd0cab93a20ebd9fb6b67adfcecb8525828918",
+    "spec/hosted-results-to-use/main.rs": "a52f9b19a526e720557440c78e79e15d27b55c9b984397db1f62b11967580154"
+  },
+  "guests": [
+    {
+      "name": "guest",
+      "edition": "2024",
+      "source": "spec/hosted-results-to-use/guest.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-results-to-use/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "iterator",
+      "oracle": "unused must_use result: iterators are lazy and do nothing unless consumed"
+    },
+    {
+      "cfg": "both",
+      "oracle": "unused must_use result: iterators are lazy and do nothing unless consumed"
+    },
+    {
+      "cfg": "boxed",
+      "oracle": "unused must_use result: iterators are lazy and do nothing unless consumed"
+    },
+    {
+      "cfg": "of_a_library",
+      "oracle": "unused must_use result: iterators are lazy and do nothing unless consumed"
+    }
+  ],
+  "stdout": "made 1\nlisted 2\nnumbers\nmade 3\nasked 3\nlisted 4\n3\n"
+}

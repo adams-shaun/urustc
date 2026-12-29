@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-link-on-a-rust-block/main.rs",
+  "source_sha256": "78de614835c27353dd60120c2aa4c3d023446fd5547dbcb78542cddac551d951",
+  "opponents": [
+    {
+      "cfg": "warned",
+      "oracle": "`#[link]` has no effect on an `extern` block of the Rust ABI"
+    },
+    {
+      "cfg": "kind",
+      "oracle": "malformed `link` attribute input"
+    }
+  ],
+  "stdout": "42\n"
+}
