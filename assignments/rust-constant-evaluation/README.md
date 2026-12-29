@@ -52,6 +52,9 @@ evaluating checked constant bodies, and inspecting the resulting values.
   is not promoted. Ask this of a type with parameters as well: a `T` or a
   `Cell<*const T>` that is part of the value counts, a `*const T` or a
   `PhantomData<Cell<T>>` does not.
+  Arithmetic that overflows is still promoted. The code around it makes the
+  check, so the promoted value wraps, and [the amount of a shift](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-promoted-shifts/main.rs)
+  is taken modulo the width.
   A [borrowed `const` block](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-const-block-promotion/main.rs)
   is a borrowed constant under the same rules: `&const { f() }` is `'static`
   in a function too, whatever computes the value.

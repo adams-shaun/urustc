@@ -1203,8 +1203,8 @@ impl Lower<'_> {
     }
 
     /// A binary operation on operands of type `t` with a `result`: the
-    /// machine's arithmetic is checked, a promoted value's wraps (its
-    /// overflow check is the code's).
+    /// machine's arithmetic is checked, a promoted value's wraps, and so
+    /// does the amount of its shift (its overflow check is the code's).
     pub(super) fn ev_binary(
         &self,
         op: BinOp,
@@ -1222,6 +1222,10 @@ impl Lower<'_> {
         let (bytes, signed) = self.int_shape(t).ok_or(Stop::Unsupported)?;
         let (sx, sy) = (sign_extend(x, bytes), sign_extend(y, bytes));
         let width = 8 * bytes;
+        let y = match op {
+            Shl | Shr if !checked => y & u128::from(width - 1),
+            _ => y,
+        };
         let out = match op {
             Add if !checked => x.wrapping_add(y),
             Sub if !checked => x.wrapping_sub(y),
@@ -1231,7 +1235,6 @@ impl Lower<'_> {
             Rem if !checked && signed => sx.wrapping_rem(sy) as u128,
             Div if !checked => x / y,
             Rem if !checked => x % y,
-            Shl | Shr if !checked && y >= u128::from(width) => return Err(Stop::Unsupported),
             // Checked arithmetic: an overflow or a zero divisor faults.
             Add | Sub | Mul | Div | Rem if signed => {
                 let (min, max) = (i128::MIN >> (128 - width), i128::MAX >> (128 - width));
