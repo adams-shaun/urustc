@@ -1368,6 +1368,27 @@ impl Cx<'_> {
         out
     }
 
+    /// The predicates of trait `def` on other types than its `Self`: `A` and
+    /// `Out` in `trait O<A: Copy>: B<Out: Copy>`. Naming `dyn O<u8, Out =
+    /// String>` does not prove them, using a member of it does. One on an
+    /// associated type of its own is that type's bound.
+    pub(super) fn trait_clauses(&self, def: u32) -> Vec<TraitRef> {
+        let traits = &self.out.traits;
+        let Some(&at) = traits.of_def.get(&def) else {
+            return Vec::new();
+        };
+        let term = traits.decls[at as usize].self_term;
+        (traits.preds_of(def).iter().map(|p| p.tref))
+            .filter(|p| {
+                let Some(&subject) = self.out.types.list(p.targs).first() else {
+                    return false;
+                };
+                let own = matches!(self.out.types.kind(subject), TyKind::Projection { owner, .. } if owner == def);
+                subject != term && !own
+            })
+            .collect()
+    }
+
     /// The goals a use of a member of trait `trait_def` proves for its
     /// trait in the semantic view (rustc's parent `predicates_of`,
     /// `result-user-trait`, `diamond-supertrait`): the trait's written

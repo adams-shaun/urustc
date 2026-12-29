@@ -67,7 +67,7 @@ impl Cx<'_> {
 
     /// The callable bounds `owner` declares, a trait's supertraits among
     /// them.
-    fn declared_callables(&mut self, owner: u32) -> Vec<Callable> {
+    pub(super) fn declared_callables(&mut self, owner: u32) -> Vec<Callable> {
         let mut bounds = self.callables.get(&owner).cloned().unwrap_or_default();
         if self.callable_supers.traits.contains(&owner) {
             bounds.extend(self.supertrait_bounds(owner));

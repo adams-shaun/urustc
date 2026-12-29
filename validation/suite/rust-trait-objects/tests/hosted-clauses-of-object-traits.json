@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-clauses-of-object-traits/main.rs",
+  "source_sha256": "b2368a8b271d1830a7030375061d0456fc712fd1a23c51f3a2bc412349b8f123",
+  "opponents": [
+    {
+      "cfg": "argument",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "constrained",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "by_path",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "marker",
+      "oracle": "`*const u8` cannot be sent between threads safely"
+    },
+    {
+      "cfg": "callable",
+      "oracle": "uses Self as a supertrait argument"
+    },
+    {
+      "cfg": "supertrait",
+      "oracle": "uses Self as a supertrait argument"
+    },
+    {
+      "cfg": "clause",
+      "oracle": "uses Self as a supertrait argument"
+    },
+    {
+      "cfg": "receiver",
+      "oracle": "uses Self as a supertrait argument"
+    }
+  ],
+  "stdout": "4 \"more\"\n[4, 4] [4, 4]\n(4, 5) (4, 5)\n"
+}

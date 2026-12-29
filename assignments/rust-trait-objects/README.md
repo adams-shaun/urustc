@@ -88,6 +88,12 @@ existing LowIR backend contract.
   opt-outs. By-value `Self` methods cannot be invoked through borrowed objects.
   Check a [written object type](../../validation/suite/rust-trait-objects/tests/spec/hosted-written-object-types/main.rs)
   too, behind a raw pointer or in a function pointer's signature.
+  A supertrait or clause may not take `Self` or a projection of it as an
+  argument, as in `trait Same: Source + PartialEq<Self::Item>`. An equality may
+  name them, and `trait Twice: Source<Item: Copy>` does not make `Self` sized.
+- Naming `dyn Twice<Item = String>` proves nothing about `String`. Where a
+  method of `Twice` is called on the object, prove
+  [what the trait's header says of other types than `Self`](../../validation/suite/rust-trait-objects/tests/spec/hosted-clauses-of-object-traits/main.rs).
 - Prove concrete-to-object coercions and object upcasts through the ordinary
   trait, equality and lifetime machinery. Upcasts require the principal's own
   supertrait evidence; an unrelated implementation for an object is insufficient.

@@ -266,7 +266,8 @@ impl Body<'_, '_> {
     /// `trait_def` under the trait's arguments `targs` (`Self` first) and
     /// the semantic view's trait lifetimes `regions`: `Self: Trait`, and
     /// in that view the trait's own predicates around it
-    /// ([`Cx::member_trait_preds`]).
+    /// ([`Cx::member_trait_preds`]). An implementation or a bound met them;
+    /// an object type has not yet ([`Cx::trait_clauses`]).
     pub fn push_member_goal(
         &mut self,
         node: NodeId,
@@ -279,9 +280,15 @@ impl Body<'_, '_> {
             false => None,
         };
         let Some(preds) = preds else {
+            let unproved = matches!(self.view(targs[0]), View::Var(_))
+                || self.known_object(targs[0]).is_some();
+            let own = match unproved {
+                true => self.cx.trait_clauses(trait_def),
+                false => Vec::new(),
+            };
             self.push_goal(Goal {
                 def: trait_def,
-                targs: targs.into(),
+                targs: targs.clone().into(),
                 node,
                 regions,
                 serial: 0,
@@ -289,6 +296,9 @@ impl Body<'_, '_> {
                 binder: 0,
                 elaborated: false,
             });
+            if !own.is_empty() {
+                self.push_goals(node, &own, &targs);
+            }
             return;
         };
         let rs: Option<Vec<Region>> = regions.map(|l| {

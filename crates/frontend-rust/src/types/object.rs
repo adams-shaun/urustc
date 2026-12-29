@@ -978,7 +978,15 @@ impl Cx<'_> {
         self.out.objects.verdicts.insert(def, None);
         let mut v = self.own_violation(def);
         if v.is_none() {
-            let supers: Vec<u32> = self.out.traits.supers_of(def).map(|p| p.tref.def).collect();
+            // (Not what the bounds say of an associated type: `trait O:
+            // A<Out: Copy>` is no `Copy` trait.)
+            let traits = &self.out.traits;
+            let own = traits.of_def.get(&def);
+            let own = own.map(|&t| traits.decls[t as usize].self_term);
+            let supers: Vec<u32> = (traits.supers_of(def).map(|p| p.tref))
+                .filter(|p| self.out.types.list(p.targs).first().copied() == own)
+                .map(|p| p.def)
+                .collect();
             for s in supers {
                 if self.is_user_trait(s)
                     && self.library_trait(s).is_none()
@@ -1000,13 +1008,9 @@ impl Cx<'_> {
             return Some((def, Violation::SizedSelf));
         }
         let decl = self.out.traits.decls[at as usize].clone();
-        // A supertrait naming `Self` in its arguments.
         let self_term = decl.self_term;
-        for p in self.out.traits.supers_of(def) {
-            let targs = self.out.types.list(p.tref.targs);
-            if targs.iter().skip(1).any(|&t| self.names_self(t, self_term)) {
-                return Some((def, Violation::SuperArgument));
-            }
+        if self.clause_names_self(def, self_term) {
+            return Some((def, Violation::SuperArgument));
         }
         for &c in &decl.consts {
             if !self.sized_params(c).contains(&decl.self_def) {
@@ -1056,6 +1060,37 @@ impl Cx<'_> {
             }
         }
         None
+    }
+
+    /// Whether a supertrait or where-clause of trait `def` names `Self` in its
+    /// arguments, also in a projection (`trait O: A + B<Self::Out>`): an
+    /// object type cannot state it. What an associated type equals may
+    /// (`trait O: A + B<Out = Self::Out>`), and so may the arguments of a
+    /// clause on the trait's own associated type, one of its bounds.
+    fn clause_names_self(&mut self, def: u32, self_term: TyId) -> bool {
+        let traits = &self.out.traits;
+        let mut inputs: Vec<(TyId, Vec<TyId>)> = Vec::new();
+        for p in traits.preds_of(def) {
+            let targs = self.out.types.list(p.tref.targs);
+            let end = targs.len() - usize::from(traits.is_equality(p.tref.def));
+            if let [subject, inner @ ..] = &targs[..end] {
+                inputs.push((*subject, inner.to_vec()));
+            }
+        }
+        for c in self.declared_callables(def) {
+            if let TyKind::Function { params, .. } = self.out.types.kind(c.sig) {
+                inputs.push((c.subject, self.out.types.list(params).to_vec()));
+            }
+        }
+        let types = &self.out.types;
+        inputs.iter().any(|(subject, inner)| {
+            let own =
+                matches!(types.kind(*subject), TyKind::Projection { owner, .. } if owner == def);
+            inner.iter().any(|&t| match own {
+                true => self.names_self(t, self_term),
+                false => super::names_param(types, t, self_term),
+            })
+        })
     }
 
     /// A method's signature violation: a receiver that is neither `self`
