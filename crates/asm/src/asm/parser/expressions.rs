@@ -61,6 +61,12 @@ fn alpha(c: u8) -> bool {
     c.is_ascii_alphabetic() || c == b'_' || c == b'.'
 }
 
+/// Whether `c` goes on a name that has begun. A `$` can't begin one: it is
+/// the mark of a constant there.
+fn continues_name(c: u8) -> bool {
+    alpha(c) || c.is_ascii_digit() || c == b'$'
+}
+
 fn segment_prefix(initial: u8, second: u8) -> u8 {
     if (second | 0x20) != b's' {
         return 0;
@@ -157,7 +163,7 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
     fn word(&mut self, fold: bool) -> Result<ByteString, ModuleError> {
         self.space();
         let mut result = ByteString::new();
-        while alpha(self.current()) || self.current().is_ascii_digit() {
+        while continues_name(self.current()) {
             let c = self.current();
             result.push_back(if fold { c.to_ascii_lowercase() } else { c })?;
             self.step();
@@ -251,9 +257,7 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
             return Ok(false);
         };
         let mut end = at + 1;
-        while end < self.source_.len()
-            && (alpha(self.source_[end]) || self.source_[end].is_ascii_digit())
-        {
+        while end < self.source_.len() && continues_name(self.source_[end]) {
             end += 1;
         }
         Ok(lookup.register_alias(
@@ -538,7 +542,7 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
             return Ok(false);
         }
         let following = self.source_.get(end).copied().unwrap_or(0);
-        if alpha(following) || following.is_ascii_digit() {
+        if continues_name(following) {
             return Ok(false);
         }
         if address.rip || address.has_base || address.has_index {
@@ -667,18 +671,14 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
                     return Ok(false);
                 }
                 end += 1;
-                if end < self.source_.len()
-                    && (alpha(self.source_[end]) || self.source_[end].is_ascii_digit())
-                {
+                if end < self.source_.len() && continues_name(self.source_[end]) {
                     return Ok(false);
                 }
             } else {
                 if !alpha(self.current()) {
                     return Ok(false);
                 }
-                while end < self.source_.len()
-                    && (alpha(self.source_[end]) || self.source_[end].is_ascii_digit())
-                {
+                while end < self.source_.len() && continues_name(self.source_[end]) {
                     end += 1;
                 }
             }

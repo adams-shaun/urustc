@@ -65,6 +65,7 @@
       "pa42/masked-narrowing",
       "pa42/naked-library",
       "pa42/naked-variadic",
+      "pa42/names-with-dollar-signs",
       "pa42/packed-conversions",
       "pa42/packed-float-integers",
       "pa42/packed-half-integers",
