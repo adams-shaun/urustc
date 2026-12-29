@@ -180,6 +180,11 @@ or an element at a constant index. State it for each such address, also for
 `&raw const (*pointer).field`. A WebAssembly load has an offset of its own that
 cannot wrap, so only with this fact can it take over the field's offset.
 
+`return_address!` is [where its function will return to](../../validation/suite/rust-intrinsics-and-atomics/tests/spec/hosted-return-address/main.rs).
+`frame_address` in LowIR is the frame pointer, which it makes the function keep. The
+caller's frame pointer is stored there, and the return address in the next word. On
+WebAssembly the program cannot see return addresses, so the result is null.
+
 ## AtomicU32
 
 Resolve the canonical `AtomicU32` and atomic `Ordering` identities. The

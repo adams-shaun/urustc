@@ -798,6 +798,11 @@ pub enum Inst {
         double: bool,
         args: u32,
     },
+    /// `%dst = frame_address`: the function's frame pointer, where the
+    /// caller's is stored, followed by the return address.
+    FrameAddress {
+        dst: u32,
+    },
     /// `%dst = memory_size`, or `memory_grow more`: the pages, a `u32`, of
     /// the WebAssembly module's memory, before it has `more`. It is all ones
     /// if there cannot be so many.

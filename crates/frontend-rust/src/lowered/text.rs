@@ -1009,6 +1009,10 @@ impl<W: Write> Writer<'_, '_, W> {
                     self.num(u128::from(op.immediate));
                 }
             }
+            Inst::FrameAddress { dst } => {
+                self.dst(dst);
+                self.push("frame_address");
+            }
             Inst::Pages { dst, more } => {
                 self.dst(dst);
                 match more {

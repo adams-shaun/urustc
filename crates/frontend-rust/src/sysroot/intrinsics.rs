@@ -85,13 +85,19 @@ pub fn is_declared(k: &Crate, def: u32, has_attr: impl FnOnce(&str) -> bool) -> 
 /// Whether every call of intrinsic `name` is expanded, so that the fallback
 /// body it may be written with is never compiled. The bodies of the float
 /// intrinsics of Rust 1.101 are for backends without them: they call `libm`
-/// functions that a platform need not have (`floorf16`).
+/// functions that a platform need not have (`floorf16`). That of
+/// `return_address` knows no address.
 pub fn is_expanded(name: &str) -> bool {
     use crate::types::constintrinsic::GENERIC_FLOATS;
     GENERIC_FLOATS.binary_search(&name).is_ok()
         || matches!(
             name,
-            "fabs" | "copysignf16" | "copysignf32" | "copysignf64" | "copysignf128"
+            "fabs"
+                | "copysignf16"
+                | "copysignf32"
+                | "copysignf64"
+                | "copysignf128"
+                | "return_address"
         )
 }
 

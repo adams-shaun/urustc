@@ -53,6 +53,7 @@
 use super::aggr::Repr;
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
+use crate::configuration::Platform;
 use crate::lowered::{Assembly, BinOp, ConvOp, InlineAsm, Inst, Operand, Pred, Ty, UnOp};
 use crate::names::{Crate, NONE};
 use crate::types::ty::{TyId, TyKind};
@@ -352,6 +353,7 @@ impl Lower<'_> {
             ("type_name", &[t], 0) => self.type_name_value(frame, t, result)?,
             // The caller's location: the body's own, or its site's.
             ("caller_location", &[], 0) => (Some(self.location_operand(frame, node)?), NONE),
+            ("return_address", &[], 0) => (Some(self.return_address()), NONE),
             ("overflow_checks", &[], 0) => (Some(Operand::Int(u32::from(!self.unchecked))), NONE),
             ("va_arg", &[t], 1) => {
                 let Repr::Scalar(ty @ (Ty::I32 | Ty::U32 | Ty::I64 | Ty::F64 | Ty::Ptr)) =
@@ -892,6 +894,18 @@ impl Lower<'_> {
         let dst = self.temp();
         self.emit(Inst::Index { dst, base, offset });
         Ok((Some(Operand::Temp(dst)), NONE))
+    }
+
+    /// `return_address()`: the word above the function's frame pointer, once
+    /// calls are inlined. WebAssembly has none, so it is null there.
+    fn return_address(&mut self) -> Operand {
+        if self.platform == Platform::Wasm32Wasi {
+            return Operand::Null;
+        }
+        let dst = self.temp();
+        self.emit(Inst::FrameAddress { dst });
+        let saved = self.offset_ptr(Operand::Temp(dst), self.word_size());
+        self.load_ptr(Ty::Ptr, saved)
     }
 
     /// `black_box::<T>(arg)`: the operand in a fresh slot whose address

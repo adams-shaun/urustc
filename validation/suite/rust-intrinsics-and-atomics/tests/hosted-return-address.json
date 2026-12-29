@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-return-address/main.rs",
+  "source_sha256": "214c9b49167a712ef3e59a555aa6f24a8a2786001d2e147e91e89dbe9a05f38b",
+  "stdout": "700 3\n"
+}

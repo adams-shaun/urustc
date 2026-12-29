@@ -147,6 +147,7 @@ impl Scratch {
                     | Inst::Vector { dst, .. }
                     | Inst::Fused { dst, .. }
                     | Inst::Pages { dst, .. }
+                    | Inst::FrameAddress { dst }
                     | Inst::Exception { dst, .. } => (dst, false),
                     Inst::Atomic { dst, at } if p.atomics[at as usize].kind.defines() => {
                         (dst, false)
@@ -398,6 +399,7 @@ impl BodyWriter<'_> {
                 let args = &p.args[args as usize..args as usize + 3];
                 return self.typed(record, ty, args);
             }
+            Inst::FrameAddress { dst } => self.defining(Opcode::FrameAddress, Ty::Ptr, dst),
             Inst::Pages { dst, more } => match more {
                 Some(more) => {
                     let record = self.defining(Opcode::MemoryGrow, Ty::U32, dst);

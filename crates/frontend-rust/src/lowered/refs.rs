@@ -96,6 +96,7 @@ impl Program {
             | Inst::EhTry { .. }
             | Inst::EhCleanup { .. }
             | Inst::EhEnd
+            | Inst::FrameAddress { .. }
             | Inst::EhCatchAll { .. }
             | Inst::Exception { .. } => {}
         }
