@@ -253,7 +253,10 @@ The [loops over 32 bytes](../../validation/suite/rust-target-features/tests/spec
 use AVX2 intrinsics in functions that enable the feature. Two operations on 16
 bytes give the right answer. If LowIR says which functions have the feature
 (`avx2=yes`), the optimizer can make one of the two. Code that does not enable
-the feature must not get such an instruction, also not by inlining.
+the feature must not get such an instruction, also not by inlining. With
+`-C target-cpu=x86-64-v3` all of the crate's code has the feature, closures and
+drop glue too. [This program](../../validation/suite/rust-cargo-builds/tests/direct/processor.rs)
+searches 32 bytes at a time in a function without an attribute.
 
 In the [wide SIMD memory operations](../../validation/suite/rust-target-features/tests/spec/simd-arithmetic/arithmetic.rs),
 temporaries of the same layout can share a stack slot when their live

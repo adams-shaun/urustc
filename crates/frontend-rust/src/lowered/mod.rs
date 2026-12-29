@@ -1294,6 +1294,9 @@ pub struct Program {
     /// others): a function and each of its instances carry them as
     /// `inline_hint`, `force_inline`, `no_inline` and `cold`.
     pub hints: crate::names::FxMap<u32, u8>,
+    /// What holds for all of the unit's functions in the same way: what the
+    /// processor has that the crate is compiled for.
+    pub common_hints: u8,
     /// The `#[linkage]` of each definition that has one, and of the globals
     /// of the statics among them.
     pub linkages: Definitions,
@@ -1453,15 +1456,13 @@ impl Program {
 
     /// What procedure `sym`'s attributes ask of the backend: its
     /// definition's entry in [`Program::hints`], for a function or one
-    /// of its instances, and nothing for any other procedure.
+    /// of its instances. Any other procedure has just the common hints.
     pub fn hints_of(&self, sym: Sym) -> u8 {
         if self.hints.is_empty() {
-            return 0;
+            return self.common_hints;
         }
-        self.hints
-            .get(&self.definition_of(sym))
-            .copied()
-            .unwrap_or(0)
+        let own = self.hints.get(&self.definition_of(sym));
+        own.copied().unwrap_or(0) | self.common_hints
     }
 
     /// Whether `fact` is known of procedure `sym` ([`Program::boundaries`]).

@@ -22,6 +22,21 @@ extern "C" fn sum(one: __m256, other: __m256) -> __m256 {
     sum
 }
 
+/// Where `byte` is in `text`: 32 bytes at a time where all code has AVX2.
+fn find(text: &[u8], byte: u8) -> Option<usize> {
+    #[cfg(target_feature = "avx2")]
+    for (block, bytes) in text.as_chunks::<32>().0.iter().enumerate() {
+        let equal = unsafe {
+            let bytes = _mm256_loadu_si256(bytes.as_ptr().cast());
+            _mm256_movemask_epi8(_mm256_cmpeq_epi8(bytes, _mm256_set1_epi8(byte as i8)))
+        };
+        if equal != 0 {
+            return Some(block * 32 + equal.trailing_zeros() as usize);
+        }
+    }
+    text.iter().position(|&other| other == byte)
+}
+
 #[target_feature(enable = "ssse3")]
 fn turned(row: __m128i) -> __m128i {
     _mm_shuffle_epi8(
@@ -41,6 +56,13 @@ fn main() {
         ("x87", cfg!(target_feature = "x87")),
     ] {
         println!("{name} {told}");
+    }
+
+    let mut text = [b'-'; 100];
+    for at in [3, 40, 95, 99] {
+        text[at] = b'x';
+        println!("{:?} {:?}", find(&text, b'x'), find(&text[..at], b'x'));
+        text[at] = b'-';
     }
 
     // The attribute of a function is still what makes a call safe.

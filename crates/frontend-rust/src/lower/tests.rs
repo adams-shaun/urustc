@@ -1,6 +1,7 @@
 use crate::configuration::Config;
 use crate::expand::expand_crate;
 use crate::expand::tests::Memory;
+use crate::isa::features::{Features, Table};
 use crate::names::RootSource;
 use urc_common::compat::threads::Threads;
 
@@ -13,16 +14,20 @@ fn lower(source: &str) -> Result<String, String> {
 
 /// [`lower`] as a program, or as the library `(name, disambiguator)`.
 fn lower_unit(source: &str, library: Option<(&str, &str)>) -> Result<String, String> {
-    let program = lowered(source, library, false)?;
+    Ok(text(&lowered(source, library, false, Features::default())?))
+}
+
+fn text(program: &crate::lowered::Program) -> String {
     let mut out = Vec::new();
-    crate::lowered::text::write_program(&program, &mut out).expect("in-memory output");
-    Ok(String::from_utf8(out).expect("LowIR is UTF-8"))
+    crate::lowered::text::write_program(program, &mut out).expect("in-memory output");
+    String::from_utf8(out).expect("LowIR is UTF-8")
 }
 
 fn lowered(
     source: &str,
     library: Option<(&str, &str)>,
     native: bool,
+    features: Features,
 ) -> Result<crate::lowered::Program, String> {
     let root = RootSource {
         text: source.into(),
@@ -96,7 +101,7 @@ fn lowered(
         sites: None,
         unwind: false,
         platform: Default::default(),
-        features: Default::default(),
+        features,
         overflow_checks: true,
         object_view: false,
         values_only: false,
@@ -141,7 +146,7 @@ fn native_body_storage_is_reused_before_binding() {
         writeln!(source, "fn f{i}(){{ f{}(); }}", i + 1).unwrap();
     }
     source.push_str("fn f128(){}");
-    let mut p = lowered(&source, None, true).unwrap();
+    let mut p = lowered(&source, None, true, Features::default()).unwrap();
     assert!(p.functions.len() >= 129);
     assert!(p.insts.is_empty() && p.blocks.is_empty() && p.calls.is_empty());
     assert!(p.insts.capacity() < p.functions.len());
@@ -150,7 +155,7 @@ fn native_body_storage_is_reused_before_binding() {
 
     // A missing definition still removes its transitive callers after
     // the last procedure reused the call sites and instructions.
-    let mut listing = lowered(&source, None, false).unwrap();
+    let mut listing = lowered(&source, None, false, Features::default()).unwrap();
     let last = listing
         .functions
         .iter()
@@ -172,7 +177,7 @@ fn stated(mut p: crate::lowered::Program) -> Result<urc_lowir::lowir_program_h::
 
 #[test]
 fn a_native_body_cannot_jump_to_an_unplaced_block() {
-    let mut p = lowered("fn main() {}", None, false).unwrap();
+    let mut p = lowered("fn main() {}", None, false, Features::default()).unwrap();
     p.blocks[0].term = crate::lowered::Term::Jump(17);
     p.native = Some(Box::default());
     p.finish_bodies();
@@ -376,6 +381,24 @@ fn guard_regions_follow_the_guard_not_the_match() {
         // rustc E0510 at the same byte.
         Err("82: cannot modify a place protected by a live match guard".into())
     );
+}
+
+#[test]
+fn a_processor_with_avx2_widens_all_functions() {
+    let source = "struct Held(u8);impl Drop for Held{fn drop(&mut self){}}\
+                  fn main(){let _held=Held(1);(|n:u8|n)(2);}";
+    let table = Table::of(Default::default());
+    let marked = |name: &str| {
+        let text = text(&lowered(source, None, false, table.set([name])).expect("lowers"));
+        let functions = text.lines().filter(|line| line.starts_with("function"));
+        let (wide, narrow): (Vec<_>, Vec<_>) =
+            functions.partition(|line| line.contains("avx2=yes"));
+        (wide.len(), narrow.len())
+    };
+    let (none, all) = marked("avx");
+    assert!(none == 0 && all > 2, "{none} {all}");
+    // The functions that the compiler makes are among them.
+    assert_eq!(marked("avx2"), (all, 0));
 }
 
 #[test]

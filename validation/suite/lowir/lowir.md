@@ -493,8 +493,9 @@ function runs only on processors with AVX2, and on a system that saves the 32-by
 The function may hold [`v256` values](#vectors-of-32-bytes), and a backend may encode every
 vector instruction of it with a VEX prefix. The flag does not say what its callers or its
 callees need. A call of such a function is therefore as good a place to test for AVX2 as a
-branch. Rust states it for a function with `#[target_feature(enable = "avx2")]`; C++ never
-does. Omission means false; there is no `avx2=no` spelling.
+branch. Rust states it for a function with `#[target_feature(enable = "avx2")]`, and for all
+functions of a crate that is compiled for a processor with AVX2; C++ never does. Omission means
+false; there is no `avx2=no` spelling.
 
 The C++ lowering states `inline_hint`, `no_inline` and `cold` by the rules in Facts The C++
 Lowering States below.

@@ -250,8 +250,12 @@ impl Lower<'_> {
         }
     }
 
-    /// The same for the functions of this unit.
+    /// The same for the functions of this unit, and for all of its code if
+    /// the crate is compiled for a processor with AVX2.
     pub(super) fn widen_own(&mut self) {
+        if Table::of(self.platform).has(self.features, "avx2") {
+            self.p.common_hints |= HINT_AVX2;
+        }
         let typed = self.typed;
         for (&def, &features) in &typed.fn_features {
             self.widen(def, Some(features));
