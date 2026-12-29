@@ -188,6 +188,13 @@ that function has to prove it. Besides an implementation's own clauses, require
 at each use what its trait and the supertraits say of the lifetimes that
 `Self` outlives.
 
+The methods of `impl<N: Field> Field for Cell<N>` are held to the trait's in
+the same way, and `Self::Real` in a signature uses the implementation. Assume
+there
+[what the bounds of the parameters say](../../validation/suite/rust-lifetimes/tests/spec/hosted-contracts-under-trait-bounds/main.rs)
+besides the written lifetime clauses: with `trait Field: 'static`, `N: Field`
+is all it takes for `N: 'static`.
+
 A caller takes the type behind `impl Lengthen<'a, 'b>`
 [for well formed](../../validation/suite/rust-lifetimes/tests/spec/hosted-hidden-types-are-well-formed/main.rs).
 The body may never write that type: `None` becomes an `Option<&'b &'a ()>`

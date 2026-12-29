@@ -725,6 +725,11 @@ impl Cx<'_> {
                 bound: region(p.bound),
             });
         }
+        // So do the bounds of the traits it assumes (`N: 'static` of `N: Tr`
+        // with `trait Tr: 'static`).
+        if !requirements.is_empty() {
+            assumptions.extend(self.implied_outlives(own));
+        }
         let (file, node, _) = self.item_of(own);
         self.out.traits.contracts.push(MethodContract {
             own,

@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-contracts-under-trait-bounds/main.rs",
+  "source_sha256": "060c65620d2e029fc017a138d34efff7d18e3560de6096e855fae43976b4377c",
+  "opponents": [
+    {
+      "cfg": "no_bound",
+      "oracle": "implementation method lifetime contract does not satisfy trait: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "a_shorter_bound",
+      "oracle": "implementation method lifetime contract does not satisfy trait: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "a_projection",
+      "oracle": "implementation method lifetime contract does not satisfy trait: required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "Cell(Cell(3, 6), Cell(6, 12)) Cell(Cell(6, 12), Cell(12, 24))\nb cell\n"
+}
