@@ -1919,8 +1919,9 @@ pub(crate) struct Cx<'a> {
     pub taits: tait::Taits,
     /// The member segment of the associated type path being lowered
     /// (`Out<'a, u8>` of `T::Out<'a, u8>`): the first projection it
-    /// builds takes its family arguments from it ([`family`]).
-    pub member_args: Option<NodeId>,
+    /// builds takes its family arguments from it ([`family`]), those it
+    /// leaves out as said here.
+    pub member_args: Option<(NodeId, generics::Omitted)>,
     /// The families whose parameters are declared ([`family`]: a trait's
     /// after every trait's parameters, an impl's after every header).
     pub family_params: FxMap<u32, ()>,

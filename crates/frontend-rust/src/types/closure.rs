@@ -321,6 +321,14 @@ impl Body<'_, '_> {
             .iter()
             .map(|&raw| NodeId::from_index(raw))
             .collect();
+        // A projection may be a variable whose goals say what is called:
+        // `<S as G>::A<_>` for `type A<F: Fn(u8) -> u32> = F`.
+        if let Expect::Has(e) | Expect::Cast(e) = expect
+            && let View::Var(var) = self.view(e)
+            && self.inf.pending_projection_of(var).is_some()
+        {
+            self.normalize_projections()?;
+        }
         let (expected, expected_kind, bound_use, selected_expectation) =
             self.closure_expectation(expect, nodes.len(), is_async);
         let from_goal = bound_use != NONE;

@@ -48,9 +48,9 @@
 use super::TypeError;
 use super::assume::{ARGUMENT_CLONE, ARGUMENT_COPY};
 use super::body::{Body, PFact};
-use super::elab::{Lower, Mode, OpenUse};
+use super::elab::{Lower, Mode, NominalUse, OpenUse};
 use super::infer::T;
-use super::ty::{TyId, TyKind};
+use super::ty::{Region, TyId, TyKind};
 use crate::names::{FxMap, NONE};
 use crate::syntax::{Kind, NodeId};
 
@@ -98,6 +98,11 @@ pub(super) struct LateWf {
     /// (or `NONE`) each is in; where only its own aggregate waits, the
     /// function pointer binders around it.
     open_types: Vec<(u32, NodeId, Option<u32>)>,
+    /// The written applications of generic associated types over arguments
+    /// that the body infers (`<S as G>::A<_>`): the indices of their
+    /// projections, each with where it is written and the closure body (or
+    /// `NONE`) it is in.
+    families: Vec<(u32, NodeId, u32)>,
     /// What only the whole body decides of its `let`s' types, with the
     /// closure body (or `NONE`) each is in: an annotation's with a `_`
     /// (`let (ref a, b): (_, u8); a = "x";`), and a pattern's that has
@@ -443,6 +448,26 @@ impl Body<'_, '_> {
         if self.inf.projections.len() == first {
             return;
         }
+        for at in first..self.inf.projections.len() {
+            let p = &self.inf.projections[at];
+            let Some(family) = self.cx.out.traits.families.get(&p.def) else {
+                continue;
+            };
+            if family.params == 0 || p.targs.iter().all(|t| t.as_canon().is_some()) {
+                continue;
+            }
+            let written = [p.node, p.site].into_iter().find(|&n| n != NONE);
+            let site = written.map_or(node, NodeId::from_index);
+            self.late_wf.families.push((entry, site, at as u32));
+            // Its clauses decide types too, a closure's signature first.
+            if p.placed == 0 {
+                let preds = family.trefs(&self.cx.out.traits.preds);
+                let targs = p.targs.clone();
+                let raws = self.cx.out.types.list(p.args).iter();
+                let regions: Vec<Region> = raws.map(|&r| Region::from_raw(r)).collect();
+                self.push_goals_at(site, &preds, &targs, &regions);
+            }
+        }
         let mut sites = Vec::new();
         match args {
             true => self.written_types(node, &mut sites),
@@ -476,38 +501,64 @@ impl Body<'_, '_> {
             }
         }
         for (entry, site, ty, own) in open {
-            let rank = self.late_wf.rank(entry);
-            let offset = self.ast.node(site).span.lo;
-            if ty == NONE
-                || !self.late_wf.precedes(rank, self.file, offset)
-                || held.insert((ty, own), ()).is_some()
-            {
+            if ty == NONE || held.insert((ty, own), ()).is_some() {
                 continue;
             }
-            let mark = self.cx.out.types.mark();
             let types = &self.cx.out.types;
-            let mut uses = match own {
+            let uses = match own {
                 Some(binders) => super::elab::own_application(types, ty, (site, binders)),
                 None => super::elab::applications(types, &[ty], 0),
             };
-            uses.retain(|u| !u.targs.iter().any(|&t| types.unstated_closure(t)));
-            let mut lower = Lower::new(self.file, Mode::Body, None, self.nodes);
-            lower.nominal = Some(uses);
-            let checked = self
-                .cx
-                .check_body_uses_late(self.def, &mut lower, (self.file, site));
-            match checked {
-                Ok(found) => {
-                    for (_, message) in found {
-                        let e = self.error(site, message);
-                        self.late_wf.keep(rank, e);
-                    }
+            self.open_uses_wf(entry, site, uses);
+        }
+        for (entry, site, at) in std::mem::take(&mut self.late_wf.families) {
+            let p = self.inf.projections[at as usize].clone();
+            let targs: Option<Vec<TyId>> = p.targs.iter().map(|&t| self.resolve(t)).collect();
+            let Some(targs) = targs else {
+                continue;
+            };
+            let raws = self.cx.out.types.list(p.args).iter();
+            let used = NominalUse {
+                def: p.owner,
+                targs,
+                regions: raws.map(|&r| Region::from_raw(r)).collect(),
+                binders: p.placed,
+                projection: site.index(),
+                member: p.def,
+                node: NONE,
+            };
+            self.open_uses_wf(entry, site, vec![used]);
+        }
+    }
+
+    /// Checks the applications `uses`, now known, of a type written at
+    /// `site` in closure body `entry` (or `NONE`), unless an earlier failure
+    /// precedes it.
+    fn open_uses_wf(&mut self, entry: u32, site: NodeId, mut uses: Vec<NominalUse>) {
+        let rank = self.late_wf.rank(entry);
+        let offset = self.ast.node(site).span.lo;
+        if !self.late_wf.precedes(rank, self.file, offset) {
+            return;
+        }
+        let mark = self.cx.out.types.mark();
+        let types = &self.cx.out.types;
+        uses.retain(|u| !u.targs.iter().any(|&t| types.unstated_closure(t)));
+        let mut lower = Lower::new(self.file, Mode::Body, None, self.nodes);
+        lower.nominal = Some(uses);
+        let checked = self
+            .cx
+            .check_body_uses_late(self.def, &mut lower, (self.file, site));
+        match checked {
+            Ok(found) => {
+                for (_, message) in found {
+                    let e = self.error(site, message);
+                    self.late_wf.keep(rank, e);
                 }
-                Err(e) => self.late_wf.keep(rank, e),
             }
-            if self.cx.types_view {
-                self.cx.out.types.rollback_grown(mark);
-            }
+            Err(e) => self.late_wf.keep(rank, e),
+        }
+        if self.cx.types_view {
+            self.cx.out.types.rollback_grown(mark);
         }
     }
 

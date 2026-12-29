@@ -196,6 +196,12 @@ says nothing about `T::Lane`. If you check a header before you have read every
 impl, keep a use that fails and check it again at the end. The impl that
 proves its bound can come later in the file.
 
+A path may leave the family's arguments out where an expression follows, as in
+[`<Lists as Shelf>::Of::new()`](../../validation/suite/rust-generic-bounds/tests/spec/hosted-inferred-family-arguments/main.rs),
+and a type in a body may write `_` for them. Infer them as you would those of a
+generic function. The family's clauses are then obligations of the body: with
+`type Rule<F: Fn(u8) -> u32>`, the clause gives a closure its signature.
+
 Compare an impl method's signature with the trait's
 [after every impl header is read](../../validation/suite/rust-generic-bounds/tests/spec/hosted-later-blanket-impls/main.rs). The trait may say
 `<Self::Service as Call>::Future`, and the impl that gives this type may stand

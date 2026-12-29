@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-inferred-family-arguments/main.rs",
+  "source_sha256": "09a8f1a1102c3e9120912fa8a135d549e41696b3537ee7f3a0c820a662b13752",
+  "opponents": [
+    {
+      "cfg": "argument",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "clause",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "closure",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "lifetime",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "signature",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "[1] [] 6\n([], 12) []\n23 4\n"
+}

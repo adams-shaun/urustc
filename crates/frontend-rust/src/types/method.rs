@@ -2956,7 +2956,10 @@ impl Body<'_, '_> {
                 k.defs[base as usize].kind,
                 DefKind::Generic | DefKind::SelfType
             )
-            && matches!(self.ast.node(NodeId::from_index(segs[1])).kind, Kind::Name)
+            && matches!(
+                self.ast.node(NodeId::from_index(segs[1])).kind,
+                Kind::Name | Kind::Applied { paren: false, .. }
+            )
         {
             return self.projected_member(node, base, segs);
         }
@@ -3503,7 +3506,8 @@ impl Body<'_, '_> {
         node: NodeId,
         segs: &[u32],
     ) -> TResult<Option<(u32, Vec<T>)>> {
-        let first = NodeId::from_index(segs[0]);
+        let segment = NodeId::from_index(segs[0]);
+        let first = self.projected_name(segment);
         let Kind::Qualified {
             trait_path: Some(path),
             ..
@@ -3530,11 +3534,40 @@ impl Body<'_, '_> {
             Kind::Applied { base: inner, .. } => (inner, Some(last)),
             _ => return Ok(None),
         };
-        let t = self.in_body_lower_pub(node, |cx, lower| cx.qualified_named(lower, node, first))?;
+        let t = self.projected_prefix(node, segment, |cx, lower| {
+            cx.qualified_named(lower, node, first)
+        })?;
         self.normalize_projections()?;
         self.prefix_wf(first, t);
         self.member_of_prefix(node, t, (last, name_node, generic), first)
             .map(Some)
+    }
+
+    /// The name of segment `segment` of a value path, which names an
+    /// associated type: of `A::<u8>` or `A`, `A`.
+    fn projected_name(&self, segment: NodeId) -> NodeId {
+        match self.ast.node(segment).kind {
+            Kind::Applied {
+                base, paren: false, ..
+            } => base,
+            _ => segment,
+        }
+    }
+
+    /// The associated type that segment `segment` of value path `node`
+    /// names, as `lowered`. A family's arguments that the segment leaves
+    /// out are inferred: `<S as G>::A::new()` for `type A<T> = Vec<T>`.
+    fn projected_prefix(
+        &mut self,
+        node: NodeId,
+        segment: NodeId,
+        lowered: impl FnOnce(&mut Cx<'_>, &mut super::elab::Lower<'_>) -> TResult<T>,
+    ) -> TResult<T> {
+        let written = (segment, super::generics::Omitted::Infer);
+        let saved = self.cx.member_args.replace(written);
+        let t = self.in_body_lower_pub(node, lowered);
+        self.cx.member_args = saved;
+        t
     }
 
     /// A value path whose type prefix is a shorthand projection of a
@@ -3559,8 +3592,10 @@ impl Body<'_, '_> {
             Kind::Applied { base: inner, .. } => (inner, Some(last)),
             _ => return Ok(None),
         };
-        let t =
-            self.in_body_lower_pub(node, |cx, lower| cx.shorthand_named(lower, node, base, mid))?;
+        let name = self.projected_name(mid);
+        let t = self.projected_prefix(node, mid, |cx, lower| {
+            cx.shorthand_named(lower, node, base, name)
+        })?;
         // The prefix settles before its members are probed.
         self.normalize_projections()?;
         self.member_of_prefix(node, t, (last, name_node, generic), mid)

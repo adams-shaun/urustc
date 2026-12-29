@@ -69,7 +69,8 @@ impl Cx<'_> {
             }
             _ => return Err(self.error(file, node, UNSUPPORTED)),
         };
-        let saved = self.member_args.replace(segment);
+        let written = (segment, super::generics::Omitted::Default);
+        let saved = self.member_args.replace(written);
         let lowered = self.lower_qualified_named(lower, node, trait_path.is_some(), ty, name_node);
         self.member_args = saved;
         lowered
@@ -298,7 +299,8 @@ impl Cx<'_> {
         {
             lower.nodes.push((segments[0], T::canon(term)));
         }
-        let saved = self.member_args.replace(segment);
+        let written = (segment, super::generics::Omitted::Default);
+        let saved = self.member_args.replace(written);
         let lowered = self.shorthand_named(lower, node, base, last);
         self.member_args = saved;
         lowered

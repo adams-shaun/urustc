@@ -723,12 +723,12 @@ impl Cx<'_> {
     /// trait application is `(args, targs)` (a declaration's identity
     /// carries its formal family arguments, which are dropped) with the
     /// family arguments member segment `segment` writes: its lifetimes,
-    /// then its type and const arguments. A non-family member takes
-    /// none.
+    /// then its type and const arguments, those it leaves out as `omitted`
+    /// says. A non-family member takes none.
     pub(super) fn family_application(
         &mut self,
         lower: &mut Lower<'_>,
-        segment: NodeId,
+        (segment, omitted): (NodeId, super::generics::Omitted),
         (def, owner): (u32, u32),
         args: List,
         mut targs: Vec<T>,
@@ -761,14 +761,7 @@ impl Cx<'_> {
         targs.truncate(parent);
         let own = self.family_lifetimes(lower, segment, regions, written.clone())?;
         raws.extend(own.iter().map(|r| r.raw()));
-        let targs = self.type_args_with(
-            lower,
-            segment,
-            &written,
-            def,
-            super::generics::Omitted::Default,
-            &targs,
-        )?;
+        let targs = self.type_args_with(lower, segment, &written, def, omitted, &targs)?;
         Ok((self.out.types.intern_list(&raws), targs))
     }
 }
@@ -802,8 +795,9 @@ impl Cx<'_> {
             .iter()
             .map(|&t| T::canon(t))
             .collect();
+        let target_args = (target, super::generics::Omitted::Default);
         let (args, targs) =
-            self.family_application(lower, target, (decl, app.def), app.args, targs)?;
+            self.family_application(lower, target_args, (decl, app.def), app.args, targs)?;
         let Some(items) = targs
             .iter()
             .map(|t| t.as_canon())
