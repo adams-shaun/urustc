@@ -305,8 +305,9 @@ pub struct Adts {
     /// ([`super::assume::root_bit`]): a type with another root matches
     /// none.
     pub assumption_roots: u64,
-    /// Whether an assumption gives `Copy` to a type that names lifetimes.
-    pub clauses_at_lifetimes: bool,
+    /// The members with an assumption that gives `Copy` to a type that names
+    /// lifetimes, `NONE` for one that holds in any ([`Adts::clauses_here`]).
+    pub lifetime_clauses: Vec<u32>,
     /// Whether the assumptions of `Copy` and `Clone` state the traits of a
     /// source core, whose uses the region check holds to their lifetimes
     /// ([`Adts::regions_follow`]); a built-in bound's leave it nothing.
@@ -402,7 +403,7 @@ census!(Adts {
         aligned_inside;
     numbers: adts variants fields discrs of_def variant_of by_name field_names template_of;
     guarded: recorded scanned inst_key inst_of def_site_fields written param_bounds member_bounds scoped_members drop_args blind lane_limits
-        assumptions assumption_nodes assumption_roots clauses_at_lifetimes regions_checked assoc_bits assoc_supers nested_bounds opaque_bits
+        assumptions assumption_nodes assumption_roots lifetime_clauses regions_checked assoc_bits assoc_supers nested_bounds opaque_bits
         fn_bounds quantified_bounds impl_wheres_done owed_masks builtin_templates copy_impls
         copy_classified copy_bounds_synced conditional_copies conditional_clones lifetime_copies
         conditional_impls manually_drop unsafe_cell phantom_data dyn_metadata;
@@ -568,7 +569,7 @@ impl Adts {
             assumptions: FxMap::default(),
             assumption_nodes: 0,
             assumption_roots: 0,
-            clauses_at_lifetimes: false,
+            lifetime_clauses: Vec::new(),
             regions_checked: false,
             assoc_bits: FxMap::default(),
             assoc_supers: FxMap::default(),
@@ -981,7 +982,15 @@ impl Adts {
     /// Whether a value may be `Copy` at some lifetimes only, by an impl or a
     /// clause.
     pub fn copies_at_lifetimes(&self) -> bool {
-        self.clauses_at_lifetimes || !self.lifetime_copies.is_empty()
+        !self.lifetime_clauses.is_empty() || !self.lifetime_copies.is_empty()
+    }
+
+    /// Whether a clause that holds in the entered body gives `Copy` to a type
+    /// that names lifetimes.
+    pub(super) fn clauses_here(&self) -> bool {
+        let member = self.member();
+        let holds = |&of: &u32| of == NONE || member.is_none_or(|m| m == of);
+        self.lifetime_clauses.iter().any(holds)
     }
 
     /// Whether the entered body assumes member bounds.

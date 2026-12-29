@@ -324,23 +324,29 @@ impl Cx<'_> {
     /// lifetimes only: an aggregate's by its impl, any other's by a clause.
     fn holds_lifetime_copy(&self, ty: TyId) -> bool {
         let (types, records) = (&self.out.types, &self.out.records);
+        let clauses = records.clauses_here();
+        if !clauses && records.lifetime_copies.is_empty() {
+            return false;
+        }
         let mut seen: FxMap<TyId, ()> = FxMap::default();
-        let mut stack = vec![ty];
+        let mut stack: Short<TyId, 8> = Short::new(0);
+        stack.push(ty);
         while let Some(ty) = stack.pop() {
-            if seen.insert(ty, ()).is_some() {
+            let whole = matches!(types.kind(ty), TyKind::Tuple(_) | TyKind::Adt { .. });
+            if whole && seen.insert(ty, ()).is_some() {
                 continue;
             }
-            if records.copied_by_clause(types, ty) {
+            if clauses && records.copied_by_clause(types, ty) {
                 return true;
             }
             match types.kind(ty) {
-                TyKind::Tuple(items) => stack.extend_from_slice(types.list(items)),
+                TyKind::Tuple(items) => stack.extend(types.list(items).iter().copied()),
                 TyKind::Array { elem: t, .. } | TyKind::ArrayN { elem: t, .. } => stack.push(t),
                 TyKind::Adt { def, targs, .. } => {
                     if records.lifetime_copies.contains_key(&def) {
                         return true;
                     }
-                    stack.extend_from_slice(types.list(targs));
+                    stack.extend(types.list(targs).iter().copied());
                 }
                 _ => {}
             }
@@ -444,7 +450,7 @@ impl Body<'_, '_> {
                 copied.push((node, root));
             }
         }
-        if reads && self.cx.out.records.clauses_at_lifetimes {
+        if reads && self.cx.out.records.clauses_here() {
             let clauses = self.clause_copies();
             held |= !clauses.is_empty();
             copied.extend(clauses);

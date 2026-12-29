@@ -377,7 +377,7 @@ impl Adts {
     }
 
     /// Whether what gives `ty` its `Copy` in the entered body names
-    /// lifetimes.
+    /// lifetimes, where some clause does ([`Adts::clauses_here`]).
     pub(super) fn copied_by_clause(&self, types: &Types, ty: TyId) -> bool {
         let named = |a: &Assumption| {
             a.flag & COPY != 0
@@ -385,8 +385,7 @@ impl Adts {
                 && types.mentions_region(a.subject)
                 && erased_eq(types, a.subject, ty)
         };
-        self.clauses_at_lifetimes
-            && (self.assumptions_of(types, ty)).is_some_and(|all| all.iter().any(named))
+        (self.assumptions_of(types, ty)).is_some_and(|all| all.iter().any(named))
     }
 
     /// Whether one of the assumptions `all` gives `ty` the trait `flag`.
@@ -466,8 +465,12 @@ impl Adts {
         };
         self.assumption_nodes = self.assumption_nodes.max(nodes);
         self.assumption_roots |= root_bit(types, assumption.subject);
-        self.clauses_at_lifetimes |=
-            assumption.flag & COPY != 0 && types.mentions_region(assumption.subject);
+        if assumption.flag & COPY != 0
+            && types.mentions_region(assumption.subject)
+            && !self.lifetime_clauses.contains(&assumption.member)
+        {
+            self.lifetime_clauses.push(assumption.member);
+        }
         if assumption.member != NONE {
             self.scoped_members.insert(assumption.member, ());
         }
