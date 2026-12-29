@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2021",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-external-block-conventions/main.rs",
+  "source_sha256": "3589eb8170e341dae70227d648476171ffcc0ae9ad3d326c32a3e9485c416ce6",
+  "opponents": [
+    {
+      "cfg": "unknown",
+      "oracle": "unsupported callable ABI `invalid`"
+    },
+    {
+      "cfg": "small",
+      "oracle": "unsupported callable ABI `c`"
+    },
+    {
+      "cfg": "empty",
+      "oracle": "unsupported callable ABI ``"
+    },
+    {
+      "cfg": "other",
+      "oracle": "this calling convention is not supported for the current target"
+    },
+    {
+      "cfg": "experimental",
+      "oracle": "the extern \"vectorcall\" ABI is experimental and requires the abi_vectorcall feature"
+    },
+    {
+      "cfg": "internal",
+      "oracle": "the extern \"rust-call\" ABI is experimental and requires the unboxed_closures feature"
+    },
+    {
+      "cfg": "statics",
+      "oracle": "unsupported callable ABI `rust-intrinsic`"
+    }
+  ],
+  "stdout": "3 4\n"
+}

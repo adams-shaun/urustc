@@ -34,6 +34,10 @@ convention, so its body has to call the function by the function's own. Unsafe a
 variadic functions implement none of these traits, and a closure still coerces only to a
 pointer with Rust's convention.
 
+An external block [names a convention](../../validation/suite/rust-ffi/tests/spec/hosted-external-block-conventions/main.rs)
+even if it is empty or has only statics. Check that the convention exists, that the
+target has it and that the crate asked for the feature it needs.
+
 For variadic C calls, apply normal coercions to fixed parameters and check
 extra arguments independently. Require the applicable C promotions at the
 source boundary. For example, pass an `f64` in place of an `f32` variadic

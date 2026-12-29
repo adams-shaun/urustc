@@ -56,6 +56,7 @@ const UNSAFE_HANDLER: &str = "`#[panic_handler]` functions can't be `unsafe`";
 pub const COLLISION: &str = "multiple definitions export the same exact symbol";
 pub const GENERIC_EXPORT: &str =
     "generic function exports require a stable external argument identity";
+const OTHER_TARGET_ABI: &str = "this calling convention is not supported for the current target";
 pub const EXTERN_UNSAFE: &str = "external blocks require unsafe";
 pub const FOREIGN_SAFETY: &str = "foreign safety qualifier requires an unsafe external block";
 pub const SAFE_QUALIFIER: &str = "safe qualifier requires a foreign declaration";
@@ -584,6 +585,68 @@ fn plain_block(k: &crate::names::Crate, file: u32, def: u32) -> bool {
 
 /// The foreign item checking item rules, after the attribute contracts
 /// and before typing. From edition 2024 every external block is
+/// Checks that the convention that the external block of unit `file` names
+/// at `abi` exists, is the target's and is one its crate may use: rustc's
+/// `lower_abi`, which a block without functions needs too.
+fn check_abi(linter: &Linter<'_>, file: u32, abi: NodeId) -> LResult<()> {
+    let source = &linter.k.files[file as usize];
+    let node = source.ast.node(abi);
+    let name = match node.kind {
+        Kind::Literal(lit) => source.ast.literal_value(&source.text, lit),
+        _ => return Ok(()),
+    };
+    let Literal::Str(name) = name else {
+        return Ok(());
+    };
+    let error = |message: String| Err(LintError::new(file, node.span.lo, message));
+    let platform = linter.expanded.state.config.platform;
+    if name == "Rust" || Conv::of_c_family(name).is_some_and(|conv| conv.is_of(platform)) {
+        return Ok(());
+    }
+    let feature = match name.strip_suffix("-unwind").unwrap_or(name) {
+        "vectorcall" => "abi_vectorcall",
+        _ => match name {
+            "llvm-intrinsic" => "link_llvm_intrinsics",
+            "unadjusted" => "abi_unadjusted",
+            "rust-call" => "unboxed_closures",
+            "rust-cold" => "rust_cold_cc",
+            "rust-preserve-none" => "rust_preserve_none_cc",
+            "tail" => "rust_tail_cc",
+            _ if Conv::of_c_family(name).is_some() || is_other_abi(name) => {
+                return error(OTHER_TARGET_ABI.into());
+            }
+            _ => return error(format!("unsupported callable ABI `{name}`")),
+        },
+    };
+    match linter.requests(file, feature) {
+        true => Ok(()),
+        false => error(format!(
+            "the extern \"{name}\" ABI is experimental and requires the {feature} feature"
+        )),
+    }
+}
+
+/// Whether ABI `name` is one that no target of this compiler has.
+fn is_other_abi(name: &str) -> bool {
+    matches!(
+        name.strip_suffix("-unwind").unwrap_or(name),
+        "aapcs" | "fastcall" | "stdcall" | "thiscall"
+    ) || matches!(
+        name,
+        "Swift"
+            | "avr-interrupt"
+            | "avr-non-blocking-interrupt"
+            | "cmse-nonsecure-call"
+            | "cmse-nonsecure-entry"
+            | "gpu-kernel"
+            | "msp430-interrupt"
+            | "ptx-kernel"
+            | "riscv-interrupt-m"
+            | "riscv-interrupt-s"
+            | "x86-interrupt"
+    )
+}
+
 /// `unsafe`; before it, only a block whose declarations carry a safety
 /// qualifier must be (rustc's `check_item_safety`).
 pub fn check_items(linter: &mut Linter<'_>) -> LResult<()> {
@@ -592,14 +655,15 @@ pub fn check_items(linter: &mut Linter<'_>) -> LResult<()> {
         let ast = &k.files[file as usize].ast;
         let node = ast.node(NodeId::from_index(node));
         if let Kind::Item(id) = node.kind
-            && let ItemKind::ExternBlock {
-                is_unsafe: false, ..
-            } = ast.item(id).kind
-            && (linter.expanded.state)
-                .edition_at(k, file, node.span.lo)
-                .at_least_2024()
+            && let ItemKind::ExternBlock { is_unsafe, abi, .. } = ast.item(id).kind
         {
-            return Err(LintError::new(file, node.span.lo, EXTERN_UNSAFE));
+            let edition = || (linter.expanded.state).edition_at(k, file, node.span.lo);
+            if !is_unsafe && edition().at_least_2024() {
+                return Err(LintError::new(file, node.span.lo, EXTERN_UNSAFE));
+            }
+            if let (true, Some(abi)) = (k.hosted, abi) {
+                check_abi(linter, file, abi)?;
+            }
         }
     }
     let linkage = &linter.linkage;
