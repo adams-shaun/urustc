@@ -198,16 +198,18 @@ pub(super) fn type_crate(
             {
                 let session = expanded.state.config.session.as_ref();
                 let name = session.map_or("main", |session| session.entry());
-                entry = Some(crate::lower::entry(
+                let found = crate::lower::entry(
                     k,
                     name,
                     types,
                     def_ty,
                     shared.borrow().as_ref(),
                     target_features,
-                )?);
+                )?;
+                entry = Some(found);
+                return Ok(found.program(k));
             }
-            Ok(())
+            Ok(None)
         },
         &mut unsafe_lints,
         (

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-implicit-uses-of-traits/main.rs",
+  "source_sha256": "23a3b4aaf13dfb658b01446e12b700931a520f9c1ae9e5bd21333a95d19012a4",
+  "opponents": [
+    {
+      "cfg": "a_copy",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "a_shorter_copy",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "a_static",
+      "oracle": "trait argument lifetime requirement is not satisfied: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "a_nested_static",
+      "oracle": "trait argument lifetime requirement is not satisfied: required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "a_result",
+      "oracle": "trait argument lifetime requirement is not satisfied: required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "14\nfalse false\ndone\n"
+}

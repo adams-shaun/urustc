@@ -2993,6 +2993,36 @@ impl Cx<'static> {
     }
 }
 
+/// The entry function of a program, its result's type, and the trait that
+/// its start function wants of the result (std's `Termination`).
+pub struct Program {
+    pub main: u32,
+    pub result: TyId,
+    pub termination: u32,
+}
+
+impl Cx<'_> {
+    /// Checks the lifetimes that the implementation of `Termination` for the
+    /// result of `main` needs (`where for<'a> &'a (): Marker`). Whether there
+    /// is one is known when the start function is instantiated.
+    fn check_termination(&mut self, program: Program) -> TResult<()> {
+        let Program {
+            main,
+            result,
+            termination,
+        } = program;
+        let (file, node, _) = self.item_of(main);
+        let mark = self.out.types.mark();
+        self.proofs.site = (file, node.index(), declregions::ARGUMENT_LIFETIME);
+        let outer = self.proofs.needs.replace(Vec::new());
+        self.goal_needs(&[], (termination, &[result], &[]), (file, node));
+        let needs = std::mem::replace(&mut self.proofs.needs, outer);
+        let held = self.check_needs(main, &needs.unwrap_or_default());
+        self.out.types.rollback(mark);
+        held
+    }
+}
+
 /// Elaborates the signatures and checks the bodies of the expanded crate.
 /// `signatures` checks the item signatures once all are elaborated and
 /// before any body is checked (rustc's `check_for_entry_fn` in
@@ -3014,7 +3044,7 @@ pub fn check_crate(
         &dyn Fn(u32, NodeId, Ns) -> Option<u32>,
         &dyn Fn(u32) -> bool,
         &dyn Fn(u32) -> Option<TyId>,
-    ) -> TResult<()>,
+    ) -> TResult<Option<Program>>,
     unsafe_lints: &mut dyn FnMut(foreign::BodyLint, &foreign::UnsafeLint) -> TResult<()>,
     (mut deprecated, (own_deprecated, unreachable)): (Option<&mut SiteReport<'_>>, (bool, bool)),
     threads: Threads,
@@ -3104,7 +3134,7 @@ fn check_items(
         &dyn Fn(u32, NodeId, Ns) -> Option<u32>,
         &dyn Fn(u32) -> bool,
         &dyn Fn(u32) -> Option<TyId>,
-    ) -> TResult<()>,
+    ) -> TResult<Option<Program>>,
     (threads, report): (Threads, &mut Report<'_>),
 ) -> TResult<()> {
     let k = cx.k;
@@ -3256,13 +3286,16 @@ fn check_items(
     cx.collect_on_move();
     cx.check_const_param_types()?;
     report(cx)?;
-    signatures(
+    let program = signatures(
         &cx.out.types,
         &cx.out.def_ty,
         &|file, node, ns| cx.reference(file, node, ns),
         &|def| cx.out.fn_features.contains_key(&def),
         &|self_def| cx.self_info(self_def).map(|info| info.template),
     )?;
+    if let Some(program) = program {
+        cx.check_termination(program)?;
+    }
     cx.normalize_selfs();
     if !cx.semantics {
         cx.assume_decided_wheres();

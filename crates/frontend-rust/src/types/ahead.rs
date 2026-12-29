@@ -1046,7 +1046,7 @@ pub const fn size@() -> usize { @ + 1 }
             expanded,
             (false, true),
             views,
-            |_, _, _, _, _| Ok(()),
+            |_, _, _, _, _| Ok(None),
             lints,
             (None, (false, false)),
             threads,

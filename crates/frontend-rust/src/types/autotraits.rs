@@ -640,6 +640,8 @@ impl Cx<'_> {
                     // Before the impls are indexed, a goal readies its
                     // trait's impls on demand, as a signature's does.
                     let signature = std::mem::replace(&mut self.ready.signature, true);
+                    self.proofs.site = (file, node.index(), super::declregions::ARGUMENT_LIFETIME);
+                    let outer = self.proofs.needs.replace(Vec::new());
                     let mut held = self.proves(&[], sync, &[ty], &[], 0, file, node);
                     // A selected impl's bounds name traits whose impls are
                     // not ready yet (core's `unsafe impl<T:
@@ -653,6 +655,10 @@ impl Cx<'_> {
                             .and_then(|()| self.proves(&[], sync, &[ty], &[], 0, file, node));
                     }
                     self.ready.signature = signature;
+                    let needs = std::mem::replace(&mut self.proofs.needs, outer);
+                    if matches!(held, Ok(true)) {
+                        self.check_needs(def, &needs.unwrap_or_default())?;
+                    }
                     held?
                 }
             };

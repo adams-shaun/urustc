@@ -29,7 +29,7 @@ fn only_a_body_that_can_be_expanded_is_worth_another_encoding() {
         expanded,
         (false, true),
         (false, false, false, false),
-        |_, _, _, _, _| Ok(()),
+        |_, _, _, _, _| Ok(None),
         &mut |_, _| Ok(()),
         (None, (false, false)),
         Threads::ONE,

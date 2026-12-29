@@ -393,6 +393,18 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// The entry of a program of the crate `k` whose result has to implement
+    /// `Termination`. `()` and `!` do. (`use other::run as main;` has no place
+    /// here.)
+    pub fn program(self, k: &Crate) -> Option<crate::types::Program> {
+        let known = matches!(self.result, ty::UNIT | ty::NEVER) || k.imported.contains(self.def);
+        (self.termination != NONE && !known).then_some(crate::types::Program {
+            main: self.def,
+            result: self.result,
+            termination: self.termination,
+        })
+    }
+
     /// The start function instance the entry roots: std's `start` at
     /// `main`'s result type, which must implement `termination`.
     pub fn start_root(self) -> Option<crate::monomorphization::StartRoot> {

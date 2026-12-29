@@ -67,7 +67,7 @@ fn lowered(
                     target_features,
                 )?);
             }
-            Ok(())
+            Ok(None)
         },
         &mut |_, _| Ok(()),
         (None, (false, false)),

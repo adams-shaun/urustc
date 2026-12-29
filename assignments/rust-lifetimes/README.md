@@ -176,6 +176,11 @@ chosen for the item. An associated type in the signature owes its clauses only
 where it has a value: `T::View<'x>` of a parameter `T` stays as it is, and
 `values.iter().map(T::view)` needs no `T: 'x`.
 
+[Some uses of a trait have no name in the source](../../validation/suite/rust-lifetimes/tests/spec/hosted-implicit-uses-of-traits/main.rs):
+the second read of a value uses `Copy`, a shared static uses `Sync`, and the
+program uses `Termination` for the result of `main`. Check the lifetimes that
+the implementation's clauses need there as you do for a call.
+
 `impl<T> Kept for &'static T` meets `trait Kept: 'static` because its header
 [implies `T: 'static`](../../validation/suite/rust-lifetimes/tests/spec/hosted-implementations-under-implied-bounds/main.rs).
 A function with the clause `&'static T: Kept` relies on it, so whoever calls
