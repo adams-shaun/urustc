@@ -9,7 +9,7 @@ pass `PA45_ARGS='--family workspaces'` or `PA45_ARGS='--case NAME'`.
 `outcomes.json` declares every case and its expected outcome before any
 oracle exists. For each case, the grader works in this order:
 
-1. The pinned rustc 1.98.0 and its Cargo run the case first. Their results
+1. The pinned rustc 1.101.0 and its Cargo run the case first. Their results
    are the oracle.
 2. The oracle must match the declaration. A mismatch is a grading error, not
    something to bless.
@@ -266,7 +266,7 @@ failing case keeps its folders for diagnosis.
 
 ## Option census
 
-This census covers rustc 1.98.0's stable command line on
+This census covers rustc 1.101.0's stable command line on
 `x86_64-unknown-linux-gnu`, and it places every entry in one of three
 classes:
 - **Same:** behave as rustc does. An option with no observable effect on the
@@ -292,7 +292,7 @@ rustc's errors for unstable and removed options stay errors.
 | input path, `-` | same | required | Build-script probes read standard input |
 | `@path` | same | required | One argument per line |
 | `-h`, `--help` | same | required | Your own usage text, exit status 0 |
-| `-V`, `--version`, `-vV` | same | required | rustc 1.98.0's `binary`, `commit-hash`, `commit-date`, `host` and `release` lines; omit `LLVM version` |
+| `-V`, `--version`, `-vV` | same | required | rustc 1.101.0's `binary`, `commit-hash`, `commit-date`, `host` and `release` lines; omit `LLVM version` |
 | `-v`, `--verbose` | same | required | |
 | `--cfg` | same | required | |
 | `--check-cfg` | same | required | Drives the `unexpected_cfgs` lint |

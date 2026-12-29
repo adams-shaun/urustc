@@ -892,8 +892,8 @@
     "test": "rust-cargo-builds/tests/direct/configured_out_harness.rs",
     "path": "rust-cargo-builds/tests/README.md",
     "before": "786224a6e863e2bb3750aafb316d3ba145c22c44",
-    "after": "267b84405f10ef80b4721437ed62e9926403b18b",
-    "reason": "Describes the added harness cases, the cases on lints in macro output and the case on clashing symbols. Describes the added case `compiled-private-path`. Count the options of Rust 1.101 and describe the renamed paths, the macro crates and the checked constants."
+    "after": "087f23973b7ef38733ddf6fa60e353016ffd1464",
+    "reason": "Describes the added harness cases, the cases on lints in macro output and the case on clashing symbols. Describes the added case `compiled-private-path`. Count the options of Rust 1.101 and describe the renamed paths, the macro crates and the checked constants. Count the options of Rust 1.101 and describe the renamed paths, the macro crates, the checked constants, static libraries for C and the modifiers of `-l` and `#[link]`."
   },
   {
     "test": "rust-cargo-builds/tests/direct/configured_out_harness.rs",
