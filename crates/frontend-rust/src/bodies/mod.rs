@@ -232,7 +232,7 @@ pub struct Value {
     pub rvalue: Rvalue,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StmtKind {
     /// `let _ = place` (rustc's `PlaceMention`): a use of the place's
     /// regions at this point that neither reads nor checks it.

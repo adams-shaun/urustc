@@ -17,11 +17,10 @@ pub enum Time {
 
 impl Draft {
     /// Makes a call of `const_eval_select` the one that it selects at
-    /// `time`, and the answer of `ub_checks` known.
-    pub fn decide(&mut self, k: &Crate, typed: &Typed, time: Time) {
-        if time == Time::Any {
-            return;
-        }
+    /// `time`, and the answer of `ub_checks` known. Whether the body has
+    /// one of these calls, so that it is another one at another time.
+    pub fn decide(&mut self, k: &Crate, typed: &Typed, time: Time) -> bool {
+        let mut found = false;
         for at in 0..self.blocks.len() {
             for n in 0..self.blocks[at].stmts.len() {
                 let StmtKind::Value(v) = self.blocks[at].stmts[n].kind else {
@@ -36,19 +35,25 @@ impl Draft {
                 if !crate::lower::intrinsic_decl(k, typed, def) {
                     continue;
                 }
-                let decided = match k.name(k.defs[def as usize].name) {
+                let name = k.name(k.defs[def as usize].name);
+                if !matches!(name, "ub_checks" | "const_eval_select") {
+                    continue;
+                }
+                found = true;
+                let decided = match name {
+                    _ if time == Time::Any => None,
                     "ub_checks" => {
                         self.scalars.push(Scalar::Bool(time == Time::Constant));
                         Some(Rvalue::Scalar(self.scalars.len() as u32 - 1))
                     }
-                    "const_eval_select" => self.selected(typed, args, time),
-                    _ => None,
+                    _ => self.selected(typed, args, time),
                 };
                 if let Some(rvalue) = decided {
                     self.values[v as usize].rvalue = rvalue;
                 }
             }
         }
+        found
     }
 
     /// The call that `const_eval_select` with argument list `args` is at

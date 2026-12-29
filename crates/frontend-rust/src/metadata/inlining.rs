@@ -200,12 +200,15 @@ struct Known {
     at: u32,
     /// Other crates' expanded bodies.
     imported: FxMap<u32, Option<Rc<Body>>>,
-    /// Those of the crate's `const fn`s as a program runs them, and other
-    /// crates'.
+    /// Those of the crate's `const fn`s as a program runs them, where they
+    /// are others then, and other crates'.
     program: Versions,
     imported_program: Versions,
     /// How many of those it is within.
     depth: u32,
+    /// Whether the body that is expanded for any time is another one as a
+    /// program runs it.
+    timed: bool,
     members: FxMap<(u32, TyId), Option<TyId>>,
 }
 
@@ -412,21 +415,25 @@ impl Pass<'_> {
             tracks: own.closure == NONE && self.tracks(own.def),
             time: if constant { Time::Any } else { Time::Program },
         };
+        let outer = std::mem::take(&mut self.known.timed);
         let mut body = self.expand(draft, caller);
-        if constant && own.closure == NONE {
+        let timed = std::mem::replace(&mut self.known.timed, outer);
+        if constant && own.closure == NONE && (timed || cfg!(debug_assertions)) {
             let mut version = |time| {
                 caller.time = time;
                 let body = self.expand(load(self.b)?, caller);
                 Some(Rc::new(body))
             };
             let program = version(Time::Program).expect("it loaded before");
+            assert!(timed || same(&program, &body), "it is another one");
             // One that always answers the same needs no more than that.
             if let Some(answer) = program.answer()
                 && version(Time::Constant).is_some_and(|body| body.answer() == Some(answer))
             {
                 body = Body::clone(&program);
+            } else if timed {
+                self.known.program.insert(at as u32, program);
             }
-            self.known.program.insert(at as u32, program);
         }
         let body = Some(Rc::new(body));
         self.into.bodies.borrow_mut().insert(at as u32, body);
@@ -436,8 +443,10 @@ impl Pass<'_> {
     fn expand(&mut self, mut draft: Draft, caller: Caller) -> Body {
         let (k, typed) = (self.k, &*self.typed);
         draft.construct(typed, &|def| quiet(k, typed, def));
-        draft.decide(k, typed, caller.time);
-        draft.simplify(self.typed);
+        if draft.decide(k, typed, caller.time) && caller.time == Time::Any {
+            self.known.timed = true;
+        }
+        let mut more = draft.simplify(self.typed);
         let mut grown = 0;
         let mut block = 0;
         while block < draft.blocks.len() {
@@ -457,11 +466,18 @@ impl Pass<'_> {
                 {
                     grown += callee.body.cost;
                     from = next;
+                    more = true;
                 }
             }
             block += 1;
         }
-        draft.simplify(self.typed);
+        if more {
+            draft.simplify(self.typed);
+        } else if cfg!(debug_assertions) {
+            let before = draft.shape();
+            draft.simplify(self.typed);
+            assert_eq!(before, draft.shape(), "a second look found more");
+        }
         self.finish(draft, caller.overflow)
     }
 
@@ -635,12 +651,17 @@ impl Pass<'_> {
             if !self.into.bodies.borrow().contains_key(&at) {
                 self.expand_all(vec![at]);
             }
-            let version = self.known.program.get(&at).filter(|_| program);
-            let version = version.cloned();
+            let version = self.known.program.get(&at);
+            self.known.timed |= version.is_some() && time == Time::Any;
+            let version = version.filter(|_| program).cloned();
             return version.or_else(|| self.into.bodies.borrow().get(&at)?.clone());
         }
         let body = self.import(def)?;
-        if !program || !self.k.imported.const_fn(def) || body.cost > PROGRAM_COST {
+        if !self.k.imported.const_fn(def) || body.cost > PROGRAM_COST {
+            return Some(body);
+        }
+        if !program {
+            self.known.timed |= time == Time::Any;
             return Some(body);
         }
         if let Some(known) = self.known.imported_program.get(&def) {
@@ -682,6 +703,13 @@ impl Pass<'_> {
         self.known.imported.insert(def, body.clone());
         body
     }
+}
+
+/// Whether the bodies have the same statements.
+fn same(a: &Body, b: &Body) -> bool {
+    let kinds = |body: &Body| -> Vec<StmtKind> { body.stmts.iter().map(|s| s.kind).collect() };
+    let terms = |body: &Body| -> Vec<Term> { body.blocks.iter().map(|b| b.term).collect() };
+    kinds(a) == kinds(b) && terms(a) == terms(b)
 }
 
 impl Body {

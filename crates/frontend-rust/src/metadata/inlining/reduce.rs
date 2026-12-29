@@ -2,7 +2,7 @@
 //! published: a test that goes one way, a destruction of what was moved, a
 //! local that only passes a value on, and a value that nothing uses.
 
-use super::draft::{Draft, list_of, renamed, renamed_kind, targets};
+use super::draft::{Draft, Part, list_of, renamed, renamed_kind, targets};
 use crate::bodies::{Place, ProjKind, Projection, Role, Rvalue, Stmt, StmtKind, Term, Value};
 use crate::names::{FxMap, NONE};
 use crate::types::ty::{TyId, TyKind};
@@ -101,13 +101,15 @@ impl Draft {
         }
     }
 
-    /// Takes out what has no effect.
-    pub fn simplify(&mut self, typed: &mut Typed) {
+    /// Takes out what has no effect. Whether doing it again may find more in
+    /// the same body.
+    pub fn simplify(&mut self, typed: &mut Typed) -> bool {
         self.pass_on(typed);
         let mut order = Vec::new();
         let mut order_valid = false;
+        let mut more = true;
         for _ in 0..ROUNDS {
-            order = self.straighten(typed);
+            (order, more) = self.straighten(typed);
             let changed = self.settle_drops(typed, &order)
                 | self.forward(&order)
                 | self.forward_within(typed, &order)
@@ -117,17 +119,25 @@ impl Draft {
                 break;
             }
         }
-        self.pass_on(typed);
+        more |= self.pass_on(typed);
         if !order_valid {
             order = self.reached(true);
         }
-        self.sweep(typed, &order);
+        self.sweep(typed, &order) || more || !order_valid
+    }
+
+    /// The statements and the end of each block, to tell whether a look
+    /// through the body changed it.
+    pub fn shape(&self) -> Vec<(Vec<StmtKind>, Term)> {
+        let kinds = |part: &Part| part.stmts.iter().map(|s| s.kind).collect();
+        self.blocks.iter().map(|b| (kinds(b), b.term)).collect()
     }
 
     /// Makes a value that is another one again, of the same type, that one,
-    /// and casts a pointer once.
-    fn pass_on(&mut self, typed: &mut Typed) {
+    /// and casts a pointer once. Whether there was any.
+    fn pass_on(&mut self, typed: &mut Typed) -> bool {
         const CAST: CastKind = CastKind::PointerToPointer;
+        let mut changed = false;
         for v in 0..self.values.len() {
             let Value { ty, rvalue } = self.values[v];
             let of = match rvalue {
@@ -142,6 +152,7 @@ impl Draft {
                         ..
                     } => {
                         self.values[v].rvalue = Rvalue::Cast { kind: CAST, value };
+                        changed = true;
                         value
                     }
                     _ => value,
@@ -160,17 +171,21 @@ impl Draft {
             let of = self.is(of);
             if self.same[v] == v as u32 && same(typed, ty, self.values[of as usize].ty) {
                 self.same[v] = of;
+                changed |= of != v as u32;
             }
         }
         let same = &self.same;
         for part in &mut self.blocks {
             (part.stmts).retain(|s| !matches!(s.kind, StmtKind::Value(v) if same[v as usize] != v));
         }
+        changed
     }
 
     /// Joins the blocks that execution passes one after the other, returning
-    /// the reachable block order after straightening.
-    fn straighten(&mut self, typed: &Typed) -> Vec<u32> {
+    /// the reachable block order after straightening and whether any block
+    /// changed.
+    fn straighten(&mut self, typed: &Typed) -> (Vec<u32>, bool) {
+        let mut changed = false;
         for at in 0..self.blocks.len() {
             let part = &self.blocks[at];
             let destroys = |s: &Stmt| matches!(s.kind, StmtKind::Drop { .. });
@@ -185,14 +200,16 @@ impl Draft {
                 },
                 term => term,
             };
+            changed |= term != part.term;
             self.blocks[at].term = term;
         }
         if self.blocks.len() <= 1 {
-            return if self.blocks.is_empty() {
+            let order = if self.blocks.is_empty() {
                 Vec::new()
             } else {
                 vec![0]
             };
+            return (order, changed);
         }
         // An empty block is where it goes, and one that execution does not
         // reach is no way to go.
@@ -213,6 +230,7 @@ impl Draft {
                     term = Term::Jump(els);
                 }
             }
+            changed |= term != self.blocks[at].term;
             self.blocks[at].term = term;
         }
         let mut ways = vec![0u32; self.blocks.len()];
@@ -242,7 +260,8 @@ impl Draft {
                 merged = true;
             }
         }
-        if merged { self.reached(true) } else { order }
+        let order = if merged { self.reached(true) } else { order };
+        (order, changed || merged)
     }
 
     /// The truth of condition `v`, where the body says it: after a block, for
@@ -1130,8 +1149,10 @@ impl Draft {
     }
 
     /// Takes out the values and projections that nothing uses and that do
-    /// nothing else.
-    fn sweep(&mut self, typed: &Typed, order: &[u32]) {
+    /// nothing else. Whether another step may find more without one of them:
+    /// a place that it named, a destruction, a test or a block it was in.
+    fn sweep(&mut self, typed: &Typed, order: &[u32]) -> bool {
+        let mut looked_at = false;
         let mut used = Used {
             draft: self,
             values: vec![false; self.values.len()],
@@ -1153,10 +1174,14 @@ impl Draft {
                         used.place(place);
                         used.value(value);
                     }
-                    StmtKind::Drop { place, .. } => used.place(place),
+                    StmtKind::Drop { place, .. } => {
+                        looked_at = true;
+                        used.place(place);
+                    }
                     _ => {}
                 }
             }
+            looked_at |= matches!(part.term, Term::Branch { .. });
             match part.term {
                 Term::Branch { cond: v, .. } | Term::Return(v) if v != NONE => used.value(v),
                 _ => {}
@@ -1169,13 +1194,28 @@ impl Draft {
             used.operands(v);
         }
         let (values, projections) = (used.values, used.projections);
+        let several = self.blocks.len() > 1;
+        let mut more = false;
         for part in &mut self.blocks {
+            let count = part.stmts.len();
             part.stmts.retain(|s| match s.kind {
-                StmtKind::Value(v) => values[v as usize],
+                StmtKind::Value(v) => {
+                    let named = matches!(
+                        self.values[v as usize].rvalue,
+                        Rvalue::Borrow(_)
+                            | Rvalue::Read(_)
+                            | Rvalue::IsVariant { .. }
+                            | Rvalue::Len(_)
+                    );
+                    more |= named && !values[v as usize];
+                    values[v as usize]
+                }
                 StmtKind::Project(p) => projections[p as usize],
                 _ => true,
             });
+            more |= part.stmts.len() < count && (looked_at || several && part.stmts.is_empty());
         }
+        more
     }
 
     /// Whether evaluating value `v` does nothing but make it. One that is
