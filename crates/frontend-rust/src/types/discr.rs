@@ -2356,7 +2356,7 @@ pub(super) fn float_value(bits: u128, float: FloatTy) -> Value {
 }
 
 /// `a op b` of `f128` bits: an exact operation rounded once, or a
-/// comparison; `None` for another operator (the remainder).
+/// comparison; `None` for another operator.
 fn quad_binary(op: BinOp, a: u128, b: u128) -> Option<Value> {
     use crate::literal::softfloat::Op;
     if let Some(cmp) = compare(op) {
@@ -2368,6 +2368,7 @@ fn quad_binary(op: BinOp, a: u128, b: u128) -> Option<Value> {
         BinOp::Sub => Op::Sub,
         BinOp::Mul => Op::Mul,
         BinOp::Div => Op::Div,
+        BinOp::Rem => Op::Rem,
         _ => return None,
     };
     Some(Value::Quad(softfloat::binary(op, a, b, FloatTy::F128)))
@@ -2515,10 +2516,12 @@ mod tests {
             panic!("a sum");
         };
         assert_eq!(quad_binary(BinOp::Gt, sum, ONE), Some(Value::Bool(true)));
-        // NaN: only `!=` holds; no remainder.
+        // The rest is what the sum has above one.
+        assert_eq!(quad_binary(BinOp::Rem, sum, ONE), Some(Value::Quad(tiny)));
+        assert_eq!(quad_binary(BinOp::Rem, ONE, ONE), Some(Value::Quad(0)));
+        // NaN: only `!=` holds.
         assert_eq!(quad_binary(BinOp::Ne, NAN, NAN), Some(Value::Bool(true)));
         assert_eq!(quad_binary(BinOp::Eq, NAN, NAN), Some(Value::Bool(false)));
-        assert_eq!(quad_binary(BinOp::Rem, ONE, ONE), None);
         assert_eq!(float_value(ONE, FloatTy::F128), Value::Quad(ONE));
     }
 

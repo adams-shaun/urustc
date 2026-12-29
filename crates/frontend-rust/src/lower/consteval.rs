@@ -1543,7 +1543,7 @@ fn wide_float(bytes: u32) -> Option<FloatTy> {
 }
 
 /// A wide float operation or comparison (`f16`, `f128`): exact, rounded
-/// once; no remainder.
+/// once.
 fn wide_binary(op: BinOp, float: FloatTy, x: u128, y: u128, result: u32) -> Option<Value> {
     use crate::literal::softfloat::{self as soft, Op};
     use BinOp::*;
@@ -1566,6 +1566,7 @@ fn wide_binary(op: BinOp, float: FloatTy, x: u128, y: u128, result: u32) -> Opti
         Sub => Op::Sub,
         Mul => Op::Mul,
         Div => Op::Div,
+        Rem => Op::Rem,
         _ => return None,
     };
     let bytes = if float == FloatTy::F16 { 2 } else { 16 };

@@ -244,16 +244,9 @@ impl Lower<'_> {
                 else {
                     return Ok(None);
                 };
-                let wide = float == crate::literal::FloatTy::F64;
-                let kernel = format!("{stem}{}", if wide { "f64" } else { "f32" });
-                if !matches!(
-                    float,
-                    crate::literal::FloatTy::F32 | crate::literal::FloatTy::F64
-                ) {
-                    return Err(Stop::Unsupported);
-                }
+                let kernel = format!("{stem}{}", float.name());
                 self.map_lanes((x, x), &inputs, |_, _, l| {
-                    crate::types::constintrinsic::float_kernel(&kernel, wide, l)
+                    crate::types::constintrinsic::float_kernel(&kernel, float, l)
                         .ok_or(Stop::Unsupported)
                 })?
             }

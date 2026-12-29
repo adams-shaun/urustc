@@ -128,17 +128,25 @@ pub fn intrinsic_decl(k: &Crate, typed: &crate::types::Typed, def: u32) -> bool 
     typed.traits.fallback_intrinsics.contains_key(&def)
 }
 
-/// Whether `def` is the intrinsic `ptr_guaranteed_cmp`, whose fallback body
-/// compares addresses: the constant machine knows some of them only
-/// ([`super::constptr`]).
-pub(super) fn is_guaranteed_cmp(k: &Crate, typed: &crate::types::Typed, def: u32) -> bool {
-    k.name(k.defs[def as usize].name) == "ptr_guaranteed_cmp" && intrinsic_decl(k, typed, def)
+/// Whether `def` is an intrinsic that the constant machine answers itself
+/// although its fallback body has an instance, since that body answers
+/// otherwise: `ptr_guaranteed_cmp`'s compares addresses, of which the
+/// machine knows some only ([`super::constptr`]), `overflow_checks`'s is of
+/// a core built without checks, the smaller or larger of two equal numbers
+/// is the left one at compile time, and `fmuladd` is fused.
+pub(super) fn is_native_constant(k: &Crate, typed: &crate::types::Typed, def: u32) -> bool {
+    let name = k.name(k.defs[def as usize].name);
+    let native = match name {
+        "ptr_guaranteed_cmp" | "overflow_checks" | "fmuladd" => true,
+        _ => name.starts_with("minimum_number_nsz_f") || name.starts_with("maximum_number_nsz_f"),
+    };
+    native && intrinsic_decl(k, typed, def)
 }
 
 /// Whether `def` is the intrinsic `overflow_checks`, whose fallback body
 /// answers for a core built without checks: its arithmetic checks
 /// overflow here as any does.
-pub(super) fn is_overflow_checks(k: &Crate, typed: &crate::types::Typed, def: u32) -> bool {
+fn is_overflow_checks(k: &Crate, typed: &crate::types::Typed, def: u32) -> bool {
     k.name(k.defs[def as usize].name) == "overflow_checks" && intrinsic_decl(k, typed, def)
 }
 
@@ -269,6 +277,10 @@ impl Lower<'_> {
             }
             ("add_with_overflow" | "sub_with_overflow" | "mul_with_overflow", &[t], 2) => {
                 self.with_overflow(frame, arith_op(name), (t, result), (arg(0), arg(1)), node)?
+            }
+            ("variant_count", &[t], 0) => {
+                let count = self.variant_count(t).ok_or_else(|| unsupported(self))?;
+                (Some(self.p.int(u128::from(count))), NONE)
             }
             ("size_of" | "align_of", &[t], 0) => {
                 let layout = self.typed.layouts.get(t);

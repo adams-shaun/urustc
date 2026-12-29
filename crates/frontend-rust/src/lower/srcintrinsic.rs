@@ -16,7 +16,8 @@
 //! ([`super::constptr`]); `assert_zero_valid`,
 //! `assert_mem_uninitialized_valid` and `assert_inhabited` a fault or
 //! nothing ([`super::initvalid`]); `simd_splat::<V, E>(x)` `x`'s bits in each lane;
-//! `needs_drop::<T>()` whether destroying a `T` runs code; the `f32`/`f64`
+//! `needs_drop::<T>()` whether destroying a `T` runs code;
+//! `variant_count::<T>()` the number of variants of `T`; the float
 //! rounding, `fma`, `fabs`, `copysign` and number min/max kernels
 //! [`super::floatintrinsic::const_float`]'s; `offset::<P, D>(ptr, count)` and
 //! `arith_offset::<T>(ptr, count)` (zmij's `POW10_MINOR.as_ptr().add(i)`
@@ -253,6 +254,10 @@ impl Lower<'_> {
                 let needs = self.type_needs_drop(t).ok_or(Stop::Unsupported)?;
                 Ok(Value::scalar(u128::from(needs), 1))
             }
+            ("variant_count", &[t], &[]) => {
+                let count = self.variant_count(t).ok_or(Stop::Unsupported)?;
+                Ok(self.word_value(count))
+            }
             // A sized type's size and alignment (`SizedTypeProperties`).
             ("size_of" | "align_of", &[t], &[]) => {
                 let layout = self.typed.layouts.get(t);
@@ -293,6 +298,16 @@ impl Lower<'_> {
         }
         let generic = self.typed.layouts.get(t).flags & crate::types::layout::GENERIC != 0;
         (!generic).then(|| crate::drops::Recipes::destroys(self.typed, t))
+    }
+
+    /// How many variants `t` has, also those that no value can have
+    /// (`mem::variant_count`): one of a struct or union, and none of a type
+    /// that is not nominal. None while `t` is still generic.
+    pub(super) fn variant_count(&self, t: TyId) -> Option<u64> {
+        let generic = self.typed.layouts.get(t).flags & crate::types::layout::GENERIC != 0;
+        let adts = &self.typed.adts;
+        let at = adts.of_ty(&self.typed.types, t);
+        (!generic).then(|| at.map_or(0, |at| u64::from(adts.adts[at as usize].count)))
     }
 
     /// `offset_of::<t>(variant, field)`'s kernel, at compile time and at

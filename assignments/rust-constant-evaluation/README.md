@@ -202,6 +202,18 @@ a trait can have such methods: elaborate the signature that a
 names and make the trait's impls ready, then select the method as usual. A
 signature that needs its own method for a length is a cycle.
 
+[`mem::variant_count`](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-variant-count/main.rs)
+counts the variants that an enum declares, so `Option<!>` has two. The type
+has to be known: in a function with a type parameter, wait for the instance.
+
+A host has no `f16` or `f128`. Their
+[rounding, remainder and fused sum](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-wide-float-methods-const/main.rs)
+work on the significand and exponent and round once: `1.001 * 1.001 - 1.002`
+is zero in `f16`, but `mul_add` keeps the bits that the product would lose. A
+constant is also stricter than a run. Of `-0.0` and `0.0`, `max` gives the
+left one, for every float type, although the body that core writes for it
+gives the right one.
+
 The [rust-constant-evaluation manifest](../../validation/suite/rust-constant-evaluation/tests/manifest.json) also covers constant memory, symbolic
 allocation graphs, slice and unsized constant values, and const callables
 (including closures and method/associated calls). rust-frontend-acceptance

@@ -6,10 +6,12 @@
 //! A finite operand is `mant * 2^exp`. Addition and subtraction align
 //! both to the smaller exponent, multiplication multiplies the
 //! significands, division keeps the ratio; each exact result is rounded
-//! once to nearest with ties to even ([`super::float::round_ratio`]). A
-//! NaN result is the format's positive quiet NaN; infinities and signed
-//! zeros follow IEEE 754 (an exact zero sum is `+0` unless both addends
-//! are `-0`). The remainder is not provided.
+//! once to nearest with ties to even ([`super::float::round_ratio`]), as
+//! is the sum of an exact product in [`fused`]. The remainder is the
+//! dividend less a multiple of the divisor, which is always exact, and
+//! [`round`] gives an integer. A NaN result is the format's positive quiet
+//! NaN; infinities and signed zeros follow IEEE 754 (an exact zero sum is
+//! `+0` unless both addends are `-0`).
 
 use std::cmp::Ordering;
 
@@ -37,6 +39,20 @@ pub enum Op {
     Sub,
     Mul,
     Div,
+    /// `x - y * trunc(x / y)`, with the sign of `x`.
+    Rem,
+}
+
+/// Which integer a value is rounded to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Round {
+    Down,
+    Up,
+    Zero,
+    /// The nearest, or the one away from zero of two.
+    Nearest,
+    /// The nearest, or the even one of two.
+    NearestEven,
 }
 
 fn format(ty: FloatTy) -> &'static Format {
@@ -157,7 +173,97 @@ pub fn binary(op: Op, x: u128, y: u128, ty: FloatTy) -> u128 {
             ) => rounded(p != q, (Big::wide(m), Big::wide(n)), e - g, f),
             _ => nan(f),
         },
+        Op::Rem => match (a, b) {
+            (Class::Inf(_), _) | (_, Class::Finite { mant: 0, .. }) => nan(f),
+            (
+                Class::Finite { neg, exp, mant },
+                Class::Finite {
+                    exp: g, mant: n, ..
+                },
+            ) => {
+                let (rest, exp) = remainder((mant, exp), (n, g));
+                rounded(neg, (Big::wide(rest), Big::wide(1)), exp, f)
+            }
+            _ => x,
+        },
     }
+}
+
+/// `m * 2^e` modulo `n * 2^g`, both of at most 113 bits, `n` not zero: the
+/// rest's significand and exponent.
+fn remainder((m, e): (u128, i64), (n, g): (u128, i64)) -> (u128, i64) {
+    if e < g {
+        // The divisor in units of the smaller exponent, if it is not
+        // larger than any dividend.
+        return match g - e < i64::from(n.leading_zeros()) {
+            true => (m % (n << (g - e)), e),
+            false => (m, e),
+        };
+    }
+    let mut rest = m % n;
+    for _ in g..e {
+        if rest == 0 {
+            break;
+        }
+        rest = (rest << 1) % n;
+    }
+    (rest, g)
+}
+
+/// `x * y + z` of type `ty`, rounded once.
+pub fn fused(x: u128, y: u128, z: u128, ty: FloatTy) -> u128 {
+    let f = format(ty);
+    match (decode(x, f), decode(y, f), decode(z, f)) {
+        (Class::Nan, _, _) | (_, Class::Nan, _) | (_, _, Class::Nan) => nan(f),
+        (
+            Class::Finite {
+                neg: p,
+                exp: e,
+                mant: m,
+            },
+            Class::Finite {
+                neg: q,
+                exp: g,
+                mant: n,
+            },
+            Class::Finite { neg, exp, mant },
+        ) => add_finite(
+            (p != q, Big::product(m, n), e + g),
+            (neg, Big::wide(mant), exp),
+            f,
+        ),
+        (Class::Finite { .. }, Class::Finite { .. }, Class::Inf(_)) => z,
+        // The product is an infinity or a NaN.
+        _ => binary(Op::Add, binary(Op::Mul, x, y, ty), z, ty),
+    }
+}
+
+/// `x` of type `ty` rounded to an integer; a zero has the sign of `x`.
+pub fn round(x: u128, ty: FloatTy, how: Round) -> u128 {
+    let f = format(ty);
+    let (neg, exp, mant) = match decode(x, f) {
+        Class::Nan => return nan(f),
+        Class::Finite { neg, exp, mant } if exp < 0 && mant != 0 => (neg, -exp, mant),
+        _ => return x,
+    };
+    // The integral part, and how the rest compares with a half.
+    let whole = mant.checked_shr(exp as u32).unwrap_or(0);
+    let half = match exp <= 127 {
+        true => (mant & ((1 << exp) - 1)).cmp(&(1 << (exp - 1))),
+        false => Ordering::Less,
+    };
+    let exact = exp <= 127 && mant & ((1 << exp) - 1) == 0;
+    let up = match how {
+        Round::Down => neg,
+        Round::Up => !neg,
+        Round::Zero => false,
+        Round::Nearest => half != Ordering::Less,
+        Round::NearestEven => {
+            half == Ordering::Greater || half == Ordering::Equal && whole & 1 == 1
+        }
+    };
+    let whole = whole + u128::from(up && !exact);
+    rounded(neg, (Big::wide(whole), Big::wide(1)), 0, f)
 }
 
 /// The rounded sum of `a` and `b` (neither a NaN).
@@ -176,32 +282,38 @@ fn add(a: Class, b: Class, f: &Format) -> u128 {
                 exp: g,
                 mant: n,
             },
-        ) => {
-            if m == 0 && n == 0 {
-                return signed(0, p && q, f);
-            }
-            // Both scaled to the smaller exponent.
-            let low = e.min(g);
-            let (mut x, mut y) = (Big::wide(m), Big::wide(n));
-            x.shl((e - low) as u64);
-            y.shl((g - low) as u64);
-            if p == q {
-                x.add_assign(&y);
-                return rounded(p, (x, Big::wide(1)), low, f);
-            }
-            match x.cmp(&y) {
-                Ordering::Equal => 0,
-                Ordering::Greater => {
-                    x.sub_assign(&y);
-                    rounded(p, (x, Big::wide(1)), low, f)
-                }
-                Ordering::Less => {
-                    y.sub_assign(&x);
-                    rounded(q, (y, Big::wide(1)), low, f)
-                }
-            }
-        }
+        ) => add_finite((p, Big::wide(m), e), (q, Big::wide(n), g), f),
         _ => nan(f),
+    }
+}
+
+/// The rounded sum of `(-1)^p * x * 2^e` and `(-1)^q * y * 2^g`.
+fn add_finite(
+    (p, mut x, e): (bool, Big, i64),
+    (q, mut y, g): (bool, Big, i64),
+    f: &Format,
+) -> u128 {
+    if x.is_zero() && y.is_zero() {
+        return signed(0, p && q, f);
+    }
+    // Both scaled to the smaller exponent.
+    let low = e.min(g);
+    x.shl((e - low) as u64);
+    y.shl((g - low) as u64);
+    if p == q {
+        x.add_assign(&y);
+        return rounded(p, (x, Big::wide(1)), low, f);
+    }
+    match x.cmp(&y) {
+        Ordering::Equal => 0,
+        Ordering::Greater => {
+            x.sub_assign(&y);
+            rounded(p, (x, Big::wide(1)), low, f)
+        }
+        Ordering::Less => {
+            y.sub_assign(&x);
+            rounded(q, (y, Big::wide(1)), low, f)
+        }
     }
 }
 
@@ -266,7 +378,7 @@ pub fn to_int(x: u128, from: FloatTy) -> Option<(u128, bool)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{FloatTy, Op, binary, compare, convert, from_int, to_int};
+    use super::{FloatTy, Op, Round, binary, compare, convert, from_int, fused, round, to_int};
     use std::cmp::Ordering;
 
     const H_MAX: u128 = 0x7bff;
@@ -281,6 +393,11 @@ mod tests {
             (1e300, 1e300),
             (3.0, -7.0),
             (1e-310, 3e-310),
+            (-1e300, 7e-310),
+            (7.5, -2.5),
+            (-0.0, 3.0),
+            (f64::INFINITY, 1.0),
+            (4.0, f64::NEG_INFINITY),
         ] {
             let (x, y) = (u128::from(a.to_bits()), u128::from(b.to_bits()));
             for (op, want) in [
@@ -288,7 +405,9 @@ mod tests {
                 (Op::Sub, a - b),
                 (Op::Mul, a * b),
                 (Op::Div, a / b),
+                (Op::Rem, a % b),
             ] {
+                let want = if want.is_nan() { f64::NAN } else { want };
                 assert_eq!(
                     binary(op, x, y, FloatTy::F64),
                     u128::from(want.to_bits()),
@@ -324,5 +443,47 @@ mod tests {
             convert(H_MAX, FloatTy::F16, FloatTy::F64),
             u128::from(65504f64.to_bits())
         );
+    }
+
+    #[test]
+    fn rounds_and_fuses_as_the_host() {
+        let bits = |x: f64| match x.is_nan() {
+            true => u128::from(f64::NAN.to_bits()),
+            false => u128::from(x.to_bits()),
+        };
+        let values = [
+            0.0,
+            -0.0,
+            0.4,
+            0.5,
+            -0.5,
+            1.5,
+            -2.5,
+            2.7,
+            1e-310,
+            -7e-5,
+            1e15 + 0.5,
+            4503599627370497.5,
+            -1e300,
+            f64::MAX,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NAN,
+        ];
+        for x in values {
+            for (how, want) in [
+                (Round::Down, x.floor()),
+                (Round::Up, x.ceil()),
+                (Round::Zero, x.trunc()),
+                (Round::Nearest, x.round()),
+                (Round::NearestEven, x.round_ties_even()),
+            ] {
+                assert_eq!(round(bits(x), FloatTy::F64, how), bits(want), "{x} {how:?}");
+            }
+            for (y, z) in values.into_iter().flat_map(|y| values.map(|z| (y, z))) {
+                let sum = fused(bits(x), bits(y), bits(z), FloatTy::F64);
+                assert_eq!(sum, bits(x.mul_add(y, z)), "{x} * {y} + {z}");
+            }
+        }
     }
 }

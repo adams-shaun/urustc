@@ -555,7 +555,12 @@ impl Lower<'_> {
                 if !top.e.temporaries.is_empty() {
                     top.e.temporaries.remove(&id);
                 }
-                match self.const_call(&top.e, id)? {
+                let value = self.b.values[top.e.frame.values + id as usize].rvalue;
+                let called = match value {
+                    Rvalue::Call { callee, args, .. } => self.const_call(&top.e, callee, args)?,
+                    _ => None,
+                };
+                match called {
                     Some(Callee::Glue(callee, pointer)) => {
                         self.const_glue_call(&mut top.drops, callee, &pointer)?;
                         top.e.vals.insert(id, Value::default());
@@ -666,14 +671,10 @@ impl Lower<'_> {
         Ok(Flow::Next)
     }
 
-    /// The body and argument values of call value `id` when it calls a
-    /// function item with a body, or the `ptr` function it calls; a
+    /// The body and argument values of a call of `callee` on `args` when it
+    /// calls a function item with a body, or the `ptr` function it calls; a
     /// constructor's or the slice length's call is a value.
-    fn const_call(&self, e: &Eval, id: u32) -> EResult<Option<Callee>> {
-        let Rvalue::Call { callee, args, .. } = self.b.values[e.frame.values + id as usize].rvalue
-        else {
-            return Ok(None);
-        };
+    fn const_call(&self, e: &Eval, callee: u32, args: u32) -> EResult<Option<Callee>> {
         let at = e.frame.values + callee as usize;
         let Some((def, item)) = self.callee_item(e.frame, callee) else {
             return Ok(None);
@@ -704,8 +705,7 @@ impl Lower<'_> {
         // A declared intrinsic, imported or the crate's own. Without
         // optimization nothing asks for the instance of its fallback body.
         if body == NONE && super::declintrinsic::intrinsic_decl(self.k, self.typed, def)
-            || super::declintrinsic::is_overflow_checks(self.k, self.typed, def)
-            || super::declintrinsic::is_guaranteed_cmp(self.k, self.typed, def)
+            || super::declintrinsic::is_native_constant(self.k, self.typed, def)
         {
             return Ok(Some(Callee::Intrinsic(item)));
         }

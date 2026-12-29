@@ -497,7 +497,7 @@ impl Eval<'_, '_> {
                 });
                 match bits
                     .collect::<Option<Vec<u128>>>()
-                    .and_then(|args| float_kernel(name, wide, &args))
+                    .and_then(|args| float_kernel(name, float, &args))
                 {
                     Some(r) if wide => Ok(Value::Float(f64::from_bits(r as u64), float)),
                     Some(r) => Ok(Value::Float(f64::from(f32::from_bits(r as u32)), float)),
@@ -1537,86 +1537,128 @@ pub(crate) fn algebraic(name: &str) -> Option<BinOp> {
     })
 }
 
-/// The binary operator of an arithmetic intrinsic. Float intrinsic `name`
-/// (`floorf64`, `round_ties_even_f32`, `fabs`, ...) over `f64` (`wide`) or
-/// `f32` argument bits `args`: the result's bits as rustc's interpreter
-/// computes them, or `None` for another intrinsic. The rounding kernels
-/// and the fused `fma` are exact, a NaN result is the preferred quiet NaN
-/// (`adjust_nan`), `fabs` and `copysign` are bitwise, and
+/// Float intrinsic `name` (`floorf64`, `round_ties_even_f32`, `fabs`, ...)
+/// over argument bits `args` of type `float`: the result's bits as rustc's
+/// interpreter computes them, or `None` for another intrinsic. The rounding
+/// kernels and the fused `fma` are exact, a NaN result is the preferred
+/// quiet NaN (`adjust_nan`), `fabs` and `copysign` are bitwise,
 /// `minimum_number_nsz`/`maximum_number_nsz` of equal operands (`0.0` and
-/// `-0.0`) give the left one.
-pub(crate) fn float_kernel(name: &str, wide: bool, args: &[u128]) -> Option<u128> {
+/// `-0.0`) give the left one, and `fmuladd` is fused.
+pub(crate) fn float_kernel(name: &str, float: FloatTy, args: &[u128]) -> Option<u128> {
+    let sign = 1u128 << (float.bits() - 1);
     let kernel = match name {
         "fabs" => name,
-        _ => name.strip_suffix(if wide { "f64" } else { "f32" })?,
+        _ => name.strip_suffix(float.name())?,
     };
-    let kernel = kernel.strip_suffix('_').unwrap_or(kernel);
-    let sign = if wide { 1u128 << 63 } else { 1u128 << 31 };
+    let kernel = match kernel.strip_suffix('_').unwrap_or(kernel) {
+        "fmuladd" => "fma",
+        kernel => kernel,
+    };
     match (kernel, args) {
         ("fabs", &[x]) => return Some(x & !sign),
         ("copysign", &[x, y]) => return Some((x & !sign) | (y & sign)),
         _ => {}
     }
-    if wide {
-        let a: Vec<f64> = args.iter().map(|&x| f64::from_bits(x as u64)).collect();
-        let r = match (kernel, a.as_slice()) {
-            ("floor", &[x]) => x.floor(),
-            ("ceil", &[x]) => x.ceil(),
-            ("trunc", &[x]) => x.trunc(),
-            ("round", &[x]) => x.round(),
-            ("round_ties_even", &[x]) => x.round_ties_even(),
-            ("fma", &[x, y, z]) => x.mul_add(y, z),
-            ("maximum_number_nsz", &[x, y]) => {
-                if x == y {
-                    x
-                } else {
-                    x.max(y)
-                }
-            }
-            ("minimum_number_nsz", &[x, y]) => {
-                if x == y {
-                    x
-                } else {
-                    x.min(y)
-                }
-            }
-            _ => return None,
-        };
-        Some(u128::from(if r.is_nan() { f64::NAN } else { r }.to_bits()))
-    } else {
-        let a: Vec<f32> = args.iter().map(|&x| f32::from_bits(x as u32)).collect();
-        let r = match (kernel, a.as_slice()) {
-            ("floor", &[x]) => x.floor(),
-            ("ceil", &[x]) => x.ceil(),
-            ("trunc", &[x]) => x.trunc(),
-            ("round", &[x]) => x.round(),
-            ("round_ties_even", &[x]) => x.round_ties_even(),
-            ("fma", &[x, y, z]) => x.mul_add(y, z),
-            ("maximum_number_nsz", &[x, y]) => {
-                if x == y {
-                    x
-                } else {
-                    x.max(y)
-                }
-            }
-            ("minimum_number_nsz", &[x, y]) => {
-                if x == y {
-                    x
-                } else {
-                    x.min(y)
-                }
-            }
-            _ => return None,
-        };
-        // The quiet NaN's bits as a literal: the pinned backend's `-O1`
-        // folds an `f32` constant's `to_bits` to the low word of its
-        // `f64` form (the stage 1: `f32::NAN.to_bits()` is 0).
-        Some(u128::from(if r.is_nan() {
-            super::F32_QUIET_NAN
-        } else {
-            r.to_bits()
-        }))
+    match float {
+        FloatTy::F64 => double_kernel(kernel, args),
+        FloatTy::F32 => single_kernel(kernel, args),
+        FloatTy::F16 | FloatTy::F128 => soft_kernel(kernel, float, args),
     }
+}
+
+/// [`float_kernel`] of a type that the host does not compute.
+fn soft_kernel(kernel: &str, float: FloatTy, args: &[u128]) -> Option<u128> {
+    use crate::literal::softfloat::{Round, compare, convert, fused, round};
+    use std::cmp::Ordering::{Greater, Less};
+    // The number of two that is before the other in `order`, the left one
+    // of two equal ones.
+    let number = |x, y, order| match compare(x, y, float) {
+        Some(found) if found == order => y,
+        Some(_) => x,
+        // Either is a NaN, which a conversion makes the preferred one.
+        None if compare(x, x, float).is_none() => convert(y, float, float),
+        None => x,
+    };
+    let how = match (kernel, args) {
+        ("floor", _) => Round::Down,
+        ("ceil", _) => Round::Up,
+        ("trunc", _) => Round::Zero,
+        ("round", _) => Round::Nearest,
+        ("round_ties_even", _) => Round::NearestEven,
+        ("fma", &[x, y, z]) => return Some(fused(x, y, z, float)),
+        ("maximum_number_nsz", &[x, y]) => return Some(number(x, y, Less)),
+        ("minimum_number_nsz", &[x, y]) => return Some(number(x, y, Greater)),
+        _ => return None,
+    };
+    match args {
+        &[x] => Some(round(x, float, how)),
+        _ => None,
+    }
+}
+
+/// [`float_kernel`] of `f64`.
+fn double_kernel(kernel: &str, args: &[u128]) -> Option<u128> {
+    let a: Vec<f64> = args.iter().map(|&x| f64::from_bits(x as u64)).collect();
+    let r = match (kernel, a.as_slice()) {
+        ("floor", &[x]) => x.floor(),
+        ("ceil", &[x]) => x.ceil(),
+        ("trunc", &[x]) => x.trunc(),
+        ("round", &[x]) => x.round(),
+        ("round_ties_even", &[x]) => x.round_ties_even(),
+        ("fma", &[x, y, z]) => x.mul_add(y, z),
+        ("maximum_number_nsz", &[x, y]) => {
+            if x == y {
+                x
+            } else {
+                x.max(y)
+            }
+        }
+        ("minimum_number_nsz", &[x, y]) => {
+            if x == y {
+                x
+            } else {
+                x.min(y)
+            }
+        }
+        _ => return None,
+    };
+    Some(u128::from(if r.is_nan() { f64::NAN } else { r }.to_bits()))
+}
+
+/// [`float_kernel`] of `f32`.
+fn single_kernel(kernel: &str, args: &[u128]) -> Option<u128> {
+    let a: Vec<f32> = args.iter().map(|&x| f32::from_bits(x as u32)).collect();
+    let r = match (kernel, a.as_slice()) {
+        ("floor", &[x]) => x.floor(),
+        ("ceil", &[x]) => x.ceil(),
+        ("trunc", &[x]) => x.trunc(),
+        ("round", &[x]) => x.round(),
+        ("round_ties_even", &[x]) => x.round_ties_even(),
+        ("fma", &[x, y, z]) => x.mul_add(y, z),
+        ("maximum_number_nsz", &[x, y]) => {
+            if x == y {
+                x
+            } else {
+                x.max(y)
+            }
+        }
+        ("minimum_number_nsz", &[x, y]) => {
+            if x == y {
+                x
+            } else {
+                x.min(y)
+            }
+        }
+        _ => return None,
+    };
+    // The quiet NaN's bits as a literal: the pinned backend's `-O1`
+    // folds an `f32` constant's `to_bits` to the low word of its
+    // `f64` form (the stage 1: `f32::NAN.to_bits()` is 0).
+    Some(u128::from(if r.is_nan() {
+        super::F32_QUIET_NAN
+    } else {
+        r.to_bits()
+    }))
 }
 
 /// Bit rotation (`rotate_left` when `left`, else `rotate_right`) of `bits`
@@ -1770,45 +1812,75 @@ mod tests {
     fn float_kernels() {
         let d = |x: f64| u128::from(x.to_bits());
         let f = |x: f32| u128::from(x.to_bits());
-        assert_eq!(float_kernel("floorf64", true, &[d(-2.5)]), Some(d(-3.0)));
         assert_eq!(
-            float_kernel("round_ties_even_f64", true, &[d(2.5)]),
+            float_kernel("floorf64", FloatTy::F64, &[d(-2.5)]),
+            Some(d(-3.0))
+        );
+        assert_eq!(
+            float_kernel("round_ties_even_f64", FloatTy::F64, &[d(2.5)]),
             Some(d(2.0))
         );
-        assert_eq!(float_kernel("roundf32", false, &[f(-2.5)]), Some(f(-3.0)));
-        assert_eq!(float_kernel("ceilf64", true, &[d(-0.5)]), Some(d(-0.0)));
+        assert_eq!(
+            float_kernel("roundf32", FloatTy::F32, &[f(-2.5)]),
+            Some(f(-3.0))
+        );
+        assert_eq!(
+            float_kernel("ceilf64", FloatTy::F64, &[d(-0.5)]),
+            Some(d(-0.0))
+        );
         // Fused: the exact product's low bits survive the add.
         assert_eq!(
-            float_kernel("fmaf64", true, &[d(0.1), d(10.0), d(-1.0)]),
+            float_kernel("fmaf64", FloatTy::F64, &[d(0.1), d(10.0), d(-1.0)]),
             Some(d(5.551115123125783e-17))
         );
         // A NaN result is the preferred NaN; `fabs` and `copysign` keep payloads.
         assert_eq!(
-            float_kernel("truncf64", true, &[0x7ff0_0000_0000_0001]),
+            float_kernel("truncf64", FloatTy::F64, &[0x7ff0_0000_0000_0001]),
             Some(d(f64::NAN))
         );
         assert_eq!(
-            float_kernel("fabs", true, &[0xfff8_0000_0000_0123]),
+            float_kernel("fabs", FloatTy::F64, &[0xfff8_0000_0000_0123]),
             Some(0x7ff8_0000_0000_0123)
         );
         assert_eq!(
-            float_kernel("fabs", false, &[0xffc0_0042]),
+            float_kernel("fabs", FloatTy::F32, &[0xffc0_0042]),
             Some(0x7fc0_0042)
         );
         assert_eq!(
-            float_kernel("copysignf64", true, &[d(1.0), 0xfff8_0000_0000_0123]),
+            float_kernel(
+                "copysignf64",
+                FloatTy::F64,
+                &[d(1.0), 0xfff8_0000_0000_0123]
+            ),
             Some(d(-1.0))
         );
         // Equal operands give the left one; a NaN operand the other.
         assert_eq!(
-            float_kernel("maximum_number_nsz_f32", false, &[f(0.0), f(-0.0)]),
+            float_kernel("maximum_number_nsz_f32", FloatTy::F32, &[f(0.0), f(-0.0)]),
             Some(f(0.0))
         );
         assert_eq!(
-            float_kernel("minimum_number_nsz_f64", true, &[d(f64::NAN), d(-1.0)]),
+            float_kernel(
+                "minimum_number_nsz_f64",
+                FloatTy::F64,
+                &[d(f64::NAN), d(-1.0)]
+            ),
             Some(d(-1.0))
         );
-        assert_eq!(float_kernel("floorf32", true, &[d(1.5)]), None);
-        assert_eq!(float_kernel("sqrtf64", true, &[d(4.0)]), None);
+        assert_eq!(float_kernel("floorf32", FloatTy::F64, &[d(1.5)]), None);
+        // A type that the host does not compute.
+        for (name, args, want) in [
+            ("floorf16", &[0xc100][..], 0xc200),
+            ("round_ties_even_f16", &[0x4100], 0x4000),
+            ("fabs", &[0xfe01], 0x7e01),
+            ("ceilf16", &[0xfe01], 0x7e00),
+            ("fmuladdf16", &[0x3c01, 0x3c01, 0xbc02], 0x10),
+            ("maximum_number_nsz_f16", &[0x8000, 0], 0x8000),
+            ("minimum_number_nsz_f16", &[0x7e01, 0xbc00], 0xbc00),
+            ("minimum_number_nsz_f16", &[0x7e01, 0xfe01], 0x7e00),
+        ] {
+            assert_eq!(float_kernel(name, FloatTy::F16, args), Some(want), "{name}");
+        }
+        assert_eq!(float_kernel("sqrtf64", FloatTy::F64, &[d(4.0)]), None);
     }
 }
