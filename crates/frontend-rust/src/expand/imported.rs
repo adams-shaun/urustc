@@ -565,6 +565,12 @@ impl State {
         self.error_at(k, (file, lo), context, message)
     }
 
+    /// Whether the session asks for crates.
+    fn lacks_crates(&self) -> bool {
+        let session = self.config.session.as_ref();
+        session.is_some_and(|session| !session.lacks().is_empty())
+    }
+
     /// Reports `message` of `lint` at unit offset `lo` of `file`, spelled
     /// in expansion context `context`, at the level of lint chain `link`
     /// while expanding: a warning now; an expected lint waits for the
@@ -592,6 +598,8 @@ impl State {
                 });
                 false
             }
+            // The crate is expanded again, and warns then.
+            Level::Warn if self.lacks_crates() => false,
             Level::Warn => {
                 let (file, offset) = self.physical(file, lo);
                 let at = (file, offset);

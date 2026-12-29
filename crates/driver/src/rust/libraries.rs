@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use super::hosted::CORE;
-use super::options::Extern;
+use super::options::{CrateFolder, Extern};
 use urc_frontend_rust::configuration::Platform;
 use urc_frontend_rust::expand::procedural::root::SERVER;
 use urc_frontend_rust::metadata::extent::Container;
@@ -117,15 +117,19 @@ impl Set {
 /// The files of the folders `-L` adds, listed when first asked for.
 struct Search<'s> {
     platform: Platform,
-    folders: &'s [PathBuf],
-    listed: Option<Vec<PathBuf>>,
+    folders: &'s [CrateFolder],
+    /// The files, and whether each may be a crate that the source names.
+    listed: [Option<Vec<PathBuf>>; 2],
 }
 
 impl Search<'_> {
-    /// The files that may hold crate `name` with `extension`.
-    fn named<'n>(&'n mut self, name: &str, extension: &str) -> Vec<&'n Path> {
-        let files = self.listed.get_or_insert_with(|| {
-            let entries = (self.folders.iter()).filter_map(|folder| std::fs::read_dir(folder).ok());
+    /// The files that may hold crate `name` with `extension`, one that the
+    /// source `names` or that another crate needs.
+    fn files<'n>(&'n mut self, name: &str, extension: &str, names: bool) -> Vec<&'n Path> {
+        let files = self.listed[usize::from(names)].get_or_insert_with(|| {
+            let folders = self.folders.iter();
+            let folders = folders.filter(|folder| folder.named || !names);
+            let entries = folders.filter_map(|folder| std::fs::read_dir(&folder.path).ok());
             let mut files: Vec<PathBuf> = (entries.flatten().flatten())
                 .map(|entry| entry.path())
                 .collect();
@@ -146,7 +150,7 @@ impl Search<'_> {
     /// else of any.
     fn find(&mut self, id: &Identity, extension: &str) -> Option<PathBuf> {
         let platform = self.platform;
-        let found = self.named(&id.name, extension).into_iter();
+        let found = self.files(&id.name, extension, false).into_iter();
         let found = found.filter_map(|path| Some((path, Artifact::identify(path, platform).ok()?)));
         let mut other = None;
         for (path, known) in found {
@@ -162,19 +166,20 @@ impl Search<'_> {
 }
 
 /// The metadata a unit is checked against: `set`'s, and what `externs`
-/// name in place of them or beside them.
+/// name in place of them or beside them. `asked` are the others that the
+/// source names, which only its `extern crate` items bring into scope.
 /// `hosts` adds the bridge's server, which a macro crate's host is
 /// linked with.
 pub fn graph(
     set: &Set,
-    externs: &[Extern],
-    folders: &[PathBuf],
+    (externs, asked): (&[Extern], &[String]),
+    folders: &[CrateFolder],
     hosts: bool,
 ) -> Result<ResolvedGraph, String> {
     let mut search = Search {
         platform: set.platform,
         folders,
-        listed: None,
+        listed: [None, None],
     };
     let mut named = Vec::new();
     // Reported where the name is used, as rustc's.
@@ -233,6 +238,16 @@ pub fn graph(
             prelude: Entry::Always,
         });
     }
+    for name in asked {
+        match locate(&mut search, name) {
+            Ok(path) => named.push(metadata::Extern {
+                alias: name.clone(),
+                path,
+                prelude: Entry::Never,
+            }),
+            Err(why) => missing.push((name.clone(), why)),
+        }
+    }
     let own = own.into_iter();
     let own = own.filter(|own| externs.iter().all(|used| used.name != own.alias));
     // The sysroot's first, as the crates they are the same for all.
@@ -272,12 +287,12 @@ pub fn graph(
     Ok(ResolvedGraph { graph, explicit })
 }
 
-/// The library named `name` in the `-L` folders.
+/// The library that the source names `name`, in the `-L` folders for it.
 fn locate(search: &mut Search<'_>, name: &str) -> Result<PathBuf, String> {
     let platform = search.platform;
     let mut found: Vec<(PathBuf, Identity)> = Vec::new();
     for extension in ["rlib", "rmeta", HOST] {
-        for path in search.named(name, extension) {
+        for path in search.files(name, extension, true) {
             let Ok(id) = Artifact::identify(path, platform) else {
                 continue;
             };
@@ -482,7 +497,7 @@ pub fn plan(
     crates: &[Linked],
     uses: &[u32],
     graph_len: usize,
-    folders: &[PathBuf],
+    folders: &[CrateFolder],
     prefer_dynamic: bool,
 ) -> Result<LinkPlan, String> {
     let needed: Vec<Linked> = needed(crates, uses)
@@ -499,7 +514,7 @@ pub fn plan(
 fn resolve_candidates(
     set: &Set,
     needed: &[Linked],
-    folders: &[PathBuf],
+    folders: &[CrateFolder],
     prefer_dynamic: bool,
 ) -> Result<Vec<Candidates>, String> {
     let mut resolved = Vec::with_capacity(needed.len());
@@ -592,7 +607,7 @@ fn resolve_candidates(
     if needs_scan {
         let mut index = IdentityIndex::new();
         for folder in folders {
-            index.scan_dir(folder);
+            index.scan_dir(&folder.path);
         }
         for krate in needed {
             if krate.explicit.is_none()

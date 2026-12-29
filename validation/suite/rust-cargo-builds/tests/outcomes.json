@@ -2532,6 +2532,145 @@
       }
     },
     {
+      "name": "extern-crate-searched",
+      "files": [
+        "searched/measure.rs",
+        "searched/report.rs",
+        "searched/main.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2021",
+            "--crate-type=rlib",
+            "--out-dir=found",
+            "searched/measure.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2021",
+            "--crate-type=rlib",
+            "--out-dir=found",
+            "-Lcrate=found",
+            "searched/report.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2021",
+            "-Lfound",
+            "searched/main.rs",
+            "-o",
+            "program"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2015",
+            "-Lall=found",
+            "searched/main.rs",
+            "-o",
+            "older"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "program",
+          "status": 0
+        },
+        {
+          "program": "older",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "extern-crate-dependency-folder",
+      "files": [
+        "searched/measure.rs",
+        "searched/report.rs",
+        "searched/main.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2021",
+            "--crate-type=rlib",
+            "--out-dir=found",
+            "searched/measure.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2021",
+            "--crate-type=rlib",
+            "--out-dir=found",
+            "-Lcrate=found",
+            "searched/report.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2021",
+            "-Ldependency=found",
+            "searched/main.rs",
+            "-o",
+            "program"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
+      "name": "extern-name-dependency-folder",
+      "files": [
+        "searched/measure.rs",
+        "searched/report.rs",
+        "searched/main.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2021",
+            "--crate-type=rlib",
+            "--out-dir=found",
+            "searched/measure.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2021",
+            "--crate-type=rlib",
+            "--out-dir=found",
+            "-Lcrate=found",
+            "searched/report.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2021",
+            "-Ldependency=found",
+            "--extern=measure",
+            "--extern=report",
+            "searched/main.rs",
+            "-o",
+            "program"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
       "name": "argument-file",
       "files": [
         "hello.rs",

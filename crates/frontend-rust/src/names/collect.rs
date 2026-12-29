@@ -2033,7 +2033,12 @@ impl Collector {
                 None => {
                     let message = match self.krate.imported.unusable(&crate_name) {
                         Some(message) => message.to_owned(),
-                        None => format!("can't find crate for `{crate_name}`"),
+                        None => {
+                            let state = self.pa8.as_ref();
+                            let session = state.and_then(|state| state.config.session.as_ref());
+                            session.inspect(|session| session.lack(&crate_name));
+                            format!("can't find crate for `{crate_name}`")
+                        }
                     };
                     return self.withhold(NameError::new(ctx.file, span.lo, message));
                 }

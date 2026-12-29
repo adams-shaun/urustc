@@ -135,6 +135,15 @@ pub struct Extern {
     pub path: Option<PathBuf>,
 }
 
+/// A folder that `-L` adds to find crates in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CrateFolder {
+    pub path: PathBuf,
+    /// Whether it may have the crates that the source names, not only those
+    /// that they need: `dependency` says it does not.
+    pub named: bool,
+}
+
 /// What `-C strip` removes at the link.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Strip {
@@ -205,7 +214,7 @@ pub struct Options {
     pub native_search: Vec<PathBuf>,
     /// `-L dependency=`, `-L crate=`, `-L all=` and `-L PATH`: where
     /// crates are found.
-    pub crate_search: Vec<PathBuf>,
+    pub crate_search: Vec<CrateFolder>,
     pub native: Vec<Passed>,
     pub sysroot: Option<PathBuf>,
     /// `--target`: the host if it is not given.
@@ -610,7 +619,10 @@ impl Parser {
             self.options.native_search.push(PathBuf::from(path));
         }
         if kind != "native" {
-            self.options.crate_search.push(PathBuf::from(path));
+            self.options.crate_search.push(CrateFolder {
+                path: PathBuf::from(path),
+                named: kind != "dependency",
+            });
         }
         Ok(())
     }

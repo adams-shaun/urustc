@@ -44,6 +44,10 @@ failing case keeps its folders for diagnosis.
   - a library used through repeated identical `--extern` arguments
     (`extern-library`) and a conflicting pair of providers under the
     same alias (`extern-conflict`)
+  - `extern-crate-searched`: a [program](direct/searched/main.rs) whose crates
+    only its `extern crate` items name, one of them written by a macro. They are
+    in a folder of `-L`. With `-L dependency=` neither these items nor an
+    `--extern` without a path find them (`*-dependency-folder`)
   - `macro-item-lints` denies `unreachable_pub` in a [program](direct/macro_items_user.rs)
     whose [procedural macros](direct/macro_items.rs) write a `pub` item and the
     braces of another. In the diagnostic case `macro-item-lints-own` the

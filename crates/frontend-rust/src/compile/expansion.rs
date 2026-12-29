@@ -68,7 +68,10 @@ pub(super) fn expand_crate(
         source.graph,
         &request.guests,
     );
-    let mut expanded = expanded.map_err(|error| report::expansion(&error))?;
+    let mut expanded = expanded.map_err(|error| match &request.session {
+        Some(session) if !session.lacks().is_empty() => Stopped::Lacking,
+        _ => report::expansion(&error),
+    })?;
     for (path, reads) in &expanded.state.guest_reads {
         super::written(host.write(path, reads.rules([path.clone()]).as_bytes()))?;
     }

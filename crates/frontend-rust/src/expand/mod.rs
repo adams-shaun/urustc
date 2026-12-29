@@ -2545,6 +2545,10 @@ impl Session<'_> {
     }
 
     fn unresolved(&mut self, p: &Pending, lo: u32) -> Result<Resolved, ExpandError> {
+        // It may be of a crate that is missing.
+        if let Some(error) = self.c.withheld.take() {
+            return Err(self.name_error(error));
+        }
         let message: Cow<'static, str> = match self.c.krate.unusable_at(p.ctx.file, lo) {
             Some(message) => message.to_owned().into(),
             None => "unresolved macro is not in textual scope or path scope".into(),

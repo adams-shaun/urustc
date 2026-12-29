@@ -289,7 +289,8 @@ impl Reuse {
             outcome.metadata = read(INTERFACE, link.interface)?;
             outcome.link = link.contract.clone();
             let hosts = types.contains(&CrateType::ProcMacro);
-            let resolved = libraries::graph(set, &options.externs, &options.crate_search, hosts)?;
+            let named = (options.externs.as_slice(), [].as_slice());
+            let resolved = libraries::graph(set, named, &options.crate_search, hosts)?;
             if resolved.graph.crates.len() != record.crates.len() {
                 return Err("other crates".into());
             }

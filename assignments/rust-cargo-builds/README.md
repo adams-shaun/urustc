@@ -202,6 +202,15 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    Honor an explicit linker and pass through its arguments in order.
    You may use the host's LLD for the default link when available. A
    system with the usual C compiler and GNU linker must still work.
+
+   The source can name a crate that no option does. Look for
+   [an `extern crate`](../../validation/suite/rust-cargo-builds/tests/direct/searched/main.rs)
+   without its `--extern` in the folders of `-L PATH`, `-L all=` and
+   `-L crate=`. Those of `-L dependency=` only have what other crates need. A
+   macro can write the item, so you learn some names during expansion. If a
+   crate is still missing then, find it and expand the source again, before you
+   write any message. The search is for `extern crate` alone. A path such as
+   `measure::Rod` does not start one.
 4. **Let Cargo decide when to rebuild.** Report the inputs of this unit in
    its dep-info. A change to a library must reach its dependents. A change
    confined to the program must leave its dependencies reusable.

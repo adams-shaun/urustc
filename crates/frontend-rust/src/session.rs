@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use crate::lints::commandline::CommandLine;
 use crate::lints::nativelibs::Named;
@@ -102,9 +103,28 @@ pub struct Session {
     /// compiled once, for clients of every optimization level.
     pub installed: bool,
     pub renames: Renames,
+    /// The crates that an `extern crate` names and the graph does not have,
+    /// if there is a place to look for them. The crate is then expanded again
+    /// with what is found.
+    pub lacking: Option<Mutex<Vec<String>>>,
 }
 
 impl Session {
+    /// Asks for crate `name`.
+    pub fn lack(&self, name: &str) {
+        if let Some(Ok(mut names)) = self.lacking.as_ref().map(Mutex::lock)
+            && !names.iter().any(|known| known == name)
+        {
+            names.push(name.to_owned());
+        }
+    }
+
+    /// The crates asked for.
+    pub fn lacks(&self) -> Vec<String> {
+        let names = self.lacking.as_ref().and_then(|names| names.lock().ok());
+        names.map_or_else(Vec::new, |names| names.clone())
+    }
+
     /// The function the program starts in.
     pub fn entry(&self) -> &'static str {
         match self.entrance {

@@ -165,6 +165,8 @@ pub struct Products {
 pub enum Stopped {
     /// It has an error, which is reported.
     Error,
+    /// It names crates that its graph lacks ([`crate::session::Session::lacks`]).
+    Lacking,
     /// It uses what the compiler has yet to implement, which is reported.
     Unimplemented,
     /// Its text could not be written.

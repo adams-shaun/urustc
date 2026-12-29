@@ -30,7 +30,7 @@ use urc_frontend_rust::source::{self, Input};
 use super::files::{Files, Root, Sources, Trace};
 use super::libraries::{self, Linked, Set};
 use super::object::{self, Code};
-use super::options::{Emit, Extern, Passed};
+use super::options::{CrateFolder, Emit, Extern, Passed};
 use super::reuse::record::Used;
 use super::{inspect, outputs, report};
 
@@ -73,7 +73,7 @@ pub struct Unit {
     pub externs: Vec<Extern>,
     /// Whether the client asks which of them the crate does not use.
     pub tells_externs: bool,
-    pub search: Vec<PathBuf>,
+    pub search: Vec<CrateFolder>,
     /// `-l`'s libraries.
     pub native: Vec<Passed>,
     /// `-C metadata`'s words, which tell it from another crate of its
@@ -132,23 +132,40 @@ fn disambiguator(unit: &Unit) -> String {
 
 /// Compiles `unit` against `set`'s libraries. Errors are reported.
 pub fn compile(unit: &Unit, set: &Set) -> Outcome {
+    let mut asked = Vec::new();
+    loop {
+        let (outcome, lacks) = attempt(unit, set, &asked);
+        if lacks.is_empty() {
+            return outcome;
+        }
+        // Its source names crates that no option does. An attempt asks for
+        // none that is known, so there are fewer each time.
+        asked.extend(lacks);
+    }
+}
+
+/// Compiles `unit` with the crates `asked` for beside those of its options.
+/// Gives those that it lacks instead, if there are folders to find them in.
+fn attempt(unit: &Unit, set: &Set, asked: &[String]) -> (Outcome, Vec<String>) {
+    let nothing = || (Outcome::default(), Vec::new());
     let hosts = unit.entrance == Entrance::Macros;
-    let resolved = match libraries::graph(set, &unit.externs, &unit.search, hosts) {
+    let named = (unit.externs.as_slice(), asked);
+    let resolved = match libraries::graph(set, named, &unit.search, hosts) {
         Ok(resolved) => resolved,
         Err(message) => {
             diagnostics::error(message);
-            return Outcome::default();
+            return nothing();
         }
     };
     if let Err(message) = inspect::verify(&resolved.graph) {
         diagnostics::error(message);
-        return Outcome::default();
+        return nothing();
     }
     if unit.wants.links
         && let Err(message) = resolved.graph.stale()
     {
         diagnostics::error(message);
-        return Outcome::default();
+        return nothing();
     }
     let crates = libraries::linked(&resolved);
     let used = match unit.wants.trace {
@@ -172,8 +189,12 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
             .collect(),
         tells_externs: unit.tells_externs,
         renames: unit.renames.clone(),
+        lacking: (unit.search.iter())
+            .any(|folder| folder.named)
+            .then(Default::default),
         ..Session::default()
     };
+    let session = Arc::new(session);
     let library = unit.wants.library;
     let request = Request {
         view: View::LowIr,
@@ -213,7 +234,7 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
             ..compile::Wants::default()
         },
         threads: super::inspect::threads(),
-        session: Some(Arc::new(session)),
+        session: Some(session.clone()),
     };
     let sources = match unit.wants.trace {
         true => Sources::traced(unit.root.clone()),
@@ -234,11 +255,16 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
         threads: request.threads,
     };
     let compiled = build((&request, graph), &sources, &mut files, (code, &mut text));
+    let lacks = session.lacks();
+    if compiled.is_none() && !lacks.is_empty() {
+        return (Outcome::default(), lacks);
+    }
     let mut outcome = Outcome {
         checked: compiled.is_some(),
         resolved: files.resolved,
         reads: sources.reads(),
-        trace: sources.trace(),
+        // A crate that was searched for is found again only by a search.
+        trace: sources.trace().filter(|_| asked.is_empty()),
         used,
         text,
         metadata: files.metadata.unwrap_or_default(),
@@ -260,7 +286,7 @@ pub fn compile(unit: &Unit, set: &Set) -> Outcome {
         outcome.asked = products.asked;
         outcome.code = object.bytes;
     }
-    outcome
+    (outcome, Vec::new())
 }
 
 /// Compiles the crate at `sources`' root as `request` says, its text to
@@ -285,7 +311,7 @@ pub fn build(
     files.code = Some(code);
     let mut products = match compile::compile(source, request, files, text) {
         Ok(products) => products,
-        Err(Stopped::Error | Stopped::Unimplemented) => return None,
+        Err(Stopped::Error | Stopped::Lacking | Stopped::Unimplemented) => return None,
         Err(Stopped::Write(error)) => {
             diagnostics::error(error);
             return None;
