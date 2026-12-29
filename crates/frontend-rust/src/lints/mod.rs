@@ -61,6 +61,7 @@ pub mod staticrefs;
 pub mod syntaxgates;
 pub mod targetfeatures;
 pub mod targets;
+mod textflow;
 pub mod underscore;
 pub mod unimplemented;
 pub mod uninhabited;

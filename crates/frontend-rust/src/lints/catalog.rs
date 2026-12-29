@@ -161,6 +161,9 @@ lints! {
     MutableTransmutes = "mutable_transmutes", Deny;
     DerefNullptr = "deref_nullptr", Deny;
     InvalidReferenceCasting = "invalid_reference_casting", Deny;
+    /// [`super::textflow`].
+    TextDirectionCodepointInComment = "text_direction_codepoint_in_comment", Deny;
+    TextDirectionCodepointInLiteral = "text_direction_codepoint_in_literal", Deny;
     /// [`super::targets`].
     UnusedDocComments = "unused_doc_comments", Warn;
 }
