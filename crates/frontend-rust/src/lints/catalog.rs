@@ -187,6 +187,7 @@ lints! {
     AmbiguousAssociatedItems = "ambiguous_associated_items", Deny;
     /// [`super::imports`].
     AmbiguousGlobImports = "ambiguous_glob_imports", Deny;
+    ProcMacroDeriveResolutionFallback = "proc_macro_derive_resolution_fallback", Deny;
     PubUseOfPrivateExternCrate = "pub_use_of_private_extern_crate", Deny;
     /// [`super::targets`].
     UnusedDocComments = "unused_doc_comments", Warn;
@@ -247,6 +248,7 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::PubUseOfPrivateExternCrate,
             Lint::LegacyDeriveHelpers,
             Lint::AmbiguousGlobImports,
+            Lint::ProcMacroDeriveResolutionFallback,
             Lint::AmbiguousAssociatedItems,
             Lint::MacroExpandedMacroExportsAccessedByAbsolutePaths,
             Lint::OutOfScopeMacroCalls,

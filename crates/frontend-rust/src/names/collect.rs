@@ -193,6 +193,8 @@ pub fn collect(loaded: Loaded) -> Result<Crate, NameError> {
         def_site_members: FxMap::default(),
         import_sites: FxMap::default(),
         import_sources: Vec::new(),
+        derive_modules: FxMap::default(),
+        derive_fallbacks: Vec::new(),
         disputed_uses: Vec::new(),
         imported_globs: Vec::new(),
         bare_objects: Vec::new(),
@@ -325,6 +327,8 @@ pub(crate) fn expansion_collector(
         def_site_members: FxMap::default(),
         import_sites: FxMap::default(),
         import_sources: Vec::new(),
+        derive_modules: FxMap::default(),
+        derive_fallbacks: Vec::new(),
         disputed_uses: Vec::new(),
         imported_globs: Vec::new(),
         bare_objects: Vec::new(),
@@ -1827,6 +1831,18 @@ impl Collector {
         if self.pa8.is_some() {
             let textual = self.textual;
             let (k, state) = self.state();
+            // (Not in a module that the same derive generated.)
+            if let Some(output) = state.derived_output_at(ctx.file, lo) {
+                let around = &k.defs[k.modules[plan.parent as usize].def as usize];
+                let same = around.file == ctx.file && around.node != NONE && {
+                    let ast = &k.files[around.file as usize].ast;
+                    let start = ast.node(NodeId::from_index(around.node)).span.lo;
+                    state.derived_output_at(around.file, start) == Some(output)
+                };
+                if !same {
+                    k.derive_modules.insert(scope, ctx.scope);
+                }
+            }
             // A file module's inner attributes are at its file's root.
             let own = match plan.body {
                 Body::FileRoot => {

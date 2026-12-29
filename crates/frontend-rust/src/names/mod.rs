@@ -646,6 +646,13 @@ pub struct Crate {
     /// procedural macro spelled with def-site spans: its crate and the
     /// expansion's context.
     pub import_sites: FxMap<u32, (u32, u32)>,
+    /// The scopes of the modules that a procedural derive generated beside
+    /// the item it was given, each with the scope around the module: paths
+    /// in one fall back to the items there.
+    pub derive_modules: FxMap<u32, u32>,
+    /// Where a path took such an item: the unit, offset, name and
+    /// namespace.
+    pub derive_fallbacks: Vec<(u32, u32, NameId, Ns)>,
     /// Where the crate uses a name that is ambiguous in the other crate it
     /// comes from ([`Ambiguous::Abroad`]): the unit, offset and name.
     pub disputed_uses: Vec<(u32, u32, NameId)>,
@@ -752,6 +759,8 @@ impl Crate {
             def_site_members: FxMap::default(),
             import_sites: FxMap::default(),
             import_sources: Vec::new(),
+            derive_modules: FxMap::default(),
+            derive_fallbacks: Vec::new(),
             disputed_uses: Vec::new(),
             imported_globs: Vec::new(),
             bare_objects: Vec::new(),

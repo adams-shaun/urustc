@@ -519,6 +519,8 @@ pub struct State {
     /// course crate's derive list naming an entry runs it).
     pub(crate) derive_entries: Vec<Box<str>>,
     pub(crate) course_derived: Vec<(u32, u32)>,
+    /// Where each unit has the output of procedural derives, ascending.
+    pub(crate) derived_output: FxMap<u32, Vec<std::ops::Range<u32>>>,
     /// Those an attribute macro's output then replaced with their item,
     /// which the type checker refuses before its declarations.
     pub(crate) course_consumed: Vec<(u32, u32)>,
@@ -1232,6 +1234,14 @@ impl State {
             .is_some_and(|(declared, _)| matches!(declared, declared::Declared::Derivable(_)))
     }
 
+    /// Which of the outputs of procedural derives in unit `file` holds the
+    /// syntax at `offset`.
+    pub(crate) fn derived_output_at(&self, file: u32, offset: u32) -> Option<usize> {
+        let outputs = self.derived_output.get(&file)?;
+        let at = outputs.partition_point(|output| output.end <= offset);
+        outputs.get(at)?.contains(&offset).then_some(at)
+    }
+
     /// Whether a derive, expansion's or a procedural macro's, wrote the
     /// token at `offset` of unit `file`.
     pub(crate) fn in_derive(&self, file: u32, offset: u32) -> bool {
@@ -1888,6 +1898,7 @@ pub fn expand_crate(
         helper_scopes: FxMap::default(),
         derive_entries: Vec::new(),
         course_derived: Vec::new(),
+        derived_output: FxMap::default(),
         course_consumed: Vec::new(),
         test_macro: NONE,
         direct_test: false,

@@ -109,6 +109,13 @@ jointness across host token conversions.
   levels decide, or those around the macro call that made the item. If an
   attribute macro in scope has the helper's name, that place is ambiguous.
   A derive entry used as an attribute is unresolved as well.
+- **Generated modules.** A path in a module that a procedural derive generated
+  may [name an item beside that module](../../validation/suite/rust-cargo-builds/tests/direct/derived_module_user.rs)
+  as if it were imported, with the lint `proc_macro_derive_resolution_fallback`,
+  denied by default. The module's own names come first and the preludes last.
+  This holds for paths only, not for imports, patterns, the methods of traits
+  or modules within the generated one, and for no other kind of macro. The lint
+  has the levels of the generated syntax, not those of the item.
 - **Re-exports.** A library may re-export a macro crate's entries, as serde
   re-exports serde_derive's `Serialize` and `Deserialize`. Its metadata names
   the host that serves each re-exported entry. A crate that depends on the

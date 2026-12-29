@@ -575,6 +575,24 @@ impl Crate {
         }
     }
 
+    /// The innermost item `name` of the blocks around `scope` and their
+    /// module.
+    pub fn item_around(&self, mut scope: u32, ns: Ns, name: NameId) -> Option<Binding> {
+        loop {
+            if let Some(binding) = self.binding(scope, ns, name)
+                && !binding.member
+                && !self.defs[binding.def as usize].kind.is_local()
+            {
+                return Some(*binding);
+            }
+            let sc = self.scopes[scope as usize];
+            if matches!(sc.kind, ScopeKind::Module | ScopeKind::Library) || sc.parent == NONE {
+                return None;
+            }
+            scope = sc.parent;
+        }
+    }
+
     /// The extern prelude, the standard prelude and the primitive types.
     pub fn prelude_lookup(&mut self, scope: u32, ns: Ns, name: NameId) -> Option<Binding> {
         let module = self.scopes[scope as usize].module;

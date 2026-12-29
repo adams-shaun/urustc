@@ -264,6 +264,25 @@ impl Resolver<'_> {
         }
     }
 
+    /// The binding of the first name of a path that is not in a pattern:
+    /// in a module that a procedural derive generated, before the preludes,
+    /// also an item of the scope around the module, which is the lint
+    /// `proc_macro_derive_resolution_fallback`. The names that the macro
+    /// spelled at its definition site do not mean such an item.
+    fn path_head(&mut self, ctx: Ctx, offset: u32, ns: Ns, name: NameId) -> Option<Binding> {
+        let module = self.k.modules[ctx.module as usize].scope;
+        if let Some(&around) = self.k.derive_modules.get(&module)
+            && self.def_site_at(ctx.file, offset).is_none()
+            && self.def_site_module(ctx.file, offset).is_none()
+            && matches!(self.k.chain(ctx.scope, ns, name), Chain::Missing)
+            && let Some(binding) = self.k.item_around(around, ns, name)
+        {
+            (self.k.derive_fallbacks).push((ctx.file, offset, name, ns));
+            return Some(binding);
+        }
+        self.head_lookup(ctx, offset, ns, name)
+    }
+
     /// The lexical binding of a path head `name` at `offset`. A token an
     /// opaque `macro` body wrote (rustc's def-site hygiene of macros 2.0)
     /// sees the block items around it, which the same body defines
@@ -2514,7 +2533,7 @@ impl Resolver<'_> {
                     return Ok(Target::Def(def));
                 }
             }
-            let Some(binding) = self.head_lookup(ctx, first_span.lo, ns, first) else {
+            let Some(binding) = self.path_head(ctx, first_span.lo, ns, first) else {
                 return match self.pending(ctx.scope) {
                     Some(scope) => Ok(Target::Pending(scope)),
                     None => Err(Failure::Unresolved),
@@ -2580,7 +2599,7 @@ impl Resolver<'_> {
             PathStart::External(None) => return Err(Failure::External),
             PathStart::Name => {
                 plain_first = true;
-                match self.head_lookup(ctx, first_span.lo, Ns::Type, first) {
+                match self.path_head(ctx, first_span.lo, Ns::Type, first) {
                     Some(binding) if self.is_disputed(ctx, first_span.lo, &binding, first) => {
                         return Err(Failure::Ambiguous(Ns::Type, first));
                     }

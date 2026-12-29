@@ -2011,6 +2011,98 @@
       }
     },
     {
+      "name": "derived-modules",
+      "files": [
+        "derived_module.rs",
+        "derived_module_user.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=proc-macro",
+            "derived_module.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "derived_module_user.rs",
+            "--extern",
+            "derived_module=libderived_module.so",
+            "--cfg",
+            "denied",
+            "--cap-lints=allow"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "derived_module_user.rs",
+            "--extern",
+            "derived_module=libderived_module.so"
+          ],
+          "status": 0
+        }
+      ],
+      "run": {
+        "program": "derived_module_user",
+        "status": 0
+      }
+    },
+    {
+      "name": "derived-modules-refused",
+      "files": [
+        "derived_module.rs",
+        "derived_module_user.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type=proc-macro",
+            "derived_module.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "derived_module_user.rs",
+            "--extern",
+            "derived_module=libderived_module.so",
+            "--cfg",
+            "denied"
+          ],
+          "status": 1
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "derived_module_user.rs",
+            "--extern",
+            "derived_module=libderived_module.so",
+            "--cfg",
+            "nested"
+          ],
+          "status": 1
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "derived_module_user.rs",
+            "--extern",
+            "derived_module=libderived_module.so",
+            "--cfg",
+            "replaced"
+          ],
+          "status": 1
+        }
+      ]
+    },
+    {
       "name": "early-helpers",
       "files": [
         "early_helper.rs",

@@ -146,7 +146,11 @@ impl Session<'_> {
                     return Err(self.expansion_error(id, file, path.lo, message.into()));
                 }
             };
+            let start = self.c.krate.files[file as usize].text.len() as u32;
             self.spell_output(&p, id, &output, true)?;
+            let end = self.c.krate.files[file as usize].text.len() as u32;
+            let outputs = self.state().derived_output.entry(file).or_default();
+            outputs.push(start..end);
         }
         Ok(())
     }
