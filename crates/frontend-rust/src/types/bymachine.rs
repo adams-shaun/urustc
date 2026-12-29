@@ -20,7 +20,7 @@ use super::consttype::MTy;
 use super::discr::{Dep, Eval, Value, is_machine_value};
 use super::ty::{List, TyId, TyKind};
 use super::{Cx, Fact, InitKind, InitRecord, TResult, TypeError, Typed};
-use crate::bodies::{IMPORTED_FILE, Place, ProjKind, Rvalue, Template};
+use crate::bodies::{IMPORTED_FILE, Place, ProjKind, Rvalue, StmtKind, Template, Term};
 use crate::names::{DefKind, FxMap, NONE, node_key};
 use crate::syntax::{ItemKind, Kind, NodeId, UnOp};
 
@@ -164,6 +164,33 @@ impl Eval<'_, '_> {
     }
 }
 
+/// Whether template `t` names an associated constant beyond the blocks that
+/// each of its calls runs: those from the entry to the first branch.
+fn may_skip_constant(t: &Template) -> bool {
+    let constant = |v: u32| matches!(t.values[v as usize].rvalue, Rvalue::Assoc { .. });
+    let named = (0..t.values.len() as u32).filter(|&v| constant(v)).count();
+    if named == 0 {
+        return false;
+    }
+    let (mut run, mut at) = (0, 0);
+    let mut seen = vec![false; t.blocks.len()];
+    while !std::mem::replace(&mut seen[at as usize], true) {
+        let block = t.blocks[at as usize];
+        let stmts = &t.stmts[block.first as usize..block.end as usize];
+        run += (stmts.iter())
+            .filter(|stmt| matches!(stmt.kind, StmtKind::Value(v) if constant(v)))
+            .count();
+        at = match block.term {
+            Term::Jump(next)
+            | Term::FalseEdge { real: next, .. }
+            | Term::Unwind { next, .. }
+            | Term::Cleanup { next, .. } => next,
+            _ => break,
+        };
+    }
+    run < named
+}
+
 impl Cx<'_> {
     /// The types that the unsafe operations below `root` trust to hold good
     /// pointers: the inputs and results of called unsafe functions and the
@@ -209,8 +236,7 @@ impl Cx<'_> {
     /// machine evaluates.
     fn template_trusts(&self, t: &Template) -> Vec<TyId> {
         let mut trusted = Vec::new();
-        if t.blocks.len() > 1 && (t.values.iter()).any(|v| matches!(v.rvalue, Rvalue::Assoc { .. }))
-        {
+        if may_skip_constant(t) {
             trusted.push(NONE);
         }
         for p in &t.projections {
