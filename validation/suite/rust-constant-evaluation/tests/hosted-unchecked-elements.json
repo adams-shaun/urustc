@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-unchecked-elements/main.rs",
+  "source_sha256": "2477ca889c9f5d2f4679d4e468e6195181c9d12f2c77d90f31176d73fa81e7ab",
+  "opponents": [
+    {
+      "cfg": "PAST",
+      "oracle": "constant index is out of bounds"
+    },
+    {
+      "cfg": "PAST_RANGE",
+      "oracle": "constant range is out of bounds"
+    },
+    {
+      "cfg": "ENDED",
+      "oracle": "constant evaluation aborts"
+    }
+  ],
+  "stdout": "[2, 2, 7] 3\n",
+  "rustc_bootstrap": true
+}

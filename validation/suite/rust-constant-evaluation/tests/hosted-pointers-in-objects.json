@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-pointers-in-objects/main.rs",
+  "source_sha256": "e3f81c0c2dc8656d8645e77ba9341ba6fc380a36ded1d1912b278c194a90044b",
+  "opponents": [
+    {
+      "cfg": "PAST",
+      "oracle": "constant byte access is outside allocation bounds"
+    },
+    {
+      "cfg": "BACKWARDS",
+      "oracle": "constant byte access is outside allocation bounds"
+    },
+    {
+      "cfg": "TOO_FAR",
+      "oracle": "constant pointers are too far apart"
+    },
+    {
+      "cfg": "ADDRESS",
+      "oracle": "constant pointers are not both derived from the same allocation"
+    },
+    {
+      "cfg": "MOVED_ADDRESS",
+      "oracle": "constant pointer has no allocation provenance"
+    },
+    {
+      "cfg": "NULL",
+      "oracle": "constant pointer has no allocation provenance"
+    },
+    {
+      "cfg": "ENDED",
+      "oracle": "constant pointer refers to expired storage"
+    },
+    {
+      "cfg": "MOVED_ENDED",
+      "oracle": "constant pointer refers to expired storage"
+    }
+  ],
+  "stdout": "(4, -4, 4) 0 true\n"
+}

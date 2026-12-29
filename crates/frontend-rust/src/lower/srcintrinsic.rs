@@ -44,6 +44,8 @@ use crate::types::ty::{List, TyId, TyKind};
 /// The reference's fault for a field ordinal past the variant's.
 const FIELD_BOUNDS: &str = "source offset_of field ordinal is out of bounds";
 
+const ABORTED: &str = "constant evaluation aborts";
+
 /// `unreachable_unchecked()` called.
 const REACHED: &str = "constant evaluation enters unreachable code";
 
@@ -82,6 +84,15 @@ impl Lower<'_> {
             ("copy_nonoverlapping", _) => return self.ev_ptr_call(e, id, PTR_COPY_NONOVERLAPPING),
             ("write_bytes", _) => return self.ev_ptr_call(e, id, PTR_WRITE_BYTES),
             ("unreachable", _) => return Err(Stop::Fault(REACHED)),
+            ("abort_immediate", &[]) => {
+                return Err(Stop::Fault(ABORTED));
+            }
+            ("slice_get_unchecked", &[slice, index]) => {
+                let t = self.typed.types.list(targs).last().copied();
+                let at = |x| e.vals.get(x).ok_or(Stop::Unsupported);
+                let (slice, index) = (at(slice)?, bits_of(at(index)?) as u64);
+                return self.ev_unchecked_element(t.ok_or(Stop::Unsupported)?, slice, index);
+            }
             // The optimizer's barrier has no part in an evaluation.
             ("black_box", &[x]) => return e.vals.get(x).cloned().ok_or(Stop::Unsupported),
             // Its operand's destruction is not run (the fallback body of
@@ -175,6 +186,7 @@ impl Lower<'_> {
             return Ok(Value::scalar(bits, bytes));
         }
         match (name, targs.as_slice(), args.as_slice()) {
+            // (Constants are checked whatever the options say.)
             ("overflow_checks", [], []) => Ok(Value::scalar(1, 1)),
             ("offset_of", &[t], &[variant, field]) => {
                 Ok(self.word_value(self.field_offset(t, variant, field)?))
@@ -424,6 +436,19 @@ impl Lower<'_> {
         }
     }
 
+    /// `slice_get_unchecked(slice, index)`: the address of element `index`,
+    /// of type `t`, of slice pointer or reference `slice`, whose length and
+    /// object it must be in.
+    fn ev_unchecked_element(&self, t: TyId, slice: &Value, index: u64) -> EResult<Value> {
+        let word = self.word_size();
+        let len = slice.iter().find(|w| w.offset == word);
+        if index >= len.map_or(0, Write::meta) {
+            return Err(Stop::Fault(super::consteval::OUT_OF_BOUNDS));
+        }
+        let data = slice.iter().filter(|w| w.offset < word).copied().collect();
+        self.ev_checked_offset(t, None, &Value::new(data), index)
+    }
+
     /// Checked in-bounds thin pointer offset (`intrinsics::offset`): checks
     /// signed byte-delta overflow and allocation bounds before delegating to
     /// [`Self::ev_offset`].
@@ -459,9 +484,14 @@ impl Lower<'_> {
             .checked_mul(i128::from(layout.size))
             .filter(|&d| self.is_distance(d))
             .ok_or(Stop::Fault(super::constplace::ADDRESS_BOUNDS))?;
-        if let Some(w) = ptr.iter().find(|w| w.offset == 0)
-            && let Some((target, addend)) = w.target()
-        {
+        let start = ptr.iter().find(|w| w.offset == 0);
+        if start.is_none_or(|w| u64::from(w.bytes) == self.word_size()) {
+            return Err(Stop::Fault(super::constplace::NO_PROVENANCE));
+        }
+        if let Some((target, addend)) = start.and_then(Write::target) {
+            if self.expired(target) {
+                return Err(Stop::Fault(super::consteval::EXPIRED));
+            }
             let size = self.object_shape(target)?.0;
             let next = i128::from(addend)
                 .checked_add(byte_delta)

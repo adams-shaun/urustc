@@ -233,6 +233,13 @@ error comes when the number is copied, passed, compared or computed with. A
 of each operation for this. Note that a transmute made such a value, and check
 operands only from then on.
 
+Two pointers that differ have a distance only when
+[all bytes between them](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-pointers-in-objects/main.rs)
+are in one live object. A step of a pointer stays in its object, and one from
+an address without provenance has 0 bytes.
+[An element taken unchecked](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-unchecked-elements/main.rs)
+must be in its slice, and a call that aborts the program is an error.
+
 [A length can name its own type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-lengths-of-own-type/main.rs):
 `links: [u8; size_of::<&Node>()]` in `Node` needs no layout of `Node`, and
 neither does an associated constant of it. `size_of::<Node>()` there is a

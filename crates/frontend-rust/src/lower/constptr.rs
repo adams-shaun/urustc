@@ -51,6 +51,7 @@ const COUNTED_NO_PROVENANCE: &str = "constant counted memory access has no alloc
 pub(super) const ACCESS_BOUNDS: &str = "constant byte access is outside allocation bounds";
 const APART: &str = "constant pointers are not both derived from the same allocation";
 const BEFORE: &str = "constant pointer is before the one that its distance is taken from";
+const TOO_FAR: &str = "constant pointers are too far apart";
 const UNEVEN: &str = "constant pointers are no whole number of elements apart";
 const OVERLAP: &str = "constant copy_nonoverlapping regions overlap";
 pub(super) const SHARED_WRITE: &str =
@@ -327,6 +328,24 @@ impl Lower<'_> {
         if !layout.is_sized() || layout.size == 0 {
             return Err(Stop::Unsupported);
         }
+        let within = |target: u32, (a, b): (u64, u64)| {
+            let (a, b) = (self.wrapped_word(a), self.wrapped_word(b));
+            let bytes = i128::from(a) - i128::from(b);
+            if bytes < 0 && !signed {
+                return Err(Stop::Fault(BEFORE));
+            }
+            // (No object is as big as the least `isize` is far from 0.)
+            if !self.is_distance(bytes.abs()) {
+                return Err(Stop::Fault(TOO_FAR));
+            }
+            if bytes != 0 && self.expired(target) {
+                return Err(Stop::Fault(super::consteval::EXPIRED));
+            }
+            if bytes != 0 && a.max(b) > self.address_shape(target)?.0 {
+                return Err(Stop::Fault(ACCESS_BOUNDS));
+            }
+            Ok(bytes as i64)
+        };
         let bytes = match (pointer(to), pointer(from)) {
             (Ptr::Address(a), Ptr::Address(b)) if a == b => 0,
             (
@@ -340,12 +359,9 @@ impl Lower<'_> {
                     addend: b,
                     ..
                 },
-            ) if self.same_object(s, t) => a.wrapping_sub(b) as i64,
+            ) if self.same_object(s, t) => within(s, (a, b))?,
             _ => return Err(Stop::Fault(APART)),
         };
-        if bytes < 0 && !signed {
-            return Err(Stop::Fault(BEFORE));
-        }
         let size = layout.size as i64;
         match bytes % size {
             0 => Ok(bytes / size),

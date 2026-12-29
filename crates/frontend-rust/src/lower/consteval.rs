@@ -109,7 +109,7 @@ const NEGATION: &str = "constant negation overflows";
 pub(super) const SHIFT: &str = "constant shift amount is out of range";
 /// `MIN % -1` (`MIN / -1` is an overflow).
 const REMAINDER: &str = "constant signed division overflows";
-const OUT_OF_BOUNDS: &str = "constant index is out of bounds";
+pub(super) const OUT_OF_BOUNDS: &str = "constant index is out of bounds";
 /// An element of a raw pointer's slice further away than an object is long.
 const OFFSET_OVERFLOW: &str = "constant pointer offset does not fit in an `isize`";
 pub(super) const TEXT_PATTERN: &str = "constant text pattern execution is not implemented";
