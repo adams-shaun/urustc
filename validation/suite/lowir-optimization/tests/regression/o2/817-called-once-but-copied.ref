@@ -1,0 +1,313 @@
+function @rebuild(%x : i64) -> i64 [binding=internal] {
+  block ^entry:
+    %ma0 = binary mul i64 %x, 2654435761
+    %mb0 = binary ushr i64 %ma0, 13
+    %mc0 = binary xor i64 %ma0, %mb0
+    %md0 = binary add i64 %x, %mc0
+    %ma1 = binary mul i64 %md0, 2654435763
+    %mb1 = binary ushr i64 %ma1, 14
+    %mc1 = binary xor i64 %ma1, %mb1
+    %md1 = binary add i64 %md0, %mc1
+    %ma2 = binary mul i64 %md1, 2654435765
+    %mb2 = binary ushr i64 %ma2, 15
+    %mc2 = binary xor i64 %ma2, %mb2
+    %md2 = binary add i64 %md1, %mc2
+    %ma3 = binary mul i64 %md2, 2654435767
+    %mb3 = binary ushr i64 %ma3, 16
+    %mc3 = binary xor i64 %ma3, %mb3
+    %md3 = binary add i64 %md2, %mc3
+    %ma4 = binary mul i64 %md3, 2654435769
+    %mb4 = binary ushr i64 %ma4, 17
+    %mc4 = binary xor i64 %ma4, %mb4
+    %md4 = binary add i64 %md3, %mc4
+    %ma5 = binary mul i64 %md4, 2654435771
+    %mb5 = binary ushr i64 %ma5, 18
+    %mc5 = binary xor i64 %ma5, %mb5
+    %md5 = binary add i64 %md4, %mc5
+    %ma6 = binary mul i64 %md5, 2654435773
+    %mb6 = binary ushr i64 %ma6, 19
+    %mc6 = binary xor i64 %ma6, %mb6
+    %md6 = binary add i64 %md5, %mc6
+    %ma7 = binary mul i64 %md6, 2654435775
+    %mb7 = binary ushr i64 %ma7, 13
+    %mc7 = binary xor i64 %ma7, %mb7
+    %md7 = binary add i64 %md6, %mc7
+    %ma8 = binary mul i64 %md7, 2654435777
+    %mb8 = binary ushr i64 %ma8, 14
+    %mc8 = binary xor i64 %ma8, %mb8
+    %md8 = binary add i64 %md7, %mc8
+    %ma9 = binary mul i64 %md8, 2654435779
+    %mb9 = binary ushr i64 %ma9, 15
+    %mc9 = binary xor i64 %ma9, %mb9
+    %md9 = binary add i64 %md8, %mc9
+    %ma10 = binary mul i64 %md9, 2654435781
+    %mb10 = binary ushr i64 %ma10, 16
+    %mc10 = binary xor i64 %ma10, %mb10
+    %md10 = binary add i64 %md9, %mc10
+    %ma11 = binary mul i64 %md10, 2654435783
+    %mb11 = binary ushr i64 %ma11, 17
+    %mc11 = binary xor i64 %ma11, %mb11
+    %md11 = binary add i64 %md10, %mc11
+    %ma12 = binary mul i64 %md11, 2654435785
+    %mb12 = binary ushr i64 %ma12, 18
+    %mc12 = binary xor i64 %ma12, %mb12
+    %md12 = binary add i64 %md11, %mc12
+    %ma13 = binary mul i64 %md12, 2654435787
+    %mb13 = binary ushr i64 %ma13, 19
+    %mc13 = binary xor i64 %ma13, %mb13
+    %md13 = binary add i64 %md12, %mc13
+    %ma14 = binary mul i64 %md13, 2654435789
+    %mb14 = binary ushr i64 %ma14, 13
+    %mc14 = binary xor i64 %ma14, %mb14
+    %md14 = binary add i64 %md13, %mc14
+    %ma15 = binary mul i64 %md14, 2654435791
+    %mb15 = binary ushr i64 %ma15, 14
+    %mc15 = binary xor i64 %ma15, %mb15
+    %md15 = binary add i64 %md14, %mc15
+    %ma16 = binary mul i64 %md15, 2654435793
+    %mb16 = binary ushr i64 %ma16, 15
+    %mc16 = binary xor i64 %ma16, %mb16
+    %md16 = binary add i64 %md15, %mc16
+    %ma17 = binary mul i64 %md16, 2654435795
+    %mb17 = binary ushr i64 %ma17, 16
+    %mc17 = binary xor i64 %ma17, %mb17
+    %md17 = binary add i64 %md16, %mc17
+    %ma18 = binary mul i64 %md17, 2654435797
+    %mb18 = binary ushr i64 %ma18, 17
+    %mc18 = binary xor i64 %ma18, %mb18
+    %md18 = binary add i64 %md17, %mc18
+    %ma19 = binary mul i64 %md18, 2654435799
+    %mb19 = binary ushr i64 %ma19, 18
+    %mc19 = binary xor i64 %ma19, %mb19
+    %md19 = binary add i64 %md18, %mc19
+    %ma20 = binary mul i64 %md19, 2654435801
+    %mb20 = binary ushr i64 %ma20, 19
+    %mc20 = binary xor i64 %ma20, %mb20
+    %md20 = binary add i64 %md19, %mc20
+    %ma21 = binary mul i64 %md20, 2654435803
+    %mb21 = binary ushr i64 %ma21, 13
+    %mc21 = binary xor i64 %ma21, %mb21
+    %md21 = binary add i64 %md20, %mc21
+    %ma22 = binary mul i64 %md21, 2654435805
+    %mb22 = binary ushr i64 %ma22, 14
+    %mc22 = binary xor i64 %ma22, %mb22
+    %md22 = binary add i64 %md21, %mc22
+    %ma23 = binary mul i64 %md22, 2654435807
+    %mb23 = binary ushr i64 %ma23, 15
+    %mc23 = binary xor i64 %ma23, %mb23
+    %md23 = binary add i64 %md22, %mc23
+    %ma24 = binary mul i64 %md23, 2654435809
+    %mb24 = binary ushr i64 %ma24, 16
+    %mc24 = binary xor i64 %ma24, %mb24
+    %md24 = binary add i64 %md23, %mc24
+    %ma25 = binary mul i64 %md24, 2654435811
+    %mb25 = binary ushr i64 %ma25, 17
+    %mc25 = binary xor i64 %ma25, %mb25
+    %md25 = binary add i64 %md24, %mc25
+    %ma26 = binary mul i64 %md25, 2654435813
+    %mb26 = binary ushr i64 %ma26, 18
+    %mc26 = binary xor i64 %ma26, %mb26
+    %md26 = binary add i64 %md25, %mc26
+    %ma27 = binary mul i64 %md26, 2654435815
+    %mb27 = binary ushr i64 %ma27, 19
+    %mc27 = binary xor i64 %ma27, %mb27
+    %md27 = binary add i64 %md26, %mc27
+    %ma28 = binary mul i64 %md27, 2654435817
+    %mb28 = binary ushr i64 %ma28, 13
+    %mc28 = binary xor i64 %ma28, %mb28
+    %md28 = binary add i64 %md27, %mc28
+    %ma29 = binary mul i64 %md28, 2654435819
+    %mb29 = binary ushr i64 %ma29, 14
+    %mc29 = binary xor i64 %ma29, %mb29
+    %md29 = binary add i64 %md28, %mc29
+    return i64 %md29
+}
+function @first(%x : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %full_1 = binary and i64 %x, 7
+    %is_2 = cmp eq i64 %full_1, 7
+    branch %is_2, ^grow_1, ^inline_cont_2
+
+  block ^grow_1:
+    %new_3 = call i64 @rebuild(%x)
+    jump ^inline_cont_2
+
+  block ^inline_cont_2:
+    %r = phi i64 [^grow_1: %new_3, ^entry: %x]
+    %s = binary add i64 %r, 1
+    return i64 %s
+}
+function @second(%x : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %full_1 = binary and i64 %x, 7
+    %is_2 = cmp eq i64 %full_1, 7
+    branch %is_2, ^grow_1, ^inline_cont_2
+
+  block ^grow_1:
+    %new_3 = call i64 @rebuild(%x)
+    jump ^inline_cont_2
+
+  block ^inline_cont_2:
+    %r = phi i64 [^grow_1: %new_3, ^entry: %x]
+    %s = binary mul i64 %r, 3
+    return i64 %s
+}
+function @third(%x : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %full_1 = binary and i64 %x, 7
+    %is_2 = cmp eq i64 %full_1, 7
+    branch %is_2, ^grow_1, ^inline_cont_2
+
+  block ^grow_1:
+    %new_3 = call i64 @rebuild(%x)
+    jump ^inline_cont_2
+
+  block ^inline_cont_2:
+    %r = phi i64 [^grow_1: %new_3, ^entry: %x]
+    %s = binary xor i64 %r, 5
+    return i64 %s
+}
+function @only(%x : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %na0_1 = binary mul i64 %x, 2654435961
+    %nb0_2 = binary ushr i64 %na0_1, 13
+    %nc0_3 = binary xor i64 %na0_1, %nb0_2
+    %nd0_4 = binary add i64 %x, %nc0_3
+    %na1_5 = binary mul i64 %nd0_4, 2654435963
+    %nb1_6 = binary ushr i64 %na1_5, 14
+    %nc1_7 = binary xor i64 %na1_5, %nb1_6
+    %nd1_8 = binary add i64 %nd0_4, %nc1_7
+    %na2_9 = binary mul i64 %nd1_8, 2654435965
+    %nb2_10 = binary ushr i64 %na2_9, 15
+    %nc2_11 = binary xor i64 %na2_9, %nb2_10
+    %nd2_12 = binary add i64 %nd1_8, %nc2_11
+    %na3_13 = binary mul i64 %nd2_12, 2654435967
+    %nb3_14 = binary ushr i64 %na3_13, 16
+    %nc3_15 = binary xor i64 %na3_13, %nb3_14
+    %nd3_16 = binary add i64 %nd2_12, %nc3_15
+    %na4_17 = binary mul i64 %nd3_16, 2654435969
+    %nb4_18 = binary ushr i64 %na4_17, 17
+    %nc4_19 = binary xor i64 %na4_17, %nb4_18
+    %nd4_20 = binary add i64 %nd3_16, %nc4_19
+    %na5_21 = binary mul i64 %nd4_20, 2654435971
+    %nb5_22 = binary ushr i64 %na5_21, 18
+    %nc5_23 = binary xor i64 %na5_21, %nb5_22
+    %nd5_24 = binary add i64 %nd4_20, %nc5_23
+    %na6_25 = binary mul i64 %nd5_24, 2654435973
+    %nb6_26 = binary ushr i64 %na6_25, 19
+    %nc6_27 = binary xor i64 %na6_25, %nb6_26
+    %nd6_28 = binary add i64 %nd5_24, %nc6_27
+    %na7_29 = binary mul i64 %nd6_28, 2654435975
+    %nb7_30 = binary ushr i64 %na7_29, 13
+    %nc7_31 = binary xor i64 %na7_29, %nb7_30
+    %nd7_32 = binary add i64 %nd6_28, %nc7_31
+    %na8_33 = binary mul i64 %nd7_32, 2654435977
+    %nb8_34 = binary ushr i64 %na8_33, 14
+    %nc8_35 = binary xor i64 %na8_33, %nb8_34
+    %nd8_36 = binary add i64 %nd7_32, %nc8_35
+    %na9_37 = binary mul i64 %nd8_36, 2654435979
+    %nb9_38 = binary ushr i64 %na9_37, 15
+    %nc9_39 = binary xor i64 %na9_37, %nb9_38
+    %nd9_40 = binary add i64 %nd8_36, %nc9_39
+    %na10_41 = binary mul i64 %nd9_40, 2654435981
+    %nb10_42 = binary ushr i64 %na10_41, 16
+    %nc10_43 = binary xor i64 %na10_41, %nb10_42
+    %nd10_44 = binary add i64 %nd9_40, %nc10_43
+    %na11_45 = binary mul i64 %nd10_44, 2654435983
+    %nb11_46 = binary ushr i64 %na11_45, 17
+    %nc11_47 = binary xor i64 %na11_45, %nb11_46
+    %nd11_48 = binary add i64 %nd10_44, %nc11_47
+    %na12_49 = binary mul i64 %nd11_48, 2654435985
+    %nb12_50 = binary ushr i64 %na12_49, 18
+    %nc12_51 = binary xor i64 %na12_49, %nb12_50
+    %nd12_52 = binary add i64 %nd11_48, %nc12_51
+    %na13_53 = binary mul i64 %nd12_52, 2654435987
+    %nb13_54 = binary ushr i64 %na13_53, 19
+    %nc13_55 = binary xor i64 %na13_53, %nb13_54
+    %nd13_56 = binary add i64 %nd12_52, %nc13_55
+    %na14_57 = binary mul i64 %nd13_56, 2654435989
+    %nb14_58 = binary ushr i64 %na14_57, 13
+    %nc14_59 = binary xor i64 %na14_57, %nb14_58
+    %nd14_60 = binary add i64 %nd13_56, %nc14_59
+    %na15_61 = binary mul i64 %nd14_60, 2654435991
+    %nb15_62 = binary ushr i64 %na15_61, 14
+    %nc15_63 = binary xor i64 %na15_61, %nb15_62
+    %nd15_64 = binary add i64 %nd14_60, %nc15_63
+    %na16_65 = binary mul i64 %nd15_64, 2654435993
+    %nb16_66 = binary ushr i64 %na16_65, 15
+    %nc16_67 = binary xor i64 %na16_65, %nb16_66
+    %nd16_68 = binary add i64 %nd15_64, %nc16_67
+    %na17_69 = binary mul i64 %nd16_68, 2654435995
+    %nb17_70 = binary ushr i64 %na17_69, 16
+    %nc17_71 = binary xor i64 %na17_69, %nb17_70
+    %nd17_72 = binary add i64 %nd16_68, %nc17_71
+    %na18_73 = binary mul i64 %nd17_72, 2654435997
+    %nb18_74 = binary ushr i64 %na18_73, 17
+    %nc18_75 = binary xor i64 %na18_73, %nb18_74
+    %nd18_76 = binary add i64 %nd17_72, %nc18_75
+    %na19_77 = binary mul i64 %nd18_76, 2654435999
+    %nb19_78 = binary ushr i64 %na19_77, 18
+    %nc19_79 = binary xor i64 %na19_77, %nb19_78
+    %nd19_80 = binary add i64 %nd18_76, %nc19_79
+    %na20_81 = binary mul i64 %nd19_80, 2654436001
+    %nb20_82 = binary ushr i64 %na20_81, 19
+    %nc20_83 = binary xor i64 %na20_81, %nb20_82
+    %nd20_84 = binary add i64 %nd19_80, %nc20_83
+    %na21_85 = binary mul i64 %nd20_84, 2654436003
+    %nb21_86 = binary ushr i64 %na21_85, 13
+    %nc21_87 = binary xor i64 %na21_85, %nb21_86
+    %nd21_88 = binary add i64 %nd20_84, %nc21_87
+    %na22_89 = binary mul i64 %nd21_88, 2654436005
+    %nb22_90 = binary ushr i64 %na22_89, 14
+    %nc22_91 = binary xor i64 %na22_89, %nb22_90
+    %nd22_92 = binary add i64 %nd21_88, %nc22_91
+    %na23_93 = binary mul i64 %nd22_92, 2654436007
+    %nb23_94 = binary ushr i64 %na23_93, 15
+    %nc23_95 = binary xor i64 %na23_93, %nb23_94
+    %nd23_96 = binary add i64 %nd22_92, %nc23_95
+    %na24_97 = binary mul i64 %nd23_96, 2654436009
+    %nb24_98 = binary ushr i64 %na24_97, 16
+    %nc24_99 = binary xor i64 %na24_97, %nb24_98
+    %nd24_100 = binary add i64 %nd23_96, %nc24_99
+    %na25_101 = binary mul i64 %nd24_100, 2654436011
+    %nb25_102 = binary ushr i64 %na25_101, 17
+    %nc25_103 = binary xor i64 %na25_101, %nb25_102
+    %nd25_104 = binary add i64 %nd24_100, %nc25_103
+    %na26_105 = binary mul i64 %nd25_104, 2654436013
+    %nb26_106 = binary ushr i64 %na26_105, 18
+    %nc26_107 = binary xor i64 %na26_105, %nb26_106
+    %nd26_108 = binary add i64 %nd25_104, %nc26_107
+    %na27_109 = binary mul i64 %nd26_108, 2654436015
+    %nb27_110 = binary ushr i64 %na27_109, 19
+    %nc27_111 = binary xor i64 %na27_109, %nb27_110
+    %nd27_112 = binary add i64 %nd26_108, %nc27_111
+    %na28_113 = binary mul i64 %nd27_112, 2654436017
+    %nb28_114 = binary ushr i64 %na28_113, 13
+    %nc28_115 = binary xor i64 %na28_113, %nb28_114
+    %nd28_116 = binary add i64 %nd27_112, %nc28_115
+    %na29_117 = binary mul i64 %nd28_116, 2654436019
+    %nb29_118 = binary ushr i64 %na29_117, 14
+    %nc29_119 = binary xor i64 %na29_117, %nb29_118
+    %nd29_120 = binary add i64 %nd28_116, %nc29_119
+    %r_121 = binary add i64 %nd29_120, 9
+    return i64 %r_121
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %v0 = call i64 @first(7)
+    %v1 = call i64 @first(8)
+    %w1 = binary mul i64 %v0, 31
+    %s1 = binary add i64 %v1, %w1
+    %v2 = call i64 @second(15)
+    %w2 = binary mul i64 %s1, 31
+    %s2 = binary add i64 %v2, %w2
+    %v3 = call i64 @third(23)
+    %w3 = binary mul i64 %s2, 31
+    %s3 = binary add i64 %v3, %w3
+    %v4 = call i64 @only(4)
+    %w4 = binary mul i64 %s3, 31
+    %s4 = binary add i64 %v4, %w4
+    %wrong = cmp ne i64 %s4, 402732961575892904
+    %status = convert zext i32 i1 %wrong
+    return i32 %status
+}

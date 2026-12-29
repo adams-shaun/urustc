@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+functions == 6
+count(/call i64 @rebuild/) == 1 in @first
+count(/call i64 @rebuild/) == 1 in @second
+count(/call i64 @rebuild/) == 1 in @third
+none(/call /) in @only

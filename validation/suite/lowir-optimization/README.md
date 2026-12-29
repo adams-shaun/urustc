@@ -750,6 +750,12 @@ wrongly. Do this last, when no caller is copied any more. Leave `rounds` where
 it is: next to the work of its loop a call takes no time, and what is known about
 its parameters would be lost.
 
+In `817-called-once-but-copied` (`tests/regression/o2`), one call names `rebuild`,
+but the function around it is `force_inline` and has three callers. Moving
+`rebuild` there makes three copies of a long body, and a program with hundreds of
+map types gets hundreds. Leave the call in `make_room`, so that its callers share
+`rebuild`. `set_up` has one caller, so `prepare` can still move along.
+
 In `660-narrow-load`, forward narrower integer loads from wider known
 loads, stored literals and private slots without emitting duplicate
 offset-zero loads. In `escaped_high`, keep the upper load while the

@@ -138,6 +138,9 @@ const kRecursiveTreeCalls: u32 = 2;
 // A caller from this size is large: no site copies it into another caller
 // except as a single-call candidate.
 const kSettledSize: u32 = 320;
+// What a function that goes into each of its callers may bring along of a
+// function that it alone calls. A longer one stays shared by those callers.
+const kCopiedOnce: u32 = 120;
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct EntryCost {
@@ -1665,6 +1668,7 @@ impl<'a> InlineWaveRunner<'a> {
                 },
             );
         if !(single || (sole && !self.options_.minimize_size))
+            || (size > kCopiedOnce && self.copied_everywhere())
             || !self.covers(Unit::Once, u64::from(size))
         {
             return Ok(false);
@@ -1692,6 +1696,16 @@ impl<'a> InlineWaveRunner<'a> {
         *once = true;
         Ok(true)
     }
+    /// Whether each of several calls to the caller gets a copy of it whatever
+    /// its size is. What it calls once is then not called once.
+    fn copied_everywhere(&self) -> bool {
+        let caller = self.graph_.functions[self.caller_ as usize];
+        let flags = self.program_.symbols[caller as usize].metadata.facts.flags;
+        flags & SF_FORCE_INLINE.0 != 0
+            && flags & SF_NO_INLINE.0 == 0
+            && !self.calls_left(self.caller_, Left::One)
+    }
+
     fn admit_partial(
         &self,
         g: u32,
