@@ -3484,6 +3484,9 @@ fn finish_crate(cx: &mut Cx<'_>, semantics: bool) -> TResult<Typed> {
         cx.out.types.unlist(mark);
     }
     let mut layouts = layout::compute(&cx.out.types, &cx.out.records, k)?;
+    if layouts.immense {
+        cx.check_extern_statics(&layouts)?;
+    }
     cx.prepare_imported_interior(&mut layouts, semantics)?;
     cx.check_packed_borrows(&layouts)?;
     let const_drops = cx.check_constant_drops(&layouts)?;

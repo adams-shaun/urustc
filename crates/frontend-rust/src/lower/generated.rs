@@ -276,6 +276,9 @@ impl<'a> Lower<'a> {
         self.order(frame, blocks.len(), roots);
         self.eh_prepare(frame, blocks.len(), self.unwind);
         self.eh_prune(frame);
+        if self.typed.layouts.immense {
+            self.check_sizes(frame)?;
+        }
         self.survey(frame, at);
         self.local_places(frame, locals)?;
         self.reset_values(values.len(), projections.len());

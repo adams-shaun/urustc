@@ -16,7 +16,7 @@ use crate::literal::FloatTy;
 use crate::lowered::{CallSite, Classes, Inst, LitKind, Operand, TailFact, Term, Ty};
 use crate::names::NONE;
 use crate::syntax::NodeId;
-use crate::types::layout::{ADDRESS_TAG, Layout};
+use crate::types::layout::{ADDRESS_TAG, Layout, TOO_BIG};
 use crate::types::ty::{self, TyId, TyKind};
 use crate::types::{CastKind, Scalar};
 
@@ -284,6 +284,9 @@ impl Lower<'_> {
         self.order(frame, blocks.len(), &[0]);
         self.runs_on(frame, blocks.len());
         self.eh_prepare(frame, blocks.len(), unwinds);
+        if self.typed.layouts.immense {
+            self.check_sizes(frame)?;
+        }
         self.survey(frame, at);
         let object = (result_repr.out_pointer() && !c_abi).then_some(result_repr);
         self.plan_direct(frame, at, object);
@@ -340,6 +343,35 @@ impl Lower<'_> {
             false,
         );
         self.record_fn_abi(objs, ret_obj, conv.is_variadic());
+        Ok(())
+    }
+
+    /// Refuses a value of a type too big for an object in the ordered blocks
+    /// of the body of `frame`. (Nothing is known
+    /// of an array of no such elements until it is borrowed.)
+    #[cold]
+    pub(super) fn check_sizes(&self, frame: Frame) -> LResult<()> {
+        for &block in &self.f.order {
+            let b = self.b.blocks[frame.blocks + block as usize];
+            for stmt in &self.b.stmts[b.first as usize..b.end as usize] {
+                let StmtKind::Value(value) = stmt.kind else {
+                    continue;
+                };
+                let value = self.b.values[frame.values + value as usize];
+                let too_big = match value.rvalue {
+                    Rvalue::Borrow(Place::Temporary(v)) => {
+                        self.is_oversized(self.b.values[frame.values + v as usize].ty)
+                    }
+                    Rvalue::Borrow(Place::Local(l)) => {
+                        self.is_oversized(self.b.locals[frame.locals + l as usize].ty)
+                    }
+                    _ => self.typed.layouts.get(value.ty).size != 0 && self.is_oversized(value.ty),
+                };
+                if too_big {
+                    return Err(self.error(frame, stmt.source, TOO_BIG));
+                }
+            }
+        }
         Ok(())
     }
 

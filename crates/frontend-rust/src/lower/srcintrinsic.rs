@@ -38,7 +38,8 @@ use crate::names::library::{
     PTR_COPY, PTR_COPY_NONOVERLAPPING, PTR_READ, PTR_WRITE, PTR_WRITE_BYTES,
 };
 use crate::types::constintrinsic::algebraic;
-use crate::types::ty::{TyId, TyKind};
+use crate::types::layout::TOO_BIG;
+use crate::types::ty::{List, TyId, TyKind};
 
 /// The reference's fault for a field ordinal past the variant's.
 const FIELD_BOUNDS: &str = "source offset_of field ordinal is out of bounds";
@@ -57,6 +58,9 @@ impl Lower<'_> {
             return Err(Stop::Unsupported);
         };
         let name = self.k.name(self.k.defs[def as usize].name);
+        if self.typed.layouts.immense && self.asks_too_big(name, targs) {
+            return Err(Stop::Fault(TOO_BIG));
+        }
         match (name, self.arg_list(args)) {
             ("ptr_metadata", _) => return self.ev_ptr_metadata(e, targs, args),
             ("aggregate_raw_ptr", &[data, meta]) => {
@@ -273,6 +277,41 @@ impl Lower<'_> {
             }
             _ => Err(Stop::Unsupported),
         }
+    }
+
+    /// Whether no object holds a value of `t`.
+    pub(super) fn is_oversized(&self, t: TyId) -> bool {
+        let typed = self.typed;
+        crate::types::layout::is_oversized(&typed.types, &typed.adts, &typed.layouts, t)
+    }
+
+    /// Whether intrinsic `name` asks for the layout of one of its type
+    /// arguments `targs` that is too big for an object.
+    #[cold]
+    pub(super) fn asks_too_big(&self, name: &str, targs: List) -> bool {
+        const BY_LAYOUT: [&str; 11] = [
+            "size_of",
+            "align_of",
+            "offset",
+            "arith_offset",
+            "ptr_offset_from",
+            "copy",
+            "write_bytes",
+            "write_via_move",
+            "read_via_copy",
+            "transmute",
+            "volatile_",
+        ];
+        let types = &self.typed.types;
+        let too_big = |&t: &TyId| {
+            let element = match types.kind(t) {
+                TyKind::Slice(element) => element,
+                _ => t,
+            };
+            self.is_oversized(element)
+        };
+        (BY_LAYOUT.iter()).any(|asking| name.starts_with(asking))
+            && types.list(targs).iter().any(too_big)
     }
 
     /// The bytes `x` of a value of type `from` as a value of type `to`:

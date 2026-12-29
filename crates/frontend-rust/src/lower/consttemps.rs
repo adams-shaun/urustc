@@ -13,9 +13,10 @@
 //! value keeps the temporaries that its own borrows extend.
 
 use super::Lower;
-use super::consteval::{Eval, Value};
+use super::consteval::{EResult, Eval, Stop, Value};
 use crate::bodies::{BodyKind, BodyRecord, EndKind, ExtLink, IMPORTED_FILE, Place, StmtKind};
 use crate::names::{NONE, node_key};
+use crate::types::layout::{MAX_MEMORY, NO_MEMORY, TOO_BIG};
 
 /// Marks a storage key ([`super::data::Data::local_objects`]) that is a
 /// temporary's, not a local's.
@@ -77,10 +78,16 @@ impl Lower<'_> {
             self.data.expiring.insert(target, ());
             self.record_object(e, key, target);
         }
-        e.borrowed = Some(Listed {
+        e.watched = Some(self.listed(body));
+    }
+
+    /// Where the storage ends of `body` are listed.
+    pub(super) fn listed(&mut self, body: usize) -> Listed {
+        let template = self.template_body(body);
+        Listed {
             first: self.b.bodies[body].stmts,
-            listed: template.stmts,
-        });
+            listed: self.b.bodies[template].stmts,
+        }
     }
 
     /// Ends the storage that ends without a statement before statement
@@ -125,6 +132,25 @@ impl Lower<'_> {
                 }
             }
         }
+    }
+
+    /// Refuses the value of statement `at`, the next that `e`'s activation
+    /// runs, where no object can hold it.
+    pub(super) fn check_size(&self, e: &Eval, at: u32) -> EResult<()> {
+        let layouts = &self.typed.layouts;
+        if layouts.immense
+            && let Some(stmt) = self.b.stmts.get(at as usize)
+            && let StmtKind::Value(value) = stmt.kind
+        {
+            let ty = self.b.values[e.frame.values + value as usize].ty;
+            if self.is_oversized(ty) {
+                return Err(Stop::Fault(TOO_BIG));
+            }
+            if layouts.get(ty).size >= MAX_MEMORY {
+                return Err(Stop::Fault(NO_MEMORY));
+            }
+        }
+        Ok(())
     }
 
     /// Ends extended storage `entry` of `e`'s activation.

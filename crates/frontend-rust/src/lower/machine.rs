@@ -406,6 +406,9 @@ impl Lower<'_> {
         e.machine = true;
         self.data.activations += 1;
         e.serial = self.data.activations;
+        if self.typed.layouts.immense {
+            e.watched = Some(self.listed(at));
+        }
         for (l, local) in self.b.locals[locals].iter().enumerate() {
             if let Role::Parameter(i) = local.role
                 && let Some(value) = args.get(i as usize)
@@ -456,8 +459,9 @@ impl Lower<'_> {
         if let Some(next) = top.drops.queue.pop() {
             return self.destroy(top, next, budget);
         }
-        if let Some(listed) = top.e.borrowed {
+        if let Some(listed) = top.e.watched {
             self.end_temporaries(&mut top.e, listed, (top.block, top.at));
+            self.check_size(&top.e, top.at)?;
         }
         let block = self.b.blocks[top.e.frame.blocks + top.block];
         if top.at >= block.end {

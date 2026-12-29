@@ -87,6 +87,46 @@ const ADDRESS: TyId = NONE - 1;
 /// for a concrete instance.
 pub const GENERIC: u8 = 32;
 
+/// A type whose size, or that of a type it holds by value (an array of no
+/// elements too), has no object: rustc's layout error, reported where the
+/// layout is asked for.
+pub const TOO_BIG: &str = "values of the type are too big for the target architecture";
+/// The bytes of an object that no host has the address space to evaluate a
+/// constant with.
+pub const MAX_MEMORY: u64 = 1 << 46;
+/// A constant's object of that size.
+pub const NO_MEMORY: &str = "constant evaluation runs out of memory";
+
+/// The least size of a type that [`Layouts::immense`] says there is.
+const IMMENSE: u64 = 1 << 30;
+
+/// The size that every object is smaller than (rustc's `obj_size_bound`).
+pub fn size_bound(platform: Platform) -> u64 {
+    match platform.word() {
+        8 => 1 << 61,
+        _ => 1 << 31,
+    }
+}
+
+/// Whether no object holds a value of `ty` ([`TOO_BIG`]).
+pub fn is_oversized(types: &Types, adts: &Adts, layouts: &Layouts, ty: TyId) -> bool {
+    if !layouts.immense {
+        return false;
+    }
+    let bound = size_bound(types.platform);
+    let (mut seen, mut stack) = (FxSet::default(), vec![ty]);
+    while let Some(ty) = stack.pop() {
+        if !seen.insert(ty) {
+            continue;
+        }
+        if (layouts.layouts.get(ty as usize)).is_some_and(|l| l.size >= bound) {
+            return true;
+        }
+        storage_children(types, adts, layouts, ty, &mut stack);
+    }
+    false
+}
+
 const RECURSIVE: &str = "recursive type has infinite size";
 const RECURSIVE_FRAME: &str = "recursion in a generated body requires boxing";
 const TRANSPARENT: &str = "transparent aggregate has more than one nontrivial field";
@@ -250,6 +290,9 @@ pub struct Layouts {
     pub frames: FxMap<TyId, Frame>,
     /// Each generated body type's frame offsets.
     pub frame_offsets: FxMap<TyId, FrameOffsets>,
+    /// Whether some type is so big ([`IMMENSE`]) that one may be too big for
+    /// an object ([`is_oversized`]).
+    pub immense: bool,
     /// How many of [`Adts::recorded`] the passes have seen.
     recorded: usize,
     /// Each type laid out before its instance record, or from such a
@@ -273,8 +316,8 @@ pub struct Layouts {
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
 census!(Layouts {
     nested: may_drop;
-    guarded: layouts offsets source compact niches units frames frame_offsets recorded holders
-        holders_bits unsafe_cell imported_interior;
+    guarded: layouts offsets source compact niches units frames frame_offsets immense
+        recorded holders holders_bits unsafe_cell imported_interior;
 });
 
 impl Layouts {
@@ -288,6 +331,7 @@ impl Layouts {
             units: FxMap::default(),
             frames: FxMap::default(),
             frame_offsets: FxMap::default(),
+            immense: false,
             recorded: 0,
             holders: FxMap::default(),
             holders_bits: Vec::new(),
@@ -598,6 +642,7 @@ fn relayout_recorded(
 }
 
 /// The types whose layouts `ty`'s layout needs.
+#[inline]
 fn storage_children(types: &Types, adts: &Adts, layouts: &Layouts, ty: TyId, out: &mut Vec<TyId>) {
     match types.kind(ty) {
         TyKind::Tuple(list) => out.extend_from_slice(types.list(list)),
@@ -712,8 +757,10 @@ fn layout_of(
             } else {
                 (e.flags & INHABITED, e.flags & NEEDS_DROP)
             };
+            let size = e.size.saturating_mul(len);
+            out.immense |= size >= IMMENSE;
             Layout {
-                size: e.size.saturating_mul(len),
+                size,
                 align: e.align,
                 flags: inhabited | owned | e.flags & (REFERENCES | INTERIOR),
                 kind: LayoutKind::Array,
@@ -725,6 +772,7 @@ fn layout_of(
             let fields: Vec<TyId> = types.list(list).to_vec();
             let group = Group::product(types, out, ty, &fields);
             let layout = group.finish(first, 0);
+            out.immense |= layout.size >= IMMENSE;
             // An unsized tuple keeps its item offsets, as an unsized
             // struct its fields'.
             match layout.flags & UNSIZED {
@@ -751,7 +799,9 @@ fn layout_of(
         TyKind::Adt { .. } if types.has_params(ty) => generic_adt(types, adts, out, ty),
         TyKind::Adt { .. } => {
             let a = adts.of_ty(types, ty).expect("a reserved aggregate");
-            aggregate(types, adts, k, out, (ty, a))?
+            let layout = aggregate(types, adts, k, out, (ty, a))?;
+            out.immense |= layout.size >= IMMENSE;
+            layout
         }
         // A rigid projection is laid out only after its instance
         // normalizes it; generic until then, as a parameter is. So is

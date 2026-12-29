@@ -27,7 +27,7 @@ use super::infer::{T, View};
 use super::ty::{Region, TyId, TyKind};
 use super::{CastKind, Cx, INCOMPATIBLE, TResult, UNSUPPORTED, ty};
 use crate::literal::Literal;
-use crate::names::{FxMap, NONE};
+use crate::names::{DefKind, FxMap, NONE};
 use crate::syntax::{FnSig, Item, ItemKind, Kind, NodeId, Safety};
 
 pub const UNSAFE_CALL: &str = "call to unsafe function requires an unsafe context";
@@ -37,6 +37,8 @@ pub const RAW_STRENGTHEN: &str = "raw pointer coercion cannot strengthen mutabil
 pub const STATIC_SAFETY: &str = "static safety qualifier requires a foreign declaration";
 pub const CONVENTION: &str = "incompatible callable convention or safety";
 /// Reifying an intrinsic (rustc E0308).
+/// rustc's check of an extern static's type.
+const EXTERN_TOO_BIG: &str = "extern static is too large for the target architecture";
 const INTRINSIC: &str = "cannot coerce intrinsics to function pointers";
 pub const MUT_STATIC: &str = "mutable static access requires an unsafe context";
 /// A convention that no target of this compiler has, or no stable program.
@@ -455,6 +457,26 @@ impl Cx<'_> {
             } => Some((mutable, safety)),
             _ => None,
         }
+    }
+
+    /// Refuses an extern static of a type too big for an object.
+    pub(super) fn check_extern_statics(&self, layouts: &super::layout::Layouts) -> TResult<()> {
+        for def in self.k.own_defs() {
+            let d = self.k.defs[def as usize];
+            if d.kind == DefKind::Static
+                && self.k.foreign.contains_key(&def)
+                && super::layout::is_oversized(
+                    &self.out.types,
+                    &self.out.records,
+                    layouts,
+                    self.out.def_ty[def as usize],
+                )
+            {
+                let item = NodeId::from_index(d.node);
+                return Err(self.error(d.file, item, EXTERN_TOO_BIG));
+            }
+        }
+        Ok(())
     }
 
     /// Lists the foreign `static mut` declarations with the imported

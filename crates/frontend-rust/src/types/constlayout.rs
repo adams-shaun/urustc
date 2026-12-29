@@ -33,7 +33,7 @@
 use super::compactlayout::{self, Order, Part, Tag};
 use super::consttype::MTy;
 use super::discr::{Eval, NOT_CONSTANT, Stop, Value};
-use super::layout::Niche;
+use super::layout::{Niche, TOO_BIG, size_bound};
 use super::niche::{NicheKind, range_niche, width_mask};
 use super::ty::{self, List, NOT_NULL, TyId, TyKind};
 use crate::configuration::Platform;
@@ -102,7 +102,7 @@ fn niche(width: u8, kind: NicheKind) -> Niche {
 }
 
 fn round_up(value: u64, align: u64) -> u64 {
-    value.div_ceil(align.max(1)) * align.max(1)
+    compactlayout::round_up(value, align)
 }
 
 /// How an enum's variants are laid out.
@@ -343,6 +343,9 @@ impl Eval<'_, '_> {
     /// The layout of resolved type `m`.
     fn layout_of(&self, m: MTy, depth: u32) -> LResult<Lay> {
         let lay = self.stated_layout(m, depth)?;
+        if lay.size >= size_bound(self.cx.platform()) {
+            return Err(TOO_BIG.into());
+        }
         if !self.compact() {
             return Ok(lay);
         }
@@ -449,7 +452,7 @@ impl Eval<'_, '_> {
 
     fn array_layout(&self, elem: MTy, len: u64, depth: u32) -> LResult<Lay> {
         let e = self.layout_in(elem, depth + 1)?;
-        let size = e.size.checked_mul(len).ok_or(NOT_CONSTANT)?;
+        let size = e.size.checked_mul(len).ok_or(TOO_BIG)?;
         // The compact model's array offers its first element's niche.
         let niche = e.niche.filter(|_| self.compact() && len != 0);
         Ok(Lay {
@@ -562,7 +565,7 @@ impl Eval<'_, '_> {
             } else {
                 round_up(group.end, align)
             };
-            group.end = group.end.max(offset + lay.size);
+            group.end = group.end.max(offset.saturating_add(lay.size));
             group.align = group.align.max(align);
             group.offsets.push(offset);
             if transparent && (lay.size != 0 || lay.align > 1) {
@@ -665,7 +668,7 @@ impl Eval<'_, '_> {
             },
             Form::Byte { lay, offset, .. } => {
                 let align = lay.align.max(1);
-                Lay::plain(round_up(offset + lay.size, align), align)
+                Lay::plain(round_up(offset.saturating_add(lay.size), align), align)
             }
             Form::Tagged { tag, start } => {
                 let mut end = start;

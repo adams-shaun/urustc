@@ -56,6 +56,7 @@ use super::{LResult, Lower, UNSUPPORTED};
 use crate::configuration::Platform;
 use crate::lowered::{Assembly, BinOp, ConvOp, InlineAsm, Inst, Operand, Pred, Ty, UnOp};
 use crate::names::{Crate, NONE};
+use crate::types::layout::TOO_BIG;
 use crate::types::ty::{TyId, TyKind};
 
 use crate::types::transmute::TRANSMUTE_SIZES;
@@ -194,6 +195,9 @@ impl Lower<'_> {
         }
         let k = self.k;
         let name = k.name(k.defs[def as usize].name);
+        if self.typed.layouts.immense && self.asks_too_big(name, targs) {
+            return Err(self.error(frame, node, TOO_BIG));
+        }
         let targs = self.typed.types.list(targs).to_vec();
         let count = self.b.args[args as usize] as usize;
         let arg = |at: usize| self.b.args[args as usize + 1 + at];

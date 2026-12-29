@@ -151,6 +151,15 @@ impl Eval<'_, '_> {
             },
             _ => return Err(self.error(file, node, NOT_CONSTANT)),
         };
+        // (Any element is smaller than a page, but for an immense one, whose
+        // own layout says so.)
+        if len >= super::layout::MAX_MEMORY >> 12 {
+            let array = self.here(self.node_ty(file, node));
+            let layout = |e| self.layout_error(file, node, e, false);
+            if self.layout(array, 0).map_err(layout)?.size >= super::layout::MAX_MEMORY {
+                return Err(self.error(file, node, super::layout::NO_MEMORY));
+            }
+        }
         let element = self.push(v);
         Ok(Value::Repeat(element, len))
     }

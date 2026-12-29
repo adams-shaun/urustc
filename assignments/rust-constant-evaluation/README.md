@@ -199,6 +199,15 @@ constant borrows with `&`. An extended one, in `static mut X: &mut [u8] =
 &mut [1, 2]`, belongs to the value. An instance of a generic function ends the
 storage where the function's own body lists it.
 
+A [type can be too big](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-objects-too-big/main.rs)
+for any object: 2^61 bytes on a 64-bit target, 2^31 on a 32-bit one. A pointer
+to such a type is fine. The error comes from what needs the layout, such as a
+value, `size_of`, a step of a pointer, or an empty array of such elements.
+Compute sizes with arithmetic that saturates, or the size of a huge type wraps
+to a small one. A constant fails only when it evaluates such an operation, a
+function when it is compiled. An object of 2^46 bytes or more may exist in a
+run, but not in the evaluator's memory.
+
 The value of `needs_drop::<T>()` depends on impls that no path names. A
 [length in a struct or a static's type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-destructors-in-lengths/main.rs)
 is evaluated before the impls are checked: find the crate's `Drop` impls when
