@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2021",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-restricted-constants/main.rs",
+  "source_sha256": "a0110db7a9fddf775cfc941446971a4b42db1f7cfe7b49e5c5b924b230533352",
+  "opponents": [
+    {
+      "cfg": "missing",
+      "oracle": "non-exhaustive match; missing _"
+    },
+    {
+      "cfg": "nested",
+      "oracle": "non-exhaustive match; missing { $.0 = Option }"
+    },
+    {
+      "cfg": "twice",
+      "oracle": "unreachable pattern"
+    }
+  ],
+  "stdout": "high\nnext\nother\n0 1 2 3 4 \n01 33 44 02\n"
+}

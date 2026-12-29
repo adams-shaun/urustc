@@ -137,7 +137,9 @@ The number in a `NonZero` has a type whose values lie in a range, and
 [a constant of such a type is opaque](../../validation/suite/rust-pattern-matching/tests/spec/hosted-opaque-constants/main.rs),
 like an address: it covers no other constant, an equal one included, and only a
 wildcard covers the rest. Do not give the type a domain of one value, or the
-first constant hides all later ones.
+first constant hides all later ones. The same holds for
+[constants of a struct around such a number](../../validation/suite/rust-pattern-matching/tests/spec/hosted-restricted-constants/main.rs),
+and for a `Duration`, which restricts its nanoseconds.
 
 A name can be both a variant and an associated constant of the enum's traits.
 In `Self::MAX`, [the variant comes first](../../validation/suite/rust-pattern-matching/tests/spec/hosted-variants-beside-trait-constants/main.rs),
