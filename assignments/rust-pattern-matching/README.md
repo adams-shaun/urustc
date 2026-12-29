@@ -141,6 +141,13 @@ first constant hides all later ones. The same holds for
 [constants of a struct around such a number](../../validation/suite/rust-pattern-matching/tests/spec/hosted-restricted-constants/main.rs),
 and for a `Duration`, which restricts its nanoseconds.
 
+A pattern can name a trait's constant without a type, as `Limit::TOP`. Its
+`Self` is then the type of the value that the pattern meets, also at the end of
+a range. An integer or float literal may have no type yet. Keep the constant
+with the open number, and select its implementation once the body has decided
+the type
+([test](../../validation/suite/rust-pattern-matching/tests/spec/hosted-trait-constants-of-the-input/main.rs)).
+
 A name can be both a variant and an associated constant of the enum's traits.
 In `Self::MAX`, [the variant comes first](../../validation/suite/rust-pattern-matching/tests/spec/hosted-variants-beside-trait-constants/main.rs),
 also through a type alias. Decide this before you decide whether the pattern

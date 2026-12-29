@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-trait-constants-of-the-input/main.rs",
+  "source_sha256": "698da01eb50e86b74aa0ce5aba07d8f0c8330b57a22f10c1d6cc0bc2a4fae158",
+  "opponents": [
+    {
+      "cfg": "no_implementation",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "of_parameter",
+      "oracle": "concrete dispatch cannot use a symbolic assumption"
+    },
+    {
+      "cfg": "both_types",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "top below above\nin range (true, 50)\nboth float integer none \n"
+}

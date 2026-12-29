@@ -1174,8 +1174,11 @@ impl Body<'_, '_> {
         let inner = self.ungroup(node);
         match self.ast.node(inner).kind {
             Kind::Name | Kind::Path { .. } | Kind::Qualified { .. }
-                if self.cx.reference(self.file, inner, Ns::Value).is_none()
-                    && self.assoc_path(inner) =>
+                if match self.cx.reference(self.file, inner, Ns::Value) {
+                    // (A trait's constant, `A::C`, as in a pattern.)
+                    Some(def) => self.cx.out.traits.member_of.contains_key(&def),
+                    None => self.assoc_path(inner),
+                } =>
             {
                 let (id, _) = self.assoc_value(inner, input)?;
                 Ok(End::Const(id))
@@ -1565,20 +1568,23 @@ impl Body<'_, '_> {
     /// constant's (a pseudo constant past the definitions).
     fn assoc_pattern(&mut self, pat: NodeId, input: T) -> TResult<PKind> {
         let (id, ty) = self.assoc_value(pat, input)?;
-        self.constant_structural(pat, ty)?;
-        if super::constval::unsized_referent(self.cx, ty) {
-            return Err(self.error(pat, UNSIZED_CONSTANT));
-        }
-        if !super::select::ScalarClass::has(ty) {
-            return Ok(PKind::Const(id));
+        if let Some(ty) = ty {
+            self.constant_structural(pat, ty)?;
+            if super::constval::unsized_referent(self.cx, ty) {
+                return Err(self.error(pat, UNSIZED_CONSTANT));
+            }
+            if !super::select::ScalarClass::has(ty) {
+                return Ok(PKind::Const(id));
+            }
         }
         let end = End::Const(id);
         Ok(self.push_range(pat, input, end, end, false))
     }
 
     /// Types associated constant path `node` against `input`: its pseudo
-    /// constant and closed type.
-    fn assoc_value(&mut self, node: NodeId, input: T) -> TResult<(u32, TyId)> {
+    /// constant and closed type, `None` for a number whose type the body
+    /// has yet to decide.
+    fn assoc_value(&mut self, node: NodeId, input: T) -> TResult<(u32, Option<TyId>)> {
         let t = match self.typed_path.take() {
             Some((typed, t)) if typed == node => t,
             _ => self.path(node)?,
@@ -1592,7 +1598,7 @@ impl Body<'_, '_> {
             // A primitive constant is a named constant with its value.
             Some(&def) if self.cx.primitive_const(def).is_some() => {
                 let ty = self.constant_type(node, def, input)?;
-                return Ok((def, ty));
+                return Ok((def, Some(ty)));
             }
             Some(&def) if self.cx.const_owner(def).is_some() => def,
             _ => return Err(self.error(node, NOT_CONSTRUCTOR)),
@@ -1613,16 +1619,28 @@ impl Body<'_, '_> {
         if self.inf.resolve(t, &mut self.cx.out.types).is_none() {
             self.unify(node, input, t)?;
             self.normalize_projections()?;
+            // An open integer's implementation may be the only one.
+            if self.inf.resolve(t, &mut self.cx.out.types).is_none() {
+                self.progress_goals_for(t)?;
+            }
         }
         let ty = match self.inf.resolve(t, &mut self.cx.out.types) {
-            Some(ty) => ty,
+            Some(ty) => Some(ty),
             None => match self.cx.out.def_ty[def as usize] {
-                ty if ty != NONE && !self.cx.out.types.has_params(ty) => ty,
-                _ => return Err(self.error(node, UNSUPPORTED)),
+                ty if ty != NONE && !self.cx.out.types.has_params(ty) => Some(ty),
+                _ => match self.view(t) {
+                    View::Var(var) if self.inf.var_kind(var) != VarKind::General => None,
+                    _ => return Err(self.error(node, UNSUPPORTED)),
+                },
             },
         };
-        self.record(node, T::canon(ty));
-        self.unify_value(node, input, ty)?;
+        match ty {
+            Some(ty) => {
+                self.record(node, T::canon(ty));
+                self.unify_value(node, input, ty)?;
+            }
+            None => self.record(node, t),
+        }
         let id = (self.cx.k.defs.len() + self.cx.consts.pattern_keys.len()) as u32;
         self.cx.consts.pattern_keys.push(key);
         Ok((id, ty))
