@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-generic-self-in-lengths/main.rs",
+  "source_sha256": "3e9bc9448738415572fcfe021ba34dc28ffbc4b806af00efaadf177f4540768b",
+  "opponents": [
+    {
+      "cfg": "ARGUMENT",
+      "oracle": "generic `Self` types are currently not permitted in anonymous constants"
+    },
+    {
+      "cfg": "LOCAL",
+      "oracle": "generic `Self` types are currently not permitted in anonymous constants"
+    },
+    {
+      "cfg": "LIFETIME",
+      "oracle": "generic `Self` types are currently not permitted in anonymous constants"
+    },
+    {
+      "cfg": "CONST_ARGUMENT",
+      "oracle": "generic `Self` types are currently not permitted in anonymous constants"
+    },
+    {
+      "cfg": "DISCRIMINANT",
+      "oracle": "constant expression cannot use an enclosing generic parameter"
+    },
+    {
+      "cfg": "FIELD",
+      "oracle": "generic `Self` types are currently not permitted in anonymous constants"
+    },
+    {
+      "cfg": "TRAIT_CONSTANT",
+      "oracle": "generic `Self` types are currently not permitted in anonymous constants"
+    },
+    {
+      "cfg": "NESTED",
+      "oracle": "generic `Self` types are currently not permitted in anonymous constants"
+    }
+  ],
+  "stdout": "3 [1, 1]\n[9] 4\n"
+}

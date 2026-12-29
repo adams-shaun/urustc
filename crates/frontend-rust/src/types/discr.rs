@@ -402,7 +402,9 @@ impl Cx<'_> {
             for v in a.first..a.first + a.count {
                 let node = self.out.records.variants[v as usize].discr_node;
                 if node != NONE
-                    && let Some(at) = self.first_param_use_at(a.file, NodeId::from_index(node))
+                    && let expr = NodeId::from_index(node)
+                    && let Some(at) = (self.first_param_use_at(a.file, expr))
+                        .or_else(|| self.generic_self_in(a.file, expr))
                 {
                     return Err(self.error(a.file, at, super::generics::CONST_GENERIC));
                 }

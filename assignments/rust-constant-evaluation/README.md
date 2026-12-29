@@ -306,6 +306,9 @@ no part in the result.
 An impl may give [a trait's constant for such a `Self`](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-trait-constants-of-generic-self/main.rs),
 which then replaces the trait's default. The count is checked under the bounds
 of its function, but what a bound only promises has no value yet.
+[Other anonymous constants](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-generic-self-in-lengths/main.rs)
+may not name a generic `Self` at all: the lengths of array types, const
+arguments and discriminants.
 
 [A length can name its own type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-lengths-of-own-type/main.rs):
 `links: [u8; size_of::<&Node>()]` in `Node` needs no layout of `Node`, and

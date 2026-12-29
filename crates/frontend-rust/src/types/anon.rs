@@ -41,8 +41,8 @@ const DECLARATION_CYCLE: &str = "cycle in constant initializer declaration depen
 /// read the next) stays within the stack.
 const NESTING_LIMIT: u32 = 256;
 const NESTING: &str = "constant argument evaluation nesting exceeds 256 levels";
-use crate::names::{DefKind, FxMap, NONE, node_key};
-use crate::syntax::NodeId;
+use crate::names::{DefKind, FxMap, NONE, Ns, node_key};
+use crate::syntax::{Kind, NodeId};
 
 /// The fact index of the evaluations before the final sort.
 #[derive(Clone, Default)]
@@ -264,7 +264,10 @@ impl Cx<'_> {
         let outer_storage = self.ready.storage_deferred.replace(Vec::new());
         let outer_fields = self.ready.fields_deferred.replace(Vec::new());
         let given = given.filter(|_| (self.k.anon_scopes.get(&key)).is_some_and(|at| at.1));
-        let mut checked = check_anon(self, file, expr, (ty, given), module);
+        let mut checked = match self.generic_self_use(file, expr) {
+            Some(at) => Err(self.error(file, at, super::inherentpath::GENERIC_SELF)),
+            None => check_anon(self, file, expr, (ty, given), module),
+        };
         let fields =
             std::mem::replace(&mut self.ready.fields_deferred, outer_fields).unwrap_or_default();
         if checked.is_ok() {
@@ -309,6 +312,51 @@ impl Cx<'_> {
             Some(bits) => Ok(self.out.types.const_value(ty, bits)),
             None => Err(self.error(file, expr, NOT_CONSTANT)),
         }
+    }
+
+    /// The first `Self` in const argument expression `expr`, no repeat count,
+    /// whose type has parameters, lifetimes included: rustc's type lowering
+    /// refuses it, as its resolution does a parameter's name.
+    fn generic_self_use(&self, file: u32, expr: NodeId) -> Option<NodeId> {
+        let scope = self.k.anon_scopes.get(&node_key(file, expr.index()));
+        match scope {
+            Some((_, false)) => self.generic_self_in(file, expr),
+            _ => None,
+        }
+    }
+
+    /// The first `Self` in anonymous constant `expr` whose type has
+    /// parameters.
+    pub(super) fn generic_self_in(&self, file: u32, expr: NodeId) -> Option<NodeId> {
+        let source = &self.k.files[file as usize];
+        let ast = &source.ast;
+        let types = &self.out.types;
+        let generic = |node: NodeId, def: u32| match self.k.defs[def as usize].kind {
+            DefKind::SelfType => self.self_info(def).is_some_and(|info| {
+                types.has_params(info.template) || types.has_regions(info.template)
+            }),
+            // An aggregate's own, in its fields and discriminants.
+            DefKind::Struct | DefKind::Enum if self.is_item_def(def) => {
+                &source.text[ast.node(node).span.range()] == "Self"
+                    && !ast.list(self.item_of(def).2.generics).is_empty()
+            }
+            _ => false,
+        };
+        let mut stack = vec![expr];
+        while let Some(node) = stack.pop() {
+            match ast.node(node).kind {
+                // (An impl in it has a `Self` of its own.)
+                Kind::Item(_) => continue,
+                Kind::Name | Kind::Path { .. }
+                    if let Some(def) = self.reference(file, node, Ns::Type)
+                        && generic(node, def) =>
+                {
+                    return Some(node);
+                }
+                _ => crate::names::walk::children(ast, node, &mut stack),
+            }
+        }
+        None
     }
 
     /// Notes the trait constants used since use `from` that one of the

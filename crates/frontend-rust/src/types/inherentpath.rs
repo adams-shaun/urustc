@@ -12,7 +12,7 @@ use crate::names::{DefKind, NONE, Ns, node_key};
 use crate::syntax::{Kind, NodeId};
 
 const PRIMITIVE_ARGS: &str = "primitive constants do not accept generic arguments";
-const GENERIC_SELF: &str =
+pub(super) const GENERIC_SELF: &str =
     "generic `Self` types are currently not permitted in anonymous constants";
 
 impl Body<'_, '_> {
