@@ -356,6 +356,17 @@ impl Body<'_> {
         }
     }
 
+    /// The step to constant element `at` that projection `p` selects.
+    fn leading_step(&self, p: u32, at: u32) -> Step {
+        match self.b.leading.binary_search_by_key(&p, |&(p, _)| p) {
+            Ok(i) => Step::Leading {
+                at,
+                minimum: self.b.leading[i].1,
+            },
+            Err(_) => Step::Index(at),
+        }
+    }
+
     /// The overlap step of BodyIR projection `p`.
     fn step_of(&self, p: usize) -> Step {
         let types = &self.typed.types;
@@ -401,7 +412,7 @@ impl Body<'_> {
                 };
                 match types.kind(proj.ty) {
                     TyKind::Array { len_lo, .. } if proj.ty != elem => Step::Range(at, at + len_lo),
-                    _ => Step::Index(at),
+                    _ => self.leading_step((self.fx.projections + p) as u32, at),
                 }
             }
         }

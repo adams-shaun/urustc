@@ -45,6 +45,11 @@ pub enum Step {
     },
     /// A constant element.
     Index(u32),
+    /// A constant element of a slice of at least `minimum` elements.
+    Leading {
+        at: u32,
+        minimum: u32,
+    },
     /// A constant subarray `start..end`.
     Range(u32, u32),
     /// The element a runtime index value selects.
@@ -282,6 +287,11 @@ fn disjoint(a: Step, b: Step) -> bool {
         (Index(i), FromEnd { offset, minimum }) | (FromEnd { offset, minimum }, Index(i)) => {
             i < minimum.saturating_sub(offset)
         }
+        (Leading { at, minimum: a }, FromEnd { offset, minimum: b })
+        | (FromEnd { offset, minimum: b }, Leading { at, minimum: a }) => {
+            at < a.max(b).saturating_sub(offset)
+        }
+        (Leading { at, .. }, other) | (other, Leading { at, .. }) => disjoint(Index(at), other),
         (Index(i), Subslice { prefix, .. }) | (Subslice { prefix, .. }, Index(i)) => i < prefix,
         (FromEnd { offset, .. }, Subslice { suffix, .. })
         | (Subslice { suffix, .. }, FromEnd { offset, .. }) => offset <= suffix,
@@ -367,6 +377,14 @@ mod tests {
         assert!(!ix.conflicts(first, rest, Depth::Deep));
         assert!(ix.conflicts(second, rest, Depth::Deep));
         assert!(!ix.conflicts(last, rest, Depth::Deep));
+        // `[a, b, _, ..]`: of three elements or more, the second is not
+        // the last, but it is the one that others select at index 1.
+        let inner = ix.child(s, Step::Leading { at: 1, minimum: 3 });
+        assert!(!ix.conflicts(inner, last, Depth::Deep));
+        assert!(!ix.conflicts(last, inner, Depth::Deep));
+        assert!(ix.conflicts(inner, second, Depth::Deep));
+        assert!(!ix.conflicts(first, inner, Depth::Deep));
+        assert!(ix.conflicts(inner, rest, Depth::Deep));
         // A length read overlaps no element loan, but a loan of the
         // whole slice.
         assert!(!ix.conflicts(first, s, Depth::Length));

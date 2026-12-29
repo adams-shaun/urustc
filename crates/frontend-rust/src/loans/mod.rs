@@ -287,7 +287,7 @@ impl Loans {
                         | Step::UnionField { at: n, .. } => {
                             write!(text, "nominal-field={n}")
                         }
-                        Step::Index(n) => write!(text, "index={n}"),
+                        Step::Index(n) | Step::Leading { at: n, .. } => write!(text, "index={n}"),
                         Step::Range(lo, hi) => write!(text, "range={lo}..{hi}"),
                         Step::Dynamic(v) => write!(text, "dynamic=v{v}"),
                         Step::FromEnd { offset, minimum } => {

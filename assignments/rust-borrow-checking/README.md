@@ -193,6 +193,13 @@ excluded prefix/suffix counts justify disjoint captures, including nested rest
 slices. String patterns compare exact bytes after a length check. These checks
 must remain valid through guard retries and imaginary proof paths.
 
+Compare an element counted from the start with one counted from the end under the
+longer of the two patterns' minimum lengths. After `[_, second, _, ..]`, the
+slice has three elements or more, so
+[`[.., last]` selects another element](../../validation/suite/rust-borrow-checking/tests/spec/hosted-elements-from-both-ends/main.rs),
+though that pattern alone accepts a slice of one. After `[_, second, ..]` they
+may be the same.
+
 Compare borrowing a field that holds a shared reference with copying that
 reference and reading through it. Identify the storage that each operation
 needs to keep live. In a loop, trace a loan across the back edge and check

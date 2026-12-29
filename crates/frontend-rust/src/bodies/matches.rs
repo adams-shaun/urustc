@@ -746,7 +746,7 @@ impl Builder<'_> {
                     self.switch_to(success, node);
                 }
                 let fields = (first, end);
-                self.decide_fields(r.input, fields, node, place, succ, fail, d, guarded);
+                self.decide_fields((r.input, 0), fields, node, place, succ, fail, d, guarded);
             }
             PatKind::Slice {
                 minimum,
@@ -766,7 +766,8 @@ impl Builder<'_> {
                 let slice = matches!(self.typed.types.kind(r.input), TyKind::Slice(_));
                 let element = d.element;
                 d.element |= slice;
-                self.decide_fields(r.input, (first, end), node, place, succ, fail, d, guarded);
+                let input = (r.input, minimum);
+                self.decide_fields(input, (first, end), node, place, succ, fail, d, guarded);
                 d.element = element;
             }
             PatKind::Text(text) => {
@@ -824,12 +825,12 @@ impl Builder<'_> {
         }
     }
 
-    /// Decides a product's fields in order; all but the last continue in
-    /// fresh blocks.
+    /// Decides a product's fields in order, those of a slice of at least
+    /// `minimum` elements; all but the last continue in fresh blocks.
     #[allow(clippy::too_many_arguments)]
     fn decide_fields(
         &mut self,
-        input: TyId,
+        (input, minimum): (TyId, u32),
         (first, end): (u32, u32),
         node: NodeId,
         place: Place,
@@ -869,7 +870,9 @@ impl Builder<'_> {
             let sub_place = if trivial {
                 place
             } else {
-                self.field_place(input, field.sel, sub.input, place, node)
+                let part = self.field_place(input, field.sel, sub.input, place, node);
+                self.leading_element(part, field.sel, minimum);
+                part
             };
             if d.listed && !d.element && matches!(sub.kind, PatKind::Bind { .. }) {
                 self.emit(StmtKind::GuardStart, node);
@@ -995,6 +998,17 @@ impl Builder<'_> {
     ) -> Place {
         let kind = self.field_kind(input, sel);
         Place::Projection(self.push_projection(ty, place, kind, node))
+    }
+
+    /// Notes for the loan check that the element `sel` at `place` is one of
+    /// a slice of at least `minimum` elements.
+    fn leading_element(&mut self, place: Place, sel: FieldSel, minimum: u32) {
+        if let (FieldSel::Index(at), Place::Projection(p)) = (sel, place)
+            && minimum > at + 1
+            && p != NONE
+        {
+            self.out.leading.push((self.base_projection + p, minimum));
+        }
     }
 
     /// The projection a field edge selects in a product or slice of type
@@ -1549,6 +1563,9 @@ impl Builder<'_> {
                     let formed = self.out.stmts.len();
                     let sub_place =
                         self.field_place(r.input, field.sel, sub.input, place, sub_node);
+                    if let PatKind::Slice { minimum, .. } = r.kind {
+                        self.leading_element(sub_place, field.sel, minimum);
+                    }
                     let used = self.out.stmts.len();
                     self.capture(field.pat, sub_place, guarded);
                     self.lazy_locals |= declare;

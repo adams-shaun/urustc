@@ -593,6 +593,10 @@ pub struct Bodies {
     /// place because a by-reference capture borrows them, by value index,
     /// ascending: lowering stores each at its definition.
     pub placed: Vec<u32>,
+    /// The projections of slice patterns' leading elements, ascending, each
+    /// with its pattern's minimum length where the index alone promises
+    /// less: only the loan check asks.
+    pub leading: Vec<(u32, u32)>,
     pub bodies: Vec<BodyRecord>,
     /// The inline constants read as constants, in key order.
     pub inlines: Vec<InlineBody>,
@@ -625,6 +629,7 @@ pub struct Marks {
     protect_steps: usize,
     view_binds: usize,
     placed: usize,
+    leading: usize,
     bodies: usize,
     locals: usize,
     values: usize,
@@ -652,6 +657,7 @@ impl Marks {
             protect_steps: b.protect_steps.len(),
             view_binds: b.view_binds.len(),
             placed: b.placed.len(),
+            leading: b.leading.len(),
             bodies: b.bodies.len(),
             locals: b.locals.len(),
             values: b.values.len(),
@@ -677,6 +683,7 @@ impl Marks {
         b.protect_steps.truncate(self.protect_steps);
         b.view_binds.truncate(self.view_binds);
         b.placed.truncate(self.placed);
+        b.leading.truncate(self.leading);
         b.bodies.truncate(self.bodies);
         b.locals.truncate(self.locals);
         b.values.truncate(self.values);

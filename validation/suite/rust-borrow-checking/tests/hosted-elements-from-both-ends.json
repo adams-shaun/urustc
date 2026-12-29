@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-elements-from-both-ends/main.rs",
+  "source_sha256": "8d596bdeb42cca0ad79294827a95a7f046782b8d4f30b573a11a709522ca7ec7",
+  "opponents": [
+    {
+      "cfg": "too_short",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "same_element",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "written",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "at_the_rest",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "Some((1, 2, 5))\nNone\n3 [\"a\", \"def\", \"bc\", \"\"]\n2 [\"a\", \"bc\", \"def\", \"\"]\n"
+}
