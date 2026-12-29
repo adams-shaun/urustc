@@ -729,6 +729,7 @@ impl Body<'_, '_> {
                 // The closure's bounds by other traits, whose supertraits
                 // may be callable.
                 let mut others: Vec<(usize, u32)> = Vec::new();
+                let mut last = None;
                 for (at, g) in self.goals.iter().enumerate().rev() {
                     // A use's goals are pushed together.
                     if found.is_some_and(|(_, _, at, _)| self.goals[at].node != g.node) {
@@ -737,6 +738,7 @@ impl Body<'_, '_> {
                     if g.targs.first().is_none_or(|&t| self.inf.shallow(t) != e) {
                         continue;
                     }
+                    last = last.or(Some(at));
                     if self.any_callable_kind(g.def, is_async).is_none() {
                         others.push((at, g.def));
                     } else if g.targs.len() > 1 && found.is_none() {
@@ -765,31 +767,15 @@ impl Body<'_, '_> {
                 let Some((sig, at, selected)) = found else {
                     return match self.defining_callable_sig(e).filter(|_| !is_async) {
                         Some((sig, kind)) => (Some(sig), Some(kind), NONE, None),
-                        None => (None, None, NONE, None),
+                        // A bound may still say how it is called.
+                        None => {
+                            let kind = last.and_then(|at| self.bounds_kind(e, at, is_async));
+                            (None, kind, NONE, None)
+                        }
                     };
                 };
-                // The use's other callable bounds on the closure: its
-                // goals are pushed together.
-                let node = self.goals[at].node;
-                let mut kind = None::<u8>;
-                for g in self.goals[..=at]
-                    .iter()
-                    .rev()
-                    .take_while(|g| g.node == node)
-                {
-                    if let Some(k) = self.any_callable_kind(g.def, is_async)
-                        && g.targs.first().is_some_and(|&t| self.inf.shallow(t) == e)
-                    {
-                        kind = Some(kind.map_or(k, |m| m.min(k)));
-                    }
-                }
-                for (at, def) in others {
-                    if self.goals[at].node == node {
-                        let given = self.cx.callable_super_kind(def, is_async);
-                        kind = super::callable::least(kind, given);
-                    }
-                }
-                (Some(sig), kind, node.index(), selected)
+                let kind = self.bounds_kind(e, at, is_async);
+                (Some(sig), kind, self.goals[at].node.index(), selected)
             }
             // An object expectation (rustc's `deduce_closure_signature`
             // of `ty::Dynamic`, through `&`'s unsized hint): its callable
@@ -825,6 +811,23 @@ impl Body<'_, '_> {
                 (sig, Some(kind), NONE, None)
             }
         }
+    }
+
+    /// The least callable kind of the bounds on closure variable `e` that
+    /// came with goal `at`: a use's goals are pushed together.
+    fn bounds_kind(&mut self, e: T, at: usize, is_async: bool) -> Option<u8> {
+        let node = self.goals[at].node;
+        let after = (self.goals[at..].iter()).take_while(|g| g.node == node);
+        let before = (self.goals[..at].iter().rev()).take_while(|g| g.node == node);
+        let bounds: Vec<u32> = (after.chain(before))
+            .filter(|g| g.targs.first().is_some_and(|&t| self.inf.shallow(t) == e))
+            .map(|g| g.def)
+            .collect();
+        let kinds = bounds.into_iter().filter_map(|def| {
+            self.any_callable_kind(def, is_async)
+                .or_else(|| self.cx.callable_super_kind(def, is_async))
+        });
+        kinds.min()
     }
 
     /// The signature of object `ty` of a trait with a source core's
@@ -1034,6 +1037,9 @@ impl Body<'_, '_> {
         // An ordinary bound's output is the async closure's future.
         let future = is_async && !futures(def);
         let output_proj = self.find_callable_output(e, args, goal_node, is_async && !future);
+        // A bound that does not name the output, `FnOnce<(u8,)>`, tells no
+        // signature.
+        output_proj?;
         let result = match output_proj {
             Some((output, _, _)) if future => self.expected_value(output),
             Some((output, _, _)) => output,

@@ -353,6 +353,9 @@ LowIR instances.
   loan it holds, such as `&mut *cursor` for a uniquely borrowed `cursor`.
   Otherwise the closure is `FnMut` and may not, even if it is later passed
   to an `FnOnce` parameter (`tests/spec/consuming-capture-loans/`).
+  The bound decides this also when it [gives no signature](../../validation/suite/rust-closures/tests/spec/hosted-kinds-without-signatures/main.rs):
+  nightly's `F: FnOnce<A>` names neither the inputs nor the output, and a
+  closure passed for it can be called once.
 - The call traits stand for core's `#[fundamental]` `Fn`, `FnMut` and
   `FnOnce`, which no crate implements explicitly. Coherence may therefore rely
   on a type being uncallable: `impl<T, F: FnMut(&T, &T) -> bool> P<T> for F`
