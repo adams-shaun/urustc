@@ -367,12 +367,17 @@ pub fn collect(linter: &Linter<'_>, staged: bool) -> LResult<Deprecations> {
         staged,
         ..Deprecations::default()
     };
-    if !names_deprecated(linter).contains(&true) {
+    let named = names_deprecated(linter);
+    if !named.contains(&true) {
         return Ok(out);
     }
     for def in k.own_defs() {
         let d = k.defs[def as usize];
         if d.file == NONE || !is_item(d.kind) || k.imported.contains(def) {
+            continue;
+        }
+        // (A module may have the attribute in a file of its own.)
+        if d.kind != DefKind::Module && !named[d.file as usize] {
             continue;
         }
         let source = &k.files[d.file as usize];

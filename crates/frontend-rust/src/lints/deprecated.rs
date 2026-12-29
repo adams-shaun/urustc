@@ -58,8 +58,8 @@ impl Marks {
 
 /// Reports the uses of deprecated declarations, in source order.
 pub fn check(linter: &mut Linter<'_>, typed: &Typed, found: Option<&Deprecations>) -> LResult<()> {
-    let Some(deprecations) = found.filter(|_| linter.expanded.state.config.session.is_some())
-    else {
+    let asked = linter.expanded.state.config.session.is_some() && !linter.silent();
+    let Some(deprecations) = found.filter(|_| asked) else {
         return Ok(());
     };
     let k = linter.k;

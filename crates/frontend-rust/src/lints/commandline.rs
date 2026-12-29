@@ -129,10 +129,17 @@ impl Linter<'_> {
                 && self.is_foreign(lint, (file, span.hi - 1))
     }
 
-    /// Whether every lint of the graph is capped at `allow`.
-    pub(super) fn silent(&self) -> bool {
+    /// Whether every lint of the graph is capped at `allow`, and none forced,
+    /// as in the packages that Cargo builds for another: what can only end in a
+    /// lint needs no work then.
+    pub fn silent(&self) -> bool {
+        let forced = |(_, forced, _): &(Level, bool, String)| *forced;
         let session = self.expanded.state.config.session.as_ref();
-        self.cap == Level::Allow && session.is_none_or(|session| session.lints.cap == Level::Allow)
+        self.cap == Level::Allow
+            && session.is_none_or(|session| {
+                let lints = &session.lints;
+                lints.cap == Level::Allow && !lints.specs.iter().any(forced)
+            })
     }
 
     /// Whether the lints of unit `file` are capped at `allow`.

@@ -108,13 +108,20 @@ pub fn check(linter: &Linter<'_>) -> LResult<()> {
         return Ok(());
     }
     let mut declared = Vec::new();
+    // The units whose types are read: those of the declarations and of any
+    // alias that they may name.
+    let mut units = vec![false; k.files.len()];
     for def in k.own_defs() {
         let d = &k.defs[def as usize];
+        if d.kind == DefKind::Alias && d.file != NONE {
+            units[d.file as usize] = true;
+        }
         if d.kind != DefKind::Function || d.file == NONE || k.imported.contains(def) {
             continue;
         }
         if is_declared(k, def, |name| has_word(linter, def, name)) {
             declared.push(def);
+            units[d.file as usize] = true;
         }
     }
     if declared.is_empty() {
@@ -125,6 +132,9 @@ pub fn check(linter: &Linter<'_>) -> LResult<()> {
     // The written types' resolutions, read once.
     let mut types: FxMap<u64, u32> = FxMap::default();
     for r in &k.refs {
+        if !units[r.file as usize] {
+            continue;
+        }
         if let (Ns::Type, Target::Def(def)) = (r.ns, r.target) {
             types.entry(node_key(r.file, r.node)).or_insert(def);
         }

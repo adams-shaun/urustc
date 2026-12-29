@@ -16,6 +16,9 @@ const IN_LITERAL: &str = "unicode codepoint changing visible direction of text p
 /// Reports each comment and literal of the crate's source with such a
 /// character.
 pub(super) fn check(linter: &mut Linter<'_>) -> LResult<()> {
+    if linter.silent() {
+        return Ok(());
+    }
     let mut found = Vec::new();
     for (file, source) in (0u32..).zip(&linter.k.files) {
         // (What expansion wrote follows the source.)

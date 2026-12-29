@@ -103,9 +103,12 @@ pub(super) fn type_crate(
             };
             unsafeops::report(linter, &mut unsafe_bodies, kind, lint).map_err(static_type_error)
         };
+    let deprecations = deprecations.filter(|_| {
+        let linter = shared.borrow();
+        linter.as_ref().is_some_and(|linter| !linter.silent())
+    });
     let own_deprecated = deprecations.is_some_and(Deprecations::has_own);
     let mut deprecated = deprecations
-        .filter(|_| shared.borrow().is_some())
         .map(|deprecations| deprecation::Reporter::new(deprecations, session.is_some()));
     // Pre-2021 `...` range patterns lint as typing reaches them.
     let ellipsis = shared.borrow().is_some()

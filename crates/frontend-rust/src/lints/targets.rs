@@ -24,6 +24,7 @@ use crate::configuration::AttrEffect;
 use crate::expand::attrs::{is_builtin_attr, mentions, peek_path};
 use crate::lexer::{Punct, TokenKind};
 use crate::names::{FxMap, NONE, node_key};
+use crate::short::Short;
 use crate::syntax::{Ast, GenericKind, ItemKind, Kind, ListId, NodeId};
 use crate::tree::{Delim, Forest, NodeKind, Style};
 use crate::types::foreign::is_variadic_param;
@@ -440,10 +441,11 @@ pub(super) fn suspects((ast, src): (&Ast, &str), file: u32, owner: NodeId) -> bo
     let forest = ast.attr_forest();
     let kinds = kinds(ast, file, owner);
     let refused = |rule: Option<Rule>| rule.is_some_and(|rule| kinds & !rule.allowed != 0);
+    let word_at = |at: u32| &src[forest.node(at).span.range()];
     // An attribute named at token node `at` of a capture that ends at
     // `after`.
     let suspect = |at: u32, after: u32| {
-        let word = &src[forest.node(at).span.range()];
+        let word = word_at(at);
         let (list, path) = match at + 1 < after {
             true => {
                 let next = forest.node(at + 1);
@@ -462,7 +464,9 @@ pub(super) fn suspects((ast, src): (&Ast, &str), file: u32, owner: NodeId) -> bo
             "instruction_set" | "no_link" => true,
             "track_caller" if kinds & CLOSURE != 0 || is_async_body(ast, owner) => true,
             "doc" if kinds & (UNDOCUMENTED | PARAM) != 0 => true,
-            // Its options are read unless it is a comment.
+            // Its options are read unless it is a comment. (A value that expands
+            // has to become a string.)
+            "doc" if at + 3 < after => list.is_some(),
             "doc" => list.is_some() || string_value(forest, src, at + 2, after).is_none(),
             "deprecated" if kinds & of(&[On::ImplConst, On::ImplTy]) != 0 => true,
             "link" if is_rust_block(ast, src, owner) => true,
@@ -473,32 +477,49 @@ pub(super) fn suspects((ast, src): (&Ast, &str), file: u32, owner: NodeId) -> bo
             _ => refused(rule(word)) || super::forms::suspects(forest, word, at, after),
         }
     };
-    let captures = &ast.attr_captures()[first as usize..end as usize];
-    let name = |at: usize| {
-        let capture = &captures[at];
-        let (at, _) = peek_path(forest, src, capture.first, capture.after)?;
-        Some(&src[forest.node(at).span.range()])
-    };
-    let repeats = |at: usize| {
-        let others = (at + 1..captures.len()).filter_map(name);
-        name(at).is_some_and(|word| super::forms::repeats(word, others))
-    };
-    (0..captures.len().saturating_sub(1)).any(repeats)
-        || captures.iter().any(|capture| {
-            let after = capture.after;
-            let Some((at, tool)) = peek_path(forest, src, capture.first, after) else {
-                // A comment.
-                return kinds & (UNDOCUMENTED | PARAM) != 0;
-            };
-            if &src[forest.node(at).span.range()] == "cfg_attr" {
-                // Its predicate's words are no names of attributes, most of
-                // them.
-                return (at + 1..after)
-                    .filter(|&at| forest.node(at).kind == NodeKind::Token(TokenKind::Ident))
-                    .any(|at| suspect(at, after));
+    // The names of the attributes that a rule may be about.
+    let mut names: Short<u32, 8> = Short::new(0);
+    for capture in &ast.attr_captures()[first as usize..end as usize] {
+        let after = capture.after;
+        let Some((at, tool)) = peek_path(forest, src, capture.first, after) else {
+            // A comment.
+            if kinds & (UNDOCUMENTED | PARAM) != 0 {
+                return true;
             }
-            tool && forest.node(capture.first + 1).is_punct(Punct::Not) || suspect(at, after)
-        })
+            continue;
+        };
+        let word = word_at(at);
+        let listed = at + 1 < after && forest.node(at + 1).group() == Some(Delim::Paren);
+        if listed && kinds != CRATE && is_of_library(word) {
+            continue;
+        }
+        names.push(at);
+        let found = match word {
+            // Its predicate's words are no names of attributes, most of
+            // them.
+            "cfg_attr" => (at + 1..after)
+                .filter(|&at| forest.node(at).kind == NodeKind::Token(TokenKind::Ident))
+                .any(|at| suspect(at, after)),
+            _ => tool && forest.node(capture.first + 1).is_punct(Punct::Not) || suspect(at, after),
+        };
+        if found {
+            return true;
+        }
+    }
+    let repeats = |at: usize| {
+        let others = names[at + 1..].iter().map(|&at| word_at(at));
+        super::forms::repeats(word_at(names[at]), others)
+    };
+    (0..names.len().saturating_sub(1)).any(repeats)
+}
+
+/// Whether `word` names an attribute that says how stable an item of the
+/// library is. Most of its items have one, and no rule here is about them.
+fn is_of_library(word: &str) -> bool {
+    matches!(
+        word,
+        "stable" | "unstable" | "rustc_const_stable" | "rustc_const_unstable"
+    )
 }
 
 /// Whether attributed node `owner` is an `async` function with a body.

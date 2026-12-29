@@ -21,6 +21,7 @@
 //! is the error ([`forbidden`]), before the expansion lints rustc buffers
 //! (`duplicate_macro_attributes`) are reported.
 
+use super::docattrs::LayerIndex;
 use super::{
     Element, LINT_TOOLS, LResult, Level, Levels, Lint, LintError, LintPath, Linter, apply_to,
     elements, is_reason_name, lint_path,
@@ -101,6 +102,8 @@ pub fn check_written(linter: &mut Linter<'_>) -> LResult<Vec<(u32, NodeId)>> {
     }
     let mut idle = Vec::new();
     let mut attributes = Vec::new();
+    let index = (linter.layer_index).get_or_init(|| LayerIndex::build(linter));
+    let mut owners = index.written.as_slice();
     for (file, source) in (0u32..).zip(&linter.k.files) {
         let written = Written {
             linter,
@@ -108,17 +111,18 @@ pub fn check_written(linter: &mut Linter<'_>) -> LResult<Vec<(u32, NodeId)>> {
             removed: false,
         };
         written.asks(&linter.base_levels(linter.k.crate_of_file(file)));
-        for owner in &source.configured.owners {
+        let here = owners.partition_point(|owner| owner.0 == file);
+        for &(_, node, enabled) in owners.split_off(..here).unwrap_or_default() {
             attributes.clear();
-            attributes.extend(written.captures(owner.node));
+            attributes.extend(written.captures(node));
             if attributes.is_empty() {
                 continue;
             }
-            let mut suspect = written.idle((owner.node, owner.enabled), &attributes, &mut idle);
-            if owner.enabled {
+            let mut suspect = written.idle((node, enabled), &attributes, &mut idle);
+            if enabled {
                 suspect |= written.check(&attributes)?;
                 if suspect {
-                    named.push((file, owner.node));
+                    named.push((file, node));
                 }
             }
         }
@@ -156,6 +160,9 @@ pub fn check_names(linter: &mut Linter<'_>, nodes: &[(u32, NodeId)]) -> LResult<
     super::textflow::check(linter)?;
     super::linkage::check_removed_tails(linter)?;
     super::names::check_options(linter)?;
+    if linter.silent() {
+        return Ok(());
+    }
     for &(file, node) in nodes {
         super::names::check(linter, file, node)?;
     }
@@ -182,8 +189,8 @@ impl<'a> Written<'_, 'a> {
         }
     }
 
-    /// The attributes of node `owner` that are no comments, each with its
-    /// name's node and the end of its nodes. A path's name is its first
+    /// The lint attributes, `cfg`s and `cfg_attr`s of node `owner`, each with
+    /// its name's node and the end of its nodes. A path's name is its first
     /// segment, with `true`.
     fn captures(&self, owner: NodeId) -> impl Iterator<Item = Capture> + 'a {
         let k = self.linter.k;
@@ -198,7 +205,9 @@ impl<'a> Written<'_, 'a> {
             .filter_map(move |capture| {
                 let (first, after) = (capture.first, capture.after);
                 let (at, path) = peek_path(ast.attr_forest(), src, first, after)?;
-                Some((first, at, after, path))
+                let word = &src[ast.attr_forest().node(at).span.range()];
+                let read = matches!(word, "cfg" | "cfg_attr") || Level::from_attr(word).is_some();
+                read.then_some((first, at, after, path))
             })
     }
 

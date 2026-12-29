@@ -65,6 +65,9 @@ pub(crate) enum LayerKind {
 /// avoiding six full-crate walks across `docattrs`, `lanelimits`, `attrlits`,
 /// `roles`, `coroutines`, and `internal`.
 pub(crate) struct LayerIndex {
+    /// The owners, enabled ones or not, with an attribute that may name a
+    /// lint level or a configuration, by unit.
+    pub(super) written: Vec<(u32, NodeId, bool)>,
     doc: Vec<(u32, NodeId)>,
     lane_limit: Vec<(u32, NodeId)>,
     unsafe_wrap: Vec<(u32, NodeId)>,
@@ -77,7 +80,7 @@ pub(crate) struct LayerIndex {
 }
 
 impl LayerIndex {
-    fn build(linter: &Linter<'_>) -> LayerIndex {
+    pub(super) fn build(linter: &Linter<'_>) -> LayerIndex {
         let k = linter.k;
         // Precompute only unsettled gated attribute names per crate.
         let unsettled: Vec<crate::names::FxSet<&'static str>> = linter
@@ -99,6 +102,7 @@ impl LayerIndex {
             })
             .collect();
         let mut idx = LayerIndex {
+            written: Vec::new(),
             doc: Vec::new(),
             lane_limit: Vec::new(),
             unsafe_wrap: Vec::new(),
@@ -120,6 +124,8 @@ impl LayerIndex {
             let check_gated = !gated_set.is_empty();
             for owner in &configured.owners {
                 if !owner.enabled || walk::is_disabled(configured, owner.node) {
+                    // (No other list has one, and there are few.)
+                    idx.written.push((file, owner.node, owner.enabled));
                     continue;
                 }
                 let Kind::Attributed { first, end, .. } = ast.node(owner.node).kind else {
@@ -145,6 +151,10 @@ impl LayerIndex {
                     }
                     for at in capture.first..capture.after {
                         let node = forest.node(at);
+                        if node.kind == NodeKind::Token(TokenKind::Opaque) {
+                            // A fragment may have it.
+                            idx.deprecated[file as usize] = true;
+                        }
                         if node.kind != NodeKind::Token(TokenKind::Ident) {
                             continue;
                         }
@@ -155,6 +165,8 @@ impl LayerIndex {
                             "unsafe" => mask |= 1 << 2,
                             "lang" | "rustc_diagnostic_item" => mask |= 1 << 3,
                             "coroutine" => mask |= 1 << 4,
+                            "cfg" | "cfg_attr" | "allow" | "expect" | "warn" | "deny"
+                            | "forbid" => mask |= 1 << 7,
                             "deprecated" => idx.deprecated[file as usize] = true,
                             _ => {}
                         }
@@ -165,6 +177,9 @@ impl LayerIndex {
                 }
                 if mask == 0 {
                     continue;
+                }
+                if (mask & (1 << 7)) != 0 {
+                    idx.written.push((file, owner.node, owner.enabled));
                 }
                 if (mask & (1 << 0)) != 0 {
                     idx.doc.push((file, owner.node));
