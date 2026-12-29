@@ -154,6 +154,9 @@ impl Lower<'_> {
                 self.p.insts.truncate(first);
                 return Ok(AsmUse { asm, args, count });
             }
+            if self.asm_address(frame, id) {
+                continue;
+            }
             let operand = self.rvalue(frame, id, stmt.source)?;
             self.f.vals[id as usize] = operand;
         }

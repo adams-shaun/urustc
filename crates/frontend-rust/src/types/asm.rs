@@ -91,6 +91,8 @@ const ATT: &str = "the att_syntax assembly option is only supported on x86";
 const DUPLICATE_ABI: &str = "duplicate assembly clobber ABI";
 const ABI_OUTPUTS: &str = "clobber_abi requires explicit register outputs";
 const CONST_TYPE: &str = "assembly const operand must have an integer type";
+const CONST_POINTER: &str = "using pointers in asm `const` operand is experimental";
+const WIDE_POINTER: &str = "cannot use a pointer to an unsized type for inline assembly";
 const SYM_TARGET: &str = "assembly sym operand must name a function or static";
 const MODULE_OPERANDS: &str = "global and naked assembly operands must be const or sym";
 const MODULE_OPTIONS: &str = "global and naked assembly only permit att_syntax and raw options";
@@ -998,7 +1000,10 @@ impl Body<'_, '_> {
             symbols.push(symbol.unwrap_or(crate::names::NONE));
             let input = match o.dir {
                 AsmDir::In => Some(self.asm_input(o.value.expect("an input value"))?),
-                AsmDir::Const => Some(self.expr(o.value.expect("an input value"), Expect::None)?),
+                AsmDir::Const => {
+                    self.asm_const = true;
+                    Some(self.expr(o.value.expect("an input value"), Expect::None)?)
+                }
                 AsmDir::Sym if symbol.is_none() => {
                     Some(self.expr(o.value.expect("a symbol path"), Expect::None)?)
                 }
@@ -1093,6 +1098,22 @@ impl Body<'_, '_> {
                 .inf
                 .shape(super::infer::Shape::Pointer(mutable, referent)),
             super::infer::View::FnItem(_, sig, _) => sig,
+            _ => return Ok(t),
+        };
+        self.coerce(value, from, to)?;
+        Ok(to)
+    }
+
+    /// Value `value` of a `const` operand, of type `t`: a function item or a
+    /// closure is its function pointer.
+    pub(super) fn asm_callable(&mut self, value: NodeId, t: T) -> TResult<T> {
+        let from = self.inf.shallow(t);
+        let to = match self.view(from) {
+            super::infer::View::FnItem(_, sig, _) => sig,
+            super::infer::View::Closure(id) => {
+                let sig = self.closure_sig_of(id, from);
+                self.instantiate_call(value, sig)
+            }
             _ => return Ok(t),
         };
         self.coerce(value, from, to)?;
@@ -1276,16 +1297,30 @@ impl Body<'_, '_> {
 
     /// Whether operand `o` (of input type `input`) is a `const`, `sym` or
     /// `label` operand, one of the first two checked as the body settles in operand order: a `const`
-    /// operand's type is an integer (at the operand), a `sym` operand's
+    /// operand's type is an integer or a thin pointer (at the operand), a `sym` operand's
     /// path names a function (at the path; a static's has no input).
     fn asm_value_operand(&mut self, o: Operand, input: Option<T>) -> TResult<bool> {
         match o.dir {
             AsmDir::Const => {
                 let ty = input.and_then(|t| self.resolve(t));
-                if !ty.is_some_and(|ty| ty::as_int(ty).is_some()) {
-                    return Err(self.error(o.node, CONST_TYPE));
+                if ty.is_some_and(|ty| ty::as_int(ty).is_some()) {
+                    return Ok(true);
                 }
-                Ok(true)
+                let pointer = match ty.map(|ty| self.cx.out.types.kind(ty)) {
+                    Some(TyKind::Function { .. }) => true,
+                    Some(
+                        TyKind::Pointer { pointee, .. }
+                        | TyKind::Reference {
+                            referent: pointee, ..
+                        },
+                    ) => self.thin_pointee(pointee),
+                    _ => false,
+                };
+                match pointer {
+                    false => Err(self.error(o.node, CONST_TYPE)),
+                    true if self.cx.feature(self.file, Feature::AsmConstPtr) => Ok(true),
+                    true => Err(self.error(o.node, CONST_POINTER)),
+                }
             }
             // A static's path has no value; a generic function item whose
             // arguments inference leaves open is the reference's unresolved
@@ -1310,9 +1345,21 @@ impl Body<'_, '_> {
         }
     }
 
+    /// Whether a pointer to `pointee` is thin: the body knows its size, or
+    /// it is an extern type.
+    fn thin_pointee(&mut self, pointee: TyId) -> bool {
+        self.storage_sized(pointee, &mut None)
+            || matches!(self.cx.out.types.kind(pointee), TyKind::Foreign { .. })
+    }
+
     /// What operand type `ty` (of expression `node`) is to register
     /// `reg`, or the type error at `node`.
-    fn asm_held(&self, node: NodeId, reg: AsmReg, ty: TyId, features: u8) -> TResult<Held> {
+    fn asm_held(&mut self, node: NodeId, reg: AsmReg, ty: TyId, features: u8) -> TResult<Held> {
+        if let TyKind::Pointer { pointee, .. } = self.cx.out.types.kind(ty)
+            && !self.thin_pointee(pointee)
+        {
+            return Err(self.error(node, WIDE_POINTER));
+        }
         let types = &self.cx.out.types;
         let arm = self.cx.platform() == Platform::AArch64Linux;
         let held = match types.kind(ty) {
@@ -1329,7 +1376,7 @@ impl Body<'_, '_> {
                 (_, Some(FloatTy::F128)) if reg.is_vector() => Held::Float(128),
                 _ => return Err(self.error(node, UNSUPPORTED_TYPE)),
             },
-            TyKind::Pointer { pointee, .. } if self.cx.thin_pointee(pointee) => Held::Pointer,
+            TyKind::Pointer { .. } => Held::Pointer,
             TyKind::Function { .. } => Held::Function,
             TyKind::Adt { def, .. } => {
                 let adts = &self.cx.out.records;
@@ -1557,13 +1604,5 @@ impl super::Cx<'_> {
             .iter()
             .filter(|(name, _)| table.has(f.set, name))
             .fold(0, |bits, (_, bit)| bits | bit)
-    }
-
-    /// Whether a raw pointer to `pointee` is thin.
-    fn thin_pointee(&self, pointee: TyId) -> bool {
-        !matches!(
-            self.out.types.kind(pointee),
-            TyKind::Slice(_) | TyKind::Dynamic { .. }
-        ) && pointee != ty::STR
     }
 }

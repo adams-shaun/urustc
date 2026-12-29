@@ -53,8 +53,10 @@
 mod arm;
 
 use super::aggr::Repr;
+use super::consteval::Value;
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
+use crate::bodies::Rvalue;
 use crate::configuration::Platform;
 use crate::lowered::{
     AsmDialect, AsmOperand, AsmPiece, AsmRegs, InlineAsm, Inst, Operand, Ty, XMM,
@@ -85,6 +87,21 @@ fn modifier_view(modifier: u8, vector: bool) -> (u16, u8) {
         (b'r', false) => (64, 0),
         _ => (0, 0),
     }
+}
+
+/// `pieces` with the distances of `const` pointers from their symbols, which
+/// follow each use of such an operand.
+fn with_distances(pieces: Vec<AsmPiece>, distances: &[(u32, i64)]) -> Vec<AsmPiece> {
+    let mut out = Vec::with_capacity(pieces.len() + distances.len());
+    for piece in pieces {
+        let distance = match piece {
+            AsmPiece::Use { operand, .. } => distances.iter().find(|d| d.0 == operand),
+            AsmPiece::Text(_) => None,
+        };
+        out.push(piece);
+        out.extend(distance.map(|(_, by)| AsmPiece::Text(format!("{by:+}").into())));
+    }
+    out
 }
 
 impl Lower<'_> {
@@ -124,6 +141,8 @@ impl Lower<'_> {
             out,
             result,
             fields,
+            operand: 0,
+            distances: Vec::new(),
         };
         let mut operands = Vec::with_capacity(block_operands.len());
         // Each source operand's LowIR operand ([`NONE`] for a clobber-only
@@ -167,7 +186,8 @@ impl Lower<'_> {
                 }
                 _ => {}
             }
-            at.push(operands.len() as u32);
+            a.operand = operands.len() as u32;
+            at.push(a.operand);
             let operand = match o.reg {
                 AsmReg::Value => self.asm_value_operand(frame, o, &mut a, node)?,
                 _ => self.asm_register_operand(frame, o, &mut a, node)?,
@@ -209,6 +229,9 @@ impl Lower<'_> {
             self.p.args.push(address);
         }
         let mut pieces = self.asm_pieces(record, &block_operands, &operands, &at);
+        if !a.distances.is_empty() {
+            pieces = with_distances(pieces, &a.distances);
+        }
         if arm && options & asm_option::MODULE_BLOCKS == 0 {
             self.arm_extensions(&mut pieces);
         }
@@ -307,13 +330,16 @@ impl Lower<'_> {
                 let arg = self.b.args[a.args as usize + 1 + a.input];
                 a.input += 1;
                 match o.dir {
+                    AsmDir::Const if self.asm_address(frame, arg) => {
+                        self.asm_pointer(frame, arg, a, node)?
+                    }
                     AsmDir::Const => self.asm_immediate(frame, arg, node)?,
                     _ => Operand::Sym(self.reify_sym(frame, arg, node)?),
                 }
             }
             def => self.asm_static(frame, def, node)?,
         };
-        let immediate = o.dir == AsmDir::Const;
+        let immediate = !matches!(value, Operand::Sym(_) | Operand::Data(_));
         let operand = AsmOperand {
             bytes: 16,
             ty: Some(if immediate { Ty::I128 } else { Ty::Ptr }),
@@ -571,6 +597,73 @@ impl Lower<'_> {
         Ok(self.p.int(value))
     }
 
+    /// Whether `value` is a constant that holds a pointer: it is an operand
+    /// of the assembly by its symbol, and no code computes it.
+    pub(super) fn asm_address(&self, frame: Frame, value: u32) -> bool {
+        let v = &self.b.values[frame.values + value as usize];
+        matches!(v.rvalue, Rvalue::Constant(_)) && crate::types::ty::as_int(v.ty).is_none()
+    }
+
+    /// Marks the pointers among the `const` operands of the assembly blocks
+    /// of `frame`'s body in `unused`.
+    pub(super) fn skip_asm_addresses(&self, frame: Frame, unused: &mut [bool]) {
+        for v in &self.b.values[frame.values..frame.values + unused.len()] {
+            if let Rvalue::Call { callee, args, .. } = v.rvalue
+                && let Rvalue::Asm(record) = self.b.values[frame.values + callee as usize].rvalue
+                && let Some(block) = self.typed.asms.get(record as usize)
+            {
+                // The inputs are in the order of the operands.
+                let read = |o: &&typed_asm::AsmOperand| match o.dir {
+                    AsmDir::Const | AsmDir::In | AsmDir::InOut | AsmDir::InLateOut => true,
+                    AsmDir::Sym => o.symbol == NONE,
+                    AsmDir::Out | AsmDir::LateOut | AsmDir::Label => false,
+                };
+                for (o, &arg) in block.operands.iter().filter(read).zip(self.args_of(args)) {
+                    if o.dir == AsmDir::Const && self.asm_address(frame, arg) {
+                        unused[arg as usize] = true;
+                    }
+                }
+            }
+        }
+    }
+
+    /// A `const` operand that is a pointer: the symbol of what it points
+    /// to, whose distance the template adds. A pointer to nothing is the
+    /// number that its address is.
+    fn asm_pointer(
+        &mut self,
+        frame: Frame,
+        arg: u32,
+        a: &mut AsmArgs,
+        node: u32,
+    ) -> LResult<Operand> {
+        let v = self.b.values[frame.values + arg as usize];
+        let Rvalue::Constant(def) = v.rvalue else {
+            return Err(self.error(frame, node, UNSUPPORTED));
+        };
+        self.evaluate(def)?;
+        let value = Value::clone(&self.data.values[&def]);
+        let (symbol, distance) = match &value[..] {
+            [w] if let Some((target, distance)) = w.target() => {
+                let address = self.target_address(target)?;
+                (address.map_err(|m| self.error(frame, node, m))?, distance)
+            }
+            _ if value.iter().any(|w| w.pointer().is_some()) => {
+                return Err(self.error(frame, node, UNSUPPORTED));
+            }
+            _ => (Operand::Int(0), super::consteval::bits_of(&value) as u64),
+        };
+        if let Operand::Int(start) = symbol {
+            let address = u64::from(start).wrapping_add(distance);
+            return Ok(self.p.int(u128::from(address)));
+        }
+        if distance != 0 {
+            let operand = a.operand;
+            a.distances.push((operand, distance as i64));
+        }
+        Ok(symbol)
+    }
+
     /// A `sym` operand's static `def`: its global, named as a place's
     /// (a foreign static takes its linker name here).
     fn asm_static(&mut self, frame: Frame, def: u32, node: u32) -> LResult<Operand> {
@@ -651,6 +744,11 @@ struct AsmArgs {
     out: u32,
     result: TyId,
     fields: Vec<TyId>,
+    /// The number of the next LowIR operand.
+    operand: u32,
+    /// Operands that are pointers into an object, with the distance from its
+    /// start.
+    distances: Vec<(u32, i64)>,
 }
 
 /// The mask registers' names.

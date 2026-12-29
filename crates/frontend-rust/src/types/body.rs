@@ -287,6 +287,9 @@ pub struct Body<'c, 'a> {
     pub inline_expect: Vec<(NodeId, T)>,
     /// The label of the loop or block about to be checked.
     pub pending_label: Option<u32>,
+    /// Whether the inline constant about to be checked is a `const` operand
+    /// of assembly.
+    pub asm_const: bool,
     pub(super) regions: Vec<RegionRecord>,
     /// Each region-var row's region and the crate's row count as it was
     /// made ([`Body::publish_regions`]).
@@ -916,6 +919,7 @@ impl<'c, 'a> Body<'c, 'a> {
             typed_path: None,
             inline_expect: Vec::new(),
             pending_label: None,
+            asm_const: false,
             regions: Vec::new(),
             var_marks: Vec::new(),
             proof_rows: Vec::new(),
@@ -1804,6 +1808,7 @@ impl<'c, 'a> Body<'c, 'a> {
             } => {
                 let context = u32::from(flavor == BlockFlavor::Unsafe);
                 let constant = u32::from(flavor == BlockFlavor::Const);
+                let operand = constant == 1 && std::mem::take(&mut self.asm_const);
                 self.unsafe_depth += context;
                 self.const_depth += constant;
                 // An inline constant is a body of its own: no `return`
@@ -1820,6 +1825,10 @@ impl<'c, 'a> Body<'c, 'a> {
                 let t = match self.pending_label.take() {
                     Some(label) => self.labeled_block(node, label, stmts, tail, expect),
                     None => self.block(stmts, tail, expect),
+                };
+                let t = match (operand, tail) {
+                    (true, Some(tail)) => t.and_then(|t| self.asm_callable(tail, t)),
+                    _ => t,
                 };
                 if scope.is_some() {
                     self.scopes.pop();

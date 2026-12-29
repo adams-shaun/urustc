@@ -1004,6 +1004,32 @@ impl Lower<'_> {
         }
     }
 
+    /// The symbol of relocation target `t` as an operand of assembly, or the
+    /// number that is its address when it has no bytes and so no symbol.
+    pub(super) fn target_address(&mut self, t: u32) -> LResult<Result<Operand, &'static str>> {
+        let start = match &self.data.targets[t as usize] {
+            &Target::Function(def) => {
+                if self.k.foreign.contains_key(&def)
+                    && let Err(message) = self.link_foreign_fn(def)?
+                {
+                    return Ok(Err(message));
+                }
+                self.demand_proc(def);
+                return Ok(Ok(Operand::Sym(def)));
+            }
+            Target::Text(bytes) if bytes.is_empty() => Some(1),
+            &Target::Object(_, ty) => {
+                let layout = self.typed.layouts.get(ty);
+                (layout.size == 0).then_some(layout.align)
+            }
+            _ => None,
+        };
+        Ok(Ok(match start {
+            Some(align) => Operand::Int(align),
+            None => Operand::Data(self.materialize(t)?),
+        }))
+    }
+
     /// Keeps the objects a `static mut`'s value `writes` reaches through
     /// mutable pointers writable: they are the static's memory (rustc
     /// interns them as mutable), which the program may store to.

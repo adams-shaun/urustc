@@ -76,6 +76,14 @@ Assembly reaches [thread-local storage](../../validation/suite/rust-target-featu
 by relocations that a symbol carries: `fs:[symbol@TPOFF]` is the variable of the
 running thread, and `[rip + symbol@GOTTPOFF]` holds the same distance.
 
+With `asm_const_ptr`, a `const` operand may be a
+[thin pointer](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-pointer-constants/main.rs).
+No number is known for it before the program is linked, so the template gets the
+symbol of the object or function, followed by the distance from its start. A
+pointer that comes from an integer, or that points to a value without bytes, is a
+number. A function item or closure becomes a function pointer first. A wide pointer
+does not fit, neither here nor in a register.
+
 Functions of [`extern "custom"`](../../validation/suite/rust-target-features/tests/spec/hosted-custom-convention/main.rs) keep to a
 convention that only their assembly knows. Give the convention its own type
 identity. Its functions are `unsafe` and have

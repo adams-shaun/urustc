@@ -20,6 +20,8 @@ pub(super) enum Feature {
     ArbitrarySelfTypesPointers,
     /// `asm!` for a target where its form is not settled.
     AsmExperimentalArch,
+    /// The `const` operands of `asm!` may be thin pointers.
+    AsmConstPtr,
     /// `asm!` may have both label operands and outputs.
     AsmGotoWithOutputs,
     /// `adt_const_params` or `min_adt_const_params` (aggregate const
@@ -68,6 +70,7 @@ fn requested(word: &str) -> Option<Feature> {
         "link_llvm_intrinsics" => Feature::LlvmIntrinsics,
         "arbitrary_self_types_pointers" => Feature::ArbitrarySelfTypesPointers,
         "asm_experimental_arch" => Feature::AsmExperimentalArch,
+        "asm_const_ptr" => Feature::AsmConstPtr,
         "asm_goto_with_outputs" => Feature::AsmGotoWithOutputs,
         "adt_const_params" | "min_adt_const_params" => Feature::AdtConstParams,
         "auto_traits" => Feature::AutoTraits,

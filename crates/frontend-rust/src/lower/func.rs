@@ -379,8 +379,10 @@ impl Lower<'_> {
         let mut within = std::mem::take(&mut self.f.borrowed_projs);
         within.clear();
         within.resize(projections.len(), false);
+        let mut asm = false;
         for v in &self.b.values[values.clone()] {
             match v.rvalue {
+                Rvalue::Asm(_) => asm = true,
                 Rvalue::Borrow(place) => {
                     let mut at = place;
                     while let Place::Projection(p) = at
@@ -438,6 +440,9 @@ impl Lower<'_> {
                 }
                 _ => {}
             }
+        }
+        if asm {
+            self.skip_asm_addresses(frame, &mut unused);
         }
         self.f.unused = unused;
         self.f.borrowed_projs = within;

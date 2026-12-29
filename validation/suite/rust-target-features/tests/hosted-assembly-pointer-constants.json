@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-assembly-pointer-constants/main.rs",
+  "source_sha256": "3b8d963cb5ed09377317b5fcd14ee80668c88e12fc77cee60f6512365de14880",
+  "opponents": [
+    {
+      "cfg": "WIDE",
+      "oracle": "assembly const operand must have an integer type"
+    },
+    {
+      "cfg": "FLOAT",
+      "oracle": "assembly const operand must have an integer type"
+    },
+    {
+      "cfg": "WIDE_REGISTER",
+      "oracle": "cannot use a pointer to an unsized type for inline assembly"
+    },
+    {
+      "cfg": "UNSIZED",
+      "oracle": "cannot use a pointer to an unsized type for inline assembly"
+    }
+  ],
+  "stdout": "24 10 6\n(8, 80) (16, 160)\n15 112\n[0, 123456789abc, 1, b]\n7\n"
+}
