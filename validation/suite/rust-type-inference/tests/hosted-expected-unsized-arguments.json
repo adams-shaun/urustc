@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-expected-unsized-arguments/main.rs",
+  "source_sha256": "42170e767b0fd69260dec30b7f623817a7e21afaa36674871abde13243f840b9",
+  "opponents": [
+    {
+      "cfg": "tail",
+      "oracle": "generic argument must be sized"
+    },
+    {
+      "cfg": "pointer",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "tuple",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "5 2 tagged\n2.5 [2, 3] x a\n5\n"
+}

@@ -1019,7 +1019,7 @@ impl Body<'_, '_> {
     }
 
     /// Whether `y`'s struct tail (through each nested struct's tail
-    /// parameter, rustc's `struct_tail_raw`) is a slice, `str` or an
+    /// parameter and each tuple's last item, rustc's `struct_tail_raw`) is a slice, `str` or an
     /// object: an unsized referent ([`Body::object_tailed`] without the
     /// struct).
     pub(super) fn unsized_tail(&mut self, mut y: T) -> bool {
@@ -1034,6 +1034,13 @@ impl Body<'_, '_> {
                         return false;
                     }
                     y = self.inf.child(cy, types, at as usize);
+                }
+                View::Tuple(items) => {
+                    let types = &self.cx.out.types;
+                    match self.inf.child_count(items, types) {
+                        0 => return false,
+                        n => y = self.inf.child(items, types, n - 1),
+                    }
                 }
                 View::Slice(_) => return true,
                 _ => {

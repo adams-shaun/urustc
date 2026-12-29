@@ -109,7 +109,8 @@ impl Body<'_, '_> {
             // So is a struct whose tail is unsized (rustc's `rvalue_hint`
             // reads the struct tail: alloc's `Arc::new(RefCell::new(f))`
             // for `Arc<RefCell<dyn FnMut()>>`).
-            let tailed = matches!(pair, (View::Var(_), View::Adt(..))) && self.unsized_tail(e);
+            let tailed = matches!(pair, (View::Var(_), View::Adt(..) | View::Tuple(_)))
+                && self.unsized_tail(e);
             let types = &self.cx.out.types;
             match pair {
                 (View::Var(_), View::Var(_)) => {}
@@ -287,17 +288,25 @@ impl Body<'_, '_> {
                     stack.push((inner, false))
                 }
                 View::Array(e, _) | View::ArrayN(e, _) | View::Slice(e) => stack.push((e, true)),
+                // The last item is the tuple's tail.
                 View::Tuple(children) => {
                     let types = &self.cx.out.types;
                     let n = self.inf.child_count(children, types);
-                    stack.extend((0..n).map(|at| (self.inf.child(children, types, at), true)));
+                    stack.extend((0..n).map(|at| {
+                        let sized = sized || at + 1 < n;
+                        (self.inf.child(children, types, at), sized)
+                    }));
                 }
+                // A struct is sized if its tail is: `Vec<RefCell<T>>` for a
+                // `T` that `RefCell` alone does not size.
                 View::Adt(def, children) => {
                     let params: Vec<u32> = self.cx.params_of(def).iter().map(|p| p.def).collect();
                     let (types, adts) = (&self.cx.out.types, &self.cx.out.records);
                     let n = self.inf.child_count(children, types);
+                    let tail = types.tail_param(def).filter(|_| sized);
                     stack.extend((0..n.min(params.len())).map(|at| {
-                        let sized = super::tails::sized_param(types, adts, params[at]);
+                        let sized = tail == Some(at as u32)
+                            || super::tails::sized_param(types, adts, params[at]);
                         (self.inf.child(children, types, at), sized)
                     }));
                 }

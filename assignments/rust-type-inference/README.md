@@ -110,6 +110,14 @@ Coerce [each branch](../../validation/suite/rust-type-inference/tests/spec/hoste
 expected type as soon as it is checked. What this decides is known in the next
 branch, and the branches need no common type.
 
+The type expected of a call's result says what the call expects of its
+arguments: under `Option<&dyn Display>`, `Some(&5)` coerces the `&5`. Ignore it
+where it would give an argument [a type that cannot exist](../../validation/suite/rust-type-inference/tests/spec/hosted-expected-unsized-arguments/main.rs).
+For `fn listed<T>(cells: &Vec<RefCell<T>>) -> Box<T>` under `Box<dyn Display>`, a
+`RefCell<dyn Display>` could exist, but a `Vec` cannot hold one, so the argument
+decides `T` and the result is unsized. An expected type that is unsized
+itself, such as `(u8, dyn Display)`, tells a value passed for it nothing.
+
 Without an expected type, branches and array elements meet
 [at the type of one of them](../../validation/suite/rust-type-inference/tests/spec/hosted-joins-move-their-own-type/main.rs).
 A later value is coerced to the type so far or, if it cannot be, the earlier ones
