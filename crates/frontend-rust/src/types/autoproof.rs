@@ -19,6 +19,10 @@ use crate::syntax::NodeId;
 
 /// The component types an auto trait's structural proof expands at most.
 pub(super) const AUTO_COMPONENTS: usize = 1 << 16;
+/// The commits of one use that lie more than [`SPREAD_LEVEL`] others below
+/// its goal, at most.
+const SPREAD: u32 = 1 << 14;
+const SPREAD_LEVEL: u32 = 8;
 /// The nesting below its goal at which a structural proof's component
 /// overflows rustc's recursion limit (128): `S126(S125(..(S0(u8))))`
 /// meets an auto trait, `S127(..)` does not.
@@ -209,6 +213,16 @@ impl Body<'_, '_> {
                 _ => EXHAUSTED,
             };
             return Err(self.error(node, message));
+        }
+        // Each condition can have several of its own (`impl<T, U> Tr for
+        // W<(W<T>, W<U>)> where W<T>: Tr, W<U>: Tr` for `W<_>`): their
+        // number runs away long before their depth does.
+        if level > SPREAD_LEVEL {
+            let below = self.autos.spread.entry(node).or_insert(0);
+            *below += 1;
+            if *below > SPREAD {
+                return Err(self.error(node, EXHAUSTED));
+            }
         }
         Ok(level)
     }

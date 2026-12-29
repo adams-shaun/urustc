@@ -93,6 +93,9 @@ pub struct AutoCommits {
     /// Per commit group of an impl's conditions, where it lies below a
     /// use's own goal.
     pub nesting: FxMap<u32, Nesting>,
+    /// How many commits lie deep below each use's goal, by its node
+    /// ([`super::body::Body::condition_nesting`]).
+    pub spread: FxMap<crate::syntax::NodeId, u32>,
     /// The nesting of the conditions the impl being committed pushes.
     pub level: u32,
     /// The serials of committed auto trait conditions naming their impl's

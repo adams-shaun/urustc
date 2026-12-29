@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-conditions-that-spread/main.rs",
+  "source_sha256": "998bacc0fdd714c6baa1b6f243a1968dc7e5e90a2e541407b4d121474b4ca1bf",
+  "opponents": [
+    {
+      "cfg": "open_argument",
+      "oracle": "trait implementation candidate work budget exhausted"
+    },
+    {
+      "cfg": "open_binary",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    }
+  ],
+  "stdout": "64 96\n102\n11\n"
+}

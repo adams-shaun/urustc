@@ -748,6 +748,13 @@ completed results under the full environment, query mode and binder scope.
 Reused evidence with fresh lifetime identities must be rebased before use.
 Repeated subgoals should share work without sharing permissions across callers.
 
+A limit on the depth of the search is not enough. With `impl<T> Measured for
+Deep<Deep<T>> where Deep<T>: Measured, Deep<T>: Measured`, a goal
+[`Deep<_>: Measured`](../../validation/suite/rust-trait-solving/tests/spec/hosted-conditions-that-spread/main.rs)
+has two conditions like itself, each of those has two more, and 128 levels are
+never reached. Count the conditions below one use as well, and report an error
+past a limit that no real program comes near.
+
 Record formation requirements on the written type before normalization.
 A projection can reduce to `u8` while an inner reference still has to outlive
 an outer borrow. Test both a static input and a short local borrow at the
