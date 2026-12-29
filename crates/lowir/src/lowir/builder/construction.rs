@@ -28,6 +28,9 @@ fn locate_in(
     Ok(())
 }
 
+/// The room that a body starts with, so that most need not be moved.
+const FIRST_INSTRUCTIONS: usize = 32;
+
 #[inline]
 fn append_to_body(
     body: &mut FunctionBody,
@@ -38,6 +41,9 @@ fn append_to_body(
 ) -> Result<usize, BadAlloc> {
     let index = body.instructions.len();
     let id = index as InstId;
+    if index == 0 {
+        crate::compat::cpp_try!(vector::reserve(&mut body.instructions, FIRST_INSTRUCTIONS));
+    }
     crate::compat::cpp_try!(vector::push(&mut body.instructions, inst));
     if current.file != 0 {
         crate::compat::cpp_try!(locate_in(body, current, current_index, index));

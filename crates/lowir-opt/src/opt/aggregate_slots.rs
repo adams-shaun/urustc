@@ -102,6 +102,32 @@ impl Default for SlotFacts {
         }
     }
 }
+impl SlotFacts {
+    /// Makes them those of a slot that nothing is known of.
+    fn reset(&mut self) {
+        self.candidate.set(true);
+        self.partial = false;
+        self.call_written = false;
+        self.copied_out = false;
+        self.parameter_copy = false;
+        self.zeroed = false;
+        self.fills = 0;
+        self.read_apart = false;
+        self.direct.clear();
+        self.fields.clear();
+        self.recurrent.clear();
+        self.indexed.clear();
+        self.spans.clear();
+        self.stores.clear();
+        self.reads.clear();
+        self.writes.clear();
+        self.wholes.clear();
+        self.packed = 0;
+        self.whole = 0;
+        self.loose = 0;
+        self.forced = 0;
+    }
+}
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct SlotCopy {
@@ -431,9 +457,28 @@ struct SlotAnalysis {
     copies: Vec<SlotCopy>,
     filled: Vec<SlotId>,
     facts: Vec<SlotFacts>,
+    /// Facts without a slot, for the room in their lists.
+    idle: Vec<SlotFacts>,
     extent: Vec<u64>,
     address: Vec<SlotAddress>,
     partial_copy: bool,
+}
+
+/// The most facts that a thread keeps from one function to the next.
+const KEPT_FACTS: usize = 4096;
+
+thread_local! {
+    static KEPT: Cell<Vec<SlotFacts>> = const { Cell::new(Vec::new()) };
+}
+
+impl Drop for SlotAnalysis {
+    fn drop(&mut self) {
+        let mut facts = std::mem::take(&mut self.facts);
+        facts.append(&mut self.idle);
+        facts.truncate(KEPT_FACTS);
+        // (The thread may be ending.)
+        let _ = KEPT.try_with(|kept| kept.set(facts));
+    }
 }
 
 fn extent_of(extent: &[u64], v: Value) -> u64 {
@@ -570,6 +615,7 @@ impl SlotAnalysis {
             address: Vec::new(),
             extent: Vec::new(),
             facts: Vec::new(),
+            idle: KEPT.take(),
             filled: Vec::new(),
             copies: Vec::new(),
             partial_copy: false,
@@ -1003,37 +1049,15 @@ impl SlotAnalysis {
         ));
         self.extent.clear();
         let count = b.slots.len();
-        if count > self.facts.capacity() {
-            let mut facts = Vec::new();
-            crate::compat::cpp_try!(facts.try_reserve_exact(count).map_err(|_| BadAlloc));
-            facts.resize_with(count, SlotFacts::default);
-            self.facts = facts;
-        } else {
-            for f in self.facts.iter_mut().take(count) {
-                f.candidate.set(true);
-                f.partial = false;
-                f.call_written = false;
-                f.copied_out = false;
-                f.parameter_copy = false;
-                f.zeroed = false;
-                f.fills = 0;
-                f.read_apart = false;
-                f.direct.clear();
-                f.fields.clear();
-                f.recurrent.clear();
-                f.indexed.clear();
-                f.spans.clear();
-                f.stores.clear();
-                f.reads.clear();
-                f.writes.clear();
-                f.wholes.clear();
-                f.packed = 0;
-                f.whole = 0;
-                f.loose = 0;
-                f.forced = 0;
-            }
-            self.facts.resize_with(count, SlotFacts::default);
+        let more = count.saturating_sub(self.facts.len());
+        crate::compat::cpp_try!(self.facts.try_reserve(more).map_err(|_| BadAlloc));
+        while self.facts.len() > count {
+            self.idle.extend(self.facts.pop());
         }
+        while self.facts.len() < count {
+            self.facts.push(self.idle.pop().unwrap_or_default());
+        }
+        self.facts.iter_mut().for_each(SlotFacts::reset);
         self.copies.clear();
         self.partial_copy = false;
 

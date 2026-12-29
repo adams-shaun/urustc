@@ -996,26 +996,22 @@ impl<'a, 'ctx> SlotPromotion<'a, 'ctx> {
                         }
                         debug_assert_eq!(i, kNoId);
                     }
-                    let mut preds = Vec::new();
-                    crate::compat::cpp_try!(preds.try_reserve_exact(n).map_err(|_| BadAlloc));
-                    preds.resize_with(n, Vec::new);
-                    {
-                        let mut preds_d = ds.slice_mut(&mut preds);
-                        for d in ds.iter() {
-                            let b = blocks_d[d];
-                            for &s in succ.row(b) {
-                                if let Some(sd) = ds.get(dense_d[s]) {
-                                    crate::compat::cpp_try!(vector::push(&mut preds_d[sd], d));
-                                }
-                            }
-                            for &s in handler.row(b) {
-                                if let Some(sd) = ds.get(dense_d[s]) {
-                                    crate::compat::cpp_try!(vector::push(&mut preds_d[sd], d));
-                                }
+                    // The edges by their target: the last one to each block, and
+                    // with each edge the one before it.
+                    let mut last = Vec::new();
+                    crate::compat::cpp_try!(vector::assign(&mut last, n, kNoId));
+                    let mut last_d = ds.slice_mut(&mut last);
+                    let mut edges = Vec::new();
+                    for d in ds.iter() {
+                        let b = blocks_d[d];
+                        for &s in succ.row(b).iter().chain(handler.row(b)) {
+                            if let Some(sd) = ds.get(dense_d[s]) {
+                                let edge = edges.len() as u32;
+                                let before = std::mem::replace(&mut last_d[sd], edge);
+                                crate::compat::cpp_try!(vector::push(&mut edges, (d, before)));
                             }
                         }
                     }
-                    let preds_d = ds.slice(&preds);
                     let mut work = Vec::new();
                     let mut queued = Vec::new();
                     crate::compat::cpp_try!(vector::assign(&mut queued, n, 1u8));
@@ -1030,7 +1026,9 @@ impl<'a, 'ctx> SlotPromotion<'a, 'ctx> {
                     while let Some(d) = work_v.pop() {
                         queued_d[d] = 0;
                         let d_off = d.usize() * words_usize;
-                        for &p in &preds_d[d] {
+                        let mut edge = last_d[d];
+                        while let Some(&(p, before)) = edges.get(edge as usize) {
+                            edge = before;
                             if p == d {
                                 continue;
                             }

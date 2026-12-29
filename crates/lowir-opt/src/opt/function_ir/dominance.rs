@@ -1,7 +1,7 @@
 use super::flat_map_h::{FlatMap, FlatMapHash};
 use super::function_ir_h::*;
 use super::ir_symbol_model_h::*;
-use super::loops_h::{Loop, LoopForest};
+use super::loops_h::LoopForest;
 use super::lowir_assembly_h::assembly_may_unwind;
 use super::lowir_builder_cpp::make_instruction;
 use super::lowir_instruction_h::*;
@@ -1104,7 +1104,7 @@ pub fn find_loops(
     forest: &mut LoopForest,
 ) -> Result<(), BadAlloc> {
     let blocks = cfg.block_count as usize;
-    forest.loops.clear();
+    forest.idle.append(&mut forest.loops);
     IndexSpace::with(blocks, |blks| -> Result<(), BadAlloc> {
         let mut intervals = crate::compat::cpp_try!(forest.innermost.begin_build(blks));
         forest.partial = false;
@@ -1149,22 +1149,21 @@ pub fn find_loops(
                 let reachable = |b| flags[b] & BF_REACHABLE != 0;
                 let dominates = |a, b| din[a] <= din[b] && dout[b] <= dout[a];
                 for &h in rpo {
-                    let mut r#loop = Loop {
-                        header: h.raw(),
-                        blocks: Vec::new(),
-                        latches: Vec::new(),
-                        preheader: kNoId,
-                        parent: intervals.innermost_of(h),
-                    };
+                    if !(preds.row(h).iter()).any(|&u| reachable(u) && dominates(h, u)) {
+                        continue;
+                    }
+                    let mut r#loop = forest.idle.pop().unwrap_or_default();
+                    r#loop.blocks.clear();
+                    r#loop.latches.clear();
+                    r#loop.header = h.raw();
+                    r#loop.preheader = kNoId;
+                    r#loop.parent = intervals.innermost_of(h);
                     {
                         let mut latches = blks.bounded_vec(&mut r#loop.latches);
                         for &u in preds.row(h) {
                             if reachable(u) && dominates(h, u) {
                                 crate::compat::cpp_try!(latches.push(u));
                             }
-                        }
-                        if latches.is_empty() {
-                            continue;
                         }
                         forest.epoch = forest.epoch.wrapping_add(1);
                         let epoch = forest.epoch;
