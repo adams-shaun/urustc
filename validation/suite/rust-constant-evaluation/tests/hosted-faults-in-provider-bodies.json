@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-faults-in-provider-bodies/main.rs": "7b8b6e09a1d9ed9b7652eb643e3ba7b1aa325a96fe4264a43d911790508e0806",
+    "spec/hosted-faults-in-provider-bodies/provider.rs": "2c091c6b11948b0fe4d7f900d8db6628fbb1c27a44e39d7c52e9a98a5478595a"
+  },
+  "guests": [
+    {
+      "name": "provider",
+      "edition": "2024",
+      "source": "spec/hosted-faults-in-provider-bodies/provider.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-faults-in-provider-bodies/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "called",
+      "oracle": "main.rs:8:18"
+    },
+    {
+      "cfg": "required",
+      "oracle": "provider.rs:9:9"
+    },
+    {
+      "cfg": "inline",
+      "oracle": "provider.rs:19:13"
+    }
+  ],
+  "stdout": "3 4\n8\n"
+}

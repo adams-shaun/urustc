@@ -129,7 +129,8 @@ impl Eval<'_, '_> {
         let site = self.cx.error(file, node, "");
         match self.activate(t, (file, node), env, values, depth) {
             Err(Stop::Fail(e))
-                if (e.file, e.offset) == (site.file, site.offset)
+                if !self.cx.k.hosted
+                    && (e.file, e.offset) == (site.file, site.offset)
                     && super::constframe::is_limit_or_fault(e.message) =>
             {
                 // The frame limit is met entering the callee: the caller's.

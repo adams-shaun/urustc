@@ -1,11 +1,11 @@
 //! Errors as diagnostics at their places. Each leaves its crate stopped.
 
 use super::Stopped;
-use crate::bodies::IMPORTED_FILE;
+use crate::bodies::{IMPORTED_FILE, Site};
 use crate::diagnostics;
 use crate::expand::{ExpandError, Expanded};
 use crate::lints::LintError;
-use crate::lower::{INPUT, LowerError};
+use crate::lower::{INPUT, LowerError, Sites};
 use crate::names::Crate;
 use crate::types::TypeError;
 
@@ -45,14 +45,22 @@ pub(super) fn typing(expanded: &Expanded, error: &TypeError) -> Stopped {
 }
 
 /// A lowering error: an input fault, a fault inside an imported template
-/// at its provider body (`origins` has each template's), or one at its
-/// source.
-pub(super) fn lowering(expanded: &Expanded, origins: &[(u32, u32)], error: &LowerError) -> Stopped {
+/// at its provider body (`origins` has each template's, `sites` the places
+/// that the provider recorded), or one at its source.
+pub(super) fn lowering(
+    expanded: &Expanded,
+    (origins, sites): (&[(u32, u32)], &Sites),
+    error: &LowerError,
+) -> Stopped {
     if error.file == INPUT {
         diagnostics::error(format_args!("input: {}", error.message));
     } else if error.file >= IMPORTED_FILE {
-        let origin = origins[(error.file - IMPORTED_FILE) as usize];
-        template(&expanded.krate, origin, error.message);
+        let at = (error.file - IMPORTED_FILE) as usize;
+        let k = &expanded.krate;
+        match k.hosted {
+            true => provided(k, &sites.imported[at], error),
+            false => template(k, origins[at], error.message),
+        }
     } else {
         return located(expanded, (error.file, error.offset, error.message));
     }
@@ -66,6 +74,19 @@ fn template(k: &Crate, (krate, body): (u32, u32), message: &str) {
         "file crate {}[{}] body {body} site 0: 0: {message}",
         a.name, a.disambiguator
     ));
+}
+
+/// The fault `error` in a body of the graph crate `krate`, whose places are
+/// `sites` by node.
+fn provided(k: &Crate, (krate, sites): &(u32, Vec<Site>), error: &LowerError) {
+    let a = k.imported.artifact(*krate);
+    diagnostics::error(error.message);
+    let site = (sites.binary_search_by_key(&error.offset, |s| s.node).ok()).map(|at| sites[at]);
+    let path = |s: Site| Some((a.site_files().get(s.file as usize)?, s));
+    match site.and_then(path) {
+        Some((path, s)) => diagnostics::note(format_args!("in {path}:{}:{}", s.line, s.column)),
+        None => diagnostics::note(format_args!("in crate `{}`", a.name)),
+    }
 }
 
 pub(super) fn unimplemented(what: &str) -> Stopped {

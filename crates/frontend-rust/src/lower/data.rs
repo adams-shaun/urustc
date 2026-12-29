@@ -1707,15 +1707,19 @@ impl Lower<'_> {
                 node,
                 ..
             }) => Err(self.node_error(file, node, message)),
-            // A fault inside an inline constant is reported at its root.
+            // A fault inside an inline constant is reported at its root, one
+            // in an imported body at the place its provider recorded.
             Err(Halt {
                 stop: Stop::Fault(message),
                 file,
                 root,
                 node,
             }) => {
-                let root = self.inline_const_root(file, root, node).unwrap_or(root);
-                Err(self.node_error(file, root, message))
+                let at = match file >= crate::bodies::IMPORTED_FILE {
+                    true => node,
+                    false => self.inline_const_root(file, root, node).unwrap_or(root),
+                };
+                Err(self.node_error(file, at, message))
             }
         }
     }

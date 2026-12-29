@@ -120,6 +120,10 @@ evaluating checked constant bodies, and inspecting the resulting values.
   A loop such as `while at < cells.len()` borrows the array at each turn
   ([table](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-borrowed-table-fill/main.rs)).
   Do not keep a copy of it for each borrow.
+- Report a [fault in another crate's body](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-faults-in-provider-bodies/main.rs)
+  at the innermost call that this crate makes. Where a generic function of
+  the other crate needs the constant itself, there is no such call: name the
+  file and line that its provider recorded for the failing expression.
 
 [Comparing an address with null](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-null-checks/main.rs)
 runs in a constant through `guaranteed_eq`. An address inside its allocation

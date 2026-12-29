@@ -227,7 +227,8 @@ pub(super) fn lower_program(
                 .map(|&node| (crate::names::node_key(file, node), ())),
         );
     }
-    let (mono, frames) = mono.map_err(|error| report::lowering(expanded, &origins, &error))?;
+    let (mono, frames) =
+        mono.map_err(|error| report::lowering(expanded, (&origins, &sites), &error))?;
     // An aggregate const argument's value is a type-level term the
     // instances cannot yet build (`adt_const_params`); a crate that
     // only declares such parameters lowers (core's `atomic_*`
@@ -244,7 +245,8 @@ pub(super) fn lower_program(
     }
     plan.release_liveness();
     let lowered = lower::lower_crate(k, typed, &built, &unit, promoted, &plan, (&mono, &frames));
-    let lowered = lowered.map_err(|error| report::lowering(expanded, &origins, &error))?;
+    let lowered =
+        lowered.map_err(|error| report::lowering(expanded, (&origins, &sites), &error))?;
     let symbols =
         (request.wants.symbols).then(|| lower::symbolmap::render(k, typed, &mono, &lowered));
     // An ordinary library keeps them too (row version zero).

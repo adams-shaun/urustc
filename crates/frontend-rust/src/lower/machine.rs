@@ -391,9 +391,9 @@ impl Lower<'_> {
     /// An error at node `node` of file `file`.
     pub(super) fn node_error(&self, file: u32, node: u32, message: &'static str) -> LowerError {
         // An imported template's nodes are its provider's: the error
-        // names the body ([`crate::bodies::IMPORTED_FILE`]).
+        // names the body ([`crate::bodies::IMPORTED_FILE`]) and the node.
         let Some(source) = self.k.files.get(file as usize) else {
-            return LowerError::new(file, 0, message);
+            return LowerError::new(file, node, message);
         };
         LowerError::new(
             file,

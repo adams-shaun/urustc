@@ -9,23 +9,23 @@
   "opponents": [
     {
       "cfg": "PAST_COPY",
-      "oracle": "file crate core[core_1_101_4fe8] body 2060 site 0: 0: constant index is out of bounds"
+      "oracle": "constant index is out of bounds"
     },
     {
       "cfg": "OVERLAP",
-      "oracle": "file crate core[core_1_101_4fe8] body 2060 site 0: 0: constant copy of overlapping memory ranges"
+      "oracle": "constant copy of overlapping memory ranges"
     },
     {
       "cfg": "PAST_END",
-      "oracle": "file crate core[core_1_101_4fe8] body 2002 site 0: 0: constant index is out of bounds"
+      "oracle": "constant index is out of bounds"
     },
     {
       "cfg": "UNALIGNED",
-      "oracle": "file crate core[core_1_101_4fe8] body 2018 site 0: 0: constant memory access is unaligned"
+      "oracle": "constant memory access is unaligned"
     },
     {
       "cfg": "UNWRITTEN",
-      "oracle": "file crate core[core_1_101_4fe8] body 2061 site 0: 0: constant union scalar read uses uninitialized bytes"
+      "oracle": "constant union scalar read uses uninitialized bytes"
     }
   ],
   "stdout": "10 4\n1123 16\n740 true\n2365\n4 123\n4 2 1\n4 6\n774\n"
