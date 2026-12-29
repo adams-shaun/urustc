@@ -380,6 +380,9 @@ pub struct MethodContract {
     /// lifetimes, when that changes them (`signature-binders/
     /// fixed-lifetime`).
     pub own_normal: Vec<TyId>,
+    /// Whether the check that precedes the bodies met it, and nothing was
+    /// required of it since ([`super::opaqueneeds::Promise`]).
+    pub met: bool,
 }
 
 /// What a bound implies of its subject's sizedness.

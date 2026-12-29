@@ -833,7 +833,6 @@ impl Cx<'_> {
         out: &mut Vec<super::Predicate>,
     ) {
         use super::Subject;
-        use super::declregions::RNode;
         use super::ty::Region;
         let ids = self.trait_results(declared);
         let Some(&at) = self.out.traits.impl_member.get(&own) else {
@@ -896,6 +895,7 @@ impl Cx<'_> {
                 {
                     needs.truncate(before);
                 }
+                self.promise_opaque(own, r.def, &goal);
             }
             let needs = std::mem::replace(&mut self.proofs.needs, saved.0).unwrap_or_default();
             self.proofs.site = saved.1;
@@ -913,19 +913,7 @@ impl Cx<'_> {
                 };
                 out.push(super::Predicate { subject, bound });
             }
-            for n in &*super::declregions::chained(&needs) {
-                let RNode::Region(bound) = n.short else {
-                    continue;
-                };
-                let subject = match n.long {
-                    RNode::Region(r) => Subject::Region(r),
-                    RNode::Param(t) => Subject::Type(t),
-                    RNode::Held(_) | RNode::Meets(_) => continue,
-                };
-                if n.long != n.short {
-                    out.push(super::Predicate { subject, bound });
-                }
-            }
+            super::opaqueneeds::required(&needs, out);
         }
     }
 
@@ -1170,7 +1158,7 @@ impl Cx<'_> {
     /// regions, the implementation's other regions by the trait method's.
     /// `None` when the implementation names a region the application
     /// does not give (a lifetime the trait result excludes).
-    fn keep_trait_result(&mut self, app: TyId) -> Option<TyId> {
+    pub(super) fn keep_trait_result(&mut self, app: TyId) -> Option<TyId> {
         use super::ty::Region;
         let TyKind::Opaque { id, args, targs } = self.out.types.kind(app) else {
             return None;

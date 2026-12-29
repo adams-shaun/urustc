@@ -14,7 +14,7 @@
 //! types with their regions.
 
 use super::Typed;
-use super::quantified::{after_slots, is_local, slot_count};
+use super::quantified::{is_local, slot_count};
 use super::regionfold::{RegionFold, fold_regions};
 use super::ty::{List, Region, Subst, TyId, TyKind, Types};
 use crate::names::NONE;
@@ -946,9 +946,8 @@ impl Typed {
             return false;
         }
         let owner = self.traits.decls[self.traits.assoc_of[&p.def] as usize].def;
-        let bound: Vec<Region> = bind.regions.iter().copied().flatten().collect();
-        let given = self.types.slots_given(&bind.types, &bound);
-        let p = after_slots(&mut self.types, p, given);
+        let bound = bind.regions.iter().copied().flatten();
+        let (p, own) = self.types.clause_given(p, &bind.types, bound);
         let inputs = self.types.list(p.targs).to_vec();
         let targs = self.types.intern_list(&inputs[..inputs.len() - 1]);
         let projection = self.types.intern(TyKind::Projection {
@@ -990,7 +989,7 @@ impl Typed {
         }
         let open = self.types.has_projections(found) && !self.types.has_params(found);
         // No parameter names a lifetime of the clause's own binder.
-        if !open && slot_count(&self.types, found) <= given {
+        if !open && own.is_none_or(|own| slot_count(&self.types, found) <= own) {
             bind.parts(&self.types, value, found);
             bind.lift(&mut self.types);
         }

@@ -628,8 +628,8 @@ impl Body<'_, '_> {
                 }
                 continue;
             }
-            if let TyKind::Closure { id, targs, .. } = self.cx.out.types.kind(c) {
-                let parts = self.cx.closure_components(id, targs);
+            if let TyKind::Closure { id, args, targs } = self.cx.out.types.kind(c) {
+                let parts = self.cx.closure_components(id, args, targs);
                 kids.extend(parts.into_iter().map(T::canon));
             }
             let types = &self.cx.out.types;
@@ -965,9 +965,9 @@ impl Cx<'_> {
                 continue;
             }
             kids.clear();
-            if let TyKind::Closure { id, targs, .. } = self.out.types.kind(t) {
+            if let TyKind::Closure { id, args, targs } = self.out.types.kind(t) {
                 self.need_captures(trait_def, t, id);
-                kids = self.closure_components(id, targs);
+                kids = self.closure_components(id, args, targs);
             }
             let types = &self.out.types;
             match types.kind(t) {

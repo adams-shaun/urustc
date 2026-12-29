@@ -449,7 +449,8 @@ impl Cx<'_> {
     /// recorded with their impls' checks before the deferred family
     /// needs and the bodies (the reference compares impl methods with
     /// the items: `dependent-quantifier`; a contract's failure precedes
-    /// a body's type error). Checked contracts are forgotten.
+    /// a body's type error). Checked contracts are forgotten, but for those
+    /// that a type hidden until its body is checked may break.
     pub(super) fn check_contracts_early(&mut self) -> TResult<()> {
         if self.semantics || self.out.traits.contracts.is_empty() {
             return Ok(());
@@ -472,7 +473,7 @@ impl Cx<'_> {
         self.out.swap_records();
         self.out.def_types = saved;
         checked?;
-        self.out.traits.contracts.clear();
+        self.keep_promised();
         Ok(())
     }
 
@@ -709,6 +710,7 @@ impl Cx<'_> {
             && applications.is_empty()
             && callables.is_empty()
             && implementations.is_empty()
+            && !self.promises_opaque()
         {
             return Ok(());
         }
@@ -739,6 +741,7 @@ impl Cx<'_> {
             implementations,
             normal,
             own_normal,
+            met: false,
         });
         Ok(())
     }
@@ -924,11 +927,14 @@ impl Cx<'_> {
     /// precede the impl's).
     pub(super) fn impl_contracts_first(&mut self, at: u32) -> TResult<()> {
         let start = self.out.traits.contracts.len();
+        let promises = std::mem::take(&mut self.closure_owed.promises);
         let _ = self.check_member_requirements(at);
         let recorded = self.out.traits.contracts.split_off(start);
         let saved = std::mem::replace(&mut self.out.traits.contracts, recorded);
+        self.closure_owed.promises.clear();
         let checked = self.check_contracts_early();
         self.out.traits.contracts = saved;
+        self.closure_owed.promises = promises;
         checked
     }
 

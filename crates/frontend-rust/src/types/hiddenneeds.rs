@@ -25,6 +25,7 @@
 
 use super::Cx;
 use super::declregions::RNode;
+use super::opaqueneeds::Place;
 use super::traits::TraitRef;
 use super::ty::{Region, TyId, Types};
 use super::useneeds::Labels;
@@ -140,6 +141,8 @@ impl Cx<'_> {
             .collect();
         if !pairs.is_empty() {
             self.out.hidden_needs.insert(id, (next - 1, pairs));
+            let owner = self.out.opaques.decls[id as usize].owner;
+            self.note_opaques(Place::Hidden(id), owner);
         }
         match holds {
             true => Ok(()),

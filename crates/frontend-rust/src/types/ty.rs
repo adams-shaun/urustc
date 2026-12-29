@@ -231,7 +231,7 @@ impl Region {
         Region(1 << 30 | depth << 16 | index)
     }
 
-    pub fn var(id: u32) -> Region {
+    pub const fn var(id: u32) -> Region {
         debug_assert!(id < 1 << 30);
         Region(2 << 30 | id)
     }

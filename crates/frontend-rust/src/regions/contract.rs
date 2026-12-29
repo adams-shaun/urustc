@@ -26,7 +26,7 @@ impl Rx<'_> {
     /// Checks every recorded impl method contract in record order.
     pub(super) fn contracts(&mut self, scratch: &mut CheckScratch) -> TResult<()> {
         let typed = self.typed;
-        for c in &typed.traits.contracts {
+        for c in typed.traits.contracts.iter().filter(|c| !c.met) {
             self.contract(c);
             let holds = !self.g.overflow && matches!(self.g.check(scratch), Ok(None));
             if !holds {

@@ -1340,7 +1340,7 @@ impl Cx<'_> {
             };
             let first = match count {
                 0 => 0,
-                _ => self.out.types.slots_given(types, regions),
+                _ => self.out.types.slots_given(types, regions.iter().copied()),
             };
             let theirs: Vec<Region> = (first..first + count)
                 .map(|i| Region::bound(super::quantified::QDEPTH, i))

@@ -22,6 +22,7 @@ use super::extent::{Census, Counted};
 use super::foreign::{UnsafeEntry, UnsafeLint};
 use super::generated::ValueRegion;
 use super::layout::PlaceBorrow;
+use super::opaqueneeds::OpaqueUse;
 use super::select::{ArmRec, Check, CondRec, MatchRec, PField, Pat, PatKind, Range, Root};
 use super::transmute::TransmuteUse;
 use super::ty::carry::{Added, Begin, Carried, Numbers, Renumber};
@@ -208,6 +209,7 @@ listed! {
     place_borrows: PlaceBorrow = place_borrows;
     transmute_uses: TransmuteUse = transmute_uses;
     unsafe_uses: UnsafeEntry = unsafety.report.entries;
+    opaque_uses: OpaqueUse = closure_owed.opaques;
 }
 
 /// A constant that an operand names ([`Cx::operand_consts`]).
@@ -220,6 +222,7 @@ impl Row for u64 {}
 impl Row for Operand {}
 impl Row for PlaceBorrow {}
 impl Row for UnsafeEntry {}
+impl Row for OpaqueUse {}
 
 impl Row for TransmuteUse {
     fn numbers(&mut self, to: &mut impl Numbers) {

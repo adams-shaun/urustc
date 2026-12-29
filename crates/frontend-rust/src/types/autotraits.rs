@@ -313,7 +313,7 @@ impl Cx<'_> {
                 };
             }
             let app = self.out.types.intern(TyKind::Opaque { id, args, targs });
-            match self.out.select_trait_result(app) {
+            match self.select_result(app) {
                 Some(Some(found)) => return Leaked::Hidden(found),
                 // The impl keeps the default body: its hidden type below.
                 Some(None) if self.has_body(owner) => {}
@@ -324,12 +324,23 @@ impl Cx<'_> {
         let (owner, hidden, view) = (decl.owner, decl.hidden, decl.view_hidden);
         if hidden == NONE || self.leaks.active.contains_key(&owner) {
             self.refuse();
+            let app = self.out.types.intern(TyKind::Opaque { id, args, targs });
+            self.need_lifetimes(trait_def, app);
             if !self.leaks.found.contains(&owner) {
                 self.leaks.found.push(owner);
             }
             return Leaked::Holds;
         }
         let items: Vec<TyId> = self.out.types.list(targs).to_vec();
+        if self.records_lifetimes() {
+            let s = super::ty::Subst {
+                regions: None,
+                types: &items,
+            };
+            let hidden = self.out.types.subst(hidden, s);
+            let app = self.out.types.intern(TyKind::Opaque { id, args, targs });
+            return Leaked::Hidden(self.hidden_lifetimes(trait_def, app, hidden));
+        }
         // The view's hidden type names the application's captured
         // lifetime: each of its regions is the use's argument there, as
         // rustc's least member choice is (`local-marker-unpaid`: `W<'a>`

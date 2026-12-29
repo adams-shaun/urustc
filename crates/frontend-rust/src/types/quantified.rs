@@ -845,10 +845,14 @@ impl Types {
     /// placeholders. Those of a clause of the item come after them
     /// ([`after_slots`]): `for<'a> F: Fn(&'a u8, &'b u8) -> &'b u8` of
     /// `impl<'b, F> T<'b> for F` at `for<'b> F: T<'b>` has two lifetimes.
-    pub(super) fn slots_given(&self, types: &[TyId], regions: &[Region]) -> u32 {
+    pub(super) fn slots_given(
+        &self,
+        types: &[TyId],
+        regions: impl IntoIterator<Item = Region>,
+    ) -> u32 {
         let given = types.iter().filter(|&&t| t != NONE);
         let types = given.map(|&t| slot_count(self, t));
-        let regions = regions.iter().filter(|&&r| is_local(r));
+        let regions = regions.into_iter().filter(|&r| is_local(r));
         let regions = regions.filter_map(|r| Some(r.as_bound()?.1 + 1));
         types.chain(regions).max().unwrap_or(0)
     }
@@ -860,7 +864,7 @@ impl Types {
         &mut self,
         p: TraitRef,
         types: &[TyId],
-        regions: &[Region],
+        regions: impl IntoIterator<Item = Region>,
     ) -> (TraitRef, Option<u32>) {
         if !ref_has_local(self, &p) {
             return (p, None);

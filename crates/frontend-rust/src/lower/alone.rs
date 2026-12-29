@@ -58,7 +58,7 @@ fn evaluate(
         (Some(&retained.extended()), &promoted),
         (true, bodies::Outline::All, edges),
     );
-    typed.release_node_facts();
+    typed.release_node_facts(None);
     monomorphization::reveal_crate(k, typed, &mut built, &[])?;
     let mut plan = crate::drops::plan_crate(k, typed, &built, Some(&mut retained))?;
     built.drop_checked_only();

@@ -82,6 +82,14 @@ across an await. `unsafe impl Send for Request<'_> {}` and
 `Request { bytes: &bytes, .. }` too, although its lifetime is known only to the
 region check.
 
+No one outside the future can name the lifetimes of [what it holds across an
+await](../../validation/suite/rust-async-ownership/tests/spec/hosted-lifetimes-held-in-futures/main.rs).
+Prove `Send` for such a value with each of them a placeholder of its own. `unsafe
+impl Send for Pinned<'static> {}` then does not apply to a held `Pinned<'_>`,
+and `impl<'a, T: Send + 'a> Send for Slot<'a, T>` needs a `T: 'static`. The
+captures are different: they keep the lifetimes of the caller's borrows, so a
+future that only captures a `Pinned<'static>` is `Send`.
+
 ## Check your implementation
 
 Cancel at each suspension state and observe the actual cleanup order.

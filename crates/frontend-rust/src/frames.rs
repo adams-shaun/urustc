@@ -140,7 +140,7 @@ pub fn witnesses(typed: &mut Typed, b: &Bodies, plan: &Plan) -> Result<(), TypeE
         let held = held.ok_or_else(|| TypeError::new(0, 0, LIMIT))?;
         let held: Vec<TyId> = (held.into_iter())
             .map(|(ty, view)| {
-                let ty = typed.types.erase_regions(ty);
+                let ty = crate::types::witness::suspended(&mut typed.types, ty);
                 match view {
                     false => ty,
                     true => typed.types.intern(TyKind::Reference {

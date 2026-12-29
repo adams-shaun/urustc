@@ -12,6 +12,7 @@
 
 use super::closure::CaptureMode;
 use super::declregions::RNode;
+use super::opaqueneeds::Place;
 use super::ty::{List, TyId, TyKind};
 use super::useneeds::Labels;
 use super::{Cx, Typed};
@@ -30,24 +31,35 @@ pub struct CaptureNeeds {
 impl Cx<'_> {
     /// Records, while a use's proof is recorded, that trait `def` must hold
     /// for what closure `id` of type `ty` captured. Another crate's closure
-    /// has no value in a body of this one.
+    /// has no value in a body of this one, and one that names the regions of
+    /// its environment meets the trait through its fields.
     pub(super) fn need_captures(&mut self, def: u32, ty: TyId, id: u32) {
         let own = (self.out.closures.recs.get(id as usize)).is_some_and(|r| !r.is_imported());
-        if own && self.proofs.use_site && self.proofs.needs.is_some() {
+        let named = matches!(self.out.types.kind(ty), TyKind::Closure { args, .. }
+            if args != List::EMPTY && !self.out.types.closures[id as usize].is_call_future());
+        if own && !named && self.proofs.use_site && self.proofs.needs.is_some() {
             self.need(RNode::Held(ty), RNode::Meets(def));
             self.closure_owed.asked.push((id, def));
         }
     }
 
     /// Whether a recorded proof of `ty`, though it is known to hold, still
-    /// needs something of what a closure in it captured.
+    /// needs something of what a closure in it captured, its suspensions
+    /// hold or an opaque type hides.
     pub(super) fn asks_captures(&self, ty: TyId) -> bool {
-        let recorded = self.proofs.use_site && self.proofs.needs.is_some();
-        let own = |id: u32| !self.out.closures.recs[id as usize].is_imported();
-        let mut held = false;
-        if recorded && !self.out.closures.recs.is_empty() {
-            crate::regions::rty::visit_closures(&self.out.types, ty, &|_| false, &mut |id, _| {
-                held |= own(id);
+        if !(self.proofs.use_site && self.proofs.needs.is_some()) {
+            return false;
+        }
+        let types = &self.out.types;
+        let holds = |id: u32| {
+            let shape = &types.closures[id as usize];
+            let own = !self.out.closures.recs[id as usize].is_imported();
+            own || shape.generated.is_some() || shape.fields != List::EMPTY
+        };
+        let mut held = types.has_opaques(ty);
+        if !held && !self.out.closures.recs.is_empty() {
+            crate::regions::rty::visit_closures(types, ty, &|_| false, &mut |id, _| {
+                held |= holds(id);
             });
         }
         held
@@ -96,6 +108,8 @@ impl Cx<'_> {
             }
             if let Some(needs) = self.capture_needs(id, def) {
                 self.out.capture_needs.insert((id, def), needs);
+                let body = self.out.closures.recs[id as usize].def;
+                self.note_opaques(Place::Captured(id, def), body);
             }
             asked.append(&mut self.closure_owed.asked);
         }

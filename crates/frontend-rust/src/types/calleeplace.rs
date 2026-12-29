@@ -363,6 +363,7 @@ impl Cx<'_> {
             true => self.out.use_needs.remove(&key),
             false => self.out.use_needs.insert(key, needs),
         };
+        self.note_opaques(super::opaqueneeds::Place::Use(key), call.body);
         self.proofs.slot_statics = 0;
         self.out.use_callables.clear();
         self.out.marks_values = false;

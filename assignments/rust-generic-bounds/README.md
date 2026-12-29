@@ -409,6 +409,15 @@ hide a chain of pairs. The public item bound still checks the lifetimes
 of both inputs at each step. An unrelated shorter input cannot supply
 the advertised borrow, and a generic input cannot become static.
 
+An opaque type has the auto traits of its hidden type, under
+[the lifetimes that a use gives](../../validation/suite/rust-generic-bounds/tests/spec/hosted-lifetimes-of-hidden-types/main.rs).
+With `unsafe impl Send for Pinned<'static>`, a result that hides a `Pinned<'text>`
+is `Send` when the caller's `'text` is `'static`. The body that defines the type
+decides which of the captured lifetimes `Pinned` has, so the answer waits for the
+region check of that body, and the requirement goes to the region check of the
+caller. The rule also applies to a trait method declared with `-> impl Shown +
+Send`, whose implementation returns such a type.
+
 A bound of an opaque result can name [another opaque type](../../validation/suite/rust-generic-bounds/tests/spec/hosted-nested-opaque-results/main.rs),
 as in `impl Iterator<Item = impl Debug>`. The one body defines both, and each
 has its own captures. Find the inner hidden type by normalizing the associated

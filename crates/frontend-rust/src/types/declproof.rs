@@ -19,7 +19,7 @@
 use super::declregions::{ALIAS_EQUATIONS, ARGUMENT_LIFETIME, Need, RNode};
 use super::elab::NominalUse;
 use super::extent::census;
-use super::quantified::{after_slots, local_slot, own_regions, slot_count};
+use super::quantified::{local_slot, own_regions, slot_count};
 use super::regionnorm::bind_kept;
 use super::settled::Lifetimes;
 use super::solve::EXHAUSTED;
@@ -224,6 +224,12 @@ pub struct DeclProofs {
     /// so does an impl condition `u16: Aux<'r>` under `u16: Aux<'x>`,
     /// `O-p/d4/x2`, `universal-inherent/capture-outlives-invalid`).
     pub assumed_free: bool,
+    /// Whether a recorded proof met an opaque type whose lifetimes are not
+    /// known yet ([`super::opaqueneeds`]).
+    pub asked_opaque: bool,
+    /// While such proofs are tried with regions that nothing else has, the
+    /// number of the first.
+    pub unknown: Option<u32>,
     /// Whether the last failing nominal use failed on a quantified
     /// predicate ([`NOMINAL_QUANTIFIED`]).
     pub quantified_failure: bool,
@@ -235,7 +241,7 @@ census!(DeclProofs {
     guarded: queue dispatch ready supers lang_supers self_supers header_uses impls_of stack cycles step
         alias_proved alias_env alias_top needs site use_site annotation slot_statics slot_written
         exact_families env field_outlives const_types const_lifetimes alias_self self_outlives
-        trait_constraints implies_constraints
+        trait_constraints implies_constraints asked_opaque unknown
         existentials owner closed_goal condition method_predicates probing assumed_free
         quantified_failure;
 });
@@ -1119,7 +1125,10 @@ impl Cx<'_> {
                 .map(|p| p.tref)
                 .collect();
             for p in preds {
-                let (p, _) = self.out.types.clause_given(p, &targs, &regions);
+                let (p, _) = self
+                    .out
+                    .types
+                    .clause_given(p, &targs, regions.iter().copied());
                 let goal = self.instantiate_pred(p, &targs, Some(&regions));
                 let pr = self.instantiate_regions(p.args, Some(&regions));
                 if !self.proves(&env, p.def, &goal, &pr, 0, file, node)? {
@@ -1348,7 +1357,7 @@ impl Cx<'_> {
             }
         };
         for p in preds {
-            let (p, _) = (self.out.types).clause_given(p, &u.targs, &u.regions);
+            let (p, _) = (self.out.types).clause_given(p, &u.targs, u.regions.iter().copied());
             let goal = self.instantiate_pred(p, &u.targs, Some(&u.regions));
             let regions = self.instantiate_regions(p.args, Some(&u.regions));
             if u.binders > 0 {
@@ -3049,13 +3058,13 @@ impl Cx<'_> {
         loop {
             let mut progress = false;
             for &p in &preds {
-                let mut p = p;
-                let mut given = u32::MAX;
-                if let Some(regions) = &keep {
-                    let regions: Vec<Region> = regions.iter().copied().flatten().collect();
-                    given = self.out.types.slots_given(out, &regions);
-                    p = after_slots(&mut self.out.types, p, given);
-                }
+                let (p, own) = match &keep {
+                    Some(slots) => {
+                        let bound = slots.iter().copied().flatten();
+                        self.out.types.clause_given(p, out, bound)
+                    }
+                    None => (p, None),
+                };
                 let items: Vec<TyId> = self.out.types.list(p.targs).to_vec();
                 let Some((&value, inputs)) = items.split_last() else {
                     continue;
@@ -3114,7 +3123,7 @@ impl Cx<'_> {
                     }
                 };
                 // No parameter names a lifetime of the clause's own binder.
-                if slot_count(&self.out.types, normal) > given {
+                if own.is_some_and(|own| slot_count(&self.out.types, normal) > own) {
                     continue;
                 }
                 if let (None, TyKind::Projection { def, targs, .. }) =
@@ -3271,7 +3280,7 @@ impl Cx<'_> {
         self.record_sized(self_def, out);
         let given = (!regions.is_empty()).then_some(regions);
         for p in preds {
-            let (p, own) = self.out.types.clause_given(p, out, regions);
+            let (p, own) = self.out.types.clause_given(p, out, regions.iter().copied());
             let goal = self.instantiate_pred(p, out, given);
             let args = self.instantiate_regions(p.args, given);
             if self.proofs.method_predicates

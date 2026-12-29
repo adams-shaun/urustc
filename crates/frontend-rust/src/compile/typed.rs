@@ -107,12 +107,9 @@ pub(super) fn compile(
     let mut retained = None;
     let mut unmet = Vec::new();
     if view == View::Loans || view.is_program() {
-        match regions::check_retained(k, &typed, view.is_program(), request.threads) {
-            Ok((mut facts, failing)) => {
-                // A published signature states its hidden types' lifetimes.
-                if request.wants.metadata && failing.is_empty() {
-                    facts.state_hidden(&mut typed);
-                }
+        let on = (view.is_program(), request.threads);
+        match checking::lifetimes(k, (&mut typed, held.as_mut()), on, request.wants.metadata) {
+            Ok((facts, failing)) => {
                 retained = Some(facts);
                 unmet = failing;
             }
@@ -178,7 +175,7 @@ pub(super) fn compile(
         return kept(expanded, typed);
     }
     // Node facts have no consumer after body construction and lints.
-    typed.release_node_facts();
+    typed.release_node_facts(held.as_mut());
     // The destruction plan precedes the loan check, which consumes its
     // drop liveness.
     let mut plan = None;

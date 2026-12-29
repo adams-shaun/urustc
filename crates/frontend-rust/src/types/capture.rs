@@ -183,6 +183,10 @@ pub struct Owed {
     /// The traits that uses need of closures' captures, by closure
     /// ([`super::captureneeds`]).
     pub asked: Vec<(u32, u32)>,
+    /// The kept needs that name an opaque type ([`super::opaqueneeds`]).
+    pub opaques: Vec<super::opaqueneeds::OpaqueUse>,
+    /// The impl methods whose results' promises opaque types keep.
+    pub promises: Vec<super::opaqueneeds::Promise>,
     /// Whether a use's built-in obligations are being checked, so that a
     /// Copy or Clone need an unstated closure fails may wait.
     pub owing: bool,
@@ -193,7 +197,8 @@ pub struct Owed {
 
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
 census!(Owed {
-    guarded: waits goals held results keys asked owing scratch copies;
+    carried: opaques;
+    guarded: waits goals held results promises keys asked owing scratch copies;
 });
 
 /// A Copy or Clone need of a use that waited on a closure's environment.

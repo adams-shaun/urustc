@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-lifetimes-held-in-futures/main.rs",
+  "source_sha256": "1a28c0dd5c6cdee135b2604f017b76b7eaa8487aa5ab540fc6ae236632b96dde",
+  "opponents": [
+    {
+      "cfg": "borrowed",
+      "oracle": "implementation of an auto trait is not general enough"
+    },
+    {
+      "cfg": "borrowed_block",
+      "oracle": "implementation of an auto trait is not general enough"
+    },
+    {
+      "cfg": "at_most_one",
+      "oracle": "implementation of an auto trait is not general enough"
+    },
+    {
+      "cfg": "awaited",
+      "oracle": "implementation of an auto trait is not general enough"
+    },
+    {
+      "cfg": "parameter",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "4\ntrue\n7\n"
+}

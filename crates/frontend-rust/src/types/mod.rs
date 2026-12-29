@@ -227,6 +227,7 @@ pub use inherent::{PRIMITIVE_OWNERS, primitive_owner};
 pub use method::declares_receiver;
 pub mod opaque;
 mod opaquecall;
+pub mod opaqueneeds;
 mod overlap;
 mod paramenv;
 mod semantic;
@@ -1628,11 +1629,15 @@ impl Typed {
         }
     }
 
-    /// Drops the per-node facts once their last consumer is done.
-    pub fn release_node_facts(&mut self) {
+    /// Drops the per-node facts once their last consumer is done. The
+    /// proofs of `held` still read what names in declarations refer to.
+    pub fn release_node_facts(&mut self, held: Option<&mut witness::Held<'_>>) {
         self.node_types = Vec::new();
         self.facts = Vec::new();
-        self.refs = FxMap::default();
+        let refs = std::mem::take(&mut self.refs);
+        if let Some(held) = held {
+            held.keep_refs(refs);
+        }
     }
 }
 
@@ -3350,6 +3355,7 @@ fn check_items(
     cx.anon.facts_sorted = true;
     // Closures' captures and kinds follow every body's typing.
     cx.analyze_captures()?;
+    cx.sift_opaques();
     check_constants(cx, semantics, constants)?;
     if !semantics {
         cx.imply_outlives();

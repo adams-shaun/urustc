@@ -7,7 +7,8 @@ use crate::drops::Plan;
 use crate::expand::Expanded;
 use crate::lints::{self, LResult, LintError, Linter, unsafeops};
 use crate::loans;
-use crate::regions;
+use crate::names::Crate;
+use crate::regions::{self, facts::Retained};
 use crate::sysroot::{self, deprecation, deprecation::Deprecations};
 use crate::types::{self, TResult, TypeError, Typed};
 use std::cell::RefCell;
@@ -285,6 +286,30 @@ pub(super) fn between(
         typed.release_contracts();
     }
     Ok(())
+}
+
+/// Checks the lifetimes of the crate's bodies (for a `checked` program's or
+/// the loans view's), and states those of the hidden types where `published`
+/// signatures name them. A use that needs something of a hidden type's
+/// lifetimes, which this check chooses, has the bodies checked again.
+pub(super) fn lifetimes(
+    k: &Crate,
+    (typed, held): (&mut Typed, Option<&mut types::witness::Held<'_>>),
+    (checked, threads): (bool, Threads),
+    published: bool,
+) -> TResult<(Retained, Vec<regions::Unmet>)> {
+    let (mut facts, mut failing) = regions::check_retained(k, typed, checked, threads)?;
+    let asking = held.filter(|held| failing.is_empty() && held.asks_lifetimes());
+    if failing.is_empty() && (published || asking.is_some()) {
+        facts.state_hidden(typed);
+    }
+    if asking.is_some_and(|held| held.settle(typed)) {
+        (facts, failing) = regions::check_retained(k, typed, checked, threads)?;
+        if failing.is_empty() && published {
+            facts.state_hidden(typed);
+        }
+    }
+    Ok((facts, failing))
 }
 
 /// Reports `error`, of a check that follows the body lints, after those

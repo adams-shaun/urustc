@@ -24,6 +24,7 @@ use super::body::{Body, PFact};
 use super::callable::Callable;
 use super::declregions::{ALIAS_EQUATIONS, RNode};
 use super::infer::T;
+use super::opaqueneeds::Place;
 use super::regionfold::{RegionFold, fold_regions};
 use super::traits::TraitRef;
 use super::ty::{Binders, List, Region, Subst, TyId, TyKind};
@@ -1246,6 +1247,7 @@ impl Body<'_, '_> {
         if let Some(needs) = needs {
             let key = crate::names::node_key(self.file, node.index());
             self.cx.out.object_needs.insert(key, needs);
+            self.cx.note_opaques(Place::Object(key), self.def);
         }
     }
 
@@ -1311,6 +1313,7 @@ impl Body<'_, '_> {
                 let known = &mut self.cx.out.use_needs;
                 known.entry(key).or_default().extend(needs);
                 self.cx.note(|notes| notes.use_needs.push(key));
+                self.cx.note_opaques(Place::Use(key), self.def);
             }
         }
         (self.cx.proofs.slot_statics, self.cx.proofs.slot_written) = (0, 0);
@@ -1408,6 +1411,7 @@ impl Body<'_, '_> {
             if !needs.is_empty() {
                 self.cx.out.use_needs.insert(key, needs);
                 self.cx.note(|notes| notes.use_needs.push(key));
+                self.cx.note_opaques(Place::Use(key), self.def);
             }
         }
         (self.cx.proofs.slot_statics, self.cx.proofs.slot_written) = (0, 0);
