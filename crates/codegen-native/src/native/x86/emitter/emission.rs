@@ -1293,6 +1293,60 @@ impl<'q> Emitting<'q> {
             }
         }
     }
+    // `drop_redundant_constants` can keep `emit_scratch()` live across later
+    // instructions in the block (for example holding a reused `0` for `cmov`).
+    // Refuse to borrow `scratch` for a carried spill when anything from the
+    // reload onward reads it before a full overwrite.
+    fn scratch_live_from(&self, rest: &[Inst], scratch: Reg) -> bool {
+        let bit = 1u32 << scratch;
+        for later in rest {
+            let op = later.opcode();
+            if op == Op::Nop {
+                continue;
+            }
+            if op == Op::Asm {
+                if later.aux & bit != 0 {
+                    return true;
+                }
+                if later.aux2 & bit != 0 {
+                    return false;
+                }
+                continue;
+            }
+            let ops = &later.ops[..usize::from(later.nops).min(3)];
+            for (k, operand) in ops.iter().enumerate() {
+                if (operand.kind == OperandKind::Mem
+                    && (operand.reg == scratch || operand.index == scratch))
+                    || (operand.kind == OperandKind::Reg && operand.reg == scratch && k > 0)
+                {
+                    return true;
+                }
+            }
+            if ops
+                .first()
+                .is_some_and(|o| o.kind == OperandKind::Reg && o.reg == scratch)
+            {
+                let full_overwrite = match op {
+                    Op::Mov | Op::Load | Op::Lea | Op::Movzx => {
+                        self.operand_bytes(later.r#type) >= 4
+                    }
+                    Op::LoadException | Op::LoadSelector | Op::TlsAddr | Op::StackSave => true,
+                    _ => false,
+                };
+                return !full_overwrite;
+            }
+            if op == Op::Call && !self.i386() {
+                return false;
+            }
+            if matches!(
+                op,
+                Op::Ret | Op::FRet | Op::Throw | Op::Resume | Op::Trap | Op::Exit
+            ) {
+                return false;
+            }
+        }
+        false
+    }
     pub(crate) fn track_carries(&mut self, inst: &Inst, after: &[Inst]) -> Result<(), Error> {
         if !plain_inst(inst) {
             self.emitter_.carries_.clear();
@@ -1321,14 +1375,14 @@ impl<'q> Emitting<'q> {
             scratch_used = scratch_used || carry.reg == scratch;
         }
         let limit = after.len().min((kCarryWindow - 1) as usize);
-        for next in &after[..limit] {
+        for (idx, next) in after[..limit].iter().enumerate() {
             if reload_of(next, offset) {
                 let mut carry = Carry {
                     offset,
                     reg: source,
                 };
                 if source_written {
-                    if scratch_used {
+                    if scratch_used || self.scratch_live_from(&after[idx..], scratch) {
                         return Ok(());
                     }
                     carry.reg = scratch;
@@ -1950,3 +2004,124 @@ impl<'a> BackendFunctionEmitter<'a> {
 
 #[path = "emission/instructions.rs"]
 mod instructions;
+
+#[cfg(test)]
+mod carry_tests {
+    use super::*;
+    use crate::lowir_types_h::Type;
+    use crate::mir_h::{Block, FrameBinding};
+
+    fn mk(op: Op, ty: TypeKind, ops: &[Operand]) -> Inst {
+        let mut inst = Inst {
+            op,
+            r#type: ty,
+            nops: ops.len() as u8,
+            ..Default::default()
+        };
+        for (idx, &o) in ops.iter().enumerate() {
+            inst.ops[idx] = o;
+        }
+        inst
+    }
+
+    fn emit_carry_case(tail: &[Inst]) -> (u64, Vec<u8>) {
+        let home = Operand::make_mem(kFrame, -8, kNoReg, 1);
+        let mut f = Function::default();
+        f.symbol = 0;
+        f.word_bytes = 8;
+        f.stack_size = 16;
+        f.bindings.push(FrameBinding {
+            kind: BindingKind::Temp,
+            name: 0,
+            label: None,
+            offset: -8,
+            r#type: Type::scalar(TypeKind::I64),
+        });
+        f.insts.push(mk(
+            Op::Mov,
+            TypeKind::Void,
+            &[Operand::make_reg(R11), Operand::make_imm(0, 0)],
+        ));
+        f.insts.push(mk(
+            Op::Store,
+            TypeKind::I64,
+            &[home, Operand::make_reg(R10)],
+        ));
+        f.insts.push(mk(
+            Op::Mov,
+            TypeKind::I64,
+            &[Operand::make_reg(R10), Operand::make_reg(RDI)],
+        ));
+        f.insts
+            .push(mk(Op::Load, TypeKind::I64, &[Operand::make_reg(RAX), home]));
+        for &inst in tail {
+            f.insts.push(inst);
+        }
+        f.insts.push(mk(Op::Ret, TypeKind::Void, &[]));
+        f.blocks.push(Block {
+            name: kNoId,
+            edge_from: kNoId,
+            edge_to: kNoId,
+            first: 0,
+            count: f.insts.len() as u32,
+            landing: false,
+            fallen_into: false,
+            r#loop: false,
+            counted: false,
+        });
+        let mut image = Image::default();
+        let runtime = RuntimeSymbols::default();
+        let mut stats = EmitStats::default();
+        let mut emitter = BackendFunctionEmitter::new(&mut image, &runtime, &mut stats);
+        emitter.emit(&f).unwrap();
+        (stats.scratch_carried_reloads, image.text().to_vec())
+    }
+
+    #[test]
+    fn carried_spill_respects_live_emit_scratch_after_reload() {
+        let mut cmov = mk(
+            Op::Cmov,
+            TypeKind::I64,
+            &[Operand::make_reg(RAX), Operand::make_reg(R11)],
+        );
+        cmov.sub = CC_E.0;
+        let cmp = mk(
+            Op::Cmp,
+            TypeKind::I64,
+            &[Operand::make_reg(RDI), Operand::make_imm(1, 0)],
+        );
+
+        // `r11` is read by `cmov` after the reload: carrying in `r11` would
+        // clobber the constant zero.
+        let (reloads, code) = emit_carry_case(&[cmp, cmov]);
+        assert_eq!(reloads, 0);
+        assert!(
+            !code.windows(3).any(|w| w == [0x4d, 0x8b, 0xda]),
+            "must not emit `mov r10, r11` while r11 is live after the reload"
+        );
+
+        // Without any read of `r11` after the reload, the carry still runs.
+        let (reloads, code) = emit_carry_case(&[]);
+        assert_eq!(reloads, 1);
+        assert!(code.windows(3).any(|w| w == [0x4d, 0x8b, 0xda]));
+
+        // A full overwrite of `r11` before `cmov` kills the earlier value, so
+        // the carry is safe again.
+        let overwrite = mk(
+            Op::Mov,
+            TypeKind::I64,
+            &[Operand::make_reg(R11), Operand::make_imm(7, 0)],
+        );
+        let (reloads, _) = emit_carry_case(&[overwrite, cmp, cmov]);
+        assert_eq!(reloads, 1);
+
+        // A narrow write leaves upper bytes of `r11` live, so skip the carry.
+        let narrow = mk(
+            Op::Mov,
+            TypeKind::U8,
+            &[Operand::make_reg(R11), Operand::make_imm(7, 0)],
+        );
+        let (reloads, _) = emit_carry_case(&[narrow, cmp, cmov]);
+        assert_eq!(reloads, 0);
+    }
+}
