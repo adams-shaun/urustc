@@ -208,14 +208,12 @@ impl Cx<'_> {
         let mut term = self.evaluate_anon(file, expr, ty);
         self.anon.nesting.pop();
         self.anon.depth -= 1;
-        // A cycle through the body the main loop types, or through the fields
-        // of the type a length belongs to, is the outermost argument's (each
-        // level places it at its own).
+        // A cycle through the body the main loop types is the outermost
+        // argument's (each level places it at its own).
         if let Err(error) = &mut term
-            && (error.message == super::constframe::ARG_CYCLE
-                || error.message == super::readiness::FIELD_CYCLE)
+            && error.message == super::constframe::ARG_CYCLE
         {
-            *error = self.error(file, expr, error.message);
+            *error = self.error(file, expr, super::constframe::ARG_CYCLE);
         }
         // A failed argument is no longer under way: lowering it again
         // (the semantic view interns a signature's types before declaring
@@ -234,6 +232,12 @@ impl Cx<'_> {
         let value = self.out.types.as_value(term);
         self.anon.values.insert(key, (term, value));
         Ok(term)
+    }
+
+    /// The unit and node of the outermost const argument under evaluation.
+    pub(super) fn outermost_argument(&self) -> Option<(u32, NodeId)> {
+        let &key = self.anon.nesting.first()?;
+        Some(((key >> 32) as u32, NodeId::from_index(key as u32)))
     }
 
     /// Types and evaluates a const argument expression.

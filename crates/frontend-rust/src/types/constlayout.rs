@@ -883,7 +883,8 @@ impl Eval<'_, '_> {
     /// Aggregate `def`'s index, when its fields are elaborated (else the
     /// early evaluation elaborates them and resumes,
     /// [`super::anon`]'s `missing_fields`). One whose fields are being
-    /// elaborated has an array length that this evaluation decides.
+    /// elaborated has an array length that this evaluation decides, which is
+    /// where the cycle is reported.
     pub(super) fn adt_index(&self, def: u32) -> LResult<u32> {
         if self.cx.pending_fields.contains_key(&def) {
             self.cx.anon.missing_fields.set(Some(def));
@@ -891,8 +892,9 @@ impl Eval<'_, '_> {
         }
         if self.cx.ready.fields_open(def) {
             let d = self.cx.k.defs[def as usize];
-            let at = NodeId::from_index(d.node);
-            let cycle = self.cx.error(d.file, at, FIELD_CYCLE);
+            let own = (d.file, NodeId::from_index(d.node));
+            let (file, at) = self.cx.outermost_argument().unwrap_or(own);
+            let cycle = self.cx.error(file, at, FIELD_CYCLE);
             return Err(LErr::Stop(Stop::Fail(cycle)));
         }
         let &a = self.cx.out.records.of_def.get(&def).ok_or(NOT_CONSTANT)?;

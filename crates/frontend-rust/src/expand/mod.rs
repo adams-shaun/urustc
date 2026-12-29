@@ -2649,7 +2649,9 @@ impl Session<'_> {
 
     fn unresolved(&mut self, p: &Pending, lo: u32) -> Result<Resolved, ExpandError> {
         // It may be of a crate that is missing.
-        if let Some(error) = self.c.withheld.take() {
+        if self.c.lacks_crate
+            && let Some(error) = self.c.withheld.take()
+        {
             return Err(self.name_error(error));
         }
         let message: Cow<'static, str> = match self.c.krate.unusable_at(p.ctx.file, lo) {

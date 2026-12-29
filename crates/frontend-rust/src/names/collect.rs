@@ -121,6 +121,8 @@ pub struct Collector {
     /// The first declaration error of a crate being expanded, reported
     /// once its macros are.
     pub(crate) withheld: Option<NameError>,
+    /// Whether a crate that an item names is missing.
+    pub(crate) lacks_crate: bool,
 }
 
 pub fn collect(loaded: Loaded) -> Result<Crate, NameError> {
@@ -218,6 +220,7 @@ pub fn collect(loaded: Loaded) -> Result<Crate, NameError> {
         resume: load::LoadResume::default(),
         parameters: FxMap::default(),
         withheld: None,
+        lacks_crate: false,
     };
     let root = c.plans[0];
     c.krate.modules.push(Module {
@@ -352,6 +355,7 @@ pub(crate) fn expansion_collector(
         resume,
         parameters: FxMap::default(),
         withheld: None,
+        lacks_crate: false,
     };
     let root = c.plans[0];
     c.krate.new_scope(0, NONE, ScopeKind::Module, true);
@@ -2144,6 +2148,7 @@ impl Collector {
                     return self.withhold(NameError::new(ctx.file, span.lo, message));
                 }
             },
+                    self.lacks_crate = true;
         };
         let def = self.krate.new_def(
             Ns::Type,
