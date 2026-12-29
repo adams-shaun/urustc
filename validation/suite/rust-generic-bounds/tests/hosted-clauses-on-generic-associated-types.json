@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-clauses-on-generic-associated-types/main.rs",
+  "source_sha256": "4b850f0706566832ce0d119a39e35566322503be9a1639883ecfec822960681b",
+  "opponents": [
+    {
+      "cfg": "twice",
+      "oracle": "trait argument does not satisfy its declaration requirements"
+    },
+    {
+      "cfg": "fixed",
+      "oracle": "trait argument does not satisfy its declaration requirements"
+    },
+    {
+      "cfg": "both",
+      "oracle": "trait argument does not satisfy its declaration requirements"
+    },
+    {
+      "cfg": "unmet",
+      "oracle": "associated type definition does not satisfy its declared bounds"
+    }
+  ],
+  "stdout": "\"one\\ntwo\"\nfalse\nSome([\"two\", \"two\"])\n"
+}

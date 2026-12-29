@@ -765,6 +765,9 @@ The depth limit is the crate's `recursion_limit`, 128 unless it says otherwise.
 bounds normalization and the dereferences that one method call, field, index or
 coercion makes by itself. A crate can lower it too: with a limit of 8, a ninth
 such dereference is an error although the type has it.
+Count the levels of a proof from the obligation itself. rustc's default solver
+accepts a deeper one if an earlier line happens to have proved its last part.
+Don't copy that: whether a line compiles would depend on the lines before it.
 
 Record formation requirements on the written type before normalization.
 A projection can reduce to `u8` while an inner reference still has to outlive

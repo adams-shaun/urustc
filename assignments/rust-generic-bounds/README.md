@@ -94,6 +94,10 @@ the trait applied to its own parameters. A clause on a supertrait's associated
 type, or one such as `for<'b> <Self as Lend<'b>>::Item: Clone` in `trait
 Lend<'a>`, has to be proved wherever the trait is named. A constraint in the
 supertrait list, `trait Copied: Shape<Unit: Copy>`, is assumed.
+A type with lifetimes of its own needs
+[a different quantified one for each](../../validation/suite/rust-generic-bounds/tests/spec/hosted-clauses-on-generic-associated-types/main.rs):
+`for<'a> Self::View<'a>: Copy` is a bound of `View`. With `type Pair<'a, 'b>`,
+`for<'a> Self::Pair<'a, 'a>: Copy` is none.
 
 A [supertrait](../../validation/suite/rust-generic-bounds/tests/spec/contracts/projected-supertrait-inputs/) can
 supply `for<'a> Accept<&'a Self::Input>`. When an inherited equality

@@ -1176,7 +1176,8 @@ impl Cx<'_> {
     /// Whether a trait's where-clause on `subject` is a bound of one of the
     /// trait's associated types `assoc`, and so implied: the subject is
     /// `<Self as Trait<..>>::Out` with the trait's own parameters
-    /// (`formal`), or a projection of it. rustc's
+    /// (`formal`) and, for a type's own lifetimes, each a different one that
+    /// the clause quantifies; or a projection of it. rustc's
     /// `remap_gat_vars_and_recurse_into_nested_projections`; any other
     /// clause is owed where the trait is named.
     fn bounds_own_member(&self, mut subject: TyId, assoc: &[u32], formal: TraitRef) -> bool {
@@ -1185,8 +1186,13 @@ impl Cx<'_> {
             def, args, targs, ..
         } = types.kind(subject)
         {
-            if assoc.contains(&def) && (args, targs) == (formal.args, formal.targs) {
-                return true;
+            if assoc.contains(&def) && targs == formal.targs {
+                let own = types.list(args).strip_prefix(types.list(formal.args));
+                return own.is_some_and(|own| {
+                    let quantified = |&r| super::quantified::is_local(Region::from_raw(r));
+                    own.iter().all(quantified)
+                        && (own.iter().enumerate()).all(|(at, r)| !own[..at].contains(r))
+                });
             }
             let Some(&inner) = types.list(targs).first() else {
                 return false;
