@@ -55,6 +55,7 @@ enum Kind {
     Unstated,
     Static,
     Dylib,
+    Framework,
     /// An argument for the linker.
     Argument,
 }
@@ -124,6 +125,7 @@ pub fn read(linter: &Linter<'_>, file: u32, attr: &Attr) -> LResult<Option<State
         Some(kind) => match kind.text.as_str() {
             "static" => Kind::Static,
             "dylib" => Kind::Dylib,
+            "framework" if linter.expanded.state.config.platform.is_macos() => Kind::Framework,
             "framework" => return Err(error(kind.place, FRAMEWORK)),
             "raw-dylib" => return Err(error(kind.place, RAW_DYLIB)),
             "link-arg" if linter.requests(file, "link_arg_attribute") => Kind::Argument,
@@ -133,21 +135,23 @@ pub fn read(linter: &Linter<'_>, file: u32, attr: &Attr) -> LResult<Option<State
     };
     let mut library = NativeLibrary {
         is_static: kind == Kind::Static,
+        is_framework: kind == Kind::Framework,
         is_argument: kind == Kind::Argument,
         ..NativeLibrary::default()
     };
     if let Some(modifiers) = &arguments.modifiers {
         let unstable = !linter.requests(file, "native_link_modifiers_as_needed");
+        let shared = matches!(kind, Kind::Dylib | Kind::Framework);
         let mut seen = Vec::new();
         for modifier in modifiers.text.split(',') {
             let on = modifier.starts_with('+');
             let Some(word) = modifier.strip_prefix(['+', '-']) else {
                 return Err(error(modifiers.place, MODIFIER));
             };
-            if word == "as-needed" && kind == Kind::Dylib && unstable {
+            if word == "as-needed" && shared && unstable {
                 return Err(error(modifiers.place, AS_NEEDED));
             }
-            modify(&mut library, kind == Kind::Dylib, word, on).map_err(|wrong| match wrong {
+            modify(&mut library, shared, word, on).map_err(|wrong| match wrong {
                 Wrong::Unknown => form(),
                 Wrong::Kind(message) => LintError::new(file, modifiers.place, message),
             })?;

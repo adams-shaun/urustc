@@ -304,7 +304,10 @@ pub fn set_assembly_features(
     if directive == b".arch_extension" {
         return assembly_extension(features, cursor);
     }
-    *features = AssemblyFeatures::default();
+    *features = AssemblyFeatures {
+        mach_o: features.mach_o,
+        ..AssemblyFeatures::default()
+    };
     let profile = module_macro_name(cursor.word()?);
     let profile = profile.as_bytes();
     if directive == b".cpu" {

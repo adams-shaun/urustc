@@ -237,7 +237,7 @@ On an Arm64 computer it needs neither. It checks that
   library while a thread is running
 - the programs over `std` of all earlier lessons do the same on Arm64 as on x86-64
 
-[`suite.json`](../../validation/suite/rust-aarch64/tests/suite.json) lists the 81 programs that
+[`suite.json`](../../validation/suite/rust-aarch64/tests/suite.json) lists the 107 programs that
 are left out, almost all because they use x86's own instructions.
 
 ## Milestones

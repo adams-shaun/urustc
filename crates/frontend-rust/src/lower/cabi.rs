@@ -33,7 +33,7 @@ use super::aggr::Repr;
 use super::func::Frame;
 use super::{LResult, Lower, Native};
 use crate::bodies::Term as BodyTerm;
-use crate::configuration::Platform;
+use crate::configuration::{Platform, Processor};
 use crate::lowered::{Classes, Element, ObjAbi, Operand, Ty};
 use crate::names::NONE;
 use crate::types::ty::{TyId, TyKind};
@@ -302,10 +302,10 @@ impl Lower<'_> {
                     ));
                 }
                 self.c_vectors(t)?;
-                match self.platform {
-                    Platform::X86_64Linux => {}
-                    Platform::AArch64Linux => return Ok((repr, self.c_shape(t, size))),
-                    Platform::Wasm32Wasi => return Ok(self.c_unit(t, (size, align))),
+                match self.platform.processor() {
+                    Processor::X86_64 => {}
+                    Processor::AArch64 => return Ok((repr, self.c_shape(t, size))),
+                    Processor::Wasm32 => return Ok(self.c_unit(t, (size, align))),
                 }
                 if size > 16 {
                     return Ok((repr, self.c_wide_vector(t, size)));

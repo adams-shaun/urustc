@@ -47,6 +47,10 @@ serves the whole program, with std and `alloc`. A
 [failed allocation](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-allocation-failure/main.rs)
 is reported and aborts the process. No destructor runs.
 
+The [functions of `f128`](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-functions-of-f128/main.rs),
+such as `powf`, are foreign ones: `powf128` is in the C library of Linux, but not in
+every system's.
+
 The library calls `main` through its `lang_start`, which takes a pointer to a
 function and asks `Termination` of the result. So `main` can return
 [a `Result`, but not a number](../../validation/suite/rust-std-bootstrap/tests/spec/hosted-results-of-main/main.rs). It cannot be `async` or

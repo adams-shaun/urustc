@@ -378,7 +378,7 @@ struct Units {
 /// The units of the explicit register `reg` names ([`register`] checked
 /// its spelling).
 fn explicit_units(platform: Platform, ast: &Ast, text: &str, reg: NodeId) -> Option<Units> {
-    if platform == Platform::AArch64Linux {
+    if platform.is_arm() {
         return arm::units(register(platform, ast, text, reg).ok()?);
     }
     let Kind::Literal(lit) = ast.node(reg).kind else {
@@ -445,7 +445,7 @@ fn register(
     text: &str,
     reg: NodeId,
 ) -> Result<AsmReg, &'static str> {
-    let arm = platform == Platform::AArch64Linux;
+    let arm = platform.is_arm();
     match ast.node(reg).kind {
         Kind::Name => {
             let word = &text[ast.node(reg).span.range()];
@@ -461,7 +461,7 @@ fn register(
                 return Err(BAD_REGISTER);
             };
             if arm {
-                return arm::register(name).ok_or(BAD_REGISTER);
+                return arm::register(name, platform).ok_or(BAD_REGISTER);
             }
             for (family, names) in FAMILIES.iter().enumerate() {
                 if let Some(at) = names.iter().position(|&n| n == name) {
@@ -515,7 +515,7 @@ fn numbered(name: &str, prefix: &str, count: u8) -> Option<u8> {
 /// The modifiers class `class` takes (lowering writes each,
 /// [`crate::lower`]'s `modifier_view`).
 fn modifiers(platform: Platform, class: RegClass) -> &'static [u8] {
-    if platform == Platform::AArch64Linux {
+    if platform.is_arm() {
         return arm::modifiers(class);
     }
     match class {
@@ -546,7 +546,7 @@ fn shape(platform: Platform, ast: &Ast, text: &str, node: NodeId) -> Result<Shap
         };
         return Err(Fault::At(flag, message));
     }
-    if options & asm_option::ATT_SYNTAX != 0 && platform != Platform::X86_64Linux {
+    if options & asm_option::ATT_SYNTAX != 0 && !platform.is_x86() {
         return Err(Fault::At(ast.node(node).span.lo, ATT));
     }
     let ops = operands(ast, text, list);
@@ -1367,7 +1367,7 @@ impl Body<'_, '_> {
             return Err(self.error(node, WIDE_POINTER));
         }
         let types = &self.cx.out.types;
-        let arm = self.cx.platform() == Platform::AArch64Linux;
+        let arm = self.cx.platform().is_arm();
         let held = match types.kind(ty) {
             _ if ty == ty::BOOL || ty == ty::CHAR || ty == ty::STR => {
                 return Err(self.error(node, UNSUPPORTED_TYPE));
@@ -1551,7 +1551,7 @@ impl Body<'_, '_> {
                 }
             }
         }
-        if self.cx.platform() == Platform::X86_64Linux && other_comment(&p.pieces) {
+        if self.cx.platform().is_x86() && other_comment(&p.pieces) {
             return Err(self.error(root, P_COMMENT));
         }
         Ok(())

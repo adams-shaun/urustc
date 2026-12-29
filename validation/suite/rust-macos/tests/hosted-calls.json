@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "aarch64-apple-darwin",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/calls/callee.rs": "99855dd849c188daeffb69728c84d158021e4f69cb0bb371a48d73f9dc0eb77a",
+    "spec/calls/main.rs": "30eeee4428e7ea94f4dad877c271ee7f3022cde84ba1b4f021fb83a917c21b15"
+  },
+  "guests": [
+    {
+      "name": "callee",
+      "edition": "2024",
+      "source": "spec/calls/callee.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/calls/main.rs"
+    }
+  ],
+  "stdout": "[36, 1411891118]\nPair(36.0, 239.375)\n[28, 42268097]\n11408855402054064613470328848431\n1099511626776.75\n-5 text 0.667 z -9223372036854775808| 10.0|ff\n"
+}

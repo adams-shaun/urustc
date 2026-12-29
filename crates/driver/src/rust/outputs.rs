@@ -141,7 +141,8 @@ impl<'o> Outputs<'o> {
             CrateType::Rlib => format!("lib{library}.rlib"),
             CrateType::Staticlib => format!("lib{library}.a"),
             CrateType::Dylib | CrateType::Cdylib | CrateType::ProcMacro => {
-                format!("lib{library}.so")
+                let end = self.options.platform.library_extension();
+                format!("lib{library}.{end}")
             }
         }
     }

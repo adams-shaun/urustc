@@ -26,6 +26,11 @@ pub(super) struct ModuleSymbols {
     pub(super) bindings_: OrderedMap<u32, Option<Binding>>,
     pub(super) registers_: OrderedMap<LabelName, Register>,
     pub(super) names_: OrderedMap<LabelName, u32>,
+    /// The sections in which a symbol has begun a piece for a linker that
+    /// takes objects apart at their symbols.
+    pub(super) pieces_: Vec<bool>,
+    /// Whether each symbol that other objects see begins a piece.
+    pub(super) shown_begin_: bool,
     pub(super) target_: Target,
     pub(super) _base: SymbolLookupBase,
 }

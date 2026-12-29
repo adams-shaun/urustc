@@ -7,7 +7,6 @@ use super::error::ErrorKind;
 use super::expr::Outer;
 use super::parser::{PResult, Parser};
 use super::{AsmDir, BlockFlavor, Kind, ListId, LitValue, NodeId, asm_option};
-use crate::configuration::Platform;
 use crate::lexer::{Keyword, Punct, Span, TokenKind};
 use crate::literal::IntLit;
 
@@ -453,11 +452,9 @@ impl Parser<'_> {
             let abi = match name {
                 Some(b"C" | b"system") => asm_option::CLOBBER_SYSV,
                 // (AArch64 has one ABI.)
-                Some(b"efiapi") if platform == Platform::AArch64Linux => asm_option::CLOBBER_SYSV,
-                Some(b"sysv64") if platform == Platform::X86_64Linux => asm_option::CLOBBER_SYSV,
-                Some(b"win64" | b"efiapi") if platform == Platform::X86_64Linux => {
-                    asm_option::CLOBBER_WIN64
-                }
+                Some(b"efiapi") if platform.is_arm() => asm_option::CLOBBER_SYSV,
+                Some(b"sysv64") if platform.is_x86() => asm_option::CLOBBER_SYSV,
+                Some(b"win64" | b"efiapi") if platform.is_x86() => asm_option::CLOBBER_WIN64,
                 _ => return Err(self.error_at(tok, ErrorKind::ClobberAbi)),
             };
             if abis & abi != 0 {

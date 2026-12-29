@@ -7,6 +7,7 @@
 
 use std::ops::Range;
 
+use super::macho;
 use urc_codegen_native::native_program::{
     Placement, SectionOptions, compile_placed_members, validate,
 };
@@ -15,7 +16,7 @@ use urc_common::compat::threads::Threads;
 use urc_common::target_model_h::Target;
 use urc_frontend_rust::compile::Object;
 use urc_frontend_rust::configuration::Platform;
-use urc_frontend_rust::metadata::extent::{MODULE, OBJECT, SECTION, write_number};
+use urc_frontend_rust::metadata::extent::{MACHO, MODULE, OBJECT, SECTION, write_number};
 use urc_lowir::lowir_program_h::Program;
 
 /// How a program's object is compiled.
@@ -37,6 +38,11 @@ pub fn compile(program: Program, code: Code) -> Result<Object, String> {
     let sections = SectionOptions {
         function_sections: code.sections,
         data_sections: code.sections,
+    };
+    // Apple's linker takes a section apart at each symbol.
+    let sections = match sections.supported(program.target) {
+        true => sections,
+        false => SectionOptions::default(),
     };
     // As rustc's objects call the functions of libraries.
     let placement = Placement {
@@ -75,11 +81,15 @@ const HOST: &[u8] = b"__gxx_personality_v0\0";
 /// The same length, so every string and offset stays.
 const RUST: &[u8] = b"rust_eh_personality\0\0";
 
-/// Names `rust_eh_personality` wherever the ELF `object`'s symbol names
-/// say the host's personality, the reference `DW.ref.` cell's included.
-/// Other objects of the link keep their own.
+/// Names `rust_eh_personality` wherever the `object`'s symbol names say the
+/// host's personality, the reference `DW.ref.` cell's included. Other objects
+/// of the link keep their own.
 pub fn bind_personality(object: &mut [u8]) {
-    let Some((_, names)) = Elf(object).symbols() else {
+    let names = match object.starts_with(MACHO) {
+        true => macho::names(object),
+        false => Elf(object).symbols().map(|(_, names)| names),
+    };
+    let Some(names) = names else {
         return;
     };
     let names = &mut object[names];
@@ -105,6 +115,9 @@ pub fn around(platform: Platform, metadata: &[u8], kept: bool) -> (Vec<u8>, Vec<
         Platform::X86_64Linux => 62,
         Platform::AArch64Linux => 183,
         Platform::Wasm32Wasi => return (module_before(metadata.len()), Vec::new()),
+        Platform::X86_64MacOS | Platform::AArch64MacOS => {
+            return macho::around(platform, metadata, kept);
+        }
     };
     let mut names = vec![0];
     names.extend_from_slice(SECTION.as_bytes());
@@ -163,6 +176,9 @@ pub fn content(object: &[u8]) -> Option<&[u8]> {
         let own = at == HEADER && names.strip_prefix(b"\0")?.starts_with(SECTION.as_bytes());
         return own.then_some(content);
     }
+    if object.starts_with(MACHO) {
+        return macho::content(object);
+    }
     let empty = module_before(0);
     let (before, mut rest) = object.split_at_checked(empty.len() - 2 - SECTION.len())?;
     if !empty.starts_with(before) {
@@ -202,13 +218,19 @@ fn module_before(length: usize) -> Vec<u8> {
 /// ones that it defines for others and does not hide.
 pub fn shown(object: &[u8]) -> Vec<Vec<u8>> {
     const HIDDEN: [u8; 2] = [1, 2];
-    let names = selected(object, |other| !HIDDEN.contains(&(other & 3)));
+    let names = match object.starts_with(MACHO) {
+        true => macho::definitions(object, true),
+        false => selected(object, |other| !HIDDEN.contains(&(other & 3))),
+    };
     names.into_iter().map(<[u8]>::to_vec).collect()
 }
 
 /// The names of the symbols `object` defines for others.
 pub fn definitions(object: &[u8]) -> Vec<&[u8]> {
-    selected(object, |_| true)
+    match object.starts_with(MACHO) {
+        true => macho::definitions(object, false),
+        false => selected(object, |_| true),
+    }
 }
 
 /// The definitions whose visibility `wanted` takes.

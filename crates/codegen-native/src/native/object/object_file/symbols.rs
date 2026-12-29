@@ -15,6 +15,7 @@ impl ObjectFile {
             assembly_strings: Vec::new(),
             assembly_fragments: Vec::new(),
             assembly_symbols: Vec::new(),
+            cut_by_symbols: false,
         };
         crate::compat::cpp_try!(vector::push(&mut out.strings, 0));
         crate::compat::cpp_try!(vector::push(&mut out.sections, Section::default()));

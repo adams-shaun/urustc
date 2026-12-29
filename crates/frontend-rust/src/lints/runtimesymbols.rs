@@ -232,7 +232,7 @@ impl Expected<'_> {
             C::Text => {
                 let char = match self.platform {
                     Platform::AArch64Linux => ty::U8,
-                    Platform::X86_64Linux | Platform::Wasm32Wasi => ty::I8,
+                    _ => ty::I8,
                 };
                 pointee(false) == Some(char)
             }

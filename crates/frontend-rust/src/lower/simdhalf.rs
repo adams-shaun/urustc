@@ -16,7 +16,6 @@ use super::func::Frame;
 use super::simdintrinsic::Lanes;
 use super::simdkernel::{Lowered, MATH};
 use super::{LResult, Lower, UNSUPPORTED};
-use crate::configuration::Platform;
 use crate::isa::features::{FnFeatures, Table};
 use crate::lints::linkage::HINT_AVX2;
 use crate::literal::FloatTy;
@@ -105,7 +104,7 @@ impl Lower<'_> {
         let elem = self.vector_shape(result).map_or(result, |shape| shape.0);
         // Arm's own conversions to 16 bits are written as `simd_cast`, and
         // saturate.
-        let saturating = saturating || self.platform == Platform::AArch64Linux;
+        let saturating = saturating || self.platform.is_arm();
         let single = Lanes {
             ty: Ty::F32,
             size: 4,

@@ -186,6 +186,7 @@
     "arguments of a linker for ELF files": [
       "pa30/link-arguments"
     ],
+    "functions that its C library lacks": ["pa35/functions-of-f128"],
     "two declarations of a function with different signatures": [
       "pa30/clashing-declarations"
     ]

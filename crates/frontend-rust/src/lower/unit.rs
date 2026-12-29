@@ -398,6 +398,9 @@ impl Lower<'_> {
                 self.data.static_names.insert(def, name);
                 self.published_statics.push(def);
             }
+            if self.platform.is_macos() {
+                self.data.retained.insert(def, ());
+            }
         }
         self.published_statics.sort_unstable();
         // A source core's other module-level statics, which its

@@ -1,7 +1,7 @@
 use super::{
     asm_model_h::Dialect,
     assembly_module_expand_h::ModuleExpander,
-    assembly_module_text_h::{ModuleError, ModuleErrorKind, module_lines},
+    assembly_module_text_h::{ModuleError, ModuleErrorKind, apple_statements, module_lines},
     native_asm_environment_h::EnvironmentError,
     native_asm_module_h::ModuleAssembler,
     object_file_h::ObjectFile,
@@ -129,8 +129,11 @@ pub fn compile_native_assembly(
                         Dialect::Att
                     };
                     let mut expander = ModuleExpander::with_dialect(dialect)?;
-                    let input =
-                        module_lines(&assembly_source(preprocessor, target)?, &[], &[], dialect)?;
+                    let mut text = assembly_source(preprocessor, target)?;
+                    if target == Target::AArch64MacOS {
+                        apple_statements(&mut text);
+                    }
+                    let input = module_lines(&text, &[], &[], dialect)?;
                     object.path.assign(path.as_bytes()).map_err(Failure::from)?;
                     object.architecture = describe(target).architecture;
                     let mut assembler = ModuleAssembler::new(object, target, code16gcc)?;

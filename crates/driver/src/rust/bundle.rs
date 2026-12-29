@@ -110,7 +110,7 @@ pub fn entry(platform: Platform, name: String, object: &[u8]) -> Result<Entry<'_
         parts: vec![object.into()],
         defines: match platform {
             Platform::Wasm32Wasi => urc_codegen_wasm::command::definitions(object)?,
-            Platform::X86_64Linux | Platform::AArch64Linux => (object::definitions(object).iter())
+            _ => (object::definitions(object).iter())
                 .map(|name| name.to_vec())
                 .collect(),
         },
@@ -188,7 +188,7 @@ impl Source {
         }
         let members = self.members()?.into_iter();
         let entries = members.map(|(name, member)| entry(platform, name, member));
-        archive::write(&entries.collect::<Result<Vec<_>, _>>()?)
+        archive::write(platform, &entries.collect::<Result<Vec<_>, _>>()?)
     }
 }
 

@@ -17,6 +17,8 @@ pub const RUST_MACRO_SERVER: &str = include_str!("rust/macro_server.rs");
 pub use urc_common::compat::MACRO_READS as RUST_MACRO_READS;
 /// The stand-in for the crate of the compiler's helper functions.
 pub const RUST_COMPILER_BUILTINS: &str = include_str!("rust/compiler_builtins.rs");
+/// Functions of `f128` that the C library of macOS lacks.
+pub const RUST_MATHEMATICS: &str = include_str!("rust/mathematics.rs");
 
 #[path = "wasm-freestanding/include/float.rs"]
 mod float_h;

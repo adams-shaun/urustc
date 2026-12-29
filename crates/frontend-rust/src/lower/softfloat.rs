@@ -43,7 +43,7 @@ type Computed = (Option<Operand>, u32);
 /// The boundary of a soft float: its size, and its classes, which x86-64's
 /// convention asks for, or its shape.
 fn boundary(platform: Platform, soft: Soft) -> Option<ObjAbi> {
-    let classes = platform == Platform::X86_64Linux;
+    let classes = platform.is_x86();
     let (size, classes) = match soft {
         Soft::Half if classes => (2, Classes::of(&[Classes::SSE])),
         Soft::Half => (2, Classes::shape(Element::F16, 1)),
@@ -56,6 +56,34 @@ fn boundary(platform: Platform, soft: Soft) -> Option<ObjAbi> {
         align: size as u32,
         classes,
     })
+}
+
+/// Whether the conversion `name` takes or gives an `f16` as its bits, in an
+/// integer register: Apple's runtime for x86-64 has these from before the
+/// type had registers.
+fn converts_bits(platform: Platform, name: &str) -> bool {
+    platform == Platform::X86_64MacOS
+        && matches!(name, "__extendhfsf2" | "__truncsfhf2" | "__truncdfhf2")
+}
+
+/// The type of an `f128` comparison's result. compiler-rt, which macOS has
+/// and not libgcc, gives a word.
+fn order(platform: Platform) -> Ty {
+    match platform {
+        Platform::X86_64MacOS => Ty::I64,
+        _ => Ty::I32,
+    }
+}
+
+/// What runtime function `name` passes as a `soft`.
+fn passed(platform: Platform, name: &str, soft: Soft) -> Soft {
+    match soft {
+        Soft::Half if converts_bits(platform, name) => Soft::Native(Ty::U16),
+        Soft::Native(Ty::I32) if name.ends_with("tf2") && name != "__powitf2" => {
+            Soft::Native(order(platform))
+        }
+        soft => soft,
+    }
 }
 
 /// The kernel of `f128` operator `op`; a comparison's tells its operands'
@@ -185,8 +213,8 @@ impl Lower<'_> {
 
     /// Whether comparison `name` of two `f128`s holds.
     fn quad_order(&mut self, name: &str, pred: Pred, a: Operand, b: Operand) -> Operand {
-        let order = self.soft_scalar(name, &[a, b]);
-        self.cmp(pred, Ty::I32, order, Operand::Int(0))
+        let found = self.soft_scalar(name, &[a, b]);
+        self.cmp(pred, order(self.platform), found, Operand::Int(0))
     }
 
     /// Whether `pred` holds of `f128`s `a` and `b`, in a word.
@@ -404,18 +432,30 @@ impl Lower<'_> {
     /// A call of runtime function `name` ([`SOFT_KERNELS`]): an `f16` or
     /// `f128` argument is its slot, passed whole.
     pub(super) fn soft_call(&mut self, name: &str, args: &[Operand]) -> Computed {
+        let bits;
+        let args = match args {
+            &[Operand::Slot(half)] if converts_bits(self.platform, name) => {
+                let ptr = self.slot_addr(half);
+                bits = [self.load_ptr(Ty::U16, ptr)];
+                &bits[..]
+            }
+            args => args,
+        };
         let k = (SOFT_KERNELS.iter().position(|k| k.0 == name)).expect("a function of the table");
         let sym = SYM_SOFT + k as u32;
         self.demand_proc(sym);
         self.p.args.extend_from_slice(args);
         let call = self.call_site(Operand::Sym(sym), args.len() as u32, u32::MAX, false);
-        let result = SOFT_KERNELS[k].2;
+        let result = passed(self.platform, name, SOFT_KERNELS[k].2);
         let Some(abi) = boundary(self.platform, result) else {
             let Soft::Native(ret) = result else {
                 unreachable!("a soft float has a boundary");
             };
             let dst = self.temp();
             self.emit(Inst::Call { dst, ret, call });
+            if matches!(SOFT_KERNELS[k].2, Soft::Half) {
+                return self.soft_store(ty::F16, Operand::Temp(dst));
+            }
             return (Some(Operand::Temp(dst)), NONE);
         };
         let tails = self.p.tails.len() as u32;
@@ -469,6 +509,8 @@ impl Lower<'_> {
             (None, Soft::Native(ty)) => key.push(ty as u64),
             (None, _) => {}
         };
+        let member =
+            |soft: Soft, key: &mut Vec<u64>| member(passed(self.platform, name, soft), key);
         params.iter().for_each(|&param| member(param, &mut key));
         key.push(u64::MAX);
         member(result, &mut key);
@@ -480,9 +522,11 @@ impl Lower<'_> {
 
     /// Runtime function `sym`'s declaration.
     pub(super) fn soft_kernel(&mut self, sym: Sym) {
-        let (_, params, result) = SOFT_KERNELS[(sym - SYM_SOFT) as usize];
+        let (name, params, result) = SOFT_KERNELS[(sym - SYM_SOFT) as usize];
+        let result = passed(self.platform, name, result);
         let (at, objs) = (self.p.types.len() as u32, self.p.abi_objs.len() as u32);
         for &param in params {
+            let param = passed(self.platform, name, param);
             match (boundary(self.platform, param), param) {
                 (Some(abi), _) => {
                     self.p.types.push(Ty::Obj);

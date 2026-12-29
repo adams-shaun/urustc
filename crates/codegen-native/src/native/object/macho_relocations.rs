@@ -1,5 +1,5 @@
 use super::aarch64_link_h as aarch64;
-use super::macho_encoder_h::{Address, Encoder, Placement, Symbol};
+use super::macho_encoder_h::{ADDEND, Address, Encoder, Placement, Symbol};
 use super::macho_object_writer_cpp::patch;
 use super::object_file_h::*;
 use super::target_model_h::Architecture;
@@ -7,6 +7,13 @@ use crate::compat::{
     byte_string::{ByteString, StringError},
     vector,
 };
+
+/// Whether the relocation is that of an offset within a page that a load or
+/// store scales by its size.
+fn scaled_offset(relocation: u32) -> bool {
+    use aarch64::{Ldst8Lo12, Ldst16Lo12, Ldst32Lo12, Ldst64Lo12, Ldst128Lo12};
+    [Ldst8Lo12, Ldst16Lo12, Ldst32Lo12, Ldst64Lo12, Ldst128Lo12].contains(&relocation)
+}
 
 impl Encoder<'_> {
     pub(super) fn fixup(
@@ -196,6 +203,7 @@ impl Encoder<'_> {
                 relative = true;
             }
             aarch64::AddLo12 => r#type = 4,
+            _ if scaled_offset(r.r#type) => r#type = 4,
             aarch64::GotPage => {
                 r#type = 5;
                 relative = true;
@@ -210,6 +218,9 @@ impl Encoder<'_> {
             }
             aarch64::DarwinTlvLo12 => r#type = 9,
             aarch64::GotLo12 => r#type = 6,
+            aarch64::CondBranch19 | aarch64::TestBranch14 => {
+                return self.fail(b"a conditional branch goes to a symbol that may move");
+            }
             _ => {
                 return self.fail(
                     crate::compat::cpp_try!(ByteString::concat(
@@ -221,14 +232,6 @@ impl Encoder<'_> {
                 );
             }
         }
-        if r#type != 0 && r.addend != 0 {
-            return self.fail(
-                crate::compat::cpp_try!(ByteString::from_bytes(
-                    b"unsupported arm64 instruction relocation addend",
-                ))
-                .as_bytes(),
-            );
-        }
         crate::compat::cpp_try!(self.fixup(
             (p.section, at as u32),
             self.symbol_index_[r.symbol as usize],
@@ -237,6 +240,35 @@ impl Encoder<'_> {
             relative,
             true,
         ));
+        if r#type != 0 && r.addend != 0 {
+            // Another relocation right before the instruction's own has the
+            // addend, in 24 bits with a sign, where that has its symbol. The
+            // linker takes one for an address in a page only.
+            let page = matches!(r.r#type, aarch64::AdrPrelPage21 | aarch64::AddLo12)
+                || scaled_offset(r.r#type);
+            if !page || !(-(1 << 23)..1 << 23).contains(&r.addend) {
+                return self.fail(
+                    crate::compat::cpp_try!(ByteString::from_bytes(
+                        b"unsupported arm64 instruction relocation addend",
+                    ))
+                    .as_bytes(),
+                );
+            }
+            let addend = r.addend as u32 & 0xff_ffff;
+            crate::compat::cpp_try!(self.fixup(
+                (p.section, at as u32),
+                addend,
+                ADDEND,
+                width,
+                false,
+                false,
+            ));
+            let fixups = &mut self.sections_[p.section as usize].fixups;
+            let addend = fixups.pop().expect("just appended");
+            let own = fixups.last_mut().expect("just appended");
+            crate::compat::cpp_try!(vector::push(own, addend[0]));
+            own.reverse();
+        }
         Ok(true)
     }
 

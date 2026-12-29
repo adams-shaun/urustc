@@ -10,9 +10,11 @@ use urc_frontend_rust::configuration::Platform;
 
 /// What the compiler builds for unless told, and builds macro crates for.
 /// Where it cannot compile for the system it runs on, that is Linux x86-64.
-pub const HOST: Platform = match cfg!(all(target_os = "linux", target_arch = "aarch64")) {
-    true => Platform::AArch64Linux,
-    false => Platform::X86_64Linux,
+pub const HOST: Platform = match (cfg!(target_os = "macos"), cfg!(target_arch = "aarch64")) {
+    (true, true) => Platform::AArch64MacOS,
+    (true, false) => Platform::X86_64MacOS,
+    (false, true) => Platform::AArch64Linux,
+    (false, false) => Platform::X86_64Linux,
 };
 
 /// Whether the driver can start other programs: a linker, a macro crate's

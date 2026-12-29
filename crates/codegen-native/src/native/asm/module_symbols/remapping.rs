@@ -8,7 +8,10 @@ use super::{
     backend_error_h::BackendError,
     internal_error_h::InternalError,
     native_asm_module_symbols_h::{Alias, ModuleSymbolLookup, ModuleSymbols},
-    object_file_h::{Binding, ObjectFile, Symbol, SymbolType, kAbsoluteSection, kUndefinedSection},
+    object_file_h::{
+        Binding, ObjectFile, Symbol, SymbolType, kAbsoluteSection, kCommonSection,
+        kUndefinedSection,
+    },
     target_h::Target,
     target_model_h::is_darwin,
 };
@@ -19,6 +22,28 @@ use crate::compat::{
 pub(super) fn object_string(out: &ObjectFile, offset: u32) -> &[u8] {
     let rest = &out.strings[offset as usize..];
     &rest[..rest.iter().position(|&c| c == 0).unwrap()]
+}
+
+/// The name in an object for one that assembly has. The names of an object are
+/// those of C, before which Mach-O has an underscore, unless they begin with
+/// the byte 1.
+pub(super) fn object_name(target: Target, name: &[u8]) -> Result<ByteString, Error> {
+    if !is_darwin(target) {
+        return Ok(ByteString::from_bytes(name)?);
+    }
+    match name {
+        [b'_', rest @ ..] if !rest.is_empty() => Ok(ByteString::from_bytes(rest)?),
+        _ => Ok(ByteString::concat(b"\x01", name)?),
+    }
+}
+
+/// The name that assembly has for one of an object.
+fn assembly_name(target: Target, name: &[u8]) -> Result<ByteString, Error> {
+    match name {
+        [1, rest @ ..] if is_darwin(target) => Ok(ByteString::from_bytes(rest)?),
+        _ if is_darwin(target) => Ok(ByteString::concat(b"_", name)?),
+        _ => Ok(ByteString::from_bytes(name)?),
+    }
 }
 
 fn digit(c: u8) -> bool {
@@ -43,10 +68,19 @@ impl ModuleSymbols {
             explicit_types_: OrderedMap::new(),
             registers_: OrderedMap::new(),
             numeric_labels_: OrderedMap::new(),
+            pieces_: vec![true; 2],
+            shown_begin_: false,
             _base: SymbolLookupBase,
         };
         for i in 1..out.symbols.len() {
-            let name = object_string(out, out.symbols[i].name);
+            let mut name = object_string(out, out.symbols[i].name);
+            // The same symbol as that without either.
+            if let [1, b'_', rest @ ..] = name
+                && is_darwin(target)
+                && !rest.is_empty()
+            {
+                name = rest;
+            }
             if !name.is_empty() {
                 symbols.names_.emplace_copy(name, || {
                     Ok::<_, Error>((LabelName(ByteString::from_bytes(name)?), i as u32))
@@ -85,14 +119,8 @@ impl ModuleSymbols {
             )
             .into());
         }
-        let normalized =
-            ByteString::from_bytes(if self.target_ == Target::MacOS && name[0] == b'_' {
-                &name[1..]
-            } else {
-                name
-            })
-            .map_err(ModuleError::from)?;
-        self.intern(out, normalized.as_bytes())
+        let name = object_name(self.target_, name)?;
+        self.intern(out, name.as_bytes())
     }
 
     pub(super) fn token(
@@ -112,18 +140,14 @@ impl ModuleSymbols {
     }
 
     pub(super) fn define(
-        &self,
+        &mut self,
         out: &mut ObjectFile,
         symbol: u32,
         section: u32,
         offset: u64,
     ) -> Result<(), Error> {
         if out.symbols[symbol as usize].section != kUndefinedSection {
-            let message = ByteString::concat(
-                b"duplicate module definition: ",
-                object_string(out, out.symbols[symbol as usize].name),
-            )?;
-            return Err(BackendError::from_string(message.as_bytes())?.into());
+            return Err(self.duplicate(out, symbol)?);
         }
         let entry = &mut out.symbols[symbol as usize];
         entry.section = section;
@@ -133,7 +157,58 @@ impl ModuleSymbols {
             .find(&symbol)
             .flatten()
             .unwrap_or(Binding::Local);
+        if is_darwin(self.target_) && section < kCommonSection {
+            self.define_in_piece(out, symbol, section)?;
+        }
         Ok(())
+    }
+
+    /// The linker for Mach-O may move or drop what is between two symbols.
+    /// Assembly may go on from one into the next, or have a jump between them
+    /// without a relocation. So a symbol of this object alone begins a piece
+    /// only if it is the first of a function or of the module's assembly. One
+    /// that other objects see begins a piece of the module, as it does with
+    /// LLVM: what no one uses may name what no one defines.
+    fn define_in_piece(
+        &mut self,
+        out: &mut ObjectFile,
+        symbol: u32,
+        section: u32,
+    ) -> Result<(), Error> {
+        let index = section as usize;
+        if self.pieces_.len() <= index {
+            vector::resize(&mut self.pieces_, index + 1, false)?;
+        }
+        let name = object_string(out, out.symbols[symbol as usize].name);
+        let shown = self.shown_begin_ && out.symbols[symbol as usize].binding != Binding::Local;
+        if self.pieces_[index] && !shown || name.is_empty() || name.starts_with(b"\x01L") {
+            out.symbols[symbol as usize].alternate_entry = true;
+        } else {
+            self.pieces_[index] = true;
+        }
+        Ok(())
+    }
+
+    /// Begins the code of a function in `section`.
+    pub(super) fn begin_piece(&mut self, section: u32) {
+        self.shown_begin_ = false;
+        if let Some(begun) = self.pieces_.get_mut(section as usize) {
+            *begun = false;
+        }
+    }
+
+    /// Begins the assembly of the module.
+    pub(super) fn begin_pieces(&mut self, out: &mut ObjectFile) {
+        out.cut_by_symbols = is_darwin(self.target_);
+        self.pieces_.clear();
+        self.shown_begin_ = true;
+    }
+
+    fn duplicate(&self, out: &ObjectFile, symbol: u32) -> Result<Error, Error> {
+        let name = object_string(out, out.symbols[symbol as usize].name);
+        let name = assembly_name(self.target_, name)?;
+        let message = ByteString::concat(b"duplicate module definition: ", name.as_bytes())?;
+        Ok(BackendError::from_string(message.as_bytes())?.into())
     }
 
     pub(super) fn bind(
@@ -178,9 +253,18 @@ impl ModuleSymbols {
         (self.names_.find_ref_by(|key| key.0.as_bytes().cmp(name))).copied()
     }
 
-    pub(super) fn defined(&self, out: &ObjectFile, name: &[u8]) -> bool {
-        self.find(name)
-            .is_some_and(|id| out.symbols[id as usize].section != kUndefinedSection)
+    /// Whether there is a definition of a name that assembly for `target` has.
+    pub(super) fn defined(&self, out: &ObjectFile, target: Target, name: &[u8]) -> bool {
+        let id = match name {
+            [b'_', rest @ ..] if is_darwin(target) && !rest.is_empty() => self.find(rest),
+            _ if is_darwin(target) => {
+                let name = || [1].iter().chain(name);
+                let found = |key: &LabelName| key.0.as_bytes().iter().cmp(name());
+                self.names_.find_ref_by(found).copied()
+            }
+            _ => self.find(name),
+        };
+        id.is_some_and(|id| out.symbols[id as usize].section != kUndefinedSection)
     }
 
     pub(super) fn define_register_alias(
@@ -213,9 +297,8 @@ impl ModuleSymbols {
         value: u64,
     ) -> Result<(), Error> {
         if !self.registers_.is_empty() {
-            let name =
-                ByteString::from_bytes(object_string(out, out.symbols[symbol as usize].name))?;
-            self.remove_register_alias(name.as_bytes());
+            let name = object_string(out, out.symbols[symbol as usize].name);
+            self.remove_register_alias(assembly_name(self.target_, name)?.as_bytes());
         }
         let entry = &mut out.symbols[symbol as usize];
         if entry.section == kAbsoluteSection {
@@ -234,9 +317,8 @@ impl ModuleSymbols {
         addend: i64,
     ) -> Result<(), Error> {
         if !self.registers_.is_empty() {
-            let name =
-                ByteString::from_bytes(object_string(out, out.symbols[symbol as usize].name))?;
-            self.remove_register_alias(name.as_bytes());
+            let name = object_string(out, out.symbols[symbol as usize].name);
+            self.remove_register_alias(assembly_name(self.target_, name)?.as_bytes());
         }
         vector::push(
             &mut self.aliases_,
@@ -397,16 +479,12 @@ impl ModuleSymbols {
         if entry.section == kUndefinedSection && !self.aliases_.iter().any(|a| a.symbol == symbol) {
             return Ok(());
         }
-        let message = ByteString::concat(
-            b"duplicate module definition: ",
-            object_string(out, entry.name),
-        )?;
-        Err(BackendError::from_string(message.as_bytes())?.into())
+        Err(self.duplicate(out, symbol)?)
     }
 
     /// Resolves the aliases. Returns, by their symbols, those that stand for a
     /// symbol of another object, which only relocations can name.
-    pub(super) fn finish(&self, out: &mut ObjectFile) -> Result<Vec<Alias>, Error> {
+    pub(super) fn finish(&mut self, out: &mut ObjectFile) -> Result<Vec<Alias>, Error> {
         self.numeric_labels_.try_for_each_entry(|name, label| {
             if label.pending != 0 {
                 let message = ByteString::concat(b"undefined forward label ", name.0.as_bytes())?;
@@ -420,11 +498,7 @@ impl ModuleSymbols {
             if out.symbols[symbol as usize].section != kUndefinedSection
                 || !pending.emplace_with(symbol, || Ok::<_, Error>(i))?
             {
-                let message = ByteString::concat(
-                    b"duplicate module definition: ",
-                    object_string(out, out.symbols[symbol as usize].name),
-                )?;
-                return Err(BackendError::from_string(message.as_bytes())?.into());
+                return Err(self.duplicate(out, symbol)?);
             }
         }
         let mut active = BitVector::new();
@@ -514,14 +588,7 @@ impl SymbolLookup for ModuleSymbolLookup<'_> {
     }
 
     fn interposable(&self, name: &ByteString) -> Result<bool, ModuleError> {
-        let bytes = name.as_bytes();
-        let normalized = ByteString::from_bytes(
-            if self.0.target_ == Target::MacOS && bytes.first() == Some(&b'_') {
-                &bytes[1..]
-            } else {
-                bytes
-            },
-        )?;
+        let normalized = object_name(self.0.target_, name.as_bytes())?;
         let Some(&id) = self
             .0
             .names_

@@ -1,6 +1,6 @@
 # Integrating Rust into urustc
 
-The [frontend-rust](../crates/frontend-rust/) crate compiles Rust 1.101.0 for Linux on x86-64 and Arm64 and for WASI Preview 1, and `urustc` takes the options of rustc. It began as a separate project, v1opus. This page records what was imported, where its parts live now, which decisions shape them and how the result is checked. The [course](../assignments/rustgm.md) is the contract. For the other two targets the evidence is the lessons [rust-aarch64](../assignments/rust-aarch64/README.md) and [rust-wasi](../assignments/rust-wasi/README.md), which also run the programs of all other lessons there. Other targets need their own.
+The [frontend-rust](../crates/frontend-rust/) crate compiles Rust 1.101.0 for Linux and macOS on x86-64 and Arm64 and for WASI Preview 1, and `urustc` takes the options of rustc. It began as a separate project, v1opus. This page records what was imported, where its parts live now, which decisions shape them and how the result is checked. The [course](../assignments/rustgm.md) is the contract. For the other targets the evidence is the lessons [rust-aarch64](../assignments/rust-aarch64/README.md), [rust-wasi](../assignments/rust-wasi/README.md) and [rust-macos](../assignments/rust-macos/README.md), which also run the programs of all other lessons there. Other targets need their own.
 
 ## What was imported
 
@@ -93,6 +93,7 @@ Keep renames separate from changes in behavior so that a regression can be bisec
 * The lint `unused_unsafe` is not reported.
 * A module for WASI may contain `v128` instructions whether or not the program enables `simd128`, so the host needs them. `cfg(target_feature = "simd128")` still follows the options, as in rustc. A panic always aborts, and `asm!` takes empty templates only. `-C link-arg` takes `-z stack-size=N` and `--export NAME`.
 * The WASI package's `urustc.wasm` links programs for WASI. For Linux it writes libraries, metadata and LowIR only: a WASI command cannot start other programs, so it refuses to link a program, a `cdylib` or a `proc-macro` crate there, and to expand a procedural macro. It can address 4 GB: initialized data beyond that is refused too. See [Compile Rust](wasm.md#compile-rust).
+* The C library of macOS has no mathematical functions of `f128`. Those of urustc have the precision of `f64`. A compiler that runs on macOS cannot reach the job server of Cargo, so it uses one thread in a Cargo build. It also cannot tell what a procedural macro reads, so it [does not reuse](incremental-builds.md) a unit that uses one.
 
 Report a missing capability instead of weakening an expectation.
 

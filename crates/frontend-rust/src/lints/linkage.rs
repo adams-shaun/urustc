@@ -46,6 +46,8 @@ pub const STRING: &str = "linkage attribute requires a string literal";
 pub const SPELLING: &str = "external symbol spelling must be nonempty and NUL-free";
 pub const OWNERSHIP: &str = "linkage attribute does not match declaration ownership";
 pub const SECTION: &str = "`link_section` may not contain null characters";
+pub const MACHO_SECTION: &str = "invalid Mach-O section specifier: it requires a segment and a \
+     section, separated by a comma, such as `__TEXT,__cstring`";
 pub const NAKED_SECTION: &str =
     "the section of a naked function must be a name as an assembler reads it";
 pub const CUSTOM_SECTION: &str = "a custom section of this name is written by the linker";
@@ -281,6 +283,11 @@ pub fn section(
     };
     if name.contains('\0') {
         return error(SECTION);
+    }
+    // (The rest of a specifier is read where the object is written.)
+    let section = name.split(',').nth(1).unwrap_or_default();
+    if state.config.platform.is_macos() && !(1..=16).contains(&section.trim().len()) {
+        return error(MACHO_SECTION);
     }
     let is_static = item_owner && linter.k.defs[def as usize].kind == DefKind::Static;
     // The functions of a WebAssembly module are all in one section.

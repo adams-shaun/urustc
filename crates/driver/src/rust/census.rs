@@ -89,7 +89,7 @@ pub const PRINT: &[(&str, Class)] = &[
     ("code-models", Rejected),
     ("crate-name", Accepted),
     ("crate-root-lint-levels", Unstable),
-    ("deployment-target", Rejected),
+    ("deployment-target", Accepted),
     ("file-names", Accepted),
     ("host-tuple", Accepted),
     ("link-args", Accepted),

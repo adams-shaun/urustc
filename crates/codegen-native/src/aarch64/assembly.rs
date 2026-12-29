@@ -5,7 +5,9 @@ use super::aarch64_selector_h::Selector;
 use super::allocation_cpp::Error;
 use super::asm_model_h::*;
 use super::assembly_module_expand_h::UnknownNames;
-use super::assembly_module_text_h::{ModuleErrorKind, append_symbol_use, module_lines};
+use super::assembly_module_text_h::{
+    ModuleErrorKind, append_symbol_use, apple_statements, module_lines,
+};
 use super::assembly_parser_h::SymbolUse;
 use super::elf_format_h::get_le;
 use super::lowir_assembly_h::{AssemblyGlobal, AssemblyModule, AssemblyTemplate};
@@ -20,7 +22,7 @@ use super::native_asm_inline_module_h::{
     InlineAssemblyModule, build_inline_module, build_inline_variants,
 };
 use super::object_file_h::{AssemblyFragment, ObjectFile, SectionKind};
-use super::target_model_h::Target;
+use super::target_model_h::{Target, is_darwin};
 use crate::compat::{
     byte_string::{ByteString, StringError},
     decimal,
@@ -655,6 +657,14 @@ fn assemble_inline(
     target: Target,
     stack_changes: Option<&mut Vec<i32>>,
 ) -> Result<InplaceShared<InlineAssemblyModule>, Error> {
+    let mut apple = ByteString::new();
+    let source = if is_darwin(target) {
+        apple.append(source.as_bytes())?;
+        apple_statements(&mut apple);
+        &apple
+    } else {
+        source
+    };
     let assembled = (|| -> Result<InplaceShared<InlineAssemblyModule>, EnvironmentError> {
         let mut expander = environment.snapshot(program, prefix)?;
         let mut lines = module_lines(source, uses, &[], Dialect::AArch64)?;

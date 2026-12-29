@@ -35,6 +35,8 @@ pub fn write_program(program: &Program, out: &mut impl Write) -> io::Result<()> 
         Platform::X86_64Linux => None,
         Platform::AArch64Linux => Some("target aarch64 1"),
         Platform::Wasm32Wasi => Some("target wasi 1"),
+        Platform::X86_64MacOS => Some("target macos 1"),
+        Platform::AArch64MacOS => Some("target arm64_macos 1"),
     };
     if let Some(profile) = profile {
         w.push(profile);
@@ -519,7 +521,10 @@ impl<W: Write> Writer<'_, '_, W> {
             (exported && !g.declare, "linkage=c"),
             (g.weak || linkage.is_some(), "binding=weak"),
             (linkage == Some(Definition::Replaceable), "replaceable=yes"),
-            (linkage == Some(Definition::Merged), "object_root=yes"),
+            (
+                linkage == Some(Definition::Merged) || self.p.retained.contains_key(&id),
+                "object_root=yes",
+            ),
             (internal, "binding=internal"),
             (g.thread_local, "storage=thread_local"),
             (custom, "storage=metadata, object_root=yes"),

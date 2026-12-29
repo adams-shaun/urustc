@@ -12,7 +12,7 @@
 //! each comma-separated name is one request, reported at its element.
 
 use crate::attr::AttrInput;
-use crate::configuration::Platform;
+use crate::configuration::{Platform, Processor};
 use crate::lexer::{Punct, TokenKind};
 use crate::tree::{Delim, Forest, NodeKind};
 use std::sync::OnceLock;
@@ -360,10 +360,10 @@ impl Table {
     }
 
     fn rows(self) -> &'static [Row] {
-        match self.0 {
-            Platform::X86_64Linux => X86,
-            Platform::AArch64Linux => AARCH64,
-            Platform::Wasm32Wasi => WASM,
+        match self.0.processor() {
+            Processor::X86_64 => X86,
+            Processor::AArch64 => AARCH64,
+            Processor::Wasm32 => WASM,
         }
     }
 
@@ -373,6 +373,29 @@ impl Table {
     pub fn usual(self) -> Features {
         const X86_64: Features = Features::named(X86, &["fxsr", "sse", "sse2", "x87"]);
         const ARM64: Features = Features::named(AARCH64, &["neon", "outline-atomics"]);
+        const PENRYN: Features = Features::named(
+            X86,
+            &[
+                "cmpxchg16b",
+                "fxsr",
+                "lahfsahf",
+                "sse",
+                "sse2",
+                "sse3",
+                "sse4.1",
+                "ssse3",
+                "x87",
+            ],
+        );
+        const APPLE_M1: Features = Features::named(
+            AARCH64,
+            &[
+                "aes", "crc", "dit", "dotprod", "dpb", "dpb2", "fcma", "fhm", "flagm", "flagm2",
+                "fp16", "frintts", "jsconv", "lor", "lse", "lse2", "neon", "paca", "pacg", "pan",
+                "pmuv3", "ras", "rcpc", "rcpc2", "rdm", "sb", "sha2", "sha3", "ssbs", "v8.1a",
+                "v8.2a", "v8.3a", "v8.4a", "vh",
+            ],
+        );
         const MODULE: Features = Features::named(
             WASM,
             &[
@@ -388,6 +411,8 @@ impl Table {
             Platform::X86_64Linux => X86_64,
             Platform::AArch64Linux => ARM64,
             Platform::Wasm32Wasi => MODULE,
+            Platform::X86_64MacOS => PENRYN,
+            Platform::AArch64MacOS => APPLE_M1,
         }
     }
 
@@ -616,7 +641,7 @@ mod tests {
 
     #[test]
     fn supported_names_are_unique_and_non_forbidden() {
-        for (platform, known) in Platform::ALL.into_iter().zip([79, 93, 15]) {
+        for (platform, known) in Platform::ALL.into_iter().zip([79, 93, 15, 79, 93]) {
             let table = Table::of(platform);
             assert!(table.rows().len() <= 128);
             let mut names: Vec<&str> = table.supported_names().chain(["crt-static"]).collect();

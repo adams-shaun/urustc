@@ -67,6 +67,8 @@ pub fn state_with_threads(
             Platform::X86_64Linux => Target::Linux,
             Platform::AArch64Linux => Target::AArch64Linux,
             Platform::Wasm32Wasi => Target::Wasi,
+            Platform::X86_64MacOS => Target::MacOS,
+            Platform::AArch64MacOS => Target::AArch64MacOS,
         };
         // A program without a profile is x86-64's.
         empty.explicit_target = program.platform != Platform::X86_64Linux;
@@ -218,7 +220,7 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         {
             facts.flags |= linkage_flag(linkage).0;
         }
-        if custom {
+        if custom || p.retained.contains_key(&id) {
             facts.flags |= ir::SF_OBJECT_ROOT.0;
         }
         if !g.declare && p.global_exports.contains_key(&id) {
@@ -397,6 +399,9 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
             && let Some(linkage) = linkage
         {
             facts.flags |= linkage_flag(linkage).0;
+        }
+        if p.hidden && !f.declare && facts.binding != ir::SBM_INTERNAL {
+            facts.visibility = ir::SV_HIDDEN;
         }
         facts.linkage = match library {
             true => ir::LLM_C,

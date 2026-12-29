@@ -291,6 +291,8 @@ pub struct Data {
     pub(super) static_names: FxMap<u32, String>,
     /// The exported ones among them.
     pub(super) exported: FxMap<u32, ()>,
+    /// The `#[used]` ones, where an object says so to every linker.
+    pub(super) retained: FxMap<u32, ()>,
     /// Per linker name, its global: foreign statics naming one symbol,
     /// or an exported static's, share it.
     by_name: FxMap<String, u32>,
@@ -639,6 +641,9 @@ impl Lower<'_> {
             self.p.symbols.globals.push(name);
             if self.data.exported.contains_key(&def) {
                 self.p.global_exports.insert(id, ());
+            }
+            if self.data.retained.contains_key(&def) {
+                self.p.retained.insert(id, ());
             }
             match self.p.linkages.get(&def) {
                 Some(Definition::Elsewhere) => {

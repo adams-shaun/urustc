@@ -6,7 +6,9 @@
 //!   and Rust's has no `errno` to set;
 //! - so are rounding down, up, toward zero and to even where the platform
 //!   has instructions for them. On WebAssembly this is a must: the library
-//!   defines `floor` itself by this intrinsic;
+//!   defines `floor` itself by this intrinsic. On x86-64 a function has
+//!   them that enables SSE4.1, as every one does on macOS, whose C library
+//!   has no `roundeven`;
 //! - so is the fused multiply-add where the function's processor has one;
 //! - other rounding, fused multiply-add, exponential, logarithm, power and
 //!   sine/cosine kernels call their C library function
@@ -37,7 +39,6 @@ use super::ahead::Want;
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
 use crate::bodies::Rvalue;
-use crate::configuration::Platform;
 use crate::literal::FloatTy;
 use crate::lowered::{
     BinOp, FLOAT_KERNELS, Inst, LitKind, Operand, Pred, SYM_FLOAT, Sym, Term, Ty, UnOp, VecOp,
@@ -145,9 +146,7 @@ impl Lower<'_> {
         }
         match (name, operands) {
             ("sqrtf32" | "sqrtf64", &[a]) => return Some(self.unary_op(UnOp::Sqrt, ty, a)),
-            ("fmaf32" | "fmaf64", &[a, b, c])
-                if self.platform == Platform::AArch64Linux || self.enables("fma") =>
-            {
+            ("fmaf32" | "fmaf64", &[a, b, c]) if self.platform.is_arm() || self.enables("fma") => {
                 return Some(self.fused(ty, ty == Ty::F64, [a, b, c]));
             }
             _ => {}

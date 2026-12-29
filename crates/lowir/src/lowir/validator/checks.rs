@@ -687,12 +687,9 @@ impl<'a> Validator<'a> {
             if let Some(problem) = self.section_problem(symbol) {
                 return Ok(self.fail(problem, symbol.name));
             }
-            if function
-                && metadata.section != 0
-                && target::describe(self.program_.target).object_format != target::ObjectFormat::Elf
-            {
+            if function && metadata.section != 0 && target::is_wasm(self.program_.target) {
                 return Ok(self.fail(
-                    c"function section metadata requires an ELF target",
+                    c"a function's section requires a target with ELF or Mach-O objects",
                     symbol.name,
                 ));
             }

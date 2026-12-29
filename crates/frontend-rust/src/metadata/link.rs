@@ -24,6 +24,8 @@ pub enum When {
 pub struct NativeLibrary {
     pub name: String,
     pub is_static: bool,
+    /// A framework of macOS.
+    pub is_framework: bool,
     /// Not a library: its name is an argument for the linker (`link-arg`).
     pub is_argument: bool,
     /// Its name is a file's.
@@ -41,6 +43,11 @@ pub struct NativeLibrary {
 }
 
 impl NativeLibrary {
+    /// Whether another byte of a crate's metadata tells more of it.
+    fn is_rare(&self) -> bool {
+        self.is_framework || self.when != When::Always
+    }
+
     /// Whether it is for a program that has the C library in it, if
     /// `static_c`, or for one that has not.
     pub fn is_for(&self, static_c: bool) -> bool {
@@ -161,9 +168,9 @@ impl Link {
                 | u8::from(library.unbundled) << 4
                 | u8::from(library.export_symbols) << 5
                 | u8::from(library.is_argument) << 6
-                | u8::from(library.when != When::Always) << 7);
-            if library.when != When::Always {
-                w.u8(library.when as u8);
+                | u8::from(library.is_rare()) << 7);
+            if library.is_rare() {
+                w.u8(library.when as u8 | u8::from(library.is_framework) << 4);
             }
         }
         w.u32(self.exports.len() as u32);
@@ -189,17 +196,17 @@ impl Link {
         for _ in 0..n {
             let name = r.str()?.to_owned();
             let bits = r.u8()?;
-            let when = match bits & 128 != 0 {
-                false => When::Always,
-                true => match r.u8()? {
-                    1 => When::Static,
-                    2 => When::Shared,
-                    _ => return Err(Malformed("invalid metadata native library")),
-                },
+            let more = if bits & 128 != 0 { r.u8()? } else { 0 };
+            let when = match more & 15 {
+                0 => When::Always,
+                1 => When::Static,
+                2 => When::Shared,
+                _ => return Err(Malformed("invalid metadata native library")),
             };
             libraries.push(NativeLibrary {
                 name,
                 is_static: bits & 1 != 0,
+                is_framework: more & 16 != 0,
                 verbatim: bits & 2 != 0,
                 whole_archive: bits & 4 != 0,
                 as_needed: bits & 8 != 0,

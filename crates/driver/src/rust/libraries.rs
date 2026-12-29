@@ -16,8 +16,10 @@ use urc_frontend_rust::names::{FxMap, FxSet};
 /// The disambiguator of the sysroot's crates but `core`.
 pub const HOSTED: &str = "hosted";
 
-/// The extension of a macro crate's host, rustc's for its library.
-const HOST: &str = "so";
+/// The extensions of shared libraries, Linux's and macOS's. A macro crate's
+/// host has that of its library for rustc, whichever platform its client is
+/// for.
+const SHARED: [&str; 2] = ["so", "dylib"];
 
 /// The linkable files that `--extern NAME=PATH` names for one crate. A link
 /// takes no others for it.
@@ -229,7 +231,7 @@ pub fn graph(
         let found = search.find(id, "rmeta");
         found
             .or_else(|| search.find(id, "rlib"))
-            .or_else(|| search.find(id, HOST))
+            .or_else(|| SHARED.iter().find_map(|end| search.find(id, end)))
             .ok_or_else(|| match id.disambiguator == HOSTED && own.is_file() {
                 true => format!(
                     "found crate `{}` compiled by an incompatible version of the sysroot, which `{dependent}` depends on",
@@ -252,7 +254,7 @@ pub fn graph(
 fn locate(search: &mut Search<'_>, name: &str) -> Result<PathBuf, String> {
     let platform = search.platform;
     let mut found: Vec<(PathBuf, Identity)> = Vec::new();
-    for extension in ["rlib", "rmeta", HOST] {
+    for extension in ["rlib", "rmeta"].into_iter().chain(SHARED) {
         for path in search.files(name, extension, true) {
             let Ok(id) = Artifact::identify(path, platform) else {
                 continue;
@@ -414,7 +416,7 @@ impl IdentityIndex {
             .filter(|path| {
                 path.extension()
                     .and_then(|e| e.to_str())
-                    .is_some_and(|e| e == "rlib" || e == HOST)
+                    .is_some_and(|e| e == "rlib" || SHARED.contains(&e))
             })
             .collect();
         paths.sort_unstable();
@@ -536,7 +538,7 @@ fn resolve_candidates(
             }
         }
         if cand.rlib.is_none() || prefer_dynamic {
-            let beside_so = krate.path.with_extension(HOST);
+            let beside_so = krate.path.with_extension(set.platform.library_extension());
             if cand.dylib.is_none()
                 && let Some(p) =
                     probe_match(&beside_so).filter(|p| p.container == Container::Object)

@@ -139,6 +139,7 @@ For example, [aarch64](../validation/suite/aarch64/) covers both Linux and Apple
 | [rust-incremental-builds](../validation/suite/rust-incremental-builds/) | [urustc](rust-incremental-builds/README.md) | Incremental builds |
 | [rust-aarch64](../validation/suite/rust-aarch64/) | [urustc](rust-aarch64/README.md) | Rust for Arm64 Linux |
 | [rust-wasi](../validation/suite/rust-wasi/) | [urustc](rust-wasi/README.md) | Rust for WASI |
+| [rust-macos](../validation/suite/rust-macos/) | [urustc](rust-macos/README.md) | Rust for macOS |
 | [rust-frontend-acceptance](../validation/suite/rust-frontend-acceptance/) | [RustGM PA46](rust-frontend-acceptance/README.md) | Frontend acceptance and self-hosting |
 
 <!-- features:end -->

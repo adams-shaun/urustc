@@ -57,7 +57,7 @@ use super::consteval::Value;
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
 use crate::bodies::Rvalue;
-use crate::configuration::Platform;
+use crate::configuration::Processor;
 use crate::lowered::{
     AsmDialect, AsmOperand, AsmPiece, AsmRegs, InlineAsm, Inst, Operand, Ty, XMM,
 };
@@ -122,7 +122,7 @@ impl Lower<'_> {
             return Err(self.error(frame, node, UNSUPPORTED));
         };
         let (options, block_operands) = (block.options, block.operands.clone());
-        let arm = self.platform == Platform::AArch64Linux;
+        let arm = self.platform.is_arm();
         let out = match self.repr_at(frame, result, node)? {
             Repr::Zero => NONE,
             Repr::Obj { size, align, .. } => self.obj_slot(size, align),
@@ -209,7 +209,7 @@ impl Lower<'_> {
         if !never {
             clobbers |= match arm {
                 true => {
-                    arm::abi_clobbers(options, &block_operands, &mut operands);
+                    arm::abi_clobbers(options, self.platform, &block_operands, &mut operands);
                     0
                 }
                 false => abi_clobbers(options, &block_operands, &mut operands),
@@ -387,10 +387,10 @@ impl Lower<'_> {
                 return Err(self.error(frame, node, UNSUPPORTED));
             }
         };
-        let classes = match self.platform {
-            Platform::X86_64Linux => operand_regs(o.reg),
-            Platform::AArch64Linux => arm::operand_regs(o.reg),
-            Platform::Wasm32Wasi => None,
+        let classes = match self.platform.processor() {
+            Processor::X86_64 => operand_regs(o.reg),
+            Processor::AArch64 => arm::operand_regs(o.reg),
+            Processor::Wasm32 => None,
         };
         let Some((regs, vector, clobber)) = classes else {
             return Err(self.error(frame, node, UNSUPPORTED));
@@ -537,7 +537,7 @@ impl Lower<'_> {
     /// bits, or in a vector register those of a word that can move there.
     fn half_word(&self, t: TyId, vector: bool) -> Option<Ty> {
         let half = super::wide_float_ty(t) == Some(crate::literal::FloatTy::F16);
-        (half && self.platform == Platform::X86_64Linux).then_some(match vector {
+        (half && self.platform.is_x86()).then_some(match vector {
             true => Ty::U32,
             false => Ty::U16,
         })
@@ -574,9 +574,7 @@ impl Lower<'_> {
             .pieces
             .iter()
             .filter_map(|piece| match piece {
-                &typed_asm::AsmPiece::Use { operand, modifier }
-                    if self.platform == Platform::AArch64Linux =>
-                {
+                &typed_asm::AsmPiece::Use { operand, modifier } if self.platform.is_arm() => {
                     let reg = block_operands.get(operand as usize).map(|o| o.reg);
                     Some(AsmPiece::Use {
                         operand: at.get(operand as usize).copied().unwrap_or(operand),
@@ -732,7 +730,7 @@ impl Lower<'_> {
     /// operands). The bytes of vector type `t` held by storage (16, 32 or
     /// 64).
     fn asm_bytes(&self, frame: Frame, t: TyId, node: u32) -> LResult<u8> {
-        let arm = self.platform == Platform::AArch64Linux;
+        let arm = self.platform.is_arm();
         match self.repr_at(frame, t, node)? {
             Repr::Obj { size, .. } if arm && matches!(size, 2 | 8) => Ok(size as u8),
             Repr::Obj { size, .. } if matches!(size, 16 | 32 | 64) => Ok(size as u8),
@@ -742,7 +740,7 @@ impl Lower<'_> {
     }
 
     fn asm_value(&self, frame: Frame, t: TyId, vector: bool, node: u32) -> LResult<Option<Ty>> {
-        let arm = self.platform == Platform::AArch64Linux;
+        let arm = self.platform.is_arm();
         match (self.repr_at(frame, t, node)?, vector) {
             (Repr::Scalar(ty), false) => Ok(Some(ty)),
             (Repr::Scalar(Ty::Ptr), true) => Ok(Some(Ty::I64)),

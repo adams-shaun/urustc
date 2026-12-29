@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "aarch64-apple-darwin",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/weak/hooks.rs": "fc1dc8e3304243d8e25abd4e26181f2e94fd1c95bba1a59d9dc0bc0fc632e22f",
+    "spec/weak/main.rs": "2e49e1a73a080ee77f4847903b49a02a6fe98174235290927149fe1a8ba6c7c6"
+  },
+  "guests": [
+    {
+      "name": "hooks",
+      "edition": "2024",
+      "source": "spec/weak/hooks.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/weak/main.rs"
+    }
+  ],
+  "rustc_bootstrap": true,
+  "stdout": "20 [70, 80] 4\nSome(0) true\n"
+}
