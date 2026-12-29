@@ -148,6 +148,11 @@ In a function that enables `f16c`, use its instruction for four or eight
 lanes to or from `f32`. [Compute each lane](../../validation/suite/rust-target-features/tests/spec/hosted-half-arithmetic/main.rs)
 as a single `f16`, and round each step of an ordered sum or product.
 
+The inputs of a block [arrive at once](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-inputs-in-a-cycle/main.rs).
+With `in("rsi") a, in("rdi") b, in("r10") d` in a function that has `a` in RDI
+and `b` in RSI, the first two change places. If your compiler does that through
+R10, it has to load `d` afterwards.
+
 Vector registers of `asm!` also hold [128-bit integers](../../validation/suite/rust-target-features/tests/spec/hosted-wide-assembly-operands/main.rs)
 since Rust 1.99. A general register has no form for them.
 

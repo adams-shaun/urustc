@@ -458,7 +458,9 @@ impl<'q> Selecting<'q> {
                     initialized |= bit;
                 }
             }
-            cpp_try!(self.parallel_moves(None));
+            if !cpp_try!(self.install_assembly_inputs()) {
+                return Ok(false);
+            }
             cpp_try!(self.emit_assembly_effect(inst, owner, 0));
             for (i, destination_entry) in destinations[..definition.operand_count as usize]
                 .iter()

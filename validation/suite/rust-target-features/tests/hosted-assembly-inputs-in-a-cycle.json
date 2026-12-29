@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-assembly-inputs-in-a-cycle/main.rs",
+  "source_sha256": "e1cb64a5ecbc437bdaeb526f94f720b09a66e56bcb382de86e0a6ef62b7d2e0c",
+  "stdout": "4812\n16\n(2213609288845146193, 92)\n"
+}

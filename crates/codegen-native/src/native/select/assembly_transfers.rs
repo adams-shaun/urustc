@@ -239,7 +239,9 @@ impl<'q> Selecting<'q> {
         for &movement in inputs.iter().flatten() {
             cpp_try!(vector::push(&mut self.state_.moves_, movement));
         }
-        cpp_try!(self.parallel_moves(None));
+        if !cpp_try!(self.install_assembly_inputs()) {
+            return Ok(false);
+        }
         cpp_try!(self.emit_assembly_effect(inst, owner, 0));
         for result in &results {
             cpp_try!(self.assembly_result(wide, result.r#type, result.reg, result.place));
@@ -250,6 +252,40 @@ impl<'q> Selecting<'q> {
         while mask != 0 {
             self.release(mask.trailing_zeros() as Reg);
             mask &= mask - 1;
+        }
+        Ok(true)
+    }
+
+    /// Emits the pending moves, each of which installs an input of a block in
+    /// its register. A cycle of general registers is broken through the
+    /// scratch register, so an input that belongs there comes behind all
+    /// others. `false`, with nothing emitted, when these overwrite what it is
+    /// read from.
+    pub(super) fn install_assembly_inputs(&mut self) -> Result<bool, Error> {
+        let scratch = Operand::make_reg(self.state_.select_scratch_);
+        let moves = &mut self.state_.moves_;
+        let Some(at) = moves.iter().position(|movement| movement.dst == scratch) else {
+            cpp_try!(self.parallel_moves(None));
+            return Ok(true);
+        };
+        let last = moves.remove(at);
+        let overwritten = |reg: Reg| {
+            (moves.iter()).any(|other| {
+                other.dst == Operand::make_reg(reg) && (other.address || other.src != other.dst)
+            })
+        };
+        let read = match last.src.kind {
+            OperandKind::Reg => [last.src.reg, kNoReg],
+            OperandKind::Mem => [last.src.reg, last.src.index],
+            _ => [kNoReg; 2],
+        };
+        if read.iter().any(|&reg| reg != kNoReg && overwritten(reg)) {
+            moves.clear();
+            return Ok(false);
+        }
+        cpp_try!(self.parallel_moves(None));
+        if last.address || last.src != last.dst {
+            cpp_try!(self.emit_move(last));
         }
         Ok(true)
     }

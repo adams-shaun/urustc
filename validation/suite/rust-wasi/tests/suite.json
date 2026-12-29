@@ -9,6 +9,7 @@
       "pa27/asm-labels",
       "pa30/assembly-section-names",
       "pa42/assembly-address-scales",
+      "pa42/assembly-inputs-in-a-cycle",
       "pa42/assembly-labels",
       "pa42/assembly-later-values",
       "pa42/assembly-directives",

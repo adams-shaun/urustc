@@ -209,6 +209,12 @@ Neither function then uses its frame. A block with a memory operand, or with
 a result whose address lies in a register that the block writes, may still
 copy its operands to the frame.
 
+A parallel move needs a register of its own when two inputs change places. A
+block can name that register too, as `536-assembly-inputs-in-a-cycle` does
+with `r10`: its input must not be in place before the cycle is broken. Move it
+behind all others, and keep the copies in the frame when one of the others
+overwrites the register that it comes from.
+
 In `524-assembly-result-slots` at O3, the results go to local variables. The
 address of a frame slot that a block writes to needs no register, as at a
 store, so it cannot be in one of the block's own. `turned` then has no slot
