@@ -1923,6 +1923,81 @@ fn same_head(
             | (_, TyKind::Param { .. } | TyKind::Projection { .. } | TyKind::Opaque { .. }) => {
                 continue;
             }
+            (TyKind::Never, TyKind::Never) => continue,
+            (TyKind::Prim(a), TyKind::Prim(b)) if a == b => continue,
+            (TyKind::Foreign { def: a }, TyKind::Foreign { def: b }) if a == b => continue,
+            (
+                TyKind::ConstParam {
+                    def: a, index: ia, ..
+                },
+                TyKind::ConstParam {
+                    def: b, index: ib, ..
+                },
+            ) if (a, ia) == (b, ib) => continue,
+            (
+                TyKind::ConstValue { ty: ta, value: va },
+                TyKind::ConstValue { ty: tb, value: vb },
+            ) if types.value(va) == rt.value(vb) => {
+                stack.push((ta, tb));
+                continue;
+            }
+            (
+                TyKind::Array {
+                    elem: a,
+                    len_lo: la,
+                    len_hi: ha,
+                },
+                TyKind::Array {
+                    elem: b,
+                    len_lo: lb,
+                    len_hi: hb,
+                },
+            ) if (la, ha) == (lb, hb) => {
+                stack.push((a, b));
+                continue;
+            }
+            (TyKind::ArrayN { elem: a, len: la }, TyKind::ArrayN { elem: b, len: lb }) => {
+                stack.extend([(a, b), (la, lb)]);
+                continue;
+            }
+            (TyKind::Slice(a), TyKind::Slice(b)) => {
+                stack.push((a, b));
+                continue;
+            }
+            (
+                TyKind::Pointer {
+                    mutable: ma,
+                    pointee: a,
+                },
+                TyKind::Pointer {
+                    mutable: mb,
+                    pointee: b,
+                },
+            ) if ma == mb => {
+                stack.push((a, b));
+                continue;
+            }
+            (
+                TyKind::Reference {
+                    mutable: ma,
+                    referent: a,
+                    ..
+                },
+                TyKind::Reference {
+                    mutable: mb,
+                    referent: b,
+                    ..
+                },
+            ) if ma == mb => {
+                stack.push((a, b));
+                continue;
+            }
+            (TyKind::Pattern { base: a, pat: pa }, TyKind::Pattern { base: b, pat: pb })
+                if types.pattern_ranges(pa) == rt.pattern_ranges(pb) =>
+            {
+                stack.push((a, b));
+                continue;
+            }
             (
                 TyKind::Adt {
                     def: a, targs: x, ..
@@ -1932,11 +2007,59 @@ fn same_head(
                 },
             ) if a == b => (x, y),
             (TyKind::Tuple(x), TyKind::Tuple(y)) => (x, y),
-            (a, b)
-                if std::mem::discriminant(&a) == std::mem::discriminant(&b)
-                    && !matches!(a, TyKind::Adt { .. }) =>
+            (
+                TyKind::Function {
+                    is_unsafe: ua,
+                    c_abi: ca,
+                    params: x,
+                    result: ra,
+                    ..
+                },
+                TyKind::Function {
+                    is_unsafe: ub,
+                    c_abi: cb,
+                    params: y,
+                    result: rb,
+                    ..
+                },
+            ) if (ua, ca) == (ub, cb) => {
+                stack.push((ra, rb));
+                (x, y)
+            }
+            (
+                TyKind::FnItem {
+                    def: a, targs: x, ..
+                },
+                TyKind::FnItem {
+                    def: b, targs: y, ..
+                },
+            ) if a == b => (x, y),
+            (
+                TyKind::Closure {
+                    id: a, targs: x, ..
+                },
+                TyKind::Closure {
+                    id: b, targs: y, ..
+                },
+            ) if a == b => (x, y),
+            (
+                TyKind::Dynamic {
+                    shape: sa,
+                    targs: x,
+                    ..
+                },
+                TyKind::Dynamic {
+                    shape: sb,
+                    targs: y,
+                    ..
+                },
+            ) if {
+                let (da, db) = (types.dyn_shape(sa), rt.dyn_shape(sb));
+                (da.principal, da.binders, da.assoc, da.autos)
+                    == (db.principal, db.binders, db.assoc, db.autos)
+            } =>
             {
-                continue;
+                (x, y)
             }
             _ => return false,
         };

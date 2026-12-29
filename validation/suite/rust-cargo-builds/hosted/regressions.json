@@ -1406,6 +1406,7 @@
     "pa15/tests/hosted-turbofish-static-reject.json",
     "pa24/tests/hosted-closure-array-higher-ranked.json",
     "pa24/tests/hosted-reunsized-callable-object.json",
-    "pa13/tests/hosted-guarded-at-binding-temporary.json"
+    "pa13/tests/hosted-guarded-at-binding-temporary.json",
+    "pa17/tests/hosted-array-map-drop-recipes.json"
   ]
 }
