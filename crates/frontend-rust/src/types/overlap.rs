@@ -494,6 +494,12 @@ impl Cx<'_> {
                 let args = args.to_vec();
                 let traits = &self.out.traits;
                 let owner = traits.decls[traits.assoc_of[&p.def] as usize].def;
+                // An impl that may still come says what the type is.
+                let mut goal = args.clone();
+                self.close_projections(&mut goal, now);
+                if !self.goal_known(owner, &goal, now) {
+                    continue;
+                }
                 let projection = TyKind::Projection {
                     def: p.def,
                     owner,
@@ -717,12 +723,34 @@ impl Cx<'_> {
                 && self.goal_negated(p.def, &goal, subst)
                 || self.supers_refuted(p.def, &goal, subst, depth);
         }
+        if self.out.traits.deny_explicit.contains_key(&p.def) {
+            return self.builtin_refuted(p.def, goal[0], subst);
+        }
         if self.out.traits.is_auto(p.def)
             && let &[subject] = &goal[..]
         {
             return self.auto_refuted((p.def, subject), subst, depth);
         }
         self.impls_refuted(p.def, &goal, subst, depth)
+    }
+
+    /// Whether type `t` cannot implement trait `def`, which no crate may
+    /// implement (`#[rustc_deny_explicit_impl]`): that there is no impl says
+    /// nothing, as the language decides who has it. `Sized` fails for an
+    /// unsized tail, `Tuple` and `FnPtr` for other types; each of the rest may
+    /// hold.
+    fn builtin_refuted(&mut self, def: u32, t: TyId, subst: &FxMap<u32, TyId>) -> bool {
+        let t = self.resolve_deep(t, subst, 0);
+        let types = &self.out.types;
+        match self.out.traits.lang_of(def) {
+            // A foreign type is thin and unsized.
+            Some(Lang::Sized) => {
+                !types.is_sized(t) && types.is_thin(t) || self.tail_unsized_ready(t)
+            }
+            Some(Lang::Tuple) => !matches!(types.kind(t), TyKind::Tuple(_)),
+            Some(Lang::FnPtr) => !matches!(types.kind(t), TyKind::Function { .. }),
+            _ => false,
+        }
     }
 
     /// Whether a supertrait of trait `def` cannot hold for `goal`, whose own

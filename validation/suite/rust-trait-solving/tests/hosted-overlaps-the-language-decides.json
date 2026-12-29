@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-overlaps-the-language-decides/main.rs",
+  "source_sha256": "b2a852cfae6d4a90197a4f4ffdcc4e7c09214b7c79f96f8e8c4331de6f6c4f1a",
+  "opponents": [
+    {
+      "cfg": "sized",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "inherited",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "item",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "above",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    }
+  ],
+  "stdout": "2 bytes, text abc\n2 of 4\nnumbers\nletters\n"
+}

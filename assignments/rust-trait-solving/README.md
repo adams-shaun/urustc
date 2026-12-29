@@ -687,6 +687,13 @@ A clause that cannot hold keeps two impls apart. `Paper: Render<T>` may hold for
 and only this crate could, no one can write the impl. When a goal is open to other
 crates, ask for the supertraits of its trait before you count it as possible.
 
+That no impl exists refutes a clause only where someone would have to write one.
+The language decides [who implements `Sized`](../../validation/suite/rust-trait-solving/tests/spec/hosted-overlaps-the-language-decides/main.rs):
+`str` and structs that end in a slice do not, but every other struct does.
+An associated type counts only if no other crate may add the impl that defines it.
+`IntoIter<u32>: Iterator<Item = u8>` keeps no impls apart, since neither the
+trait nor the type is of this crate.
+
 Auto traits have a stricter rule. A crate implements another crate's `Send`,
 `Sync` or `Unpin` for
 [its own structs, enums and unions](../../validation/suite/rust-trait-solving/tests/spec/hosted-auto-trait-subjects/main.rs),
