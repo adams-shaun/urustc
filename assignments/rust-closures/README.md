@@ -186,6 +186,12 @@ LowIR instances.
   [`if let` and `while let`](../../validation/suite/rust-closures/tests/spec/hosted-if-let-captures/main.rs)
   follow the rules of `match` and `let`: only the parts that the pattern
   tests or binds are captured.
+  A closure may be stored in the struct
+  [whose other field it captures](../../validation/suite/rust-closures/tests/spec/hosted-closures-in-what-they-capture/main.rs).
+  One that captures a value whose type names the closure itself, directly or
+  through the captures of another closure, has a type without end: reject it as
+  soon as its captures are known. Before edition 2021 a closure captures whole
+  variables, so this is easier to run into there.
   A match in a closure can borrow a field through a reference returned
   by a call in the body. Preserve the origin of that borrow even when
   the closure has no borrowed parameters. Only a field reached through

@@ -470,6 +470,11 @@ impl Cx<'_> {
                 .records
                 .enter_body(self.out.closures.recs[id as usize].def);
             self.analyze_closure(id, (&call_keys, &constants), &mut trie);
+            if self.captures_itself(id) {
+                let r = &self.out.closures.recs[id as usize];
+                let node = NodeId::from_index(r.node);
+                return Err(self.error(r.file, node, super::closurekinds::CAPTURES_ITSELF));
+            }
             self.settle_placed(id, &placed, &mut failed)?;
         }
         self.out.records.enter_body(NONE);

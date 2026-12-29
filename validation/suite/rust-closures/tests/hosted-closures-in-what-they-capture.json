@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-closures-in-what-they-capture/main.rs",
+  "source_sha256": "d13b0a5df7445fa44be0671cdd93a06ccfc216be9b373545dbbfccd84746bfb0",
+  "opponents": [
+    {
+      "cfg": "whole_variable",
+      "oracle": "closure captures a value whose type names the closure"
+    },
+    {
+      "cfg": "through_another",
+      "oracle": "closure captures a value whose type names the closure"
+    },
+    {
+      "cfg": "async_block",
+      "oracle": "closure captures a value whose type names the closure"
+    },
+    {
+      "cfg": "nested_closure",
+      "oracle": "closure captures a value whose type names the closure"
+    }
+  ],
+  "stdout": "5\n15 14\n"
+}

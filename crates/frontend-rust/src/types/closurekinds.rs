@@ -20,6 +20,9 @@ use super::ty::{TyId, TyKind};
 use crate::names::{FxMap, NONE};
 use crate::syntax::{Kind, NodeId};
 
+/// A closure that rustc has no type for (E0308).
+pub(super) const CAPTURES_ITSELF: &str = "closure captures a value whose type names the closure";
+
 /// Where a failure is (unit and offset), and its message.
 pub(super) type KindFailure = ((u32, u32), &'static str);
 
@@ -95,17 +98,37 @@ impl Cx<'_> {
 
     /// Whether type `ty` names closure `id`.
     fn holds_closure(&self, ty: TyId, id: u32) -> bool {
+        self.reaches_closure(vec![ty], id, false)
+    }
+
+    /// Whether closure `id` captures a value whose type names it, itself or
+    /// through the captures of closures analyzed before (`let mut p = None;
+    /// p = Some(|| drop(&p))`): such a type has no end.
+    pub(super) fn captures_itself(&self, id: u32) -> bool {
+        let types = &self.out.types;
+        let fields = types.list(types.closures[id as usize].fields);
+        self.reaches_closure(fields.to_vec(), id, true)
+    }
+
+    /// Whether one of `stack` names closure `id`, or, with `captured`, one
+    /// that captures it.
+    fn reaches_closure(&self, mut stack: Vec<TyId>, id: u32, captured: bool) -> bool {
+        let types = &self.out.types;
         let mut seen: FxMap<TyId, ()> = FxMap::default();
-        let mut stack = vec![ty];
         while let Some(ty) = stack.pop() {
             if seen.insert(ty, ()).is_some() {
                 continue;
             }
-            let kind = self.out.types.kind(ty);
-            if matches!(kind, TyKind::Closure { id: at, .. } if at == id) {
-                return true;
+            let kind = types.kind(ty);
+            if let TyKind::Closure { id: at, .. } = kind {
+                if at == id {
+                    return true;
+                }
+                if captured {
+                    stack.extend_from_slice(types.list(types.closures[at as usize].fields));
+                }
             }
-            super::variance::push_children(&self.out.types, kind, &mut stack);
+            super::variance::push_children(types, kind, &mut stack);
         }
         false
     }
