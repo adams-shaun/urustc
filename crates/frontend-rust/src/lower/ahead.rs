@@ -59,7 +59,7 @@ pub(super) enum Want {
     /// The shims [`Lower::virtual_shim`] and [`Lower::callable_virtual`]
     /// give.
     Virtual((TyId, u32), TyId),
-    Callable(TyId, u32, (TyId, u8)),
+    Callable(TyId, u32, (TyId, TyId, u8)),
 }
 
 /// What the body being lowered ahead asked for so far.

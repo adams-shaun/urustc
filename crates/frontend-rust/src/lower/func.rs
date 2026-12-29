@@ -1585,7 +1585,7 @@ impl Lower<'_> {
         // A callable object's call goes through its shim.
         let object = self
             .object_callable_kind(callee_ty)
-            .map(|kind| self.callable_virtual(callee_ty, borrows, (signature, kind)));
+            .map(|kind| self.callable_virtual(callee_ty, borrows, (signature, NONE, kind)));
         let shim = closure
             .or(object)
             .or_else(|| self.virtual_callee(frame, callee, signature));

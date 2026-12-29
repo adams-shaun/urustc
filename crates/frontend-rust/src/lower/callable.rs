@@ -43,7 +43,7 @@ impl Lower<'_> {
         if borrows > 0
             && let Some(inner_kind) = self.object_callable_kind(inner)
         {
-            return Ok(self.callable_virtual(inner, borrows + 1, (sig, inner_kind)));
+            return Ok(self.callable_virtual(inner, borrows + 1, (sig, output, inner_kind)));
         }
         if let Some(&sym) = self.objects.targets.get(&concrete) {
             return Ok(sym);
