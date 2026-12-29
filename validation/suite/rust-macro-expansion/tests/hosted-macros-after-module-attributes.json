@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-macros-after-module-attributes/main.rs",
+  "source_sha256": "341750557eff70865eb6c822c1cc199cd1f779b0ccb42fbfce170369a3e12b14",
+  "opponents": [
+    {
+      "cfg": "of_the_crate",
+      "oracle": "cannot find macro `in_crate` in the current scope when looking from the crate root"
+    },
+    {
+      "cfg": "of_a_module",
+      "oracle": "cannot find macro `inside` in the current scope when looking from module `quiet`"
+    },
+    {
+      "cfg": "through_another",
+      "oracle": "cannot find macro `in_crate` in the current scope when looking from the crate root"
+    },
+    {
+      "cfg": "on_a_function",
+      "oracle": "unresolved macro is not in textual scope or path scope"
+    },
+    {
+      "cfg": "in_a_function",
+      "oracle": "cannot find macro `local` in the current scope when looking from module `nested`"
+    }
+  ],
+  "stdout": "innerinner outer none\n"
+}

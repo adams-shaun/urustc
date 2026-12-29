@@ -90,6 +90,9 @@ enum Task {
     /// The end of a block or module during expansion: restore the
     /// textual macro scope.
     Leave(u32),
+    /// The end of the items that the attributes of a node are written for,
+    /// a crate or module: its attributes' values are listed.
+    Values(Ctx, NodeId),
     /// A macro invocation in item or statement position.
     Invocation(Ctx, NodeId, InvPos),
 }
@@ -635,6 +638,7 @@ impl Collector {
                 }
                 Task::ModuleBody(ctx, body) => self.module_body(ctx, body)?,
                 Task::Leave(textual) => self.textual = textual,
+                Task::Values(ctx, outer) => self.open_values(ctx, outer, true)?,
                 Task::Invocation(ctx, node, pos) => self.invocation(ctx, node, pos),
             }
         }
@@ -679,6 +683,7 @@ impl Collector {
                 let outer = self.ast(ctx.file).root();
                 if outer != root {
                     ctx = self.attributed(ctx, outer)?;
+                    self.push_values(ctx, outer);
                 }
                 match self.ast(ctx.file).node(root).kind {
                     Kind::Crate(list) => list,
@@ -831,10 +836,21 @@ impl Collector {
         Ok(())
     }
 
+    /// Lists the values of the attributes of crate or module `outer`, whose
+    /// inside is `ctx`, once the items pushed next are collected.
+    fn push_values(&mut self, ctx: Ctx, outer: NodeId) {
+        if (self.pa8.as_deref()).is_some_and(|state| state.config.session.is_some())
+            && crate::expand::values::has_open(self.ast(ctx.file), outer)
+        {
+            self.push(Task::Values(ctx, outer));
+        }
+    }
+
     /// Lists the values of attributed node `outer`'s attributes that are to
-    /// become literals, for a rustc command line. Macro calls on a module
-    /// are resolved inside it, so they wait until it is `entered`.
-    fn open_values(&mut self, ctx: Ctx, outer: NodeId, entered: bool) -> Result<(), NameError> {
+    /// become literals, for a rustc command line. Macro calls on a crate or
+    /// module are resolved at the end of its inside, so they wait until
+    /// `ended`.
+    fn open_values(&mut self, ctx: Ctx, outer: NodeId, ended: bool) -> Result<(), NameError> {
         if !(self.pa8.as_deref()).is_some_and(|state| state.config.session.is_some()) {
             return Ok(());
         }
@@ -849,14 +865,23 @@ impl Collector {
         while let Kind::Attributed { owned: inner, .. } = ast.node(owned).kind {
             owned = inner;
         }
-        let module = matches!(ast.node(owned).kind,
-            Kind::Item(id) if matches!(ast.item(id).kind, ItemKind::Module { .. }));
-        if module != entered {
+        let inside = match ast.node(owned).kind {
+            Kind::Item(id) => matches!(ast.item(id).kind, ItemKind::Module { .. }),
+            kind => matches!(kind, Kind::Crate(_)),
+        };
+        if inside != ended {
             return Ok(());
         }
-        state
-            .open_values((ast, text), ctx, (outer, textual))
-            .map_err(|error| NameError::new(ctx.file, error.offset, error.message))
+        let textual = if ended {
+            state.module_end(textual)
+        } else {
+            textual
+        };
+        let mut listed = state.open_values((ast, text), ctx, (outer, textual));
+        if ended && listed.is_ok() {
+            listed = state.attribute_values(ast, text, ctx, (outer, textual));
+        }
+        listed.map_err(|error| NameError::new(ctx.file, error.offset, error.message))
     }
 
     /// `ctx` under attributed node `outer` once its `#[deprecated]` and
@@ -1137,7 +1162,10 @@ impl Collector {
                     return Err(NameError::new(ctx.file, at, attrs::ATTR_VALUE));
                 }
             }
-            if demands.values {
+            // (A module's wait for its end, [`Collector::open_values`].)
+            let module = matches!(ast.node(node).kind,
+                Kind::Item(id) if matches!(ast.item(id).kind, ItemKind::Module { .. }));
+            if demands.values && !(module && state.config.session.is_some()) {
                 state
                     .attribute_values(ast, text, ctx, (outer, textual))
                     .map_err(source_error)?;
@@ -1794,14 +1822,6 @@ impl Collector {
             assoc: Assoc::None,
             lint: ctx.lint,
         };
-        if outer != node {
-            let own = Ctx {
-                file: ctx.file,
-                unit: ctx.unit,
-                ..inner
-            };
-            self.open_values(own, outer, true)?;
-        }
         if self.pa8.is_some() {
             let textual = self.textual;
             let (k, state) = self.state();
@@ -1817,6 +1837,14 @@ impl Collector {
             } else {
                 self.push(Task::Leave(textual));
             }
+        }
+        if outer != node {
+            let own = Ctx {
+                file: ctx.file,
+                unit: ctx.unit,
+                ..inner
+            };
+            self.push_values(own, outer);
         }
         self.push(Task::ModuleBody(inner, plan.body));
         Ok(())

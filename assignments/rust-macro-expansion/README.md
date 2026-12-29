@@ -34,6 +34,13 @@ must be a macro at the root of that crate, exported or re-exported there. A
 function, a macro without `#[macro_export]` and one in a module are errors, even
 if nothing calls them.
 
+The attributes of a crate or module are read [at the end](../../validation/suite/rust-macro-expansion/tests/spec/hosted-macros-after-module-attributes/main.rs)
+of its items. A call in one, as in `#![doc = text!()]`, therefore finds the last
+`macro_rules!` macro of that name inside, also one from an outer attribute of the
+module. The lint `out_of_scope_macro_calls`, denied by default, reports it at the
+levels of the crate or module, unless a `use` or `#[macro_export]` gives the same
+macro by path. The attributes of any other item come before what it contains.
+
 A glob import passes a macro on only to the modules that may see that import.
 [Several globs](../../validation/suite/rust-macro-expansion/tests/spec/hosted-macro-through-globs/main.rs)
 can lead to one module. A private import on one way neither gives the macro to

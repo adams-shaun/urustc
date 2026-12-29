@@ -14,12 +14,13 @@
 //! of these attributes asks [`State::attr_string`].
 
 use super::builtins::flatten_nodes;
-use super::{Awaited, Eager, ExpandError, InvPos, Pending, Session, State};
+use super::{Awaited, Eager, ExpandError, InvPos, Pending, Session, State, TextNode};
 use crate::attr::{Attr, AttrInput, AttrKind};
 use crate::diagnostics::SourceError;
-use crate::lexer::{Punct, TokenKind};
+use crate::lexer::{Punct, Span, TokenKind};
 use crate::literal::Literal;
 use crate::names::collect::Ctx;
+use crate::names::intern::NameId;
 use crate::names::{NONE, NameError, node_key};
 use crate::syntax::generated::Grammar;
 use crate::syntax::{Ast, Kind, NodeId};
@@ -170,6 +171,18 @@ impl State {
         Ok(())
     }
 
+    /// The textual scope of the attributes of a crate or module whose items
+    /// end in scope `textual`: rustc reads them after the items.
+    pub(crate) fn module_end(&mut self, textual: u32) -> u32 {
+        let end = self.textual.len() as u32;
+        self.textual.push(TextNode::Inv {
+            parent: textual,
+            output: textual,
+        });
+        self.module_ends.push(end);
+        end
+    }
+
     /// Lists the values to expand among the attributes of item `node`.
     pub(crate) fn attribute_values(
         &mut self,
@@ -290,6 +303,35 @@ fn string(ast: &Ast, src: &str, node: NodeId) -> Option<String> {
 }
 
 impl Session<'_> {
+    /// Reports `macro_rules!` macro `mac`, which invocation `p` in the value
+    /// of a crate's or module's attribute found by its name, at `span`, in
+    /// textual scope: what the items inside define comes after the
+    /// attribute (`out_of_scope_macro_calls`), if no `use` gives it.
+    pub(super) fn check_scope_end(&mut self, p: &Pending, mac: u32, span: Span, name: NameId) {
+        let state = self.state();
+        if state.module_ends.binary_search(&p.textual).is_err() {
+            return;
+        }
+        let (defined, inside) = (state.macros[mac as usize].module, p.ctx.module);
+        if !self.c.krate.is_within(defined, inside)
+            || self.scope_lookup(p, name, &mut false) == Some(mac)
+        {
+            return;
+        }
+        let k = &self.c.krate;
+        let module = k.modules[inside as usize];
+        let place = match module.parent {
+            NONE => "the crate root".to_owned(),
+            _ => format!("module `{}`", k.name(module.name)),
+        };
+        let message = format!(
+            "cannot find macro `{}` in the current scope when looking from {place}",
+            k.name(name)
+        );
+        let lint = crate::lints::Lint::OutOfScopeMacroCalls;
+        (self.state()).hold_lint(p.ctx.lint, lint, (p.ctx.file, span.lo), message.into());
+    }
+
     /// Parses the values the last collection listed and adds their macro
     /// calls to the invocations it found.
     #[cold]

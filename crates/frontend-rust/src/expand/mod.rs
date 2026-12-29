@@ -497,6 +497,9 @@ pub struct State {
     /// The attribute values to expand the current collection finds, and
     /// every such value's expression, by unit and first token node.
     found_values: Vec<values::ValueWork>,
+    /// The textual scopes that attributes of a crate or module are in, each
+    /// one of its own, in ascending order ([`State::module_end`]).
+    module_ends: Vec<u32>,
     /// Kept attributes whose feature the crate must enable.
     gated: Vec<gates::GatedAttr>,
     attribute_values: FxMap<u64, NodeId>,
@@ -1867,6 +1870,7 @@ pub fn expand_crate(
         procedural: false,
         found_attrs: Vec::new(),
         found_values: Vec::new(),
+        module_ends: Vec::new(),
         gated: Vec::new(),
         attribute_values: FxMap::default(),
         late_notes: FxMap::default(),
@@ -2553,7 +2557,10 @@ impl Session<'_> {
                 None => self.textual_lookup(p.textual, name),
             };
             match found {
-                Some(mac) => Some(mac),
+                Some(mac) => {
+                    self.check_scope_end(p, mac, segments[0].0, name);
+                    Some(mac)
+                }
                 None if local_inner.is_some() => None,
                 None => {
                     // A path an opaque `macro` body wrote resolves at its

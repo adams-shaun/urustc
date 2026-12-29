@@ -179,6 +179,7 @@ lints! {
     DuplicateTools = "duplicate_tools", Deny;
     /// Expansion reports it, [`crate::expand`].
     LegacyDeriveHelpers = "legacy_derive_helpers", Deny;
+    OutOfScopeMacroCalls = "out_of_scope_macro_calls", Deny;
     /// [`super::imports`].
     PubUseOfPrivateExternCrate = "pub_use_of_private_extern_crate", Deny;
     /// [`super::targets`].
@@ -239,6 +240,7 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::InvalidTypeParamDefault,
             Lint::PubUseOfPrivateExternCrate,
             Lint::LegacyDeriveHelpers,
+            Lint::OutOfScopeMacroCalls,
         ],
         "rust_2018_compatibility" => &[Lint::AnonymousParameters],
         // The reference's group of its edition-2021 lints, the or patterns
