@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-clauses-on-borrowed-known-types/main.rs",
+  "source_sha256": "b49d5ca0811bb6cb195de56ae599f452be332dd16c4dd5abad2e0ca845711514",
+  "opponents": [
+    {
+      "cfg": "decided",
+      "oracle": "body types require a provable associated-result equality"
+    },
+    {
+      "cfg": "given",
+      "oracle": "body types require a provable associated-result equality"
+    }
+  ],
+  "stdout": "6\n[1, 2, 3]\n"
+}

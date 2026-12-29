@@ -498,12 +498,7 @@ impl Cx<'_> {
             let mut changed = false;
             for t in &mut items[..n] {
                 if closed(self, *t, &env, None) {
-                    let env = if self.out.types.has_params(*t) {
-                        &env[..]
-                    } else {
-                        &[]
-                    };
-                    let normal = self.normalize_keeping(*t, env);
+                    let normal = self.normalize_keeping(*t, &env);
                     changed |= normal != *t;
                     *t = normal;
                 }
