@@ -84,6 +84,8 @@ lints! {
     OverflowingLiterals = "overflowing_literals", Deny;
     /// [`super::targets`]: without the feature `async_fn_track_caller`.
     UngatedAsyncFnTrackCaller = "ungated_async_fn_track_caller", Warn;
+    /// [`super::unusedmut`].
+    UnusedMut = "unused_mut", Warn;
     /// What `--check-cfg` does not expect ([`crate::expand::unexpected`]).
     UnexpectedCfgs = "unexpected_cfgs", Warn;
     /// [`super::longeval`].
@@ -224,6 +226,7 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::UnreachableCfgSelectPredicates,
             Lint::RepeatedReprs,
             Lint::UnusedDocComments,
+            Lint::UnusedMut,
         ],
         "unknown_or_malformed_diagnostic_attributes" => &[
             Lint::MisplacedDiagnosticAttributes,

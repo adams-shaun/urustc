@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-idle-mut/main.rs",
+  "source_sha256": "d9b292773be1283b01ed5d7ff5f50c95c81e06097ec0f109a215483a83bf0148",
+  "opponents": [
+    {
+      "cfg": "read",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "late",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "part",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "taken",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "captured",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "copied",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "parameter",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "own_self",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "pattern",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "alternative",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "guarded",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "in_async",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "constant",
+      "oracle": "variable does not need to be mutable"
+    },
+    {
+      "cfg": "reference",
+      "oracle": "variable does not need to be mutable"
+    }
+  ],
+  "stdout": "Pair { left: 2, right: 3 }\n[1, 4]\n2\n(6, 7, 5)\n(1, 3)\n\"b\"\n1\n"
+}

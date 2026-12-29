@@ -42,6 +42,7 @@ use crate::lower::{LResult, LowerError};
 use crate::names::{Crate, NONE};
 use crate::syntax::{ItemKind, Kind, NodeId, UnOp};
 use crate::types::Typed;
+use std::sync::{Mutex, PoisonError};
 use urc_common::compat::threads::Threads;
 use urc_common::in_order::check_each;
 
@@ -88,9 +89,23 @@ const IMMUTABLE_STATIC: &str = "cannot assign to immutable static storage";
 /// The statements whose check is worth a thread.
 const STATEMENTS: usize = 20_000;
 
+/// The bindings of the checked bodies that a `mut` lets change, and those that
+/// something changes after they may have been written: `unused_mut`'s.
+#[derive(Default)]
+pub struct Mutables {
+    /// Each that a reached statement writes, or a parameter.
+    pub written: Vec<u32>,
+    /// Each that is assigned again or in part, or borrowed mutably.
+    pub changed: Vec<u32>,
+}
+
 /// Reusable per-body storage.
 #[derive(Default)]
 struct Scratch {
+    /// What [`Mutables`] says of the body.
+    mutables: Mutables,
+    /// The locals without a binding that are changed.
+    unnamed: Vec<u32>,
     /// Entry states, `words` per block.
     init: Vec<u64>,
     written: Vec<u64>,
@@ -114,11 +129,12 @@ struct Scratch {
 /// Checks every constructed body in body order; a read the typer's
 /// constant evaluation reached without a value is its error, reported
 /// before ([`crate::types`]'s constant machine). With `inspect`, each
-/// body's facts are retained there for the ownership view; `drops` says
-/// what the const-checked bodies may destroy.
+/// body's facts are retained there for the ownership view, with `mutables`
+/// its changeable bindings; `drops` says what the const-checked bodies may
+/// destroy.
 pub fn check_bodies(
     (k, typed, bodies): (&Crate, &Typed, &Bodies),
-    inspect: Option<&mut Inspection>,
+    (inspect, mutables): (Option<&mut Inspection>, Option<&Mutex<Mutables>>),
     drops: &crate::sysroot::stability::ConstDrops,
     threads: Threads,
 ) -> LResult<()> {
@@ -134,7 +150,11 @@ pub fn check_bodies(
     }
     let threads = threads.for_load(bodies.stmts.len(), STATEMENTS);
     check_each(threads, count, Scratch::default, |scratch, at| {
-        check_body(k, typed, bodies, at, (&copy, scratch), drops).map(drop)
+        let mut analysis = check_body(k, typed, bodies, at, (&copy, scratch), drops)?;
+        if let Some(mutables) = mutables {
+            analysis.gather(&mut mutables.lock().unwrap_or_else(PoisonError::into_inner));
+        }
+        Ok(())
     })
 }
 
@@ -458,6 +478,9 @@ impl<'a> Analysis<'a> {
         s.cur_written.resize(self.words, 0);
         s.reported.clear();
         s.reported.resize(self.words, 0);
+        s.mutables.written.clear();
+        s.mutables.changed.clear();
+        s.unnamed.clear();
         // The entry block starts with nothing initialized or written.
         s.reached[0] = true;
         s.queued[0] = true;
@@ -813,8 +836,18 @@ impl<'a> Analysis<'a> {
             StmtKind::Store { place, .. } => {
                 if let Place::Local(local) = place {
                     let record = self.b.locals[self.locals + local as usize];
-                    if check && !record.mutable && Self::test(&self.s.cur_written, local) {
-                        self.violation(stmt.source, ASSIGNED_TWICE);
+                    if check && Self::test(&self.s.cur_written, local) {
+                        match record.mutable {
+                            true => self.change(local),
+                            false => self.violation(stmt.source, ASSIGNED_TWICE),
+                        }
+                    }
+                    if check
+                        && record.mutable
+                        && record.def != NONE
+                        && !self.is_assembly(stmt.source)
+                    {
+                        self.s.mutables.written.push(record.def);
                     }
                     self.set(local, true);
                 } else if check {
@@ -879,6 +912,9 @@ impl<'a> Analysis<'a> {
             }
             return;
         }
+        if !chain.deref {
+            self.change_moved(chain.root);
+        }
         let (Place::Local(local), false) = (chain.root, chain.deref) else {
             return;
         };
@@ -909,14 +945,77 @@ impl<'a> Analysis<'a> {
     /// been initialized is reported immutable; a never initialized one has
     /// its uninitialized parent or array.
     fn check_immutable_store(&mut self, local: u32, place: Place, source: u32) {
+        if !Self::test(&self.s.cur_written, local) {
+            return;
+        }
         let record = self.b.locals[self.locals + local as usize];
-        if !record.mutable && Self::test(&self.s.cur_written, local) {
-            match self.captured_binding(place) {
-                Some((_, true)) => {}
-                Some(_) => self.violation(source, IMMUTABLE_CAPTURED),
-                None => self.violation(source, IMMUTABLE),
+        match self.captured_binding(place) {
+            _ if record.mutable => self.change(local),
+            Some((root, true)) => self.s.mutables.changed.push(root),
+            Some(_) => self.violation(source, IMMUTABLE_CAPTURED),
+            None => self.violation(source, IMMUTABLE),
+        }
+    }
+
+    /// Whether `node` is an `asm!`, whose first write of a binding rustc's
+    /// `unused_mut` does not see.
+    fn is_assembly(&self, node: u32) -> bool {
+        let ast = &self.k.files[self.file as usize].ast;
+        matches!(
+            ast.node(NodeId::from_index(node)).kind,
+            Kind::InlineAsm { .. }
+        )
+    }
+
+    /// Notes that local `local`, which may have been written before, changes.
+    fn change(&mut self, local: u32) {
+        match self.b.locals[self.locals + local as usize].def {
+            NONE => self.s.unnamed.push(local),
+            def => self.s.mutables.changed.push(def),
+        }
+    }
+
+    /// Notes that what `root` holds changes, if it is a temporary: a change of
+    /// the local that was moved there.
+    fn change_moved(&mut self, root: Place) {
+        if let Place::Temporary(value) = root
+            && let Rvalue::Read(Place::Local(local)) =
+                self.b.values[self.values + value as usize].rvalue
+        {
+            self.change(local);
+        }
+    }
+
+    /// Adds what the checked body says of the bindings that a `mut` lets
+    /// change to `all`. A changed temporary is its binding's change if it
+    /// holds what was moved out of one (rustc's `gather_used_muts`).
+    fn gather(&mut self, all: &mut Mutables) {
+        let [locals, _, stmts, ..] = self.b.ranges(self.at);
+        let own = &mut self.s.mutables;
+        for local in &self.b.locals[locals.clone()] {
+            if local.mutable && local.def != NONE && matches!(local.role, Role::Parameter(_)) {
+                own.written.push(local.def);
             }
         }
+        let mut at = 0;
+        while let Some(&changed) = self.s.unnamed.get(at) {
+            at += 1;
+            for stmt in &self.b.stmts[stmts.clone()] {
+                if let StmtKind::Store { place, value } = stmt.kind
+                    && place == Place::Local(changed)
+                    && let Rvalue::Read(Place::Local(source)) =
+                        self.b.values[self.values + value as usize].rvalue
+                {
+                    match self.b.locals[locals.start + source as usize].def {
+                        NONE if !self.s.unnamed.contains(&source) => self.s.unnamed.push(source),
+                        NONE => {}
+                        def => own.changed.push(def),
+                    }
+                }
+            }
+        }
+        all.written.append(&mut own.written);
+        all.changed.append(&mut own.changed);
     }
 
     /// For a field store `place` into a local whose parent may be
@@ -1081,11 +1180,18 @@ impl<'a> Analysis<'a> {
         // A by-value capture is as mutable as its binding in a borrowed
         // environment too (`move || names.push(name)` called twice).
         if chain.referent
-            && let Some((root, false)) = self.borrowed_capture(place)
+            && let Some((root, mutable)) = self.borrowed_capture(place)
             && !self.unique_capture(source, root)
         {
+            if mutable {
+                self.s.mutables.changed.push(root);
+                return;
+            }
             self.violation(source, IMMUTABLE_CAPTURED_BORROW);
             return;
+        }
+        if !chain.referent {
+            self.change_moved(chain.root);
         }
         // What a box holds is as mutable as the place of the box.
         let (Place::Local(local), false) = (chain.root, chain.referent) else {
@@ -1098,6 +1204,12 @@ impl<'a> Analysis<'a> {
         // borrow them (`fn f(ref mut p: P)`, `for (a, ref mut b) in ..`);
         // a closure's environment (`Parameter(0)`) is not.
         let closure = self.b.bodies[self.at].closure != NONE;
+        if record.mutable
+            && Self::test(&self.s.cur_written, local)
+            && !self.unique_capture(source, record.def)
+        {
+            self.change(local);
+        }
         let synthetic = record.def == NONE
             && match record.role {
                 Role::Parameter(i) => i > 0 || !closure,
@@ -1115,7 +1227,7 @@ impl<'a> Analysis<'a> {
             // (std's `lazy_resolve`: `capture.frames.iter_mut()` in a
             // `move` closure over `mut capture`).
             match self.captured_binding(place) {
-                Some((_, true)) => {}
+                Some((root, true)) => self.s.mutables.changed.push(root),
                 Some((root, false)) if self.unique_capture(source, root) => {}
                 Some(_) => self.violation(source, IMMUTABLE_CAPTURED_BORROW),
                 None => self.permission(source, IMMUTABLE_BORROW),
@@ -1187,11 +1299,13 @@ impl<'a> Analysis<'a> {
                 // A by-value capture is its binding's place: through a
                 // borrowed environment it is as mutable as the binding
                 // (`captures/immutable-owned-field`).
-                if let Some(f) = field
-                    && let Some((_, false)) = self.capture_binding(proj.base, f)
-                {
-                    self.violation(source, IMMUTABLE_CAPTURED);
-                    break;
+                match field.and_then(|f| self.capture_binding(proj.base, f)) {
+                    Some((root, true)) => self.s.mutables.changed.push(root),
+                    Some((_, false)) => {
+                        self.violation(source, IMMUTABLE_CAPTURED);
+                        break;
+                    }
+                    None => {}
                 }
                 // What a box holds is as mutable as the place of the box.
                 if self.is_box(proj.base) {

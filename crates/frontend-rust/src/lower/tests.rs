@@ -87,8 +87,13 @@ fn lowered(
     );
     let located = |e: super::LowerError| format!("{}: {}", e.offset, e.message);
     let threads = urc_common::compat::threads::Threads::ONE;
-    crate::ownership::check_bodies((k, &typed, &bodies), None, &Default::default(), threads)
-        .map_err(located)?;
+    crate::ownership::check_bodies(
+        (k, &typed, &bodies),
+        (None, None),
+        &Default::default(),
+        threads,
+    )
+    .map_err(located)?;
     let unit = super::Unit {
         main: entry,
         library,

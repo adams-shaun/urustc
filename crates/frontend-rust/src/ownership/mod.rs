@@ -29,7 +29,7 @@ mod protect;
 mod text;
 
 pub use copy::CopyTable;
-pub use init::{MAX_CELLS, check_bodies, check_one};
+pub use init::{MAX_CELLS, Mutables, check_bodies, check_one};
 pub use paths::{PathRec, Step};
 pub use text::write_view;
 

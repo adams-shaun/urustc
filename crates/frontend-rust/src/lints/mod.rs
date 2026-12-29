@@ -71,6 +71,7 @@ pub mod unreachable;
 pub mod unsafecode;
 pub mod unsafeops;
 pub mod variantnames;
+pub mod unusedmut;
 
 pub use catalog::Lint;
 use catalog::{COUNT, named};

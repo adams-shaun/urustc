@@ -4,7 +4,7 @@
 
 use super::{LResult, Levels, Linter, node_key};
 use crate::names::walk::{active, children, parents};
-use crate::names::{FxMap, NONE};
+use crate::names::{DefKind, FxMap, NONE};
 use crate::syntax::{ItemKind, Kind, NodeId};
 
 /// What is around the nodes of the unit asked about last.
@@ -17,7 +17,8 @@ struct Unit {
     file: u32,
     /// The parent of each node.
     parent: FxMap<u32, u32>,
-    /// The definition of each node that is one.
+    /// The definition of each node that is one, but for the bindings: what is
+    /// around them in a body has its own attributes.
     defs: FxMap<u32, u32>,
     /// The module or crate whose items are the unit's.
     module: u32,
@@ -29,7 +30,8 @@ impl Unit {
         let ast = &k.files[file as usize].ast;
         let own = k.own_defs().filter(|&def| {
             let def = &k.defs[def as usize];
-            def.file == file && def.node != NONE
+            let local = matches!(def.kind, DefKind::Local | DefKind::Parameter);
+            def.file == file && def.node != NONE && !local
         });
         let module = k.modules.iter().find(|module| module.file == file);
         Unit {

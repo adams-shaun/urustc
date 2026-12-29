@@ -35,6 +35,14 @@ a local freshly declared inside a loop differs from a reused outer local.
 Only reached blocks contribute, but rust-pattern-matching's imaginary ownership successors are
 included even when executable lowering omits them.
 
+The same facts decide `unused_mut`, a warning: a binding's `mut`
+[that nothing needs](../../validation/suite/rust-moves/tests/spec/hosted-idle-mut/main.rs). It is needed if a
+write may find the binding initialized, if a part of it is written, or if it is
+borrowed mutably. A closure that does one of these to its own copy needs the
+`mut` of the captured binding. Report no binding that is never written at all, or
+whose name starts with `_`, and take the lint's level from the attributes around
+the binding, those of its `let`, arm or parameter included.
+
 Named value bindings move or copy. `_` does not move its place merely because
 it appears in a let/match; any necessary projection evaluation still applies.
 Ordinary indexing keeps an array indivisible for move tracking: a non-Copy value

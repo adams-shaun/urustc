@@ -11,6 +11,7 @@ use crate::regions;
 use crate::sysroot::{self, deprecation, deprecation::Deprecations};
 use crate::types::{self, TResult, TypeError, Typed};
 use std::cell::RefCell;
+use std::sync::PoisonError;
 use urc_common::compat::threads::Threads;
 
 /// A typed crate and the witness proofs typing held for its semantic view.
@@ -375,9 +376,17 @@ pub(super) fn check_bodies(
         View::LowIr | View::Constants | View::Ownership | View::Loans
     ) {
         let drops = sysroot::stability::const_drops(linter)?;
+        let mutables = lints::unusedmut::asks(linter).then(Default::default);
+        let gathers = (inspection, mutables.as_ref());
         let checked =
-            crate::ownership::check_bodies((linter.k, typed, built), inspection, &drops, threads);
+            crate::ownership::check_bodies((linter.k, typed, built), gathers, &drops, threads);
         checked.map_err(|e| CheckError::Borrow(TypeError::new(e.file, e.offset, e.message)))?;
+        if let Some(mutables) = mutables {
+            let mutables = mutables
+                .into_inner()
+                .unwrap_or_else(PoisonError::into_inner);
+            lints::unusedmut::check(linter, mutables)?;
+        }
     }
     lints::knownpanics::check(linter, typed, built, compiles)?;
     lints::discard::check_discards(linter, typed, lints, &scoped)?;
