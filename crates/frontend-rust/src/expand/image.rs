@@ -781,3 +781,17 @@ fn commit_image(
     }
     None
 }
+
+impl State {
+    /// Whether a macro took the syntax at `lo` of unit `file` as a fragment
+    /// of `kind`, before others that passed it on perhaps.
+    pub(crate) fn was_fragment(&self, file: u32, lo: u32, kind: crate::syntax::Fragment) -> bool {
+        let opaques = &self.files[file as usize].opaques;
+        match opaques.binary_search_by_key(&lo, |found| found.lo) {
+            // A fragment that is passed on keeps its syntax.
+            Ok(at) => (opaques[..=at].iter())
+                .any(|found| found.fragment == kind && found.root == opaques[at].root),
+            Err(_) => false,
+        }
+    }
+}

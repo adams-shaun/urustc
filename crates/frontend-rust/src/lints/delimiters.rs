@@ -467,10 +467,8 @@ impl<'a> Finder<'_, 'a> {
             return;
         };
         // (rustc gives a `$b:block` argument the macro's place.)
-        let opaques = &self.linter.expanded.state.files[self.file as usize].opaques;
-        if let Ok(at) = opaques.binary_search_by_key(&self.lo(value), |found| found.lo)
-            && opaques[at].fragment == Fragment::Block
-        {
+        let state = &self.linter.expanded.state;
+        if state.was_fragment(self.file, self.lo(value), Fragment::Block) {
             return;
         }
         let literal = matches!(

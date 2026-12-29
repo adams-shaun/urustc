@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-idle-braces/main.rs",
-  "source_sha256": "570bf17f3b234db95e28a24ad54ddbd61946c7ad93d562731cd626c6b6677853",
+  "source_sha256": "fc7c75b2d42327f6caa1a3d928d034b6c4a2a23515ed2eed86aeeb988f4d596d",
   "opponents": [
     {
       "cfg": "condition",
@@ -72,5 +72,5 @@
       "oracle": "unnecessary braces"
     }
   ],
-  "stdout": "6 4\none\n3 3\n[0, 0] 2\n2 3\n3\n"
+  "stdout": "8\n6 4\none\n3 3\n[0, 0] 2\n2 3\n3\n"
 }

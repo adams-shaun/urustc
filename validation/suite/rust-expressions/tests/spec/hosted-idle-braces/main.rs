@@ -42,8 +42,22 @@ macro_rules! add_to {
     };
 }
 
+macro_rules! pass_on {
+    (const $block:block) => {
+        pass_on!(@value $block);
+    };
+    (@value $value:expr) => {
+        const PASSED: u32 = $value;
+    };
+}
+
+// The braces were asked for, though the last macro is given an expression.
+pass_on!(const { 4 + 4 });
+thread_local!(static KEPT: RefCell<u32> = const { RefCell::new(PASSED) });
+
 #[rustfmt::skip]
 fn main() {
+    println!("{}", KEPT.with(|kept| kept.replace(1)));
     let cell = RefCell::new(3);
     // The borrow ends before the call.
     let sum = add({ *cell.borrow() }, { cell.replace(4) });

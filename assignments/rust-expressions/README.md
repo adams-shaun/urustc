@@ -97,7 +97,8 @@ Keep the group nodes in the tree until this check has run.
 on one line. It leaves out initializers, scrutinees and arms, where braces have a
 use, and constants that are more than a literal. An argument's block ends the
 life of its temporaries since edition 2024, so there it says nothing if the
-expression has a call or a field access in it.
+expression has a call or a field access in it. A macro that takes a `$b:block`
+asked for the braces, even if it passes them on to one that takes an expression.
 
 ### Attributes on expressions
 
