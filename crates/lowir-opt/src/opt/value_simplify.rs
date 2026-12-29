@@ -1276,12 +1276,14 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                 }
             }
             Opcode::Convert => {
-                let rewritten = crate::compat::cpp_try!(self.narrow_truncation(id)) || {
-                    let inst = Self::inst_in(&self.c.body, id);
-                    inst.op == Opcode::Convert
-                        && ConvertOp(inst.sub) == ConvertOp::Trunc
-                        && self.packed_part_candidate(id, true)
-                };
+                let rewritten = crate::compat::cpp_try!(self.narrow_truncation(id))
+                    || self.flipped_truth(id)?
+                    || {
+                        let inst = Self::inst_in(&self.c.body, id);
+                        inst.op == Opcode::Convert
+                            && ConvertOp(inst.sub) == ConvertOp::Trunc
+                            && self.packed_part_candidate(id, true)
+                    };
                 inst = Self::inst_in(&self.c.body, id);
                 rewritten
             }
@@ -1300,7 +1302,8 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             Opcode::Compare => {
                 let narrowable = inst.r#type.is_integer() && inst.r#type.kind() != TypeKind::I128;
                 let narrowed = if narrowable {
-                    let narrowed = crate::compat::cpp_try!(self.narrow_compare_candidate(id));
+                    let narrowed = crate::compat::cpp_try!(self.narrow_compare_candidate(id))
+                        || self.only_bit_compare(id)?;
                     inst = Self::inst_in(&self.c.body, id);
                     narrowed
                 } else {

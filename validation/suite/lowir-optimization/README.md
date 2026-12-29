@@ -900,6 +900,13 @@ object: it must not promise to stay inside. Leave a sum alone that something
 else reads, as in `within`, and an access that only some rounds reach, as in
 `some`.
 
+In `806-one-bit-or-none` (`tests/regression/o2`), a value is one bit or zero. A
+load that is [`below`](../lowir/lowir.md#instruction-facts) 2 is its own truth:
+`tested` branches on it, and `flip` turns it over with one `xor`. After a mask
+with one bit, a comparison with that bit asks whether the value is not zero,
+which a branch tests without a constant (`has`, `lacks`). With two bits in the
+mask, neither holds.
+
 In `713-a-value-made-before-a-merged-test`, `first_byte` tests a length for
 zero and then for one. At O3, test it once. The block of the second test
 also makes a pointer that the next block loads through, so keep that value

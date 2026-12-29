@@ -927,6 +927,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         }
         match def.op {
             Opcode::Compare => true,
+            Opcode::Load => def.limit().is_some_and(|limit| limit <= 2),
             Opcode::Unary => UnaryOp(def.sub) == UnaryOp::Not,
             Opcode::Copy => def.r#type.is_integer() && self.boolean(def.ops[0], depth + 1),
             Opcode::Binary => {
@@ -967,6 +968,77 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             }
             _ => false,
         }
+    }
+    /// A value whose only bit is `c` equals `c` if it is not zero.
+    pub(super) fn only_bit_compare(&mut self, id: InstId) -> Result<bool, BadAlloc> {
+        let inst = *self.inst(id);
+        let inverted = match ComparePredicate(inst.sub) {
+            ComparePredicate::Eq => ComparePredicate::Ne,
+            ComparePredicate::Ne => ComparePredicate::Eq,
+            _ => return Ok(false),
+        };
+        if inst.op != Opcode::Compare
+            || inst.r#type.kind() == TypeKind::I1
+            || !inst.ops[0].is(ValueKind::Temp)
+            || !inst.ops[1].is(ValueKind::Integer)
+        {
+            return Ok(false);
+        }
+        let bit = normalize_integer(
+            inst.r#type,
+            self.body().literals[inst.ops[1].index as usize],
+        );
+        let width = super::super::lowir_types_h::integer_bits(inst.r#type.kind());
+        let bit = bit.low & (u64::MAX >> (64 - width));
+        if !bit.is_power_of_two() || self.possible_bits(inst.ops[0], inst.r#type, 0) != bit {
+            return Ok(false);
+        }
+        let zero = self.literal(integer_constant(inst.r#type, Literal { low: 0, high: 0 }))?;
+        let slot = self.inst_mut(id);
+        slot.sub = inverted.0;
+        slot.ops[1] = zero;
+        self.changed = true;
+        Ok(true)
+    }
+    /// The opposite of a byte that is 0 or 1, made as a truth value and widened
+    /// again, is the byte with its lowest bit flipped.
+    pub(super) fn flipped_truth(&mut self, id: InstId) -> Result<bool, BadAlloc> {
+        let inst = *self.inst(id);
+        if ConvertOp(inst.sub) != ConvertOp::ZExt
+            || !inst.r#type.is_integer()
+            || inst.r#type.kind() == TypeKind::I128
+        {
+            return Ok(false);
+        }
+        let Some(not) = (self.producer(inst.ops[0]))
+            .filter(|not| not.op == Opcode::Unary && UnaryOp(not.sub) == UnaryOp::Not)
+        else {
+            return Ok(false);
+        };
+        let Some(cut) = (self.producer(not.ops[0]))
+            .filter(|cut| cut.op == Opcode::Convert && ConvertOp(cut.sub) == ConvertOp::Trunc)
+        else {
+            return Ok(false);
+        };
+        let byte = cut.ops[0];
+        if self.uses.get(inst.ops[0].index as usize) != Some(&1)
+            || !byte.is(ValueKind::Temp)
+            || self.c.body.temps[byte.index as usize].r#type != inst.r#type
+            || !self.boolean(byte, 0)
+        {
+            return Ok(false);
+        }
+        let one = self.literal(integer_constant(inst.r#type, Literal { low: 1, high: 0 }))?;
+        self.count_reader(inst.ops[0], byte);
+        let slot = self.inst_mut(id);
+        slot.op = Opcode::Binary;
+        slot.sub = BinaryOp::Xor.0;
+        slot.flags = 0;
+        slot.immediate = 0;
+        slot.ops[0] = byte;
+        slot.ops[1] = one;
+        self.changed = true;
+        Ok(true)
     }
     /// One temporary operand through the replacement and equality tables.
     /// `equal`, when lent, has exactly `repl.len()` entries.
