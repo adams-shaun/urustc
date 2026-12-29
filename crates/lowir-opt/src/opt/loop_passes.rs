@@ -19,7 +19,7 @@ use super::lowir_program_h::*;
 use super::lowir_types_h::*;
 use super::passes_h::HeldBody;
 use super::passes_h::{FunctionContext, PassFunction};
-use super::scalar_fold_h::normalize_integer;
+use super::scalar_fold_h::{normalize_integer, same_literal};
 use super::target_model_h;
 use crate::compat::indexed::LoopFilter;
 use crate::compat::nullable_owned::NullableOwned;
@@ -257,7 +257,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             if phi.op != Opcode::Phi
                 || l.latches.is_empty()
                 || (if several {
-                    phi.extra_count as usize != 2 * l.latches.len() + 2
+                    phi.extra_count as usize <= 2 * l.latches.len()
                 } else {
                     phi.extra_count != 4 || l.latches.len() != 1
                 })
@@ -283,13 +283,17 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                     .latches
                     .contains(&r!(body, operands, phi.extra_first + k).index)
                 {
+                    let same = value == out.init || same_literal(body, phi.r#type, value, out.init);
+                    if entering != 0 && !same {
+                        return false;
+                    }
                     out.init = value;
                     entering = entering.wrapping_add(1);
                 } else if value != next {
                     return false;
                 }
             }
-            if (several && entering != 1)
+            if (several && entering == 0)
                 || !next.is(ValueKind::Temp)
                 || !self.invariant(lp, out.init)
             {
@@ -1274,6 +1278,10 @@ const kIndexedBytes: u64 = 256;
 const kIndexedStores: u32 = 4;
 const kUnrollTrips: i64 = 4;
 const kUnrollBody: u32 = 64;
+// The copies of up to kUnrollTrips rounds that have calls and at least this
+// many branches.
+const kUnrollCallingBody: u32 = 640;
+const kUnrollForks: u32 = 4;
 const kUnrollCallFreeTrips: i64 = 8;
 const kUnrollCallFreeBody: u32 = 512;
 const kNestedReductionTrips: i64 = 32;

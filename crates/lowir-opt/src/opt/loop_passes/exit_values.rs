@@ -965,6 +965,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             };
             let mut slots = false;
             let head_test = r!(body, blocks, l.header).last;
+            let mut forks = 0;
             for &b in &l.blocks {
                 let mut i = r!(body, blocks, b).first;
                 while i != kNoId {
@@ -994,6 +995,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                     });
                     calling[b as usize] =
                         u8::from(calling[b as usize] != 0 || inst.op == Opcode::Call);
+                    forks += u32::from(inst.op == Opcode::Branch && i != head_test);
                     table = table
                         || (inst.op == Opcode::Load
                             && inst.flags & IF_VOLATILE.0 == 0
@@ -1061,11 +1063,18 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                 }
             }
             let long_pass = table || call_free;
+            let mut few_calls = false;
             if !table
                 && (trips > if call_free { kSearchTrips } else { kShortTrips }
                     || !crate::compat::cpp_try!(call_free_pass()))
             {
-                return Ok(false);
+                // Rounds with calls and branches of their own leave no trace
+                // that tells the last one from the others.
+                few_calls =
+                    trips <= kUnrollTrips && forks >= kUnrollForks && c.level >= 3 && !nested;
+                if !few_calls {
+                    return Ok(false);
+                }
             }
             crate::compat::cpp_try!(vector::assign(owned, body.blocks.len(), 0));
             let Some(size_with_exits) =
@@ -1096,6 +1105,8 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             if cloned
                 > if nested || indexes_local_array(body, l, iv) {
                     kUnrollArrayBody
+                } else if few_calls {
+                    kUnrollCallingBody
                 } else if long_pass {
                     kSearchBody
                 } else {
@@ -1104,17 +1115,18 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             {
                 return Ok(false);
             }
-            for &b in &l.blocks {
-                for k in r!(cfg, succ_first, b)..r!(cfg, succ_first, b + 1) {
-                    if member[r!(cfg, succs, k) as usize] == 0
-                        && r!(cfg, flags, r!(cfg, succs, k)) & BF_HANDLER != 0
-                    {
-                        return Ok(false);
-                    }
-                }
-            }
-            Ok(true)
+            Ok(!self.leaves_for_handler(lp, member))
         }
+    }
+
+    fn leaves_for_handler(&self, lp: u32, member: &[u8]) -> bool {
+        let cfg = &self.c.cfg;
+        self.forest.loops[lp as usize].blocks.iter().any(|&b| {
+            (r!(cfg, succ_first, b)..r!(cfg, succ_first, b + 1)).any(|k| {
+                let to = r!(cfg, succs, k);
+                member[to as usize] == 0 && r!(cfg, flags, to) & BF_HANDLER != 0
+            })
+        })
     }
 
     fn search_loop_exits(
@@ -1585,6 +1597,9 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             }
             if !interior && matches!(through, SearchExits::Multiple) {
                 return Ok(false);
+            }
+            if several && pre == kNoId {
+                return self.make_preheader(lp);
             }
             if several {
                 let c = &mut *self.c;

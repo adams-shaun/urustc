@@ -434,6 +434,12 @@ and the pointer phi. Preserve the length check before each read and the
 number of bytes consumed on each exit. In `skip`, a low byte can bypass
 the limit check. The sample skips it on the third byte and reads all five.
 
+In `813-three-rounds-that-branch` (`tests/regression/o3`), a processor cannot
+tell the last round of `three` from the others, because each round takes its own
+way through several branches and calls. Three copies need no counter. Find the
+counter although five ways lead back to its test and two enter the loop, as long
+as all of these bring the same value. Do this for very few rounds only.
+
 In `623-small-snapshots`, `advance` reads the two words of a slice and
 `fields` reads a byte and a halfword from a six-byte record. At O3, pass
 the fields directly and remove the input stores in `tail` and `small`.

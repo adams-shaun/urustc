@@ -1,0 +1,4 @@
+# explicit-outcomes
+
+none(/cmp \w+ i32/) in @three
+count(/call void @note/) == 17 in @three
