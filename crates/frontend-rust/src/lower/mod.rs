@@ -655,7 +655,7 @@ pub fn lower_crate(
         lower.take_hints(def, hints, k.imported.features(def));
     }
     lower.widen_own();
-    lower.hint_futures();
+    lower.hint_closures(unit.linkage);
     lower.p.object_view = unit.object_view;
     lower.p.private = unit.private;
     lower.p.native = unit.native.then(Box::default);

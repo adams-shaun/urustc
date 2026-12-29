@@ -100,6 +100,8 @@ pub struct Linkage {
     /// ([`HINT_INLINE`] and the others): the first `#[inline]` it
     /// carries, and `#[cold]`. A function without either has no entry.
     pub hints: FxMap<u32, u8>,
+    /// The same of each closure expression, by its file and where it starts.
+    pub closures: FxMap<(u32, u32), u8>,
     /// The object section `#[link_section]` names for a function or
     /// static definition, the first one it carries.
     pub sections: FxMap<u32, Box<str>>,
@@ -129,6 +131,20 @@ impl Linkage {
     pub fn inlined(&self, def: u32) -> bool {
         let hints = self.hints.get(&def).copied().unwrap_or(0);
         hints & (HINT_INLINE | HINT_ALWAYS) != 0 && hints & (HINT_NEVER | HINT_COLD) == 0
+    }
+
+    /// What the attributes of the closure at `node` of `file`, one of the
+    /// unit's, ask of its code.
+    pub fn closure_hints(&self, k: &crate::names::Crate, file: u32, node: u32) -> u8 {
+        if self.closures.is_empty() {
+            return 0;
+        }
+        let ast = k.files.get(file as usize).map(|source| &source.ast);
+        let hints = ast.and_then(|ast| {
+            let node = ast.node(crate::syntax::NodeId::from_index(node));
+            self.closures.get(&(file, node.span.lo))
+        });
+        hints.copied().unwrap_or(0)
     }
 
     /// The linker name of exported definition or foreign declaration

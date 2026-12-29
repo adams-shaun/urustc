@@ -23,13 +23,13 @@ pub struct Inline<'a> {
 }
 
 impl<'a> Inline<'a> {
-    /// Takes in `item`, the attribute at `at` of `def`, a `target`, whose
-    /// lint levels are `levels`.
+    /// Takes in `item`, the attribute at `at` of `def`, a `target` that
+    /// starts at `owner_at`, whose lint levels are `levels`.
     pub fn attribute(
         &mut self,
         linter: &mut Linter<'_>,
         (file, at): (u32, u32),
-        (def, target): (u32, Target),
+        (def, target, owner_at): (u32, Target, u32),
         item: &AttrItem,
         levels: &'a Levels,
     ) -> LResult<()> {
@@ -64,6 +64,8 @@ impl<'a> Inline<'a> {
         }
         if std::mem::replace(&mut self.written, true) {
             linter.report(levels, Lint::UnusedAttributes, problem(DUPLICATE))?;
+        } else if target == Target::Closure {
+            *linter.linkage.closures.entry((file, owner_at)).or_default() |= hint;
         } else if target == Target::Function && def != NONE {
             *linter.linkage.hints.entry(def).or_default() |= hint;
             self.asked = (hint != linkage::HINT_NEVER).then_some((at, levels));

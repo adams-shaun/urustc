@@ -969,6 +969,18 @@ both the expression and the call signature. Check the
 and [a producer without a closure](../../validation/suite/rust-closures/tests/spec/opaque-callback-results/opaque-forward.rs)
 independently.
 
+### Attributes of a closure
+
+A closure that is a call's argument can have `#[inline]`, `#[cold]` and
+`#[optimize]`. They are about [the function that is its body](../../validation/suite/rust-closures/tests/spec/hosted-closure-hints/main.rs),
+as on an `fn`, so give each LowIR procedure of the closure `inline_hint=yes`,
+`force_inline=yes`, `no_inline=yes` or `cold=yes`. `#[optimize(none)]` asks for
+`no_inline=yes` and is an error beside an `#[inline]` that asks for the opposite.
+A closure has no name for a client to find its attributes by. Record them with
+the closure in the crate's metadata, for a client that compiles a
+[generic function](../../validation/suite/rust-closures/tests/spec/hosted-closure-hints/hints.rs)
+compiles its closures too.
+
 ## Runtime and text contract
 
 Use rust-procedural-lowering's `rustgm --emit-lowir` interface and input/output options.

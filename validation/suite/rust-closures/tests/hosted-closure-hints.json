@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-closure-hints/hints.rs": "7b5dfd374c0d2cbf39bd2ca4840684dd8cd0dc8a77a6f6c126bbf9e04c0eb9d7",
+    "spec/hosted-closure-hints/main.rs": "c412d9ca7a88e6b0fbf2371b20ea581a84f5bf424a86f3b029bdeb29094a1a10"
+  },
+  "guests": [
+    {
+      "name": "hints",
+      "edition": "2024",
+      "source": "spec/hosted-closure-hints/hints.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-closure-hints/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "OPPOSED",
+      "oracle": "`#[optimize(none)]` cannot be used with `#[inline]` attributes"
+    },
+    {
+      "cfg": "INPUT",
+      "oracle": "malformed `cold` attribute input"
+    },
+    {
+      "cfg": "TWICE",
+      "oracle": "multiple `optimize` attributes"
+    },
+    {
+      "cfg": "OWNER",
+      "oracle": "the `optimize` attribute can only be applied to functions with a body"
+    }
+  ],
+  "lowir_checks": [
+    "@closure_hinted reaches closure\\S+\\(.*\\[inline_hint=yes\\]",
+    "@closure_always reaches closure\\S+\\(.*\\[force_inline=yes\\]",
+    "@closure_never reaches closure\\S+\\(.*\\[no_inline=yes\\]",
+    "@closure_cold reaches closure\\S+\\(.*\\[cold=yes\\]",
+    "@closure_unoptimized reaches closure\\S+\\(.*\\[no_inline=yes\\]",
+    "@closure_plain avoids closure\\S+\\(.*=yes",
+    "@closure_library reaches closure\\S+\\(.*\\[no_inline=yes\\]",
+    "@closure_library_cold reaches closure\\S+\\(.*\\[cold=yes\\]"
+  ],
+  "stdout": "36 90\n24 32\n34 2\n42 48\n"
+}

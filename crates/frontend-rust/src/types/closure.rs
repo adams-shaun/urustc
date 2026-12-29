@@ -112,6 +112,9 @@ pub struct ClosureRec {
     /// providing crate has its position in its function
     /// ([`crate::metadata::numbers`]).
     pub index: u32,
+    /// What its attributes ask of its code, an imported closure's
+    /// ([`crate::lints::linkage::Linkage::closures`] has an own one's).
+    pub hints: u8,
     /// How many closures of its body hold it, an imported closure's
     /// ([`nesting`] states an own one's).
     pub depth: u32,
@@ -2008,6 +2011,7 @@ impl super::Cx<'_> {
             captures: Vec::new(),
             fake_reads: Vec::new(),
             index: NONE,
+            hints: 0,
             depth: 0,
             open_result: false,
             stated_result: false,

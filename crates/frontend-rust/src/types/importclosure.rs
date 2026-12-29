@@ -80,6 +80,7 @@ impl Cx<'_> {
             captures: (0..rec.captures).map(|_| counted()).collect(),
             fake_reads: Vec::new(),
             index: rec.index,
+            hints: rec.hints,
             depth: rec.depth,
             open_result: false,
             stated_result: false,

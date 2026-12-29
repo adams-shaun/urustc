@@ -3,8 +3,11 @@
 //! without a body of its own to compile, and as `none` beside an
 //! `#[inline]` that asks for the opposite.
 
-use super::{LResult, LintError, Linter, elements, linkage};
+use std::hash::Hash;
+
+use super::{LResult, LintError, elements, linkage};
 use crate::attr::{AttrInput, AttrItem, Safety};
+use crate::names::FxMap;
 use crate::tree::{Delim, Forest};
 
 const UNSAFE: &str = "`optimize` is not an unsafe attribute";
@@ -60,14 +63,19 @@ impl Optimize {
         Ok(())
     }
 
-    /// The hint of function `def` once its other attributes are known: one
-    /// that is not optimized is not inlined either. `size` and `speed` do
-    /// not change what the optimizer does at the unit's level.
-    pub fn settle(self, linter: &mut Linter<'_>, file: u32, def: u32) -> LResult<()> {
+    /// The entry in `hints` of `owner`, in `file`, once its other attributes
+    /// are known: one that is not optimized is not inlined either. `size`
+    /// and `speed` do not change what the optimizer does at the unit's level.
+    pub fn settle<K: Eq + Hash>(
+        self,
+        hints: &mut FxMap<K, u8>,
+        owner: K,
+        file: u32,
+    ) -> LResult<()> {
         let Some(at) = self.none else {
             return Ok(());
         };
-        let hints = linter.linkage.hints.entry(def).or_default();
+        let hints = hints.entry(owner).or_default();
         if *hints & (linkage::HINT_INLINE | linkage::HINT_ALWAYS) != 0 {
             return Err(LintError::new(file, at, WITH_INLINE));
         }

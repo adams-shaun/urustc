@@ -13,6 +13,8 @@ pub struct ClosureRecord {
     pub index: u32,
     pub depth: u32,
     pub kind: u8,
+    /// What its attributes ask of its code, in the kind's high bits.
+    pub hints: u8,
     pub copy_fields: bool,
     pub of_fn: bool,
     pub inherits: bool,
@@ -52,6 +54,7 @@ impl ClosureRecord {
             ASYNC_CLOSURE => None,
             flavor => Generated::of_flavor(flavor).ok_or(BAD)?,
         };
+        let (kind, hints) = (kind & 0xf, kind >> 4);
         if kind > 2 {
             return Err(BAD);
         }
@@ -60,6 +63,7 @@ impl ClosureRecord {
             index,
             depth,
             kind,
+            hints,
             copy_fields,
             of_fn: flavor & FUNCTION_BODY != 0,
             inherits: flavor & INHERITS != 0,

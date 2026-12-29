@@ -124,7 +124,8 @@ impl Encoder<'_> {
         w.u32(rec.index);
         let depths = (self.depths).get_or_init(|| crate::types::closure::nesting(self.k, typed));
         w.u32(depths[id as usize]);
-        w.u8(shape.kind);
+        let linkage = &self.lowered.linkage;
+        w.u8(shape.kind | linkage.closure_hints(self.k, rec.file, rec.node) << 4);
         w.u8(u8::from(shape.copy_fields));
         let flavor = match futures.is_empty() {
             true => Generated::flavor(shape.generated),

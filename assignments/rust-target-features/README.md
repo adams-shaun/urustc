@@ -30,7 +30,9 @@ instructions of the body are not available there.
 [`#[optimize(size)]`, `#[optimize(speed)]` and `#[optimize(none)]`](../../validation/suite/rust-target-features/tests/spec/hosted-optimize-attribute/main.rs)
 ask for a trade-off in one function with a body. Check the single argument and the
 owner, and reject `none` together with `#[inline]`. The attribute is a hint and
-cannot change what the program does.
+cannot change what the program does. For `none` it is enough to keep the function
+out of its callers. Its own code may still be optimized. A
+[closure](../rust-closures/README.md#attributes-of-a-closure) can have the attribute too.
 
 ## Broader target closure
 

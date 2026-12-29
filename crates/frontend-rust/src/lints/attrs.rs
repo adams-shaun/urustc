@@ -38,6 +38,8 @@ const MUST_USE_FORM: &str =
     "must_use attribute requires no arguments or one string literal message";
 const MUST_USE_MESSAGE: &str = "must_use message requires a string literal";
 const MUST_USE_OWNER: &str = "must_use attribute requires a function, nominal type or trait";
+const COLD_FORM: &str = "malformed `cold` attribute input";
+const COLD_TWICE: &str = "duplicate `cold` attribute";
 const COLD_CUSTOM: &str = "an `extern \"custom\"` function cannot be marked `#[cold]`";
 const NAKED: &str = "invalid naked function attribute";
 const BESIDE: &str = "attribute incompatible with `#[unsafe(naked)]`";
@@ -731,13 +733,25 @@ fn contracts(
                 }
             }
             (Some("inline"), None, _) => {
-                inline.attribute(linter, (file, at), (def, target), &item, levels)?;
+                inline.attribute(linter, (file, at), (def, target, owner_at), &item, levels)?;
             }
-            (Some("cold"), None, _) if matches!(target, Target::Function) && def != NONE => {
-                if declared_abi(k, def) == "custom" && !is_bodiless(k, def) {
+            (Some("cold"), None, _)
+                if target == Target::Closure || target == Target::Function && def != NONE =>
+            {
+                if !matches!(item.input, AttrInput::Word) {
+                    return error(COLD_FORM);
+                }
+                let owned = target == Target::Function;
+                if owned && declared_abi(k, def) == "custom" && !is_bodiless(k, def) {
                     return error(COLD_CUSTOM);
                 }
-                *linter.linkage.hints.entry(def).or_default() |= linkage::HINT_COLD;
+                let hints = match owned {
+                    true => linter.linkage.hints.entry(def).or_default(),
+                    false => (linter.linkage.closures.entry((file, owner_at))).or_default(),
+                };
+                if std::mem::replace(hints, *hints | linkage::HINT_COLD) & linkage::HINT_COLD != 0 {
+                    linter.report(levels, Lint::UnusedAttributes, unused(COLD_TWICE))?;
+                }
             }
             (Some("optimize"), None, _) => {
                 let compiled = match target {
@@ -1014,9 +1028,11 @@ fn contracts(
     if exported {
         inline.check_exported(linter, file)?;
     }
-    match def {
-        NONE => Ok(()),
-        def => optimize.settle(linter, file, def),
+    let hints = &mut linter.linkage;
+    match (def, target) {
+        (_, Target::Closure) => optimize.settle(&mut hints.closures, (file, owner_at), file),
+        (NONE, _) => Ok(()),
+        (def, _) => optimize.settle(&mut hints.hints, def, file),
     }
 }
 

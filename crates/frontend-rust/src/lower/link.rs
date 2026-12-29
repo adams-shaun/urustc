@@ -23,6 +23,7 @@
 
 use super::aggr::Repr;
 use super::{LResult, Lower, LowerError};
+use crate::lints::linkage::{HINT_COLD, Linkage};
 use crate::lowered::{SYM_ABORT, SYM_MAIN, SYM_UNWIND_RESUME, Sym, Ty};
 use crate::names::{DefKind, NONE};
 use crate::syntax::NodeId;
@@ -121,13 +122,21 @@ impl Lower<'_> {
         symbols.reserved.extend(reserved);
     }
 
-    /// Moves what an `async fn` asks of the inliner to the body that its
-    /// future runs: the function itself just makes the future. Both are
-    /// as cold as it says.
-    pub(super) fn hint_futures(&mut self) {
-        use crate::lints::linkage::HINT_COLD;
+    /// Gives the bodies of closures what their attributes ask, among them
+    /// `own`'s, the unit's. What an `async fn` asks of the inliner goes to the
+    /// body that its future runs: the function itself just makes the future.
+    /// Both are as cold as it says.
+    pub(super) fn hint_closures(&mut self, own: &Linkage) {
         for (id, closure) in self.typed.closures.recs.iter().enumerate() {
+            let body = crate::lowered::SYM_CLOSURE + id as u32;
             if !closure.of_fn {
+                let hints = match closure.is_imported() {
+                    true => closure.hints,
+                    false => own.closure_hints(self.k, closure.file, closure.node),
+                };
+                if hints != 0 {
+                    self.p.hints.insert(body, hints);
+                }
                 continue;
             }
             let hints = match self.p.hints.get(&closure.def) {
@@ -135,7 +144,6 @@ impl Lower<'_> {
                 None => self.k.imported.hints(closure.def),
             };
             if hints != 0 {
-                let body = crate::lowered::SYM_CLOSURE + id as u32;
                 self.p.hints.insert(body, hints);
                 self.p.hints.insert(closure.def, hints & HINT_COLD);
             }
