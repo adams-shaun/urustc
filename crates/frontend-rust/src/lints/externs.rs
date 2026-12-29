@@ -47,9 +47,10 @@ pub fn check(
         }));
     }
     let file = k.modules[root as usize].file;
+    let start = linter.crate_start(file);
     for name in names {
         let message = format!("extern crate `{name}` is unused in crate `{krate}`");
-        let error = LintError::new(file, 0, message);
+        let error = LintError::new(file, start, message);
         linter.report(&levels, Lint::UnusedCrateDependencies, error)?;
     }
     Ok(None)

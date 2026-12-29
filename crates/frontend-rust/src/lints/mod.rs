@@ -1035,12 +1035,36 @@ impl<'a> Linter<'a> {
         {
             return Ok(true);
         }
+        if d.kind == DefKind::Function
+            && let Some(body) = self.fn_body(def)
+        {
+            return self.documented_at(d.file, body);
+        }
         match self.module_files.get(&def) {
             Some(&file) if d.kind == DefKind::Module && file != d.file => {
                 self.documented_at(file, k.files[file as usize].ast.root())
             }
             _ => Ok(false),
         }
+    }
+
+    /// Where a report about the whole crate of root file `file` is: at its
+    /// first token, or for the course's compiler at the start.
+    pub(crate) fn crate_start(&self, file: u32) -> u32 {
+        if self.expanded.state.config.session.is_none() {
+            return 0;
+        }
+        let mut lexer = crate::lexer::Lexer::new(&self.k.files[file as usize].text);
+        while let Some(Ok(token)) = lexer.next_token() {
+            let trivia = matches!(
+                token.kind,
+                TokenKind::Whitespace | TokenKind::LineComment | TokenKind::BlockComment
+            );
+            if !trivia {
+                return token.span.lo;
+            }
+        }
+        0
     }
 
     /// [`Linter::documented`] of one attributed node's attributes.

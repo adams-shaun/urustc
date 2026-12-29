@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-exported-and-documented/main.rs": "07d73a486db9b843aa096b86c2b79c5ccb7aa03c86760236fd19d41cb7599510",
+    "spec/hosted-exported-and-documented/words.rs": "8ee54a9a2c9b22250aca642f840b8451492e2a69e3acc0f0d55ccd7ac8a695de"
+  },
+  "guests": [
+    {
+      "name": "words",
+      "edition": "2024",
+      "source": "spec/hosted-exported-and-documented/words.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-exported-and-documented/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "undocumented",
+      "oracle": "exported declaration is missing documentation"
+    },
+    {
+      "cfg": "unreachable",
+      "oracle": "public item is unreachable from the crate root"
+    },
+    {
+      "cfg": "private",
+      "oracle": "public item is unreachable from the crate root"
+    },
+    {
+      "cfg": "absent",
+      "oracle": "unresolved macro is not in textual scope or path scope"
+    }
+  ],
+  "stdout": "10 inside\n"
+}

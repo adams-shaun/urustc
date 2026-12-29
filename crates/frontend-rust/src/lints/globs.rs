@@ -156,25 +156,7 @@ pub(super) fn exported_imports(k: &Crate) -> Vec<bool> {
             if b.access != PUBLIC || b.ambiguous || b.member {
                 continue;
             }
-            let mut link = b;
-            while link.origin != Origin::Direct
-                && let Some(slot) = exported.get_mut(link.import as usize)
-                && (followed.insert(binding_key(link.scope, link.ns, link.name), ())).is_none()
-            {
-                *slot = true;
-                let (scope, name) = k.import_sources[link.import as usize];
-                let name = match link.origin {
-                    Origin::Glob => link.name,
-                    _ => name,
-                };
-                match (scope != NONE)
-                    .then(|| k.binding(scope, link.ns, name))
-                    .flatten()
-                {
-                    Some(&next) if next.access == PUBLIC && !next.ambiguous => link = next,
-                    _ => break,
-                }
-            }
+            follow(k, b, &mut exported, &mut followed);
             if let Some(&m) = module_of.get(&b.def)
                 && !std::mem::replace(&mut seen[m as usize], true)
             {
@@ -182,7 +164,88 @@ pub(super) fn exported_imports(k: &Crate) -> Vec<bool> {
             }
         }
     }
+    let mut unnamed: FxMap<u32, Vec<u32>> = FxMap::default();
+    if (k.imports.iter()).any(|import| import.underscore && import.access == PUBLIC) {
+        for (id, import) in k.imports.iter().enumerate() {
+            let gives = import.underscore || import.kind == ImportKind::Glob;
+            if gives && import.access == PUBLIC && import.state == State::Done {
+                unnamed.entry(import.scope).or_default().push(id as u32);
+            }
+        }
+        let mut visited = FxMap::default();
+        for module in (0..seen.len()).filter(|&module| seen[module]) {
+            let scope = k.modules[module].scope;
+            unnamed_exports(
+                k,
+                scope,
+                &unnamed,
+                &mut visited,
+                (&mut exported, &mut followed),
+            );
+        }
+    }
     exported
+}
+
+/// Marks the imports on the chain that gives the public binding `link`.
+fn follow(k: &Crate, mut link: Binding, exported: &mut [bool], followed: &mut FxMap<u64, ()>) {
+    while link.origin != Origin::Direct
+        && let Some(slot) = exported.get_mut(link.import as usize)
+        && (followed.insert(binding_key(link.scope, link.ns, link.name), ())).is_none()
+    {
+        *slot = true;
+        let (scope, name) = k.import_sources[link.import as usize];
+        let name = match link.origin {
+            Origin::Glob => link.name,
+            _ => name,
+        };
+        match (scope != NONE)
+            .then(|| k.binding(scope, link.ns, name))
+            .flatten()
+        {
+            Some(&next) if next.access == PUBLIC && !next.ambiguous => link = next,
+            _ => break,
+        }
+    }
+}
+
+/// Marks the public imports `as _` of `scope`, which a public path names,
+/// and the globs that give those of other scopes; whether there is one.
+/// `imports` has the public imports `as _` and globs of each scope.
+fn unnamed_exports(
+    k: &Crate,
+    scope: u32,
+    imports: &FxMap<u32, Vec<u32>>,
+    visited: &mut FxMap<u32, bool>,
+    (exported, followed): (&mut Vec<bool>, &mut FxMap<u64, ()>),
+) -> bool {
+    let Some(list) = imports.get(&scope) else {
+        return false;
+    };
+    if let Some(&any) = visited.get(&scope) {
+        return any;
+    }
+    visited.insert(scope, false);
+    let mut any = false;
+    for &id in list {
+        let (source, name) = k.import_sources[id as usize];
+        let gives = match k.imports[id as usize].underscore {
+            true => {
+                if source != NONE
+                    && let Some(&next) = k.binding(source, Ns::Type, name)
+                    && next.access == PUBLIC
+                {
+                    follow(k, next, exported, followed);
+                }
+                true
+            }
+            false => unnamed_exports(k, source, imports, visited, (exported, followed)),
+        };
+        exported[id as usize] |= gives;
+        any |= gives;
+    }
+    visited.insert(scope, any);
+    any
 }
 
 /// Where a shadowing binding is reported: an import's leaf, an item's

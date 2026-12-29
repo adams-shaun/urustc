@@ -836,6 +836,17 @@ impl Collector {
     /// a node's attributes as collection reaches it, and the first error
     /// by attribute is reported.
     fn attributed(&mut self, ctx: Ctx, outer: NodeId) -> Result<Ctx, NameError> {
+        if (self.pa8.as_deref()).is_some_and(|state| state.config.session.is_some()) {
+            let textual = self.textual;
+            let (k, state) = self.state();
+            let source = &k.files[ctx.file as usize];
+            let (ast, text) = (&source.ast, source.text.as_str());
+            if crate::expand::values::documents(ast, text, outer) {
+                state
+                    .documentation((ast, text), ctx, (outer, textual))
+                    .map_err(|error| NameError::new(ctx.file, error.offset, error.message))?;
+            }
+        }
         if let Some(state) = self.pa8.as_deref() {
             use crate::lints::lintattrs;
             use crate::sysroot::deprecation;

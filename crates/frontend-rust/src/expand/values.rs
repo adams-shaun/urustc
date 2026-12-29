@@ -2,7 +2,9 @@
 //! item's `link_name`, `export_name` or `link_section` spells, the message
 //! of its `deprecated` or `must_use`, or the role its `lang` or
 //! `rustc_diagnostic_item` names, which may be a macro call or a
-//! substituted fragment.
+//! substituted fragment. For the crate of a rustc command line also
+//! documentation that a macro call gives: nothing here reads the text, but
+//! the call names a macro and maybe a crate, and `include_str!` a file.
 //!
 //! Collection lists such a value where it reaches its owner. Once the
 //! collection is done its tokens parse as an expression of their own,
@@ -79,7 +81,54 @@ pub(super) fn expanding(forest: &Forest, src: &str, attr: &Attr) -> Option<(u32,
         .then_some((first, after))
 }
 
+/// Whether an attribute of `node` may have documentation that a macro
+/// call gives.
+pub(crate) fn documents(ast: &Ast, src: &str, node: NodeId) -> bool {
+    let Kind::Attributed { first, end, .. } = ast.node(node).kind else {
+        return false;
+    };
+    let forest = ast.attr_forest();
+    let calls = |id: u32| {
+        let is_doc = forest.node(id).kind == NodeKind::Token(TokenKind::Ident)
+            && &src[forest.node(id).span.range()] == "doc";
+        is_doc
+            && forest.node(id + 1).is_punct(Punct::Eq)
+            && matches!(
+                forest.node(id + 2).kind,
+                NodeKind::Token(TokenKind::Ident | TokenKind::Punct(Punct::PathSep))
+            )
+    };
+    // `# [ doc = NAME ! ( ) ]` at least.
+    (ast.attr_captures()[first as usize..end as usize].iter())
+        .any(|c| c.after > c.first + 6 && (c.first..c.after - 3).any(calls))
+}
+
 impl State {
+    /// Lists the macro calls that give attributed node `node` documentation.
+    pub(crate) fn documentation(
+        &mut self,
+        (ast, src): (&Ast, &str),
+        ctx: Ctx,
+        (node, textual): (NodeId, u32),
+    ) -> Result<(), SourceError> {
+        let forest = ast.attr_forest();
+        for effect in self.effective_attrs(ast, src, ctx.file, node)?.iter() {
+            if let AttrKind::Normal(item) = effect.attr.kind
+                && let AttrInput::Value { first, after } = item.input
+                && after > first + 1
+                && item.path.is_word(forest, src, "doc")
+            {
+                self.found_values.push(ValueWork {
+                    ctx,
+                    first,
+                    after,
+                    textual,
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// Lists the values to expand among the attributes of item `node`.
     pub(crate) fn attribute_values(
         &mut self,

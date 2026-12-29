@@ -3,7 +3,7 @@
 //!
 //! An item is *exported* when a public path from the crate root names
 //! it: a public binding of the root or of an exported module (a `pub use`
-//! re-export and a glob among them), an exported enum's variant, an
+//! re-export and a glob among them, also one `as _`), an exported enum's variant, an
 //! exported trait's member, or a `pub` member of an exported type's
 //! inherent impl. An item is *reachable* when it is exported or its
 //! interface reaches it: the generics, bounds, parameters and result of
@@ -25,10 +25,10 @@
 //! definition order at its start, then each `pub use` that is no link of a
 //! public path to an item (a glob that gives nothing is none, nor is an
 //! import that a private one names) at its leaf. `missing_docs` reports
-//! the crate root (at offset 0) and then each exported item, `pub` named
-//! field of an exported struct or union and named field of an exported
-//! variant without documentation, in definition order, each field after
-//! its owner.
+//! the crate root ([`Linter::crate_start`]) and then each exported item,
+//! `pub` named field of an exported struct or union and named field of an
+//! exported variant without documentation, in definition order, each field
+//! after its owner.
 //!
 //! The reference runs them after the declaration checks, before the entry
 //! check and the bodies ([`crate::cli`]). A crate with both lints allowed
@@ -305,6 +305,19 @@ pub(super) fn exported(k: &Crate, level: &mut [u8]) {
             }
         }
     }
+    // `pub use path::Trait as _` gives the trait without a name.
+    for &(scope, def, access) in &k.underscore_imports[k.imported.unnamed..] {
+        let scope = &k.scopes[scope as usize];
+        let given = access == PUBLIC && scope.kind == ScopeKind::Module;
+        if given && seen[scope.module as usize] && is_own(k, def) {
+            level[def as usize] = EXPORTED;
+        }
+    }
+}
+
+/// Whether the crate's source has the declaration of `def`.
+fn is_own(k: &Crate, def: u32) -> bool {
+    k.defs[def as usize].file != NONE && !k.imported.contains(def)
 }
 
 /// The block of an impl or trait scope's members.
@@ -542,7 +555,12 @@ fn report_missing(linter: &mut Linter<'_>, interface: &Interface) -> LResult<()>
     let k = linter.k;
     if !linter.documented(k.root_def)? {
         let levels = linter.levels(k.root_def)?;
-        linter.report(&levels, Lint::MissingDocs, LintError::new(0, 0, MISSING))?;
+        let start = linter.crate_start(0);
+        linter.report(
+            &levels,
+            Lint::MissingDocs,
+            LintError::new(0, start, MISSING),
+        )?;
     }
     for def in k.own_defs() {
         let d = k.defs[def as usize];
@@ -663,6 +681,13 @@ fn effective_visibilities(k: &Crate) -> Vec<Option<u32>> {
                     queue.push(sub);
                 }
             }
+        }
+    }
+    for &(scope, def, access) in &k.underscore_imports[k.imported.unnamed..] {
+        let scope = &k.scopes[scope as usize];
+        if scope.kind == ScopeKind::Module && is_own(k, def) {
+            let vis = intersect_vis(k, mod_eff[scope.module as usize], Some(access));
+            eff[def as usize] = join_vis(k, eff[def as usize], vis);
         }
     }
     eff

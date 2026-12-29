@@ -112,6 +112,14 @@ a struct expression sets it or a pattern matches it. A declaration inherits the
 deprecation around it, and uses under the same one are exempt. What a derive
 writes for a deprecated type is no use of it.
 
+`missing_docs` and `unreachable_pub` ask what a public path leads to. A trait that
+only `pub use path::Trait as _` gives is [exported all the same](../../validation/suite/rust-editions/tests/spec/hosted-exported-and-documented/main.rs):
+nobody can name it, but a glob of that module brings its methods. Documentation
+can be inside a function's body, too. When a macro call gives it, expand the
+call even though nothing here reads the text. It may name a crate that the source
+does not use elsewhere, a file that belongs in the list of inputs, or nothing at
+all, which is an error.
+
 `let _ = value` binds nothing, so it drops the value at once. For a lock that
 is rarely meant: `let_underscore_lock` is an error by default. Look for a guard
 of `Mutex` or `RwLock`, or a `Result` of taking one, at each part of a value
