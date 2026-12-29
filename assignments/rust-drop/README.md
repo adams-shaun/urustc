@@ -75,6 +75,17 @@ array before the end of the statement. Keep the references inside each
 member live until its destructor runs. Reject a returned reference that
 would still borrow the temporary array after that point.
 
+The type of a value decides which lifetimes its destruction needs. A destructor
+may use every lifetime and type parameter of its type, except
+[those its `Drop` impl marks `#[may_dangle]`](../../validation/suite/rust-drop/tests/spec/hosted-may-dangle-lifetimes/main.rs),
+a promise that only an `unsafe` impl can make. Then every field adds what its own
+destruction needs. An [associated type that is not known](../../validation/suite/rust-drop/tests/spec/hosted-associated-types-in-destructors/main.rs),
+as `S::Item<'a>`, may hide a destructor that uses `'a`, unless a clause of the
+function says that it outlives `'static`. A type whose parts are all `Copy` needs
+no destruction, but the elements of a vector of them still count. Use the clauses
+of the function that destroys the value: a method knows nothing of its sibling's
+`where S::Item<'a>: Copy`.
+
 Assignment evaluates its incoming value, destroys the initialized old destination
 and then stores the replacement. Preserve projection evaluation and one-time
 side effects. Reinitialization, conditional initialization and partial moves
@@ -91,6 +102,13 @@ after a completed replacement only when no other live holder retains the old
 loan. Reject early referent access, references to expired storage, incompatible
 reborrows and invalid destructor field moves. An empty destructor body still
 imposes its declared lifetime requirements.
+
+The incoming value waits in a temporary while the old one is destroyed. Give the
+temporary [lifetimes of its own](../../validation/suite/rust-drop/tests/spec/hosted-replacements-end-loans/main.rs),
+also when branches, a loop or a constant supply the value, so that `slot = None`
+ends the loan of a covariant `Guard<'a>`. If `'a` is invariant, both values have
+the same lifetime. The temporary then keeps the old loan alive until the store,
+and the destruction at the end of the scope keeps it after.
 
 A [conditional move](../../validation/suite/rust-drop/tests/spec/loans/conditional-owner/taken.rs) ends
 the original owner's cleanup obligation on the path that moves it.

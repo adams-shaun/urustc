@@ -560,6 +560,10 @@ impl Typer<'_> {
             | Rvalue::Aggregate { .. }
             | Rvalue::Cast { .. }
             | Rvalue::Repeat(_) => n.value,
+            // A constant that needs drop waits in a temporary for its use.
+            Rvalue::Constant(_) | Rvalue::Assoc { .. } if self.typed.layouts.may_drop(value.ty) => {
+                n.value
+            }
             Rvalue::Unit
             | Rvalue::Scalar(_)
             | Rvalue::Constant(_)

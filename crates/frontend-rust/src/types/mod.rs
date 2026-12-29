@@ -32,7 +32,7 @@ pub mod assoc_view;
 mod assocconst;
 mod assocpath;
 pub mod assocrows;
-mod assume;
+pub(crate) mod assume;
 pub mod asyncclosure;
 pub mod asyncfn;
 mod autoproof;

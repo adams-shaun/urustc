@@ -2551,7 +2551,12 @@ impl<'r, 'a> Walk<'r, 'a> {
                 }
                 let place = self.eval(left, None);
                 self.site = Site::operand(right, node);
-                self.expr(right, Some(place.ty));
+                let target = self.replacing_type((left, right), place.ty);
+                let ty = self.expr(right, Some(target));
+                if target != place.ty && ty != NEVER {
+                    let source = right.index();
+                    (self.rx).relate(target, place.ty, Variance::Co, source);
+                }
                 local(UNIT)
             }
             BinOp::And | BinOp::Or => {
@@ -2595,6 +2600,27 @@ impl<'r, 'a> Walk<'r, 'a> {
                 }
             }
         }
+    }
+
+    /// The type of `value`, which replaces that of `place` of type `ty`: its
+    /// own if that one is destroyed first, which `value` waits for (rustc's
+    /// temporary in `build_drop_and_replace`), so the place holds nothing
+    /// of the old value's lifetimes then. A place expression or a method's
+    /// result has its own type anyway.
+    fn replacing_type(&mut self, (place, value): (NodeId, NodeId), ty: RTy) -> RTy {
+        let typed = self.rx.typed;
+        let erased = typed.node_types[self.file as usize][place.index() as usize];
+        let destroyed = erased == crate::names::NONE || typed.layouts.may_drop(erased);
+        if !destroyed || !self.rx.rt.t.has_regions(ty) {
+            return ty;
+        }
+        if let Kind::Path { .. } | Kind::Field { .. } | Kind::MethodCall { .. } =
+            self.ast.node(self.tail_leaf(value)).kind
+        {
+            return ty;
+        }
+        let g = &mut self.rx.g;
+        self.rx.rt.freshen(ty, &mut || g.var())
     }
 
     /// Whether a binary operation of constants is promotable (rustc's

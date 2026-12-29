@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-may-dangle-lifetimes/main.rs",
+  "source_sha256": "7362ec0e9deb065d594cdd541d1986edc5a4f4485304d8c537266f7bd3971d46",
+  "rustc_bootstrap": true,
+  "opponents": [
+    {
+      "cfg": "other",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "safe",
+      "oracle": "implementation with a may_dangle parameter must be unsafe"
+    },
+    {
+      "cfg": "negative",
+      "oracle": "negative Drop implementations are not supported"
+    }
+  ],
+  "stdout": "name log\ndrop name\nentry in log\ndrop log\n"
+}

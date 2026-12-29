@@ -51,6 +51,9 @@ pub const FREE_ARGS: u8 = 128;
 /// traits.
 pub const IMPL_BUILTINS: u8 = COPY | CLONE | CMP_TRAITS;
 
+/// Marks an entry of [`Adts::blind`] as a lifetime's ordinal.
+pub const BLIND_LIFETIME: u32 = 1 << 31;
+
 const EMPTY_REPR: &str = "empty enum cannot have an explicit representation";
 const TRANSPARENT_ENUM: &str = "transparent enum requires exactly one variant";
 const PACKED_CONFLICT: &str = "conflicting packed representation hints";
@@ -274,9 +277,9 @@ pub struct Adts {
     /// Per template record with a generic Drop impl, the impl's argument
     /// order: per impl parameter, the target ordinal it names.
     pub drop_args: FxMap<u32, Vec<u32>>,
-    /// Per record whose Drop impl marks type parameters `#[may_dangle]`,
-    /// their target ordinals: its destruction does not require those
-    /// arguments' regions.
+    /// Per record whose Drop impl marks parameters `#[may_dangle]`, their
+    /// target ordinals ([`BLIND_LIFETIME`] added to a lifetime's): its
+    /// destruction does not require those arguments' regions.
     pub blind: FxMap<u32, Box<[u32]>>,
     /// Per struct record with a `#[rustc_simd_monomorphize_lane_limit]`,
     /// its instances' largest lane count.

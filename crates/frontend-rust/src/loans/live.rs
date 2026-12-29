@@ -492,6 +492,10 @@ impl super::flow::Body<'_> {
         let coercions_at_use = self
             .drops
             .is_some_and(|(plan, at)| plan.drop_live(at).next().is_some());
+        let replacing = match coercions_at_use {
+            true => self.replacing_values(),
+            false => Vec::new(),
+        };
         let types = self.t.values.iter().chain(&self.t.locals);
         let mut stack = Vec::new();
         for (e, (slot, &ty)) in tracked.iter_mut().zip(types).enumerate() {
@@ -500,14 +504,17 @@ impl super::flow::Body<'_> {
             // formed at its use (rustc's operands keep their own types
             // until the assignment): its value is live in its operands'
             // regions, so a store's coerced value does not extend the
-            // destination's old loans over the store. The loan check
-            // model (and view) keeps the value's own type.
+            // destination's old loans over the store. An aggregate that
+            // waits for the old value's destruction has its own type. The
+            // loan check model (and view) keeps the value's own type.
             if e < nv && coercions_at_use {
                 stack.push(e as u32);
                 while let Some(v) = stack.pop() {
                     match self.value(v).rvalue {
                         crate::bodies::Rvalue::Constrain(inner) => stack.push(inner),
-                        crate::bodies::Rvalue::Aggregate { args, .. } => {
+                        crate::bodies::Rvalue::Aggregate { args, .. }
+                            if replacing.binary_search(&v).is_err() =>
+                        {
                             stack.extend_from_slice(self.fx.args(args))
                         }
                         _ => {
@@ -542,6 +549,32 @@ impl super::flow::Body<'_> {
             }
         }
         (arena, ranges, tracked)
+    }
+
+    /// The aggregates that replace a value which is destroyed first, sorted:
+    /// each is formed before the destruction, a temporary of its own type
+    /// (rustc's `build_drop_and_replace`).
+    fn replacing_values(&self) -> Vec<u32> {
+        let mut out = Vec::new();
+        for block in 0..self.cfg.first.len() {
+            let block = self.b.blocks[self.blocks + block];
+            let stmts = &self.b.stmts[block.first as usize..block.end as usize];
+            for pair in stmts.windows(2) {
+                let (StmtKind::Drop { replace: true, .. }, StmtKind::Store { mut value, .. }) =
+                    (pair[0].kind, pair[1].kind)
+                else {
+                    continue;
+                };
+                while let Rvalue::Constrain(inner) = self.value(value).rvalue {
+                    value = inner;
+                }
+                if let Rvalue::Aggregate { .. } = self.value(value).rvalue {
+                    out.push(value);
+                }
+            }
+        }
+        out.sort_unstable();
+        out
     }
 
     /// A borrowed temporary's storage end that only a destruction's
@@ -777,6 +810,7 @@ impl super::flow::Body<'_> {
         };
         let nv = self.t.values.len();
         let body = self.b.bodies[at];
+        let clauses = self.facts.live_clauses();
         let mut named: Vec<u32> = Vec::new();
         for (entity, runs) in plan.drop_live(at) {
             let e = entity as usize;
@@ -785,7 +819,7 @@ impl super::flow::Body<'_> {
                 Some(l) => (self.b.locals[body.locals as usize + l].ty, self.t.locals[l]),
             };
             named.clear();
-            (plan.dropck).required(rt, self.typed, types, &mut |required| {
+            (plan.dropck).required(rt, (self.typed, clauses), types, &mut |required| {
                 let mut name = |n: u32| {
                     if n > 1 && !named.contains(&n) {
                         named.push(n);

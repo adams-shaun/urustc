@@ -811,7 +811,12 @@ fn layout_of(
         // Out: Copy`).
         TyKind::Param { .. } | TyKind::Projection { .. } | TyKind::Opaque { .. } => {
             let layout = generic(types, ty);
-            match adts.implements(types, ty, super::adt::COPY) {
+            // (A member's own clauses say nothing in its siblings: the
+            // drop check asks for them, [`crate::drops::Dropck`].)
+            let outer = adts.enter_within_shared();
+            let copy = adts.implements(types, ty, super::adt::COPY);
+            adts.reenter(outer);
+            match copy {
                 true => Layout {
                     flags: layout.flags & !NEEDS_DROP,
                     ..layout

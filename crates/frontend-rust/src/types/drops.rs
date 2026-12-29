@@ -13,9 +13,10 @@
 //! signature puts the impl's parameters first (early bound), so `Self` is
 //! the impl's target template over binder indices `0..count`.
 
+use super::adt::BLIND_LIFETIME;
 use super::elab::{Lower, Mode};
 use super::extent::census;
-use super::ty::{self, Region, TyId, TyKind};
+use super::ty::{self, List, Region, TyId, TyKind};
 use super::{Cx, LifetimeParam, Predicate, Subject, TResult, UNSUPPORTED};
 use crate::names::{DefKind, FxMap, NONE, Ns, node_key, walk};
 use crate::syntax::{GenericKind, Item, ItemKind, Kind, NodeId, Safety};
@@ -127,8 +128,8 @@ impl Cx<'_> {
             };
             let TyKind::Adt {
                 def: adt_def,
+                args,
                 targs,
-                ..
             } = self.out.types.kind(template)
             else {
                 continue;
@@ -152,7 +153,7 @@ impl Cx<'_> {
                 continue;
             }
             self.out.records.adts[adt as usize].drop = method;
-            self.record_eyepatch(adt, self_def, &order);
+            self.record_eyepatch(adt, self_def, (&order, args));
             if !order.is_empty() {
                 self.out.records.drop_args.insert(adt, order);
             }
@@ -161,12 +162,12 @@ impl Cx<'_> {
     }
 
     /// Records the target ordinals of Drop impl `self_def`'s
-    /// `#[may_dangle]` type parameters (`order` maps each impl parameter
-    /// to its ordinal) as aggregate `adt`'s blind arguments (rustc's
-    /// `destructor_constraints`): its destruction does not require their
-    /// regions (`Vec<&'a T>` dropped after `'a` ends). An imported
-    /// impl's metadata names them.
-    fn record_eyepatch(&mut self, adt: u32, self_def: u32, order: &[u32]) {
+    /// `#[may_dangle]` parameters (`order` maps each impl type parameter
+    /// to its ordinal, `args` are the target's lifetimes) as aggregate
+    /// `adt`'s blind arguments (rustc's `destructor_constraints`): its
+    /// destruction does not require their regions (`Vec<&'a T>` dropped
+    /// after `'a` ends). An imported impl's metadata names them.
+    fn record_eyepatch(&mut self, adt: u32, self_def: u32, (order, args): (&[u32], List)) {
         if let Some(blind) = self.out.decoding.blind.get(&self_def) {
             let blind = blind.clone().into_boxed_slice();
             self.out.records.blind.insert(adt, blind);
@@ -181,17 +182,23 @@ impl Cx<'_> {
         let ast = &source.ast;
         let forest = ast.attr_forest();
         let mut blind = Vec::new();
+        let mut lifetimes = 0;
         for &raw in ast.list(item.generics) {
-            let (owned, Some(node)) = ast.param_wrapper(NodeId::from_index(raw)) else {
-                continue;
-            };
+            let (owned, wrapper) = ast.param_wrapper(NodeId::from_index(raw));
             let Kind::Generic(g) = ast.node(owned).kind else {
                 continue;
             };
             let g = ast.generic(g);
-            let dangles = self.expansion.effective_attrs(ast, &source.text, file, node).is_ok_and(|attrs| {
+            let dangles = wrapper.is_some_and(|node| self.expansion.effective_attrs(ast, &source.text, file, node).is_ok_and(|attrs| {
                 attrs.iter().any(|e| matches!(e.attr.kind, crate::attr::AttrKind::Normal(a) if a.path.is_word(forest, &source.text, "may_dangle")))
-            });
+            }));
+            if g.kind == GenericKind::Lifetime {
+                let own = Region::bound(0, lifetimes);
+                lifetimes += 1;
+                let at = (self.out.types.list(args).iter()).position(|&raw| raw == own.raw());
+                blind.extend(at.filter(|_| dangles).map(|at| BLIND_LIFETIME | at as u32));
+                continue;
+            }
             if !dangles || g.kind != GenericKind::Type {
                 continue;
             }
@@ -352,9 +359,9 @@ impl Cx<'_> {
         if targets.insert(adt_def, ()).is_some() {
             return Err(self.error(file, node, CONFLICT));
         }
-        let args: Vec<u32> = self.out.types.list(args).to_vec();
+        let regions: Vec<u32> = self.out.types.list(args).to_vec();
         let mut seen = vec![false; frame.count as usize];
-        for &raw in &args {
+        for &raw in &regions {
             match Region::from_raw(raw).as_bound() {
                 Some((0, index)) if !std::mem::replace(&mut seen[index as usize], true) => {}
                 _ => return Err(self.error(file, node, SPECIALIZED)),
@@ -365,7 +372,7 @@ impl Cx<'_> {
         self.out.records.adts[adt as usize].drop = method;
         if let Some(order) = self.drops.inverse.get(&self_def).filter(|o| !o.is_empty()) {
             let order = order.clone();
-            self.record_eyepatch(adt, self_def, &order);
+            self.record_eyepatch(adt, self_def, (&order, args));
             self.out.records.drop_args.insert(adt, order);
         }
         // A destructor's enum is never cast to an integer.
@@ -374,8 +381,8 @@ impl Cx<'_> {
         if self.out.def_ty[method as usize] == NONE {
             self.drop_signature(method, &frame)?;
         }
-        self.check_requirements(file, node, adt_def, &args, method, frame.count)?;
-        self.check_param_bounds(file, node, self_def, adt_def, method, &args)?;
+        self.check_requirements(file, node, adt_def, &regions, method, frame.count)?;
+        self.check_param_bounds(file, node, self_def, adt_def, method, &regions)?;
         self.check_method_signature(method, frame.count)
     }
 

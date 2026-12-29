@@ -985,6 +985,11 @@ impl<'a> BodyView<'a> {
             .map(|i| slice[i].1)
     }
 
+    /// [`RareFacts::live_clauses`].
+    pub fn live_clauses(self) -> &'a [Clause] {
+        (self.body.rare.as_deref()).map_or(&[], |rare| &rare.live_clauses)
+    }
+
     /// Pushes the graph numbers of the free regions a value of type `ty`
     /// can hold, deduplicated, in first
     /// appearance order, `'static` and the local region omitted.
@@ -1013,7 +1018,7 @@ impl<'a> BodyView<'a> {
             }
         };
         let rare = self.body.rare.as_deref();
-        let clauses = rare.map_or(&[][..], |rare| &rare.live_clauses);
+        let clauses = self.live_clauses();
         rt.visit_live(ty, 0, clauses, &mut |region: Region, _| {
             if region.as_bound().is_some() {
                 return;

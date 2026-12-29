@@ -393,6 +393,46 @@ impl Adts {
         self.assumed(types, ty, COPY, &[])
     }
 
+    /// The assumptions that give an associated type `Copy`, of every body.
+    pub fn copied_projections(&self, types: &Types) -> Vec<Assumption> {
+        (self.assumptions.values().flatten())
+            .filter(|a| {
+                a.flag & COPY != 0 && matches!(types.kind(a.subject), TyKind::Projection { .. })
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Whether one of `assumed` ([`Adts::copied_projections`]) makes the
+    /// projection `ty` `Copy` that is a field's type in the declaration of
+    /// an aggregate with the type arguments `args`, whatever its lifetimes.
+    pub fn assumes_field_copy(
+        &self,
+        types: &Types,
+        assumed: &[Assumption],
+        (ty, args): (TyId, &[TyId]),
+    ) -> bool {
+        let TyKind::Projection { def, targs, .. } = types.kind(ty) else {
+            return false;
+        };
+        let field = types.list(targs);
+        let meets = |(&own, &assumed): (&TyId, &TyId)| match types.kind(own) {
+            TyKind::Param { index, .. } => {
+                (args.get(index as usize)).is_some_and(|&t| erased_eq(types, t, assumed))
+            }
+            _ => !types.has_params(own) && erased_eq(types, own, assumed),
+        };
+        (assumed.iter().filter(|a| self.holds_here(a))).any(|a| match types.kind(a.subject) {
+            TyKind::Projection {
+                def: of, targs: t, ..
+            } if of == def => {
+                let assumed = types.list(t);
+                field.len() == assumed.len() && field.iter().zip(assumed).all(meets)
+            }
+            _ => false,
+        })
+    }
+
     /// Whether assumption `a` holds where the checks stand: a member's
     /// in that member, or where no member was entered
     /// ([`Adts::member`]).

@@ -25,6 +25,8 @@ use crate::bodies::{Bodies, Place, StmtKind, Term};
 use crate::names::{Crate, FxMap, NONE};
 use crate::regions::rty::{self, RTy, RTypes};
 use crate::types::Typed;
+use crate::types::adt::BLIND_LIFETIME;
+use crate::types::assume::Assumption;
 use crate::types::ty::{Region, TyId, TyKind, Types};
 use std::sync::OnceLock;
 
@@ -60,7 +62,13 @@ pub struct Dropck {
     /// The generated bodies a value of whose own is destroyed with them
     /// at a suspension ([`Plan::note_interior`]).
     interior: FxMap<u32, ()>,
+    /// The where-clauses that give an associated type `Copy`.
+    copied: Vec<Assumption>,
 }
+
+/// What a body assumes associated types to outlive
+/// ([`crate::regions::facts::BodyView::live_clauses`]).
+type Clause = (RTy, Region);
 
 /// One requirement of a destruction.
 #[derive(Clone, Copy, Debug)]
@@ -78,6 +86,7 @@ impl Dropck {
             needs: Vec::new(),
             owners: [lang("phantom_data"), lang("owned_box")],
             interior: FxMap::default(),
+            copied: typed.adts.copied_projections(&typed.types),
         };
         out.extend(typed);
         out
@@ -144,11 +153,11 @@ impl Dropck {
             return need;
         };
         if a.drop != NONE {
-            need.regions
-                .extend(0..typed.generics_of(def).0.len() as u32);
-            let blind = adts.blind.get(&adt);
-            let count = typed.params_of(def).len() as u32;
-            (need.live).extend((0..count).filter(|i| !blind.is_some_and(|b| b.contains(i))));
+            let blind = adts.blind.get(&adt).map_or(&[][..], |blind| blind);
+            let read = |at: &u32| !blind.contains(at);
+            let lifetimes = 0..typed.generics_of(def).0.len() as u32;
+            (need.regions).extend(lifetimes.filter(|at| read(&(BLIND_LIFETIME | at))));
+            (need.live).extend((0..typed.params_of(def).len() as u32).filter(read));
         }
         if self.owners.contains(&def) {
             insert(&mut need.owned, 0);
@@ -241,12 +250,77 @@ impl Dropck {
         order
     }
 
+    /// Whether the clauses of the body entered ([`Adts::enter_body`]) say that a
+    /// value of type `ty` needs no drop: `struct K<T: L>(T::Out)` where `T::Out:
+    /// Copy` (rustc's `needs_drop` under the body's assumptions).
+    ///
+    /// [`Adts::enter_body`]: crate::types::adt::Adts::enter_body
+    pub fn assumed_trivial(&self, typed: &Typed, ty: TyId) -> bool {
+        let (types, adts) = (&typed.types, &typed.adts);
+        if self.copied.is_empty() || !types.has_params(ty) {
+            return false;
+        }
+        // Each part, and the arguments of the declaration whose field it is.
+        let mut stack: Vec<(TyId, Option<Vec<TyId>>)> = vec![(ty, None)];
+        let mut seen: FxMap<(TyId, Option<Vec<TyId>>), ()> = FxMap::default();
+        while let Some((ty, args)) = stack.pop() {
+            if !typed.layouts.may_drop(ty)
+                || match &args {
+                    None => adts.is_copy(types, ty),
+                    Some(args) => adts.assumes_field_copy(types, &self.copied, (ty, args)),
+                }
+                || seen.insert((ty, args.clone()), ()).is_some()
+            {
+                continue;
+            }
+            let given = |t: TyId| match (&args, types.kind(t)) {
+                (None, _) => Some(t),
+                (Some(args), TyKind::Param { index, .. }) => args.get(index as usize).copied(),
+                _ => (!types.has_params(t)).then_some(t),
+            };
+            match types.kind(ty) {
+                TyKind::Param { .. } if args.is_some() => match given(ty) {
+                    Some(t) => stack.push((t, None)),
+                    None => return false,
+                },
+                TyKind::Adt { def, targs, .. } => {
+                    let (Some(adt), Some(targs)) = (
+                        adts.of_ty(types, ty),
+                        (types.list(targs).iter().map(|&t| given(t)))
+                            .collect::<Option<Vec<TyId>>>(),
+                    ) else {
+                        return false;
+                    };
+                    let a = adts.adts[adt as usize];
+                    if a.drop != NONE {
+                        return false;
+                    }
+                    if !a.is_union && def != adts.manually_drop {
+                        let own = (adts.of_def.get(&def) == Some(&adt)).then_some(targs);
+                        let fields =
+                            (a.first..a.first + a.count).flat_map(|v| adts.variant_fields(v));
+                        stack.extend(fields.map(|f| (f.ty, own.clone())));
+                    }
+                }
+                TyKind::Tuple(_)
+                | TyKind::Array { .. }
+                | TyKind::ArrayN { .. }
+                | TyKind::Pattern { .. } => {
+                    stack.extend(parts(types, ty).into_iter().map(|t| (t, args.clone())));
+                }
+                _ => return false,
+            }
+        }
+        true
+    }
+
     /// Calls `f` on each requirement of destroying a value of type
-    /// checking type `pty`, whose region type is `ty`.
+    /// checking type `pty`, whose region type is `ty`, in a body that
+    /// assumes `clauses` ([`RTypes::visit_live`]).
     pub fn required(
         &self,
         rt: &mut RTypes,
-        typed: &Typed,
+        (typed, clauses): (&Typed, &[Clause]),
         (pty, ty): (TyId, RTy),
         f: &mut dyn FnMut(Required),
     ) {
@@ -280,7 +354,7 @@ impl Dropck {
                     }
                     for &at in &need.live {
                         if let Some(&t) = rt.list(targs).get(at as usize) {
-                            live(rt, t, f);
+                            live(rt, t, clauses, f);
                         }
                     }
                     for &at in &need.owned {
@@ -304,7 +378,7 @@ impl Dropck {
                                     .collect(),
                             };
                             for (i, field) in fields.into_iter().enumerate() {
-                                self.required(rt, typed, (part(i), field), &mut |r| {
+                                self.required(rt, (typed, clauses), (part(i), field), &mut |r| {
                                     f(match r {
                                         Required::Region(r) => {
                                             let raw = at.get(&r.raw()).copied();
@@ -315,19 +389,23 @@ impl Dropck {
                                 });
                             }
                         }
-                        None => live(rt, ty, f),
+                        None => live(rt, ty, clauses, f),
                     }
                 }
                 // An opaque result's destructor may read all its type may
                 // name, whatever type it hides (rustc's borrow check never
                 // reveals it).
-                TyKind::Opaque { .. } => live(rt, ty, f),
+                TyKind::Opaque { .. } => live(rt, ty, clauses, f),
                 // The concrete type, where type checking knows it, may
-                // still hold nothing its destruction reads.
+                // still hold nothing its destruction reads. A projection
+                // that stays one is any type to the destruction of what
+                // holds it, `Copy` or not.
                 TyKind::Dynamic { .. } | TyKind::Projection { .. }
-                    if pty == NONE || self.may_require(typed, pty) =>
+                    if pty == NONE
+                        || matches!(types.kind(pty), TyKind::Projection { .. })
+                        || self.may_require(typed, pty) =>
                 {
-                    live(rt, ty, f);
+                    live(rt, ty, clauses, f);
                 }
                 _ => {}
             }
@@ -493,14 +571,14 @@ fn mentions(types: &Types, ty: TyId, need: &mut Need) {
 }
 
 /// Calls `f` on what a live value of region type `ty` keeps live.
-fn live(rt: &RTypes, ty: RTy, f: &mut dyn FnMut(Required)) {
-    rt.visit_live(ty, 0, &[], &mut |r, _| {
+fn live(rt: &RTypes, ty: RTy, clauses: &[Clause], f: &mut dyn FnMut(Required)) {
+    rt.visit_live(ty, 0, clauses, &mut |r, _| {
         if r.as_bound().is_none() {
             f(Required::Region(r));
         }
     });
     let mut closures = Vec::new();
-    rt.live_closures(ty, &[], &mut closures);
+    rt.live_closures(ty, clauses, &mut closures);
     closures
         .into_iter()
         .for_each(|id| f(Required::Signature(id)));

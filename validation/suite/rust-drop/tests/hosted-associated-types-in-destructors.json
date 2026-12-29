@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-associated-types-in-destructors/main.rs",
+  "source_sha256": "ee505f2d4dcb111ac1e152b62201882678c7585bc0724bb5fb72897c0fcb8738",
+  "opponents": [
+    {
+      "cfg": "copied",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "sibling",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "ordinary",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "2\ntrue\n10 rrr\n"
+}

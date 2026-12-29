@@ -17,6 +17,8 @@ use crate::syntax::{ItemKind, Kind, ListId, NodeId};
 const NOT_MEMBER: &str = "implementation method is not a member of the trait";
 const ANONYMOUS: &str = "implementation method anonymous parameters disagree with trait";
 const SAFETY: &str = "trait and implementation safety declarations disagree";
+const UNSAFE_EYEPATCH: &str = "implementation with a may_dangle parameter must be unsafe";
+const NEGATIVE_DROP: &str = "negative Drop implementations are not supported";
 const OBJECT_IMPLEMENTS: &str = "object type implements its principal trait and supertraits itself";
 const SOURCE_NEGATIVE: &str = "source negative implementations require negative_impls";
 const DENIED_IMPL: &str = "explicit implementation is prohibited by its source trait declaration";
@@ -340,12 +342,18 @@ impl Cx<'_> {
             }) {
                 return Err(self.error(file, node, super::autotraits::MEMBERS));
             }
+            if trait_def == self.drops.source_trait {
+                return Err(self.error(file, node, NEGATIVE_DROP));
+            }
         }
         // A negative impl is never unsafe, whatever its trait's safety
         // (rustc E0198); a positive one matches its trait's (E0199/E0200).
         // A `#[may_dangle]` parameter makes a safe trait's impl unsafe
         // (rustc's `dropck_eyepatch`, E0569: alloc's `Drop` impls).
-        let eyepatch = is_unsafe && !trait_unsafe && !negative && self.has_may_dangle(file, &item);
+        let eyepatch = !trait_unsafe && !negative && self.has_may_dangle(file, &item);
+        if eyepatch && !is_unsafe {
+            return Err(self.error(file, node, UNSAFE_EYEPATCH));
+        }
         if if negative {
             is_unsafe
         } else {

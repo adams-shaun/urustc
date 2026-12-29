@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-replacements-end-loans/main.rs",
+  "source_sha256": "c6ea00c69892baecc960320de51572c8360059a7a060afe4208683870bd286b2",
+  "opponents": [
+    {
+      "cfg": "invariant",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "constant",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "projected",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "drop 11\ndrop 21\ndrop 31\n111 121 131 true\n111\n121\ndrop 212\n312 2\ntrue\n"
+}
