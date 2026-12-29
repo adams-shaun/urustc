@@ -1709,7 +1709,7 @@ impl<'q> Selecting<'q> {
                         0,
                     );
                 } else {
-                    const OPS: [Op; 10] = [
+                    const OPS: [Op; 13] = [
                         Op::Add,
                         Op::Sub,
                         Op::Imul,
@@ -1720,6 +1720,9 @@ impl<'q> Selecting<'q> {
                         Op::And,
                         Op::Or,
                         Op::Xor,
+                        Op::Shl,
+                        Op::Sar,
+                        Op::Shr,
                     ];
                     mop = OPS[op.sub as usize];
                     let a = self.resolve(op.ops[0]);

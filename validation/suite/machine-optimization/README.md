@@ -202,6 +202,12 @@ case is, and read it without a range test. In `far` such a table would be mostly
 defaults, so it keeps the test. In `cut` the limit is not that of the selector,
 which is only the low byte of the limited value.
 
+In `536-a-shift-in-memory` at O3, a shift by a constant is the one operation
+between a load and a store of the same place. SHL, SHR and SAR can have their
+destination in memory, in every width. Where a narrow part of a wider value is
+stored, a shift to the right brings in bits that lie above that part, so it
+stays in a register (`from_above`).
+
 In `523-register-assembly` at O3, all operands of the assembly blocks are in
 registers. Put each input into the register that its constraint names, as one
 parallel move, and store each result from its register straight to its place.

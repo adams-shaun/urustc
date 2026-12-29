@@ -1397,22 +1397,32 @@ impl<'q> Selecting<'q> {
                 && crate::compat::cpp_try!(value_bytes(op.r#type)) >= bytes
             {
                 let bop = BinaryOp(op.sub);
-                if bop != BinaryOp::Add
-                    && bop != BinaryOp::Sub
-                    && bop != BinaryOp::And
-                    && bop != BinaryOp::Or
-                    && bop != BinaryOp::Xor
+                let a = this.resolve(op.ops[0]);
+                let c = this.resolve(op.ops[1]);
+                // A wider value shifted right brings other bits into the low part.
+                let shift = matches!(bop, BinaryOp::Shl | BinaryOp::Shr | BinaryOp::UShr)
+                    && (bop == BinaryOp::Shl || !narrow)
+                    && c.kind == ValueKind::Integer
+                    && this.literal(c).high == 0
+                    && this.literal(c).low < u64::from(bytes) * 8;
+                if !shift
+                    && !matches!(
+                        bop,
+                        BinaryOp::Add
+                            | BinaryOp::Sub
+                            | BinaryOp::And
+                            | BinaryOp::Or
+                            | BinaryOp::Xor
+                    )
                 {
                     return Ok(());
                 }
-                let a = this.resolve(op.ops[0]);
-                let c = this.resolve(op.ops[1]);
                 if a == c {
                     return Ok(());
                 }
                 load_id = crate::compat::cpp_try!(load_of(a));
                 other = c;
-                if load_id == kNoId && bop != BinaryOp::Sub {
+                if load_id == kNoId && bop != BinaryOp::Sub && !shift {
                     load_id = crate::compat::cpp_try!(load_of(c));
                     other = a;
                 }

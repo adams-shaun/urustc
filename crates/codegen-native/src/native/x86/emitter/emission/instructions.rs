@@ -786,7 +786,11 @@ impl<'q> Emitting<'q> {
                 Op::Rol => 0,
                 _ => 1,
             };
-            let w = if inst.r#type == TypeKind::U32 { 4 } else { 8 };
+            let w = match a.kind {
+                OperandKind::Reg if inst.r#type == TypeKind::U32 => 4,
+                OperandKind::Reg => 8,
+                _ => self.operand_bytes(inst.r#type),
+            };
             if b.kind == OperandKind::Imm {
                 if b.imm & (w * 8 - 1) as i64 != 0 {
                     let loc = crate::compat::cpp_try!(self.rm(a));

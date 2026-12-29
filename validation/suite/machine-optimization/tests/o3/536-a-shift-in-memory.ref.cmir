@@ -1,0 +1,339 @@
+machine_ir x86_64 <host-target>
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+function @left8
+  abi
+    param %p -> rdi : ptr
+    return void -> void
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    shl.u8 [rdi], 1
+    ret
+
+function @left16
+  abi
+    param %p -> rdi : ptr
+    return void -> void
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    shl.u16 [rdi], 3
+    ret
+
+function @left32
+  abi
+    param %p -> rdi : ptr
+    return void -> void
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    shl.u32 [rdi], 31
+    ret
+
+function @left64
+  abi
+    param %p -> rdi : ptr
+    return void -> void
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    shl [rdi], 40
+    ret
+
+function @down8
+  abi
+    param %p -> rdi : ptr
+    return void -> void
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    shr.u8 [rdi], 1
+    ret
+
+function @down64
+  abi
+    param %p -> rdi : ptr
+    return void -> void
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    shr [rdi], 63
+    ret
+
+function @sign8
+  abi
+    param %p -> rdi : ptr
+    return void -> void
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    sar.i8 [rdi], 2
+    ret
+
+function @sign16
+  abi
+    param %p -> rdi : ptr
+    return void -> void
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    sar.i16 [rdi], 15
+    ret
+
+function @sign32
+  abi
+    param %p -> rdi : ptr
+    return void -> void
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    sar.i32 [rdi], 5
+    ret
+
+function @from_above
+  abi
+    param %p -> rdi : ptr
+    return void -> void
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    load.u32 rax, [rdi]
+    shr.u32 rax, 4
+    store.u8 [rdi], rax
+    ret
+
+function @by
+  abi
+    param %p -> rdi : ptr
+    param %k -> rsi : u32
+    return void -> void
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    load.u32 rax, [rdi]
+    zext.i32 rcx, rsi
+    shl rax, rcx
+    store.u32 [rdi], rax
+    ret
+
+function @both
+  abi
+    param %p -> rdi : ptr
+    return u32 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    load.u32 rax, [rdi]
+    lea.i32 rcx, [rax+rax]
+    store.u32 [rdi], rcx
+    ret rax
+
+function @main
+  abi
+    return i32 -> rax
+  frame
+    stack_size N
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    slot $w -> [rbp-<off0>] : i64
+
+  block ^entry
+
+  block ^c0
+    store.i64 [rbp-<off0>], -1017017724017666168
+    lea rdi, [rbp-<off0>]
+    call @left8 [args=(rdi)]
+    cmp.i64 [rbp-<off0>], -1017017724017666288
+    jne ^bad0
+
+  block ^c1
+    store.i64 [rbp-<off0>], -1017017724017666168
+    lea rdi, [rbp-<off0>]
+    call @left16 [args=(rdi)]
+    cmp.i64 [rbp-<off0>], -1017017724017656768
+    jne ^bad1
+
+  block ^c2
+    store.i64 [rbp-<off0>], -1017017724017666168
+    lea rdi, [rbp-<off0>]
+    call @left32 [args=(rdi)]
+    cmp.i64 [rbp-<off0>], -1017017727065260032
+    jne ^bad2
+
+  block ^c3
+    store.i64 [rbp-<off0>], -1017017724017666168
+    lea rdi, [rbp-<off0>]
+    call @left64 [args=(rdi)]
+    cmp.i64 [rbp-<off0>], -6442531208348827648
+    jne ^bad3
+
+  block ^c4
+    store.i64 [rbp-<off0>], -1017017724017666168
+    lea rdi, [rbp-<off0>]
+    call @down8 [args=(rdi)]
+    cmp.i64 [rbp-<off0>], -1017017724017666236
+    jne ^bad4
+
+  block ^c5
+    store.i64 [rbp-<off0>], -1017017724017666168
+    lea rdi, [rbp-<off0>]
+    call @down64 [args=(rdi)]
+    cmp.i64 [rbp-<off0>], 1
+    jne ^bad5
+
+  block ^c6
+    store.i64 [rbp-<off0>], -1017017724017666168
+    lea rdi, [rbp-<off0>]
+    call @sign8 [args=(rdi)]
+    cmp.i64 [rbp-<off0>], -1017017724017666078
+    jne ^bad6
+
+  block ^c7
+    store.i64 [rbp-<off0>], -1017017724017666168
+    lea rdi, [rbp-<off0>]
+    call @sign16 [args=(rdi)]
+    cmp.i64 [rbp-<off0>], -1017017724017639425
+    jne ^bad7
+
+  block ^c8
+    store.i64 [rbp-<off0>], -1017017724017666168
+    lea rdi, [rbp-<off0>]
+    call @sign32 [args=(rdi)]
+    cmp.i64 [rbp-<off0>], -1017017722809273156
+    jne ^bad8
+
+  block ^c9
+    store.i64 [rbp-<off0>], -1017017724017666168
+    lea rdi, [rbp-<off0>]
+    call @from_above [args=(rdi)]
+    cmp.i64 [rbp-<off0>], -1017017724017666184
+    jne ^bad9
+
+  block ^c10
+    store.i64 [rbp-<off0>], -1017017724017666168
+    lea rdi, [rbp-<off0>]
+    mov rsi, 9
+    call @by [args=(rsi,rdi)]
+    cmp.i64 [rbp-<off0>], -1017017725770330112
+    jne ^bad10
+
+  block ^c11
+    store.i64 [rbp-<off0>], -1017017724017666168
+    lea rdi, [rbp-<off0>]
+    call @both [args=(rdi)]
+    cmp.i64 [rbp-<off0>], -1017017725265039600
+    jne ^bad11
+
+  block ^last
+    cmp.u32 rax, 3047593864
+    je ^good
+
+  block ^bad
+    mov rax, 99
+    ret rax
+
+  block ^good
+    mov rax, 0
+    ret rax
+
+  block ^bad11
+    mov rax, 12
+    ret rax
+
+  block ^bad10
+    mov rax, 11
+    ret rax
+
+  block ^bad9
+    mov rax, 10
+    ret rax
+
+  block ^bad8
+    mov rax, 9
+    ret rax
+
+  block ^bad7
+    mov rax, 8
+    ret rax
+
+  block ^bad6
+    mov rax, 7
+    ret rax
+
+  block ^bad5
+    mov rax, 6
+    ret rax
+
+  block ^bad4
+    mov rax, 5
+    ret rax
+
+  block ^bad3
+    mov rax, 4
+    ret rax
+
+  block ^bad2
+    mov rax, 3
+    ret rax
+
+  block ^bad1
+    mov rax, 2
+    ret rax
+
+  block ^bad0
+    mov rax, 1
+    ret rax

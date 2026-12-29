@@ -1,0 +1,19 @@
+# explicit-outcomes
+
+# One instruction with its destination in memory, of the width of the memory.
+count(/\bshl\.u8 \[rdi\], 1/) == 1 in @left8
+count(/\bshl\.u16 \[rdi\], 3/) == 1 in @left16
+count(/\bshl\.u32 \[rdi\], 31/) == 1 in @left32
+count(/\bshl \[rdi\], 40/) == 1 in @left64
+count(/\bshr\.u8 \[rdi\], 1/) == 1 in @down8
+count(/\bshr \[rdi\], 63/) == 1 in @down64
+count(/\bsar\.i8 \[rdi\], 2/) == 1 in @sign8
+count(/\bsar\.i16 \[rdi\], 15/) == 1 in @sign16
+count(/\bsar\.i32 \[rdi\], 5/) == 1 in @sign32
+none(/\bload/) in @sign8
+# The byte that is stored has bits from the rest of the word.
+count(/\bload\.u32 /) == 1 in @from_above
+none(/\bshr\S* \[/) in @from_above
+# These read the old value or the distance from a register.
+none(/\bshl\S* \[/) in @by
+count(/\bload\.u32 /) == 1 in @both
