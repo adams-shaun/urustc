@@ -846,6 +846,13 @@ A method's extra clause is local to that method. Check
 sibling's own environment. A bound on an associated type
 is a promise to every user of that projection.
 
+A clause without parameters, `where (): Named`, must hold where it is written.
+Decide this before you normalize. In `impl<T> Marked for Vec<T>`, whose `Mark` is
+`()`, a method's `where Self::Mark: Named` is
+[a clause of `T`](../../validation/suite/rust-trait-solving/tests/spec/hosted-clauses-of-generic-impls/main.rs),
+which each use of the method has to prove. The same clause in an implementation
+for `u8` names no parameter and is an error.
+
 In [the projected implementation](../../validation/suite/rust-trait-solving/tests/spec/assoc-bounds/projected-supertrait-valid.rs),
 the trait argument determines the owner of the projection. Check that
 the selected field satisfies the declared supertraits when validating

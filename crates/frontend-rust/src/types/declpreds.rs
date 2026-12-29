@@ -1125,6 +1125,7 @@ impl Cx<'_> {
             let regions = self.instantiate_regions(p.tref.args, None);
             if self.is_closed(&goal, p.tref.args)
                 && !self.proves(&[], p.tref.def, &goal, &regions, 0, p.file, node)?
+                && !self.closed_by_projection(owner, p)
             {
                 // A builtin auto trait's is a built-in bound (`where W:
                 // Send`, as `where W: Copy`).
@@ -1432,6 +1433,30 @@ impl Cx<'_> {
                 .list(regions)
                 .iter()
                 .all(|&raw| Region::from_raw(raw) == Region::STATIC)
+    }
+
+    /// Whether predicate `p` of impl member `owner` is closed only since it
+    /// names an associated type of its generic impl: `where Self::Out: B` for
+    /// `impl<T> A for T { type Out = (); }`. That is `<T as A>::Out: B`, a
+    /// clause of `T` for each use to prove (rustc's `is_global` asks before
+    /// it normalizes).
+    fn closed_by_projection(&self, owner: u32, p: &TraitPred) -> bool {
+        let traits = &self.out.traits;
+        let Some(&imp) = traits.impl_member.get(&owner) else {
+            return false;
+        };
+        let header = traits.impls[imp as usize].tref;
+        if self.is_closed(self.out.types.list(header.targs), header.args) {
+            return false;
+        }
+        let (file, _, item) = self.item_of(owner);
+        let ast = &self.k.files[file as usize].ast;
+        let at = ast.node(NodeId::from_index(p.node)).span.lo;
+        (ast.list(item.where_clause).iter()).any(|&clause| {
+            let clause = NodeId::from_index(clause);
+            let span = ast.node(clause).span;
+            (span.lo..span.hi).contains(&at) && self.mentions_projection(file, clause)
+        })
     }
 
     /// Whether `ty` is sized in `owner`: sized, or so once the parameters

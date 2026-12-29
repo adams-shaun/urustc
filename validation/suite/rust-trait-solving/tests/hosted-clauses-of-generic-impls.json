@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-clauses-of-generic-impls/main.rs",
+  "source_sha256": "b9c2f6c27c1f50e4733b43f110840828e2b24c98b6daee20be456f4366c415bf",
+  "opponents": [
+    {
+      "cfg": "used",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "of_one_type",
+      "oracle": "closed trait bounds require an implementation proof"
+    },
+    {
+      "cfg": "written_out",
+      "oracle": "closed trait bounds require an implementation proof"
+    }
+  ],
+  "stdout": "4 sign\n"
+}
