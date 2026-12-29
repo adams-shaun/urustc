@@ -19,7 +19,7 @@
 use super::declregions::{ALIAS_EQUATIONS, ARGUMENT_LIFETIME, Need, RNode};
 use super::elab::NominalUse;
 use super::extent::census;
-use super::quantified::{local_slot, own_regions, slot_count};
+use super::quantified::{has_local, is_local, local_slot, own_regions, slot_count};
 use super::regionnorm::bind_kept;
 use super::settled::Lifetimes;
 use super::solve::EXHAUSTED;
@@ -1999,6 +1999,21 @@ impl Cx<'_> {
         {
             return Ok(true);
         }
+        // No assumption is of a placeholder's application. Its declared bounds
+        // hold for it, whatever a scope assumes of others.
+        if self.proofs.needs.is_some()
+            && raw.first().is_some_and(|&t| self.of_placeholder(t))
+            && self.alias_bound_proves(
+                env,
+                trait_def,
+                (raw, &goal),
+                regions,
+                depth,
+                (file, node),
+            )?
+        {
+            return Ok(true);
+        }
         for a in env.iter().filter(|a| a.def == trait_def) {
             // A region-free atomic `Self` erases to itself, so it matches
             // only an equal one: others are skipped before any erasure (an
@@ -2056,7 +2071,7 @@ impl Cx<'_> {
             if matched {
                 if self.proofs.needs.is_some() {
                     let before = self.proofs.needs.as_ref().map_or(0, Vec::len);
-                    self.assumption_needs(a, raw, regions, deep);
+                    self.assumption_needs(a, raw, regions, (deep, 0));
                     if self.proofs.assumed_free
                         && matches!(
                             raw.first().map(|&t| self.out.types.kind(t)),
@@ -2094,7 +2109,7 @@ impl Cx<'_> {
                     });
                 if matched {
                     if self.proofs.needs.is_some() {
-                        self.assumption_needs(a, raw, regions, deep);
+                        self.assumption_needs(a, raw, regions, (deep, 0));
                         self.object_outlives_needs(trait_def, s, regions);
                     }
                     return Ok(true);
@@ -2223,8 +2238,10 @@ impl Cx<'_> {
                 node,
             ),
         };
+        // (No parts of a projection's meet an auto trait for it.)
+        let projected = matches!(self.out.types.kind(raw[0]), TyKind::Projection { .. });
         let held = match held {
-            Ok(false) if !structural => {
+            Ok(false) if !structural || projected => {
                 self.alias_bound_proves(env, trait_def, (raw, &goal), regions, depth, (file, node))
             }
             held => held,
@@ -2435,7 +2452,13 @@ impl Cx<'_> {
         // arguments follow it).
         let (nr, nt) = self.out.types.family_split(def, args, targs);
         let (trait_regions, trait_items) = (&parent[..nr], &items[..nt]);
+        // A bound's own regions come after the placeholders of the goal.
+        let given = self.out.types.slots_given(&items, parent.iter().copied());
         for b in bounds {
+            let b = match applied {
+                true => b,
+                false => super::quantified::after_slots(&mut self.out.types, b, given),
+            };
             let mut instance = match applied {
                 true => self.out.types.list(b.targs).to_vec(),
                 false => self.instantiate_pred(b, &items, Some(&parent)),
@@ -2489,6 +2512,15 @@ impl Cx<'_> {
                 )? {
                     continue;
                 }
+                // The projection of a placeholder's application is given: only
+                // its bound is asked (rustc's `assemble_alias_bound_candidates`).
+                let types = &self.out.types;
+                if let (Some(needs), Some(recorded)) = (&mut self.proofs.needs, recorded)
+                    && (trait_regions.iter().any(|&r| is_local(r))
+                        || trait_items.iter().any(|&t| has_local(types, t)))
+                {
+                    needs.truncate(recorded);
+                }
                 // Only a proof that recorded nothing and leaned on no
                 // unfinished goal holds wherever these assumptions do.
                 if plain
@@ -2515,7 +2547,7 @@ impl Cx<'_> {
                     args: self.out.types.intern_list(&bound_regions),
                     targs: self.out.types.intern_list(&instance),
                 };
-                self.assumption_needs(a, raw, regions, self.proofs.use_site);
+                self.assumption_needs(a, raw, regions, (self.proofs.use_site, given));
             }
             return Ok(true);
         }
@@ -2574,6 +2606,12 @@ impl Cx<'_> {
         &mut self.proofs.alias_proved
     }
 
+    /// Whether `ty` is a projection whose arguments name a placeholder.
+    fn of_placeholder(&self, ty: TyId) -> bool {
+        let types = &self.out.types;
+        matches!(types.kind(ty), TyKind::Projection { .. }) && has_local(types, ty)
+    }
+
     /// What matching assumption `a` to `goal` (with region arguments
     /// `regions`) requires: the two equal region by region. At a use
     /// (`alias`), an assumption on a projection that the associated type's
@@ -2583,10 +2621,18 @@ impl Cx<'_> {
     /// the region check ties to the use's values
     /// (`projected-receivers/static-escape`: the receiver). A clause that
     /// only a caller writes says nothing of other lifetimes (`where <T as
-    /// A<'y>>::Out: B` of `<T as A<'x>>::Out`).
-    fn assumption_needs(&mut self, a: TraitRef, goal: &[TyId], regions: &[Region], alias: bool) {
+    /// A<'y>>::Out: B` of `<T as A<'x>>::Out`). `given` placeholders of the
+    /// goal in `a` come before the regions of its own binder.
+    fn assumption_needs(
+        &mut self,
+        a: TraitRef,
+        goal: &[TyId],
+        regions: &[Region],
+        (alias, given): (bool, u32),
+    ) {
         // A quantified assumption's own regions are the goal's.
-        let a = self.instantiate_quantified(a, goal, regions);
+        let types = &mut self.out.types;
+        let a = super::quantified::instantiate_after(types, given, a, goal, regions);
         let items: Vec<TyId> = self.out.types.list(a.targs).to_vec();
         let mut own: Vec<(Region, Region)> = Vec::new();
         if alias
@@ -2710,7 +2756,7 @@ impl Cx<'_> {
                 });
             if matched {
                 if record {
-                    self.assumption_needs(r, raw, regions, deep);
+                    self.assumption_needs(r, raw, regions, (deep, 0));
                 }
                 return true;
             }

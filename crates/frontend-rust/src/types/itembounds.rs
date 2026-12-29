@@ -48,8 +48,11 @@ impl Typed {
     /// Whether projection `s` is a family application, projects one or an
     /// opaque type, lies deeper than the scope's assumptions hold, or is of
     /// the built-in `DiscriminantKind`, which every type meets without an
-    /// assumption: no scope assumes its item bounds.
+    /// assumption, or names a placeholder: no scope assumes its item bounds.
     fn unassumed_bounds(&self, mut s: TyId) -> bool {
+        if super::quantified::has_local(&self.types, s) {
+            return true;
+        }
         let mut levels = 0;
         while let TyKind::Projection {
             def, owner, targs, ..
@@ -175,8 +178,10 @@ impl Typed {
         out.retain(|r| own(self, r));
         let items: Vec<TyId> = self.types.list(targs).to_vec();
         let regions: Vec<Region> = self.region_list(args);
+        let given = self.types.slots_given(&items, regions.iter().copied());
         for r in &mut out {
-            *r = self.applied_ref(*r, &items, &regions);
+            let bound = super::quantified::after_slots(&mut self.types, *r, given);
+            *r = self.applied_ref(bound, &items, &regions);
         }
         self.enclosing_bounds(s, &mut out);
         self.close_applied(&mut out);

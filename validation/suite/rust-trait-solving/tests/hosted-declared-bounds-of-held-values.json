@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-declared-bounds-of-held-values/main.rs",
+  "source_sha256": "97a4755cd94aea76d6d12449ec9c465ea860e3d0d5fe7efd5c5b42e800276d47",
+  "opponents": [
+    {
+      "cfg": "not_declared",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "at_one_lifetime",
+      "oracle": "implementation of an auto trait is not general enough"
+    },
+    {
+      "cfg": "written_by_the_caller",
+      "oracle": "implementation of an auto trait is not general enough"
+    },
+    {
+      "cfg": "quantified",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "8\n8\n7 1\n3\n"
+}

@@ -698,7 +698,19 @@ impl Cx<'_> {
 
 /// [`Cx::instantiate_quantified`] over `types`.
 pub(super) fn instantiate_in(
+    types: &mut Types,
+    a: TraitRef,
+    goal: &[TyId],
+    regions: &[Region],
+) -> TraitRef {
+    instantiate_after(types, 0, a, goal, regions)
+}
+
+/// [`instantiate_in`] of a predicate whose own regions come after `given`
+/// others, which stay ([`Types::slots_given`]).
+pub(super) fn instantiate_after(
     types_mut: &mut Types,
+    given: u32,
     a: TraitRef,
     goal: &[TyId],
     regions: &[Region],
@@ -721,14 +733,14 @@ pub(super) fn instantiate_in(
         align(types, t, g, &mut map);
     }
     let subst = |r: Region, depth: u32| match local_slot(r, depth) {
-        Some(i) => {
+        Some(i) if i >= given => {
             let g = map.get(&i).copied().unwrap_or(Region::STATIC);
             match g.as_bound() {
                 Some((d, k)) => Region::bound(d + depth, k),
                 None => g,
             }
         }
-        None => r,
+        _ => r,
     };
     let raws: Vec<u32> = raws
         .iter()

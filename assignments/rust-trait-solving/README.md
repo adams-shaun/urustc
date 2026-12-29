@@ -831,6 +831,16 @@ Check these bounds at each implementation
 a trait's method returns. A proof that ignores lifetimes is not enough: a
 generic caller could keep a reference to a freed value.
 
+A closure or future that holds a `T::View<'_>` is `Send` because the trait
+declares `type View<'a>: Send`
+([test](../../validation/suite/rust-trait-solving/tests/spec/hosted-declared-bounds-of-held-values/main.rs)).
+A held type has unknown lifetimes, so prove the goal with a placeholder for each
+one. Put the placeholders into the declaration's bounds, those of its
+supertraits included. Do not match the held type with what the function assumes
+for its own `'t`: a `where T::Out: Send` that the caller writes says nothing of
+other lifetimes. The binder of `for<'z> Pair<'a, 'z>` needs numbers that no
+placeholder has. Otherwise a bound for one `'a` answers for all.
+
 A method's extra clause is local to that method. Check
 [its sibling](../../validation/suite/rust-trait-solving/tests/spec/associated-types/sibling-copy-reject.rs) in the
 sibling's own environment. A bound on an associated type
