@@ -119,6 +119,9 @@ pub struct Objects {
     /// numbered in demand order.
     callable_shims: FxMap<(crate::types::ty::List, crate::types::ty::List, u32), Sym>,
     callable_count: u32,
+    /// Per callable virtual shim whose signature is a source core's
+    /// rust-call argument tuple, its return type.
+    callable_outputs: FxMap<u32, TyId>,
     /// Per concrete callable, its target shim, and per target shim its
     /// concrete callable ([`super::callable`]).
     pub(super) targets: FxMap<TyId, Sym>,
@@ -714,9 +717,11 @@ impl Lower<'_> {
         &mut self,
         object: TyId,
         borrows: u32,
-        (signature, kind): (TyId, u8),
+        (signature, output, kind): (TyId, TyId, u8),
     ) -> Sym {
-        if let Some(sym) = self.ask_shim(|| Want::Callable(object, borrows, (signature, kind))) {
+        if let Some(sym) =
+            self.ask_shim(|| Want::Callable(object, borrows, (signature, output, kind)))
+        {
             return sym;
         }
         let depth = borrows.saturating_sub(2);
@@ -726,13 +731,17 @@ impl Lower<'_> {
         if let Some(&sym) = self.objects.callable_shims.get(&(shape, targs, depth)) {
             return sym;
         }
-        let sym = SYM_VIRTUAL + self.p.symbols.virtuals.len() as u32;
+        let n = self.p.symbols.virtuals.len() as u32;
+        let sym = SYM_VIRTUAL + n;
         self.p.symbols.virtuals.push((
             crate::lowered::CALLABLE_VIRTUAL,
             self.objects.callable_count,
         ));
         self.objects.callable_count += 1;
         let slot = self.callable_slot_of(object, kind);
+        if output != NONE {
+            self.objects.callable_outputs.insert(n, output);
+        }
         self.objects.signatures.push((signature, slot));
         self.objects.depths.push(depth);
         self.objects
@@ -909,8 +918,15 @@ impl Lower<'_> {
     pub(super) fn shim(&mut self, n: u32) -> LResult<()> {
         let (signature, slot) = self.objects.signatures[n as usize];
         let depth = self.objects.depths[n as usize];
-        let TyKind::Function { params, result, .. } = self.typed.types.kind(signature) else {
-            return Err(super::LowerError::new(0, 0, UNSUPPORTED));
+        let (params, result) = match self.typed.types.kind(signature) {
+            TyKind::Function { params, result, .. } => (params, result),
+            TyKind::Tuple(items) => {
+                let Some(&output) = self.objects.callable_outputs.get(&n) else {
+                    return Err(super::LowerError::new(0, 0, UNSUPPORTED));
+                };
+                (items, output)
+            }
+            _ => return Err(super::LowerError::new(0, 0, UNSUPPORTED)),
         };
         let unsupported = || super::LowerError::new(0, 0, UNSUPPORTED);
         let result = self.repr(result).ok_or_else(unsupported)?;
