@@ -27,6 +27,18 @@ enum Signed {
     Up = 1,
 }
 
+struct Switch {
+    turns: u32,
+    on: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum State {
+    Flag(bool),
+    Level(u8),
+    Unknown,
+}
+
 /// The tag stands before the fields.
 #[derive(Clone, Copy, Debug)]
 enum Step {
@@ -106,6 +118,37 @@ fn given_others(byte: u8, some: NonZeroU8, sign: Signed) -> i32 {
 fn copied(place: &MaybeUninit<Kind>) -> MaybeUninit<Kind> {
     *place
 }
+/// A truth value is a byte below 2.
+#[unsafe(no_mangle)]
+#[inline(never)]
+fn is_set(switch: &Switch) -> bool {
+    switch.on
+}
+#[unsafe(no_mangle)]
+#[inline(never)]
+fn turn(switch: &mut Switch) {
+    switch.on = !switch.on;
+}
+/// The byte of the flag is that of the level in another variant.
+#[unsafe(no_mangle)]
+#[inline(never)]
+fn copied_state(state: &State) -> State {
+    *state
+}
+#[unsafe(no_mangle)]
+#[inline(never)]
+fn level_of(state: &State) -> u32 {
+    match *state {
+        State::Flag(flag) => u32::from(flag),
+        State::Level(level) => u32::from(level),
+        State::Unknown => 300,
+    }
+}
+#[unsafe(no_mangle)]
+#[inline(never)]
+fn copied_flag(place: &MaybeUninit<bool>) -> MaybeUninit<bool> {
+    *place
+}
 
 fn main() {
     for kind in black_box([Kind::Field, Kind::Element, Kind::Deref]) {
@@ -142,5 +185,19 @@ fn main() {
     let mut place = black_box(place);
     unsafe { place.as_mut_ptr().cast::<u8>().write(200) };
     let copy = copied(&place);
+    println!("{}", unsafe { copy.as_ptr().cast::<u8>().read() });
+    let mut switch = black_box(Switch { turns: 5, on: false });
+    turn(&mut switch);
+    print!("{} ", is_set(&switch));
+    turn(&mut switch);
+    println!("{} {}", is_set(&switch), switch.turns);
+    for state in black_box([State::Flag(true), State::Level(200), State::Unknown]) {
+        print!("{:?} {} ", copied_state(&state), level_of(&state));
+    }
+    println!();
+    let place: MaybeUninit<bool> = MaybeUninit::uninit();
+    let mut place = black_box(place);
+    unsafe { place.as_mut_ptr().cast::<u8>().write(77) };
+    let copy = copied_flag(&place);
     println!("{}", unsafe { copy.as_ptr().cast::<u8>().read() });
 }

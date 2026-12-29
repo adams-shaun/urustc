@@ -153,7 +153,12 @@ impl Lower<'_> {
     /// Loads the integer of type `ty` at `ptr`, an address or a slot that holds
     /// byte `offset` of a value of type `t`.
     pub(super) fn load_valid(&mut self, (t, offset): (TyId, u32), ty: Ty, ptr: Operand) -> Operand {
-        let limit = self.limit_at(t, offset, ty).and_then(Limit::new);
+        let limit = match ty {
+            // The byte that holds a truth value ([`super::truth`]).
+            Ty::I1 => self.limit_at(t, offset, Ty::U8).filter(|&limit| limit == 2),
+            _ => self.limit_at(t, offset, ty),
+        };
+        let limit = limit.and_then(Limit::new);
         let dst = self.temp();
         self.emit(match limit {
             Some(limit) => Inst::LoadBelow {

@@ -20,6 +20,7 @@ impl Lower<'_> {
         match inst {
             Inst::LoadPtr { ty: Ty::I1, .. }
             | Inst::StorePtr { ty: Ty::I1, .. }
+            | Inst::LoadBelow { ty: Ty::I1, .. }
             | Inst::Load { ty: Ty::I1, .. }
             | Inst::Store { ty: Ty::I1, .. }
                 if self.whole_graph() =>
@@ -35,6 +36,27 @@ impl Lower<'_> {
         match inst {
             Inst::Load { slot, .. } | Inst::Store { slot, .. } if own(slot) => {
                 self.p.insts.push(inst);
+            }
+            // A slot of its own holds the truth value and no byte.
+            Inst::LoadBelow {
+                dst,
+                ptr: Operand::Slot(slot),
+                ..
+            } if own(slot) => {
+                let ty = Ty::I1;
+                self.p.insts.push(Inst::Load { dst, ty, slot });
+            }
+            Inst::LoadBelow {
+                dst, ptr, limit, ..
+            } => {
+                let a = self.temp();
+                self.p.insts.push(Inst::LoadBelow {
+                    dst: a,
+                    ty: Ty::U8,
+                    ptr,
+                    limit,
+                });
+                self.push_bit(dst, a);
             }
             Inst::Load { dst, slot, .. } => {
                 let a = self.temp();
