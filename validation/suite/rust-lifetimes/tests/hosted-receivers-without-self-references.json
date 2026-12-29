@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-receivers-without-self-references/main.rs",
+  "source_sha256": "a1a68e4c10741e8ce9dab91528014a37399b3474433744e1ffbae1ba028c2027",
+  "opponents": [
+    {
+      "cfg": "from_receiver",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "of_alias",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "two_references",
+      "oracle": "cannot infer an output lifetime from these parameters"
+    },
+    {
+      "cfg": "own_reference",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "several",
+      "oracle": "cannot infer an output lifetime from these parameters"
+    }
+  ],
+  "stdout": "word rd wor\nlabel label\nlabel 3\n"
+}

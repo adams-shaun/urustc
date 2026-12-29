@@ -26,7 +26,8 @@ supplies its elided result only through a reference to something that names
 `Self`, as in `self: &Rc<Self>`. The path of the impl's own struct counts as
 `Self`, but an alias of it does not. `self: Held<'a>` holds no such reference, so
 `fn pass(self: Held<'a>, other: &u32) -> &u32` returns a reference with the
-lifetime of `other`.
+lifetime of `other`. If [two references in the receiver](../../validation/suite/rust-lifetimes/tests/spec/hosted-receivers-without-self-references/main.rs)
+hold `Self`, as in `self: &Rc<&Self>`, the result has no lifetime to take: reject it.
 
 A [struct update](../../validation/suite/rust-lifetimes/tests/spec/contracts/record-update/) takes the
 unwritten fields from the base value. Check their lifetimes against

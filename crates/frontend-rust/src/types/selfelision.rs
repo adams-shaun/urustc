@@ -71,7 +71,12 @@ impl Cx<'_> {
             Kind::Group(inner) => parts.push(inner.index()),
             Kind::Type { flavor, children } => {
                 refers = matches!(flavor, TyFlavor::Ref | TyFlavor::RefMut);
-                parts.extend_from_slice(ast.list(children));
+                // An array's length is an expression.
+                let types = match flavor {
+                    TyFlavor::Array => 1,
+                    _ => usize::MAX,
+                };
+                parts.extend(ast.list(children).iter().take(types));
             }
             Kind::Path { segments, .. } => parts.extend_from_slice(ast.list(segments)),
             Kind::Applied { args, .. } => parts.extend_from_slice(ast.list(args)),
