@@ -25,6 +25,7 @@
 //! - `float_to_int_unchecked::<Float, Int>`: the bare conversion;
 //! - `offset::<Ptr, Delta>`: the pointer `delta` times its pointee's
 //!   size bytes on;
+//! - `ptr_mask::<T>`: the address and the mask;
 //! - `read_via_copy::<T>`: the pointee loaded or copied;
 //! - `aggregate_raw_ptr::<P, D, M>`: a thin pointer's data, or a wide
 //!   pointer's object of its data pointer and metadata word;
@@ -344,6 +345,13 @@ impl Lower<'_> {
             // A wrapping offset's address is the same sum (core's
             // `wrapping_offset` in slice iteration).
             ("arith_offset", &[t], 2) => self.offset(frame, t, (arg(0), arg(1)), false, node)?,
+            ("ptr_mask", &[_], 2) => {
+                let address = self.operand(frame, arg(0), node)?;
+                let mask = self.operand(frame, arg(1), node)?;
+                let address = self.copy(self.word, address);
+                let masked = self.bin(BinOp::And, self.word, address, mask);
+                (Some(self.copy(Ty::Ptr, masked)), NONE)
+            }
             ("read_via_copy", &[t], 1) => self.read_via_copy(frame, t, arg(0), node)?,
             ("aggregate_raw_ptr", &[p, _, metadata], 2) => {
                 self.aggregate_raw_ptr(frame, (p, metadata), (arg(0), arg(1)), node)?
