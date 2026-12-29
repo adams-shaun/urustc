@@ -32,6 +32,7 @@ mod held;
 pub mod ident;
 mod identnorm;
 mod inferred;
+mod late;
 mod member;
 mod open;
 pub mod projbound;
@@ -1275,6 +1276,7 @@ impl Rx<'_> {
         scratch: &mut CheckScratch,
         out: &mut Regions,
     ) -> TResult<()> {
+        self.g.lower_late();
         if let Err(error) = self.check_built(source, scratch) {
             if self.retained.is_none() {
                 return Err(error);

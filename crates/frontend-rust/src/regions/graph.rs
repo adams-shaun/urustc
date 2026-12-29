@@ -30,6 +30,7 @@
 //! it, its declared and implied bounds. `T: 'r` is the requirement
 //! `param(T): 'r`.
 
+use super::late::Floors;
 use super::open::{Given, Open};
 use crate::names::{FxMap, NONE};
 
@@ -39,11 +40,11 @@ pub type Rg = u32;
 pub const STATIC: Rg = 0;
 pub const LOCAL: Rg = 1;
 
-const TAG: u32 = 28;
-const INDEX: u32 = (1 << TAG) - 1;
+pub(super) const TAG: u32 = 28;
+pub(super) const INDEX: u32 = (1 << TAG) - 1;
 const UNIVERSAL: u32 = 1;
 const VARIABLE: u32 = 2;
-const HIDDEN: u32 = 3;
+pub(super) const HIDDEN: u32 = 3;
 
 /// The per-body limit on regions and on requirements.
 pub const LIMIT: u64 = 1_000_000;
@@ -207,7 +208,9 @@ pub struct Graph {
     pub assumptions: Vec<(Rg, Rg)>,
     /// What closures' inputs give of two regions around them, `(long,
     /// short)` ([`Graph::raised`]).
-    orders: Vec<(Rg, Rg)>,
+    pub(super) orders: Vec<(Rg, Rg)>,
+    /// What closures' late-bound lifetimes outlive around them.
+    pub(super) floors: Floors,
     /// The type parameters' regions by parameter type.
     params: FxMap<u32, Rg>,
     /// The components of each projection's region: it outlives what all
@@ -335,6 +338,7 @@ impl Graph {
         self.picks.clear();
         self.assumptions.clear();
         self.orders.clear();
+        self.floors.clear();
         self.params.clear();
         self.aliases.clear();
         self.open.clear();
@@ -482,11 +486,7 @@ impl Graph {
         let Some(body) = self.bodies.iter().find(|b| b.node == closure) else {
             return found;
         };
-        let outer = |rg: Rg| match rg >> TAG {
-            VARIABLE => (rg & INDEX) < body.vars,
-            HIDDEN => (rg & INDEX) < body.hidden.0,
-            _ => rg != LOCAL,
-        };
+        let outer = |rg: Rg| body.surrounds(rg);
         let (before, rest) = self.edges.split_at(body.edges.0 as usize);
         let made = &rest[..(body.edges.1 - body.edges.0) as usize];
         let through = path.iter().map(|&k| self.edges[k as usize].short);
@@ -2256,6 +2256,9 @@ impl Graph {
                     continue;
                 }
                 let e = self.edges[index as usize];
+                if scope && self.floors.answered(u - first_hidden, e.short) {
+                    continue;
+                }
                 s.targets.push((self.number(e.short), raised));
                 while let Some((to, raised)) = s.targets.pop() {
                     if s.seen[to as usize] == stamp {
@@ -2317,7 +2320,9 @@ impl Graph {
                     // What a rigid region it may hold leads to is that
                     // region's own failure: from a failing requirement on,
                     // and past a type test's (`borrowed-header/escape`).
-                    if (first != NONE || test) && self.rigid(to) {
+                    // So is what one around the closure leads to that a
+                    // late-bound region outlives by its implied bounds.
+                    if (first != NONE || test || scope) && self.rigid(to) {
                         continue;
                     }
                     s.queue.push(to);
@@ -2589,11 +2594,8 @@ impl Closure {
     fn assumed(g: &Graph) -> FxMap<u32, Vec<u32>> {
         let first_hidden = 2 + g.universals + g.vars;
         let mut assumed: FxMap<u32, Vec<u32>> = FxMap::default();
-        if !g
-            .assumptions
-            .iter()
-            .any(|&(_, s)| g.number(s) >= first_hidden)
-        {
+        let late = |rg| matches!(g.scope_of(g.number(rg)), Some(Scope::Placeholder { .. }));
+        if !(g.assumptions.iter()).any(|&(l, s)| g.number(s) >= first_hidden || late(l)) {
             return assumed;
         }
         for &(l, s) in &g.assumptions {

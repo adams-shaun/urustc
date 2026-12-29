@@ -134,6 +134,14 @@ target binders with fresh placeholders. Reject a placeholder that escapes into
 an older universe. Retain constraints from unused calls, casts and function
 items as well as demanded return values.
 
+The inputs of a closure
+[imply bounds](../../validation/suite/rust-lifetimes/tests/spec/hosted-closure-inputs-that-imply-bounds/main.rs)
+between its own lifetimes and those around it: `|line: &'a &str|` knows that
+the text outlives `'a`. A variable around the closure has a lifetime that
+can't name the text's. When the closure stores the text there, require of
+every lifetime around the closure that the text outlives, here `'a`, that it
+outlives the variable's.
+
 A [function pointer can be cast](../../validation/suite/rust-lifetimes/tests/spec/hosted-function-pointer-casts/main.rs)
 to a function pointer type with the same signature. Check the cast as this
 coercion. It can rename a binder, choose a lifetime, or make a safe pointer

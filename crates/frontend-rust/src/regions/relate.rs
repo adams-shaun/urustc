@@ -1061,6 +1061,8 @@ impl Rx<'_> {
                 } else if !is_own(long) && !is_own(short) {
                     self.g.order(long, short);
                     continue;
+                } else if !is_own(short) {
+                    self.g.floor();
                 }
                 self.g.assume(long, short, false);
             }
