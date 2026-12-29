@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-unreached-parts/main.rs",
+  "source_sha256": "75b9f203a1323e3f33d96dff6c581ae2591837f250845df69de2b614d9349bd1",
+  "opponents": [
+    {
+      "cfg": "argument",
+      "oracle": "unreachable expression"
+    },
+    {
+      "cfg": "call",
+      "oracle": "unreachable call"
+    },
+    {
+      "cfg": "method",
+      "oracle": "unreachable call"
+    },
+    {
+      "cfg": "closure",
+      "oracle": "unreachable expression"
+    },
+    {
+      "cfg": "operator",
+      "oracle": "unreachable expression"
+    },
+    {
+      "cfg": "literal",
+      "oracle": "unreachable expression"
+    },
+    {
+      "cfg": "operand",
+      "oracle": "unreachable expression"
+    },
+    {
+      "cfg": "converted",
+      "oracle": "unreachable expression"
+    },
+    {
+      "cfg": "condition",
+      "oracle": "unreachable block in `if` or `while` expression"
+    },
+    {
+      "cfg": "repeated",
+      "oracle": "unreachable block in `if` or `while` expression"
+    },
+    {
+      "cfg": "scrutinee",
+      "oracle": "unreachable arm"
+    },
+    {
+      "cfg": "guarded",
+      "oracle": "unreachable expression"
+    },
+    {
+      "cfg": "iterated",
+      "oracle": "unreachable call"
+    },
+    {
+      "cfg": "propagated",
+      "oracle": "unreachable expression"
+    },
+    {
+      "cfg": "assigned",
+      "oracle": "unreachable statement"
+    },
+    {
+      "cfg": "last_of_macro",
+      "oracle": "unreachable statement"
+    },
+    {
+      "cfg": "twice",
+      "oracle": "unreachable expression"
+    },
+    {
+      "cfg": "otherwise",
+      "oracle": "unreachable statement"
+    },
+    {
+      "cfg": "after_label",
+      "oracle": "unreachable statement"
+    }
+  ],
+  "stdout": "0 1 2\n9 9 2\n7\none\ntwo\n"
+}

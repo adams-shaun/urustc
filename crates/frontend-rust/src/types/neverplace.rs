@@ -11,14 +11,22 @@ use super::body::Body;
 use super::infer::T;
 use crate::names::FxMap;
 use crate::names::walk;
-use crate::syntax::{Ast, BinOp, Kind, NodeId, PatFlavor, UnOp};
+use crate::syntax::{Ast, BinOp, BlockFlavor, Kind, NodeId, PatFlavor, UnOp};
 
 impl Body<'_, '_> {
     /// Whether `node` of type `t` is known to have diverged: its type is
     /// `!`, and it is a value or a place its parent reads.
+    ///
+    /// An inline constant is another body, whose value of type `!` is
+    /// coerced to a type yet to be known (rustc's `check_expr_const_block`).
     #[inline]
     pub(super) fn diverges(&mut self, node: NodeId, t: T) -> bool {
-        self.is_never(t) && self.reads_never(node)
+        self.is_never(t) && !self.is_inline_const(node) && self.reads_never(node)
+    }
+
+    fn is_inline_const(&self, node: NodeId) -> bool {
+        let flavor = BlockFlavor::Const;
+        matches!(self.ast.node(node).kind, Kind::Block { flavor: found, .. } if found == flavor)
     }
 
     /// Whether evaluating `node`, of type `!`, yields its value.
@@ -27,9 +35,14 @@ impl Body<'_, '_> {
         if !self.is_place(inner) {
             return true;
         }
+        let ast = self.ast;
+        reads(ast, self.parents(), inner)
+    }
+
+    /// The parents of the body's nodes, listed as they are first asked for.
+    pub(super) fn parents(&mut self) -> &FxMap<u32, u32> {
         let (ast, root) = (self.ast, self.root);
-        let parents = (self.sem.parents).get_or_insert_with(|| walk::parents(ast, root));
-        reads(ast, parents, inner)
+        (self.sem.parents).get_or_insert_with(|| walk::parents(ast, root))
     }
 }
 

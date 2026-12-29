@@ -15,6 +15,7 @@
 //! checks that need final types.
 
 use super::control::Frame;
+use super::diverges::{Diverges, Unreached};
 use super::elab::NO_DEFINITION;
 use super::features::Feature;
 use super::infer::{Infer, Mismatch, T, VarKind, View};
@@ -273,9 +274,7 @@ pub struct Body<'c, 'a> {
     /// Enclosing loops and labeled blocks, innermost last.
     pub frames: Vec<Frame>,
     /// Whether evaluation so far definitely transfers control.
-    pub div: bool,
-    /// Whether what control left unreachable is reported.
-    pub(super) div_reported: bool,
+    pub div: Diverges,
     /// Whether an enclosing expression of the body diverged before the
     /// current one: it is unreachable (an inline constant's status).
     pub dead: bool,
@@ -915,8 +914,7 @@ impl<'c, 'a> Body<'c, 'a> {
             root,
             frames: Vec::new(),
             optional: NONE,
-            div: false,
-            div_reported: false,
+            div: Diverges::MAYBE,
             dead: false,
             typed_path: None,
             inline_expect: Vec::new(),
@@ -1749,15 +1747,26 @@ impl<'c, 'a> Body<'c, 'a> {
         if walk::chain_head(self.ast, node).is_some() {
             return self.chain(node, expect);
         }
-        let old = std::mem::replace(&mut self.div, false);
+        // These only stand for what they hold.
+        if matches!(
+            self.ast.node(node).kind,
+            Kind::Group(_) | Kind::Attributed { .. } | Kind::Expansion { .. } | Kind::Label { .. }
+        ) {
+            let t = self.expr_kind(node, expect)?;
+            self.record(node, t);
+            return Ok(t);
+        }
+        self.reach(node, Unreached::Expression)?;
+        let old = std::mem::replace(&mut self.div, Diverges::MAYBE);
         let outer_dead = self.dead;
-        self.dead |= old;
+        self.dead |= old.is_always();
         let t = self.expr_kind(node, expect);
         self.dead = outer_dead;
         let t = t?;
         self.record(node, t);
+        self.reach_operation(node)?;
         if self.diverges(node, t) {
-            self.div = true;
+            self.div |= Diverges::ALWAYS;
         }
         self.div |= old;
         Ok(t)
@@ -1896,15 +1905,12 @@ impl<'c, 'a> Body<'c, 'a> {
             // A statement's open aggregate expectations progress only the
             // goals the statement added.
             let outer = std::mem::replace(&mut self.arg_mark, self.inf.goal_serial);
-            let reported = self.unreachable(NodeId::from_index(raw), true)?;
             let done = self.stmt(NodeId::from_index(raw));
-            self.div_reported |= reported;
             self.arg_mark = outer;
             done?;
         }
         match tail {
             Some(tail) => {
-                let reported = self.unreachable(tail, false)?;
                 // A statement that became the tail is a group of its
                 // expression ([`crate::syntax::Ast::settle_tails`]).
                 self.optional = match ast.node(tail).kind {
@@ -1913,81 +1919,30 @@ impl<'c, 'a> Body<'c, 'a> {
                     }
                     _ => tail.index(),
                 };
-                let t = self.expr(tail, expect);
-                self.div_reported |= reported;
-                t
+                self.expr(tail, expect)
             }
-            None if self.div => Ok(T::canon(ty::NEVER)),
+            None if self.div.is_always() => Ok(T::canon(ty::NEVER)),
             None => Ok(T::canon(ty::UNIT)),
-        }
-    }
-
-    /// Reports `node`, a block's next statement or its tail, when control
-    /// has left the block before it, once: whether it has been.
-    fn unreachable(&mut self, node: NodeId, statement: bool) -> TResult<bool> {
-        if !self.div {
-            self.div_reported = false;
-            return Ok(false);
-        }
-        if self.div_reported || self.cx.deprecated.is_none() {
-            return Ok(true);
-        }
-        let Some((node, statement)) = self.first_active(node, statement) else {
-            return Ok(false);
-        };
-        let site = super::foreign::UnsafeLint {
-            file: self.file,
-            def: self.def,
-            root: self.root.index(),
-            node: node.index(),
-            offset: self.ast.node(node).span.lo,
-        };
-        let lint = super::SiteLint::Unreachable(statement);
-        self.cx.site_lint(site, lint)?;
-        Ok(true)
-    }
-
-    /// The first statement or tail expression configuration keeps of
-    /// statement (or tail) `node`, inside its attributes, and whether it
-    /// is a statement: a macro's expansion has its own. An item is none.
-    fn first_active(&self, mut node: NodeId, mut statement: bool) -> Option<(NodeId, bool)> {
-        loop {
-            node = walk::active(self.ast, self.configured, node)?;
-            match self.ast.node(node).kind {
-                Kind::Item(_) | Kind::EmptyStatement => return None,
-                Kind::Statement { expr, .. } => {
-                    let expr = walk::active(self.ast, self.configured, expr)?;
-                    match self.ast.node(expr).kind {
-                        Kind::Expansion { .. } => node = expr,
-                        _ => return Some((expr, statement)),
-                    }
-                }
-                Kind::Expansion { items, tail } => {
-                    let first = self.ast.list(items).iter().find_map(|&raw| {
-                        let item = NodeId::from_index(raw);
-                        self.first_active(item, true).map(|_| item)
-                    });
-                    match (first, tail) {
-                        (Some(item), _) => (node, statement) = (item, true),
-                        (None, Some(tail)) => node = tail,
-                        (None, None) => return None,
-                    }
-                }
-                _ => return Some((node, statement)),
-            }
         }
     }
 
     fn stmt(&mut self, node: NodeId) -> TResult<()> {
         let ast = self.ast;
         let t = match ast.node(node).kind {
-            Kind::Let(id) => self.let_stmt(node, *ast.let_stmt(id))?,
+            Kind::Let(id) => {
+                self.reach(node, Unreached::Statement)?;
+                let old = std::mem::replace(&mut self.div, Diverges::MAYBE);
+                let t = self.let_stmt(node, *ast.let_stmt(id))?;
+                self.div |= old;
+                t
+            }
             Kind::Statement { expr: inner, semi } => {
                 // Configuration removed the statement's expression and so
                 // the statement, as it removes a disabled `let`.
                 if walk::active(ast, self.configured, inner).is_none() {
                     return Ok(());
                 }
+                self.reach(inner, Unreached::Statement)?;
                 self.optional = inner.index();
                 let goals = self.inf.goal_serial;
                 let t = if semi {
@@ -2014,13 +1969,11 @@ impl<'c, 'a> Body<'c, 'a> {
                     _ => T::canon(ty::UNIT),
                 }
             }
-            Kind::Expansion { items, tail } => {
-                let old = std::mem::replace(&mut self.div, false);
-                let t = self.block(items, tail, Expect::None)?;
-                self.div |= old;
-                t
+            Kind::Expansion { items, tail } => self.block(items, tail, Expect::None)?,
+            _ => {
+                self.reach(node, Unreached::Statement)?;
+                return self.expr(node, Expect::None).map(|_| ());
             }
-            _ => return self.expr(node, Expect::None).map(|_| ()),
         };
         self.record(node, t);
         Ok(())
@@ -2197,10 +2150,11 @@ impl<'c, 'a> Body<'c, 'a> {
         }
         if let Some(els) = stmt.els {
             // The failure block is checked in the surrounding scope and
-            // must diverge.
-            let old = std::mem::replace(&mut self.div, false);
+            // must diverge. Its statements follow the initializer.
+            let old = self.div;
             let never = T::canon(ty::NEVER);
-            let e = self.expr(els, Expect::Has(never))?;
+            let e = self.expr_kind(els, Expect::Has(never))?;
+            self.record(els, e);
             self.coerce(els, e, never)?;
             self.div = old;
         }

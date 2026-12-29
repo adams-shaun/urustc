@@ -40,6 +40,7 @@
 //! (`bodies/destructure.rs`).
 
 use super::body::{Body, Expect, PFact};
+use super::diverges::{Diverges, Unreached};
 use super::infer::{Shape, T, VarKind, View};
 use super::select::FieldSel;
 use super::ty::{TyId, TyKind, Types};
@@ -321,7 +322,7 @@ impl Body<'_, '_> {
                 _ => {}
             }
         }
-        let old = std::mem::replace(&mut self.div, false);
+        let old = std::mem::replace(&mut self.div, Diverges::MAYBE);
         // The leaves' and constructors' types, left to right, then each
         // component's from the last.
         let mut types: Vec<T> = Vec::with_capacity(entries.len());
@@ -400,19 +401,28 @@ impl Body<'_, '_> {
                 _ => parts[e.parent as usize][e.at as usize] = t,
             }
         }
+        // (The value is computed before the places it is stored to.)
         let target = types[0];
+        let places = std::mem::replace(&mut self.div, Diverges::MAYBE);
         let value = self.expr(right, Expect::Has(target))?;
         self.coerce(right, value, target)?;
+        if let Some(e) = entries.iter().find(|e| e.kind == AssigneeKind::Place) {
+            self.reach(e.outer, Unreached::Statement)?;
+        }
+        self.div |= places;
         if opened {
             self.open_tuples(&entries, &types)?;
         }
         for &(at, len) in lengths.iter().rev() {
             self.assignee_length(&entries, at, len)?;
         }
-        let never = self.diverges(right, value);
-        let t = T::canon(if never { ty::NEVER } else { ty::UNIT });
+        // A block of assignments, whose end is its value.
+        let t = T::canon(match self.div.is_always() {
+            true => ty::NEVER,
+            false => ty::UNIT,
+        });
         self.record(node, t);
-        self.div |= never || old;
+        self.div |= old;
         Ok(t)
     }
 

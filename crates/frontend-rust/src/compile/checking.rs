@@ -163,8 +163,8 @@ pub(super) fn type_crate(
                 (types::SiteLint::VariantOrAssociated, _) => {
                     lints::unsafeops::variant_or_associated(linter, site).map_err(static_type_error)
                 }
-                (types::SiteLint::Unreachable(statement), _) => {
-                    lints::unreachable::report(linter, &mut site_bodies, site, statement)
+                (types::SiteLint::Unreachable(what), _) => {
+                    lints::unreachable::report(linter, &mut site_bodies, site, what)
                         .map_err(static_type_error)
                 }
             }
@@ -209,7 +209,10 @@ pub(super) fn type_crate(
             Ok(())
         },
         &mut unsafe_lints,
-        (reports_sites.then_some(&mut site_lints), own_deprecated),
+        (
+            reports_sites.then_some(&mut site_lints),
+            (own_deprecated, unreachable),
+        ),
         threads,
     );
     let mut linter = shared.into_inner();

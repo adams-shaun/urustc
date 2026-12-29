@@ -1045,7 +1045,7 @@ pub const fn size@() -> usize { @ + 1 }
             views,
             |_, _, _, _, _| Ok(()),
             lints,
-            (None, false),
+            (None, (false, false)),
             threads,
         )
         .map(|(typed, _)| typed)

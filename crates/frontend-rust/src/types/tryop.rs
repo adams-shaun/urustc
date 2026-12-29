@@ -30,6 +30,7 @@
 
 use super::body::{Body, Expect, PFact};
 use super::control::FrameKind;
+use super::diverges::Diverges;
 use super::features::Feature;
 use super::infer::{T, VarKind, View};
 use super::traits::Lang;
@@ -355,7 +356,7 @@ impl Body<'_, '_> {
         self.record(block, result);
         let frame = self.frames.pop().expect("the try frame");
         if frame.may_break {
-            self.div = false;
+            self.div = Diverges::MAYBE;
         }
         self.unify(node, result, target)?;
         Ok(target)

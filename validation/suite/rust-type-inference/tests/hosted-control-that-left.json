@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-control-that-left/main.rs",
+  "source_sha256": "b71f4352a8c05ff280fe3551843f64e0937267eec3cea17b1c4abc307514f00e",
+  "opponents": [
+    {
+      "cfg": "constant_value",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "constant_never",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "constant_bound",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "guard_alone",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "loop_goes_on",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "condition_right",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "async_return",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "6 4\n12 3\n1 2\ntrue false\n8 7\n"
+}

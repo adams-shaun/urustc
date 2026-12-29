@@ -93,6 +93,7 @@ mod declwf;
 pub mod destructure;
 pub mod discr;
 mod dispatch;
+pub(crate) mod diverges;
 mod envbounds;
 mod evalproof;
 mod family;
@@ -2732,9 +2733,9 @@ pub enum SiteLint {
     /// An unsuffixed float that is an `f32` only as nothing else converts to
     /// one (`float_literal_f32_fallback`).
     SingleFloat,
-    /// The statement (`true`) or tail expression after control has left
-    /// its block (`unreachable_code`).
-    Unreachable(bool),
+    /// The first thing control does not reach after it has left
+    /// (`unreachable_code`).
+    Unreachable(diverges::Unreached),
     /// A `mut` parameter of a method without a body
     /// (`patterns_in_fns_without_body`).
     BodilessPattern,
@@ -2759,6 +2760,8 @@ pub(crate) struct SiteLints {
     seen: FxMap<(u64, std::mem::Discriminant<SiteLint>), ()>,
     /// Whether a declaration of the crate itself may be deprecated.
     own_deprecated: bool,
+    /// Whether something asks for `unreachable_code`.
+    unreachable: bool,
 }
 
 impl SiteLints {
@@ -2859,6 +2862,11 @@ impl Cx<'_> {
     pub(crate) fn is_command_line_file(&self, file: u32) -> bool {
         let session = self.expansion.config.session.as_ref();
         session.is_some_and(|session| session.krate == self.k.crate_of_file(file))
+    }
+
+    /// Whether something asks for `unreachable_code`.
+    pub(crate) fn asks_unreachable(&self) -> bool {
+        (self.deprecated.as_ref()).is_some_and(|lints| lints.unreachable)
     }
 
     /// Reports `lint` at `site`, once per node.
@@ -2982,7 +2990,7 @@ pub fn check_crate(
         &dyn Fn(u32) -> Option<TyId>,
     ) -> TResult<()>,
     unsafe_lints: &mut dyn FnMut(foreign::BodyLint, &foreign::UnsafeLint) -> TResult<()>,
-    (mut deprecated, own_deprecated): (Option<&mut SiteReport<'_>>, bool),
+    (mut deprecated, (own_deprecated, unreachable)): (Option<&mut SiteReport<'_>>, (bool, bool)),
     threads: Threads,
 ) -> TResult<(Typed, Option<witness::Held<'static>>)> {
     let k = &expanded.krate;
@@ -2993,6 +3001,7 @@ pub fn check_crate(
     let mut cx = Cx::new(k, &expanded.state);
     cx.deprecated = deprecated.is_some().then(|| SiteLints {
         own_deprecated,
+        unreachable,
         ..SiteLints::default()
     });
     // Bodies may be typed on several threads, and this one reports.

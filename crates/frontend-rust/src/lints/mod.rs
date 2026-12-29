@@ -409,7 +409,8 @@ pub struct Linter<'a> {
     /// Whether a level of the crate may be other than `allow` for
     /// `unsafe_code`.
     asks_unsafe_code: std::cell::Cell<bool>,
-    /// Whether some attribute may ask for `unreachable_code`.
+    /// Whether the command line or an attribute may ask for
+    /// `unreachable_code`.
     pub asks_unreachable: bool,
     /// The crate's lint expectations in report order.
     expectations: Vec<expect::Expectation>,
@@ -646,6 +647,23 @@ impl<'a> Linter<'a> {
     /// whose node is the block's item.
     pub fn block_self(&self, scope: u32) -> Option<u32> {
         self.blocks.get(&scope).copied()
+    }
+
+    /// Whether a derive wrote the impl whose members' scope is `scope`.
+    pub fn is_derived(&self, scope: u32) -> LResult<bool> {
+        let Some(block) = self.block_self(scope) else {
+            return Ok(false);
+        };
+        let source = &self.k.files[self.k.defs[block as usize].file as usize];
+        let forest = source.ast.attr_forest();
+        Ok(
+            (self.item_attrs(block)?.iter()).any(|effect| match effect.attr.kind {
+                AttrKind::Normal(item) => {
+                    (item.path).is_word(forest, &source.text, "automatically_derived")
+                }
+                AttrKind::Doc(_) => false,
+            }),
+        )
     }
 
     /// Whether a definition's item is documented (rustc_lint's

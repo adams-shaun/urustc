@@ -32,6 +32,7 @@
 
 use super::body::Body;
 use super::control::Frame;
+use super::diverges::Diverges;
 use super::infer::T;
 use super::ty::{List, TyId, TyKind};
 use super::{Cx, TResult};
@@ -95,6 +96,7 @@ impl Body<'_, '_> {
             ret: self.ret.take(),
             frames: std::mem::take(&mut self.frames),
             generated: self.generated.take(),
+            div: std::mem::replace(&mut self.div, Diverges::MAYBE),
         }
     }
 
@@ -103,6 +105,7 @@ impl Body<'_, '_> {
         self.ret = holder.ret;
         self.frames = holder.frames;
         self.generated = holder.generated;
+        self.div = holder.div;
     }
 }
 
@@ -112,6 +115,7 @@ pub(super) struct Holder {
     ret: Option<T>,
     frames: Vec<Frame>,
     generated: Option<super::generated::Suspends>,
+    div: Diverges,
 }
 
 /// A node to visit in a body walk, with its holder's context.

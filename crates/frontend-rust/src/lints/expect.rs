@@ -254,7 +254,14 @@ impl Linter<'_> {
             return Ok(());
         }
         let k = self.k;
-        let hosted = self.expanded.state.config.session.is_some();
+        let session = self.expanded.state.config.session.as_ref();
+        let hosted = session.is_some();
+        // The command line may ask for `unreachable_code`, as attributes do.
+        self.asks_unreachable = session.is_some_and(|session| {
+            !self
+                .base_levels(session.krate)
+                .suppressed(Lint::UnreachableCode)
+        });
         let mut pending = Vec::new();
         for (file, source) in k.files.iter().enumerate() {
             let file = file as u32;

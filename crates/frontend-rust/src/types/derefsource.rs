@@ -970,7 +970,12 @@ impl Body<'_, '_> {
     }
 
     /// Records `lint` of expression `node`, reported at `offset`.
-    fn site_lint_at(&mut self, node: NodeId, offset: u32, lint: super::SiteLint) -> TResult<()> {
+    pub(super) fn site_lint_at(
+        &mut self,
+        node: NodeId,
+        offset: u32,
+        lint: super::SiteLint,
+    ) -> TResult<()> {
         let site = super::foreign::UnsafeLint {
             file: self.file,
             def: self.def,

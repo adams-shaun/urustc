@@ -18,6 +18,7 @@
 //! after capture analysis.
 
 use super::body::{Body, Expect};
+use super::diverges::Diverges;
 use super::extent::census;
 use super::infer::{CLOSURE, Shape, T, VarKind, View};
 use super::quantified::{
@@ -552,7 +553,7 @@ impl Body<'_, '_> {
         let saved_ret = self.ret.replace(result);
         let saved_frames = std::mem::take(&mut self.frames);
         let saved_label = self.pending_label.take();
-        self.div = false;
+        self.div = Diverges::MAYBE;
         // The closure's body is reachable in itself.
         let saved_dead = std::mem::replace(&mut self.dead, false);
         let saved_context = self.enter_closure_context();
@@ -585,7 +586,7 @@ impl Body<'_, '_> {
         self.ret = saved_ret;
         self.frames = saved_frames;
         self.pending_label = saved_label;
-        self.div = false;
+        self.div = Diverges::MAYBE;
         self.dead = saved_dead;
         checked?;
         // Its equalities fail as it ends, after its goals, once its

@@ -13,6 +13,7 @@
 
 use super::body::{Body, Expect, Joined, OpClass, Operator, PFact};
 use super::derefsource::Branch;
+use super::diverges::{Diverges, Unreached};
 use super::infer::{Shape, T, VarKind, View};
 use super::opcall::SOURCE_LANGS;
 use super::semantic::Arguments;
@@ -60,6 +61,8 @@ pub struct Frame {
     /// The result type once known.
     pub target: Option<T>,
     pub may_break: bool,
+    /// Whether it has a `break`, reached or not: their values are its own.
+    pub breaks: bool,
     /// Inside a `while` condition, where unlabeled transfers are errors.
     pub in_cond: bool,
 }
@@ -69,9 +72,9 @@ struct IfStep {
     node: NodeId,
     then: NodeId,
     then_ty: T,
-    then_div: bool,
-    cond_div: bool,
-    outer_div: bool,
+    then_div: Diverges,
+    cond_div: Diverges,
+    outer_div: Diverges,
 }
 
 /// What a call's callee is beyond its signature ([`Body::callee_signature`]).
@@ -121,6 +124,7 @@ impl Body<'_, '_> {
             kind,
             target,
             may_break: false,
+            breaks: false,
             in_cond: false,
         });
     }
@@ -135,13 +139,14 @@ impl Body<'_, '_> {
         self.optional = inner.index();
         self.expr_coerce(inner, unit)?;
         let frame = self.frames.pop().expect("the loop frame");
-        if frame.may_break {
-            self.div = false;
-            Ok(frame.target.expect("a break sets the target"))
-        } else {
-            self.div = true;
-            Ok(T::canon(ty::NEVER))
+        match frame.may_break {
+            true => self.div = Diverges::MAYBE,
+            false => self.div |= Diverges::ALWAYS,
         }
+        Ok(match frame.breaks {
+            true => frame.target.expect("a break sets the target"),
+            false => T::canon(ty::NEVER),
+        })
     }
 
     pub fn while_expr(&mut self, node: NodeId, cond: NodeId, inner: NodeId) -> TResult<T> {
@@ -150,10 +155,12 @@ impl Body<'_, '_> {
         self.frames.last_mut().expect("the frame").in_cond = true;
         self.condition(cond)?;
         self.frames.last_mut().expect("the frame").in_cond = false;
+        self.reach(inner, Unreached::Body)?;
+        self.div = Diverges::MAYBE;
         self.optional = inner.index();
         self.expr_coerce(inner, unit)?;
         self.frames.pop();
-        self.div = false;
+        self.div = Diverges::MAYBE;
         Ok(unit)
     }
 
@@ -175,6 +182,9 @@ impl Body<'_, '_> {
         // The source first (the reference's order), then a source core's
         // protocol, else the library's.
         let source = self.expr(iter, Expect::None)?;
+        // (`into_iter`'s call.)
+        self.reach(iter, Unreached::Call)?;
+        let reached = std::mem::replace(&mut self.div, Diverges::MAYBE);
         let protocol = self.cx.iter_protocol();
         let (into, iterator, option) = match protocol {
             Some(p) => ((p.into_def, p.into_iter), (p.iter_def, p.next), p.option),
@@ -238,7 +248,7 @@ impl Body<'_, '_> {
         self.optional = inner.index();
         self.expr_coerce(inner, unit)?;
         self.frames.pop();
-        self.div = false;
+        self.div = reached;
         Ok(unit)
     }
 
@@ -287,7 +297,7 @@ impl Body<'_, '_> {
         };
         let frame = self.frames.pop().expect("the block frame");
         if frame.may_break {
-            self.div = false;
+            self.div = Diverges::MAYBE;
         }
         Ok(t)
     }
@@ -339,7 +349,9 @@ impl Body<'_, '_> {
             Some(value) => self.expr_coerce(value, target)?,
             None => self.coerce(node, T::canon(ty::UNIT), target)?,
         }
-        self.frames[at].may_break = true;
+        // (One whose value leaves breaks nothing.)
+        self.frames[at].may_break |= !self.div.is_always();
+        self.frames[at].breaks = true;
         Ok(T::canon(ty::NEVER))
     }
 
@@ -373,14 +385,14 @@ impl Body<'_, '_> {
         let mut steps: Vec<IfStep> = Vec::new();
         let mut current = node;
         // The value of the innermost `else` (none, or a non-`if` branch).
-        let tail: Option<(NodeId, T, bool)> = loop {
+        let tail: Option<(NodeId, T, Diverges)> = loop {
             let Kind::If { cond, then, els } = self.ast.node(current).kind else {
                 unreachable!("an if");
             };
-            let outer_div = std::mem::replace(&mut self.div, false);
+            let outer_div = std::mem::replace(&mut self.div, Diverges::MAYBE);
             self.condition(cond)?;
-            let cond_div = self.div;
-            self.div = false;
+            self.reach(then, Unreached::Body)?;
+            let cond_div = std::mem::replace(&mut self.div, Diverges::MAYBE);
             let then_ty = self.expr(then, expect)?;
             if els.is_some() {
                 self.settle_branch(then_ty, expect)?;
@@ -398,7 +410,7 @@ impl Body<'_, '_> {
             match els {
                 Some(els) if matches!(self.ast.node(els).kind, Kind::If { .. }) => current = els,
                 Some(els) => {
-                    self.div = false;
+                    self.div = Diverges::MAYBE;
                     let t = self.expr(els, expect)?;
                     self.settle_branch(t, expect)?;
                     self.settle_expected(t, expect)?;
@@ -419,7 +431,7 @@ impl Body<'_, '_> {
                         expect,
                         None,
                     )?;
-                    (t, step.cond_div || (step.then_div && else_div))
+                    (t, step.cond_div | step.then_div & else_div)
                 }
                 None => {
                     let unit = T::canon(ty::UNIT);
@@ -427,7 +439,10 @@ impl Body<'_, '_> {
                     (unit, step.cond_div)
                 }
             };
-            let div = div || self.is_never(t);
+            let div = match self.is_never(t) {
+                true => div | Diverges::ALWAYS,
+                false => div,
+            };
             if !steps.is_empty() {
                 self.record(step.node, t);
             }
@@ -1866,9 +1881,10 @@ impl Body<'_, '_> {
             Kind::Cast { .. } => Expect::Cast(cast_targets.last().expect("a cast target").1),
             _ => Expect::None,
         };
-        let old = std::mem::replace(&mut self.div, false);
+        self.reach(node, Unreached::Expression)?;
+        let old = std::mem::replace(&mut self.div, Diverges::MAYBE);
         let outer_dead = self.dead;
-        self.dead |= old;
+        self.dead |= old.is_always();
         // A call's goals start with its callee's (or receiver's) typing.
         let mut head_mark = self.inf.goal_serial;
         let mut head_projections = self.inf.projections.len();
@@ -1916,8 +1932,9 @@ impl Body<'_, '_> {
             head_mark = step_mark;
             head_projections = step_projections;
             self.record(step, t);
+            self.reach_operation(step)?;
             if self.diverges(step, t) {
-                self.div = true;
+                self.div |= Diverges::ALWAYS;
             }
             head = step;
         }
@@ -3270,6 +3287,7 @@ impl Body<'_, '_> {
         // `&g` first).
         let member = self.trait_method_callee(callee);
         let open = self.cx.semantics && self.has_vars(callee);
+        self.reach_closure(args, 0)?;
         for at in argument_order(ast, &args[..args.len().min(param_types.len())]) {
             let (raw, param) = (args[at], param_types[at]);
             self.bound_inputs(member, param)?;
@@ -3300,6 +3318,7 @@ impl Body<'_, '_> {
             self.sem.site.arg_call = outer;
             self.sem.arguments = arguments;
             let value = value?;
+            self.reach_closure(args, at + 1)?;
             if let Some((at, source)) = self.sem.proved_source.take()
                 && at == arg
                 && !declared.2

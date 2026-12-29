@@ -91,9 +91,17 @@ For a [macro-generated declaration](../../validation/suite/rust-editions/tests/s
 use the declaration's lint scope and trace each name to the token in
 the invocation or the macro definition.
 
-For an explicit `unreachable_code` request, check the first active
-statement or tail expression after control has left a block. Keep its
-attributes in scope, including those introduced by a macro. A
+For an explicit `unreachable_code` request, keep three states while you type a
+body: control may get here, it has left, and it has left and that is reported.
+Join the states of what follows one another, and take what alternatives have in
+common. Type each expression from the first state and join the one before it
+afterwards. Then [the first part that control does not reach](../../validation/suite/rust-editions/tests/spec/hosted-unreached-parts/main.rs)
+is the one to report: a statement, an operand, an arm, the body of an `if` or
+`while`, or the operation itself if one of its operands left. For a call, point
+to the name of the function. A cast is there to give `!` a type, and blocks,
+branches and loops are more than their end, so do not report those for what
+they hold. Keep the attributes of the reported part in scope, including those
+introduced by a macro. A
 [labelled break](../../validation/suite/rust-editions/tests/spec/hosted-unreachable/tail.rs) skips the tail
 of its block, while the caller can still use the value of the block.
 When configuration removes the break, the tail is reachable and the

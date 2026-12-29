@@ -31,7 +31,7 @@ fn only_a_body_that_can_be_expanded_is_worth_another_encoding() {
         (false, false, false, false),
         |_, _, _, _, _| Ok(()),
         &mut |_, _| Ok(()),
-        (None, false),
+        (None, (false, false)),
         Threads::ONE,
     );
     let (mut typed, _) = checked.unwrap_or_else(|_| panic!("a typed crate"));

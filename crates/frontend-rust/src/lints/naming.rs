@@ -13,7 +13,6 @@
 //! syntax once to order them.
 
 use super::{LResult, Levels, Lint, LintError, Linter};
-use crate::attr::AttrKind;
 use crate::names::{DefKind, FxMap, NONE, Ns, ScopeKind, node_key, walk};
 use crate::syntax::{GenericKind, ItemKind, Kind, NodeId};
 
@@ -130,20 +129,7 @@ fn subject(linter: &Linter<'_>, def: u32, block: ScopeKind) -> LResult<Option<(u
                 return Ok(None);
             }
             // A derive's impl repeats its type's parameters.
-            let derived = match linter.block_self(d.scope) {
-                Some(block) => {
-                    let forest = ast.attr_forest();
-                    (linter.item_attrs(block)?.iter()).any(|effect| match effect.attr.kind {
-                        AttrKind::Normal(item) => {
-                            item.path
-                                .is_word(forest, &source.text, "automatically_derived")
-                        }
-                        AttrKind::Doc(_) => false,
-                    })
-                }
-                None => false,
-            };
-            return Ok((!derived).then_some((def, param.name.lo)));
+            return Ok((!linter.is_derived(d.scope)?).then_some((def, param.name.lo)));
         }
         _ => return Ok(None),
     };

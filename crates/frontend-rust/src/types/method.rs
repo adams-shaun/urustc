@@ -1777,6 +1777,7 @@ impl Body<'_, '_> {
             ..self.arguments_of(callee)
         };
         let outer_arguments = self.sem.arguments;
+        self.reach_closure(fixed, 0)?;
         for at in super::control::argument_order(self.ast, fixed) {
             let (raw, formal) = (fixed[at], formals[at]);
             let arg = self.site_item_argument(node, NodeId::from_index(raw));
@@ -1803,6 +1804,7 @@ impl Body<'_, '_> {
                     self.arg_coerce(arg, formal, Some(node))?;
                 }
             }
+            self.reach_closure(fixed, at + 1)?;
         }
         self.expected_result = outer;
         self.sem.arguments = outer_arguments;

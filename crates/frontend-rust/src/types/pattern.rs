@@ -20,6 +20,7 @@
 
 use super::body::{Body, Expect, OpClass, Operator};
 use super::constpat::{CEnd, DeferredConst, DeferredRange};
+use super::diverges::{Diverges, Unreached};
 use super::infer::{Shape, T, VarKind, View};
 use super::select::{ArmRec, Capture, FieldSel, MatchRec, PField, Pat, PatKind, Range, Root};
 use super::ty::{self, TyId};
@@ -263,7 +264,7 @@ impl Body<'_, '_> {
         expect: Expect,
     ) -> TResult<T> {
         let expect = self.for_branches(expect);
-        let outer_div = std::mem::replace(&mut self.div, false);
+        let outer_div = std::mem::replace(&mut self.div, Diverges::MAYBE);
         let goals = self.inf.goal_serial;
         let mut input = self.expr(scrutinee, Expect::None)?;
         self.decide_stored(input, goals)?;
@@ -289,11 +290,16 @@ impl Body<'_, '_> {
                 input = var;
             }
         }
-        let scrutinee_div = self.div;
         // The match and its arms precede the matches nested in its guards
         // and bodies: arms follow their matches' order (fixtures
         // `empty-arms/nested-empty-arms`), so the arms are reserved here.
         let arm_nodes = self.active_list(arms);
+        if let Some(&arm) = arm_nodes.first()
+            && let Kind::Arm { body, .. } = self.ast.node(arm).kind
+        {
+            self.reach(body, Unreached::Arm)?;
+        }
+        let scrutinee_div = self.div;
         let record = self.pp.matches.len();
         let first = self.pp.arms.len();
         self.pp.arms.resize(
@@ -316,12 +322,16 @@ impl Body<'_, '_> {
         // The arms met without a recorded step ([`Body::join_arms`]).
         let mut plain: Vec<super::control::PlainArm> = Vec::new();
         let mut nevers = Vec::new();
-        let mut all_div = true;
+        let mut all_div = match arm_nodes.is_empty() {
+            true => Diverges::ALWAYS,
+            false => Diverges::WARNED,
+        };
         for (at, arm) in arm_nodes.into_iter().enumerate() {
             let Kind::Arm { pat, guard, body } = self.ast.node(arm).kind else {
                 return Err(self.error(arm, UNSUPPORTED));
             };
             let root = self.root_pattern(pat, input, Some(scrutinee))?;
+            self.div = Diverges::MAYBE;
             if let Some(guard) = guard {
                 self.condition(guard)?;
             }
@@ -331,7 +341,6 @@ impl Body<'_, '_> {
                 guard: guard.map_or(NONE, NodeId::index),
                 value: body.index(),
             };
-            self.div = false;
             let t = self.expr(body, expect)?;
             all_div &= self.div;
             if self.is_never(t) {
@@ -370,7 +379,7 @@ impl Body<'_, '_> {
             }
             None => T::canon(ty::NEVER),
         };
-        self.div = outer_div || scrutinee_div || all_div;
+        self.div = outer_div | scrutinee_div | all_div;
         Ok(t)
     }
 
@@ -463,10 +472,17 @@ impl Body<'_, '_> {
         if !self.is_chain(cond) {
             return self.expr_coerce(cond, bool_ty);
         }
-        let outer = std::mem::replace(&mut self.div, false);
-        let mut first = None;
-        let mut stack = vec![cond];
-        while let Some(node) = stack.pop() {
+        let outer = std::mem::replace(&mut self.div, Diverges::MAYBE);
+        // Whether the first operand is typed, and the conjunctions after
+        // their right operands.
+        let mut first = true;
+        let mut stack = vec![(cond, false)];
+        while let Some((node, done)) = stack.pop() {
+            if done {
+                self.reach_operation(node)?;
+                continue;
+            }
+            let reached = self.div;
             match self.ast.node(node).kind {
                 Kind::Binary {
                     op: crate::syntax::BinOp::And,
@@ -475,16 +491,17 @@ impl Body<'_, '_> {
                 } => {
                     self.pp.chains += 1;
                     self.record(node, bool_ty);
-                    stack.extend([right, left]);
+                    stack.extend([(node, true), (right, false), (left, false)]);
+                    continue;
                 }
                 Kind::LetCondition { pat, value } => {
                     self.pp.chains += 1;
-                    self.div = false;
+                    self.reach(node, Unreached::Expression)?;
+                    self.div = Diverges::MAYBE;
                     let goals = self.inf.goal_serial;
                     let mut t = self.expr(value, Expect::None)?;
                     self.decide_stored(t, goals)?;
                     self.ref_mut_scrutinee(value, &[pat])?;
-                    first.get_or_insert(self.div);
                     // A diverging input coerces to the pattern's type, as
                     // a `let` initializer does (fixture
                     // `conditions/if-never`).
@@ -499,14 +516,13 @@ impl Body<'_, '_> {
                         .push((node.index(), value.index(), root, NONE));
                     self.record(node, bool_ty);
                 }
-                _ => {
-                    self.div = false;
-                    self.expr_coerce(node, bool_ty)?;
-                    first.get_or_insert(self.div);
-                }
+                _ => self.expr_coerce(node, bool_ty)?,
+            }
+            if !std::mem::take(&mut first) {
+                self.div = reached;
             }
         }
-        self.div = outer || first.unwrap_or(false);
+        self.div |= outer;
         Ok(())
     }
 

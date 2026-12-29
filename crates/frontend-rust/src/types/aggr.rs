@@ -669,7 +669,7 @@ impl Body<'_, '_> {
         let t = self.expr(value, Expect::Has(elem))?;
         self.coerce(value, t, elem)?;
         let after = std::mem::replace(&mut self.div, before);
-        let constant = after && !before && self.is_constant_value(value);
+        let constant = after.is_always() && !before.is_always() && self.is_constant_value(value);
         let mut length = count;
         while let Kind::Group(inner) = self.ast.node(length).kind {
             length = inner;
@@ -680,7 +680,7 @@ impl Body<'_, '_> {
                 self.require_copy(node, elem)?;
             }
             // (The inferred length may be zero.)
-            self.div = after && !constant;
+            self.div = if constant { before } else { after };
             let len = self.inf.new_var(super::infer::VarKind::General);
             return Ok(self.inf.shape(Shape::ArrayN(elem, len)));
         }
@@ -688,7 +688,10 @@ impl Body<'_, '_> {
         self.record(count, T::canon(ty::int_ty(IntTy::Usize)));
         // No constant element of an empty array is evaluated, so one that
         // panics does not diverge (`[const { panic!() } as !; 0]`).
-        self.div = after && !(constant && len == Some(0));
+        self.div = match constant && len == Some(0) {
+            true => before,
+            false => after,
+        };
         if len == Some(0) && self.resolve(elem).is_none() {
             self.fact(node, PFact::OpenElement);
         }
