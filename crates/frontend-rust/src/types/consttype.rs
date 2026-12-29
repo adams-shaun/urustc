@@ -468,13 +468,21 @@ impl Eval<'_, '_> {
     ) -> Option<EResult<Value>> {
         let cx = self.cx;
         let types = &cx.out.types;
-        if self.frame_env() == NONE {
-            return None;
-        }
         let key = node_key(file, node.index());
         let &(def, args) = cx.out.const_uses.get(&key)?;
         if !types.list(args).iter().any(|&t| types.has_params(t)) {
             return None;
+        }
+        // Outside any call the parameters stand for themselves (a repeat
+        // count in an impl, whose `Self` may have some): an impl may still
+        // give a trait's constant.
+        if self.frame_env() == NONE {
+            if !cx.out.traits.member_of.contains_key(&def) {
+                return None;
+            }
+            if cx.anon.assumed.contains_key(&key) {
+                return Some(Err(self.error(file, node, NOT_CONSTANT)));
+            }
         }
         if let Some(value) = self.remembered_const(key) {
             return Some(Ok(value));

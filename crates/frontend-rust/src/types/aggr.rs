@@ -727,7 +727,14 @@ impl Body<'_, '_> {
             }
         }
         let saved = self.cx.anon.module.replace(self.module);
+        // (Without parameters nothing is assumed.)
+        self.cx.anon.env = match self.ast.node(length).kind {
+            Kind::Literal(_) => None,
+            _ if self.cx.params_of(self.def).is_empty() => None,
+            _ => Some(self.env()),
+        };
         let counted = self.cx.array_length(self.file, length);
+        self.cx.anon.env = None;
         self.cx.anon.module = saved;
         match counted {
             Err(error) if error.message == super::UNSUPPORTED => {

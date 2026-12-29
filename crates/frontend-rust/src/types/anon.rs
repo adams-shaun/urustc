@@ -127,6 +127,12 @@ pub struct AnonState {
     /// expression without a scope of its own (the associated paths
     /// check privacy there).
     pub module: Option<u32>,
+    /// That body's assumptions, which hold in the count too, unlike in the
+    /// other anonymous constants.
+    pub env: Option<std::sync::Arc<Vec<super::traits::TraitRef>>>,
+    /// The uses of a trait's constant in repeat counts that such an
+    /// assumption answers: what they are worth depends on the instance.
+    pub assumed: FxMap<u64, ()>,
     /// Whether the context is a copy with one constant for the machine
     /// ([`super::bymachine`]).
     pub alone: bool,
@@ -156,7 +162,7 @@ census!(AnonState {
     nested: solved;
     guarded: values open nesting too_deep failed checked const_typed checking declared forced
         headers_done early facts_sorted missing missing_import const_checked body_needs
-        missing_fields missing_drops lifetimes depth module alone doubtful unsafe_code handed range_family module_spans;
+        missing_fields missing_drops lifetimes depth module env assumed alone doubtful unsafe_code handed range_family module_spans;
 });
 
 /// The nesting of an aggregate const argument's value term, and the
@@ -233,6 +239,7 @@ impl Cx<'_> {
     /// Types and evaluates a const argument expression.
     fn evaluate_anon(&mut self, file: u32, expr: NodeId, ty: TyId) -> TResult<TyId> {
         let key = node_key(file, expr.index());
+        let given = self.anon.env.take();
         self.force_items()?;
         // The scope it appears in names its module (resolution records it
         // by file: a guest's units are numbered apart from its files); a
@@ -256,7 +263,8 @@ impl Cx<'_> {
         // P>::Out`).
         let outer_storage = self.ready.storage_deferred.replace(Vec::new());
         let outer_fields = self.ready.fields_deferred.replace(Vec::new());
-        let mut checked = check_anon(self, file, expr, ty, module);
+        let given = given.filter(|_| (self.k.anon_scopes.get(&key)).is_some_and(|at| at.1));
+        let mut checked = check_anon(self, file, expr, (ty, given), module);
         let fields =
             std::mem::replace(&mut self.ready.fields_deferred, outer_fields).unwrap_or_default();
         if checked.is_ok() {
@@ -300,6 +308,29 @@ impl Cx<'_> {
         match self.value_bits(ty, value, 0) {
             Some(bits) => Ok(self.out.types.const_value(ty, bits)),
             None => Err(self.error(file, expr, NOT_CONSTANT)),
+        }
+    }
+
+    /// Notes the trait constants used since use `from` that one of the
+    /// assumptions `given` is about.
+    fn note_assumed(&mut self, from: usize, given: &[super::traits::TraitRef]) {
+        let (types, traits) = (&self.out.types, &self.out.traits);
+        let erased = |t: TyId| types.find_erased(t).unwrap_or(t);
+        for &(key, ..) in self.consts.uses_from(from) {
+            let Some(&(def, args)) = self.out.const_uses.get(&key) else {
+                continue;
+            };
+            let Some(of) = traits.trait_of_member(def) else {
+                continue;
+            };
+            let args = types.list(args);
+            let assumed = given.iter().any(|a| {
+                let known = types.list(a.targs);
+                a.def == of.def && (known.iter().zip(args)).all(|(&a, &b)| erased(a) == erased(b))
+            });
+            if assumed {
+                self.anon.assumed.insert(key, ());
+            }
         }
     }
 
@@ -763,8 +794,15 @@ impl Cx<'_> {
 }
 
 /// Types a const argument expression against its parameter's type, like
-/// a constant initializer in module `module`.
-fn check_anon(cx: &mut Cx<'_>, file: u32, value: NodeId, ty: TyId, module: u32) -> TResult<()> {
+/// a constant initializer in module `module`, under assumptions `given` if it
+/// is a repeat count.
+fn check_anon(
+    cx: &mut Cx<'_>,
+    file: u32,
+    value: NodeId,
+    (ty, given): (TyId, Option<std::sync::Arc<Vec<super::traits::TraitRef>>>),
+    module: u32,
+) -> TResult<()> {
     let owner = cx.k.root_def;
     // Its traits in scope are those where it appears, not the crate
     // root's (a guest's `[u8; Self::MAX_STR_LEN]`).
@@ -778,9 +816,14 @@ fn check_anon(cx: &mut Cx<'_>, file: u32, value: NodeId, ty: TyId, module: u32) 
     body.def = owner;
     body.sem.declared_constant = true;
     body.scopes.extend(scope);
+    body.env = given.clone();
+    let uses = body.cx.consts.use_count();
     let t = body.expr(value, body::Expect::Has(super::infer::T::canon(ty)))?;
     body.coerce(value, t, super::infer::T::canon(ty))?;
     body.finish()?;
+    if let Some(given) = given {
+        cx.note_assumed(uses, &given);
+    }
     cx.out.anon_typed.push((file, value.index(), ty));
     let mark = cx.out.types.len() as u32;
     cx.out.anon_marks.insert((file, value.index()), mark);

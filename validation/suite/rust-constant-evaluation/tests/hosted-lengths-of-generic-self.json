@@ -33,7 +33,7 @@
     },
     {
       "cfg": "TRAIT",
-      "oracle": "no applicable trait method for this prefix"
+      "oracle": "constant expression cannot use an enclosing generic parameter"
     },
     {
       "cfg": "LENGTH_PARAMETER",
