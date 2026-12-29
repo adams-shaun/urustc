@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-polymorphic-recursion-reject/main.rs",
+  "source_sha256": "85e289d50f9021be245540906b47fba19eee7dae9b5f3addcc5a587bde13660f",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustgm": "generic aggregate instantiation exceeds its limit"
+  }
+}

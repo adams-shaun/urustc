@@ -1400,6 +1400,7 @@
     "pa44/tests/hosted-generic-async-block-send.json",
     "pa6/tests/hosted-relative-super-alias.json",
     "pa6/tests/hosted-relative-super-escape-reject.json",
-    "pa6/tests/hosted-relative-super-unnamed-reject.json"
+    "pa6/tests/hosted-relative-super-unnamed-reject.json",
+    "pa18/tests/hosted-polymorphic-recursion-reject.json"
   ]
 }

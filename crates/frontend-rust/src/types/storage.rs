@@ -114,16 +114,17 @@ impl Body<'_, '_> {
     /// aggregates with type arguments, held ones too.
     pub(super) fn storage_fields(&mut self, tys: &[TyId], mode: Storage) {
         let mut seen: FxMap<TyId, ()> = FxMap::default();
-        let mut work: Vec<(TyId, bool)> = tys.iter().rev().map(|&t| (t, false)).collect();
-        while let Some((ty, held)) = work.pop() {
+        let mut work: Vec<(TyId, bool, usize)> = tys.iter().rev().map(|&t| (t, false, 0)).collect();
+        while let Some((ty, held, depth)) = work.pop() {
             if seen.insert(ty, ()).is_some() {
                 continue;
             }
             // A growing instantiation (`type Out = Option<Z<(T, T)>>` for
-            // `Z<T: A> { v: T::Out }`) never ends: the walk stops at the
-            // crate's instance limit, which the instance pass then reports
-            // (rustc E0320).
-            if seen.len() > super::instances::MAX_RECORDS {
+            // `Z<T: A> { v: T::Out }`) never ends: the walk stops once the
+            // chain exceeds the instance depth limit, leaving the nested
+            // type for the instance pass to report (rustc E0320).
+            if depth > super::instances::MAX_DEPTH + 1 || seen.len() > super::instances::MAX_RECORDS
+            {
                 break;
             }
             let TyKind::Adt { def, args, targs } = self.cx.out.types.kind(ty) else {
@@ -158,7 +159,7 @@ impl Body<'_, '_> {
                 let normal = self.storage_normal(field, 0);
                 held_instances(&self.cx.out.types, normal, &mut found);
             }
-            work.extend(found.into_iter().rev().map(|t| (t, true)));
+            work.extend(found.into_iter().rev().map(|t| (t, true, depth + 1)));
         }
     }
 
