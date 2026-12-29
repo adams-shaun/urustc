@@ -95,13 +95,10 @@ pub(super) fn type_crate(
             };
             unsafeops::report(linter, &mut unsafe_bodies, kind, lint).map_err(static_type_error)
         };
-    // The crate of a command line has a pass of its own for the uses of
-    // deprecated declarations ([`lints::deprecated`]).
-    let deprecations = deprecations.filter(|_| session.is_none());
     let own_deprecated = deprecations.is_some_and(Deprecations::has_own);
     let mut deprecated = deprecations
         .filter(|_| shared.borrow().is_some())
-        .map(deprecation::Reporter::new);
+        .map(|deprecations| deprecation::Reporter::new(deprecations, session.is_some()));
     // Pre-2021 `...` range patterns lint as typing reaches them.
     let ellipsis = shared.borrow().is_some()
         && (k.files.iter()).any(|f| !f.ast.ellipsis_ranges_from(0).is_empty());
@@ -193,7 +190,13 @@ pub(super) fn type_crate(
         (reports_sites.then_some(&mut site_lints), own_deprecated),
         threads,
     );
-    (shared.into_inner(), checked, entry)
+    let mut linter = shared.into_inner();
+    if checked.is_err()
+        && let (Some(linter), Some(reporter)) = (linter.as_mut(), deprecated)
+    {
+        reporter.finish(linter);
+    }
+    (linter, checked, entry)
 }
 
 /// The checks between typing and the region checks, in the reference's

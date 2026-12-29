@@ -547,13 +547,29 @@ pub struct Reporter<'a> {
     deprecations: &'a Deprecations,
     /// The latest reported body's node parents.
     bodies: crate::lints::unsafeops::Bodies,
+    /// For a rustc command line, the uses so far: once the crate is typed
+    /// it has a pass of its own ([`crate::lints::deprecated`]), and these
+    /// are reported when an error ends typing.
+    held: Option<Vec<(UnsafeLint, u32)>>,
 }
 
 impl<'a> Reporter<'a> {
-    pub fn new(deprecations: &'a Deprecations) -> Reporter<'a> {
+    pub fn new(deprecations: &'a Deprecations, holds: bool) -> Reporter<'a> {
         Reporter {
             deprecations,
             bodies: Default::default(),
+            held: holds.then(Vec::new),
+        }
+    }
+
+    /// Reports the uses held, once an error has ended typing.
+    #[cold]
+    pub fn finish(mut self, linter: &mut Linter<'_>) {
+        for (site, target) in self.held.take().unwrap_or_default() {
+            if !linter.expanded.state.in_derive(site.file, site.offset) {
+                // That error is the compilation's.
+                let _ = self.report(linter, &site, target);
+            }
         }
     }
 
@@ -568,6 +584,10 @@ impl<'a> Reporter<'a> {
         let Some(note) = self.deprecations.use_note(linter.k, target, site.def) else {
             return Ok(());
         };
+        if let Some(held) = &mut self.held {
+            held.push((*site, target));
+            return Ok(());
+        }
         let error = LintError::new(site.file, site.offset, message(note));
         let levels = crate::lints::unsafeops::site_levels(linter, &mut self.bodies, site)?;
         linter.report(&levels, Lint::Deprecated, error)
