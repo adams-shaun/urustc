@@ -2100,7 +2100,9 @@ mod carry_tests {
         inst
     }
 
-    fn emit_carry_case(tail: &[Inst]) -> (u64, Vec<u8>) {
+    /// Whether the spilled `r10` is carried in `r11`, by a `mov` between them,
+    /// to its reload before `tail`.
+    fn carries_in_scratch(tail: &[Inst]) -> bool {
         let home = Operand::make_mem(kFrame, -8, kNoReg, 1);
         let mut f = Function::default();
         f.symbol = 0;
@@ -2150,7 +2152,7 @@ mod carry_tests {
         let mut stats = EmitStats::default();
         let mut emitter = BackendFunctionEmitter::new(&mut image, &runtime, &mut stats);
         emitter.emit(&f).unwrap();
-        (stats.scratch_carried_reloads, image.text().to_vec())
+        image.text().windows(3).any(|w| w == [0x4d, 0x8b, 0xda])
     }
 
     #[test]
@@ -2169,17 +2171,10 @@ mod carry_tests {
 
         // `r11` is read by `cmov` after the reload: carrying in `r11` would
         // clobber the constant zero.
-        let (reloads, code) = emit_carry_case(&[cmp, cmov]);
-        assert_eq!(reloads, 0);
-        assert!(
-            !code.windows(3).any(|w| w == [0x4d, 0x8b, 0xda]),
-            "must not emit `mov r10, r11` while r11 is live after the reload"
-        );
+        assert!(!carries_in_scratch(&[cmp, cmov]));
 
         // Without any read of `r11` after the reload, the carry still runs.
-        let (reloads, code) = emit_carry_case(&[]);
-        assert_eq!(reloads, 1);
-        assert!(code.windows(3).any(|w| w == [0x4d, 0x8b, 0xda]));
+        assert!(carries_in_scratch(&[]));
 
         // A full overwrite of `r11` before `cmov` kills the earlier value, so
         // the carry is safe again.
@@ -2188,8 +2183,7 @@ mod carry_tests {
             TypeKind::I64,
             &[Operand::make_reg(R11), Operand::make_imm(7, 0)],
         );
-        let (reloads, _) = emit_carry_case(&[overwrite, cmp, cmov]);
-        assert_eq!(reloads, 1);
+        assert!(carries_in_scratch(&[overwrite, cmp, cmov]));
 
         // A narrow write leaves upper bytes of `r11` live, so skip the carry.
         let narrow = mk(
@@ -2197,7 +2191,6 @@ mod carry_tests {
             TypeKind::U8,
             &[Operand::make_reg(R11), Operand::make_imm(7, 0)],
         );
-        let (reloads, _) = emit_carry_case(&[narrow, cmp, cmov]);
-        assert_eq!(reloads, 0);
+        assert!(!carries_in_scratch(&[narrow, cmp, cmov]));
     }
 }

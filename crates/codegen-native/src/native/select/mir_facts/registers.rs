@@ -81,6 +81,15 @@ pub fn narrow_kind(t: TypeKind) -> bool {
 pub fn wide_kind(t: TypeKind) -> bool {
     t == TypeKind::Void || t == TypeKind::Ptr || t == TypeKind::I64
 }
+/// The registers that emitting `inst` may overwrite beside its operands: the
+/// emitter's scratch registers, for all but a simple instruction.
+pub fn scratch_taken(inst: &Inst, i386: bool) -> &'static [Reg] {
+    match (simple_inst(inst), i386) {
+        (true, _) => &[],
+        (false, false) => &[R10, R11],
+        (false, true) => &[RBX, RDI],
+    }
+}
 #[inline(always)]
 pub fn simple_inst(inst: &Inst) -> bool {
     match inst.opcode() {
