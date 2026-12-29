@@ -56,6 +56,8 @@ foreign blocks and function-pointer types. It must hold a string literal.
 An `expr` fragment is one operand, whatever tokens it holds. For example, `let ... else`
 rejects an initializer that ends in a brace or has `&&` outside parentheses, but
 [accepts a fragment](../../validation/suite/rust-macro-matching/tests/spec/hosted-else-after-fragments/main.rs) of either kind.
+It asks whether the token before `else` is a written `}`, so a fragment may also be
+[the last operand](../../validation/suite/rust-macro-matching/tests/spec/hosted-else-after-operands/main.rs), as in `!$e else`.
 
 Reject reserved prefixes before trying rules. A `tt` fragment or repetition
 can consume arbitrary valid tokens. It cannot make `word"text"` legal in

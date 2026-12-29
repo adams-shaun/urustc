@@ -323,7 +323,9 @@ impl Parser<'_> {
             if lazy && !grouped {
                 return Err(let_error(ErrorKind::LetElseLazy));
             }
-            if !grouped && self.ends_with_brace(init) {
+            // rustc asks for the `}` token itself, not for a fragment's.
+            let fragment = self.opaque_hi == self.prev_hi();
+            if !fragment && self.ends_with_brace(init) {
                 return Err(let_error(ErrorKind::LetElseBrace));
             }
             self.bump()?;

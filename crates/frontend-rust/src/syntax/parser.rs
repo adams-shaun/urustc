@@ -55,6 +55,8 @@ pub struct Parser<'src> {
     budget: u32,
     /// The opaque fragments a generated parse may install.
     pub(super) opaques: Option<&'src super::generated::Opaques<'src>>,
+    /// The end of the last fragment installed for an opaque token.
+    pub(super) opaque_hi: u32,
     /// Whether the item being parsed is a trait's (edition 2015's
     /// anonymous trait parameters).
     pub(super) trait_item: bool,
@@ -88,6 +90,7 @@ impl<'src> Parser<'src> {
             depth: 0,
             budget: NESTING_BUDGET,
             opaques: None,
+            opaque_hi: 0,
             trait_item: false,
             foreign_type: None,
             skip_docs: false,
@@ -134,6 +137,7 @@ impl<'src> Parser<'src> {
             depth: 0,
             budget: CRATE_NESTING_BUDGET,
             opaques: None,
+            opaque_hi: 0,
             trait_item: false,
             foreign_type: None,
             skip_docs: false,
@@ -165,6 +169,7 @@ impl<'src> Parser<'src> {
             depth: 0,
             budget: CRATE_NESTING_BUDGET,
             opaques,
+            opaque_hi: 0,
             trait_item: false,
             foreign_type: None,
             skip_docs: false,

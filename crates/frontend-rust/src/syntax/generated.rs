@@ -802,6 +802,7 @@ impl Parser<'_> {
             return Err(self.error_at(tok, ErrorKind::OpaqueFragment));
         };
         self.bump()?;
+        self.opaque_hi = self.prev_hi();
         let delta = i64::from(found.lo) - i64::from(found.spelling_lo);
         let id = self.copy_opaque(first, last, delta);
         if found.fragment == Fragment::Expr
