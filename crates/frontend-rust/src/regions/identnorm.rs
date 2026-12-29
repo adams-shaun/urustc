@@ -241,10 +241,36 @@ fn export(from: &Types, to: &mut Types, ty: TyId) -> Option<TyId> {
                 .map(|&t| export(from, to, t))
                 .collect();
             let result = export(from, to, result)?;
+            let binders = to.binder_from(from, binders);
             return Some(to.function_abi(binders, &params?, result, is_unsafe, c_abi));
         }
         TyKind::ConstValue { ty, value } => return Some(to.const_value(ty, from.value(value))),
         _ => return None,
     };
     Some(to.intern(kind))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::ty::{Binders, Region, U8};
+
+    /// The places that an erased callable's lifetimes have are a list of its
+    /// table, which another table keeps elsewhere.
+    #[test]
+    fn a_callable_takes_its_binder_along() {
+        let mut from = Types::new();
+        from.keep_erased();
+        let input = from.intern(TyKind::Reference {
+            mutable: false,
+            region: Region::bound(0, 0),
+            referent: U8,
+        });
+        let callable = from.function(Binders::declared(1), &[input], input, false);
+        let callable = from.erase_regions(callable);
+        let mut to = Types::new();
+        to.intern_list(&[9; 40]);
+        let moved = export(&from, &mut to, callable).expect("callables have a spelling");
+        assert_eq!(to.binding(moved), from.binding(callable));
+    }
 }
