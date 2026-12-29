@@ -695,7 +695,9 @@ can be anything. Put an unknown in its place, `T = Next<U>`, and relate `U` to
 `<Next<U> as Step>::Unit` afterwards. If only one impl can apply, take its
 header and definition: with `impl Step for Next<u8>` and `Unit = u16` there is
 no such `T`. With `Unit = u8`, or if several impls may apply, the headers
-overlap. So they do if this never ends.
+overlap. So they do if this never ends. An impl for every `Next<T>` with
+[`Unit = Vec<T>`](../../validation/suite/rust-trait-solving/tests/spec/hosted-headers-that-meet-in-a-projection/main.rs)
+leaves no such `T` either, as no type is the `Vec` of itself.
 
 A clause that cannot hold keeps two impls apart. `Paper: Render<T>` may hold for a
 `T` of another crate even if this crate has no such impl. But if `Render` has a
