@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-tails-that-ask-for-themselves/main.rs",
+  "source_sha256": "50a8a668c8b8a2b343172bab115a9eb4f60617053fde6cdcdf34223e0994747f",
+  "opponents": [
+    {
+      "cfg": "stores_itself",
+      "oracle": "recursive type has infinite size"
+    },
+    {
+      "cfg": "other_object",
+      "oracle": "pointer cast cannot invent or change metadata"
+    },
+    {
+      "cfg": "unsized_argument",
+      "oracle": "associated type requires an unambiguous implementation"
+    },
+    {
+      "cfg": "unsized_tail",
+      "oracle": "function parameters and result must be sized"
+    }
+  ],
+  "stdout": "a(b(c()d())e()) 3\nSome(3) 36 1\nshown 11\nSome(9) 4\n"
+}

@@ -117,8 +117,7 @@ enum Step {
     Done(Tail),
     /// The tail continues at this type.
     Next(TyId),
-    /// An instance's last field naming closed projections, or a closed
-    /// relaxed projection: the tail continues at its normal form.
+    /// A closed relaxed projection: the tail continues at its normal form.
     Normalize(TyId),
 }
 
@@ -154,9 +153,6 @@ fn tail_step(types: &mut Types, adts: &Adts, t: TyId) -> Step {
         },
         TyKind::Adt { .. } => match instance_last(types, adts, t) {
             None => Step::Done(Tail::Sized),
-            Some(last) if types.has_projections(last) && !types.has_params(last) => {
-                Step::Normalize(last)
-            }
             Some(last) => Step::Next(last),
         },
         _ => Step::Done(Tail::Sized),
@@ -305,7 +301,23 @@ impl super::Typed {
     /// Whether `ty`'s completed storage tail is definitely unsized, its
     /// closed projections normalized by the indexed impls (a monomorphic
     /// use's concrete selection).
+    ///
+    /// Selecting an impl for such a projection can ask again for the tail of
+    /// the type that holds it: `struct S { all: <[S] as Tr>::Out }` with
+    /// `impl<T> Tr for [T]`. It is sized as far as that answer goes; a `S`
+    /// that stores itself is an error of its own.
     pub fn tail_unsized(&mut self, ty: TyId) -> bool {
+        let question = (crate::names::NONE, ty);
+        if self.open_questions.contains(&question) {
+            return false;
+        }
+        self.open_questions.push(question);
+        let unsized_tail = self.tail_is_unsized(ty);
+        self.open_questions.pop();
+        unsized_tail
+    }
+
+    fn tail_is_unsized(&mut self, ty: TyId) -> bool {
         let mut t = ty;
         for _ in 0..TAIL_DEPTH {
             t = match tail_step(&mut self.types, &self.adts, t) {
@@ -484,6 +496,18 @@ impl Cx<'_> {
     pub(super) fn has_projected_tails(&self) -> bool {
         let tails = &self.out.decoding.tails;
         !tails.relaxed.is_empty() || !tails.projected.is_empty()
+    }
+
+    /// Whether one of `tys` names a struct whose tail a projection decides.
+    pub(super) fn names_projected_tail(&self, tys: &[TyId]) -> bool {
+        let projected = &self.out.decoding.tails.projected;
+        let mut named = Vec::new();
+        if !projected.is_empty() {
+            for &t in tys {
+                super::adt::aggregates_named(&self.out.types, t, &mut named);
+            }
+        }
+        named.iter().any(|def| projected.contains_key(def))
     }
 
     /// Whether `ty` may have an unsized tail its sized bit does not show:
@@ -693,7 +717,7 @@ impl Cx<'_> {
                 continue;
             }
             let next = match tail_step(&mut self.out.types, &self.out.records, t) {
-                Step::Done(tail) => return tail,
+                Step::Done(tail) => return self.normal_tail(tail),
                 Step::Next(next) => next,
                 // Before the impls are indexed, the impls its projections
                 // may select are readied as a signature's are.
@@ -715,7 +739,26 @@ impl Cx<'_> {
             }
             t = next;
         }
-        Tail::Open(t)
+        // Too deep, or a struct that stores itself, an error of its own.
+        Tail::Open(ty)
+    }
+
+    /// `tail` with what a closed slice or object of it names in normal form:
+    /// a pointer to `struct S(dyn Tr<<u8 as Out>::To>)` casts from one to the
+    /// object of the type that stands there.
+    fn normal_tail(&mut self, tail: Tail) -> Tail {
+        let (Tail::Object(t) | Tail::Slice(t)) = tail else {
+            return tail;
+        };
+        let types = &self.out.types;
+        if !types.has_projections(t) || types.has_params(t) {
+            return tail;
+        }
+        let normal = self.normalize_in(t, None);
+        match tail {
+            Tail::Slice(_) => Tail::Slice(normal),
+            _ => Tail::Object(normal),
+        }
     }
 
     /// Whether one of impls `impls`' type parameters that must be sized

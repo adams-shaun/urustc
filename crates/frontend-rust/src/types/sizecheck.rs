@@ -150,10 +150,13 @@ impl Cx<'_> {
 
     /// Whether a clause or bound of `owner`, or of the impl or trait whose
     /// member it is, may size what a failed check of `tys` found unsized: a
-    /// projection, or the subject of a clause.
+    /// projection, or the subject of a clause. The clauses of the impls that
+    /// may define a projection also decide which one does, and with it the
+    /// tail of a struct that stores it.
     fn awaits_sizes(&self, owner: u32, tys: &[TyId]) -> bool {
         let types = &self.out.types;
         (tys.iter()).any(|&t| types.has_projections(t) && types.has_params(t))
+            || self.names_projected_tail(tys)
             || self.has_composite_clauses(owner)
     }
 

@@ -813,7 +813,21 @@ impl super::Typed {
     /// a walk past rustc's component budget are assumed to hold. The other
     /// conditions of an impl are asked `depth` levels deep
     /// ([`Self::goal_may_hold`]).
+    ///
+    /// A field's projection can ask for the goal again to choose its impl
+    /// (`impl<T: Send> Tr for T` for a struct that stores `<Self as
+    /// Tr>::Out`), as a goal met again.
     pub fn auto_holds(&mut self, def: u32, ty: TyId, depth: u32) -> bool {
+        if self.open_questions.contains(&(def, ty)) {
+            return true;
+        }
+        self.open_questions.push((def, ty));
+        let holds = self.auto_holds_below(def, ty, depth);
+        self.open_questions.pop();
+        holds
+    }
+
+    fn auto_holds_below(&mut self, def: u32, ty: TyId, depth: u32) -> bool {
         let autos = self.traits.library_autos;
         let mut seen: FxMap<(u32, TyId), ()> = FxMap::default();
         let mut stack = vec![(def, ty)];

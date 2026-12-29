@@ -1837,7 +1837,10 @@ impl Cx<'_> {
         // which its size may need as well (`type Out: ?Sized`).
         let projected = |cx: &Self| (u.targs.iter()).any(|&t| cx.out.types.has_projections(t));
         let awaits = match failed {
-            Some(ARGUMENT_SIZED) => self.deferred_uses.is_some() && projected(self),
+            Some(ARGUMENT_SIZED) => {
+                self.deferred_uses.is_some()
+                    && (projected(self) || self.names_projected_tail(&u.targs))
+            }
             Some(ARGUMENT_COPY | ARGUMENT_CLONE) if self.deferred_uses.is_some() => {
                 self.awaits_environment(&u.targs)
                     || projected(self)

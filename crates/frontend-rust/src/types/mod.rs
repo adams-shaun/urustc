@@ -1235,6 +1235,11 @@ pub struct Typed {
     /// its work budget (a cyclic or ever-growing associated type
     /// definition, rustc's E0275 overflow).
     pub(crate) normalize_overflow: bool,
+    /// The questions about types that wait for the choice of an impl, which
+    /// may ask them again: whether an auto trait holds ([`Self::auto_holds`])
+    /// and, by [`crate::names::NONE`], whether the tail is unsized
+    /// ([`Self::tail_unsized`]).
+    open_questions: Vec<(u32, TyId)>,
     /// Set while [`Typed::equality_may_hold`] normalizes a where-clause
     /// equality's projection: nested selections skip the probe.
     equality_probe: bool,
@@ -1338,7 +1343,7 @@ census!(Typed {
         object_needs capture_needs capture_copies copy_needs local_needs
         use_callable_sigs field_norms field_norm_sets use_outlives annotation_norms
         inherent_headers inherent_impls trait_segments on_move callable_rows callable_objects
-        normalize_overflow equality_probe selections semantic_values region_eqs region_impls
+        normalize_overflow open_questions equality_probe selections semantic_values region_eqs region_impls
         fresh_base fresh_family bound_owner fresh_quiet open_candidates unassumed closure_outputs
         concrete_outputs param_caps wanted wanted_traits opened_headers;
 });
@@ -2290,6 +2295,7 @@ impl Typed {
             callable_objects: FxMap::default(),
             inhabited_memo: Memo::default(),
             normalize_overflow: false,
+            open_questions: Vec::new(),
             equality_probe: false,
             selections: None,
             semantic_values: false,

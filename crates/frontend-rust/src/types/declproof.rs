@@ -3153,6 +3153,23 @@ impl Cx<'_> {
         self.out.records.implements_erased(types, ty, flag) || waits && types.unstated_closure(ty)
     }
 
+    /// Whether impl parameter `param` has to be sized, as each does without
+    /// `?Sized`, and its argument `arg` is not.
+    fn unsized_argument(&mut self, param: u32, arg: TyId) -> bool {
+        let looks_sized = self.out.types.is_sized(arg);
+        if looks_sized && !self.tail_unsized(arg)
+            || !super::tails::sized_param(&self.out.types, &self.out.records, param)
+        {
+            return false;
+        }
+        let given = match self.proofs.owner {
+            Some(owner) if !looks_sized => self.sized_params(owner),
+            _ => Vec::new(),
+        };
+        let types = &self.out.types;
+        !types.sized_given(arg, &given) && !self.out.records.sizing_assumed(types, arg)
+    }
+
     /// Whether impl `self_def`'s conditions hold under its arguments.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn impl_holds(
@@ -3182,6 +3199,9 @@ impl Cx<'_> {
         }
         let traits = super::adt::IMPL_BUILTINS;
         for (at, &pdef) in params.iter().enumerate() {
+            if self.unsized_argument(pdef, out[at]) {
+                return Ok(false);
+            }
             let flag = self
                 .out
                 .records
