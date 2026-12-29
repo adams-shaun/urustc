@@ -1031,6 +1031,7 @@ impl Walk<'_> {
         if self.k.imported.contains(start) {
             self.demand(start)?;
         }
+        let result = self.typed.normalize(result);
         let result = self.typed.reveal(result);
         // The result's type selects a `Termination` impl (its
         // where-clauses are the instance's own obligations).

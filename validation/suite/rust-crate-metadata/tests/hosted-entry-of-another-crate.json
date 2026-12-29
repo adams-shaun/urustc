@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-entry-of-another-crate/main.rs": "801a3fe69c5181b70efc82ddc76df2aa38fe4ba6324538dd9c3bdb44a4ceb62b",
+    "spec/hosted-entry-of-another-crate/tool.rs": "aec5f8990f3fea1de5299b85b39e8169e38e428ba66bb1363b17c049bfa58a34"
+  },
+  "guests": [
+    {
+      "name": "tool",
+      "edition": "2024",
+      "source": "spec/hosted-entry-of-another-crate/tool.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-entry-of-another-crate/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "generic",
+      "oracle": "main cannot have type or const parameters"
+    },
+    {
+      "cfg": "sized",
+      "oracle": "main cannot have type or const parameters"
+    },
+    {
+      "cfg": "clause",
+      "oracle": "main cannot have a where clause"
+    },
+    {
+      "cfg": "tracked",
+      "oracle": "main cannot be track_caller"
+    },
+    {
+      "cfg": "later",
+      "oracle": "input: main result does not implement the actual Source Termination trait"
+    },
+    {
+      "cfg": "asks",
+      "oracle": "main must be safe, parameterless and return () or !"
+    },
+    {
+      "cfg": "lent",
+      "oracle": "input: main result does not implement the actual Source Termination trait"
+    },
+    {
+      "cfg": "text",
+      "oracle": "input: main result does not implement the actual Source Termination trait"
+    }
+  ],
+  "stdout": "running\ndone\n"
+}

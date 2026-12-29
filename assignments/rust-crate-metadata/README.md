@@ -338,6 +338,13 @@ cc "$out/first.o" "$out/second.o" "$out/client.o" -lm -o "$out/client"
 The client checks its results and exits 0. The provider files are inputs to
 the client's source checks. Their LowIR units are inputs to the native link.
 
+A client may take its entry from a provider, with `pub use tool::run as main;`.
+Everything that `main` has to satisfy holds for that function, but its source
+is not there to look at. Check its record: it has no type or const parameters,
+no predicates and no `#[track_caller]`. Normalize its result before you look
+for the implementation of `Termination`
+([test](../../validation/suite/rust-crate-metadata/tests/spec/hosted-entry-of-another-crate/main.rs)).
+
 ## Run the tests
 
 When a constant contains a reference, compare a direct read in the

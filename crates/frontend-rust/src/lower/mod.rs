@@ -124,6 +124,7 @@ use crate::lowered::{
     Block, CallSite, Function, Inst, Operand, Program, SYM_ABORT, SYM_MAIN, SYM_REM_F32,
     SYM_REM_F64, Sym, Term, Ty,
 };
+use crate::metadata::Decl;
 use crate::names::{Crate, DefKind, FxMap, NONE, Ns};
 use crate::syntax::{Kind, ListId, NodeId};
 use crate::types::ty::{self, Binders, List, TyKind};
@@ -488,11 +489,26 @@ pub fn entry(
     // Any predicate, even `where i32:` or `where 'static: 'static`, is
     // rejected after the signature (rustc's E0646); an empty `where` is not.
     let predicates = item.is_some_and(|(ast, item)| !ast.list(item.where_clause).is_empty());
+    // Another crate's function has no source here, but a declaration.
+    let declared = match k.imported.decl(def) {
+        Some((
+            _,
+            Decl::Function {
+                tracked,
+                params,
+                preds,
+                ..
+            },
+        )) => (tracked, !params.is_empty(), !preds.is_empty()),
+        _ => (false, false, false),
+    };
+    let typed_params = typed_params || declared.1;
+    let predicates = predicates || declared.2;
     // rustc checks the attributes before the signature and generics.
     if target_features(def) {
         return Err(LowerError::new(0, 0, BAD_MAIN));
     }
-    if linter.is_some_and(|linter| linter.tracked.contains_key(&def)) {
+    if declared.0 || linter.is_some_and(|linter| linter.tracked.contains_key(&def)) {
         return Err(LowerError::new(0, 0, MAIN_TRACKED));
     }
     if item.is_some_and(
