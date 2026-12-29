@@ -133,6 +133,12 @@ expression
 The input can stay a `u8`, and a constant whose type turns out to be `&str`
 matches a `&str` as a whole.
 
+The number in a `NonZero` has a type whose values lie in a range, and
+[a constant of such a type is opaque](../../validation/suite/rust-pattern-matching/tests/spec/hosted-opaque-constants/main.rs),
+like an address: it covers no other constant, an equal one included, and only a
+wildcard covers the rest. Do not give the type a domain of one value, or the
+first constant hides all later ones.
+
 A name can be both a variant and an associated constant of the enum's traits.
 In `Self::MAX`, [the variant comes first](../../validation/suite/rust-pattern-matching/tests/spec/hosted-variants-beside-trait-constants/main.rs),
 also through a type alias. Decide this before you decide whether the pattern

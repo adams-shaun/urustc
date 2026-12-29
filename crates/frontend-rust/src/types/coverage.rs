@@ -304,7 +304,10 @@ impl<'a> Graph<'a> {
                 } => {
                     let entry = slices.entry(p.input).or_default();
                     let fields = pats.fields_of(first, end);
-                    if exact && literals::is_literal(pats, fields) {
+                    let opaque = fields
+                        .first()
+                        .is_some_and(|f| self.is_opaque(pats.pats[f.pat as usize].input));
+                    if exact && !opaque && literals::is_literal(pats, fields) {
                         visits += fields.len() as u64;
                         entry.literals.push((first, end));
                         entry.longest = entry.longest.max(end - first);
@@ -382,11 +385,11 @@ impl<'a> Graph<'a> {
         (place, chain.len() as u32)
     }
 
-    /// Whether values of `ty` are decided by one rank: scalars, raw
-    /// pointers, enums, strings and the slices of a literals' type.
+    /// Whether values of `ty` are decided by one rank: scalars, opaque
+    /// constants, enums, strings and the slices of a literals' type.
     fn decides_ty(&self, ty: TyId) -> bool {
         ScalarClass::has(ty)
-            || self.is_address(ty)
+            || self.is_opaque(ty)
             || ty == super::ty::STR
             || self.literals.contains_key(&ty)
             || self
@@ -396,16 +399,20 @@ impl<'a> Graph<'a> {
                 .is_some_and(|adt| self.t.adts.adts[adt as usize].is_enum)
     }
 
-    /// Whether `ty` is a raw pointer, whose patterns are opaque: each
-    /// address pattern covers a rank of its own, so an equal one after it
-    /// is still reachable, and only a wildcard covers the rest.
-    fn is_address(&self, ty: TyId) -> bool {
-        matches!(self.t.types.kind(ty), TyKind::Pointer { .. })
+    /// Whether `ty` is a raw pointer or restricted to a range (the number in
+    /// a `NonZero`), whose patterns are opaque: each constant covers a rank
+    /// of its own, so an equal one after it is still reachable, and only a
+    /// wildcard covers the rest.
+    fn is_opaque(&self, ty: TyId) -> bool {
+        matches!(
+            self.t.types.kind(ty),
+            TyKind::Pointer { .. } | TyKind::Pattern { .. }
+        )
     }
 
     /// The coverage ranks of range `r`, pattern `pat`'s, at `place`.
     fn pattern_ranks(&self, place: u32, pat: u32, r: u32) -> (u128, u128) {
-        match self.is_address(self.places[place as usize].ty) {
+        match self.is_opaque(self.places[place as usize].ty) {
             true => (u128::from(pat) + 1, u128::from(pat) + 1),
             false => self.range_ranks(place, self.t.patterns.ranges[r as usize]),
         }
@@ -472,7 +479,7 @@ impl<'a> Graph<'a> {
         if let Some(hidden) = self.hidden_rank(ty) {
             return hidden;
         }
-        if self.is_address(ty) {
+        if self.is_opaque(ty) {
             return u128::from(u32::MAX) + 1;
         }
         match self.t.adts.of_ty(&self.t.types, ty) {
@@ -1235,7 +1242,7 @@ impl<'a> Graph<'a> {
         }
         let mut out = String::from("{ ");
         // An uncovered address is not named.
-        let named = |&&(place, _): &&(u32, u128)| !self.is_address(self.places[place as usize].ty);
+        let named = |&&(place, _): &&(u32, u128)| !self.is_opaque(self.places[place as usize].ty);
         for (at, &(place, rank)) in w.iter().filter(named).enumerate() {
             if at > 0 {
                 out.push_str(", ");
