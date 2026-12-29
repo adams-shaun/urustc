@@ -45,6 +45,33 @@ impl Types {
             | TyKind::Prim(_) => {}
         }
     }
+
+    /// Type `t` made of `parts` in place of its own ([`Self::parts`]).
+    pub fn with_parts(&mut self, t: TyId, parts: &[TyId]) -> TyId {
+        let mut kind = self.kind(t);
+        match &mut kind {
+            TyKind::Adt { targs: list, .. }
+            | TyKind::Projection { targs: list, .. }
+            | TyKind::Opaque { targs: list, .. }
+            | TyKind::Closure { targs: list, .. }
+            | TyKind::Dynamic { targs: list, .. }
+            | TyKind::Tuple(list) => *list = self.intern_list(parts),
+            TyKind::ArrayN { .. } => return self.array_of(parts[0], parts[1]),
+            TyKind::Array { elem: inner, .. }
+            | TyKind::Slice(inner)
+            | TyKind::Pattern { base: inner, .. }
+            | TyKind::Pointer { pointee: inner, .. }
+            | TyKind::Reference {
+                referent: inner, ..
+            } => *inner = parts[0],
+            TyKind::Function { params, result, .. } => {
+                let (&output, inputs) = parts.split_last().expect("a function has a result");
+                (*params, *result) = (self.intern_list(inputs), output);
+            }
+            _ => return t,
+        }
+        self.intern(kind)
+    }
 }
 
 /// The length of each type so far, at most [`u32::MAX`].

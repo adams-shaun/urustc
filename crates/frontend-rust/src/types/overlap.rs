@@ -9,7 +9,7 @@ use super::autotraits::Rule;
 use super::features::Feature;
 use super::quantified::local_slot;
 use super::traits::{Lang, OVERLAP, TraitRef, Traits, head_key};
-use super::ty::{List, Region, TyId, TyKind, Types};
+use super::ty::{List, Region, Subst, TyId, TyKind, Types};
 use super::{Cx, TResult};
 use crate::names::{FxMap, NONE};
 use crate::short::Short;
@@ -168,14 +168,23 @@ impl Cx<'_> {
         subst: &mut FxMap<u32, TyId>,
         bindable: &dyn Fn(u32) -> bool,
     ) -> bool {
-        let mut open = Some(Vec::new());
+        let mut open = Some(OpenPairs::default());
         if !self.unify_leaving(a, b, subst, bindable, &mut open) {
             return false;
         }
-        loop {
-            let pairs = open.replace(Vec::new()).unwrap_or_default();
+        for round in 0.. {
+            // (An endless comparison may well agree.)
+            if let Some(open) = &open
+                && (open.endless
+                    || open.unknowns > 0
+                        && (round >= MOST_ROUNDS
+                            || open.pairs.iter().any(|p| self.outgrows(*p, subst))))
+            {
+                break;
+            }
+            let pairs = open.as_mut().map(|open| std::mem::take(&mut open.pairs));
             let mut settled = false;
-            for (a, b) in pairs {
+            for (a, b) in pairs.into_iter().flatten() {
                 let [x, y] = [a, b].map(|t| {
                     let t = self.resolve_deep(t, subst, 0);
                     self.out.normalize(t)
@@ -185,10 +194,17 @@ impl Cx<'_> {
                     .iter()
                     .any(|&t| matches!(types.kind(t), TyKind::Projection { .. }))
                 {
-                    if x != y
-                        && let Some(open) = &mut open
+                    if x == y {
+                        continue;
+                    }
+                    if let Some(meets) = self.relate_definition([x, y], subst, bindable, &mut open)
                     {
-                        open.push((a, b));
+                        if !meets {
+                            return false;
+                        }
+                        settled = true;
+                    } else if let Some(open) = &mut open {
+                        open.pairs.push((a, b));
                     }
                     continue;
                 }
@@ -198,9 +214,109 @@ impl Cx<'_> {
                 }
             }
             if !settled {
-                return true;
+                break;
             }
         }
+        true
+    }
+
+    /// Parameter `def` is to be `t`, which names it. As long as only
+    /// projections in `t` do, that is no endless type: `T` may be
+    /// `Wrap<T::Out>`. These become unknowns, each left in `open` with its
+    /// projection, as rustc normalizes the headers it compares. `None` if
+    /// `t` holds the parameter itself, or if there are too many.
+    pub(super) fn with_unknowns(
+        &mut self,
+        def: u32,
+        t: TyId,
+        subst: &FxMap<u32, TyId>,
+        open: &mut OpenPairs,
+    ) -> Option<TyId> {
+        let t = self.resolve_param(t, subst);
+        if !self.occurs(def, t, subst) {
+            return Some(t);
+        }
+        match self.out.types.kind(t) {
+            TyKind::Param { .. } | TyKind::ConstParam { .. } => return None,
+            TyKind::Projection { .. } => {
+                // (Pairs left open earlier may have one for it.)
+                let types = &self.out.types;
+                let stands = |u: TyId| match types.kind(u) {
+                    TyKind::Param { def, .. } => is_unknown(def),
+                    _ => false,
+                };
+                let known = open.pairs.iter().find(|&&(u, p)| p == t && stands(u));
+                if let Some(&(unknown, _)) = known {
+                    return Some(unknown);
+                }
+                let unknown = open.unknown(&mut self.out.types)?;
+                open.pairs.push((unknown, t));
+                return Some(unknown);
+            }
+            _ => {}
+        }
+        let mut parts = Vec::new();
+        self.out.types.parts(t, &mut parts);
+        for part in &mut parts {
+            *part = self.with_unknowns(def, *part, subst, open)?;
+        }
+        Some(self.out.types.with_parts(t, &parts))
+    }
+
+    /// Whether the types `pair` have more parts under `subst` than a
+    /// comparison should go through.
+    fn outgrows(&self, pair: (TyId, TyId), subst: &FxMap<u32, TyId>) -> bool {
+        let mut stack = vec![pair.0, pair.1];
+        for _ in 0..MOST_PARTS {
+            let Some(t) = stack.pop() else {
+                return false;
+            };
+            (self.out.types).parts(self.resolve_param(t, subst), &mut stack);
+        }
+        true
+    }
+
+    /// Whether two types `pair`, one of which is a projection open under
+    /// `subst`, may be one, by the definition in the only impl that may match
+    /// its application; both take what the impl's header and the definition say.
+    /// `None` if several impls may, or another crate's.
+    fn relate_definition(
+        &mut self,
+        [a, b]: [TyId; 2],
+        subst: &mut FxMap<u32, TyId>,
+        bindable: &dyn Fn(u32) -> bool,
+        open: &mut Option<OpenPairs>,
+    ) -> Option<bool> {
+        for (t, other) in [(a, b), (b, a)] {
+            let TyKind::Projection { targs, .. } = self.out.types.kind(t) else {
+                continue;
+            };
+            let Some((at, template, _)) = self.sole_impl(t, subst) else {
+                continue;
+            };
+            let imp = &self.out.traits.impls[at as usize];
+            let (self_def, header) = (imp.self_def, imp.tref.targs);
+            // The impl's own parameters are unknown here, each time anew.
+            let mut own = Vec::new();
+            for _ in 0..self.params_of(self_def).len() {
+                own.push(open.as_mut()?.unknown(&mut self.out.types)?);
+            }
+            let own = Subst {
+                regions: None,
+                types: &own,
+            };
+            let goal = self.out.types.list(targs).to_vec();
+            let header = self.out.types.list(header).to_vec();
+            let header: Vec<TyId> = (header.into_iter())
+                .map(|h| self.out.types.subst(h, own))
+                .collect();
+            let value = self.out.types.subst(template, own);
+            return Some(
+                self.unify_leaving(&header, &goal, subst, bindable, open)
+                    && self.unify_leaving(&[value], &[other], subst, bindable, open),
+            );
+        }
+        None
     }
 
     /// Whether a user-trait where-clause of impl `impls[0]` or `impls[1]`
@@ -438,6 +554,25 @@ impl Cx<'_> {
     /// where-clauses ask, as only the crate itself could add another. What the
     /// match leaves open stays a parameter of that impl.
     fn sole_definition(&mut self, t: TyId, subst: &FxMap<u32, TyId>) -> Option<TyId> {
+        let (_, template, binds) = self.sole_impl(t, subst)?;
+        let binds = self.closed_binds(binds, subst)?;
+        // `subst` may bind the impl's parameters, for another use of it.
+        let mut named = FxMap::default();
+        self.params_in(template, &mut named);
+        if (named.keys()).any(|d| subst.contains_key(d) && !binds.contains_key(d)) {
+            return None;
+        }
+        Some(self.resolve_deep(template, &binds, 0))
+    }
+
+    /// The one impl that may match the application of projection `t`
+    /// ([`Self::sole_definition`]), its definition as written, and what the
+    /// match binds the impl's parameters to.
+    fn sole_impl(
+        &mut self,
+        t: TyId,
+        subst: &FxMap<u32, TyId>,
+    ) -> Option<(u32, TyId, FxMap<u32, TyId>)> {
         let TyKind::Projection {
             def, owner, targs, ..
         } = self.out.types.kind(t)
@@ -460,15 +595,7 @@ impl Cx<'_> {
         if super::specialize::is_default(self.k, own) {
             return None;
         }
-        let template = self.out.defined_template(at, own)?;
-        let binds = self.closed_binds(binds, subst)?;
-        // `subst` may bind the impl's parameters, for another use of it.
-        let mut named = FxMap::default();
-        self.params_in(template, &mut named);
-        if (named.keys()).any(|d| subst.contains_key(d) && !binds.contains_key(d)) {
-            return None;
-        }
-        Some(self.resolve_deep(template, &binds, 0))
+        Some((at, self.out.defined_template(at, own)?, binds))
     }
 
     /// Whether no other crate may implement goal `goal` of trait `def`
@@ -786,6 +913,45 @@ impl Cx<'_> {
         covered
     }
 }
+
+/// What [`Cx::unify_leaving`] leaves open: pairs of types one of which is a
+/// projection, and how many unknowns ([`is_unknown`]) the comparison has.
+#[derive(Default)]
+pub(super) struct OpenPairs {
+    pub pairs: Vec<(TyId, TyId)>,
+    unknowns: u32,
+    /// Whether the unknowns ran out.
+    pub endless: bool,
+}
+
+impl OpenPairs {
+    /// One more unknown type, unless there are too many.
+    fn unknown(&mut self, types: &mut Types) -> Option<TyId> {
+        let def = UNKNOWN + self.unknowns;
+        if !is_unknown(def) {
+            self.endless = true;
+            return None;
+        }
+        self.unknowns += 1;
+        Some(types.param(def, NONE, true))
+    }
+}
+
+/// The parameters that stand for types not known yet in a comparison of
+/// headers are numbered from here, above every definition.
+const UNKNOWN: u32 = u32::MAX - 1024;
+
+/// Whether parameter `def` is such an unknown.
+pub(super) fn is_unknown(def: u32) -> bool {
+    (UNKNOWN..UNKNOWN + 512).contains(&def)
+}
+
+/// How many times over one comparison of headers with unknowns reads what
+/// they are. Some go on for ever, such as `T = Wrap<T::Out>` under `impl<T: Tr>
+/// Tr for Wrap<T> { type Out = Wrap<T::Out>; }`, and such headers may meet.
+const MOST_ROUNDS: u32 = 8;
+/// How long the types may get in the course of that ([`Cx::outgrows`]).
+const MOST_PARTS: u32 = 256;
 
 /// How many matching impls deep [`Cx::where_disjoint`] refutes a
 /// where-clause through their own where-clauses.

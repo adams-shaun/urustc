@@ -36,6 +36,10 @@ use crate::names::FxMap;
 /// step (`0 as *const S` for `S` nested 64 deep is thin).
 const TAIL_DEPTH: u32 = 129;
 
+/// Below this many layers [`Cx::resolve_deep`] keeps what it resolves: a type
+/// that shares its parts has more of them with every layer.
+const SHARED_DEPTH: u32 = 3;
+
 /// The storage tail of a type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tail {
@@ -801,15 +805,32 @@ impl Cx<'_> {
 
     /// `t` with the parameters `subst` binds replaced throughout.
     pub(super) fn resolve_deep(&mut self, t: TyId, subst: &FxMap<u32, TyId>, depth: u32) -> TyId {
+        self.resolve_parts(t, subst, depth, &mut FxMap::default())
+    }
+
+    /// [`Cx::resolve_deep`], where `done` has what is known of the parts far
+    /// inside, which may be shared.
+    fn resolve_parts(
+        &mut self,
+        t: TyId,
+        subst: &FxMap<u32, TyId>,
+        depth: u32,
+        done: &mut FxMap<TyId, TyId>,
+    ) -> TyId {
         let t = self.resolve_param(t, subst);
         if depth > TAIL_DEPTH || !self.out.types.has_params(t) {
             return t;
         }
-        let list = |cx: &mut Self, list: List| -> List {
+        if depth > SHARED_DEPTH
+            && let Some(&known) = done.get(&t)
+        {
+            return known;
+        }
+        let mut list = |cx: &mut Self, list: List| -> List {
             let items: Vec<TyId> = cx.out.types.list(list).to_vec();
             let items: Vec<TyId> = items
                 .into_iter()
-                .map(|x| cx.resolve_deep(x, subst, depth + 1))
+                .map(|x| cx.resolve_parts(x, subst, depth + 1, done))
                 .collect();
             cx.out.types.intern_list(&items)
         };
@@ -831,9 +852,9 @@ impl Cx<'_> {
                 targs: list(self, targs),
             },
             TyKind::Tuple(items) => TyKind::Tuple(list(self, items)),
-            TyKind::Slice(elem) => TyKind::Slice(self.resolve_deep(elem, subst, depth + 1)),
+            TyKind::Slice(elem) => TyKind::Slice(self.resolve_parts(elem, subst, depth + 1, done)),
             TyKind::Pattern { base, pat } => TyKind::Pattern {
-                base: self.resolve_deep(base, subst, depth + 1),
+                base: self.resolve_parts(base, subst, depth + 1, done),
                 pat,
             },
             TyKind::Array {
@@ -841,13 +862,13 @@ impl Cx<'_> {
                 len_lo,
                 len_hi,
             } => TyKind::Array {
-                elem: self.resolve_deep(elem, subst, depth + 1),
+                elem: self.resolve_parts(elem, subst, depth + 1, done),
                 len_lo,
                 len_hi,
             },
             TyKind::ArrayN { elem, len } => {
-                let elem = self.resolve_deep(elem, subst, depth + 1);
-                let len = self.resolve_deep(len, subst, depth + 1);
+                let elem = self.resolve_parts(elem, subst, depth + 1, done);
+                let len = self.resolve_parts(len, subst, depth + 1, done);
                 return self.out.types.array_of(elem, len);
             }
             TyKind::Reference {
@@ -857,15 +878,19 @@ impl Cx<'_> {
             } => TyKind::Reference {
                 mutable,
                 region,
-                referent: self.resolve_deep(referent, subst, depth + 1),
+                referent: self.resolve_parts(referent, subst, depth + 1, done),
             },
             TyKind::Pointer { mutable, pointee } => TyKind::Pointer {
                 mutable,
-                pointee: self.resolve_deep(pointee, subst, depth + 1),
+                pointee: self.resolve_parts(pointee, subst, depth + 1, done),
             },
             _ => return t,
         };
-        self.out.types.intern(kind)
+        let known = self.out.types.intern(kind);
+        if depth > SHARED_DEPTH {
+            done.insert(t, known);
+        }
+        known
     }
 }
 

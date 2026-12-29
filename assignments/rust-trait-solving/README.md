@@ -672,6 +672,15 @@ An implementation is chosen again when a generic function is compiled for
 concrete types. That choice must see the same difference, although lifetimes are
 erased by then.
 
+A header can project one of its own parameters. `impl<T> Reach<T> for T` and
+[`impl<T: Step> Reach<T> for Next<T::Unit>`](../../validation/suite/rust-trait-solving/tests/spec/hosted-headers-that-project-themselves/main.rs)
+ask for a `T` that is `Next<T::Unit>`. That is no endless type, as a projection
+can be anything. Put an unknown in its place, `T = Next<U>`, and relate `U` to
+`<Next<U> as Step>::Unit` afterwards. If only one impl can apply, take its
+header and definition: with `impl Step for Next<u8>` and `Unit = u16` there is
+no such `T`. With `Unit = u8`, or if several impls may apply, the headers
+overlap. So they do if this never ends.
+
 Auto traits have a stricter rule. A crate implements another crate's `Send`,
 `Sync` or `Unpin` for
 [its own structs, enums and unions](../../validation/suite/rust-trait-solving/tests/spec/hosted-auto-trait-subjects/main.rs),

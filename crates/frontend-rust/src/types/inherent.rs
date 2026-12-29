@@ -24,6 +24,7 @@ use super::extent::census;
 use super::features::Feature;
 use super::generics::SIZED_BOUND;
 use super::infer::T;
+use super::overlap::{OpenPairs, is_unknown};
 use super::traitimpls::{Constrained, Equated};
 use super::ty::{Region, TyId, TyKind};
 use super::{Cx, Subject, TResult, UNSUPPORTED};
@@ -963,7 +964,7 @@ impl Cx<'_> {
     }
 
     /// Whether parameter `def` occurs in `t` under `subst`.
-    fn occurs(&self, def: u32, t: TyId, subst: &FxMap<u32, TyId>) -> bool {
+    pub(super) fn occurs(&self, def: u32, t: TyId, subst: &FxMap<u32, TyId>) -> bool {
         let mut stack = vec![t];
         while let Some(t) = stack.pop() {
             let t = self.resolve_param(t, subst);
@@ -992,15 +993,17 @@ impl Cx<'_> {
 
     /// [`Cx::unify_templates`] of each pair of two lists, leaving a
     /// projection's part in `open` when given: what it is depends on what
-    /// the rest binds ([`Cx::unify_headers`]).
+    /// the rest binds ([`Cx::unify_headers`]). A parameter that is a type
+    /// made of projections of that parameter is one of those then.
     pub(super) fn unify_leaving(
         &mut self,
         as_list: &[TyId],
         bs_list: &[TyId],
         subst: &mut FxMap<u32, TyId>,
         bindable: &dyn Fn(u32) -> bool,
-        open: &mut Option<Vec<(TyId, TyId)>>,
+        open: &mut Option<OpenPairs>,
     ) -> bool {
+        let bindable = |d: u32| bindable(d) || is_unknown(d);
         if as_list.len() != bs_list.len() {
             return false;
         }
@@ -1022,7 +1025,7 @@ impl Cx<'_> {
                 && (matches!(ka, TyKind::Projection { .. })
                     || matches!(kb, TyKind::Projection { .. }))
             {
-                open.push((a, b));
+                open.pairs.push((a, b));
                 continue;
             }
             let bind = match (ka, kb) {
@@ -1038,9 +1041,15 @@ impl Cx<'_> {
                 }
                 _ => None,
             };
-            if let Some((def, to)) = bind {
+            if let Some((def, mut to)) = bind {
                 if self.occurs(def, to, subst) {
-                    return false;
+                    let Some(open) = open else {
+                        return false;
+                    };
+                    match self.with_unknowns(def, to, subst, open) {
+                        Some(known) => to = known,
+                        None => return open.endless,
+                    }
                 }
                 subst.insert(def, to);
                 continue;

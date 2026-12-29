@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-headers-that-project-themselves/main.rs",
+  "source_sha256": "8d350c70c714c217d6db9db86de3935e02dd01f6eb46db7073c97a1aa25015af",
+  "opponents": [
+    {
+      "cfg": "same",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "open",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "endless",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    },
+    {
+      "cfg": "several",
+      "oracle": "overlapping trait implementation headers require coherence proof"
+    }
+  ],
+  "stdout": "itself\nfrom word\nequal word\nfrom byte 1\n"
+}
