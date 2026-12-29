@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-lengths-of-own-type/main.rs",
+  "source_sha256": "1fe2ef0a69b104054944ccaa2e6f8b324808cd43426e1949313715633fc80d5f",
+  "opponents": [
+    {
+      "cfg": "SIZE",
+      "oracle": "cycle in nominal field dependencies"
+    },
+    {
+      "cfg": "ALIGN",
+      "oracle": "cycle in nominal field dependencies"
+    },
+    {
+      "cfg": "CONSTANT",
+      "oracle": "cycle in nominal field dependencies"
+    },
+    {
+      "cfg": "FUNCTION",
+      "oracle": "cycle in nominal field dependencies"
+    },
+    {
+      "cfg": "MUTUAL",
+      "oracle": "cycle in nominal field dependencies"
+    },
+    {
+      "cfg": "ENUM",
+      "oracle": "cycle in nominal field dependencies"
+    },
+    {
+      "cfg": "UNION",
+      "oracle": "cycle in nominal field dependencies"
+    },
+    {
+      "cfg": "DROP",
+      "oracle": "cycle in nominal field dependencies"
+    },
+    {
+      "cfg": "PROJECTED",
+      "oracle": "cycle in nominal field dependencies"
+    },
+    {
+      "cfg": "EMPTY",
+      "oracle": "cycle in nominal field dependencies"
+    },
+    {
+      "cfg": "INSTANCE",
+      "oracle": "cycle in nominal field dependencies"
+    }
+  ],
+  "stdout": "4 9\n4 2\n4\n"
+}

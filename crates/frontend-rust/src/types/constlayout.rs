@@ -35,10 +35,12 @@ use super::consttype::MTy;
 use super::discr::{Eval, NOT_CONSTANT, Stop, Value};
 use super::layout::{Niche, TOO_BIG, size_bound};
 use super::niche::{NicheKind, range_niche, width_mask};
+use super::readiness::FIELD_CYCLE;
 use super::ty::{self, List, NOT_NULL, TyId, TyKind};
 use crate::configuration::Platform;
 use crate::literal::{FloatTy, IntTy};
 use crate::names::NONE;
+use crate::syntax::NodeId;
 
 pub(super) const UNINIT: &str = "constant union scalar read uses uninitialized bytes";
 pub(super) const INVALID_BOOL: &str = "constant union scalar read has invalid bool representation";
@@ -860,11 +862,18 @@ impl Eval<'_, '_> {
 
     /// Aggregate `def`'s index, when its fields are elaborated (else the
     /// early evaluation elaborates them and resumes,
-    /// [`super::anon`]'s `missing_fields`).
+    /// [`super::anon`]'s `missing_fields`). One whose fields are being
+    /// elaborated has an array length that this evaluation decides.
     pub(super) fn adt_index(&self, def: u32) -> LResult<u32> {
         if self.cx.pending_fields.contains_key(&def) {
             self.cx.anon.missing_fields.set(Some(def));
             return Err(NOT_CONSTANT.into());
+        }
+        if self.cx.ready.fields_open(def) {
+            let d = self.cx.k.defs[def as usize];
+            let at = NodeId::from_index(d.node);
+            let cycle = self.cx.error(d.file, at, FIELD_CYCLE);
+            return Err(LErr::Stop(Stop::Fail(cycle)));
         }
         let &a = self.cx.out.records.of_def.get(&def).ok_or(NOT_CONSTANT)?;
         Ok(a)

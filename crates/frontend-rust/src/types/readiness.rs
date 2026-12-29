@@ -39,7 +39,7 @@ enum InitTask {
 }
 
 pub const HEADER_CYCLE: &str = "cycle in implementation header dependencies";
-const FIELD_CYCLE: &str = "cycle in nominal field dependencies";
+pub(super) const FIELD_CYCLE: &str = "cycle in nominal field dependencies";
 
 /// A partly ready trait's impls not yet ready, by the head of their
 /// `Self` type, and those whose `Self` has none (a parameter or a
@@ -242,6 +242,11 @@ impl Readiness {
     /// Whether every impl of trait `def` is ready.
     pub(super) fn trait_ready(&self, def: u32) -> bool {
         self.traits.contains_key(&def)
+    }
+
+    /// Whether aggregate `def`'s fields are being elaborated.
+    pub(super) fn fields_open(&self, def: u32) -> bool {
+        self.fields_open.contains_key(&def)
     }
 
     /// Marks aggregate `def`'s fields as being elaborated (`open`) or

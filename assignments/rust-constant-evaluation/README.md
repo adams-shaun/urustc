@@ -208,6 +208,13 @@ to a small one. A constant fails only when it evaluates such an operation, a
 function when it is compiled. An object of 2^46 bytes or more may exist in a
 run, but not in the evaluator's memory.
 
+[A length can name its own type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-lengths-of-own-type/main.rs):
+`links: [u8; size_of::<&Node>()]` in `Node` needs no layout of `Node`, and
+neither does an associated constant of it. `size_of::<Node>()` there is a
+cycle, also through a constant, a function or another type's length. While the
+fields of a type are being elaborated its layout is unknown. Do not lay it out
+with the fields found so far.
+
 The value of `needs_drop::<T>()` depends on impls that no path names. A
 [length in a struct or a static's type](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-destructors-in-lengths/main.rs)
 is evaluated before the impls are checked: find the crate's `Drop` impls when

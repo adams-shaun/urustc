@@ -202,12 +202,14 @@ impl Cx<'_> {
         let mut term = self.evaluate_anon(file, expr, ty);
         self.anon.nesting.pop();
         self.anon.depth -= 1;
-        // A cycle through the body the main loop types is the outermost
-        // argument's (each level places it at its own).
+        // A cycle through the body the main loop types, or through the fields
+        // of the type a length belongs to, is the outermost argument's (each
+        // level places it at its own).
         if let Err(error) = &mut term
-            && error.message == super::constframe::ARG_CYCLE
+            && (error.message == super::constframe::ARG_CYCLE
+                || error.message == super::readiness::FIELD_CYCLE)
         {
-            *error = self.error(file, expr, super::constframe::ARG_CYCLE);
+            *error = self.error(file, expr, error.message);
         }
         // A failed argument is no longer under way: lowering it again
         // (the semantic view interns a signature's types before declaring
