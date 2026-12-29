@@ -1301,6 +1301,13 @@ share a word with a half that nothing reads. Give them phis of their own as in
 it comes back to the first one. If one of these phis is read as a whole, the
 others stay whole as well (`last_word`).
 
+In `800-pointers-side-by-side` (`tests/regression/o2`), two pointers go through a
+loop and one is always 4 bytes above the other. Compare what each way into the
+loop gives them. If the distance is the same everywhere and one of them is only
+an address of loads and stores, compute it from the other one: an access adds a
+constant for free, while two pointers take two registers and a move in each
+round. In `apart` they move by different steps.
+
 In `750-a-variant-found-by-a-mask`, the number of an enum's variant is computed
 from a tag without a branch: `tag - 250` where that is below 2, and 2 anywhere
 else. This is a function in a few pieces, each of them a constant or the tag

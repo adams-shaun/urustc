@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+# One pointer goes through the loop, and the free place is 4 bytes above it.
+count(/ = phi ptr /) == 1 in @insert
+# These two do not keep their distance.
+count(/ = phi ptr /) >= 2 in @apart

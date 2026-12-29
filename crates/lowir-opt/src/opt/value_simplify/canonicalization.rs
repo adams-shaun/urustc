@@ -2737,6 +2737,10 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             self.grow_facts()?;
             self.changed = true;
         }
+        if self.c.level >= 1 && pair_pointers(&mut *self.c, block, &mut self.repl, &mut self.uses)?
+        {
+            self.changed = true;
+        }
         let head = self.c.body.blocks.get(block as usize).must().first;
         let phis = IndexSpace::with(self.c.body.instructions.len(), |insts| {
             let instructions = insts.slice(&self.c.body.instructions);

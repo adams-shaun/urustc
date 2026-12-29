@@ -1,0 +1,158 @@
+global @numbers : obj<24x4> [binding=internal] = {
+  i32 2
+  i32 5
+  i32 7
+  i32 9
+  i32 3
+  i32 1
+}
+
+function @insert(%first : ptr, %last : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    %x = load i32 %last
+    %start = index i32 %last, -1
+    jump ^test
+
+  block ^test:
+    %below = phi ptr [^entry: %start, ^move: %lower]
+    %free = index i8 %below, 4
+    %y = load i32 %below
+    %larger = cmp lt i32 %x, %y
+    branch %larger, ^move, ^place
+
+  block ^move:
+    store i32 %y, %free
+    %lower = index i32 %below, -1
+    %more = cmp uge ptr %lower, %first
+    branch %more, ^test, ^bottom
+
+  block ^bottom:
+    store i32 %x, %below
+    return void
+
+  block ^place:
+    store i32 %x, %free
+    return void
+}
+function @apart(%from : ptr, %to : ptr) -> i32 [no_inline=yes] {
+  block ^entry:
+    %second = index i32 %from, 1
+    %t2 = copy i64 %second
+    %t3 = copy i64 %to
+    %t4 = cmp ult i64 %t2, %t3
+    branch %t4, ^loop_preheader_1, ^wide_tail_5
+
+  block ^loop_preheader_1:
+    %t5 = binary sub i64 %t3, %t2
+    %t6 = binary and i64 %t5, -32
+    branch %t6, ^loop_preheader_2, ^wide_tail_5
+
+  block ^loop_preheader_2:
+    %t7 = binary add i64 %t2, %t6
+    jump ^unrolled_3
+
+  block ^unrolled_3:
+    %t8 = phi ptr [^loop_preheader_2: %from, ^unrolled_3: %t33]
+    %t9 = phi ptr [^loop_preheader_2: %second, ^unrolled_3: %t34]
+    %t10 = phi i32 [^loop_preheader_2: 0, ^unrolled_3: %t32]
+    %t11 = load i32 %t8
+    %t12 = load i32 %t9
+    %t13 = binary mul i32 %t11, %t12
+    %t14 = binary add i32 %t10, %t13
+    %t15 = index i32 %t8, 1
+    %t16 = index i32 %t9, 2
+    %t17 = load i32 %t15
+    %t18 = load i32 %t16
+    %t19 = binary mul i32 %t17, %t18
+    %t20 = binary add i32 %t14, %t19
+    %t21 = index i32 %t8, 2
+    %t22 = index i32 %t9, 4
+    %t23 = load i32 %t21
+    %t24 = load i32 %t22
+    %t25 = binary mul i32 %t23, %t24
+    %t26 = binary add i32 %t20, %t25
+    %t27 = index i32 %t8, 3
+    %t28 = index i32 %t9, 6
+    %t29 = load i32 %t27
+    %t30 = load i32 %t28
+    %t31 = binary mul i32 %t29, %t30
+    %t32 = binary add i32 %t26, %t31
+    %t33 = index i32 %t8, 4
+    %t34 = index i32 %t9, 8
+    %t35 = copy i64 %t34
+    %t36 = cmp ne i64 %t7, %t35
+    branch %t36, ^unrolled_3, ^loop_exit_4
+
+  block ^loop_exit_4:
+    %t37 = cmp ult ptr %t34, %to
+    branch %t37, ^wide_tail_5, ^done
+
+  block ^wide_tail_5:
+    %t38 = phi ptr [^entry: %from, ^loop_exit_4: %t33, ^loop_preheader_1: %from]
+    %t39 = phi ptr [^entry: %second, ^loop_exit_4: %t34, ^loop_preheader_1: %second]
+    %t40 = phi i32 [^entry: 0, ^loop_exit_4: %t32, ^loop_preheader_1: 0]
+    jump ^loop
+
+  block ^loop:
+    %slow = phi ptr [^wide_tail_5: %t38, ^loop: %slow2]
+    %fast = phi ptr [^wide_tail_5: %t39, ^loop: %fast2]
+    %sum = phi i32 [^wide_tail_5: %t40, ^loop: %sum2]
+    %a = load i32 %slow
+    %b = load i32 %fast
+    %m = binary mul i32 %a, %b
+    %sum2 = binary add i32 %sum, %m
+    %slow2 = index i32 %slow, 1
+    %fast2 = index i32 %fast, 2
+    %more = cmp ult ptr %fast2, %to
+    branch %more, ^loop, ^done
+
+  block ^done:
+    %t51 = phi i32 [^loop: %sum2, ^loop_exit_4: %t32]
+    return i32 %t51
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %n = addr @numbers
+    %fifth = index i32 %n, 4
+    %sixth = index i32 %n, 5
+    call void @insert(%n, %fifth)
+    call void @insert(%n, %sixth)
+    %t4 = load i32 %n
+    %t5 = convert sext i64 i32 %t4
+    %t6 = binary mul i64 %t5, 10
+    %t7 = index i32 %n, 1
+    %t8 = load i32 %t7
+    %t9 = convert sext i64 i32 %t8
+    %t10 = binary add i64 %t9, %t6
+    %t11 = binary mul i64 %t10, 10
+    %t12 = index i32 %n, 2
+    %t13 = load i32 %t12
+    %t14 = convert sext i64 i32 %t13
+    %t15 = binary add i64 %t14, %t11
+    %t16 = binary mul i64 %t15, 10
+    %t17 = index i32 %n, 3
+    %t18 = load i32 %t17
+    %t19 = convert sext i64 i32 %t18
+    %t20 = binary add i64 %t19, %t16
+    %t21 = binary mul i64 %t20, 10
+    %t22 = load i32 %fifth
+    %t23 = convert sext i64 i32 %t22
+    %t24 = binary add i64 %t23, %t21
+    %t25 = binary mul i64 %t24, 10
+    %t26 = load i32 %sixth
+    %t27 = convert sext i64 i32 %t26
+    %t28 = binary add i64 %t27, %t25
+    %sorted = cmp eq i64 %t28, 123579
+    branch %sorted, ^sums, ^bad
+
+  block ^sums:
+    %end = index i32 %n, 6
+    %s = call i32 @apart(%n, %end)
+    %ok = cmp eq i32 %s, 39
+    %t33 = cmp eq i64 %ok, 0
+    %t34 = convert trunc i32 i64 %t33
+    return i32 %t34
+
+  block ^bad:
+    return i32 1
+}

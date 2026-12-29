@@ -1034,7 +1034,10 @@ mod float_pairs;
 mod float_phis;
 #[path = "packed.rs"]
 mod packed;
+#[path = "pointer_pairs.rs"]
+mod pointer_pairs;
 pub use packed::split_packed_phis;
+pub use pointer_pairs::pair_pointers;
 
 /// Splits the pairs that the promotion of loop fields left in one phi each,
 /// makes the phis floats that only carry the bits of floats, and moves pairs of
