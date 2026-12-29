@@ -1401,6 +1401,8 @@
     "pa6/tests/hosted-relative-super-alias.json",
     "pa6/tests/hosted-relative-super-escape-reject.json",
     "pa6/tests/hosted-relative-super-unnamed-reject.json",
-    "pa18/tests/hosted-polymorphic-recursion-reject.json"
+    "pa18/tests/hosted-polymorphic-recursion-reject.json",
+    "pa15/tests/hosted-turbofish-inferred-lifetime.json",
+    "pa15/tests/hosted-turbofish-static-reject.json"
   ]
 }

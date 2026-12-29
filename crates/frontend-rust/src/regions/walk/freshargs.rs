@@ -183,4 +183,23 @@ impl Walk<'_, '_> {
         self.rx.rt.fill_adts = false;
         out
     }
+
+    /// The bitmask of method type arguments written with an explicit region
+    /// on a `GenericMethodCall` (excluding implicit step calls).
+    pub(super) fn written_method_args(
+        &self,
+        node: crate::syntax::NodeId,
+        kind: crate::syntax::Kind,
+    ) -> u32 {
+        if self.use_step != 0 || !matches!(kind, crate::syntax::Kind::GenericMethodCall { .. }) {
+            return 0;
+        }
+        self.facts(node)
+            .iter()
+            .find_map(|&(_, f)| match f {
+                crate::types::Fact::WrittenArgs(w) => Some(w),
+                _ => None,
+            })
+            .unwrap_or(0)
+    }
 }

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-turbofish-inferred-lifetime/main.rs",
+  "source_sha256": "8f5b1f2a2907d29963de92129432d08152e266132d53dac4ff7939c75dac8874",
+  "stdout": "5 8\n"
+}

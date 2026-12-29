@@ -1268,7 +1268,12 @@ impl Body<'_, '_> {
     fn fresh_slots(&mut self, (key, node): (u64, NodeId), def: u32, written: &FxMap<u32, u32>) {
         let kind = self.ast.node(node).kind;
         let inferred = inferred_args(key, kind, || self.cx.receiver_params(def));
-        (self.cx.proofs.slot_statics, self.cx.proofs.slot_written) = (inferred, 0);
+        let method_written = if matches!(kind, Kind::GenericMethodCall { .. }) && !is_step(key) {
+            written.get(&node.index()).copied().unwrap_or(0)
+        } else {
+            0
+        };
+        (self.cx.proofs.slot_statics, self.cx.proofs.slot_written) = (inferred, method_written);
         if inferred == 0
             && let named = self.cx.reference(self.file, node, Ns::Value)
             && infers_path_args(self.cx.k, kind, named)
@@ -1530,11 +1535,11 @@ impl super::Typed {
 /// `&'static str`). So does an overloaded step the call at `key` takes
 /// ([`step_key`]): `names.iter()` dereferences a `Vec<&'a str>` whose first
 /// elements were `&'static str`.
-pub fn inferred_args(key: u64, kind: Kind, receiver: impl FnOnce() -> usize) -> usize {
+pub fn inferred_args(key: u64, kind: Kind, _receiver: impl FnOnce() -> usize) -> usize {
     match kind {
         _ if is_step(key) => usize::MAX,
         Kind::Name | Kind::Path { .. } | Kind::Qualified { .. } => 0,
-        Kind::GenericMethodCall { .. } => receiver(),
+        Kind::GenericMethodCall { .. } => usize::MAX,
         _ => usize::MAX,
     }
 }
