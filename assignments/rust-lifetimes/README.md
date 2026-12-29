@@ -52,6 +52,11 @@ reference lifetimes can shorten; mutable referents are invariant. Function
 parameters are contravariant and results covariant. Unsizing an array reference
 to a slice preserves the element type's required relationships.
 
+Attributes [may stand before every generic parameter](../../validation/suite/rust-lifetimes/tests/spec/hosted-attributed-parameters/main.rs),
+those of a `for` binder too. Once configuration has removed the parameters
+it disables, unwrap the others: a pass that skips an attributed parameter
+loses its bounds, and with them the errors they stand for.
+
 An [empty array](../../validation/suite/rust-lifetimes/tests/spec/hosted-empty-array-branches/main.rs) has
 no elements that could constrain its element type's lifetimes. Give them
 fresh ones in `if empty { &[] } else { list }`, so that the other branch

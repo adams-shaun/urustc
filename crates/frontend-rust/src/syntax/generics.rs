@@ -22,8 +22,10 @@ impl Parser<'_> {
     pub(super) fn generic_params(&mut self) -> PResult<ListId> {
         self.eat_lt()?;
         let mark = self.mark();
+        let mut attributed = false;
         loop {
             let attrs = self.outer_attributes()?;
+            attributed |= !attrs.is_empty();
             let tok = self.tok()?;
             let lo = tok.span.lo;
             let start = self.next_id();
@@ -93,7 +95,11 @@ impl Parser<'_> {
             }
         }
         self.expect_gt()?;
-        Ok(self.finish_list(mark))
+        let list = self.finish_list(mark);
+        if attributed {
+            self.ast.note_attributed_params(list);
+        }
+        Ok(list)
     }
 
     /// A const parameter's default after `=`: a literal, a negated
@@ -185,7 +191,10 @@ impl Parser<'_> {
         }
         let params = self.generic_params()?;
         for &id in self.ast.list(params) {
-            let node = self.ast.nodes()[id as usize];
+            let mut node = self.ast.nodes()[id as usize];
+            if let Kind::Attributed { owned, .. } = node.kind {
+                node = *self.ast.node(owned);
+            }
             let kind = match node.kind {
                 Kind::Generic(generic) => self.ast.generic(generic).kind,
                 _ => GenericKind::Type,

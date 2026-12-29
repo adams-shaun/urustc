@@ -210,7 +210,7 @@ fn rewrap_params(ast: &crate::syntax::Ast, parent: &mut FxMap<u32, u32>, node: u
         let wrapper = at + 1;
         if matches!(
             ast.node(NodeId::from_index(at)).kind,
-            Kind::Parameter { .. }
+            Kind::Parameter { .. } | Kind::Generic(_)
         ) && up != wrapper
             && wrapper < nodes
             && matches!(ast.node(NodeId::from_index(wrapper)).kind,
@@ -414,7 +414,7 @@ fn anonymous_params(linter: &mut Linter<'_>, def: u32) -> LResult<()> {
         return Ok(());
     };
     let anonymous: Vec<(NodeId, Option<NodeId>)> = (ast.list(sig.params).iter().rev())
-        .map(|&raw| param_wrapper(ast, NodeId::from_index(raw)))
+        .map(|&raw| ast.param_wrapper(NodeId::from_index(raw)))
         .filter(|&(param, _)| ast.is_anonymous_param(param))
         .collect();
     if anonymous.is_empty() {
@@ -439,17 +439,4 @@ fn anonymous_params(linter: &mut Linter<'_>, def: u32) -> LResult<()> {
         linter.report(&levels, Lint::AnonymousParameters, error)?;
     }
     Ok(())
-}
-
-/// A parameter list entry's parameter and attribute wrapper: the entry's
-/// own wrapper, or the one [`crate::syntax::Ast::settle_params`]
-/// unwrapped, which directly follows the parameter.
-fn param_wrapper(ast: &crate::syntax::Ast, entry: NodeId) -> (NodeId, Option<NodeId>) {
-    if let Kind::Attributed { owned, .. } = ast.node(entry).kind {
-        return (owned, Some(entry));
-    }
-    let wrapper = NodeId::from_index(entry.index() + 1);
-    let wrapped = (wrapper.index() as usize) < ast.nodes().len()
-        && matches!(ast.node(wrapper).kind, Kind::Attributed { owned, .. } if owned == entry);
-    (entry, wrapped.then_some(wrapper))
 }

@@ -182,8 +182,7 @@ impl Cx<'_> {
         let forest = ast.attr_forest();
         let mut blind = Vec::new();
         for &raw in ast.list(item.generics) {
-            let node = NodeId::from_index(raw);
-            let Kind::Attributed { owned, .. } = ast.node(node).kind else {
+            let (owned, Some(node)) = ast.param_wrapper(NodeId::from_index(raw)) else {
                 continue;
             };
             let Kind::Generic(g) = ast.node(owned).kind else {

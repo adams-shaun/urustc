@@ -793,11 +793,11 @@ impl Cx<'_> {
         let ast = &source.ast;
         let forest = ast.attr_forest();
         ast.list(item.generics).iter().any(|&raw| {
-            let node = NodeId::from_index(raw);
-            matches!(ast.node(node).kind, crate::syntax::Kind::Attributed { .. })
-                && self.expansion.effective_attrs(ast, &source.text, file, node).is_ok_and(|attrs| {
+            ast.param_wrapper(NodeId::from_index(raw)).1.is_some_and(|node| {
+                self.expansion.effective_attrs(ast, &source.text, file, node).is_ok_and(|attrs| {
                     attrs.iter().any(|e| matches!(e.attr.kind, AttrKind::Normal(a) if a.path.is_word(forest, &source.text, "may_dangle")))
                 })
+            })
         })
     }
 

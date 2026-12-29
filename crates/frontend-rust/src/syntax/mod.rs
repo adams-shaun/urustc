@@ -1448,10 +1448,10 @@ impl Ast {
         }
     }
 
-    /// Once configuration is final, rewrites every parameter list that
-    /// holds an attributed parameter in place: an enabled parameter keeps
-    /// its bare node and a disabled one leaves the list, so later phases
-    /// see only `Kind::Parameter` entries. A call argument list loses its
+    /// Once configuration is final, rewrites every parameter list, of a
+    /// function or of generics, that holds an attributed parameter in place:
+    /// an enabled parameter keeps its bare node and a disabled one leaves
+    /// the list, so later phases see no `Kind::Attributed` in one. A call argument list loses its
     /// disabled arguments only, an enabled one keeping its attributes
     /// (std's `add_to_ancillary_data(.., #[cfg(..)] libc::SCM_CREDENTIALS,
     /// ..)`). `active` is the configured owner of a node, `None` when
@@ -1482,6 +1482,19 @@ impl Ast {
         }
         kept_args.sort_unstable();
         self.kept_args = kept_args;
+    }
+
+    /// The parameter and the attributes' node of entry `entry` in a
+    /// parameter list: its own, or the one [`Ast::settle_params`]
+    /// unwrapped, which directly follows the parameter.
+    pub(crate) fn param_wrapper(&self, entry: NodeId) -> (NodeId, Option<NodeId>) {
+        if let Kind::Attributed { owned, .. } = self.node(entry).kind {
+            return (owned, Some(entry));
+        }
+        let wrapper = NodeId::from_index(entry.index() + 1);
+        let wrapped = (wrapper.index() as usize) < self.nodes.len()
+            && matches!(self.node(wrapper).kind, Kind::Attributed { owned, .. } if owned == entry);
+        (entry, wrapped.then_some(wrapper))
     }
 
     /// Whether `node` is a call argument with attributes, which
