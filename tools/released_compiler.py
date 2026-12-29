@@ -8,12 +8,14 @@ component of the toolchain. Cargo then compiles with the path that is printed:
     RUSTC=$(python3 tools/released_compiler.py target/released) cargo build --release
 
 Each further argument is a target whose libraries are built too. The one of
-WASI needs WASI_SDK_PATH.
+WASI needs WASI_SDK_PATH. With `--compiler FILE` the folder gets that urustc in
+place of a release: tools/macos.sh compiles one for a Mac.
 """
 import argparse
 import json
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -32,10 +34,11 @@ def archive_name():
     for name, sha256 in PINNED['archives'].items():
         if TARGETS[name] == host:
             return f"urustc-{PINNED['tag']}-{name}.tar.gz", sha256
-    raise SystemExit(f'No released urustc compiles for {" ".join(host)}: build with rustc')
+    raise SystemExit(f'No released urustc runs on {" ".join(host)}: name one with --compiler')
 
 
-def install(folder, targets):
+def release(folder):
+    """The folder that the release is unpacked in, below `folder`."""
     name, sha256 = archive_name()
     archive = folder / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -53,6 +56,17 @@ def install(folder, targets):
     if not root.is_dir():
         with tarfile.open(archive) as tar:
             tar.extractall(folder, filter='data')
+    return root
+
+
+def install(folder, targets, compiler=None):
+    if compiler:
+        root = folder
+        (root / 'bin').mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(compiler, root / 'bin/urustc')
+        (root / 'bin/urustc').chmod(0o755)
+    else:
+        root = release(folder)
     compiler = root / 'bin/urustc'
     sources = root / 'lib/rustlib/src/rust'
     if not sources.exists():
@@ -69,8 +83,9 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('folder', type=Path)
     parser.add_argument('targets', nargs='*')
+    parser.add_argument('--compiler', type=Path, metavar='FILE')
     args = parser.parse_args()
-    print(install(args.folder.resolve(), args.targets))
+    print(install(args.folder.resolve(), args.targets, args.compiler))
 
 
 if __name__ == '__main__':

@@ -41,7 +41,7 @@ local to this build. It needs no PGO data.
 ## Compile Rust
 
 This part is about the compiler as a module. For Rust programs as modules, see
-[Compile Rust on Linux](releases.md#compile-rust-on-linux).
+[Compile Rust](releases.md#compile-rust).
 
 `urustc.wasm` takes the options of the native `urustc`, compiles for x86-64
 Linux by default and writes the same files. Its sysroot is the working folder, unless

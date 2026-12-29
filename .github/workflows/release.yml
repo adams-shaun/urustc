@@ -4,9 +4,11 @@ on:
   pull_request:
     paths:
       - '.github/workflows/release.yml'
+      - '.github/workflows/macos-compiler.yml'
       - 'tools/*release*.py'
       - 'tools/check_wasm_rust.py'
       - 'tools/wasm.sh'
+      - 'tools/macos.sh'
       - 'Makefile'
       - 'doc/release-licenses/**'
       - 'crates/host/**'
@@ -53,8 +55,12 @@ jobs:
           path: ${{ runner.temp }}/upload/
           if-no-files-found: error
 
-  native:
+  macos-compiler:
     needs: source
+    uses: ./.github/workflows/macos-compiler.yml
+
+  native:
+    needs: [source, macos-compiler]
     name: ${{ matrix.platform }} tools and library
     strategy:
       fail-fast: false
@@ -66,8 +72,10 @@ jobs:
             runner: ubuntu-24.04-arm
           - platform: macos-x86_64
             runner: macos-26-intel
+            target: x86_64-apple-darwin
           - platform: macos-arm64
             runner: macos-15
+            target: aarch64-apple-darwin
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
@@ -82,9 +90,15 @@ jobs:
         with:
           python-version: '3.13'
       - uses: ./.github/actions/rust
-      # No urustc compiles for macOS, so rustc builds those tools.
+      - uses: actions/download-artifact@v7
+        if: matrix.target
+        with:
+          name: macos-compiler
+          path: ${{ runner.temp }}/macos
+      # No release before 0.18.4 compiles Rust for macOS, so a Mac starts from what Linux compiled.
       - uses: ./.github/actions/urustc
-        if: runner.os == 'Linux'
+        with:
+          compiler: ${{ matrix.target && format('{0}/macos/{1}/urustc', runner.temp, matrix.target) || '' }}
       - uses: actions/download-artifact@v7
         with:
           name: release-sources
@@ -200,7 +214,7 @@ jobs:
         run: |
           sha256sum -c SHA256SUMS
           cat > notes.md <<'NOTES'
-          This development release compiles C and C++. On Linux it also compiles Rust 1.101.0 for Linux on x86-64 and Arm64 and for WASI Preview 1, with the standard library built from its original sources.
+          This development release compiles C, C++ and Rust 1.101.0. It compiles Rust for Linux and macOS on x86-64 and Arm64 and for WASI Preview 1, with the standard library built from its original sources. urustc compiled every download itself, those for macOS included.
 
           Native downloads include urc, its cppgm alias, the urustc command for the Rust frontend, the eight stage tools, the runtime header installer, and static and shared LowIR libraries. Choose Linux x86-64 or AArch64, or macOS on Intel or Apple Silicon. The WASI download includes ten Preview 1 commands, among them the Rust compiler, which links WebAssembly modules but starts no procedural macros and no linker for Linux.
 

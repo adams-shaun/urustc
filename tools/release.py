@@ -41,7 +41,9 @@ def builder():
     compiler = os.environ.get('RUSTC', 'rustc')
     version = output(compiler, '--version')
     if Path(compiler).name == 'urustc':
-        own = output(Path(compiler).with_name('urc'), '--version').split()[1]
+        # A Mac starts from the urustc of the same sources, which comes alone.
+        beside = Path(compiler).with_name('urc')
+        own = output(beside, '--version').split()[1] if beside.exists() else TAG[1:]
         return f'urustc {own} for {version}'
     return version
 
@@ -125,8 +127,6 @@ def pack(root, archive, epoch):
 
 
 def rust_usage(name):
-    if name.startswith('macos'):
-        return ['The urustc command compiles Rust for x86-64 and Arm64 Linux and for WASI, not for macOS.']
     return ['The urustc command takes the options of rustc 1.101.0. Build its libraries once, from',
             'the rust-src component of that toolchain, in the folder with this file:',
             '  mkdir -p lib/rustlib/src',
@@ -191,7 +191,8 @@ def binary(destination, revision, name, build, cxx):
         archive = destination / (root.name + '.tar.gz')
         pack(root, archive, int(output('git', 'show', '-s', '--format=%ct', revision)))
         provenance(archive, revision, platform=name, rustc=rust, host=host,
-                   rust_target=WASI if wasm else output('rustc', '-vV').split('host: ')[1].splitlines()[0])
+                   rust_target=WASI if wasm else
+                   output(os.environ.get('RUSTC', 'rustc'), '-vV').split('host: ')[1].splitlines()[0])
 
 
 def verify(directory, revision):
