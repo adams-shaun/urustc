@@ -173,6 +173,39 @@ pub fn call_result_copy_slot(body: &FunctionBody, call: &Instruction, reads: &[u
     whole_object_slot(body, copy.ops[1], storage_bytes(call.r#type))
 }
 
+/// The slots whose object is an argument of a call.
+fn passed_slots(program: &Program, body: &FunctionBody) -> Result<Vec<u32>, BadAlloc> {
+    let mut passed = Vec::new();
+    for &block in &body.layout {
+        let mut i = body.blocks[block as usize].first;
+        while i != kNoId {
+            let inst = &body.instructions[i as usize];
+            i = inst.next;
+            if inst.op != Opcode::Call || inst.extra_count == 0 {
+                continue;
+            }
+            let Some(signature) = program.call_signature(inst) else {
+                continue;
+            };
+            for k in 0..inst.extra_count.min(signature.parameter_count) {
+                let parameter = &program.parameters[(signature.first_parameter + k) as usize];
+                if !parameter.r#type.is_object() {
+                    continue;
+                }
+                let argument = body.operands[inst.extra_first.wrapping_add(k) as usize];
+                let slot = locate(body, argument).root;
+                if slot.is(ValueKind::Slot)
+                    && body.slots[slot.index as usize].r#type == parameter.r#type
+                    && !passed.contains(&slot.index)
+                {
+                    vector::push(&mut passed, slot.index)?;
+                }
+            }
+        }
+    }
+    Ok(passed)
+}
+
 pub fn sequential_copy_slots(program: &Program, body: &FunctionBody) -> Result<Vec<u32>, BadAlloc> {
     let mut lives = Vec::new();
     for (s, slot) in body.slots.iter().enumerate() {
@@ -181,6 +214,19 @@ pub fn sequential_copy_slots(program: &Program, body: &FunctionBody) -> Result<V
         }
     }
     if lives.len() < 2 || lives.len() > 512 {
+        return Ok(Vec::new());
+    }
+    // Only a slot that a call takes can share its place, with one of its type.
+    let passed = passed_slots(program, body)?;
+    lives.retain(|life| passed.contains(&life.slot));
+    let r#type = |life: &CopyLife| body.slots[life.slot as usize].r#type;
+    let pairs = |life: &CopyLife| {
+        let is_other = |other: &&u32| **other != life.slot;
+        let mut others = passed.iter().filter(is_other);
+        others.any(|&other| body.slots[other as usize].r#type == r#type(life))
+    };
+    lives.retain(pairs);
+    if lives.is_empty() {
         return Ok(Vec::new());
     }
     let mut index = Vec::new();

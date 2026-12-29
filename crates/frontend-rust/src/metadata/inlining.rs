@@ -13,8 +13,10 @@
 //! cycle was entered. Another crate's bodies arrive expanded.
 //!
 //! Only the bodies that the library publishes are expanded, and those that
-//! they call. [`Expansion::new`] starts with those that it expects, and
-//! [`Expansion::catch_up`] adds what a first encoding asked for beside them.
+//! they call. A function that is expanded in one of them brings the closures
+//! it is written with: their types are published there. [`Expansion::new`]
+//! starts with the bodies that it expects, and [`Expansion::catch_up`] adds
+//! what a first encoding asked for beside them.
 //! What a body becomes does not depend on which others are expanded, but for
 //! how far the calls of another crate's `const fn`s are followed (`DEPTH`).
 //!
@@ -171,6 +173,7 @@ struct Caller {
 
 /// A function that a call is expanded to.
 struct Callee {
+    def: u32,
     body: Rc<Body>,
     targs: Vec<TyId>,
     tracks: bool,
@@ -196,6 +199,9 @@ struct Known {
     place: Vec<u32>,
     /// The bodies of the crate that each one names.
     calls: Vec<Vec<u32>>,
+    /// The closures of other functions that came into each body with a call
+    /// expanded there.
+    brought: FxMap<u32, Vec<u32>>,
     /// The place of the body that is expanded.
     at: u32,
     /// Other crates' expanded bodies.
@@ -327,10 +333,26 @@ impl Pass<'_> {
         }
     }
 
-    /// Expands the bodies `asked` and before each one those it calls. Whether
-    /// there was one to expand.
-    fn expand_all(&mut self, asked: Vec<u32>) -> bool {
-        let mut found = asked;
+    /// Expands the bodies `asked`, before each one those it calls, and then
+    /// the closures that calls brought into it. Whether there was one to
+    /// expand.
+    fn expand_all(&mut self, mut asked: Vec<u32>) -> bool {
+        let mut any = false;
+        while !asked.is_empty() {
+            any |= self.expand_each(&asked);
+            let brought = &self.known.brought;
+            let brought = asked.iter().filter_map(|at| brought.get(at)).flatten();
+            let bodies = self.into.bodies.borrow();
+            asked = brought
+                .copied()
+                .filter(|at| !bodies.contains_key(at))
+                .collect();
+        }
+        any
+    }
+
+    fn expand_each(&mut self, asked: &[u32]) -> bool {
+        let mut found = asked.to_vec();
         let mut places = Vec::new();
         while let Some(at) = found.pop() {
             let mut bodies = self.into.bodies.borrow_mut();
@@ -467,6 +489,7 @@ impl Pass<'_> {
                     grown += callee.body.cost;
                     from = next;
                     more = true;
+                    self.bring(callee.def);
                 }
             }
             block += 1;
@@ -479,6 +502,23 @@ impl Pass<'_> {
             assert_eq!(before, draft.shape(), "a second look found more");
         }
         self.finish(draft, caller.overflow)
+    }
+
+    /// Notes that function `def` is expanded in the body at hand.
+    fn bring(&mut self, def: u32) {
+        let Some(&at) = self.known.body_of.get(&def) else {
+            return;
+        };
+        let own = self.b.bodies[at as usize + 1..].iter();
+        let own = own.take_while(|body| body.def == def && body.closure != NONE);
+        let mut closures: Vec<u32> = (at + 1..).zip(own).map(|(at, _)| at).collect();
+        closures.extend(self.known.brought.get(&at).into_iter().flatten());
+        if !closures.is_empty() {
+            let into = self.known.order[self.known.at as usize];
+            let brought = self.known.brought.entry(into).or_default();
+            closures.retain(|at| !brought.contains(at));
+            brought.extend(closures);
+        }
     }
 
     fn finish(&self, draft: Draft, overflow: Overflow) -> Body {
@@ -597,6 +637,7 @@ impl Pass<'_> {
             return None;
         }
         Some(Callee {
+            def,
             body,
             targs: self.typed.types.list(targs).to_vec(),
             tracks,

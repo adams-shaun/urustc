@@ -100,6 +100,74 @@ struct FrameSlotRoots {
     escaped: Vec<u8>,
 }
 
+/// The instructions whose result may be the address of a slot, or `None` if
+/// the frame may be reached in another way.
+fn deriving(
+    program: &Program,
+    state: &SelectorState,
+    body: &FunctionBody,
+) -> Result<Option<Vec<u32>>, Error> {
+    let mut found = Vec::new();
+    for block in state.blocks_.iter().filter(|block| block.reachable) {
+        let mut i = body.blocks[block.id as usize].first;
+        while i != kNoId {
+            let inst = &body.instructions[i as usize];
+            let derives = match inst.op {
+                Opcode::Asm
+                | Opcode::StackAlloc
+                | Opcode::FrameAddress
+                | Opcode::VaStart
+                | Opcode::VaArg => return Ok(None),
+                Opcode::Addr => inst.ops[0].is(ValueKind::Slot),
+                Opcode::Copy => inst.r#type.is_pointer(),
+                Opcode::Index => true,
+                Opcode::Call => frame_builtin_copy(program, inst).is_some(),
+                _ => false,
+            };
+            if derives && inst.result != kNoId {
+                vector::push(&mut found, i)?;
+            }
+            i = inst.next;
+        }
+    }
+    Ok(Some(found))
+}
+
+/// The slot and the offset in it that a [`deriving`] instruction gives the
+/// address of, with -1 for one that is not known.
+fn derived_address(
+    body: &FunctionBody,
+    inst: &Instruction,
+    root: &[u32],
+    off: &[i64],
+) -> Result<Option<(u32, i64)>, Error> {
+    let from = match inst.op {
+        Opcode::Addr => return Ok(Some((inst.ops[0].index, 0))),
+        // It returns where it copies to.
+        Opcode::Call => body.operands[inst.extra_first as usize],
+        _ => inst.ops[0],
+    };
+    let Some((slot, offset, false)) = slot_root_of(from, root, off) else {
+        return Ok(None);
+    };
+    if inst.op != Opcode::Index {
+        return Ok(Some((slot, offset)));
+    }
+    let mut next = None;
+    if offset >= 0 && inst.ops[1].is(ValueKind::Integer) {
+        let index = body.literals[inst.ops[1].index as usize];
+        if index.high == 0 {
+            let element = value_bytes(inst.r#type)? as i128;
+            next = i128::from(index.low as i64)
+                .checked_mul(element)
+                .and_then(|delta| delta.checked_add(i128::from(offset)))
+                .and_then(|sum| i64::try_from(sum).ok())
+                .filter(|&sum| sum >= 0);
+        }
+    }
+    Ok(Some((slot, next.unwrap_or(-1))))
+}
+
 fn trace_nonescaping_slots(
     program: &Program,
     state: &SelectorState,
@@ -120,27 +188,14 @@ fn trace_nonescaping_slots(
             escaped[s] = 1;
         }
     }
-    for block in &state.blocks_ {
-        if !block.reachable {
-            continue;
-        }
-        let mut i = body.blocks[block.id as usize].first;
-        while i != kNoId {
-            let inst = &body.instructions[i as usize];
-            if matches!(
-                inst.op,
-                Opcode::Asm
-                    | Opcode::StackAlloc
-                    | Opcode::FrameAddress
-                    | Opcode::VaStart
-                    | Opcode::VaArg
-            ) {
-                escaped.fill(1);
-                return Ok(FrameSlotRoots { root, off, escaped });
-            }
-            i = inst.next;
-        }
+    // Without a large slot there is nothing to trace.
+    if !escaped.contains(&0) {
+        return Ok(FrameSlotRoots { root, off, escaped });
     }
+    let Some(deriving) = deriving(program, state, body)? else {
+        escaped.fill(1);
+        return Ok(FrameSlotRoots { root, off, escaped });
+    };
     let mut grew = true;
     let mut rounds = 0u32;
     while grew {
@@ -150,105 +205,29 @@ fn trace_nonescaping_slots(
         }
         rounds += 1;
         grew = false;
-        for block in &state.blocks_ {
-            if !block.reachable {
-                continue;
-            }
-            let mut i = body.blocks[block.id as usize].first;
-            while i != kNoId {
-                let inst = &body.instructions[i as usize];
-                if inst.result != kNoId {
-                    match inst.op {
-                        Opcode::Addr if inst.ops[0].is(ValueKind::Slot) => {
-                            grew |= merge_slot_root(
-                                inst.result,
-                                inst.ops[0].index,
-                                0,
-                                &mut root,
-                                &mut off,
-                                &mut escaped,
-                            );
-                        }
-                        Opcode::Copy if inst.r#type.is_pointer() => {
-                            if let Some((s, o, false)) = slot_root_of(inst.ops[0], &root, &off) {
-                                grew |= merge_slot_root(
-                                    inst.result,
-                                    s,
-                                    o,
-                                    &mut root,
-                                    &mut off,
-                                    &mut escaped,
-                                );
-                            }
-                        }
-                        Opcode::Index => {
-                            if let Some((s, o, false)) = slot_root_of(inst.ops[0], &root, &off) {
-                                let mut next_o = -1i64;
-                                if o >= 0 && inst.ops[1].is(ValueKind::Integer) {
-                                    let lit = body.literals[inst.ops[1].index as usize];
-                                    if lit.high == 0 {
-                                        let elem = value_bytes(inst.r#type)? as i128;
-                                        let idx = lit.low as i64 as i128;
-                                        if let Some(delta) = idx.checked_mul(elem)
-                                            && let Some(sum) = (o as i128).checked_add(delta)
-                                            && (0..=(i64::MAX as i128)).contains(&sum)
-                                        {
-                                            next_o = sum as i64;
-                                        }
-                                    }
-                                }
-                                grew |= merge_slot_root(
-                                    inst.result,
-                                    s,
-                                    next_o,
-                                    &mut root,
-                                    &mut off,
-                                    &mut escaped,
-                                );
-                            }
-                        }
-                        Opcode::Call if frame_builtin_copy(program, inst).is_some() => {
-                            let arg0 = body.operands[inst.extra_first as usize];
-                            if let Some((s, o, false)) = slot_root_of(arg0, &root, &off) {
-                                grew |= merge_slot_root(
-                                    inst.result,
-                                    s,
-                                    o,
-                                    &mut root,
-                                    &mut off,
-                                    &mut escaped,
-                                );
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                i = inst.next;
+        for &i in &deriving {
+            let inst = &body.instructions[i as usize];
+            if let Some((slot, offset)) = derived_address(body, inst, &root, &off)? {
+                let (root, off) = (&mut root, &mut off);
+                grew |= merge_slot_root(inst.result, slot, offset, root, off, &mut escaped);
             }
         }
     }
+    let mut kept = escaped.iter().filter(|&&escaped| escaped == 0).count();
     for block in &state.blocks_ {
         if !block.reachable {
             continue;
         }
         let mut i = body.blocks[block.id as usize].first;
-        while i != kNoId {
+        while i != kNoId && kept != 0 {
             let inst = &body.instructions[i as usize];
             let volatile = inst.flags & IF_VOLATILE.0 != 0;
-            let builtin = if inst.op == Opcode::Call {
-                frame_builtin_copy(program, inst)
-            } else {
-                None
-            };
             let mut check = |v: Value, at: u32| {
                 let Some((s, _o, direct)) = slot_root_of(v, &root, &off) else {
                     return;
                 };
-                if volatile {
-                    escaped[s as usize] = 1;
-                    return;
-                }
                 let ok = match inst.op {
+                    _ if volatile => false,
                     Opcode::Addr => at == 0 && direct,
                     Opcode::Copy => at == 0 && !direct && inst.r#type.is_pointer(),
                     Opcode::Index => at == 0 && !direct,
@@ -258,7 +237,7 @@ fn trace_nonescaping_slots(
                     Opcode::ZeroInit => at == 0,
                     Opcode::Call if at >= 3 && !direct => {
                         let k = at - 3;
-                        match builtin {
+                        match frame_builtin_copy(program, inst) {
                             Some(FrameBuiltinCopy::Copy) => k == 0 || k == 1,
                             Some(FrameBuiltinCopy::Set) => k == 0,
                             None => false,
@@ -266,8 +245,8 @@ fn trace_nonescaping_slots(
                     }
                     _ => false,
                 };
-                if !ok {
-                    escaped[s as usize] = 1;
+                if !ok && std::mem::replace(&mut escaped[s as usize], 1) == 0 {
+                    kept -= 1;
                 }
             };
             for (k, &op) in inst.ops.iter().enumerate() {
@@ -420,6 +399,16 @@ fn add_common(to: &mut [u64], a: &[u64], b: &[u64]) {
     }
 }
 
+fn each_bit(bits: &[u64], mut f: impl FnMut(usize)) {
+    for (w, &word) in bits.iter().enumerate() {
+        let mut left = word;
+        while left != 0 {
+            f(w * 64 + left.trailing_zeros() as usize);
+            left &= left - 1;
+        }
+    }
+}
+
 fn rows(count: usize) -> Result<Vec<u64>, BadAlloc> {
     let mut bits = Vec::new();
     vector::assign(&mut bits, count, 0u64)?;
@@ -513,9 +502,6 @@ impl<'a> Sharing<'a> {
     /// slots that a block starts to use.
     fn events(&self, reached: &mut [u64]) -> Result<Events, Error> {
         let mut events = Events::default();
-        if !self.has_nonescaping {
-            return Ok(events);
-        }
         vector::reserve(&mut events.blocks, self.blocks)?;
         for (b, block) in self.state.blocks_.iter().enumerate() {
             let start = events.spans.len() as u32;
@@ -593,17 +579,19 @@ impl<'a> Sharing<'a> {
 
     /// The landing pad that instruction `i` can go to.
     fn landing(&self, i: u32) -> u32 {
-        if self.landing_block.is_empty() && self.entered.is_empty() {
+        let op = self.body.instructions[i as usize].op;
+        if self.landing_block.is_empty() && self.entered.is_empty()
+            || !matches!(
+                op,
+                Opcode::Call | Opcode::Asm | Opcode::Resume | Opcode::Jump
+            )
+        {
             return kNoId;
         }
         let Some(&site) = self.state.eh_.eh_sites_.get(i as usize) else {
             return kNoId;
         };
-        let to = landing_of(
-            self.body.instructions[i as usize].op,
-            site,
-            &self.landing_block,
-        );
+        let to = landing_of(op, site, &self.landing_block);
         if (to as usize) < self.blocks {
             to
         } else {
@@ -617,23 +605,26 @@ impl<'a> Sharing<'a> {
         let mut before = rows(self.blocks * self.words)?;
         let mut after = Vec::new();
         vector::assign_copy(&mut after, used)?;
+        // The blocks that have something new to hand on.
+        let mut pending = self.using(used)?;
         for _ in 0..kMaxSlotFlowSweeps {
             let mut changed = false;
             let mut edges = self.entered.iter().peekable();
             for b in 0..self.blocks {
                 while edges.next_if(|edge| (edge.0 as usize) < b).is_some() {}
-                if !self.state.blocks_[b].reachable {
+                if !std::mem::replace(&mut pending[b], false) || !self.state.blocks_[b].reachable {
                     continue;
                 }
                 changed |= add_bits(&mut after[self.row(b)], &before[self.row(b)]);
                 let out = &after[self.row(b)];
                 let ends = self.state.succ_first_[b]..self.state.succ_first_[b + 1];
-                for k in ends {
-                    let to = self.state.succs_[k as usize] as usize;
-                    changed |= add_bits(&mut before[self.row(to)], out);
-                }
-                while let Some(edge) = edges.next_if(|edge| edge.0 as usize == b) {
-                    changed |= add_bits(&mut before[self.row(edge.1 as usize)], out);
+                let next = ends.map(|k| self.state.succs_[k as usize]);
+                let pads = std::iter::from_fn(|| edges.next_if(|edge| edge.0 as usize == b));
+                for to in next.chain(pads.map(|edge| edge.1)) {
+                    if add_bits(&mut before[self.row(to as usize)], out) {
+                        pending[to as usize] = true;
+                        changed = true;
+                    }
                 }
             }
             if !changed {
@@ -645,6 +636,57 @@ impl<'a> Sharing<'a> {
         Ok((before, after))
     }
 
+    /// What the slots that each block names meet if every one escapes: all
+    /// that some path has reached at its end.
+    fn meets_reached(&self, named: &[u64]) -> Result<Vec<u64>, BadAlloc> {
+        let words = self.words;
+        let mut reached = Vec::new();
+        vector::assign_copy(&mut reached, named)?;
+        let mut pending = self.using(named)?;
+        let mut again = true;
+        while again {
+            again = false;
+            let mut edges = self.entered.iter().peekable();
+            for b in 0..self.blocks {
+                while edges.next_if(|edge| (edge.0 as usize) < b).is_some() {}
+                if !std::mem::replace(&mut pending[b], false) {
+                    continue;
+                }
+                let next = self.state.succ_first_[b]..self.state.succ_first_[b + 1];
+                let next = next.map(|k| self.state.succs_[k as usize]);
+                let pads = std::iter::from_fn(|| edges.next_if(|edge| edge.0 as usize == b));
+                for to in next.chain(pads.map(|edge| edge.1)) {
+                    let mut grew = false;
+                    for w in 0..words {
+                        let from = reached[b * words + w];
+                        let to = &mut reached[to as usize * words + w];
+                        grew |= from & !*to != 0;
+                        *to |= from;
+                    }
+                    if grew {
+                        pending[to as usize] = true;
+                        again |= to as usize <= b;
+                    }
+                }
+            }
+        }
+        let mut meets = rows(self.candidates.len() * words)?;
+        for b in 0..self.blocks {
+            each_bit(&named[self.row(b)], |c| {
+                add_bits(&mut meets[self.row(c)], &reached[self.row(b)]);
+            });
+        }
+        Ok(meets)
+    }
+
+    /// The blocks whose row in `used` has a slot.
+    fn using(&self, used: &[u64]) -> Result<Vec<bool>, BadAlloc> {
+        let mut using = Vec::new();
+        vector::reserve(&mut using, self.blocks)?;
+        using.extend((used.chunks_exact(self.words)).map(|row| row.iter().any(|&w| w != 0)));
+        Ok(using)
+    }
+
     /// The slots whose value is still read, at the start and at the end of each
     /// block. One that escapes always is.
     fn live(&self, events: &Events) -> Result<(Vec<u64>, Vec<u64>), BadAlloc> {
@@ -654,9 +696,6 @@ impl<'a> Sharing<'a> {
         }
         let mut after = Vec::new();
         vector::assign_copy(&mut after, &before)?;
-        if !self.has_nonescaping {
-            return Ok((before, after));
-        }
         let mut live = rows(self.words)?;
         for _ in 0..kMaxSlotFlowSweeps {
             let mut changed = false;
@@ -707,15 +746,10 @@ impl<'a> Sharing<'a> {
                 let live = live_in[base + w] | live_out[base + w];
                 *held = (reached_out[base + w] & live) | named[base + w];
             }
-            for (w, &word) in named[self.row(b)].iter().enumerate() {
-                let mut left = word;
-                while left != 0 {
-                    let c = w * 64 + left.trailing_zeros() as usize;
-                    add_bits(&mut meets[self.row(c)], &held);
-                    left &= left - 1;
-                }
-            }
-            if self.has_nonescaping && events.blocks[b].0 != events.blocks[b].1 {
+            each_bit(&named[self.row(b)], |c| {
+                add_bits(&mut meets[self.row(c)], &held);
+            });
+            if events.blocks[b].0 != events.blocks[b].1 {
                 held.copy_from_slice(&reached_in[self.row(b)]);
                 add_bits(&mut held, &named[self.row(b)]);
                 live.copy_from_slice(&live_out[self.row(b)]);
@@ -834,17 +868,21 @@ pub fn share_frame_slots(
         return Ok(());
     };
     let named = sharing.named()?;
-    let mut used = Vec::new();
-    vector::assign_copy(&mut used, &named)?;
-    let events = sharing.events(&mut used)?;
-    let (reached_in, reached_out) = sharing.reached(&used)?;
-    let (live_in, live_out) = sharing.live(&events)?;
-    let meets = sharing.meets(
-        &named,
-        &events,
-        (&reached_in, &reached_out),
-        (&live_in, &live_out),
-    )?;
+    let meets = if sharing.has_nonescaping {
+        let mut used = Vec::new();
+        vector::assign_copy(&mut used, &named)?;
+        let events = sharing.events(&mut used)?;
+        let (reached_in, reached_out) = sharing.reached(&used)?;
+        let (live_in, live_out) = sharing.live(&events)?;
+        sharing.meets(
+            &named,
+            &events,
+            (&reached_in, &reached_out),
+            (&live_in, &live_out),
+        )?
+    } else {
+        sharing.meets_reached(&named)?
+    };
     let (joined, groups) = sharing.groups(&meets)?;
     let candidates = &sharing.candidates;
     if groups == candidates.len() {

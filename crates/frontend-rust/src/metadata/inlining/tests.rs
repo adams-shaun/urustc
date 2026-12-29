@@ -10,7 +10,10 @@ fn one() -> u32 { 1 }
 fn two() -> u32 { one() + one() }
 const PAIR: (u32, u32) = (3, 4);
 fn three() -> u32 { let more = |n: u32| n + 1; more(2) }
-fn main() { let _ = (two(), three(), PAIR); }
+fn pass<F: Fn(u32) -> u32>(f: F) -> F { f }
+fn keep() { pass(|n| n + 2); }
+fn four() { keep() }
+fn main() { let _ = (two(), three(), four(), PAIR); }
 ";
 
 #[test]
@@ -59,8 +62,12 @@ fn only_a_body_that_can_be_expanded_is_worth_another_encoding() {
     let function = |wanted: &str| {
         first(&|kind, name| matches!(kind, BodyKind::Function { .. }) && name == wanted)
     };
-    let closure = bodies.bodies.iter().position(|body| body.closure != NONE);
-    let closure = closure.expect("a closure") as u32;
+    let closure = |owner: &str| {
+        let found = bodies.bodies.iter().position(|body| {
+            body.closure != NONE && k.name(k.defs[body.def as usize].name) == owner
+        });
+        found.expect("a closure") as u32
+    };
     let initializer = first(&|kind, _| matches!(kind, BodyKind::Initializer(_)));
     let into = Expanded::default();
     let request = Request {
@@ -72,12 +79,14 @@ fn only_a_body_that_can_be_expanded_is_worth_another_encoding() {
     };
     let expected = |_: &crate::types::Typed, at: usize| {
         let at = at as u32;
-        at == function("one") || at == function("three")
+        at == function("one") || at == function("three") || at == function("four")
     };
     let mut expansion = Expansion::new((k, &mut typed), (&bodies, &into), request, expected);
     assert!(into.get(function("one")).is_some());
     assert!(into.get(function("three")).is_some());
-    assert!(into.get(closure).is_some());
+    assert!(into.get(closure("three")).is_some());
+    // Its type is in the body of `four` now.
+    assert!(into.get(closure("keep")).is_some());
     assert!(!expansion.catch_up(&mut typed));
     // The encoder asks for it as for any body, and writes it as it is.
     assert!(into.get(initializer).is_none());

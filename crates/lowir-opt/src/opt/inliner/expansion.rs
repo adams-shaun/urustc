@@ -984,6 +984,7 @@ struct InlineWaveRunner<'a> {
     folded_entries_: Vec<FoldedEntry>,
     folded_constants_: Vec<FoldedConstant>,
     folded_index_: std::collections::HashMap<(u32, u32, u64), Vec<u32>>,
+    uncut_: cuts::Uncuts,
     original_: NullableOwned<FunctionBody>,
     original_count_: u32,
     recursive_budget_: u32,
@@ -1136,6 +1137,7 @@ impl<'a> InlineWaveRunner<'a> {
             folded_entries_: Vec::new(),
             folded_constants_: Vec::new(),
             folded_index_: std::collections::HashMap::new(),
+            uncut_: Default::default(),
             original_: NullableOwned::default(),
             original_count_: 0,
             recursive_budget_: 0,
@@ -1739,6 +1741,8 @@ impl<'a> InlineWaveRunner<'a> {
             || self.options_.minimize_size
             || (m.flags & (SF_NO_INLINE.0 | SF_REPLACEABLE.0)) != 0
             || shape.r#unsafe
+            // (A cut keeps a return that no call and no handler is before.)
+            || (shape.eh && !shape.fast_return)
             || (handler_code && shape.unwinds)
             || (call.result != kNoId && !inline_return_type(call.r#type))
         {
@@ -1794,6 +1798,10 @@ impl<'a> InlineWaveRunner<'a> {
         } else {
             ordinary_cap
         };
+        let way = (cap, first_iteration);
+        if source.is_none() && self.is_uncut(g, way) {
+            return Ok(false);
+        }
         let theirs;
         let body = match source {
             None => {
@@ -1812,9 +1820,13 @@ impl<'a> InlineWaveRunner<'a> {
                 && !self.options_.minimize_size
                 && !indirect_result
                 && !shape.eh,
-        )) || partial.size > cap
-            || (shape.allocates && partial.size > kPartialAllocatingCap)
-        {
+        )) {
+            if source.is_none() {
+                self.note_uncut(g, way);
+            }
+            return Ok(false);
+        }
+        if partial.size > cap || (shape.allocates && partial.size > kPartialAllocatingCap) {
             return Ok(false);
         }
         let fast_guard = self.options_.level >= 3
@@ -2836,6 +2848,7 @@ impl<'a> InlineWaveRunner<'a> {
         build_call_graph(self.program_, &mut graph, self.source_required_, threads)?;
         self.calls_in_ = mem::take(&mut graph.calls_in);
         self.graph_ = Arc::new(graph);
+        self.expect_cuts();
         if !self.source_required_ {
             crate::compat::cpp_try!(vector::assign(
                 &mut self.folded_failures_,
@@ -2897,6 +2910,7 @@ impl<'a> InlineWaveRunner<'a> {
 
     fn visit(&mut self, f: usize) -> Result<(), BadAlloc> {
         let caller = self.graph_.functions[f];
+        self.uncut_.forget(f);
         // Only callers with direct targets need a CFG and loop analysis.
         // The ordinary wave still simplifies leaves and infers readonly.
         let changed = self.has_sites(f) && self.process(caller)?;
@@ -3047,6 +3061,8 @@ pub fn run_source_inline_wave(
 mod call_expansion;
 #[path = "expansion/counts.rs"]
 mod counts;
+#[path = "expansion/cuts.rs"]
+mod cuts;
 #[path = "expansion/fold_cache.rs"]
 mod fold_cache;
 #[path = "expansion/side_by_side.rs"]

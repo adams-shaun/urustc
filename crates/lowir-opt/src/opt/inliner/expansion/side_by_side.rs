@@ -164,6 +164,11 @@ impl Ahead {
         locked(&self.wave.folds[f as usize])
     }
 
+    /// Whether the wave visits `f` before the task's caller.
+    pub(super) fn is_past(&self, f: u32) -> bool {
+        self.place(f) < self.own
+    }
+
     /// Whether the shape of `f` is known: a caller that comes later has the
     /// one from before the wave.
     pub(super) fn knows(&self, f: u32) -> bool {
@@ -482,6 +487,7 @@ impl InlineWaveRunner<'_> {
             own.graph_ = Arc::clone(&graph);
             own.notes_removed_ = true;
             own.ahead_ = Some(Ahead::new(Arc::clone(wave)));
+            own.expect_cuts();
             let mut since_drain = 0u32;
             let mut run_one = |own: &mut InlineWaveRunner<'_>, task: usize| {
                 let outcome = own.try_task(wave, task);
