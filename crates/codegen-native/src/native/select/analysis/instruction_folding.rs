@@ -725,11 +725,24 @@ impl<'i, 't, 'a> FoldCtx<'i, 't, 'a> {
             && (inst.r#type.kind() == TypeKind::F32 || inst.r#type.kind() == TypeKind::F64);
         let jump_target =
             self.level >= 1 && user.op == Opcode::IndirectJump && left && inst.r#type.is_pointer();
+        // A load of a floating number clears the rest of its register.
+        let lowest_lane = self.level >= 1
+            && cls == VClass::Xmm
+            && user.op == Opcode::Vector
+            && match VectorOp(user.sub) {
+                VectorOp::Fromf32 => inst.r#type.kind() == TypeKind::F32,
+                VectorOp::Fromf64 => inst.r#type.kind() == TypeKind::F64,
+                _ => false,
+            };
         if inst.op != Opcode::Load
             || inst.flags & IF_VOLATILE != 0
-            || (cls != VClass::Gpr && !floating)
+            || (cls != VClass::Gpr && !floating && !lowest_lane)
             || left == right
-            || (user.r#type != inst.r#type && !branch_test && !retyped && !jump_target)
+            || (user.r#type != inst.r#type
+                && !branch_test
+                && !retyped
+                && !jump_target
+                && !lowest_lane)
         {
             return Ok(());
         }
@@ -739,7 +752,8 @@ impl<'i, 't, 'a> FoldCtx<'i, 't, 'a> {
         if k == TypeKind::I1 && (user.op != Opcode::Branch || user.ops[0] != myself) {
             return Ok(());
         }
-        let mut ok = (branch_test && k != TypeKind::I128 && !floating) || jump_target;
+        let mut ok =
+            (branch_test && k != TypeKind::I128 && !floating) || jump_target || lowest_lane;
         if floating {
             let pred = ComparePredicate(user.sub);
             let swapped = pred == ComparePredicate::Lt

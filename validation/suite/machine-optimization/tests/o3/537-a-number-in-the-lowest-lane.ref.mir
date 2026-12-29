@@ -1,0 +1,166 @@
+machine_ir x86_64 linux
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+global @in
+  storage data
+  item f32 1.0f
+  item f32 2.0f
+  item f32 3.0f
+  item f32 4.0f
+
+function @loaded
+  abi
+    param %to -> rdi : ptr
+    param %x -> rsi : ptr
+    param %y -> rdx : ptr
+    return void -> void
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    fmov.f64 xmm0, [rsi]
+    fmov.f64 xmm1, [rdx]
+    vector.addps xmm0, xmm0, xmm1
+    fmov.f64 [rdi], xmm0
+    ret
+
+function @given
+  abi
+    param %to -> rdi : ptr
+    param %x -> xmm0 : f64
+    return void -> void
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    vector.fromf64 xmm0, xmm0
+    fmov.v128 [rdi], xmm0
+    ret
+
+function @paired
+  abi
+    param %to -> rdi : ptr
+    param %x -> xmm0 : f32
+    param %y -> xmm1 : f32
+    param %z -> rsi : ptr
+    return void -> void
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    vector.unpcklps xmm0, xmm0, xmm1
+    fmov.f64 xmm1, [rsi]
+    vector.mulps xmm0, xmm0, xmm1
+    fmov.f64 [rdi], xmm0
+    ret
+
+function @paired_whole
+  abi
+    param %to -> rdi : ptr
+    param %x -> xmm0 : f32
+    param %y -> xmm1 : f32
+    return void -> void
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    vector.fromf32 xmm0, xmm0
+    vector.fromf32 xmm1, xmm1
+    vector.unpcklps xmm0, xmm0, xmm1
+    vector.addps xmm0, xmm0, xmm0
+    fmov.v128 [rdi], xmm0
+    ret
+
+function @upper
+  abi
+    param %x -> rdi : ptr
+    return f64 -> xmm0
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    fmov.v128 xmm0, [rdi]
+    vector.addpd xmm0, xmm0, xmm0
+    ret xmm0
+
+function @main
+  abi
+    return i32 -> rax
+  frame
+    stack_size 64
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx r14 r15
+    slot $out -> [rbp-32] : obj<16x16>
+    slot $two -> [rbp-8] : obj<8x8>
+
+  block ^entry
+    lea rdi, [rbp-8]
+    lea rsi, @in
+    lea rdx, @in+8
+    call @loaded [args=(rdx,rsi,rdi)]
+    fmov.f32 xmm0, [rbp-8]
+    fmov.f32 xmm1, [rbp-4]
+    feq.f32 rax, xmm0, 4.0f
+    feq.f32 rcx, xmm1, 6.0f
+    zext.i32 rbx, rax
+    and.i32 rbx, rcx
+    lea rdi, @in
+    call @upper [args=(rdi)]
+    lea rdi, [rbp-32]
+    call @given [args=(rdi,xmm0)]
+    mov rax, 0
+    cmp.i64 [rbp-32], 0
+    setne rax
+    mov rcx, 0
+    cmp.i64 [rbp-24], 0
+    sete rcx
+    zext.i32 r14, rax
+    and.i32 r14, rcx
+    lea rdi, [rbp-8]
+    lea rsi, @in+8
+    fmov.f32 xmm0, 5.0f
+    fmov.f32 xmm1, 7.0f
+    call @paired [args=(rsi,rdi,xmm0,xmm1)]
+    fmov.f32 xmm0, [rbp-8]
+    fmov.f32 xmm1, [rbp-4]
+    feq.f32 rax, xmm0, 15.0f
+    feq.f32 rcx, xmm1, 28.0f
+    zext.i32 r15, rax
+    and.i32 r15, rcx
+    lea rdi, [rbp-32]
+    fmov.f32 xmm0, 5.0f
+    fmov.f32 xmm1, 7.0f
+    call @paired_whole [args=(rdi,xmm0,xmm1)]
+    fmov.f32 xmm0, [rbp-32]
+    feq.f32 rax, xmm0, 1e+01f
+    mov rcx, 0
+    cmp.i64 [rbp-24], 0
+    sete rcx
+    and.i32 rax, rcx
+    and.i32 rbx, r14
+    and.i32 r15, rax
+    zext.i32 rax, rbx
+    and.i32 rax, r15
+    xor.i32 rax, 1
+    ret rax

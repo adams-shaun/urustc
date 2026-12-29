@@ -208,6 +208,12 @@ destination in memory, in every width. Where a narrow part of a wider value is
 stored, a shift to the right brings in bits that lie above that part, so it
 stays in a register (`from_above`).
 
+In `537-a-number-in-the-lowest-lane` at O3, `fromf32` and `fromf64` promise that
+the other lanes are zero. MOVSS and MOVSD clear them when they load from memory,
+but not when they copy a register. So a number that is loaded needs one
+instruction, and one in a register has to be cleared first (`given`). Leave that
+out if only the lower half of the result is read in the end (`paired`).
+
 In `523-register-assembly` at O3, all operands of the assembly blocks are in
 registers. Put each input into the register that its constraint names, as one
 parallel move, and store each result from its register straight to its place.

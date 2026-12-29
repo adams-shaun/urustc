@@ -1,0 +1,17 @@
+# explicit-outcomes
+
+# Two of three numbers are computed together, the third one alone.
+count(/vector mulps/) == 1 in @along
+count(/vector addps/) == 1 in @along
+count(/load f64 /) == 2 in @along
+count(/store f64 /) == 1 in @along
+count(/binary mul f32 /) == 1 in @along
+# The four of five that do the same.
+count(/vector psllwi %[a-z0-9]+, 1/) == 1 in @shifted
+none(/binary shl/) in @shifted
+count(/binary add u16 /) == 1 in @shifted
+# Each number is loaded as it was stored.
+none(/load f64 /) in @just_written
+none(/vector (mulps|subps)/) in @unlike
+# The two stores have to keep their order with the loads.
+count(/store i32 /) == 2 in @one_by_one

@@ -1,0 +1,9 @@
+# explicit-outcomes
+
+# The load does it all.
+count(/\bfmov\.f64 xmm\d+, \[/) == 2 in @loaded
+none(/\bvector\.fromf64 /) in @loaded
+none(/\bvector\.fromf(32|64) /) in @paired
+# All sixteen bytes are stored.
+count(/\bvector\.fromf64 /) == 1 in @given
+count(/\bvector\.fromf32 /) == 2 in @paired_whole

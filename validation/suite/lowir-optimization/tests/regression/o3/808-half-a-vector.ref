@@ -1,0 +1,315 @@
+global @a : obj<64x8> = zero
+global @b : obj<64x8> = zero
+
+function @along(%to : ptr, %x : ptr, %y : ptr, %k : f32) -> void [no_inline=yes] {
+  block ^entry:
+    %p2 = index f32 %x, 2
+    %u2 = load f32 %p2
+    %q2 = index f32 %y, 2
+    %v2 = load f32 %q2
+    %m2 = binary mul f32 %k, %v2
+    %s2 = binary add f32 %u2, %m2
+    %t7 = load f64 %x
+    %t8 = vector fromf64 %t7
+    %t9 = vector fromf32 %k
+    %t10 = vector pshufd %t9, 0
+    %t11 = load f64 %y
+    %t12 = vector fromf64 %t11
+    %t13 = vector mulps %t10, %t12
+    %t14 = vector addps %t8, %t13
+    %t15 = vector tof64 %t14
+    store f64 %t15, %to
+    %r2 = index f32 %to, 2
+    store f32 %s2, %r2
+    return void
+}
+function @shifted(%x : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    %u0 = load u16 %x
+    %s0 = binary add u16 %u0, 1
+    store u16 %s0, %x
+    %p1 = index u16 %x, 1
+    %t4 = load f64 %p1
+    %t5 = vector fromf64 %t4
+    %t6 = vector psllwi %t5, 1
+    %t7 = vector tof64 %t6
+    store f64 %t7, %p1
+    return void
+}
+function @just_written(%to : ptr, %x : ptr, %other : ptr, %k : f32) -> void [no_inline=yes] {
+  block ^entry:
+    %p1 = index f32 %x, 1
+    store f32 %k, %p1
+    store f32 1f, %other
+    %v0 = load f32 %x
+    %m0 = binary mul f32 %v0, 3f
+    %v1 = load f32 %p1
+    %m1 = binary mul f32 %v1, 3f
+    %t6 = vector fromf32 %m0
+    %t7 = vector fromf32 %m1
+    %t8 = vector unpcklps %t6, %t7
+    %t9 = vector tof64 %t8
+    store f64 %t9, %to
+    return void
+}
+function @unlike(%to : ptr, %x : ptr, %k : f32) -> void [no_inline=yes] {
+  block ^entry:
+    %v0 = load f32 %x
+    %m0 = binary mul f32 %k, %v0
+    %q1 = index f32 %x, 1
+    %v1 = load f32 %q1
+    %m1 = binary sub f32 %v1, %k
+    %t6 = vector fromf32 %m0
+    %t7 = vector fromf32 %m1
+    %t8 = vector unpcklps %t6, %t7
+    %t9 = vector tof64 %t8
+    store f64 %t9, %to
+    return void
+}
+function @one_by_one(%to : ptr, %x : ptr, %y : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    %v0 = load i32 %x
+    %u0 = load i32 %y
+    %m0 = binary xor i32 %v0, %u0
+    store i32 %m0, %to
+    %q1 = index i32 %x, 1
+    %v1 = load i32 %q1
+    %w1 = index i32 %y, 1
+    %u1 = load i32 %w1
+    %m1 = binary xor i32 %v1, %u1
+    %r1 = index i32 %to, 1
+    store i32 %m1, %r1
+    return void
+}
+function @fill() -> void [no_inline=yes] {
+  block ^entry:
+    %a = addr @a
+    %b = addr @b
+    store f32 0.5f, %a
+    store u32 0, %b
+    %t3 = index f32 %a, 1
+    store f32 1.5f, %t3
+    %t4 = index u32 %b, 1
+    store u32 40503, %t4
+    %t5 = index f32 %a, 2
+    store f32 2.5f, %t5
+    %t6 = index u32 %b, 2
+    store u32 81006, %t6
+    %t7 = index f32 %a, 3
+    store f32 3.5f, %t7
+    %t8 = index u32 %b, 3
+    store u32 121509, %t8
+    %t9 = index f32 %a, 4
+    store f32 4.5f, %t9
+    %t10 = index u32 %b, 4
+    store u32 162012, %t10
+    %t11 = index f32 %a, 5
+    store f32 5.5f, %t11
+    %t12 = index u32 %b, 5
+    store u32 202515, %t12
+    %t13 = index f32 %a, 6
+    store f32 6.5f, %t13
+    %t14 = index u32 %b, 6
+    store u32 243018, %t14
+    %t15 = index f32 %a, 7
+    store f32 7.5f, %t15
+    %t16 = index u32 %b, 7
+    store u32 283521, %t16
+    %t17 = index f32 %a, 8
+    store f32 8.5f, %t17
+    %t18 = index u32 %b, 8
+    store u32 324024, %t18
+    %t19 = index f32 %a, 9
+    store f32 9.5f, %t19
+    %t20 = index u32 %b, 9
+    store u32 364527, %t20
+    %t21 = index f32 %a, 10
+    store f32 10.5f, %t21
+    %t22 = index u32 %b, 10
+    store u32 405030, %t22
+    %t23 = index f32 %a, 11
+    store f32 11.5f, %t23
+    %t24 = index u32 %b, 11
+    store u32 445533, %t24
+    %t25 = index f32 %a, 12
+    store f32 12.5f, %t25
+    %t26 = index u32 %b, 12
+    store u32 486036, %t26
+    %t27 = index f32 %a, 13
+    store f32 13.5f, %t27
+    %t28 = index u32 %b, 13
+    store u32 526539, %t28
+    %t29 = index f32 %a, 14
+    store f32 14.5f, %t29
+    %t30 = index u32 %b, 14
+    store u32 567042, %t30
+    %t31 = index f32 %a, 15
+    store f32 15.5f, %t31
+    %t32 = index u32 %b, 15
+    store u32 607545, %t32
+    return void
+}
+function @hash() -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = copy i64 1099511628211
+    %a = addr @a
+    %t3 = load i64 %a
+    %t4 = binary xor i64 %t3, 7
+    %t5 = binary mul i64 %t4, %t1
+    %t6 = index i64 %a, 1
+    %t7 = load i64 %t6
+    %t8 = binary xor i64 %t5, %t7
+    %t9 = binary mul i64 %t8, %t1
+    %t10 = index i64 %a, 2
+    %t11 = load i64 %t10
+    %t12 = binary xor i64 %t9, %t11
+    %t13 = binary mul i64 %t12, %t1
+    %t14 = index i64 %a, 3
+    %t15 = load i64 %t14
+    %t16 = binary xor i64 %t13, %t15
+    %t17 = binary mul i64 %t16, %t1
+    %t18 = index i64 %a, 4
+    %t19 = load i64 %t18
+    %t20 = binary xor i64 %t17, %t19
+    %t21 = binary mul i64 %t20, %t1
+    %t22 = index i64 %a, 5
+    %t23 = load i64 %t22
+    %t24 = binary xor i64 %t21, %t23
+    %t25 = binary mul i64 %t24, %t1
+    %t26 = index i64 %a, 6
+    %t27 = load i64 %t26
+    %t28 = binary xor i64 %t25, %t27
+    %t29 = binary mul i64 %t28, %t1
+    %t30 = index i64 %a, 7
+    %t31 = load i64 %t30
+    %t32 = binary xor i64 %t29, %t31
+    %t33 = binary mul i64 %t32, %t1
+    %t34 = index i64 %a, 8
+    %t35 = load i64 %t34
+    %t36 = binary xor i64 %t33, %t35
+    %t37 = binary mul i64 %t36, %t1
+    %t38 = index i64 %a, 9
+    %t39 = load i64 %t38
+    %t40 = binary xor i64 %t37, %t39
+    %t41 = binary mul i64 %t40, %t1
+    %t42 = index i64 %a, 10
+    %t43 = load i64 %t42
+    %t44 = binary xor i64 %t41, %t43
+    %t45 = binary mul i64 %t44, %t1
+    %t46 = index i64 %a, 11
+    %t47 = load i64 %t46
+    %t48 = binary xor i64 %t45, %t47
+    %t49 = binary mul i64 %t48, %t1
+    %t50 = index i64 %a, 12
+    %t51 = load i64 %t50
+    %t52 = binary xor i64 %t49, %t51
+    %t53 = binary mul i64 %t52, %t1
+    %t54 = index i64 %a, 13
+    %t55 = load i64 %t54
+    %t56 = binary xor i64 %t53, %t55
+    %t57 = binary mul i64 %t56, %t1
+    %t58 = index i64 %a, 14
+    %t59 = load i64 %t58
+    %t60 = binary xor i64 %t57, %t59
+    %t61 = binary mul i64 %t60, %t1
+    %t62 = index i64 %a, 15
+    %t63 = load i64 %t62
+    %t64 = binary xor i64 %t61, %t63
+    %t65 = binary mul i64 %t64, %t1
+    return i64 %t65
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %a = addr @a
+    %a4 = index u8 %a, 16
+    %a8 = index u8 %a, 32
+    call void @fill()
+    call void @along(%a8, %a, %a4, 2.5f)
+    %h0 = call i64 @hash()
+    %t0 = cmp eq i64 %h0, 150064245106534631
+    branch %t0, ^c1, ^bad0
+
+  block ^bad0:
+    return i32 1
+
+  block ^c1:
+    call void @fill()
+    %a1 = index u8 %a, 4
+    call void @along(%a1, %a, %a4, -1.5f)
+    %h1 = call i64 @hash()
+    %t1 = cmp eq i64 %h1, -4984374495381427993
+    branch %t1, ^c2, ^bad1
+
+  block ^bad1:
+    return i32 2
+
+  block ^c2:
+    call void @fill()
+    %b = addr @b
+    call void @shifted(%b)
+    %h2 = call i64 @hash()
+    %t2 = cmp eq i64 %h2, 3365385716266825680
+    branch %t2, ^c3, ^bad2
+
+  block ^bad2:
+    return i32 3
+
+  block ^c3:
+    call void @fill()
+    %b1 = index u8 %b, 2
+    call void @shifted(%b1)
+    %h3 = call i64 @hash()
+    %t3 = cmp eq i64 %h3, 1677086726001390701
+    branch %t3, ^c4, ^bad3
+
+  block ^bad3:
+    return i32 4
+
+  block ^c4:
+    call void @fill()
+    call void @just_written(%a8, %a, %a4, 9f)
+    %h4 = call i64 @hash()
+    %t4 = cmp eq i64 %h4, -3059983408862730009
+    branch %t4, ^c5, ^bad4
+
+  block ^bad4:
+    return i32 5
+
+  block ^c5:
+    call void @fill()
+    call void @just_written(%a8, %a, %a, 9f)
+    %h5 = call i64 @hash()
+    %t5 = cmp eq i64 %h5, 5558056799031388391
+    branch %t5, ^c6, ^bad5
+
+  block ^bad5:
+    return i32 6
+
+  block ^c6:
+    call void @fill()
+    call void @unlike(%a8, %a, 2f)
+    %h6 = call i64 @hash()
+    %t6 = cmp eq i64 %h6, -3885517587316610841
+    branch %t6, ^c7, ^bad6
+
+  block ^bad6:
+    return i32 7
+
+  block ^c7:
+    call void @fill()
+    call void @one_by_one(%a, %b, %a4)
+    %h7 = call i64 @hash()
+    %t7 = cmp eq i64 %h7, -395544064459675417
+    branch %t7, ^c8, ^bad7
+
+  block ^bad7:
+    return i32 8
+
+  block ^c8:
+    call void @fill()
+    call void @one_by_one(%a1, %a, %b)
+    %h8 = call i64 @hash()
+    %t8 = cmp eq i64 %h8, 6280266831910082038
+    %t33 = select i32 %t8, 0, 9
+    return i32 %t33
+}

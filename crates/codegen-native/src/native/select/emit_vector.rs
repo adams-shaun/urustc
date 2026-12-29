@@ -20,6 +20,9 @@ fn test_cond(op: VectorOp) -> Cond {
     }
 }
 
+/// How many operations on pairs are followed to the one that stores the pair.
+const kLowerHalfSteps: u32 = 8;
+
 impl<'q> Selecting<'q> {
     /// The type of a vector operand. A zero has the same form for either.
     fn vector_type(&self, value: Value) -> Type {
@@ -201,10 +204,22 @@ impl<'q> Selecting<'q> {
             }
             if op == VectorOp::Unpcklps && from == VectorOp::Fromf32 {
                 // A pair's low qword holds the low dword of each operand.
-                let read = single_user(lanes);
-                return read.is_some_and(|read| {
-                    read.op == Opcode::Vector && VectorOp(read.sub) == VectorOp::Tof64
-                });
+                let mut read = single_user(lanes);
+                for _ in 0..kLowerHalfSteps {
+                    let Some(user) = read.filter(|user| user.op == Opcode::Vector) else {
+                        return false;
+                    };
+                    match VectorOp(user.sub) {
+                        VectorOp::Tof64 => return true,
+                        VectorOp::Addps
+                        | VectorOp::Subps
+                        | VectorOp::Mulps
+                        | VectorOp::Divps
+                        | VectorOp::Sqrtps => read = single_user(user),
+                        _ => return false,
+                    }
+                }
+                return false;
             }
             if op != VectorOp::Minps
                 && op != VectorOp::Minpd

@@ -1421,6 +1421,15 @@ bits. Start at the stores and follow the operands back, eight at a time. Results
 that are in a vector already need no load (`in_turn`). Before you move a load,
 look for a store in between that may write what it reads (`overlapping`).
 
+In `808-half-a-vector` (`tests/regression/o3`), only two neighbours of 32 bits do
+the same, as `x` and `y` of a point with three coordinates, or four of 16. Fill
+the lower half of a vector: load and store it as an `f64`, which moves eight
+bytes, with `fromf64` and `tof64` in between. Try the full width first. Among
+five neighbours, look for the four that agree (`shifted`). If one of the two was
+stored alone just before, load them one at a time (`just_written`): a load
+cannot take its bytes from two stores, and waits until both have reached the
+cache.
+
 In `759-rows-of-bytes`, a pixel is a word of four bytes, and each byte is widened
 to 16 bits before it is used. A byte of every fourth place is a row. Take a row
 out of two vectors of pixels with a mask or a shift and one pack, and interleave
