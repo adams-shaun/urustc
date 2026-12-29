@@ -913,6 +913,7 @@ impl<'c, 'a> Body<'c, 'a> {
             self.reify_item(node, (from, targs), sig, to)?;
         }
         self.adjust(node, AdjustKind::FunctionPointer, to);
+        self.region_reified(node, from);
         // A signature with region binders leaves a pending
         // obligation (fixture `text/accept-function-elision`).
         let sig = self.resolve(sig).unwrap_or(ty::NEVER);

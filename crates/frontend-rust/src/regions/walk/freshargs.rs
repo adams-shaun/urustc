@@ -8,6 +8,7 @@ use super::Walk;
 use crate::names::{DefKind, NONE};
 use crate::regions::graph::{Rg, Shared};
 use crate::regions::rty::{self, RTy};
+use crate::syntax::NodeId;
 use crate::types::traits::Lang;
 use crate::types::ty::{self, Region, TyKind};
 
@@ -128,10 +129,13 @@ impl Walk<'_, '_> {
         self.rx.rt.t.intern_list(&out)
     }
 
-    /// Annotation `template` with its `_` parts those of a value of type
-    /// `from` coerced to it: a function item or closure gives a pointer's
-    /// its signature's, a reference a raw pointer's its referent's.
-    pub(super) fn fill_holes(&mut self, template: RTy, from: RTy) -> RTy {
+    /// Annotation `template` with its `_` parts those of the value of `node`,
+    /// of type `from`, coerced to it: a function item or closure gives a
+    /// pointer's its signature's, a reference a raw pointer's its referent's.
+    pub(super) fn fill_holes(&mut self, template: RTy, from: RTy, node: NodeId) -> RTy {
+        if let Some(sig) = self.reified(node, from, self.rx.universe) {
+            return self.rx.rt.fill(template, sig);
+        }
         let rt = &self.rx.rt;
         let from = match (rt.kind(from), rt.kind(template)) {
             (
@@ -162,7 +166,7 @@ impl Walk<'_, '_> {
     /// The type of cast `node`: `target`, or the type that type checking
     /// gives the cast, with lifetimes of its own, where the two differ in
     /// more than lifetimes.
-    pub(super) fn inferred_cast(&mut self, node: crate::syntax::NodeId, target: RTy) -> RTy {
+    pub(super) fn inferred_cast(&mut self, node: NodeId, target: RTy) -> RTy {
         let own = self.node_type(node);
         if own == target || !self.rx.differs_beyond_regions(target, own) {
             return target;

@@ -154,6 +154,16 @@ to a function pointer type with the same signature. Check the cast as this
 coercion. It can rename a binder, choose a lifetime, or make a safe pointer
 `unsafe`.
 
+[A function that becomes a pointer or an object](../../validation/suite/rust-lifetimes/tests/spec/hosted-items-that-become-pointers/main.rs)
+still depends on what its signature implies: `&'a &'b ()` among the inputs
+makes `'b` outlive `'a`, and the pointer's type may choose lifetimes for which
+that is false. Require the signature to be well formed at the lifetimes that
+the pointer's type chooses. Require the clauses of associated types that it
+applies (`type Pair<'a, 'b: 'a>`) for all of the function's own lifetimes.
+Compare the pointer's type with the signature whose associated types have
+their values, since `F::Text<'a>` names no lifetime until it is `&'a str`. An
+array or a branch that joins two functions makes pointers of them too.
+
 Use typed borrow-place provenance to bound references into local storage.
 References into parameters' referents differ from references into the parameter
 variables themselves. Static storage and eligible promoted constants have

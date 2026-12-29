@@ -641,8 +641,9 @@ impl Rx<'_> {
         self.decls.items.insert(def, item);
     }
 
-    /// Whether signature `sig` applies an associated type to a type whose
-    /// well-formedness may need lifetimes ([`ItemDecl::applies`]).
+    /// Whether signature `sig` applies an associated type that declares
+    /// clauses of lifetimes, or to a type whose well-formedness may need
+    /// them ([`ItemDecl::applies`]).
     fn applies_formed(&self, sig: TyId) -> bool {
         let types = &self.typed.types;
         let mut seen = crate::names::FxSet::default();
@@ -651,8 +652,8 @@ impl Rx<'_> {
             if !seen.insert(t) {
                 continue;
             }
-            if let TyKind::Projection { targs, .. } = types.kind(t)
-                && types.list(targs).iter().any(|&t| self.may_require(t))
+            if let TyKind::Projection { .. } = types.kind(t)
+                && self.may_require(t)
             {
                 return true;
             }

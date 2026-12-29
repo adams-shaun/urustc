@@ -49,6 +49,7 @@ mod opening;
 mod promotion;
 mod range;
 mod rawaddr;
+mod reify;
 mod tryop;
 mod upvars;
 mod userself;
@@ -1189,7 +1190,7 @@ impl<'r, 'a> Walk<'r, 'a> {
                             self.reachable = false;
                             template
                         } else {
-                            let filled = self.fill_holes(template, v.ty);
+                            let filled = self.fill_holes(template, v.ty, init);
                             self.rx.require_wf(filled, ty_node.index());
                             let value = self.value_leaf(init);
                             self.note_coerced(value, filled);
@@ -1920,6 +1921,7 @@ impl<'r, 'a> Walk<'r, 'a> {
                     self.rx.universe += 1;
                     self.rx.relate(sig, target, Variance::Co, source);
                 }
+                self.reify(node, actual, target);
                 let at = self.moved_at(node, actual);
                 let from = self.rx.g.edges.len();
                 self.rx.relate_value_coerced(actual, target, at.index());
@@ -2222,7 +2224,9 @@ impl<'r, 'a> Walk<'r, 'a> {
                     };
                     match elem {
                         None if v.ty != NEVER => {
-                            let fresh = match self.element_reborrow(item, v.ty) {
+                            let pointer = self.joined_pointer(item);
+                            let whole = pointer.or_else(|| self.element_reborrow(item, v.ty));
+                            let fresh = match whole {
                                 Some(fresh) => {
                                     self.note_coerced(item, fresh);
                                     self.coerce(item, v, fresh, false);
@@ -2911,7 +2915,7 @@ impl<'r, 'a> Walk<'r, 'a> {
                 let from = self.rx.rt.freshen(v.ty, &mut || g.var());
                 self.rx.rt.fill(target, from)
             }
-            (true, _) => self.fill_holes(target, v.ty),
+            (true, _) => self.fill_holes(target, v.ty, value),
         };
         // Another type than the operand's is what type checking inferred
         // (`&x as _` where a `&dyn Tr<'a>` is expected).
@@ -2924,6 +2928,7 @@ impl<'r, 'a> Walk<'r, 'a> {
             (TyKind::FnItem { .. }, TyKind::Function { .. }) => {
                 // The item's reification is one more universe.
                 self.rx.universe += 1;
+                self.reify(value, v.ty, target);
                 self.rx.relate(v.ty, target, Variance::Co, value.index());
             }
             // A reference cast is its operand's coercion: the operand's

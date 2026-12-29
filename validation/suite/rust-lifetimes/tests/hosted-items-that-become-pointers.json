@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-items-that-become-pointers/main.rs",
+  "source_sha256": "be1da6e9aaf8613a09bbeeb32355bcae725d2d1d65ace54adfd06e43715d57ab",
+  "opponents": [
+    {
+      "cfg": "implied",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "own_clause",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "own_clause_called",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "named",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "inferred",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "joined",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "listed",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "as_object",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "[\"text\", \"text\", \"text\", \"text\", \"text\", \"text\"]\ntext\ntext\n"
+}

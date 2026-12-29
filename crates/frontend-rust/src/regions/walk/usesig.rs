@@ -19,13 +19,23 @@ impl Walk<'_, '_> {
     /// use's regions, the caller's lifetimes themselves. `None` without
     /// one, or when the arguments' regions do not match its slots.
     pub(super) fn use_sig(&mut self, node: NodeId, full: &[Rg], targs: ty::List) -> Option<RTy> {
+        let key = node_key(self.file, node.index()) | self.use_step;
+        self.keyed_sig(key, node, full, targs)
+    }
+
+    /// [`Walk::use_sig`] of the signature recorded under `key`.
+    pub(super) fn keyed_sig(
+        &mut self,
+        key: u64,
+        node: NodeId,
+        full: &[Rg],
+        targs: ty::List,
+    ) -> Option<RTy> {
         let typed = self.rx.typed;
-        let u = *typed
-            .use_sigs
-            .get(&(node_key(self.file, node.index()) | self.use_step))?;
+        let u = *typed.use_sigs.get(&key)?;
         let mut named: Vec<ty::TyId> = typed.types.list(u.params).to_vec();
         named.push(u.result);
-        let types = self.use_types(node, full, (targs, u.slots), &named)?;
+        let types = self.use_types(node, full, (targs, u.slots, u.whole), &named)?;
         let (&result, params) = types.split_last()?;
         Some(
             self.rx
@@ -48,24 +58,24 @@ impl Walk<'_, '_> {
             return Vec::new();
         };
         let named: Vec<ty::TyId> = u.sigs.iter().map(|s| s.1).collect();
-        let sigs = self.use_types(node, full, (targs, u.slots), &named);
+        let sigs = self.use_types(node, full, (targs, u.slots, false), &named);
         let at = u.sigs.iter().map(|s| s.0);
         at.zip(sigs.into_iter().flatten()).collect()
     }
 
     /// Types `named` type checking normalized at the use at `node`, opened
     /// as [`Walk::use_sig`]'s are; `count` is how many slots it gave the
-    /// type arguments `targs`.
+    /// type arguments `targs`, one for each `'static` too if `whole`.
     fn use_types(
         &mut self,
         node: NodeId,
         full: &[Rg],
-        (targs, count): (ty::List, u32),
+        (targs, count, whole): (ty::List, u32, bool),
         named: &[ty::TyId],
     ) -> Option<Vec<RTy>> {
         let typed = self.rx.typed;
         let mut slots: Vec<Rg> = Vec::new();
-        self.targ_slots(targs, &mut slots);
+        self.targ_slots(targs, whole, &mut slots);
         if slots.len() != count as usize {
             return None;
         }

@@ -23,14 +23,14 @@ use super::assocconst::ConstOwner;
 use super::body::{Body, PFact};
 use super::callable::Callable;
 use super::declregions::{ALIAS_EQUATIONS, RNode};
-use super::infer::T;
+use super::infer::{T, View};
 use super::opaqueneeds::Place;
 use super::regionfold::{RegionFold, fold_regions};
 use super::traits::TraitRef;
 use super::ty::{Binders, List, Region, Subst, TyId, TyKind};
 use crate::names::{Crate, DefKind, FxMap, Ns};
 use crate::regions::rty;
-use crate::syntax::{Kind, NodeId};
+use crate::syntax::{Ast, Kind, NodeId};
 
 impl Cx<'_> {
     /// Whether a body's recorded uses are read by the region check's
@@ -48,9 +48,10 @@ impl Cx<'_> {
     ///
     /// [`DeclProofs::slot_statics`]: super::declproof::DeclProofs::slot_statics
     fn label_targ(&mut self, (at, ty): (usize, TyId), depth: u32, next: &mut u32) -> TyId {
-        let keep = !(at < self.proofs.slot_statics
-            && !writes_argument(self.proofs.slot_written, at)
-            && fresh_statics(&self.out.types, ty));
+        let keep = !(self.proofs.slots_whole
+            || at < self.proofs.slot_statics
+                && !writes_argument(self.proofs.slot_written, at)
+                && fresh_statics(&self.out.types, ty));
         let labels = Labels {
             keep_static: keep,
             unbound: true,
@@ -489,6 +490,7 @@ impl Cx<'_> {
             result,
             is_unsafe,
             slots,
+            whole: self.proofs.slots_whole,
         })
     }
 
@@ -1015,6 +1017,8 @@ pub struct UseSig {
     pub is_unsafe: bool,
     /// The slots of the use's type arguments' regions.
     pub slots: u32,
+    /// Whether these are all of them, `'static` ones too.
+    pub whole: bool,
 }
 
 /// The callable bounds of an item's use whose signatures name projections
@@ -1048,6 +1052,10 @@ pub enum RegionUse {
     /// `let h = g`): only its signature normalized at the call's callee,
     /// the item's needs being its path's.
     Signature(T),
+    /// A value of a function item type made a pointer or an object: its
+    /// signature normalized there, under a key of its own
+    /// ([`STEP_REIFIED`]).
+    Reified(T),
     /// A value path to a generic function item whose only needs are its
     /// type arguments' ([`Body::path_needs`]).
     Args(T),
@@ -1149,6 +1157,22 @@ impl Body<'_, '_> {
         }
     }
 
+    /// Records that `item`, if of a function item type, becomes a pointer or
+    /// a callable object at `node`, where its signature names associated
+    /// types.
+    pub(super) fn region_reified(&mut self, node: NodeId, item: T) {
+        let View::FnItem(def, ..) = self.view(item) else {
+            return;
+        };
+        let types = &self.cx.out.types;
+        if self.cx.records_uses()
+            && let TyKind::FnItem { sig, .. } = types.kind(self.cx.out.def_ty[def as usize])
+            && (types.has_projections(sig) || types.has_trait_results(sig))
+        {
+            self.region_uses.push((node, RegionUse::Reified(item)));
+        }
+    }
+
     /// Records a use of associated constant `def` at `node` under the
     /// arguments `first..first + count` of [`Body::const_args`].
     pub(super) fn region_const(&mut self, node: NodeId, def: u32, first: u32, count: u32) {
@@ -1165,6 +1189,7 @@ impl Body<'_, '_> {
             RegionUse::Callee(callee)
             | RegionUse::Step(callee, _)
             | RegionUse::Signature(callee)
+            | RegionUse::Reified(callee)
             | RegionUse::Args(callee) => {
                 let ty = self.resolve(callee)?;
                 match self.cx.out.types.kind(ty) {
@@ -1402,13 +1427,17 @@ impl Body<'_, '_> {
             let callee = matches!(item, RegionUse::Callee(_) | RegionUse::Signature(_));
             let key = match item {
                 RegionUse::Step(_, k) => step_key(self.file, node.index(), k),
+                RegionUse::Reified(_) => reified_key(self.ast, self.file, node),
                 _ => crate::names::node_key(self.file, node.index()),
             };
             if callee || is_step(key) {
                 self.fresh_slots((key, node), def, &written);
             }
+            let value = matches!(item, RegionUse::Signature(_) | RegionUse::Reified(_));
+            self.cx.proofs.slots_whole = value;
             self.cx.record_use_signature(&env, key, (def, targs, sig));
-            if matches!(item, RegionUse::Signature(_)) {
+            self.cx.proofs.slots_whole = false;
+            if value {
                 continue;
             }
             let mut needs = (self.cx).record_item_needs(&env, key, (def, targs), (self.file, node));
@@ -1641,6 +1670,23 @@ pub const STEP_AWAIT: u8 = 0x7f;
 /// The step number of a `?`'s exit call (`from_residual`), above a
 /// receiver's steps.
 pub const STEP_RESIDUAL: u8 = 0x7e;
+
+/// The step number of a function item made a pointer
+/// ([`RegionUse::Reified`]), above a receiver's steps.
+pub const STEP_REIFIED: u8 = 0x7d;
+
+/// The key of a function item made a pointer at `node` of `file`, or at the
+/// block or group that gives its value.
+pub fn reified_key(ast: &Ast, file: u32, mut node: NodeId) -> u64 {
+    while let Kind::Group(inner)
+    | Kind::Block {
+        tail: Some(inner), ..
+    } = ast.node(node).kind
+    {
+        node = inner;
+    }
+    step_key(file, node.index(), STEP_REIFIED)
+}
 
 /// The key of overloaded receiver step `k`'s records at call `node` of
 /// `file` ([`RegionUse::Step`]): the node's key with the step above the

@@ -1375,7 +1375,7 @@ impl Cx<'_> {
     }
 
     /// Signature `sig`'s result and inputs.
-    fn condition_parts(&self, sig: TyId) -> Vec<TyId> {
+    pub(super) fn condition_parts(&self, sig: TyId) -> Vec<TyId> {
         match self.out.types.kind(sig) {
             TyKind::Function { params, result, .. } => {
                 let params = self.out.types.list(params).iter().copied();

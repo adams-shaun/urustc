@@ -171,19 +171,20 @@ impl Walk<'_, '_> {
         let key = node_key(self.file, node.index()) | self.use_step;
         if let Some(needs) = typed.use_needs.get(&key) {
             let mut slots = full.to_vec();
-            self.targ_slots(targs, &mut slots);
+            self.targ_slots(targs, false, &mut slots);
             self.replay_needs(node, needs, targs, &|n| slots.get(n).copied());
         }
         self.written.vars.clear();
     }
 
     /// Pushes the regions of type arguments `targs` that the typer labels
-    /// as a use's slots: a closure's environment and `'static` are none.
-    pub(super) fn targ_slots(&self, targs: ty::List, slots: &mut Vec<Rg>) {
+    /// as a use's slots: a closure's environment is none, nor is `'static`
+    /// but in a `whole` labelling ([`crate::types::UseSig::whole`]).
+    pub(super) fn targ_slots(&self, targs: ty::List, whole: bool, slots: &mut Vec<Rg>) {
         for &t in self.rx.rt.list(targs) {
             (self.rx.rt).visit_labeled(t, 0, &mut |r, depth| match r.as_bound() {
                 Some((d, _)) if d < depth => {}
-                _ if r == Region::STATIC => {}
+                _ if r == Region::STATIC && !whole => {}
                 _ => slots.extend(rty::rg(r)),
             });
         }

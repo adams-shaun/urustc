@@ -834,6 +834,11 @@ impl Body<'_, '_> {
             false => RegionUse::Unsize(x, y),
         };
         self.region_uses.push((node, item));
+        let mut x = x;
+        while let View::Reference(_, _, inner) = self.view(x) {
+            x = inner;
+        }
+        self.region_reified(node, x);
     }
 
     /// Whether `t` has open variables, all of them numeric.

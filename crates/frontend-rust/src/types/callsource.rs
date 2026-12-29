@@ -19,6 +19,7 @@
 
 use super::Typed;
 use super::body::Body;
+use super::declregions::RNode;
 use super::features::Feature;
 use super::infer::{Projection, T, View};
 use super::solve::Outcome;
@@ -382,7 +383,88 @@ impl super::Cx<'_> {
             let mut late = vec![None; self.out.types.binder_count(binders) as usize];
             self.relate(inputs, args, &[], &mut [], Some(&mut late));
         }
+        if holds && self.proofs.needs.is_some() {
+            self.applied_clause_needs(subject, raw);
+        }
         Some(holds)
+    }
+
+    /// Records what the associated types in the signature of `subject`, if
+    /// a function item, need of lifetimes (`type Out<'a, 'b: 'a>`) where the
+    /// item proves the callable goal over `goal`: for all of the item's own
+    /// lifetimes, the slots of a binder, as rustc normalizes the signature
+    /// below it. The values, which the goal's arguments meet, show none of
+    /// it.
+    fn applied_clause_needs(&mut self, subject: TyId, goal: &[TyId]) {
+        let TyKind::FnItem {
+            def, args, targs, ..
+        } = self.out.types.kind(subject)
+        else {
+            return;
+        };
+        if self.out.traits.families.is_empty() {
+            return;
+        }
+        let TyKind::FnItem { sig, .. } = self.out.types.kind(self.out.def_ty[def as usize]) else {
+            return;
+        };
+        let TyKind::Function { binders, .. } = self.out.types.kind(sig) else {
+            return;
+        };
+        if !self.out.types.has_projections(sig) {
+            return;
+        }
+        let regions = self.out.types.list(args).iter();
+        let regions: Vec<Region> = regions.map(|&raw| Region::from_raw(raw)).collect();
+        let types = self.out.types.list(targs).to_vec();
+        let first = self.out.types.slots_given(goal, []);
+        let own: Vec<Region> = (0..self.out.types.binder_count(binders))
+            .map(|i| Region::bound(super::quantified::QDEPTH, first + i))
+            .collect();
+        let mut pairs: Vec<(RNode, RNode)> = Vec::new();
+        for part in self.condition_parts(sig) {
+            let part = self.out.types.open_binder(part, &own);
+            let given = super::ty::Subst {
+                regions: Some(&regions),
+                types: &types,
+            };
+            let part = self.out.types.subst(part, given);
+            self.applied_pairs(part, &mut pairs);
+        }
+        for (long, short) in pairs {
+            self.need(long, short);
+        }
+    }
+
+    /// Pushes the outlives pairs that the declarations of the associated
+    /// types `ty` names need, but not what else of `ty` does.
+    fn applied_pairs(&mut self, ty: TyId, out: &mut Vec<(RNode, RNode)>) {
+        let (mut stack, mut seen) = (vec![ty], crate::names::FxSet::default());
+        while let Some(ty) = stack.pop() {
+            if !self.out.types.has_projections(ty) || !seen.insert(ty) {
+                continue;
+            }
+            match self.out.types.kind(ty) {
+                TyKind::Projection {
+                    def, args, targs, ..
+                } => {
+                    let types = self.out.types.list(targs).to_vec();
+                    if let Some(f) = self.out.traits.families.get(&def)
+                        && !f.outlives.is_empty()
+                    {
+                        let outlives = f.outlives.clone();
+                        let regions = self.out.types.list(args).iter();
+                        let regions: Vec<Region> =
+                            regions.map(|&raw| Region::from_raw(raw)).collect();
+                        self.predicate_pairs(&outlives, &regions, &types, 0, out);
+                    }
+                    stack.extend(types);
+                }
+                // (A binder within has lifetimes that nothing here chooses.)
+                TyKind::Function { .. } | TyKind::Dynamic { .. } => {}
+                _ => self.out.types.parts(ty, &mut stack),
+            }
+        }
     }
 }
 

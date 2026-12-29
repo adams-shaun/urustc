@@ -258,7 +258,14 @@ impl Walk<'_, '_> {
         };
         match self.callable_actual(a, kind) {
             Some(found) => {
-                let found = self.closure_aliased(a, found);
+                // (The lifetimes that the comparison chooses are the next
+                // universe's.)
+                self.item_clauses(a, source);
+                let (node, next) = (NodeId::from_index(source), self.rx.universe + 1);
+                let found = match self.reified(node, self.unreferenced(a), next) {
+                    Some(found) => found,
+                    None => self.closure_aliased(a, found),
+                };
                 self.rx.callable_eq(found, sig, source);
             }
             None => {
@@ -270,6 +277,30 @@ impl Walk<'_, '_> {
                 }
             }
         }
+    }
+
+    /// Requires what the signature of `subject`, if a function item, needs
+    /// where an object takes it ([`Rx::require_item_clauses`]).
+    ///
+    /// [`Rx::require_item_clauses`]: crate::regions::Rx::require_item_clauses
+    fn item_clauses(&mut self, subject: RTy, source: u32) {
+        if let TyKind::FnItem {
+            def, args, targs, ..
+        } = self.rx.rt.kind(self.unreferenced(subject))
+            && self.rx.item(def).applies
+        {
+            let args = self.rx.region_args(args);
+            let view = self.rx.fn_view(def, &args, targs);
+            self.rx.require_item_clauses(view, source);
+        }
+    }
+
+    /// The type that `ty`, a reference to one or more, refers to in the end.
+    fn unreferenced(&self, mut ty: RTy) -> RTy {
+        while let TyKind::Reference { referent, .. } = self.rx.rt.kind(ty) {
+            ty = referent;
+        }
+        ty
     }
 
     /// The strongest callable kind and signature object `object` gives a
@@ -318,11 +349,7 @@ impl Walk<'_, '_> {
     /// `|_: &'a u8| 7` as `dyn for<'b> Fn(&'b u8) -> u8`,
     /// `signature-slot-ownership/unowned-annotated-input`).
     fn closure_aliased(&mut self, subject: RTy, actual: RTy) -> RTy {
-        let mut t = subject;
-        while let TyKind::Reference { referent, .. } = self.rx.rt.kind(t) {
-            t = referent;
-        }
-        match self.rx.rt.kind(t) {
+        match self.rx.rt.kind(self.unreferenced(subject)) {
             TyKind::Closure { .. } => self.alias_universals(actual),
             _ => actual,
         }

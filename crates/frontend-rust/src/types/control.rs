@@ -890,11 +890,13 @@ impl Body<'_, '_> {
             (View::FnItem(_, sig, _), View::Function { .. }) => {
                 self.unify(node, sig, tb)?;
                 self.adjust(a, AdjustKind::FunctionPointer, tb);
+                self.region_reified(a, ta);
                 Ok(tb)
             }
             (View::Function { .. }, View::FnItem(_, sig, _)) => {
                 self.unify(node, sig, ta)?;
                 self.adjust(b, AdjustKind::FunctionPointer, ta);
+                self.region_reified(b, tb);
                 Ok(ta)
             }
             // Closures join a function pointer, a function item or each
@@ -916,11 +918,13 @@ impl Body<'_, '_> {
             (View::FnItem(_, sig, _), View::Closure(id)) => {
                 self.pointer_join(node, &[(b, id, tb)], sig)?;
                 self.adjust(a, AdjustKind::FunctionPointer, sig);
+                self.region_reified(a, ta);
                 Ok(sig)
             }
             (View::Closure(id), View::FnItem(_, sig, _)) => {
                 self.pointer_join(node, &[(a, id, ta)], sig)?;
                 self.adjust(b, AdjustKind::FunctionPointer, sig);
+                self.region_reified(b, tb);
                 Ok(sig)
             }
             _ => {
@@ -2552,6 +2556,7 @@ impl Body<'_, '_> {
         }
         if let View::FnItem(def, ..) = self.view(tv) {
             self.check_reified(value, def)?;
+            self.region_reified(value, tv);
         }
         // A function item cast to another target than a function pointer
         // is classified with the other pointer casts
@@ -2699,8 +2704,10 @@ impl Body<'_, '_> {
         self.unify(node, s1, s2)?;
         for &before in earlier {
             self.adjust(before, AdjustKind::FunctionPointer, s1);
+            self.region_reified(before, elem);
         }
         self.adjust(item, AdjustKind::FunctionPointer, s1);
+        self.region_reified(item, t);
         Ok(Some(s1))
     }
 

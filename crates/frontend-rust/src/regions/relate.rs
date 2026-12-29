@@ -353,8 +353,12 @@ impl Rx<'_> {
                 let view = self.fn_view(def, &args, targs);
                 // The pointer's type does not show what the item's
                 // signature needs.
-                if self.item(def).applies {
+                let applies = self.item(def).applies;
+                if applies {
                     self.require_applications(view, source);
+                }
+                if self.g.hosted {
+                    self.reify(view, b, applies, source);
                 }
                 self.relate(view, b, v, source);
             }
@@ -386,6 +390,57 @@ impl Rx<'_> {
             },
             _ => {}
         }
+    }
+
+    /// Requires what a function item's signature `view` states of lifetimes,
+    /// which pointer type `to` does not: a call of the pointer cannot prove
+    /// what the inputs imply. Toward a pointer without a binder, the item's
+    /// own lifetimes are chosen here, and its signature is well formed at
+    /// these. The clauses of associated types that it `applies` are asked for
+    /// all its lifetimes, as their values do not show them.
+    fn reify(&mut self, view: RTy, to: RTy, applies: bool, source: u32) {
+        let count = |this: &Self, ty: RTy| match this.rt.kind(ty) {
+            TyKind::Function { binders, .. } => Some(this.rt.t.binder_count(binders)),
+            _ => None,
+        };
+        let (Some(own), Some(bound)) = (count(self, view), count(self, to)) else {
+            return;
+        };
+        if own == 0 {
+            return self.require_wf(view, source);
+        }
+        if applies {
+            self.require_item_clauses(view, source);
+        }
+        if bound == 0 {
+            let view = self.opened(view, own, false);
+            self.require_wf(view, source);
+            self.relate(view, to, Variance::Co, source);
+        }
+    }
+
+    /// Requires the clauses of the associated types that a function item's
+    /// signature `view` applies for all of the item's own lifetimes: their
+    /// values do not show them, so nobody else asks (rustc normalizes the
+    /// signature below its binder).
+    pub(super) fn require_item_clauses(&mut self, view: RTy, source: u32) {
+        if let TyKind::Function { binders, .. } = self.rt.kind(view)
+            && !self.decls.families.is_empty()
+        {
+            let own = self.rt.t.binder_count(binders);
+            let view = self.opened(view, own, true);
+            self.require_applied_clauses(view, source);
+        }
+    }
+
+    /// Function type `ty` with its `own` lifetimes those of a new universe.
+    fn opened(&mut self, ty: RTy, own: u32, placeholders: bool) -> RTy {
+        self.universe += 1;
+        let universe = self.universe;
+        let map: Vec<Option<Rg>> = (0..own)
+            .map(|_| Some(self.g.hidden(universe, placeholders)))
+            .collect();
+        self.rt.open(ty, &map)
     }
 
     /// The region arguments of an item or aggregate type.

@@ -172,6 +172,10 @@ pub struct DeclProofs {
     /// The type arguments among them that keep theirs, as written
     /// ([`super::Fact::WrittenArgs`]).
     pub slot_written: u32,
+    /// Whether every region is a slot, `'static` ones too: the use is of an
+    /// item's value, whose path decided which are fresh
+    /// ([`super::UseSig::whole`]).
+    pub slots_whole: bool,
     /// Whether the next proof is a written projection's own trait
     /// application in its owner's raw environment: an assumption meets it
     /// only with the same family arguments (the reference: `for<'x>
@@ -251,7 +255,7 @@ pub struct DeclProofs {
 census!(DeclProofs {
     dropped: provisional auto_proved auto_top object_proved work;
     guarded: queue dispatch ready supers lang_supers lifetime_supers object_owes apart undecided self_supers header_uses impls_of stack cycles step
-        alias_proved alias_env alias_top needs site use_site annotation slot_statics slot_written
+        alias_proved alias_env alias_top needs site use_site annotation slot_statics slot_written slots_whole
         exact_families env field_outlives const_types const_lifetimes alias_self self_outlives
         trait_constraints implies_constraints asked_opaque unknown
         existentials owner closed_goal condition method_predicates probing assumed_free

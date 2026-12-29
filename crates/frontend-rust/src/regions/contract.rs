@@ -167,6 +167,33 @@ impl Rx<'_> {
     /// Requires the well-formedness of the associated types `ty` names,
     /// but nothing of what they stand for.
     pub(super) fn require_applications(&mut self, ty: RTy, source: u32) {
+        self.applications(ty, |this, t| this.require_wf(t, source));
+    }
+
+    /// Requires the clauses that the associated types `ty` names declare
+    /// (`type Out<'a, 'b: 'a>`), which their values rely on.
+    pub(super) fn require_applied_clauses(&mut self, ty: RTy, source: u32) {
+        self.applications(ty, |this, t| {
+            let TyKind::Projection {
+                def, args, targs, ..
+            } = this.rt.kind(t)
+            else {
+                return;
+            };
+            let raws = this.rt.list(args).to_vec();
+            let mut pairs = Vec::new();
+            this.family_pairs(def, &raws, targs, &mut pairs);
+            for (long, short) in pairs {
+                this.g.require(long, short, source);
+            }
+            for t in this.rt.list(targs).to_vec() {
+                this.require_applied_clauses(t, source);
+            }
+        });
+    }
+
+    /// Calls `each` for the outermost associated types that `ty` names.
+    fn applications(&mut self, ty: RTy, mut each: impl FnMut(&mut Self, RTy)) {
         let mut seen = FxSet::default();
         let mut stack = vec![ty];
         while let Some(t) = stack.pop() {
@@ -174,7 +201,7 @@ impl Rx<'_> {
                 continue;
             }
             match self.rt.kind(t) {
-                TyKind::Projection { .. } => self.require_wf(t, source),
+                TyKind::Projection { .. } => each(self, t),
                 TyKind::Tuple(items) | TyKind::Adt { targs: items, .. } => {
                     stack.extend_from_slice(self.rt.list(items));
                 }

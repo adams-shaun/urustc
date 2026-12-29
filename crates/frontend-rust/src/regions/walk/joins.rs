@@ -616,7 +616,10 @@ impl Walk<'_, '_> {
             }) =>
             {
                 let args = self.rx.region_args(args);
-                self.rx.fn_view(def, &args, targs)
+                match self.joined_pointer(at) {
+                    Some(pointer) => pointer,
+                    None => self.rx.fn_view(def, &args, targs),
+                }
             }
             _ => first,
         };
@@ -695,6 +698,7 @@ impl Walk<'_, '_> {
                 continue;
             }
             if seen.insert(ty, ()).is_none() {
+                self.reify(node, ty, joined);
                 match last == Some(at) {
                     true => self.rx.relate_value_coerced(ty, joined, node.index()),
                     false => self.relate_joined(node, ty, joined, coerces && !arms),
