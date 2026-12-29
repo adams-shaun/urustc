@@ -971,7 +971,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
     }
     /// A value whose only bit is `c` equals `c` if it is not zero.
     pub(super) fn only_bit_compare(&mut self, id: InstId) -> Result<bool, BadAlloc> {
-        let inst = *self.inst(id);
+        let inst = self.inst(id);
         let inverted = match ComparePredicate(inst.sub) {
             ComparePredicate::Eq => ComparePredicate::Ne,
             ComparePredicate::Ne => ComparePredicate::Eq,
@@ -984,10 +984,12 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         {
             return Ok(false);
         }
-        let bit = normalize_integer(
-            inst.r#type,
-            self.body().literals[inst.ops[1].index as usize],
-        );
+        let bit = self.body().literals[inst.ops[1].index as usize];
+        // Most tests are against zero.
+        if bit.low == 0 {
+            return Ok(false);
+        }
+        let bit = normalize_integer(inst.r#type, bit);
         let width = super::super::lowir_types_h::integer_bits(inst.r#type.kind());
         let bit = bit.low & (u64::MAX >> (64 - width));
         if !bit.is_power_of_two() || self.possible_bits(inst.ops[0], inst.r#type, 0) != bit {
@@ -1003,18 +1005,19 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
     /// The opposite of a byte that is 0 or 1, made as a truth value and widened
     /// again, is the byte with its lowest bit flipped.
     pub(super) fn flipped_truth(&mut self, id: InstId) -> Result<bool, BadAlloc> {
-        let inst = *self.inst(id);
+        let inst = self.inst(id);
         if ConvertOp(inst.sub) != ConvertOp::ZExt
             || !inst.r#type.is_integer()
             || inst.r#type.kind() == TypeKind::I128
         {
             return Ok(false);
         }
-        let Some(not) = (self.producer(inst.ops[0]))
+        let Some(not) = (self.producer_view(inst.ops[0]))
             .filter(|not| not.op == Opcode::Unary && UnaryOp(not.sub) == UnaryOp::Not)
         else {
             return Ok(false);
         };
+        let inst = *inst;
         let Some(cut) = (self.producer(not.ops[0]))
             .filter(|cut| cut.op == Opcode::Convert && ConvertOp(cut.sub) == ConvertOp::Trunc)
         else {

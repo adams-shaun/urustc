@@ -207,9 +207,9 @@ impl LoopMotion<'_, '_> {
         body: &FunctionBody,
         inst: &Instruction,
     ) -> bool {
-        if target_model_h::is_x86_64(target)
-            && (inst.op == Opcode::FusedMultiplyAdd
-                || inst.op == Opcode::Vector && !vector_is_baseline(VectorOp(inst.sub)))
+        if (inst.op == Opcode::FusedMultiplyAdd
+            || inst.op == Opcode::Vector && !vector_is_baseline(VectorOp(inst.sub)))
+            && target_model_h::is_x86_64(target)
         {
             return false;
         }
@@ -323,6 +323,12 @@ impl LoopMotion<'_, '_> {
             })
         }
     }
+    /// Whether `replaces_operand` can hold for `inst`.
+    #[inline(always)]
+    fn may_replace_operand(inst: &Instruction) -> bool {
+        matches!(inst.op, Opcode::Binary | Opcode::Unary | Opcode::Convert)
+            && inst.r#type.kind() != TypeKind::I128
+    }
     /// Whether an operand of `inst`, which is computed outside the loop, has no
     /// other reader. Then `inst` can leave a loop with calls as well: its result
     /// is kept across the calls in place of that operand.
@@ -331,8 +337,7 @@ impl LoopMotion<'_, '_> {
         uses: &mut Vec<u32>,
         inst: &Instruction,
     ) -> Result<bool, BadAlloc> {
-        if !matches!(inst.op, Opcode::Binary | Opcode::Unary | Opcode::Convert)
-            || inst.r#type.kind() == TypeKind::I128
+        if !Self::may_replace_operand(inst)
             || inst.op == Opcode::Convert && convert_source_type(inst).kind() == TypeKind::I128
         {
             return Ok(false);
@@ -932,7 +937,10 @@ impl LoopMotion<'_, '_> {
                                                 f[tmps.expect(inst.result)] & 2 != 0
                                             }));
                                         r#move = r#move
-                                            && (wanted || feeders && ctx.level >= 2)
+                                            && (wanted
+                                                || feeders
+                                                    && ctx.level >= 2
+                                                    && Self::may_replace_operand(inst))
                                             && (certain
                                                 || Self::speculable_in(
                                                     ctx.program().target,

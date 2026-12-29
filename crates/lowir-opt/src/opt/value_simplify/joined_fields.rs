@@ -49,15 +49,16 @@ impl Simplifier<'_, '_> {
         prev: &mut InstId,
         id: InstId,
     ) -> Result<bool, BadAlloc> {
-        let root = *self.inst(id);
+        let root = self.inst(id);
         let (op, ty) = (BinaryOp(root.sub), root.r#type);
-        if self.c.level < 2
-            || !matches!(op, BinaryOp::Or | BinaryOp::Add | BinaryOp::Xor)
+        if !matches!(op, BinaryOp::Or | BinaryOp::Add | BinaryOp::Xor)
+            || self.c.level < 2
             || !(self.may_be_field(root.ops[0]) && self.may_be_field(root.ops[1]))
         {
             return Ok(false);
         }
-        let [a, b] = [root.ops[0], root.ops[1]].map(|v| self.field_of(v, ty, DEPTH));
+        let parts = [root.ops[0], root.ops[1]];
+        let [a, b] = parts.map(|v| self.field_of(v, ty, DEPTH));
         let (Some(most), Some(a), Some(b)) = (most_of(ty), a, b) else {
             return Ok(false);
         };
@@ -123,8 +124,8 @@ impl Simplifier<'_, '_> {
         slot.flags = 0;
         slot.immediate = 0;
         slot.ops = [value, Value::none(), Value::none()];
-        self.count_reader(root.ops[0], value);
-        self.count_reader(root.ops[1], Value::none());
+        self.count_reader(parts[0], value);
+        self.count_reader(parts[1], Value::none());
         Ok(true)
     }
 
