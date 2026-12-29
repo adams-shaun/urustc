@@ -363,6 +363,7 @@ impl Body<'_, '_> {
         }
         let t = match joined {
             Some((_, t)) => {
+                self.note_apart(node, t, expect);
                 if self.joins_apart(expect) {
                     self.joins.remove(&node.index());
                 } else if let [(body, _, t)] = plain[..]

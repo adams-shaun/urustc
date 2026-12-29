@@ -37,6 +37,9 @@ struct Branches<'p> {
     /// Whether nothing is expected of the join. Its branches coerce once
     /// they are typed, when a block has moved its value.
     moved: bool,
+    /// Whether one of them, not coerced, gives the join an object type
+    /// ([`Walk::joins_apart`]).
+    apart: bool,
 }
 
 impl Walk<'_, '_> {
@@ -72,7 +75,11 @@ impl Walk<'_, '_> {
                 if completes {
                     frame.values.push((node, v.ty));
                 }
-                self.join(&frame.values, hint, Branches::default())
+                let taken = Branches {
+                    apart: self.joins_apart(node),
+                    ..Branches::default()
+                };
+                self.join(&frame.values, hint, taken)
             }
             _ if v.ty == NEVER => target.unwrap_or(NEVER),
             _ => v.ty,
@@ -123,7 +130,13 @@ impl Walk<'_, '_> {
             _ if !frame.broke => NEVER,
             Some(target) => target,
             None if frame.values.is_empty() => UNIT,
-            None => self.join(&frame.values, hint, Branches::default()),
+            None => {
+                let taken = Branches {
+                    apart: self.joins_apart(node),
+                    ..Branches::default()
+                };
+                self.join(&frame.values, hint, taken)
+            }
         };
         Val {
             ty,
@@ -265,8 +278,9 @@ impl Walk<'_, '_> {
             places: &places,
             arms: false,
             moved: expected.is_none(),
+            apart: self.joins_apart(node),
         };
-        let v = self.joined(&branches, &leaves, target, (done, hint, taken), own);
+        let v = self.joined(node, &branches, &leaves, target, (done, hint, taken), own);
         if starts.len() > 1
             && let Some((_, held)) = &mut self.waiting
         {
@@ -321,6 +335,7 @@ impl Walk<'_, '_> {
 
     fn joined(
         &mut self,
+        node: NodeId,
         branches: &[(NodeId, RTy)],
         leaves: &[(NodeId, RTy, Option<Val>)],
         target: Option<RTy>,
@@ -333,16 +348,64 @@ impl Walk<'_, '_> {
                 // Outside the regions view an `if` merges its branches in
                 // a value of its own (a `match` has, [`Walk::own_join`]).
                 if !taken.arms && self.rx.rec.is_some() && self.is_reference(t) {
-                    self.leaf_join(leaves);
+                    match self.outside_views() {
+                        true => {
+                            let joined = self.own_join(node, t);
+                            for &(at, _, leaf) in leaves.iter().filter(|l| l.1 != NEVER) {
+                                if let Some(leaf) = leaf {
+                                    self.meets_join(at, leaf.ty, joined);
+                                }
+                            }
+                        }
+                        false => self.leaf_join(leaves),
+                    }
                 }
                 t
             }
             None if hint.is_none() && self.joins_in_first(branches, own) => {
                 self.join_in_first(branches, own, !taken.arms)
             }
-            None => self.join(branches, hint, taken),
+            None => {
+                if taken.apart {
+                    self.chain_joins(branches, own.chain);
+                }
+                self.join(branches, hint, taken)
+            }
         };
         Val { ty, place }
+    }
+
+    /// Relates the objects that the `else if`s of `chain` join: each is a
+    /// join of its own, whose type one of its branches gives.
+    fn chain_joins(&mut self, branches: &[(NodeId, RTy)], chain: &[NodeId]) {
+        for (at, &nested) in chain.iter().enumerate().skip(1) {
+            let ty = self.node_type(nested);
+            let live = branches[at..].iter().filter(|b| b.1 != NEVER);
+            let gives = |b: &&(NodeId, RTy)| !self.rx.differs_beyond_regions(b.1, ty);
+            let Some(&(node, given)) = live.clone().find(gives) else {
+                continue;
+            };
+            let others = live.filter(|b| b.0 != node && self.upcasts(b.1, given));
+            let others: Vec<(NodeId, RTy)> = others.copied().collect();
+            let g = &mut self.rx.g;
+            let joined = self.rx.rt.freshen(given, &mut || g.var());
+            self.rx.relate(given, joined, Variance::Co, node.index());
+            for (other, ty) in others {
+                self.rx.relate_value_coerced(ty, joined, other.index());
+            }
+        }
+    }
+
+    /// Whether `a` and `b` are pointers of one kind to objects.
+    fn upcasts(&self, a: RTy, b: RTy) -> bool {
+        let object = |t| matches!(self.rx.rt.kind(t), TyKind::Dynamic { .. });
+        match (self.rx.rt.kind(a), self.rx.rt.kind(b)) {
+            (TyKind::Reference { referent: a, .. }, TyKind::Reference { referent: b, .. }) => {
+                object(a) && object(b)
+            }
+            (TyKind::Adt { def, .. }, TyKind::Adt { def: d, .. }) => def == d,
+            _ => false,
+        }
     }
 
     /// Whether the branches join in the first one's type: an aggregate's
@@ -355,7 +418,11 @@ impl Walk<'_, '_> {
         let Some(&(_, first)) = branches.iter().find(|b| b.1 != NEVER) else {
             return false;
         };
+        let reshaped = |b: &(NodeId, RTy)| {
+            b.1 != NEVER && b.1 != first && self.rx.differs_beyond_regions(first, b.1)
+        };
         matches!(self.rx.rt.kind(first), TyKind::Adt { .. })
+            && !(self.outside_views() && branches.iter().any(reshaped))
             && match own.expected {
                 Some(expected) if expected == first || self.outside_views() => expected == first,
                 _ => self.made_since(first, own.first),
@@ -525,9 +592,11 @@ impl Walk<'_, '_> {
             places,
             arms,
             moved,
+            apart,
         } = taken.unwrap_or_default();
         let merged = match hint {
-            None if coerces => self.element_reborrow(self.tail_leaf(at), first),
+            None if coerces => (self.reshaped_at(at, first))
+                .and_then(|coerced| self.element_reborrow(coerced, first)),
             _ => None,
         };
         let base = match self.rx.rt.kind(first) {
@@ -574,6 +643,14 @@ impl Walk<'_, '_> {
             }
             _ => None,
         };
+        // The branch whose type is the join's is not coerced to it: the
+        // lifetime of an object behind `&mut` does not shorten.
+        if apart
+            && let Some(&(node, ty)) =
+                (live.iter()).find(|b| !self.rx.differs_beyond_regions(b.1, joined))
+        {
+            self.rx.relate(ty, joined, Variance::Co, node.index());
+        }
         let others = (0..branches.len()).filter(|&at| Some(at) != last);
         for at in last.into_iter().chain(others) {
             let (node, ty) = branches[at];
@@ -586,7 +663,7 @@ impl Walk<'_, '_> {
             if coerces
                 && self.rx.differs_beyond_regions(ty, joined)
                 && (self.outside_views() || !self.array_as_slice(ty, joined))
-                && self.reshaped(leaf, ty).is_some()
+                && let Some(leaf) = self.reshaped_at(node, ty)
             {
                 self.note_coerced(leaf, joined);
                 self.coerce(leaf, Val { ty, place }, joined, false);
@@ -618,6 +695,30 @@ impl Walk<'_, '_> {
             }
         }
         joined
+    }
+
+    /// Whether nothing is expected of join `node`, of trait objects. The
+    /// branch that gives its type is not coerced, so the lifetime of an
+    /// object behind `&mut` is the one it has there.
+    pub(super) fn joins_apart(&self, node: NodeId) -> bool {
+        let kind = self.ast.node(node).kind;
+        matches!(
+            kind,
+            Kind::If { .. } | Kind::Match { .. } | Kind::Loop(_) | Kind::Block { .. }
+        ) && self.outside_views()
+            && self.facts(node).iter().any(|&(_, f)| f == Fact::Uncoerced)
+    }
+
+    /// Where type checking coerced the value of branch `node`, of type `ty`,
+    /// to another shape: at its leaf or, outside the views, at the branch (a
+    /// smart pointer that a block gives).
+    fn reshaped_at(&mut self, node: NodeId, ty: RTy) -> Option<NodeId> {
+        let leaf = self.tail_leaf(self.peeled(node));
+        if self.reshaped(leaf, ty).is_some() {
+            return Some(leaf);
+        }
+        let whole = self.outside_views() && self.reshaped(node, ty).is_some();
+        whole.then_some(node)
     }
 
     /// Whether type checking reborrows branch value `leaf`, outside the
@@ -746,8 +847,9 @@ impl Walk<'_, '_> {
             places: &places,
             arms: true,
             moved: expected.is_none(),
+            apart: self.joins_apart(node),
         };
-        let v = self.joined(&branches, &[], target, (done, hint, taken), own);
+        let v = self.joined(node, &branches, &[], target, (done, hint, taken), own);
         self.release(saved);
         v
     }

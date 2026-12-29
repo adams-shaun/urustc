@@ -538,7 +538,8 @@ impl Walk<'_, '_> {
             && let (Some(x), Some(y)) = (rty::rg(x), rty::rg(y))
         {
             self.require(x, y, at);
-            self.rx.relate(a, b, Variance::Inv, node.index());
+            let at = Unsized::at(node.index());
+            self.rx.relate_unsized(a, b, Variance::Inv, at);
             return;
         }
         self.rx.relate_value_coerced(ty, joined, at.index());

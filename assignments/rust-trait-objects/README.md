@@ -115,6 +115,14 @@ existing LowIR backend contract.
   In a generic body, a `P::Target` that is not known to be `Sized` can't become
   an object. In an `if` with an expected type, convert each branch on its own,
   so that the object lifetime of each may shorten.
+- Without an expected type, [pointers to different objects](../../validation/suite/rust-trait-objects/tests/spec/hosted-joins-of-objects/main.rs)
+  meet at the type that the others unsize to. `Box<dyn A + Send>` and
+  `Box<dyn A>` meet at `Box<dyn A>` in either order, so check that the upcast
+  exists before you take a side. The value that has this type is not coerced.
+  Behind `&mut`, its object lifetime is then the one that the others must
+  reach. `match c { 0 => long, _ => short }` is an error if `short` borrows
+  for less than the `'static` of `long: Pin<&mut dyn A>`, but the opposite
+  order is accepted.
 - A [provided method](../../validation/suite/rust-trait-objects/tests/spec/hosted-default-bodies-for-objects/main.rs) also has an
   instance for `Self = dyn Trait`, called as `T::method(value)` with an unsized
   `T`. Its body then calls the other methods through the vtable.

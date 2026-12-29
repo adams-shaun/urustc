@@ -482,7 +482,7 @@ impl Rx<'_> {
     /// Relates pointee `x` to the pointee `y` it unsizes to, under the
     /// pointer's pointee variance `v`: an object's region covariantly,
     /// a struct's other arguments by `v`, its tail in turn.
-    fn relate_unsized(&mut self, x: RTy, y: RTy, v: Variance, at: Unsized) {
+    pub(super) fn relate_unsized(&mut self, x: RTy, y: RTy, v: Variance, at: Unsized) {
         let source = at.value;
         match (self.rt.kind(x), self.rt.kind(y)) {
             (TyKind::Dynamic { region: r1, .. }, TyKind::Dynamic { region: r2, .. }) => {

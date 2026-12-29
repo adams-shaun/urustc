@@ -152,11 +152,43 @@ impl Body<'_, '_> {
             self.inf.probe();
             let outcome = self.select_goal(trait_def, &[from, to], 0, None);
             self.inf.rollback();
-            if outcome? == Outcome::Proved {
+            if outcome? == Outcome::Proved && self.upcasts(from, to) {
                 return Ok(Some(to));
             }
         }
         Ok(None)
+    }
+
+    /// Whether a value of type `from` that unsizes to `to`, if both point to
+    /// objects, does so by an upcast (`Box<dyn A + Send>` to `Box<dyn A>`):
+    /// of two object types either could be the target.
+    pub(super) fn upcasts(&mut self, mut from: T, mut to: T) -> bool {
+        loop {
+            (from, to) = match (self.view(from), self.view(to)) {
+                (View::Adt(a, cx), View::Adt(b, cy)) if a == b => {
+                    let types = &self.cx.out.types;
+                    let n = (self.inf.child_count(cx, types)).min(self.inf.child_count(cy, types));
+                    let changed = (0..n).find_map(|at| {
+                        let types = &self.cx.out.types;
+                        let (p, q) = (self.inf.child(cx, types, at), self.inf.child(cy, types, at));
+                        (!self.referents_unify(p, q)).then_some((p, q))
+                    });
+                    match changed {
+                        Some(pair) => pair,
+                        None => return true,
+                    }
+                }
+                (
+                    View::Reference(_, _, p) | View::Pointer(_, p),
+                    View::Reference(_, _, q) | View::Pointer(_, q),
+                ) => (p, q),
+                _ => break,
+            }
+        }
+        match (self.known_object(from), self.known_object(to)) {
+            (Some(x), Some(y)) => self.object_upcast(self.root, x, y).is_ok(),
+            _ => true,
+        }
     }
 
     /// Whether a type seen as `view` is one nothing is known of.
@@ -382,7 +414,7 @@ impl Body<'_, '_> {
     /// `Pin<&'b mut (dyn Future + 'b)>`), so region checking can consult
     /// the struct's `CoerceUnsized` impls without emitting a runtime
     /// `CastKind::Unsize`.
-    fn demand_same_shape_coerce_unsized(&mut self, from: T, to: T) {
+    pub(super) fn demand_same_shape_coerce_unsized(&mut self, from: T, to: T) {
         if self.cx.out.traits.lang_trait(Lang::CoerceUnsized).is_some()
             && self.cx.out.traits.lang_trait(Lang::Unsize).is_some()
         {
@@ -399,7 +431,7 @@ impl Body<'_, '_> {
     /// Whether `root` reaches a trait object through ADT, pointer,
     /// reference or pattern-type wrappers (the constructors `CoerceUnsized`
     /// and `Unsize` traverse). Visits each unique term at most once.
-    fn holds_dynamic(&mut self, root: T) -> bool {
+    pub(super) fn holds_dynamic(&mut self, root: T) -> bool {
         let mut stack = vec![root];
         let mut seen = crate::names::FxSet::default();
         while let Some(t) = stack.pop() {

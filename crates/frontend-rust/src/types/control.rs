@@ -134,6 +134,7 @@ impl Body<'_, '_> {
             Expect::Has(t) => Some(t),
             _ => None,
         };
+        let apart = self.for_branches(expect);
         self.push_frame(node, FrameKind::Loop, target);
         let unit = T::canon(ty::UNIT);
         self.optional = inner.index();
@@ -143,10 +144,12 @@ impl Body<'_, '_> {
             true => self.div = Diverges::MAYBE,
             false => self.div |= Diverges::ALWAYS,
         }
-        Ok(match frame.breaks {
-            true => frame.target.expect("a break sets the target"),
-            false => T::canon(ty::NEVER),
-        })
+        if !frame.breaks {
+            return Ok(T::canon(ty::NEVER));
+        }
+        let t = frame.target.expect("a break sets the target");
+        self.note_apart(node, t, apart);
+        Ok(t)
     }
 
     pub fn while_expr(&mut self, node: NodeId, cond: NodeId, inner: NodeId) -> TResult<T> {
@@ -284,6 +287,7 @@ impl Body<'_, '_> {
             Expect::Has(t) => Some(t),
             _ => None,
         };
+        let apart = self.for_branches(expect);
         self.pending_label = Some(label);
         self.push_frame(node, FrameKind::Block, target);
         let natural = self.block(stmts, tail, expect)?;
@@ -298,6 +302,7 @@ impl Body<'_, '_> {
         let frame = self.frames.pop().expect("the block frame");
         if frame.may_break {
             self.div = Diverges::MAYBE;
+            self.note_apart(node, t, apart);
         }
         Ok(t)
     }
@@ -450,6 +455,7 @@ impl Body<'_, '_> {
             below = Some((step.node, t, div));
             result = t;
         }
+        self.note_apart(node, result, expect);
         Ok(result)
     }
 
@@ -499,6 +505,15 @@ impl Body<'_, '_> {
             }
         }
         Ok(joined)
+    }
+
+    /// Notes for the region walk when nothing is expected of join `node`, of
+    /// type `t`: the branch that gives it an object type is not coerced, and
+    /// the object's lifetime behind `&mut` is that branch's.
+    pub(super) fn note_apart(&mut self, node: NodeId, t: T, expect: Expect) {
+        if self.joins_apart(expect) && self.holds_dynamic(t) {
+            self.fact(node, PFact::Uncoerced);
+        }
     }
 
     /// Whether branches typed toward `expect` meet without a target: a later
@@ -964,6 +979,9 @@ impl Body<'_, '_> {
                     return Ok(target);
                 }
                 self.unify(node, ta, tb)?;
+                if !self.cx.semantics && matches!(self.view(ta), View::Adt(..)) {
+                    self.demand_same_shape_coerce_unsized(ta, tb);
+                }
                 Ok(ta)
             }
         }
@@ -1489,14 +1507,12 @@ impl Body<'_, '_> {
                 ) => ((m1, ra), (m2, rb), true),
                 _ => return Ok(None),
             };
-        let target = if (m2 || !m1) && self.unsizes(T::canon(rb), T::canon(ra)) {
+        let (pa, pb) = (T::canon(ra), T::canon(rb));
+        let target = if (m2 || !m1) && self.unsizes(pb, pa) && self.upcasts(pb, pa) {
             xa
-        } else if (m1 || !m2) && self.unsizes(T::canon(ra), T::canon(rb)) {
+        } else if (m1 || !m2) && self.unsizes(pa, pb) && self.upcasts(pa, pb) {
             xb
-        } else if !pointers
-            && let Some(branch) =
-                self.deref_target_branch((m1, T::canon(ra)), (m2, T::canon(rb)))?
-        {
+        } else if !pointers && let Some(branch) = self.deref_target_branch((m1, pa), (m2, pb))? {
             if branch == Branch::First { xa } else { xb }
         } else {
             return Ok(None);

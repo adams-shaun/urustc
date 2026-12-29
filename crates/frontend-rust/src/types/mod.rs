@@ -541,6 +541,7 @@ pub enum Fact {
     /// whole (`impl-lifetimes/tuple-rhs`), each element taking only the
     /// reborrow type checking recorded for it (rustc's `check_expr_tuple`
     /// and `check_expr_array` without element expectations coerce none).
+    /// Also a join of trait objects of which nothing is expected.
     Uncoerced,
     /// An argument whose expected input was a shared reference to a type
     /// still open when it coerced (`W(V(&n))` for `W<A>(V<&A>)`): it

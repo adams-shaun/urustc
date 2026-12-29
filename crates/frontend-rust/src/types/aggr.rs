@@ -602,7 +602,7 @@ impl Body<'_, '_> {
         let (x, y) = (T::canon(x), T::canon(y));
         (m1 || !m2)
             && (self.same_shape(x, y)
-                || self.unsizes(x, y)
+                || self.unsizes(x, y) && self.upcasts(x, y)
                 || references && matches!(self.derefs_onto(x, y, m2), Ok(true)))
     }
 

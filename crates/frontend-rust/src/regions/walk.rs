@@ -693,6 +693,15 @@ impl<'r, 'a> Walk<'r, 'a> {
         let mut site = self.site_of(node);
         site.known |= self.expects(target);
         self.site = site;
+        // A join of which nothing was expected meets its target as a whole.
+        if target.is_some() && self.joins_apart(node) {
+            self.extending = ext;
+            self.ext_place = chain;
+            self.join_target = join_target;
+            let v = self.eval(node, None);
+            self.site = site;
+            return self.coerced(node, v, target);
+        }
         match self.ast.node(node).kind {
             // An async or `gen` block is its closure's value.
             Kind::Block { flavor, .. } if flavor.is_coroutine() => {
@@ -2055,6 +2064,9 @@ impl<'r, 'a> Walk<'r, 'a> {
                             _ => None,
                         });
                 let mut elem = expected;
+                // Whether the element whose type is the array's was met. It
+                // is not coerced.
+                let mut given = !self.outside_views();
                 let mut all_constant = true;
                 let alone = items.len() == 1;
                 for item in items {
@@ -2084,6 +2096,7 @@ impl<'r, 'a> Walk<'r, 'a> {
                                 // regions already.
                                 None if alone && self.built_value(item) => v.ty,
                                 None => {
+                                    given = true;
                                     let fresh = match alone {
                                         true if self.is_reference(v.ty) => self.copied(v.ty),
                                         true => self.copied_part(v.ty),
@@ -2100,7 +2113,13 @@ impl<'r, 'a> Walk<'r, 'a> {
                             };
                             elem = Some(fresh);
                         }
-                        Some(e) => self.coerce(item, v, e, false),
+                        Some(e) => {
+                            if !given && !self.rx.differs_beyond_regions(v.ty, e) {
+                                self.rx.relate(v.ty, e, Variance::Co, item.index());
+                                given = true;
+                            }
+                            self.coerce(item, v, e, false);
+                        }
                         None => {}
                     }
                 }
