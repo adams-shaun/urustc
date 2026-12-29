@@ -866,7 +866,7 @@ impl Reader<'_, '_> {
                     self.formed(at, name, item)?;
                 }
                 self.safety(at, name, item)?;
-                self.further(at, name, item)?;
+                self.further(at, name)?;
                 match rule(name).filter(refused) {
                     Some(rule) => (rule, name.to_owned()),
                     None => return Ok(()),
@@ -970,7 +970,7 @@ impl Reader<'_, '_> {
     }
 
     /// What some attributes say of their owner beside the table.
-    fn further(&mut self, at: u32, name: &str, item: &AttrItem) -> LResult<()> {
+    fn further(&mut self, at: u32, name: &str) -> LResult<()> {
         match name {
             // No target of this compiler has two of them.
             "instruction_set" => self.error(at, INSTRUCTION_SET),

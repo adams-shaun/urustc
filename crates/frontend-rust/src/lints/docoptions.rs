@@ -134,14 +134,13 @@ impl<'a> Reader<'_, 'a> {
 
     fn doc_option(&mut self, option: &Written<'a>) -> LResult<()> {
         let (name, at) = (option.name, option.at);
-        if matches!(
-            name,
-            "keyword" | "attribute" | "fake_variadic" | "search_unbox"
-        ) || name == "rust_logo" && self.is(CRATE)
-        {
-            if !self.granted(at, "rustdoc_internals") {
-                return self.error(at, INTERNAL);
-            }
+        let internal = match name {
+            "keyword" | "attribute" | "fake_variadic" | "search_unbox" => true,
+            "rust_logo" => self.is(CRATE),
+            _ => false,
+        };
+        if internal && !self.granted(at, "rustdoc_internals") {
+            return self.error(at, INTERNAL);
         }
         match name {
             "alias" => return self.alias(option),
@@ -228,7 +227,7 @@ impl<'a> Reader<'_, 'a> {
         let forest = self.ast.attr_forest();
         let values = match option.given {
             Given::Nothing => return self.error(option.at, ALIAS_FORM),
-            Given::Value(first, after) => vec![first..after],
+            Given::Value(first, after) => std::iter::once(first..after).collect(),
             Given::List(group) => elements(forest, group),
         };
         for value in values {

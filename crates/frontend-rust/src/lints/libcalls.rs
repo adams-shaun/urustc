@@ -363,7 +363,7 @@ impl<'a> Reader<'a> {
                     self.report(file, node, Lint::InvalidNullArguments, NULL_ARGUMENT);
                 }
                 if writes && args.len() == 2 {
-                    self.from_reference(
+                    self.casted_reference(
                         file,
                         &Site {
                             node,
@@ -671,7 +671,7 @@ impl<'a> Reader<'a> {
         let mut sites = Vec::new();
         self.accesses(file, node, &mut sites, 0);
         for site in &sites {
-            self.from_reference(file, site);
+            self.casted_reference(file, site);
         }
     }
 
@@ -756,7 +756,7 @@ impl<'a> Reader<'a> {
 
     /// Checks one access through a pointer that may come from a reference:
     /// rustc's `InvalidReferenceCasting`.
-    fn from_reference(&mut self, file: u32, site: &Site) {
+    fn casted_reference(&mut self, file: u32, site: &Site) {
         let init = self.init(file, site.pointer);
         let types = &self.typed.types;
         let end = self.ty(file, init).map(|ty| types.kind(ty));

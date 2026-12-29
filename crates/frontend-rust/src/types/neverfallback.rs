@@ -9,7 +9,7 @@ use super::infer::{T, View};
 use super::{SiteLint, TResult};
 use crate::names::FxMap;
 use crate::names::walk::children;
-use crate::syntax::{BlockFlavor, Kind, NodeId, UnOp};
+use crate::syntax::{BlockFlavor, Kind, UnOp};
 
 const CALL: &str = "never type fallback affects this call to an `unsafe` function";
 const METHOD: &str = "never type fallback affects this call to an `unsafe` method";
