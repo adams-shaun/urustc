@@ -2585,8 +2585,8 @@ impl Session<'_> {
             let found = match local_inner {
                 Some(scope) => {
                     let found = self.scope_macro(scope, name, p.ctx.module, &mut blocked);
-                    if let Some((mac, _)) = found {
-                        self.check_export_at(p, scope, mac);
+                    if found.is_some() {
+                        self.check_export_at(p, scope, name);
                     }
                     found.map(|(mac, _)| mac)
                 }

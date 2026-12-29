@@ -38,6 +38,28 @@ macro_rules! through {
     };
 }
 
+macro_rules! define_third {
+    ($text:literal) => {
+        #[macro_export]
+        macro_rules! _third {
+            () => {
+                $text
+            };
+        }
+    };
+}
+define_third!("c");
+
+// An import has a place that paths can wait for.
+#[doc(inline)]
+pub use _third as third;
+
+mod renamed {
+    pub use crate::third as other;
+
+    pub const TEXT: &str = concat!(crate::third!(), other!(), crate::renamed::other!());
+}
+
 mod users {
     // Neither a glob nor the scopes around are a path to the macro.
     use crate::written as own;
@@ -74,4 +96,5 @@ fn main() {
     #[cfg(by_dollar_crate)]
     println!("{}", dollar_crate!());
     println!("{} {} {}", tables::BOTH, users::TEXT, first!());
+    println!("{}", renamed::TEXT);
 }

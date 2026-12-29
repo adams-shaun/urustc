@@ -3,13 +3,15 @@
 //! for the definitions that no expansion has made yet, so rustc wants such
 //! a macro named by itself, and no path through a module, as `crate::made!`
 //! (`macro_expanded_macro_exports_accessed_by_absolute_paths`, a lint that
-//! only the crate's own levels decide).
+//! only the crate's own levels decide). An import has its place, so a path to
+//! `pub use made as other;` is fine.
 
 use super::{Pending, Session, State};
 use crate::lexer::Span;
 use crate::lints::Lint;
 use crate::names::imports::ImportKind;
-use crate::names::{Crate, NONE, Ns};
+use crate::names::intern::NameId;
+use crate::names::{Crate, Ns, Origin};
 
 const BY_PATH: &str = "macro-expanded `macro_export` macros from the current crate cannot be \
                        referred to by absolute paths";
@@ -21,6 +23,15 @@ impl State {
         if self.config.session.is_some() && lo >= self.files[file as usize].src_len {
             self.made_exports.push(mac);
         }
+    }
+
+    /// Whether `name` is itself such a macro at the root, and no import of
+    /// one.
+    fn made_at_root(&self, k: &Crate, name: NameId) -> bool {
+        k.binding(k.modules[0].scope, Ns::Macro, name)
+            .filter(|binding| binding.origin == Origin::Direct)
+            .and_then(|binding| self.rec_of_def.get(&binding.def))
+            .is_some_and(|mac| self.made_exports.contains(mac))
     }
 
     /// Reports the path at `site` that names one of these macros at the
@@ -45,21 +56,23 @@ impl Session<'_> {
         if !self.state().made_exports.contains(&mac) {
             return;
         }
-        let Some((_, prefix)) = segments.split_last() else {
+        let Some((&(last, _), prefix)) = segments.split_last() else {
             return;
         };
+        let name = self.intern_span(file, last);
         let module = self.rooted_path_module(file, start, absolute, prefix, &mut false);
         let (k, state) = self.parts();
-        if module.is_some_and(|(scope, _)| scope == k.modules[0].scope) {
+        let rooted = module.is_some_and(|(scope, _)| scope == k.modules[0].scope);
+        if rooted && state.made_at_root(k, name) {
             state.exported_by_path(k, link, (file, segments[0].0.lo));
         }
     }
 
-    /// Reports macro `mac`, which invocation `p` from a `local_inner_macros`
-    /// body names in the root scope `scope` of its crate.
-    pub(super) fn check_export_at(&mut self, p: &Pending, scope: u32, mac: u32) {
+    /// Reports the macro `name` that invocation `p` from a
+    /// `local_inner_macros` body names in the root scope `scope` of its crate.
+    pub(super) fn check_export_at(&mut self, p: &Pending, scope: u32, name: NameId) {
         let (k, state) = self.parts();
-        if scope == k.modules[0].scope && state.made_exports.contains(&mac) {
+        if scope == k.modules[0].scope && state.made_at_root(k, name) {
             let lo = k.files[p.ctx.file as usize].ast.node(p.node).span.lo;
             state.exported_by_path(k, p.ctx.lint, (p.ctx.file, lo));
         }
@@ -79,12 +92,7 @@ impl Session<'_> {
             let Some(&(scope, name)) = k.import_sources.get(id) else {
                 continue;
             };
-            if scope == NONE || scope != k.modules[0].scope {
-                continue;
-            }
-            let binding = k.binding(scope, Ns::Macro, name);
-            let mac = binding.and_then(|binding| state.rec_of_def.get(&binding.def));
-            if mac.is_some_and(|mac| state.made_exports.contains(mac)) {
+            if scope == k.modules[0].scope && state.made_at_root(k, name) {
                 state.exported_by_path(k, import.lint, (import.file, import.offset));
             }
         }

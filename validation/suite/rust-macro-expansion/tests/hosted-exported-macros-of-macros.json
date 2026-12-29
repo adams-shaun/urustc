@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-exported-macros-of-macros/main.rs",
-  "source_sha256": "fbdf5307f15c53c46d99c5845d70067e35a1a27296095184aca55cc5e8289d81",
+  "source_sha256": "ef6f0aadd2a02ec0ec30c743b750d781b914cec12b55c5e1e1f3585d8280dfc7",
   "opponents": [
     {
       "cfg": "by_path",
@@ -28,5 +28,5 @@
       "oracle": "macro-expanded `macro_export` macros from the current crate cannot be referred to by absolute paths"
     }
   ],
-  "stdout": "ab awww a\n"
+  "stdout": "ab awww a\nccc\n"
 }
