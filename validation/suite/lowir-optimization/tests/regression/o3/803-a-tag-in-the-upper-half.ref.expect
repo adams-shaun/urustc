@@ -1,0 +1,9 @@
+# explicit-outcomes
+
+# Both ways into the second test know its answer.
+count(/ = binary ushr i64 /) == 1 in @eat
+count(/\bbranch /) == 1 in @eat
+none(/ = binary ushr /) in @constant
+count(/\bbranch /) == 1 in @constant
+# The payload can change the tag here.
+count(/ = binary ushr i64 /) == 1 in @open

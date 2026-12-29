@@ -1094,6 +1094,13 @@ tag of the same result, and only what `slow` returns has one to test. In
 `varying` the shift leaves a bit of the value in the low half, and the test
 stays.
 
+In `803-a-tag-in-the-upper-half` (`tests/regression/o3`), the tag lies above the
+payload, and a shift takes it out after the join. Find out for each way into the
+join which bits of the word are the same every time: a shift or an extension
+leaves zeros, and an `or` with a constant sets the rest. A way may also bring a
+word whose tag it has just tested, as in `eat`. Take the answer of that test. In
+`open` the payload is as wide as the word and reaches the tag.
+
 In `781-a-constant-that-memory-kept` (`tests/regression/o3`), `even` and `odd`
 call each other, so what they do to memory is known only after both were
 optimized. Forward memory once more then: in `known` the call leaves the stored

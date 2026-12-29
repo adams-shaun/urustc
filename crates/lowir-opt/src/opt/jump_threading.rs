@@ -580,6 +580,8 @@ struct CompareCandidate {
     on_false: BlockId,
     x_phi: InstId,
     narrowed: InstId,
+    /// Where the tested value is in the word of the phi.
+    field: Option<Field>,
     preds_begin: u32,
     preds_end: u32,
 }
@@ -2854,3 +2856,6 @@ use branch_facts::{
 };
 #[path = "jump_threading/merge_edges.rs"]
 mod merge_edges;
+#[path = "jump_threading/word_fields.rs"]
+mod word_fields;
+use word_fields::Field;

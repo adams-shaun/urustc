@@ -212,6 +212,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 on_false,
                 x_phi,
                 narrowed,
+                field,
                 preds_begin,
                 preds_end,
             }) = cand
@@ -272,15 +273,16 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 if self.literal_only {
                     // Only a constant input is decided here, and without
                     // the edge facts the first pass has already tried.
-                    if x_phi != kNoId
-                        && !is_pair
-                        && let Some(bits) = Self::constant_input(body, narrowed, v)
-                    {
-                        let mut one = ValueSet::default();
-                        one.add(bits & ones(qbits), bits & ones(qbits));
-                        let outcome = decide(one);
+                    if x_phi != kNoId && !is_pair {
+                        let word = (v, body.instructions[x_phi as usize].r#type);
+                        let outcome = crate::compat::cpp_try!(self.tag_outcome(
+                            (p, s),
+                            word,
+                            (narrowed, field, qbits),
+                            &decide
+                        ));
                         if outcome != kNoId && outcome != s {
-                            crate::compat::cpp_try!(vector::push(&mut redirects, (p, outcome),));
+                            crate::compat::cpp_try!(vector::push(&mut redirects, (p, outcome)));
                         }
                     }
                     continue;
@@ -414,7 +416,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
     /// The low bits of `v`, an input of a phi, if they are the same each time.
     /// `narrowed` is the conversion that takes the tag out of the phi, if any:
     /// then a payload above the tag may vary.
-    fn constant_input(body: &FunctionBody, narrowed: InstId, v: Value) -> Option<u64> {
+    pub(super) fn constant_input(body: &FunctionBody, narrowed: InstId, v: Value) -> Option<u64> {
         let mut known = EMPTY;
         if !literal_constant(body, v, &mut known) {
             let tag = body.instructions.get(narrowed as usize)?;
@@ -445,6 +447,22 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         kNoId
     }
 
+    /// Whether the first instruction after the phis of a block moves the upper
+    /// bits of one of them down.
+    fn shifts_a_phi(body: &FunctionBody, first: InstId) -> bool {
+        let mut i = first;
+        while let Some(inst) = body.instructions.get(i as usize) {
+            if inst.op != Opcode::Phi {
+                return i != first
+                    && inst.op == Opcode::Binary
+                    && BinaryOp(inst.sub) == BinaryOp::UShr
+                    && inst.ops[1].is(ValueKind::Integer);
+            }
+            i = inst.next;
+        }
+        false
+    }
+
     // Whether some edge into the block brings an integer constant to one of
     // its phis, or a word with a constant tag.
     fn joins_a_constant(&self, s: BlockId) -> bool {
@@ -452,6 +470,9 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         let Some(block) = body.blocks.get(s as usize) else {
             return false;
         };
+        if Self::shifts_a_phi(body, block.first) {
+            return true;
+        }
         let tag = Self::tag_of_a_phi(body, block.first);
         let tagged = body.instructions.get(tag as usize).map(|tag| tag.ops[0]);
         let mut i = block.first;
@@ -479,7 +500,11 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         false
     }
 
-    fn edge_condition(body: &FunctionBody, from: BlockId, to: BlockId) -> Option<(Value, bool)> {
+    pub(super) fn edge_condition(
+        body: &FunctionBody,
+        from: BlockId,
+        to: BlockId,
+    ) -> Option<(Value, bool)> {
         let br = body
             .instructions
             .get(body.blocks[from as usize].last as usize)?;
@@ -763,7 +788,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         kNoId
     }
 
-    fn compare_path_outcome(
+    pub(super) fn compare_path_outcome(
         &mut self,
         p: BlockId,
         into: BlockId,
@@ -925,7 +950,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
     }
     /// The instruction that makes the tag `x` of `bits` bits out of a phi of
     /// the block, and that phi.
-    fn word_of_a_tag(
+    pub(super) fn word_of_a_tag(
         body: &FunctionBody,
         first: InstId,
         x: Value,
@@ -1141,14 +1166,13 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             x = self.tested_copy(x, block.first, tail);
         }
         // The pass over constant inputs looks at the word that holds the tag.
-        let mut narrowed = kNoId;
+        let (mut narrowed, mut field) = (kNoId, None);
         if self.literal_only
             && !switching
-            && copied == 1
             && pair_rhs.is(ValueKind::None)
-            && let Some(word) = Self::word_of_a_tag(body, block.first, x, qbits)
+            && let Some(tag) = word_fields::tested_word(body, block.first, (x, qbits), copied)
         {
-            (narrowed, x) = word;
+            (x, narrowed, field) = tag;
         }
         let on_true = if switching { kNoId } else { term.ops[1].index };
         let on_false = if switching { kNoId } else { term.ops[2].index };
@@ -1177,6 +1201,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             on_false,
             x_phi,
             narrowed,
+            field,
             preds_begin,
             preds_end,
         }))
