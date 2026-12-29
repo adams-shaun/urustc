@@ -186,6 +186,38 @@ def macos_link(driver, target, folder):
                         message='Apple targets')
 
 
+ENDING = """
+extern crate proc_macro;
+use proc_macro::TokenStream;
+extern "C" fn no_way_out() {
+    panic!("last words")
+}
+#[proc_macro]
+pub fn panics(_: TokenStream) -> TokenStream {
+    no_way_out();
+    TokenStream::new()
+}
+#[proc_macro]
+pub fn leaves(_: TokenStream) -> TokenStream {
+    std::process::exit(3)
+}
+"""
+
+
+def ending_macros(driver, target, folder):
+    """What a macro said counts, although its process is gone when the compiler reads it."""
+    (folder / 'ending.rs').write_text(ENDING)
+    named = compile_program([driver, '--edition=2024', '--crate-type=proc-macro', '--print=file-names',
+                             'ending.rs'], folder).stdout.decode().strip()
+    compile_program([driver, '--edition=2024', '--crate-type=proc-macro', 'ending.rs'], folder)
+    for name, message in (('panics', 'proc macro panicked: panic in a function that cannot unwind'),
+                          ('leaves', 'the host exited (exit status: 3) while running a macro of `ending`')):
+        (folder / 'main.rs').write_text(f'fn main() {{ ending::{name}!(); }}\n')
+        for _ in range(3):
+            compile_program([driver, f'--target={target.name}', '--edition=2024', f'--extern=ending={named}',
+                             'main.rs'], folder, status=1, message=message)
+
+
 def workspace(driver, target, source, folder):
     """Cargo builds a script and a macro for the host, and the rest of `source` for `target`."""
     shutil.copytree(source, folder / 'workspace')
@@ -237,6 +269,7 @@ def one_target(lesson, suite, target):
         yield 'startup code of its own', lambda work: own_startup(driver, target, work)
     if target.name.endswith('-apple-darwin'):
         yield 'arguments of the linker', lambda work: macos_link(driver, target, work)
+        yield 'macros that end', lambda work: ending_macros(driver, target, work)
     # Targets may share a workspace.
     crates = (tests / suite.get('workspace', 'workspace')).resolve()
     yield 'tests/workspace', lambda work: workspace(driver, target, crates, work)

@@ -180,6 +180,9 @@ multiple of eight. If your metadata is a member of the archive, search for it by
   another system.
 - **Cargo.** `cargo run --target` compiles build scripts and macros for the host and the
   rest for the target.
+- **Macros on a Mac.** If your compiler talks to the process of a macro through a socket,
+  macOS refuses `SO_RCVTIMEO` with `EINVAL` once that process is gone. Its last message, for
+  example that the macro panicked, is still there: read it.
 
 ## Grading
 

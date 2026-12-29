@@ -338,6 +338,9 @@ static int d_setsockopt(int fd, int level, int name, const void *value, socklen_
     if (level != 0xffff) return setsockopt(fd, level, name, value, size);
     if (name == 0x1022) return 0;
     if (name != 0x1005 && name != 0x1006) { errno = ENOPROTOOPT; return -1; }
+    // Nor does a Mac set it once the other end is gone.
+    struct pollfd other = {.fd = fd};
+    if (poll(&other, 1, 0) > 0 && other.revents & POLLHUP) { errno = EINVAL; return -1; }
     struct timeval time = {*(const int64_t *)value, *(const int32_t *)((const char *)value + 8)};
     return setsockopt(fd, SOL_SOCKET, name == 0x1006 ? SO_RCVTIMEO : SO_SNDTIMEO, &time, sizeof time);
 }
