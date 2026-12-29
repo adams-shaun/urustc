@@ -763,7 +763,10 @@ fn run_static_case(case: &str) {
     unreachable!("insert_static returned after a refused request");
 }
 
+// On macOS std's locks request memory at their first use, which the trace of
+// the requests would count.
 #[test]
+#[cfg(target_os = "linux")]
 fn insert_static_failures_release_and_terminate_in_order() {
     use std::os::unix::process::ExitStatusExt;
     if let Ok(case) = std::env::var(STATIC_CASE) {

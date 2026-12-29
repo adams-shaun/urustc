@@ -230,8 +230,8 @@ mod tests {
     use urc_frontend_rust::expand::reads::Reads;
 
     fn options(args: &[&str]) -> Options {
-        let args: Vec<_> = args.iter().map(std::ffi::OsString::from).collect();
-        parse(&args).expect("a valid command line")
+        let args = args.iter().chain(&["--target=x86_64-unknown-linux-gnu"]);
+        parse(&args.map(Into::into).collect::<Vec<_>>()).expect("a valid command line")
     }
 
     #[test]

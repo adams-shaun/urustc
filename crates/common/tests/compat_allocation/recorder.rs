@@ -174,8 +174,9 @@ pub fn echo_from_now(refuse: usize) {
 }
 
 /// `echo` runs inside the allocator hooks, so writing to std's standard
-/// error must request nothing.
+/// error must request nothing. On macOS the first use of its lock does.
 #[test]
+#[cfg(target_os = "linux")]
 fn standard_error_write_requests_nothing() {
     assert_eq!(
         requests(|| {

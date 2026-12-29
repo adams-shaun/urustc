@@ -437,6 +437,7 @@ mod tests {
     #[test]
     fn arguments_keep_their_order() {
         let args = [
+            "--target=x86_64-unknown-linux-gnu",
             "-Lnative=n",
             "-Clink-arg=a",
             "-Clink-args=b c",
@@ -489,7 +490,8 @@ mod tests {
 
     #[test]
     fn shared_output_with_commas_avoids_wl_splitting() {
-        let options = parse(&[]).expect("a valid command line");
+        let args = ["--target=x86_64-unknown-linux-gnu".into()];
+        let options = parse(&args).expect("a valid command line");
         let inputs = Inputs {
             output: "dir,a/libdep,1.so".as_ref(),
             kind: CrateType::Dylib,

@@ -411,7 +411,8 @@ mod tests {
         }
 
         fn options(args: &[&str]) -> Options {
-            let args = args.iter().chain(&["-Clinker=/bin/sh"]).map(Into::into);
+            let given = ["--target=x86_64-unknown-linux-gnu", "-Clinker=/bin/sh"];
+            let args = args.iter().chain(&given).map(Into::into);
             parse(&args.collect::<Vec<_>>()).expect("a valid command line")
         }
 
