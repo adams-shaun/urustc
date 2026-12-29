@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-external-block-conventions/main.rs",
-  "source_sha256": "3589eb8170e341dae70227d648476171ffcc0ae9ad3d326c32a3e9485c416ce6",
+  "source_sha256": "974400381bdd12150c5605bb70cf477160e39600b4e49e447f64663cddd99f10",
   "opponents": [
     {
       "cfg": "unknown",

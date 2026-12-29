@@ -8,6 +8,7 @@ extern "C" {
 extern "Rust" {}
 extern "C-unwind" {}
 extern "system" {}
+#[cfg(target_arch = "x86_64")]
 unsafe extern "efiapi" {}
 
 mod raw {
