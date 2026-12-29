@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+count(load f32) == 2 in @rare ^then
+count(load f32) == 2 in @rare ^entry
+count(load f32) == 1 in @stored
+count(load f32) == 1 in @on_one_way
+count(load f32) == 1 in @in_a_loop

@@ -138,6 +138,8 @@ pub mod private_allocations_cpp;
 pub mod private_snapshots_cpp;
 #[path = "opt/query_groups.rs"]
 pub mod query_groups_cpp;
+#[path = "opt/rare_reloads.rs"]
+mod rare_reloads;
 #[path = "opt/reader_counts/analysis.rs"]
 pub mod reader_counts_cpp;
 #[path = "opt/reader_counts.rs"]

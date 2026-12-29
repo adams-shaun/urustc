@@ -1444,6 +1444,14 @@ stored alone just before, load them one at a time (`just_written`): a load
 cannot take its bytes from two stores, and waits until both have reached the
 cache.
 
+In `811-again-where-it-is-rare` (`tests/regression/o3`), one instruction reads a
+floating number, and others read it behind a branch. On x86-64 an instruction
+takes one operand from memory, and it overwrites the other one. So a number that
+is kept for later costs a load, a copy and a register. Load it again behind the
+branch. Look at every way that leads there: nothing on it may write to memory
+(`stored`, `on_one_way`). Leave the number in its register if a loop reads it
+(`in_a_loop`).
+
 In `759-rows-of-bytes`, a pixel is a word of four bytes, and each byte is widened
 to 16 bits before it is used. A byte of every fourth place is a row. Take a row
 out of two vectors of pixels with a mask or a shift and one pack, and interleave

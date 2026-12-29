@@ -1,0 +1,148 @@
+global @p : obj<16x8> = zero
+
+function @rare(%a : ptr, %k : f32) -> f32 [no_inline=yes] {
+  block ^entry:
+    %x = load f32 %a
+    %a1 = index f32 %a, 1
+    %y = load f32 %a1
+    %d = binary sub f32 %k, %x
+    %c = cmp gt f32 %d, %y
+    branch %c, ^then, ^else
+
+  block ^then:
+    %t6 = index f32 %a, 1
+    %e = binary mul f32 %k, %d
+    %t8 = load f32 %a
+    %f = binary add f32 %t8, %e
+    %t10 = load f32 %t6
+    %g = binary div f32 %f, %t10
+    return f32 %g
+
+  block ^else:
+    return f32 %d
+}
+function @stored(%a : ptr, %b : ptr, %k : f32) -> f32 [no_inline=yes] {
+  block ^entry:
+    %x = load f32 %a
+    %d = binary sub f32 %k, %x
+    %c = cmp gt f32 %d, 1f
+    branch %c, ^then, ^else
+
+  block ^then:
+    store f32 %d, %b
+    %e = binary mul f32 %k, %d
+    %f = binary add f32 %x, %e
+    return f32 %f
+
+  block ^else:
+    return f32 %d
+}
+function @on_one_way(%a : ptr, %b : ptr, %k : f32) -> f32 [no_inline=yes] {
+  block ^entry:
+    %x = load f32 %a
+    %d = binary sub f32 %k, %x
+    %c = cmp gt f32 %d, 1f
+    branch %c, ^then, ^done
+
+  block ^then:
+    %c2 = cmp gt f32 %d, 2f
+    branch %c2, ^store, ^join
+
+  block ^store:
+    store f32 %k, %b
+    jump ^join
+
+  block ^join:
+    %v = phi f32 [^then: 1f, ^store: %d]
+    %f = binary mul f32 %x, %v
+    return f32 %f
+
+  block ^done:
+    return f32 %d
+}
+function @in_a_loop(%a : ptr, %k : f32, %n : i32) -> f32 [no_inline=yes] {
+  block ^entry:
+    %x = load f32 %a
+    %d = binary sub f32 %k, %x
+    %c = cmp gt i32 %n, 0
+    branch %c, ^loop_preheader_1, ^done
+
+  block ^loop_preheader_1:
+    %t4 = binary and i32 %n, -8
+    %t5 = cmp gt i32 %t4, 0
+    branch %t5, ^unrolled_2, ^wide_tail_4
+
+  block ^unrolled_2:
+    %t6 = phi i32 [^unrolled_2: %t24, ^loop_preheader_1: 0]
+    %t7 = phi f32 [^unrolled_2: %t23, ^loop_preheader_1: %d]
+    %t8 = binary mul f32 %t7, 0.5f
+    %t9 = binary add f32 %x, %t8
+    %t10 = binary mul f32 %t9, 0.5f
+    %t11 = binary add f32 %x, %t10
+    %t12 = binary mul f32 %t11, 0.5f
+    %t13 = binary add f32 %x, %t12
+    %t14 = binary mul f32 %t13, 0.5f
+    %t15 = binary add f32 %x, %t14
+    %t16 = binary mul f32 %t15, 0.5f
+    %t17 = binary add f32 %x, %t16
+    %t18 = binary mul f32 %t17, 0.5f
+    %t19 = binary add f32 %x, %t18
+    %t20 = binary mul f32 %t19, 0.5f
+    %t21 = binary add f32 %x, %t20
+    %t22 = binary mul f32 %t21, 0.5f
+    %t23 = binary add f32 %x, %t22
+    %t24 = binary add nowrap i32 %t6, 8
+    %t25 = cmp ne i32 %t4, %t24
+    branch %t25, ^unrolled_2, ^loop_exit_3
+
+  block ^loop_exit_3:
+    %t26 = cmp lt i32 %t24, %n
+    branch %t26, ^wide_tail_4, ^done
+
+  block ^wide_tail_4:
+    %t27 = phi i32 [^loop_preheader_1: 0, ^loop_exit_3: %t24]
+    %t28 = phi f32 [^loop_preheader_1: %d, ^loop_exit_3: %t23]
+    %t29 = copy f32 0.5f
+    jump ^body
+
+  block ^body:
+    %i = phi i32 [^wide_tail_4: %t27, ^body: %next]
+    %s = phi f32 [^wide_tail_4: %t28, ^body: %t]
+    %h = binary mul f32 %s, %t29
+    %t = binary add f32 %x, %h
+    %next = binary add nowrap i32 %i, 1
+    %again = cmp lt i32 %next, %n
+    branch %again, ^body, ^done
+
+  block ^done:
+    %r = phi f32 [^entry: %d, ^body: %t, ^loop_exit_3: %t23]
+    return f32 %r
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %p = addr @p
+    %p1 = index f32 %p, 1
+    store f32 2f, %p
+    store f32 4f, %p1
+    %r0 = call f32 @rare(%p, 10f)
+    %c0 = cmp eq f32 %r0, 20.5f
+    %r1 = call f32 @rare(%p, 5f)
+    %c1 = cmp eq f32 %r1, 3f
+    %r2 = call f32 @stored(%p, %p, 10f)
+    %c2 = cmp eq f32 %r2, 82f
+    store f32 2f, %p
+    %r3 = call f32 @on_one_way(%p, %p, 10f)
+    %c3 = cmp eq f32 %r3, 16f
+    store f32 2f, %p
+    %r4 = call f32 @on_one_way(%p, %p, 3.5f)
+    %c4 = cmp eq f32 %r4, 2f
+    %r5 = call f32 @in_a_loop(%p, 10f, 2)
+    %c5 = cmp eq f32 %r5, 5f
+    %a0 = binary and i32 %c0, %c1
+    %a1 = binary and i32 %c2, %a0
+    %a2 = binary and i32 %c3, %a1
+    %a3 = binary and i32 %c4, %a2
+    %a4 = binary and i32 %c5, %a3
+    %r = binary xor i32 %a4, 1
+    return i32 %r
+}
