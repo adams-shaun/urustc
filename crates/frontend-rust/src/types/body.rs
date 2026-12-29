@@ -44,6 +44,7 @@ pub(super) const BINDER_IDENTITY: &str = "invalid lifetime constraint identity";
 pub(super) const SELF_ARGS: &str = "Self cannot take lifetime arguments";
 const PRIVATE_TYPE: &str = "semantic type or associated item is private";
 const UNSIZED_LOCAL: &str = "local bindings must be sized";
+const UNSIZED_ASSIGNMENT: &str = "assigned values must be sized";
 const SUPER_LET: &str = "super let requires super_let";
 pub(super) const ILL_FORMED_BODY: &str = "body uses an ill-formed type";
 pub(super) const UNARY: &str = "unary operator is not defined for this scalar type";
@@ -2742,12 +2743,18 @@ impl<'c, 'a> Body<'c, 'a> {
                 op,
                 left,
                 right,
-            } => Fact::Assign {
-                def,
-                op,
-                left: self.resolved(left)?,
-                right: self.resolved(right)?,
-            },
+            } => {
+                let left = self.resolved(left)?;
+                if op.is_none() && !self.storage_sized(left, &mut None) {
+                    return Err(self.error(node, UNSIZED_ASSIGNMENT));
+                }
+                Fact::Assign {
+                    def,
+                    op,
+                    left,
+                    right: self.resolved(right)?,
+                }
+            }
             PFact::Adjust { kind, target } => Fact::Adjust {
                 kind,
                 target: self.resolved(target)?,

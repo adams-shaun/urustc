@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-assigned-values-have-a-size/main.rs",
+  "source_sha256": "5598db31619a054f74b9498656316a2e816445c5c518f2d8dd21433cf2b006aa",
+  "opponents": [
+    {
+      "cfg": "slices",
+      "oracle": "assigned values must be sized"
+    },
+    {
+      "cfg": "objects",
+      "oracle": "assigned values must be sized"
+    },
+    {
+      "cfg": "parameters",
+      "oracle": "assigned values must be sized"
+    },
+    {
+      "cfg": "projections",
+      "oracle": "assigned values must be sized"
+    },
+    {
+      "cfg": "in_a_pattern",
+      "oracle": "assigned values must be sized"
+    }
+  ],
+  "stdout": "9\n[\"c\", \"d\"]\n3 4\n"
+}

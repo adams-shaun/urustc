@@ -65,6 +65,12 @@ remains available. In [the call case](../../validation/suite/rust-moves/tests/sp
 the argument has already moved by the time the pattern discards the
 return value.
 
+An assignment moves its value into the place, so
+[its type must be sized](../../validation/suite/rust-moves/tests/spec/hosted-assigned-values-have-a-size/main.rs):
+`*place = *value` is refused for a slice, an object or a `T: ?Sized`, although
+the place itself can be borrowed. A clause or a supertrait that implies
+`Sized` allows it.
+
 ## Copy and Clone obligations
 
 Cache closed-profile properties by canonical type. Scalars, function values,
