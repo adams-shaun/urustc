@@ -51,6 +51,11 @@ impl<'a> Inline<'a> {
             AttrInput::Group(group) if super::is_inline_list(forest, src, group) => {
                 linkage::HINT_NEVER
             }
+            // rustc only lints `#[inline = ..]`, and reads nothing in it.
+            AttrInput::Value { .. } if k.hosted => {
+                let lint = Lint::IllFormedAttributeInput;
+                return linter.report(levels, lint, problem(FORM));
+            }
             _ => return Err(problem(FORM)),
         };
         let unused = match target {

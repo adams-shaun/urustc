@@ -405,6 +405,8 @@ pub fn used(
                 return error(USED_GATE);
             }
         }
+        // (rustc reads no value.)
+        AttrInput::Value { .. } if k.hosted => {}
         AttrInput::Value { .. } => return error(USED_FORM),
     }
     let used = &mut linter.linkage.used;
@@ -583,8 +585,6 @@ fn plain_block(k: &crate::names::Crate, file: u32, def: u32) -> bool {
     matches!(node.kind, Kind::Item(id) if matches!(ast.item(id).kind, ItemKind::ExternBlock { is_unsafe: false, .. }))
 }
 
-/// The foreign item checking item rules, after the attribute contracts
-/// and before typing. From edition 2024 every external block is
 /// Checks that the convention that the external block of unit `file` names
 /// at `abi` exists, is the target's and is one its crate may use: rustc's
 /// `lower_abi`, which a block without functions needs too.
@@ -647,6 +647,8 @@ fn is_other_abi(name: &str) -> bool {
     )
 }
 
+/// The foreign item checking item rules, after the attribute contracts
+/// and before typing. From edition 2024 every external block is
 /// `unsafe`; before it, only a block whose declarations carry a safety
 /// qualifier must be (rustc's `check_item_safety`).
 pub fn check_items(linter: &mut Linter<'_>) -> LResult<()> {

@@ -34,6 +34,7 @@ pub mod editions;
 pub mod expect;
 pub mod explicitlinkage;
 pub mod externs;
+mod forms;
 pub mod globs;
 pub mod inline;
 pub mod interface;
@@ -526,9 +527,15 @@ impl<'a> Linter<'a> {
     }
 
     /// The levels at attributed node `node` of unit `file` along its lint
-    /// chain, the crate's root levels without one.
+    /// chain, those around it without one.
     pub fn node_chain_levels(&mut self, file: u32, node: NodeId) -> LResult<Levels> {
-        match self.expanded.state.link_of(file, node) {
+        let state = &self.expanded.state;
+        let mut link = state.link_of(file, node);
+        if link == NONE {
+            let lo = self.k.files[file as usize].ast.node(node).span.lo;
+            link = state.link_around(self.k, file, lo);
+        }
+        match link {
             NONE => self.levels(self.k.root_def),
             link => Ok(self.chain_levels(link)),
         }

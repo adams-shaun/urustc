@@ -91,7 +91,7 @@ impl<'a> Reader<'_, 'a> {
         self.lint(Lint::InvalidDocAttributes, at, message);
     }
 
-    fn string(&self, first: u32, after: u32) -> Option<String> {
+    pub(super) fn string(&self, first: u32, after: u32) -> Option<String> {
         let state = &self.linter.expanded.state;
         state.attr_string(self.ast, self.src, self.file, (first, after))
     }

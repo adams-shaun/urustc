@@ -49,6 +49,13 @@ jointness across host token conversions.
   `#[deprecated]` on an `impl` of a trait is `useless_deprecated`. Find the
   kind first, from the syntax and the block around it, then look it up. The
   lint has the level around the owner.
+- **Arguments.** Each builtin attribute also has a fixed form, for example a word,
+  one string or a list of known words. Check [the form](../../validation/suite/rust-derive-and-attributes/tests/spec/hosted-attribute-arguments/main.rs)
+  wherever the attribute may stand, even if nothing uses it. Most mistakes are
+  errors. A few are lints that are errors by default, so that `allow` accepts them:
+  `ill_formed_attribute_input`, `invalid_macro_export_arguments` and
+  `unknown_crate_types`. A second attribute of the same name is `unused_attributes`
+  or an error, depending on the attribute, except where the two lists add up.
 - **Attributes of expressions.** A statement, a tail, an argument and an
   element of a list take attributes. Where the syntax needs the expression, as
   after `=` or an operator, the first attribute is an error without

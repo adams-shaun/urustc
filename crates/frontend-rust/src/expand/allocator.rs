@@ -19,6 +19,7 @@
 use super::attrs::AttrWork;
 use super::derive::{at_attribute, unwrapped_entry};
 use super::{ExpandError, Session};
+use crate::attr::{AttrInput, AttrKind};
 use crate::names::{NONE, NameError};
 use crate::syntax::generated::{Grammar, ItemContext};
 use crate::syntax::{ItemKind, Kind};
@@ -26,6 +27,7 @@ use crate::syntax::{ItemKind, Kind};
 /// An allocator error's unit and offset, `None` for the input, and message.
 pub type Misplaced = (Option<(u32, u32)>, &'static str);
 
+const FORM: &str = "malformed `global_allocator` attribute input";
 const NOT_STATIC: &str = "allocators must be statics";
 const NOT_FUNCTION: &str = "alloc_error_handler must be a function";
 pub const MULTIPLE: &str = "cannot define multiple global allocators";
@@ -118,10 +120,18 @@ impl Session<'_> {
                 .map(|span| source.text[span.range()].to_owned()),
             _ => None,
         };
-        let Some(global) = global else {
-            return Err(self.name_error(NameError::new(file, w.attr.span.lo, NOT_STATIC)));
-        };
         let at = source.ast.node(item).span.lo;
+        let word = matches!(w.attr.kind, AttrKind::Normal(item)
+            if matches!(item.input, AttrInput::Word));
+        let hosted = self.state().config.session.is_some();
+        let refused = match hosted && !word {
+            true => Some(FORM),
+            false => global.is_none().then_some(NOT_STATIC),
+        };
+        if let Some(message) = refused {
+            return Err(self.name_error(NameError::new(file, w.attr.span.lo, message)));
+        }
+        let global = global.unwrap_or_default();
         let krate = self.c.krate.modules[w.ctx.module as usize].krate;
         self.state().allocators.push((krate, file, at));
         let id = self.record_derive(w, mac, NONE);

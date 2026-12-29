@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2021",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-attribute-arguments/main.rs",
+  "source_sha256": "c42e3f7734677d7cf615e8eab26c38dad88101789c49b31119e5e7ef9420cb36",
+  "opponents": [
+    {
+      "cfg": "word",
+      "oracle": "malformed `cold` attribute input"
+    },
+    {
+      "cfg": "value",
+      "oracle": "malformed `track_caller` attribute input"
+    },
+    {
+      "cfg": "limit",
+      "oracle": "`limit` must be a non-negative integer"
+    },
+    {
+      "cfg": "kind",
+      "oracle": "`#[crate_type]` is an attribute of the crate, written `#![crate_type]` at its root"
+    },
+    {
+      "cfg": "marked",
+      "oracle": "malformed `automatically_derived` attribute input"
+    },
+    {
+      "cfg": "repeated",
+      "oracle": "unused attribute"
+    },
+    {
+      "cfg": "export",
+      "oracle": "valid forms for the attribute are `#[macro_export]` and `#[macro_export(local_inner_macros)]`"
+    },
+    {
+      "cfg": "module",
+      "oracle": "arguments to `macro_use` are not allowed here"
+    },
+    {
+      "cfg": "subsystem",
+      "oracle": "malformed `windows_subsystem` attribute input"
+    },
+    {
+      "cfg": "called",
+      "oracle": "inline attribute requires exactly always or never"
+    },
+    {
+      "cfg": "allocator",
+      "oracle": "malformed `global_allocator` attribute input"
+    },
+    {
+      "cfg": "formed",
+      "oracle": "inline attribute requires exactly always or never"
+    }
+  ],
+  "stdout": "true 7\n1 2\n3 4 5\n2 6\n"
+}

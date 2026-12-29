@@ -58,10 +58,14 @@ impl Cx<'_> {
                 if !item.path.is_word(forest, src, "target_feature") {
                     continue;
                 }
-                let set = found.get_or_insert(Features::EMPTY);
                 let captured = |node: &_| self.expansion.captured_str(d.file, src, node);
+                // (An empty list, which is a lint, asks for nothing.)
                 let requests = features::requests(forest, src, item.input, &captured);
-                for request in requests.unwrap_or_default() {
+                let Ok(requests) = requests else {
+                    continue;
+                };
+                let set = found.get_or_insert(Features::EMPTY);
+                for request in requests {
                     for name in request.value.split(',') {
                         if let Some(at) = table.index(name) {
                             *set = set.union(table.enabled(at));

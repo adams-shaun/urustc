@@ -458,27 +458,39 @@ pub(super) fn suspects((ast, src): (&Ast, &str), file: u32, owner: NodeId) -> bo
             // Its options are read unless it is a comment.
             "doc" => list || string_value(forest, src, at + 2, after).is_none(),
             "deprecated" if kinds & of(&[On::ImplConst, On::ImplTy]) != 0 => true,
-            "macro_export" if kinds & MACRO != 0 => is_macro_item(ast, owner),
+            "macro_export" if kinds & MACRO != 0 => {
+                is_macro_item(ast, owner) || super::forms::suspects(forest, word, at, after)
+            }
             _ if kinds == CRATE && !is_builtin_attr(word) => true,
-            _ => refused(rule(word)),
+            _ => refused(rule(word)) || super::forms::suspects(forest, word, at, after),
         }
     };
     let captures = &ast.attr_captures()[first as usize..end as usize];
-    captures.iter().any(|capture| {
-        let after = capture.after;
-        let Some((at, tool)) = peek_path(forest, src, capture.first, after) else {
-            // A comment.
-            return kinds & (UNDOCUMENTED | PARAM) != 0;
-        };
-        if &src[forest.node(at).span.range()] == "cfg_attr" {
-            // Its predicate's words are no names of attributes, most of
-            // them.
-            return (at + 1..after)
-                .filter(|&at| forest.node(at).kind == NodeKind::Token(TokenKind::Ident))
-                .any(|at| suspect(at, after));
-        }
-        tool && forest.node(capture.first + 1).is_punct(Punct::Not) || suspect(at, after)
-    })
+    let name = |at: usize| {
+        let capture = &captures[at];
+        let (at, _) = peek_path(forest, src, capture.first, capture.after)?;
+        Some(&src[forest.node(at).span.range()])
+    };
+    let repeats = |at: usize| {
+        let others = (at + 1..captures.len()).filter_map(name);
+        name(at).is_some_and(|word| super::forms::repeats(word, others))
+    };
+    (0..captures.len().saturating_sub(1)).any(repeats)
+        || captures.iter().any(|capture| {
+            let after = capture.after;
+            let Some((at, tool)) = peek_path(forest, src, capture.first, after) else {
+                // A comment.
+                return kinds & (UNDOCUMENTED | PARAM) != 0;
+            };
+            if &src[forest.node(at).span.range()] == "cfg_attr" {
+                // Its predicate's words are no names of attributes, most of
+                // them.
+                return (at + 1..after)
+                    .filter(|&at| forest.node(at).kind == NodeKind::Token(TokenKind::Ident))
+                    .any(|at| suspect(at, after));
+            }
+            tool && forest.node(capture.first + 1).is_punct(Punct::Not) || suspect(at, after)
+        })
 }
 
 /// Whether attributed node `owner` is a `macro` item, not a `macro_rules!`.
@@ -648,6 +660,9 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
             kind: settled.kind(&source.ast, file, owner),
             attribute_at: 0,
             said: Default::default(),
+            seen: Vec::new(),
+            features: Vec::new(),
+            lists: Vec::new(),
             found: Vec::new(),
         };
         for effect in attrs {
@@ -700,6 +715,12 @@ pub(super) struct Reader<'l, 'a> {
     pub(super) attribute_at: u32,
     /// What its `doc` attributes said.
     pub(super) said: super::docoptions::Said,
+    /// The names of the attributes read that may stand once, and the
+    /// features they ask for.
+    pub(super) seen: Vec<&'a str>,
+    pub(super) features: Vec<&'a str>,
+    /// The `macro_use` attributes that name macros.
+    pub(super) lists: Vec<u32>,
     /// The lints, and whether each says that the attribute has no effect.
     found: Vec<(Lint, LintError, bool)>,
 }
@@ -768,6 +789,9 @@ impl Reader<'_, '_> {
                 };
             }
             _ => {
+                if self.kind != CALL {
+                    self.formed(at, name, item)?;
+                }
                 self.further(at, name, item)?;
                 match rule(name).filter(refused) {
                     Some(rule) => (rule, name.to_owned()),

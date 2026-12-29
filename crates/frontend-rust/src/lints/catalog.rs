@@ -137,6 +137,11 @@ lints! {
     UnsafePanicHandlers = "unsafe_panic_handlers", Warn;
     /// [`super::targets`].
     UselessDeprecated = "useless_deprecated", Deny;
+    /// [`super::forms`].
+    IllFormedAttributeInput = "ill_formed_attribute_input", Deny;
+    UnknownCrateTypes = "unknown_crate_types", Deny;
+    DuplicateFeatures = "duplicate_features", Deny;
+    InvalidMacroExportArguments = "invalid_macro_export_arguments", Deny;
     /// [`super::targets`].
     UnusedDocComments = "unused_doc_comments", Warn;
 }
@@ -189,6 +194,8 @@ pub(super) fn named(name: &str) -> &'static [Lint] {
             Lint::UnstableImports,
             Lint::FloatLiteralF32Fallback,
             Lint::SemicolonInExpressionsFromNonLocalMacros,
+            Lint::InvalidMacroExportArguments,
+            Lint::IllFormedAttributeInput,
         ],
         "rust_2018_compatibility" => &[Lint::AnonymousParameters],
         // The reference's group of its edition-2021 lints, the or patterns
