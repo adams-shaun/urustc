@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-deprecated-uses/main.rs",
+  "source_sha256": "65a3fe4ecb0d09a62bfae3a3b0e1342e3fb110edf2a90ef3e055c79a70563a6b",
+  "opponents": [
+    {
+      "cfg": "pattern",
+      "oracle": "use of deprecated declaration: count from `depth`"
+    },
+    {
+      "cfg": "literal",
+      "oracle": "use of deprecated declaration: count from `depth`"
+    },
+    {
+      "cfg": "field",
+      "oracle": "use of deprecated declaration: use of deprecated declaration"
+    },
+    {
+      "cfg": "assignee",
+      "oracle": "use of deprecated declaration: count from `depth`"
+    },
+    {
+      "cfg": "named",
+      "oracle": "use of deprecated declaration: use of deprecated declaration"
+    },
+    {
+      "cfg": "projection",
+      "oracle": "use of deprecated declaration: use of deprecated declaration"
+    },
+    {
+      "cfg": "glob",
+      "oracle": "use of deprecated declaration: use of deprecated declaration"
+    }
+  ],
+  "stdout": "5\nSettings { depth: 0, level: 4 } 7\n3\n"
+}

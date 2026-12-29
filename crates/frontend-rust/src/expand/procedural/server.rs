@@ -119,6 +119,7 @@ fn compiled(artifact: &Artifact) -> Interface {
             function: String::new(),
             helpers: entry.helpers.clone(),
             location: entry.location.clone(),
+            deprecated: m.deprecated.clone(),
         })
     });
     Interface {

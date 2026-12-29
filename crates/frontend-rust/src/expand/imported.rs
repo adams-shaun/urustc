@@ -459,9 +459,14 @@ impl Session<'_> {
         Ok(())
     }
 
-    /// Reports invocation `p` of a deprecated macro `mac` at its lint
-    /// chain's level: a warning, or the error at `deny`.
-    pub(super) fn check_deprecated(&mut self, p: &Pending, mac: u32) -> Result<(), ExpandError> {
+    /// Reports invocation `p` of a deprecated macro `mac`, named at offset
+    /// `lo`, at its lint chain's level: a warning, or the error at `deny`.
+    pub(super) fn check_deprecated(
+        &mut self,
+        p: &Pending,
+        mac: u32,
+        lo: u32,
+    ) -> Result<(), ExpandError> {
         let (k, state) = self.parts();
         let Some(dep) = state.deprecated.get(&mac) else {
             return Ok(());
@@ -471,7 +476,6 @@ impl Session<'_> {
             return Ok(());
         }
         let message = crate::sysroot::deprecation::macro_message(dep.note.as_deref());
-        let lo = k.files[p.ctx.file as usize].ast.node(p.node).span.lo;
         let site = (p.ctx.file, lo, p.parent);
         if !state.expansion_lint(
             k,

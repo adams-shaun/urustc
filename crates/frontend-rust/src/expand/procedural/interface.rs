@@ -57,6 +57,8 @@ pub struct Entry {
     pub helpers: Vec<String>,
     /// `PATH:LINE:COLUMN` of the function's item.
     pub location: String,
+    /// Its `#[deprecated]` attribute, with its note.
+    pub deprecated: Option<Option<String>>,
 }
 
 /// A macro crate's interface.
@@ -142,6 +144,7 @@ impl Interface {
                     .map(str::to_owned)
                     .collect(),
                 location: (*location).to_owned(),
+                deprecated: None,
             });
         }
         if lines.next() != Some("end") || lines.next().is_some() {
@@ -244,6 +247,7 @@ pub fn collect(
                 function: function.clone(),
                 helpers,
                 location,
+                deprecated: None,
             });
         }
     }

@@ -105,6 +105,13 @@ is in scope. The path is then an ordinary one and must name an attribute macro. 
 it does, Rust 1.101 rejects it as ambiguous with the tool's attribute. A lint
 attribute accepts only lints of known tools.
 
+`deprecated` follows [every use of a declaration](../../validation/suite/rust-editions/tests/spec/hosted-deprecated-uses/main.rs),
+not only the paths and calls of a body: a type in a signature, a trait and its
+associated type, a glob of a module, and a field where an expression selects it,
+a struct expression sets it or a pattern matches it. A declaration inherits the
+deprecation around it, and uses under the same one are exempt. What a derive
+writes for a deprecated type is no use of it.
+
 `let _ = value` binds nothing, so it drops the value at once. For a lock that
 is rarely meant: `let_underscore_lock` is an error by default. Look for a guard
 of `Mutex` or `RwLock`, or a `Result` of taking one, at each part of a value

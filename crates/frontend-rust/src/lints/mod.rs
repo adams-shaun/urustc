@@ -25,6 +25,7 @@ pub mod autorefs;
 pub mod commandline;
 pub mod coroutines;
 pub mod deadcode;
+pub mod deprecated;
 pub mod discard;
 pub mod docattrs;
 pub mod editions;
@@ -47,6 +48,7 @@ pub mod nullargs;
 pub mod optimize;
 pub mod packed;
 pub mod patterns;
+pub mod places;
 pub mod provenance;
 pub mod runtimesymbols;
 pub mod staticrefs;
@@ -804,6 +806,8 @@ pub struct Linter<'a> {
     pub(crate) layer_index: std::cell::OnceCell<docattrs::LayerIndex>,
     /// Memoized `#[doc(hidden)]` bit per definition.
     doc_hidden: FxMap<u32, bool>,
+    /// Where the nodes that lints ask about stand.
+    places: places::Places,
 }
 
 /// A warning held back: its unit position and its located text.
@@ -884,6 +888,7 @@ impl<'a> Linter<'a> {
             held: Default::default(),
             layer_index: std::cell::OnceCell::new(),
             doc_hidden: FxMap::default(),
+            places: Default::default(),
         }
     }
 

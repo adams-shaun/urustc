@@ -30,7 +30,7 @@ pub fn interface(
             body: String::new(),
             local_inner: false,
             allow: 0,
-            deprecated: None,
+            deprecated: entry.deprecated.clone(),
             unstable: None,
             builtin: String::new(),
             features: Vec::new(),
@@ -100,6 +100,7 @@ mod tests {
             function: "derive_name".into(),
             helpers: vec!["skip".into()],
             location: "src/lib.rs:1:1".into(),
+            deprecated: Some(Some("n".into())),
         };
         let bytes = interface(Default::default(), ("m", "d"), Edition::E2021, &[entry]);
         let read =
@@ -107,6 +108,7 @@ mod tests {
         assert!(read.hosts_macros() && !read.is_source_core() && !read.provides());
         assert_eq!((read.macros.len(), read.macro_bindings.len()), (1, 1));
         assert_eq!(read.edition, Edition::E2021);
+        assert_eq!(read.macros[0].deprecated, Some(Some("n".into())));
         let found = read.macros[0].entry.as_ref().expect("an entry");
         assert_eq!(
             (found.kind, &found.helpers[..]),

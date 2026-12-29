@@ -90,7 +90,7 @@ pub(super) fn compile(
     checking::between(
         expanded,
         &mut typed,
-        checked_linter.as_mut(),
+        (checked_linter.as_mut(), deprecations.as_ref()),
         view,
         request.library(),
     )?;

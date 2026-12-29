@@ -62,6 +62,11 @@ impl Session<'_> {
         entry: u32,
     ) -> Result<(), ExpandError> {
         let file = w.ctx.file;
+        if let AttrKind::Normal(item) = w.attr.kind {
+            let forest = self.c.krate.files[file as usize].ast.attr_forest();
+            let lo = forest.node(item.path.lo).span.lo;
+            self.check_deprecated(&w.pending(), mac, lo)?;
+        }
         let id = self.record_derive(w, mac, NONE);
         self.begin_expansion(file, w.attr.span, id);
         let item = self.item_input(w, false)?;
@@ -122,6 +127,7 @@ impl Session<'_> {
             else {
                 unreachable!("a derive entry is a procedural macro");
             };
+            self.check_deprecated(&p, mac, path.lo)?;
             let id = self.record_derive(w, mac, derive_id);
             self.begin_expansion(file, path, id);
             let item = self.item_input(w, true)?;

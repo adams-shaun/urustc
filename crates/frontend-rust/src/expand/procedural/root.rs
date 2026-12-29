@@ -16,6 +16,7 @@ use crate::names::collect::Ctx;
 use crate::names::{NONE, NameError, PUBLIC};
 use crate::session::Entrance;
 use crate::syntax::{ItemKind, Kind, NodeId};
+use crate::sysroot::deprecation;
 
 /// The bridge's server, a library of the unwinding set alone.
 pub const SERVER: &str = "urustc_proc_macro_server";
@@ -121,6 +122,9 @@ impl Session<'_> {
                 }
                 _ => (function.clone(), Vec::new()),
             };
+            let deprecated = deprecation::of_attrs(state, (ast, src), ctx.file, &effects)
+                .filter(|given| given.in_effect)
+                .map(|given| given.note.map(String::from));
             let (unit, offset) = state.physical(ctx.file, lo);
             let (line, column) = state.position(k, unit, offset, &mut lines);
             entries.push(Entry {
@@ -129,6 +133,7 @@ impl Session<'_> {
                 function,
                 helpers,
                 location: format!("{}:{line}:{column}", state.files[unit as usize].path),
+                deprecated,
             });
         }
         Ok(entries)
@@ -216,7 +221,7 @@ fn text(entries: &[Entry], identity: &str) -> String {
         })
         .collect();
     format!(
-        "mod {MODULE} {{ pub(crate) extern crate std; extern crate proc_macro; extern crate {SERVER}; \
+        "#[allow(deprecated)] mod {MODULE} {{ pub(crate) extern crate std; extern crate proc_macro; extern crate {SERVER}; \
          static TABLE: [{client}; {}] = [{}]; \
          pub(crate) fn serve() -> self::std::process::ExitCode {{ self::{SERVER}::serve(&TABLE, {identity:?}) }} }} \
          fn {ENTRY}() -> crate::{MODULE}::std::process::ExitCode {{ crate::{MODULE}::serve() }}",

@@ -1515,6 +1515,13 @@ impl Typed {
         self.refs.get(&ref_key(file, node.index(), ns)).copied()
     }
 
+    /// Each node that names a definition, in no order: its file and index,
+    /// the namespace as a number, and the definition.
+    pub fn refs(&self) -> impl Iterator<Item = (u32, u32, u8, u32)> + '_ {
+        (self.refs.iter())
+            .map(|(&key, &def)| ((key >> 35) as u32, (key >> 3) as u32, (key & 7) as u8, def))
+    }
+
     /// The lifetime parameters and predicates of `def`; empty when it
     /// has neither.
     pub fn generics_of(&self, def: u32) -> (&[LifetimeParam], &[Predicate]) {

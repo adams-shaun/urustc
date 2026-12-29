@@ -95,6 +95,9 @@ pub(super) fn type_crate(
             };
             unsafeops::report(linter, &mut unsafe_bodies, kind, lint).map_err(static_type_error)
         };
+    // The crate of a command line has a pass of its own for the uses of
+    // deprecated declarations ([`lints::deprecated`]).
+    let deprecations = deprecations.filter(|_| session.is_none());
     let own_deprecated = deprecations.is_some_and(Deprecations::has_own);
     let mut deprecated = deprecations
         .filter(|_| shared.borrow().is_some())
@@ -202,7 +205,7 @@ pub(super) fn type_crate(
 pub(super) fn between(
     expanded: &Expanded,
     typed: &mut Typed,
-    mut linter: Option<&mut Linter<'_>>,
+    (mut linter, deprecations): (Option<&mut Linter<'_>>, Option<&Deprecations>),
     view: View,
     library: Option<(&str, &str)>,
 ) -> Compiled<()> {
@@ -231,6 +234,8 @@ pub(super) fn between(
         return Err(after_lints(expanded, linter.as_deref_mut(), typed, error));
     }
     if let Some(linter) = linter.as_deref_mut() {
+        lints::deprecated::check(linter, typed, deprecations)
+            .map_err(|error| report::lint(expanded, error))?;
         lints::packed::check(linter, typed).map_err(|error| report::lint(expanded, error))?;
         lints::uninhabited::check(linter, typed).map_err(|error| report::lint(expanded, error))?;
         lints::explicitlinkage::check(linter, typed)

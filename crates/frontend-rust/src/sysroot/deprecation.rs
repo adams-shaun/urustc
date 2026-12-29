@@ -16,12 +16,15 @@
 //! - each single (not glob) import binding of a deprecated declaration
 //!   (a macro's included), in import order, at the import's leaf, after
 //!   the feature checks and before the item attribute contracts,
-//!   fulfilling an `expect` over it ([`check_imports`]);
+//!   fulfilling an `expect` over it ([`check_imports`]); for a rustc
+//!   command line also each glob of a deprecated module or enum;
 //! - each value path naming a deprecated declaration (a function,
 //!   constant, static, constructor or variant, an associated item through
 //!   its type or trait included) and each call of a deprecated method, at
 //!   its name, as typing resolves it, before that body's later typing
-//!   errors ([`crate::types`]); a type or a field is not linted.
+//!   errors ([`crate::types`]); a type or a field is not linted. The
+//!   crate of a rustc command line has rustc's uses instead, those of
+//!   types and fields too ([`crate::lints::deprecated`]).
 //!
 //! A missing note reads `use of deprecated declaration`. A use inside an
 //! item that inherits the same deprecation (a deprecated module's own
@@ -35,7 +38,7 @@ use crate::expand::values::is_open;
 use crate::lexer::Punct;
 use crate::lints::{LResult, Lint, LintError, Linter};
 use crate::names::imports::ImportKind;
-use crate::names::{Crate, DefKind, FxMap, NONE, Ns, Origin};
+use crate::names::{Crate, DefKind, FxMap, NONE, Ns, Origin, ScopeKind};
 use crate::syntax::{Ast, NodeId};
 use crate::tree::ident_name;
 use crate::types::foreign::UnsafeLint;
@@ -300,6 +303,17 @@ impl Deprecations {
         Some((origin, &self.own[&origin]))
     }
 
+    /// Every definition that a deprecation applies to.
+    pub fn inherited(&self) -> impl Iterator<Item = u32> + '_ {
+        self.origin.keys().copied()
+    }
+
+    /// Whether one declaration carries the deprecation of `a` and of `b`.
+    pub fn same_origin(&self, a: u32, b: u32) -> bool {
+        let origin = |def| self.origin.get(def);
+        origin(&a).is_some() && origin(&a) == origin(&b)
+    }
+
     /// The note a use of `def` reports, when the declaration is
     /// deprecated in effect: a local one's own or inherited, an imported
     /// one's published deprecation. `site` is the definition whose syntax
@@ -443,11 +457,25 @@ pub fn collect(linter: &Linter<'_>, staged: bool) -> LResult<Deprecations> {
     Ok(out)
 }
 
-const LINT_NOTE: &str = "use of deprecated declaration: ";
+/// The message of a deprecated declaration's use.
+pub fn message(note: &str) -> String {
+    format!("use of deprecated declaration: {note}")
+}
 
 /// The message of a deprecated macro's use.
 pub fn macro_message(note: Option<&str>) -> String {
     format!("use of deprecated macro: {}", note.unwrap_or(DEFAULT_NOTE))
+}
+
+/// The members' scopes of the graph's deprecated declarations.
+fn deprecated_scopes(k: &Crate) -> FxMap<u32, u32> {
+    let crates = k.imported.graph.crates.iter().enumerate();
+    crates
+        .flat_map(|(c, krate)| (krate.deprecated.iter()).map(move |d| (c as u32, d.0)))
+        .map(|(c, ordinal)| k.imported.def_of(c, ordinal))
+        .map(|def| (k.defs[def as usize].members, def))
+        .filter(|&(scope, _)| scope != NONE)
+        .collect()
 }
 
 /// Reports each single import binding of a deprecated declaration, in
@@ -459,6 +487,30 @@ pub fn check_imports(linter: &mut Linter<'_>, deprecations: &Deprecations) -> LR
         return Ok(());
     }
     let mut uses: Vec<(u32, u8, &str)> = Vec::new();
+    // For a rustc command line a glob uses the module or enum it names.
+    let hosted = state.config.session.is_some();
+    let mut library: Option<FxMap<u32, u32>> = None;
+    for (id, import) in k.imports.iter().enumerate().filter(|_| hosted) {
+        let source = k.import_sources.get(id).map_or(NONE, |s| s.0);
+        if import.kind != ImportKind::Glob || source == NONE {
+            continue;
+        }
+        let scope = &k.scopes[source as usize];
+        let def = match scope.owner {
+            _ if scope.kind == ScopeKind::Library => {
+                let deprecated = library.get_or_insert_with(|| deprecated_scopes(k));
+                deprecated.get(&source).map_or(NONE, |&def| def)
+            }
+            NONE if scope.module != NONE => k.modules[scope.module as usize].def,
+            owner => owner,
+        };
+        let site = linter.scope_owner(import.scope);
+        if def != NONE
+            && let Some(note) = deprecations.use_note(k, def, site)
+        {
+            uses.push((id as u32, 0, note));
+        }
+    }
     for &at in &k.import_bindings {
         let b = &k.bindings[at as usize];
         if b.origin != Origin::Import || b.import == NONE {
@@ -469,6 +521,7 @@ pub fn check_imports(linter: &mut Linter<'_>, deprecations: &Deprecations) -> LR
             continue;
         }
         let note = match b.ns {
+            Ns::Macro if hosted && state.is_procedural(b.def) => None,
             Ns::Macro => state
                 .macro_deprecation(b.def)
                 .map(|note| note.unwrap_or(DEFAULT_NOTE)),
@@ -482,7 +535,7 @@ pub fn check_imports(linter: &mut Linter<'_>, deprecations: &Deprecations) -> LR
     for (import, _, note) in uses {
         let import = &k.imports[import as usize];
         let levels = linter.chain_levels(import.lint);
-        let error = LintError::new(import.file, import.offset, format!("{LINT_NOTE}{note}"));
+        let error = LintError::new(import.file, import.offset, message(note));
         linter.report(&levels, Lint::Deprecated, error)?;
     }
     Ok(())
@@ -515,7 +568,7 @@ impl<'a> Reporter<'a> {
         let Some(note) = self.deprecations.use_note(linter.k, target, site.def) else {
             return Ok(());
         };
-        let error = LintError::new(site.file, site.offset, format!("{LINT_NOTE}{note}"));
+        let error = LintError::new(site.file, site.offset, message(note));
         let levels = crate::lints::unsafeops::site_levels(linter, &mut self.bodies, site)?;
         linter.report(&levels, Lint::Deprecated, error)
     }

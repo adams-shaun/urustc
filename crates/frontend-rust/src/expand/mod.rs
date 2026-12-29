@@ -833,6 +833,13 @@ impl State {
         self.deprecated.get(mac).map(|dep| dep.note.as_deref())
     }
 
+    /// Whether macro definition `def` is a procedural macro.
+    pub fn is_procedural(&self, def: u32) -> bool {
+        (self.rec_of_def.get(&def)).is_some_and(|&mac| {
+            matches!(self.macros[mac as usize].kind, MacroKind::Procedural { .. })
+        })
+    }
+
     /// Whether any macro is deprecated in effect.
     pub fn any_deprecated_macro(&self) -> bool {
         !self.deprecated.is_empty()
@@ -1208,6 +1215,24 @@ impl State {
             .checked_sub(1)
             .and_then(|at| self.declared.get(&self.invocations.get(at)?.mac))
             .is_some_and(|(declared, _)| matches!(declared, declared::Declared::Derivable(_)))
+    }
+
+    /// Whether a derive, expansion's or a procedural macro's, wrote the
+    /// token at `offset` of unit `file`.
+    pub(crate) fn in_derive(&self, file: u32, offset: u32) -> bool {
+        let context = syntax_context(&self.files, file, offset);
+        let Some(inv) = (context as usize)
+            .checked_sub(1)
+            .and_then(|at| self.invocations.get(at))
+        else {
+            return false;
+        };
+        let kind = self.macros[inv.mac as usize].kind;
+        matches!(kind, MacroKind::Procedural { kind, .. } if kind == procedural::interface::EntryKind::Derive)
+            || matches!(
+                self.declared.get(&inv.mac),
+                Some((declared::Declared::Derivable(_), _))
+            )
     }
 
     /// The macro crate and expansion context of the token at `offset` of
@@ -2403,7 +2428,9 @@ impl Session<'_> {
                 Resolved::Missing => unreachable!("only attributes may be missing"),
                 Resolved::Macro(mac) => {
                     progress = true;
-                    self.check_deprecated(&pending, mac)?;
+                    let ast = &self.c.krate.files[pending.ctx.file as usize].ast;
+                    let lo = ast.node(pending.node).span.lo;
+                    self.check_deprecated(&pending, mac, lo)?;
                     self.expand(pending, mac)?;
                 }
             }
