@@ -87,18 +87,7 @@ impl Cx<'_> {
                 }
                 _ => self.out.records.implements(types, subject, flag),
             };
-            // (A clause for all lifetimes that a used trait states is no
-            // assumption here.)
-            let foreign = |r| {
-                (traits.quantified_refs.contains_key(r)
-                    || super::quantified::ref_has_local(types, r))
-                    && !([Some(def), self.holder_of(def)].into_iter().flatten())
-                        .any(|def| traits.preds_of(def).iter().any(|p| p.tref == *r))
-            };
-            let known = !types.has_params(subject)
-                || unmet.contains(&(subject, flag))
-                || foreign(r)
-                || met(flag);
+            let known = !types.has_params(subject) || unmet.contains(&(subject, flag)) || met(flag);
             if !known {
                 unmet.push((subject, flag));
             }

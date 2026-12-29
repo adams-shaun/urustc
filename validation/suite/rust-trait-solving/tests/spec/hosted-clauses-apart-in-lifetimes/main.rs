@@ -56,7 +56,7 @@ where
     <T as Lend<'a>>::Item: Send + Sized,
     <T as Lend<'b>>::Item: Send + Sized,
 {
-    size_of::<<T as Lend<'a>>::Item>()
+    size_of::<<T as Lend<'a>>::Item>() / size_of::<usize>()
 }
 
 trait Both<'a>: Read<'a> + Pair<'a, 'a> {}

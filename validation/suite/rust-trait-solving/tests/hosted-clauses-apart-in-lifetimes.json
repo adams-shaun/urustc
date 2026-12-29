@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-clauses-apart-in-lifetimes/main.rs",
-  "source_sha256": "f7e00467c11277cee656b95abd6938c7aa95e5668028f51863439a93b99b20f4",
+  "source_sha256": "33032363ce9a4d393c793e9ba23d3bc6bf1e386ec4693a7afa04267b7dadc2bc",
   "opponents": [
     {
       "cfg": "either",
@@ -36,5 +36,5 @@
       "oracle": "ambiguous trait assumptions in declaration"
     }
   ],
-  "stdout": "ab1 6\n16 7\n"
+  "stdout": "ab1 6\n2 7\n"
 }

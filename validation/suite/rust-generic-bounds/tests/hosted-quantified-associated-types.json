@@ -17,7 +17,7 @@
     },
     {
       "cfg": "twice",
-      "oracle": "local may be uninitialized or moved at this read"
+      "oracle": "required lifetime does not outlive its target"
     }
   ],
   "stdout": "4\n[[2, 3, 4], [2, 3, 4]]\n5\n[(1, 2), (1, 2)]\n"
