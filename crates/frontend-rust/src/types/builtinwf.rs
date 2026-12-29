@@ -501,13 +501,12 @@ impl Body<'_, '_> {
             let list = match self.view(t) {
                 View::Adt(def, _) if self.cx.bounds_arguments(def) => return true,
                 View::Adt(_, list) => {
-                    let args = stack.len();
-                    self.push_children(list, &mut stack);
-                    for at in args..stack.len() {
-                        if self.unsized_tail(stack[at]) {
-                            return true;
-                        }
+                    let mut args = Vec::new();
+                    self.push_children(list, &mut args);
+                    if args.iter().any(|&arg| self.unsized_tail(arg)) {
+                        return true;
                     }
+                    stack.append(&mut args);
                     continue;
                 }
                 View::Tuple(list) => list,

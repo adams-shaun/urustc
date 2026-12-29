@@ -62,7 +62,7 @@ use super::facts::{EpochMap, NodeFacts};
 use super::graph::{self, LOCAL, Rg, STATIC};
 use super::relate::Variance;
 use super::rty::{self, RTy};
-use crate::names::{DefKind, FxMap, NONE, Ns, node_key};
+use crate::names::{DefKind, FxMap, NONE, node_key};
 use crate::syntax::config::Configured;
 use crate::syntax::{Ast, BinOp, Kind, ListId, NodeId, TyFlavor, UnOp};
 use crate::types::destructure::{destructures, names_unit};

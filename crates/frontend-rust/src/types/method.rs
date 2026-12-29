@@ -479,12 +479,9 @@ impl Body<'_, '_> {
             // After the final dereference, an array converts to a slice.
             let last = *steps.last().expect("a receiver step");
             let derefs = (steps.len() - 1 - from) as u8;
-            match self.receiver_deref(node, last, derefs)? {
-                Some(referent) => {
-                    (t, from) = (referent, steps.len());
-                    continue;
-                }
-                _ => {}
+            if let Some(referent) = self.receiver_deref(node, last, derefs)? {
+                (t, from) = (referent, steps.len());
+                continue;
             }
             let elem = match self.view(last) {
                 View::Array(elem, _) | View::ArrayN(elem, _) => Some(elem),
