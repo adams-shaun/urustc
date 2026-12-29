@@ -29,10 +29,11 @@ impl Graph {
                         let head = target
                             .published(o)
                             .ok_or(Malformed("invalid metadata binding"))?;
-                        head.value_ns || (b.value_ns && head.kind == DeclKind::Variant)
+                        head.value_ns
+                            || (b.has(super::BINDING_VALUE) && head.kind == DeclKind::Variant)
                     }
                 };
-                if value_ns != b.value_ns {
+                if value_ns != b.has(super::BINDING_VALUE) {
                     return Err(Malformed("invalid metadata binding"));
                 }
             }

@@ -295,7 +295,7 @@
 //! pointer points to ([`NO_AUTOREF`]), a closure what its attributes ask of
 //! its code ([`closure::ClosureRecord::hints`]), a native library which
 //! programs it is for ([`link::When`]), and a name whether the module's globs
-//! give it other definitions too ([`Binding::ambiguous`]).
+//! give it other definitions too ([`BINDING_AMBIGUOUS`]).
 //!
 //! A source core's roles bind its language and diagnostic items to its
 //! own declarations: a role naming another crate's declaration is
@@ -1316,31 +1316,40 @@ pub const MEMBER_ONE_OF: u8 = 32;
 pub struct Binding {
     /// The module's ordinal, or [`ROOT`].
     pub module: u32,
-    /// 0 for the type namespace, 1 for the value namespace.
-    pub value_ns: bool,
-    /// A source core's private binding (version 18): a client path
-    /// reaching it reports a private name.
-    pub private: bool,
-    /// A trait's public underscore re-export (`pub use m::Tr as _;`,
-    /// version 41): it binds no name, but a client's glob of the module
-    /// puts the trait in scope.
-    pub unnamed: bool,
-    /// The module's globs give the name other definitions too.
-    pub ambiguous: bool,
-    /// Its name ([`Artifact::name`]), 0 for an unnamed one.
-    pub name: u32,
+    /// Its flags ([`BINDING_VALUE`] and the others) and its name
+    /// ([`Binding::name`]).
+    pub word: u32,
     /// The target's crate (0 this artifact, `k` its `k`-th dependency)
     /// and ordinal.
     pub krate: u32,
     pub ordinal: u32,
 }
 
+impl Binding {
+    /// Its name ([`Artifact::name`]), 0 for an unnamed one.
+    #[inline]
+    pub fn name(self) -> u32 {
+        self.word & (BINDING_AMBIGUOUS - 1)
+    }
+
+    /// Whether it has one of `flags`.
+    #[inline]
+    pub fn has(self, flags: u32) -> bool {
+        self.word & flags != 0
+    }
+}
+
 pub const BINDING_BYTES: usize = 16;
-/// A binding's name word: its value namespace, privacy, unnamed and
-/// ambiguity bits.
+/// The flag of a name in the value namespace; others are types.
 pub const BINDING_VALUE: u32 = 1 << 31;
+/// A source core's private binding (version 18): a client path reaching it
+/// reports a private name.
 pub const BINDING_PRIVATE: u32 = 1 << 30;
+/// A trait's public underscore re-export (`pub use m::Tr as _;`, version
+/// 41): it binds no name, but a client's glob of the module puts the trait in
+/// scope.
 pub const BINDING_UNNAMED: u32 = 1 << 29;
+/// The module's globs give the name other definitions too.
 pub const BINDING_AMBIGUOUS: u32 = 1 << 28;
 
 /// A source role binding: a diagnostic or language item of the
@@ -2008,16 +2017,16 @@ impl Artifact {
             }
             let local_ok = b.ordinal == ROOT || b.ordinal < self.decls;
             let primitive = b.krate == PRIMITIVE;
-            let bad = b.name >= self.names && !b.unnamed
-                || b.unnamed
-                    && (b.name != 0 || b.value_ns || b.private || b.ambiguous || primitive)
-                || b.private && self.source.is_none()
-                || primitive
-                    && (b.value_ns || b.ordinal as usize >= crate::names::PRIMITIVES.len())
+            let (value_ns, private) = (b.has(BINDING_VALUE), b.has(BINDING_PRIVATE));
+            let bad = match b.has(BINDING_UNNAMED) {
+                true => b.word != BINDING_UNNAMED || primitive,
+                false => b.name() >= self.names,
+            } || private && self.source.is_none()
+                || primitive && (value_ns || b.ordinal as usize >= crate::names::PRIMITIVES.len())
                 || !primitive
                     && (b.krate > ndeps
                         || (b.krate == 0 && !local_ok)
-                        || (b.value_ns && b.ordinal == ROOT));
+                        || (value_ns && b.ordinal == ROOT));
             if bad {
                 return Err(Malformed("invalid metadata binding"));
             }
@@ -2131,14 +2140,9 @@ impl Artifact {
             .iter())
         .map(|b| {
             let word = |at: usize| u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
-            let name = word(4);
             Binding {
                 module: word(0),
-                value_ns: name & BINDING_VALUE != 0,
-                private: name & BINDING_PRIVATE != 0,
-                unnamed: name & BINDING_UNNAMED != 0,
-                ambiguous: name & BINDING_AMBIGUOUS != 0,
-                name: name & (BINDING_AMBIGUOUS - 1),
+                word: word(4),
                 krate: word(8),
                 ordinal: word(12),
             }

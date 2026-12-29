@@ -14,7 +14,10 @@
 //! no name in the client.
 
 use super::private::Kind;
-use super::{Artifact, Decl, DeclKind, Entry, Graph, ROOT};
+use super::{
+    Artifact, BINDING_AMBIGUOUS, BINDING_PRIVATE, BINDING_UNNAMED, BINDING_VALUE, Decl, DeclKind,
+    Entry, Graph, ROOT,
+};
 use crate::names::intern::NameId;
 use crate::names::{
     Ambiguous, Binding, Crate, Def, DefKind, NONE, Ns, Origin, PUBLIC, Scope, ScopeKind,
@@ -725,31 +728,77 @@ fn word(head: &[u8; super::HEAD_BYTES], at: usize) -> u32 {
     u32::from_le_bytes(head.as_chunks::<4>().0[at])
 }
 
+/// What most declarations of a kind have ([`plain`]).
+#[derive(Clone, Copy)]
+struct Usual {
+    ns: Ns,
+    kind: DefKind,
+    /// The flags of a head that says more, and [`UNUSUAL`] where the kind
+    /// alone does.
+    care: u16,
+}
+
+/// The bit of [`Usual::care`] that is no flag of a head.
+const UNUSUAL: u16 = 1 << 8;
+
+/// The flags that a struct and a static are more with. Other kinds use these
+/// bits for what is no matter of theirs here.
+const CARE: u8 = super::HEAD_OPEN | super::HEAD_THREAD_LOCAL;
+
+const USUAL: [Usual; DeclKind::COUNT] = {
+    let (ns, kind, care) = (Ns::Type, DefKind::Module, UNUSUAL);
+    let mut usual = [Usual { ns, kind, care }; DeclKind::COUNT];
+    let mut at = 0;
+    while at < usual.len() {
+        let (ns, kind, shape) = KINDS[at];
+        let care = match (shape, kind) {
+            (Shape::Plain, DefKind::Struct | DefKind::Static) => CARE as u16,
+            (Shape::Plain, _) => 0,
+            _ => UNUSUAL,
+        };
+        usual[at] = Usual { ns, kind, care };
+        at += 1;
+    }
+    usual
+};
+
+/// The bit of a head's first word that [`super::HEAD_PRIVATE`] is.
+const PRIVATE_BIT: u32 = 17;
+const _: () = assert!(
+    super::HEAD_PRIVATE as u32 == 1 << (PRIVATE_BIT - 16)
+        && crate::types::library::LIBRARY_PRIVATE == PUBLIC - 1
+);
+
 /// The definition with head `head` where that adds nothing else, as most do.
+/// `hidden` is the bit of the first word that makes one private, or 0.
+/// (Every compile runs this for each declaration of the library: one test
+/// finds the heads that say more.)
 #[inline(always)]
 fn plain(
     head: &[u8; super::HEAD_BYTES],
     named: &[NameId],
     own: &[u32],
-    accesses: [u32; 2],
+    hidden: u32,
 ) -> Option<Def> {
-    let &(mut ns, mut kind, shape) = KINDS.get(usize::from(head[0]))?;
-    let flags = head[2];
-    match shape {
-        Shape::Plain => {}
-        Shape::Listed(kinds) => {
-            kind = *kinds.get(usize::from(head[1]))?;
-            if flags & super::HEAD_VALUE != 0 {
-                ns = Ns::Value;
-            }
+    let first = word(head, 0);
+    let tag = (first & 0xff) as usize;
+    let Usual {
+        mut ns,
+        mut kind,
+        care,
+    } = *USUAL.get(tag)?;
+    let flags = (first >> 16) as u16 & 0xff;
+    if (flags | UNUSUAL) & care != 0 {
+        let Shape::Listed(kinds) = KINDS[tag].2 else {
+            return None;
+        };
+        kind = *kinds.get(usize::from(head[1]))?;
+        if head[2] & super::HEAD_VALUE != 0 {
+            ns = Ns::Value;
         }
-        _ => return None,
-    }
-    // Other kinds use these bits for what is no matter of theirs here.
-    if flags & (super::HEAD_OPEN | super::HEAD_THREAD_LOCAL) != 0
-        && matches!(kind, DefKind::Struct | DefKind::Static)
-    {
-        return None;
+        if head[2] & CARE != 0 && matches!(kind, DefKind::Struct | DefKind::Static) {
+            return None;
+        }
     }
     let scope = *own.get(word(head, 2) as usize)?;
     (scope != NONE).then_some(Def {
@@ -758,7 +807,7 @@ fn plain(
         flags: 0,
         name: *named.get(word(head, 1) as usize)?,
         scope,
-        access: accesses[usize::from(flags & super::HEAD_PRIVATE != 0)],
+        access: PUBLIC - ((first & hidden) >> PRIVATE_BIT),
         file: NONE,
         node: NONE,
         members: NONE,
@@ -877,9 +926,9 @@ fn define(k: &mut Crate, artifact: &Artifact, root_scope: u32, named: &[NameId])
             members,
         }
     };
-    let accesses = [PUBLIC, private];
+    let hidden = u32::from(private != PUBLIC) << PRIVATE_BIT;
     defs.extend(heads.iter().enumerate().map(|(ordinal, head)| {
-        plain(head, named, &out.own, accesses).unwrap_or_else(|| other(ordinal, head, &mut out))
+        plain(head, named, &out.own, hidden).unwrap_or_else(|| other(ordinal, head, &mut out))
     }));
     out
 }
@@ -960,24 +1009,29 @@ fn bind_names(
     let artifact = imported.artifact(c);
     for b in artifact.bindings() {
         let scope = scopes.of(b.module);
-        let mut ambiguous = Ambiguous::No;
+        let (mut access, mut ambiguous) = (PUBLIC, Ambiguous::No);
         // (One test for what few names are.)
-        if b.unnamed | b.ambiguous {
-            if b.unnamed {
+        if b.has(BINDING_PRIVATE | BINDING_UNNAMED | BINDING_AMBIGUOUS) {
+            if b.has(BINDING_UNNAMED) {
                 let def = imported.def_in(c, b.krate, b.ordinal);
                 k.underscore_imports.push((scope, def, PUBLIC));
                 continue;
             }
-            ambiguous = Ambiguous::Abroad;
+            if b.has(BINDING_PRIVATE) {
+                access = crate::types::library::LIBRARY_PRIVATE;
+            }
+            if b.has(BINDING_AMBIGUOUS) {
+                ambiguous = Ambiguous::Abroad;
+            }
         }
-        let Some(&name) = names.get(b.name as usize) else {
+        let Some(&name) = names.get(b.name() as usize) else {
             super::refuse(super::wire::Malformed("invalid metadata binding"));
         };
         if b.krate == super::PRIMITIVE {
             if b.ordinal as usize >= crate::names::PRIMITIVES.len() {
                 super::refuse(super::wire::Malformed("invalid metadata binding"));
             }
-            primitives.push((scope, name, b.private, b.ordinal));
+            primitives.push((scope, name, b.has(BINDING_PRIVATE), b.ordinal));
             continue;
         }
         let def = imported.def_in(c, b.krate, b.ordinal);
@@ -985,13 +1039,13 @@ fn bind_names(
             scope,
             name,
             def,
-            access: if b.private {
-                crate::types::library::LIBRARY_PRIVATE
-            } else {
-                PUBLIC
-            },
+            access,
             import: NONE,
-            ns: if b.value_ns { Ns::Value } else { Ns::Type },
+            ns: if b.has(BINDING_VALUE) {
+                Ns::Value
+            } else {
+                Ns::Type
+            },
             origin: Origin::Direct,
             ambiguous,
             member: false,
