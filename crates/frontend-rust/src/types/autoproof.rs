@@ -19,8 +19,9 @@ use crate::syntax::NodeId;
 
 /// The component types an auto trait's structural proof expands at most.
 pub(super) const AUTO_COMPONENTS: usize = 1 << 16;
-/// The commits of one use that lie more than [`SPREAD_LEVEL`] others below
-/// its goal, at most.
+/// The conditions of one use, at most, that lie more than [`SPREAD_LEVEL`]
+/// others below its goal, or below another at all for a type that is not
+/// known.
 const SPREAD: u32 = 1 << 14;
 const SPREAD_LEVEL: u32 = 8;
 /// The nesting below its goal at which a structural proof's component
@@ -187,7 +188,7 @@ impl Body<'_, '_> {
         })
     }
 
-    /// How many commits the conditions of the impl that goal `trait_def` of
+    /// How many commits the conditions of impl `imp` that goal `trait_def` of
     /// `self_ty` commits lie below a use's own goal: one more than that goal
     /// does. A chain past the recursion limit overflows (rustc's E0275;
     /// `traits/inductive-overflow/simultaneous`: `impl<T: A> B for T` and
@@ -197,7 +198,7 @@ impl Body<'_, '_> {
     pub(super) fn condition_nesting(
         &mut self,
         node: NodeId,
-        trait_def: u32,
+        (trait_def, imp): (u32, u32),
         self_ty: T,
     ) -> TResult<u32> {
         let parent = self.autos.nesting.get(&self.autos.group);
@@ -216,10 +217,13 @@ impl Body<'_, '_> {
         }
         // Each condition can have several of its own (`impl<T, U> Tr for
         // W<(W<T>, W<U>)> where W<T>: Tr, W<U>: Tr` for `W<_>`): their
-        // number runs away long before their depth does.
-        if level > SPREAD_LEVEL {
+        // number runs away long before their depth does, for an implementation
+        // with thirty conditions at the fourth level.
+        if level > SPREAD_LEVEL || level > 1 && self.has_vars(self_ty) {
             let below = self.autos.spread.entry(node).or_insert(0);
-            *below += 1;
+            let traits = &self.cx.out.traits;
+            let own = traits.preds_of(traits.impls[imp as usize].self_def);
+            *below += 1 + own.len() as u32;
             if *below > SPREAD {
                 return Err(self.error(node, EXHAUSTED));
             }

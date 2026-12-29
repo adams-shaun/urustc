@@ -2206,7 +2206,8 @@ impl Body<'_, '_> {
                     .expect("the probed impl matches");
                 match commit {
                     Some(commit) => {
-                        let level = self.condition_nesting(commit.node, trait_def, self_ty)?;
+                        let level =
+                            self.condition_nesting(commit.node, (trait_def, imp), self_ty)?;
                         self.autos.level = level;
                         self.commit_impl(commit, (trait_def, targs), imp, vars, mark, fresh);
                         Ok(Outcome::Proved)

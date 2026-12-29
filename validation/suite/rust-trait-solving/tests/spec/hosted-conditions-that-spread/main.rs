@@ -82,8 +82,42 @@ fn open_binary() -> u32 {
     weight::<Pair<P64, _>>()
 }
 
+trait Counted {
+    const COUNT: u32;
+}
+
+// With more conditions their number runs away at a smaller depth.
+impl<T> Counted for Deep<Deep<T>>
+where
+    Deep<T>: Counted,
+    Deep<T>: Counted,
+    Deep<T>: Counted,
+    Deep<T>: Counted,
+    Deep<T>: Counted,
+    Deep<T>: Counted,
+    Deep<T>: Counted,
+    Deep<T>: Counted,
+{
+    const COUNT: u32 = <Deep<T> as Counted>::COUNT + 8;
+}
+
+#[cfg(not(open_many))]
+impl Counted for Deep<Leaf> {
+    const COUNT: u32 = 1;
+}
+
+fn count<T: Counted>() -> u32 {
+    T::COUNT
+}
+
+#[cfg(open_many)]
+fn open_many() -> u32 {
+    count::<Deep<_>>()
+}
+
 fn main() {
     println!("{} {}", weight::<P64>(), weight::<Pair<P64, P32>>());
+    println!("{}", count::<Deep<Deep<Deep<Leaf>>>>());
     println!("{}", Deep::<Deep<Deep<Leaf>>>::measure());
     println!("{}", u32::halved(((Leaf, Leaf), (Leaf, (Leaf, Leaf)))));
 }
