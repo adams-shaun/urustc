@@ -149,6 +149,10 @@ def crates_of(spec):
         externs += ['--extern', f'{crate["name"]}=out/lib{crate["name"]}.rlib']
 
 
+def environment(spec):
+    return {**THREADS, **({'RUSTC_BOOTSTRAP': '1'} if spec.get('rustc_bootstrap') else {})}
+
+
 def program(compilers, work, path, level):
     spec = json.loads(path.read_text())
     commands = []
@@ -158,10 +162,9 @@ def program(compilers, work, path, level):
                          f'-Cpanic={spec["panic_strategy"]}', f'-Copt-level={level}',
                          *(option for cfg in spec.get('cfg', ()) for option in ('--cfg', cfg)),
                          *externs, crate['source'], '--out-dir', 'out'])
-    env = {**THREADS, **({'RUSTC_BOOTSTRAP': '1'} if spec.get('rustc_bootstrap') else {})}
     name = f'{path.parent.parent.name}/{path.stem}-O{level}'
     inputs = {Path(crate['source']).parent for crate, _ in crates_of(spec)}
-    codes = compare(compilers, work, name, commands, path.parent, inputs, env)
+    codes = compare(compilers, work, name, commands, path.parent, inputs, environment(spec))
     return not any(codes)
 
 
@@ -176,7 +179,7 @@ def linked(compilers, work, sdk, path, level):
     commands.append([*last, '-o', 'out/program.wasm'])
     inputs = {Path(crate['source']).parent for crate, _ in crates_of(spec)}
     codes = compare(compilers, work, name, commands, path.parent, inputs,
-                    {**THREADS, 'WASI_SDK_PATH': 'sdk'}, [(sdk, 'sdk')])
+                    {**environment(spec), 'WASI_SDK_PATH': 'sdk'}, [(sdk, 'sdk')])
     require(not any(codes), f'{name} failed')
 
 
