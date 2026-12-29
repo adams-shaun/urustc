@@ -299,7 +299,7 @@ impl Body<'_, '_> {
         {
             self.reach(body, Unreached::Arm)?;
         }
-        let scrutinee_div = self.div;
+        let scrutinee_div = self.restart();
         let record = self.pp.matches.len();
         let first = self.pp.arms.len();
         self.pp.arms.resize(

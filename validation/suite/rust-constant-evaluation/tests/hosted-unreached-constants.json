@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-unreached-constants/main.rs",
+  "source_sha256": "1b7d6ca9198e5e4896ab2741129ef575d055105b544dc8bc62fc6894336678c5",
+  "opponents": [
+    {
+      "cfg": "reached_loop",
+      "oracle": "constant evaluation panicked: no quarter"
+    },
+    {
+      "cfg": "reached_branch",
+      "oracle": "constant evaluation panicked: no quarter"
+    },
+    {
+      "cfg": "reached_operand",
+      "oracle": "constant evaluation panicked: no quarter"
+    },
+    {
+      "cfg": "reached_after",
+      "oracle": "constant evaluation panicked: no quarter"
+    }
+  ],
+  "stdout": "1 2 3\n10 20 3\n4 30\n"
+}

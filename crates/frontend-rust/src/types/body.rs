@@ -1757,9 +1757,8 @@ impl<'c, 'a> Body<'c, 'a> {
             return Ok(t);
         }
         self.reach(node, Unreached::Expression)?;
-        let old = std::mem::replace(&mut self.div, Diverges::MAYBE);
         let outer_dead = self.dead;
-        self.dead |= old.is_always();
+        let old = self.restart();
         let t = self.expr_kind(node, expect);
         self.dead = outer_dead;
         let t = t?;
@@ -1931,8 +1930,10 @@ impl<'c, 'a> Body<'c, 'a> {
         let t = match ast.node(node).kind {
             Kind::Let(id) => {
                 self.reach(node, Unreached::Statement)?;
-                let old = std::mem::replace(&mut self.div, Diverges::MAYBE);
+                let outer_dead = self.dead;
+                let old = self.restart();
                 let t = self.let_stmt(node, *ast.let_stmt(id))?;
+                self.dead = outer_dead;
                 self.div |= old;
                 t
             }

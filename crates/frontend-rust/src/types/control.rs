@@ -156,7 +156,7 @@ impl Body<'_, '_> {
         self.condition(cond)?;
         self.frames.last_mut().expect("the frame").in_cond = false;
         self.reach(inner, Unreached::Body)?;
-        self.div = Diverges::MAYBE;
+        self.restart();
         self.optional = inner.index();
         self.expr_coerce(inner, unit)?;
         self.frames.pop();
@@ -184,7 +184,7 @@ impl Body<'_, '_> {
         let source = self.expr(iter, Expect::None)?;
         // (`into_iter`'s call.)
         self.reach(iter, Unreached::Call)?;
-        let reached = std::mem::replace(&mut self.div, Diverges::MAYBE);
+        let reached = self.restart();
         let protocol = self.cx.iter_protocol();
         let (into, iterator, option) = match protocol {
             Some(p) => ((p.into_def, p.into_iter), (p.iter_def, p.next), p.option),
@@ -392,7 +392,7 @@ impl Body<'_, '_> {
             let outer_div = std::mem::replace(&mut self.div, Diverges::MAYBE);
             self.condition(cond)?;
             self.reach(then, Unreached::Body)?;
-            let cond_div = std::mem::replace(&mut self.div, Diverges::MAYBE);
+            let cond_div = self.restart();
             let then_ty = self.expr(then, expect)?;
             if els.is_some() {
                 self.settle_branch(then_ty, expect)?;
@@ -1882,9 +1882,8 @@ impl Body<'_, '_> {
             _ => Expect::None,
         };
         self.reach(node, Unreached::Expression)?;
-        let old = std::mem::replace(&mut self.div, Diverges::MAYBE);
         let outer_dead = self.dead;
-        self.dead |= old.is_always();
+        let old = self.restart();
         // A call's goals start with its callee's (or receiver's) typing.
         let mut head_mark = self.inf.goal_serial;
         let mut head_projections = self.inf.projections.len();

@@ -77,6 +77,15 @@ pub enum Unreached {
 }
 
 impl Body<'_, '_> {
+    /// Starts the state anew for what follows, which is dead if control has
+    /// left: the state until here.
+    #[inline]
+    pub(super) fn restart(&mut self) -> Diverges {
+        let old = std::mem::replace(&mut self.div, Diverges::MAYBE);
+        self.dead |= old.is_always();
+        old
+    }
+
     /// Reports `node`, the next one control would reach, if control has
     /// left and nothing after that is reported yet.
     #[inline]

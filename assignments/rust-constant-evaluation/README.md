@@ -378,6 +378,12 @@ must satisfy constant-call rules. For destruction in an inline constant,
 check the value actually initialized. An [empty variant](../../validation/suite/rust-constant-evaluation/tests/spec/inline/empty-inline.rs)
 holds no payload to drop.
 
+Do not evaluate an inline constant that [control cannot reach](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-unreached-constants/main.rs):
+in rustc it is gone with the block around it. Control has left if an earlier
+statement returns, but also if the condition, the scrutinee, the iterator or the
+guard before it does. The body of `if false` can be reached as far as anyone
+looks here, so its constants are evaluated.
+
 ## Command-line interface
 
 ```text
