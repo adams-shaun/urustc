@@ -180,6 +180,8 @@ struct Walk {
     known: FxMap<u32, bool>,
     /// The initializer being walked.
     root: Option<NodeId>,
+    /// The definition whose bounds hold in it.
+    def: Option<u32>,
 }
 
 impl Walk {
@@ -224,17 +226,20 @@ impl Cx<'_> {
             if self.anon.alone && !self.anon.checked.contains_key(&def) {
                 continue;
             }
+            walk.def = Some(def);
             let qualified = self.root_drops(layouts, &mut walk, (file, mutable, value))?;
             if self.looks_inside(def) {
                 walk.known.insert(def, qualified);
             }
         }
+        walk.def = None;
         for anon in self.out.anon_bodies_of(self.k, &self.out.records) {
             let value = NodeId::from_index(anon.node);
             self.root_drops(layouts, &mut walk, (anon.file, false, value))?;
         }
         for site in &self.out.inline_sites {
             let value = NodeId::from_index(site.node);
+            walk.def = (site.holder != NONE).then_some(site.holder);
             self.root_drops(layouts, &mut walk, (site.file, false, value))?;
         }
         Ok(walk.known)
@@ -742,15 +747,8 @@ impl Cx<'_> {
                     && extended != 0
                     && !w.mutable
                     && self.is_temporary(file, operand)
-                    && super::layout::value_interior(
-                        self.k,
-                        (layouts, &self.out.types, &self.out.records),
-                        (file, operand),
-                        (&|f, n| self.node_type(f, n), &|f, n| {
-                            self.reference(f, n, Ns::Value)
-                        }),
-                        &mut w.interior,
-                    )
+                    && self.interior_value(layouts, (file, operand), &[], &mut w.interior)
+                    && !self.frozen_value(layouts, w, (file, operand))
                 {
                     self.fail(w, node, INTERIOR_ESCAPE)?;
                 }
@@ -970,6 +968,55 @@ impl Cx<'_> {
                 .push(typed && !matches!(kind, Kind::Literal { .. })),
         }
         Ok(())
+    }
+
+    /// Whether value `root` may hold interior-mutable storage
+    /// ([`super::layout::value_interior`]).
+    fn interior_value(
+        &self,
+        layouts: &Layouts,
+        root: (u32, NodeId),
+        frozen: &[TyId],
+        memo: &mut FxMap<u32, bool>,
+    ) -> bool {
+        super::layout::value_interior(
+            self.k,
+            (layouts, &self.out.types, &self.out.records),
+            (root, frozen),
+            (&|f, n| self.node_type(f, n), &|f, n| {
+                self.reference(f, n, Ns::Value)
+            }),
+            memo,
+        )
+    }
+
+    /// Whether value `root`, which may hold interior-mutable storage by its
+    /// type, holds none by the `Freeze` bounds of the constant being walked:
+    /// its own, its trait's or impl's, or a supertrait's.
+    #[cold]
+    fn frozen_value(&self, layouts: &Layouts, w: &Walk, root: (u32, NodeId)) -> bool {
+        let role = crate::metadata::LANG_ROLE;
+        let (Some(freeze), Some(def)) = (self.k.imported.source_role(role, "freeze"), w.def) else {
+            return false;
+        };
+        let traits = &self.out.traits;
+        let of_trait = traits.trait_of_member(def);
+        let holder = of_trait.map(|t| t.def).or_else(|| self.impl_of_member(def));
+        let mut frozen: Vec<TyId> = Vec::new();
+        for owner in [Some(def), holder].into_iter().flatten() {
+            for pred in traits.preds_of(owner) {
+                if super::constcall::reaches(self.k, &self.out, pred.tref.def, freeze, None) {
+                    frozen.extend(self.out.types.list(pred.tref.targs).first());
+                }
+            }
+        }
+        // (A trait's own `Self` is its first parameter.)
+        if let Some(t) = of_trait
+            && super::constcall::reaches(self.k, &self.out, t.def, freeze, None)
+        {
+            frozen.extend(self.params_of(t.def).first().map(|p| p.term));
+        }
+        !frozen.is_empty() && !self.interior_value(layouts, root, &frozen, &mut FxMap::default())
     }
 
     /// Schedules method call `node` (qualified `typed` by its type, as a

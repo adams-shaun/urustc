@@ -794,7 +794,13 @@ fn const_through(k: &Crate, typed: &Typed, from: u32, to: u32) -> bool {
 /// `Some(true)`) gives `Self: const to`: a `const` supertrait always is,
 /// a `[const]` one as its subtrait is (core_arch's plain `T:
 /// SimdElement` with `SimdElement: const PartialEq`).
-fn reaches(k: &Crate, typed: &Typed, from: u32, to: u32, constant: Option<bool>) -> bool {
+pub(super) fn reaches(
+    k: &Crate,
+    typed: &Typed,
+    from: u32,
+    to: u32,
+    constant: Option<bool>,
+) -> bool {
     let mut stack = vec![(from, constant.unwrap_or(true))];
     let mut seen = Vec::new();
     while let Some((t, is_const)) = stack.pop() {

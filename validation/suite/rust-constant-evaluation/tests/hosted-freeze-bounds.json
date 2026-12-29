@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-freeze-bounds/main.rs",
+  "source_sha256": "c3848a9d4c4be621f23d5552e5b28f00d652e0370c2c834b59085ec746909cd1",
+  "opponents": [
+    {
+      "cfg": "NO_BOUND",
+      "oracle": "constant reference cannot escape with interior mutable allocation backing"
+    },
+    {
+      "cfg": "OTHER",
+      "oracle": "constant reference cannot escape with interior mutable allocation backing"
+    },
+    {
+      "cfg": "CELL",
+      "oracle": "constant reference cannot escape with interior mutable allocation backing"
+    },
+    {
+      "cfg": "IN_WRAPPER",
+      "oracle": "constant reference cannot escape with interior mutable allocation backing"
+    }
+  ],
+  "stdout": "5 (5, 1)\n6\n-1 [0, 0] 0\n",
+  "rustc_bootstrap": true
+}

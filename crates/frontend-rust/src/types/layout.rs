@@ -1872,7 +1872,8 @@ impl super::Cx<'_> {
 /// x }`, [`plain_bindings`]). A unit variant or unit constructor, or a
 /// zero-length array, holds none; an `AtomicU32` holds some however it is
 /// built. A type that names parameters has none only if no instance has
-/// ([`super::maydrop::may_change`]): not `&T::ZERO` of a `T: Copy`. `ty_of`
+/// ([`super::maydrop::may_change`]): not `&T::ZERO` of a `T: Copy`, but of a
+/// `T: Freeze`, which `frozen` holds. `ty_of`
 /// and `def_of` read the typing's node types and value
 /// references by file and node. `memo` keeps each constant's answer across
 /// calls: a walk that leaves a constant's initializer without finding storage
@@ -1881,7 +1882,7 @@ impl super::Cx<'_> {
 pub fn value_interior(
     k: &crate::names::Crate,
     (layouts, types, adts): (&Layouts, &Types, &Adts),
-    root: (u32, NodeId),
+    (root, frozen): ((u32, NodeId), &[TyId]),
     (ty_of, def_of): NodeFacts<'_>,
     memo: &mut crate::names::FxMap<u32, bool>,
 ) -> bool {
@@ -1946,7 +1947,7 @@ pub fn value_interior(
         layouts: &layouts.layouts,
     };
     let changes = |t: TyId| match types.has_params(t) || types.has_projections(t) {
-        true => super::maydrop::may_change(sources, k.library.atomic_u32, t),
+        true => super::maydrop::may_change(sources, k.library.atomic_u32, frozen, t),
         false => layouts.get(t).interior_mutable(),
     };
     // Nodes to check, and `(NONE, def)` marking the end of constant

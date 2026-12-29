@@ -74,8 +74,9 @@ pub(super) struct Sources<'a> {
 }
 
 /// Whether some instance of `ty` holds interior-mutable storage. `atomic` is
-/// the library's own atomic type, which has no `UnsafeCell`.
-pub(super) fn may_change(s: Sources, atomic: u32, ty: TyId) -> bool {
+/// the library's own atomic type, which has no `UnsafeCell`, and `frozen` are
+/// the types that a `Freeze` bound where `ty` is written says hold none.
+pub(super) fn may_change(s: Sources, atomic: u32, frozen: &[TyId], ty: TyId) -> bool {
     let mut asked = MayDrop {
         fact: Fact::Interior,
         ..MayDrop::default()
@@ -83,7 +84,10 @@ pub(super) fn may_change(s: Sources, atomic: u32, ty: TyId) -> bool {
     if atomic != NONE {
         asked.definitions.insert(atomic, Known::Always);
     }
-    asked.instance(s, ty)
+    match frozen {
+        [] => asked.instance(s, ty),
+        _ => asked.instance_but(s, frozen, ty),
+    }
 }
 
 impl MayDrop {
@@ -91,6 +95,32 @@ impl MayDrop {
     pub fn instance(&mut self, s: Sources, ty: TyId) -> bool {
         self.met.clear();
         self.part(s, ty).is_err() || !self.met.is_empty()
+    }
+
+    /// [`MayDrop::instance`] where each type of `frozen` is known not to. (A
+    /// definition's fields name its own parameters, not these.)
+    fn instance_but(&mut self, s: Sources, frozen: &[TyId], ty: TyId) -> bool {
+        if frozen.contains(&ty) {
+            return false;
+        }
+        let list = |targs| s.types.list(targs);
+        match s.types.kind(ty) {
+            TyKind::Tuple(items) => {
+                (list(items).iter()).any(|&item| self.instance_but(s, frozen, item))
+            }
+            TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. } | TyKind::Slice(elem) => {
+                self.instance_but(s, frozen, elem)
+            }
+            TyKind::Adt { def, targs, .. } => match self.definition(s, def) {
+                Ok((from, to)) => (from..to).any(|at| {
+                    let param = self.lists[at as usize];
+                    let arg = list(targs).get(param as usize);
+                    arg.is_none_or(|&arg| self.instance_but(s, frozen, arg))
+                }),
+                Err(_) => true,
+            },
+            _ => self.instance(s, ty),
+        }
     }
 
     /// Notes the parameters by which a value of `ty` may need drop.

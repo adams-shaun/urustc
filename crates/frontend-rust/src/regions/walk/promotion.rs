@@ -60,7 +60,7 @@ impl Walk<'_, '_> {
         crate::types::layout::value_interior(
             self.rx.k,
             (&typed.layouts, &typed.types, &typed.adts),
-            (self.file, node),
+            ((self.file, node), &[]),
             (
                 &|f, n| typed.node_types[f as usize][n.index() as usize],
                 &|f, n| typed.value_ref(f, n),
