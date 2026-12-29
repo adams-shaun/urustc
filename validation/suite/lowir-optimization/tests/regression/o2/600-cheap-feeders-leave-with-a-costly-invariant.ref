@@ -28,11 +28,11 @@ function @quotient(%row : i64, %half : f64, %height : f64, %n : i64) -> void [bi
 }
 function @offset(%a : f64, %b : f64, %n : i64) -> void [binding=strong, no_inline=yes] {
   block ^entry:
+    %base = binary add f64 %a, %b
     jump ^loop
 
   block ^loop:
     %i = phi i64 [^entry: 0, ^loop: %next]
-    %base = binary add f64 %a, %b
     %x = convert sitofp f64 i64 %i
     %v = binary add f64 %base, %x
     call void @note(%v)

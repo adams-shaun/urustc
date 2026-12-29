@@ -2560,5 +2560,19 @@
     "before": "df8de69bcbc100a9812cd5ebd7c437f0299f6dac",
     "after": "69aa59300281d69f665dee40ab74fbbd415d4fd1",
     "reason": "Add tail jumps through a pointer: in an argument, in a table that an argument points to, and in both cases kept across a call. The jump reads its target where it is unless the epilogue restores one of the registers that takes. The functions of the control and their calls are unchanged."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o2/809-a-sum-in-place-of-its-parts.t",
+    "path": "lowir-optimization/tests/regression/o2/600-cheap-feeders-leave-with-a-costly-invariant.ref",
+    "before": "80e38f4a2918bd5e7f45196dbfa68acf76753084",
+    "after": "1e548f493a226be2faf68f3a7a402409aa2a73aa",
+    "reason": "In @offset nothing else reads the two operands of the invariant sum, so it leaves the loop: one value is held across the call in place of two. No operation is added or removed."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o2/809-a-sum-in-place-of-its-parts.t",
+    "path": "lowir-optimization/tests/regression/o2/600-cheap-feeders-leave-with-a-costly-invariant.t",
+    "before": "48653151bbfce770cac7f916532651952160099b",
+    "after": "d8ec3090427011aaf0690f26156e69a1b874f7bc",
+    "reason": "Only the comment changes: it says why the invariant sum in @offset leaves the loop now. The program is the same."
   }
 ]

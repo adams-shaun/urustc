@@ -2,7 +2,8 @@
 # computation stays in it. A costly one (a division, a multiplication) leaves,
 # and the cheap computations it needs leave with it: in @quotient the
 # subtraction and the conversion feed the division, and all three run before
-# the loop. In @offset the invariant sum feeds nothing costly: it stays.
+# the loop. In @offset the invariant sum feeds nothing costly, but nothing else
+# reads %a and %b: it leaves, and one value is held in place of two.
 global @seen : f64 = 0
 
 function @note(%v : f64) -> void [binding=strong, no_inline=yes] {

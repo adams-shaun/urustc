@@ -917,6 +917,13 @@ of parts that share a bit is no such union (`twice`), and neither are parts that
 moved by different distances (`packed`) or bits that a signed shift copied
 (`signed`).
 
+In `809-a-sum-in-place-of-its-parts` (`tests/regression/o2`), a loop has a call,
+and a value from outside takes a register that the call preserves, or a place on
+the stack. A cheap operation on such values usually stays in the loop. If it is
+the only reader of one of them, move it out: its result is kept instead of that
+operand. Then the next operation may follow. In `the_parts_too` the operands are
+needed in the loop as well.
+
 In `713-a-value-made-before-a-merged-test`, `first_byte` tests a length for
 zero and then for one. At O3, test it once. The block of the second test
 also makes a pointer that the next block loads through, so keep that value

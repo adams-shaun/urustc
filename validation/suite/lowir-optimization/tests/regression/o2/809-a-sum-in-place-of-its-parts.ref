@@ -1,0 +1,112 @@
+global @seen : obj<8x8> = zero
+global @in : obj<16x16> = {
+  f32 1.5f
+  f32 2.25f
+  f32 3f
+  f32 -7f
+}
+
+function @take(%x : f32) -> void [no_inline=yes] {
+  block ^entry:
+    %p = addr @seen
+    %old = load f32 %p
+    %half = binary mul f32 %old, 0.5f
+    %new = binary add f32 %x, %half
+    store f32 %new, %p
+    return void
+}
+function @take_int(%x : i64) -> void [no_inline=yes] {
+  block ^entry:
+    %p = addr @seen
+    %old = load i64 %p
+    %more = binary mul i64 %old, 31
+    %new = binary add i64 %x, %more
+    store i64 %new, %p
+    return void
+}
+function @only_the_sum(%a : ptr, %n : i32) -> void [no_inline=yes] {
+  block ^entry:
+    %x = load f32 %a
+    %a1 = index f32 %a, 1
+    %y = load f32 %a1
+    %a2 = index f32 %a, 2
+    %z = load f32 %a2
+    %xy = binary add f32 %x, %y
+    %sum = binary add f32 %z, %xy
+    jump ^body
+
+  block ^body:
+    %i = phi i32 [^entry: 0, ^body: %next]
+    call void @take(%sum)
+    %next = binary add nowrap i32 %i, 1
+    %again = cmp lt i32 %next, %n
+    branch %again, ^body, ^done
+
+  block ^done:
+    return void
+}
+function @a_parameter(%x : i64, %n : i32) -> void [no_inline=yes] {
+  block ^entry:
+    %up = binary add i64 %x, 40
+    %flipped = binary xor i64 %up, 5
+    jump ^body
+
+  block ^body:
+    %i = phi i32 [^entry: 0, ^body: %next]
+    call void @take_int(%flipped)
+    %next = binary add nowrap i32 %i, 1
+    %again = cmp lt i32 %next, %n
+    branch %again, ^body, ^done
+
+  block ^done:
+    return void
+}
+function @the_parts_too(%a : ptr, %n : i32) -> void [no_inline=yes] {
+  block ^entry:
+    %x = load i64 %a
+    %a1 = index i64 %a, 1
+    %y = load i64 %a1
+    jump ^body
+
+  block ^body:
+    %i = phi i32 [^entry: 0, ^body: %next]
+    %sum = binary add i64 %x, %y
+    call void @take_int(%sum)
+    call void @take_int(%x)
+    call void @take_int(%y)
+    %next = binary add nowrap i32 %i, 1
+    %again = cmp lt i32 %next, %n
+    branch %again, ^body, ^done
+
+  block ^done:
+    return void
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %in = addr @in
+    %seen = addr @seen
+    call void @only_the_sum(%in, 3)
+    %first = load f32 %seen
+    %c0 = cmp eq f32 %first, 11.8125f
+    store i64 3, %seen
+    call void @a_parameter(2, 2)
+    %second = load i64 %seen
+    %c1 = cmp eq i64 %second, 4387
+    store i64 1, %seen
+    call void @the_parts_too(%in, 1)
+    %x = load i64 %in
+    %in8 = index i64 %in, 1
+    %y = load i64 %in8
+    %s = binary add i64 %x, %y
+    %h0 = binary add i64 %s, 31
+    %h1 = binary mul i64 %h0, 31
+    %h2 = binary add i64 %x, %h1
+    %h3 = binary mul i64 %h2, 31
+    %h4 = binary add i64 %y, %h3
+    %third = load i64 %seen
+    %c2 = cmp eq i64 %h4, %third
+    %c01 = binary and i32 %c0, %c1
+    %c = binary and i32 %c2, %c01
+    %r = binary xor i32 %c, 1
+    return i32 %r
+}

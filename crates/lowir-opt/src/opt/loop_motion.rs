@@ -323,6 +323,39 @@ impl LoopMotion<'_, '_> {
             })
         }
     }
+    /// Whether an operand of `inst`, which is computed outside the loop, has no
+    /// other reader. Then `inst` can leave a loop with calls as well: its result
+    /// is kept across the calls in place of that operand.
+    fn replaces_operand(
+        body: &FunctionBody,
+        uses: &mut Vec<u32>,
+        inst: &Instruction,
+    ) -> Result<bool, BadAlloc> {
+        if !matches!(inst.op, Opcode::Binary | Opcode::Unary | Opcode::Convert)
+            || inst.r#type.kind() == TypeKind::I128
+            || inst.op == Opcode::Convert && convert_source_type(inst).kind() == TypeKind::I128
+        {
+            return Ok(false);
+        }
+        for v in inst.ops {
+            if !v.is(ValueKind::Temp) {
+                continue;
+            }
+            // An address or a constant is made again and takes no register.
+            let def = body.temps[v.index as usize].def;
+            let kept = v.index < body.parameter_count
+                || def != kNoId
+                    && !matches!(
+                        body.instructions[def as usize].op,
+                        Opcode::Addr | Opcode::Index | Opcode::Copy
+                    );
+            if kept && Self::one_reader(body, uses, v.index)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn find_feeders(&mut self, r#loop: u32) -> Result<(), BadAlloc> {
         for &t in &self.fed {
             self.feeds[t as usize] = 0;
@@ -887,7 +920,8 @@ impl LoopMotion<'_, '_> {
                                             && inst.op != Opcode::Phi
                                             && !inst.r#type.is_object()
                                             && inst.r#type.kind() != TypeKind::F80
-                                            && !cheap_conditional_extract
+                                            && !cheap_conditional_extract;
+                                        let wanted = r#move
                                             && (crate::compat::cpp_try!(Self::worth_moving(
                                                 ctx,
                                                 &self.in_register,
@@ -896,7 +930,9 @@ impl LoopMotion<'_, '_> {
                                                 calls
                                             )) || feeds_d.is_some_and(|f| {
                                                 f[tmps.expect(inst.result)] & 2 != 0
-                                            }))
+                                            }));
+                                        r#move = r#move
+                                            && (wanted || feeders && ctx.level >= 2)
                                             && (certain
                                                 || Self::speculable_in(
                                                     ctx.program().target,
@@ -926,7 +962,14 @@ impl LoopMotion<'_, '_> {
                                                 },
                                             );
                                         }
-                                        if r#move {
+                                        if r#move
+                                            && (wanted
+                                                || Self::replaces_operand(
+                                                    body,
+                                                    &mut self.uses,
+                                                    inst,
+                                                )?)
+                                        {
                                             hoist = Some((cur, next));
                                             break;
                                         }

@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+# One value is passed to the call in every round.
+none(/binary add f32/) in @only_the_sum ^body
+count(/binary add f32/) == 2 in @only_the_sum
+none(/binary (add|xor) i64/) in @a_parameter ^body
