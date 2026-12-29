@@ -839,6 +839,37 @@ pub(super) fn after_slots(types: &mut Types, r: TraitRef, shift: u32) -> TraitRe
     map_ref(types, r, &super::objcoerce::moved(shift))
 }
 
+impl Types {
+    /// How many slots of quantified binders the arguments `types` ([`NONE`]
+    /// for an unknown one) and `regions` of an item's use reach: a goal's
+    /// placeholders. Those of a clause of the item come after them
+    /// ([`after_slots`]): `for<'a> F: Fn(&'a u8, &'b u8) -> &'b u8` of
+    /// `impl<'b, F> T<'b> for F` at `for<'b> F: T<'b>` has two lifetimes.
+    pub(super) fn slots_given(&self, types: &[TyId], regions: &[Region]) -> u32 {
+        let given = types.iter().filter(|&&t| t != NONE);
+        let types = given.map(|&t| slot_count(self, t));
+        let regions = regions.iter().filter(|&&r| is_local(r));
+        let regions = regions.filter_map(|r| Some(r.as_bound()?.1 + 1));
+        types.chain(regions).max().unwrap_or(0)
+    }
+
+    /// Clause `p` of an item with the slots of its own binder, if it has
+    /// one, after those that the item's arguments `types` and `regions`
+    /// reach, and the first of them.
+    pub(super) fn clause_given(
+        &mut self,
+        p: TraitRef,
+        types: &[TyId],
+        regions: &[Region],
+    ) -> (TraitRef, Option<u32>) {
+        if !ref_has_local(self, &p) {
+            return (p, None);
+        }
+        let own = self.slots_given(types, regions);
+        (after_slots(self, p, own), Some(own))
+    }
+}
+
 /// Quantified predicate `r` (environment form) with its own regions bound
 /// by a canonical quantifier.
 pub(super) fn canonical_slots(types: &mut Types, r: TraitRef) -> TraitRef {

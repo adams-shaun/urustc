@@ -19,7 +19,7 @@
 use super::declregions::{ALIAS_EQUATIONS, ARGUMENT_LIFETIME, Need, RNode};
 use super::elab::NominalUse;
 use super::extent::census;
-use super::quantified::{local_slot, own_regions};
+use super::quantified::{after_slots, local_slot, own_regions, slot_count};
 use super::regionnorm::bind_kept;
 use super::settled::Lifetimes;
 use super::solve::EXHAUSTED;
@@ -1119,6 +1119,7 @@ impl Cx<'_> {
                 .map(|p| p.tref)
                 .collect();
             for p in preds {
+                let (p, _) = self.out.types.clause_given(p, &targs, &regions);
                 let goal = self.instantiate_pred(p, &targs, Some(&regions));
                 let pr = self.instantiate_regions(p.args, Some(&regions));
                 if !self.proves(&env, p.def, &goal, &pr, 0, file, node)? {
@@ -1347,6 +1348,7 @@ impl Cx<'_> {
             }
         };
         for p in preds {
+            let (p, _) = (self.out.types).clause_given(p, &u.targs, &u.regions);
             let goal = self.instantiate_pred(p, &u.targs, Some(&u.regions));
             let regions = self.instantiate_regions(p.args, Some(&u.regions));
             if u.binders > 0 {
@@ -3046,7 +3048,14 @@ impl Cx<'_> {
             .collect();
         loop {
             let mut progress = false;
-            for p in &preds {
+            for &p in &preds {
+                let mut p = p;
+                let mut given = u32::MAX;
+                if let Some(regions) = &keep {
+                    let regions: Vec<Region> = regions.iter().copied().flatten().collect();
+                    given = self.out.types.slots_given(out, &regions);
+                    p = after_slots(&mut self.out.types, p, given);
+                }
                 let items: Vec<TyId> = self.out.types.list(p.targs).to_vec();
                 let Some((&value, inputs)) = items.split_last() else {
                     continue;
@@ -3094,9 +3103,18 @@ impl Cx<'_> {
                 let projection = self.out.types.subst(projection, s);
                 let normal = match &keep {
                     Some(_) => self.normalize_keeping(projection, env),
-                    None => self.normalize_assuming(projection, env),
+                    // (The clause names the impl's lifetimes and its own.)
+                    None => {
+                        let normal = self.normalize_assuming(projection, env);
+                        let memo = &mut FxMap::default();
+                        match self.proofs.use_site {
+                            true => erase_deep(&mut self.out.types, normal, memo),
+                            false => erase_outer(&mut self.out.types, normal, 0, memo),
+                        }
+                    }
                 };
-                if keep.is_some() && self.out.types.names_local(normal) {
+                // No parameter names a lifetime of the clause's own binder.
+                if slot_count(&self.out.types, normal) > given {
                     continue;
                 }
                 if let (None, TyKind::Projection { def, targs, .. }) =
@@ -3253,6 +3271,7 @@ impl Cx<'_> {
         self.record_sized(self_def, out);
         let given = (!regions.is_empty()).then_some(regions);
         for p in preds {
+            let (p, own) = self.out.types.clause_given(p, out, regions);
             let goal = self.instantiate_pred(p, out, given);
             let args = self.instantiate_regions(p.args, given);
             if self.proofs.method_predicates
@@ -3261,8 +3280,13 @@ impl Cx<'_> {
                 return Ok(false);
             }
             self.proofs.condition = true;
+            let recorded = self.proofs.needs.as_ref().map_or(0, Vec::len);
+            let mark = (recorded, self.proofs.existentials);
             if !self.proves(env, p.def, &goal, &args, depth + 1, file, node)? {
                 return Ok(false);
+            }
+            if let Some(own) = own {
+                self.leave_binder(own, mark);
             }
         }
         if self.proofs.needs.is_some() {

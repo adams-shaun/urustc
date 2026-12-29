@@ -362,6 +362,40 @@ impl Cx<'_> {
         }
     }
 
+    /// Leaves the binder of a clause whose own lifetimes are the slots from
+    /// `own` on and whose needs are those from `from` on. An existential no
+    /// younger than `older`, chosen outside the binder, outlives one of them
+    /// only as `'static` does: `impl<'e> Q for u8 where u8: for<'a> P<'a,
+    /// 'e>` finds no `'e` in `impl<'a> P<'a, 'a> for u8`.
+    pub(super) fn leave_binder(&mut self, own: u32, (from, older): (usize, u32)) {
+        let needs = self.proofs.needs.as_deref().unwrap_or_default();
+        let needs = needs.get(from..).unwrap_or_default();
+        let inner = |n: RNode| match n {
+            RNode::Region(r) if super::quantified::is_local(r) => {
+                r.as_bound().is_some_and(|(_, i)| i >= own)
+            }
+            _ => false,
+        };
+        let mut reached: Vec<RNode> = (needs.iter().map(|n| n.short))
+            .filter(|&n| inner(n))
+            .collect();
+        let mut at = 0;
+        while let Some(&short) = reached.get(at) {
+            at += 1;
+            for n in needs {
+                if n.short == short && existential(n.long) && !reached.contains(&n.long) {
+                    reached.push(n.long);
+                }
+            }
+        }
+        let last = super::quantified::EXISTENTIAL + older;
+        for n in reached {
+            if matches!(n, RNode::Region(r) if r.as_var().is_some_and(|v| v <= last)) {
+                self.need(n, RNode::Region(Region::STATIC));
+            }
+        }
+    }
+
     /// Records a family application's lifetime contract `long: short`
     /// at the current site: at a use's projection its failure is
     /// deferred ([`Need::deferred`]).

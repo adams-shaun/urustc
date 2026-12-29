@@ -3139,6 +3139,8 @@ impl super::Typed {
             let TyKind::Function { result: actual, .. } = self.types.kind(actual) else {
                 continue;
             };
+            // No parameter names a lifetime of the signature's own binder.
+            let actual = self.types.open_binder(actual, &[]);
             // A generic closure's result under its arguments may name
             // their projections (core's `StepBy::spec_fold`:
             // `from_fn(nth(..))` returns `Option<<I as Iterator>::Item>`).

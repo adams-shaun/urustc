@@ -70,6 +70,16 @@ When a quantified bound's trait has a supertrait with a binder of its own,
 `T: for<'a, 'b> Joins<'a, 'b>`. Numbering the lifetimes of each binder from
 zero would give `Joins<'x, 'x>` instead.
 
+The same care applies when a clause of an implementation
+[has a binder below the goal's](../../validation/suite/rust-generic-bounds/tests/spec/hosted-clauses-below-binders/main.rs).
+`F: for<'kept> Picks<'kept>` asks an implementation with the clause `F: for<'now>
+Fn(&'now str, &'kept str) -> &'kept str` about two placeholders, and a function
+that returns its first argument fails. What the implementation chooses once, it
+chooses before the inner binder: its own lifetime `'one` in `for<'each>
+Joins<'each, 'one>`, or the type `R` in `for<'each> Fn(&'each str) -> R`, cannot
+name `'each`. It can name the goal's lifetimes, so `T` in `F: Fn(&'text str) ->
+(usize, T)` may borrow for `'text`.
+
 A constraint can name an associated type that [such a supertrait](../../validation/suite/rust-generic-bounds/tests/spec/hosted-quantified-supertrait-constraints/main.rs)
 declares. With `trait Owned: for<'a> Decode<'a>`, the bound `T: Owned<Error =
 Failed>` states the equality for every `'a`. The shorthand `T::Error` names no

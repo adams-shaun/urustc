@@ -14,7 +14,7 @@
 //! types with their regions.
 
 use super::Typed;
-use super::quantified::is_local;
+use super::quantified::{after_slots, is_local, slot_count};
 use super::regionfold::{RegionFold, fold_regions};
 use super::ty::{List, Region, Subst, TyId, TyKind, Types};
 use crate::names::NONE;
@@ -946,7 +946,11 @@ impl Typed {
             return false;
         }
         let owner = self.traits.decls[self.traits.assoc_of[&p.def] as usize].def;
-        let targs = self.types.intern_list(inputs);
+        let bound: Vec<Region> = bind.regions.iter().copied().flatten().collect();
+        let given = self.types.slots_given(&bind.types, &bound);
+        let p = after_slots(&mut self.types, p, given);
+        let inputs = self.types.list(p.targs).to_vec();
+        let targs = self.types.intern_list(&inputs[..inputs.len() - 1]);
         let projection = self.types.intern(TyKind::Projection {
             def: p.def,
             owner,
@@ -985,7 +989,8 @@ impl Typed {
             };
         }
         let open = self.types.has_projections(found) && !self.types.has_params(found);
-        if !open && !self.types.names_local(found) {
+        // No parameter names a lifetime of the clause's own binder.
+        if !open && slot_count(&self.types, found) <= given {
             bind.parts(&self.types, value, found);
             bind.lift(&mut self.types);
         }
@@ -1103,14 +1108,6 @@ impl Types {
         };
         let ty = fold_regions(self, ty, depth, &mut bound);
         (!bound.missing).then_some(ty)
-    }
-
-    /// Whether `ty` names a quantified bound's own lifetime, which no
-    /// parameter outside the bound can.
-    pub(super) fn names_local(&self, ty: TyId) -> bool {
-        let mut regions = Vec::new();
-        super::semantic::regions_of(self, ty, &mut regions);
-        regions.into_iter().any(is_local)
     }
 
     /// The result of signature `sig` called with inputs of types `given`

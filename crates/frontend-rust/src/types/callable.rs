@@ -1318,6 +1318,8 @@ impl Cx<'_> {
                 _ => continue,
             };
             let sig = self.out.types.subst(c.sig, s);
+            let recorded = self.proofs.needs.as_ref().map_or(0, Vec::len);
+            let mark = (recorded, self.proofs.existentials);
             let fresh = |cx: &mut Self| {
                 cx.proofs.existentials =
                     (cx.proofs.existentials + 1) % super::quantified::EXISTENTIAL;
@@ -1332,12 +1334,17 @@ impl Cx<'_> {
             // The condition's own regions are placeholders. Its inputs and
             // output normalize once opened: an assumption's value names
             // the body's lifetimes (`T: Sequence<Item = &'a u8>`).
-            let theirs: Vec<Region> = match self.out.types.kind(sig) {
-                TyKind::Function { binders, .. } => (0..self.out.types.binder_count(binders))
-                    .map(|i| Region::bound(super::quantified::QDEPTH, i))
-                    .collect(),
+            let count = match self.out.types.kind(sig) {
+                TyKind::Function { binders, .. } => self.out.types.binder_count(binders),
                 _ => continue,
             };
+            let first = match count {
+                0 => 0,
+                _ => self.out.types.slots_given(types, regions),
+            };
+            let theirs: Vec<Region> = (first..first + count)
+                .map(|i| Region::bound(super::quantified::QDEPTH, i))
+                .collect();
             let mut pairs = Vec::new();
             let (wanted, found) = (self.condition_parts(sig), self.condition_parts(actual));
             for (x, y) in wanted.into_iter().zip(found) {
@@ -1361,6 +1368,9 @@ impl Cx<'_> {
                 );
             }
             self.proofs.site = site;
+            if count > 0 {
+                self.leave_binder(first, mark);
+            }
         }
     }
 
