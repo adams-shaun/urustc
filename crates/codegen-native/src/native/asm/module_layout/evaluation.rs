@@ -9,8 +9,9 @@ use super::{
     assembly_module_text_h::{ModuleCursor, ModuleError},
     backend_error_h::BackendError,
     internal_error_h::InternalError,
+    native_asm_module_directives_cpp::leb128,
     native_asm_module_layout_h::{Fragment, Kind, ModuleLayout, Section},
-    object_file_h::{Binding, ObjectFile, SectionKind, kAbsoluteSection, kUndefinedSection},
+    object_file_h::{Binding, ObjectFile, kAbsoluteSection, kUndefinedSection},
     target_model_h::Architecture,
 };
 use crate::compat::{BadAlloc, vector};
@@ -266,11 +267,15 @@ impl ModuleLayout {
             let value = value?;
             if kind == Kind::Origin {
                 Evaluator::new(self, out, section, offset).origin(value)?
+            } else if matches!(kind, Kind::Uleb | Kind::Sleb) && !value.relocatable() {
+                let fragment = &mut self.sections_.find_mut(&section).unwrap().fragments[index];
+                fragment.value = value.bits;
+                leb128(value.bits, kind == Kind::Sleb).1 as u64
             } else if !value.relocatable() {
                 value.bits
             } else {
                 return Err(Error::from(BackendError::from_cstr(
-                    c"module space requires an absolute expression",
+                    c"module space or number requires an absolute expression",
                 )?)
                 .into());
             }
@@ -336,7 +341,7 @@ impl ModuleLayout {
             return Err(BackendError::from_cstr(c"module section exceeds the byte limit")?.into());
         }
         let mut folded_jumps = Vec::new();
-        if !layout.fragments.is_empty() && section.kind != SectionKind::Bss {
+        if !layout.fragments.is_empty() && !section.kind.zeroed() {
             let mut bytes = Vec::new();
             vector::reserve(&mut bytes, size as usize)?;
             {
@@ -365,6 +370,9 @@ impl ModuleLayout {
                         } else {
                             vector::insert_copy(code.code(), &section.bytes[offset..end])?;
                         }
+                    } else if matches!(fragment.kind, Kind::Uleb | Kind::Sleb) {
+                        let (bytes, count) = leb128(fragment.value, fragment.kind == Kind::Sleb);
+                        vector::insert_copy(code.code(), &bytes[..count])?;
                     } else if fragment.fill < 0 && out.architecture == Architecture::AArch64 {
                         append_code_padding(code.code(), fragment.size)?;
                     } else if fragment.fill < 0 {

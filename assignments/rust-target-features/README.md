@@ -62,6 +62,11 @@ Operands may [select an encoding](../../validation/suite/rust-target-features/te
 `movabs` of the accumulator takes a 64-bit address, and `nop` takes one operand of
 two to eight bytes just to fill space.
 
+A template may hold the [directives of an assembly file](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-directives/main.rs):
+`.set` for named numbers, tables of distances between labels, and storage of its own.
+It is then assembled as a file would be, and its parts are placed where the function
+and the other sections are.
+
 Jumps between the labels of one template have the [shortest encoding](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-jump-lengths/main.rs)
 that reaches, which a program can see by subtracting addresses.
 

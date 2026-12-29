@@ -5,8 +5,8 @@ use super::{
 use crate::compat::{byte_string::ByteString, ordered_map::OrderedMap, shared::InplaceShared};
 
 pub use super::native_asm_module_cpp::{
-    build_inline_module, build_inline_module_instructions, inline_has_sections,
-    inline_has_symbol_names,
+    build_inline_module, build_inline_module_instructions, inline_has_symbol_names,
+    inline_needs_module,
 };
 
 #[derive(Clone, Copy)]

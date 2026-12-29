@@ -44,6 +44,8 @@ pub struct ModuleAssembler<'a> {
     pub(super) raw_first_: u32,
     pub(super) raw_initial_: bool,
     pub(super) relax_local_jumps_: bool,
+    /// Whether this is a template, whose code lands inside of a function.
+    pub(super) inline_: bool,
 }
 
 #[derive(Clone, Copy)]

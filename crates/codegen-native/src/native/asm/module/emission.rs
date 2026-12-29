@@ -9,7 +9,9 @@ use super::{
         ExpansionLayout, ModuleExpander, module_condition, module_text_condition,
     },
     assembly_module_expression_h::{ExpressionSymbols, ModuleValue, module_expression_cursor},
-    assembly_module_text_h::{ModuleCursor, ModuleError, ModuleErrorKind, ModuleLine},
+    assembly_module_text_h::{
+        ModuleCursor, ModuleError, ModuleErrorKind, ModuleLine, module_assignment,
+    },
     assembly_parser_h::{
         Instruction, Operand, OperandKind, Relocation as OperandRelocation, SymbolLookup,
         SymbolUse, Syntax, parse,
@@ -26,7 +28,9 @@ use super::{
     native_asm_module_h::{DataRelocation, ModuleAssembler},
     native_asm_module_layout_h::{Fragment, ModuleLayout},
     native_asm_module_symbols_cpp::object_string,
-    native_asm_module_symbols_h::{ModuleSymbolLookup, ModuleSymbols, remap_assembly_symbols},
+    native_asm_module_symbols_h::{
+        Alias, ModuleSymbolLookup, ModuleSymbols, remap_assembly_symbols,
+    },
     native_asm_module_unwind_h::ModuleUnwind,
     object_file_h::{self as object, ObjectFile, Relocation, SectionKind},
     target_h::Target,
@@ -139,25 +143,29 @@ fn absolute_local_label(operand: &Operand) -> bool {
     operand.kind == OperandKind::Symbol && operand.address.label != kNoId
 }
 
-pub fn inline_has_sections(lines: &[ModuleLine]) -> Result<bool, ModuleError> {
+/// Whether a template holds a directive that concerns more than the bytes at
+/// its own place: sections, symbols, and data that names an address. Those are
+/// assembled like a file, into an object of their own.
+pub fn inline_needs_module(lines: &[ModuleLine]) -> Result<bool, ModuleError> {
     for line in lines {
         let mut cursor = ModuleCursor::new(line);
         cursor.space();
-        if cursor.current(0) == b'.' {
-            let name = cursor.word()?;
-            if matches!(
-                name.as_bytes(),
-                b".pushsection"
-                    | b".section"
-                    | b".popsection"
-                    | b".previous"
-                    | b".text"
-                    | b".data"
-                    | b".bss"
-                    | b".rodata"
-            ) {
-                return Ok(true);
-            }
+        if cursor.current(0).is_ascii_digit() {
+            continue;
+        }
+        let name = cursor.word()?;
+        if cursor.take(b':') {
+            continue;
+        }
+        let found = match name.as_bytes() {
+            b".ascii" | b".asciz" | b".string" | b".intel_syntax" | b".att_syntax" => false,
+            b".byte" | b".short" | b".word" | b".value" | b".2byte" | b".long" | b".int"
+            | b".4byte" | b".quad" | b".8byte" | b".zero" | b".space" | b".skip" | b".balign"
+            | b".p2align" | b".align" => !cursor.numbers_only(),
+            name => name.starts_with(b".") || cursor.take(b'='),
+        };
+        if found {
+            return Ok(true);
         }
     }
     Ok(false)
@@ -186,6 +194,7 @@ pub fn build_inline_module(
         }
         let mut assembler = ModuleAssembler::new(&mut result.object, target, code16gcc)?;
         assembler.begin(dialect)?;
+        assembler.inline_ = true;
         assembler.stack_changes_ = stack_changes;
         if let Some(expander) = expander {
             assembler.expand(expander, lines)?;
@@ -433,7 +442,7 @@ fn append_section_contents(
     let mask = contents.align - 1;
     let offset = destination.size.wrapping_add(mask) & !mask;
     destination.align = destination.align.max(contents.align);
-    if !matches!(destination.kind, SectionKind::Bss | SectionKind::TlsBss) {
+    if !destination.kind.zeroed() {
         if destination.kind == SectionKind::Text && architecture == Architecture::AArch64 {
             let padding = offset.wrapping_sub(destination.bytes.len() as u64);
             append_code_padding(&mut destination.bytes, padding)?;
@@ -508,6 +517,7 @@ impl<'a> ModuleAssembler<'a> {
             raw_first_: 0,
             raw_initial_: false,
             relax_local_jumps_: false,
+            inline_: false,
             stack_changes_: None,
         };
         assembler.section(b".text", SectionKind::Text, 0, false, false, false)?;
@@ -752,7 +762,7 @@ impl<'a> ModuleAssembler<'a> {
     ) -> Result<(), EnvironmentError> {
         let section = self.section_;
         let entry = &mut self.out_.sections[section as usize];
-        if matches!(entry.kind, SectionKind::Bss | SectionKind::TlsBss) {
+        if entry.kind.zeroed() {
             return Err(Error::from(BackendError::from_cstr(
                 c"module instructions require a file-backed section",
             )?)
@@ -952,7 +962,7 @@ impl<'a> ModuleAssembler<'a> {
         if !self.relax_local_jumps_ && !is_darwin(self.target_) && !is_aarch64(self.target_) {
             if name.as_bytes() == b"." {
                 self.relax_local_jumps_ = cursor.take(b'=');
-            } else if matches!(name.as_bytes(), b".set" | b".equ") {
+            } else if module_assignment(name.as_bytes()) {
                 self.relax_local_jumps_ = cursor.word()?.as_bytes() == b"." && cursor.take(b',');
             }
         }
@@ -979,7 +989,7 @@ impl<'a> ModuleAssembler<'a> {
         cursor: &mut ModuleCursor<'_>,
     ) -> Result<(), EnvironmentError> {
         let section = &mut self.out_.sections[self.section_ as usize];
-        if matches!(section.kind, SectionKind::Bss | SectionKind::TlsBss) {
+        if section.kind.zeroed() {
             return Err(cursor
                 .fail_literal(b"AArch64 instructions require a file-backed section")
                 .into());
@@ -1058,7 +1068,7 @@ impl<'a> ModuleAssembler<'a> {
         let label = cursor.take(b':');
         if line.register_assignment.bits != 0 {
             self.flush()?;
-            let alias = if matches!(name.as_bytes(), b".set" | b".equ") {
+            let alias = if module_assignment(name.as_bytes()) {
                 cursor.word()?
             } else {
                 name
@@ -1086,9 +1096,12 @@ impl<'a> ModuleAssembler<'a> {
             return Ok(());
         }
         let name = name.as_bytes();
-        if !label && line.absolute_assignment && matches!(name, b".set" | b".equ") {
+        if !label && line.absolute_assignment && module_assignment(name) {
             self.flush()?;
             let id = self.symbol(&mut cursor)?;
+            if name == b".equiv" {
+                self.symbols_.require_new(self.out_, id)?;
+            }
             self.symbols_
                 .define_absolute(self.out_, id, line.assignment)?;
             return Ok(());
@@ -1128,7 +1141,7 @@ impl<'a> ModuleAssembler<'a> {
         }
         let syntax = !label && matches!(name, b".intel_syntax" | b".att_syntax");
         let kind = self.out_.sections[self.section_ as usize].kind;
-        let bss = matches!(kind, SectionKind::Bss | SectionKind::TlsBss);
+        let bss = kind.zeroed();
         if syntax && bss {
             parse(
                 &line.text,
@@ -1238,15 +1251,32 @@ impl<'a> ModuleAssembler<'a> {
         }
         self.layout_.finish(self.out_)?;
         self.finish_symbols()?;
-        self.symbols_.finish(self.out_)?;
+        let renamed = self.symbols_.finish(self.out_)?;
         self.type_thread_symbols();
         self.finish_data()?;
+        self.name_targets(&renamed);
         self.unwind_.finish(self.out_, &self.layout_)?;
         self.finish_subsections(inline_subsections)?;
         if self.syntax_.dialect == Dialect::AArch64 {
             finish_assembly_branches(self.out_)?;
         }
         Ok(())
+    }
+
+    /// Relocates against the symbol of another object where the source used a
+    /// name that `.set` gave to it.
+    fn name_targets(&mut self, renamed: &[Alias]) {
+        if renamed.is_empty() {
+            return;
+        }
+        for section in &mut self.out_.sections {
+            for relocation in &mut section.relocations {
+                if let Ok(i) = renamed.binary_search_by_key(&relocation.symbol, |a| a.symbol) {
+                    relocation.symbol = renamed[i].target;
+                    relocation.addend = relocation.addend.wrapping_add(renamed[i].addend);
+                }
+            }
+        }
     }
 
     /// A symbol in a section of thread-local storage is a thread's variable,

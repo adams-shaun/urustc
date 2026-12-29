@@ -388,7 +388,22 @@ impl ModuleSymbols {
         Ok(combined)
     }
 
-    pub(super) fn finish(&self, out: &mut ObjectFile) -> Result<(), Error> {
+    /// Refuses a second definition of `symbol`.
+    pub(super) fn require_new(&self, out: &ObjectFile, symbol: u32) -> Result<(), Error> {
+        let entry = &out.symbols[symbol as usize];
+        if entry.section == kUndefinedSection && !self.aliases_.iter().any(|a| a.symbol == symbol) {
+            return Ok(());
+        }
+        let message = ByteString::concat(
+            b"duplicate module definition: ",
+            object_string(out, entry.name),
+        )?;
+        Err(BackendError::from_string(message.as_bytes())?.into())
+    }
+
+    /// Resolves the aliases. Returns, by their symbols, those that stand for a
+    /// symbol of another object, which only relocations can name.
+    pub(super) fn finish(&self, out: &mut ObjectFile) -> Result<Vec<Alias>, Error> {
         self.numeric_labels_.try_for_each_entry(|name, label| {
             if label.pending != 0 {
                 let message = ByteString::concat(b"undefined forward label ", name.0.as_bytes())?;
@@ -411,6 +426,7 @@ impl ModuleSymbols {
         }
         let mut active = BitVector::new();
         active.resize(self.aliases_.len(), false)?;
+        let mut renamed: Vec<Alias> = Vec::new();
         let mut path = Vec::new();
         for root in 0..self.aliases_.len() {
             let mut i = root;
@@ -427,11 +443,37 @@ impl ModuleSymbols {
                     break;
                 }
                 let Some(next) = pending.find(&target) else {
-                    return Err(
-                        BackendError::from_cstr(c"cyclic or undefined module alias")?.into(),
-                    );
+                    break;
                 };
                 i = next;
+            }
+            let external = path
+                .last()
+                .map(|&i| self.aliases_[i].target)
+                .filter(|&target| {
+                    let entry = &out.symbols[target as usize];
+                    entry.section == kUndefinedSection && pending.find(&target).is_none()
+                });
+            if let Some(target) = external {
+                let mut addend = 0i64;
+                while let Some(i) = path.pop() {
+                    let symbol = self.aliases_[i].symbol;
+                    if self.bindings_.find(&symbol).is_some() {
+                        return Err(BackendError::from_cstr(
+                            c"cannot export another name of an undefined symbol",
+                        )?
+                        .into());
+                    }
+                    addend = addend.wrapping_add(self.aliases_[i].addend);
+                    active.set(i, false);
+                    let alias = Alias {
+                        symbol,
+                        target,
+                        addend,
+                    };
+                    vector::push(&mut renamed, alias)?;
+                }
+                continue;
             }
             while let Some(i) = path.pop() {
                 let alias = self.aliases_[i];
@@ -448,7 +490,9 @@ impl ModuleSymbols {
                 out.symbols[alias.symbol as usize].size = target.size;
             }
         }
-        Ok(())
+        renamed.sort_unstable_by_key(|alias| alias.symbol);
+        renamed.dedup_by_key(|alias| alias.symbol);
+        Ok(renamed)
     }
 }
 

@@ -8,6 +8,8 @@ pub(super) enum Kind {
     Align,
     Origin,
     Jump,
+    Uleb,
+    Sleb,
 }
 
 pub(super) struct Fragment {
@@ -18,6 +20,7 @@ pub(super) struct Fragment {
     pub(super) maximum: u64,
     pub(super) expression: ModuleExpression,
     pub(super) size: u64,
+    pub(super) value: u64,
     pub(super) jump_relocation: u32,
     pub(super) original_size: u8,
     pub(super) local_jump: bool,
@@ -48,6 +51,7 @@ impl Fragment {
             maximum: 0,
             expression,
             size: 0,
+            value: 0,
             jump_relocation: 0,
             original_size: 1,
             local_jump: false,

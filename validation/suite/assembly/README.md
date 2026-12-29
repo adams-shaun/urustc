@@ -363,6 +363,17 @@ within the template follow the final placement of the function. Preserve
 the section's data, alignment, and relocations, including symbol operands
 supplied by the C or C++ source. Outgoing `asm goto` operands can be used
 in branches and section metadata. This form uses host object output.
+The other [directives of a file](tests/source/200-inline-directives.t) work in a
+template as well. `.set` names a number for the instructions after it, or gives
+another name to a symbol, which another object may define; such a name disappears, and
+relocations refer to the symbol itself. `.equiv` does the same but refuses
+[a second definition](tests/reject/100-equiv-twice.t). `.uleb128` and `.sleb128` write
+numbers in groups of seven bits. The length of one that measures code depends on the
+layout, as the padding of an alignment does, and its value [must be known](tests/reject/100-leb128-undefined.t)
+in the end. `.float` and `.double` write decimal fractions. `.comm` leaves zeroed
+storage to the linker, which merges the requests of all objects into the largest, and
+after `.local`, or as `.lcomm`, reserves it here. The offset of a template within its
+section is not known while it is assembled, so an absolute `.org` is an error there.
 For x86-64 ELF object output, a literal external name in an inline
 instruction can also name a linker symbol, including a direct
 `call symbol@PLT` or a RIP-relative memory operand. Resolve local labels

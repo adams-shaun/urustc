@@ -6,7 +6,7 @@ use super::{
         ExpressionSymbols, ModuleValue, assembly_integer_expression, assembly_module_expression,
         evaluate_module_expression, parse_module_expression,
     },
-    assembly_module_text_h::{ModuleCursor, ModuleError},
+    assembly_module_text_h::{ModuleCursor, ModuleError, module_assignment},
     backend_error_h::BackendError,
     lowir_instruction_h::kNoId,
     native_asm_environment_h::EnvironmentError,
@@ -59,7 +59,7 @@ impl ModuleAssembler<'_> {
             return Err(BackendError::from_cstr(c"module section exceeds the byte limit")?.into());
         }
         section.size += count;
-        if !matches!(section.kind, SectionKind::Bss | SectionKind::TlsBss) {
+        if !section.kind.zeroed() {
             vector::resize(&mut section.bytes, section.size as usize, fill)?;
         } else if fill != 0 {
             return Err(
@@ -84,7 +84,7 @@ impl ModuleAssembler<'_> {
         section: &mut Section,
         fragment: Fragment,
     ) -> Result<(), Error> {
-        if matches!(section.kind, SectionKind::Bss | SectionKind::TlsBss) && fragment.fill != 0 {
+        if section.kind.zeroed() && fragment.fill != 0 {
             return Err(
                 BackendError::from_cstr(c"nonzero initialization in module bss section")?.into(),
             );
@@ -291,7 +291,7 @@ impl ModuleAssembler<'_> {
                 let section = &mut self.out_.sections[self.section_ as usize];
                 if value.relocatable() {
                     if value.positive == kNoId
-                        || section.kind == SectionKind::Bss
+                        || section.kind.zeroed()
                         || (is_darwin(self.target_) && (value.negative != kNoId || bytes != 8))
                     {
                         return Err(cursor.fail_literal(b"module symbol data expression is unavailable for this section or target").into());
@@ -310,7 +310,7 @@ impl ModuleAssembler<'_> {
                             expression: kNoId,
                         },
                     )?;
-                } else if section.kind == SectionKind::Bss {
+                } else if section.kind.zeroed() {
                     if value.bits != 0 {
                         return Err(cursor
                             .fail_literal(b"nonzero module bss initializer")
@@ -329,7 +329,7 @@ impl ModuleAssembler<'_> {
     }
 
     fn wide_data(&mut self, cursor: &mut ModuleCursor<'_>) -> Result<(), EnvironmentError> {
-        if self.out_.sections[self.section_ as usize].kind == SectionKind::Bss {
+        if self.out_.sections[self.section_ as usize].kind.zeroed() {
             return Err(cursor
                 .fail_literal(b"128-bit data requires a file-backed section")
                 .into());
@@ -347,6 +347,130 @@ impl ModuleAssembler<'_> {
                 return Ok(());
             }
         }
+    }
+
+    /// Numbers in groups of seven bits. The lengths of those that measure code
+    /// wait for the layout.
+    fn leb128(
+        &mut self,
+        cursor: &mut ModuleCursor<'_>,
+        signed: bool,
+    ) -> Result<(), EnvironmentError> {
+        let kind = if signed { Kind::Sleb } else { Kind::Uleb };
+        loop {
+            let expression = parse_module_expression(cursor, self)?;
+            if expression.has_symbols {
+                self.stage(Fragment::expression(self.offset(), kind, 0, expression))?;
+            } else {
+                let value = evaluate_module_expression(&expression, self)?.bits;
+                let (bytes, count) = leb128(value, signed);
+                self.write(&bytes[..count])?;
+            }
+            if !cursor.take(b',') {
+                return Ok(());
+            }
+        }
+    }
+
+    fn floats(
+        &mut self,
+        cursor: &mut ModuleCursor<'_>,
+        double: bool,
+    ) -> Result<(), EnvironmentError> {
+        loop {
+            cursor.space();
+            let mut text = Vec::new();
+            while cursor.current(0).is_ascii_alphanumeric()
+                || matches!(cursor.current(0), b'+' | b'-' | b'.')
+            {
+                vector::push(&mut text, cursor.current(0)).map_err(Error::from)?;
+                cursor.advance(1);
+            }
+            let text = std::str::from_utf8(&text).unwrap_or("");
+            if double && let Ok(value) = text.parse::<f64>() {
+                self.write(&value.to_le_bytes())?;
+            } else if !double && let Ok(value) = text.parse::<f32>() {
+                self.write(&value.to_le_bytes())?;
+            } else {
+                return Err(cursor
+                    .fail_literal(b"expected a decimal floating-point number")
+                    .into());
+            }
+            if !cursor.take(b',') {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Reserves zeroed storage: in this object for a local symbol, and
+    /// otherwise wherever the linker merges the symbol's definitions.
+    fn common(
+        &mut self,
+        cursor: &mut ModuleCursor<'_>,
+        local: bool,
+    ) -> Result<(), EnvironmentError> {
+        let id = self.symbol(cursor)?;
+        if !cursor.take(b',') {
+            return Err(cursor
+                .fail_literal(b"common storage requires a size")
+                .into());
+        }
+        let size = assembly_integer_expression(cursor)?;
+        let align = if local {
+            // GNU as chooses it by the size.
+            1 << size.max(1).ilog2().min(3)
+        } else if cursor.take(b',') {
+            assembly_integer_expression(cursor)?
+        } else {
+            1
+        };
+        if size > kModuleByteLimit || !align.is_power_of_two() || align > 1 << 20 {
+            return Err(cursor
+                .fail_literal(b"common storage requires a bounded size and a power of two")
+                .into());
+        }
+        let bound = self.symbols_.bindings_.find(&id).flatten();
+        if bound == Some(Binding::Weak) {
+            return Err(cursor.fail_literal(b"common storage cannot be weak").into());
+        }
+        if !local && bound != Some(Binding::Local) {
+            self.symbols_.bind(self.out_, id, Binding::Global)?;
+            self.symbols_
+                .define(self.out_, id, object::kCommonSection, align)?;
+        } else {
+            let (section, previous) = (self.section_, self.previous_);
+            self.section(b".bss", SectionKind::Bss, 0, false, false, false)?;
+            let bss = &mut self.out_.sections[self.section_ as usize];
+            bss.align = bss.align.max(align);
+            if self.layout_.pending(self.section_) {
+                self.stage(Fragment::align(self.offset(), 0, align, u64::MAX))?;
+            } else {
+                let padding = bss.size.wrapping_neg() & (align - 1);
+                Self::reserve(bss, padding, 0)?;
+            }
+            let offset = self.offset();
+            self.symbols_.define(self.out_, id, self.section_, offset)?;
+            Self::reserve(&mut self.out_.sections[self.section_ as usize], size, 0)?;
+            (self.section_, self.previous_) = (section, previous);
+        }
+        self.symbols_.r#type(self.out_, id, SymbolType::Object)?;
+        self.out_.symbols[id as usize].size = size;
+        Ok(())
+    }
+
+    /// Appends `bytes` to the current section.
+    fn write(&mut self, bytes: &[u8]) -> Result<(), EnvironmentError> {
+        let section = &mut self.out_.sections[self.section_ as usize];
+        if section.kind.zeroed() {
+            return Err(Error::from(BackendError::from_cstr(
+                c"nonzero initialization in module bss section",
+            )?)
+            .into());
+        }
+        let first = section.size as usize;
+        Self::reserve(section, bytes.len() as u64, 0)?;
+        section.bytes[first..].copy_from_slice(bytes);
+        Ok(())
     }
 
     fn repeat_fill(&mut self, cursor: &mut ModuleCursor<'_>) -> Result<(), EnvironmentError> {
@@ -397,7 +521,7 @@ impl ModuleAssembler<'_> {
                 bits as u8,
             )?);
         }
-        if self.out_.sections[self.section_ as usize].kind == SectionKind::Bss {
+        if self.out_.sections[self.section_ as usize].kind.zeroed() {
             return Err(cursor
                 .fail_literal(b"nonzero module bss initializer")
                 .into());
@@ -435,7 +559,7 @@ impl ModuleAssembler<'_> {
                 )?;
                 let section = &mut self.out_.sections[word.section as usize];
                 if !value.relocatable() {
-                    if kind == SectionKind::Bss {
+                    if kind.zeroed() {
                         if value.bits != 0 {
                             return Err(Error::from(BackendError::from_cstr(
                                 c"nonzero module bss initializer",
@@ -450,7 +574,7 @@ impl ModuleAssembler<'_> {
                     continue;
                 }
                 if value.positive == kNoId
-                    || kind == SectionKind::Bss
+                    || kind.zeroed()
                     || (is_darwin(self.target_) && (value.negative != kNoId || word.bytes != 8))
                 {
                     return Err(Error::from(BackendError::from_cstr(
@@ -566,7 +690,7 @@ impl ModuleAssembler<'_> {
                 0,
             )?;
             let section = &mut self.out_.sections[self.section_ as usize];
-            if section.kind == SectionKind::Bss {
+            if section.kind.zeroed() {
                 return Err(cursor.fail_literal(b"string in module bss").into());
             }
             let start = first as usize;
@@ -606,7 +730,7 @@ impl ModuleAssembler<'_> {
         } else {
             0
         };
-        if self.out_.sections[self.section_ as usize].kind == SectionKind::Bss {
+        if self.out_.sections[self.section_ as usize].kind.zeroed() {
             return Err(cursor.fail_literal(b"binary data in module bss").into());
         }
         let mut stream =
@@ -814,6 +938,14 @@ impl ModuleAssembler<'_> {
         cursor: &mut ModuleCursor<'_>,
         explicit_fill: bool,
     ) -> Result<(), EnvironmentError> {
+        if self.inline_ && self.section_ == 1 {
+            let mut ahead = *cursor;
+            if !parse_module_expression(&mut ahead, self)?.has_symbols {
+                return Err(cursor
+                    .fail_literal(b"the offset of this code within its section is not known yet")
+                    .into());
+            }
+        }
         if self.layout_.pending(self.section_) {
             let expression = parse_module_expression(cursor, self)?;
             let fill = if explicit_fill && cursor.take(b',') {
@@ -1019,7 +1151,12 @@ impl ModuleAssembler<'_> {
                 self.symbols_
                     .remove_register_alias(cursor.word()?.as_bytes());
             }
-            b".set" | b".equ" => {
+            b".uleb128" | b".sleb128" => self.leb128(cursor, name == b".sleb128")?,
+            b".float" | b".single" | b".double" => self.floats(cursor, name == b".double")?,
+            b".comm" | b".lcomm" if !is_darwin(self.target_) => {
+                self.common(cursor, name == b".lcomm")?;
+            }
+            name if module_assignment(name) => {
                 let mut position = *cursor;
                 if position.word()?.as_bytes() == b"." && position.take(b',') {
                     cursor.advance(position.position() - cursor.position());
@@ -1027,6 +1164,9 @@ impl ModuleAssembler<'_> {
                     return Ok(true);
                 }
                 let id = self.symbol(cursor)?;
+                if name == b".equiv" {
+                    self.symbols_.require_new(self.out_, id)?;
+                }
                 if !cursor.take(b',') {
                     return Err(cursor
                         .fail_literal(b"module alias requires its target")
@@ -1196,7 +1336,7 @@ impl ModuleAssembler<'_> {
                     b".bss" => kind = SectionKind::Bss,
                     _ => {}
                 }
-                if note && kind == SectionKind::Bss {
+                if note && kind.zeroed() {
                     return Err(cursor
                         .fail_literal(b"a note section requires file contents")
                         .into());
@@ -1294,6 +1434,28 @@ fn scalar_data_width(name: &[u8], target: Target) -> u32 {
         b".long" | b".int" | b".4byte" => 4,
         b".short" | b".word" | b".value" | b".2byte" => 2,
         _ => u32::from(name == b".byte"),
+    }
+}
+
+/// The bytes of a number in groups of seven bits, and their count. Each byte
+/// tells in its upper bit whether another follows.
+pub(super) fn leb128(mut value: u64, signed: bool) -> ([u8; 10], usize) {
+    let mut bytes = [0; 10];
+    let mut count = 0;
+    loop {
+        let byte = value as u8 & 0x7f;
+        let last = if signed {
+            value = ((value as i64) >> 7) as u64;
+            value == if byte & 0x40 == 0 { 0 } else { u64::MAX }
+        } else {
+            value >>= 7;
+            value == 0
+        };
+        bytes[count] = byte | if last { 0 } else { 0x80 };
+        count += 1;
+        if last {
+            return (bytes, count);
+        }
     }
 }
 

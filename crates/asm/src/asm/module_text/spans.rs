@@ -340,6 +340,30 @@ impl ModuleCursor<'_> {
         !next.is_ascii_alphanumeric() && !matches!(next, b'_' | b'.' | b'$')
     }
 
+    /// Whether the rest of the line names no symbol, label or place.
+    pub fn numbers_only(&self) -> bool {
+        if (self.symbols_.unwrap_or(&[]).iter()).any(|use_| use_.first as usize >= self.position_) {
+            return false;
+        }
+        let mut cursor = *self;
+        while !cursor.end() {
+            match cursor.current(0) {
+                b'\'' => cursor.advance(2),
+                c if c.is_ascii_digit() => {
+                    if cursor.numbered_label() {
+                        return false;
+                    }
+                    while cursor.current(0).is_ascii_alphanumeric() {
+                        cursor.advance(1);
+                    }
+                }
+                c if c.is_ascii_alphabetic() || matches!(c, b'_' | b'.' | b'$') => return false,
+                _ => cursor.advance(1),
+            }
+        }
+        true
+    }
+
     pub fn quoted_start(&mut self) -> bool {
         self.space();
         let text = self.source_;

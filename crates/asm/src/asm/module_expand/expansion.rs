@@ -1,5 +1,5 @@
 use super::assembly_module_expand_h::{ModuleExpander, module_condition};
-use super::assembly_module_text_h::{ModuleCursor, ModuleError, ModuleLine};
+use super::assembly_module_text_h::{ModuleCursor, ModuleError, ModuleLine, module_assignment};
 use crate::compat::{byte_string::ByteString, vector};
 
 use super::asm_model_h::Dialect;
@@ -382,7 +382,7 @@ impl ModuleExpander {
                     } else {
                         let mut emitted = line.copy()?;
                         let name = name.as_bytes();
-                        if matches!(name, b".set" | b".equ") {
+                        if module_assignment(name) {
                             let symbol = cursor.word()?;
                             if cursor.take(b',') {
                                 self.assignment(symbol.as_bytes(), &mut cursor, &mut emitted)?;

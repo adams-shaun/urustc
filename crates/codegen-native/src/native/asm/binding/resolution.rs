@@ -20,8 +20,8 @@ use super::{
     native_asm_constraints_h::*,
     native_asm_environment_h::{AssemblyEnvironment, EnvironmentError},
     native_asm_inline_module_h::{
-        build_inline_module, build_inline_module_instructions, inline_has_sections,
-        inline_has_symbol_names,
+        build_inline_module, build_inline_module_instructions, inline_has_symbol_names,
+        inline_needs_module,
     },
     target_h::Target,
     target_model_h::is_i386,
@@ -537,7 +537,7 @@ pub fn bind_assembly(
         let input = module_lines(&source, &symbols, &labels, Dialect::Att)?;
         let mut lines = expander.expand(&input, None)?;
         drop(input);
-        if inline_has_sections(&lines)? {
+        if inline_needs_module(&lines)? {
             if plan.may_unwind {
                 return unsupported(b"unwinding assembly with separate sections")
                     .map_err(Into::into);

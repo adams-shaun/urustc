@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-assembly-directives/main.rs",
+  "source_sha256": "77a3dae4cfc262f8020353d414728e08d3d43dd59dfdd99f1c3777b040a791e3",
+  "opponents": [
+    {
+      "cfg": "TWICE",
+      "oracle": "cannot compile the program's object: duplicate module definition: SAME"
+    },
+    {
+      "cfg": "FLOAT",
+      "oracle": "cannot compile the program's object: assembly line 1: expected a decimal floating-point number"
+    },
+    {
+      "cfg": "UNKNOWN",
+      "oracle": "cannot compile the program's object: module space or number requires an absolute expression"
+    }
+  ],
+  "stdout": "(30, 37)\n20\n100 200 300\n0 1\n[229, 142, 38, 3, 192, 187, 120, 205, 204, 204, 61, 125, 195, 148, 37, 173, 73, 178, 84]\n"
+}

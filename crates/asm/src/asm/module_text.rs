@@ -61,6 +61,11 @@ impl From<StringError> for ModuleError {
     }
 }
 
+/// Whether the directive `name` gives a symbol a value.
+pub fn module_assignment(name: &[u8]) -> bool {
+    matches!(name, b".set" | b".equ" | b".equiv")
+}
+
 #[repr(C)]
 pub struct ModuleLine {
     pub text: ByteString,

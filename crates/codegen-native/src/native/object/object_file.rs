@@ -17,6 +17,12 @@ pub enum SectionKind {
     Metadata,
     MetadataStrings,
 }
+impl SectionKind {
+    /// Whether the section has only a size, and its bytes begin as zeros.
+    pub fn zeroed(self) -> bool {
+        matches!(self, Self::Bss | Self::TlsBss)
+    }
+}
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Binding {
