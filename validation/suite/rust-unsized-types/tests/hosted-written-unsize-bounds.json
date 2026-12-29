@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-written-unsize-bounds/main.rs",
+  "source_sha256": "2a85f15a9d38d5fcbd7bd033b3627be685f9a6f266dd3f6ebb5cdb70240cc724",
+  "opponents": [
+    {
+      "cfg": "elements",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "implements",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "upcast",
+      "oracle": "trait obligation requires an unambiguous matching assumption or implementation"
+    },
+    {
+      "cfg": "lifetime",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "item",
+      "oracle": "required lifetime does not outlive its target"
+    },
+    {
+      "cfg": "boxed",
+      "oracle": "required lifetime does not outlive its target"
+    }
+  ],
+  "stdout": "3 0\n4\n0\ndrop base\n6 true\n0 ()\ndrop square\n"
+}

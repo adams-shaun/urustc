@@ -63,6 +63,11 @@ Support the following storage tails and conversions.
   its element count, including empty and zero-sized tails. Independently prove
   prefix/element compatibility, mutability and lifetimes. Nested reference casts
   and the reverse slice-to-array conversion remain invalid.
+- A nightly program can write [`T: Unsize<U>` as a bound](../../validation/suite/rust-unsized-types/tests/spec/hosted-written-unsize-bounds/main.rs),
+  which holds by the rule of the coercion and demands as much. An array has the
+  slice's element type, so `[]` for `[u16]` is a `[u16; 0]`. The source of an
+  object implements its traits and outlives its lifetime. An object's source may
+  be another object only if that one has the trait as a supertrait.
 - A [cast between references to the same struct](../../validation/suite/rust-unsized-types/tests/spec/casts/borrowed-structs/short.rs)
   can shorten a lifetime inside the struct when the corresponding
   reborrow is valid. A [mutable reference](../../validation/suite/rust-unsized-types/tests/spec/casts/borrowed-structs/mutable-reject.rs)

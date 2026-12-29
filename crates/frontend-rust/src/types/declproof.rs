@@ -23,7 +23,7 @@ use super::quantified::{local_slot, own_regions};
 use super::regionnorm::bind_kept;
 use super::settled::Lifetimes;
 use super::solve::EXHAUSTED;
-use super::traits::{TraitRef, match_concrete};
+use super::traits::{Lang, TraitRef, match_concrete};
 use super::ty::{Binders, List, Region, Subst, TyId, TyKind, Types};
 use super::{Cx, TResult};
 use crate::names::{FxMap, NONE};
@@ -2041,6 +2041,11 @@ impl Cx<'_> {
                 return Ok(true);
             }
         }
+        if self.out.traits.lang_of(trait_def) == Some(Lang::Unsize)
+            && let &[from, to] = raw
+        {
+            return self.unsize_proves(env, (from, to), depth, (file, node));
+        }
         // An object `Self` meets its principal's closure as a quantified
         // assumption (`static-membership`): `dyn for<'a> T<'a>` proves
         // `T<'x>` for any `'x`, `dyn T<'static>` only `T<'static>`.
@@ -2085,7 +2090,7 @@ impl Cx<'_> {
             }
             // The projection of a `?Sized` associated type has the sized
             // bit of any.
-            let sized = self.out.traits.lang_of(trait_def) == Some(super::traits::Lang::Sized);
+            let sized = self.out.traits.lang_of(trait_def) == Some(Lang::Sized);
             return Ok(holds && (!sized || self.tail_sized_here(raw[0])));
         }
         // A source core's function items, pointers and closures.
@@ -2102,11 +2107,8 @@ impl Cx<'_> {
         }
         // rustc's own `Copy` and `Clone` of tuples, pattern types and
         // functions ([`Body::builtin_copy_clone`](super::body::Body)).
-        if let Some(
-            super::traits::Lang::Copy
-            | super::traits::Lang::Clone
-            | super::traits::Lang::TrivialClone,
-        ) = self.out.traits.lang_of(trait_def)
+        if let Some(Lang::Copy | Lang::Clone | Lang::TrivialClone) =
+            self.out.traits.lang_of(trait_def)
         {
             let parts: Option<Vec<TyId>> = match self.out.types.kind(raw[0]) {
                 TyKind::Tuple(items) => Some(self.out.types.list(items).to_vec()),

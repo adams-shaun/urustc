@@ -22,7 +22,7 @@ use crate::syntax::NodeId;
 
 impl Cx<'_> {
     /// Trait `def` and the traits its supertrait bounds reach.
-    fn trait_closure(&self, def: u32) -> Vec<u32> {
+    pub(super) fn trait_closure(&self, def: u32) -> Vec<u32> {
         let mut out = vec![def];
         let mut at = 0;
         while at < out.len() {

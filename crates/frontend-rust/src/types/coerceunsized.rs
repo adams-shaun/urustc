@@ -24,12 +24,117 @@
 //! `coerce_unsized_into`).
 
 use super::body::{Body, Expect};
+use super::declregions::{RNode, components};
 use super::infer::{Children, T, VarKind, View};
 use super::solve::Outcome;
 use super::traits::Lang;
-use super::ty::{TyId, TyKind};
-use super::{AdjustKind, INCOMPATIBLE, TResult};
+use super::traits::TraitRef;
+use super::ty::{Region, TyId, TyKind};
+use super::{AdjustKind, Cx, INCOMPATIBLE, TResult};
+use crate::names::NONE;
 use crate::syntax::NodeId;
+
+impl Cx<'_> {
+    /// Whether `from: Unsize<to>` holds under `env` by the builtin rule: a
+    /// sized type that implements an object's traits and outlives its
+    /// lifetime, an object for its supertraits', an array for the slice of
+    /// its elements, and a struct whose tail is one of these. The lifetimes
+    /// that this relates are recorded.
+    pub(super) fn unsize_proves(
+        &mut self,
+        env: &[TraitRef],
+        (mut from, mut to): (TyId, TyId),
+        depth: u32,
+        (file, node): (u32, NodeId),
+    ) -> TResult<bool> {
+        loop {
+            let types = &self.out.types;
+            match (types.kind(from), types.kind(to)) {
+                (source, TyKind::Dynamic { shape, region, .. }) => {
+                    let shape = types.dyn_shape(shape);
+                    let (principal, autos) = (shape.principal, shape.autos.to_vec());
+                    let fits = match source {
+                        TyKind::Dynamic { shape, .. } => {
+                            let own = types.dyn_shape(shape).principal;
+                            principal == NONE
+                                || own != NONE && self.trait_closure(own).contains(&principal)
+                        }
+                        _ => types.is_sized(from),
+                    };
+                    if !fits {
+                        return Ok(false);
+                    }
+                    for auto in autos {
+                        if !self.proves(env, auto, &[from], &[], depth + 1, file, node)? {
+                            return Ok(false);
+                        }
+                    }
+                    for r in self.out.object_refs_in(to, true).iter() {
+                        let mut goal = self.out.types.list(r.targs).to_vec();
+                        goal[0] = from;
+                        let regions = self.out.types.list(r.args);
+                        let regions: Vec<Region> =
+                            regions.iter().map(|&raw| Region::from_raw(raw)).collect();
+                        if !self.proves(env, r.def, &goal, &regions, depth + 1, file, node)? {
+                            return Ok(false);
+                        }
+                    }
+                    let mut pairs = Vec::new();
+                    let bound = RNode::Region(region);
+                    components(&self.out.types, from, 0, bound, &mut pairs);
+                    for (long, short) in pairs {
+                        self.need(long, short);
+                    }
+                    return Ok(true);
+                }
+                (TyKind::Array { elem, .. } | TyKind::ArrayN { elem, .. }, TyKind::Slice(of)) => {
+                    return Ok(self.unsize_keeps(elem, of));
+                }
+                (
+                    TyKind::Adt { def, args, targs },
+                    TyKind::Adt {
+                        def: other,
+                        args: bargs,
+                        targs: btargs,
+                    },
+                ) if def == other => {
+                    let Some(tail) = self.out.records.tail_param(types, def) else {
+                        return Ok(false);
+                    };
+                    let regions: Vec<(u32, u32)> = (types.list(args).iter().copied())
+                        .zip(types.list(bargs).iter().copied())
+                        .collect();
+                    let pairs: Vec<(TyId, TyId)> = (types.list(targs).iter().copied())
+                        .zip(types.list(btargs).iter().copied())
+                        .collect();
+                    for (a, b) in regions {
+                        self.need_equal(Region::from_raw(a), Region::from_raw(b), 0);
+                    }
+                    for (at, &(a, b)) in pairs.iter().enumerate() {
+                        if at != tail as usize && !self.unsize_keeps(a, b) {
+                            return Ok(false);
+                        }
+                    }
+                    let Some(&pair) = pairs.get(tail as usize) else {
+                        return Ok(false);
+                    };
+                    (from, to) = pair;
+                }
+                _ => return Ok(false),
+            }
+        }
+    }
+
+    /// Whether `a` and `b` are one type, as an unsizing keeps them; their
+    /// lifetimes must be equal.
+    fn unsize_keeps(&mut self, a: TyId, b: TyId) -> bool {
+        let same = super::assoc::same_erased(&self.out.types, a, b);
+        if same {
+            self.relate(a, b, &[], &mut [], None);
+        }
+        same
+    }
+}
 
 impl Body<'_, '_> {
     /// Coerces value `node` of struct type `from` to `to`, another
@@ -318,6 +423,23 @@ impl Body<'_, '_> {
 
     /// The goals of pointee `x` unsizing to `y` at `node`.
     fn pointee_unsizing(&mut self, node: NodeId, x: T, y: T) -> TResult<()> {
+        if let Some((source, object)) = self.unsizing_goals(node, x, y)? {
+            self.object_region_use(node, source, object);
+            // A numeric source's default now, as a reference's
+            // ([`Body::object_coercion`]).
+            if matches!(self.view(source), View::Var(v) if self.inf.var_kind(v) != VarKind::General)
+            {
+                self.progress_goals()?;
+                self.inf.default_numeric(source);
+            }
+        }
+        Ok(())
+    }
+
+    /// The goals of [`Body::pointee_unsizing`]; the object and its source if
+    /// it makes one.
+    fn unsizing_goals(&mut self, node: NodeId, x: T, y: T) -> TResult<Option<(T, TyId)>> {
+        let mut source = None;
         if let Some((pairs, xt, yc)) = self.object_tail(x, y) {
             match self.resolve(xt) {
                 Some(xc) if matches!(self.cx.out.types.kind(xc), TyKind::Dynamic { .. }) => {
@@ -327,14 +449,7 @@ impl Body<'_, '_> {
                 }
                 _ => {
                     self.object_goals(node, xt, yc);
-                    self.object_region_use(node, xt, yc);
-                    // A numeric source's default now, as a reference's
-                    // ([`Body::object_coercion`]).
-                    if matches!(self.view(xt), View::Var(v) if self.inf.var_kind(v) != VarKind::General)
-                    {
-                        self.progress_goals()?;
-                        self.inf.default_numeric(xt);
-                    }
+                    source = Some((xt, yc));
                 }
             }
             for (a, b) in pairs {
@@ -348,7 +463,7 @@ impl Body<'_, '_> {
             }
             self.unify(node, e, f)?;
         }
-        Ok(())
+        Ok(source)
     }
 
     /// A source core's builtin `Unsize` goal over `targs` (`Self`, then
@@ -407,6 +522,24 @@ impl Body<'_, '_> {
             }
             None => Outcome::Ambiguous,
         })
+    }
+
+    /// What a written goal of the builtin `Unsize` over `targs` implies at
+    /// `node`, once it holds ([`Body::unsize_outcome`]): the elements are one
+    /// type, and an object's source implements its traits. A coercion's goal
+    /// is no written one, and does this itself ([`Body::unsized_leaf`]).
+    pub(super) fn commit_unsize(
+        &mut self,
+        node: NodeId,
+        trait_def: u32,
+        targs: &[T],
+    ) -> TResult<()> {
+        match *targs {
+            [x, y] if self.cx.out.traits.lang_of(trait_def) == Some(Lang::Unsize) => {
+                self.unsizing_goals(node, x, y).map(|_| ())
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Loads `coerce_unsized` and `unsize` when a same-shape ADT coercion

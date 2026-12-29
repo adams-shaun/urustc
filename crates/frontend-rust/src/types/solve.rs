@@ -2087,6 +2087,9 @@ impl Body<'_, '_> {
         if self.cx.out.traits.lang_of(trait_def).is_some()
             && let Some(outcome) = self.language_outcome(trait_def, targs, at)?
         {
+            if let (Outcome::Proved, Some(c)) = (outcome, commit.filter(|c| c.top)) {
+                self.commit_unsize(c.node, trait_def, targs)?;
+            }
             return Ok(outcome);
         }
         // An object meets its own traits.
