@@ -133,14 +133,26 @@ def programs():
         yield from sorted(tests.glob('hosted-*.json'))[:2]
 
 
-def program(compilers, work, path, level):
-    spec = json.loads(path.read_text())
+def modules():
+    """The programs of the WASI lesson that compile."""
+    paths = sorted((ROOT / 'validation/suite/rust-wasi/tests').glob('hosted-*.json'))
+    return [path for path in paths if not json.loads(path.read_text()).get('compile_error')]
+
+
+def crates_of(spec):
+    """The program's crates, each with the options that name those before it."""
     crates = spec.get('guests') or [{'name': 'main', 'edition': spec['edition'],
                                      'source': spec['source']}]
+    externs = []
+    for crate in crates:
+        yield crate, list(externs)
+        externs += ['--extern', f'{crate["name"]}=out/lib{crate["name"]}.rlib']
+
+
+def program(compilers, work, path, level):
+    spec = json.loads(path.read_text())
     commands = []
-    for index, crate in enumerate(crates):
-        externs = [option for other in crates[:index]
-                   for option in ('--extern', f'{other["name"]}=out/lib{other["name"]}.rlib')]
+    for crate, externs in crates_of(spec):
         commands.append(['--sysroot', 'sysroot', '--crate-type=lib', '--emit=link,metadata',
                          '--crate-name', crate['name'], f'--edition={crate["edition"]}',
                          f'-Cpanic={spec["panic_strategy"]}', f'-Copt-level={level}',
@@ -148,7 +160,7 @@ def program(compilers, work, path, level):
                          *externs, crate['source'], '--out-dir', 'out'])
     env = {**THREADS, **({'RUSTC_BOOTSTRAP': '1'} if spec.get('rustc_bootstrap') else {})}
     name = f'{path.parent.parent.name}/{path.stem}-O{level}'
-    inputs = {Path(crate['source']).parent for crate in crates}
+    inputs = {Path(crate['source']).parent for crate, _ in crates_of(spec)}
     codes = compare(compilers, work, name, commands, path.parent, inputs, env)
     return not any(codes)
 
@@ -157,11 +169,15 @@ def linked(compilers, work, sdk, path, level):
     """A program that the compiler links itself, with the C library of the SDK."""
     spec = json.loads(path.read_text())
     name = f'module-{path.stem}-O{level}'
-    command = ['--sysroot', 'sysroot', '--target', WASI, f'--edition={spec["edition"]}', '-Cpanic=abort',
-               f'-Copt-level={level}', spec['source'], '-o', 'out/program.wasm']
-    codes = compare(compilers, work, name, [command], path.parent, [Path(spec['source']).parent],
+    options = ['--sysroot', 'sysroot', '--target', WASI, '-Cpanic=abort', f'-Copt-level={level}']
+    *libraries, last = [[*options, f'--edition={crate["edition"]}', *externs, crate['source'], '--crate-name',
+                         crate['name']] for crate, externs in crates_of(spec)]
+    commands = [[*library, '--crate-type=lib', '--out-dir', 'out'] for library in libraries]
+    commands.append([*last, '-o', 'out/program.wasm'])
+    inputs = {Path(crate['source']).parent for crate, _ in crates_of(spec)}
+    codes = compare(compilers, work, name, commands, path.parent, inputs,
                     {**THREADS, 'WASI_SDK_PATH': 'sdk'}, [(sdk, 'sdk')])
-    require(codes == [0], f'{name} failed')
+    require(not any(codes), f'{name} failed')
 
 
 def wide(compilers, work, level):
@@ -230,14 +246,13 @@ def main():
             sizes = [pool.submit(wide, compilers, work, level) for level in LEVELS]
             runs = [pool.submit(program, compilers, work, path, level)
                     for path in programs() for level in LEVELS]
-            modules = [pool.submit(linked, compilers, work, sdk, path, level)
-                       for path in sorted((ROOT / 'validation/suite/rust-wasi/tests').glob('hosted-*.json'))
-                       if not json.loads(path.read_text()).get('compile_error') for level in LEVELS]
-            for future in [*sizes, *modules]:
+            linking = [pool.submit(linked, compilers, work, sdk, path, level)
+                       for path in modules() for level in LEVELS]
+            for future in [*sizes, *linking]:
                 future.result()
             accepted = sum(future.result() for future in runs)
         require(accepted > len(runs) // 2, f'Only {accepted} of {len(runs)} programs compile')
-    print(f'{installed} library files, {len(modules)} modules and {len(runs)} compilations agree, '
+    print(f'{installed} library files, {len(linking)} modules and {len(runs)} compilations agree, '
           f'{accepted} of them accepted')
 
 
