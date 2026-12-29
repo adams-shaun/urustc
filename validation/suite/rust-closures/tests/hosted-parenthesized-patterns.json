@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-parenthesized-patterns/main.rs",
+  "source_sha256": "c8a181c88de8c788691e810d983c52cee028b48431fa35bbc25921f777eb5a2a",
+  "opponents": [
+    {
+      "cfg": "immutable",
+      "oracle": "cannot mutably borrow an immutable local"
+    },
+    {
+      "cfg": "again",
+      "oracle": "local may be uninitialized or moved at this read"
+    },
+    {
+      "cfg": "held",
+      "oracle": "borrowed place may be uninitialized or moved"
+    }
+  ],
+  "stdout": "5\n11\n3\n9\n"
+}

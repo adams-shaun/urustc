@@ -1870,9 +1870,9 @@ impl Walk<'_, '_> {
         }
     }
 
-    fn pattern_bindings_at(&mut self, pat: NodeId, value: NodeId) {
+    fn pattern_bindings_at(&mut self, whole: NodeId, value: NodeId) {
         let ast = self.ast;
-        let mut pat = pat;
+        let mut pat = whole;
         while let Kind::Group(inner) = ast.node(pat).kind {
             pat = inner;
         }
@@ -1898,7 +1898,8 @@ impl Walk<'_, '_> {
                 };
                 self.borrow(value, mode);
             }
-            _ => self.structured(pat, value),
+            // Its parentheses are the pattern's (`let (A(x) | B(x)) = v`).
+            _ => self.structured(whole, value),
         }
     }
 

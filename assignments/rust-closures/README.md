@@ -185,7 +185,9 @@ LowIR instances.
   reads, moves or loans merely because they occur in a pattern.
   [`if let` and `while let`](../../validation/suite/rust-closures/tests/spec/hosted-if-let-captures/main.rs)
   follow the rules of `match` and `let`: only the parts that the pattern
-  tests or binds are captured.
+  tests or binds are captured. This includes
+  [a pattern in parentheses](../../validation/suite/rust-closures/tests/spec/hosted-parenthesized-patterns/main.rs),
+  which `let (A(x) | B(x)) = value` cannot do without.
   A closure may be stored in the struct
   [whose other field it captures](../../validation/suite/rust-closures/tests/spec/hosted-closures-in-what-they-capture/main.rs).
   One that captures a value whose type names the closure itself, directly or
