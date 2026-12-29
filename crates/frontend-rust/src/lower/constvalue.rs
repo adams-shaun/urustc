@@ -66,6 +66,14 @@ impl Value {
         })
     }
 
+    /// Whether none of the value's `size` bytes is initialized.
+    pub(super) fn is_uninit(&self, size: u64) -> bool {
+        let to = self.iter().try_fold(0, |to, write| {
+            (write.is_uninit() && write.offset <= to).then(|| to.max(write.offset + write.width()))
+        });
+        to.is_some_and(|to| to >= size)
+    }
+
     /// A value of one write.
     pub(super) fn one(write: Write) -> Value {
         Value(Repr::One(write))

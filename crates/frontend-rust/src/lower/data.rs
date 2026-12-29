@@ -498,6 +498,13 @@ impl Lower<'_> {
                 return Ok((Some(self.scalar(frame, scalar, t, node)?), NONE));
             }
         };
+        // What is not initialized takes no store.
+        if self.is_of_unions(t) {
+            self.evaluate(def)?;
+            if self.data.values[&def].is_uninit(size) {
+                return Ok((None, self.obj_slot(size, align)));
+            }
+        }
         let data = self.def_global(def)?;
         let src = self.temp();
         self.emit(Inst::DataAddr { dst: src, data });
@@ -505,6 +512,31 @@ impl Lower<'_> {
         let dst = self.copy_slot(fresh);
         self.transfer(t, Operand::Temp(src), align, dst, align);
         Ok((None, fresh))
+    }
+
+    /// Whether `t` is a union or an array of them, whose constants can lack
+    /// a value (`MaybeUninit::uninit()`).
+    fn is_of_unions(&self, mut t: TyId) -> bool {
+        while let TyKind::Array { elem, .. } = self.typed.types.kind(t) {
+            t = elem;
+        }
+        let adts = &self.typed.adts;
+        (adts.of_ty(&self.typed.types, t)).is_some_and(|adt| adts.adts[adt as usize].is_union)
+    }
+
+    /// Whether body value `value` is a constant without an initialized byte
+    /// or an array of one, which there is nothing to store of.
+    pub(super) fn is_uninit(&self, frame: Frame, value: u32) -> bool {
+        let v = &self.b.values[frame.values + value as usize];
+        match v.rvalue {
+            Rvalue::Constant(def) => {
+                let size = self.typed.layouts.get(v.ty).size;
+                self.is_of_unions(v.ty)
+                    && (self.data.values.get(&def)).is_some_and(|held| held.is_uninit(size))
+            }
+            Rvalue::Repeat(element) => self.is_uninit(frame, element),
+            _ => false,
+        }
     }
 
     /// The data global of constant or static `def`, materialized on

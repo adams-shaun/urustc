@@ -778,6 +778,7 @@ impl Lower<'_> {
     ) -> LResult<()> {
         match self.repr_at(frame, t, node)? {
             Repr::Zero => {}
+            Repr::Obj { .. } if self.is_uninit(frame, value) => {}
             Repr::Scalar(ty) => {
                 let operand = self.operand(frame, value, node)?;
                 self.store_scalar_at(frame, ty, operand, at);
@@ -961,7 +962,8 @@ impl Lower<'_> {
     }
 
     /// An array whose every element is `value`: no storage at length zero,
-    /// one transfer at length one, else a counted loop.
+    /// one transfer at length one, no store of what is not initialized, else
+    /// a counted loop.
     pub(super) fn repeat(
         &mut self,
         frame: Frame,
@@ -993,6 +995,9 @@ impl Lower<'_> {
             NONE => self.obj_slot(size, align),
             home => home,
         };
+        if self.is_uninit(frame, value) {
+            return Ok(slot);
+        }
         let counter = self.slot(self.word);
         self.emit(Inst::Store {
             ty: self.word,

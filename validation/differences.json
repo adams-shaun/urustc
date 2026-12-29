@@ -850,7 +850,7 @@
     "test": "rust-library-bindings/tests/spec/hosted-destructuring-order/main.rs",
     "path": "rust-cargo-builds/hosted/regressions.json",
     "before": "f0559303d2d6668854e8f4e2830d9b5209a93470",
-    "after": "12482ee2f82e26859cfb540619ef8da3de82ed46",
+    "after": "e2b562a6d9cddad6e42a6e5d728d1267fbea711f",
     "reason": "Lists the programs over the standard library that urustc adds to earlier lessons. None of RustGM's is removed."
   },
   {
@@ -2547,11 +2547,11 @@
     "after": "eafbd40732fb2986b61070babf60499ba964eeaf",
     "reason": "The second test now carries a hint that the loop is rare. Block placement then still puts the loop after the code that it exits to, which is the case that the test is about."
   },
- {
-  "test": "rust-language-hooks/tests/spec/primitive-constants/assign-constant.rs",
-  "path": "rust-language-hooks/tests/spec/primitive-constants/assign-constant.rs.ref.stderr",
-  "before": "b42427f69ff35877d1f14142406738d71869e0e2",
-  "after": "5ce27aa710c7072868638f48807ec5ef9e18a796",
-  "reason": "The name on the left of an assignment that is a constant is a pattern, as rustc reads it (E0005), so the error says what the pattern does not match."
- }
+  {
+    "test": "rust-language-hooks/tests/spec/primitive-constants/assign-constant.rs",
+    "path": "rust-language-hooks/tests/spec/primitive-constants/assign-constant.rs.ref.stderr",
+    "before": "b42427f69ff35877d1f14142406738d71869e0e2",
+    "after": "5ce27aa710c7072868638f48807ec5ef9e18a796",
+    "reason": "The name on the left of an assignment that is a constant is a pattern, as rustc reads it (E0005), so the error says what the pattern does not match."
+  }
 ]

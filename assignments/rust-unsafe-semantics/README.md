@@ -173,6 +173,15 @@ a new field directly when its storage has the required alignment. A packed
 field can have weaker alignment. An assignment to an existing value must
 allow the call to read the old value before replacing it.
 
+A constant such as `MaybeUninit::uninit()` has no initialized byte.
+Storing it, or an array of it, writes nothing, and what the place held
+before may stay. In
+[the buffer on the stack](../../validation/suite/rust-unsafe-semantics/tests/spec/hosted-uninitialized-constants/main.rs),
+emit no copy and no loop for `[const { MaybeUninit::uninit() }; N]`.
+One initialized byte is enough to need the store, as in `u_parts`. The
+zeros of `MaybeUninit::zeroed()` are initialized, and so is the tag of
+`Some(MaybeUninit::uninit())`.
+
 A scalar can stay in a temporary when each read follows a write in
 the same block or uses the same incoming parameter on every path.
 Account for every use of its storage first. In
