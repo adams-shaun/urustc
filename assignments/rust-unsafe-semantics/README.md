@@ -33,6 +33,17 @@ validity requirements.
   attribute's name, which a macro may have taken from its caller. A lint level
   counts for any node below it, and code that another crate's macro wrote is not
   reported.
+- Some mistakes with pointers and with library calls [show in one body](../../validation/suite/rust-unsafe-semantics/tests/spec/hosted-pointer-and-call-lints/main.rs)
+  and are errors by default: a write or a `&mut` through a pointer made from a
+  `&T`, a larger type than the reference was made from, a dereferenced or passed
+  null pointer, `transmute` of a `&T` to a `&mut T`, `drop` of a
+  `ManuallyDrop`, `discriminant` of a type that is no enum and
+  `from_utf8_unchecked` of other bytes. `drop` and `forget` of a reference or a
+  `Copy` value are warnings. Follow a pointer back through casts, blocks and
+  immutable `let`s. Know a library function by its `#[rustc_diagnostic_item]`,
+  not by its name. A value that is all `UnsafeCell` may be written, a pointer to a
+  part says nothing of the whole, and a type without a size may be read from a
+  null pointer. Under `--cap-lints warn` no `forbid` holds.
 - Emit warnings with their original source or expansion location. Preserve
   warnings even if a later error rejects the program. Report a use only once.
   Where allowed by a lint, continue normal type, move, initialization, loan,

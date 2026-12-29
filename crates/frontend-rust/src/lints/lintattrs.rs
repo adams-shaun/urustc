@@ -481,7 +481,11 @@ pub fn forbidden(k: &Crate, state: &crate::expand::State) -> Vec<(u32, LintError
             continue;
         };
         let mut current = match parent {
-            NONE => Levels::for_edition(k.edition_of(link.file)),
+            // (With the options of a command line, `--cap-lints` among them.)
+            NONE => match &state.config.session {
+                Some(session) => state.outer_levels(k, Some(session.krate)),
+                None => Levels::for_edition(k.edition_of(link.file)),
+            },
             parent => levels[parent as usize],
         };
         let forest = ast.attr_forest();

@@ -128,20 +128,40 @@ pub fn check_body_lints(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
 /// null arguments and implicit autorefs of raw pointer places, per
 /// closure unit in that order (see the module docs).
 pub fn check_call_lints(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
-    let atomics = super::atomics::collect(linter, typed).into_iter();
-    let nulls = super::nullargs::collect(linter, typed).into_iter();
-    let autorefs = super::autorefs::collect(linter, typed).into_iter();
-    let mut found: Vec<(u64, Lint, u32)> = atomics
-        .map(|(key, at)| (key, Lint::InvalidAtomicOrdering, at))
-        .chain(nulls.map(|(key, at)| (key, Lint::InvalidNullArguments, at)))
-        .chain(autorefs.map(|(key, at)| (key, Lint::DangerousImplicitAutorefs, at)))
-        .collect();
+    let mut found = Vec::new();
+    let mut add = |lint, message, calls: Vec<(u64, u32)>| {
+        found.extend(calls.into_iter().map(|(key, at)| Finding {
+            key,
+            lint,
+            at,
+            message,
+        }));
+    };
+    let atomics = super::atomics::collect(linter, typed);
+    add(
+        Lint::InvalidAtomicOrdering,
+        super::atomics::INVALID,
+        atomics,
+    );
+    if !linter.k.hosted {
+        let nulls = super::nullargs::collect(linter, typed);
+        add(Lint::InvalidNullArguments, NULL_ARGUMENT, nulls);
+    }
+    let autorefs = super::autorefs::collect(linter, typed);
+    add(
+        Lint::DangerousImplicitAutorefs,
+        super::autorefs::AUTOREF,
+        autorefs,
+    );
+    if linter.k.hosted {
+        found.extend(super::libcalls::collect(linter, typed));
+    }
     if found.is_empty() {
         return Ok(());
     }
     // A call's findings in argument order.
-    found.sort_by_key(|f| f.0);
-    let mut files: Vec<u32> = found.iter().map(|f| (f.0 >> 32) as u32).collect();
+    found.sort_by_key(|f| f.key);
+    let mut files: Vec<u32> = found.iter().map(|f| (f.key >> 32) as u32).collect();
     files.dedup();
     let calls = Calls { found, files };
     let (statics, provenance) = (FxMap::default(), Candidates::default());
@@ -161,21 +181,31 @@ pub fn check_call_lints(linter: &mut Linter<'_>, typed: &Typed) -> LResult<()> {
     Ok(())
 }
 
+/// A late call lint found: its call's `node_key(file, call)` and where it
+/// reports.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Finding {
+    pub key: u64,
+    pub lint: Lint,
+    pub at: u32,
+    pub message: &'static str,
+}
+
 /// The late call lints found ([`check_call_lints`]), by call.
 #[derive(Default)]
 struct Calls {
-    /// `(node_key(file, call), lint, report offset)`, sorted by call.
-    found: Vec<(u64, Lint, u32)>,
+    /// Sorted by call.
+    found: Vec<Finding>,
     /// The files holding a finding, sorted.
     files: Vec<u32>,
 }
 
 impl Calls {
     /// The findings at call `node` of `file`.
-    fn at(&self, file: u32, node: NodeId) -> &[(u64, Lint, u32)] {
+    fn at(&self, file: u32, node: NodeId) -> &[Finding] {
         let key = crate::names::node_key(file, node.index());
-        let lo = self.found.partition_point(|f| f.0 < key);
-        let hi = self.found.partition_point(|f| f.0 <= key);
+        let lo = self.found.partition_point(|f| f.key < key);
+        let hi = self.found.partition_point(|f| f.key <= key);
         &self.found[lo..hi]
     }
 }
@@ -211,9 +241,9 @@ struct Scratch {
     casts: Vec<(u32, NodeId)>,
     /// The linted pointer transmutes, in source order (the body's own).
     transmutes: Vec<NodeId>,
-    /// The late call lints found ([`Calls`]): their unit, lint, call and
-    /// report offset, in source order.
-    calls: Vec<(u32, Lint, NodeId, u32)>,
+    /// The late call lints found ([`Calls`]) with their unit and call, in
+    /// source order.
+    calls: Vec<(u32, NodeId, Finding)>,
 }
 
 /// A walk entry's tag bits over its unit: a provenance cast's visit after
@@ -274,8 +304,7 @@ fn check_body(
         }
         if !calls.found.is_empty() {
             let found = calls.at(file, node).iter();
-            s.calls
-                .extend(found.map(|&(_, lint, at)| (unit, lint, node, at)));
+            s.calls.extend(found.map(|&found| (unit, node, found)));
         }
         match provenance.at(file, node) {
             // Only the const body's own (not a closure's or an inline
@@ -314,7 +343,7 @@ fn check_body(
     s.found.sort_by_key(|f| f.0);
     // Per unit its atomic orderings, then its null arguments.
     s.calls
-        .sort_by_key(|f| (f.0, f.1 == Lint::InvalidNullArguments));
+        .sort_by_key(|f| (f.0, f.2.lint == Lint::InvalidNullArguments));
     let mut by_unit: Vec<(u32, u32)> = matches
         .iter()
         .map(|&at| {
@@ -331,15 +360,10 @@ fn check_body(
     for unit in postorder(&s.units) {
         let lo = s.calls.partition_point(|f| f.0 < unit);
         let hi = s.calls.partition_point(|f| f.0 <= unit);
-        for &call in s.calls.iter().take(hi).skip(lo) {
-            let (_, lint, node, at) = call;
+        for &(_, node, call) in s.calls.iter().take(hi).skip(lo) {
             let levels = node_levels(linter, def, file, (root, &parent), node)?;
-            let message = match lint {
-                Lint::InvalidAtomicOrdering => super::atomics::INVALID,
-                Lint::DangerousImplicitAutorefs => super::autorefs::AUTOREF,
-                _ => NULL_ARGUMENT,
-            };
-            linter.report(&levels, lint, LintError::new(file, at, message))?;
+            let error = LintError::new(file, call.at, call.message);
+            linter.report(&levels, call.lint, error)?;
         }
         let transmutes = if unit == 0 {
             s.transmutes.as_slice()

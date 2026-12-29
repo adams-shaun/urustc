@@ -18,6 +18,8 @@
 //! names a local. They are reported in the late lint pass
 //! ([`super::staticrefs::check_call_lints`]), per closure unit after its
 //! atomic orderings, as the reference orders them (`order`).
+//!
+//! On rustc's command line [`super::libcalls`] finds them instead.
 
 use super::Linter;
 use crate::names::library::{PTR_COPY, PTR_COPY_NONOVERLAPPING, PTR_WRITE_BYTES};
@@ -145,7 +147,7 @@ fn null(
 
 /// rustc's `peel_blocks`: a block's tail (a plain, unsafe or labeled
 /// block, statements and all), and parentheses.
-fn peel_blocks(ast: &Ast, mut node: NodeId) -> NodeId {
+pub(super) fn peel_blocks(ast: &Ast, mut node: NodeId) -> NodeId {
     loop {
         node = match ast.node(node).kind {
             Kind::Group(inner) => inner,
@@ -163,7 +165,7 @@ fn peel_blocks(ast: &Ast, mut node: NodeId) -> NodeId {
 /// The initializers of `ast`'s `let` statements binding one plain name
 /// (no `mut`, `ref` or subpattern; parentheses aside), by pattern node:
 /// rustc's `expr_or_init` follows only `BindingMode::NONE`.
-fn plain_lets(ast: &Ast) -> FxMap<u32, NodeId> {
+pub(super) fn plain_lets(ast: &Ast) -> FxMap<u32, NodeId> {
     ast.lets()
         .iter()
         .filter_map(|stmt| {
@@ -182,7 +184,7 @@ fn plain_lets(ast: &Ast) -> FxMap<u32, NodeId> {
         .collect()
 }
 
-fn ungrouped(ast: &Ast, mut node: NodeId) -> NodeId {
+pub(super) fn ungrouped(ast: &Ast, mut node: NodeId) -> NodeId {
     while let Kind::Group(inner) = ast.node(node).kind {
         node = inner;
     }

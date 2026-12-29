@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-pointer-and-call-lints/main.rs",
+  "source_sha256": "6f359d612ec95a9f14124b7bcc8fdda1e8032b46575ed875da90e3f803b74824",
+  "opponents": [
+    {
+      "cfg": "undropped",
+      "oracle": "calls to `std::mem::drop` with `std::mem::ManuallyDrop` instead of the inner value does nothing"
+    },
+    {
+      "cfg": "undropped_place",
+      "oracle": "calls to `std::mem::drop` with `std::mem::ManuallyDrop` instead of the inner value does nothing"
+    },
+    {
+      "cfg": "variant",
+      "oracle": "the return value of `mem::discriminant` is unspecified when called with a non-enum type"
+    },
+    {
+      "cfg": "of_reference",
+      "oracle": "the return value of `mem::discriminant` is unspecified when called with a non-enum type"
+    },
+    {
+      "cfg": "unchecked",
+      "oracle": "calls to `from_utf8_unchecked` with an invalid literal are undefined behavior"
+    },
+    {
+      "cfg": "transmuted",
+      "oracle": "transmuting &T to &mut T is undefined behavior, even if the reference is unused, consider instead using an UnsafeCell"
+    },
+    {
+      "cfg": "null",
+      "oracle": "dereferencing a null pointer"
+    },
+    {
+      "cfg": "null_let",
+      "oracle": "calling this function with a null pointer is undefined behavior, even if the result of the function is unused"
+    },
+    {
+      "cfg": "null_field",
+      "oracle": "dereferencing a null pointer"
+    },
+    {
+      "cfg": "unique",
+      "oracle": "casting `&T` to `&mut T` is undefined behavior, even if the reference is unused, consider instead using an `UnsafeCell`"
+    },
+    {
+      "cfg": "unique_let",
+      "oracle": "casting `&T` to `&mut T` is undefined behavior, even if the reference is unused, consider instead using an `UnsafeCell`"
+    },
+    {
+      "cfg": "written",
+      "oracle": "assigning to `&T` is undefined behavior, consider using an `UnsafeCell`"
+    },
+    {
+      "cfg": "compound",
+      "oracle": "assigning to `&T` is undefined behavior, consider using an `UnsafeCell`"
+    },
+    {
+      "cfg": "method_written",
+      "oracle": "assigning to `&T` is undefined behavior, consider using an `UnsafeCell`"
+    },
+    {
+      "cfg": "bigger",
+      "oracle": "casting references to a bigger memory layout than the backing allocation is undefined behavior, even if the reference is unused"
+    },
+    {
+      "cfg": "unlimited",
+      "oracle": "casting references to a bigger memory layout than the backing allocation is undefined behavior, even if the reference is unused"
+    },
+    {
+      "cfg": "forbidden",
+      "oracle": "forbidden undropped_manually_drops lint cannot be weakened"
+    }
+  ],
+  "stdout": "count\ndrop 1\ndrop 11\ntrue false\ntrue\ntrue true\nab\n2\n5 4\n7\ntrue 4\ntrue true () 0\n"
+}

@@ -58,7 +58,7 @@ lints! {
     PtrToIntegerTransmuteInConsts = "ptr_to_integer_transmute_in_consts", Warn;
     /// [`super::editions`].
     Rust2021IncompatibleOrPatterns = "rust_2021_incompatible_or_patterns", Allow;
-    /// [`super::nullargs`].
+    /// [`super::nullargs`], [`super::libcalls`].
     InvalidNullArguments = "invalid_null_arguments", Deny;
     /// [`crate::types::foreign::BodyLint`].
     FfiUnwindCalls = "ffi_unwind_calls", Allow;
@@ -149,6 +149,18 @@ lints! {
     UnsafeCode = "unsafe_code", Allow;
     NoMangleConstItems = "no_mangle_const_items", Deny;
     UnsafeAttrOutsideUnsafe = "unsafe_attr_outside_unsafe", Allow;
+    /// [`super::libcalls`].
+    UndroppedManuallyDrops = "undropped_manually_drops", Deny;
+    DroppingReferences = "dropping_references", Warn;
+    DroppingCopyTypes = "dropping_copy_types", Warn;
+    ForgettingReferences = "forgetting_references", Warn;
+    ForgettingCopyTypes = "forgetting_copy_types", Warn;
+    EnumIntrinsicsNonEnums = "enum_intrinsics_non_enums", Deny;
+    InvalidFromUtf8 = "invalid_from_utf8", Warn;
+    InvalidFromUtf8Unchecked = "invalid_from_utf8_unchecked", Deny;
+    MutableTransmutes = "mutable_transmutes", Deny;
+    DerefNullptr = "deref_nullptr", Deny;
+    InvalidReferenceCasting = "invalid_reference_casting", Deny;
     /// [`super::targets`].
     UnusedDocComments = "unused_doc_comments", Warn;
 }

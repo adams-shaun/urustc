@@ -42,6 +42,7 @@ pub mod internal;
 pub mod knownpanics;
 pub mod lanelimits;
 pub mod legacy;
+mod libcalls;
 pub mod linkage;
 pub mod lintattrs;
 pub mod longeval;
@@ -1220,9 +1221,11 @@ fn apply_element(
         let slot = lint as usize;
         let bit = lint.bit();
         // Under `--cap-lints` the old level is capped first
-        // (rustc's `reveal_actual_level`), so no forbid holds.
+        // (rustc's `reveal_actual_level`), so no forbid holds; nor does one
+        // of a lint that `--force-warn` keeps.
         let forbidden = levels.levels[slot] == Level::Forbid
             && levels.cap == Level::Forbid
+            && (levels.forced & bit) == 0
             && (levels.group_forbid & bit) == 0;
         // A `deny` inside a `forbid` is ignored (rustc's
         // `LintLevelsBuilder::insert_spec`; `forbid-deny`).
