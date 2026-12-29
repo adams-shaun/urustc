@@ -25,6 +25,7 @@
 use super::body::{Body, OpClass, PFact};
 use super::infer::{Projection, T, VarKind, View};
 use super::solve::Outcome;
+use super::traits::Lang;
 use super::ty::{TyId, TyKind};
 use super::{Cx, TResult};
 use crate::names::NONE;
@@ -407,10 +408,12 @@ impl Body<'_, '_> {
     }
 
     /// Makes the overloaded indexes of place `place` mutable: through
-    /// groups, fields, indexes and dereferences of references (not of
-    /// raw pointers: `index-mut/raw-deref-shared`), each calls
+    /// groups, fields, indexes and dereferences, each calls
     /// `IndexMut::index_mut(&mut base, index)` and owes `IndexMut`
-    /// (rustc's `convert_place_derefs_to_mutable`). Without a published
+    /// (rustc's `convert_place_derefs_to_mutable`). One that leads to a raw
+    /// pointer dereferenced on the way does so only if it can: the pointer
+    /// may be read from a shared place (`index-mut/raw-deref-shared`).
+    /// Without a published
     /// `IndexMut`, a place written mutably (`written`) indexed directly
     /// is "mutable indexing requires an IndexMut implementation"
     /// (`index-mut/missing-mut`, `lookalike`: a lookalike trait is no
@@ -422,6 +425,7 @@ impl Body<'_, '_> {
         use crate::syntax::UnOp;
         let mut node = place;
         let mut through_deref = !written;
+        let mut raw = false;
         loop {
             match self.ast.node(node).kind {
                 Kind::Group(inner) => node = inner,
@@ -434,18 +438,23 @@ impl Body<'_, '_> {
                 } if self.index_calls.contains_key(&node.index()) => {
                     // A field's earlier steps first.
                     if let Some(steps) = self.index_steps.remove(&node.index()) {
-                        self.mutable_steps(node, &steps)?;
+                        self.mutable_steps(node, &steps, raw)?;
                     }
                     let (base, _, derefs, at) = self
                         .index_calls
                         .remove(&node.index())
                         .expect("a dereference call");
-                    let Some(member) = self
-                        .cx
-                        .lang_member(super::traits::Lang::DerefMut, "deref_mut")
-                    else {
+                    let member = self.cx.lang_member(Lang::DerefMut, "deref_mut");
+                    if raw && !self.may_call(node, member, &[base])? {
+                        node = operand;
+                        continue;
+                    }
+                    let Some(member) = member else {
                         return Err(self.error(node, super::solve::UNPROVED));
                     };
+                    if let Kind::Field { .. } = self.ast.node(node).kind {
+                        self.check_union_step(node, base)?;
+                    }
                     self.make_index_mut(node, member, &[base], derefs, at)?;
                     through_deref = true;
                     node = operand;
@@ -459,9 +468,7 @@ impl Body<'_, '_> {
                     // record is among the newest).
                     let key = operand.index();
                     let t = self.nodes.iter().rev().find(|r| r.0 == key).map(|r| r.1);
-                    if t.is_some_and(|t| matches!(self.view(t), View::Pointer(..))) {
-                        return Ok(());
-                    }
+                    raw |= t.is_some_and(|t| matches!(self.view(t), View::Pointer(..)));
                     through_deref = true;
                     node = operand;
                 }
@@ -469,7 +476,7 @@ impl Body<'_, '_> {
                     // Its base's overloaded `Deref` steps use
                     // `deref_mut` too.
                     if let Some(steps) = self.index_steps.remove(&node.index()) {
-                        self.mutable_steps(node, &steps)?;
+                        self.mutable_steps(node, &steps, raw)?;
                     }
                     if let Some(&(base, ti, derefs, at)) = self.index_calls.get(&node.index()) {
                         if matches!(
@@ -486,7 +493,12 @@ impl Body<'_, '_> {
                         }
                         // A source core's is its `index_mut` language
                         // trait's ([`super::indexsource`]).
-                        let Some(member) = self.cx.index_mut_member() else {
+                        let member = self.cx.index_mut_member();
+                        if raw && !self.may_call(node, member, &[base, ti])? {
+                            node = value;
+                            continue;
+                        }
+                        let Some(member) = member else {
                             let message = match through_deref {
                                 true => LIBRARY_IMPL,
                                 false => MUTABLE_INDEX,
@@ -500,6 +512,20 @@ impl Body<'_, '_> {
                 }
                 _ => return Ok(()),
             }
+        }
+    }
+
+    /// Whether `targs` may implement the trait of the method `member`, for a
+    /// use at `node`.
+    pub(super) fn may_call(
+        &mut self,
+        node: NodeId,
+        member: Option<(u32, u32)>,
+        targs: &[T],
+    ) -> TResult<bool> {
+        match member {
+            Some((def, _)) => Ok(self.query_goal(node, def, targs)? != Outcome::Failed),
+            None => Ok(false),
         }
     }
 

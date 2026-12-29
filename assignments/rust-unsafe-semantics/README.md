@@ -44,6 +44,13 @@ validity requirements.
   not by its name. A value that is all `UnsafeCell` may be written, a pointer to a
   part says nothing of the whole, and a type without a size may be read from a
   null pointer. Under `--cap-lints warn` no `forbid` holds.
+- An assignment or a mutable borrow through a raw pointer does not end at the
+  pointer: [the place that holds it](../../validation/suite/rust-unsafe-semantics/tests/spec/hosted-places-to-raw-pointers/main.rs)
+  is used mutably too. Each overloaded `*` and index on the way becomes
+  `deref_mut` or `index_mut` if the type can do that, which needs a mutable
+  binding below it. Where it cannot, the shared call stays, since reading the
+  pointer is enough. No `deref_mut` is inserted for a `ManuallyDrop` in a union:
+  an assignment there would drop a value that may not exist.
 - `dangerous_implicit_autorefs`, an error by default, is about a reference to
   what a raw pointer points to [that the source does not show](../../validation/suite/rust-unsafe-semantics/tests/spec/hosted-implicit-references/main.rs).
   Fields and built-in indices only lead to a place. An overloaded index or `*`

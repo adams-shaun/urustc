@@ -179,7 +179,7 @@ impl Body<'_, '_> {
         };
         if call.0 == 1 {
             if !steps.is_empty() {
-                self.mutable_steps(node, steps)?;
+                self.mutable_steps(node, steps, false)?;
             }
             if !self.place_calls_empty()
                 && let Kind::Call { callee, .. } = self.ast.node(node).kind

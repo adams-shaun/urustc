@@ -828,7 +828,7 @@ impl Body<'_, '_> {
             _ => (derefs, borrow, false),
         };
         if adjustment.1 == 2 && !steps.is_empty() {
-            self.mutable_steps(node, steps)?;
+            self.mutable_steps(node, steps, false)?;
         }
         Ok(adjustment)
     }

@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-places-to-raw-pointers/main.rs",
+  "source_sha256": "e8471ae520d05bd7a6c32a384a1748992256ed1342c62ac76f947982c701f86a",
+  "opponents": [
+    {
+      "cfg": "not_mut",
+      "oracle": "cannot mutably borrow an immutable local"
+    },
+    {
+      "cfg": "indexed",
+      "oracle": "cannot mutably borrow an immutable local"
+    },
+    {
+      "cfg": "shared",
+      "oracle": "cannot mutably borrow shared or static storage"
+    },
+    {
+      "cfg": "guarded",
+      "oracle": "cannot mutably borrow an immutable local"
+    },
+    {
+      "cfg": "generic",
+      "oracle": "cannot mutably borrow an immutable local"
+    },
+    {
+      "cfg": "in_union",
+      "oracle": "not automatically applying `DerefMut` on `ManuallyDrop` union field"
+    },
+    {
+      "cfg": "grown_in_union",
+      "oracle": "not automatically applying `DerefMut` on `ManuallyDrop` union field"
+    }
+  ],
+  "stdout": "one_mut one_mut assigned\none_mut one_mut one_mut borrowed\none one one 5 read\ntwo_mut in_mut index_mut list_mut index_mut index 5\nplace [1, 2] 8\n"
+}

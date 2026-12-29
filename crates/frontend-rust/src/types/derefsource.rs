@@ -44,7 +44,9 @@ use super::ty::{List, Subst, TyKind};
 use super::useneeds::{RegionUse, STEP_COERCE};
 use crate::edition::Edition;
 use crate::names::NONE;
-use crate::syntax::NodeId;
+use crate::syntax::{Kind, NodeId};
+
+const UNION_STEP: &str = "not automatically applying `DerefMut` on `ManuallyDrop` union field";
 
 /// A join's branch ([`Body::deref_target_branch`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -511,15 +513,28 @@ impl Body<'_, '_> {
     /// Call `node`'s overloaded receiver steps (fact positions `steps`)
     /// under a mutable autoref: each `DerefMut::deref_mut(&mut place)`
     /// instead, in order (rustc's `convert_place_derefs_to_mutable` of
-    /// the receiver's adjustments).
-    pub(super) fn mutable_steps(&mut self, node: NodeId, steps: &[usize]) -> TResult<()> {
+    /// the receiver's adjustments). With `raw`, only those that can be
+    /// ([`Body::index_mutably_as`]).
+    pub(super) fn mutable_steps(
+        &mut self,
+        node: NodeId,
+        steps: &[usize],
+        raw: bool,
+    ) -> TResult<()> {
         let Some(member) = self.cx.lang_member(Lang::DerefMut, "deref_mut") else {
-            return Err(self.error(node, super::solve::UNPROVED));
+            return match raw {
+                true => Ok(()),
+                false => Err(self.error(node, super::solve::UNPROVED)),
+            };
         };
         for (k, &at) in steps.iter().enumerate() {
             let PFact::DerefStep { derefs, base, .. } = self.facts[at].1 else {
                 unreachable!("a receiver step");
             };
+            if raw && !self.may_call(node, Some(member), &[base])? {
+                continue;
+            }
+            self.check_union_step(node, base)?;
             self.facts[at].1 = PFact::Retracted;
             let k = k as u8;
             // The new call's use takes the shared one's place (later
@@ -541,6 +556,35 @@ impl Body<'_, '_> {
 }
 
 impl Body<'_, '_> {
+    /// The place under `node` cannot be dereferenced mutably without a `*`
+    /// if it is a `ManuallyDrop` in a union, `base` its type: an assignment
+    /// would drop a value that may not be there (rustc's
+    /// `convert_place_derefs_to_mutable`).
+    pub(super) fn check_union_step(&mut self, node: NodeId, base: T) -> TResult<()> {
+        let manual = self.cx.out.records.manually_drop;
+        if !matches!(self.view(base), View::Adt(def, _) if def == manual) {
+            return Ok(());
+        }
+        let mut next = crate::names::walk::chain_head(self.ast, node);
+        while let Some(place) = next {
+            let key = place.index();
+            let t = self.nodes.iter().rev().find(|r| r.0 == key).map(|r| r.1);
+            if let Some(View::Adt(def, _)) = t.map(|t| self.view(t)) {
+                let records = &self.cx.out.records;
+                let at = records.of_def.get(&def);
+                if at.is_some_and(|&at| records.adts[at as usize].is_union) {
+                    return Err(self.error(place, UNION_STEP));
+                }
+            }
+            next = match self.ast.node(place).kind {
+                Kind::Group(inner) => Some(inner),
+                Kind::Field { value, .. } | Kind::Index { value, .. } => Some(value),
+                _ => None,
+            };
+        }
+        Ok(())
+    }
+
     /// A reference coercion at `node` from `from` (whose referent is
     /// `x`) to `to` (whose referent is `y`) through a source core's
     /// `Deref` (rustc's `coerce_borrowed_pointer` over `Autoderef`'s
