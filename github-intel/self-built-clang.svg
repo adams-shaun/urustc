@@ -1,5 +1,5 @@
-<svg data-original-label="codegen speed vs clang" data-original-message="1.03×" xmlns="http://www.w3.org/2000/svg" width="120" height="24" viewBox="0 0 120 24" role="img" aria-label="codegen speed vs clang; INTEL(R) XEON(R) PLATINUM 8573C; measured 7acb7850c23494116f6b41d0134ea4567229e447; 1 commits behind main: 1.03×">
-  <title>codegen speed vs clang; INTEL(R) XEON(R) PLATINUM 8573C; measured 7acb7850c23494116f6b41d0134ea4567229e447; 1 commits behind main: 1.03×</title>
+<svg data-original-label="codegen speed vs clang" data-original-message="1.03×" xmlns="http://www.w3.org/2000/svg" width="120" height="24" viewBox="0 0 120 24" role="img" aria-label="codegen speed vs clang; INTEL(R) XEON(R) PLATINUM 8573C; measured d0c3ed3a7c69c066fd3838a316a724471b4af2d5; 0 commits behind main: 1.03×">
+  <title>codegen speed vs clang; INTEL(R) XEON(R) PLATINUM 8573C; measured d0c3ed3a7c69c066fd3838a316a724471b4af2d5; 0 commits behind main: 1.03×</title>
   <defs><clipPath id="badge"><rect width="120" height="24" rx="4"/></clipPath></defs>
   <g clip-path="url(#badge)">
     <rect width="64" height="24" fill="#555"/>
