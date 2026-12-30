@@ -6,7 +6,7 @@ An asterisk marks a result at least 10 commits behind main, or outside its histo
 
 | Workload | Host | CPU | Measured commit | Commit date (UTC) | Age | Results |
 |---|---|---|---|---|---|---|
-| Public programs | EPYC | AMD EPYC 9V74 80-Core Processor | [`766be12ee`](https://github.com/urustc/urustc/commit/766be12ee87d207f9e4ec55feb3e06a1678d2e06) | 2026-12-30T11:21:01Z | 7 commits | [Results](epyc/report.md) |
+| Public programs | EPYC | AMD EPYC 9V45 96-Core Processor | [`b694319b6`](https://github.com/urustc/urustc/commit/b694319b623e849b9a72ef08e038bd536638455e) | 2026-12-30T13:56:06Z | 0 commits | [Results](epyc/report.md) |
 | cppgm | EPYC | AMD EPYC 9V45 96-Core Processor | [`766be12ee`](https://github.com/urustc/urustc/commit/766be12ee87d207f9e4ec55feb3e06a1678d2e06) | 2026-12-30T11:21:01Z | 7 commits | [Results](epyc/self-build.md) |
 | index-cpp | EPYC | AMD EPYC 9V74 80-Core Processor | [`766be12ee`](https://github.com/urustc/urustc/commit/766be12ee87d207f9e4ec55feb3e06a1678d2e06) | 2026-12-30T11:21:01Z | 7 commits | [Results](index-cpp/epyc/report.md) |
 | simdjson | EPYC | AMD EPYC 9V74 80-Core Processor | [`b694319b6`](https://github.com/urustc/urustc/commit/b694319b623e849b9a72ef08e038bd536638455e) | 2026-12-30T13:56:06Z | 0 commits | [Results](simdjson/epyc/report.md) |
@@ -39,5 +39,5 @@ An asterisk marks a result at least 10 commits behind main, or outside its histo
 | rust-runtime | Intel | Intel(R) Xeon(R) 6973P-C | [`766be12ee`](https://github.com/urustc/urustc/commit/766be12ee87d207f9e4ec55feb3e06a1678d2e06) | 2026-12-30T11:21:01Z | 7 commits | [Results](rust-runtime/github-intel/report.md) |
 | rust-wasm | EPYC | AMD EPYC 7763 64-Core Processor | [`ec5ef690e`](https://github.com/urustc/urustc/commit/ec5ef690eb3d5d344480293d04a810a3569a9af4) | 2026-12-30T09:34:46Z | 8 commits | [Results](rust-wasm/epyc/report.md) |
 | rust-wasm | Intel | Intel(R) Xeon(R) 6975P-C | [`766be12ee`](https://github.com/urustc/urustc/commit/766be12ee87d207f9e4ec55feb3e06a1678d2e06) | 2026-12-30T11:21:01Z | 7 commits | [Results](rust-wasm/github-intel/report.md) |
-| Backend performance | x86-64 | INTEL(R) XEON(R) PLATINUM 8573C | [`766be12ee`](https://github.com/urustc/urustc/commit/766be12ee87d207f9e4ec55feb3e06a1678d2e06) | 2026-12-30T11:21:01Z | 7 commits | [Results](backend/x86_64-linux-gnu/report.md) |
+| Backend performance | x86-64 | AMD EPYC 9V45 96-Core Processor | [`b694319b6`](https://github.com/urustc/urustc/commit/b694319b623e849b9a72ef08e038bd536638455e) | 2026-12-30T13:56:06Z | 0 commits | [Results](backend/x86_64-linux-gnu/report.md) |
 | Backend performance | WASI | AMD EPYC 9V74 80-Core Processor | [`b694319b6`](https://github.com/urustc/urustc/commit/b694319b623e849b9a72ef08e038bd536638455e) | 2026-12-30T13:56:06Z | 0 commits | [Results](backend/wasm32-wasip1/report.md) |
