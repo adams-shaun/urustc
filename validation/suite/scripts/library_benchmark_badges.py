@@ -7,19 +7,20 @@ from pathlib import Path
 import benchmark_hosts
 from benchmark_hosts import HOSTS
 import public_benchmarks
+import rust_parallel
 from publish_benchmark_badges import badge_svg
 import rustc_perf
 
 # The suites that compare urustc with rustc: their index titles and the speeds that each has.
 RUST_SPEEDS = ('compile-O0', 'compile-O3', 'runtime')
-# Results up to v0.17.1 do not have these, and a host may keep one for long.
-ELAPSED_SPEEDS = ('elapsed-O0', 'elapsed-O3')
-RUST = {'rust-self-build': ('Building urustc with rustc and with urustc', RUST_SPEEDS + ELAPSED_SPEEDS),
-        'rust-self-build-arm': ('Building urustc on Arm64', RUST_SPEEDS + ELAPSED_SPEEDS),
+# Results up to v0.18.4 do not have these, and a host may keep one for long.
+PARALLEL_SPEEDS = ('parallel-cpu-O0', 'parallel-elapsed-O0', 'parallel-cpu-O3', 'parallel-elapsed-O3')
+RUST = {'rust-self-build': ('Building urustc with rustc and with urustc', RUST_SPEEDS + PARALLEL_SPEEDS),
+        'rust-self-build-arm': ('Building urustc on Arm64', RUST_SPEEDS + PARALLEL_SPEEDS),
         'rust-self-build-wasm': ('Building urustc for WASI', ('compile-O3', 'runtime')),
         'rust-codegen': ('Rust code generation', RUST_SPEEDS),
-        'rust-std': ('Building Rust’s standard library', ('compile-O3',)),
-        'rust-crates': ('Compiling well-known crates', ('compile-O0', 'compile-O3')),
+        'rust-std': ('Building Rust’s standard library', ('compile-O3', *PARALLEL_SPEEDS[2:])),
+        'rust-crates': ('Compiling well-known crates', ('compile-O0', 'compile-O3', *PARALLEL_SPEEDS)),
         'rust-runtime': ('Compiling and running programs of well-known crates', RUST_SPEEDS),
         'rust-wasm': ('Compiling and running programs of well-known crates for WASI', RUST_SPEEDS)}
 MOVED_MARK = '†'
@@ -107,6 +108,13 @@ def _validate_rust_inventory(workload, document):
                 raise ValueError(f'{workload} speedup mismatch for {speed_name}')
         elif speed_name in declared_speeds:
             raise ValueError(f'{workload} unexpected speedup with zero passing rows for {speed_name}')
+    if workload == 'rust-crates' and 'parallel' in document:
+        found = {level: rust_parallel.compare(built) for level in levels
+                 if (built := rust_parallel.crates(rows, level))}
+        for speed_name, value in rust_parallel.speeds(found).items():
+            if not math.isclose(declared_speeds.get(speed_name, 0), value, rel_tol=1e-6):
+                raise ValueError(f'{workload} speedup mismatch for {speed_name}')
+            recomputed_speeds[speed_name] = value
     return {name + '-rustc': value for name, value in recomputed_speeds.items()}
 
 
@@ -117,7 +125,7 @@ def metrics(workload, document):
         if validated is not None:
             return validated
         values = {name + '-rustc': document['speeds'][name] for name in RUST[workload][1]
-                  if name in document['speeds'] or not (failing(document, name) or name in ELAPSED_SPEEDS)}
+                  if name in document['speeds'] or not (failing(document, name) or name in PARALLEL_SPEEDS)}
         if any(not math.isfinite(v) or v <= 0 for v in values.values()):
             raise ValueError('invalid benchmark speedup')
         return values

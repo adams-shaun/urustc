@@ -92,7 +92,7 @@ def run_cargo(compiler, options, folder, extra=()):
     records.mkdir(parents=True, exist_ok=True)
     (records / 'units').unlink(missing_ok=True)
     profile = {'OPT_LEVEL': options.level, 'DEBUG': '0', 'LTO': 'off', 'CODEGEN_UNITS': '1', 'STRIP': 'none',
-               'INCREMENTAL': 'false', 'BUILD_OVERRIDE_OPT_LEVEL': '0'}
+               'INCREMENTAL': 'false', 'BUILD_OVERRIDE_OPT_LEVEL': '0', **getattr(options, 'profile', {})}
     env = {name: os.environ[name] for name in ALLOWED_ENV if name in os.environ}
     if 'CARGO_HOME' in os.environ:
         env['CARGO_HOME'] = os.environ['CARGO_HOME']

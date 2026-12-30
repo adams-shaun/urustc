@@ -42,8 +42,14 @@ These differences remain:
   its own sources for them. The report lists what they cost.
 * **Threads.** Both compilers use the threads that they use by default. rustc has one
   codegen unit and so one thread that generates code. urustc generates the code of a
-  unit on several. Compare the CPU time for the work done, and the elapsed time for the
-  wait.
+  unit on several.
+
+Then each compiler builds the whole library in parallel, twice and in opposite order, on
+all CPUs of the computer or with `--jobs`. rustc has 16 codegen units, once without and
+once with its parallel frontend ([rust_parallel.py](../../scripts/rust_parallel.py)).
+urustc compiles a crate in each process and starts the next one when the metadata of the
+one before is written, as its installer does. This gives the CPU time for the work done
+and the elapsed time for the wait, Cargo's own included.
 
 There is no result for `-O0`. urustc always optimizes its library, and does not
 compile `core` from an ordinary command line.

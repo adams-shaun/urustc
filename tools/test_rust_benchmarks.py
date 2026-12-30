@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
@@ -37,10 +38,17 @@ def self_build(cpu='AMD EPYC 7763 64-Core Processor', candidate=5.0, revision=RE
                 speeds={'compile-O0': 3.0, 'compile-O3': 10.0 / candidate, 'runtime': 0.8})
 
 
-def with_units(document):
-    """The result with builds by rustc with its default units, as those after v0.17.1 have."""
-    document['builds']['3']['units'] = dict(cpu=11.0, elapsed=3.0, samples=[])
-    document['speeds'] |= {'elapsed-O0': 1.5, 'elapsed-O3': 1.2}
+def parallel_row(units, frontend, name='urustc'):
+    """What one parallel build cost: urustc 10 CPU seconds in 4, rustc with each setting this many."""
+    return dict(name=name, urustc=dict(cpu=10.0, elapsed=4.0), units=dict(zip(('cpu', 'elapsed'), units)),
+                frontend=dict(zip(('cpu', 'elapsed'), frontend)))
+
+
+def with_parallel(document):
+    """The result with rustc's parallel builds, as those after v0.18.4 have. Another setting is the fastest at each level."""
+    document['parallel'] = {'0': rust.rust_parallel.compare([parallel_row((30.0, 12.0), (31.0, 10.0))]),
+                            '3': rust.rust_parallel.compare([parallel_row((28.0, 11.0), (32.0, 14.0))])}
+    document['speeds'] |= rust.rust_parallel.speeds(document['parallel'])
     return document
 
 
@@ -94,10 +102,12 @@ def rust_crates(failed=True, measure='instructions', failed_names=None, ratio_by
                                        instructions=rust.timing.summarize(rows(20e9, 8e9)),
                                        memory=dict(urustc=1.5e8, rustc=3e8),
                                        elapsed=dict(urustc=3.0, rustc=7.0),
+                                       parallel=parallel_row((35.0, 12.0), (40.0, 14.0)),
                                        dependencies=dict(units=4, urustc=dict(cpu=2.0, instructions=4e9),
                                                          rustc=dict(cpu=5.0, instructions=10e9))))
     out = dict(document, suite='rust-crates', crates=crate_rows)
     rust.judged(out, crate_rows, {'0': 'compile-O0', '3': 'compile-O3'}, lambda row: row['cpu']['ratio'])
+    rust.judge_parallel(out)
     return out
 
 
@@ -149,13 +159,41 @@ class Reports(TestCase):
         self.assertIn('| 1 | 4.000 | 5.000 | 0.80× |', text)
         self.assertNotIn('last published', text)
 
-    def test_self_build_report_compares_the_elapsed_time_with_default_units(self):
-        self.assertNotIn('16 units', rust.markdown(self_build()))
-        text = rust.markdown(with_units(self_build()))
-        self.assertIn('| `-O3` | 11.0 | 3.0 | 2.5 | 1.20× |', text)
-        self.assertIn('| Elapsed time at `-O3`, rustc with 16 units | 1.20× |', text)
+    def test_parallel_builds_are_compared_with_the_setting_that_ends_first(self):
+        self.assertNotIn('## Parallel builds', rust.markdown(self_build()))
+        document = with_parallel(self_build())
+        self.assertEqual({level: found['fastest'] for level, found in document['parallel'].items()},
+                         {'0': 'frontend', '3': 'units'})
+        text = rust.markdown(document)
+        self.assertIn('| **rustc, 16 units and the parallel frontend** | **31.0** | **3.10×** | **10.0** | **2.50×** |', text)
+        self.assertIn('| rustc, 16 units and the parallel frontend | 32.0 | 3.20× | 14.0 | 3.50× |', text)
+        self.assertIn('| CPU time of parallel builds at `-O3` | 2.80× |', text)
+        self.assertIn('| Elapsed time of parallel builds at `-O3` | 2.75× |', text)
 
-    def test_only_rustc_builds_with_default_units_get_another_profile(self):
+    def test_each_crate_counts_once_in_a_parallel_comparison(self):
+        rows = [parallel_row((20.0, 8.0), (20.0, 8.0), 'small'), parallel_row((80.0, 32.0), (80.0, 16.0), 'large')]
+        found = rust.rust_parallel.compare(rows)
+        self.assertEqual(found['fastest'], 'frontend')
+        self.assertAlmostEqual(found['settings']['frontend']['cpu'], 4.0)
+        self.assertAlmostEqual(found['settings']['frontend']['elapsed'], 8 ** 0.5)
+        with self.assertRaises(ValueError):
+            rust.rust_parallel.compare([])
+
+    def test_a_build_script_does_not_find_the_unstable_features_of_the_parallel_frontend(self):
+        with TemporaryDirectory() as folder:
+            rustc = Path(folder, 'a rustc')
+            rustc.write_text('#!/bin/sh\necho "${RUSTC_BOOTSTRAP-unset} $*"\n')
+            rustc.chmod(0o755)
+            self.assertEqual(rust.rust_parallel.compiler('units', rustc, 4, folder), rustc)
+            script = rust.rust_parallel.compiler('frontend', rustc, 4, folder)
+
+            def says(**environment):
+                return subprocess.check_output([script, '--crate-name', 'x y'], text=True, env=environment).strip()
+
+            self.assertEqual(says(), '1 -Zunstable-options --jobs-frontend=4 --crate-name x y')
+            self.assertEqual(says(NUM_JOBS='4'), 'unset --crate-name x y')
+
+    def test_only_rustc_builds_in_parallel_get_another_profile(self):
         seen = []
 
         def measure(command, *_, **__):
@@ -177,8 +215,10 @@ class Reports(TestCase):
         units = [(Path(env['RUSTC']).name, env.get('CARGO_PROFILE_RELEASE_CODEGEN_UNITS'),
                   env.get('CARGO_PROFILE_RELEASE_LTO')) for env in seen]
         default, one, own = ('rustc', '16', 'false'), ('rustc', None, None), ('urustc', None, None)
-        self.assertEqual(units, [default, one, own, own, one, default])
-        self.assertEqual((built['units']['cpu'], len(built['units']['samples']), len(built['samples'])), (2.0, 2, 4))
+        frontend = ('rustc-parallel-frontend', '16', 'false')
+        self.assertEqual(units, [default, frontend, one, own, own, one, frontend, default])
+        self.assertEqual((built['parallel']['rows'][0]['units']['cpu'], len(built['parallel_samples']),
+                          len(built['samples'])), (2.0, 4, 4))
 
     def test_codegen_report_has_times_counts_and_sizes(self):
         text = rust.markdown(codegen(2e6))
@@ -292,7 +332,7 @@ class Publication(TestCase):
         suite = self.target / 'rust-self-build'
         self.assertIn('0.80×', (suite / 'epyc-runtime-rustc.svg').read_text())
         self.assertIn('n/m', (suite / 'github-intel-runtime-rustc.svg').read_text())
-        self.assertIn('n/m', (suite / 'epyc-elapsed-O3-rustc.svg').read_text())
+        self.assertIn('n/m', (suite / 'epyc-parallel-elapsed-O3-rustc.svg').read_text())
         self.assertIn('n/m', (self.target / 'rust-codegen/epyc-compile-O0-rustc.svg').read_text())
         self.assertIn('epyc/report.md', (suite / 'report.md').read_text())
         self.assertIn(RUN, (suite / 'history' / REVISION / 'epyc/report.md').read_text())
@@ -302,8 +342,9 @@ class Publication(TestCase):
         self.assertIn('0.80×*', (suite / 'epyc-runtime-rustc.svg').read_text())
         earlier = published_history(suite)
         self.assertEqual([document['metadata']['revision'] for _, document in earlier], [REVISION])
-        self.publish(with_units(self_build()))
-        self.assertIn('1.20×', (suite / 'epyc-elapsed-O3-rustc.svg').read_text())
+        self.publish(with_parallel(self_build()))
+        self.assertIn('2.75×', (suite / 'epyc-parallel-elapsed-O3-rustc.svg').read_text())
+        self.assertIn('2.80×', (suite / 'epyc-parallel-cpu-O3-rustc.svg').read_text())
 
     def test_rejects_incomplete_dirty_and_foreign_results(self):
         document = self_build()
@@ -366,13 +407,13 @@ class Publication(TestCase):
         self.assertIn(['Generated code at `-O3`', '1.250×', '1.250×', '+0.0%'], past['rows'])
 
     def test_the_compiler_on_arm64_and_as_a_module_are_suites_of_their_own(self):
-        document = dict(with_units(self_build(cpu='Arm Neoverse N2 (implementer 0x41, part 0xd49, r0p0)')),
+        document = dict(with_parallel(self_build(cpu='Arm Neoverse N2 (implementer 0x41, part 0xd49, r0p0)')),
                         suite='rust-self-build-arm')
         self.assertIn('--bins', rust.markdown(document))
         self.publish(document)
         arm = self.target / 'rust-self-build-arm'
         self.assertIn('0.80×', (arm / 'github-arm-runtime-rustc.svg').read_text())
-        self.assertIn('1.20×', (arm / 'github-arm-elapsed-O3-rustc.svg').read_text())
+        self.assertIn('2.75×', (arm / 'github-arm-parallel-elapsed-O3-rustc.svg').read_text())
         self.assertFalse((arm / 'epyc-runtime-rustc.svg').exists())
         self.assertIn('| Arm64 | Arm Neoverse N2', (arm / 'report.md').read_text())
         ages = benchmark_freshness.refresh(self.target, 'b' * 40, 'urustc/urustc', lambda *_: dict(
@@ -389,7 +430,7 @@ class Publication(TestCase):
         self.publish(document)
         module = self.target / 'rust-self-build-wasm'
         self.assertIn('0.80×', (module / 'epyc-runtime-rustc.svg').read_text())
-        self.assertFalse((module / 'epyc-elapsed-O3-rustc.svg').exists())
+        self.assertFalse((module / 'epyc-parallel-elapsed-O3-rustc.svg').exists())
         self.assertFalse((module / 'github-arm-runtime-rustc.svg').exists())
 
     def test_a_program_that_compiles_and_then_fails_counts_as_compiled(self):
@@ -709,24 +750,28 @@ class Measurements(TestCase):
         args = argparse.Namespace(cache=self.folder, cargo=Path('cargo'), jobs=1, blocks=1, measure='cpu', logs=None)
         # 1) One-run workload: changed artifact between cold and single rebuild must fail!
         crate = crates_mod.Crate('demo', src, '3', {'urustc': 'u', 'rustc': 'r'}, args, self.folder / 'run1')
+        crate.side_by_side = lambda setting: dict(cpu=3.0, elapsed=2.0) if setting == 'units' else None
         cold_done = {('demo', '1.0', 'rlib', '', 'host', 1): dict(
             unit=['demo', '1.0', 'rlib', '', 'host'], cpu=1.0, seconds=1.0, primary=True, memory=100)}
-        crate.cold = lambda label: dict(done=cold_done, failed=[], cargo_failed=False, elapsed=1.0, errors=[],
+        crate.cold = lambda label: dict(done=cold_done, failed=[], cargo_failed=False, elapsed=1.0, cpu=1.0, errors=[],
                                         outputs={'libdemo.rlib': 'aaa'})
         crate.again = lambda label, *_: dict(cpu=1.0, seconds=1.0, memory=100,
                                              outputs={'libdemo.rlib': 'bbb' if label == 'urustc' else 'aaa'})
         res = crate.measure()
         self.assertEqual(res['status'], 'failed')
         self.assertIn('two compilations by urustc differ', res['errors'][0])
+        # rustc does not build it with the unstable frontend, so it is in no parallel comparison.
+        self.assertEqual(res['parallel'], dict(urustc=dict(cpu=1.0, elapsed=1.0), units=dict(cpu=3.0, elapsed=2.0)))
+        self.assertEqual(rust.rust_parallel.crates([dict(res, status='ok')], '3'), [])
         # 2) Empty cold artifact inventory must fail!
-        crate.cold = lambda label: dict(done=cold_done, failed=[], cargo_failed=False, elapsed=1.0, errors=[], outputs={})
+        crate.cold = lambda label: dict(done=cold_done, failed=[], cargo_failed=False, elapsed=1.0, cpu=1.0, errors=[], outputs={})
         res_empty = crate.measure()
         self.assertEqual(res_empty['status'], 'failed')
         # 3) Two versions with same crate name: rustc failing v1.0 must NOT excuse urustc failing v2.0!
         crate.cold = lambda label: dict(
             done=cold_done,
             failed=[('dup', '2.0', 'rlib', '', 'host')] if label == 'urustc' else [('dup', '1.0', 'rlib', '', 'host')],
-            cargo_failed=False, elapsed=1.0, errors=['error: v2 failed'] if label == 'urustc' else [],
+            cargo_failed=False, elapsed=1.0, cpu=1.0, errors=['error: v2 failed'] if label == 'urustc' else [],
             outputs={'libdemo.rlib': 'aaa'},
         )
         res_ver = crate.measure()

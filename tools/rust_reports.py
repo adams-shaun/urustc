@@ -1,10 +1,11 @@
 """The texts of the Rust benchmark reports: a section of Markdown lines for each suite."""
 import public_benchmarks as public
+import rust_parallel
 import rustc_perf
 
 SPEEDS = {'compile-O0': 'Compiling at `-O0`', 'compile-O3': 'Compiling at `-O3`',
-          'elapsed-O0': 'Elapsed time at `-O0`, rustc with 16 units',
-          'elapsed-O3': 'Elapsed time at `-O3`, rustc with 16 units',
+          **{f'parallel-{name}-O{level}': f'{title} of parallel builds at `-O{level}`'
+             for level in '03' for name, title in rust_parallel.TIMES.items()},
           'runtime-O0': 'Generated code at `-O0`', 'runtime': 'Generated code at `-O3`'}
 # The cases that end within milliseconds, whose time is that of starting a process.
 STARTUP = ('minimal', 'table')
@@ -25,21 +26,31 @@ def unit_table(rows, measure):
                    *(f'{size / 1e6:,.0f}' for size in row['memory'])] for row in rows])
 
 
-def default_units(document):
-    """How long a build takes when rustc has the units that Cargo gives it by default. Older results do not say."""
-    rows = [[f'`-O{level}`', f'{built["units"]["cpu"]:.1f}', f'{built["units"]["elapsed"]:.1f}',
-             f'{built["elapsed"]["urustc"]:.1f}',
-             public.speed_text(built['elapsed']['urustc'] / built['units']['elapsed'])]
-            for level, built in document.get('builds', {}).items() if 'units' in built]
-    if not rows:
+def parallel(document):
+    """What whole builds cost when rustc works in parallel too. Results up to v0.18.4 do not say."""
+    found = document.get('parallel')
+    if not found:
         return []
-    return ['### Against rustc’s default units', '',
-            'Where a workspace says nothing, Cargo has rustc split each crate into 16 codegen units and compile them '
-            'side by side, with ThinLTO between them at `-O3`. urustc works on one unit with several threads in every '
-            f'build. Cargo runs {document["metadata"]["jobs"]} jobs for both. rustc’s times are means of a build '
-            'before and one after those above.', '',
-            *table(['Build', 'rustc, 16 units (CPU s)', 'rustc, 16 units (elapsed s)', 'urustc (elapsed s)',
-                    'Elapsed speed ↑'], rows)]
+    lines, titles = ['## Parallel builds', ''], {'urustc': 'urustc', **{
+        name: f'rustc, {title}' for name, title in rust_parallel.SETTINGS.items()}}
+    jobs = document['metadata'].get('parallel_jobs', document['metadata']['jobs'])
+    lines += [f'Clean builds with {jobs} jobs, which give both the CPU time and the elapsed time. urustc compiles each '
+              'crate as one unit with several threads. rustc has the 16 codegen units of Cargo’s default release '
+              'profile, with ThinLTO between them at `-O3`, and in a second setting also a thread of its frontend for '
+              'each job (`--jobs-frontend`, which is unstable). The speeds above are against the setting that ends '
+              'first, here in bold.', '']
+    for level, each in found.items():
+        rows, crates = [], len(each['rows'])
+        for name, title in titles.items():
+            speeds = ['1.00×'] * 2 if name == 'urustc' else [
+                public.speed_text(1 / each['settings'][name][cost]) for cost in rust_parallel.TIMES]
+            total = [f'{sum(row[name][cost] for row in each["rows"]):.1f}' for cost in rust_parallel.TIMES]
+            cells = [title, total[0], speeds[0], total[1], speeds[1]]
+            rows.append([f'**{cell}**' for cell in cells] if name == each['fastest'] else cells)
+        what = '' if crates == 1 else f', {crates} crates. The speeds are geometric means, in which each crate counts once'
+        lines += [f'At `-O{level}`{what}:', '',
+                  *table(['Compiler', 'CPU s', 'urustc’s CPU speed ↑', 'Elapsed s', 'urustc’s elapsed speed ↑'], rows)]
+    return lines
 
 
 def self_build(document):
@@ -61,7 +72,6 @@ def self_build(document):
                     'urustc (elapsed s)', 'Elapsed speed ↑'], rows)
     lines += ['CPU seconds are those of Cargo and every process that it starts, the linker included. The compilers '
               'alternate in ABBA/BAAB blocks, and repeated builds by urustc must be identical.', '']
-    lines += default_units(document)
     if 'sysroot' in document:
         lines += [f'urustc also builds its standard library {"for each target " if module else ""}once per installation'
                   f'{", here for this computer" if module else ""}: '

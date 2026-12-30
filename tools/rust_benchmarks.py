@@ -43,6 +43,7 @@ import public_benchmarks as public
 import rust_reports as reports
 from rust_reports import STARTUP
 import rust_linker
+import rust_parallel
 import rustc_perf
 
 
@@ -62,9 +63,6 @@ runtimes = load('rust_runtime_programs', 'benchmarks/rust-runtime/run.py')
 LEVELS = ('0', '3')
 # The package whose executables are the compiler and its stage tools.
 PACKAGE = ('-p', 'urc-c-api', '--bins')
-# What Cargo's release profile gives rustc where a workspace says nothing: 16 codegen units, and ThinLTO between
-# those of a crate when it optimizes. The profile of this workspace has one unit.
-DEFAULT_UNITS = dict(CARGO_PROFILE_RELEASE_CODEGEN_UNITS='16', CARGO_PROFILE_RELEASE_LTO='false')
 BUILD_TIMEOUT = 3600
 # The units that a report lists.
 LARGEST, FURTHEST = 12, 8
@@ -89,8 +87,8 @@ def cargo_build(cargo, compiler, level, target, jobs, profile=()):
 class Workspace:
     """What the self-build suites build: the compiler and its stage tools, for the computer that it runs on."""
 
-    # Whether rustc also builds with its default units.
-    default_units = True
+    # Whether rustc also builds with its parallel settings.
+    parallel = True
 
     def __init__(self, cargo, jobs):
         self.cargo, self.jobs = cargo, jobs
@@ -111,7 +109,7 @@ class Workspace:
 class Module(Workspace):
     """`urustc.wasm`, by the script that makes the released one, but with the profile of the native build."""
 
-    default_units = False
+    parallel = False
 
     def command(self, compiler, level, target, profile=()):
         env = clean_environment(RUSTC=str(compiler), CARGO_INCREMENTAL='0', CARGO_PROFILE_RELEASE_OPT_LEVEL=level,
@@ -190,15 +188,18 @@ esac
 def clean_builds(directory, compilers, level, args, work):
     """Time clean builds of `work` by rustc and urustc in turn, and keep the compilers that they make.
 
-    Before and after them, rustc may build with its default units. Those builds are for the elapsed time.
+    Before and after them, rustc may build with its parallel settings.
     """
     made, target = [], directory / 'target'
+    settings = {f'rustc-{name}': rust_parallel.compiler(name, compilers['rustc'], work.jobs, directory)
+                for name in rust_parallel.SETTINGS} if work.parallel else {}
 
     def run(label, phase, block, position):
         shutil.rmtree(target, ignore_errors=True)
         log = args.output / 'logs' / f'O{level}-{block}{position}-{label}.log'
-        units = label == 'rustc-units'
-        command = work.command(compilers['rustc' if units else label], level, target, DEFAULT_UNITS if units else ())
+        parallel = label in settings
+        command = work.command(settings[label] if parallel else compilers[label], level, target,
+                               rust_parallel.profile() if parallel else ())
         started = time.monotonic()
         with log.open('wb') as output:
             row = public.measure(command, ROOT, BUILD_TIMEOUT, log.with_suffix('.stderr'), stdout=output)
@@ -208,7 +209,7 @@ def clean_builds(directory, compilers, level, args, work):
         if row['code'] or row['timed_out']:
             raise RuntimeError(f'the -O{level} build by {label} failed: '
                                + public.first_error(log.with_suffix('.stderr')))
-        if not units:
+        if not parallel:
             shutil.copy2(work.product(target), directory / f'{label}-O{level}')
         if label == 'urustc':
             made.append(work.outputs(target))
@@ -216,15 +217,20 @@ def clean_builds(directory, compilers, level, args, work):
                 raise RuntimeError(f'two clean -O{level} builds by urustc differ: {", ".join(different)}')
         return row
 
-    before = [run('rustc-units', 'units', 0, 0)] if work.default_units else []
+    before = [run(label, 'parallel', 0, 0) for label in settings]
     rows = timing.observations(run, 'rustc', 'urustc', args.blocks)
-    units = [*before, run('rustc-units', 'units', 0, 1)] if before else []
+    others = before + [run(label, 'parallel', 0, 1) for label in reversed(settings)]
     shutil.rmtree(target)
     elapsed = {label: statistics.mean(row['elapsed'] for row in rows if row['label'] == label) for label in compilers}
     built = dict(timing.summarize(rows), elapsed=elapsed, samples=rows)
-    if units:
-        built['units'] = {name: statistics.mean(row[name] for row in units) for name in ('cpu', 'elapsed')}
-        built['units']['samples'] = units
+    if others:
+        def means(found, label):
+            return {name: statistics.mean(row[name] for row in found if row['label'] == label)
+                    for name in rust_parallel.TIMES}
+
+        built['parallel_samples'] = others
+        built['parallel'] = rust_parallel.compare([dict(name='urustc', urustc=means(rows, 'urustc'), **{
+            name: means(others, f'rustc-{name}') for name in rust_parallel.SETTINGS})])
     return built, made[0]
 
 
@@ -271,6 +277,8 @@ def measured(args):
     extra_meta = dict(measure=args.measure, jobs=args.jobs)
     if hasattr(args, 'blocks'):
         extra_meta['blocks'] = args.blocks
+    if hasattr(args, 'parallel_jobs'):
+        extra_meta['parallel_jobs'] = args.parallel_jobs
     if args.suite in ('rust-crates', 'rust-runtime', 'rust-wasm', 'rust-arm'):
         extra_meta['rustc_perf_commit'] = rustc_perf.manifest()['source']['commit']
     document = dict(schema=1, suite=args.suite, status='complete',
@@ -322,8 +330,9 @@ def self_build(args, document, directory, pinned):
             built, _ = clean_builds(directory, compilers, level, args, work)
             document['builds'][level] = built
             document['speeds'][f'compile-O{level}'] = 1 / built['ratio']
-            document['speeds'][f'elapsed-O{level}'] = built['units']['elapsed'] / built['elapsed']['urustc']
+            document.setdefault('parallel', {})[level] = built.pop('parallel')
             document['units'][level] = unit_costs(directory, [driver, pinned.rustc], level, args)
+        document['speeds'] |= rust_parallel.speeds(document['parallel'])
         rebuild = compare_compilers(args, document, directory / 'paired', lambda paired: CargoRebuild(
             paired, args.jobs, driver, directory / 'urustc-O3', work, driver.parents[1] / 'lib'))
         if args.measure == 'instructions':
@@ -390,9 +399,12 @@ def script(args, directory, suite, *options):
 
 def standard_library(args, document, directory, pinned):
     driver, document['sysroot'] = installed(args, directory)
-    found = script(args, directory, 'rust-std', driver, pinned.rustc, '--blocks', str(args.blocks), '--measure', args.measure)
+    found = script(args, directory, 'rust-std', driver, pinned.rustc, '--blocks', str(args.blocks), '--measure',
+                   args.measure, '--jobs', str(args.parallel_jobs))
     document['library'] = {name: found[name] for name in ('crates', 'total', 'apart')}
-    document['speeds'] = {'compile-O3': found['total']['rustc']['cpu'] / found['total']['urustc']['cpu']}
+    document['parallel'] = {'3': rust_parallel.compare([found['parallel']])}
+    document['speeds'] = {'compile-O3': found['total']['rustc']['cpu'] / found['total']['urustc']['cpu'],
+                          **rust_parallel.speeds(document['parallel'])}
 
 
 def judged(document, rows, names, ratio):
@@ -411,6 +423,18 @@ def crates(args, document, directory, pinned):
                                 args.output / 'logs', '--jobs', str(args.jobs), '--blocks', str(args.blocks), '--measure',
                                 args.measure)['rows']
     judged(document, document['crates'], {level: f'compile-O{level}' for level in LEVELS}, lambda row: row['cpu']['ratio'])
+    judge_parallel(document)
+
+
+def judge_parallel(document):
+    """Records the speeds of the crates' parallel builds. What fails is what urustc does not build in any way."""
+    document['parallel'] = {}
+    for level in LEVELS:
+        if rows := rust_parallel.crates(document['crates'], level):
+            document['parallel'][level] = rust_parallel.compare(rows)
+        failed = document['failures'][f'compile-O{level}']
+        document['failures'] |= {f'parallel-{name}-O{level}': failed for name in rust_parallel.TIMES}
+    document['speeds'] |= rust_parallel.speeds(document['parallel'])
 
 
 def runtime(args, document, directory, pinned, *options):
@@ -625,9 +649,10 @@ def markdown(document):
         lines += [f'The programs were compiled on {built_on}, which is what the cost of compiling refers to.', '']
     if document['status'] != 'complete':
         lines += [f'**The measurement failed:** {document["status"]}', '']
-    lines += reports.table(['Speed against rustc ↑', 'CPU time'], [
+    lines += reports.table(['Against rustc', 'Speed ↑'], [
         [reports.SPEEDS[name], public.speed_text(1 / speed)] for name, speed in document.get('speeds', {}).items()])
-    lines += ['Speed is rustc’s CPU time divided by urustc’s; higher is better.', '']
+    lines += ['Speed is rustc’s time divided by urustc’s; higher is better. It is CPU time, except where the row says '
+              'elapsed time.', '']
     if past := document.get('changes'):
         lines += ['## Change since the last published result', '',
                   f'Against `{past["revision"][:9]}` on {past["cpu"]}. Advisory: hosted CPU times vary by several '
@@ -643,7 +668,7 @@ def markdown(document):
         if past['steady']:
             lines += [f'{past["steady"]} other figures changed little: counts and sizes by less than {NOTABLE:.0%}, CPU '
                       f'times by less than {NOTABLE_TIME:.0%}.', '']
-    return '\n'.join(lines + SUITES[document['suite']][3](document)) + '\n'
+    return '\n'.join(lines + reports.parallel(document) + SUITES[document['suite']][3](document)) + '\n'
 
 
 def report(args):
@@ -698,6 +723,8 @@ def main():
             command.add_argument('--paired-blocks', type=int, default=2, help='blocks of four rebuilds')
         elif name == 'rust-std':
             command.add_argument('--blocks', type=int, default=1, help='blocks of four builds of the library')
+            command.add_argument('--parallel-jobs', type=int, default=len(os.sched_getaffinity(0)),
+                                 help='processes at once in the parallel builds')
             command.set_defaults(jobs=1)
         elif name in ('rust-crates', 'rust-runtime', 'rust-wasm', 'rust-arm'):
             command.add_argument('--jobs', type=int, required=True, help='compilations at once in the cold builds')

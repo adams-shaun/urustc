@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Compare what urustc and rustc cost on the crates that rustc-perf compiles.
 
-Each crate is built cold with both compilers, its dependencies included. Then the compilers take turns at compiling the
-crate alone, one process at a time. The first table gives the crate, the second its dependencies: CPU seconds, millions of
+Each crate is built cold with both compilers, its dependencies included, and by rustc also as it builds in parallel
+(scripts/rust_parallel.py). Then the compilers take turns at compiling the crate alone, one process at a time. The first table gives the crate, the second its dependencies: CPU seconds, millions of
 user-mode instructions where `perf` has hardware counters, and peak memory in megabytes. A ratio above 1 means that
 urustc costs more. A crate that urustc cannot build is listed with the errors, and the others are measured.
 
@@ -25,6 +25,7 @@ sys.path.insert(0, str(SUITE / 'scripts'))
 import benchmark_timing as timing
 import public_benchmarks as public
 import rust_linker
+import rust_parallel
 import rustc_perf
 
 spec = importlib.util.spec_from_file_location('rust_cargo_costs', SUITE / 'benchmarks/rust-cargo/run.py')
@@ -90,18 +91,18 @@ class Crate:
         self.settings = json.loads((source / 'perf-config.json').read_text())
         self.environment = rustc_perf.environment(args.cache, args.cargo)
 
-    def options(self, jobs):
+    def options(self, jobs, profile=()):
         return argparse.Namespace(workspace=self.source, level=self.level, check=False, jobs=jobs,
-                                  measure=self.args.measure, linker=self.args.linker,
+                                  measure=self.args.measure, linker=self.args.linker, profile=dict(profile),
                                   cargo=self.settings.get('cargo_opts', '').split())
 
     def cold(self, label):
         """Builds everything, and returns the cost of each unit, failed units, outputs and elapsed seconds."""
-        started = time.monotonic()
+        before, started = public.children_cpu(), time.monotonic()
         folder = self.directory / label
         folder.mkdir()
         done, failed = costs.build(self.compilers[label], self.options(self.args.jobs), folder, self.environment)
-        elapsed = time.monotonic() - started
+        elapsed, cpu = time.monotonic() - started, public.children_cpu() - before
         log = (folder / 'log').read_text()
         if self.args.logs:
             self.args.logs.mkdir(parents=True, exist_ok=True)
@@ -111,8 +112,22 @@ class Crate:
         found_errors = errors(log, self.source)
         if cargo_failed and not found_errors:
             found_errors = [f'error: cargo exited {cargo_failed[0][1]}']
-        return dict(done=done, failed=unit_failed, cargo_failed=bool(cargo_failed), elapsed=elapsed,
+        return dict(done=done, failed=unit_failed, cargo_failed=bool(cargo_failed), elapsed=elapsed, cpu=cpu,
                     errors=found_errors, outputs=outputs(folder / 'target'))
+
+    def side_by_side(self, setting):
+        """What everything costs rustc with one of its parallel settings, or None where that does not build."""
+        folder = self.directory / setting
+        folder.mkdir()
+        compiler = rust_parallel.compiler(setting, self.compilers['rustc'], self.args.jobs, folder)
+        before, started = public.children_cpu(), time.monotonic()
+        _, failed = costs.build(str(compiler), self.options(self.args.jobs, rust_parallel.UNITS), folder, self.environment)
+        cost = dict(cpu=public.children_cpu() - before, elapsed=time.monotonic() - started)
+        shutil.rmtree(folder / 'target')
+        if any(unit[0] == costs.CARGO_FAILURE_NAME for unit in failed):
+            print(f'{self.name}: rustc does not build it with {rust_parallel.SETTINGS[setting]}', flush=True)
+            return None
+        return cost
 
     def again(self, label, *_):
         """Compiles the crate alone once more."""
@@ -160,6 +175,9 @@ class Crate:
         expected_outputs = builds['urustc']['outputs']
         if not expected_outputs:
             return dict(row, status='failed', failed=[], errors=['error: urustc cold build produced no artifacts'])
+        settings = {setting: self.side_by_side(setting) for setting in rust_parallel.SETTINGS}
+        row['parallel'] = dict(urustc={name: builds['urustc'][name] for name in rust_parallel.TIMES},
+                               **{setting: cost for setting, cost in settings.items() if cost})
         # rustc-perf runs its most expensive crates once, and here they get one run of each compiler.
         orders = ('AB', 'BA') if self.settings.get('runs') == 1 else ('ABBA', 'BAAB')
         rows = timing.observations(self.again, 'rustc', 'urustc', self.args.blocks, orders=orders)

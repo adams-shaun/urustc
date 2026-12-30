@@ -57,10 +57,14 @@ measures the clean release build of this repository's compiler and stage tools
   (ABBA) at `-O0` and `-O3`. The report gives the CPU seconds of all processes, the
   elapsed seconds, and what this folder's `run.py` finds per unit. Building
   urustc's standard library is reported separately.
-* **Elapsed time as users get it.** This workspace sets one codegen unit. Before and
-  after those builds, rustc also builds with Cargo's defaults: 16 units for each crate,
-  and ThinLTO between them at `-O3`. urustc has one unit and several threads in every build. Both
-  compilers get the same `--jobs`.
+* **Parallel builds.** This workspace sets one codegen unit. Before and after those
+  builds, rustc also builds as it does in parallel, with the two settings of
+  [rust_parallel.py](../../scripts/rust_parallel.py): Cargo's default of 16 units for each
+  crate, with ThinLTO between them at `-O3`, and the same with a frontend thread for each
+  job. That is `--jobs-frontend`, which rustc 1.101 has as an unstable option. urustc has
+  one unit and several threads in every build. All get the same `--jobs`. The report gives
+  the CPU time and the elapsed time of each. The speeds are against the setting with the
+  least elapsed time, which is not the same on every computer and at both levels.
 * **Generated code.** urustc built by rustc and urustc built by urustc, both at
   `-O3`, rebuild the workspace in paired ABBA/BAAB blocks after an A/A calibration.
   Every rebuild must produce identical executables and libraries.
@@ -102,7 +106,7 @@ module](../../../../doc/wasm.md), with the script of the release but one codegen
 so that level is not measured.
 
 * **Compile time.** The native rustc and urustc build it in turn, as above. There are no
-  builds with rustc's default units and no table of units.
+  parallel builds by rustc and no table of units.
 * **Generated code.** The two modules of the `-O3` builds build `urustc.wasm` again, in
   paired blocks. Cargo starts Wasmtime for each crate. The module was compiled to machine
   code before, so this time is not counted. The native urustc compiles the two build

@@ -5,9 +5,11 @@ rustc compiles them as Cargo's `-Z build-std` tells it, which needs RUSTC_BOOTST
 installs its own library, with one process for each crate. Both read the same sources with the same features, and make
 optimized code. The compilers take turns at the whole library, one process at a time. The table gives CPU seconds,
 elapsed seconds, millions of user-mode instructions where `perf` has hardware counters, peak memory and the machine code.
-A ratio above 1 means that urustc costs more.
+A ratio above 1 means that urustc costs more. Afterwards each compiler builds the library in parallel: rustc with the
+settings of scripts/rust_parallel.py, urustc with a process for each crate, as its installer starts them.
 """
 import argparse
+from functools import partial
 import importlib.util
 import json
 import os
@@ -17,11 +19,14 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import time
 
 SUITE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SUITE / 'scripts'))
 import benchmark_timing as timing
+import public_benchmarks as public
 import rust_linker
+import rust_parallel
 
 spec = importlib.util.spec_from_file_location('rust_cargo_costs', SUITE / 'benchmarks/rust-cargo/run.py')
 costs = importlib.util.module_from_spec(spec)
@@ -90,6 +95,9 @@ class Library:
         self.vendored = ['--config', 'source.crates-io.replace-with="vendored"', '--config',
                          f'source.vendored.directory="{root}/lib/rustlib/src/rust/library/vendor"']
         self.expected = self.outputs()
+        # The installer writes the metadata of a crate before it starts the next one, so the dates give its order.
+        self.order = [path.stem.removeprefix('lib') for path in
+                      sorted(self.folder.glob('*.rmeta'), key=lambda path: path.stat().st_mtime_ns)]
         self.client = directory / 'client'
         (self.client / 'src').mkdir(parents=True)
         (self.client / 'src/lib.rs').write_text('')
@@ -101,14 +109,19 @@ class Library:
     def outputs(self):
         return {path.name: timing.sha(path) for path in sorted(self.folder.iterdir())}
 
-    def by_rustc(self):
-        """What rustc costs on each crate."""
+    def cargo_build(self, compiler, jobs, profile=()):
+        """Builds the library with rustc: the folder of the build, the cost of each unit and what failed."""
         folder = self.directory / 'rustc'
         shutil.rmtree(folder, ignore_errors=True)
         options = argparse.Namespace(
-            workspace=self.client, level='3', check=False, jobs=1, measure=self.measure, linker=self.linker,
-            cargo=[*self.vendored, '-Zbuild-std=std,test', '-Zbuild-std-features=panic-unwind', '--target', TARGET])
-        done, failed = costs.build(str(self.rustc), options, folder, environment(self.directory, **self.cargo))
+            workspace=self.client, level='3', check=False, jobs=jobs, measure=self.measure, linker=self.linker,
+            profile=dict(profile), cargo=[*self.vendored, '-Zbuild-std=std,test', '-Zbuild-std-features=panic-unwind', '--target', TARGET])
+        done, failed = costs.build(str(compiler), options, folder, environment(self.directory, **self.cargo))
+        return folder, done, failed
+
+    def by_rustc(self):
+        """What rustc costs on each crate."""
+        folder, done, failed = self.cargo_build(self.rustc, 1)
         try:
             validate_std_crates(done, failed, 'rustc')
         except RuntimeError as error:
@@ -134,6 +147,40 @@ class Library:
             raise SystemExit('urustc builds two different libraries from the same sources')
         validate_std_crates(found, [], 'urustc')
         return found
+
+    def pipeline(self):
+        """Builds the library with urustc as its installer does: a crate starts when the one before has its metadata."""
+        running = []
+        for name in self.order:
+            child = subprocess.Popen([self.urustc, f'--urustc-build-library={SET}:{name}'], cwd=self.directory,
+                                     env=environment(self.directory), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                     text=True)
+            running.append(child)
+            if child.stdout.readline().strip() != 'published':
+                break
+        if any([child.wait() for child in running]) or len(running) != len(self.order):
+            raise SystemExit('urustc does not build its library in parallel')
+        if self.outputs() != self.expected:
+            raise SystemExit('urustc builds another library in parallel')
+
+    def parallel(self, jobs):
+        """What the whole library costs each compiler in parallel, the mean of two builds in opposite order."""
+        def by_rustc(setting):
+            compiler = rust_parallel.compiler(setting, self.rustc, jobs, self.directory)
+            _, done, failed = self.cargo_build(compiler, jobs, rust_parallel.UNITS)
+            validate_std_crates(done, failed, setting)
+
+        ways = {'urustc': self.pipeline, **{setting: partial(by_rustc, setting) for setting in rust_parallel.SETTINGS}}
+        found = {name: [] for name in ways}
+        for names in (list(ways), list(reversed(ways))):
+            for name in names:
+                before, started = public.children_cpu(), time.monotonic()
+                ways[name]()
+                found[name].append(dict(cpu=public.children_cpu() - before, elapsed=time.monotonic() - started))
+                print(f'{name}, {jobs} jobs: {found[name][-1]["cpu"]:.1f} CPU s, {found[name][-1]["elapsed"]:.1f} s elapsed',
+                      flush=True)
+        return dict(name='std', **{name: {cost: statistics.mean(each[cost] for each in rows) for cost in rust_parallel.TIMES}
+                                   for name, rows in found.items()})
 
     def run(self, label, _phase, block, position):
         found = self.by_urustc() if label == 'urustc' else self.by_rustc()
@@ -178,6 +225,7 @@ def main():
     parser.add_argument('urustc', help='urustc with its libraries')
     parser.add_argument('rustc', help='the rustc of the pinned toolchain, with Cargo beside it and its rust-src component')
     parser.add_argument('--blocks', type=int, default=1, help='blocks of four builds of the library')
+    parser.add_argument('--jobs', type=int, default=len(os.sched_getaffinity(0)), help='jobs of the parallel builds')
     parser.add_argument('--measure', choices=list(costs.MEASURES), help='default: instructions, or CPU time without `perf`')
     parser.add_argument('--json', type=Path, help='write the measurements to this file')
     args = parser.parse_args()
@@ -186,9 +234,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix='rust-std-') as scratch:
         library = Library(args, Path(scratch).resolve())
         rows = timing.observations(library.run, 'rustc', 'urustc', args.blocks)
+        parallel = library.parallel(args.jobs)
     found = compare(rows, args.measure)
     if args.json:
-        result = dict(measure=args.measure, linker=args.linker.identity, **found, samples=rows)
+        result = dict(measure=args.measure, linker=args.linker.identity, **found, samples=rows, parallel=parallel)
         args.json.write_text(json.dumps(result, indent=1) + '\n')
     table(found, args.measure)
     return 0

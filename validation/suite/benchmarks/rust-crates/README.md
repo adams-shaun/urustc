@@ -32,6 +32,13 @@ needed until `--cache` has the sources, about 1.5 GB.
    (ABBA), one process at a time. As in rustc-perf, a crate that it marks for a single
    run gets one compilation by each compiler.
 
+3. **Parallel builds.** rustc also builds the crate and its dependencies cold with 16
+   codegen units, once without and once with its parallel frontend
+   ([rust_parallel.py](../../scripts/rust_parallel.py)). Their CPU time and elapsed time
+   are compared with those of urustc's cold build, against the setting that ends first
+   over all crates. These are single builds, so they vary more than the crate's own
+   times. A crate that rustc does not build with the unstable frontend is left out here.
+
 The speed is the geometric mean of rustc's CPU time divided by urustc's for the crates
 themselves, so each counts once whatever its size. The dependencies have a table of their
 own. Their costs come from the parallel build, so they vary more. Build scripts and
