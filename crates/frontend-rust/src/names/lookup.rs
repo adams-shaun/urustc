@@ -280,6 +280,7 @@ impl Crate {
             super::binding_key(binding.scope, binding.ns, binding.name),
             context,
         );
+        self.def_site_names.insert(binding.name);
         if self.def_site_items.insert(key, binding).is_none() {
             self.def_site_scopes
                 .entry(binding.scope)

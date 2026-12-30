@@ -649,6 +649,8 @@ pub struct Crate {
     /// shows them only to paths the same expansion spelled at its
     /// definition site.
     pub def_site_items: FxMap<(u64, u32), Binding>,
+    /// The names in [`Crate::def_site_items`].
+    pub def_site_names: FxSet<NameId>,
     /// The keys of [`Crate::def_site_items`] by binding scope, in binding
     /// order, so a scope's def-site names are read without a scan.
     pub def_site_scopes: FxMap<u32, Vec<(u64, u32)>>,
@@ -775,6 +777,7 @@ impl Crate {
             procedural_externs: FxMap::default(),
             used_externs: FxSet::default(),
             def_site_items: FxMap::default(),
+            def_site_names: FxSet::default(),
             def_site_scopes: FxMap::default(),
             def_site_modules: FxMap::default(),
             def_site_members: FxMap::default(),
@@ -890,18 +893,25 @@ impl Crate {
 
     #[inline]
     pub fn binding(&self, scope: u32, ns: Ns, name: NameId) -> Option<Binding> {
-        let sc = self.scopes.get(scope as usize)?;
-        if (sc.ns_mask & (1u8 << (ns as u8))) != 0
-            && let Some(at) = self
-                .binding_index
-                .get(&self.bindings, binding_key(scope, ns, name))
+        let mask = self.scopes.get(scope as usize)?.ns_mask;
+        if mask & (1 << ns as u8 | LAZY_GLOB_BIT) == 0 {
+            return None;
+        }
+        self.binding_in(mask, scope, ns, name)
+    }
+
+    /// [`Self::binding`] in a scope whose `mask` lets it have one.
+    #[inline]
+    fn binding_in(&self, mask: u8, scope: u32, ns: Ns, name: NameId) -> Option<Binding> {
+        if mask & 1 << ns as u8 != 0
+            && let Some(at) = (self.binding_index).get(&self.bindings, binding_key(scope, ns, name))
         {
             return Some(self.bindings[at as usize]);
         }
-        if (sc.ns_mask & LAZY_GLOB_BIT) != 0 {
-            return self.lazy_glob_binding(scope, ns, name);
+        if mask & LAZY_GLOB_BIT == 0 {
+            return None;
         }
-        None
+        self.lazy_glob_binding(scope, ns, name)
     }
 
     /// Whether `scope` has deferred private imported glob imports.

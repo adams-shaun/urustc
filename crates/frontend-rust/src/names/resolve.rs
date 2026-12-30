@@ -292,8 +292,11 @@ impl Resolver<'_> {
         if let Some(site) = self.def_site_at(ctx.file, offset) {
             return self.def_site_lookup(ctx.scope, site, ns, name);
         }
-        let opaque = (self.pa8).and_then(|state| state.opaque_expansion(ctx.file, offset));
-        if let Some(context) = opaque
+        // Few names are bound apart, and the search for the expansion of each
+        // one would take long.
+        if self.k.def_site_names.contains(&name)
+            && let Some(state) = self.pa8
+            && let Some(context) = state.opaque_expansion(ctx.file, offset)
             && let Some(binding) = self.named_apart(ctx.scope, context, ns, name)
         {
             return Some(binding);
@@ -331,9 +334,6 @@ impl Resolver<'_> {
     /// The item `name` that the expansion with `context` named at its
     /// definition site in `scope` or one around it, up to its module.
     fn named_apart(&self, scope: u32, context: u32, ns: Ns, name: NameId) -> Option<Binding> {
-        if self.k.def_site_items.is_empty() {
-            return None;
-        }
         let mut at = scope;
         loop {
             if let Some(binding) = self.k.def_site_binding(at, ns, name, context) {
