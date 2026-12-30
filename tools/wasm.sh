@@ -31,7 +31,7 @@ if [ "$tools" = --all-tools ]; then
     tools="urc urustc pptoken posttoken ppexpr preproc abimangle lowir lowiropt lowir2native"
 fi
 for tool in $tools; do
-    features= stack=16777216
+    features=cpp stack=16777216
     if [ "$tool" = urustc ]; then
         features=rust stack=67108864
     fi

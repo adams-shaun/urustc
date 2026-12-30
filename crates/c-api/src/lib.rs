@@ -7,15 +7,17 @@
 //! stdout exit flush in its own `.fini_array` beside its C entry.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
+#[cfg(feature = "cpp")]
 #[path = "lowir_library.rs"]
 pub mod lowir_library_cpp;
+#[cfg(feature = "cpp")]
 #[path = "scaffolds/lowir_library.rs"]
 pub mod lowir_library_scaffold_cpp;
 
 // The library's static and shared artifacts keep the compiler crate's exit
 // flush of Rust-owned stdout bytes, after the C library's own streams, as
 // when the exports were part of the compiler crate.
-#[cfg(not(target_os = "wasi"))]
+#[cfg(all(feature = "cpp", not(target_os = "wasi")))]
 #[used]
 // SAFETY: .fini_array holds pointers to functions the C runtime calls once
 // during exit, after the atexit handlers; the entry is a C-ABI function that

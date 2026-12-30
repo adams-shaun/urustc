@@ -10,9 +10,10 @@ publish = false
 # code; the host and memory leaves below that hold the other unsafe primitives.
 
 [features]
-default = ["rust"]
-# The Rust frontend and its command. tools/wasm.sh builds the other commands
-# without them, which keeps those modules small.
+default = ["cpp", "rust"]
+# The C and C++ compiler, the stage tools and the LowIR C library.
+cpp = ["urc-driver/cpp"]
+# The Rust compiler and `cargo urc`, which a system can have alone.
 rust = ["urc-driver/rust"]
 wasi-threads = ["urc-host/wasi-threads"]
 telemetry-off = ["urc-driver/telemetry-off"]
@@ -37,27 +38,32 @@ missing_safety_doc = "deny"
 
 [dependencies]
 urc-host = { path = "../host" }
-urc-driver = { path = "../driver", default-features = false, features = ["cpp"] }
+urc-driver = { path = "../driver", default-features = false }
 
 [[bin]]
 name = "pptoken"
 path = "bin/pptoken.rs"
+required-features = ["cpp"]
 
 [[bin]]
 name = "posttoken"
 path = "bin/posttoken.rs"
+required-features = ["cpp"]
 
 [[bin]]
 name = "ppexpr"
 path = "bin/ppexpr.rs"
+required-features = ["cpp"]
 
 [[bin]]
 name = "preproc"
 path = "bin/preproc.rs"
+required-features = ["cpp"]
 
 [[bin]]
 name = "urc"
 path = "bin/urc.rs"
+required-features = ["cpp"]
 
 [[bin]]
 name = "urustc"
@@ -72,19 +78,24 @@ required-features = ["rust"]
 [[bin]]
 name = "cppgm"
 path = "bin/cppgm.rs"
+required-features = ["cpp"]
 
 [[bin]]
 name = "abimangle"
 path = "bin/abimangle.rs"
+required-features = ["cpp"]
 
 [[bin]]
 name = "lowir"
 path = "bin/lowir.rs"
+required-features = ["cpp"]
 
 [[bin]]
 name = "lowiropt"
 path = "bin/lowiropt.rs"
+required-features = ["cpp"]
 
 [[bin]]
 name = "lowir2native"
 path = "bin/lowir2native.rs"
+required-features = ["cpp"]
