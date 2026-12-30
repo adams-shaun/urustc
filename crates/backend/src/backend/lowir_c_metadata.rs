@@ -148,6 +148,7 @@ impl CppgmLowir {
                 parameter_count: count,
                 boundary: ir::FunctionBoundaryMetadata {
                     arity: ir::CallArityMode(input.arity),
+                    convention: ir::CCV_DEFAULT,
                     effects: ir::CallEffectsMode(input.effects),
                     unwind: ir::CallUnwindMode(input.unwind),
                     returns: ir::CallReturnMode(input.returns),

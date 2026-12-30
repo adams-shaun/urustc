@@ -51,7 +51,7 @@ impl BodyWriter<'_> {
             abi: FnAbi {
                 objs: abi.map_or(0, |a| a.objs),
                 ret: abi.and_then(|a| a.ret),
-                variadic: abi.is_some_and(|a| a.variadic),
+                style: abi.map_or_else(Default::default, |a| a.style),
             },
             noreturn: site.noreturn,
         });
@@ -328,7 +328,7 @@ impl Encoder<'_, '_, '_> {
                     let params = &self.p.types[params.start as usize..params.end as usize];
                     arguments(parts, at, params);
                     let inst = &mut parts.instructions[at as usize];
-                    let facts = (abi.variadic, *noreturn, abi.ret);
+                    let facts = (abi.style, *noreturn, abi.ret);
                     let first = self.parameters(params, abi.objs)?;
                     self.param_facts(first, stated);
                     let signature = self.signature(first, inst.r#type, facts, 0)?;

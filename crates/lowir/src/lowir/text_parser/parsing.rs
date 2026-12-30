@@ -1,5 +1,6 @@
 use super::lowir_argument_facts_h::{
     object_classes_bytes, valid_object_classes, valid_parameter_shape, valid_this_return,
+    win64_problem,
 };
 use super::lowir_assembly_h::AssemblyModule;
 use super::lowir_builder_cpp::integer_literal;
@@ -1491,6 +1492,11 @@ impl Parse<'_> {
                     );
                 }
             }
+            MetadataKey::Convention => {
+                if !word || !from_spelling_CallConvention(text, length, &mut boundary.convention) {
+                    return self.fail(b"invalid convention metadata");
+                }
+            }
             MetadataKey::Effects => {
                 if !word || !from_spelling_CallEffectsMode(text, length, &mut boundary.effects) {
                     return self.fail(
@@ -1947,6 +1953,9 @@ impl Parse<'_> {
     ) -> ParseResult<()> {
         if !valid_this_return(self.program, signature) {
             return self.parser.fail_at(position, ByteString::from_bytes(b"this_return requires a void boundary with a first pointer parameter on a supporting target")?.as_bytes());
+        }
+        if let Some(problem) = win64_problem(self.program, signature) {
+            return self.parser.fail_at(position, problem.to_bytes());
         }
         let parameters = self.program.parameter_list(signature);
         for i in 0..signature.parameter_count {

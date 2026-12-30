@@ -584,6 +584,7 @@ The currently defined function metadata keys are:
 - `result_classes`
 - `result_shape`
 - `this_return`
+- `convention`
 
 The currently defined arity values are:
 
@@ -641,12 +642,28 @@ entry ABIs. An explicit direct-call signature must agree with the declared
 function about this convention. It does not introduce a LowIR result value or a source return
 expression. Native x86 boundaries do not support this convention.
 
+`convention=win64` states the C calling convention of 64-bit Windows in place
+of the target's own; omission has no explicit spelling. It requires an x86-64
+target of any system. An argument's position, a hidden result address included,
+selects its register: `rcx`, `rdx`, `r8` or `r9`, or `xmm0` to `xmm3` for `f32`
+and `f64`. A variadic `f64` is in both registers of its position. Later arguments
+are on the stack, above 32 bytes that the caller leaves for the callee's use. A
+callee also preserves `rdi`, `rsi` and `xmm6` to `xmm15`.
+
+Lowering decides what has an address. A parameter is therefore a scalar of at
+most eight bytes or an object of 1, 2, 4 or 8 bytes, which an integer register
+holds whatever its members are. The result may also be a vector; it is neither
+`i128` nor `f80`. State the fact on declarations, definitions and call
+signatures. An explicit direct-call signature must agree with the declared
+function, and equivalent entries with each other. `call tail` and generated
+helpers use the default convention.
+
 The C++ lowering states `effects`, `unwind` and `return` by the rules in Facts The C++
 Lowering States below.
 
 Call signatures only accept call-boundary metadata such as `arity=...`, `effects=...`,
-`unwind=...`, `return=...`, `repeatable=yes`, `noalias_result=yes`, and
-`this_return=yes`. Top-level symbol metadata such as `role=...`, `linkage=...`,
+`unwind=...`, `return=...`, `repeatable=yes`, `noalias_result=yes`,
+`this_return=yes`, and `convention=win64`. Top-level symbol metadata such as `role=...`, `linkage=...`,
 `binding=...`, `replaceable=...`, `object=...`, `keep_alias=...`, `prefer_local=...`, `object_root=...`, and
 `force_inline=...`, `inline_hint=...`, `no_inline=...`, and
 `cold=...` or `no_builtin=...` are not valid on `as (...) -> ...`

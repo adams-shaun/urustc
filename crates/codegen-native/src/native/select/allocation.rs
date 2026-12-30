@@ -38,6 +38,8 @@ const kCompactCalleeFirstOrder: [Reg; 13] = [
     RBX, R14, R15, R13, R12, RBP, R8, R9, RDI, RSI, RDX, RCX, RAX,
 ];
 const kScratchAreaBytes: u32 = 48;
+/// `xmm6` to `xmm15`.
+const kWin64VectorSaves: u64 = 160;
 const kMaxFrameBytes: u64 = 0x7fff0000;
 const kAreaFrameAccessCap: u32 = 64;
 
@@ -927,6 +929,11 @@ impl<'q> Selecting<'q> {
                 self.state_.used_callee_saved_ |= self.i386_frame_saves();
             }
             self.state_.used_callee_saved_ |= reserved_gprs(self.output());
+            if self.state_.entry_layout_.win64 {
+                // (A caller of Windows' convention relies on these too.)
+                self.state_.used_callee_saved_ |= (1 << RDI) | (1 << RSI);
+                self.out().vector_saves = self.frame_alloc(kWin64VectorSaves, 16)?;
+            }
             let count = self.state_.used_callee_saved_.count_ones();
             if self.state_.needs_scratch_area_ {
                 self.out().scratch_offset =

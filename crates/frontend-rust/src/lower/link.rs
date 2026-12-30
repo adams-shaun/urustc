@@ -22,6 +22,7 @@
 //! definitions with linker names are, so the table is small.
 
 use super::aggr::Repr;
+use super::cabi::Abi;
 use super::{LResult, Lower, LowerError};
 use crate::lints::linkage::{HINT_COLD, Linkage};
 use crate::lowered::{SYM_ABORT, SYM_MAIN, SYM_UNWIND_RESUME, Sym, Ty};
@@ -181,14 +182,16 @@ impl Lower<'_> {
         else {
             return Err(self.def_error(def, super::UNSUPPORTED));
         };
-        let c = conv.is_c();
+        let abi = Abi::of(conv, self.platform);
+        let c = abi.is_c();
         let mut key = Vec::new();
         let boundary = |lower: &mut Self, t, key: &mut Vec<u64>, result: bool| -> LResult<()> {
             let (repr, classes) = match c {
-                true => match lower.c_repr(t) {
-                    Ok(found) if !result => lower.passed_as(t, found),
-                    found => found.map_err(|message| lower.def_error(def, message))?,
-                },
+                true => match result {
+                    true => lower.c_result(t, abi),
+                    false => lower.c_param(t, abi),
+                }
+                .map_err(|message| lower.def_error(def, message))?,
                 false => (
                     lower
                         .repr(t)
@@ -206,6 +209,7 @@ impl Lower<'_> {
                 }
                 // A Rust-ABI aggregate result is the leading out pointer.
                 Repr::Obj { abi: None, .. } if result => key.insert(0, Ty::Ptr as u64),
+                _ if classes == crate::lowered::Classes::INDIRECT => key.push(Ty::Ptr as u64),
                 _ => key.extend(repr.abi().map(|ty| ty as u64)),
             }
             Ok(())

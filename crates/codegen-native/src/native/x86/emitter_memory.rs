@@ -2,7 +2,7 @@ use crate::assembler_h::{RM, fits_i8, fits_i32, kNoLabel};
 use crate::backend_error_h::BackendError;
 use crate::bulk_policy_h::{always_direct_zero, direct_copy, loop_copy};
 use crate::eh_record_h::*;
-use crate::emitter_cpp::Error;
+use crate::emitter_cpp::{Error, kWin64PreservedVectors};
 use crate::emitter_h::Emitting;
 use crate::lowir_instruction_h::kNoId;
 use crate::lowir_model_h::{
@@ -178,7 +178,13 @@ impl<'q> Emitting<'q> {
             if !self.function().assembly.is_null() {
                 return self.bulk_;
             }
-            let mut named = 0u32;
+            // (A caller of Windows' convention keeps the registers that the
+            // prologue doesn't save.)
+            let mut named = if self.function().vector_saves == 0 {
+                0u32
+            } else {
+                kWin64PreservedVectors & !self.vector_saves_
+            };
             for inst in &self.function().insts {
                 if inst.opcode() == Op::Call || inst.opcode() == Op::TailJump {
                     named |= inst.aux;

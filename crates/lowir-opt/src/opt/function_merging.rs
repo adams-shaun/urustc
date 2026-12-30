@@ -111,6 +111,7 @@ impl<W: Words> Encoding<'_, W> {
             shape.count as u64,
             shape.element.0 as u64,
             shape.reserved as u64,
+            boundary.convention.0 as u64,
         ])?;
         for param in program.parameter_list(sig) {
             let m = param.metadata;

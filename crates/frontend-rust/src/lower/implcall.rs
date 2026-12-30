@@ -5,6 +5,7 @@
 use super::LResult;
 use super::Lower;
 use super::aggr::Repr;
+use super::cabi::Abi;
 use super::func::Frame;
 use crate::lowered::{Inst, Operand};
 use crate::names::NONE;
@@ -23,11 +24,11 @@ impl Lower<'_> {
     ) -> LResult<()> {
         let count = self.b.args[args as usize] as usize;
         let items: Vec<u32> = self.b.args[args as usize + 1..args as usize + 1 + count].to_vec();
-        match self.sig_repr(frame, tuple, node, false)?.0 {
+        match self.sig_repr(frame, tuple, node, Abi::Rust)?.0 {
             Repr::Zero => {}
             Repr::Scalar(_) => {
                 for arg in items {
-                    self.push_arg(frame, arg, node, false)?;
+                    self.push_arg(frame, arg, node, Abi::Rust)?;
                 }
             }
             Repr::Obj { abi, .. } => {

@@ -12,7 +12,7 @@
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
 use crate::bodies::{Rvalue, StmtKind};
-use crate::lowered::{AsmUse, Function, Inst, ObjAbi, Ty};
+use crate::lowered::{AsmUse, Function, Inst, ObjAbi, Style, Ty};
 use crate::names::NONE;
 use crate::syntax::asm_option;
 
@@ -80,7 +80,7 @@ impl Lower<'_> {
         frame: Frame,
         at: usize,
         (params, count, ret): (u32, u32, Option<Ty>),
-        (objs, ret_obj, variadic): (u32, Option<ObjAbi>, bool),
+        (objs, ret_obj, style): (u32, Option<ObjAbi>, Style),
     ) -> LResult<bool> {
         let record = self.b.bodies[at];
         if record.closure != NONE || !self.is_naked(&frame, record.def) {
@@ -109,7 +109,7 @@ impl Lower<'_> {
             abi: u32::MAX,
             weak: false,
         });
-        self.record_fn_abi(objs, ret_obj, variadic);
+        self.record_fn_abi(objs, ret_obj, style);
         let function = self.p.functions.len() as u32 - 1;
         self.p.assembly_functions.insert(function, u);
         Ok(true)

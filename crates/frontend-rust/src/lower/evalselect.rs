@@ -9,6 +9,7 @@
 //! machine's calls reach it.
 
 use super::aggr::Repr;
+use super::cabi::Abi;
 use super::consteval::{EResult, Eval, POINTER_BYTES, Stop, Value};
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
@@ -67,7 +68,7 @@ impl Lower<'_> {
         let sym = self
             .item_sym(frame.values + runtime as usize, runtime_ty)
             .ok_or_else(|| unsupported(self))?;
-        let result_repr = self.sig_repr(frame, result, node, false)?.0;
+        let result_repr = self.sig_repr(frame, result, node, Abi::Rust)?.0;
         let out_pointer = result_repr.out_pointer();
         let out = match result_repr {
             Repr::Obj { size, align, .. } => self.obj_slot(size, align),
@@ -127,7 +128,7 @@ impl Lower<'_> {
         field: TyId,
         node: u32,
     ) -> LResult<()> {
-        let repr = self.sig_repr(frame, field, node, false)?.0;
+        let repr = self.sig_repr(frame, field, node, Abi::Rust)?.0;
         let ty = match repr {
             Repr::Zero => return Ok(()),
             Repr::Scalar(ty) | Repr::Obj { abi: Some(ty), .. } => Some(ty),

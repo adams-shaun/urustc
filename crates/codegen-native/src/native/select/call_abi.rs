@@ -1,9 +1,11 @@
 use crate::compat::array::CopyPrefix;
 use crate::lowir_types_h::TypeKind;
-use crate::mir_h::{Reg, is_xmm, kArgGprs};
+use crate::mir_h::{RCX, RDI, Reg, is_xmm, kArgGprs};
 use std::mem::MaybeUninit;
 
-pub use super::call_abi_cpp::{classify_call, classify_i386_call, value_align, value_bytes};
+pub use super::call_abi_cpp::{
+    classify_call, classify_i386_call, classify_win64_call, value_align, value_bytes,
+};
 pub use super::machine_call_arguments_h::call_argument_types;
 
 #[repr(u8)]
@@ -38,6 +40,8 @@ pub struct ArgLayout {
 #[repr(C)]
 pub struct CallLayout {
     pub sret: bool,
+    /// By C's convention on 64-bit Windows.
+    pub win64: bool,
     pub args: Vec<ArgLayout>,
     pub parts: Vec<ArgPart>,
     pub stack_bytes: u32,
@@ -53,6 +57,7 @@ impl Default for CallLayout {
     fn default() -> Self {
         Self {
             sret: false,
+            win64: false,
             args: Vec::new(),
             parts: Vec::new(),
             stack_bytes: 0,
@@ -65,6 +70,11 @@ impl Default for CallLayout {
     }
 }
 impl CallLayout {
+    /// The register of a hidden result's address.
+    pub fn result_address(&self) -> Reg {
+        if self.win64 { RCX } else { RDI }
+    }
+
     pub fn result_parts(&self) -> u32 {
         self.results.len()
     }

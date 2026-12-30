@@ -18,7 +18,7 @@ use crate::configuration::Platform;
 use crate::lints::explicitlinkage::Definition;
 use crate::lowered::hostimport;
 use crate::lowered::text::{self, Names};
-use crate::lowered::{DataItem, Function, Global, ObjAbi, ParamFact, Program, Sym, Ty};
+use crate::lowered::{DataItem, Function, Global, ObjAbi, ParamFact, Program, Style, Sym, Ty};
 use crate::names::FxMap;
 use std::sync::Arc;
 use urc_common::compat::threads::Threads;
@@ -341,12 +341,15 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         &mut self,
         first: u32,
         result: Type,
-        (variadic, noreturn, ret): (bool, bool, Option<ObjAbi>),
+        (style, noreturn, ret): (Style, bool, Option<ObjAbi>),
         known: u8,
     ) -> Result<u32, String> {
         let mut boundary = ir::FunctionBoundaryMetadata::default();
-        if variadic {
+        if style.variadic {
             boundary.arity = ir::CAM_VARIADIC;
+        }
+        if style.win64 {
+            boundary.convention = ir::CCV_WIN64;
         }
         if noreturn {
             boundary.returns = ir::CRM_NORETURN;
@@ -383,7 +386,8 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         // A function of C linkage may be a builtin by its name: only the C
         // library's memory functions are.
         let library = f.declare && p.c_library.contains_key(&f.sym);
-        let facts = (abi.is_some_and(|a| a.variadic), f.noreturn, ret);
+        let style = abi.map_or_else(Style::default, |a| a.style);
+        let facts = (style, f.noreturn, ret);
         let known = known | (u8::from(library) * super::BOUNDARY_NO_UNWIND);
         let signature = self.signature(first, result, facts, known)?;
         self.declare(symbol, signature, !f.declare)?;

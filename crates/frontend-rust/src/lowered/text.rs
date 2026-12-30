@@ -11,8 +11,8 @@ use super::hostimport;
 use super::{
     AsmDialect, AsmPiece, AsmRegs, AsmUse, Assembly, BinOp, Block, CallAbi, Classes, ConvOp,
     DataItem, Function, Global, InlineAsm, Inst, Lit, LitKind, ObjAbi, Operand, ParamFact, Pred,
-    Program, REGISTERS, SYM_ABORT, SYM_MAIN, SYM_REM_F32, SYM_REM_F64, Sym, TailFact, Term, Ty,
-    UnOp, XMM,
+    Program, REGISTERS, SYM_ABORT, SYM_MAIN, SYM_REM_F32, SYM_REM_F64, Style, Sym, TailFact, Term,
+    Ty, UnOp, XMM,
 };
 use crate::configuration::Platform;
 use crate::lints::explicitlinkage::Definition;
@@ -622,7 +622,7 @@ impl<W: Write> Writer<'_, '_, W> {
         } else if p.bounded(f.sym, crate::lowered::BOUNDARY_NO_UNWIND) {
             self.push(" [unwind=no]");
         }
-        self.result_facts(abi.is_some_and(|a| a.variadic), f.noreturn, self.ret_obj);
+        self.result_facts(abi.map(|a| a.style), f.noreturn, self.ret_obj);
         if p.bounded(f.sym, crate::lowered::BOUNDARY_NONNULL) {
             self.push(" [return=nonnull]");
         }
@@ -846,11 +846,14 @@ impl<W: Write> Writer<'_, '_, W> {
         }
     }
 
-    /// A signature's variadic arity, `noreturn` and object result
-    /// classes.
-    fn result_facts(&mut self, variadic: bool, noreturn: bool, obj: Option<ObjAbi>) {
-        if variadic {
+    /// A signature's style, `noreturn` and object result classes.
+    fn result_facts(&mut self, style: Option<Style>, noreturn: bool, obj: Option<ObjAbi>) {
+        let style = style.unwrap_or_default();
+        if style.variadic {
             self.push(" [arity=variadic]");
+        }
+        if style.win64 {
+            self.push(" [convention=win64]");
         }
         if noreturn {
             self.push(" [return=noreturn]");
@@ -1449,7 +1452,7 @@ impl<W: Write> Writer<'_, '_, W> {
             );
             self.push(") -> ");
             self.result(ret, ret_obj);
-            self.result_facts(abi.is_some_and(|a| a.variadic), site.noreturn, ret_obj);
+            self.result_facts(abi.map(|a| a.style), site.noreturn, ret_obj);
         }
     }
 

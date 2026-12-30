@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-win64-convention/main.rs",
+  "source_sha256": "2695902b5dd952e74032965c5f8b41db6e64713a30763ee13545b70a8acc258c",
+  "stdout": "650\n3ff8000000000000\n0 7.000\n0 8.909\n0 1323.000\nBig([11, 2, 3, 4, 8]) Big([3, 2, 3, 4, 7]) Big([1, 2, 3, 4, 5])\nab0000000000000005\ntrue 7\n"
+}

@@ -180,6 +180,9 @@ fn tracked_frame_objects_at_width<const WORD_BYTES: u32>(
     if f.scratch_bytes != 0 {
         untrack(f.scratch_offset, &mut tracked);
     }
+    if f.vector_saves != 0 {
+        untrack(f.vector_saves, &mut tracked);
+    }
     if f.eh.slot < 0 {
         untrack(f.eh.slot, &mut tracked);
     }
@@ -512,6 +515,9 @@ fn scan_frame<const WORD_BYTES: u32>(
     };
     if f.scratch_bytes != 0 {
         leave(f.scratch_offset, &mut scan.whole);
+    }
+    if f.vector_saves != 0 {
+        leave(f.vector_saves, &mut scan.whole);
     }
     if f.eh.slot < 0 {
         leave(f.eh.slot, &mut scan.whole);
@@ -1307,6 +1313,9 @@ fn order_frame_at_width<const WORD_BYTES: u32>(
     }
     if f.scratch_bytes != 0 {
         relocate(&mut f.scratch_offset);
+    }
+    if f.vector_saves != 0 {
+        relocate(&mut f.vector_saves);
     }
     if f.eh.slot < 0 {
         relocate(&mut f.eh.slot);

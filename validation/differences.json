@@ -850,7 +850,7 @@
     "test": "rust-library-bindings/tests/spec/hosted-destructuring-order/main.rs",
     "path": "rust-cargo-builds/hosted/regressions.json",
     "before": "f0559303d2d6668854e8f4e2830d9b5209a93470",
-    "after": "e739dd5233a11fc340fddef8736888f4310a2b99",
+    "after": "711933c25b62492b5bd8662fbcec0901d1d583cf",
     "reason": "Lists the programs over the standard library that urustc adds to earlier lessons. None of RustGM's is removed."
   },
   {
@@ -1739,7 +1739,7 @@
     "test": "rust-ffi/tests/spec/conventions/c-call-trait.rs",
     "path": "rust-ffi/tests/manifest.json",
     "before": "da264ce787fa90cbb78c175465bf075ae29d05e8",
-    "after": "3bce312e4e8c2318951dc0e5e9ab05f397c13175",
+    "after": "a24b3f66696f47b15699b06ccdc12cda0a0c5c2b",
     "reason": "The two programs that call a C function through a trait are accepted since Rust 1.101."
   },
   {
@@ -2602,5 +2602,12 @@
     "before": "84acd03a307d1b0846c1cfb65c6e3620b8fdebe7",
     "after": "3032bb365b3cf5412f972c477442d4a5bebb7207",
     "reason": "The switch of 40 cases has 3 arms in place of 8, so the callee fits the native allowance that Wasm has now. It still goes inline only if the switch is not priced by its cases."
+  },
+  {
+    "test": "rust-ffi/tests/spec/win64-convention/round-trip.rs",
+    "path": "rust-ffi/tests/units/ffi-closure.json",
+    "before": "0580b875f63919fb7e318efba03c2d2cdbd1e851",
+    "after": "f561c3326cd0f299070b938d1a200045e8067927",
+    "reason": "The new case win64-convention/round-trip.rs exchanges values with C code in the convention of 64-bit Windows."
   }
 ]

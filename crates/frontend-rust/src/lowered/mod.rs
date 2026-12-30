@@ -570,19 +570,28 @@ pub struct ObjAbi {
     pub classes: Classes,
 }
 
+/// How a signature's arguments pass apart from their types.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Style {
+    /// Further arguments may follow the parameters.
+    pub variadic: bool,
+    /// By the convention of 64-bit Windows, whatever the platform.
+    pub win64: bool,
+}
+
 /// A function's C-ABI facts: its `obj` parameters' boundaries from
 /// [`Program::abi_objs`]`[objs]` in order, its `obj` result's, and
-/// whether it is variadic.
+/// its style.
 #[derive(Clone, Copy, Debug)]
 pub struct FnAbi {
     pub objs: u32,
     pub ret: Option<ObjAbi>,
-    pub variadic: bool,
+    pub style: Style,
 }
 
 /// A call's C-ABI facts: its `obj` result's boundary, an indirect
 /// signature's `obj` parameters' from [`Program::abi_objs`]`[objs]`, the
-/// signature's variadic arity, and what the call states of its arguments
+/// signature's style, and what the call states of its arguments
 /// past the fixed parameters, `(argument, fact)` in
 /// [`Program::tails`]`[tails.0..tails.1]`; `fixed` counts an indirect
 /// signature's parameters.
@@ -590,7 +599,7 @@ pub struct FnAbi {
 pub struct CallAbi {
     pub ret: Option<ObjAbi>,
     pub objs: u32,
-    pub variadic: bool,
+    pub style: Style,
     pub fixed: u32,
     pub tails: (u32, u32),
 }

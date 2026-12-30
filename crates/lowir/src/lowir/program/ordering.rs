@@ -210,6 +210,7 @@ impl Program {
         if a.result != b.result
             || a.parameter_count != b.parameter_count
             || a.boundary.arity != b.boundary.arity
+            || a.boundary.convention != b.boundary.convention
             || a.boundary.this_return != b.boundary.this_return
             || a.boundary.result_classes != b.boundary.result_classes
             || a.boundary.result_shape != b.boundary.result_shape

@@ -15,6 +15,7 @@
 
 use std::fmt::Write;
 
+use super::cabi::Abi;
 use super::{LResult, Lower, UNSUPPORTED};
 use crate::lowered::{Function, Ty};
 use crate::metadata::export::Unnumbered;
@@ -690,11 +691,14 @@ impl Lower<'_> {
         else {
             return Err(self.def_error(def, UNSUPPORTED));
         };
-        let c_abi = conv.is_c();
-        let boundary = |lower: &mut Self, t| match c_abi {
-            true => lower
-                .c_repr(t)
-                .map_err(|message| lower.def_error(def, message)),
+        let abi = Abi::of(conv, self.platform);
+        let c_abi = abi.is_c();
+        let boundary = |lower: &mut Self, t, result| match c_abi {
+            true => match result {
+                true => lower.c_result(t, abi),
+                false => lower.c_param(t, abi),
+            }
+            .map_err(|message| lower.def_error(def, message)),
             false => Ok((
                 lower
                     .repr(t)
@@ -704,17 +708,14 @@ impl Lower<'_> {
         };
         let first = self.p.types.len() as u32;
         let objs = self.p.abi_objs.len() as u32;
-        let result_boundary = boundary(self, result)?;
+        let result_boundary = boundary(self, result, true)?;
         let ret_obj = Self::obj_abi(result_boundary).filter(|_| c_abi);
         let out_pointer = result_boundary.0.out_pointer() && !c_abi;
         if out_pointer {
             self.push_result_place();
         }
         for &param in types.list(params) {
-            let mut found = boundary(self, param)?;
-            if c_abi {
-                found = self.passed_as(param, found);
-            }
+            let found = boundary(self, param, false)?;
             self.push_param(found, c_abi);
         }
         let ret = match ret_obj {
@@ -738,7 +739,7 @@ impl Lower<'_> {
             abi: u32::MAX,
             weak,
         });
-        self.record_fn_abi(objs, ret_obj, conv.is_variadic());
+        self.record_fn_abi(objs, ret_obj, abi.style(conv.is_variadic()));
         self.state_declared((sym, def), conv, ret);
         Ok(())
     }

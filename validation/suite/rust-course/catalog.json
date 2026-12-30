@@ -720,7 +720,7 @@
       "title": "Foreign interfaces",
       "handout_blob": "b8d1eec7a3e69729f17218a08e6f4483d6143360",
       "test_files": 988,
-      "cases": 186,
+      "cases": 187,
       "suite": null,
       "inputs": {
         "tests": "dd454940e486e56c81561733646a1061943480bf"

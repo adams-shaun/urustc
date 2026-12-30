@@ -85,6 +85,36 @@ pub fn valid_this_return(program: &Program, signature: &Signature) -> bool {
                 .pass
                 != ir::PPM_INDIRECT_RESULT)
 }
+/// What is wrong with the signature of a function that passes its arguments
+/// as C does on 64-bit Windows, if it is one: a register holds a scalar or
+/// an object of its size there, and everything else has an address. Only a
+/// result is a vector, and an `i128` result is an object of a vector's class.
+pub fn win64_problem(program: &Program, signature: &Signature) -> Option<&'static CStr> {
+    if signature.boundary.convention != ir::CCV_WIN64 {
+        return None;
+    }
+    if target_model::describe(program.target).architecture != target_model::Architecture::X86_64 {
+        return Some(c"the win64 convention requires an x86-64 target");
+    }
+    let fits = |t: Type| match t.kind() {
+        TypeKind::Obj => matches!(t.bytes(), 1 | 2 | 4 | 8),
+        kind => !matches!(
+            kind,
+            TypeKind::I128 | TypeKind::F80 | TypeKind::V128 | TypeKind::V256
+        ),
+    };
+    if !program
+        .parameter_list(signature)
+        .iter()
+        .all(|p| fits(p.r#type))
+    {
+        return Some(c"a win64 parameter has one, two, four or eight bytes");
+    }
+    if matches!(signature.result.kind(), TypeKind::I128 | TypeKind::F80) {
+        return Some(c"a win64 result is neither i128 nor f80");
+    }
+    None
+}
 pub fn validate_argument_facts(
     program: &Program,
     body: &FunctionBody,
