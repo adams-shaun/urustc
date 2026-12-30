@@ -106,6 +106,10 @@ These retain the same layout facts as named parameters. A target ABI can
 also state `this_return=yes` on a logically void boundary: its physical return
 is the unchanged first pointer parameter. Validate the target and parameter
 constraints and preserve the fact through text round-trips.
+`convention=win64` is a boundary of the same kind: it names another way to pass
+the arguments, so [declarations, calls and pointers](tests/spec/300-win64-convention.t)
+state it, and a call that [omits it](tests/spec/300-bad-win64-convention-call-omits.t)
+is an error.
 
 Accept helper-only units, including declarations and globals without an entry
 function. An entry is needed when the supplied backend builds an executable,

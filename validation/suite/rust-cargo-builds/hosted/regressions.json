@@ -1574,6 +1574,7 @@
     "pa30/tests/hosted-removed-variadic-functions.json",
     "pa30/tests/hosted-shared-section-names.json",
     "pa30/tests/hosted-weak-definitions.json",
+    "pa30/tests/hosted-win64-convention.json",
     "pa31/tests/hosted-constants-as-assignees.json",
     "pa31/tests/hosted-specialized-impls-inherit-by-equality.json",
     "pa32/tests/hosted-room-beside-niches.json"

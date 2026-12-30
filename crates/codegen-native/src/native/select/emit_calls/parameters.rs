@@ -693,11 +693,12 @@ impl<'q> Selecting<'q> {
         }
         if self.state_.entry_layout_.sret {
             self.state_.sret_home_ = crate::compat::cpp_try!(self.frame_alloc(8, 8));
+            let address = Operand::make_reg(self.state_.entry_layout_.result_address());
             crate::compat::cpp_try!(self.emit2(
                 Op::Store,
                 TypeKind::Ptr,
                 Operand::make_frame(self.state_.sret_home_),
-                Operand::make_reg(RDI),
+                address,
             ));
         }
         if self.output().variadic {

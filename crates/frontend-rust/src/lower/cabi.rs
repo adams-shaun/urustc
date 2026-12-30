@@ -13,6 +13,9 @@
 //! `#[rustc_pass_indirectly_in_non_rustic_abis]` (the core's x86-64
 //! `va_list`, which C declares an array), or of a transparent wrapper of
 //! one, is the address of a copy instead ([`Lower::passed_as`]).
+//! The convention of 64-bit Windows, which `extern "win64"` names on any
+//! x86-64 platform, gives each argument the register of its position and
+//! has none for more than eight bytes ([`Lower::by_win64`]).
 //! One of at most 16 bytes states its eightbytes' x86-64 psABI classes by
 //! rustc's `classify` over the checked layout: struct fields, union
 //! members and every enum variant overlay at their offsets, INTEGER
@@ -34,13 +37,11 @@ use super::func::Frame;
 use super::{LResult, Lower, Native};
 use crate::bodies::Term as BodyTerm;
 use crate::configuration::{Platform, Processor};
-use crate::lowered::{Classes, Element, ObjAbi, Operand, Ty};
+use crate::lowered::{Classes, Element, ObjAbi, Operand, Style, Ty};
 use crate::names::NONE;
-use crate::types::ty::{TyId, TyKind};
+use crate::types::ty::{Conv, TyId, TyKind};
 
 pub const PROFILE_STRUCT: &str = "C aggregate ABI profile requires a repr(C) scalar-field struct";
-const MICROSOFT_CONVENTION: &str =
-    "functions of the Microsoft x64 calling convention are not supported by the backend";
 /// A SIMD vector of another size or alignment at a C boundary.
 pub const SIMD_BOUNDARY: &str =
     "C SIMD boundary requires a naturally aligned 128-, 256- or 512-bit vector";
@@ -59,6 +60,47 @@ const NEEDS_SIMD128: [&str; 2] = [
     "this function definition requires the `simd128` target feature, which is not enabled",
     "this function call requires the `simd128` target feature, which is not enabled in the caller",
 ];
+
+/// How the values of a signature cross to the other side.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Abi {
+    /// As those of Rust's functions do.
+    #[default]
+    Rust,
+    /// By the platform's C convention.
+    C,
+    /// By C's on 64-bit Windows.
+    Win64,
+}
+
+impl Abi {
+    /// What functions of convention `conv` use on `platform`.
+    pub fn of(conv: Conv, platform: Platform) -> Abi {
+        match conv {
+            _ if conv.is_rust() => Abi::Rust,
+            _ if conv.is_win64(platform) => Abi::Win64,
+            _ => Abi::C,
+        }
+    }
+
+    pub fn is_c(self) -> bool {
+        self != Abi::Rust
+    }
+
+    /// That of a function with this, `variadic` or not.
+    pub fn style(self, variadic: bool) -> Style {
+        let win64 = self == Abi::Win64;
+        Style { variadic, win64 }
+    }
+}
+
+/// What a value of one scalar or vector register is, whichever wrappers of
+/// Rust's representation are around it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Single {
+    Float,
+    Vector,
+}
 
 /// What an aggregate's members are, for the conventions that ask it.
 #[derive(Clone, Copy)]
@@ -100,8 +142,9 @@ impl Members {
 pub(super) type CRepr = Result<(Repr, Classes), &'static str>;
 
 impl Lower<'_> {
-    /// How C-ABI parameter or result type `t` travels.
-    pub(super) fn c_repr(&mut self, t: TyId) -> CRepr {
+    /// How a value of type `t` travels by C's convention, but for what
+    /// [`Lower::c_param`] says of a parameter.
+    fn c_repr(&mut self, t: TyId) -> CRepr {
         if let Some(&known) = self.c_reprs.get(&t) {
             return known;
         }
@@ -110,20 +153,149 @@ impl Lower<'_> {
         found
     }
 
-    /// The boundary of signature member `t`: the C convention's when
-    /// `c`, an error at `node` outside its profile.
+    /// How a result of type `t` travels by convention `abi`, one of C's.
+    pub(super) fn c_result(&mut self, t: TyId, abi: Abi) -> CRepr {
+        let found = self.c_repr(t)?;
+        Ok(match abi {
+            Abi::Win64 => self.by_win64(t, found, true),
+            _ => found,
+        })
+    }
+
+    /// How a parameter of type `t` travels by convention `abi`, one of C's.
+    pub(super) fn c_param(&mut self, t: TyId, abi: Abi) -> CRepr {
+        let found = self.c_repr(t)?;
+        Ok(match abi {
+            Abi::Win64 => self.by_win64(t, found, false),
+            _ => self.passed_as(t, found),
+        })
+    }
+
+    /// How the C convention of 64-bit Windows passes a value of type `t`,
+    /// or returns it, that System V's passes as `found`, as rustc has it.
+    ///
+    /// An object of one, two, four or eight bytes is an integer whatever
+    /// its members are. Any other is passed by the address of a copy and
+    /// returned in memory. Floats and vectors have their registers only by
+    /// themselves, and a vector or an `i128` only as a result: a vector
+    /// register either way.
+    fn by_win64(&self, t: TyId, found: (Repr, Classes), result: bool) -> (Repr, Classes) {
+        let object = |size, align, classes| {
+            let abi = None;
+            (Repr::Obj { size, align, abi }, classes)
+        };
+        match found.0 {
+            Repr::Zero if !result && self.zero_of_c(t) => (Repr::Zero, Classes::INDIRECT),
+            Repr::Scalar(Ty::I128)
+            | Repr::Obj {
+                abi: Some(Ty::I128),
+                ..
+            } => {
+                let vector = Classes::of(&[Classes::SSE, Classes::SSEUP]);
+                object(16, 16, if result { vector } else { Classes::INDIRECT })
+            }
+            Repr::Obj {
+                size,
+                align,
+                abi: None,
+            } => match (self.single(t), size) {
+                (Some(Single::Vector), _) if result => found,
+                (Some(Single::Float), _) => object(size, align, Classes::of(&[Classes::SSE])),
+                (None, 1 | 2 | 4 | 8) => object(size, align, Classes::of(&[Classes::INTEGER])),
+                _ if result => object(size, align, Classes::MEMORY),
+                _ => object(size, align, Classes::INDIRECT),
+            },
+            _ => found,
+        }
+    }
+
+    /// Whether zero-sized `t` is C's to pass, which on Windows is by an
+    /// address: a `repr(C)` aggregate, a transparent wrapper of one or an
+    /// array of them.
+    fn zero_of_c(&self, mut t: TyId) -> bool {
+        let adts = &self.typed.adts;
+        loop {
+            if let TyKind::Array {
+                elem,
+                len_lo,
+                len_hi,
+            } = self.typed.types.kind(t)
+            {
+                if (len_lo, len_hi) == (0, 0) {
+                    return false;
+                }
+                t = elem;
+                continue;
+            }
+            let Some(adt) = adts.of_ty(&self.typed.types, t) else {
+                return false;
+            };
+            let a = &adts.adts[adt as usize];
+            if a.repr.c || !a.repr.transparent || a.is_enum {
+                return a.repr.c;
+            }
+            let fields = adts.variant_fields(a.first);
+            match fields.iter().find(|f| self.zero_of_c(f.ty)) {
+                Some(field) => t = field.ty,
+                None => return false,
+            }
+        }
+    }
+
+    /// The register that object `t` has where nothing but a value of its
+    /// own kind is in one: a float's or a vector's, by itself or as the
+    /// only field with a size in a struct whose layout is Rust's.
+    fn single(&self, mut t: TyId) -> Option<Single> {
+        let adts = &self.typed.adts;
+        let size = self.typed.layouts.get(t).size;
+        loop {
+            match self.native_of(t) {
+                Native::Scalar(Ty::F32 | Ty::F64) => return Some(Single::Float),
+                Native::Scalar(_) | Native::Zero => return None,
+                Native::Other => {}
+            }
+            let sized = |t: &TyId| self.typed.layouts.get(*t).size != 0;
+            let mut fields = match self.typed.types.kind(t) {
+                TyKind::Prim(_) if size == 2 => return Some(Single::Float),
+                TyKind::Prim(_) if size == 16 => return Some(Single::Vector),
+                TyKind::Adt { .. } => {
+                    let a = &adts.adts[adts.of_ty(&self.typed.types, t)? as usize];
+                    if a.repr.simd {
+                        return Some(Single::Vector);
+                    }
+                    if a.repr.c || a.is_enum || a.is_union && !a.repr.transparent {
+                        return None;
+                    }
+                    let fields = adts.variant_fields(a.first).iter().map(|f| f.ty);
+                    fields.filter(sized).collect::<Vec<_>>()
+                }
+                TyKind::Tuple(_) | TyKind::Closure { .. } => {
+                    let parts = self.typed.types.product(t).iter().copied();
+                    parts.filter(sized).collect()
+                }
+                _ => return None,
+            };
+            t = fields.pop().filter(|_| fields.is_empty())?;
+            if self.typed.layouts.get(t).size != size {
+                return None;
+            }
+        }
+    }
+
+    /// The boundary of result `t` by convention `abi`, an error at `node`
+    /// outside the profile of C's.
     pub(super) fn sig_repr(
         &mut self,
         frame: Frame,
         t: TyId,
         node: u32,
-        c: bool,
+        abi: Abi,
     ) -> LResult<(Repr, Classes)> {
-        if !c {
+        if abi == Abi::Rust {
             return Ok((self.repr_at(frame, t, node)?, Classes::UNSTATED));
         }
         let found = self
-            .c_repr(t)
+            .c_result(t, abi)
             .map_err(|message| self.error(frame, node, message))?;
         self.c_registers(frame, node, found.1)?;
         Ok(found)
@@ -182,17 +354,22 @@ impl Lower<'_> {
         false
     }
 
-    /// [`Lower::sig_repr`] of a parameter, which may be passed by address.
+    /// [`Lower::sig_repr`] of a parameter, which may be passed by address:
+    /// rustc asks for the registers of a vector all the same.
     #[inline]
     pub(super) fn sig_param(
         &mut self,
         frame: Frame,
         t: TyId,
         node: u32,
-        c: bool,
+        abi: Abi,
     ) -> LResult<(Repr, Classes)> {
-        let found = self.sig_repr(frame, t, node, c)?;
-        Ok(if c { self.passed_as(t, found) } else { found })
+        let found = self.sig_repr(frame, t, node, abi)?;
+        if abi == Abi::Rust {
+            return Ok(found);
+        }
+        self.c_param(t, abi)
+            .map_err(|message| self.error(frame, node, message))
     }
 
     /// How a parameter of type `t` travels whose value travels as `found`:
@@ -219,18 +396,9 @@ impl Lower<'_> {
     /// Checks C signature `sig`'s parameters, then its result.
     pub(super) fn c_signature(&mut self, sig: TyId) -> Result<(), &'static str> {
         let sig = self.typed.settled_signature(sig);
-        let TyKind::Function {
-            params,
-            result,
-            c_abi,
-            ..
-        } = self.typed.types.kind(sig)
-        else {
+        let TyKind::Function { params, result, .. } = self.typed.types.kind(sig) else {
             return Ok(());
         };
-        if c_abi.is_microsoft(self.platform) {
-            return Err(MICROSOFT_CONVENTION);
-        }
         for &param in self.typed.types.list(params) {
             self.c_repr(param)?;
         }

@@ -26,7 +26,7 @@ use crate::configuration::Platform;
 use crate::literal::{FloatTy, IntTy};
 use crate::lowered::{
     BinOp, CallAbi, Classes, ConvOp, Element, Function, Inst, ObjAbi, Operand, Pred, SOFT_KERNELS,
-    SYM_SOFT, Soft, Sym, Ty,
+    SYM_SOFT, Soft, Style, Sym, Ty,
 };
 use crate::names::NONE;
 use crate::syntax::BinOp as Op;
@@ -462,7 +462,7 @@ impl Lower<'_> {
         let facts = CallAbi {
             ret: Some(abi),
             objs: self.p.abi_objs.len() as u32,
-            variadic: false,
+            style: Style::default(),
             fixed: args.len() as u32,
             tails: (tails, tails),
         };
@@ -556,7 +556,7 @@ impl Lower<'_> {
             abi: u32::MAX,
             weak: false,
         });
-        self.record_fn_abi(objs, boundary(self.platform, result), false);
+        self.record_fn_abi(objs, boundary(self.platform, result), Style::default());
     }
 }
 

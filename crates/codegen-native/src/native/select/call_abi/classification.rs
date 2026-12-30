@@ -8,7 +8,7 @@ use crate::ir_symbol_model_h::{
 };
 use crate::lowir_object_classes_h::sysv_object_result_in_memory;
 use crate::lowir_types_h::{Type, TypeKind, data_alignment};
-use crate::mir_h::{RAX, RCX, RDX, Reg, XMM0, kArgGprs, kNoReg};
+use crate::mir_h::{R8, R9, RAX, RCX, RDX, Reg, XMM0, kArgGprs, kNoReg};
 
 // The source functions can throw either bad_alloc or BackendError. Keep their
 // identities distinct through Rust's explicit exception propagation.
@@ -350,6 +350,7 @@ pub fn classify_call(
     layout: &mut CallLayout,
 ) -> Result<(), Error> {
     layout.sret = false;
+    layout.win64 = false;
     layout.args.clear();
     layout.parts.clear();
     layout.stack_bytes = 0;
@@ -426,6 +427,66 @@ pub fn classify_call(
             layout,
         ));
     }
+    Ok(())
+}
+
+/// The bytes above the return address where a function of Windows' may keep
+/// the arguments that it got in registers.
+pub const kWin64HomeBytes: u32 = 32;
+const kWin64Gprs: [Reg; 4] = [RCX, RDX, R8, R9];
+
+/// A call by C's convention on 64-bit Windows, where an argument's place is
+/// its position: each of the first four has the general or the vector
+/// register of that number, a further one the eight bytes of the stack that
+/// follow those of its predecessor. The address of a result in memory is the
+/// first argument. A variadic float is in both registers.
+pub fn classify_win64_call(
+    params: &[Type],
+    classes: &[u8],
+    named: u32,
+    result: Type,
+    result_classes: u8,
+    layout: &mut CallLayout,
+) -> Result<(), Error> {
+    classify_call(&[], None, 0, 0, result, result_classes, layout)?;
+    layout.win64 = true;
+    let vector =
+        |classes: u8| object_vector_bytes(classes) != 0 || eightbyte_class(classes, 0) == EB_SSE;
+    if result.is_object() && !vector(result_classes) && !matches!(result.bytes(), 1 | 2 | 4 | 8) {
+        layout.result = ArgClass::Memory;
+        layout.results.clear();
+        layout.sret = true;
+    }
+    let mut stack = kWin64HomeBytes;
+    let first = u32::from(layout.sret);
+    for (i, (&ty, &class)) in params.iter().zip(classes).enumerate() {
+        let at = i + first as usize;
+        let bytes = value_bytes(ty)?;
+        let float = match ty.is_object() {
+            true => vector(class),
+            false => ty.is_float(),
+        };
+        let mut arg = ArgLayout {
+            cls: if float { ArgClass::Xmm } else { ArgClass::Gpr },
+            first_part: layout.parts.len() as u32,
+            part_count: 1,
+        };
+        if at >= kWin64Gprs.len() {
+            arg.cls = ArgClass::Memory;
+            add_part(layout, kNoReg, stack as i32, 0, bytes)?;
+            stack += 8;
+        } else {
+            if float {
+                add_part(layout, XMM0 + at as Reg, 0, 0, bytes)?;
+            }
+            if !float || i as u32 >= named {
+                add_part(layout, kWin64Gprs[at], 0, 0, bytes)?;
+            }
+            arg.part_count = layout.parts.len() as u32 - arg.first_part;
+        }
+        vector::push(&mut layout.args, arg)?;
+    }
+    layout.stack_bytes = stack;
     Ok(())
 }
 

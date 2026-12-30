@@ -6,9 +6,9 @@ use crate::configuration::Platform;
 /// also with a variadic tail after its fixed parameters (only a foreign
 /// declaration or a pointer type has one). `"C-unwind"`, `"sysv64"`,
 /// `"system"` and `"cdecl"` and their unwinding forms are distinct type
-/// identities that lower as C's on Linux: panics abort. `"win64"` is a
-/// type as well, whose functions the backend has no convention for, and
-/// on x86-64 so is `"efiapi"` ([`Conv::is_microsoft`]). Functions of
+/// identities that lower as C's on Linux: panics abort. `"win64"` passes
+/// its arguments as C's does on 64-bit Windows, and on x86-64 so does
+/// `"efiapi"` ([`Conv::is_win64`]). Functions of
 /// `"custom"` are assembly's to call ([`super::customconv`]). The
 /// discriminant is the metadata byte.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -108,9 +108,9 @@ impl Conv {
         !matches!(self, Conv::RustCall | Conv::Custom) && !self.is_variadic()
     }
 
-    /// Whether functions of this convention pass their arguments as
-    /// Microsoft's x64 convention does.
-    pub fn is_microsoft(self, platform: Platform) -> bool {
+    /// Whether functions of this convention pass their arguments as C's do
+    /// on 64-bit Windows.
+    pub fn is_win64(self, platform: Platform) -> bool {
         platform.is_x86()
             && matches!(
                 self,

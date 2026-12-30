@@ -1,6 +1,6 @@
 pub use super::lowir_argument_facts_cpp::{
     valid_aggregate_shape, valid_object_classes, valid_parameter_shape, valid_this_return,
-    validate_argument_facts,
+    validate_argument_facts, win64_problem,
 };
 use super::lowir_types_h::{Type, TypeKind, integer_bits};
 pub fn object_classes_bytes(r#type: Type) -> u64 {

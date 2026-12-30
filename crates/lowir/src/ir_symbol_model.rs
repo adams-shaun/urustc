@@ -133,6 +133,17 @@ pub const CAM_FIXED: CallArityMode = CallArityMode(0);
 
 pub const CAM_VARIADIC: CallArityMode = CallArityMode(1);
 
+/// The registers and stack by which a function and its callers meet.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct CallConvention(pub u8);
+
+/// That of C on the target.
+pub const CCV_DEFAULT: CallConvention = CallConvention(0);
+
+/// That of C on 64-bit Windows, on any x86-64 target.
+pub const CCV_WIN64: CallConvention = CallConvention(1);
+
 /// Fixed-underlying C++ byte enum; unnamed byte values remain representable.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -274,6 +285,7 @@ impl MetadataKey {
     pub const NoBuiltin: Self = Self(34);
     pub const Avx2: Self = Self(35);
     pub const Below: Self = Self(36);
+    pub const Convention: Self = Self(37);
 }
 
 pub const kSymbolRoleCount: u32 = SR_XSTATE_QUERY.0 as u32 + 1;
@@ -285,6 +297,8 @@ pub const kSymbolBindingModeCount: u32 = SBM_WEAK.0 as u32 + 1;
 pub const kGlobalStorageModeCount: u32 = GSM_METADATA_STRINGS.0 as u32 + 1;
 
 pub const kCallArityModeCount: u32 = CAM_VARIADIC.0 as u32 + 1;
+
+pub const kCallConventionCount: u32 = CCV_WIN64.0 as u32 + 1;
 
 pub const kCallEffectsModeCount: u32 = CFXM_READONLY.0 as u32 + 1;
 
@@ -300,7 +314,7 @@ pub const kIndexProjectionKindCount: u32 = IPK_FIELD.0 as u32 + 1;
 
 pub const kEightbyteClassCount: u32 = EB_SSEUP.0 as u32 + 1;
 
-pub const kMetadataKeyCount: u32 = MetadataKey::Below.0 as u32 + 1;
+pub const kMetadataKeyCount: u32 = MetadataKey::Convention.0 as u32 + 1;
 
 pub fn spelling_SymbolRole(value: SymbolRole) -> &'static CStr {
     static kRoles: [&CStr; kSymbolRoleCount as usize] = [
@@ -365,6 +379,11 @@ pub fn spelling_GlobalStorageMode(value: GlobalStorageMode) -> &'static CStr {
 pub fn spelling_CallArityMode(value: CallArityMode) -> &'static CStr {
     static kArities: [&CStr; kCallArityModeCount as usize] = [c"", c"variadic"];
     kArities[value.0 as usize]
+}
+
+pub fn spelling_CallConvention(value: CallConvention) -> &'static CStr {
+    static kConventions: [&CStr; kCallConventionCount as usize] = [c"", c"win64"];
+    kConventions[value.0 as usize]
 }
 
 pub fn spelling_CallEffectsMode(value: CallEffectsMode) -> &'static CStr {
@@ -450,6 +469,7 @@ pub fn spelling_MetadataKey(value: MetadataKey) -> &'static CStr {
         c"no_builtin",
         c"avx2",
         c"below",
+        c"convention",
     ];
     kKeys[value.0 as usize]
 }
@@ -504,6 +524,13 @@ detail::spelling_parser!(
     spelling_CallArityMode,
     1,
     kCallArityModeCount
+);
+detail::spelling_parser!(
+    from_spelling_CallConvention,
+    CallConvention,
+    spelling_CallConvention,
+    1,
+    kCallConventionCount
 );
 detail::spelling_parser!(
     from_spelling_CallEffectsMode,
@@ -605,7 +632,9 @@ pub fn eightbyte_class(classes: u8, eightbyte: u32) -> EightbyteClass {
 }
 
 pub fn is_boundary_key(key: MetadataKey) -> bool {
-    key <= MetadataKey::ResultShape || key == MetadataKey::ThisReturn
+    key <= MetadataKey::ResultShape
+        || key == MetadataKey::ThisReturn
+        || key == MetadataKey::Convention
 }
 pub fn is_symbol_key(key: MetadataKey) -> bool {
     (key >= MetadataKey::Storage && key <= MetadataKey::Cold)
@@ -800,6 +829,7 @@ impl Default for SymbolFacts {
 #[derive(Clone, Copy, Debug)]
 pub struct FunctionBoundaryMetadata {
     pub arity: CallArityMode,
+    pub convention: CallConvention,
     pub effects: CallEffectsMode,
     pub unwind: CallUnwindMode,
     pub returns: CallReturnMode,
@@ -813,6 +843,7 @@ impl Default for FunctionBoundaryMetadata {
     fn default() -> Self {
         Self {
             arity: CAM_FIXED,
+            convention: CCV_DEFAULT,
             effects: CFXM_DEFAULT,
             unwind: CUM_DEFAULT,
             returns: CRM_DEFAULT,

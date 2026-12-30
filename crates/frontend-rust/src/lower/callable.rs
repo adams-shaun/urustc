@@ -15,8 +15,9 @@
 //! ([`Lower::foreign_target`]).
 
 use super::aggr::Repr;
+use super::cabi::Abi;
 use super::{LResult, Lower, UNSUPPORTED};
-use crate::lowered::{CallAbi, Classes, Inst, Operand, SYM_VIRTUAL, Sym, Term, Ty};
+use crate::lowered::{CallAbi, Classes, Inst, Operand, SYM_VIRTUAL, Style, Sym, Term, Ty};
 use crate::names::NONE;
 use crate::types::ty::{List, TyId, TyKind};
 
@@ -225,7 +226,8 @@ impl Lower<'_> {
         if conv.is_c() {
             self.c_signature(own)
                 .map_err(|message| super::LowerError::new(0, 0, message))?;
-            let ret = self.foreign_target(callee, signature_of, env + 1)?;
+            let abi = Abi::of(conv, self.platform);
+            let ret = self.foreign_target(callee, signature_of, env + 1, abi)?;
             self.finish(SYM_VIRTUAL + n, first, count, ret, false, false);
             return Ok(());
         }
@@ -288,16 +290,20 @@ impl Lower<'_> {
         callee: Operand,
         (params, result): (List, TyId),
         mut at: u32,
+        abi: Abi,
     ) -> LResult<Ty> {
         let refused = |message| super::LowerError::new(0, 0, message);
         let mut passed = Vec::new();
         let mut boundaries = Vec::new();
         for &t in self.typed.types.list(params) {
             let given = self.repr(t).ok_or_else(|| refused(UNSUPPORTED))?;
-            let found = self.c_repr(t).map_err(refused)?;
-            let boundary = self.passed_as(t, found);
+            let boundary = self.c_param(t, abi).map_err(refused)?;
             boundaries.push(boundary);
             if given.abi().is_none() {
+                if boundary.1 == Classes::INDIRECT {
+                    let slot = self.obj_slot(1, self.typed.layouts.get(t).align);
+                    passed.push(self.slot_addr(slot));
+                }
                 continue;
             }
             let param = Operand::Param(at);
@@ -342,14 +348,15 @@ impl Lower<'_> {
         self.p.args.extend(passed);
         let call = self.call_site(callee, count, sig, false);
         let wanted = self.repr(result).ok_or_else(|| refused(UNSUPPORTED))?;
-        let boundary = self.c_repr(result).map_err(refused)?;
+        let boundary = self.c_result(result, abi).map_err(refused)?;
         let whole = Self::obj_abi(boundary);
-        if whole.is_some() || self.p.abi_objs.len() as u32 > objs {
+        let style = abi.style(false);
+        if whole.is_some() || self.p.abi_objs.len() as u32 > objs || style != Style::default() {
             let tails = self.p.tails.len() as u32;
             let facts = CallAbi {
                 ret: whole,
                 objs,
-                variadic: false,
+                style,
                 fixed: count,
                 tails: (tails, tails),
             };
@@ -378,11 +385,16 @@ impl Lower<'_> {
             Operand::Temp(dst)
         } else {
             let to = match (wanted, wanted.out_pointer()) {
-                (Repr::Obj { size, align, .. }, false) => {
+                (_, true) => Operand::Param(0),
+                (Repr::Obj { size, align, .. }, _) => {
                     let slot = self.obj_slot(size, align);
                     self.slot_addr(slot)
                 }
-                _ => Operand::Param(0),
+                _ => {
+                    let layout = *self.typed.layouts.get(result);
+                    let slot = self.obj_slot(layout.size, layout.align);
+                    self.slot_addr(slot)
+                }
             };
             match whole {
                 Some(obj) => {
@@ -413,16 +425,17 @@ impl Lower<'_> {
         Ok(ty)
     }
 
-    /// The address of an object that Rust's convention passes as `param`:
-    /// its own, or that of a slot for the scalar it travels as.
+    /// The address of a value that Rust's convention passes as `param`:
+    /// its own, or that of a slot for the scalar it is or travels as.
     fn received(&mut self, given: Repr, param: Operand) -> Operand {
-        let Repr::Obj {
-            size,
-            align,
-            abi: Some(ty),
-        } = given
-        else {
-            return param;
+        let (size, align, ty) = match given {
+            Repr::Obj {
+                abi: Some(ty),
+                size,
+                align,
+            } => (size, align, ty),
+            Repr::Scalar(ty @ Ty::I128) => (16, 16, ty),
+            _ => return param,
         };
         let slot = self.obj_slot(size, align);
         self.emit(Inst::Store {

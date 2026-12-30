@@ -280,7 +280,7 @@ impl Lower<'_> {
                     agreed &= whole.is_some() && returned.is_none_or(|l| Some(l) == whole);
                     returned = whole;
                 }
-                (Term::Return(v), None) if !self.f.c_abi => {
+                (Term::Return(v), None) if !self.f.abi.is_c() => {
                     self.plan_loaded(frame, &span, v, &mut plan);
                 }
                 _ => {}
@@ -901,7 +901,7 @@ impl Lower<'_> {
     pub(super) fn param_object(&self, local: crate::bodies::Local, param: &mut u32) -> Option<u32> {
         if !self.f.direct.on
             || !self.whole_graph()
-            || self.f.c_abi
+            || self.f.abi.is_c()
             || !matches!(local.role, Role::Parameter(_))
         {
             return None;

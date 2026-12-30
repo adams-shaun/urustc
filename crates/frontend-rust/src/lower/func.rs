@@ -9,11 +9,12 @@
 //! demanded when a call or a reification names it.
 
 use super::aggr::Repr;
+use super::cabi::Abi;
 use super::{LResult, Lower, LowerError, Native, UNSUPPORTED, native};
 use crate::bodies::{BodyKind, Place, Role, Rvalue, StmtKind, Term as BodyTerm};
 use crate::configuration::Platform;
 use crate::literal::FloatTy;
-use crate::lowered::{CallSite, Classes, Inst, LitKind, Operand, TailFact, Term, Ty};
+use crate::lowered::{CallSite, Classes, Inst, LitKind, Operand, Style, TailFact, Term, Ty};
 use crate::names::NONE;
 use crate::syntax::NodeId;
 use crate::types::layout::{ADDRESS_TAG, Layout, TOO_BIG};
@@ -100,9 +101,9 @@ pub struct Scratch {
     pub flag_base: u32,
     /// Whether a glue procedure is being emitted.
     pub in_glue: bool,
-    /// Whether the body has a C-ABI signature, and its object call
+    /// The convention of the body's signature, and its object call
     /// results so far ([`super::cabi`]).
-    pub c_abi: bool,
+    pub abi: Abi,
     pub c_objs: u32,
     /// The role of a variadic body's argument list.
     pub variadic: Option<Role>,
@@ -244,22 +245,19 @@ impl Lower<'_> {
         else {
             unreachable!("a function body has a function signature");
         };
-        let c_abi = conv.is_c();
+        let abi = Abi::of(conv, self.platform);
         // A C-ABI body passes its objects whole.
-        self.f.c_abi = c_abi;
+        let c_abi = abi.is_c();
+        self.f.abi = abi;
         let tail = Role::Parameter(self.typed.types.list(list).len() as u32);
         self.f.variadic = conv.is_variadic().then_some(tail);
-        if conv.is_microsoft(self.platform) {
-            self.c_signature(signature)
-                .map_err(|message| LowerError::new(record.source.0, 0, message))?;
-        }
         // Under `--panic=unwind` a Rust or unwinding C body unwinds
         // through its callers, unless its attribute says that it does not.
         let unwinds = self.unwind
             && (conv.is_rust() || conv.unwinds())
             && (record.closure != NONE || !self.states_no_unwind(record.def));
         let objs = self.p.abi_objs.len() as u32;
-        let boundary = self.sig_repr(frame, result, record.source.1, c_abi)?;
+        let boundary = self.sig_repr(frame, result, record.source.1, abi)?;
         let result_repr = boundary.0;
         let ret_obj = Self::obj_abi(boundary).filter(|_| c_abi);
         if result_repr.out_pointer() && !c_abi {
@@ -270,7 +268,7 @@ impl Lower<'_> {
         self.f.omit_env =
             record.closure != NONE && inputs.first().is_some_and(|&env| self.env_omitted(env));
         for &param in &inputs[usize::from(self.f.omit_env)..] {
-            let boundary = self.sig_param(frame, param, record.source.1, c_abi)?;
+            let boundary = self.sig_param(frame, param, record.source.1, abi)?;
             if !c_abi {
                 self.state_param(param, boundary.0);
             }
@@ -305,8 +303,13 @@ impl Lower<'_> {
         self.reset_values(values.len(), projections.len());
         // A naked function is its declaration and its block's assembly
         // function.
-        let abi = (objs, ret_obj, conv.is_variadic());
-        if self.naked_body(frame, at, (params, param_count, ret), abi)? {
+        let style = abi.style(conv.is_variadic());
+        if self.naked_body(
+            frame,
+            at,
+            (params, param_count, ret),
+            (objs, ret_obj, style),
+        )? {
             return Ok(());
         }
         let mut visited = std::mem::take(&mut self.f.visited);
@@ -352,7 +355,7 @@ impl Lower<'_> {
             noreturn,
             false,
         );
-        self.record_fn_abi(objs, ret_obj, conv.is_variadic());
+        self.record_fn_abi(objs, ret_obj, style);
         Ok(())
     }
 
@@ -592,6 +595,7 @@ impl Lower<'_> {
                 self.p.types.push(Ty::Obj);
                 self.p.abi_objs.push(obj);
             }
+            _ if classes == Classes::INDIRECT => self.p.types.push(Ty::Ptr),
             _ => {
                 if let Some(ty) = repr.abi() {
                     self.p.types.push(ty);
@@ -601,23 +605,21 @@ impl Lower<'_> {
     }
 
     /// Records the last function's C-ABI facts when it has objects at
-    /// its boundary or is variadic: its object parameters from
+    /// its boundary or a style of its own: its object parameters from
     /// `abi_objs[objs]` and object result.
     pub(super) fn record_fn_abi(
         &mut self,
         objs: u32,
         ret: Option<crate::lowered::ObjAbi>,
-        variadic: bool,
+        style: Style,
     ) {
-        if self.p.abi_objs.len() as u32 == objs && ret.is_none() && !variadic {
+        if self.p.abi_objs.len() as u32 == objs && ret.is_none() && style == Style::default() {
             return;
         }
         let at = self.p.fn_abis.len() as u32;
-        self.p.fn_abis.push(crate::lowered::FnAbi {
-            objs,
-            ret,
-            variadic,
-        });
+        self.p
+            .fn_abis
+            .push(crate::lowered::FnAbi { objs, ret, style });
         if let Some(f) = self.p.functions.last_mut() {
             f.abi = at;
         }
@@ -1066,13 +1068,20 @@ impl Lower<'_> {
     /// Each sized parameter's native value enters its slot: a scalar or
     /// tag-only enum by a store, an object passed by address by a copy.
     fn prologue(&mut self, frame: Frame) -> LResult<()> {
-        let c_abi = self.f.c_abi;
-        let result = self.sig_repr(frame, frame.result, 0, c_abi)?.0;
-        let mut param = u32::from(result.out_pointer() && !c_abi);
+        let abi = self.f.abi;
+        let result = self.sig_repr(frame, frame.result, 0, abi)?.0;
+        let mut param = u32::from(result.out_pointer() && !abi.is_c());
         for local in 0..self.f.local_slots.len() {
             let slot = self.f.local_slots[local];
             let l = self.b.locals[frame.locals + local];
-            if !matches!(l.role, Role::Parameter(_)) || slot == NONE {
+            if !matches!(l.role, Role::Parameter(_)) {
+                continue;
+            }
+            // (Nothing has no slot, though Windows passes some by address.)
+            if slot == NONE {
+                let nothing = abi == Abi::Win64
+                    && self.sig_param(frame, l.ty, l.source, abi)?.1 == Classes::INDIRECT;
+                param += u32::from(nothing);
                 continue;
             }
             // The caller passes a variadic tail's arguments, no list.
@@ -1090,8 +1099,17 @@ impl Lower<'_> {
                 param += 1;
                 continue;
             }
-            match self.sig_param(frame, l.ty, l.source, c_abi)?.0 {
+            let (repr, classes) = self.sig_param(frame, l.ty, l.source, abi)?;
+            match repr {
                 Repr::Zero => continue,
+                // (A scalar has no register of its own on Windows.)
+                Repr::Obj { abi: None, .. }
+                    if let Some(Repr::Scalar(ty)) = self.repr(l.ty)
+                        && classes == Classes::INDIRECT =>
+                {
+                    let value = self.load_whole(l.ty, ty, Operand::Param(param));
+                    self.emit(Inst::Store { ty, value, slot });
+                }
                 Repr::Scalar(ty) | Repr::Obj { abi: Some(ty), .. } => self.emit(Inst::Store {
                     ty,
                     value: Operand::Param(param),
@@ -1120,11 +1138,21 @@ impl Lower<'_> {
     /// A return: a scalar, a tag-only enum's tag, or a copy of the value
     /// through the hidden output pointer.
     fn return_term(&mut self, frame: Frame, value: u32, node: u32) -> LResult<Term> {
-        let c_abi = self.f.c_abi;
-        Ok(match self.sig_repr(frame, frame.result, node, c_abi)?.0 {
+        let abi = self.f.abi;
+        Ok(match self.sig_repr(frame, frame.result, node, abi)?.0 {
             Repr::Zero => Term::ReturnVoid,
             // A C object result is returned whole from its slot.
-            Repr::Obj { abi: None, .. } if c_abi => {
+            Repr::Obj { size, align, .. }
+                if let Some(Repr::Scalar(ty)) = self.repr(frame.result)
+                    && abi == Abi::Win64 =>
+            {
+                let value = self.operand(frame, value, node)?;
+                let slot = self.obj_slot(size, align);
+                self.emit(Inst::Store { ty, value, slot });
+                let value = Operand::Slot(slot);
+                Term::Return { ty: Ty::Obj, value }
+            }
+            Repr::Obj { abi: None, .. } if abi.is_c() => {
                 let slot = self.f.val_slots[value as usize];
                 Term::Return {
                     ty: Ty::Obj,
@@ -1268,13 +1296,7 @@ impl Lower<'_> {
 
     /// Passes call argument value `arg`: a scalar, an object's ABI
     /// scalar or its address; a zero-sized one occupies no parameter.
-    pub(super) fn push_arg(
-        &mut self,
-        frame: Frame,
-        arg: u32,
-        node: u32,
-        c_abi: bool,
-    ) -> LResult<()> {
+    pub(super) fn push_arg(&mut self, frame: Frame, arg: u32, node: u32, abi: Abi) -> LResult<()> {
         let (t, operand) = self.val(frame, arg);
         // A by-value object is passed by its wide pointer's address, as
         // the object call shim takes it.
@@ -1287,9 +1309,26 @@ impl Lower<'_> {
             self.p.args.push(Operand::Temp(dst));
             return Ok(());
         }
-        let (repr, classes) = self.sig_param(frame, t, node, c_abi)?;
+        let c_abi = abi.is_c();
+        let (repr, classes) = self.sig_param(frame, t, node, abi)?;
         match repr {
+            Repr::Zero if classes == Classes::INDIRECT => {
+                let slot = self.obj_slot(1, self.typed.layouts.get(t).align);
+                let address = self.slot_addr(slot);
+                self.p.args.push(address);
+            }
             Repr::Zero => {}
+            // A scalar that is passed by address, of a copy.
+            Repr::Obj { size, align, .. }
+                if let Some(Repr::Scalar(ty)) = self.repr(t)
+                    && classes == Classes::INDIRECT =>
+            {
+                let value = operand.ok_or_else(|| self.error(frame, node, UNSUPPORTED))?;
+                let slot = self.obj_slot(size, align);
+                self.emit(Inst::Store { ty, value, slot });
+                let address = self.slot_addr(slot);
+                self.p.args.push(address);
+            }
             Repr::Scalar(_) => {
                 let operand = operand.ok_or_else(|| self.error(frame, node, UNSUPPORTED))?;
                 self.p.args.push(operand);
@@ -1318,13 +1357,19 @@ impl Lower<'_> {
     /// Passes a variadic tail argument under C's convention: a
     /// zero-sized one is dropped, an object's classes are the call's at
     /// its position.
-    fn push_tail(&mut self, frame: Frame, arg: u32, node: u32, start: usize) -> LResult<()> {
+    fn push_tail(
+        &mut self,
+        frame: Frame,
+        arg: u32,
+        node: u32,
+        (abi, start): (Abi, usize),
+    ) -> LResult<()> {
         let t = self.val(frame, arg).0;
-        // Any zero-sized value is dropped (a captureless closure too).
-        if self.typed.layouts.get(t).size == 0 {
+        let (repr, classes) = self.sig_param(frame, t, node, abi)?;
+        // Any other zero-sized value is dropped (a captureless closure too).
+        if self.typed.layouts.get(t).size == 0 && classes != Classes::INDIRECT {
             return Ok(());
         }
-        let (repr, classes) = self.sig_param(frame, t, node, true)?;
         let at = self.p.args.len();
         match repr {
             Repr::Obj { abi: None, .. } if classes != Classes::INDIRECT => {
@@ -1342,7 +1387,7 @@ impl Lower<'_> {
             }
             _ => {}
         }
-        self.push_arg(frame, arg, node, true)
+        self.push_arg(frame, arg, node, abi)
     }
 
     /// Copies each constant scalar of a variadic tail into a temporary
@@ -1587,7 +1632,8 @@ impl Lower<'_> {
         // borrows its callee: the item or pointer behind the references.
         let (callee_ty, borrows) = self.callee_referent(frame, callee);
         let (conv, own) = self.called_conv(signature, callee_ty);
-        let c_abi = conv.is_c();
+        let abi = Abi::of(conv, self.platform);
+        let c_abi = abi.is_c();
         // A C-ABI signature is in the C profile.
         if c_abi {
             self.c_signature(own)
@@ -1675,7 +1721,7 @@ impl Lower<'_> {
                 Callee::Pointer(pointer)
             }
         };
-        let boundary = self.sig_repr(frame, result, node, c_abi)?;
+        let boundary = self.sig_repr(frame, result, node, abi)?;
         let result_repr = boundary.0;
         // A C object result is the call's whole object.
         let ret_obj = Self::obj_abi(boundary).filter(|_| c_abi);
@@ -1707,7 +1753,7 @@ impl Lower<'_> {
             || object.is_some()
             || own_impl.is_some()
         {
-            self.push_arg(frame, callee, node, false)?;
+            self.push_arg(frame, callee, node, Abi::Rust)?;
         }
         let count = match own_impl {
             Some((_, tuple)) => self.push_tuple(frame, tuple, args, node).map(|()| 0)?,
@@ -1722,9 +1768,9 @@ impl Lower<'_> {
         for at in 0..count {
             let arg = self.b.args[args as usize + 1 + at];
             if at >= fixed {
-                self.push_tail(frame, arg, node, start)?;
+                self.push_tail(frame, arg, node, (abi, start))?;
             } else {
-                self.push_arg(frame, arg, node, c_abi)?;
+                self.push_arg(frame, arg, node, abi)?;
             }
         }
         if count > fixed {
@@ -1764,7 +1810,7 @@ impl Lower<'_> {
                 }
                 let typed = self.typed;
                 for &param in typed.types.list(params) {
-                    let boundary = self.sig_param(frame, param, node, c_abi)?;
+                    let boundary = self.sig_param(frame, param, node, abi)?;
                     self.push_param(boundary, c_abi);
                 }
                 (pointer, sig)
@@ -1776,13 +1822,13 @@ impl Lower<'_> {
             self.p.types.len() as u32 - sig
         };
         let call = self.call_site(callee, passed, sig, noreturn && sig != u32::MAX);
-        let variadic = conv.is_variadic();
-        if ret_obj.is_some() || self.p.abi_objs.len() as u32 > objs || variadic {
+        let style = abi.style(conv.is_variadic());
+        if ret_obj.is_some() || self.p.abi_objs.len() as u32 > objs || style != Style::default() {
             let tails = (tails, self.p.tails.len() as u32);
             let abi = crate::lowered::CallAbi {
                 ret: ret_obj,
                 objs,
-                variadic,
+                style,
                 fixed,
                 tails,
             };
@@ -1804,6 +1850,9 @@ impl Lower<'_> {
                 src: Operand::Obj(dst),
                 dst: at,
             });
+            if let Some(Repr::Scalar(ty)) = self.repr(result) {
+                return Ok((Some(self.load(ty, out)), NONE));
+            }
             return Ok((None, out));
         }
         let ret = ret.unwrap_or(Ty::Void);

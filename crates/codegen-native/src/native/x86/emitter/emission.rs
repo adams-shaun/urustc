@@ -397,6 +397,7 @@ impl FunctionEmitter {
             flags_run_: FlagsRun::default(),
             save_shift_: 0,
             frame_top_: 0,
+            vector_saves_: 0,
             rsp_shift_: 0,
             terminal_used_: false,
             short_: Vec::new(),
@@ -1240,6 +1241,79 @@ pub(crate) fn calls_out(function: &Function, target: Target) -> bool {
     }
     false
 }
+/// `xmm6` to `xmm15`, which a function of Windows' convention preserves.
+pub(crate) const kWin64PreservedVectors: u32 = !0 << XMM6;
+
+/// The registers among `xmm6` to `xmm15` that `function` writes and has to
+/// save, since its caller's convention is Windows': all of them if it calls
+/// a function, which may be one of the platform's convention.
+pub(crate) fn preserved_vectors(function: &Function, target: Target) -> u32 {
+    if function.vector_saves == 0 {
+        return 0;
+    }
+    if calls_out(function, target) {
+        return kWin64PreservedVectors;
+    }
+    let mut used = 0;
+    for inst in &function.insts {
+        for op in &inst.ops[..usize::from(inst.nops).min(3)] {
+            if op.kind == OperandKind::Reg && op.reg < 32 {
+                used |= 1u32 << op.reg;
+            }
+        }
+        if inst.opcode() == Op::Asm {
+            used |= inst.aux2;
+        }
+        // The emitter's own two registers serve all but the plainest.
+        if !general_instruction(inst) {
+            used |= 1 << XMM14 | 1 << XMM15;
+        }
+    }
+    used & kWin64PreservedVectors
+}
+
+/// Whether `inst` uses nothing but general registers and memory.
+fn general_instruction(inst: &Inst) -> bool {
+    let general = |kind: TypeKind| {
+        !sse_value(kind) && !matches!(kind, TypeKind::I128 | TypeKind::F80 | TypeKind::Obj)
+    };
+    let known = matches!(
+        inst.opcode(),
+        Op::Mov
+            | Op::Load
+            | Op::Store
+            | Op::Lea
+            | Op::Add
+            | Op::Sub
+            | Op::And
+            | Op::Or
+            | Op::Xor
+            | Op::Imul
+            | Op::Neg
+            | Op::Not
+            | Op::Shl
+            | Op::Shr
+            | Op::Sar
+            | Op::Rol
+            | Op::Ror
+            | Op::Setcc
+            | Op::Cmov
+            | Op::Movzx
+            | Op::Sext
+            | Op::Zext
+            | Op::Cmp
+            | Op::Test
+            | Op::Bt
+            | Op::Nop
+            | Op::Jcc
+            | Op::Jmp
+            | Op::JumpTable
+            | Op::Prologue
+            | Op::Ret
+    );
+    known && general(inst.r#type) && general(inst.type2)
+}
+
 pub(crate) fn frameless_body(function: &Function) -> bool {
     if function.scratch_bytes != 0 || function.aligned_base != 0 {
         return false;
@@ -1556,6 +1630,7 @@ impl<'q> Emitting<'q> {
             self.rodata_tables_.clear();
             let target = self.image_ref().target;
             self.calls_out_ = function.omit_frame_pointer && calls_out(function, target);
+            self.vector_saves_ = preserved_vectors(function, target);
             let mut assembly_alignment = 1;
             if let Some(assembly) = function.assembly.get() {
                 for plan in &assembly.plans {

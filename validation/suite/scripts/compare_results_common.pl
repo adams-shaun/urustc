@@ -1389,6 +1389,7 @@ sub parse_lowir_function_metadata_suffix
 		repeatable => '',
 		noalias_result => '',
 		this_return => '',
+		convention => '',
 		role => '',
 		linkage => '',
 		binding => '',
@@ -1433,6 +1434,12 @@ sub parse_lowir_function_metadata_suffix
 			{
 				return (0, "$key metadata requires yes") if $value ne 'yes';
 				$metadata{$key} = $value;
+			}
+			elsif ($key eq 'convention')
+			{
+				return (0, "unknown calling convention '$value'")
+					if $value ne 'win64';
+				$metadata{convention} = $value;
 			}
 			elsif ($key eq 'unwind')
 			{
@@ -1585,6 +1592,7 @@ sub parse_lowir_call_signature_suffix
 	$signature{ret} = $ret_type;
 	$signature{params} = $params_or_error;
 	$signature{arity} = $metadata_or_error->{arity};
+	$signature{convention} = $metadata_or_error->{convention};
 	return (1, \%signature);
 }
 
@@ -1930,6 +1938,8 @@ sub validate_lowir_instruction
 					if $call_sig->{ret} ne $sig->{ret};
 				push @$errors, "$context direct call \@$callee has mismatched explicit signature arity $call_sig->{arity}"
 					if $call_sig->{arity} ne $sig->{arity};
+				push @$errors, "$context direct call \@$callee has mismatched explicit signature convention"
+					if ($call_sig->{convention} // '') ne ($sig->{entry_metadata}{convention} // '');
 				push @$errors, "$context direct call \@$callee has mismatched explicit signature parameter count " .
 					scalar(@{$call_sig->{params}}) . " (expected " . scalar(@{$sig->{params}}) . ")"
 					if scalar(@{$call_sig->{params}}) != scalar(@{$sig->{params}});
@@ -2002,6 +2012,8 @@ sub validate_lowir_instruction
 					if $call_sig->{ret} ne 'void';
 				push @$errors, "$context direct call \@$callee has mismatched explicit signature arity $call_sig->{arity}"
 					if $call_sig->{arity} ne $sig->{arity};
+				push @$errors, "$context direct call \@$callee has mismatched explicit signature convention"
+					if ($call_sig->{convention} // '') ne ($sig->{entry_metadata}{convention} // '');
 				push @$errors, "$context direct call \@$callee has mismatched explicit signature parameter count " .
 					scalar(@{$call_sig->{params}}) . " (expected " . scalar(@{$sig->{params}}) . ")"
 					if scalar(@{$call_sig->{params}}) != scalar(@{$sig->{params}});
@@ -2779,6 +2791,7 @@ sub validate_lowir_equivalent_entries
 		my $shape = sub {
 			my ($signature) = @_;
 			return join('|', $signature->{ret}, $signature->{arity},
+				$signature->{entry_metadata}{convention} // '',
 				$signature->{entry_metadata}{result_classes} // '',
 				map { join(':', $_->{type}, $_->{pass}, $_->{classes}) } @{$signature->{params}});
 		};
@@ -2942,7 +2955,7 @@ sub validate_lowir_text
 		my ($ok, $metadata_or_error) = parse_lowir_function_metadata_suffix($suffix);
 		push @errors, "declare function \@$name has invalid metadata: $metadata_or_error" if !$ok;
 		push @errors, "address-only function \@$name cannot carry boundary metadata"
-			if $suffix =~ /\b(?:arity|effects|unwind|return|repeatable|noalias_result|result_classes|this_return)\s*=/;
+			if $suffix =~ /\b(?:arity|effects|unwind|return|repeatable|noalias_result|result_classes|this_return|convention)\s*=/;
 	}
 	my %signatures;
 	while ($data =~ /^function @([A-Za-z0-9_]+)\((.*?)\) -> ($type_pattern)((?:\s+\[[^\]]+\])*) \{$/gm)

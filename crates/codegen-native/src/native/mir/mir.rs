@@ -135,6 +135,9 @@ pub struct Function {
     pub stack_size: u32,
     pub scratch_bytes: u32,
     pub scratch_offset: i32,
+    /// Where a function called by Windows' convention keeps its caller's
+    /// `xmm6` to `xmm15`, or 0.
+    pub vector_saves: i32,
     pub preserve_mask: u32,
     pub preserve_offset: i32,
     pub bindings: Vec<FrameBinding>,
@@ -184,6 +187,7 @@ impl Default for Function {
             stack_size: 0,
             scratch_bytes: 0,
             scratch_offset: 0,
+            vector_saves: 0,
             preserve_mask: 0,
             preserve_offset: 0,
             bindings: Vec::new(),
@@ -225,6 +229,7 @@ impl Function {
         self.scratch_bytes = 0;
         self.stack_size = self.scratch_bytes;
         self.scratch_offset = 0;
+        self.vector_saves = 0;
         self.preserve_mask = 0;
         self.preserve_offset = 0;
         self.bindings.clear();

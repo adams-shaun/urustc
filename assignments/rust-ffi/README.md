@@ -1,6 +1,6 @@
 # Foreign interfaces
 
-[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-ffi/tests/) · [186 cases](../../validation/suite/rust-ffi/tests/manifest.json)
+[Course guide](../rustgm.md) · [Test inputs](../../validation/suite/rust-ffi/tests/) · [187 cases](../../validation/suite/rust-ffi/tests/manifest.json)
 
 Use [rust-unsafe-semantics](../rust-unsafe-semantics/README.md)'s unsafe checking and
 [rust-crate-metadata](../rust-crate-metadata/README.md)'s declaration identities to call C code and make
@@ -25,8 +25,8 @@ On Linux x86-64, [`extern "system"`](../../validation/suite/rust-ffi/tests/spec/
 uses the same register and stack convention as C. Keep the two ABIs
 distinct in trait selection and [pointer coercions](../../validation/suite/rust-ffi/tests/spec/named-sysv/system-as-c.rs).
 Preserve the spelling and unwind permission in library metadata.
-rust-cargo-builds also checks metadata for `win64` and `efiapi`. Those signatures
-use Microsoft x64, which the native backend does not implement.
+rust-cargo-builds also checks metadata for `win64` and `efiapi`, which pass their
+arguments [as 64-bit Windows does](#the-convention-of-64-bit-windows).
 
 Since Rust 1.101 a safe function of [any convention](../../validation/suite/rust-ffi/tests/spec/hosted-callable-conventions/main.rs) implements
 `Fn`, `FnMut` and `FnOnce`, as an item and as a pointer. The trait's method has Rust's
@@ -221,6 +221,50 @@ directly from the source bytes. Keep every load inside the object,
 including the last element of a slice. Avoid copying into a wider
 stack temporary. Capture the value when the return expression runs,
 before a destructor can change the source.
+
+### The convention of 64-bit Windows
+
+`extern "win64"` and `extern "efiapi"` have one C convention on every x86-64 target,
+and on Windows `"C"` and `"system"` have it as well. The place of an argument selects
+its register, so the third one is in `r8` or in `xmm2` whatever the first two are:
+
+| Argument | Integer or pointer | `f32` or `f64` |
+| --- | --- | --- |
+| 1 | `rcx` | `xmm0` |
+| 2 | `rdx` | `xmm1` |
+| 3 | `r8` | `xmm2` |
+| 4 | `r9` | `xmm3` |
+| 5 and up | stack | stack |
+
+[The round trip](../../validation/suite/rust-ffi/tests/spec/win64-convention/round-trip.rs)
+exchanges scalars and objects with C code that is compiled for this convention
+(`__attribute__((ms_abi))`), in both directions:
+
+- An object of 1, 2, 4 or 8 bytes is in an integer register, even if its only member is
+  a float. Every other object is a copy whose address is passed. The callee owns the
+  copy and may change it.
+- A result of these sizes is in `rax`, and a scalar float in `xmm0`. The caller passes the
+  address for any other result as the first argument, which moves the rest by one place.
+- A float among variadic arguments is in both registers of its place, since the callee
+  doesn't know which one to read.
+- A 128-bit integer is passed by address and returned in `xmm0`.
+- rustc passes a zero-sized argument by address if it is a `repr(C)` type and drops any
+  other. It counts as an argument in the first case only.
+
+[The hosted program](../../validation/suite/rust-ffi/tests/spec/hosted-win64-convention/main.rs)
+reads the registers and the stack with assembly:
+
+- The caller leaves 32 bytes below the fifth argument. The callee may write to them, so
+  keep nothing there.
+- The callee preserves `rdi`, `rsi` and the low 16 bytes of `xmm6` to `xmm15`, besides
+  the registers that Linux's convention preserves. A function that calls one of Linux's
+  convention has to save them all.
+- A backend often takes a vector register for a block copy after the others are
+  assigned. Such a register has to be saved or free too.
+
+State the convention in LowIR as `convention=win64` on the function and on every call's
+signature. Decide in the frontend which arguments have an address, as you do for the
+C convention of Linux.
 
 ## Build and run a C interoperation example
 

@@ -45,6 +45,7 @@ fn cpu_query_declaration(program: &Program, symbol: &Symbol) -> bool {
         })
         || signature.parameter_count != count
         || signature.boundary.arity != CAM_FIXED
+        || signature.boundary.convention != CCV_DEFAULT
         || signature.boundary.effects != CFXM_DEFAULT
         || signature.boundary.returns != CRM_DEFAULT
         || signature.boundary.repeatable
@@ -916,11 +917,15 @@ impl<'a> Validator<'a> {
             if signature.first_parameter as u64 + signature.parameter_count as u64
                 > self.program_.parameters.len() as u64
                 || boundary.arity.0 as u32 >= kCallArityModeCount
+                || boundary.convention.0 as u32 >= kCallConventionCount
                 || boundary.effects.0 as u32 >= kCallEffectsModeCount
                 || boundary.unwind.0 as u32 >= kCallUnwindModeCount
                 || boundary.returns.0 as u32 >= kCallReturnModeCount
             {
                 return self.fail(c"invalid signature", 0);
+            }
+            if let Some(problem) = win64_problem(self.program_, signature) {
+                return self.fail(problem, 0);
             }
             if boundary.repeatable && boundary.effects == CFXM_DEFAULT {
                 return self.fail(
@@ -2074,13 +2079,14 @@ impl<'a> Validator<'a> {
                 let declared = self.program_.functions
                     [self.program_.symbols[callee.index as usize].detail as usize]
                     .signature;
-                if declared != kNoId
-                    && self.program_.signatures[declared as usize]
-                        .boundary
-                        .this_return
-                        != signature.boundary.this_return
-                {
-                    return self.fail(c"call this_return boundary mismatch", 0);
+                if declared != kNoId {
+                    let boundary = &self.program_.signatures[declared as usize].boundary;
+                    if boundary.this_return != signature.boundary.this_return {
+                        return self.fail(c"call this_return boundary mismatch", 0);
+                    }
+                    if boundary.convention != signature.boundary.convention {
+                        return self.fail(c"call convention mismatch", 0);
+                    }
                 }
             }
         } else if !direct {
@@ -2101,6 +2107,8 @@ impl<'a> Validator<'a> {
                 || !body.slots.is_empty()
                 || signature.boundary.arity != CAM_FIXED
                 || signature.boundary.this_return
+                || signature.boundary.convention != CCV_DEFAULT
+                || enclosing.boundary.convention != CCV_DEFAULT
                 || enclosing.boundary.arity != CAM_FIXED
                 || enclosing.boundary.this_return
                 || parameters != 1

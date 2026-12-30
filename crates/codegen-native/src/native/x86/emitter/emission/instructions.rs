@@ -572,7 +572,7 @@ impl<'q> Emitting<'q> {
                 .wrapping_add(8)
                 .wrapping_sub(8u32.wrapping_mul(saved))
         };
-        if frameless_body(function) {
+        if self.vector_saves_ == 0 && frameless_body(function) {
             self.unwind_.reserve = if leaf || saved % 2 == 1 { 0 } else { 8 };
         }
         if self.red_zone_
@@ -598,7 +598,7 @@ impl<'q> Emitting<'q> {
     pub(crate) fn prologue(&mut self, function: &Function) -> Result<(), Error> {
         let base = self.base_ as u32;
         let order = [
-            RBX, R12, R13, R14, R15, RBP, RCX, RDX, RSI, R8, R9, R10, R11,
+            RBX, R12, R13, R14, R15, RBP, RCX, RDX, RSI, RDI, R8, R9, R10, R11,
         ];
         let legacy_order = [RBX, RSI, RDI];
         let word: u32 = if self.i386() { 4 } else { 8 };
@@ -684,8 +684,22 @@ impl<'q> Emitting<'q> {
                 8,
             ));
         }
+        self.move_preserved_vectors(function, true)?;
         if function.shrink_wrapped {
             crate::compat::cpp_try!(vector::push(&mut self.unwind_.prologues, at));
+        }
+        Ok(())
+    }
+    /// Saves the vector registers of a caller of Windows' convention, or
+    /// gives them back.
+    fn move_preserved_vectors(&mut self, function: &Function, save: bool) -> Result<(), Error> {
+        for at in 0..10 {
+            let reg = XMM6 + at;
+            if self.vector_saves_ & (1u32 << reg) != 0 {
+                let place = self.frame_rm(function.vector_saves + 16 * i32::from(at));
+                let opcode = if save { 0x11 } else { 0x10 };
+                self.asm_.sse(0, opcode, reg, &place, false)?;
+            }
         }
         Ok(())
     }
@@ -695,7 +709,7 @@ impl<'q> Emitting<'q> {
         pop_end: &mut [u32; 13],
     ) -> Result<u32, Error> {
         let order = [
-            RBX, R12, R13, R14, R15, RBP, RCX, RDX, RSI, R8, R9, R10, R11,
+            RBX, R12, R13, R14, R15, RBP, RCX, RDX, RSI, RDI, R8, R9, R10, R11,
         ];
         let legacy_order = [RBX, RSI, RDI];
         let save_order = if self.i386() {
@@ -705,6 +719,7 @@ impl<'q> Emitting<'q> {
         } else {
             &order[..6]
         };
+        self.move_preserved_vectors(function, false)?;
         if function.preserve_mask != 0 && self.dynamic_stack_ {
             let pad = self.i386_call_padding() as i32;
             crate::compat::cpp_try!(

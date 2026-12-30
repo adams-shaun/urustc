@@ -361,6 +361,14 @@ impl<'a> Writer<'a> {
                     spelling_CallArityMode(b.arity),
                 ));
             }
+            if b.convention.0 != 0 {
+                Self::item(
+                    self.out_,
+                    &mut open,
+                    MetadataKey::Convention,
+                    spelling_CallConvention(b.convention),
+                )?;
+            }
             if b.effects.0 != 0 {
                 crate::compat::cpp_try!(Self::item(
                     self.out_,

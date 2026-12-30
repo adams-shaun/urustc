@@ -1,6 +1,6 @@
 //! System V entry, calls, returns and variadic state.
 use super::analysis_cpp::{resolve_temp, visit_resolved_operands};
-use super::call_abi_cpp::{Error, classify_call, classify_i386_call};
+use super::call_abi_cpp::{Error, classify_call, classify_i386_call, classify_win64_call};
 use super::call_abi_h::{CallLayout, CallLayoutCache, call_argument_types};
 use super::function_selector_h::Selecting;
 use super::lowir_program_h::{FunctionBody, Parameter, Program, Signature, SymbolKind};
@@ -119,6 +119,15 @@ fn classify_arguments(
             } else {
                 0
             },
+            layout,
+        )
+    } else if let Some(sig) = sig.filter(|sig| sig.boundary.convention == CCV_WIN64) {
+        classify_win64_call(
+            tables.types,
+            tables.classes,
+            sig.parameter_count,
+            result,
+            result_classes(Some(sig)),
             layout,
         )
     } else {
@@ -329,6 +338,15 @@ impl<'q> Selecting<'q> {
                 },
                 &mut self.state_.entry_layout_,
             )
+        } else if sig.boundary.convention == CCV_WIN64 {
+            classify_win64_call(
+                &self.state_.arg_types_,
+                &self.state_.arg_classes_,
+                sig.parameter_count,
+                sig.result,
+                result_classes(Some(sig)),
+                &mut self.state_.entry_layout_,
+            )
         } else {
             classify_call(
                 &self.state_.arg_types_,
@@ -375,10 +393,11 @@ impl<'q> Selecting<'q> {
         arg_mask: &mut u32,
         (late, late_mask, narrow_mask): (&mut Vec<(Reg, u32)>, &mut u32, &mut u32),
     ) -> Result<(), EmitError> {
-        let (sret, xmms, layout_args_buf, layout_parts_buf) = {
+        let (sret, win64, xmms, layout_args_buf, layout_parts_buf) = {
             let layout = self.state_.call_layouts_.at_mut(layout_index);
             (
-                layout.sret,
+                layout.sret.then(|| layout.result_address()),
+                layout.win64,
                 layout.xmms,
                 std::mem::take(&mut layout.args),
                 std::mem::take(&mut layout.parts),
@@ -573,18 +592,18 @@ impl<'q> Selecting<'q> {
             crate::compat::algorithm::stable_partition(&mut self.state_.moves_, |m| {
                 !(m.dst.kind == OperandKind::Reg && is_xmm(m.dst.reg))
             });
-            if sret {
+            if let Some(reg) = sret {
                 let home = crate::compat::cpp_try!(self.home_of(inst.result));
                 let m = Move {
-                    dst: Operand::make_reg(RDI),
+                    dst: Operand::make_reg(reg),
                     src: self.frame_home_operand(home, 0),
                     address: true,
                     ..Move::default()
                 };
-                *arg_mask |= 1u32 << RDI;
+                *arg_mask |= 1u32 << reg;
                 crate::compat::cpp_try!(vector::push(&mut self.state_.moves_, m));
             }
-            if !self.state_.i386_ && sig.boundary.arity == CAM_VARIADIC {
+            if !self.state_.i386_ && !win64 && sig.boundary.arity == CAM_VARIADIC {
                 let m = Move {
                     dst: Operand::make_reg(RAX),
                     src: Operand::make_imm(xmms as i64, 0),
@@ -694,6 +713,14 @@ impl<'q> Selecting<'q> {
                     }
                 } else {
                     m.src = src;
+                    // (A variadic float's copy in a general register.)
+                    if ty.is_float() && !is_xmm(part.reg) {
+                        m.r#type = TypeKind::I64;
+                        m.src_type = TypeKind::Void;
+                        if src.kind == OperandKind::FImm {
+                            m.src = Operand::make_imm(src.imm, 0);
+                        }
+                    }
                 }
                 *arg_mask |= 1u32 << part.reg;
                 if narrow && part.reg < 16 {

@@ -1344,7 +1344,7 @@ impl Lower<'_> {
     fn begin(&mut self) {
         let f = &mut self.f;
         f.temps = 0;
-        f.c_abi = false;
+        f.abi = Default::default();
         f.variadic = None;
         f.c_objs = 0;
         f.labels = 1;

@@ -30,6 +30,7 @@
 //! again.
 
 use super::aggr::{At, Repr};
+use super::cabi::Abi;
 use super::func::Frame;
 use super::runtime::Panic;
 use super::wide::Meta;
@@ -102,7 +103,7 @@ impl<'a> Lower<'a> {
         let params_at = self.p.types.len() as u32;
         let node = record.source.1;
         let out = result;
-        let result = self.sig_repr(frame, result, node, false)?.0;
+        let result = self.sig_repr(frame, result, node, Abi::Rust)?.0;
         if result.out_pointer() {
             self.push_result(out);
         }
@@ -110,11 +111,11 @@ impl<'a> Lower<'a> {
             return Err(self.error(frame, node, UNSUPPORTED));
         }
         let receiver = self.p.types.len() as u32 - params_at;
-        let receiver_repr = self.sig_repr(frame, saves.receiver, node, false)?;
+        let receiver_repr = self.sig_repr(frame, saves.receiver, node, Abi::Rust)?;
         self.push_param(receiver_repr, false);
         self.f.activation.input = self.p.types.len() as u32 - params_at;
         for &input in typed.types.list(params).iter().skip(1) {
-            let boundary = self.sig_repr(frame, input, node, false)?;
+            let boundary = self.sig_repr(frame, input, node, Abi::Rust)?;
             self.push_param(boundary, false);
         }
         let count = self.p.types.len() as u32 - params_at;
@@ -478,7 +479,7 @@ impl<'a> Lower<'a> {
         let holds = adts.variants[variant as usize].count != 0;
         let fields = if holds { vec![value] } else { Vec::new() };
         let slot = self.construct(frame, result, variant, &fields, node)?;
-        Ok(match self.sig_repr(frame, result, node, false)?.0 {
+        Ok(match self.sig_repr(frame, result, node, Abi::Rust)?.0 {
             Repr::Obj { abi: Some(ty), .. } => Term::Return {
                 ty,
                 value: self.load(ty, slot),
@@ -501,7 +502,7 @@ impl<'a> Lower<'a> {
     ) -> LResult<Option<Operand>> {
         let input = Operand::Param(self.f.activation.input);
         let t = self.b.values[frame.values + value as usize].ty;
-        Ok(match self.sig_repr(frame, t, node, false)?.0 {
+        Ok(match self.sig_repr(frame, t, node, Abi::Rust)?.0 {
             Repr::Zero => None,
             Repr::Scalar(_) => Some(input),
             Repr::Obj { size, align, abi } => {

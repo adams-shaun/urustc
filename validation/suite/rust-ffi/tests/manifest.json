@@ -114,6 +114,7 @@
   "tests/spec/linkage/unicode.rs",
   "tests/spec/linkage/unsupported-byte.rs",
   "tests/spec/named-sysv/round-trip.rs",
+  "tests/spec/win64-convention/round-trip.rs",
   "tests/spec/named-sysv/not-c.rs",
   "tests/spec/named-sysv/not-c-unwind.rs",
   "tests/spec/statics/interior-storage.rs",
@@ -3857,6 +3858,32 @@
     "stdout": "1.5 45 2.5 46 37 34\n13.5 80 24.5 100\n",
     "providers": [
      "tests/spec/named-sysv/round-trip.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/win64-convention/round-trip.rs",
+   "source_sha256": "54caa70e7b6d9adbd9e2f150bbc8e9380eed75229b65c24dda3a1a5a2c0f126e",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa30.callable-convention",
+    "pa30.c-aggregate-abi",
+    "pa30.composite-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": "144.00 | 12.5 29.0 13.5 | 9 8 | 13.50\n144.00 | 12.5 30.0 13.5 | 9 8 | 0.00\n5 6 4321\n",
+    "providers": [
+     "tests/spec/win64-convention/round-trip.c"
     ]
    }
   },
