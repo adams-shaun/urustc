@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-tables-of-later-statics/main.rs",
+  "source_sha256": "4cbb3e0adaa1d82e2701e7cd67507585dc06a4f5e561dd440b7696cf9b22b07b",
+  "stdout": "16384 cells with 134225920\n5096\ntrue\n"
+}
