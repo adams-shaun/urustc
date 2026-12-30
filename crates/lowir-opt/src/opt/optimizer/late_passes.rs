@@ -56,6 +56,26 @@ fn has_constant_result(body: &FunctionBody) -> bool {
     })
 }
 
+/// Vectors for equal steps on neighbouring values in straight-line code.
+pub(super) fn pack_lanes(
+    context: &mut FunctionContext,
+    had_loops: bool,
+) -> Result<bool, StringError> {
+    if !run_pass(context, &PACK_BLOCK_LANES, c"pack_block_lanes")? {
+        return Ok(false);
+    }
+    run_pass(context, &SIMPLIFY_VALUES, c"simplify_values")?;
+    run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+    // What one group of lanes wrote whole, the next one may read whole.
+    if !context.body.slots.is_empty() && run_pass(context, &FORWARD_MEMORY, c"forward_memory")? {
+        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+    }
+    if had_loops {
+        run_pass(context, &HOIST_LOOP_INVARIANTS, c"hoist_loop_invariants")?;
+    }
+    Ok(true)
+}
+
 /// Computes what a counter is after its loop from what it was before, for
 /// engines of WebAssembly.
 pub(super) fn end_counters(context: &mut FunctionContext) -> Result<bool, StringError> {

@@ -1818,20 +1818,8 @@ fn finish_loop_optimizations(
         run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
         changed = true;
     }
-    if options.level >= 3
-        && options.vectorize
-        && crate::compat::cpp_try!(run_pass(context, &PACK_BLOCK_LANES, c"pack_block_lanes",))
-    {
-        crate::compat::cpp_try!(run_pass(context, &SIMPLIFY_VALUES, c"simplify_values",));
-        crate::compat::cpp_try!(run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code",));
-        if had_loops {
-            crate::compat::cpp_try!(run_pass(
-                context,
-                &HOIST_LOOP_INVARIANTS,
-                c"hoist_loop_invariants"
-            ));
-        }
-        changed = true;
+    if options.level >= 3 && options.vectorize {
+        changed = pack_lanes(context, had_loops)? || changed;
     }
 
     Ok((had_loops, changed))
@@ -3187,7 +3175,8 @@ pub fn describe_stats(s: &OptimizerStats) -> Result<ByteString, StringError> {
 #[path = "late_passes.rs"]
 mod late_passes;
 use late_passes::{
-    count_from_next, end_counters, fold_loaded_constants, join_vector_halves, split_pairs,
+    count_from_next, end_counters, fold_loaded_constants, join_vector_halves, pack_lanes,
+    split_pairs,
 };
 #[path = "settled.rs"]
 mod settled;

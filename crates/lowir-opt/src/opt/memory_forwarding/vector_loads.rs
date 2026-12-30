@@ -46,7 +46,7 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
         };
         // Of parts that were only loaded, the whole can be loaded as well.
         if !parts.iter().any(|part| part.written) || !parts.iter().all(scalar) {
-            return Ok(false);
+            return self.known_load((block, prev, id), load, at);
         }
         for part in parts.iter_mut() {
             part.value = self.resolved(part.value);
@@ -107,6 +107,85 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
         increment_loads(self.c.stats);
         self.changed = true;
         Ok(true)
+    }
+
+    /// Makes the vector that load `id` reads at `at` a constant when all of
+    /// its bytes are known, in scalars of any size: an array of equal small
+    /// numbers has more lanes than registers should be joined from.
+    fn known_load(
+        &mut self,
+        (block, prev, id): (BlockId, InstId, InstId),
+        load: &Instruction,
+        at: AddressFacts,
+    ) -> Result<bool, BadAlloc> {
+        let Some([low, high]) = self.known_halves(at) else {
+            return Ok(false);
+        };
+        let place = &mut Place {
+            block,
+            after: prev,
+            location: load.location,
+        };
+        let mut last = crate::compat::cpp_try!(self.known_half(low));
+        if high != 0 {
+            let low = crate::compat::cpp_try!(self.placed(place, last));
+            let high = crate::compat::cpp_try!(self.known_half(high));
+            let high = crate::compat::cpp_try!(self.placed(place, high));
+            let body = &mut *self.c.body;
+            let join = VectorOp::Punpcklqdq;
+            last = crate::compat::cpp_try!(make_lane_instruction(body, join, low, high, -1));
+        }
+        last.result = load.result;
+        last.next = load.next;
+        last.location = load.location;
+        if let Some(slot) = self.body_mut().instructions.get_mut(id as usize) {
+            *slot = last;
+        }
+        self.uses_counted = false;
+        increment_loads(self.c.stats);
+        self.changed = true;
+        Ok(true)
+    }
+
+    /// The two halves of the vector at `at`, when scalars that are known
+    /// there make up all of it.
+    fn known_halves(&self, at: AddressFacts) -> Option<[u64; 2]> {
+        let mut halves = [0u64; 2];
+        let mut known = 0u32;
+        for entry in self.store.live_values() {
+            let found = &entry.known;
+            if found.at.index != at.index
+                || found.at.base != at.base
+                || found.generation != self.generation
+            {
+                continue;
+            }
+            let offset = found.at.offset.wrapping_sub(at.offset);
+            let bytes = storage_bytes(found.r#type);
+            if !(0..16).contains(&offset) || !matches!(bytes, 1 | 2 | 4 | 8) {
+                continue;
+            }
+            let value = self.resolved(found.value);
+            let first = offset as u32;
+            // One that lies across the middle or the end is left out.
+            if !value.is_literal() || first % 8 + bytes as u32 > 8 {
+                continue;
+            }
+            let literal = self.body().literals.get(value.index as usize)?;
+            let mask = u64::MAX >> (64 - 8 * bytes);
+            let half = halves.get_mut(first as usize / 8)?;
+            *half |= (literal.low & mask) << (8 * (first % 8));
+            known |= ((1 << bytes) - 1) << first;
+        }
+        (known == 0xffff).then_some(halves)
+    }
+
+    /// The vector with `bits` as its low half, and zeros above.
+    fn known_half(&mut self, bits: u64) -> Result<Instruction, BadAlloc> {
+        let bits = normalize_integer(Type::scalar(TypeKind::I64), Literal { low: bits, high: 0 });
+        let body = &mut *self.c.body;
+        let bits = crate::compat::cpp_try!(integer_value(body, bits));
+        make_lane_instruction(body, VectorOp::Fromi64, bits, Value::none(), -1)
     }
 
     /// The two halves as one vector, when they were loaded one next to the
@@ -223,11 +302,7 @@ impl<'a, 'ctx> MemoryForwarding<'a, 'ctx> {
         parts: &[MovedPart],
     ) -> Result<Instruction, BadAlloc> {
         if let Some(bits) = self.known_bits(parts) {
-            let bits =
-                normalize_integer(Type::scalar(TypeKind::I64), Literal { low: bits, high: 0 });
-            let body = &mut *self.c.body;
-            let bits = crate::compat::cpp_try!(integer_value(body, bits));
-            return make_lane_instruction(body, VectorOp::Fromi64, bits, Value::none(), -1);
+            return self.known_half(bits);
         }
         if let [whole] = parts {
             let op = match whole.r#type.is_float() {

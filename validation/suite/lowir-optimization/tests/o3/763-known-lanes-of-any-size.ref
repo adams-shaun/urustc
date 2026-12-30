@@ -1,0 +1,94 @@
+global @words : obj<16x16> [binding=internal] = {
+  i16 1
+  i16 2
+  i16 3
+  i16 4
+  i16 5
+  i16 6
+  i16 7
+  i16 8
+}
+global @__vector_literal_00ff00ff00ff00ff00ff00ff00ff00ff : obj<16x16> [storage=readonly, binding=internal] = {
+  i64 71777214294589695
+  i64 71777214294589695
+}
+global @__vector_literal_fffffffffffffffd00000007fffe05ff : obj<16x16> [storage=readonly, binding=internal] = {
+  i64 34359608831
+  i64 -3
+}
+
+function @from_all(%words : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = addr @__vector_literal_00ff00ff00ff00ff00ff00ff00ff00ff
+    %all = load v128 %t1
+    %values = load v128 %words
+    %left = vector psubw %all, %values
+    %swapped = vector pshufd %left, 78
+    %sums = vector paddw %left, %swapped
+    %sum = vector toi64 %sums
+    return i64 %sum
+}
+function @sizes(%words : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = addr @__vector_literal_fffffffffffffffd00000007fffe05ff
+    %all = load v128 %t1
+    %values = load v128 %words
+    %mixed = vector pxor %all, %values
+    %swapped = vector pshufd %mixed, 78
+    %sums = vector paddq %mixed, %swapped
+    %sum = vector toi64 %sums
+    return i64 %sum
+}
+function @one_open(%n : u16) -> i64 [no_inline=yes] {
+  slot $lanes : obj<16x2>
+
+  block ^entry:
+    %l0 = addr $lanes
+    %l1 = index u16 %l0, 1
+    %l2 = index u32 %l0, 1
+    %l4 = index i64 %l0, 1
+    store u16 1, %l0
+    store u16 %n, %l1
+    store u32 2, %l2
+    store i64 3, %l4
+    %all = load v128 %l0
+    %swapped = vector pshufd %all, 78
+    %sums = vector paddq %all, %swapped
+    %sum = vector toi64 %sums
+    return i64 %sum
+}
+function @byte_again(%n : u8) -> i64 [no_inline=yes] {
+  slot $lanes : obj<16x2>
+
+  block ^entry:
+    %l0 = addr $lanes
+    %l1 = index u8 %l0, 5
+    %l2 = index u32 %l0, 1
+    %l4 = index i64 %l0, 1
+    store u32 1, %l0
+    store u32 2, %l2
+    store i64 3, %l4
+    store u8 %n, %l1
+    %all = load v128 %l0
+    %swapped = vector pshufd %all, 78
+    %sums = vector paddq %all, %swapped
+    %sum = vector toi64 %sums
+    return i64 %sum
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %words = addr @words
+    %from_all = call i64 @from_all(%words)
+    %sizes = call i64 @sizes(%words)
+    %one_open = call i64 @one_open(9)
+    %byte_again = call i64 @byte_again(4)
+    %a0 = cmp eq i64 %from_all, 140176685918454264
+    %a1 = cmp eq i64 %sizes, -1125908497431050
+    %a2 = cmp eq i64 %one_open, 8590524420
+    %a3 = cmp eq i64 %byte_again, 4406636445700
+    %b0 = binary and i1 %a0, %a1
+    %b1 = binary and i1 %a2, %a3
+    %good = binary and i1 %b0, %b1
+    %t13 = select i32 %good, 0, 1
+    return i32 %t13
+}

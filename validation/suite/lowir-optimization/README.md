@@ -1289,6 +1289,15 @@ of the vector, join the scalars with `vector` operations (`fromi64` and
 Known lanes make a constant (`reversed`). Keep the load when a later store
 changed a part of a lane, or when another function can write the array.
 
+In `763-known-lanes-of-any-size`, all lanes are known, and they have one to eight
+bytes. More than four of them are not worth a join, but a constant is, whatever
+the lanes are (`from_all`, `sizes`). Each byte of the vector has to be known.
+
+In `764-lanes-of-a-stored-vector`, straight-line code shifts the eight numbers of a
+stored vector one at a time. Once `758-eight-lanes` turns this into one shift, it
+loads what was just stored whole. Forward memory again after that pass, and the
+arrays are gone (`halves`).
+
 In `729-a-total-lent-after-the-loop`, a loop adds to a local total, and only
 after the loop another function gets its address. Until then no one else sees
 the total. Keep it in a register and store it once before the address is taken

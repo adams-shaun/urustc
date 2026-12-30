@@ -1,0 +1,69 @@
+global @numbers : obj<16x16> [binding=internal] = {
+  u16 0
+  u16 1
+  u16 256
+  u16 1000
+  u16 4096
+  u16 65000
+  u16 65280
+  u16 40000
+}
+global @steps : obj<16x16> [binding=internal] = {
+  u16 255
+  u16 255
+  u16 300
+  u16 7
+  u16 60000
+  u16 1
+  u16 255
+  u16 9
+}
+
+function @halves(%from : ptr, %by : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %numbers = load v128 %from
+    %more = load v128 %by
+    %sum = vector paddw %numbers, %more
+    %t4 = vector psrlwi %sum, 8
+    %result = vector paddw %t4, %numbers
+    %swapped = vector pshufd %result, 78
+    %both = vector paddw %result, %swapped
+    %half = vector toi64 %both
+    return i64 %half
+}
+function @changed(%from : ptr, %by : ptr) -> i64 [no_inline=yes] {
+  slot $sums : obj<16x2>
+
+  block ^entry:
+    %sums = addr $sums
+    %numbers = load v128 %from
+    %more = load v128 %by
+    %sum = vector paddw %numbers, %more
+    store v128 %sum, %sums
+    call void @clear_third(%sums)
+    %t5 = load v128 %sums
+    %t6 = vector psrlwi %t5, 8
+    %result = vector paddw %t6, %numbers
+    %swapped = vector pshufd %result, 78
+    %both = vector paddw %result, %swapped
+    %half = vector toi64 %both
+    return i64 %half
+}
+function @clear_third(%sums : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    %place = index u16 %sums, 2
+    store u16 0, %place
+    return void
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %from = addr @numbers
+    %by = addr @steps
+    %halves = call i64 @halves(%from, %by)
+    %changed = call i64 @changed(%from, %by)
+    %a0 = cmp eq i64 %halves, -6861514399192510214
+    %a1 = cmp eq i64 %changed, -6861514407782444806
+    %good = binary and i1 %a0, %a1
+    %t8 = select i32 %good, 0, 1
+    return i32 %t8
+}

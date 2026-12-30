@@ -1,0 +1,7 @@
+# The sums and the shifted numbers stay in registers.
+none(slot) in @halves
+none(store) in @halves
+none(u16) in @halves
+count(vector psrlwi) == 1 in @halves
+# One sum changes in memory.
+count(load v128) >= 3 in @changed

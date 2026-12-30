@@ -1,0 +1,5 @@
+# Every byte is known: a constant, and no array.
+none(slot) in @from_all
+none(store) in @from_all
+none(slot) in @sizes
+none(store) in @sizes
