@@ -347,6 +347,8 @@ sequence and register assignments to meet those budgets.
   a constant may stay uncut if the test after it comes out the same.
   Ask each reader how much it takes: a `CLZ` of 64 bits reads the upper half that
   a comparison of 32 bits ignores (`700-the-other-half-of-a-register`).
+  A store of a byte reads eight bits of its number and all of its index, which
+  may be the same register (`700-a-value-at-its-own-index`).
   An instruction that one reader took in stays if another one reads its result
   (`700-a-shift-with-two-readers`).
 - A constant for a vector register need not pass through a general one. `MOVI`

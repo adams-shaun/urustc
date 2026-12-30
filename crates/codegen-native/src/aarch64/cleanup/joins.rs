@@ -50,6 +50,8 @@ fn reads_low(ins: &Instruction, reg: u32, bits: u32) -> bool {
         // A shift by a register takes the amount modulo the width.
         Op::Lsl | Op::Lsr | Op::Asr if ins.rm == reg && ins.rn != reg => bits >= 6,
         Op::LslW | Op::LsrW | Op::AsrW if ins.rm == reg && ins.rn != reg => bits >= 5,
+        // The number that is stored, unless it is the index as well.
+        Op::StrBReg | Op::StrHReg | Op::StrWReg if ins.rm == reg => false,
         Op::StrB | Op::SturB | Op::StrBReg => bits >= 8 && ins.rn != reg && ins.rd == reg,
         Op::StrH | Op::SturH | Op::StrHReg => bits >= 16 && ins.rn != reg && ins.rd == reg,
         Op::StrW | Op::SturW | Op::StrWReg => bits >= 32 && ins.rn != reg && ins.rd == reg,

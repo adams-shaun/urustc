@@ -1,0 +1,25 @@
+extern "C" {
+typedef unsigned long word;
+void byte_at_itself(unsigned char*, word);
+void half_at_itself(unsigned short*, word);
+void word_at_itself(unsigned*, word);
+void bytes_at_themselves(unsigned char*, const word*, int);
+}
+
+// Room for an index with one bit too many.
+unsigned char bytes[1024];
+unsigned short halves[1 << 17];
+unsigned words[64];
+
+int main() {
+    byte_at_itself(bytes, 0x105);
+    if (bytes[5] != 5 || bytes[0x105]) return 1;
+    half_at_itself(halves, 0x10006);
+    if (halves[6] != 6 || halves[0x10006]) return 2;
+    word_at_itself(words, 0x700000000000007);
+    if (words[7] != 7) return 3;
+    const word from[] = {0x109, 0x20a, 0x30b};
+    bytes_at_themselves(bytes, from, 3);
+    if (bytes[9] != 9 || bytes[10] != 10 || bytes[11] != 11) return 4;
+    return bytes[0x109] || bytes[0x20a] || bytes[0x30b] ? 5 : 37;
+}
