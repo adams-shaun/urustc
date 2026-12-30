@@ -356,6 +356,10 @@ pub const fn splits_integer_reductions(target: Target) -> bool {
 pub const fn is_linux64(target: Target) -> bool {
     matches!(target, Target::Linux | Target::AArch64Linux)
 }
+/// The targets of [`is_linux64`] and every WebAssembly target.
+pub const fn is_linux64_or_wasm(target: Target) -> bool {
+    is_linux64(target) || is_wasm(target)
+}
 pub const fn cxx_abi(target: Target) -> CxxAbi {
     CxxAbi {
         word_bytes: data_layout(target).pointer_bytes,

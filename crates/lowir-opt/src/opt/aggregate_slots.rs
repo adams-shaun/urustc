@@ -2659,7 +2659,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                 .analyze(self.function.context(), self.function.body())?;
         }
         if self.function.context().level >= 3
-            && super::target_model_h::is_linux64(self.function.context().program().target)
+            && super::target_model_h::is_linux64_or_wasm(self.function.context().program().target)
         {
             // A whole argument staged for a slot that cannot be split
             // (often indexed dynamically) should reach copy coalescing

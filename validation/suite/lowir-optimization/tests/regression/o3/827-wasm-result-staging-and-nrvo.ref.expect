@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+none(/slot \$/) in @forward_env
+none(/copyobj/) in @forward_env
+has(/call void @produce\(%out/) in @forward_env

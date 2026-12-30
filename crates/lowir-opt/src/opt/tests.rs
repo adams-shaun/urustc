@@ -25,6 +25,9 @@ mod simplification;
 #[path = "tests/threads.rs"]
 mod threads;
 
+#[path = "tests/wasm_copy_and_passes.rs"]
+mod wasm_copy_and_passes;
+
 fn optimize(source: &str) -> String {
     optimize_for_target(source, false)
 }

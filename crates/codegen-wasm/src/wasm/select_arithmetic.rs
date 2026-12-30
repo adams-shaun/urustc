@@ -286,9 +286,74 @@ impl Selector<'_> {
                 },
                 &[],
             )?,
-            UnaryOp::ByteSwap => {
+            UnaryOp::ByteSwap => self.emit_byte_swap(inst, wide)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn emit_byte_swap(&mut self, inst: &Instruction, wide: bool) -> Result<(), Error> {
+        let bytes = storage_bytes(inst.r#type) as u32;
+        match bytes {
+            1 => {}
+            2 => {
+                let tmp = self.add_local(ValueType::I32)?;
+                self.out_.emit(Op::LocalTee, &[tmp.into()])?;
+                self.out_.emit(Op::I32Const, &[8])?;
+                self.out_.emit(Op::I32ShrU, &[])?;
+                self.out_.emit(Op::I32Const, &[0xff])?;
+                self.out_.emit(Op::I32And, &[])?;
+                self.out_.emit(Op::LocalGet, &[tmp.into()])?;
+                self.out_.emit(Op::I32Const, &[0xff])?;
+                self.out_.emit(Op::I32And, &[])?;
+                self.out_.emit(Op::I32Const, &[8])?;
+                self.out_.emit(Op::I32Shl, &[])?;
+                self.out_.emit(Op::I32Or, &[])?;
+            }
+            4 => {
+                let tmp = self.add_local(ValueType::I32)?;
+                self.out_.emit(Op::LocalTee, &[tmp.into()])?;
+                self.out_.emit(Op::I32Const, &[8])?;
+                self.out_.emit(Op::I32Rotr, &[])?;
+                self.out_
+                    .emit(Op::I32Const, &[0xff00_ff00u32 as i32 as i64 as u64])?;
+                self.out_.emit(Op::I32And, &[])?;
+                self.out_.emit(Op::LocalGet, &[tmp.into()])?;
+                self.out_.emit(Op::I32Const, &[8])?;
+                self.out_.emit(Op::I32Rotl, &[])?;
+                self.out_.emit(Op::I32Const, &[0x00ff_00ff])?;
+                self.out_.emit(Op::I32And, &[])?;
+                self.out_.emit(Op::I32Or, &[])?;
+            }
+            8 => {
+                let tmp = self.add_local(ValueType::I64)?;
+                self.out_.emit(Op::LocalTee, &[tmp.into()])?;
+                self.out_.emit(Op::I64Const, &[0x00ff_00ff_00ff_00ff])?;
+                self.out_.emit(Op::I64And, &[])?;
+                self.out_.emit(Op::I64Const, &[8])?;
+                self.out_.emit(Op::I64Shl, &[])?;
+                self.out_.emit(Op::LocalGet, &[tmp.into()])?;
+                self.out_.emit(Op::I64Const, &[8])?;
+                self.out_.emit(Op::I64ShrU, &[])?;
+                self.out_.emit(Op::I64Const, &[0x00ff_00ff_00ff_00ff])?;
+                self.out_.emit(Op::I64And, &[])?;
+                self.out_.emit(Op::I64Or, &[])?;
+                self.out_.emit(Op::LocalTee, &[tmp.into()])?;
+                self.out_.emit(Op::I64Const, &[0x0000_ffff_0000_ffff])?;
+                self.out_.emit(Op::I64And, &[])?;
+                self.out_.emit(Op::I64Const, &[16])?;
+                self.out_.emit(Op::I64Shl, &[])?;
+                self.out_.emit(Op::LocalGet, &[tmp.into()])?;
+                self.out_.emit(Op::I64Const, &[16])?;
+                self.out_.emit(Op::I64ShrU, &[])?;
+                self.out_.emit(Op::I64Const, &[0x0000_ffff_0000_ffff])?;
+                self.out_.emit(Op::I64And, &[])?;
+                self.out_.emit(Op::I64Or, &[])?;
+                self.out_.emit(Op::I64Const, &[32])?;
+                self.out_.emit(Op::I64Rotr, &[])?;
+            }
+            _ => {
                 self.out_.emit(Op::Drop, &[])?;
-                let bytes = storage_bytes(inst.r#type) as u32;
                 for i in 0..bytes {
                     self.value(inst.ops[0], inst.r#type)?;
                     self.constant(
@@ -318,7 +383,6 @@ impl Selector<'_> {
                     }
                 }
             }
-            _ => {}
         }
         Ok(())
     }

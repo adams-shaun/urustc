@@ -167,3 +167,7 @@ fn explained(error: Error) -> String {
 #[cfg(test)]
 #[path = "command/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "command/wasm_perf_tests.rs"]
+mod wasm_perf_tests;

@@ -23,7 +23,7 @@ use super::passes_h::DetachedContext;
 use super::return_tables_cpp::{
     FORM_BYTE_RESULT_TABLES, FORM_PHI_RESULT_TABLES, FORM_RETURN_TABLES, GUARD_SPARSE_SWITCHES,
 };
-use super::target_model_h::{Target, is_linux64};
+use super::target_model_h::{Target, is_linux64, is_linux64_or_wasm, is_wasm};
 use super::test_merging_cpp::{
     JOIN_BRANCH_TESTS, JOIN_BRANCH_TESTS_O3, MERGE_VALUE_TESTS, MERGE_VALUE_TESTS_O3,
 };
@@ -805,12 +805,14 @@ fn narrow_fields(context: &mut FunctionContext, branches: bool) -> Result<bool, 
         run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
         changed = true;
     }
-    let loads =
-        if branches && !context.body.slots.is_empty() && is_linux64(context.program().target) {
-            &super::field_access_cpp::NARROW_BRANCH_LOADS
-        } else {
-            &NARROW_FIELD_LOADS
-        };
+    let loads = if branches
+        && !context.body.slots.is_empty()
+        && is_linux64_or_wasm(context.program().target)
+    {
+        &super::field_access_cpp::NARROW_BRANCH_LOADS
+    } else {
+        &NARROW_FIELD_LOADS
+    };
     if run_pass(context, loads, c"narrow_field_loads")? {
         changed = true;
     }
@@ -1693,7 +1695,7 @@ fn finish_function(
             if known
                 && options.level >= 3
                 && !context.body.slots.is_empty()
-                && is_linux64(context.program().target)
+                && is_linux64_or_wasm(context.program().target)
             {
                 changed = run_pass(
                     context,
@@ -2022,7 +2024,7 @@ fn finish_optimization_passes(
     }
     if options.level >= 3
         && !context.body.slots.is_empty()
-        && is_linux64(context.program().target)
+        && is_linux64_or_wasm(context.program().target)
         && run_pass(
             context,
             &super::copy_coalescing_cpp::FORWARD_ENTRY_COPY,
@@ -2036,7 +2038,8 @@ fn finish_optimization_passes(
     // would share, but it also empties the block between other tests.
     changed = options.level >= 3 && join_tests(context, options)? || changed;
     changed = run_pass(context, &super::bit_tests::TEST_LOW_BITS, c"test_low_bits")? || changed;
-    let sink = if options.level >= 3 && context.program().target == Target::Linux {
+    let target = context.program().target;
+    let sink = if options.level >= 3 && (target == Target::Linux || is_wasm(target)) {
         &super::code_sinking_cpp::SINK_BRANCH_VALUES
     } else {
         &SINK_VALUES
@@ -2154,7 +2157,7 @@ fn add_code_for_speed(
     if options.level < 3
         || options.minimize_size
         || !copies_code(context)
-        || !is_linux64(context.program().target)
+        || !is_linux64_or_wasm(context.program().target)
     {
         return Ok(false);
     }
@@ -2534,7 +2537,7 @@ fn inline_program(
         },
     )?;
     prune_unreachable(program, stats, false, true, threads)?;
-    if level >= 3 && !options.minimize_size && is_linux64(program.target) {
+    if level >= 3 && !options.minimize_size && is_linux64_or_wasm(program.target) {
         super::interprocedural_h::share_query_misses(
             program,
             |p, s, body| compact_body(p.debug.get_mut(), s, body),

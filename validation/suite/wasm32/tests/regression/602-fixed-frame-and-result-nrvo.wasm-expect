@@ -1,0 +1,16 @@
+{
+  "exports": ["forward_env", "check_env", "fixed_descend"],
+  "calls": [
+    {"export": "check_env", "args": ["0", "500"], "result": "132"},
+    {"export": "check_env", "args": ["7", "500"], "result": "549"},
+    {"export": "fixed_descend", "args": ["4"], "result": "10"},
+    {"export": "fixed_descend", "args": ["1000000"], "trap": true}
+  ],
+  "quality": {
+    "levels": [3],
+    "functions": {
+      "forward_env": {"bulk_memory_ops": 0, "locals": 4},
+      "fixed_descend": {"locals": 4, "instructions": 45}
+    }
+  }
+}

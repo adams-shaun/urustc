@@ -343,10 +343,51 @@ impl Selector<'_> {
             self.reserve_objects()?;
             return Ok(());
         }
-        self.saved_stack_ = self.add_local(self.module_.address_type)?;
         self.frame_ = self.add_local(self.module_.address_type)?;
         self.keeps_stack_ = !reads_stack;
-        self.reserve_stack_frame(alignment)
+        self.reserve_frame(dynamic, alignment)
+    }
+
+    fn reserve_frame(&mut self, dynamic: bool, alignment: u32) -> Result<(), Error> {
+        if !self.module_.wide_addresses()
+            && !dynamic
+            && alignment <= 16
+            && self.out_.frame_bytes < kOneTestFrame
+        {
+            self.reserve_fixed_stack_frame()
+        } else {
+            self.saved_stack_ = self.add_local(self.module_.address_type)?;
+            self.reserve_stack_frame(alignment)
+        }
+    }
+
+    fn reserve_fixed_stack_frame(&mut self) -> Result<(), Error> {
+        self.out_.emit(Op::GlobalGet, &[0])?;
+        self.out_
+            .relocate(RelocationKind::GlobalIndex, self.module_.stack_symbol, 0, 0)?;
+        self.out_
+            .emit(Op::I32Const, &[self.out_.frame_bytes.into()])?;
+        self.out_.emit(Op::I32Sub, &[])?;
+        self.out_.emit(Op::LocalTee, &[self.frame_.into()])?;
+        self.out_
+            .emit(Op::I32Const, &[self.module_.stack_floor.into()])?;
+        self.out_.relocate(
+            RelocationKind::MemoryAddressSigned,
+            self.module_.stack_low_symbol,
+            0,
+            0,
+        )?;
+        self.out_.emit(Op::I32LtS, &[])?;
+        self.out_.emit(Op::If, &[block_type(ValueType::Void)])?;
+        self.out_.emit(Op::Unreachable, &[])?;
+        self.out_.emit(Op::End, &[])?;
+        if !self.keeps_stack_ {
+            self.out_.emit(Op::LocalGet, &[self.frame_.into()])?;
+            self.out_.emit(Op::GlobalSet, &[0])?;
+            self.out_
+                .relocate(RelocationKind::GlobalIndex, self.module_.stack_symbol, 0, 0)?;
+        }
+        self.reserve_objects()
     }
 
     fn reserve_stack_frame(&mut self, alignment: u32) -> Result<(), Error> {
