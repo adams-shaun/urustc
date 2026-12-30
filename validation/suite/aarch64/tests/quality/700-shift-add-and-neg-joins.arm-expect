@@ -1,0 +1,62 @@
+{
+  "source": true,
+  "units": [
+    "700-shift-add-and-neg-joins.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [2, 3],
+    "functions": {
+      "load24": {
+        "instructions": 4
+      },
+      "load12": {
+        "instructions": 4
+      },
+      "ptr24": {
+        "instructions": 3
+      },
+      "ptr24_signed": {
+        "instructions": 3
+      },
+      "ptr56_unsigned": {
+        "instructions": 4
+      },
+      "ptr56_signed": {
+        "instructions": 3
+      },
+      "mul24": {
+        "instructions": 3
+      },
+      "mul7": {
+        "instructions": 3
+      },
+      "neg_add_lsl": {
+        "instructions": 2
+      },
+      "neg_sub_lsl": {
+        "instructions": 2
+      },
+      "neg_madd": {
+        "instructions": 2
+      },
+      "neg_msub": {
+        "instructions": 2
+      }
+    },
+    "own_functions": {
+      "load24": {
+        "instructions": 3
+      },
+      "load12": {
+        "instructions": 3
+      }
+    }
+  }
+}

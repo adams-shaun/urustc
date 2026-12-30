@@ -1,4 +1,5 @@
 use super::aarch64_abi_cpp::memory_value;
+use super::aarch64_integer_cpp::shift_add_factor;
 use super::aarch64_selector_h::Selector;
 use super::lowir_instruction_h::{Instruction, Value, kNoId};
 use super::lowir_program_h::FunctionBody;
@@ -64,7 +65,15 @@ fn low_bits(body: &FunctionBody, inst: &Instruction, k: u32, ty: Type) -> bool {
         }
         Opcode::Branch => k == 0 && bits == 32,
         Opcode::Index => {
-            k == 1 && bits == 32 && (ty.kind() == TypeKind::I32 || storage_bytes(inst.r#type) <= 16)
+            let stride = storage_bytes(inst.r#type);
+            k == 1
+                && bits == 32
+                && (ty.kind() == TypeKind::I32
+                    || stride <= 16
+                    || (stride > 1
+                        && stride <= u64::from(u32::MAX)
+                        && (stride & (stride - 1)) != 0
+                        && shift_add_factor(stride, 64).is_none()))
         }
         Opcode::Unary => {
             inst.r#type == ty

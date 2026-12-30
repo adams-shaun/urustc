@@ -50,12 +50,64 @@ fn reads_low(ins: &Instruction, reg: u32, bits: u32) -> bool {
         // A shift by a register takes the amount modulo the width.
         Op::Lsl | Op::Lsr | Op::Asr if ins.rm == reg && ins.rn != reg => bits >= 6,
         Op::LslW | Op::LsrW | Op::AsrW if ins.rm == reg && ins.rn != reg => bits >= 5,
-        // The number that is stored, unless it is the index as well.
-        Op::StrBReg | Op::StrHReg | Op::StrWReg if ins.rm == reg => false,
-        Op::StrB | Op::SturB | Op::StrBReg => bits >= 8 && ins.rn != reg && ins.rd == reg,
-        Op::StrH | Op::SturH | Op::StrHReg => bits >= 16 && ins.rn != reg && ins.rd == reg,
-        Op::StrW | Op::SturW | Op::StrWReg => bits >= 32 && ins.rn != reg && ins.rd == reg,
+        // The number that is stored, unless it is the base or the index as well.
+        Op::StrB | Op::SturB if ins.rn != reg && ins.rd == reg => bits >= 8,
+        Op::StrH | Op::SturH if ins.rn != reg && ins.rd == reg => bits >= 16,
+        Op::StrW | Op::SturW if ins.rn != reg && ins.rd == reg => bits >= 32,
+        Op::StrBReg if ins.rn != reg && ins.rm != reg && ins.rd == reg => bits >= 8,
+        Op::StrHReg if ins.rn != reg && ins.rm != reg && ins.rd == reg => bits >= 16,
+        Op::StrWReg if ins.rn != reg && ins.rm != reg && ins.rd == reg => bits >= 32,
         Op::CbzW | Op::CbnzW => bits >= 32,
+        Op::Tbz | Op::Tbnz => bits > ((ins.field >> 26 & 32) | (ins.field >> 19 & 31)),
+        Op::Ubfm | Op::Sbfm => bits > (ins.field >> 10 & 63),
+        Op::UbfmW | Op::SbfmW => bits >= 32 || bits > (ins.field >> 10 & 31),
+        Op::Umull | Op::Smull => bits >= 32,
+        Op::Umaddl | Op::Smaddl => bits >= 32 && (ins.field >> 10 & 31) != reg,
+        Op::Madd | Op::Msub if matches!(ins.field >> 21 & 7, 1 | 5) => {
+            bits >= 32 && (ins.field >> 10 & 31) != reg
+        }
+        Op::Add | Op::Sub | Op::Adds | Op::Subs
+            if ins.field & (1 << 21) != 0 && ins.rn != reg && ins.rm == reg =>
+        {
+            match (ins.field >> 13) & 3 {
+                0 => bits >= 8,
+                1 => bits >= 16,
+                2 => bits >= 32,
+                _ => false,
+            }
+        }
+        Op::LdrBReg
+        | Op::LdrSBWReg
+        | Op::LdrSBXReg
+        | Op::LdrHReg
+        | Op::LdrSHWReg
+        | Op::LdrSHXReg
+        | Op::LdrWReg
+        | Op::LdrSWReg
+        | Op::LdrXReg
+        | Op::LdrSReg
+        | Op::LdrDReg
+        | Op::LdrQReg
+            if ins.rn != reg && ins.rm == reg && matches!((ins.field >> 13) & 7, 2 | 6) =>
+        {
+            bits >= 32
+        }
+        Op::StrBReg | Op::StrHReg | Op::StrWReg | Op::StrXReg
+            if ins.rn != reg
+                && ins.rd != reg
+                && ins.rm == reg
+                && matches!((ins.field >> 13) & 7, 2 | 6) =>
+        {
+            bits >= 32
+        }
+        Op::StrSReg | Op::StrDReg | Op::StrQReg
+            if ins.rn != reg && ins.rm == reg && matches!((ins.field >> 13) & 7, 2 | 6) =>
+        {
+            bits >= 32
+        }
+        Op::StrB | Op::SturB | Op::StrBReg => false,
+        Op::StrH | Op::SturH | Op::StrHReg => false,
+        Op::StrW | Op::SturW | Op::StrWReg => false,
         // The lowest set bit of the field is the number of bytes in a lane.
         Op::VDupX | Op::VDupXB => bits >= 8 << ((ins.op.0 | ins.field) >> 16).trailing_zeros(),
         _ => bits >= 32 && has_words(ins),
@@ -147,6 +199,7 @@ impl Cleanup<'_> {
             Op::EorImm | Op::EorImmW if ins.rd != 31 => self.join_inversion(pc, &ins),
             Op::Add | Op::AddW => self.join_sum(pc, &ins),
             Op::Sub | Op::SubW => self.join_difference(pc, &ins),
+            Op::Madd | Op::MaddW | Op::Msub | Op::MsubW => self.join_madd(pc, &ins),
             Op::And | Op::AndW | Op::Orr | Op::OrrW | Op::Eor | Op::EorW => {
                 self.join_shift(pc, &ins)
             }
@@ -373,10 +426,35 @@ impl Cleanup<'_> {
     }
 
     fn join_sum(&mut self, pc: usize, ins: &Instruction) -> bool {
-        if ins.field != 0 || ins.rn == 31 || ins.rm == 31 {
+        if ins.rn == 31 || ins.rm == 31 {
             return false;
         }
         let wide = ins.op == Op::Add;
+        if ins.field != 0 {
+            if (ins.field >> 21) & 7 != 0 || ins.rn == ins.rm {
+                return false;
+            }
+            let Some((from, set)) = self.computed_for(ins.rm, pc) else {
+                return false;
+            };
+            let neg =
+                set.op == if wide { Op::Sub } else { Op::SubW } && set.rn == 31 && set.field == 0;
+            if neg && self.sources_hold(&set, from) {
+                self.remove(from);
+                self.replace(
+                    pc,
+                    plain(
+                        if wide { Op::Sub } else { Op::SubW },
+                        ins.rd,
+                        ins.rn,
+                        set.rm,
+                        ins.field,
+                    ),
+                );
+                return true;
+            }
+            return false;
+        }
         for (other, reg) in [(ins.rn, ins.rm), (ins.rm, ins.rn)] {
             let Some((from, set)) = self.computed_for(reg, pc).filter(|_| other != reg) else {
                 continue;
@@ -407,10 +485,35 @@ impl Cleanup<'_> {
     }
 
     fn join_difference(&mut self, pc: usize, ins: &Instruction) -> bool {
-        if ins.field != 0 || ins.rm == 31 || ins.rn == ins.rm {
+        if ins.rm == 31 || ins.rn == ins.rm {
             return false;
         }
         let wide = ins.op == Op::Sub;
+        if ins.field != 0 {
+            if (ins.field >> 21) & 7 != 0 || ins.rn == 31 {
+                return false;
+            }
+            let Some((from, set)) = self.computed_for(ins.rm, pc) else {
+                return false;
+            };
+            let neg =
+                set.op == if wide { Op::Sub } else { Op::SubW } && set.rn == 31 && set.field == 0;
+            if neg && self.sources_hold(&set, from) {
+                self.remove(from);
+                self.replace(
+                    pc,
+                    plain(
+                        if wide { Op::Add } else { Op::AddW },
+                        ins.rd,
+                        ins.rn,
+                        set.rm,
+                        ins.field,
+                    ),
+                );
+                return true;
+            }
+            return false;
+        }
         let Some((from, set)) = self.computed_for(ins.rm, pc) else {
             return false;
         };
@@ -420,6 +523,12 @@ impl Cleanup<'_> {
         let joined = match set.op {
             Op::Mul if wide => plain(Op::Msub, ins.rd, set.rn, set.rm, ins.rn << 10),
             Op::MulW if !wide => plain(Op::MsubW, ins.rd, set.rn, set.rm, ins.rn << 10),
+            Op::Sub if wide && set.rn == 31 && set.field >> 21 & 1 == 0 => {
+                plain(Op::Add, ins.rd, ins.rn, set.rm, set.field)
+            }
+            Op::SubW if !wide && set.rn == 31 && set.field >> 21 & 1 == 0 => {
+                plain(Op::AddW, ins.rd, ins.rn, set.rm, set.field)
+            }
             _ => match shift_by_constant(&set, wide) {
                 Some(by) => plain(ins.op, ins.rd, ins.rn, by.reg, by.field),
                 None => return false,
@@ -431,6 +540,42 @@ impl Cleanup<'_> {
         self.remove(from);
         self.replace(pc, joined);
         true
+    }
+
+    fn join_madd(&mut self, pc: usize, ins: &Instruction) -> bool {
+        if ins.field & !0x7c00 != 0 {
+            return false;
+        }
+        let ra = ins.field >> 10 & 31;
+        let wide = matches!(ins.op, Op::Madd | Op::Msub);
+        let flipped = match ins.op {
+            Op::Madd => Op::Msub,
+            Op::MaddW => Op::MsubW,
+            Op::Msub => Op::Madd,
+            Op::MsubW => Op::MaddW,
+            _ => return false,
+        };
+        for (reg, other, first) in [(ins.rn, ins.rm, true), (ins.rm, ins.rn, false)] {
+            if reg == 31 || reg == other || reg == ra {
+                continue;
+            }
+            let Some((from, set)) = self.computed_for(reg, pc) else {
+                continue;
+            };
+            let neg =
+                set.op == if wide { Op::Sub } else { Op::SubW } && set.rn == 31 && set.field == 0;
+            if neg && self.sources_hold(&set, from) {
+                self.remove(from);
+                let (rn, rm) = if first {
+                    (set.rm, other)
+                } else {
+                    (other, set.rm)
+                };
+                self.replace(pc, plain(flipped, ins.rd, rn, rm, ins.field));
+                return true;
+            }
+        }
+        false
     }
 
     /// `greater - less`, the numbers of two conditions that exclude each

@@ -136,7 +136,11 @@ impl LoopLiterals<'_, '_> {
                 return false;
             }
             let stride = body.literals[v.index as usize].low;
-            if inst.next != kNoId && stride != 0 && (stride & (stride - 1)) != 0 {
+            if inst.next != kNoId
+                && stride > 2
+                && (stride & (stride - 1)) != 0
+                && ((stride - 1) & (stride - 2)) != 0
+            {
                 let next = &body.instructions[inst.next as usize];
                 if next.op == Opcode::Index
                     && storage_bytes(next.r#type) == 1

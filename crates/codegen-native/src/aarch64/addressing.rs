@@ -1,4 +1,5 @@
 use super::aarch64_abi_h::memory_value;
+use super::aarch64_integer_cpp::shift_add_factor;
 use super::aarch64_mir_h::{Fixup, Function, Op};
 use super::aarch64_selector_h::Selector;
 use super::allocation_cpp::Error;
@@ -185,6 +186,16 @@ struct IndexedOffset {
     literal: bool,
     sign: bool,
     index_extension: u32,
+    shift_add: Option<u32>,
+}
+
+struct ScaledIndex {
+    offset: Value,
+    r#type: Type,
+    bits: u32,
+    scale: u64,
+    sign: bool,
+    clean_wide: bool,
 }
 
 impl Selector<'_> {
@@ -722,7 +733,7 @@ impl Selector<'_> {
             wide = Value::temp(user.result);
             id = user.next;
             user = &body.instructions[id as usize];
-            if !power_of_two(factor) || storage_bytes(user.r#type) != 1 {
+            if factor == 0 || storage_bytes(user.r#type) != 1 {
                 return -1;
             }
         }
@@ -737,6 +748,39 @@ impl Selector<'_> {
         };
         *at = id;
         i32::from(convert.sub == ConvertOp::SExt.0)
+    }
+
+    fn scaled_index_address(
+        &mut self,
+        index: &Instruction,
+        index_id: InstId,
+        info: ScaledIndex,
+    ) -> Result<InstId, Error> {
+        if info.scale <= 1 {
+            return Ok(kNoId);
+        }
+        let fits_word = if info.sign {
+            info.bits == 32 && info.scale as i64 == i64::from(info.scale as u32 as i32)
+        } else {
+            (info.bits == 32 || (info.bits < 32 && info.clean_wide))
+                && info.scale <= u64::from(u32::MAX)
+        };
+        if !fits_word && !info.clean_wide {
+            return Ok(kNoId);
+        }
+        let base = self.address_register(index.ops[0], 10)?;
+        let element = self.operand_register(info.offset, info.r#type, 11)?;
+        self.constant(9, info.scale)?;
+        let dest = self.registers_[index.result as usize];
+        let dest = if dest == kNoId { 9 } else { dest };
+        let op = if fits_word {
+            if info.sign { Op::Smaddl } else { Op::Umaddl }
+        } else {
+            Op::Madd
+        };
+        self.out_.emit(op, dest, element, 9, base << 10)?;
+        self.save(dest, index.result, true)?;
+        Ok(index_id)
     }
 
     // Consume adjacent single-use address producers, leaving memory order intact.
@@ -777,6 +821,7 @@ impl Selector<'_> {
             if index.op != Opcode::Index
                 || storage_bytes(index.r#type) != 1
                 || index.ops[1] != Value::temp(first.result)
+                || index.ops[0] == Value::temp(first.result)
             {
                 return Ok(kNoId);
             }
@@ -787,19 +832,10 @@ impl Selector<'_> {
             if !offset.is(ValueKind::Temp) {
                 return Ok(kNoId);
             }
-            scale = if factor.is(ValueKind::Integer) {
-                body.literals[factor.index as usize].low
-            } else {
-                0
-            };
-            if !power_of_two(scale)
-                && (factor.is(ValueKind::Temp) || factor.is(ValueKind::Integer))
-                && index.ops[0].is(ValueKind::Temp)
-                && self.registers_[index.ops[0].index as usize] != kNoId
-            {
-                let base = self.registers_[index.ops[0].index as usize];
-                let element = self.operand_register(offset, first.r#type, 10)?;
-                let stride = self.operand_register(factor, first.r#type, 11)?;
+            if factor.is(ValueKind::Temp) {
+                let base = self.address_register(index.ops[0], 10)?;
+                let element = self.operand_register(offset, first.r#type, 11)?;
+                let stride = self.operand_register(factor, first.r#type, 15)?;
                 let dest = self.registers_[index.result as usize];
                 let dest = if dest == kNoId { 9 } else { dest };
                 self.out_
@@ -807,9 +843,13 @@ impl Selector<'_> {
                 self.save(dest, index.result, true)?;
                 return Ok(first.next);
             }
+            if !factor.is(ValueKind::Integer) {
+                return Ok(kNoId);
+            }
+            scale = body.literals[factor.index as usize].low;
             index_id = first.next;
         }
-        if !offset.is(ValueKind::Integer) && !(offset.is(ValueKind::Temp) && power_of_two(scale)) {
+        if !offset.is(ValueKind::Integer) && !offset.is(ValueKind::Temp) {
             return Ok(kNoId);
         }
         let index = &body.instructions[index_id as usize];
@@ -819,15 +859,37 @@ impl Selector<'_> {
             return Ok(kNoId);
         }
         let literal = offset.is(ValueKind::Integer);
-        let displacement = if literal {
-            body.literals[offset.index as usize].low.wrapping_mul(scale)
-        } else {
-            0
-        };
         let sign = if extended >= 0 {
             extended == 1
         } else {
             !is_unsigned(r#type.kind()) && r#type.kind() != TypeKind::I1
+        };
+        let clean_wide = !literal
+            && (bits == 64
+                || (!sign && self.loose_.get(offset.index as usize).copied().unwrap_or(0) == 0));
+        let shift_add = if !literal && !power_of_two(scale) && clean_wide {
+            shift_add_factor(scale, 64)
+        } else {
+            None
+        };
+        if !literal && !power_of_two(scale) && shift_add.is_none() {
+            return self.scaled_index_address(
+                index,
+                index_id,
+                ScaledIndex {
+                    offset,
+                    r#type,
+                    bits,
+                    scale,
+                    sign,
+                    clean_wide,
+                },
+            );
+        }
+        let displacement = if literal {
+            body.literals[offset.index as usize].low.wrapping_mul(scale)
+        } else {
+            0
         };
         let part = match bits {
             64 => 3,
@@ -836,7 +898,7 @@ impl Selector<'_> {
             _ => 0,
         };
         let extension = part | if bits < 64 && sign { 4 } else { 0 };
-        let index_extension = if bits == 64 {
+        let index_extension = if shift_add.is_some() || bits == 64 {
             3
         } else if sign {
             6
@@ -858,6 +920,7 @@ impl Selector<'_> {
             }
             next = candidate.next;
         }
+        let access_scale = shift_add.map_or(scale, |(_, shift)| 1u64 << shift);
         if next != kNoId
             && self.uses_[index.result as usize] == 1
             && let Some(last) = self.indexed_memory_access(
@@ -867,11 +930,12 @@ impl Selector<'_> {
                     offset,
                     r#type,
                     bits,
-                    scale,
+                    scale: access_scale,
                     displacement,
                     literal,
                     sign,
                     index_extension,
+                    shift_add: shift_add.map(|(add_shift, _)| add_shift),
                 },
             )?
         {
@@ -884,7 +948,7 @@ impl Selector<'_> {
         };
         let imm_shift = if magnitude & 4095 == 0 { 12 } else { 0 };
         if (literal && (magnitude >> imm_shift) > 4095)
-            || (!literal && bits < 64 && sign && scale > 16)
+            || (!literal && shift_add.is_none() && bits < 64 && sign && scale > 16)
         {
             return Ok(kNoId);
         }
@@ -904,11 +968,13 @@ impl Selector<'_> {
                 (if imm_shift != 0 { 1 << 22 } else { 0 })
                     | ((magnitude >> imm_shift) as u32) << 10,
             )?;
+        } else if let Some((add_shift, shift)) = shift_add {
+            let subscript = self.operand_register(offset, r#type, 11)?;
+            self.out_
+                .emit(Op::Add, 9, subscript, subscript, add_shift << 10)?;
+            self.out_.emit(Op::Add, dest, base, 9, shift << 10)?;
         } else {
-            let mut shift = 0;
-            while 1u64 << shift != scale {
-                shift += 1;
-            }
+            let shift = scale.trailing_zeros();
             let subscript = self.operand_register(offset, r#type, 11)?;
             self.out_.emit(
                 Op::Add,
@@ -940,6 +1006,7 @@ impl Selector<'_> {
             literal,
             sign,
             index_extension,
+            shift_add,
         }: IndexedOffset,
     ) -> Result<Option<InstId>, Error> {
         let body = self.body_;
@@ -957,7 +1024,7 @@ impl Selector<'_> {
             (displacement % 16 == 0 && displacement / 16 < 4096)
                 || displacement.wrapping_add(256) < 512
         } else {
-            bits >= 32 && (scale == 1 || scale == 16)
+            (bits >= 32 || shift_add.is_some()) && (scale == 1 || scale == 16)
         };
         if consumes
             && memory.r#type.kind() == TypeKind::V128
@@ -972,7 +1039,12 @@ impl Selector<'_> {
                 if vector == kNoId { 16 } else { vector }
             };
             if !literal {
-                let subscript = self.operand_register(offset, r#type, 11)?;
+                let mut subscript = self.operand_register(offset, r#type, 11)?;
+                if let Some(add_shift) = shift_add {
+                    self.out_
+                        .emit(Op::Add, 11, subscript, subscript, add_shift << 10)?;
+                    subscript = 11;
+                }
                 self.out_.emit(
                     if store { Op::StrQReg } else { Op::LdrQReg },
                     reg,
@@ -1088,7 +1160,11 @@ impl Selector<'_> {
                     }
                 } else {
                     let mut subscript = self.operand_register(offset, r#type, 11)?;
-                    if bits < 32 && sign {
+                    if let Some(add_shift) = shift_add {
+                        self.out_
+                            .emit(Op::Add, 11, subscript, subscript, add_shift << 10)?;
+                        subscript = 11;
+                    } else if bits < 32 && sign {
                         self.out_
                             .emit(Op::Sbfm, 11, subscript, 0, (bits - 1) << 10)?;
                         subscript = 11;

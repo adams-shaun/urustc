@@ -17,7 +17,95 @@ use super::switch_plan_h::{
 };
 use crate::compat::vector;
 
+pub(super) fn shift_add_factor(factor: u64, bits: u32) -> Option<(u32, u32)> {
+    if factor < 3 {
+        return None;
+    }
+    let shift = factor.trailing_zeros();
+    let odd = factor >> shift;
+    if odd <= 1 || !(odd - 1).is_power_of_two() {
+        return None;
+    }
+    let add_shift = (odd - 1).trailing_zeros();
+    (add_shift > 0 && add_shift < bits && shift < bits).then_some((add_shift, shift))
+}
+
 impl Selector<'_> {
+    fn constant_product(
+        &mut self,
+        inst: &Instruction,
+        factor: u64,
+        bits: u32,
+        left: u32,
+        dest: u32,
+    ) -> Result<bool, Error> {
+        let w = bits <= 32;
+        if let Some((add_shift, shift)) = shift_add_factor(factor, bits) {
+            self.out_.emit(
+                if w { Op::AddW } else { Op::Add },
+                dest,
+                left,
+                left,
+                add_shift << 10,
+            )?;
+            if shift != 0 {
+                let r = shift.wrapping_neg() & (bits - 1);
+                let end = bits - 1 - shift;
+                self.out_.emit(
+                    if w { Op::UbfmW } else { Op::Ubfm },
+                    dest,
+                    dest,
+                    0,
+                    (r << 16) | (end << 10),
+                )?;
+            }
+            self.save(dest, inst.result, true)?;
+            return Ok(true);
+        }
+        let all_ones = if w { u64::from(u32::MAX) } else { u64::MAX };
+        if factor == all_ones {
+            self.out_
+                .emit(if w { Op::SubW } else { Op::Sub }, dest, 31, left, 0)?;
+            self.save(dest, inst.result, true)?;
+            return Ok(true);
+        }
+        if factor >= 7
+            && factor.checked_add(1).is_some_and(u64::is_power_of_two)
+            && !(self.uses_[inst.result as usize] == 1
+                && inst.next != kNoId
+                && matches!(
+                    self.body_.instructions[inst.next as usize],
+                    Instruction {
+                        op: Opcode::Binary,
+                        sub,
+                        ops,
+                        ..
+                    } if (sub == BinaryOp::Add.0 || sub == BinaryOp::Sub.0)
+                        && (ops[0] == Value::temp(inst.result)
+                            || ops[1] == Value::temp(inst.result))
+                ))
+        {
+            let shift = (factor + 1).trailing_zeros();
+            if shift < bits {
+                let tmp = if dest != left { dest } else { 11 };
+                let r = shift.wrapping_neg() & (bits - 1);
+                let end = bits - 1 - shift;
+                self.out_.emit(
+                    if w { Op::UbfmW } else { Op::Ubfm },
+                    tmp,
+                    left,
+                    0,
+                    (r << 16) | (end << 10),
+                )?;
+                self.out_
+                    .emit(if w { Op::SubW } else { Op::Sub }, dest, tmp, left, 0)?;
+                self.save(dest, inst.result, true)?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub(super) fn operand_register(
         &mut self,
         operand: Value,
@@ -638,15 +726,7 @@ impl Selector<'_> {
             {
                 return Ok(true);
             }
-            if op == BinaryOp::Mul && factor > 2 && (factor - 1) & (factor - 2) == 0 {
-                self.out_.emit(
-                    if w { Op::AddW } else { Op::Add },
-                    dest,
-                    left,
-                    left,
-                    (factor - 1).trailing_zeros() << 10,
-                )?;
-                self.save(dest, inst.result, true)?;
+            if op == BinaryOp::Mul && self.constant_product(inst, factor, bits, left, dest)? {
                 return Ok(true);
             }
             let scale = op == BinaryOp::Mul

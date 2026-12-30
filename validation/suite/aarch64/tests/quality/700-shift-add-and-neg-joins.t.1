@@ -1,0 +1,47 @@
+extern "C" {
+struct S12 { int a, b, c; };
+struct S24 { long a, b, c; };
+struct S56 { long a[7]; };
+
+long load24(const S24*, unsigned long);
+int load12(const S12*, unsigned long);
+const S24* ptr24(const S24*, unsigned long);
+const S24* ptr24_signed(const S24*, unsigned long);
+const S56* ptr56_unsigned(const S56*, unsigned long);
+const S56* ptr56_signed(const S56*, unsigned long);
+long mul24(long);
+long mul7(long);
+long neg_add_lsl(long, long);
+long neg_sub_lsl(long, long);
+long neg_add_asr(long, long);
+long neg_madd(long, long, long);
+long neg_msub(long, long, long);
+}
+
+static S12 s12s[8];
+static S24 s24s[8];
+static S56 s56s[8];
+
+int main() {
+    for (int i = 0; i < 8; ++i) {
+        s12s[i].a = 100 + i;
+        s24s[i].a = 1000L + i * 7;
+        s56s[i].a[0] = 5000L + i;
+    }
+    if (load24(s24s, 5) != 1035) return 1;
+    if (load12(s12s, 6) != 106) return 2;
+    if (ptr24(s24s, 4) != s24s + 4) return 3;
+    if (ptr24_signed(s24s + 4, 0xdeadbeef00000002UL) != s24s + 6) return 4;
+    if (ptr24_signed(s24s + 4, 0xdeadbeeffffffffeUL) != s24s + 2) return 5;
+    if (ptr56_unsigned(s56s, 0xa5a5a5a500000003UL) != s56s + 3) return 6;
+    if (ptr56_signed(s56s + 4, 0xa5a5a5a5fffffffdUL) != s56s + 1) return 7;
+    if (mul24(13) != 312 || mul24(-5) != -120) return 8;
+    if (mul7(19) != 133 || mul7(-11) != -77) return 9;
+    if (neg_add_lsl(100, 7) != 44 || neg_add_lsl(100, -3) != 124) return 10;
+    if (neg_sub_lsl(100, 7) != 128 || neg_sub_lsl(100, -3) != 88) return 11;
+    // (-1) >> 3 == -1 whereas -(1 >> 3) == 0: ASR must not fold neg into sub.
+    if (neg_add_asr(10, 1) != 9 || neg_add_asr(10, 9) != 8) return 12;
+    if (neg_madd(50, 6, 7) != 8 || neg_madd(50, -6, 7) != 92) return 13;
+    if (neg_msub(50, 6, 7) != 92 || neg_msub(50, -6, 7) != 8) return 14;
+    return 37;
+}
