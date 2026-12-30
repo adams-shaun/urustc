@@ -61,13 +61,19 @@ fn width(inst: &Instruction, form: &VexForm<'_>) -> Result<u32, Error> {
         || form.layout == L::ExtractInteger
         || form.layout == L::Mask
         || form.layout == L::CompareMask
+        || matches!(form.layout, L::Lane | L::Narrow | L::NarrowImm)
         || inst.operands[0].kind == OperandKind::Memory
     {
         &inst.operands[1]
     } else {
         &inst.operands[0]
     };
-    let bits = u32::from(operand.bits);
+    // The name `vcvtpd2psx` tells what memory without a size has.
+    let bits = match (form.layout, operand.bits, form.lengths) {
+        (L::Narrow, 0, 1) => 128,
+        (L::Narrow, 0, 2) => 256,
+        (_, bits, _) => u32::from(bits),
+    };
     if !matches!(bits, 128 | 256 | 512)
         || form.lengths
             & (if bits == 128 {
@@ -84,19 +90,146 @@ fn width(inst: &Instruction, form: &VexForm<'_>) -> Result<u32, Error> {
     Ok(bits)
 }
 
+/// A lane of `bits` in a general register or in memory. A register of 64 bits
+/// may hold a smaller lane, except that `vpinsrd` and `vpextrd` have another
+/// form for it.
+fn lane(operand: &Operand, bits: u32, form: &VexForm<'_>, inst: &Instruction) -> Result<RM, Error> {
+    let own = u32::from(operand.bits);
+    let exact = matches!(form.opcode, 0x16 | 0x22);
+    let valid = match operand.kind {
+        OperandKind::Register => {
+            operand.reg.bank == RegisterBank::Gpr && (own == bits.max(32) || (own == 64 && !exact))
+        }
+        OperandKind::Memory => own == 0 || own == bits,
+        _ => false,
+    };
+    if !valid {
+        return fail(
+            inst,
+            b"a vector lane requires an integer register or memory of its size",
+        );
+    }
+    rm(operand, inst)
+}
+
+/// The operands of an instruction that moves or converts a part of a vector:
+/// a lane, a half, the lanes of a mask, or twice as much as fits the result.
+fn prepare_partial_vector(
+    inst: &Instruction,
+    form: &VexForm<'_>,
+    (bits, memory_bits): (u32, u32),
+    register_count: u32,
+) -> Result<VectorEncodingPlan, Error> {
+    let operands = &inst.operands;
+    let (dst, src) = (&operands[0], &operands[1]);
+    let reg;
+    let mut source = 0;
+    let other;
+    let mut opcode = form.opcode;
+    let mut control = 0;
+    let mut has_immediate = false;
+    if form.layout == L::InsertInteger {
+        if operands.len() != 4 {
+            return fail(inst, b"incorrect VEX operand count");
+        }
+        reg = vector(dst, bits, inst, register_count)?;
+        source = vector(src, bits, inst, register_count)?;
+        other = lane(&operands[2], memory_bits, form, inst)?;
+        has_immediate = true;
+        control = immediate(&operands[3], inst)?;
+    } else if form.layout == L::Lane {
+        if operands.len() != 3 {
+            return fail(inst, b"vector extraction requires three operands");
+        }
+        reg = u32::from(lane(dst, memory_bits, form, inst)?.reg);
+        other = RM::r(vector(src, bits, inst, register_count)? as u8);
+        has_immediate = true;
+        control = immediate(&operands[2], inst)?;
+    } else if form.layout == L::Registers {
+        if operands.len() != usize::from(form.group) {
+            return fail(inst, b"incorrect VEX operand count");
+        }
+        reg = vector(dst, bits, inst, register_count)?;
+        let [.., last] = &operands[..] else {
+            return fail(inst, b"incorrect VEX operand count");
+        };
+        if operands.len() == 3 {
+            source = vector(src, bits, inst, register_count)?;
+        }
+        other = RM::r(vector(last, bits, inst, register_count)? as u8);
+    } else if matches!(form.layout, L::Half | L::MaskedMove) {
+        // Memory comes last, or first in a store. A half that is loaded takes
+        // the other one from a register.
+        let store = dst.kind == OperandKind::Memory;
+        let half_stored = store && form.layout == L::Half;
+        if operands.len() != if half_stored { 2 } else { 3 } {
+            return fail(inst, b"incorrect VEX operand count");
+        }
+        let place = if store { dst } else { &operands[2] };
+        if place.kind != OperandKind::Memory {
+            return fail(inst, b"this vector move requires memory");
+        }
+        other = location(place, bits, memory_bits, inst, register_count)?;
+        let vectors = if store {
+            &operands[1..]
+        } else {
+            &operands[..2]
+        };
+        let mut numbers = [0; 2];
+        for (number, operand) in numbers.iter_mut().zip(vectors) {
+            *number = vector(operand, bits, inst, register_count)?;
+        }
+        (reg, source) = match store && !half_stored {
+            true => (numbers[1], numbers[0]),
+            false => (numbers[0], numbers[1]),
+        };
+        if store {
+            opcode += if half_stored { 1 } else { 2 };
+        }
+    } else {
+        has_immediate = form.layout == L::NarrowImm;
+        if operands.len() != if has_immediate { 3 } else { 2 } {
+            return fail(inst, b"incorrect VEX operand count");
+        }
+        if has_immediate {
+            reg = vector(src, bits, inst, register_count)?;
+            other = location(dst, 128, memory_bits, inst, register_count)?;
+            control = immediate(&operands[2], inst)?;
+        } else {
+            reg = vector(dst, 128, inst, register_count)?;
+            other = location(src, bits, memory_bits, inst, register_count)?;
+        }
+    }
+    Ok(VectorEncodingPlan {
+        bits,
+        memory_bits,
+        reg,
+        source,
+        other,
+        opcode,
+        control,
+        has_immediate,
+    })
+}
+
 pub fn prepare_vector_encoding(
     inst: &Instruction,
     form: &VexForm<'_>,
     register_count: u32,
 ) -> Result<VectorEncodingPlan, Error> {
     let bits = width(inst, form)?;
-    let memory_bits = if form.layout == L::Widen {
+    let memory_bits = if matches!(form.layout, L::Widen | L::NarrowImm) {
         u32::from(form.memory_bits) * (bits / 128)
+    } else if form.layout == L::Duplicate && bits == 128 {
+        64
     } else if form.memory_bits != 0 {
         u32::from(form.memory_bits)
     } else {
         bits
     };
+    if form.layout >= L::Narrow && form.layout <= L::MaskedMove {
+        return prepare_partial_vector(inst, form, (bits, memory_bits), register_count);
+    }
     let operands = &inst.operands;
     let dst = &operands[0];
     let src = &operands[1];
@@ -200,18 +333,7 @@ pub fn prepare_vector_encoding(
         }
         reg = vector(src, bits, inst, register_count)?;
         if form.layout == L::ExtractInteger {
-            if if dst.kind == OperandKind::Register {
-                dst.reg.bank != RegisterBank::Gpr || u32::from(dst.bits) != memory_bits
-            } else {
-                dst.kind != OperandKind::Memory
-                    || (dst.bits != 0 && u32::from(dst.bits) != memory_bits)
-            } {
-                return fail(
-                    inst,
-                    b"vector extraction requires an integer register or memory destination",
-                );
-            }
-            other = rm(dst, inst)?;
+            other = lane(dst, memory_bits, form, inst)?;
         } else {
             other = location(dst, memory_bits, memory_bits, inst, register_count)?;
         }
@@ -250,12 +372,12 @@ pub fn prepare_vector_encoding(
         if form.layout == L::Mask {
             if dst.kind != OperandKind::Register
                 || dst.reg.bank != RegisterBank::Gpr
-                || dst.bits != 32
+                || !matches!(dst.bits, 32 | 64)
                 || dst.reg.number >= 16
             {
                 return fail(
                     inst,
-                    b"VEX mask extraction requires a 32-bit general register",
+                    b"VEX mask extraction requires a 32- or 64-bit general register",
                 );
             }
             reg = u32::from(dst.reg.number);

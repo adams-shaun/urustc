@@ -1,8 +1,9 @@
 use super::asm_model_h::{Register, RegisterBank};
 use super::assembler_h::{Assembler, RM, fits_operation};
-use super::assembly_parser_h::{Instruction, OperandKind};
+use super::assembly_parser_h::{Instruction, Operand, OperandKind};
 use super::backend_error_h::BackendError;
 use super::emitter_cpp::Error;
+use super::native_asm_encoding_cpp::from_integer_bits;
 use super::native_asm_evex_forms_h::encode_evex_vector_transfer;
 use super::native_asm_operands_h::{fail, integer_width, physical, rm};
 use super::native_asm_vector_operands_h::{VectorEncodingPlan, prepare_vector_encoding};
@@ -108,7 +109,7 @@ fn scalar_move(out: &mut Assembler, inst: &Instruction) -> Result<(), Error> {
     } else {
         0x7e
     };
-    let form = VexForm {
+    let mut form = VexForm {
         mnemonic: b"",
         layout: L::Move,
         opcode,
@@ -120,15 +121,20 @@ fn scalar_move(out: &mut Assembler, inst: &Instruction) -> Result<(), Error> {
         immediate_opcode: 0,
         group: 0,
     };
-    let scalar = rm(scalar, inst)?;
-    let reg = physical(&reg.reg, inst)?;
+    let mut scalar = rm(scalar, inst)?;
+    let mut reg = physical(&reg.reg, inst)?;
+    if vector && reg & 8 == 0 && scalar.reg & 8 != 0 {
+        // The store has the shorter prefix.
+        std::mem::swap(&mut scalar.reg, &mut reg);
+        (form.opcode, form.pp) = (0xd6, 1);
+    }
     emit(
         out,
         (&form, 128),
         u32::from(reg),
         0,
         &scalar,
-        opcode,
+        form.opcode,
         (false, 0),
     )
 }
@@ -172,6 +178,90 @@ fn rotate_immediate(out: &mut Assembler, inst: &Instruction, suffix: u16) -> Res
         form.opcode,
         (true, inst.operands[2].immediate as u8),
     )
+}
+
+/// `vcvtsi2ss`, `vcvttsd2si` and their kind. The width of the integer, which
+/// a suffix or a register tells, is a bit of the prefix.
+fn convert_integer(out: &mut Assembler, inst: &Instruction) -> Result<bool, Error> {
+    let name = inst.mnemonic.as_bytes();
+    let (stem, suffix) = match name {
+        [stem @ .., b'l'] => (stem, 32),
+        [stem @ .., b'q'] => (stem, 64),
+        _ => (name, 0),
+    };
+    let (opcode, pp, scalar) = match stem {
+        b"vcvtsi2ss" => (0x2a, 2, 0),
+        b"vcvtsi2sd" => (0x2a, 3, 0),
+        b"vcvtss2si" => (0x2d, 2, 32),
+        b"vcvttss2si" => (0x2c, 2, 32),
+        b"vcvtsd2si" => (0x2d, 3, 64),
+        b"vcvttsd2si" => (0x2c, 3, 64),
+        _ => return Ok(false),
+    };
+    let from_integer = scalar == 0;
+    if inst.prefix != 0 || inst.operands.len() != if from_integer { 3 } else { 2 } {
+        return fail(inst, b"incorrect operands for a VEX conversion");
+    }
+    let [dst, .., src] = &inst.operands[..] else {
+        return fail(inst, b"incorrect operands for a VEX conversion");
+    };
+    let vector = |operand: &Operand| {
+        operand.kind == OperandKind::Register
+            && operand.reg.bank == RegisterBank::Vector
+            && operand.bits == 128
+    };
+    let integer = if from_integer { src } else { dst };
+    let bits = from_integer_bits(inst, integer, suffix);
+    let register = integer.kind == OperandKind::Register
+        && integer.reg.bank == RegisterBank::Gpr
+        && integer.bits == bits;
+    let memory = |bits| src.kind == OperandKind::Memory && (src.bits == 0 || src.bits == bits);
+    let valid = if from_integer {
+        vector(dst) && vector(&inst.operands[1]) && (register || memory(bits))
+    } else {
+        register && (vector(src) || memory(scalar))
+    };
+    if !valid || !matches!(bits, 32 | 64) {
+        return fail(inst, b"invalid operands for a VEX conversion");
+    }
+    let form = VexForm {
+        mnemonic: b"",
+        layout: L::Move,
+        opcode,
+        map: 1,
+        pp,
+        w: u8::from(bits == 64),
+        lengths: 0,
+        memory_bits: 0,
+        immediate_opcode: 0,
+        group: 0,
+    };
+    let source = match from_integer {
+        true => physical(&inst.operands[1].reg, inst)?,
+        false => 0,
+    };
+    let reg = physical(&dst.reg, inst)?;
+    let other = rm(src, inst)?;
+    emit(
+        out,
+        (&form, 128),
+        u32::from(reg),
+        u32::from(source),
+        &other,
+        opcode,
+        (false, 0),
+    )?;
+    Ok(true)
+}
+
+/// Whether `form` is the one that `inst` means, of two with its name.
+fn suits(form: &VexForm<'_>, inst: &Instruction) -> bool {
+    let kind = |operand: Option<&Operand>, kind| operand.is_some_and(|it| it.kind == kind);
+    match form.layout {
+        L::UnaryImm => kind(inst.operands.last(), OperandKind::Immediate),
+        L::Lane => kind(inst.operands.first(), OperandKind::Register),
+        _ => true,
+    }
 }
 
 pub fn encode_bmi_form(out: &mut Assembler, inst: &Instruction) -> Result<bool, Error> {
@@ -372,10 +462,14 @@ pub fn encode_vex_form(out: &mut Assembler, inst: &Instruction) -> Result<bool, 
         out.byte(0x77)?;
         return Ok(true);
     }
+    if convert_integer(out, inst)? {
+        return Ok(true);
+    }
     let mut forms = vex_forms();
     for _family in 0..2 {
-        for form in forms {
-            if mnemonic == form.mnemonic {
+        for (at, form) in forms.iter().enumerate() {
+            let named = |form: &VexForm<'_>| mnemonic == form.mnemonic;
+            if named(form) && (suits(form, inst) || !forms[at + 1..].iter().any(named)) {
                 if inst.prefix != 0 {
                     return fail(inst, b"legacy instruction prefix is invalid before VEX");
                 }

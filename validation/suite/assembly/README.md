@@ -104,10 +104,12 @@ Feature-dependent native observations must check the host CPU before execution.
 Preserve scalar SSE move bits and memory widths, including NaN payloads.
 Support legacy scalar arithmetic with an XMM destination and an XMM or
 scalar memory source, and packed square root with a full-width source.
-Distinguish scalar-double `movsd` from its 32-bit string form. In both
-dialects, MOVS and STOS may spell out their implicit operands. Check
-the matching SI and DI address views for MOVS and the accumulator and
-DI address for STOS. Immediate moves preserve flags;
+Distinguish scalar-double `movsd` and `cmpsd` from their 32-bit string forms. In both
+dialects, a string instruction may [spell out its implicit operands](tests/source/200-vector-numbers-and-strings.t).
+Check them: the SI address of a source, which may have a segment, the DI address
+of a destination, which has none but ES, the accumulator, and DX for ports.
+Conversions between vectors and integers take their width from a suffix or an
+operand, and `cmpltps` is `cmpps` with a number. Immediate moves preserve flags;
 explicit `movabs` accepts numeric and typed symbol addresses, including addends.
 Relocatable symbol operands use the encoding's field width. Preserve the
 distinction between sign-extended 32-bit immediates and displacements and

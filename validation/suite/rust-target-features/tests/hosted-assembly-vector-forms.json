@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-assembly-vector-forms/main.rs",
+  "source_sha256": "83e6e0ff67c17fe2d13cf357f8c93e3dce238f1a777cf313172fd31da65549d1",
+  "opponents": [
+    {
+      "cfg": "NAME",
+      "oracle": "cannot compile the program's object: assembly line 1: cmpeq_uqps: instruction form is not implemented"
+    },
+    {
+      "cfg": "WIDTH",
+      "oracle": "cannot compile the program's object: assembly line 1: cvtsi2sd: invalid operands for this vector instruction"
+    }
+  ],
+  "stdout": "ucomisd xmm1, qword ptr [rdi]: [66, 0f, 2e, 0f]\ncvtps2pd xmm9, qword ptr [rdi]: [44, 0f, 5a, 0f]\ncvttpd2dq xmm1, xmm9: [66, 41, 0f, e6, c9]\npmovsxbq xmm1, word ptr [rdi]: [66, 0f, 38, 22, 0f]\nphaddd xmm9, xmmword ptr [r9]: [66, 45, 0f, 38, 02, 09]\npmulld xmm1, xmm2: [66, 0f, 38, 40, ca]\nptest xmm1, xmm9: [66, 41, 0f, 38, 17, c9]\nblendvps xmm1, xmm2, xmm0: [66, 0f, 38, 14, ca]\nlddqu xmm1, [rdi]: [f2, 0f, f0, 0f]\nmovhps xmm9, qword ptr [rdi]: [44, 0f, 16, 0f]\nmovlpd qword ptr [rdi], xmm1: [66, 0f, 13, 0f]\nmovhlps xmm1, xmm9: [41, 0f, 12, c9]\nmaskmovdqu xmm1, xmm2: [66, 0f, f7, ca]\ncvtsi2sd xmm1, r9: [f2, 49, 0f, 2a, c9]\ncvtsi2ss xmm9, dword ptr [rdi]: [f3, 44, 0f, 2a, 0f]\ncvttsd2si r9, xmm1: [f2, 4c, 0f, 2c, c9]\ncvtss2si eax, dword ptr [rdi]: [f3, 0f, 2d, 07]\npinsrb xmm1, byte ptr [rdi], 7: [66, 0f, 3a, 20, 0f, 07]\npinsrw xmm1, eax, 7: [66, 0f, c4, c8, 07]\npextrw eax, xmm9, 7: [66, 41, 0f, c5, c1, 07]\npextrw word ptr [rdi], xmm9, 7: [66, 44, 0f, 3a, 15, 0f, 07]\nextractps rax, xmm1, 2: [66, 0f, 3a, 17, c8, 02]\ninsertps xmm1, dword ptr [rdi], 16: [66, 0f, 3a, 21, 0f, 10]\nroundsd xmm1, qword ptr [rdi], 1: [66, 0f, 3a, 0b, 0f, 01]\nshufps xmm1, xmm9, 27: [41, 0f, c6, c9, 1b]\npshufhw xmm1, xmm9, 27: [f3, 41, 0f, 70, c9, 1b]\npcmpistri xmm1, xmm2, 12: [66, 0f, 3a, 63, ca, 0c]\ncmpnltsd xmm1, xmm9: [f2, 41, 0f, c2, c9, 05]\ncmpsd xmm1, xmm9, 5: [f2, 41, 0f, c2, c9, 05]\nvcmpge_oqps ymm1, ymm2, ymm9: [c4, c1, 6c, c2, c9, 1d]\nvmovq xmm1, xmm9: [c5, 79, d6, c9]\nvcvtsi2sd xmm1, xmm2, r9: [c4, c1, eb, 2a, c9]\nvcvttss2si rax, xmm9: [c4, c1, fa, 2c, c1]\nvcvtpd2ps xmm1, ymmword ptr [rdi]: [c5, fd, 5a, 0f]\nvcvtps2ph qword ptr [rdi], xmm1, 0: [c4, e3, 79, 1d, 0f, 00]\nvpmovzxwd ymm1, xmmword ptr [rdi]: [c4, e2, 7d, 33, 0f]\nvmovddup xmm1, qword ptr [rdi]: [c5, fb, 12, 0f]\nvmovlps xmm1, xmm2, qword ptr [rdi]: [c5, e8, 12, 0f]\nvpinsrd xmm1, xmm2, dword ptr [rdi], 1: [c4, e3, 69, 22, 0f, 01]\nvpextrw eax, xmm9, 1: [c4, c1, 79, c5, c1, 01]\nvpextrw word ptr [rdi], xmm1, 1: [c4, e3, 79, 15, 0f, 01]\nvpermilps ymm1, ymm2, 27: [c4, e3, 7d, 04, ca, 1b]\nvpermilps ymm1, ymm2, ymm9: [c4, c2, 6d, 0c, c9]\nvpermq ymm1, ymm9, 27: [c4, c3, fd, 00, c9, 1b]\nvpsllvq ymm1, ymm2, ymm9: [c4, c2, ed, 47, c9]\nvmaskmovpd ymmword ptr [rdi], ymm1, ymm9: [c4, 62, 75, 2f, 0f]\nvblendvpd xmm1, xmm2, xmm9, xmm3: [c4, c3, 69, 4b, c9, 30]\nvaesenc xmm1, xmm2, xmm9: [c4, c2, 69, dc, c9]\nvroundss xmm1, xmm2, dword ptr [rdi], 3: [c4, e3, 69, 0a, 0f, 03]\nmovsb byte ptr es:[rdi], byte ptr [rsi]: [a4]\nmovsq qword ptr es:[rdi], qword ptr gs:[rsi]: [65, 48, a5]\ncmpsd dword ptr [rsi], dword ptr es:[rdi]: [a7]\nscasw ax, word ptr es:[rdi]: [66, af]\nlodsd eax, dword ptr fs:[rsi]: [64, ad]\nrep stosq qword ptr es:[rdi], rax: [f3, 48, ab]\ninsd dword ptr es:[rdi], dx: [6d]\n(-39.0, -39)\n1001\n11\n"
+}

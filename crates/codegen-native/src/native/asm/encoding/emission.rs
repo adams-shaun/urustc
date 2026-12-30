@@ -1,4 +1,4 @@
-use super::asm_model_h::{RegisterBank, kNoId};
+use super::asm_model_h::{Dialect, RegisterBank, kNoId};
 use super::assembler_h::{
     Assembler, CodeFixup, FixupKind, RM, fits_i8, fits_i32, fits_operation, kNoLabel,
 };
@@ -322,6 +322,10 @@ fn vector_immediate(out: &mut Assembler, inst: &Instruction, form: &Form) -> Res
     let reg = &inst.operands[usize::from(extract)];
     let other = &inst.operands[usize::from(!extract)];
     let lane = &inst.operands[2];
+    let memory_bits = match form.source_bits {
+        0 => form.bits,
+        bits => bits,
+    };
     if reg.kind != OperandKind::Register
         || reg.reg.bank != RegisterBank::Vector
         || reg.bits != 128
@@ -332,21 +336,27 @@ fn vector_immediate(out: &mut Assembler, inst: &Instruction, form: &Form) -> Res
                 } else {
                     RegisterBank::Gpr
                 }
-                || other.bits != form.bits
+                // A lane narrower than the register leaves the choice of it.
+                || (other.bits != form.bits && !(form.source_bits != 0 && other.bits == 64))
         } else {
-            other.kind != OperandKind::Memory || (other.bits != 0 && other.bits != form.bits)
+            other.kind != OperandKind::Memory || (other.bits != 0 && other.bits != memory_bits)
         })
         || lane.kind != OperandKind::Immediate
         || !fits_operation(lane.immediate as i64, 1)
     {
         return fail(inst, b"invalid immediate-control vector instruction");
     }
-    let other = rm(other, inst)?;
-    let reg = physical(&reg.reg, inst)?;
+    let (mut opcode, mut other, mut reg) =
+        (form.opcode, rm(other, inst)?, physical(&reg.reg, inst)?);
+    if opcode == 0x0f3a15 && other.is_reg {
+        // `pextrw` has an older form for a register, which names it first.
+        opcode = 0x0fc5;
+        std::mem::swap(&mut other.reg, &mut reg);
+    }
     out.op(
         form.prefix,
         form.bits == 64,
-        (form.opcode, if form.opcode > 65535 { 3 } else { 2 }),
+        (opcode, if opcode > 65535 { 3 } else { 2 }),
         u32::from(reg),
         &other,
         (false, 1),
@@ -457,6 +467,67 @@ fn scalar_vector_move(out: &mut Assembler, inst: &Instruction, bits: u16) -> Res
     Ok(())
 }
 
+/// An instruction with a number or half a vector on one side, or with no
+/// memory on either.
+fn partial_vector(
+    out: &mut Assembler,
+    inst: &Instruction,
+    form: &Form,
+    suffix: u16,
+) -> Result<(), Error> {
+    if inst.prefix != 0 || inst.operands.len() != 2 {
+        return fail(inst, b"expected two operands and no prefix");
+    }
+    let (dst, src) = (&inst.operands[0], &inst.operands[1]);
+    let store = form.encoding == Encoding::VectorHalf && dst.kind == OperandKind::Memory;
+    let (reg, other) = if store { (src, dst) } else { (dst, src) };
+    let memory =
+        |bits| other.kind == OperandKind::Memory && (other.bits == 0 || other.bits == bits);
+    let number = |operand: &Operand| {
+        operand.kind == OperandKind::Register
+            && operand.reg.bank == RegisterBank::Gpr
+            && matches!(operand.bits, 32 | 64)
+            && (suffix == 0 || operand.bits == suffix)
+    };
+    let mut wide = false;
+    let valid = match form.encoding {
+        Encoding::VectorHalf => xmm(reg) && memory(form.bits),
+        Encoding::VectorRegisters => xmm(reg) && xmm(other),
+        Encoding::VectorFromInteger => {
+            let bits = from_integer_bits(inst, other, suffix);
+            wide = bits == 64;
+            xmm(reg) && matches!(bits, 32 | 64) && (number(other) || memory(bits))
+        }
+        _ => {
+            wide = reg.bits == 64;
+            number(reg) && (xmm(other) || memory(form.bits))
+        }
+    };
+    if !valid {
+        return fail(inst, b"invalid operands for this vector instruction");
+    }
+    let (reg, other) = (physical(&reg.reg, inst)?, rm(other, inst)?);
+    let opcode = form.opcode + u32::from(store);
+    out.op(
+        form.prefix,
+        wide,
+        (opcode, 2),
+        u32::from(reg),
+        &other,
+        (false, 0),
+    )?;
+    Ok(())
+}
+
+/// The bits of the integer that a conversion reads. AT&T syntax without a
+/// suffix means 32 bits in memory, and Intel syntax has to tell.
+pub fn from_integer_bits(inst: &Instruction, operand: &Operand, suffix: u16) -> u16 {
+    match (suffix, operand.bits) {
+        (0, 0) if inst.dialect == Dialect::Att => 32,
+        (0, bits) | (bits, _) => bits,
+    }
+}
+
 fn vector_mask(out: &mut Assembler, inst: &Instruction, form: &Form) -> Result<(), Error> {
     if inst.prefix != 0 || inst.operands.len() != 2 {
         return fail(
@@ -491,7 +562,7 @@ fn vector_mask(out: &mut Assembler, inst: &Instruction, form: &Form) -> Result<(
 }
 
 fn vector(out: &mut Assembler, inst: &Instruction, form: &Form) -> Result<(), Error> {
-    let explicit_xmm0 = matches!(form.opcode, 0x0f38cb | 0x0f3810)
+    let explicit_xmm0 = matches!(form.opcode, 0x0f38cb | 0x0f3810 | 0x0f3814 | 0x0f3815)
         && inst.operands.len() == 3
         && xmm(&inst.operands[2])
         && inst.operands[2].reg.number == 0;
@@ -628,34 +699,74 @@ fn string_memory(operand: &Operand, index: u8, bits: u16) -> bool {
         && address.label == kNoId
 }
 
+/// The segment of a string's destination, which no prefix changes. Written
+/// out, `es:[rdi]` needs none.
+const DESTINATION_SEGMENT: u8 = 0x26;
+
+/// Whether `operand` is the destination of the string instruction `inst`,
+/// with the segment that it has anyway.
+fn names_its_segment(inst: &Instruction, operand: &Operand) -> bool {
+    let mut suffix = 0;
+    operand.address.segment == DESTINATION_SEGMENT
+        && operand.address.has_base
+        && operand.address.base.number == 7
+        && matches!(assembly_form(inst, &mut suffix), Ok(Some(form)) if form.encoding == Encoding::String)
+}
+
+/// The operands of a string instruction only name what it uses anyway.
 fn check_string_operands(inst: &Instruction, form: &Form) -> Result<(), Error> {
-    let operands = &inst.operands;
-    let opcode = form.opcode & 0xfe;
-    if operands.len() != 2 || (opcode != 0xa4 && opcode != 0xaa) {
-        return fail(inst, b"invalid explicit string instruction operands");
+    #[derive(Clone, Copy, PartialEq)]
+    enum Place {
+        Source,
+        Destination,
+        Accumulator,
+        Port,
     }
-    let dst = &operands[0];
-    let src = &operands[1];
-    if !string_memory(dst, 7, form.bits) || dst.address.segment != 0 {
-        return fail(inst, b"string destination must address memory through DI");
-    }
-    if opcode == 0xa4 {
-        if !string_memory(src, 6, form.bits) || src.address.base.bits != dst.address.base.bits {
-            return fail(
-                inst,
-                b"string copy source must address memory through the matching SI view",
-            );
+    let places = match form.opcode & 0xfe {
+        0x6c => [Place::Destination, Place::Port],
+        0x6e => [Place::Port, Place::Source],
+        0xa4 => [Place::Destination, Place::Source],
+        0xa6 => [Place::Source, Place::Destination],
+        0xaa => [Place::Destination, Place::Accumulator],
+        0xac => [Place::Accumulator, Place::Source],
+        _ => [Place::Accumulator, Place::Destination],
+    };
+    let [first, second] = &inst.operands[..] else {
+        return fail(inst, b"a string instruction has no operands or two");
+    };
+    let register = |operand: &Operand, number, bits| {
+        operand.kind == OperandKind::Register
+            && operand.reg.bank == RegisterBank::Gpr
+            && operand.reg.number == number
+            && operand.reg.offset == 0
+            && operand.bits == bits
+    };
+    let fits = |operand: &Operand, place| match place {
+        Place::Source => string_memory(operand, 6, form.bits),
+        Place::Destination => {
+            string_memory(operand, 7, form.bits)
+                && matches!(operand.address.segment, 0 | DESTINATION_SEGMENT)
         }
-    } else if src.kind != OperandKind::Register
-        || src.reg.bank != RegisterBank::Gpr
-        || src.reg.number != 0
-        || src.reg.offset != 0
-        || src.bits != form.bits
-        || inst.segment != 0
-    {
+        Place::Accumulator => register(operand, 0, form.bits),
+        Place::Port => register(operand, 2, 16),
+    };
+    if !fits(first, places[0]) || !fits(second, places[1]) {
         return fail(
             inst,
-            b"string store requires the matching accumulator source",
+            b"operand is not the one that this string instruction uses",
+        );
+    }
+    let both = first.kind == OperandKind::Memory && second.kind == OperandKind::Memory;
+    if both && first.address.base.bits != second.address.base.bits {
+        return fail(
+            inst,
+            b"both addresses of a string instruction have one width",
+        );
+    }
+    if inst.segment != 0 && !places.contains(&Place::Source) {
+        return fail(
+            inst,
+            b"no prefix changes the segment of a string's destination",
         );
     }
     Ok(())
@@ -739,6 +850,9 @@ pub fn encode_instruction(out: &mut Assembler, inst: &Instruction) -> Result<(),
     }
     if form.encoding == Encoding::VectorMask {
         return vector_mask(out, inst, form);
+    }
+    if form.encoding >= Encoding::VectorHalf && form.encoding <= Encoding::VectorToInteger {
+        return partial_vector(out, inst, form, suffix);
     }
     if matches!(form.encoding, Encoding::UndefinedOperands | Encoding::Crc32) {
         return integer_system_binary(out, inst, form);
@@ -993,7 +1107,7 @@ fn encode_with_jumps(
                     operand.address.displacement = 0;
                 }
             }
-            if operand.address.segment != 0 {
+            if operand.address.segment != 0 && !names_its_segment(original, operand) {
                 if segment != 0 && segment != operand.address.segment {
                     return fail(original, b"conflicting assembly segment overrides");
                 }

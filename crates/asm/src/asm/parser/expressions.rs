@@ -10,6 +10,8 @@ use crate::compat::{
     algorithm::lower_bound, byte_string::ByteString, ordered_map::OrderedMap, vector,
 };
 
+#[path = "comparisons.rs"]
+mod comparisons;
 #[path = "intel.rs"]
 mod intel;
 
@@ -1365,6 +1367,7 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
                     vector::push(&mut result, place)?;
                 }
             }
+            comparisons::number(&mut inst)?;
             vector::push_with(&mut result, || inst.copy())?;
         }
         if pending_prefix != 0 || pending_segment != 0 {
