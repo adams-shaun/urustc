@@ -86,6 +86,13 @@ fn pointer_base(body: &FunctionBody, mut v: Value) -> Value {
     }
     v
 }
+/// Whether `address` is not made from the address of `slot`, which has not
+/// escaped.
+fn points_elsewhere(body: &FunctionBody, address: Value, slot: Value) -> bool {
+    let base = pointer_base(body, address);
+    // The search gives up on a long chain, and more steps may lead to the slot.
+    base != slot && pointer_base(body, base) == base
+}
 /// The symbol whose storage an object copy reads from its start.
 fn copied_symbol(body: &FunctionBody, copy: &Instruction) -> Option<Value> {
     let from = rooted(body, copy.ops[0])?;
@@ -520,10 +527,13 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                     source.is(ValueKind::Temp) && b.temps[source.index as usize].r#type.is_object();
                 let bytes = inst.immediate.min(head.immediate) as u64;
                 let to_rooted = rooted(b, inst.ops[1]);
+                // Nothing but the slot itself points into a private slot, and
+                // the two ends of one copy must not overlap.
                 let private_to = to_rooted.is_some_and(|to| {
                     to.root.is(ValueKind::Slot)
                         && (to.root.index as usize) < self.escaped.len()
                         && self.escaped[to.root.index as usize] == 0
+                        && points_elsewhere(b, source, to.root)
                 });
                 // An incoming pointer cannot point into a local slot
                 // allocated by this invocation. Dynamic indexing of the

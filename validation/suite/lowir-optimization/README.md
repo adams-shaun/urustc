@@ -1088,6 +1088,11 @@ stays if the original may be written on one of them, by a call or through a
 pointer that may lead to it, or later in a loop with the read. In `moved` the
 place that the copy is written to can overlap the original.
 
+In `821-one-place-further-in-itself` (`tests/regression/o3`), the original and
+the last place are parts of one slot. The two copies through a slot in between
+cannot become one, since the ends of a `copyobj` must not overlap. That no
+address of a slot gets out says nothing about a copy from the slot itself.
+
 In `777-what-range-a-number-is-in` (`tests/regression/o3`), an index needs no
 test because of what it was computed from. Keep the least and the greatest value
 that a number can have beside its known bits, since neither says all: a rest of

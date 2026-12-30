@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+count(copyobj) == 4 in @further
+count(copyobj) == 4 in @beside_a_tag
+count(copyobj) == 4 in @apart
