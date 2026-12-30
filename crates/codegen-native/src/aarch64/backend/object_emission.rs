@@ -1,3 +1,4 @@
+use super::aarch64_abi_h::memory_value;
 use super::aarch64_assembly_cpp::checked_entry;
 use super::aarch64_link_h::Abs64;
 use super::aarch64_mir_h::{
@@ -10,14 +11,15 @@ use super::assembly_module_text_h::ModuleErrorKind;
 use super::backend_error_h::BackendError;
 use super::host_builtins_h::kHostBuiltins;
 use super::ir_symbol_model_h::{
-    GSM_READONLY, GSM_THREAD_LOCAL, SBM_INTERNAL, SBM_WEAK, SF_KEEP_ALIAS, SF_OBJECT_ROOT,
-    SF_REPLACEABLE, SR_ENTRY, SR_FINI, SR_INIT, SV_DEFAULT, SV_HIDDEN, SV_INTERNAL, SV_PROTECTED,
+    CAM_FIXED, GSM_READONLY, GSM_THREAD_LOCAL, SBM_INTERNAL, SBM_WEAK, SF_KEEP_ALIAS,
+    SF_OBJECT_ROOT, SF_REPLACEABLE, SR_ENTRY, SR_FINI, SR_INIT, SV_DEFAULT, SV_HIDDEN, SV_INTERNAL,
+    SV_PROTECTED,
 };
-use super::lowir_instruction_h::{SymbolId, kNoId};
+use super::lowir_instruction_h::{SymbolId, Value, kNoId};
 use super::lowir_program_h::{
     ObjectAlias, Program, SymbolKind, is_function_kind, order_as_written,
 };
-use super::lowir_types_h::Opcode;
+use super::lowir_types_h::{GlobalInit, Opcode, ValueKind, integer_bits};
 use super::machine_global_data_h::{
     extend_data, global_has_addresses, global_is_zero, global_size, object_identities, write_global,
 };
@@ -235,6 +237,168 @@ fn aliases(program: &Program, symbols: &[u32], object: &mut obj::ObjectFile) -> 
     Ok(())
 }
 
+// Internal definitions that are never address-taken, aliased, or called with
+// mismatched narrow integer argument types receive normalized register inputs
+// from every compiler-generated caller.
+fn direct_only_internal(program: &Program, canonical: &[u32]) -> Result<Vec<u8>, BadAlloc> {
+    let count = program.symbols.len();
+    let mut trusted = Vec::new();
+    vector::resize(&mut trusted, count, 0u8)?;
+    if !program.assembly.is_null() {
+        return Ok(trusted);
+    }
+    let canon = |id: SymbolId| -> usize {
+        canonical
+            .get(id as usize)
+            .copied()
+            .filter(|&c| c != kNoId)
+            .unwrap_or(id) as usize
+    };
+    let clear = |trusted: &mut [u8], id: SymbolId| {
+        if let Some(slot) = trusted.get_mut(canon(id)) {
+            *slot = 0;
+        }
+    };
+    for id in 0..count as u32 {
+        let sym = &program.symbols[id as usize];
+        if sym.kind == SymbolKind::FunctionDefinition
+            && canonical[id as usize] == id
+            && sym.metadata.facts.binding == SBM_INTERNAL
+            && sym.metadata.facts.flags & (SF_OBJECT_ROOT.0 | SF_KEEP_ALIAS.0) == 0
+            && sym.metadata.tls_for == kNoId
+        {
+            let sig =
+                &program.signatures[program.functions[sym.detail as usize].signature as usize];
+            if sig.boundary.arity == CAM_FIXED {
+                trusted[id as usize] = 1;
+            }
+        }
+    }
+    for id in 0..count as u32 {
+        let target = canonical[id as usize];
+        if target != kNoId && target != id {
+            let sym = &program.symbols[id as usize];
+            if sym.metadata.facts.binding != SBM_INTERNAL
+                || sym.metadata.facts.flags & (SF_OBJECT_ROOT.0 | SF_KEEP_ALIAS.0) != 0
+            {
+                clear(&mut trusted, target);
+            }
+        }
+    }
+    for alias in &program.aliases {
+        clear(&mut trusted, alias.target);
+    }
+    for entry in &program.equivalent_entries {
+        clear(&mut trusted, entry.symbol);
+        clear(&mut trusted, entry.target);
+    }
+    for thunk in &program.jump_thunks {
+        clear(&mut trusted, thunk.symbol);
+        clear(&mut trusted, thunk.target);
+    }
+    for binding in &program.function_bindings {
+        clear(&mut trusted, binding.symbol);
+    }
+    for global in &program.globals {
+        if global.init == GlobalInit::Address {
+            clear(&mut trusted, global.address);
+        } else if global.init == GlobalInit::Data {
+            let start = global.first_item as usize;
+            let end = start + global.item_count as usize;
+            if let Some(items) = program.data_items.as_vec().get(start..end) {
+                for item in items {
+                    if item.has_address() {
+                        clear(&mut trusted, item.address);
+                    }
+                }
+            }
+        }
+    }
+    let check_symbol = |trusted: &mut [u8], v: Value| {
+        if v.is(ValueKind::Symbol) {
+            clear(trusted, v.index);
+        }
+    };
+    for function in &program.functions {
+        let Some(body) = function.body.get() else {
+            continue;
+        };
+        for &block in &body.layout {
+            let mut i = body.blocks[block as usize].first;
+            while i != kNoId {
+                let inst = &body.instructions[i as usize];
+                i = inst.next;
+                let extra_start = inst.extra_first as usize;
+                let extra_end = extra_start + inst.extra_count as usize;
+                let extras = body.operands.get(extra_start..extra_end).unwrap_or(&[]);
+                if inst.op == Opcode::Call && inst.ops[0].is(ValueKind::Symbol) {
+                    check_symbol(&mut trusted, inst.ops[1]);
+                    check_symbol(&mut trusted, inst.ops[2]);
+                    for &v in extras {
+                        check_symbol(&mut trusted, v);
+                    }
+                    let target = canon(inst.ops[0].index);
+                    if trusted.get(target).copied().unwrap_or(0) != 0 {
+                        let def_sym = &program.symbols[target];
+                        let def_sig = &program.signatures
+                            [program.functions[def_sym.detail as usize].signature as usize];
+                        let call_sig = program.call_signature(inst);
+                        let pstart = def_sig.first_parameter as usize;
+                        let pcount = def_sig.parameter_count as usize;
+                        let mut ok = call_sig.is_some_and(|cs| {
+                            cs.parameter_count == def_sig.parameter_count
+                                && inst.extra_count == def_sig.parameter_count
+                        });
+                        if ok
+                            && let Some(cs) = call_sig
+                            && let (Some(def_params), Some(call_params)) = (
+                                program.parameters.as_vec().get(pstart..pstart + pcount),
+                                program.parameters.as_vec().get(
+                                    cs.first_parameter as usize
+                                        ..cs.first_parameter as usize + pcount,
+                                ),
+                            )
+                        {
+                            for k in 0..pcount {
+                                let pty = def_params[k].r#type;
+                                if call_params[k].r#type != pty {
+                                    ok = false;
+                                    break;
+                                }
+                                if pty.is_integer() && integer_bits(pty.kind()) < 64 {
+                                    let arg = extras[k];
+                                    let arg_ok = arg.is(ValueKind::Integer)
+                                        || (arg.is(ValueKind::Temp)
+                                            && body.temps.get(arg.index as usize).is_some_and(
+                                                |t| t.r#type == pty && !memory_value(t.r#type),
+                                            ));
+                                    if !arg_ok {
+                                        ok = false;
+                                        break;
+                                    }
+                                }
+                            }
+                        } else {
+                            ok = false;
+                        }
+                        if !ok {
+                            trusted[target] = 0;
+                        }
+                    }
+                } else {
+                    for &v in &inst.ops {
+                        check_symbol(&mut trusted, v);
+                    }
+                    for &v in extras {
+                        check_symbol(&mut trusted, v);
+                    }
+                }
+            }
+        }
+    }
+    Ok(trusted)
+}
+
 // Only previously emitted local leaf definitions can promise more than the ABI.
 fn untouched_callers(function: &Function) -> u32 {
     let mut mask = kLeafKept;
@@ -289,6 +453,11 @@ pub fn compile_object(
         if level >= 2 { program.symbols.len() } else { 0 },
         0,
     )?;
+    let normalized_params = if level >= 1 {
+        direct_only_internal(program, &canonical)?
+    } else {
+        Vec::new()
+    };
     let mut assembly = None;
     let mut placements = Vec::new();
     if !program.assembly.is_null() {
@@ -340,6 +509,7 @@ pub fn compile_object(
                 general_regs_only,
                 loaded,
                 movable,
+                normalized_params: normalized_params.get(id as usize).copied().unwrap_or(0) != 0,
             },
             (demand, index),
         )

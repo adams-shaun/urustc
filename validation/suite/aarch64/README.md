@@ -369,6 +369,8 @@ sequence and register assignments to meet those budgets.
   the flags of the known answer if an earlier test decided it, so the outcomes of
   `&` and `|` need no registers. Move reads of memory above the first comparison.
   An outcome that something else reads has to become a number (`read_twice`).
+  A jump to a test that the way there has decided can go on to where the test leads
+  (`700-internal-entry-and-threading`).
 - A register that holds a constant still holds it when the next instruction asks for
   the same one (`700-numbers-that-are-there`). Forget it where a jump leads in.
 - A constant for a vector register need not pass through a general one. `MOVI`
@@ -393,6 +395,9 @@ sequence and register assignments to meet those budgets.
 - An address in the frame or of a variable, or a small number, needs no home at all
   when the registers run out. Build it again where it is read
   (`700-build-it-again`).
+- Look at both sides of a call if the function is internal and nothing takes its
+  address. The callers can promise that narrow arguments are extended, and the entry
+  need not do it again (`700-internal-entry-and-threading`).
 - A call that ends a function is a jump, on each way through it, also where the ways
   meet in one return (`700-a-call-ends-one-way`).
 - An assembly statement gets its operands and its clobbers from the registers

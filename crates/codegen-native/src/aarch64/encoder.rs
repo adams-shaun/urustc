@@ -500,6 +500,109 @@ fn find_test_copy<'pc>(
 
 // A short branch keeps its original encodable displacement. Table entries
 // remain one instruction wide even when their destination is adjacent.
+fn condition_states(cond: u32) -> u16 {
+    let mut mask = 0u16;
+    for state in 0..16u32 {
+        let n = (state >> 3) & 1 != 0;
+        let z = (state >> 2) & 1 != 0;
+        let c = (state >> 1) & 1 != 0;
+        let v = (state & 1) != 0;
+        let holds = match cond {
+            0 => z,
+            1 => !z,
+            2 => c,
+            3 => !c,
+            4 => n,
+            5 => !n,
+            6 => v,
+            7 => !v,
+            8 => c && !z,
+            9 => !c || z,
+            10 => n == v,
+            11 => n != v,
+            12 => !z && n == v,
+            13 => z || n != v,
+            _ => return 0,
+        };
+        if holds {
+            mask |= 1u16 << state;
+        }
+    }
+    mask
+}
+
+// Whether taking conditional branch `src` decides conditional branch `test`
+// at its target without touching any registers or flags.
+fn decided_branch(src: Instruction, test: Instruction) -> Option<bool> {
+    if test.fixup != Fixup::Block {
+        return None;
+    }
+    match (src.op, test.op) {
+        (Op::Tbz, Op::Tbz) | (Op::Tbnz, Op::Tbnz)
+            if src.rd == test.rd && src.field == test.field =>
+        {
+            Some(true)
+        }
+        (Op::Tbz, Op::Tbnz) | (Op::Tbnz, Op::Tbz)
+            if src.rd == test.rd && src.field == test.field =>
+        {
+            Some(false)
+        }
+        (Op::Tbnz, Op::Cbnz) if src.rd == test.rd => Some(true),
+        (Op::Tbnz, Op::Cbz) if src.rd == test.rd => Some(false),
+        (Op::Tbnz, Op::CbnzW) if src.rd == test.rd && (src.field >> 26 & 32) == 0 => Some(true),
+        (Op::Tbnz, Op::CbzW) if src.rd == test.rd && (src.field >> 26 & 32) == 0 => Some(false),
+        (Op::Cbz, Op::Cbz | Op::CbzW | Op::Tbz) if src.rd == test.rd => Some(true),
+        (Op::Cbz, Op::Cbnz | Op::CbnzW | Op::Tbnz) if src.rd == test.rd => Some(false),
+        (Op::CbzW, Op::CbzW) if src.rd == test.rd => Some(true),
+        (Op::CbzW, Op::CbnzW) if src.rd == test.rd => Some(false),
+        (Op::CbzW, Op::Tbz) if src.rd == test.rd && (test.field >> 26 & 32) == 0 => Some(true),
+        (Op::CbzW, Op::Tbnz) if src.rd == test.rd && (test.field >> 26 & 32) == 0 => Some(false),
+        (Op::Cbnz, Op::Cbnz) if src.rd == test.rd => Some(true),
+        (Op::Cbnz, Op::Cbz) if src.rd == test.rd => Some(false),
+        (Op::CbnzW, Op::CbnzW | Op::Cbnz) if src.rd == test.rd => Some(true),
+        (Op::CbnzW, Op::CbzW | Op::Cbz) if src.rd == test.rd => Some(false),
+        (Op::BCond, Op::BCond) if src.rd < 14 && test.rd < 14 => {
+            let m1 = condition_states(src.rd);
+            let m2 = condition_states(test.rd);
+            if m1 & !m2 == 0 {
+                Some(true)
+            } else if m1 & m2 == 0 {
+                Some(false)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+fn decided_by_constant(prev: Instruction, test: Instruction) -> Option<bool> {
+    if prev.rd >= 31
+        || prev.fixup != Fixup::None
+        || prev.rd != test.rd
+        || test.fixup != Fixup::Block
+    {
+        return None;
+    }
+    let part = u64::from((prev.field >> 5) & 65535) << (16 * ((prev.field >> 21) & 3));
+    let value = match prev.op {
+        Op::MovZ => part,
+        Op::MovN => !part,
+        Op::MovNW => !part & 0xffff_ffff,
+        _ => return None,
+    };
+    match test.op {
+        Op::Cbz | Op::Cbnz => Some((value == 0) == (test.op == Op::Cbz)),
+        Op::CbzW | Op::CbnzW => Some((value as u32 == 0) == (test.op == Op::CbzW)),
+        Op::Tbz | Op::Tbnz => {
+            let bit = (test.field >> 26 & 32) | (test.field >> 19 & 31);
+            Some(((value >> bit) & 1 == 0) == (test.op == Op::Tbz))
+        }
+        _ => None,
+    }
+}
+
 pub fn simplify_branches(f: &mut Function) -> Result<(), BadAlloc> {
     let n_usize = f.code.len();
     if !(2..(1 << 18)).contains(&n_usize) {
@@ -562,40 +665,78 @@ pub fn simplify_branches(f: &mut Function) -> Result<(), BadAlloc> {
                 step += 1;
             }
             if ins.op != Op::B {
+                let mut threaded = 0;
+                while threaded < 4 {
+                    let Some(taken) = decided_branch(ins, code_d[to]) else {
+                        break;
+                    };
+                    let (new_target, dest_raw) = if taken {
+                        let t = code_d[to].target;
+                        let Some(&raw) = labels.get(t as usize) else {
+                            break;
+                        };
+                        (t, raw)
+                    } else {
+                        let Some(to_next) = pcs.get(to.raw() + 1) else {
+                            break;
+                        };
+                        (kNoLabel, to_next.raw())
+                    };
+                    let Some(dest) = pcs.get(dest_raw) else {
+                        break;
+                    };
+                    let distance = i64::from(dest.raw()) - i64::from(pc.raw());
+                    if dest == to || (is_tb && !(-8192..8192).contains(&distance)) {
+                        break;
+                    }
+                    let target = if new_target == kNoLabel {
+                        let label = labels.len() as u32;
+                        vector::push(labels, dest.raw())?;
+                        anchored_d[dest] = 1;
+                        label
+                    } else {
+                        new_target
+                    };
+                    code_d[pc].target = target;
+                    to = dest;
+                    threaded += 1;
+                    let mut b_step = 0;
+                    while b_step < 8 && code_d[to].op == Op::B && code_d[to].fixup == Fixup::Block {
+                        let next_target = code_d[to].target;
+                        let Some(&next_raw) = labels.get(next_target as usize) else {
+                            break;
+                        };
+                        let Some(next_dest) = pcs.get(next_raw) else {
+                            break;
+                        };
+                        let d = i64::from(next_dest.raw()) - i64::from(pc.raw());
+                        if next_dest == to || (is_tb && !(-8192..8192).contains(&d)) {
+                            break;
+                        }
+                        to = next_dest;
+                        code_d[pc].target = next_target;
+                        b_step += 1;
+                    }
+                }
                 continue;
             }
             let mut to_raw = to.raw();
             if pc.raw() != 0
                 && anchored_d[pc] == 0
                 && let Some(prev_pc) = pcs.get(pc.raw() - 1)
+                && let Some(taken) = decided_by_constant(code_d[prev_pc], code_d[to])
             {
-                let prev = code_d[prev_pc];
                 let test = code_d[to];
-                if prev.op == Op::MovZ
-                    && prev.rd != 31
-                    && prev.fixup == Fixup::None
-                    && prev.rd == test.rd
-                    && test.fixup == Fixup::Block
-                    && matches!(test.op, Op::Cbz | Op::CbzW | Op::Cbnz | Op::CbnzW)
-                {
-                    let value =
-                        u64::from((prev.field >> 5) & 65535) << (16 * ((prev.field >> 21) & 3));
-                    let is_zero = if matches!(test.op, Op::CbzW | Op::CbnzW) {
-                        value as u32 == 0
-                    } else {
-                        value == 0
-                    };
-                    if is_zero == matches!(test.op, Op::Cbz | Op::CbzW) {
-                        code_d[pc].target = test.target;
-                        if let Some(&new_to) = labels.get(test.target as usize) {
-                            to_raw = new_to;
-                        }
-                    } else if let Some(to_next) = pcs.get(to.raw() + 1) {
-                        code_d[pc].target = labels.len() as u32;
-                        vector::push(labels, to_next.raw())?;
-                        anchored_d[to_next] = 1;
-                        to_raw = to_next.raw();
+                if taken {
+                    code_d[pc].target = test.target;
+                    if let Some(&new_to) = labels.get(test.target as usize) {
+                        to_raw = new_to;
                     }
+                } else if let Some(to_next) = pcs.get(to.raw() + 1) {
+                    code_d[pc].target = labels.len() as u32;
+                    vector::push(labels, to_next.raw())?;
+                    anchored_d[to_next] = 1;
+                    to_raw = to_next.raw();
                 }
             }
             if table_d.is_some_and(|t| t[pc] != 0) {

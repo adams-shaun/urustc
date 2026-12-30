@@ -1,0 +1,29 @@
+extern "C" {
+static unsigned long hits = 0;
+void note_hit(unsigned long v) { hits += v; }
+
+unsigned long invoke_direct(unsigned long, unsigned long, unsigned long, unsigned long);
+unsigned long (*get_escaped_helper())(unsigned long, unsigned long);
+unsigned long wide_u32_mul(unsigned long, unsigned long);
+long thread_sign_tests(long, long);
+}
+
+int main() {
+    hits = 0;
+    if (invoke_direct(0xdeadbeef00000005UL, 0xfeedface00000100UL,
+                      0x1234567800000020UL, 0xabcdef0100000000UL) != 0x125UL)
+        return 1;
+    if (hits != 0) return 2;
+    if (invoke_direct(0xdeadbeef000000ffUL, 0xfeedface0000ffffUL,
+                      0x12345678ffffffffUL, 0xabcdef0100000001UL) != 0x1000100fdUL)
+        return 3;
+    if (hits != 0x1000100fdUL) return 4;
+    unsigned long (*fn)(unsigned long, unsigned long) = get_escaped_helper();
+    if (fn(0xdeadbeef0000007fUL, 0x1234567800000001UL) != 0x80UL) return 5;
+    if (wide_u32_mul(0xdeadbeef00000007UL, 0xcafebabe00000009UL) != 63UL) return 6;
+    if (thread_sign_tests(5, 10) != 6) return 7;
+    if (thread_sign_tests(-1, 0) != -1) return 8;
+    if (thread_sign_tests(-1, -4) != -2) return 9;
+    if (thread_sign_tests(-1, 9) != 10) return 10;
+    return 37;
+}

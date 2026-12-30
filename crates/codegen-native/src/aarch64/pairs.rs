@@ -1412,7 +1412,7 @@ fn index_accesses<'pc>(
 
 fn share_pages<'pc>(
     pcs: IndexSpace<'pc>,
-    code: DenseSlice<'pc, '_, Instruction>,
+    code: &mut DenseSliceMut<'pc, '_, Instruction>,
     first: u32,
     bnd0: DenseSlice<'pc, '_, u8>,
     gone: &mut DenseSliceMut<'pc, '_, u8>,
@@ -1421,7 +1421,7 @@ fn share_pages<'pc>(
     let start = first.min(pcs.len_u32());
     let mut iter = pcs.range(start, pcs.len_u32());
     while let Some(a) = iter.next() {
-        let page = &code[a];
+        let page = code[a];
         if gone[a] != 0 || page.op != Op::Adrp || page.fixup != Fixup::Page || page.rd >= 31 {
             continue;
         }
@@ -1429,19 +1429,55 @@ fn share_pages<'pc>(
             if bnd0[b] != 0 {
                 break;
             }
-            let ins = &code[b];
+            let ins = code[b];
             if ins.op == Op::Adrp
                 && ins.fixup == Fixup::Page
-                && ins.rd == page.rd
                 && ins.target == page.target
                 && ins.addend == page.addend
             {
-                gone[b] = 1;
-                vector::push(removed, b.raw())?;
-                continue;
+                if ins.rd == page.rd {
+                    gone[b] = 1;
+                    vector::push(removed, b.raw())?;
+                    continue;
+                }
+                if ins.rd < 31
+                    && let Some(next_pc) = pcs.get(b.raw() + 1)
+                    && bnd0[next_pc] == 0
+                    && gone[next_pc] == 0
+                {
+                    let next = code[next_pc];
+                    let replaces_rd = next.op == Op::AddPageI
+                        || matches!(
+                            next.op,
+                            Op::LdrB
+                                | Op::LdrH
+                                | Op::LdrW
+                                | Op::LdrX
+                                | Op::LdrSBW
+                                | Op::LdrSHW
+                                | Op::LdrSBX
+                                | Op::LdrSHX
+                                | Op::LdrSW
+                        );
+                    let page_use = matches!(
+                        next.fixup,
+                        Fixup::PageOffset
+                            | Fixup::ByteOffset
+                            | Fixup::HalfOffset
+                            | Fixup::WordOffset
+                            | Fixup::DoubleOffset
+                            | Fixup::QuadOffset
+                    );
+                    if replaces_rd && page_use && next.rn == ins.rd && next.rd == ins.rd {
+                        code[next_pc].rn = page.rd;
+                        gone[b] = 1;
+                        vector::push(removed, b.raw())?;
+                        continue;
+                    }
+                }
             }
             let mut e = Effects::default();
-            if !effects(ins, &mut e) || e.gp_def & gp(page.rd, false) != 0 {
+            if !effects(&ins, &mut e) || e.gp_def & gp(page.rd, false) != 0 {
                 break;
             }
         }
@@ -1944,7 +1980,7 @@ pub fn pair_accesses(
             let mut gone_d = pcs.slice_mut(&mut gone);
             let bnd0 = pcs.slice(bnd0_raw);
             let bnd1 = pcs.slice(bnd1_raw);
-            share_pages(pcs, code_d.as_ref(), first, bnd0, &mut gone_d, &mut removed)?;
+            share_pages(pcs, &mut code_d, first, bnd0, &mut gone_d, &mut removed)?;
             if !ordered {
                 let start = first.min(pcs.len_u32());
                 let mut iter = pcs.range(start, pcs.len_u32());

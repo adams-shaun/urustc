@@ -1,0 +1,29 @@
+{
+  "source": true,
+  "units": [
+    "700-internal-entry-and-threading.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [2, 3],
+    "functions": {
+      "wide_u32_mul": {
+        "instructions": 2
+      },
+      "thread_sign_tests": {
+        "instructions": 11
+      }
+    },
+    "own_functions": {
+      "_ZL13direct_helperhtjb": {
+        "instructions": 11
+      }
+    }
+  }
+}

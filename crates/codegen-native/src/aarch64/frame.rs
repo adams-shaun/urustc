@@ -35,6 +35,7 @@ impl<'a> Selector<'a> {
             general_regs_only,
             loaded,
             movable,
+            normalized_params,
         }: InstructionOptions,
         (assembly, assembly_identity): (Option<&'a mut AssemblyEnvironment>, u32),
     ) -> Self {
@@ -58,6 +59,7 @@ impl<'a> Selector<'a> {
             general_regs_only_: general_regs_only,
             loaded_: loaded,
             movable_: movable,
+            normalized_params_: normalized_params,
             has_fused_multiply_add_: false,
             assembly_unavailable_: 0,
             assembly_operands_: 0,
@@ -1059,4 +1061,5 @@ pub struct InstructionOptions {
     pub general_regs_only: bool,
     pub loaded: bool,
     pub movable: bool,
+    pub normalized_params: bool,
 }

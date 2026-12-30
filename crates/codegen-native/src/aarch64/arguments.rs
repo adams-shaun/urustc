@@ -370,7 +370,10 @@ impl Selector<'_> {
                 return Ok(());
             }
             if self.level_ != 0 && arg.bank == Bank::General {
-                return self.save(arg.first, id, false);
+                let kind = r#type.kind();
+                let normalized = self.normalized_params_
+                    && (!self.named_.darwin || is_unsigned(kind) || integer_bits(kind) == 32);
+                return self.save(arg.first, id, normalized);
             }
             let dest = if self.registers_[index] == kNoId {
                 10
