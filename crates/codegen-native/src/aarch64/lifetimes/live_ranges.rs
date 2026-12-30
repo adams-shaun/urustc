@@ -797,6 +797,8 @@ pub fn live_ranges(
                     if keep {
                         if inst.op == Opcode::Call {
                             crate::compat::cpp_try!(vector::push(calls, at));
+                        } else if inst.op == Opcode::Asm {
+                            crate::compat::cpp_try!(vector::push(&mut facts.assemblies, at));
                         }
                         if let Some(r) = res_idx {
                             let def = &mut reads_d[r];

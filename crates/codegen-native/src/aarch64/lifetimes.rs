@@ -45,6 +45,8 @@ pub struct RangeFacts {
     // Rust drops fields in declaration order.
     pub landings: Vec<u32>,
     pub copies: Vec<PhiCopy>,
+    /// Where the assembly statements are.
+    pub assemblies: Vec<u32>,
 }
 
 pub fn representative(aliases: &[u32], id: u32) -> u32 {

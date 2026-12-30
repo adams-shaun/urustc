@@ -60,6 +60,7 @@ impl<'a> Selector<'a> {
             movable_: movable,
             has_fused_multiply_add_: false,
             assembly_unavailable_: 0,
+            assembly_operands_: 0,
             assembly_: assembly,
             assembly_identity_: assembly_identity,
             leaf_registers_: leaf_registers,
@@ -210,6 +211,7 @@ impl<'a> Selector<'a> {
             self.level_ >= 2 && self.signature_.boundary.arity != CAM_VARIADIC && tls_for == kNoId;
         let mut has_tail = false;
         let mut asm_clobbers = 0u64;
+        let mut asm_unwinds = !self.body_.code_labels.is_empty();
         let body = self.body_;
         IndexSpace::with2(
             body.blocks.len(),
@@ -231,6 +233,7 @@ impl<'a> Selector<'a> {
                         }
                         if inst.op == Opcode::Asm {
                             asm_clobbers |= self.assembly_clobbers(inst, true)?;
+                            asm_unwinds |= self.assembly_unwinds(inst)?;
                             self.assembly_unavailable_ = kAArch64BindingRegisters;
                         }
                         tail_safe &= inst.op != Opcode::Asm
@@ -290,6 +293,9 @@ impl<'a> Selector<'a> {
                 Ok(())
             },
         )?;
+        if !asm_unwinds {
+            self.assembly_operands_ = self.assembly_unavailable_;
+        }
         self.assembly_unavailable_ |= asm_clobbers;
         calls |= asm_clobbers & (1u64 << 30) != 0;
         if self.frame_pointer_ != kNoId && asm_clobbers & (1u64 << 29) != 0 {

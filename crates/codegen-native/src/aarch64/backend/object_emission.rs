@@ -331,7 +331,7 @@ pub fn compile_object(
             program,
             id,
             &mut function,
-            (if has_assembly { level.min(1) } else { level }, pic),
+            (level, pic),
             &leaf_registers,
             crate::aarch64_frame_cpp::InstructionOptions {
                 minimize_size,

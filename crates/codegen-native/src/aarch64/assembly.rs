@@ -448,6 +448,12 @@ fn list_template(
 }
 
 impl Selector<'_> {
+    pub(super) fn assembly_unwinds(&self, inst: &Instruction) -> Result<bool, Error> {
+        let module = self.program_.assembly.get().unwrap();
+        let definition = checked_entry(&module.templates, inst.immediate as u32)?;
+        Ok(definition.base_.properties & AP_UNWIND != 0)
+    }
+
     pub(super) fn assembly_clobbers(
         &self,
         inst: &Instruction,

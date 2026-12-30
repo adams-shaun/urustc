@@ -910,6 +910,9 @@ struct RangeAllocator<'tmp, 'rng, 'a, 'seg> {
     argument_spills: &'a mut Vec<u32>,
     general: &'a mut RegisterBank<'seg>,
     general_available: u32,
+    /// The registers that no value has at an assembly statement. Its operands
+    /// are staged in them.
+    assembly_operands: u64,
     preserved_general: u32,
     registers: DenseSliceMut<'tmp, 'a, u32>,
     web_regs: Option<DenseSliceMut<'tmp, 'a, u32>>,
@@ -931,6 +934,8 @@ struct CallConstraints {
     across_call: bool,
     arguments: u32,
     kept: u32,
+    /// The registers that no assembly statement needs.
+    available: u32,
 }
 
 impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
@@ -995,6 +1000,20 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
                     }
                 });
             }
+            let mut at_assembly = false;
+            let assemblies = &self.facts.assemblies;
+            if !assemblies.is_empty() {
+                for_each_interval(range, self.segments, |a, b| {
+                    let next = assemblies.partition_point(|&at| at < a);
+                    at_assembly |= assemblies.get(next).is_some_and(|&at| at <= b);
+                });
+            }
+            let kept_free = if at_assembly {
+                !self.assembly_operands
+            } else {
+                u64::MAX
+            };
+            let (general_free, simd_free) = (kept_free as u32, (kept_free >> 32) as u32);
             let Some(id) = tmps.get(range.id) else {
                 continue;
             };
@@ -1032,7 +1051,7 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
                 };
             }
             if ty.is_float() && !memory_value(ty) && !second {
-                if !self.assign_float(range, id, arguments, across_call)? {
+                if !self.assign_float(range, id, (arguments, simd_free), across_call)? {
                     deferred.push(index)?;
                 }
                 continue;
@@ -1048,7 +1067,7 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
                     };
                     let mut reg = self.simd.assign(
                         range,
-                        (arguments & self.simd_available) | self.high_caller_simd,
+                        ((arguments & self.simd_available) | self.high_caller_simd) & simd_free,
                         preferred,
                         kNoId,
                         0,
@@ -1075,6 +1094,7 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
                     across_call,
                     arguments,
                     kept,
+                    available: self.general_available & general_free,
                 },
             )?;
         }
@@ -1085,7 +1105,7 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
         &mut self,
         range: &LiveRange,
         id: ValidIdx<'tmp>,
-        arguments: u32,
+        (arguments, free): (u32, u32),
         across_call: bool,
     ) -> Result<bool, Error> {
         let tmps = self.tmps;
@@ -1096,7 +1116,7 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
         let mut allowed = if across_call {
             self.preserved_simd
         } else {
-            (arguments & self.simd_available) | self.high_caller_simd
+            ((arguments & self.simd_available) | self.high_caller_simd) & free
         };
         let root = (range.affinity != kNoId)
             .then(|| self.webs.root(range.id))
@@ -1135,9 +1155,13 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
             && !live_into(range, self.segments, &self.facts.landings)
         {
             if self.costs.rare(range, self.segments, self.cold_budget) {
-                reg = self
-                    .simd
-                    .assign(range, self.high_caller_simd, preferred, alternate, 0)?;
+                reg = self.simd.assign(
+                    range,
+                    self.high_caller_simd & free,
+                    preferred,
+                    alternate,
+                    0,
+                )?;
             }
             if reg != kNoId {
                 protect_simd_at_calls(self.simd_call_spills, self.frame, reg)?;
@@ -1172,6 +1196,7 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
             across_call,
             arguments,
             mut kept,
+            available,
         }: CallConstraints,
     ) -> Result<(), Error> {
         let tmps = self.tmps;
@@ -1210,10 +1235,11 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
                 crossing |= allowed & 0xff;
             }
         }
+        crossing &= available;
         if crossed {
             caller |= crossing;
         }
-        caller &= self.general_available;
+        caller &= available;
         let mut preferred = match tmps.next_link(range.affinity) {
             Some(aff) => self.registers[aff],
             None => kNoId,
@@ -1394,13 +1420,24 @@ impl Selector<'_> {
         let mut web_regs = Vec::new();
         vector::resize(&mut web_regs, if webs.empty() { 0 } else { count }, kNoId)?;
         stable_sort(&mut ranges, |a, b| a.first < b.first);
+        // What is live there needs a register that is kept.
+        let mut merged = Vec::new();
+        let barriers = if facts.assemblies.is_empty() {
+            calls.as_slice()
+        } else {
+            vector::assign_copy(&mut merged, &calls)?;
+            vector::insert_copy(&mut merged, &facts.assemblies)?;
+            sort(&mut merged, |a, b| a < b);
+            merged.as_slice()
+        };
         IndexSpace::with2(count, ranges.len(), |tmps, rngs| -> Result<(), Error> {
             // x9-x11, x15-x17 and v16-v17 are selector scratch.
             let mut free_x8 = !self.named_.darwin
                 && !self.result_.indirect
                 && self.out_.exceptions.get().is_none();
-            let general_available = !(self.assembly_unavailable_ as u32);
-            let simd_available = !((self.assembly_unavailable_ >> 32) as u32);
+            let available = !(self.assembly_unavailable_ & !self.assembly_operands_);
+            let general_available = available as u32;
+            let simd_available = (available >> 32) as u32;
             let preserved_simd = kPreservedSimd & simd_available;
             let preserved_general = self.callee_saved() & general_available;
             let incoming = incoming_registers(
@@ -1431,7 +1468,7 @@ impl Selector<'_> {
                     &mut self.block_weights_,
                     (tmps, rngs),
                     (temps, ranges_d, &segments),
-                    (&calls, &mut webs, slots),
+                    (barriers, &mut webs, slots),
                     (self.level_ as u32, preserved_count, assignable, &mut weight),
                 )?
             };
@@ -1445,7 +1482,7 @@ impl Selector<'_> {
                     aliases_raw,
                     (ranges_d, &segments),
                     &facts.copies,
-                    &calls,
+                    barriers,
                 )?
             };
             let frameless_known = self.minimize_size_
@@ -1516,6 +1553,7 @@ impl Selector<'_> {
                     argument_spills: &mut self.argument_spills_,
                     general: &mut general,
                     general_available,
+                    assembly_operands: self.assembly_operands_,
                     preserved_general,
                     registers,
                     web_regs: web_regs_d,

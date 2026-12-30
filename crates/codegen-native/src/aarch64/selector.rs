@@ -62,6 +62,9 @@ pub struct Selector<'a> {
     pub(super) assembly_identity_: u32,
     pub(super) assembly_: Option<&'a mut AssemblyEnvironment>,
     pub(super) assembly_unavailable_: u64,
+    /// Those of them that only the values live at an assembly statement do
+    /// without.
+    pub(super) assembly_operands_: u64,
     pub(super) has_fused_multiply_add_: bool,
     pub(super) general_regs_only_: bool,
     pub(super) loaded_: bool,

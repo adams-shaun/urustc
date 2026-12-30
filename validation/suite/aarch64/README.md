@@ -366,6 +366,9 @@ sequence and register assignments to meet those budgets.
   Compare what it costs to store and load it around each call, by how often the
   call runs, with a home in the frame. In a large function, look at all of the
   calls (`700-rare-calls-of-a-large-function`).
+- An assembly statement gets its operands and its clobbers from the registers
+  that calls change. Only what is live at the statement has to stay out of them
+  (`700-values-around-assembly`). A loop that ends before it can use them all.
 - `STP` and `LDP` move two neighbours of the frame. Give two values that go to
   the stack together, or come back together, neighbouring slots. Arguments
   arrive in registers next to each other: store them from there
