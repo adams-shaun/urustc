@@ -750,7 +750,7 @@ impl Body<'_, '_> {
 
     /// Whether `t` is an undecided type (a number's is known to be one,
     /// `&Box::new(1)` as `&{integer}`).
-    fn is_general(&mut self, t: T) -> bool {
+    pub(super) fn is_general(&mut self, t: T) -> bool {
         matches!(self.view(t), View::Var(v) if self.inf.var_kind(v) == VarKind::General)
     }
 

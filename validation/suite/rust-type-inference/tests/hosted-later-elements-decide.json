@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-later-elements-decide/main.rs",
+  "source_sha256": "f497ba0c22823a75b3f6411b15208c6e134ce4635a7cd3b101fdbe37e6985186",
+  "opponents": [
+    {
+      "cfg": "boxed_text",
+      "oracle": "incompatible types"
+    },
+    {
+      "cfg": "no_slice",
+      "oracle": "incompatible types"
+    }
+  ],
+  "stdout": "[0, 0, 97, 98, 7]\n[[0], [4], [7, 8, 9], [1, 2], [4]]\n[[1], [4], [7], [3, 4]]\n[[5, 5], [4], [6, 6, 6]]\n[11] [13, 4]\n[1.5, 6, 7, \"x\", [2, 3], Some(4)]\n7 6\n6 -7\n6 (\"text\", 8)\n"
+}

@@ -1213,6 +1213,8 @@ impl Body<'_, '_> {
                 None => false,
             } || self.unsizes(rx, ry)
                 || self.unsizes(ry, rx)
+                || self.open_to_object(rx, ry)
+                || self.open_to_object(ry, rx)
                 || self.inferred_array_slice(ta, tb).is_some();
             if (dx == dy || open_x || open_y)
                 && !unsizing
@@ -1474,6 +1476,8 @@ impl Body<'_, '_> {
             let first = match elements {
                 Some(_) if matches!(self.view(x), View::Slice(_)) => (m2 || !m1).then_some(true),
                 Some(_) => (m1 || !m2).then_some(false),
+                None if self.open_to_object(x, y) => (m1 || !m2).then_some(false),
+                None if self.open_to_object(y, x) => (m2 || !m1).then_some(true),
                 None => (self.deref_target_branch((m1, x), (m2, y))?).map(|b| b == Branch::First),
             };
             let Some(first) = first else {
