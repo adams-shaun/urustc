@@ -18,8 +18,9 @@ fn find(mnemonic: &[u8], operands: &[Operand]) -> Option<&'static Form> {
             continue;
         }
         // Explicit string MOVSD uses two memory operands. Scalar MOVSD uses an XMM operand.
+        // `cmpsd` is a name of both kinds too.
         if form.encoding != E::String
-            || mnemonic != b"movsd"
+            || !matches!(mnemonic, b"movsd" | b"cmpsd")
             || operands.is_empty()
             || (operands.len() == 2
                 && operands[0].kind == OperandKind::Memory
@@ -73,6 +74,8 @@ pub fn assembly_form(
                             | E::SystemWord
                             | E::FarBranch
                             | E::SystemRegister
+                            | E::VectorFromInteger
+                            | E::VectorToInteger
                     )
                     || (form.encoding >= E::ConditionMove && form.encoding <= E::DoubleShift))
     }))

@@ -115,7 +115,7 @@ The rows marked "own" were added later. At import, the file column counts tracke
 | PA39 | [rust-derive-and-attributes](rust-derive-and-attributes/README.md) | 64 | — | Derive and attribute macro expansion |
 | PA40 | [rust-panic-unwinding](rust-panic-unwinding/README.md) | 87 | 9 | Panic strategies, cleanup and runtime interfaces |
 | PA41 | [rust-editions](rust-editions/README.md) | 1,980 | 460 | Edition differences and remaining attribute semantics |
-| PA42 | [rust-target-features](rust-target-features/README.md) | 1,109 | 78 | Target configuration, SIMD, assembly and ABI obligations |
+| PA42 | [rust-target-features](rust-target-features/README.md) | 1,111 | 78 | Target configuration, SIMD, assembly and ABI obligations |
 | PA43 | [rust-async-lowering](rust-async-lowering/README.md) | 259 | 22 | Suspension, liveness and future state machines |
 | PA44 | [rust-async-ownership](rust-async-ownership/README.md) | 330 | 12 | Pinning, cancellation and borrowing across suspension |
 | PA45 | [rust-cargo-builds](rust-cargo-builds/README.md) | 299 | — | Offline Cargo workspaces with the candidate as RUSTC |
@@ -125,4 +125,4 @@ The rows marked "own" were added later. At import, the file column counts tracke
 | own | [rust-macos](rust-macos/README.md) | 21 | — | Another object format and C library: calls, sections, assembly and Cargo builds for macOS |
 | own | [rust-windows](rust-windows/README.md) | 25 | — | COFF objects and the calls, unwind tables, import libraries and assembly of 64-bit Windows |
 | PA46 | [rust-frontend-acceptance](rust-frontend-acceptance/README.md) | 52 | 10 | Cross-feature programs, hosted execution and full self-hosting |
-| **Total** | **51 groups** | **83,588** | **15,818** | 38 case manifests and 14 suite descriptors, including both for PA46 |
+| **Total** | **51 groups** | **83,590** | **15,818** | 38 case manifests and 14 suite descriptors, including both for PA46 |
