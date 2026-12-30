@@ -117,6 +117,48 @@ sub link_hosted {
     execute_image('lld-hosted');
 }
 
+# `functions` bounds both compilers' code; `own_functions` bounds only the tested compiler's, for a
+# rule Clang does not follow, or for a LowIR unit, which Clang does not compile.
+sub check_quality {
+    my ($level, $other, $object) = @_;
+    my $quality = $expect->{quality};
+    return unless $quality && grep { $_ eq $level } @{$quality->{levels} // [1, 2, 3]};
+    my %bounded = map { $_ => 1 } keys %{$quality->{functions} // {}}, keys %{$quality->{own_functions} // {}};
+    for my $symbol (sort keys %bounded) {
+        for my $unit (grep { defined } $other, $object) {
+            my $assembly = run(0, $objdump, '-t', '-d', '--no-show-raw-insn', "--disassemble-symbols=$symbol", $unit);
+            my ($start, $size) = $assembly =~ /^([0-9a-f]+)\s+[^\n]*?\bF\s+\S+\s+([0-9a-f]+)\s+\Q$symbol\E$/m;
+            defined $size or die "$test: no function size for $symbol\n";
+            my $end = hex($start) + hex($size);
+            my @ins;
+            my $back_jumps = 0;
+            # llvm-objdump can print the next function's alignment padding.
+            while ($assembly =~ /^\s*([0-9a-f]+):\s+(\S+[^\n]*)$/mg) {
+                my ($address, $text) = (hex($1), $2);
+                next if $address < hex($start) || $address >= $end;
+                push @ins, $text;
+                # An unconditional jump to an earlier instruction.
+                $back_jumps++ if $text =~ /^b\s+(?:0x)?([0-9a-f]+)\b/ && hex($1) < $address;
+            }
+            @ins or die "$test: no instructions for $symbol\n";
+            my @memory = grep { /^(?:ld|st)/ } @ins;
+            my %counts = (instructions => scalar(@ins), code_bytes => 4 * @ins, memory_ops => scalar(@memory),
+                stack_ops => scalar(grep { /\[sp\b/ } @memory), calls => scalar(grep { /^bl(?:r)?\b/ } @ins),
+                pair_ops => scalar(grep { /^(?:ldp|stp)\b/ } @memory),
+                sp_uses => scalar(grep { /\bsp\b/ } @ins), back_jumps => $back_jumps,
+                flag_values => scalar(grep { /^csetm?\b/ } @ins), jumps => scalar(grep { /^b\s/ } @ins),
+                conditional_branches => scalar(grep { /^(?:b\.\w+|cbn?z|tbn?z)\b/ } @ins),
+                divides => scalar(grep { /^[su]div\b/ } @ins),
+                register_moves => scalar(grep { /^mov\s+[xw]\d+, [xw]\d+$/ } @ins),
+                platform_register_uses => scalar(grep { /\b[xw]18\b/ } @ins),
+                simd_register_uses => scalar(grep { /\b[bhdqsv](?:[0-9]|[12][0-9]|3[01])\b/ } @ins));
+            check_bounds(\%counts, $quality->{functions}{$symbol} // {}, "$test: O$level $symbol", 'AArch64');
+            check_bounds(\%counts, $quality->{own_functions}{$symbol} // {}, "$test: O$level $symbol", 'AArch64')
+                if $unit eq $object;
+        }
+    }
+}
+
 if ($expect->{lowir}) {
     $expect->{hosted} && @units or die "$test: LowIR control needs a hosted reference peer\n";
     my $input = "$directory/input.lowir";
@@ -137,6 +179,7 @@ if ($expect->{lowir}) {
         die "$test: wrong ELF architecture\n" unless $header =~ /Machine: EM_AARCH64\b/;
         die "$test: expected relocation $expect->{relocation}\n"
             if $expect->{relocation} && index($header, $expect->{relocation}) < 0;
+        check_quality($level, undef, $object);
         link_hosted($object, @peers);
         compile_unit("$directory/roundtrip.lowir", "$directory/roundtrip.o", @target, "-O$level");
         die "$test: O$level LowIR object differs after round trip\n" if compare($object, "$directory/roundtrip.o");
@@ -191,45 +234,7 @@ for my $level (@{$expect->{levels} // [0..3]}) {
         compile_unit($test, $pic_object, @flags, '-fPIC', '-x', 'c++');
         run(0, $lld, '-m', 'aarch64elf', '-shared', '--no-undefined', '-z', 'text', $pic_object, '-o', "$directory/libfixture.so");
     }
-    my $quality = $expect->{quality};
-    if ($quality && grep { $_ eq $level } @{$quality->{levels} // [1, 2, 3]}) {
-        # `functions` bounds both compilers' code; `own_functions` bounds only the tested compiler's,
-        # for a rule Clang does not follow.
-        my %bounded = map { $_ => 1 } keys %{$quality->{functions} // {}}, keys %{$quality->{own_functions} // {}};
-        for my $symbol (sort keys %bounded) {
-            for my $unit ($other, $object) {
-                my $assembly = run(0, $objdump, '-t', '-d', '--no-show-raw-insn', "--disassemble-symbols=$symbol", $unit);
-                my ($start, $size) = $assembly =~ /^([0-9a-f]+)\s+[^\n]*?\bF\s+\S+\s+([0-9a-f]+)\s+\Q$symbol\E$/m;
-                defined $size or die "$test: no function size for $symbol\n";
-                my $end = hex($start) + hex($size);
-                my @ins;
-                my $back_jumps = 0;
-                # llvm-objdump can print the next function's alignment padding.
-                while ($assembly =~ /^\s*([0-9a-f]+):\s+(\S+[^\n]*)$/mg) {
-                    my ($address, $text) = (hex($1), $2);
-                    next if $address < hex($start) || $address >= $end;
-                    push @ins, $text;
-                    # An unconditional jump to an earlier instruction.
-                    $back_jumps++ if $text =~ /^b\s+(?:0x)?([0-9a-f]+)\b/ && hex($1) < $address;
-                }
-                @ins or die "$test: no instructions for $symbol\n";
-                my @memory = grep { /^(?:ld|st)/ } @ins;
-                my %counts = (instructions => scalar(@ins), code_bytes => 4 * @ins, memory_ops => scalar(@memory),
-                    stack_ops => scalar(grep { /\[sp\b/ } @memory), calls => scalar(grep { /^bl(?:r)?\b/ } @ins),
-                    pair_ops => scalar(grep { /^(?:ldp|stp)\b/ } @memory),
-                    sp_uses => scalar(grep { /\bsp\b/ } @ins), back_jumps => $back_jumps,
-                    flag_values => scalar(grep { /^csetm?\b/ } @ins), jumps => scalar(grep { /^b\s/ } @ins),
-                    conditional_branches => scalar(grep { /^(?:b\.\w+|cbn?z|tbn?z)\b/ } @ins),
-                    divides => scalar(grep { /^[su]div\b/ } @ins),
-                    register_moves => scalar(grep { /^mov\s+[xw]\d+, [xw]\d+$/ } @ins),
-                    platform_register_uses => scalar(grep { /\b[xw]18\b/ } @ins),
-                    simd_register_uses => scalar(grep { /\b[bhdqsv](?:[0-9]|[12][0-9]|3[01])\b/ } @ins));
-                check_bounds(\%counts, $quality->{functions}{$symbol} // {}, "$test: O$level $symbol", 'AArch64');
-                check_bounds(\%counts, $quality->{own_functions}{$symbol} // {}, "$test: O$level $symbol", 'AArch64')
-                    if $unit eq $object;
-            }
-        }
-    }
+    check_quality($level, $other, $object);
     for my $optimized (0,1) {
         my @emit = $optimized ? ("-O$level", '-S', '-emit-lowir') :
             ('-O0', '--emit-lowir', '-g0', ($level ? '-D__OPTIMIZE__=1' : ()), ($level eq 'z' ? '-D__OPTIMIZE_SIZE__=1' : ()));

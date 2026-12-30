@@ -7,7 +7,8 @@
 use super::aarch64_mir_h::Op;
 use super::aarch64_selector_h::Selector;
 use super::allocation_cpp::Error;
-use super::lowir_types_h::VectorOp;
+use super::lowir_instruction_h::Value;
+use super::lowir_types_h::{Opcode, ValueKind, VectorOp};
 use crate::compat::BadAlloc;
 
 /// The operands' registers and the immediate.
@@ -29,7 +30,32 @@ const fn insertion(size: u32, to: u32, from: u32) -> u32 {
     (((to << 1) | 1) << (16 + size)) | (from << (11 + size))
 }
 
+/// Whether each byte of `half` is an index into a vector, or has the high bit
+/// that stands for a zero.
+fn indexes(half: u64) -> bool {
+    half.to_ne_bytes()
+        .iter()
+        .all(|byte| !(16..128).contains(byte))
+}
+
 impl Selector<'_> {
+    /// Whether the control `value` of a `pshufb` is a constant that TBL reads
+    /// in the same way: two halves that `punpcklqdq` joins.
+    pub(super) fn is_table_index(&self, value: Value) -> bool {
+        let made = |value: Value, op: VectorOp| {
+            let temp = value.is(ValueKind::Temp).then_some(value.index)?;
+            let def = self.body_.temps[temp as usize].def;
+            let inst = self.body_.instructions.get(def as usize)?;
+            (inst.op == Opcode::Vector && inst.sub == op.0).then_some(inst.ops)
+        };
+        let half = |value: Value| {
+            made(value, VectorOp::Fromi64).is_some_and(|[word, ..]| {
+                word.is(ValueKind::Integer) && indexes(self.body_.literals[word.index as usize].low)
+            })
+        };
+        made(value, VectorOp::Punpcklqdq).is_some_and(|[low, high, _]| half(low) && half(high))
+    }
+
     /// Computes `op` in the register that the call returns; `None` for an
     /// operation without a sequence here.
     pub(super) fn vector_sequence(
@@ -78,7 +104,8 @@ impl Selector<'_> {
             }
             VectorOp::Pshufb => {
                 // TBL gives zero for an index above fifteen: keep the high
-                // bit and the index of each control byte.
+                // bit and the index of each control byte. A constant without
+                // others is an index already.
                 self.vector_move(17, right)?;
                 self.out_.emit(Op::VBicH, 17, 0, 0, 0x30200)?;
                 self.out_.emit(Op::VBicHigh, 17, 0, 0, 0x30200)?;

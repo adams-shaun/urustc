@@ -1233,6 +1233,9 @@ impl Selector<'_> {
                 VectorOp::Pxor | VectorOp::Xorps | VectorOp::Xorpd => {
                     self.out_.emit(Op::VEor, dest, left, right, 0)?;
                 }
+                VectorOp::Pshufb if self.is_table_index(inst.ops[1]) => {
+                    self.out_.emit(Op::VTbl, dest, left, right, 0)?;
+                }
                 _ => {
                     let immediate = if inst.ops[2].is(ValueKind::Integer) {
                         self.body_.literals[inst.ops[2].index as usize].low as u32

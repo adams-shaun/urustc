@@ -22,7 +22,8 @@ Implement the little-endian Armv8-A targets in the existing compiler after PA34 
    LowIR's vector operations have the meaning of the SSE instructions of
    their names, and several take a sequence of NEON instructions. A count of
    `psllw` and its relatives can exceed the lane, where `sshl` reads only its
-   low byte. `pshufb` ignores three bits of an index that `tbl` does not.
+   low byte. `pshufb` ignores three bits of an index that `tbl` does not: clear
+   them, except in a constant that has none (`700-constant-tables`).
    `cmpps` has unordered predicates, and no NEON instruction gathers the
    sign bits for `pmovmskb`. Compute into a register that no operand still
    needs: the result can have the register of either one.

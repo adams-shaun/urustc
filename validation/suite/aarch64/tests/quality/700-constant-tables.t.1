@@ -1,0 +1,26 @@
+// The LowIR unit has three `pshufb` with a constant control. The first moves
+// the even bytes together. All its bytes are below 16 or have the high bit, so
+// `tbl` reads them in the same way. The others have bits that `pshufb` ignores
+// and `tbl` does not: 0x10 in one byte of the low half, and 0x7f in all of the
+// high half.
+#include <stdint.h>
+#include <string.h>
+
+extern "C" {
+void even_bytes(void*, const void*);
+void ignored_bits(void*, const void*);
+void ignored_above(void*, const void*);
+}
+
+int main() {
+    uint8_t from[16], got[16], even[16] = {}, last[16] = {};
+    for (int i = 0; i < 16; ++i) from[i] = 0xa0 + i;
+    for (int i = 0; i < 8; ++i) even[i] = from[2 * i], last[8 + i] = from[15];
+    even_bytes(got, from);
+    if (memcmp(got, even, 16) != 0) return 1;
+    ignored_bits(got, from);
+    if (memcmp(got, even, 16) != 0) return 2;
+    ignored_above(got, from);
+    if (memcmp(got, last, 16) != 0) return 3;
+    return 37;
+}

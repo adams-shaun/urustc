@@ -1,0 +1,22 @@
+{
+  "lowir": true,
+  "target": "aarch64-linux-gnu",
+  "units": [
+    "700-constant-tables.t.1"
+  ],
+  "hosted": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [2, 3],
+    "own_functions": {
+      "even_bytes": {
+        "instructions": 12
+      }
+    }
+  }
+}
