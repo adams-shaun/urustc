@@ -104,6 +104,30 @@ impl Selector<'_> {
         )
     }
 
+    pub(super) fn quad_stack_access(
+        &mut self,
+        store: bool,
+        reg: u32,
+        offset: u32,
+    ) -> Result<(), BadAlloc> {
+        let op = if store { Op::StrQ } else { Op::LdrQ };
+        if offset.is_multiple_of(16) && offset / 16 < 4096 {
+            self.out_
+                .emit(op, reg, self.frame_base(), 0, (offset / 16) << 10)
+        } else if offset < 256 {
+            self.out_.emit(
+                if store { Op::SturQ } else { Op::LdurQ },
+                reg,
+                self.frame_base(),
+                0,
+                offset << 12,
+            )
+        } else {
+            self.base_address(9, self.frame_base(), offset, 1)?;
+            self.out_.emit(op, reg, 9, 0, 0)
+        }
+    }
+
     pub(super) fn fp_stack_access(
         &mut self,
         store: bool,

@@ -105,7 +105,7 @@ impl Widths {
         // (What an instruction that is not known does to the others is not
         // known either. A call keeps those that a callee has to keep.)
         let writes = match touch.kind {
-            Kind::Opaque => touch.writes.general | CLOBBERED | PASSED | TEMPORARIES,
+            Kind::Opaque => touch.writes.general | CLOBBERED | PASSED | TEMPORARIES | (1 << 18),
             _ => touch.writes.general,
         };
         let known = (writes.is_power_of_two() && touch.kind != Kind::Opaque)

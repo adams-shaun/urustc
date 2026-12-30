@@ -1,0 +1,47 @@
+typedef unsigned char v16 __attribute__((vector_size(16)));
+
+extern "C" {
+static unsigned long logged = 0;
+void rare_log(unsigned long v) {
+    // Clobber caller-saved vector registers via ordinary vector work too.
+    logged += v + 1;
+}
+
+unsigned long neon_probe_cold_call(const v16*, unsigned long, v16, unsigned long);
+long many_live_leaf(const long*);
+unsigned long cold_call_high_regs(const unsigned long*, unsigned long, unsigned long);
+}
+
+static v16 groups[6];
+static long nums[15] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+static unsigned long unums[12] = {3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41};
+
+int main() {
+    for (int i = 0; i < 6; ++i) {
+        for (int j = 0; j < 16; ++j)
+            groups[i][j] = (unsigned char)(i * 17 + j);
+    }
+    v16 needle = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+    unsigned long expected = 0;
+    for (int i = 0; i < 6; ++i) {
+        expected += (unsigned long)(groups[i][0] ^ needle[0])
+                  + (unsigned long)(groups[i][7] ^ needle[7])
+                  + (unsigned long)(groups[i][15] ^ needle[15]);
+    }
+    logged = 0;
+    if (neon_probe_cold_call(groups, 6, needle, 0) != expected || logged != 0) return 1;
+    if (neon_probe_cold_call(groups, 6, needle, 9999) != expected || logged == 0) return 2;
+    if (neon_probe_cold_call(groups, 0, needle, 9999) != 0) return 3;
+    long leaf = many_live_leaf(nums);
+    long exp_leaf = ((36 ^ 9) + (10 ^ 11) + (12 ^ 13) + (14 ^ 15))
+                  + (1*15 + 2*14 + 3*13 + 4*12 + 5*11 + 6*10 + 7*9 + 8*1);
+    if (leaf != exp_leaf) return 4;
+    unsigned long exp_cold = 0;
+    for (unsigned long i = 0; i < 5; ++i)
+        exp_cold += (3UL ^ i) + 5 + 7 + 11 + 13 + 17 + 19 + 23 + 29 + 31 + 37 + 41;
+    exp_cold += 3 + 41;
+    logged = 0;
+    if (cold_call_high_regs(unums, 5, 0) != exp_cold || logged != 0) return 5;
+    if (cold_call_high_regs(unums, 5, 77) != exp_cold || logged == 0) return 6;
+    return 37;
+}

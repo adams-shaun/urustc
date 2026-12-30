@@ -391,7 +391,9 @@ sequence and register assignments to meet those budgets.
 - A value that is live across a call need not have a register that calls keep.
   Compare what it costs to store and load it around each call, by how often the
   call runs, with a home in the frame. In a large function, look at all of the
-  calls (`700-rare-calls-of-a-large-function`).
+  calls (`700-rare-calls-of-a-large-function`). Calls keep only the lower half of
+  `v8` to `v15`, so a whole vector always needs such a home
+  (`700-cold-simd-and-scratch-x17`).
 - An address in the frame or of a variable, or a small number, needs no home at all
   when the registers run out. Build it again where it is read
   (`700-build-it-again`).

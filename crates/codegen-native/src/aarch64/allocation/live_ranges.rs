@@ -3,7 +3,6 @@ use super::*;
 pub(super) fn allocation_order<'rng, 'tmp>(
     (program, body, result_slot, cfg): (&Program, &FunctionBody, u32, &mut Cfg),
     (aliases, aliases_raw, words): (&[u32], Option<DenseSlice<'tmp, '_, u32>>, &Words),
-    block_weights: &mut Vec<u64>,
     (tmps, rngs): (IndexSpace<'tmp>, IndexSpace<'rng>),
     (temps, ranges_d, segments): (
         DenseSlice<'tmp, '_, Temp>,
@@ -12,7 +11,7 @@ pub(super) fn allocation_order<'rng, 'tmp>(
     ),
     (calls, webs, slots): (&[u32], &mut PhiWebs, u32),
     (level, general_registers, assignable, weight): (u32, u32, u32, &mut Vec<u64>),
-    (rebuilt, better_built): (&mut Vec<InstId>, &mut Vec<InstId>),
+    (block_weights, rebuilt, better_built): (&mut Vec<u64>, &mut Vec<InstId>, &mut Vec<InstId>),
 ) -> Result<Vec<ValidIdx<'rng>>, BadAlloc> {
     let mut order = Vec::<ValidIdx<'rng>>::new();
     let mut priority = Vec::new();
@@ -1162,16 +1161,26 @@ pub(super) fn reserve_frame(
 /// Gives a vector register that calls overwrite a place in the frame.
 pub(super) fn protect_simd_at_calls(
     simd_call_spills: &mut Vec<u32>,
+    simd_call_quads: &mut u32,
     frame: &mut u32,
     reg: u32,
+    quad: bool,
 ) -> Result<(), Error> {
     if simd_call_spills.is_empty() {
         vector::resize(simd_call_spills, 32, kNoId)?;
     }
-    if let Some(slot) = simd_call_spills.get_mut(reg as usize)
-        && *slot == kNoId
-    {
-        *slot = reserve_frame(frame, 8, 8)?;
+    if let Some(slot) = simd_call_spills.get_mut(reg as usize) {
+        let already_quad = (*simd_call_quads >> reg) & 1 != 0;
+        if *slot == kNoId || (quad && !already_quad) {
+            *slot = if quad {
+                reserve_frame(frame, 16, 16)?
+            } else {
+                reserve_frame(frame, 8, 8)?
+            };
+            if quad {
+                *simd_call_quads |= 1u32 << reg;
+            }
+        }
     }
     Ok(())
 }

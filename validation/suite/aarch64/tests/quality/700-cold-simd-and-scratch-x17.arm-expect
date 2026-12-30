@@ -1,0 +1,29 @@
+{
+  "source": true,
+  "units": [
+    "700-cold-simd-and-scratch-x17.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [2, 3],
+    "functions": {
+      "many_live_leaf": {
+        "instructions": 42
+      }
+    },
+    "own_functions": {
+      "neon_probe_cold_call": {
+        "instructions": 54
+      },
+      "many_live_leaf": {
+        "instructions": 36
+      }
+    }
+  }
+}

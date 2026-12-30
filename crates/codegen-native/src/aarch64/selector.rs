@@ -85,6 +85,7 @@ pub struct Selector<'a> {
     pub(super) program_: &'a Program,
     pub(super) rebuilt_: Vec<u32>,
     pub(super) simd_call_spills_: Vec<u32>,
+    pub(super) simd_call_quads_: u32,
     pub(super) argument_spills_: Vec<u32>,
     pub(super) held_divisions_: Vec<(u32, u32)>,
     pub(super) held_constants_: Vec<HeldConstant>,
@@ -145,7 +146,7 @@ pub(super) struct CallLayout {
     pub(super) parallel: bool,
     pub(super) tail: bool,
     pub(super) block: u32,
-    pub(super) saved_args: u16,
+    pub(super) saved_args: u32,
     pub(super) preserved_callers: u32,
     pub(super) saved_simd: u32,
     /// The instruction that takes the call's place.

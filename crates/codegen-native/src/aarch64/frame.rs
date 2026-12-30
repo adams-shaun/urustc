@@ -108,6 +108,7 @@ impl<'a> Selector<'a> {
             bit_tests_: Vec::new(),
             argument_spills_: Vec::new(),
             simd_call_spills_: Vec::new(),
+            simd_call_quads_: 0,
             rebuilt_: Vec::new(),
             entry_moves_: Vec::new(),
             exit_moves_: Vec::new(),

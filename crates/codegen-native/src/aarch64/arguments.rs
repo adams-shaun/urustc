@@ -966,18 +966,18 @@ impl Selector<'_> {
                 let mut mask = layout.saved_simd;
                 while mask != 0 {
                     let reg = mask.trailing_zeros();
-                    selector.fp_stack_access(
-                        store,
-                        reg,
-                        selector.simd_call_spills_[reg as usize],
-                        false,
-                    )?;
+                    let offset = selector.simd_call_spills_[reg as usize];
+                    if (selector.simd_call_quads_ >> reg) & 1 != 0 {
+                        selector.quad_stack_access(store, reg, offset)?;
+                    } else {
+                        selector.fp_stack_access(store, reg, offset, false)?;
+                    }
                     mask &= mask - 1;
                 }
                 Ok(())
             };
             simd_transfer(selector, true)?;
-            let mut mask = u32::from(layout.saved_args);
+            let mut mask = layout.saved_args;
             while mask != 0 {
                 let reg = mask.trailing_zeros();
                 selector.access(
@@ -994,7 +994,7 @@ impl Selector<'_> {
                 return Ok(());
             }
             simd_transfer(selector, false)?;
-            let mut mask = u32::from(layout.saved_args);
+            let mut mask = layout.saved_args;
             while mask != 0 {
                 let reg = mask.trailing_zeros();
                 selector.access(
