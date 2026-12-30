@@ -4,5 +4,5 @@ Each host retains its last measurement. Compare the CPU model and measured commi
 
 | Host | CPU | Measured compiler | Report |
 |---|---|---|---|
-| EPYC | AMD EPYC 9V74 80-Core Processor | `766be12ee` | [Results](epyc/self-build.md) |
+| EPYC | AMD EPYC 9V45 96-Core Processor | `766be12ee` | [Results](epyc/self-build.md) |
 | Intel | Intel(R) Xeon(R) 6975P-C | `ec5ef690e` | [Results](github-intel/self-build.md) |
