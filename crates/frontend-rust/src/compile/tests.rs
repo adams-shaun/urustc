@@ -554,3 +554,41 @@ fn lazy_private_imported_glob_matches_eager_semantics() {
         .expect_err("ambiguous lazy globs must fail");
     assert!(err.contains("ambiguous"), "{err}");
 }
+
+/// No processor of ours shifts bytes. By one count, they move with the lanes
+/// of two bytes that hold them; by a count for each, one after another.
+#[test]
+fn bytes_shift_by_one_count_as_a_whole() {
+    let made = |lane: &str, op: &str, count: &str| {
+        let core = format!(
+            "{CORE}#[rustc_intrinsic] pub const unsafe fn {op}<T>(x: T, y: T) -> T;
+#[rustc_intrinsic] pub const unsafe fn simd_splat<T, U>(value: U) -> T;
+#[repr(simd)] pub struct Bytes([{lane}; 16]);
+#[inline(never)] pub fn shift(x: Bytes, y: Bytes, n: {lane}) -> Bytes {{
+    unsafe {{ {op}(x, {count}) }}
+}}
+"
+        );
+        let core = core.replacen(
+            "no_core,",
+            "no_core, intrinsics, rustc_attrs, repr_simd,",
+            1,
+        );
+        let role = SourceRole::Core {
+            profile: Some(HOSTED_CORE_PROFILE.into()),
+        };
+        library(("core", core), role, Graph::default(), 0).1
+    };
+    for (lane, op, shift, signs) in [
+        ("u8", "simd_shl", "psllw", 0),
+        ("i8", "simd_shl", "psllw", 0),
+        ("u8", "simd_shr", "psrlw", 0),
+        ("i8", "simd_shr", "psrlw", 1),
+    ] {
+        let text = made(lane, op, "simd_splat(n)");
+        assert_eq!(text.matches(shift).count(), 1, "{lane} {op}:\n{text}");
+        assert_eq!(text.matches("psubb").count(), signs, "{lane} {op}:\n{text}");
+        let text = made(lane, op, "y");
+        assert!(!text.contains(shift), "{lane} {op}:\n{text}");
+    }
+}

@@ -11,7 +11,8 @@
 //!   LowIR's fused operation;
 //! - `simd_neg`, `simd_fabs`, `simd_fsqrt` and the roundings to an integer;
 //! - `simd_shl` and `simd_shr` by one count for all lanes, a count vector
-//!   that `splat` makes;
+//!   that `splat` or one of NEON's `vdup_n` functions makes. Bytes shift
+//!   with the lanes of two bytes that hold them, behind a mask;
 //! - `simd_select` by a mask of lanes the same size, each all ones or
 //!   zero: the bitwise choice;
 //! - `simd_bitmask` into an integer: the pieces' sign bits;
@@ -574,20 +575,65 @@ impl Lower<'_> {
             return None;
         };
         let first = match (name, signed, size) {
-            // Neither bytes nor signed words of eight bytes have shifts.
-            (_, _, 0) | ("simd_shr", true, 3) => return None,
+            // Signed words of eight bytes have no shift.
+            ("simd_shr", true, 3) => return None,
             ("simd_shl", ..) => VectorOp::Psllw,
             (_, true, _) => VectorOp::Psraw,
             (_, false, _) => VectorOp::Psrlw,
         };
         let (count, ty) = self.splat_count(frame, b)?;
         let count = self.zero_extended(ty, count);
+        if size == 0 {
+            return Some(self.byte_shift((name == "simd_shl", signed), of, a, count));
+        }
         let count = self.vector_of(VecOp::new(VectorOp::Fromi64), count);
         let op = sized(first, size - 1);
         Some(self.vector_map(of, |this, k| {
             let x = this.piece(of, a, k);
             this.vector(op, x, count)
         }))
+    }
+
+    /// The bytes of `a` shifted by `count`, an `i64` below eight: lanes of
+    /// two bytes shift, and a mask clears what came from the neighbor. The
+    /// sign fills the upper bits as `(x ^ m) - m`, with `m` the place of the
+    /// sign after the shift.
+    fn byte_shift(
+        &mut self,
+        (left, signed): (bool, bool),
+        of: Pieces,
+        a: u32,
+        count: Operand,
+    ) -> Lowered {
+        let shift = if left { BinOp::Shl } else { BinOp::Shr };
+        // `bits` of a byte shifted, in each lane.
+        let lanes = |this: &mut Self, bits: u128| {
+            let bits = this.p.int(bits);
+            let shifted = this.bin(shift, Ty::I64, bits, count);
+            let low = this.p.int(0xff);
+            let byte = this.bin(BinOp::And, Ty::I64, shifted, low);
+            let ones = this.p.int(u128::from(u64::MAX / 0xff));
+            let word = this.bin(BinOp::Mul, Ty::I64, byte, ones);
+            this.repeated_word(word)
+        };
+        let kept = lanes(self, 0xff);
+        let sign = (signed && !left).then(|| lanes(self, 0x80));
+        let op = if left {
+            VectorOp::Psllw
+        } else {
+            VectorOp::Psrlw
+        };
+        let count = self.vector_of(VecOp::new(VectorOp::Fromi64), count);
+        self.vector_map(of, |this, k| {
+            let x = this.piece(of, a, k);
+            let x = this.vector(VecOp::new(op), x, count);
+            let x = this.vector(VecOp::new(VectorOp::Pand), x, kept);
+            let Some(sign) = sign else {
+                return x;
+            };
+            let x = this.vector(VecOp::new(VectorOp::Pxor), x, sign);
+            this.vector(VecOp::new(VectorOp::Psubb), x, sign)
+        })
     }
 
     /// The scalar in every lane of vector value `v`, when the body makes it
@@ -615,13 +661,15 @@ impl Lower<'_> {
         None
     }
 
-    /// Whether `def` is the core library's `splat` or the intrinsic it
-    /// calls, which repeat their one argument in each lane.
+    /// Whether `def` is the core library's `splat`, the intrinsic it calls,
+    /// or a `vdup_n` function of NEON, which repeat their one argument in
+    /// each lane.
     fn is_splat(&self, def: u32) -> bool {
         let k = self.k;
         match k.names.get(k.defs[def as usize].name) {
             "simd_splat" => return super::declintrinsic::intrinsic_decl(k, self.typed, def),
             "splat" => {}
+            name if name.starts_with("vdup_n_") || name.starts_with("vdupq_n_") => {}
             _ => return false,
         }
         self.is_core(def)
