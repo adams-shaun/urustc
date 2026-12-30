@@ -144,6 +144,8 @@ pub mod call_abi_cpp;
 pub mod call_abi_h;
 #[path = "native/x86/code_location.rs"]
 pub mod code_location_h;
+#[path = "native/object/coff_object_writer.rs"]
+pub mod coff_object_writer_cpp;
 #[path = "native/select/constant_stores.rs"]
 pub mod constant_stores_cpp;
 #[path = "native/runtime/cpu_query.rs"]
@@ -312,6 +314,8 @@ pub mod native_asm_binding_h;
 pub mod native_asm_bit_forms_cpp;
 #[path = "native/asm/bit_forms.rs"]
 pub mod native_asm_bit_forms_h;
+#[path = "native/asm/coff_directives.rs"]
+mod native_asm_coff_directives;
 #[path = "native/asm/constraints/assignment.rs"]
 pub mod native_asm_constraints_cpp;
 #[path = "native/asm/constraints.rs"]
@@ -452,5 +456,7 @@ pub mod tlv_cpp;
 pub mod type_kinds_h;
 #[path = "native/select/upper_halves.rs"]
 pub mod upper_halves_cpp;
+#[path = "native/object/windows_unwind.rs"]
+pub mod windows_unwind_cpp;
 
 pub mod native_program;

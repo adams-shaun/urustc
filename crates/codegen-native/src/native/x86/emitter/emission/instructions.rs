@@ -18,12 +18,14 @@ impl<'q> Emitting<'q> {
         self.table_cursor_ = self.rodata_tables_.len();
         if !cold_pass {
             self.unwind_.saves.clear();
+            self.unwind_.vectors.clear();
             self.unwind_.cold_entry = false;
             self.unwind_.push_end = 0;
             self.unwind_.frame_end = 0;
             self.unwind_.reserve_end = 0;
         } else if function.shrink_wrapped && !self.unwind_.cold_entry {
             self.unwind_.saves.clear();
+            self.unwind_.vectors.clear();
             self.unwind_.reserve_end = 0;
         }
         self.unwind_.calls.clear();
@@ -41,6 +43,7 @@ impl<'q> Emitting<'q> {
             ));
         }
         self.unwind_.adjusts.clear();
+        self.call_end_ = u32::MAX;
         self.unwind_.leave_end = 0;
         self.unwind_.pop_end = [0; 13];
         self.unwind_.ret_end = 0;
@@ -294,6 +297,10 @@ impl<'q> Emitting<'q> {
                 }
                 if self.terminal_used_ {
                     crate::compat::cpp_try!(self.resume_terminal(function));
+                }
+                if self.windows_ && self.call_end_ == self.asm_.size() {
+                    // Where the call returns to has to be in the function.
+                    self.asm_.byte(0xcc)?;
                 }
                 if self.eh_model_ == EhModel::Host && self.code_options_.unwind_tables {
                     let size = self.asm_.size().wrapping_sub(self.base_ as u32);
@@ -575,6 +582,7 @@ impl<'q> Emitting<'q> {
         if self.vector_saves_ == 0 && frameless_body(function) {
             self.unwind_.reserve = if leaf || saved % 2 == 1 { 0 } else { 8 };
         }
+        self.unwind_.reserve += self.outgoing_;
         if self.red_zone_
             && leaf
             && saved == 0
@@ -659,6 +667,13 @@ impl<'q> Emitting<'q> {
             let reserve = self.unwind_.reserve;
             if reserve == 8 {
                 crate::compat::cpp_try!(self.asm_.push(RAX));
+            } else if reserve >= kWindowsPageBytes && self.windows_ {
+                // Windows gives a thread the next page of its stack only when
+                // it touches the one below the last.
+                self.asm_.mov_ri(RAX, i64::from(reserve))?;
+                let probe = self.runtime().stack_probe;
+                self.asm_.call_symbol(probe)?;
+                self.asm_.alu_mr(5, &RM::r(RSP), RAX, 8)?;
             } else if reserve != 0 {
                 crate::compat::cpp_try!(self.asm_.alu_ri(5, &RM::r(RSP), reserve as i64, 8));
             }
@@ -668,15 +683,9 @@ impl<'q> Emitting<'q> {
             }
         }
         if function.aligned_base != 0 {
-            crate::compat::cpp_try!(self.asm_.lea(
-                R12,
-                &RM::m(
-                    RBP,
-                    function.aligned_disp + function.aligned_base as i32 - 1,
-                    kNoReg,
-                    1,
-                ),
-            ));
+            let last = function.aligned_disp + function.aligned_base as i32 - 1;
+            let last = self.frame_rm(last);
+            crate::compat::cpp_try!(self.asm_.lea(R12, &last));
             crate::compat::cpp_try!(self.asm_.alu_ri(
                 4,
                 &RM::r(R12),
@@ -699,7 +708,25 @@ impl<'q> Emitting<'q> {
                 let place = self.frame_rm(function.vector_saves + 16 * i32::from(at));
                 let opcode = if save { 0x11 } else { 0x10 };
                 self.asm_.sse(0, opcode, reg, &place, false)?;
+                if save && self.windows_ {
+                    let end = self.asm_.size().wrapping_sub(self.base_ as u32);
+                    let offset = self.rsp_disp(function.vector_saves + 16 * i32::from(at));
+                    let save = unwind_facts::Save { end, reg, offset };
+                    vector::push(&mut self.unwind_.vectors, save)?;
+                }
             }
+        }
+        Ok(())
+    }
+    /// Notes that the code just written calls a function.
+    pub(crate) fn note_call(&mut self) {
+        self.call_end_ = self.asm_.size();
+    }
+    /// Windows' unwinder takes a frame for left if what follows a call takes
+    /// it down, and then runs no landing pad of it: separates the two.
+    fn leave_call(&mut self) -> Result<(), Error> {
+        if self.windows_ && self.call_end_ == self.asm_.size() {
+            self.asm_.byte(0x90)?;
         }
         Ok(())
     }
@@ -719,6 +746,7 @@ impl<'q> Emitting<'q> {
         } else {
             &order[..6]
         };
+        self.leave_call()?;
         self.move_preserved_vectors(function, false)?;
         if function.preserve_mask != 0 && self.dynamic_stack_ {
             let pad = self.i386_call_padding() as i32;
@@ -768,6 +796,12 @@ impl<'q> Emitting<'q> {
         let ret_end = self.asm_.size().wrapping_sub(self.base_ as u32);
         self.unwind_.ret_end = ret_end;
         Ok(())
+    }
+    /// Whether `inst` opens or closes the area of a call's arguments, which a
+    /// frame on Windows already has.
+    fn keeps_area(&self, inst: &Inst) -> bool {
+        let (to, by) = (&inst.ops[0], &inst.ops[1]);
+        self.windows_ && to.kind == OperandKind::Reg && to.reg == RSP && by.kind == OperandKind::Imm
     }
     pub(crate) fn argument_area(&mut self, inst: &Inst) -> Result<(), Error> {
         if !self.omit_fp_
@@ -1072,6 +1106,7 @@ impl<'q> Emitting<'q> {
             let loc = crate::compat::cpp_try!(self.rm(target));
             self.indirect_transfer(&loc, true, false)?;
         }
+        self.note_call();
         if done != u32::MAX {
             self.asm_.bind(done);
         }
@@ -1096,22 +1131,26 @@ impl<'q> Emitting<'q> {
         let call = crate::compat::cpp_try!(self.asm_.new_label());
         let done = crate::compat::cpp_try!(self.asm_.new_label());
         let probe = XMM0 + 1;
+        let text = if self.windows_ { RCX } else { RDI };
         crate::compat::cpp_try!(self.asm_.op(
             0,
             false,
             (0x8b, 1),
             RAX as u32,
-            &RM::r(RDI),
+            &RM::r(text),
             (false, 0),
         ));
         crate::compat::cpp_try!(self.asm_.alu_ri(4, &RM::r(RAX), 0xfff, 4));
         crate::compat::cpp_try!(self.asm_.alu_ri(7, &RM::r(RAX), 0x1000 - 16, 4));
         crate::compat::cpp_try!(self.asm_.jcc_short(CC_A, call));
         crate::compat::cpp_try!(self.asm_.sse(0x66, 0xef, XMM0, &RM::r(XMM0), false));
-        crate::compat::cpp_try!(
-            self.asm_
-                .sse(0xf3, 0x6f, probe, &RM::m(RDI, 0, kNoReg, 1), false,)
-        );
+        crate::compat::cpp_try!(self.asm_.sse(
+            0xf3,
+            0x6f,
+            probe,
+            &RM::m(text, 0, kNoReg, 1),
+            false,
+        ));
         crate::compat::cpp_try!(self.asm_.sse(0x66, 0x74, probe, &RM::r(XMM0), false));
         crate::compat::cpp_try!(self.asm_.op(
             0x66,
@@ -1146,11 +1185,13 @@ impl<'q> Emitting<'q> {
         let terminal = self.terminal_;
         self.asm_.bind(terminal);
         let home = self.frame_rm(function.eh.slot);
-        crate::compat::cpp_try!(self.asm_.mov_load(RDI, &home, 8, false));
+        let exception = if self.windows_ { RCX } else { RDI };
+        crate::compat::cpp_try!(self.asm_.mov_load(exception, &home, 8, false));
         let begin = self.asm_.size().wrapping_sub(self.base_ as u32);
         self.loop_barrier()?;
         let symbol = self.runtime().unwind_resume;
         crate::compat::cpp_try!(self.asm_.call_symbol(symbol));
+        self.note_call();
         let end = self.asm_.size().wrapping_sub(self.base_ as u32);
         crate::compat::cpp_try!(vector::push(
             &mut self.emitter_.unwind_.calls,
@@ -1162,6 +1203,15 @@ impl<'q> Emitting<'q> {
             },
         ));
         Ok(())
+    }
+    /// Goes to the landing pad of `inst`, a call that resumes its argument, as
+    /// the unwinder would enter it: with the exception and no selector.
+    fn resume_here(&mut self, function: &Function, inst: &Inst) -> Result<(), Error> {
+        let pad = function.eh.landings[inst.eh as usize - 1].pad;
+        let label = self.emitter_.labels_.get(pad as usize).copied().must();
+        self.asm_.mov_rr(RAX, RCX)?;
+        self.asm_.alu_rr(6, RDX, &RM::r(RDX), 4)?;
+        self.branch(CC_O, false, label)
     }
     pub(crate) fn mov(&mut self, a: &Operand, b: &Operand, keep_flags: bool) -> Result<(), Error> {
         if b.kind == OperandKind::Reg {
@@ -1193,6 +1243,17 @@ impl<'q> Emitting<'q> {
             crate::compat::cpp_try!(self.asm_.mov_rr(a.reg, R11));
             if b.disp != 0 {
                 crate::compat::cpp_try!(self.asm_.lea(a.reg, &RM::m(a.reg, b.disp, kNoReg, 1)));
+            }
+        } else if self.windows_ && b.access.is_thread_local() {
+            let index = self.runtime().tls_index;
+            let place = (b.symbol, b.disp);
+            if a.reg == R11 {
+                // Any other register may have a value.
+                self.asm_.push(RAX)?;
+                self.asm_.tls_section(R11, place, (index, RAX))?;
+                self.asm_.pop(RAX)?;
+            } else {
+                self.asm_.tls_section(a.reg, place, (index, R11))?;
             }
         } else if b.access == SymbolAccess::TlsLocal {
             crate::compat::cpp_try!(self.asm_.tls_local_exec(a.reg, b.symbol, b.disp));
@@ -1251,6 +1312,7 @@ impl<'q> Emitting<'q> {
                 Op::Lea => {
                     crate::compat::cpp_try!(self.emit_load_address(function, inst, index, a, b));
                 }
+                Op::Add | Op::Sub if self.keeps_area(inst) => {}
                 op @ (Op::Add | Op::Sub) => {
                     if function.o3_layout
                         && !self.i386()
@@ -1431,7 +1493,9 @@ impl<'q> Emitting<'q> {
                 Op::JumpTable => crate::compat::cpp_try!(self.jump_table(inst)),
                 Op::Nop => {}
                 Op::Call | Op::TailJump => {
-                    if inst.opcode() == Op::Call {
+                    if inst.flags & MF_RESUMES_HERE.0 != 0 {
+                        self.resume_here(function, inst)?;
+                    } else if inst.opcode() == Op::Call {
                         crate::compat::cpp_try!(self.call(inst));
                     } else {
                         crate::compat::cpp_try!(self.tail_jump(function, inst));

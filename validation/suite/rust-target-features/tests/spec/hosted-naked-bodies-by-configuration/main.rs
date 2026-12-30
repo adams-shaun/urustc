@@ -2,7 +2,7 @@
 use std::arch::naked_asm;
 
 #[unsafe(naked)]
-extern "C" fn first(_number: u32) -> u32 {
+extern "sysv64" fn first(_number: u32) -> u32 {
     #[cfg(target_pointer_width = "64")]
     naked_asm!("lea eax, [rdi + 1]", "ret");
     #[cfg(not(target_pointer_width = "64"))]
@@ -10,7 +10,7 @@ extern "C" fn first(_number: u32) -> u32 {
 }
 
 #[unsafe(naked)]
-extern "C" fn second(_number: u32) -> u32 {
+extern "sysv64" fn second(_number: u32) -> u32 {
     #[cfg(not(target_pointer_width = "64"))]
     {
         naked_asm!("this is no instruction")
@@ -22,7 +22,7 @@ extern "C" fn second(_number: u32) -> u32 {
 }
 
 #[unsafe(naked)]
-extern "C" fn third(_number: u32) -> u32 {
+extern "sysv64" fn third(_number: u32) -> u32 {
     #[cfg(target_pointer_width = "16")]
     let _word = 2;
     #[cfg(target_pointer_width = "64")]
@@ -31,7 +31,7 @@ extern "C" fn third(_number: u32) -> u32 {
 
 #[cfg(any(NEITHER, BOTH))]
 #[unsafe(naked)]
-extern "C" fn wrong() {
+extern "sysv64" fn wrong() {
     #[cfg(BOTH)]
     naked_asm!("ret");
     #[cfg(BOTH)]

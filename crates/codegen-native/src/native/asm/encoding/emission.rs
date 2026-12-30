@@ -865,6 +865,7 @@ fn named_fixup(relocation: Relocation) -> Option<(FixupKind, &'static [u8])> {
         Relocation::DtpOff => (FixupKind::DtpOff, &[4, 8]),
         Relocation::GotOff => (FixupKind::GotOff, &[8]),
         Relocation::GotEntry => (FixupKind::GotEntry, &[8]),
+        Relocation::SecRel => (FixupKind::SecRel, &[4]),
         _ => (FixupKind::Tlv, &[]),
     })
 }

@@ -10,19 +10,19 @@
   "opponents": [
     {
       "cfg": "unsize",
-      "oracle": "trait is not dyn compatible: definition 2665: is implemented by the language alone"
+      "oracle": "is implemented by the language alone"
     },
     {
       "cfg": "through",
-      "oracle": "trait is not dyn compatible: definition 2665: is implemented by the language alone"
+      "oracle": "is implemented by the language alone"
     },
     {
       "cfg": "tuple",
-      "oracle": "trait is not dyn compatible: definition 2712: is implemented by the language alone"
+      "oracle": "is implemented by the language alone"
     },
     {
       "cfg": "pointee",
-      "oracle": "trait is not dyn compatible: definition 1788: is implemented by the language alone"
+      "oracle": "is implemented by the language alone"
     }
   ],
   "stdout": "6 2\n5\n"

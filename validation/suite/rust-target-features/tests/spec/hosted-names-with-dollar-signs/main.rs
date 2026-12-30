@@ -27,7 +27,7 @@ global_asm!(
     options(att_syntax),
 );
 
-unsafe extern "C" {
+unsafe extern "sysv64" {
     #[link_name = "table$first"]
     static FIRST: [u32; 2];
     #[link_name = "sum$all"]
@@ -38,7 +38,7 @@ unsafe extern "C" {
 
 /// The name of a definition is as free.
 #[unsafe(export_name = "twice$2")]
-extern "C" fn twice(number: u32) -> u32 {
+extern "sysv64" fn twice(number: u32) -> u32 {
     number * 2
 }
 

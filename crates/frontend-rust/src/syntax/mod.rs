@@ -200,7 +200,8 @@ pub mod asm_option {
     pub const FLAGS: u16 = FLAG_DUPLICATE | FLAG_UNSUPPORTED;
     /// `clobber_abi`'s ABIs (rustc's `InlineAsmClobberAbi`, x86-64):
     /// SysV (`"C"`, `"system"`, `"sysv64"`) and Win64 (`"win64"`,
-    /// `"efiapi"`). AArch64's one ABI is the first.
+    /// `"efiapi"`), which `"C"` and `"system"` are on Windows. AArch64's
+    /// one ABI is the first.
     pub const CLOBBER_SYSV: u16 = 1 << 9;
     pub const CLOBBER_WIN64: u16 = 1 << 10;
     pub const CLOBBERS: u16 = CLOBBER_SYSV | CLOBBER_WIN64;

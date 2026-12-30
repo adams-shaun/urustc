@@ -37,6 +37,7 @@ pub fn write_program(program: &Program, out: &mut impl Write) -> io::Result<()> 
         Platform::Wasm32Wasi => Some("target wasi 1"),
         Platform::X86_64MacOS => Some("target macos 1"),
         Platform::AArch64MacOS => Some("target arm64_macos 1"),
+        Platform::X86_64Windows => Some("target windows 1"),
     };
     if let Some(profile) = profile {
         w.push(profile);

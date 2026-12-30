@@ -6,6 +6,7 @@ use super::lowir_instruction_h::kNoId;
 use super::mir_cleanup_h::*;
 use super::mir_h::*;
 use super::shrink_wrap_h::{shrink_wrap, use_unsaved_registers};
+use super::target_model_h::is_windows;
 use crate::compat::{BadAlloc, vector};
 
 const kUnresolved: u32 = 0xffffffff;
@@ -991,7 +992,8 @@ impl<'q> Selecting<'q> {
         } else {
             0
         };
-        if (!addressed && crate::compat::cpp_try!(shrink_wrap(self.out())))
+        let movable = !is_windows(self.program().target);
+        if (!addressed && crate::compat::cpp_try!(shrink_wrap(self.out(), movable)))
             || copied
             || dead_gprs != 0
         {

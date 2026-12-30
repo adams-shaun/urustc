@@ -383,6 +383,12 @@ impl<'a, const ELF32: bool> Encoder<'a, ELF32> {
                         ((index << 8) | i386_relocation(relocation.r#type)?.r#type as u32) as u64,
                     )?;
                 } else {
+                    if relocation.r#type > u32::from(u16::MAX) {
+                        return Err(BackendError::from_cstr(
+                            c"a relocation of another format than ELF",
+                        )?
+                        .into());
+                    }
                     put64(
                         &mut section.built,
                         ((index as u64) << 32) | relocation.r#type as u64,

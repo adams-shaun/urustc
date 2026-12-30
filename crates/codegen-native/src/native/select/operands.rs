@@ -16,6 +16,7 @@ use super::machine_parallel_register_moves_h::{
 use super::mir_h::*;
 use super::selector_facts_h::*;
 use super::selector_state_h::SelectorState;
+use super::target_model_h::is_windows;
 use super::type_kinds_h::{log2_of, register_bytes, signed_integer};
 use crate::compat::long_double::LongDouble;
 use crate::compat::{BadAlloc, heap, sort, vector};
@@ -123,6 +124,14 @@ pub fn host_symbol_access(
         }
     } else if !is_global_kind(s.kind) {
         return SymbolAccess::Direct;
+    }
+    if is_windows(program.target) && storage != GSM_THREAD_LOCAL.0 {
+        // Only data of another image is out of reach: a cell has its address.
+        let weak = binding == SBM_WEAK.0 && s.metadata.facts.flags & SF_REPLACEABLE.0 != 0;
+        return match defined && !weak || binding == SBM_INTERNAL.0 {
+            true => SymbolAccess::Direct,
+            false => SymbolAccess::Got,
+        };
     }
     if storage == GSM_THREAD_LOCAL.0 {
         return if defined && !position_independent {

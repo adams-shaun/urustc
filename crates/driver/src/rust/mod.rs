@@ -11,10 +11,12 @@ mod archive;
 mod bundle;
 pub mod cargo;
 mod census;
+mod coff;
 mod darwin;
 mod emit;
 mod files;
 mod hosted;
+mod imports;
 mod inspect;
 mod install;
 mod json;
@@ -27,6 +29,7 @@ mod module;
 mod object;
 mod options;
 mod outputs;
+mod parts;
 mod platform;
 mod processor;
 mod queries;
@@ -37,6 +40,7 @@ mod root;
 mod staticlib;
 mod sysroot;
 mod unit;
+mod windows;
 
 use std::ffi::OsString;
 use std::io::{Read, Write};
@@ -414,7 +418,13 @@ fn link(
         (0, _) | (1, false) => {}
         _ => return Err(allocator::MULTIPLE.into()),
     }
-    if options.platform.is_macos() && static_links("std") {
+    // core names some of them too, and is in the program whole on Windows.
+    let names_them = if options.platform.is_windows() {
+        "core"
+    } else {
+        "std"
+    };
+    if hosted::lacks_mathematics(options.platform) && static_links(names_them) {
         plan.inputs.push(set.archive(hosted::MATHEMATICS));
     }
     let static_c = options.static_c();

@@ -25,6 +25,12 @@ pub const SECTION: &str = ".urustc";
 /// [`SECTION`] is the artifact.
 pub const MACHO: &[u8; 4] = b"\xcf\xfa\xed\xfe";
 
+/// The first bytes of an object for 64-bit Windows, which say its processor,
+/// and those of a program or library linked for Windows. Both have a section
+/// [`SECTION`] that is the artifact.
+pub const COFF: &[u8; 2] = b"\x64\x86";
+pub const IMAGE: &[u8; 2] = b"MZ";
+
 /// A WebAssembly module's first bytes: its magic number and version. The
 /// artifact is the content of its custom section [`SECTION`].
 pub const MODULE: &[u8; 8] = b"\0asm\x01\0\0\0";
@@ -101,13 +107,18 @@ impl Extent {
             (extent.base, extent.len) = extent.member()?;
             extent.member_end = Some(extent.base + extent.len + extent.len % 2);
             extent.read(&mut magic, 0)?;
-        } else if magic.starts_with(OBJECT) || magic.starts_with(MACHO) || &magic == MODULE {
+        } else if [&OBJECT[..], MACHO, COFF, IMAGE, MODULE]
+            .iter()
+            .any(|&start| magic.starts_with(start))
+        {
             extent.container = Container::Object;
         }
         let section = match &magic {
             MODULE => Some(extent.custom_section()?),
             magic if magic.starts_with(OBJECT) => Some(extent.section()?),
             magic if magic.starts_with(MACHO) => Some(extent.macho_section()?),
+            magic if magic.starts_with(COFF) => Some(extent.coff_section(0)?),
+            magic if magic.starts_with(IMAGE) => Some(extent.image_section()?),
             _ => None,
         };
         if let Some((at, len)) = section {
@@ -195,6 +206,54 @@ impl Extent {
             }
         }
         Err("the object has no urustc metadata".into())
+    }
+
+    /// Where the artifact of a program or library for Windows starts, and its
+    /// length. An object's header follows a signature, whose place is in the
+    /// file's first bytes.
+    fn image_section(&self) -> Result<(u64, u64), String> {
+        let mut at = [0; 4];
+        self.read(&mut at, 0x3c)?;
+        let at = u64::from(u32::from_le_bytes(at));
+        let mut signature = [0; 4];
+        self.read(&mut signature, at)?;
+        match &signature {
+            b"PE\0\0" => self.coff_section(at + 4),
+            _ => Err("a malformed program for Windows".into()),
+        }
+    }
+
+    /// Where the artifact of the object whose header is at `header` starts, and
+    /// its length. A linked file's sections are padded, and it says how long
+    /// they are in memory, too.
+    fn coff_section(&self, header: u64) -> Result<(u64, u64), String> {
+        const HEADER: u64 = 20;
+        const RECORD: usize = 40;
+        let malformed = || String::from("a malformed object");
+        let mut fields = [0; HEADER as usize];
+        self.read(&mut fields, header)?;
+        let half = |at: usize| u16::from_le_bytes([fields[at], fields[at + 1]]);
+        let mut records = vec![0; RECORD * usize::from(half(2))];
+        self.read(&mut records, header + HEADER + u64::from(half(16)))?;
+        let mut records = records.as_chunks::<RECORD>().0.iter();
+        let found = records.find(|record| {
+            let rest = record[..8].strip_prefix(SECTION.as_bytes());
+            rest == Some(&[0])
+        });
+        let found = found.ok_or("the object has no urustc metadata")?;
+        let word = |at: usize| {
+            u64::from(u32::from_le_bytes([
+                found[at],
+                found[at + 1],
+                found[at + 2],
+                found[at + 3],
+            ]))
+        };
+        let (used, stored, at) = (word(8), word(16), word(20));
+        let len = if used == 0 { stored } else { used.min(stored) };
+        (at + len <= self.len)
+            .then_some((at, len))
+            .ok_or_else(malformed)
     }
 
     /// Where the WebAssembly module's artifact starts, and its length. Each

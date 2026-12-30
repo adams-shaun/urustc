@@ -441,6 +441,7 @@ pub enum Platform {
     Wasm32Wasi,
     X86_64MacOS,
     AArch64MacOS,
+    X86_64Windows,
 }
 
 /// The processor family of a [`Platform`].
@@ -452,12 +453,13 @@ pub enum Processor {
 }
 
 impl Platform {
-    pub const ALL: [Platform; 5] = [
+    pub const ALL: [Platform; 6] = [
         Platform::X86_64Linux,
         Platform::AArch64Linux,
         Platform::Wasm32Wasi,
         Platform::X86_64MacOS,
         Platform::AArch64MacOS,
+        Platform::X86_64Windows,
     ];
 
     /// rustc's name of the target.
@@ -468,6 +470,7 @@ impl Platform {
             Platform::Wasm32Wasi => "wasm32-wasip1",
             Platform::X86_64MacOS => "x86_64-apple-darwin",
             Platform::AArch64MacOS => "aarch64-apple-darwin",
+            Platform::X86_64Windows => "x86_64-pc-windows-gnu",
         }
     }
 
@@ -483,12 +486,15 @@ impl Platform {
             Platform::Wasm32Wasi => 3,
             Platform::X86_64MacOS => 4,
             Platform::AArch64MacOS => 5,
+            Platform::X86_64Windows => 6,
         }
     }
 
     pub fn processor(self) -> Processor {
         match self {
-            Platform::X86_64Linux | Platform::X86_64MacOS => Processor::X86_64,
+            Platform::X86_64Linux | Platform::X86_64MacOS | Platform::X86_64Windows => {
+                Processor::X86_64
+            }
             Platform::AArch64Linux | Platform::AArch64MacOS => Processor::AArch64,
             Platform::Wasm32Wasi => Processor::Wasm32,
         }
@@ -506,6 +512,10 @@ impl Platform {
         matches!(self, Platform::X86_64MacOS | Platform::AArch64MacOS)
     }
 
+    pub fn is_windows(self) -> bool {
+        self == Platform::X86_64Windows
+    }
+
     pub fn is_linux(self) -> bool {
         matches!(self, Platform::X86_64Linux | Platform::AArch64Linux)
     }
@@ -516,6 +526,7 @@ impl Platform {
             Platform::X86_64Linux | Platform::AArch64Linux => "so",
             Platform::X86_64MacOS | Platform::AArch64MacOS => "dylib",
             Platform::Wasm32Wasi => "wasm",
+            Platform::X86_64Windows => "dll",
         }
     }
 
@@ -531,6 +542,7 @@ impl Platform {
             Platform::Wasm32Wasi => &WASM32_WASI,
             Platform::X86_64MacOS => &X86_64_MACOS,
             Platform::AArch64MacOS => &AARCH64_MACOS,
+            Platform::X86_64Windows => &X86_64_WINDOWS,
         }
     }
 
@@ -626,6 +638,17 @@ const AARCH64_MACOS: Target = Target {
         "target_has_reliable_f128",
     ],
     ..X86_64_MACOS
+};
+
+/// `x86_64-pc-windows-gnu`. Windows needs a processor with `cmpxchg16b`.
+const X86_64_WINDOWS: Target = Target {
+    os: "windows",
+    vendor: "pc",
+    families: &["windows"],
+    max_atomic_width: 128,
+    reliable_floats: &["target_has_reliable_f128"],
+    object_format: "coff",
+    ..X86_64_LINUX
 };
 
 /// `wasm32-wasip1`. It has no threads, so every access is atomic.

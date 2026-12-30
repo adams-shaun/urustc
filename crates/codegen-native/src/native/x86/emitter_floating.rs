@@ -1,4 +1,5 @@
 use crate::assembler_h::{RM, fits_i32};
+use crate::call_abi_cpp::kWin64HomeBytes;
 use crate::emitter_cpp::Error;
 use crate::emitter_h::Emitting;
 use crate::internal_error_h::InternalError;
@@ -427,12 +428,30 @@ impl<'q> Emitting<'q> {
                 } else {
                     2
                 });
-            if to_float {
+            if self.windows_ && floating == TypeKind::F80 {
+                return Err(InternalError::from_cstr(
+                    c"a conversion of long double on Windows",
+                    InternalError::kNoLocation,
+                )?
+                .into());
+            }
+            if to_float && self.windows_ {
+                // The integer is passed by address.
+                let area = |at: i32| RM::m(RSP, kWin64HomeBytes as i32 + at, kNoReg, 1);
+                for half in 0..2 {
+                    self.wide_half(R11, s, half)?;
+                    self.asm_.mov_store(&area(8 * half as i32), R11, 8)?;
+                }
+                self.asm_.lea(RCX, &area(0))?;
+            } else if to_float {
                 crate::compat::cpp_try!(self.wide_half(RDI, s, 0));
                 crate::compat::cpp_try!(self.wide_half(RSI, s, 1));
+            }
+            if to_float {
                 self.loop_barrier()?;
                 let symbol = self.runtime().float_conversion[routine];
                 crate::compat::cpp_try!(self.asm_.call_symbol(symbol));
+                self.note_call();
                 if to == TypeKind::F80 {
                     let dst = crate::compat::cpp_try!(self.rm(d));
                     crate::compat::cpp_try!(self.asm_.x87(0xdb, 7, &dst));
@@ -467,8 +486,12 @@ impl<'q> Emitting<'q> {
                 self.loop_barrier()?;
                 let symbol = self.runtime().float_conversion[routine];
                 crate::compat::cpp_try!(self.asm_.call_symbol(symbol));
+                self.note_call();
             }
             let dst = crate::compat::cpp_try!(self.rm(d));
+            if self.windows_ {
+                return self.asm_.sse(0, 0x11, XMM0, &dst, false);
+            }
             crate::compat::cpp_try!(self.asm_.mov_store(&dst, RAX, 8));
             let dst = crate::compat::cpp_try!(self.rm(d)).displaced(8);
             crate::compat::cpp_try!(self.asm_.mov_store(&dst, RDX, 8));

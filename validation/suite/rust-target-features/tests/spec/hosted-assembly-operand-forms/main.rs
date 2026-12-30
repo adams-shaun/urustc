@@ -5,7 +5,7 @@ use std::arch::{asm, global_asm, naked_asm};
 
 /// Reads and writes through the forms of `movabs` for the accumulator.
 #[unsafe(naked)]
-extern "C" fn stored(place: *mut u64) -> u64 {
+extern "sysv64" fn stored(place: *mut u64) -> u64 {
     naked_asm!(
         "xor eax, eax",
         "mov rcx, rdi",
@@ -43,7 +43,7 @@ global_asm!(
     "7:",
 );
 
-unsafe extern "C" {
+unsafe extern "sysv64" {
     static sizes: [u8; 5];
 }
 

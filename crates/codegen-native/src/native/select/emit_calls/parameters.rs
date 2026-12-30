@@ -708,7 +708,22 @@ impl<'q> Selecting<'q> {
         Ok(())
     }
 
+    /// The unnamed arguments of the first four go to the places that the caller
+    /// left for them before the others, so that all of them are in one row.
+    fn save_win64_arguments(&mut self) -> Result<(), EmitError> {
+        let named = self.body().parameter_count + u32::from(self.state_.entry_layout_.sret);
+        self.state_.named_stack_ = 8 * named;
+        for (at, &register) in kWin64Gprs.iter().enumerate().skip(named as usize) {
+            let place = Operand::make_frame(16 + 8 * at as i32);
+            self.emit2(Op::Store, TypeKind::I64, place, Operand::make_reg(register))?;
+        }
+        Ok(())
+    }
+
     fn save_variadic_registers(&mut self) -> Result<(), EmitError> {
+        if is_windows(self.program().target) {
+            return self.save_win64_arguments();
+        }
         let save_bytes = if self.state_.sse2_ { 176 } else { 48 };
         let save_align = if self.state_.sse2_ { 4 } else { 3 };
         self.state_.va_save_area_ =

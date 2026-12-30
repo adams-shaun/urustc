@@ -112,6 +112,8 @@ pub struct Linkage {
     /// The object section `#[link_section]` names for a function or
     /// static definition, the first one it carries.
     pub sections: FxMap<u32, Box<str>>,
+    /// The number `#[link_ordinal]` gives a foreign declaration.
+    pub ordinals: FxMap<u32, u16>,
     /// The least alignment `#[rustc_align_static]` states for a static
     /// definition, the greatest it carries.
     pub alignments: FxMap<u32, u32>,

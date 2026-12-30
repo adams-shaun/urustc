@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-assembly-operand-forms/main.rs",
-  "source_sha256": "7b2b6918289ae1498b27fe8ab99a5a4596a88514b1877f898cdbc2e9aae94bfe",
+  "source_sha256": "aeaa60b0d7885b9f52499a91bb13a0eb465f1b49fed2ec496b79e7161a1b0f88",
   "opponents": [
     {
       "cfg": "ACCUMULATOR",

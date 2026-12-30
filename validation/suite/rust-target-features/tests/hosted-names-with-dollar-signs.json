@@ -5,6 +5,6 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-names-with-dollar-signs/main.rs",
-  "source_sha256": "d046332429dc71bfacfe5754c3f0c277cfe189deafb34ccceb310955bbf359de",
+  "source_sha256": "98626868f51417deb2f35b1d51d7344e00148f35d1beb2a9e4a6064a39abcd27",
   "stdout": "[30, 12] 42 12 42 8\n"
 }

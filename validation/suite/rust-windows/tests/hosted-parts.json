@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-pc-windows-gnu",
+  "panic_strategy": "unwind",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/parts/library.rs": "603127fa8a706a6d50077c4daa787f2c8d68c822852d616d9f7718be21250cc4",
+    "spec/parts/main.rs": "1d1cebbfb823328e75849efa16abefc23af43d93e9123226b4c7b4d11adf4a73"
+  },
+  "guests": [
+    {
+      "name": "library",
+      "edition": "2024",
+      "source": "spec/parts/library.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/parts/main.rs"
+    }
+  ],
+  "stdout": "24 20\n(\"three\", 12)\n4 5\n3\ntrue\n200\n"
+}

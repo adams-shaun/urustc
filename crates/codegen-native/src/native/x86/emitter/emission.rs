@@ -5,6 +5,7 @@ use crate::assembler_h::{
 };
 use crate::assembler_vex::kVex;
 use crate::backend_error_h::BackendError;
+use crate::call_abi_cpp::kWin64HomeBytes;
 use crate::code_location_h::CodeLocation;
 use crate::compat::BadAlloc;
 use crate::compat::byte_string::StringError;
@@ -23,8 +24,8 @@ use crate::lowir_instruction_h::kNoId;
 use crate::lowir_model_h::{EB_SSE, OC_MEMORY, eightbyte_class};
 use crate::lowir_types_h::TypeKind;
 use crate::mir_h::{
-    BindingKind, EhModel, Function, Inst, MF_FRAMELESS, MF_STRLEN_PREFIX, MF_UNWIND_NO, Op,
-    Operand, OperandKind, SymbolAccess, WideOp,
+    BindingKind, EhModel, Function, Inst, MF_FRAMELESS, MF_RESUMES_HERE, MF_STRLEN_PREFIX,
+    MF_UNWIND_NO, Op, Operand, OperandKind, SymbolAccess, WideOp,
 };
 use crate::native_asm_encoding_h::encode_assembly;
 use crate::native_asm_inline_module_h::InlineModuleLocation;
@@ -33,6 +34,7 @@ use crate::native_asm_vex_forms_h::encode_assembly_vector_transfer;
 use crate::operand_h::kFrame;
 use crate::registers_h::*;
 use crate::target_h::{Target, kCodeLayoutBytes};
+use crate::target_model_h::is_windows;
 use crate::type_kinds_h::{narrow_integer, register_bytes};
 use std::ops::{Deref, DerefMut};
 
@@ -399,6 +401,9 @@ impl FunctionEmitter {
             frame_top_: 0,
             vector_saves_: 0,
             rsp_shift_: 0,
+            windows_: false,
+            outgoing_: 0,
+            call_end_: u32::MAX,
             terminal_used_: false,
             short_: Vec::new(),
             branch_offset_: Vec::new(),
@@ -1241,6 +1246,42 @@ pub(crate) fn calls_out(function: &Function, target: Target) -> bool {
     }
     false
 }
+/// The bytes of a page of memory on Windows.
+pub(crate) const kWindowsPageBytes: u32 = 4096;
+
+/// The bytes that the calls of a function for 64-bit Windows need at the
+/// bottom of its frame: the most that one passes in memory.
+fn call_area(function: &Function) -> u32 {
+    let mut most = 0;
+    for block in &function.blocks {
+        let first = block.first as usize;
+        let mut open = 0;
+        for inst in &function.insts[first..first + block.count as usize] {
+            let (to, by) = (&inst.ops[0], &inst.ops[1]);
+            let moves = to.kind == OperandKind::Reg && to.reg == RSP && by.kind == OperandKind::Imm;
+            let needs = match inst.opcode() {
+                Op::Sub if moves => {
+                    open += by.imm;
+                    open
+                }
+                Op::Add if moves => {
+                    open -= by.imm;
+                    open
+                }
+                Op::Resume => i64::from(kWin64HomeBytes),
+                Op::Wide if (WideOp::Div.0..=WideOp::UMod.0).contains(&inst.sub) => {
+                    i64::from(kWin64HomeBytes) + 32
+                }
+                Op::Convert if inst.r#type == TypeKind::I128 || inst.type2 == TypeKind::I128 => {
+                    i64::from(kWin64HomeBytes) + 16
+                }
+                _ => 0,
+            };
+            most = most.max(needs);
+        }
+    }
+    (most as u32).next_multiple_of(16)
+}
 /// `xmm6` to `xmm15`, which a function of Windows' convention preserves.
 pub(crate) const kWin64PreservedVectors: u32 = !0 << XMM6;
 
@@ -1605,6 +1646,20 @@ fn shrink_wrap_split_valid(function: &Function, split: u32) -> bool {
 }
 
 impl<'q> Emitting<'q> {
+    /// What the platform's convention and the function's calls ask of its
+    /// frame.
+    fn begin_frame(&mut self, function: &Function, target: Target) {
+        self.windows_ = is_windows(target);
+        self.outgoing_ = if self.windows_ {
+            call_area(function)
+        } else {
+            0
+        };
+        self.vector_saves_ = preserved_vectors(function, target);
+        self.calls_out_ = function.omit_frame_pointer
+            && (calls_out(function, target) || self.windows_ && self.vector_saves_ != 0);
+    }
+
     pub fn emit(&mut self, function: &Function) -> Result<(), Error> {
         {
             if !self.code_options_.sse2 || !self.code_options_.x87 || !self.code_options_.x87_return
@@ -1629,8 +1684,7 @@ impl<'q> Emitting<'q> {
             self.table_cursor_ = 0;
             self.rodata_tables_.clear();
             let target = self.image_ref().target;
-            self.calls_out_ = function.omit_frame_pointer && calls_out(function, target);
-            self.vector_saves_ = preserved_vectors(function, target);
+            self.begin_frame(function, target);
             let mut assembly_alignment = 1;
             if let Some(assembly) = function.assembly.get() {
                 for plan in &assembly.plans {

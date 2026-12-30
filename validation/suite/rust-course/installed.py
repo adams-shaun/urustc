@@ -21,7 +21,16 @@ HERE = Path(__file__).resolve().parent
 # What programs are compiled for: the target's name, the compiler's options that choose its
 # linker, the command that runs a program of it here, the status of one that aborts, and whether
 # this computer's processor runs the program itself.
-Target = namedtuple('Target', 'name linking runner abort direct', defaults=(-signal.SIGABRT, False))
+class Target(namedtuple('Target', 'name linking runner abort direct',
+                        defaults=(-signal.SIGABRT, False))):
+    __slots__ = ()
+
+    @property
+    def suffix(self):
+        """How the names of its programs end."""
+        return '.exe' if '-windows-' in self.name else ''
+
+
 SYSTEM = 'apple-darwin' if platform.system() == 'Darwin' else 'unknown-linux-gnu'
 HOST = Target(f"{platform.machine().replace('arm64', 'aarch64')}-{SYSTEM}", (), (), direct=True)
 # The target that the programs of most lessons declare.
@@ -328,7 +337,8 @@ def hosted(driver, path, folder, target=HOST, stdout=None):
                             folder, env, 1, opponent['oracle'])
         compile_program(command(guests[-1], '-o', folder / 'main'), folder, env)
         if runs:
-            run_program(folder / 'main', {'status': 'abort' if spec.get('expected_abort') else 0},
+            run_program(folder / f'main{target.suffix}',
+                        {'status': 'abort' if spec.get('expected_abort') else 0},
                         (stdout or spec['stdout']).encode(), target=target)
         if 'custom_sections' in spec:
             found = custom_sections(folder / 'main')

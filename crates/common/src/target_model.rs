@@ -19,6 +19,7 @@ impl Environment {
     pub const Freestanding: Self = Self(2);
     pub const WasiPreview1: Self = Self(3);
     pub const Emscripten: Self = Self(4);
+    pub const Windows: Self = Self(5);
 }
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +28,7 @@ impl ObjectFormat {
     pub const Elf: Self = Self(0);
     pub const MachO: Self = Self(1);
     pub const WebAssembly: Self = Self(2);
+    pub const Coff: Self = Self(3);
 }
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +85,8 @@ impl Target {
     pub const AArch64MacOS: Self = Self(6);
     pub const I386Linux: Self = Self(7);
     pub const Wasm64: Self = Self(8);
+    /// 64-bit Windows with the GNU environment.
+    pub const Windows: Self = Self(9);
 }
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,6 +184,9 @@ pub const fn bit_int_alignment(target: Target, width: u32) -> u32 {
 pub const fn is_darwin(target: Target) -> bool {
     target.0 == Target::MacOS.0 || target.0 == Target::AArch64MacOS.0
 }
+pub const fn is_windows(target: Target) -> bool {
+    target.0 == Target::Windows.0
+}
 pub const inline_atomic_max_bytes: u32 = 8;
 
 pub const fn is_inline_atomic_size(bytes: u64) -> bool {
@@ -232,7 +239,7 @@ pub const fn data_layout(target: Target) -> DataLayout {
     } else {
         DataLayout {
             pointer_bytes: 8,
-            long_bytes: 8,
+            long_bytes: if is_windows(target) { 4 } else { 8 },
             long_double_bytes: 16,
             long_double_alignment: 16,
             long_double_format: if target.0 == Target::AArch64Linux.0 {
@@ -272,6 +279,8 @@ pub const fn describe(target: Target) -> Description {
             Environment::Emscripten
         } else if is_bare_wasm(target) {
             Environment::Freestanding
+        } else if is_windows(target) {
+            Environment::Windows
         } else {
             Environment::Linux
         },
@@ -279,9 +288,13 @@ pub const fn describe(target: Target) -> Description {
             ObjectFormat::MachO
         } else if is_wasm(target) {
             ObjectFormat::WebAssembly
+        } else if is_windows(target) {
+            ObjectFormat::Coff
         } else {
             ObjectFormat::Elf
         },
+        // (Rust's functions have the same convention on Windows as on Linux.
+        // Those of C state another one themselves.)
         calling_convention: if target.0 == Target::AArch64MacOS.0 {
             CallingConvention::DarwinAarch64
         } else if target.0 == Target::AArch64Linux.0 {
@@ -371,11 +384,12 @@ pub fn spelling(target: Target) -> &'static CStr {
         Target::AArch64MacOS => c"arm64-apple-macos11",
         Target::AArch64Linux => c"aarch64-linux-gnu",
         Target::I386Linux => c"i386-linux-gnu",
+        Target::Windows => c"x86_64-w64-windows-gnu",
         _ => c"",
     }
 }
 pub fn lowir_spelling(target: Target) -> &'static CStr {
-    static NAMES: [&CStr; 9] = [
+    static NAMES: [&CStr; 10] = [
         c"linux",
         c"macos",
         c"wasm32",
@@ -385,7 +399,8 @@ pub fn lowir_spelling(target: Target) -> &'static CStr {
         c"arm64_macos",
         c"i386",
         c"wasm64",
+        c"windows",
     ];
     NAMES[target.0 as usize]
 }
-pub const kTargetCount: u32 = Target::Wasm64.0 as u32 + 1;
+pub const kTargetCount: u32 = Target::Windows.0 as u32 + 1;

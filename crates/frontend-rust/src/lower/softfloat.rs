@@ -26,7 +26,7 @@ use crate::configuration::Platform;
 use crate::literal::{FloatTy, IntTy};
 use crate::lowered::{
     BinOp, CallAbi, Classes, ConvOp, Element, Function, Inst, ObjAbi, Operand, Pred, SOFT_KERNELS,
-    SYM_SOFT, Soft, Style, Sym, Ty,
+    SYM_SOFT, Soft, Sym, Ty,
 };
 use crate::names::NONE;
 use crate::syntax::BinOp as Op;
@@ -39,6 +39,27 @@ const QUAD_STEP: u128 = 1 << 112;
 
 /// An operation's result: its scalar, or its object's slot.
 type Computed = (Option<Operand>, u32);
+
+/// Whether a soft float, or an `i128` beside one, is passed by the address of
+/// a copy, as C's convention on Windows has it.
+fn by_address(platform: Platform, soft: Soft) -> bool {
+    platform.is_windows() && matches!(soft, Soft::Quad | Soft::Native(Ty::I128))
+}
+
+/// The boundary of a soft float's function's result, an object on Windows if
+/// it is an `i128`, too.
+fn result_boundary(platform: Platform, soft: Soft) -> Option<ObjAbi> {
+    let classes = match soft {
+        _ if !by_address(platform, soft) => return boundary(platform, soft),
+        Soft::Quad => Classes::MEMORY,
+        _ => Classes::of(&[Classes::SSE, Classes::SSEUP]),
+    };
+    Some(ObjAbi {
+        size: 16,
+        align: 16,
+        classes,
+    })
+}
 
 /// The boundary of a soft float: its size, and its classes, which x86-64's
 /// convention asks for, or its shape.
@@ -67,10 +88,10 @@ fn converts_bits(platform: Platform, name: &str) -> bool {
 }
 
 /// The type of an `f128` comparison's result. compiler-rt, which macOS has
-/// and not libgcc, gives a word.
+/// and not libgcc, gives a word, and so do Rust's own functions.
 fn order(platform: Platform) -> Ty {
     match platform {
-        Platform::X86_64MacOS => Ty::I64,
+        Platform::X86_64MacOS | Platform::X86_64Windows => Ty::I64,
         _ => Ty::I32,
     }
 }
@@ -444,10 +465,22 @@ impl Lower<'_> {
         let k = (SOFT_KERNELS.iter().position(|k| k.0 == name)).expect("a function of the table");
         let sym = SYM_SOFT + k as u32;
         self.demand_proc(sym);
-        self.p.args.extend_from_slice(args);
+        let mut passes = args.to_vec();
+        for (arg, &param) in passes.iter_mut().zip(SOFT_KERNELS[k].1) {
+            if by_address(self.platform, param) {
+                if let Operand::Slot(quad) = *arg {
+                    let ptr = self.slot_addr(quad);
+                    *arg = self.load_ptr(Ty::I128, ptr);
+                }
+                let copy = self.obj_slot(16, 16);
+                self.store(Ty::I128, *arg, copy);
+                *arg = self.slot_addr(copy);
+            }
+        }
+        self.p.args.extend_from_slice(&passes);
         let call = self.call_site(Operand::Sym(sym), args.len() as u32, u32::MAX, false);
         let result = passed(self.platform, name, SOFT_KERNELS[k].2);
-        let Some(abi) = boundary(self.platform, result) else {
+        let Some(abi) = result_boundary(self.platform, result) else {
             let Soft::Native(ret) = result else {
                 unreachable!("a soft float has a boundary");
             };
@@ -462,11 +495,14 @@ impl Lower<'_> {
         let facts = CallAbi {
             ret: Some(abi),
             objs: self.p.abi_objs.len() as u32,
-            style: Style::default(),
+            style: self.c_style(),
             fixed: args.len() as u32,
             tails: (tails, tails),
         };
-        self.p.call_abis.push((call, facts));
+        match self.p.call_abis.last_mut().filter(|last| last.0 == call) {
+            Some(stated) => stated.1 = facts,
+            None => self.p.call_abis.push((call, facts)),
+        }
         let out = self.obj_slot(abi.size, abi.align);
         let dst = self.f.c_objs;
         self.f.c_objs += 1;
@@ -483,6 +519,9 @@ impl Lower<'_> {
             src: Operand::Obj(dst),
             dst: at,
         });
+        if let Soft::Native(ty) = result {
+            return (Some(self.load_ptr(ty, at)), NONE);
+        }
         (None, out)
     }
 
@@ -499,7 +538,7 @@ impl Lower<'_> {
         self.demand.soft |= bit;
         let (name, params, result) = SOFT_KERNELS[(sym - SYM_SOFT) as usize];
         let mut key = Vec::with_capacity(4 * (params.len() + 1) + 2);
-        let member = |soft: Soft, key: &mut Vec<u64>| match (boundary(self.platform, soft), soft) {
+        let member = |abi: Option<ObjAbi>, soft: Soft, key: &mut Vec<u64>| match (abi, soft) {
             (Some(abi), _) => key.extend([
                 Ty::Obj as u64,
                 abi.size,
@@ -509,11 +548,16 @@ impl Lower<'_> {
             (None, Soft::Native(ty)) => key.push(ty as u64),
             (None, _) => {}
         };
-        let member =
-            |soft: Soft, key: &mut Vec<u64>| member(passed(self.platform, name, soft), key);
-        params.iter().for_each(|&param| member(param, &mut key));
+        for &param in params {
+            let param = passed(self.platform, name, param);
+            match by_address(self.platform, param) {
+                true => key.push(Ty::Ptr as u64),
+                false => member(boundary(self.platform, param), param, &mut key),
+            }
+        }
         key.push(u64::MAX);
-        member(result, &mut key);
+        let result = passed(self.platform, name, result);
+        member(result_boundary(self.platform, result), result, &mut key);
         key.push(0);
         if self.link_c_function(name, key, sym) {
             self.demand.queue.push_back(sym);
@@ -528,6 +572,7 @@ impl Lower<'_> {
         for &param in params {
             let param = passed(self.platform, name, param);
             match (boundary(self.platform, param), param) {
+                _ if by_address(self.platform, param) => self.p.types.push(Ty::Ptr),
                 (Some(abi), _) => {
                     self.p.types.push(Ty::Obj);
                     self.p.abi_objs.push(abi);
@@ -536,8 +581,9 @@ impl Lower<'_> {
                 (None, _) => {}
             }
         }
+        let ret_obj = result_boundary(self.platform, result);
         let ret = match result {
-            Soft::Native(ty) => ty,
+            Soft::Native(ty) if ret_obj.is_none() => ty,
             _ => Ty::Obj,
         };
         self.p.functions.push(Function {
@@ -556,7 +602,7 @@ impl Lower<'_> {
             abi: u32::MAX,
             weak: false,
         });
-        self.record_fn_abi(objs, boundary(self.platform, result), Style::default());
+        self.record_fn_abi(objs, ret_obj, self.c_style());
     }
 }
 

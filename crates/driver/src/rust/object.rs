@@ -7,7 +7,7 @@
 
 use std::ops::Range;
 
-use super::macho;
+use super::{coff, macho};
 use urc_codegen_native::native_program::{
     Placement, SectionOptions, compile_placed_members, validate,
 };
@@ -77,6 +77,26 @@ fn module(mut program: Program, level: u32, threads: Threads) -> Result<Vec<u8>,
     }
 }
 
+/// The formats of objects with symbols that the driver reads.
+enum Format {
+    /// Or none of these.
+    Elf,
+    MachO,
+    Coff,
+}
+
+impl Format {
+    fn of(object: &[u8]) -> Format {
+        if object.starts_with(MACHO) {
+            Format::MachO
+        } else if coff::is_object(object) {
+            Format::Coff
+        } else {
+            Format::Elf
+        }
+    }
+}
+
 const HOST: &[u8] = b"__gxx_personality_v0\0";
 /// The same length, so every string and offset stays.
 const RUST: &[u8] = b"rust_eh_personality\0\0";
@@ -85,9 +105,10 @@ const RUST: &[u8] = b"rust_eh_personality\0\0";
 /// host's personality, the reference `DW.ref.` cell's included. Other objects
 /// of the link keep their own.
 pub fn bind_personality(object: &mut [u8]) {
-    let names = match object.starts_with(MACHO) {
-        true => macho::names(object),
-        false => Elf(object).symbols().map(|(_, names)| names),
+    let names = match Format::of(object) {
+        Format::MachO => macho::names(object),
+        Format::Coff => coff::names(object),
+        Format::Elf => Elf(object).symbols().map(|(_, names)| names),
     };
     let Some(names) = names else {
         return;
@@ -118,6 +139,7 @@ pub fn around(platform: Platform, metadata: &[u8], kept: bool) -> (Vec<u8>, Vec<
         Platform::X86_64MacOS | Platform::AArch64MacOS => {
             return macho::around(platform, metadata, kept);
         }
+        Platform::X86_64Windows => return coff::around(metadata, kept),
     };
     let mut names = vec![0];
     names.extend_from_slice(SECTION.as_bytes());
@@ -176,8 +198,10 @@ pub fn content(object: &[u8]) -> Option<&[u8]> {
         let own = at == HEADER && names.strip_prefix(b"\0")?.starts_with(SECTION.as_bytes());
         return own.then_some(content);
     }
-    if object.starts_with(MACHO) {
-        return macho::content(object);
+    match Format::of(object) {
+        Format::MachO => return macho::content(object),
+        Format::Coff => return coff::content(object),
+        Format::Elf => {}
     }
     let empty = module_before(0);
     let (before, mut rest) = object.split_at_checked(empty.len() - 2 - SECTION.len())?;
@@ -218,18 +242,28 @@ fn module_before(length: usize) -> Vec<u8> {
 /// ones that it defines for others and does not hide.
 pub fn shown(object: &[u8]) -> Vec<Vec<u8>> {
     const HIDDEN: [u8; 2] = [1, 2];
-    let names = match object.starts_with(MACHO) {
-        true => macho::definitions(object, true),
-        false => selected(object, |other| !HIDDEN.contains(&(other & 3))),
+    let names = match Format::of(object) {
+        Format::MachO => macho::definitions(object, true),
+        Format::Coff => coff::definitions(object, true),
+        Format::Elf => selected(object, |other| !HIDDEN.contains(&(other & 3))),
     };
     names.into_iter().map(<[u8]>::to_vec).collect()
 }
 
+/// The names of the data that `object`, one for Windows, defines for others.
+pub fn data(object: &[u8]) -> Vec<&[u8]> {
+    match Format::of(object) {
+        Format::Coff => coff::data(object),
+        Format::MachO | Format::Elf => Vec::new(),
+    }
+}
+
 /// The names of the symbols `object` defines for others.
 pub fn definitions(object: &[u8]) -> Vec<&[u8]> {
-    match object.starts_with(MACHO) {
-        true => macho::definitions(object, false),
-        false => selected(object, |_| true),
+    match Format::of(object) {
+        Format::MachO => macho::definitions(object, false),
+        Format::Coff => coff::definitions(object, false),
+        Format::Elf => selected(object, |_| true),
     }
 }
 

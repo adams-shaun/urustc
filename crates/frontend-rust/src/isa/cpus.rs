@@ -46,7 +46,13 @@ pub fn processor(platform: Platform, name: &str) -> Option<Features> {
     // Which way atomic operations are made is the system's, not the processor's.
     let features = features.split_whitespace();
     let features = features.filter(|name| platform.is_linux() || *name != "outline-atomics");
-    Some(Table::of(platform).set(features))
+    let table = Table::of(platform);
+    // The oldest processor for Windows has more than the oldest of its kind.
+    let least = match platform.is_windows() {
+        true => table.usual(),
+        false => Features::default(),
+    };
+    Some(table.set(features).union(least))
 }
 
 /// The features that the code of every crate for `platform` relies on: those
@@ -568,7 +574,7 @@ mod tests {
         for platform in Platform::ALL {
             let table = Table::of(platform);
             let usual = match platform {
-                Platform::X86_64Linux => "x86-64",
+                Platform::X86_64Linux | Platform::X86_64Windows => "x86-64",
                 Platform::AArch64Linux | Platform::Wasm32Wasi => "generic",
                 Platform::X86_64MacOS => "penryn",
                 Platform::AArch64MacOS => "apple-m1",

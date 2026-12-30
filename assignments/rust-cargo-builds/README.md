@@ -533,8 +533,9 @@ nobody calls can still ask for `libm`. Always link with the printed arguments, a
 pass `-Wl,--gc-sections` for a small program.
 
 With `-C incremental` the archive is also [made again](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/rest.rs)
-when only a dependency changed. [rust-aarch64](../rust-aarch64/README.md), [rust-wasi](../rust-wasi/README.md) and
-[rust-macos](../rust-macos/README.md) have a C program for their targets.
+when only a dependency changed. [rust-aarch64](../rust-aarch64/README.md), [rust-wasi](../rust-wasi/README.md),
+[rust-macos](../rust-macos/README.md) and [rust-windows](../rust-windows/README.md) have a C
+program for their targets.
 
 An `rlib` carries the C libraries of its crate in the same way. Whoever uses
 [the crate](../../validation/suite/rust-cargo-builds/tests/direct/staticlib/carried.rs) needs

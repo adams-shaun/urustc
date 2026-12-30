@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 
-use super::object;
+use super::{object, parts};
 use urc_common::archive_h;
 use urc_common::compat::byte_string::ByteString;
 use urc_frontend_rust::configuration::Platform;
@@ -60,6 +60,14 @@ pub fn with_members(
         defines: (object::definitions(bytes).iter())
             .map(|name| name.to_vec())
             .collect(),
+    };
+    let parts = match platform.is_windows() {
+        true => parts::split(code),
+        false => Vec::new(),
+    };
+    let (code, members) = match parts.split_first() {
+        Some((first, others)) => (first.as_slice(), others),
+        None => (code, members),
     };
     entries.push(object(OBJECT.to_owned(), code));
     let parts = members.iter().enumerate();

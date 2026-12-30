@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 
 use super::bundle::Packed;
 use super::options::{CrateType, NativeLibrary, Options, Print, Strip};
-use super::{darwin, platform, queries};
+use super::{darwin, imports, platform, queries, windows};
 use urc_frontend_rust::configuration::Platform;
 
 /// What is linked besides the options' own libraries and arguments.
@@ -99,12 +99,24 @@ pub fn run(
         }
         let macos = options.platform.is_macos();
         if let Some(exports) = shared_exports(options, inputs)? {
-            let (option, text) = match macos {
-                true => ("-exported_symbols_list", darwin::exported_symbols(&exports)),
-                false => ("--version-script", version_script(&exports)),
-            };
-            write(&script, text.as_bytes())?;
-            push_linker_pair(&mut args, option, script.as_os_str());
+            if options.platform.is_windows() {
+                let list = folder.join(windows::EXPORTS);
+                let text = windows::exported_symbols(&exports, inputs)?;
+                write(&list, text.as_bytes())?;
+                args.extend(["-Xlinker".into(), list.into()]);
+            } else {
+                let (option, text) = match macos {
+                    true => ("-exported_symbols_list", darwin::exported_symbols(&exports)),
+                    false => ("--version-script", version_script(&exports)),
+                };
+                write(&script, text.as_bytes())?;
+                push_linker_pair(&mut args, option, script.as_os_str());
+            }
+        }
+        if imported(inputs) {
+            let library =
+                super::archive::write(options.platform, &imports::members(inputs.native, 0))?;
+            write(&folder.join(windows::IMPORTS), &library)?;
         }
         if traced && macos {
             let list = folder.join("inputs.d");
@@ -127,6 +139,13 @@ pub fn run(
             }
         }
         spawn(options, args).map(|()| None)
+    });
+    let linked = linked.and_then(|read| {
+        if options.platform.is_windows() {
+            windows::keep_offsets(inputs.output)
+                .map_err(|error| format!("cannot repair {}: {error}", inputs.output.display()))?;
+        }
+        Ok(read)
     });
     if !options.codegen.save_temps {
         // What stays of it does no harm.
@@ -158,6 +177,22 @@ pub fn links_itself(platform: Platform) -> bool {
     platform == Platform::Wasm32Wasi
 }
 
+/// Whether a library that the crates name is one for Windows that no file
+/// describes ([`imports`]).
+fn imported(inputs: &Inputs<'_>) -> bool {
+    inputs.native.iter().any(|library| library.is_raw)
+}
+
+/// The program that links: the C compiler that knows the platform's linker
+/// and its libraries, or `-C linker`'s.
+fn linker(options: &Options) -> &Path {
+    let own = match options.platform.is_windows() {
+        true => windows::LINKER,
+        false => "cc",
+    };
+    options.codegen.linker.as_deref().unwrap_or(Path::new(own))
+}
+
 /// The programs that a link starts, as far as they are known: `cc` or
 /// `-C linker`'s, and the linkers that it finds.
 pub fn programs(options: &Options) -> Vec<PathBuf> {
@@ -165,7 +200,7 @@ pub fn programs(options: &Options) -> Vec<PathBuf> {
         return Vec::new();
     }
     const LINKERS: [&str; 6] = ["ld", "ld.bfd", "ld.gold", "ld.lld", "ld.mold", "mold"];
-    let own = (options.codegen.linker.as_deref()).unwrap_or(Path::new("cc"));
+    let own = linker(options);
     let folders = std::env::var_os("PATH").unwrap_or_default();
     let find = |name: &Path| {
         // A name with a folder is not searched for.
@@ -188,7 +223,7 @@ fn shared_exports<'a>(
     if !inputs.shared() {
         return Ok(None);
     }
-    if options.platform.is_macos() {
+    if options.platform.is_macos() || options.platform.is_windows() {
         let owned = super::object::shown(inputs.object).into_iter();
         let owned = owned.filter_map(|name| String::from_utf8(name).ok());
         return Ok(Some(Cow::Owned(owned.collect())));
@@ -300,7 +335,7 @@ fn version_script(exports: &[String]) -> String {
 }
 
 fn spawn(options: &Options, args: Vec<OsString>) -> Result<(), String> {
-    let linker = (options.codegen.linker.as_deref()).unwrap_or(Path::new("cc"));
+    let linker = linker(options);
     let shown = linker.display();
     let mut command = Command::new(linker);
     command.args(args).stdin(Stdio::null());
@@ -344,10 +379,15 @@ pub fn arguments(options: &Options, inputs: &Inputs<'_>, object: &Path) -> Vec<O
         return darwin::arguments(options, inputs, object);
     }
     let codegen = &options.codegen;
+    let is_windows = options.platform.is_windows();
     let mut args: Vec<OsString> = Vec::new();
+    if is_windows {
+        args.extend(windows::before());
+    }
     if inputs.shared() {
         args.push("-shared".into());
         if inputs.exports.is_none()
+            && !is_windows
             && let Some(name) = inputs.output.file_name()
         {
             push_linker_pair(&mut args, "-soname", name);
@@ -356,7 +396,7 @@ pub fn arguments(options: &Options, inputs: &Inputs<'_>, object: &Path) -> Vec<O
     if options.static_c() {
         args.push("-static-pie".into());
     }
-    if codegen.linker.is_none() && has_lld() {
+    if codegen.linker.is_none() && !is_windows && has_lld() {
         args.push("-fuse-ld=lld".into());
     }
     args.push(object.into());
@@ -368,12 +408,18 @@ pub fn arguments(options: &Options, inputs: &Inputs<'_>, object: &Path) -> Vec<O
         args.push(unpacked(object, at, packed).into());
         args.push("-Wl,--no-whole-archive".into());
     }
+    if imported(inputs) {
+        args.push(object.with_file_name(windows::IMPORTS).into());
+    }
     args.push("-Wl,--end-group".into());
     args.push("-o".into());
     args.push(inputs.output.into());
     // An archive member can hold a function with a reference nothing
-    // reachable needs.
-    args.push("-Wl,--gc-sections".into());
+    // reachable needs. (No mark in an object for Windows would keep the
+    // metadata.)
+    if !is_windows || inputs.interface.is_none() {
+        args.push("-Wl,--gc-sections".into());
+    }
     // A kept static takes its object from its archive and stays.
     args.extend(
         inputs
@@ -391,12 +437,15 @@ pub fn arguments(options: &Options, inputs: &Inputs<'_>, object: &Path) -> Vec<O
         arg.push(folder);
         args.push(arg);
     }
-    for library in inputs.native {
+    for library in inputs.native.iter().filter(|library| !library.is_raw) {
         args.extend(
             native(library, options.static_c())
                 .into_iter()
                 .map(Into::into),
         );
+    }
+    if is_windows {
+        args.extend(windows::after(inputs));
     }
     args.extend(codegen.link_args.iter().map(Into::into));
     args

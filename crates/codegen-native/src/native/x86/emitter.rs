@@ -22,6 +22,10 @@ pub struct RuntimeSymbols {
     pub i386_got: u32,
     pub indirect_thunk_base: u32,
     pub tlv_lookup: u32,
+    /// What Windows alone has: the number of the image's thread storage, and
+    /// the function that touches each page of a large frame.
+    pub tls_index: u32,
+    pub stack_probe: u32,
     pub wide_division: [u32; 4],
     pub float_conversion: [u32; 12],
 }
@@ -39,6 +43,8 @@ impl Default for RuntimeSymbols {
             i386_got: kNoLabel,
             indirect_thunk_base: 0,
             tlv_lookup: 0,
+            tls_index: 0,
+            stack_probe: 0,
             wide_division: [0; 4],
             float_conversion: [0; 12],
         }
@@ -90,6 +96,9 @@ pub struct UnwindFacts {
     pub reserve: u32,
     pub reserve_end: u32,
     pub saves: Vec<unwind_facts::Save>,
+    /// The saved vector registers, each with its distance from the stack
+    /// pointer. Only Windows' tables have them.
+    pub vectors: Vec<unwind_facts::Save>,
     pub leave_end: u32,
     pub ret_end: u32,
     pub pop_end: [u32; 13],
@@ -108,6 +117,7 @@ impl Drop for UnwindFacts {
         drop(std::mem::take(&mut self.adjusts));
         drop(std::mem::take(&mut self.prologues));
         drop(std::mem::take(&mut self.returns));
+        drop(std::mem::take(&mut self.vectors));
         drop(std::mem::take(&mut self.saves));
     }
 }
@@ -239,7 +249,14 @@ pub struct FunctionEmitter {
     /// The vector registers that the function saves for its caller, by
     /// their bits in a register mask.
     pub(crate) vector_saves_: u32,
-    pub(crate) rsp_shift_: i32,      // 0
+    pub(crate) rsp_shift_: i32, // 0
+    /// Whether the code is for 64-bit Windows. Its unwinder reads a frame
+    /// from the stack pointer, which stays where the prologue puts it.
+    pub(crate) windows_: bool,
+    /// The bytes at the bottom of such a frame for what calls pass in memory.
+    pub(crate) outgoing_: u32,
+    /// Where the code of the last call ends.
+    pub(crate) call_end_: u32,
     pub(crate) terminal_used_: bool, // false
     pub(crate) short_: Vec<u8>,
     pub(crate) branch_offset_: Vec<i32>,

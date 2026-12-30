@@ -1,6 +1,6 @@
 # Rust compiler course
 
-46 of the [50 handouts](#course-order) and their fixtures come from RustGM `4ded05170a5bf319fd0b878dfb882cb7cedca59a` for Rust 1.98.0 on Linux x86-64. `rust-incremental-builds`, `rust-aarch64`, `rust-wasi` and `rust-macos` are urustc's own. The compiler that passes them is urustc's own [Rust frontend](../doc/rust-integration.md). The import contains no RustGM compiler, starter solution, grading scripts or backend distribution.
+46 of the [51 handouts](#course-order) and their fixtures come from RustGM `4ded05170a5bf319fd0b878dfb882cb7cedca59a` for Rust 1.98.0 on Linux x86-64. `rust-incremental-builds`, `rust-aarch64`, `rust-wasi`, `rust-macos` and `rust-windows` are urustc's own. The compiler that passes them is urustc's own [Rust frontend](../doc/rust-integration.md). The import contains no RustGM compiler, starter solution, grading scripts or backend distribution.
 
 ## Export the handouts and tests
 
@@ -102,8 +102,8 @@ The rows marked "own" were added later. At import, the file column counts tracke
 | PA26 | [rust-language-hooks](rust-language-hooks/README.md) | 5,800 | 996 | Operators, indexing, iteration, derives and formatting |
 | PA27 | [rust-unsafe-semantics](rust-unsafe-semantics/README.md) | 2,520 | 445 | Raw pointers, unions, packed access and validity |
 | PA28 | [rust-intrinsics-and-atomics](rust-intrinsics-and-atomics/README.md) | 3,862 | 633 | Memory operations, numeric intrinsics, atomics and volatile access |
-| PA29 | [rust-crate-metadata](rust-crate-metadata/README.md) | 2,521 | 415 | Crate identity, separate compilation and generic exports |
-| PA30 | [rust-ffi](rust-ffi/README.md) | 1,037 | 186 | Foreign interfaces and cross-language ABI checks |
+| PA29 | [rust-crate-metadata](rust-crate-metadata/README.md) | 2,518 | 415 | Crate identity, separate compilation and generic exports |
+| PA30 | [rust-ffi](rust-ffi/README.md) | 1,044 | 187 | Foreign interfaces and cross-language ABI checks |
 | PA31 | [rust-library-bindings](rust-library-bindings/README.md) | 11,108 | 78 | Source-declared language items, builtins and runtime services |
 | PA32 | [rust-core-bootstrap](rust-core-bootstrap/README.md) | 74 | — | Pinned core and independent consumers |
 | PA33 | [rust-alloc-bootstrap](rust-alloc-bootstrap/README.md) | 60 | — | Allocator interfaces, alloc and containers |
@@ -123,5 +123,6 @@ The rows marked "own" were added later. At import, the file column counts tracke
 | own | [rust-aarch64](rust-aarch64/README.md) | 55 | — | A second target: calls, NEON, assembly and Cargo builds for Arm64 Linux |
 | own | [rust-wasi](rust-wasi/README.md) | 50 | — | A target with 32-bit words and no operating system: calls, imports, vectors and Cargo builds for WASI |
 | own | [rust-macos](rust-macos/README.md) | 21 | — | Another object format and C library: calls, sections, assembly and Cargo builds for macOS |
+| own | [rust-windows](rust-windows/README.md) | 0 | — | COFF objects and the calls, unwind tables, import libraries and assembly of 64-bit Windows |
 | PA46 | [rust-frontend-acceptance](rust-frontend-acceptance/README.md) | 52 | 10 | Cross-feature programs, hosted execution and full self-hosting |
-| **Total** | **50 groups** | **83,531** | **15,817** | 38 case manifests and 13 suite descriptors, including both for PA46 |
+| **Total** | **51 groups** | **83,531** | **15,818** | 38 case manifests and 14 suite descriptors, including both for PA46 |

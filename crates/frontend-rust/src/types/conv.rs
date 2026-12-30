@@ -111,16 +111,21 @@ impl Conv {
     /// Whether functions of this convention pass their arguments as C's do
     /// on 64-bit Windows.
     pub fn is_win64(self, platform: Platform) -> bool {
-        platform.is_x86()
-            && matches!(
-                self,
-                Conv::Win64
-                    | Conv::Win64Variadic
-                    | Conv::Win64Unwind
-                    | Conv::Win64UnwindVariadic
-                    | Conv::Efiapi
-                    | Conv::EfiapiVariadic
-            )
+        match self {
+            Conv::Rust | Conv::RustCall | Conv::Custom => false,
+            Conv::Sysv64
+            | Conv::Sysv64Variadic
+            | Conv::Sysv64Unwind
+            | Conv::Sysv64UnwindVariadic => false,
+            Conv::Win64
+            | Conv::Win64Variadic
+            | Conv::Win64Unwind
+            | Conv::Win64UnwindVariadic
+            | Conv::Efiapi
+            | Conv::EfiapiVariadic => platform.is_x86(),
+            // Those that are the platform's own.
+            _ => platform.is_windows(),
+        }
     }
 
     /// Whether `platform` has this convention: those named after x86-64

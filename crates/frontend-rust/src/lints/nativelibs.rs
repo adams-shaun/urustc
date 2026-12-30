@@ -7,8 +7,8 @@ use super::{LResult, LintError, Linter, elements};
 use crate::attr::{Attr, AttrInput, AttrKind};
 use crate::lexer::{Punct, Token, TokenKind};
 use crate::literal::Literal;
-use crate::metadata::link::NativeLibrary;
-use crate::names::FxMap;
+use crate::metadata::link::{Import, NativeLibrary};
+use crate::names::{DefKind, FxMap};
 use crate::session::Passed;
 use crate::syntax::{self, ItemKind, NodeId};
 use crate::tree::{Delim, Forest, NodeKind, ident_name};
@@ -55,6 +55,8 @@ enum Kind {
     Unstated,
     Static,
     Dylib,
+    /// A library of Windows that no file describes.
+    Raw,
     Framework,
     /// An argument for the linker.
     Argument,
@@ -127,6 +129,7 @@ pub fn read(linter: &Linter<'_>, file: u32, attr: &Attr) -> LResult<Option<State
             "dylib" => Kind::Dylib,
             "framework" if linter.expanded.state.config.platform.is_macos() => Kind::Framework,
             "framework" => return Err(error(kind.place, FRAMEWORK)),
+            "raw-dylib" if linter.expanded.state.config.platform.is_windows() => Kind::Raw,
             "raw-dylib" => return Err(error(kind.place, RAW_DYLIB)),
             "link-arg" if linter.requests(file, "link_arg_attribute") => Kind::Argument,
             "link-arg" => return Err(error(kind.place, LINK_ARG)),
@@ -136,12 +139,13 @@ pub fn read(linter: &Linter<'_>, file: u32, attr: &Attr) -> LResult<Option<State
     let mut library = NativeLibrary {
         is_static: kind == Kind::Static,
         is_framework: kind == Kind::Framework,
+        is_raw: kind == Kind::Raw,
         is_argument: kind == Kind::Argument,
         ..NativeLibrary::default()
     };
     if let Some(modifiers) = &arguments.modifiers {
         let unstable = !linter.requests(file, "native_link_modifiers_as_needed");
-        let shared = matches!(kind, Kind::Dylib | Kind::Framework);
+        let shared = matches!(kind, Kind::Dylib | Kind::Framework | Kind::Raw);
         let mut seen = Vec::new();
         for modifier in modifiers.text.split(',') {
             let on = modifier.starts_with('+');
@@ -258,13 +262,13 @@ pub fn is_rust_abi(linter: &Linter<'_>, file: u32, node: u32) -> bool {
         if ast.literal_value(&source.text, name) == Literal::Str("Rust"))
 }
 
-/// Checks the arguments `input` of a `link_ordinal`: one number of 16 bits
-/// without a type.
+/// The argument `input` of a `link_ordinal`: one number of 16 bits without a
+/// type.
 pub(super) fn ordinal_form(
     forest: &Forest,
     src: &str,
     input: AttrInput,
-) -> Result<(), Cow<'static, str>> {
+) -> Result<u16, Cow<'static, str>> {
     let form = Err(ORDINAL_FORM.into());
     let AttrInput::Group(group) = input else {
         return form;
@@ -284,20 +288,19 @@ pub(super) fn ordinal_form(
     let mut scratch = Vec::new();
     match crate::literal::decode(src, Token { kind, span }, &mut scratch) {
         Ok(Some(Literal::Int(number))) if number.ty.is_some() => Err(SUFFIXED.into()),
-        Ok(Some(Literal::Int(number))) if number.magnitude > u128::from(u16::MAX) => {
+        Ok(Some(Literal::Int(number))) => u16::try_from(number.magnitude).map_err(|_| {
             let ordinal = number.magnitude;
-            Err(format!("ordinal value in `link_ordinal` is too large: `{ordinal}`").into())
-        }
-        Ok(Some(Literal::Int(_))) => Ok(()),
+            format!("ordinal value in `link_ordinal` is too large: `{ordinal}`").into()
+        }),
         _ => form,
     }
 }
 
-/// Checks the `#[link_ordinal(N)]` at `at` of declaration `def`: the number
+/// Records the `#[link_ordinal(N)]` at `at` of declaration `def`: the number
 /// of a symbol in a Windows library that lists it without a name. Another
 /// attribute was on the item before if one is `written`.
 pub fn ordinal(
-    linter: &Linter<'_>,
+    linter: &mut Linter<'_>,
     (file, at): (u32, u32),
     def: u32,
     input: AttrInput,
@@ -309,27 +312,35 @@ pub fn ordinal(
     };
     let source = &linter.k.files[file as usize];
     let (forest, src) = (source.ast.attr_forest(), &source.text);
-    ordinal_form(forest, src, input).map_err(|message| LintError::new(file, at, message))?;
+    let ordinal =
+        ordinal_form(forest, src, input).map_err(|message| LintError::new(file, at, message))?;
     if written.replace(at).is_some() {
         return error(ORDINALS);
     }
     if !is_rust_abi(linter, file, block) {
         for effect in linter.wrapper_attrs(file, block)?.iter() {
             if crate::configuration::is_link(forest, src, &effect.attr) {
-                return error(ORDINAL_KIND);
+                match read(linter, file, &effect.attr)? {
+                    Some(Stated::Library(named)) if named.library.is_raw => {}
+                    _ => return error(ORDINAL_KIND),
+                }
             }
         }
     }
+    linter.linkage.ordinals.insert(def, ordinal);
     Ok(())
 }
 
 /// The libraries that the crate's external blocks name, in their order, but
 /// for those that a `cfg(..)` leaves out. A linker may need one again after
-/// another that calls it; one that the crate's archive has comes once.
+/// another that calls it; one that the crate's archive has comes once, as
+/// does one that is no file, with all its blocks' declarations.
 pub fn named(linter: &Linter<'_>) -> LResult<Vec<Named>> {
     let k = linter.k;
-    let mut found = Vec::new();
+    let mut found: Vec<Named> = Vec::new();
     let mut seen: FxMap<Named, ()> = FxMap::default();
+    let mut raw: FxMap<Named, usize> = FxMap::default();
+    let mut raw_blocks: FxMap<(u32, u32), Vec<usize>> = FxMap::default();
     for &(file, node, _) in &k.extern_blocks {
         if is_rust_abi(linter, file, node) {
             continue;
@@ -345,10 +356,38 @@ pub fn named(linter: &Linter<'_>) -> LResult<Vec<Named>> {
             {
                 library.library.when = when;
                 let one = &library.library;
+                if one.is_raw {
+                    let at = *raw.entry(library).or_insert_with_key(|library| {
+                        found.push(library.clone());
+                        found.len() - 1
+                    });
+                    raw_blocks.entry((file, node)).or_default().push(at);
+                    continue;
+                }
                 let bundled = one.is_static && !one.unbundled;
                 if !bundled || seen.insert(library.clone(), ()).is_none() {
                     found.push(library);
                 }
+            }
+        }
+    }
+    if !raw_blocks.is_empty() {
+        let mut declared: Vec<_> = k
+            .foreign
+            .iter()
+            .map(|(&def, &block)| (def, block))
+            .collect();
+        declared.sort_unstable();
+        for (def, block) in declared {
+            let d = &k.defs[def as usize];
+            let import = Import {
+                name: linter.linkage.symbol(k, def).to_owned(),
+                ordinal: linter.linkage.ordinals.get(&def).copied(),
+                is_function: d.kind == DefKind::Function,
+            };
+            for &at in raw_blocks.get(&(d.file, block)).into_iter().flatten() {
+                let imports = &mut found[at].library.imports;
+                imports.push(import.clone());
             }
         }
     }
@@ -396,6 +435,7 @@ pub fn joined(mut named: Vec<Named>, passed: &[Passed]) -> Result<Vec<NativeLibr
                 }
                 if given.has_kind {
                     known.library.is_static = one.is_static;
+                    known.library.is_raw = false;
                 }
                 known.library.name = given.renamed.as_ref().unwrap_or(&one.name).clone();
             }

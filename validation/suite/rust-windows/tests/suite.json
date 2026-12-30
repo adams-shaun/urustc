@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "kind": "cross",
+  "stage": "rust-windows",
+  "target": "x86_64-pc-windows-gnu",
+  "requires_rust_src": true,
+  "workspace": "../../rust-aarch64/tests/workspace",
+  "left_out": {
+    "sections of ELF, and the marks of its assemblers": [
+      "pa30/assembly-section-names",
+      "pa30/exit-hooks",
+      "pa30/startup-tables",
+      "pa42/assembly-directives",
+      "pa42/assembly-section-groups",
+      "pa42/assembly-thread-locals",
+      "pa45/kept-statics"
+    ],
+    "names that no library of Windows has, which its linker refuses": [
+      "pa25/foreign-static-borrows",
+      "pa30/clashing-declarations",
+      "pa30/weak-callback",
+      "pa30/weak-definitions",
+      "pa45/foreign-statics"
+    ],
+    "a part of the program that only Unix has": [
+      "pa3/compact-targets",
+      "pa16/attributed-field-values",
+      "pa26/const-parameter-alias",
+      "pa40/calls-without-cleanup",
+      "pa42/intel-addresses"
+    ],
+    "functions of MinGW's C library that round twice, and `f16`, which `std` does not trust there": [
+      "pa28/rounding",
+      "pa32/half-floats",
+      "pa42/fused-kernels"
+    ],
+    "thread-local storage, which begins at a multiple of 16": [
+      "pa30/aligned-statics",
+      "pa35/thread-local-statics"
+    ]
+  }
+}

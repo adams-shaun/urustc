@@ -14,7 +14,6 @@ extern crate proc_macro;
 
 use std::io::{self, BufReader};
 use std::ops::{Bound, Range};
-use std::os::unix::net::UnixStream;
 use std::panic;
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -25,24 +24,55 @@ use proc_macro::bridge::server::{SAME_THREAD, Server};
 use proc_macro::bridge::{self, DelimSpan, Diagnostic, ExpnGlobals, TokenTree};
 use proc_macro::{Delimiter, Level};
 
+use connection::Stream;
 use wire::{LitKind, Message, Question, Reader, Remark, Spaced, Tree, Writer, marks};
 
+#[cfg(unix)]
+mod connection {
+    pub use std::os::unix::net::UnixStream as Stream;
+
+    /// Connects to the compilation, whose socket is the file `place`.
+    pub fn open(place: std::ffi::OsString) -> std::io::Result<Stream> {
+        Stream::connect(place)
+    }
+}
+
+/// Windows' sockets with file names are not everywhere.
+#[cfg(windows)]
+mod connection {
+    use std::io::{Error, ErrorKind, Write};
+    pub use std::net::TcpStream as Stream;
+
+    /// Connects to the compilation, whose `place` is an address of this
+    /// computer and, as any process may connect to that, a word that only
+    /// the one it started knows.
+    pub fn open(place: std::ffi::OsString) -> std::io::Result<Stream> {
+        let (address, word) = (place.to_str())
+            .and_then(|place| place.split_once('/'))
+            .ok_or(Error::from(ErrorKind::InvalidInput))?;
+        let mut stream = Stream::connect(address)?;
+        stream.set_nodelay(true)?;
+        stream.write_all(word.as_bytes())?;
+        Ok(stream)
+    }
+}
+
 /// The connection's writing end. A panic hook reports on it from any thread.
-static OUTPUT: Mutex<Option<UnixStream>> = Mutex::new(None);
+static OUTPUT: Mutex<Option<Stream>> = Mutex::new(None);
 
 /// Whether a panic ends the process.
 const ABORTS: bool = cfg!(panic = "abort");
 
-/// Serves the macros in `entries` to the compilation whose socket the first
-/// argument names, which hears what they read if there is a second one.
+/// Serves the macros in `entries` to the compilation that the first argument
+/// says how to reach, which hears what they read if there is a second one.
 /// `identity` is that of the build, which the compilation compares with the
 /// interface it read.
 pub fn serve(entries: &[Client], identity: &str) -> ExitCode {
-    let Some(path) = std::env::args_os().nth(1) else {
+    let Some(place) = std::env::args_os().nth(1) else {
         eprintln!("a procedural macro host is started by the compiler");
         return ExitCode::FAILURE;
     };
-    let served = UnixStream::connect(path).and_then(|connection| {
+    let served = connection::open(place).and_then(|connection| {
         *output() = Some(connection.try_clone()?);
         panic::set_hook(hook());
         let mut hello = Writer::new(Message::Hello);
@@ -61,7 +91,7 @@ pub fn serve(entries: &[Client], identity: &str) -> ExitCode {
 }
 
 /// Runs one entry after another until there are no more to run.
-fn requests(entries: &[Client], input: &mut BufReader<UnixStream>) -> io::Result<()> {
+fn requests(entries: &[Client], input: &mut BufReader<Stream>) -> io::Result<()> {
     loop {
         let (message, mut request) = Reader::receive(input)?;
         match message {
@@ -127,7 +157,7 @@ fn hook() -> Box<dyn Fn(&panic::PanicHookInfo<'_>) + Send + Sync> {
     })
 }
 
-fn output() -> std::sync::MutexGuard<'static, Option<UnixStream>> {
+fn output() -> std::sync::MutexGuard<'static, Option<Stream>> {
     OUTPUT.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -287,7 +317,7 @@ fn to_wire(literal: bridge::Literal<u32, Rc<str>>) -> wire::Literal {
 
 /// The compilation as one run of an entry sees it.
 struct Compilation<'a> {
-    input: &'a mut BufReader<UnixStream>,
+    input: &'a mut BufReader<Stream>,
     sites: ExpnGlobals<u32>,
 }
 

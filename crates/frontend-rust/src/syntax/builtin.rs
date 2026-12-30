@@ -450,6 +450,7 @@ impl Parser<'_> {
             };
             let platform = self.opaques.map(|o| o.platform).unwrap_or_default();
             let abi = match name {
+                Some(b"C" | b"system") if platform.is_windows() => asm_option::CLOBBER_WIN64,
                 Some(b"C" | b"system") => asm_option::CLOBBER_SYSV,
                 // (AArch64 has one ABI.)
                 Some(b"efiapi") if platform.is_arm() => asm_option::CLOBBER_SYSV,

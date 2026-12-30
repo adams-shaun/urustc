@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-pc-windows-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/calls/callee.rs": "515a1152dfb4f10c95888b96c925e3102438faea7f7520c53fe972a63c122534",
+    "spec/calls/main.rs": "e55898ffc9ac435730b77c5bbf7e710dceeaa178ac123e3250321d1689db1a83"
+  },
+  "guests": [
+    {
+      "name": "callee",
+      "edition": "2024",
+      "source": "spec/calls/callee.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/calls/main.rs"
+    }
+  ],
+  "stdout": "413344.125\nWide { first: 41, second: -0.28125 } Wide { first: 40, second: 0.125 }\nPair { left: -2.25, right: 1.5 } Triple([9, 8, 7])\n-1298074214633706907132624082305101\n[2, 4, 6, 8]\n8589934600.75\n3948.328125\n23.125\n8.5 4.5\n"
+}

@@ -767,6 +767,7 @@ impl<'a, 'b, 'c> Parser<'a, 'b, 'c> {
                 b"tlsld" => Relocation::TlsLd,
                 b"gotoff" => Relocation::GotOff,
                 b"got" => Relocation::GotEntry,
+                b"secrel32" => Relocation::SecRel,
                 _ => Relocation::Address,
             };
             if operand.address.relocation == Relocation::Address {

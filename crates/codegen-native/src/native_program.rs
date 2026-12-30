@@ -8,9 +8,9 @@ use crate::*;
 use codegen_error::{Error, ErrorKind};
 use lowir_instruction_h::kNoId;
 use lowir_program_h::Program;
-use target_model_h::{is_aarch64, is_darwin, is_wasm};
+use target_model_h::{is_aarch64, is_darwin, is_wasm, is_windows};
 
-/// Independently discardable ELF input sections for linker garbage collection.
+/// Sections that a linker, or what writes an archive, can leave out one by one.
 #[derive(Clone, Copy, Default)]
 pub struct SectionOptions {
     pub function_sections: bool,
@@ -22,7 +22,9 @@ impl SectionOptions {
         !(self.function_sections || self.data_sections)
             || matches!(
                 target,
-                target_h::Target::Linux | target_h::Target::AArch64Linux
+                target_h::Target::Linux
+                    | target_h::Target::AArch64Linux
+                    | target_h::Target::Windows
             )
     }
 }
@@ -243,17 +245,18 @@ impl<'a> LibraryNative<'a> {
         sections: SectionOptions,
         threads: Threads,
     ) -> Result<bool, codegen_error::Error> {
+        let windows = is_windows(self.0.target);
         object_compiler_h::compile_object(
             self.0,
             output,
             error,
             None,
-            (mir_h::EhModel::Host, level, placement.pic),
-            (self.0.target, true, sections.function_sections),
+            (mir_h::EhModel::Host, level, placement.pic || windows),
+            (self.0.target, !windows, sections.function_sections),
             emitter_h::X86CodeOptions {
                 data_sections: sections.data_sections,
-                loaded: placement.loaded,
-                got_calls: placement.got_calls && !is_darwin(self.0.target),
+                loaded: placement.loaded && !windows,
+                got_calls: placement.got_calls && !is_darwin(self.0.target) && !windows,
                 threads,
                 ..Default::default()
             },
@@ -333,7 +336,11 @@ fn emit_with_members(
     )? {
         return Ok(Some(message));
     }
-    if is_darwin(target) {
+    if is_windows(target) {
+        if !super::coff_object_writer_cpp::encode_coff_object(&result, output, &mut message)? {
+            return Ok(Some(message));
+        }
+    } else if is_darwin(target) {
         if !super::macho_object_writer_cpp::encode_macho_object(&result, output, &mut message)? {
             return Ok(Some(message));
         }

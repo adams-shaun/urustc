@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-pc-windows-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "edition": "2024",
+  "source": "spec/crowd/main.rs",
+  "source_sha256": "29d7b077b56458d1e4d35cc59a6cacd79c1b864f39f4e17c75d7d62d830e52a5",
+  "stdout": "32768 536887296\n"
+}

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-pc-windows-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/startup/main.rs": "75bd2e558b5a5f89eec10ea5402cf90539c4829df3235fa4d21ec42e082174e5",
+    "spec/startup/plug.rs": "8c6b7dc722a109dfc49523c5848bdc4d11e17f41b69d5defdb9367c2be21df7b"
+  },
+  "guests": [
+    {
+      "name": "plug",
+      "edition": "2024",
+      "source": "spec/startup/plug.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/startup/main.rs"
+    }
+  ],
+  "stdout": "123\n3\n"
+}

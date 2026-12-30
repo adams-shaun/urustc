@@ -29,6 +29,8 @@ pub struct ModuleAssembler<'a> {
     pub(super) stack_changes_: Option<&'a mut Vec<i32>>,
     pub(super) section_: u32,
     pub(super) previous_: u32,
+    /// The symbol whose `.def` has not ended, on Windows.
+    pub(super) described_: u32,
     pub(super) section_stack_: Vec<u32>,
     pub(super) subsections_: OrderedMap<(u32, u32), u32>,
     pub(super) subsection_parents_: OrderedMap<u32, u32>,

@@ -25,6 +25,8 @@ impl Relocation {
     pub const TlsLd: Self = Self(8);
     pub const GotOff: Self = Self(9);
     pub const GotEntry: Self = Self(10);
+    /// How far the symbol is into its section, on Windows.
+    pub const SecRel: Self = Self(11);
 }
 #[repr(C)]
 #[derive(Clone, Copy)]

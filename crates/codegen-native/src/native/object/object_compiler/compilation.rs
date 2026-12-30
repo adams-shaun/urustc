@@ -38,7 +38,8 @@ use super::registers_h::*;
 use super::runtime_h::*;
 use super::selector_h::Selector;
 use super::target_h::Target;
-use super::target_model_h;
+use super::target_model_h::{self, is_windows};
+use super::windows_unwind_cpp::encode_unwind_info;
 use crate::compat::{
     BadAlloc, byte_string::ByteString, host_metrics, nullable_owned::NullableOwned, owned::Owned,
     reentrant::Slot, vector,
@@ -47,6 +48,10 @@ use std::{ffi::CStr, mem::MaybeUninit};
 
 fn milliseconds_since(start: i64) -> f64 {
     host_metrics::steady_now().wrapping_sub(start) as f64 / 1_000_000.0
+}
+/// Whether functions and data can have sections of their own for `target`.
+fn separates(target: Target) -> bool {
+    target == Target::Linux || is_windows(target)
 }
 fn align_up(value: u64, align: u64) -> u64 {
     value.wrapping_add(align).wrapping_sub(1) & !align.wrapping_sub(1)
@@ -258,8 +263,8 @@ impl<'a> ObjectCompiler<'a> {
             loaded_: code_options.loaded && !i386,
             kernel_model_: code_options.kernel_model,
             unwind_tables_: code_options.unwind_tables && !i386,
-            function_sections_: function_sections && target == Target::Linux,
-            data_sections_: code_options.data_sections && target == Target::Linux,
+            function_sections_: function_sections && separates(target),
+            data_sections_: code_options.data_sections && separates(target),
             cold_sections_: optimization_level >= 1 && target == Target::Linux,
             library_copies_: optimization_level >= 1
                 && eh_model == EhModel::Host
@@ -508,6 +513,12 @@ impl<'a> ObjectCompiler<'a> {
                 &mut self.runtime_names_,
                 c"__cppgm_tlv_address",
             ));
+        }
+        if is_windows(image.target) {
+            self.runtime_.tls_index = image.add_symbol()?;
+            vector::push(&mut self.runtime_names_, c"_tls_index")?;
+            self.runtime_.stack_probe = image.add_symbol()?;
+            vector::push(&mut self.runtime_names_, c"___chkstk_ms")?;
         }
         Ok(())
     }
@@ -938,6 +949,7 @@ impl<'a> ObjectCompiler<'a> {
         entry.cfi_first = self.cfi_pool_.len() as u32;
         entry.lsda_first = self.lsda_pool_.len() as u32;
         entry.types_first = self.type_fields_.len() as u32;
+        let windows = is_windows(self.image_.target);
         if encoded {
             let facts = self.emitter_.unwind();
             entry.code_bytes = facts.size;
@@ -950,7 +962,11 @@ impl<'a> ObjectCompiler<'a> {
                 &mut self.type_fields_,
                 &mut self.lsda_scratch_,
             ));
-            crate::compat::cpp_try!(encode_frame_instructions(facts, lsda, &mut self.cfi_pool_,));
+            if windows {
+                encode_unwind_info(facts, lsda, &mut self.cfi_pool_)?;
+            } else {
+                encode_frame_instructions(facts, lsda, &mut self.cfi_pool_)?;
+            }
             entry.lsda_count = self.lsda_pool_.len().wrapping_sub(before) as u32;
             #[cfg(not(feature = "telemetry-off"))]
             {
@@ -973,6 +989,10 @@ impl<'a> ObjectCompiler<'a> {
             {
                 self.stats_.lsdas.add_value(lsda as u64);
             }
+        } else if windows {
+            // Code without a table moves neither the stack pointer nor what
+            // its caller relies on.
+            return Ok(());
         } else if let Some(facts) = generated {
             crate::compat::cpp_try!(encode_frame_instructions(facts, false, &mut self.cfi_pool_,));
         }
@@ -1541,8 +1561,9 @@ impl<'a> ObjectCompiler<'a> {
             let readonly = symbol.metadata.facts.storage == GSM_READONLY;
             let metadata = symbol.metadata.facts.storage == GSM_METADATA
                 || symbol.metadata.facts.storage == GSM_METADATA_STRINGS;
-            let relro =
-                readonly && self.eh_model_ == EhModel::Host && global_has_addresses(p, global);
+            let relro = readonly && self.eh_model_ == EhModel::Host && global_has_addresses(p, global)
+                // Windows' loader writes addresses to read-only sections.
+                && !is_windows(p.target);
             let mut kind = if readonly && !relro {
                 SectionKind::Rodata
             } else if !relro && crate::compat::cpp_try!(global_is_zero(p, global)) {
@@ -1724,6 +1745,9 @@ impl<'a> ObjectCompiler<'a> {
     fn place_unwind(&mut self, p: &Program, out: &mut ObjectFile) -> Result<(), Error> {
         if self.eh_model_ != EhModel::Host || self.unwind_.is_empty() {
             return Ok(());
+        }
+        if is_windows(p.target) {
+            return self.place_windows_unwind(p, out);
         }
         let mut lsda_section = Vec::new();
         crate::compat::cpp_try!(vector::resize(&mut lsda_section, self.unwind_.len(), 0u32,));
@@ -1923,7 +1947,7 @@ impl<'a> ObjectCompiler<'a> {
     }
     fn add_unwind_relocations(&mut self, p: &Program, out: &mut ObjectFile) -> Result<(), Error> {
         for i in 0..self.cells_.len() {
-            if self.image_.target == Target::MacOS {
+            if self.image_.target == Target::MacOS || is_windows(self.image_.target) {
                 continue;
             }
             let cell_target = (&self.cells_)[i].target;
@@ -1987,6 +2011,13 @@ impl<'a> ObjectCompiler<'a> {
                 relocation.symbol =
                     crate::compat::cpp_try!(self.object_symbol(p, out, cell_target));
             }
+            if is_windows(self.image_.target) {
+                relocation.r#type = object::R_COFF_ADDR32NB;
+                if r.cell != kNoCell {
+                    let personality = (&self.cells_)[r.cell as usize].target;
+                    relocation.symbol = self.object_symbol(p, out, personality)?;
+                }
+            }
             crate::compat::cpp_try!(vector::push(
                 &mut (&mut out.sections)[r.section as usize].relocations,
                 relocation,
@@ -1994,8 +2025,11 @@ impl<'a> ObjectCompiler<'a> {
         }
         Ok(())
     }
+    /// Whether the address of the function `image_symbol` is in a cell that
+    /// the linker fills. On Windows one of another image has a jump in this.
     fn nonlocal_function(&self, p: &Program, image_symbol: u32) -> bool {
-        image_symbol < Image::kLocalSymbols
+        !is_windows(p.target)
+            && image_symbol < Image::kLocalSymbols
             && lowir::is_function_kind((&p.symbols)[image_symbol as usize].kind)
             && ((&self.placement_)[self.slot(image_symbol) as usize].section == 0
                 || !self.local_function(p, image_symbol))
@@ -2990,6 +3024,8 @@ pub fn compile_program(
 
 #[path = "compilation/selection.rs"]
 mod selection;
+#[path = "compilation/windows_unwind.rs"]
+mod windows_unwind;
 use selection::Selection;
 
 #[cfg(test)]

@@ -1,16 +1,17 @@
-//! The mathematical functions of `f128` for macOS, whose C library has none.
+//! The mathematical functions of `f128` for macOS and for Windows, whose C
+//! libraries have none.
 //! std leaves their precision open. They have that of `f64`, and its range.
 //!
 //! rustc's std names them only in a program that uses one. Ours has the code
 //! of its small functions too, and a C program that takes in the library
 //! would not link without them. A program may have better ones, so these are
-//! weak.
+//! weak. (The GNU linker finds no weak definition in a library for Windows.)
 #![feature(f128, float_erf, float_gamma, linkage)]
 #![allow(internal_features)]
 
 macro_rules! narrowed {
     ($($name:ident($($x:ident),+) = $narrow:expr;)+) => {$(
-        #[linkage = "weak"]
+        #[cfg_attr(not(windows), linkage = "weak")]
         #[unsafe(no_mangle)]
         extern "C" fn $name($($x: f128),+) -> f128 {
             $(let $x = $x as f64;)+
@@ -47,7 +48,7 @@ narrowed! {
     tgammaf128(x) = x.gamma();
 }
 
-#[linkage = "weak"]
+#[cfg_attr(not(windows), linkage = "weak")]
 #[unsafe(no_mangle)]
 extern "C" fn lgammaf128_r(x: f128, sign: &mut i32) -> f128 {
     let (logarithm, of_sign) = (x as f64).ln_gamma();

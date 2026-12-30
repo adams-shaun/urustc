@@ -342,12 +342,14 @@ pub fn use_unsaved_registers(f: &mut Function) -> Result<bool, BadAlloc> {
     Ok(true)
 }
 
-pub fn shrink_wrap(f: &mut Function) -> Result<bool, BadAlloc> {
+/// `movable` tells whether the system's unwinder takes a frame that is not
+/// there from the function's start to its end.
+pub fn shrink_wrap(f: &mut Function, movable: bool) -> Result<bool, BadAlloc> {
     if use_unsaved_registers(f)? {
         return Ok(true);
     }
     let n = f.blocks.len() as u32;
-    if !can_shrink_wrap(f, n) {
+    if !movable || !can_shrink_wrap(f, n) {
         return Ok(false);
     }
     let mut sunk = Vec::new();

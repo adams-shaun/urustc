@@ -90,6 +90,7 @@ impl NamedSections {
             *index = out.add_section_name(name, kind, 1)?;
             let section = &mut out.sections[*index as usize];
             section.elf_note = name.to_bytes().starts_with(b".note");
+            section.named = true;
         }
         Ok(*index)
     }
