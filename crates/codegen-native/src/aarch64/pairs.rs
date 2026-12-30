@@ -215,7 +215,7 @@ fn floating_effects(ins: &Instruction, e: &mut Effects) -> bool {
             e.fp_use = fp(ins.rn);
             true
         }
-        Op::FmovI | Op::MoviD | Op::MoviB => {
+        Op::FmovI | Op::MoviD | Op::MoviB | Op::VMovIS => {
             e.fp_def = fp(ins.rd);
             true
         }
@@ -232,7 +232,14 @@ fn floating_effects(ins: &Instruction, e: &mut Effects) -> bool {
             e.fp_use = fp(ins.rn);
             true
         }
-        Op::FmovSW | Op::FmovDX | Op::VDupXB | Op::Scvtf | Op::Ucvtf | Op::ScvtfW | Op::UcvtfW => {
+        Op::FmovSW
+        | Op::FmovDX
+        | Op::VDupXB
+        | Op::VDupX
+        | Op::Scvtf
+        | Op::Ucvtf
+        | Op::ScvtfW
+        | Op::UcvtfW => {
             e.fp_def = fp(ins.rd);
             e.gp_use = gp(ins.rn, false);
             true

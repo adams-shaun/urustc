@@ -1,0 +1,46 @@
+{
+  "lowir": true,
+  "target": "aarch64-linux-gnu",
+  "units": [
+    "700-constants-in-every-lane.t.1"
+  ],
+  "hosted": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [2, 3],
+    "own_functions": {
+      "low_bytes": {
+        "instructions": 5
+      },
+      "same_byte": {
+        "instructions": 5
+      },
+      "one_byte_of_two": {
+        "instructions": 5
+      },
+      "one_byte_of_four": {
+        "instructions": 5
+      },
+      "ones_around_a_byte": {
+        "instructions": 5
+      },
+      "four_known_lanes": {
+        "instructions": 5
+      },
+      "any_number": {
+        "instructions": 5
+      },
+      "half_empty": {
+        "instructions": 5
+      },
+      "wide_number": {
+        "instructions": 6
+      }
+    }
+  }
+}

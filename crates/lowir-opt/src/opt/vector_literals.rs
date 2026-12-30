@@ -5,6 +5,7 @@ use super::lowir_instruction_h::*;
 use super::lowir_program_h::*;
 use super::lowir_types_h::*;
 use super::passes_h::{FunctionContext, PassFunction};
+use super::target_model_h::is_aarch64;
 use crate::compat::{BadAlloc, vector};
 
 const kDepth: u32 = 4;
@@ -208,6 +209,47 @@ impl<'a, 'ctx> VectorLiterals<'a, 'ctx> {
         data.publish(symbol, &global)?;
         Ok(symbol)
     }
+    /// Whether `inst` copies the lane of a vector that is made of one scalar.
+    fn copies_a_scalar(&self, inst: &Instruction) -> bool {
+        let body = &*self.c.body;
+        let from = inst.ops[0];
+        let def = body.temps.get(from.index as usize).map_or(kNoId, |t| t.def);
+        let scalar = body.instructions.get(def as usize).is_some_and(|def| {
+            def.op == Opcode::Vector && shape_of(VectorOp(def.sub)) == VectorShape::FromScalar
+        });
+        from.is(ValueKind::Temp)
+            && scalar
+            && (VectorOp(inst.sub) == VectorOp::Pshufd || inst.ops[1] == from)
+    }
+    /// Makes instruction `id` of `block`, behind `prev`, the vector with
+    /// `half` in both halves.
+    fn copied_half(
+        &mut self,
+        (block, prev, id): (BlockId, InstId, InstId),
+        half: u64,
+    ) -> Result<(), BadAlloc> {
+        let v128 = Type::scalar(TypeKind::V128);
+        let body = &mut *self.c.body;
+        let bits = integer_value(body, integer_literal(half as i64))?;
+        let inst = body.instructions[id as usize];
+        let mut word = make_instruction(Opcode::Vector, v128);
+        word.sub = VectorOp::Fromi64.0;
+        word.ops[0] = bits;
+        word.location = inst.location;
+        let low = append_instruction(body, word)?;
+        let result = append_temp(body, v128, low)?;
+        body.instructions[low as usize].result = result;
+        insert_after(body, block, prev, low);
+        let mut both = make_instruction(Opcode::Vector, v128);
+        both.sub = VectorOp::Punpcklqdq.0;
+        both.ops[0] = Value::temp(result);
+        both.ops[1] = Value::temp(result);
+        both.result = inst.result;
+        both.next = inst.next;
+        both.location = inst.location;
+        body.instructions[id as usize] = both;
+        Ok(())
+    }
     fn run(&mut self) -> Result<bool, BadAlloc> {
         #[repr(C)]
         #[derive(Clone, Copy)]
@@ -274,6 +316,18 @@ impl<'a, 'ctx> VectorLiterals<'a, 'ctx> {
             }
             let mut changed = false;
             for join in &found {
+                if !self.c.costs.floating_literal_loads {
+                    let inst = (&self.c.body.instructions)[join.inst as usize];
+                    if read[inst.result as usize] != 0
+                        && join.value.low == join.value.high
+                        && join.value.low != 0
+                        && !self.copies_a_scalar(&inst)
+                    {
+                        self.copied_half((join.block, join.prev, join.inst), join.value.low)?;
+                        changed = true;
+                    }
+                    continue;
+                }
                 let symbol =
                     if read[(&self.c.body.instructions)[join.inst as usize].result as usize] == 0
                         || (join.value.low | join.value.high) == 0
@@ -312,8 +366,10 @@ impl<'a, 'ctx> VectorLiterals<'a, 'ctx> {
 pub static LOAD_VECTOR_LITERALS: PassFunction = PassFunction {
     run: load_vector_literals,
 };
+/// Loads vectors of known lanes from memory. Arm64 makes those with two equal
+/// halves of one word instead, often in one instruction.
 pub fn load_vector_literals(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
-    if !context.costs.floating_literal_loads {
+    if !context.costs.floating_literal_loads && !is_aarch64(context.program().target) {
         return Ok(false);
     }
     VectorLiterals::new(context).run()

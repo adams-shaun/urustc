@@ -56,6 +56,8 @@ fn reads_low(ins: &Instruction, reg: u32, bits: u32) -> bool {
         Op::StrH | Op::SturH | Op::StrHReg => bits >= 16 && ins.rn != reg && ins.rd == reg,
         Op::StrW | Op::SturW | Op::StrWReg => bits >= 32 && ins.rn != reg && ins.rd == reg,
         Op::CbzW | Op::CbnzW => bits >= 32,
+        // The lowest set bit of the field is the number of bytes in a lane.
+        Op::VDupX | Op::VDupXB => bits >= 8 << ((ins.op.0 | ins.field) >> 16).trailing_zeros(),
         _ => bits >= 32 && has_words(ins),
     }
 }

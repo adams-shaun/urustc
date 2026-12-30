@@ -1,0 +1,54 @@
+// The LowIR unit has vectors with the same number in each lane, each made in the
+// way that x86-64 needs: a word goes to the lowest lane, and shuffles copy it to
+// the others. On Arm64 `movi`, `mvni` or `dup` fills all the lanes at once.
+#include <stdint.h>
+#include <string.h>
+
+extern "C" {
+void low_bytes(void*, const void*);
+void same_byte(void*, const void*);
+void one_byte_of_two(void*, const void*);
+void one_byte_of_four(void*, const void*);
+void ones_around_a_byte(void*, const void*);
+void four_known_lanes(void*, const void*);
+void wide_number(void*, const void*);
+void any_number(void*, const void*, int);
+void two_halves(void*, const void*);
+void half_empty(void*, const void*);
+}
+
+template <class Lane> bool added(const void* got, const void* from, uint64_t low, uint64_t high) {
+    Lane sums[16 / sizeof(Lane)], first[16 / sizeof(Lane)];
+    memcpy(sums, got, 16);
+    memcpy(first, from, 16);
+    for (unsigned i = 0; i < 16 / sizeof(Lane); ++i)
+        if (sums[i] != Lane(first[i] + (i < 8 / sizeof(Lane) ? low : high))) return false;
+    return true;
+}
+
+int main() {
+    uint8_t from[16], got[16];
+    for (int i = 0; i < 16; ++i) from[i] = 0xa0 + 5 * i;
+    low_bytes(got, from);
+    for (int i = 0; i < 16; ++i)
+        if (got[i] != (i % 2 ? 0 : from[i])) return 1;
+    same_byte(got, from);
+    if (!added<uint8_t>(got, from, 7, 7)) return 2;
+    one_byte_of_two(got, from);
+    if (!added<uint16_t>(got, from, 0x1200, 0x1200)) return 3;
+    one_byte_of_four(got, from);
+    if (!added<uint32_t>(got, from, 0x120000, 0x120000)) return 4;
+    ones_around_a_byte(got, from);
+    if (!added<uint32_t>(got, from, -5, -5)) return 5;
+    four_known_lanes(got, from);
+    if (!added<uint32_t>(got, from, 40, 40)) return 6;
+    wide_number(got, from);
+    if (!added<uint16_t>(got, from, 1000, 1000)) return 7;
+    any_number(got, from, 0x7654321);
+    if (!added<uint16_t>(got, from, 0x4321, 0x4321)) return 8;
+    two_halves(got, from);
+    if (!added<uint64_t>(got, from, 0xff00, 3)) return 9;
+    half_empty(got, from);
+    if (!added<uint64_t>(got, from, 0xff00, 0)) return 10;
+    return 37;
+}

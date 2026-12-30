@@ -22,7 +22,7 @@ impl Selector<'_> {
 
     pub(super) fn vector_combination(&mut self, inst: &Instruction) -> Result<InstId, Error> {
         match VectorOp(inst.sub) {
-            VectorOp::Fromi32 => self.scalar_splat(inst),
+            VectorOp::Fromi32 | VectorOp::Fromi64 => self.integer_splat(inst),
             VectorOp::Tof32 | VectorOp::Tof64 => self.scalar_lane_binary(inst),
             VectorOp::Fromf32 | VectorOp::Fromf64 => {
                 let splat = self.scalar_splat(inst)?;
@@ -497,8 +497,7 @@ impl Selector<'_> {
         Ok(())
     }
 
-    // MOVI can broadcast a single byte in each word. A following multiply
-    // can instead read a broadcast floating value directly by element.
+    // A multiply can read a broadcast value directly by element.
     fn scalar_splat(&mut self, inst: &Instruction) -> Result<InstId, Error> {
         if inst.next == kNoId || self.uses_[inst.result as usize] != 1 {
             return Ok(kNoId);
@@ -517,61 +516,38 @@ impl Selector<'_> {
         }
         let dest = self.vectors_[shuffle.result as usize];
         let dest = if dest == kNoId { 16 } else { dest };
-        if op != VectorOp::Fromi32 {
-            let source = self.fp_operand(
-                inst.ops[0],
-                Type::scalar(if wide { TypeKind::F64 } else { TypeKind::F32 }),
-                16,
-            )?;
-            let splat = Value::temp(shuffle.result);
-            let mul = &body.instructions[if shuffle.next == kNoId {
-                inst.next
-            } else {
-                shuffle.next
-            } as usize];
-            if shuffle.next != kNoId
-                && self.uses_[shuffle.result as usize] == 1
-                && mul.op == Opcode::Vector
-                && VectorOp(mul.sub)
-                    == if wide {
-                        VectorOp::Mulpd
-                    } else {
-                        VectorOp::Mulps
-                    }
-                && (mul.ops[0] == splat) != (mul.ops[1] == splat)
-            {
-                let input = self.vector_value(mul.ops[usize::from(mul.ops[0] == splat)], 17)?;
-                let product = self.vectors_[mul.result as usize];
-                let product = if product == kNoId { 16 } else { product };
-                self.out_
-                    .emit(Op::VFmulElem, product, input, source, u32::from(wide) << 22)?;
-                self.save_vector(product, mul.result)?;
-                return Ok(shuffle.next);
-            }
-            self.out_
-                .emit(if wide { Op::VDupD } else { Op::VDupS }, dest, source, 0, 0)?;
-            self.save_vector(dest, shuffle.result)?;
-            return Ok(inst.next);
-        }
-        if inst.ops[0].is(ValueKind::Integer) {
-            let bits = body.literals[inst.ops[0].index as usize].low as u32;
-            for byte in 0..4 {
-                if bits & !(0xff << (8 * byte)) == 0 {
-                    let imm = bits >> (8 * byte);
-                    self.out_.emit(
-                        Op::VMovIS,
-                        dest,
-                        0,
-                        0,
-                        (1 << 30) | ((imm & 0xe0) << 11) | ((imm & 31) << 5) | (byte << 13),
-                    )?;
-                    self.save_vector(dest, shuffle.result)?;
-                    return Ok(inst.next);
+        let source = self.fp_operand(
+            inst.ops[0],
+            Type::scalar(if wide { TypeKind::F64 } else { TypeKind::F32 }),
+            16,
+        )?;
+        let splat = Value::temp(shuffle.result);
+        let mul = &body.instructions[if shuffle.next == kNoId {
+            inst.next
+        } else {
+            shuffle.next
+        } as usize];
+        if shuffle.next != kNoId
+            && self.uses_[shuffle.result as usize] == 1
+            && mul.op == Opcode::Vector
+            && VectorOp(mul.sub)
+                == if wide {
+                    VectorOp::Mulpd
+                } else {
+                    VectorOp::Mulps
                 }
-            }
+            && (mul.ops[0] == splat) != (mul.ops[1] == splat)
+        {
+            let input = self.vector_value(mul.ops[usize::from(mul.ops[0] == splat)], 17)?;
+            let product = self.vectors_[mul.result as usize];
+            let product = if product == kNoId { 16 } else { product };
+            self.out_
+                .emit(Op::VFmulElem, product, input, source, u32::from(wide) << 22)?;
+            self.save_vector(product, mul.result)?;
+            return Ok(shuffle.next);
         }
-        let reg = self.operand_register(inst.ops[0], Type::scalar(TypeKind::I32), 9)?;
-        self.out_.emit(Op::VDupWS, dest, reg, 0, 0)?;
+        self.out_
+            .emit(if wide { Op::VDupD } else { Op::VDupS }, dest, source, 0, 0)?;
         self.save_vector(dest, shuffle.result)?;
         Ok(inst.next)
     }
@@ -1099,7 +1075,7 @@ impl Selector<'_> {
                     self.out_
                         .emit(Op::FmovFP, dest, source, 0, u32::from(!narrow) << 22)?;
                 }
-            } else {
+            } else if !self.known_low_half(dest, inst.ops[0], narrow)? {
                 let source = self.operand_register(inst.ops[0], r#type, 9)?;
                 let op = if narrow { Op::FmovSW } else { Op::FmovDX };
                 self.out_.emit(op, dest, source, 0, 0)?;

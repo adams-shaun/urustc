@@ -3,7 +3,8 @@ use super::aarch64_selector_h::Selector;
 use super::lowir_instruction_h::{Instruction, Value, kNoId};
 use super::lowir_program_h::FunctionBody;
 use super::lowir_types_h::{
-    BinaryOp, ConvertOp, Opcode, Type, TypeKind, UnaryOp, ValueKind, integer_bits, storage_bytes,
+    BinaryOp, ConvertOp, Opcode, Type, TypeKind, UnaryOp, ValueKind, VectorOp, integer_bits,
+    storage_bytes,
 };
 use crate::compat::{BadAlloc, sort, vector};
 
@@ -71,6 +72,8 @@ fn low_bits(body: &FunctionBody, inst: &Instruction, k: u32, ty: Type) -> bool {
                 && matches!(UnaryOp(inst.sub), UnaryOp::Neg | UnaryOp::BitNot)
         }
         Opcode::Store => inst.r#type == ty && k == 0,
+        // FMOV and DUP take a word register.
+        Opcode::Vector => inst.sub == VectorOp::Fromi32.0 && k == 0 && bits == 32,
         Opcode::Convert => {
             if k != 0 {
                 return false;

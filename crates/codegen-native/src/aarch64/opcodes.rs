@@ -291,7 +291,6 @@ define_opcodes! {
     VShadd = 0x4e200400,
     VUsra = 0x6f001400,
     VMovIS = 0x0f000400,
-    VDupWS = 0x4e040c00,
     VDupS = 0x4e040400,
     VDupD = 0x4e080400,
     VInsH = 0x6e020400,

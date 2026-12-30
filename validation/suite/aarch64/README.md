@@ -356,6 +356,11 @@ sequence and register assignments to meet those budgets.
   makes one whose bytes are all equal, or are each 0 or 255, and a product
   with `0x0101010101010101` is a `DUP` if the other factor is a byte
   (`700-bytes-in-every-lane`).
+- LowIR fills all lanes of a vector in steps, as SSE does: a word goes to the
+  lowest lane, and shuffles copy it. `DUP` does that at once, and `MOVI` or `MVNI`
+  makes the constants that have one byte in each lane beside zeros or ones
+  (`700-constants-in-every-lane`). Lanes that are known one by one are such a
+  constant, too, if the halves agree.
 - The high half of a product of two words is one `UMULH`. A program that has no
   128-bit integers puts it together from four products
   (`700-products-of-two-words`). A constant factor below 2³² leaves two of them.

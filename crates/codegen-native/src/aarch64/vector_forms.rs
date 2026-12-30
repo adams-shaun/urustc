@@ -2,7 +2,7 @@ use super::aarch64_mir_h::Op;
 use super::aarch64_selector_h::Selector;
 use super::allocation_cpp::Error;
 use super::lowir_instruction_h::{InstId, Instruction, Value, kNoId};
-use super::lowir_types_h::{Opcode, TypeKind, ValueKind, VectorOp};
+use super::lowir_types_h::{Opcode, Type, TypeKind, ValueKind, VectorOp};
 
 fn vector_op(inst: &Instruction, op: VectorOp) -> bool {
     inst.op == Opcode::Vector && inst.sub == op.0
@@ -29,6 +29,126 @@ impl Selector<'_> {
         self.out_.emit(Op::LdrD, dest, base, 0, 0)?;
         self.save_vector(dest, made.result)?;
         Ok(load.next)
+    }
+
+    // A word goes to the lowest lane, and shuffles copy it to the others:
+    // `pshufd` lanes of 32 bits, after `pshuflw` those of 16, and `punpcklqdq`
+    // of the vector with itself or `pshufd` the halves. DUP does it at once,
+    // and MOVI and MVNI hold many constants.
+    pub(super) fn integer_splat(&mut self, low: &Instruction) -> Result<InstId, Error> {
+        let body = self.body_;
+        let halves = vector_op(low, VectorOp::Fromi64);
+        // The instruction after `inst` if it is the only one to read `inst`,
+        // as its first operand and `times` times in all.
+        let reader = |inst: &Instruction, op: VectorOp, times: u32| {
+            let next = body.instructions.get(inst.next as usize)?;
+            let read = Value::temp(inst.result);
+            let alone = self.uses_[inst.result as usize] == times;
+            (alone && vector_op(next, op) && next.ops[0] == read).then_some((inst.next, next))
+        };
+        let shuffled = |inst: &Instruction, op: VectorOp, picks: u64| {
+            reader(inst, op, 1).filter(|(_, next)| {
+                let picked = next.ops[2];
+                picked.is(ValueKind::Integer) && body.literals[picked.index as usize].low == picks
+            })
+        };
+        let (bytes, found) = if halves {
+            let joined = reader(low, VectorOp::Punpcklqdq, 2)
+                .filter(|(_, next)| next.ops[1] == Value::temp(low.result));
+            (8, joined.or_else(|| shuffled(low, VectorOp::Pshufd, 0x44)))
+        } else if let Some((_, words)) = shuffled(low, VectorOp::Pshuflw, 0) {
+            (2, shuffled(words, VectorOp::Pshufd, 0))
+        } else {
+            (4, shuffled(low, VectorOp::Pshufd, 0))
+        };
+        let Some((last, splat)) = found else {
+            return Ok(kNoId);
+        };
+        let dest = self.vectors_[splat.result as usize];
+        let dest = if dest == kNoId { 16 } else { dest };
+        if low.ops[0].is(ValueKind::Integer) {
+            let lane = body.literals[low.ops[0].index as usize].low;
+            let bits = match bytes {
+                2 => (lane & 0xffff) * 0x0001_0001_0001_0001,
+                4 => (lane & 0xffff_ffff) * 0x0000_0001_0000_0001,
+                _ => lane,
+            };
+            if !self.vector_halves_immediate(dest, bits)? {
+                // Narrow lanes need less of the constant.
+                let lane = match bits {
+                    _ if bits == (bits & 0xffff) * 0x0001_0001_0001_0001 => 2,
+                    _ if bits == (bits & 0xffff_ffff) * 0x0000_0001_0000_0001 => 4,
+                    _ => 8,
+                };
+                self.constant(9, bits & u64::MAX >> (64 - 8 * lane))?;
+                self.out_.emit(Op::VDupX, dest, 9, 0, lane << 16)?;
+            }
+        } else {
+            let kind = if halves { TypeKind::I64 } else { TypeKind::I32 };
+            let word = self.operand_register(low.ops[0], Type::scalar(kind), 9)?;
+            self.out_.emit(Op::VDupX, dest, word, 0, bytes << 16)?;
+        }
+        self.save_vector(dest, splat.result)?;
+        Ok(last)
+    }
+
+    /// Sets both halves of a vector register to `bits` with one MOVI or MVNI,
+    /// which hold bytes with no or all bits set, the same byte everywhere, or
+    /// one byte of each lane while the others have no or all bits set.
+    pub(super) fn vector_halves_immediate(&mut self, reg: u32, bits: u64) -> Result<bool, Error> {
+        let form =
+            |held: u32, mode: u32| 1 << 30 | mode << 12 | (held >> 5) << 16 | (held & 31) << 5;
+        const NOT: u32 = 1 << 17;
+        let bytes = bits.to_le_bytes();
+        let word = bits as u32;
+        let lanes = |word: u32, not: u32| {
+            // The place of the byte that is held, and whether it is one of
+            // two or of four.
+            let held = |size: u32| {
+                let lane = word & (u32::MAX >> (32 - 8 * size));
+                (0..size).find(|byte| lane & !(0xff << (8 * byte)) == 0)
+            };
+            if word >> 16 == word & 0xffff
+                && let Some(byte) = held(2)
+            {
+                return Some(form(word >> (8 * byte) & 0xff, 8 | byte << 1 | not));
+            }
+            held(4).map(|byte| form(word >> (8 * byte) & 0xff, byte << 1 | not))
+        };
+        let field = if bytes.iter().all(|&byte| byte == 0 || byte == 255) {
+            let each = (bytes.iter().enumerate()).map(|(i, &byte)| u32::from(byte & 1) << i);
+            Some(form(each.sum(), 14 | NOT))
+        } else if bytes == [bytes[0]; 8] {
+            Some(form(u32::from(bytes[0]), 14))
+        } else if bits >> 32 == u64::from(word) {
+            lanes(word, 0).or_else(|| lanes(!word, NOT))
+        } else {
+            None
+        };
+        if let Some(field) = field {
+            self.out_.emit(Op::VMovIS, reg, 0, 0, field)?;
+        }
+        Ok(field.is_some())
+    }
+
+    /// Sets the low half of a vector, or half of that if `narrow`, to the known
+    /// word `value`, and the rest to zero, when one instruction can do it.
+    pub(super) fn known_low_half(
+        &mut self,
+        reg: u32,
+        value: Value,
+        narrow: bool,
+    ) -> Result<bool, Error> {
+        if !value.is(ValueKind::Integer) {
+            return Ok(false);
+        }
+        let bits = self.body_.literals[value.index as usize].low;
+        let kept = if narrow {
+            u64::from(u32::MAX)
+        } else {
+            u64::MAX
+        };
+        Ok(self.vector_immediate(reg, bits & kept)?)
     }
 
     // The low eight bytes of a vector stored by the next instruction are STR D.
