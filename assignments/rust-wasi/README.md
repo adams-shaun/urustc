@@ -60,8 +60,8 @@ by coincidence is the hardest to find, because the program works on Linux:
   `0xffff_ffff`. If the frontend folds constants in a `u64`, cut the result.
 - A slice is two words, so it is as large as a `u64` and passes as well in one. The caller
   puts the words together for that, and the function takes them apart. State
-  [`[shape=u32x2]`](../../validation/suite/lowir/lowir.md#aggregate-layout-facts) on such a
-  parameter, and each word passes on its own. A `u64` has no such shape.
+  `[shape=u32x2]`, an aggregate layout fact of LowIR, on such a parameter, and each word
+  passes on its own. A `u64` has no such shape.
 - If you pass small aggregates between Rust functions in registers, "small" is also a
   number of words. A `String` has three, 12 bytes. In an `i128` it would cross each call
   through shifts of 128 bits, so pass it by address.
