@@ -1,7 +1,7 @@
 # Internal assignment tests
 
-12,418 / 12,418 passed.
+12,423 / 12,423 passed.
 
-Compiler: [`766be12ee`](https://github.com/urustc/urustc/commit/766be12ee87d207f9e4ec55feb3e06a1678d2e06) · [CI report](https://github.com/urustc/urustc/actions/runs/52746431504)
+Compiler: [`b694319b6`](https://github.com/urustc/urustc/commit/b694319b623e849b9a72ef08e038bd536638455e) · [CI report](https://github.com/urustc/urustc/actions/runs/52789999728)
 
 This is the strict `make test-report-nobuild` run with GCC on Ubuntu 26.04. The count covers the required assignment suites on Linux. Optional target features, debug information, macOS and self-host checks have separate CI jobs.
