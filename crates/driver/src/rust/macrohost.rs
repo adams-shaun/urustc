@@ -38,6 +38,18 @@ mod connection {
 
     static SOCKETS: AtomicU32 = AtomicU32::new(0);
 
+    /// A socket's name has 104 bytes on macOS and 108 on Linux, with the zero
+    /// at its end. What follows the folder for temporary files needs up to 40.
+    const LONGEST_BASE: usize = 60;
+
+    /// Where the private folders go: in `folder`, unless its name is too long.
+    fn base_for(folder: PathBuf) -> PathBuf {
+        match folder.as_os_str().len() > LONGEST_BASE {
+            true => PathBuf::from("/tmp"),
+            false => folder,
+        }
+    }
+
     /// Waits for one host. Its folder goes with it.
     pub struct Listener {
         socket: UnixListener,
@@ -54,7 +66,10 @@ mod connection {
 
     impl Folder {
         fn new() -> io::Result<Folder> {
-            let base = std::env::temp_dir();
+            Folder::in_base(base_for(std::env::temp_dir()))
+        }
+
+        fn in_base(base: PathBuf) -> io::Result<Folder> {
             loop {
                 let n = SOCKETS.fetch_add(1, Ordering::Relaxed);
                 let folder = base.join(format!("urustc-host-{}-{n}", std::process::id()));
@@ -91,6 +106,26 @@ mod connection {
     #[cfg(test)]
     pub fn pair() -> io::Result<(Stream, Stream)> {
         Stream::pair()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Build systems can put temporary files far below the root.
+        #[test]
+        fn a_long_folder_for_temporary_files_gives_a_short_socket_name() {
+            let long = std::env::temp_dir().join("sandbox/".repeat(12));
+            for base in [
+                long,
+                PathBuf::from(format!("/{}", "a".repeat(LONGEST_BASE - 1))),
+            ] {
+                let longest = "/urustc-host-4294967295-4294967295/socket".len();
+                assert!(base_for(base).as_os_str().len() + longest < 104);
+            }
+            let short = PathBuf::from("/var/folders/ab/cdefghijklmnopqrstuvwxyz0123456789/T");
+            assert_eq!(base_for(short.clone()), short);
+        }
     }
 }
 
