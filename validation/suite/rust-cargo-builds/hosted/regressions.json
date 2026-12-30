@@ -1419,6 +1419,7 @@
     "pa8/tests/hosted-include-one-expression.json",
     "pa8/tests/hosted-macro-use-names.json",
     "pa8/tests/hosted-macros-after-module-attributes.json",
+    "pa8/tests/hosted-private-names.json",
     "pa8/tests/hosted-statics-of-opaque-macros.json",
     "pa9/tests/hosted-borrowed-operator-values.json",
     "pa9/tests/hosted-control-that-left.json",

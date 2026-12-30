@@ -2671,12 +2671,21 @@ impl Session<'_> {
                 }
             }
         } else {
-            // A macro the module may not name is not there.
-            let found = (self.path_lookup(p, &segments, &mut blocked))
-                .filter(|&(_, access)| self.c.krate.accessible(access, p.ctx.module))
+            // A macro the module may not name is not there. What an opaque
+            // `macro` body wrote of the path is seen from its definition.
+            let state = self.state();
+            let [first, last] = [0, segments.len() - 1]
+                .map(|at| state.def_site_module(p.ctx.file, segments[at].0.lo));
+            let start = match first {
+                Some(module) => (module, self.c.krate.modules[module as usize].scope),
+                None => (p.ctx.module, p.ctx.scope),
+            };
+            let from = last.unwrap_or(p.ctx.module);
+            let found = self
+                .module_path_macro(p.ctx.file, start.0, start.1, &segments, &mut blocked)
+                .filter(|&(_, access)| self.c.krate.accessible(access, from))
                 .map(|(mac, _)| mac);
             if let Some(mac) = found {
-                let start = (p.ctx.module, p.ctx.scope);
                 self.check_export_path((p.ctx.file, p.ctx.lint), start, (false, &segments), mac);
             }
             found
@@ -3082,15 +3091,6 @@ impl Session<'_> {
         }
         let def = k.ensure_option_env();
         Some((self.macro_of_def(def)?, names::PUBLIC))
-    }
-
-    fn path_lookup(
-        &mut self,
-        p: &Pending,
-        segments: &[(Span, bool)],
-        blocked: &mut bool,
-    ) -> Option<(u32, u32)> {
-        self.module_path_macro(p.ctx.file, p.ctx.module, p.ctx.scope, segments, blocked)
     }
 
     // ----- expansion ----------------------------------------------------

@@ -353,6 +353,21 @@ impl Resolver<'_> {
         self.pa8?.procedural_def_site(file, offset)
     }
 
+    /// Whether the name at `offset`, of a `binding` that the module of `ctx`
+    /// may not name, is that of an opaque `macro`'s body whose definition may.
+    /// What the whole path names, `last`, must be in the module's reach by
+    /// itself, as rustc has it for each type, function and static that an
+    /// expansion leaves.
+    #[cold]
+    fn seen_from_macro(&self, ctx: Ctx, offset: u32, binding: &Binding, last: bool) -> bool {
+        let Some(module) = self.def_site_module(ctx.file, offset) else {
+            return false;
+        };
+        let def = self.k.defs[binding.def as usize];
+        self.k.accessible(binding.access, module)
+            && (!last || def.kind == DefKind::Const || self.k.accessible(def.access, ctx.module))
+    }
+
     /// The defining module of the opaque `macro` whose body wrote the
     /// token at `offset`, if one did.
     fn def_site_module(&self, file: u32, offset: u32) -> Option<u32> {
@@ -2697,7 +2712,9 @@ impl Resolver<'_> {
                 .filter(|b| !self.k.hides_member(b.def, context));
             match found {
                 Some(binding) => {
-                    if !self.k.accessible(binding.access, ctx.module) {
+                    if !self.k.accessible(binding.access, ctx.module)
+                        && !self.seen_from_macro(ctx, span.lo, &binding, last)
+                    {
                         return Err(Failure::Private(seg_ns, name));
                     }
                     if self.is_disputed(ctx, span.lo, &binding, name) {
