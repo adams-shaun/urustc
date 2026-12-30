@@ -1110,6 +1110,19 @@ the last place are parts of one slot. The two copies through a slot in between
 cannot become one, since the ends of a `copyobj` must not overlap. That no
 address of a slot gets out says nothing about a copy from the slot itself.
 
+In `827-wasm-result-staging-and-nrvo` (`tests/regression/o3`), what `produce`
+wrote goes through a second slot. One arm hands on all of it and then changes a
+field. The other hands on the part with the error. As long as nothing has written
+the first slot or the second one, read the first instead, also where the second
+is used on both arms. When it is only written, its writes go. Then `produce` can
+write the caller's result right away: on every way out, the result has its bytes
+at the same places.
+
+In `828-a-word-behind-an-index` (`tests/regression/o3`), the other arm writes the
+result or reads the slot at an index between the new tag and the copy of the
+rest. Follow an address back to its object also if you don't know the place in
+it, and leave the copies here. If you stop on the way, it can be any object.
+
 In `777-what-range-a-number-is-in` (`tests/regression/o3`), an index needs no
 test because of what it was computed from. Keep the least and the greatest value
 that a number can have beside its known bits, since neither says all: a rest of

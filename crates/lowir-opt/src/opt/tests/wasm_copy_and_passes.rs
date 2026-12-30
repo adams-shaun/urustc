@@ -1,4 +1,9 @@
-use super::optimize_at_level;
+use super::{optimize_at_level, parse_program};
+use crate::compat::byte_string::ByteString;
+use crate::copy_coalescing_cpp::COALESCE_COPIES;
+use crate::lowir_text_writer_cpp::write_program;
+use crate::optimizer_h::OptimizerStats;
+use crate::passes_h::with_function_context;
 
 #[test]
 fn wasm_forwards_multi_use_staging_slot_and_removes_write_only_slot() {
@@ -184,4 +189,37 @@ function @entry_copy_and_sink(%p : ptr [alias=readonly, object_bytes=32], %cond 
         !output.contains("slot $"),
         "expected local snapshot slot to disappear on wasm32:\n{output}"
     );
+}
+
+/// The last read of `$stage` is behind more steps than the search for an
+/// address takes, so the writes to the slot have to stay.
+#[test]
+fn a_slot_read_behind_many_steps_is_not_write_only() {
+    let steps: String = (1..=9)
+        .map(|k| format!("    %p{k} = index inbounds u8 %p{}, 4\n", k - 1))
+        .collect();
+    let mut program = parse_program(&format!(
+        "
+function @far(%from : ptr) -> i32 {{
+  slot $stage : obj<64x4>
+  slot $other : obj<64x4>
+  block ^entry:
+    copyobj 64x4 %from, $stage
+    copyobj 64x4 $stage, $other
+    %p0 = addr $stage
+{steps}    %far = load i32 %p9
+    %near = load i32 $other
+    %r = binary add i32 %far, %near
+    return i32 %r
+}}"
+    ));
+    let mut stats = OptimizerStats::default();
+    with_function_context(&mut program, 0, &mut stats, 3, |c| {
+        (COALESCE_COPIES.run)(c).unwrap();
+    });
+    let mut text = ByteString::new();
+    write_program(&program, &mut text).unwrap();
+    let text = String::from_utf8_lossy(text.as_bytes());
+    assert!(text.contains("copyobj 64x4 %from, $other"), "{text}");
+    assert!(text.contains("copyobj 64x4 %from, $stage"), "{text}");
 }

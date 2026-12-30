@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+count(copyobj) == 0 in @handed_on
+count(copyobj) == 2 in @written_behind_an_index
+count(copyobj) == 2 in @read_behind_an_index

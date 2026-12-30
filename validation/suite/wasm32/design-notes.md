@@ -143,6 +143,14 @@ Other tests a native table needs are part of the instruction here: `br_table`
 goes to its last entry for every index outside. Test the range before it only
 for an `i64` selector, whose high half the table does not see, and not even
 then if the default is unreachable (`600-switch-over-every-value`).
+A switch with two targets needs no table if its cases lie within 64 values. Shift a
+constant, which has a bit for each value, by the selector and test the lowest bit.
+A shift counts modulo the width, so the range needs its test here
+(`601-bitmask-switch-and-byteswap`).
+
+A frame whose size is known needs one local for its address, since the stack
+pointer before it is that plus the size. Compare the address with the end of the
+stack before the function writes to it (`602-fixed-frame-and-result-nrvo`).
 
 Do not widen or speculate a load solely because a host CPU tolerates it. A new
 out-of-bounds access may trap. Preserve volatile effects and the distinction

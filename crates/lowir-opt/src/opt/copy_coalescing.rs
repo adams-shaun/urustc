@@ -66,32 +66,43 @@ fn rooted(body: &FunctionBody, mut v: Value) -> Option<Rooted> {
     None
 }
 /// Strips constant and dynamic address projections to reach an allocation base.
-fn pointer_base(body: &FunctionBody, mut v: Value) -> Value {
+fn pointer_base(body: &FunctionBody, v: Value) -> Value {
+    walk_to_base(body, v).0
+}
+/// What eight steps lead to from the address `v`, and whether it is the base.
+fn walk_to_base(body: &FunctionBody, mut v: Value) -> (Value, bool) {
     let instructions = InstructionWindow::new(body);
-    for _step in 0..8 {
+    let mut steps = 0;
+    loop {
         if !v.is(ValueKind::Temp) || v.index < body.parameter_count {
-            return v;
+            return (v, true);
         }
         let Some(def) = instructions.link(body.temps[v.index as usize].def) else {
-            return v;
+            return (v, true);
         };
-        if def.op == Opcode::Addr
-            || def.op == Opcode::Index
-            || (def.op == Opcode::Copy && def.r#type.is_pointer())
+        if def.op != Opcode::Addr
+            && def.op != Opcode::Index
+            && (def.op != Opcode::Copy || !def.r#type.is_pointer())
         {
-            v = def.ops[0];
-        } else {
-            return v;
+            return (v, true);
         }
+        if steps == 8 {
+            return (v, false);
+        }
+        steps += 1;
+        v = def.ops[0];
     }
-    v
 }
 /// Whether `address` is not made from the address of `slot`, which has not
 /// escaped.
 fn points_elsewhere(body: &FunctionBody, address: Value, slot: Value) -> bool {
-    let base = pointer_base(body, address);
-    // The search gives up on a long chain, and more steps may lead to the slot.
-    base != slot && pointer_base(body, base) == base
+    known_base(body, address).is_some_and(|base| base != slot)
+}
+/// The [`pointer_base`] of `v`, unless the search gave up on a long chain, where
+/// more steps may lead to a slot.
+fn known_base(body: &FunctionBody, v: Value) -> Option<Value> {
+    let (base, found) = walk_to_base(body, v);
+    found.then_some(base)
 }
 /// The symbol whose storage an object copy reads from its start.
 fn copied_symbol(body: &FunctionBody, copy: &Instruction) -> Option<Value> {
@@ -191,6 +202,8 @@ struct CopyCoalescing<'a, 'ctx> {
     copies: bool,
     pending: Vec<Pending>,
     merges: u32,
+    /// Whether a copy reads the original of a slot that has other uses.
+    shared_forwarded: bool,
     changed: bool,
 }
 impl HeldBody for CopyCoalescing<'_, '_> {
@@ -216,6 +229,7 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
             pending: Vec::new(),
             copies: false,
             merges: 0,
+            shared_forwarded: false,
             changed: false,
         }
     }
@@ -584,6 +598,8 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                         self.dead[copy_id as usize] = 1;
                         self.pending.remove(waiting);
                         removed = true;
+                    } else {
+                        self.shared_forwarded = true;
                     }
                     stores_removed(self.c.stats);
                     changed = true;
@@ -1613,7 +1629,7 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                 let changed = self.forward_copies(block);
                 forwarded = crate::compat::cpp_try!(changed) || forwarded;
             }
-            if self.c.level >= 3 && forwarded && !self.c.body.slots.is_empty() {
+            if self.shared_forwarded {
                 forwarded = crate::compat::cpp_try!(self.remove_write_only_slots()) || forwarded;
             }
         }
@@ -1652,6 +1668,8 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
         vector::assign(&mut read, slots, 0u8)?;
         let mut has_write = Vec::new();
         vector::assign(&mut has_write, slots, 0u8)?;
+        // A read by an address whose slot is not found could be of any.
+        let mut lost = false;
         let b = &*self.c.body;
         for &block in &b.layout {
             let mut i = b.blocks[block as usize].first;
@@ -1664,10 +1682,12 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                     let Ok(()) = for_each_operand_const(b, inst, |v| -> Result<(), Infallible> {
                         let k = at;
                         at = at.wrapping_add(1);
-                        if let Some(r) = rooted(b, *v)
-                            && r.root.is(ValueKind::Slot)
+                        let base = known_base(b, *v);
+                        lost = lost || base.is_none();
+                        if let Some(base) = base
+                            && base.is(ValueKind::Slot)
                         {
-                            let s = r.root.index as usize;
+                            let s = base.index as usize;
                             let write_dest = (inst.flags & IF_VOLATILE.0 == 0)
                                 && ((inst.op == Opcode::Store && k == 1)
                                     || (inst.op == Opcode::CopyObject && k == 1)
@@ -1691,7 +1711,7 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                 break;
             }
         }
-        if !any_dead {
+        if !any_dead || lost {
             return Ok(false);
         }
         let mut changed = false;
@@ -1924,19 +1944,16 @@ fn return_sub_copy(
         if !matches!(inst.op, Opcode::Addr | Opcode::Index)
             && !(inst.op == Opcode::Copy && inst.r#type.is_pointer())
         {
-            let mut touches_slot = false;
-            let mut touches_result = false;
+            // Also at an index that only the program knows.
+            let (mut touches_slot, mut touches_result, mut lost) = (false, false, false);
             let Ok(()) = for_each_operand_const(b, inst, |v| -> Result<(), Infallible> {
-                if let Some(r) = rooted(b, *v) {
-                    if r.root.is(ValueKind::Slot) && r.root.index == slot {
-                        touches_slot = true;
-                    } else if r.root == result {
-                        touches_result = true;
-                    }
-                }
+                let base = known_base(b, *v);
+                lost = lost || base.is_none();
+                touches_slot = touches_slot || base == Some(Value::slot(slot));
+                touches_result = touches_result || base == Some(result);
                 Ok(())
             });
-            if saw_result && touches_slot {
+            if lost || saw_result && touches_slot {
                 return None;
             }
             if touches_result {
