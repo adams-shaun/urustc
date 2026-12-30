@@ -943,6 +943,12 @@ of parts that share a bit is no such union (`twice`), and neither are parts that
 moved by different distances (`packed`) or bits that a signed shift copied
 (`signed`).
 
+In `823-parts-set-one-by-one` (`tests/regression/o2`), a struct in one number gets
+its fields one after the other. Each step clears some bits and sets them again.
+Look at all the steps together: one `and` and one `or` do it, and no bit of the old
+number is left in `all_of_them`. A bit that two steps set has the later value. In
+`read_between` the number is read halfway, so its first part has to stay.
+
 In `809-a-sum-in-place-of-its-parts` (`tests/regression/o2`), a loop has a call,
 and a value from outside takes a register that the call preserves, or a place on
 the stack. A cheap operation on such values usually stays in the loop. If it is

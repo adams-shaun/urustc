@@ -1584,7 +1584,9 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             Opcode::Compare => self.compare_with_multiple(block, prev, id)?,
             Opcode::Select => self.round_up_quotient(block, prev, id)?,
             Opcode::Binary => {
-                self.simplify_masked_sum(block, prev, id)? || self.join_fields(block, prev, id)?
+                self.simplify_masked_sum(block, prev, id)?
+                    || self.join_fields(block, prev, id)?
+                    || self.set_parts_at_once(block, prev, id)?
             }
             _ => false,
         };

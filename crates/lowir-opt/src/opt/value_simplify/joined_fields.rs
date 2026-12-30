@@ -129,6 +129,60 @@ impl Simplifier<'_, '_> {
         Ok(true)
     }
 
+    /// Sets several parts of a word at once if the `or` `id` sets the last of
+    /// them: `(x & !0xff | 1) & !0xff00 | 0x200` is `x & !0xffff | 0x201`. No bit
+    /// of `x` is left when all its parts are set, as of a small array.
+    pub(super) fn set_parts_at_once(
+        &mut self,
+        block: BlockId,
+        prev: &mut InstId,
+        id: InstId,
+    ) -> Result<bool, BadAlloc> {
+        let root = self.inst(id);
+        let (ty, last, by) = (root.r#type, root.ops[0], root.ops[1]);
+        let is_step = |v: Value, op: BinaryOp| {
+            (v.is(ValueKind::Temp) && self.uses.get(v.index as usize) == Some(&1))
+                .then(|| self.producer_view(v))?
+                .filter(|def| def.op == Opcode::Binary && BinaryOp(def.sub) == op)
+                .filter(|def| def.ops[1].is(ValueKind::Integer))
+        };
+        if BinaryOp(root.sub) != BinaryOp::Or
+            || !by.is(ValueKind::Integer)
+            || self.c.level < 2
+            || is_step(last, BinaryOp::And)
+                .and_then(|cleared| is_step(cleared.ops[0], BinaryOp::Or))
+                .is_none()
+        {
+            return Ok(false);
+        }
+        let (Some(most), Some(field)) = (most_of(ty), self.field_of(last, ty, DEPTH)) else {
+            return Ok(false);
+        };
+        let set = field.set | self.body().literals[by.index as usize].low & most;
+        let kept = field.kept & !set;
+        let from = self.body().temps[field.value.index as usize].r#type;
+        let value = if kept == 0 {
+            self.integer_of(ty, set)?
+        } else if field.up == 0 && from.kind() == ty.kind() && field.made_by > 2 {
+            let mask = self.integer_of(ty, kept)?;
+            self.binary_before(block, prev, id, BinaryOp::And, [field.value, mask])?
+        } else {
+            return Ok(false);
+        };
+        let by = self.integer_of(ty, set)?;
+        let slot = self.inst_mut(id);
+        slot.ops = [value, by, Value::none()];
+        if kept == 0 {
+            slot.op = Opcode::Copy;
+            slot.sub = 0;
+            slot.flags = 0;
+            slot.immediate = 0;
+            slot.ops[1] = Value::none();
+        }
+        self.count_reader(last, value);
+        Ok(true)
+    }
+
     /// Whether `v` is made as a field is. Most sums are of something else.
     fn may_be_field(&self, v: Value) -> bool {
         v.is(ValueKind::Temp)

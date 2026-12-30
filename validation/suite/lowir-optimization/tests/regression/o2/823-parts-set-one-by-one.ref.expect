@@ -1,0 +1,8 @@
+# explicit-outcomes
+
+count(binary and) == 1 in @two_of_four
+count(binary or) == 1 in @two_of_four
+none(binary) in @all_of_them
+count(binary and) == 1 in @over_each_other
+count(binary or) == 1 in @over_each_other
+count(binary and) == 2 in @read_between

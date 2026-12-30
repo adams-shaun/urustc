@@ -1,0 +1,46 @@
+global @seen : i32 = zero
+
+function @two_of_four(%old : i32) -> i32 [no_inline=yes] {
+  block ^entry:
+    %t1 = binary and i32 %old, -65536
+    %d = binary or i32 %t1, 2311
+    return i32 %d
+}
+function @all_of_them(%old : i32) -> i32 [no_inline=yes] {
+  block ^entry:
+    return i32 1450709556
+}
+function @over_each_other(%old : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %t1 = binary and i64 %old, -4096
+    %d = binary or i64 %t1, 3841
+    return i64 %d
+}
+function @read_between(%old : i32, %to : ptr) -> i32 [no_inline=yes] {
+  block ^entry:
+    %a = binary and i32 %old, -256
+    %b = binary or i32 %a, 7
+    store i32 %b, %to
+    %c = binary and i32 %b, -65281
+    %d = binary or i32 %c, 2304
+    return i32 %d
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %one = call i32 @two_of_four(-1)
+    %two = call i32 @all_of_them(-1)
+    %three = call i64 @over_each_other(-1)
+    %four = call i32 @read_between(-1, @seen)
+    %seen = load i32 @seen
+    %t6 = cmp eq i32 %one, -63225
+    %a = select i32 %t6, 0, 1
+    %t8 = cmp eq i32 %two, 1450709556
+    %b = select i32 %t8, %a, 2
+    %t10 = cmp eq i64 %three, -255
+    %c = select i32 %t10, %b, 3
+    %t12 = cmp eq i32 %four, -63225
+    %d = select i32 %t12, %c, 4
+    %t14 = cmp eq i32 %seen, -249
+    %e = select i32 %t14, %d, 5
+    return i32 %e
+}
