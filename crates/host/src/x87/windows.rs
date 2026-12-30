@@ -77,7 +77,6 @@ fn format(buffer: &mut [u8; 64], format: &CStr, value: LongDouble) -> usize {
 
 pub fn format_extended(buffer: &mut [u8; 64], value: LongDouble, kind: ExtendedFormat) -> usize {
     match kind {
-        ExtendedFormat::Hex => format(buffer, c"%La", value),
         ExtendedFormat::Decimal20 => format(buffer, c"%.20Lg", value),
         ExtendedFormat::Decimal21 => format(buffer, c"%.21Lg", value),
     }

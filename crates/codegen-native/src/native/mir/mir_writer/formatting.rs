@@ -5,7 +5,7 @@ use crate::compat::stdio;
 use crate::file_handle_h::FileHandle;
 use crate::ir_symbol_model_h::{GSM_DEFAULT, spelling_GlobalStorageMode};
 use crate::lowir_instruction_h::{Constant, Literal, SymbolId, kNoId};
-use crate::lowir_literals_h::{append_float_literal, float_value};
+use crate::lowir_literals_h::float_value;
 use crate::lowir_program_h::Program;
 use crate::lowir_types_h::*;
 use crate::mir_h::sigil;
@@ -70,9 +70,6 @@ pub fn append_mir_float(
     high: u64,
 ) -> Result<(), StringError> {
     let bits = Literal { low, high };
-    if LongDouble::PRECISION == 53 && kind == TypeKind::F80 {
-        return append_float_literal(out, kind, &bits, false, false);
-    }
     let value = crate::compat::cpp_try!(float_value(kind, &bits));
     if value.compare(value).is_none() {
         if value.is_sign_negative() {

@@ -3,7 +3,7 @@
 //! a single Q register. Keep all register transfers within this boundary.
 
 pub use super::host_float::{
-    DoubleFormat as ExtendedFormat, format_payload, scan_double_with_end as scan_double_value,
+    ExtendedFormat, format_payload, scan_double_with_end as scan_double_value,
     scan_float_with_end as scan_float_value,
 };
 use std::arch::asm;
@@ -117,10 +117,6 @@ pub fn scan_long_double(text: &CStr) -> (Quad, usize) {
     (value, end.addr() - text.as_ptr().addr())
 }
 
-pub fn format_double_hex(buffer: &mut [u8; 64], value: f64) -> usize {
-    super::host_float::format_double(buffer, value, ExtendedFormat::Hex)
-}
-
 fn render(buffer: &mut [u8; 64], value: Quad, format: &CStr, digits: c_int) -> usize {
     let len: usize;
     // SAFETY: these private formats take one long double (q0) and optionally
@@ -138,7 +134,6 @@ fn render(buffer: &mut [u8; 64], value: Quad, format: &CStr, digits: c_int) -> u
 
 pub fn format_extended(buffer: &mut [u8; 64], value: Quad, format: ExtendedFormat) -> usize {
     let fmt = match format {
-        ExtendedFormat::Hex => c"%La",
         ExtendedFormat::Decimal20 => c"%.20Lg",
         ExtendedFormat::Decimal21 => c"%.21Lg",
     };

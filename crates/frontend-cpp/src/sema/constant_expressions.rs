@@ -237,9 +237,6 @@ fn UnsupportedFloatingConstant(r#type: &Type) -> Option<&'static std::ffi::CStr>
         r#type.unqualified_type().fundamental,
         r#type.layout_flags.target(),
     );
-    if LongDouble::PRECISION == 53 && kind == FundamentalType::LongDouble {
-        return Some(c"an x87 constant requires a wider host floating representation");
-    }
     if matches!(
         kind,
         FundamentalType::Float
@@ -484,17 +481,7 @@ impl<'e, 'a> ConstantInterpreter<'e, 'a> {
                 target_os = "wasi",
                 all(target_arch = "aarch64", target_os = "linux")
             )))]
-            _ => {
-                if LongDouble::PRECISION == 53 {
-                    return Ok(self.fail(
-                        location,
-                        Message::new(
-                            c"x87 arithmetic requires a wider host floating representation",
-                        ),
-                    ));
-                }
-                FloatingStep::<LongDouble>(op, left, right, out)
-            }
+            _ => FloatingStep::<LongDouble>(op, left, right, out),
         };
         Ok(defined
             || self.fail(

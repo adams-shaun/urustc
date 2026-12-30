@@ -1,0 +1,128 @@
+global @one : f80 [storage=readonly, binding=internal, object=_ZL3one] = 1L
+global @third : f80 [storage=readonly, binding=internal, object=_ZL5third] = 0.33333333333333333334L
+global @values [binding=strong] = {
+  f80 2L
+  i64 -9223372036854775808
+  u16 16384
+  zero 6
+  f80 -0.33333333333333333334L
+  i64 -6148914691236517205
+  u16 49149
+  zero 6
+  f80 0x0.0003p-16385L
+  i64 52776558133248
+  u16 0
+  zero 6
+  f80 1.189731495357231765e+4932L
+  i64 -1
+  u16 32766
+  zero 6
+}
+
+function @main() -> i32 [role=entry, binding=strong, keep_alias=yes] {
+  slot $__idx1 : i32
+  slot $value : ptr
+  slot $bytes : ptr
+  slot $i : i32
+  slot $expected : u32
+  slot $cond__1 : i64
+
+  block ^entry:
+    store typed i32 0, $__idx1
+    jump ^for_cond_1
+
+  block ^for_cond_1:
+    %t1 = load typed i32 $__idx1
+    %t2 = cmp lt i32 %t1, 4
+    branch %t2, ^for_body_2, ^for_end_4
+
+  block ^for_body_2:
+    %t3 = addr @values
+    %t4 = load typed i32 $__idx1
+    %t5 = convert sext i64 i32 %t4
+    %t6 = binary mul i64 %t5, 32
+    %t7 = index inbounds i8 [projection=array_element] %t3, %t6
+    store typed ptr %t7, $value
+    %t8 = load typed ptr $value
+    %t9 = index inbounds i8 [projection=field] %t8, 0
+    store typed ptr %t9, $bytes
+    store typed i32 0, $i
+    jump ^for_cond_5
+
+  block ^for_cond_5:
+    %t10 = load typed i32 $i
+    %t11 = cmp lt i32 %t10, 10
+    branch %t11, ^for_body_6, ^for_end_8
+
+  block ^for_body_6:
+    %t12 = load typed i32 $i
+    %t13 = cmp lt i32 %t12, 8
+    branch %t13, ^cond_then_9, ^cond_else_10
+
+  block ^cond_then_9:
+    %t14 = load typed ptr $value
+    %t15 = index inbounds i8 [projection=field] %t14, 16
+    %t16 = load typed i64 %t15
+    %t17 = load typed i32 $i
+    %t18 = binary mul nowrap i32 8, %t17
+    %t19 = convert sext i64 i32 %t18
+    %t20 = binary ushr i64 %t16, %t19
+    store typed i64 %t20, $cond__1
+    jump ^cond_end_11
+
+  block ^cond_else_10:
+    %t21 = load typed ptr $value
+    %t22 = index inbounds i8 [projection=field] %t21, 24
+    %t23 = load typed u16 %t22
+    %t24 = load typed i32 $i
+    %t25 = binary sub nowrap i32 %t24, 8
+    %t26 = binary mul nowrap i32 8, %t25
+    %t27 = convert zext i32 u16 %t23
+    %t28 = binary shr i32 %t27, %t26
+    %t29 = convert sext i64 i32 %t28
+    store typed i64 %t29, $cond__1
+    jump ^cond_end_11
+
+  block ^cond_end_11:
+    %t30 = load typed i64 $cond__1
+    %t31 = convert trunc u32 i64 %t30
+    store typed u32 %t31, $expected
+    %t32 = load typed ptr $bytes
+    %t33 = load typed i32 $i
+    %t34 = index inbounds u8 [projection=array_element] %t32, %t33
+    %t35 = load u8 %t34
+    %t36 = load typed u32 $expected
+    %t37 = binary and u32 %t36, 255
+    %t38 = convert zext u32 u8 %t35
+    %t39 = cmp ne u32 %t38, %t37
+    branch %t39, ^if_then_12, ^if_else_13
+
+  block ^if_then_12:
+    %t40 = load typed i32 $i
+    %t41 = binary add nowrap i32 1, %t40
+    return i32 %t41
+
+  block ^if_else_13:
+    jump ^if_end_14
+
+  block ^if_end_14:
+    jump ^for_iter_7
+
+  block ^for_iter_7:
+    %t42 = load typed i32 $i
+    %t43 = binary add nowrap i32 %t42, 1
+    store typed i32 %t43, $i
+    jump ^for_cond_5
+
+  block ^for_end_8:
+    jump ^for_iter_3
+
+  block ^for_iter_3:
+    %t44 = load typed i32 $__idx1
+    %t45 = binary add nowrap i32 %t44, 1
+    store typed i32 %t45, $__idx1
+    jump ^for_cond_1
+
+  block ^for_end_4:
+    return i32 0
+}

@@ -774,14 +774,8 @@ fn float_input_accepts_text_as_specified() {
             .extract_long_double()
             .map(|value| value.words())
     };
-    // The largest number: `long double` is no more than `double` on Arm Macs.
-    let (digits, exponent) = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        (u64::MAX << 11, 0x43fe)
-    } else {
-        (u64::MAX, 0x7ffe)
-    };
-    assert_eq!(long(b"1e5000"), Some((digits, exponent)));
-    assert_eq!(long(b"-1e5000"), Some((digits, exponent | 0x8000)));
+    assert_eq!(long(b"1e5000"), Some((u64::MAX, 0x7ffe)));
+    assert_eq!(long(b"-1e5000"), Some((u64::MAX, 0xfffe)));
     assert_eq!(long(b"2.5"), Some((0xa000_0000_0000_0000, 0x4000)));
     assert_eq!(long(b"-1"), Some((1 << 63, 0xbfff)));
     assert_eq!(long(b"1e"), Some((0, 0)));

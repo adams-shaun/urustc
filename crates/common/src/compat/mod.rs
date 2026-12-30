@@ -116,18 +116,23 @@ pub mod long_double;
 #[path = "long_double_binary128.rs"]
 pub mod long_double;
 #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
-#[path = "long_double_binary64.rs"]
+#[path = "long_double_extended80.rs"]
 pub mod long_double;
+/// Compared with the x87 unit and Linux's C library. Others compute the sine of
+/// a great value less exactly, and have other forms of a NaN.
+#[cfg(all(test, target_arch = "x86_64", target_os = "linux"))]
+#[path = "long_double_extended80.rs"]
+pub mod long_double_extended80;
 
-// On the SysV host these are just the ten stored bytes. Other hosts keep
-// their original target-specific conversions and allocation errors.
+// With the format of x86-64 these are just the ten stored bytes. Other hosts
+// keep their original target-specific conversions and allocation errors.
 #[inline]
 pub fn load_extended80(low: u64, high: u16) -> Result<long_double::LongDouble, BadAlloc> {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_vendor = "apple"))]
     {
         Ok(long_double::LongDouble::from_words(low, high))
     }
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(any(target_arch = "x86_64", target_vendor = "apple")))]
     {
         long_double::LongDouble::load_extended80(low, high)
     }
@@ -135,11 +140,11 @@ pub fn load_extended80(low: u64, high: u16) -> Result<long_double::LongDouble, B
 
 #[inline]
 pub fn store_extended80(value: long_double::LongDouble) -> Result<(u64, u16), BadAlloc> {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_vendor = "apple"))]
     {
         Ok(value.words())
     }
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(any(target_arch = "x86_64", target_vendor = "apple")))]
     {
         value.store_extended80()
     }

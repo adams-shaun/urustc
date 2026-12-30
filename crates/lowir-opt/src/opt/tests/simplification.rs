@@ -71,7 +71,7 @@ function @choice(%x : i32) -> i64 {
 }
 
 /// Both numbers lie just above the middle of two `f32`, and lose that with a
-/// step through an `f64`, which is all that an Arm Mac has for `long double`.
+/// step through an `f64`.
 #[test]
 fn a_known_integer_is_rounded_once() {
     for (op, integer, rounded) in [

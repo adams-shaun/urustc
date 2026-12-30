@@ -4,9 +4,7 @@ use super::BadAlloc;
 use crate::binary128_h::Bits;
 use crate::extended_float_h::{LoadExtended80, StoreExtended80};
 use abi::Quad;
-pub use abi::{
-    ExtendedFormat, format_double_hex, format_payload, scan_double_value, scan_float_value,
-};
+pub use abi::{ExtendedFormat, format_payload, scan_double_value, scan_float_value};
 use std::cmp::Ordering;
 use std::ffi::{CStr, c_int};
 #[cfg(target_os = "linux")]

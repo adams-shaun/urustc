@@ -3,7 +3,6 @@ use std::alloc::Layout;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering::SeqCst};
 use urc_driver::compat::probe_allocator::{AllocationPolicy, ProbeAllocator};
-use urc_driver::extended_float_h::{LoadExtended80Binary64, StoreExtended80Binary64};
 use urc_driver::interchange_float_h::*;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -73,23 +72,6 @@ fn main() -> std::io::Result<()> {
         ACTIVE.store(true, SeqCst);
         let result = match mode {
             0 => ScanInterchangeValue(text, length, f, &mut low, &mut high),
-            2 => {
-                let mut bytes = [0; 16];
-                bytes[..8].copy_from_slice(&ml.to_ne_bytes());
-                bytes[8..].copy_from_slice(&mh.to_ne_bytes());
-                LoadExtended80Binary64(&bytes).map(|value| {
-                    low = value.to_bits();
-                    high = 0;
-                    true
-                })
-            }
-            3 => {
-                let mut bytes = [0; 16];
-                StoreExtended80Binary64(f64::from_bits(ml), &mut bytes);
-                low = u64::from_ne_bytes(bytes[..8].try_into().unwrap());
-                high = u64::from_ne_bytes(bytes[8..].try_into().unwrap());
-                Ok(true)
-            }
             4 => RoundInterchangeValue(negative, ml, mh, exp, &kExtended80, &mut low, &mut high),
             _ => RoundInterchangeValue(negative, ml, mh, exp, f, &mut low, &mut high),
         };

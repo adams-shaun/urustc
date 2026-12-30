@@ -466,9 +466,6 @@ pub fn fold_binary(
     b: &Constant,
     out: &mut Constant,
 ) -> Result<bool, BadAlloc> {
-    if LongDouble::PRECISION == 53 && r#type.kind() == TypeKind::F80 {
-        return Ok(false);
-    }
     if r#type.is_float() {
         return fold_float_binary(
             op,
@@ -540,9 +537,6 @@ pub fn fold_compare(
     b: &Constant,
     out: &mut Constant,
 ) -> Result<bool, BadAlloc> {
-    if LongDouble::PRECISION == 53 && r#type.kind() == TypeKind::F80 {
-        return Ok(false);
-    }
     if r#type.is_float() {
         let (x, y) = (
             crate::compat::cpp_try!(float_of(a, r#type.kind())),
@@ -596,9 +590,6 @@ pub fn fold_convert(
     a: &Constant,
     out: &mut Constant,
 ) -> Result<bool, BadAlloc> {
-    if LongDouble::PRECISION == 53 && (from.kind() == TypeKind::F80 || to.kind() == TypeKind::F80) {
-        return Ok(false);
-    }
     match op {
         ConvertOp::SExt | ConvertOp::ZExt | ConvertOp::Trunc => {
             let width = width_of(from);
@@ -619,15 +610,10 @@ pub fn fold_convert(
             if width == 0 || width > 64 || !to.is_float() || !raw_integer(a, &mut x) {
                 return Ok(false);
             }
-            let signed = extend(x, width, true) as u64 as i64;
-            let unsigned = (x & mask_of(width)) as u64;
-            // By way of a `long double` of 53 bits, as on an Arm Mac, an f32
-            // would be rounded twice.
-            let v = match (op == ConvertOp::SIToFP, to.kind() == TypeKind::F32) {
-                (true, true) => LongDouble::from_float(signed as f32),
-                (false, true) => LongDouble::from_float(unsigned as f32),
-                (true, false) => LongDouble::from_signed(signed),
-                (false, false) => LongDouble::from_unsigned(unsigned),
+            let v = if op == ConvertOp::SIToFP {
+                LongDouble::from_signed(extend(x, width, true) as u64 as i64)
+            } else {
+                LongDouble::from_unsigned((x & mask_of(width)) as u64)
             };
             let v = crate::compat::cpp_try!(round_to(to.kind(), v));
             *out = crate::compat::cpp_try!(float_constant(to.kind(), v));

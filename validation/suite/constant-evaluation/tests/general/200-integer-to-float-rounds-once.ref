@@ -1,0 +1,26 @@
+global @middle : i64 [storage=readonly, binding=internal, object=_ZL6middle] = -9223371487098961920
+global @above : f32 [storage=readonly, binding=internal, object=_ZL5above] = 9223373136366403584f
+global @at : f32 [storage=readonly, binding=internal, object=_ZL2at] = 9223372036854775808f
+global @below : f32 [storage=readonly, binding=internal, object=_ZL5below] = 9223373136366403584f
+global @negative : i64 [storage=readonly, binding=internal, object=_ZL8negative] = -4611686293305294849
+
+function @main() -> i32 [role=entry, binding=strong, keep_alias=yes] {
+  slot $cond__1 : i32
+
+  block ^entry:
+    %t1 = load typed f32 @above
+    %t2 = cmp eq f32 %t1, 9223373136366403584f
+    branch %t2, ^cond_then_1, ^cond_else_2
+
+  block ^cond_then_1:
+    store typed i32 0, $cond__1
+    jump ^cond_end_3
+
+  block ^cond_else_2:
+    store typed i32 1, $cond__1
+    jump ^cond_end_3
+
+  block ^cond_end_3:
+    %t3 = load typed i32 $cond__1
+    return i32 %t3
+}

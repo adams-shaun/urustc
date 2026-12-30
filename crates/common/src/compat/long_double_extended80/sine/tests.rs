@@ -1,0 +1,49 @@
+use super::super::LongDouble;
+
+/// Sines computed with 700 bits by another program.
+#[test]
+fn a_sine_is_the_nearest_value() {
+    for (words, sine) in SINES {
+        let (low, high) = words;
+        assert_eq!(
+            LongDouble::from_words(low, high).sin().words(),
+            sine,
+            "sin {words:x?}"
+        );
+    }
+}
+
+/// A value and its sine.
+const SINES: [((u64, u16), (u64, u16)); 31] = [
+    ((0x8000000000000000, 0x3fff), (0xd76aa47848677021, 0x3ffe)),
+    ((0xc90fdaa22168c235, 0x4000), (0xece675d1fc8f8cbb, 0xbfbe)),
+    ((0xc90fdaa22168c234, 0xc000), (0xc4c6628b80dc1cd1, 0xbfc0)),
+    ((0xc90fdaa22168c235, 0x3fff), (0x8000000000000000, 0x3fff)),
+    ((0x96cbe3f9990e91a8, 0x4001), (0x8000000000000000, 0xbfff)),
+    ((0x8000000000000000, 0x3fdd), (0x8000000000000000, 0x3fdd)),
+    ((0xffffffffffffffff, 0x3fdc), (0xffffffffffffffff, 0x3fdc)),
+    ((0xffffffffffffffff, 0x3fdd), (0xffffffffffffffff, 0x3fdd)),
+    ((0x8000000000000000, 0x3feb), (0xffffffffffd55555, 0x3fea)),
+    ((0xffffffffffffffff, 0x7ffe), (0xfdfd9d4b6d0e5f7c, 0x3ffe)),
+    ((0x8000000000000000, 0x403e), (0xfffb6fea16e2a218, 0x3ffe)),
+    ((0x8000000000000000, 0xc3fe), (0x90292465edbaff2d, 0xbffe)),
+    ((0xcccccccccccccccd, 0x3ffb), (0xcc75765c5e595e98, 0x3ffb)),
+    ((0x8000000000000001, 0x3ff5), (0xfffffd5555577779, 0x3ff4)),
+    ((0xf2a74de452e6b438, 0x3fdb), (0xf2a74de452e6b438, 0x3fdb)),
+    ((0xa6a3a4506513270e, 0x3fe4), (0xa6a3a45065132652, 0x3fe4)),
+    ((0xd23f0824128b2f33, 0xbfed), (0xd23f08240ca28d55, 0xbfed)),
+    ((0xdd9dc9f81818e811, 0xbff6), (0xdd9dae49e2638bd9, 0xbff6)),
+    ((0xe8e25d940ed90475, 0xbfff), (0xf821176274373ee6, 0xbffe)),
+    ((0x899950d836f675cc, 0x4008), (0x94163f6abfb3a017, 0xbffe)),
+    ((0xeb0d549b6f03675a, 0x4011), (0xc82ab08cf0278adc, 0x3ffd)),
+    ((0x9738f7d93d9c1724, 0xc01a), (0xbd2bccc47e20825f, 0x3ffd)),
+    ((0x8f21ddb66cad4a26, 0xc023), (0xffff26dc2f10dd97, 0x3ffe)),
+    ((0x9fb17c2390c192cf, 0xc02c), (0x97f59670e89fcdf2, 0x3ffe)),
+    ((0xa170b33839263059, 0xc035), (0xffecbe747d37d030, 0x3ffe)),
+    ((0xf29d0da9953f48f1, 0x403e), (0xc01c83e9af89fa27, 0xbffb)),
+    ((0x95e60af593bd04cf, 0x4047), (0xe2ed8e1ce6bc5ea1, 0x3ffe)),
+    ((0xf9ebdacc0cb1e29c, 0x40c7), (0xfda6c40b7113c170, 0xbffe)),
+    ((0x8e81973e0becd7b0, 0xc3e7), (0xc21aa1d4b6313a39, 0x3ffc)),
+    ((0xca23d5962217bead, 0x5387), (0xf991ab49e61da069, 0xbffe)),
+    ((0x8a6a63ec24ede6a4, 0x7e7f), (0xf1edd1c9598d3489, 0x3ffe)),
+];

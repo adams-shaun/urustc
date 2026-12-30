@@ -520,13 +520,6 @@ impl<'e, 'a> ConstantInterpreter<'e, 'a> {
                     );
                     let value = if representation == FundamentalType::Double {
                         LongDouble::from_double(f64::from_ne_bytes(bytes[..8].try_into().unwrap()))
-                    } else if LongDouble::PRECISION == 53 {
-                        return Ok(self.fail(
-                            location,
-                            Message::new(
-                                c"an x87 constant requires a wider host floating representation",
-                            ),
-                        ));
                     } else {
                         cpp_try!(crate::compat::load_extended80(
                             u64::from_ne_bytes(bytes[..8].try_into().unwrap()),
@@ -1636,13 +1629,6 @@ impl<'e, 'a> ConstantInterpreter<'e, 'a> {
             let value = LongDouble::from_double(f64::from_bits(answer.low));
             result.value = cpp_try!(FloatingValue(target, value));
         } else {
-            if LongDouble::PRECISION == 53 {
-                self.fail(
-                    location,
-                    Message::new(c"an x87 constant requires a wider host floating representation"),
-                );
-                return Ok(true);
-            }
             let value = cpp_try!(crate::compat::load_extended80(
                 answer.low,
                 answer.high as u16,

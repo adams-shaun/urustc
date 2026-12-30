@@ -1,0 +1,96 @@
+global @single : f32 [storage=readonly, binding=internal, object=_ZL6single] = 0x1p-149f
+global @least : f64 [storage=readonly, binding=internal, object=_ZL5least] = 0x0.0000000000001p-1022
+global @extended : f80 [storage=readonly, binding=internal, object=_ZL8extended] = 0x0.000000000000001p-16385L
+global @singles [binding=strong] = {
+  f32 0x1p-149f
+  f32 -0x1.8p-130f
+  f32 0x1.fffffcp-127f
+}
+global @doubles [binding=strong] = {
+  f64 0x0.0000000000001p-1022
+  f64 -0x0.018p-1022
+  f64 0x0.fffffffffffffp-1022
+}
+global @extendeds [binding=strong] = {
+  f80 0x0.000000000000001p-16385L
+  f80 -0x0.0003p-16385L
+  f80 0x7.fffffffffffffffp-16385L
+}
+
+function @main() -> i32 [role=entry, binding=strong, keep_alias=yes] {
+  block ^entry:
+    %t1 = addr @singles
+    %t2 = index inbounds f32 [projection=array_element] %t1, 1
+    %t3 = load typed f32 %t2
+    %t4 = unary neg f32 0x1.8p-130f
+    %t5 = cmp ne f32 %t3, %t4
+    branch %t5, ^if_then_1, ^lor_rhs_3
+
+  block ^lor_rhs_3:
+    %t6 = addr @singles
+    %t7 = index inbounds f32 [projection=array_element] %t6, 2
+    %t8 = load typed f32 %t7
+    %t9 = load typed f32 @single
+    %t10 = binary add f32 %t8, %t9
+    %t11 = cmp ne f32 %t10, 1.175494350822287508e-38f
+    branch %t11, ^if_then_1, ^if_else_2
+
+  block ^if_then_1:
+    return i32 1
+
+  block ^if_else_2:
+    jump ^if_end_4
+
+  block ^if_end_4:
+    %t12 = addr @doubles
+    %t13 = index inbounds f64 [projection=array_element] %t12, 1
+    %t14 = load typed f64 %t13
+    %t15 = unary neg f64 0x0.018p-1022
+    %t16 = cmp ne f64 %t14, %t15
+    branch %t16, ^if_then_5, ^lor_rhs_7
+
+  block ^lor_rhs_7:
+    %t17 = addr @doubles
+    %t18 = index inbounds f64 [projection=array_element] %t17, 2
+    %t19 = load typed f64 %t18
+    %t20 = addr @doubles
+    %t21 = index inbounds f64 [projection=array_element] %t20, 0
+    %t22 = load typed f64 %t21
+    %t23 = binary add f64 %t19, %t22
+    %t24 = cmp ne f64 %t23, 2.2250738585072013831e-308
+    branch %t24, ^if_then_5, ^if_else_6
+
+  block ^if_then_5:
+    return i32 2
+
+  block ^if_else_6:
+    jump ^if_end_8
+
+  block ^if_end_8:
+    %t25 = addr @extendeds
+    %t26 = index inbounds f80 [projection=array_element] %t25, 1
+    %t27 = load typed f80 %t26
+    %t28 = unary neg f80 0x0.0003p-16385L
+    %t29 = cmp ne f80 %t27, %t28
+    branch %t29, ^if_then_9, ^lor_rhs_11
+
+  block ^lor_rhs_11:
+    %t30 = addr @extendeds
+    %t31 = index inbounds f80 [projection=array_element] %t30, 2
+    %t32 = load typed f80 %t31
+    %t33 = addr @extendeds
+    %t34 = index inbounds f80 [projection=array_element] %t33, 0
+    %t35 = load typed f80 %t34
+    %t36 = binary add f80 %t32, %t35
+    %t37 = cmp ne f80 %t36, 3.3621031431120935063e-4932L
+    branch %t37, ^if_then_9, ^if_else_10
+
+  block ^if_then_9:
+    return i32 3
+
+  block ^if_else_10:
+    jump ^if_end_12
+
+  block ^if_end_12:
+    return i32 0
+}

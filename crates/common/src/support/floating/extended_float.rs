@@ -1,7 +1,6 @@
 use super::binary128_h::Bits;
 pub use super::interchange_float_cpp::{
-    CalculateExtended80, IntegerExtended80, LoadExtended80, LoadExtended80Binary64,
-    RoundExtended80, StoreExtended80, StoreExtended80Binary64,
+    CalculateExtended80, IntegerExtended80, LoadExtended80, RoundExtended80, StoreExtended80,
 };
 
 use std::ops::{Add, Div, Mul, Sub};
