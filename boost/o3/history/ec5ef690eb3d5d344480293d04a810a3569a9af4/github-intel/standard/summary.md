@@ -23,26 +23,26 @@ Availability describes the supplied records; measurements from other reports may
 | Godot build and benchmark / Full headless release and five checked GDScript workloads | declared: O3; recorded: none | not measured | benchmarks/godot/README.md |
 | Wasm32 portable kernels / Scalar source | declared: O0, O1, O2, O3; recorded: none | not measured | pa37/benchmarks/README.md |
 | Wasm32 portable kernels / Explicit SIMD128 source | declared: O0, O1, O2, O3; recorded: none | not measured | pa37/benchmarks/README.md |
-| Rust code generation / 21 cases against rustc 1.98.0 | declared: O0, O3; recorded: none | not measured | benchmarks/rust-codegen/README.md |
+| Rust code generation / 21 cases against rustc 1.101.0 | declared: O0, O3; recorded: none | not measured | benchmarks/rust-codegen/README.md |
 | Build urustc with rustc and with urustc / Clean release builds, then paired rebuilds by the rustc-built and self-built compilers | declared: O0, O3; recorded: none | not measured | benchmarks/rust-cargo/README.md |
-| Cost of compiling a Cargo workspace / Every unit against rustc 1.98.0 | declared: O0, O3; recorded: none | not measured | benchmarks/rust-cargo/README.md |
-| Build Rust's standard library / Standard library crates from rust-src against rustc 1.98.0 | declared: O3; recorded: none | not measured | benchmarks/rust-std/README.md |
-| Compile well-known Rust crates / 20 rustc-perf crates against rustc 1.98.0 | declared: O0, O3; recorded: none | not measured | benchmarks/rust-crates/README.md |
-| Compile and run programs of well-known Rust crates / 12 rustc-perf runtime programs against rustc 1.98.0 | declared: O0, O3; recorded: none | not measured | benchmarks/rust-runtime/README.md |
+| Cost of compiling a Cargo workspace / Every unit against rustc 1.101.0 | declared: O0, O3; recorded: none | not measured | benchmarks/rust-cargo/README.md |
+| Build Rust's standard library / Standard library crates from rust-src against rustc 1.101.0 | declared: O3; recorded: none | not measured | benchmarks/rust-std/README.md |
+| Compile well-known Rust crates / 20 rustc-perf crates against rustc 1.101.0 | declared: O0, O3; recorded: none | not measured | benchmarks/rust-crates/README.md |
+| Compile and run programs of well-known Rust crates / 12 rustc-perf runtime programs against rustc 1.101.0 | declared: O0, O3; recorded: none | not measured | benchmarks/rust-runtime/README.md |
 | Compile and run programs of well-known Rust crates / The same programs on Linux Arm64 | declared: O3; recorded: none | not measured | benchmarks/rust-runtime/README.md |
 
 ## Correctness coverage
 
 | Workload / configuration | Oracle | CPU / environment | Opt | Passed / executed / selected | Excluded | Status | Revision |
 |---|---|---|---|---|---|---|---|
-| [boost/o3](boost.md) | Original B2 compile/link/run and expected-failure actions, including GDB; all three compilers | AMD EPYC 7763 64-Core Processor / GitHub hosted; Ubuntu 26.04 container | mixed | 1818 / 1818 / 1818 Boost test declarations per compiler | 0 | passed | 0c4a0141f |
+| [boost/o3](boost.md) | Original B2 compile/link/run and expected-failure actions, including GDB; all three compilers | Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz / GitHub hosted; Ubuntu 26.04 container | mixed | 1818 / 1818 / 1818 Boost test declarations per compiler | 0 | passed | ec5ef690e |
 
-## AMD EPYC 7763 64-Core Processor — GitHub hosted; Ubuntu 26.04 container
+## Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz — GitHub hosted; Ubuntu 26.04 container
 
-Architecture: x86_64; host profile `boost-93fd7372981d6094`.
+Architecture: x86_64; host profile `boost-d924d6b9bc1a3d36`.
 
 | Workload / configuration / test | Opt | Phase / metric | vs GCC | vs Clang | Validation | Case set | Revision |
 |---|---|---|---:|---:|---|---|---|
-| [boost/o3/all-suites](boost.md) | O3 | compile / cpu_seconds | 4.370× | 4.716× | clang: 1817/1817 cppgm, 1817/1817 reference; gcc: 1817/1817 cppgm, 1817/1817 reference | 1817 test declarations; set 56256889 | `0c4a0141f` |
-| [boost/o3/all-suites](boost.md) | O3 | runtime / cpu_seconds | 1.028× | 1.014× | clang: 1375/1375 cppgm, 1375/1375 reference; gcc: 1375/1375 cppgm, 1375/1375 reference | 1375 native test programs; set f805acfd | `0c4a0141f` |
-| [boost/o3/all-suites](boost.md) | mixed | test-execution / cpu_seconds | 0.981× | 1.038× | clang: 1378/1378 cppgm, 1378/1378 reference; gcc: 1378/1378 cppgm, 1378/1378 reference | 1378 native test actions; set 41c66211 | `0c4a0141f` |
+| [boost/o3/all-suites](boost.md) | O3 | compile / cpu_seconds | 4.560× | 4.194× | clang: 1817/1817 cppgm, 1817/1817 reference; gcc: 1817/1817 cppgm, 1817/1817 reference | 1817 test declarations; set 56256889 | `ec5ef690e` |
+| [boost/o3/all-suites](boost.md) | O3 | runtime / cpu_seconds | 0.998× | 1.015× | clang: 1375/1375 cppgm, 1375/1375 reference; gcc: 1375/1375 cppgm, 1375/1375 reference | 1375 native test programs; set f805acfd | `ec5ef690e` |
+| [boost/o3/all-suites](boost.md) | mixed | test-execution / cpu_seconds | 0.965× | 1.007× | clang: 1378/1378 cppgm, 1378/1378 reference; gcc: 1378/1378 cppgm, 1378/1378 reference | 1378 native test actions; set 41c66211 | `ec5ef690e` |
