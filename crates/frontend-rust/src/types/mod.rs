@@ -121,6 +121,7 @@ mod nodrop;
 mod rangesource;
 mod receiver;
 mod rpitit;
+mod scopetraits;
 mod selfelision;
 mod selkeys;
 mod semgeneral;
