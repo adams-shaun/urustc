@@ -495,6 +495,7 @@ fn match_suffix(
             || ia.sub != ib.sub
             || ia.r#type != ib.r#type
             || ia.flags != ib.flags
+            || ia.order != ib.order
             || ia.immediate != ib.immediate
             || ia.extra_count != ib.extra_count
         {

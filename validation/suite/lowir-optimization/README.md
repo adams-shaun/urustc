@@ -869,6 +869,12 @@ slots distinct, hoist repeated 64-bit x86-64 loop literals
 (`wide_loop_literals`), and combine adjacent 32-bit loads compared against
 halves of a 64-bit word (`join_load_word_compare`).
 
+Blocks that merge have to agree in everything that an instruction does. In
+`762-one-store-in-two-orders`, two paths end in the same atomic operation in two
+memory orders. A merged block would have one of them and could lose the order
+that the other threads rely on, so keep both (`announce`, `look`, `count`).
+Paths that also agree in the order still merge (`same`).
+
 In `708-a-large-slot-copied-out-whole-with-one-field-updated-stays-one-copy`,
 `pick` chooses between two 256-byte objects and updates one word. Copy the
 chosen object into the result once per path and update the word there.

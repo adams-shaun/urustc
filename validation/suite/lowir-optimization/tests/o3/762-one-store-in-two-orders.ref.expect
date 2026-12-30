@@ -1,0 +1,10 @@
+# explicit-outcomes
+
+count(/atomic_store .*, 0$/) == 1 in @announce
+count(/atomic_store .*, 5$/) == 1 in @announce
+count(/atomic_load .*, 0$/) == 1 in @look
+count(/atomic_load .*, 2$/) == 1 in @look
+count(/atomic_add_fetch .*, 0$/) == 1 in @count
+count(/atomic_add_fetch .*, 4$/) == 1 in @count
+count(atomic_store) == 1 in @same
+none(branch) in @same
