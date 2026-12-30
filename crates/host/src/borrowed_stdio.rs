@@ -3,7 +3,7 @@
 //! Only libc performs stream operations. Compiler-side sentries, buffer
 //! selection, format state and exit order remain with their owners.
 
-use super::process_abi::{fflush, stderr};
+use super::process_abi::{Standard, fflush};
 use super::stdio::{Stat, fread, fstat, fwrite};
 use std::ffi::{c_int, c_void};
 use std::io;
@@ -13,10 +13,6 @@ use std::mem::MaybeUninit;
 // SAFETY: pinned Linux x86-64 glibc ABI. Only the C functions access opaque
 // live FILEs. Borrowers exclude closing, replacement and reconfiguration.
 unsafe extern "C" {
-    #[cfg_attr(target_os = "macos", link_name = "__stdinp")]
-    static mut stdin: *mut c_void;
-    #[cfg_attr(target_os = "macos", link_name = "__stdoutp")]
-    static mut stdout: *mut c_void;
     #[cfg_attr(target_os = "macos", link_name = "fseeko")]
     fn fseeko64(file: *mut c_void, offset: i64, whence: c_int) -> c_int;
     #[cfg_attr(target_os = "macos", link_name = "ftello")]
@@ -42,15 +38,11 @@ pub struct BorrowedStdout(PhantomData<*mut ()>);
 /// process tool boundary supplies this invariant.
 #[inline]
 pub unsafe fn borrow_standard_streams() -> (BorrowedFile, BorrowedStdout, BorrowedFile) {
-    // SAFETY: the caller keeps both FILEs and their pointer slots live. This
-    // copies only the two original identities; stdout is not read yet.
-    unsafe {
-        (
-            BorrowedFile(stdin),
-            BorrowedStdout(PhantomData),
-            BorrowedFile(stderr),
-        )
-    }
+    (
+        BorrowedFile(Standard::Input.file()),
+        BorrowedStdout(PhantomData),
+        BorrowedFile(Standard::Error.file()),
+    )
 }
 
 /// The process's standard C FILEs (stdin, a stdout capability, stderr),
@@ -148,9 +140,9 @@ impl BorrowedFile {
 impl BorrowedStdout {
     #[inline(always)]
     fn file(self) -> BorrowedFile {
-        // SAFETY: the process keeps stdout live while this capability is
-        // usable. Copy its identity only when the operation needs it.
-        BorrowedFile(unsafe { stdout })
+        // The process keeps stdout live while this capability is usable.
+        // Copy its identity only when the operation needs it.
+        BorrowedFile(Standard::Output.file())
     }
 
     #[inline]
@@ -190,7 +182,14 @@ pub fn write_stderr(bytes: &[u8]) -> usize {
     }
     // SAFETY: libc initializes stderr before tool startup and no safe port API
     // closes or replaces it; `bytes` is a valid readable slice for this call.
-    unsafe { fwrite(bytes.as_ptr().cast::<c_void>(), 1, bytes.len(), stderr) }
+    unsafe {
+        fwrite(
+            bytes.as_ptr().cast::<c_void>(),
+            1,
+            bytes.len(),
+            Standard::Error.file(),
+        )
+    }
 }
 
 /// Clear the indicators of the process's initialized standard FILEs.
@@ -199,8 +198,8 @@ pub fn clear_standard_errors() {
     // starts. No safe port API closes, replaces or reconfigures these FILEs.
     // clearerr changes only the C indicators, in stdin/stdout/stderr order.
     unsafe {
-        clearerr(stdin);
-        clearerr(stdout);
-        clearerr(stderr);
+        clearerr(Standard::Input.file());
+        clearerr(Standard::Output.file());
+        clearerr(Standard::Error.file());
     }
 }

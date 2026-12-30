@@ -2,9 +2,10 @@
 use std::ffi::{c_char, c_int};
 use std::ptr;
 
-// SAFETY: strtoul on LP64 and strtoull on WASI both return a 64-bit integer.
+// SAFETY: strtoul on LP64 and strtoull on WASI and Windows, whose long has 32
+// bits, return a 64-bit integer.
 unsafe extern "C" {
-    #[cfg_attr(target_os = "wasi", link_name = "strtoull")]
+    #[cfg_attr(any(target_os = "wasi", windows), link_name = "strtoull")]
     fn strtoul(text: *const c_char, end: *mut *mut c_char, base: c_int) -> u64;
 }
 

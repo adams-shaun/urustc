@@ -2,11 +2,12 @@
 use std::ffi::{c_char, c_int};
 
 // ELF accepts a zero-length initializer table. Mach-O can pad that table
-// to one byte, so Apple and WASI tools call their optional startup in main.
-#[cfg(not(any(miri, target_os = "wasi", target_os = "macos")))]
+// to one byte, so Apple, WASI and Windows tools call their optional startup in
+// main.
+#[cfg(not(any(miri, target_os = "wasi", target_os = "macos", windows)))]
 const STARTUP_COUNT: usize = crate::TOOL_STARTUP.is_some() as usize;
 
-#[cfg(not(any(miri, target_os = "wasi", target_os = "macos")))]
+#[cfg(not(any(miri, target_os = "wasi", target_os = "macos", windows)))]
 #[used]
 // SAFETY: the native runtime invokes each pointer in this section once,
 // before main, using the native C ABI. The only nonempty payload is
@@ -19,7 +20,7 @@ static TOOL_STARTUP_INITIALIZER: [unsafe extern "C" fn(); STARTUP_COUNT] = [matc
     None => empty_startup_entry,
 }; STARTUP_COUNT];
 
-#[cfg(not(any(miri, target_os = "wasi", target_os = "macos")))]
+#[cfg(not(any(miri, target_os = "wasi", target_os = "macos", windows)))]
 extern "C" fn empty_startup_entry() {}
 
 // glibc flushes stdout at exit after every exit handler and every
@@ -31,8 +32,7 @@ extern "C" fn empty_startup_entry() {}
 // during exit, after the atexit handlers; the entry is a C-ABI function that
 // takes no arguments, never unwinds, and uses only thread-local Cells, the C
 // library and write(2).
-#[cfg(not(target_os = "wasi"))]
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "wasi", target_os = "macos", windows)))]
 #[unsafe(link_section = ".fini_array")]
 static STANDARD_OUTPUT_EXIT_FLUSH: extern "C" fn() =
     urc_driver::compat::standard_streams::flush_standard_output_at_exit;
@@ -47,7 +47,7 @@ pub unsafe extern "C" fn main(argc: c_int, argv: *const *const c_char) -> c_int 
     // SAFETY: this is the process's C entry, called once by libc with its
     // argc, argv and initialized standard FILEs, which nothing replaces.
     let entry = unsafe { urc_host::process_abi::ProcessEntry::borrow(argc, argv) };
-    #[cfg(any(target_os = "wasi", target_os = "macos"))]
+    #[cfg(any(target_os = "wasi", target_os = "macos", windows))]
     if let Some(startup) = crate::TOOL_STARTUP {
         startup();
     }
@@ -55,7 +55,7 @@ pub unsafe extern "C" fn main(argc: c_int, argv: *const *const c_char) -> c_int 
         urc_driver::compat::process::run_tool(entry, |args, cin, cout, cerr, clog_state| {
             urc_driver::test_runner::main(args, cin, cout, cerr, clog_state, crate::tool_main)
         });
-    #[cfg(any(target_os = "wasi", target_os = "macos"))]
+    #[cfg(any(target_os = "wasi", target_os = "macos", windows))]
     urc_driver::compat::standard_streams::flush_standard_output_at_exit();
     urc_host::threads::shutdown();
     status

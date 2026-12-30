@@ -79,6 +79,7 @@ pub use inject::injected_prelude;
 use inject::{
     NO_STD_BUILTINS, declares_prelude_import, imports_prelude, no_std_injection, std_injection,
 };
+pub use location::normalize_requested;
 use search::Asked;
 
 /// `OriginRec::context` of syntax that keeps its parent's context.
@@ -1642,15 +1643,6 @@ pub fn requested_path(files: &[FileInfo], mut file: u32, mut offset: u32) -> &st
         file = origin.file;
         offset = origin.src_lo + (offset - origin.lo).min(origin.src_hi - origin.src_lo);
     }
-}
-
-/// A requested path with redundant interior `.` components removed; a
-/// leading `./`, `..` and symlink aliases stay as requested.
-pub fn normalize_requested(path: &std::path::Path) -> String {
-    path.components()
-        .collect::<std::path::PathBuf>()
-        .to_string_lossy()
-        .into_owned()
 }
 
 /// The physical source location of `offset` of unit `file`.

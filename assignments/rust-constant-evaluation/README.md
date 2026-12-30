@@ -374,6 +374,13 @@ constant is also stricter than a run. Of `-0.0` and `0.0`, `max` gives the
 left one, for every float type, although the body that core writes for it
 gives the right one.
 
+An integer [becomes a float with one rounding](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-conversions-round-once/main.rs)
+too, in a constant and in a value that only the optimizer knows. `2^63 + 2^39 + 1`
+lies just above the middle of two `f32` and goes up. By way of an `f64` it would
+lose the last bit first, and then go to the even neighbor below. A `long double`
+of x86 has room for every `u64`, but not on every thread: Windows starts one with
+the x87 unit rounding to 53 bits.
+
 `const_allocate` is such an intrinsic: its body returns null, for the running
 program, and the evaluator returns
 [new uninitialized memory](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-allocations-of-constants/main.rs).

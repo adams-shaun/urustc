@@ -5,6 +5,7 @@
 //! line and its 1-based column in characters.
 
 use std::borrow::Cow;
+use std::path::{Path, PathBuf};
 
 use super::{INHERIT, State, syntax_context};
 use crate::lexer::{Lexer, Punct, TokenKind};
@@ -68,6 +69,28 @@ fn site(ast: &Ast, text: &str, node: NodeId, call: bool) -> (u32, u32) {
         _ => n.span.lo,
     };
     (n.span.lo, own)
+}
+
+/// A requested path with redundant interior `.` components removed; a
+/// leading `./`, `..` and symlink aliases stay as requested. So does the kind
+/// of its separators, of which Windows has two.
+pub fn normalize_requested(path: &Path) -> String {
+    let requested = file_name(path);
+    let normal = file_name(&path.components().collect::<PathBuf>());
+    match cfg!(windows) && requested.len() == normal.len() {
+        true => requested,
+        false => normal,
+    }
+}
+
+/// What the file at `path` is called. The sources of the standard library
+/// have the names of a release on every system.
+pub(super) fn file_name(path: &Path) -> String {
+    let name = path.to_string_lossy();
+    match cfg!(windows) && path.starts_with("/rustc") {
+        true => name.replace('\\', "/"),
+        false => name.into_owned(),
+    }
 }
 
 impl State {

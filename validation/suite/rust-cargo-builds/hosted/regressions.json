@@ -1550,6 +1550,7 @@
     "pa25/tests/hosted-trait-constants-of-generic-self.json",
     "pa25/tests/hosted-imported-constant-of-many.json",
     "pa25/tests/hosted-tables-of-later-statics.json",
+    "pa25/tests/hosted-conversions-round-once.json",
     "pa25/tests/hosted-type-ids.json",
     "pa25/tests/hosted-unchecked-elements.json",
     "pa25/tests/hosted-unreached-constants.json",

@@ -159,8 +159,8 @@ impl Store {
     pub fn renew(&self, state: &State) {
         if self.states().first() != Some(state) {
             let _ = self.publish(&state.folder);
-        } else if let Ok(folder) = File::open(&self.folder) {
-            let _ = folder.set_modified(SystemTime::now());
+        } else {
+            let _ = touch(&self.folder, SystemTime::now());
         }
     }
 
@@ -298,9 +298,8 @@ impl Store {
             stats: Default::default(),
         };
         fs::hard_link(self.linked(output), &staged.from)?;
-        let file = File::open(&staged.from)?;
-        file.set_modified(SystemTime::now())?;
-        let before = std::mem::replace(&mut note.output, Stat::of(&file.metadata()?));
+        let now = touch(&staged.from, SystemTime::now())?;
+        let before = std::mem::replace(&mut note.output, now);
         self.keep_link(output, note)?;
         staged.place()?;
         self.carry(output, (&before, &note.output));
@@ -419,9 +418,7 @@ impl State {
             let stored = self.path(name);
             let before = Stat::of(&fs::metadata(&stored)?);
             share(&stored, &staged.from)?;
-            let file = File::open(&staged.from)?;
-            file.set_modified(SystemTime::now())?;
-            staged.stats = (before, Stat::of(&file.metadata()?));
+            staged.stats = (before, touch(&staged.from, SystemTime::now())?);
             // A copy leaves the stored file as it was.
             see(&self.folder, name, &File::open(stored)?)
         };
@@ -461,6 +458,28 @@ fn stat_bytes(stat: &Stat) -> Vec<u8> {
 fn see(folder: &Path, name: &str, file: &File) -> io::Result<()> {
     let seen = stat_bytes(&Stat::of(&file.metadata()?));
     fs::write(folder.join(format!("{name}.{SEEN}")), seen)
+}
+
+/// Gives the file or folder at `path` the time `now` as that of its last
+/// change, and says what it is then.
+fn touch(path: &Path, now: SystemTime) -> io::Result<Stat> {
+    let mut options = fs::OpenOptions::new();
+    #[cfg(not(windows))]
+    options.read(true);
+    // Windows asks for the right to change the time, and opens a folder only
+    // for someone who says that it may be one.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const READ_ATTRIBUTES: u32 = 0x80;
+        const WRITE_ATTRIBUTES: u32 = 0x100;
+        const MAY_BE_FOLDER: u32 = 0x0200_0000;
+        options.access_mode(READ_ATTRIBUTES | WRITE_ATTRIBUTES);
+        options.custom_flags(MAY_BE_FOLDER);
+    }
+    let file = options.open(path)?;
+    file.set_modified(now)?;
+    Ok(Stat::of(&file.metadata()?))
 }
 
 /// Gives the file at `from` a second name, or copies it where a file system
@@ -583,8 +602,7 @@ mod tests {
         let store = Store::new(&folder.0, "unit");
         let extent = keep(&store, &output, b"first");
         let old = SystemTime::now() - Duration::from_secs(3600);
-        let file = File::open(&output).expect("the output");
-        file.set_modified(old).expect("an older time");
+        touch(&output, old).expect("an older time");
         let staged = store.states()[0].stage(NAME, extent, &output);
         staged.expect("a whole file").place().expect("the place");
         let about = fs::metadata(&output).expect("the output");
@@ -621,8 +639,7 @@ mod tests {
         }
         assert!(store.states().is_empty());
         let time = SystemTime::now() - 2 * ABANDONED;
-        let about = File::open(&old).expect("a folder");
-        about.set_modified(time).expect("an older time");
+        touch(&old, time).expect("an older time");
         keep(&store, &output, b"first");
         // The other may belong to a compiler that is still at work.
         assert!(young.is_dir() && !old.exists());
@@ -738,10 +755,7 @@ mod tests {
         fs::create_dir_all(other.join("s-1")).expect("a folder");
         let day = Duration::from_secs(24 * 3600);
         for path in [&used.folder, &unused.folder, &other] {
-            let folder = File::open(path).expect("a folder");
-            folder
-                .set_modified(SystemTime::now() - 2 * day)
-                .expect("an older time");
+            touch(path, SystemTime::now() - 2 * day).expect("an older time");
         }
         used.renew(&used.states()[0]);
         prune(&folder.0, day);

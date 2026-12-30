@@ -157,7 +157,7 @@ fn run(request: &Request) -> Result<ExitCode, String> {
 /// The compiler in the folder of this command.
 fn beside() -> Result<PathBuf, String> {
     let this = std::env::current_exe().map_err(|error| error.to_string())?;
-    let compiler = this.with_file_name("urustc");
+    let compiler = this.with_file_name(format!("urustc{}", std::env::consts::EXE_SUFFIX));
     match compiler.is_file() {
         true => Ok(compiler),
         false => Err(format!(

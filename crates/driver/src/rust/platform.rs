@@ -13,20 +13,21 @@ use urc_frontend_rust::configuration::Platform;
 pub const HOST: Platform = match (cfg!(target_os = "macos"), cfg!(target_arch = "aarch64")) {
     (true, true) => Platform::AArch64MacOS,
     (true, false) => Platform::X86_64MacOS,
+    _ if cfg!(windows) => Platform::X86_64Windows,
     (false, true) => Platform::AArch64Linux,
     (false, false) => Platform::X86_64Linux,
 };
 
 /// Whether the driver can start other programs: a linker, a macro crate's
 /// host, itself.
-pub const STARTS_PROGRAMS: bool = cfg!(unix);
+pub const STARTS_PROGRAMS: bool = cfg!(any(unix, windows));
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub use super::macrohost::{Reads, start as start_macro_host};
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 pub use refused::{Reads, start_macro_host};
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 mod refused {
     use std::path::Path;
     use std::time::Duration;
@@ -52,7 +53,7 @@ mod refused {
 /// A number that the names of this process's temporary files have, so that no
 /// other running compiler writes to them.
 pub fn process() -> u32 {
-    if cfg!(unix) {
+    if STARTS_PROGRAMS {
         return std::process::id();
     }
     // Without process numbers std's own function panics. The keys of a hash

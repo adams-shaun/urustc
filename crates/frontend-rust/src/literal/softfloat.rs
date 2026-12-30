@@ -480,7 +480,9 @@ mod tests {
             ] {
                 assert_eq!(round(bits(x), FloatTy::F64, how), bits(want), "{x} {how:?}");
             }
-            for (y, z) in values.into_iter().flat_map(|y| values.map(|z| (y, z))) {
+            // MinGW's `fma` rounds twice.
+            let factors = values.into_iter().filter(|_| cfg!(not(windows)));
+            for (y, z) in factors.flat_map(|y| values.map(|z| (y, z))) {
                 let sum = fused(bits(x), bits(y), bits(z), FloatTy::F64);
                 assert_eq!(sum, bits(x.mul_add(y, z)), "{x} * {y} + {z}");
             }

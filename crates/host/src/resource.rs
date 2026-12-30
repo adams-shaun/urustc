@@ -25,7 +25,7 @@ unsafe extern "C" {
     /// Read that storage only on success; the host retains no pointer.
     pub fn getrlimit(resource: c_int, limit: *mut Rlimit) -> c_int;
 }
-#[cfg(not(miri))]
+#[cfg(not(any(miri, windows)))]
 /// Read one resource limit, or return None if the host call fails.
 #[inline]
 pub fn read_limit(resource: c_int) -> Option<Rlimit> {
@@ -51,11 +51,11 @@ pub fn read_limit(resource: c_int) -> Option<Rlimit> {
     }
 }
 
-/// Miri cannot call the C library's `getrlimit`. This twin exists only so
-/// whole-unit tests (a syntax unit's setup and parse) can run under Miri;
-/// builds other than Miri never compile it. It reports the host call as
-/// failed, a result every caller already handles.
-#[cfg(miri)]
+/// Windows has no such limits, and Miri cannot call the C library's
+/// `getrlimit`. This twin reports the host call as failed, a result every
+/// caller already handles. Under Miri it lets whole-unit tests (a syntax
+/// unit's setup and parse) run.
+#[cfg(any(miri, windows))]
 #[inline]
 pub fn read_limit(_resource: c_int) -> Option<Rlimit> {
     None

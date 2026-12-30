@@ -121,7 +121,7 @@ pub fn run(
         if traced && macos {
             let list = folder.join("inputs.d");
             push_linker_pair(&mut args, "-dependency_info", list.as_os_str());
-            spawn(options, args)?;
+            spawn(options, args, &folder)?;
             let text = std::fs::read(&list).unwrap_or_default();
             return Ok(darwin::listed(&text, &folder));
         }
@@ -129,7 +129,7 @@ pub fn run(
             let list = folder.join("inputs.d");
             let mut asked = args.clone();
             push_linker_pair(&mut asked, "--dependency-file", list.as_os_str());
-            match spawn(options, asked) {
+            match spawn(options, asked, &folder) {
                 // An older linker does not have the option.
                 Err(said) if said.contains("dependency-file") => {}
                 done => {
@@ -138,7 +138,7 @@ pub fn run(
                 }
             }
         }
-        spawn(options, args).map(|()| None)
+        spawn(options, args, &folder).map(|()| None)
     });
     let linked = linked.and_then(|read| {
         if options.platform.is_windows() {
@@ -203,8 +203,12 @@ pub fn programs(options: &Options) -> Vec<PathBuf> {
     let own = linker(options);
     let folders = std::env::var_os("PATH").unwrap_or_default();
     let find = |name: &Path| {
+        let mut file = name.as_os_str().to_owned();
+        if !(file.as_encoded_bytes()).ends_with(std::env::consts::EXE_SUFFIX.as_bytes()) {
+            file.push(std::env::consts::EXE_SUFFIX);
+        }
         // A name with a folder is not searched for.
-        let mut found = std::env::split_paths(&folders).map(|folder| folder.join(name));
+        let mut found = std::env::split_paths(&folders).map(|folder| folder.join(&file));
         found.find(|path| path.is_file())
     };
     let names = LINKERS.iter().map(Path::new);
@@ -334,21 +338,61 @@ fn version_script(exports: &[String]) -> String {
     out
 }
 
-fn spawn(options: &Options, args: Vec<OsString>) -> Result<(), String> {
+/// The text of a file that a linker reads for `@FILE`: an argument on each
+/// line, with a backslash before what would end or change it.
+fn response(args: &[OsString]) -> Vec<u8> {
+    let mut text = Vec::new();
+    for arg in args {
+        for &byte in arg.as_encoded_bytes() {
+            if byte.is_ascii_whitespace() || matches!(byte, b'\\' | b'"' | b'\'') {
+                text.push(b'\\');
+            }
+            text.push(byte);
+        }
+        text.push(b'\n');
+    }
+    text
+}
+
+/// Starts the linker with `args`, and waits for it. It has the files in
+/// `folder`.
+fn spawn(options: &Options, args: Vec<OsString>, folder: &Path) -> Result<(), String> {
     let linker = linker(options);
     let shown = linker.display();
-    let mut command = Command::new(linker);
-    command.args(args).stdin(Stdio::null());
-    if options.platform.is_macos() {
-        command.env(darwin::DATES.0, darwin::DATES.1);
-        for name in darwin::REMOVED {
-            command.env_remove(name);
+    let start = |args: &[OsString]| {
+        let mut command = Command::new(linker);
+        command.args(args).stdin(Stdio::null());
+        if options.platform.is_macos() {
+            command.env(darwin::DATES.0, darwin::DATES.1);
+            for name in darwin::REMOVED {
+                command.env_remove(name);
+            }
         }
-    }
+        command
+    };
+    let mut command = start(&args);
     if let Some(file) = queries::told(options, Print::LinkArgs) {
         super::tell(&[(file, format!("{command:?}\n"))])?;
     }
     let output = match command.output() {
+        Ok(output) => Ok(output),
+        // Windows has room for 32767 characters, and calls more a bad name.
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::ArgumentListTooLong | std::io::ErrorKind::InvalidFilename
+            ) =>
+        {
+            let file = folder.join("arguments");
+            std::fs::write(&file, response(&args))
+                .map_err(|error| format!("cannot write {}: {error}", file.display()))?;
+            let mut named = OsString::from("@");
+            named.push(file);
+            start(&[named]).output()
+        }
+        Err(error) => Err(error),
+    };
+    let output = match output {
         Ok(output) => output,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Err(format!("linker `{shown}` not found: {error}"));
@@ -482,6 +526,26 @@ fn native(library: &NativeLibrary, static_c: bool) -> Vec<String> {
 mod tests {
     use super::{Inputs, arguments, native};
     use crate::rust::options::{CrateType, NativeLibrary, parse};
+
+    #[cfg(unix)]
+    #[test]
+    fn a_long_command_line_goes_into_a_file() {
+        use super::spawn;
+        let options = parse(&["-Clinker=true".into()]).expect("a valid command line");
+        let folder = std::env::temp_dir().join(format!("urustc-long-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let file = folder.join("arguments");
+        spawn(&options, vec!["short".into()], &folder).expect("a link");
+        assert!(!file.exists());
+        // Linux has room for 128 KiB in one argument, macOS for 1 MiB in all.
+        let long = "x".repeat(2 << 20);
+        let args = ["a b", r"C:\d", "'e\""].map(Into::into);
+        let args = args.into_iter().chain([long.clone().into()]).collect();
+        spawn(&options, args, &folder).expect("a link");
+        let text = std::fs::read_to_string(&file).expect("the file");
+        assert_eq!(text, format!("a\\ b\nC:\\\\d\n\\'e\\\"\n{long}\n"));
+        std::fs::remove_dir_all(folder).expect("the folder");
+    }
 
     #[test]
     fn arguments_keep_their_order() {

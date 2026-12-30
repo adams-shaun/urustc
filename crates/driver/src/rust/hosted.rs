@@ -314,7 +314,8 @@ mod tests {
     fn a_library_path_names_a_file_of_the_sources() {
         let root = set(Platform::X86_64Linux, false)
             .find_map(|library| library.root(Path::new("/none")).err());
-        assert!(root.is_some_and(|why| why.contains("/none/library/")));
+        let library = Path::new("/none").join("library");
+        assert!(root.is_some_and(|why| why.contains(library.to_str().expect("text"))));
         let path = format!("{RELEASED}/library/core/src/lib.rs");
         assert_eq!(
             released(Path::new("/src"), Path::new(&path)).as_deref(),

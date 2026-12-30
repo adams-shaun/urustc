@@ -349,7 +349,8 @@ impl Note {
     }
 }
 
-#[cfg(test)]
+// Their linker is a script for a shell.
+#[cfg(all(test, unix))]
 mod tests {
     use super::super::record::{Record, tests::sample};
     use super::super::{Report, Reuse};

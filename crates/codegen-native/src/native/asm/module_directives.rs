@@ -37,6 +37,19 @@ use std::os::wasi::ffi::OsStrExt;
 
 const kModuleByteLimit: u64 = 64 * 1024 * 1024;
 
+/// The file that the bytes of a directive name.
+#[cfg(not(windows))]
+fn file_name(name: &[u8]) -> &OsStr {
+    OsStr::from_bytes(name)
+}
+
+/// The file that the bytes of a directive name. Windows' names are UTF-8 to a
+/// program, and no file has the empty name that others get here.
+#[cfg(windows)]
+fn file_name(name: &[u8]) -> &OsStr {
+    OsStr::new(std::str::from_utf8(name).unwrap_or_default())
+}
+
 fn elf_section_default(name: &[u8]) -> SectionKind {
     if name == b".text" || name.starts_with(b".text.") || matches!(name, b".init" | b".fini") {
         SectionKind::Text
@@ -740,19 +753,18 @@ impl ModuleAssembler<'_> {
         if self.out_.sections[self.section_ as usize].kind.zeroed() {
             return Err(cursor.fail_literal(b"binary data in module bss").into());
         }
-        let mut stream =
-            match File::open(OsStr::from_bytes(path.as_bytes())).and_then(|mut file| {
-                file.seek(SeekFrom::End(0))?;
-                Ok(file)
-            }) {
-                Ok(stream) => stream,
-                Err(_) => {
-                    let message =
-                        ByteString::concat(b"cannot open module binary file ", path.as_bytes())
-                            .map_err(Error::from)?;
-                    return Err(cursor.fail(&message).into());
-                }
-            };
+        let mut stream = match File::open(file_name(path.as_bytes())).and_then(|mut file| {
+            file.seek(SeekFrom::End(0))?;
+            Ok(file)
+        }) {
+            Ok(stream) => stream,
+            Err(_) => {
+                let message =
+                    ByteString::concat(b"cannot open module binary file ", path.as_bytes())
+                        .map_err(Error::from)?;
+                return Err(cursor.fail(&message).into());
+            }
+        };
         let Ok(size) = stream.stream_position() else {
             return Err(cursor
                 .fail_literal(b"module binary offset exceeds file size")

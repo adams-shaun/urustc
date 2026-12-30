@@ -1,10 +1,13 @@
 //! Register callbacks against the image that owns their code.
 use std::cell::RefCell;
-use std::ffi::{c_int, c_void};
+#[cfg(not(windows))]
+use std::ffi::c_int;
+use std::ffi::c_void;
 use std::mem::ManuallyDrop;
 
 // SAFETY: The platform supplies the C++ destructor registration ABI. On ELF
 // the linker startup objects define a hidden identity unique to this image.
+#[cfg(not(windows))]
 unsafe extern "C" {
     #[cfg(target_os = "linux")]
     static __dso_handle: *mut c_void;
@@ -52,9 +55,19 @@ pub fn register(callback: extern "C" fn(*mut c_void), tag: usize) {
             .map(|callbacks| callbacks.push((callback, tag)))
             .is_some()
     });
-    if of_worker {
-        return;
+    if !of_worker {
+        at_exit(callback, tag);
     }
+}
+
+/// Nothing: Windows' C library has no such function, and the system frees what
+/// a process leaves behind.
+#[cfg(windows)]
+fn at_exit(_: extern "C" fn(*mut c_void), _: usize) {}
+
+/// Has the C library run a callback when the process ends or the image goes.
+#[cfg(not(windows))]
+fn at_exit(callback: extern "C" fn(*mut c_void), tag: usize) {
     // The address identifies the image even for a non-PIE executable, whose
     // handle value can be null. Never read the handle or the opaque tag.
     #[cfg(target_os = "linux")]
