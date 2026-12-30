@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-lengths-across-files/main.rs": "6c2a60ad6af362982eb2dff40802dc9c1ea40ae3cddd958a4292ca9a0528eb8e",
+    "spec/hosted-lengths-across-files/numbers.rs": "45d606822e824008892af2c9118873bf3792191c224a0b9ceccadfab4ed3bf90",
+    "spec/hosted-lengths-across-files/shapes.rs": "081e013fd0fc66dfd7383905e3b623582798fad0ee1d9e8dfd20f00a9e76cd8a",
+    "spec/hosted-lengths-across-files/tables.rs": "efc2fc517d1fe718dd0184c04380245270e6a37fd743067158a2afaa9f6a30a6"
+  },
+  "guests": [
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-lengths-across-files/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "EXPIRED",
+      "oracle": "constant pointer refers to expired storage"
+    }
+  ],
+  "stdout": "3 9\n11 1\n"
+}

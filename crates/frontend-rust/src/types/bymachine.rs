@@ -630,6 +630,10 @@ impl Cx<'_> {
     /// the rest of the crate's bodies, facts, write-only caches and unreached
     /// imported templates (which are attached via [`super::DeferredTemplates`]
     /// for on-demand activation).
+    ///
+    /// The copy of a crate whose impl headers are not ready makes them ready
+    /// itself ([`Self::ready_impls`]). Their types and constants may use any
+    /// body of the crate, so that copy keeps all of them.
     fn clone_for_alone(&mut self, expr: (u32, NodeId), reach: &Reach) -> Self {
         self.refs.share_if_large();
         let deferred = match &self.anon.deferred_cache {
@@ -667,7 +671,10 @@ impl Cx<'_> {
                 reach_files.insert(file, ());
             }
         }
-        let facts = if self.anon.facts_sorted {
+        let every = !self.ready.indexed;
+        let facts = if every {
+            self.out.facts.clone()
+        } else if self.anon.facts_sorted {
             let mut out = Vec::new();
             let mut files: Vec<u32> = reach_files.keys().copied().collect();
             files.sort_unstable();
@@ -696,14 +703,14 @@ impl Cx<'_> {
             .functions
             .iter()
             .copied()
-            .filter(|f| reach.bodies.contains_key(&f.def))
+            .filter(|f| every || reach.bodies.contains_key(&f.def))
             .collect();
         let reach_initializers: Vec<_> = self
             .out
             .initializers
             .iter()
             .copied()
-            .filter(|init| reach.bodies.contains_key(&init.def))
+            .filter(|init| every || reach.bodies.contains_key(&init.def))
             .collect();
 
         let imported_templates = std::mem::take(&mut self.out.imported_templates);

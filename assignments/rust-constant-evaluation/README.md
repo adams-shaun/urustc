@@ -190,7 +190,10 @@ evaluator that runs while the crate is typed can stop at one it does not know
 and leave the value to the machine of the items. First find what the value can
 depend on: the bodies it calls, the fields of the types they name, and the
 members of the impls they can select. Check these early, then lower and run
-them alone. A dependency that needs this very value is a cycle. A fault of the
+them alone. To select an impl you need the headers of all of them, and
+[a length in a header](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-lengths-across-files/shapes.rs)
+can call any function of the crate: leave out what the value does not depend on
+only once the headers are done. A dependency that needs this very value is a cycle. A fault of the
 machine is the program's; only what the machine does not know either leaves the
 first error. An expression that names a parameter of the function around it has
 no value, so it never goes there.
