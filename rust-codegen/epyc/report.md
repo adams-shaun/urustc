@@ -1,36 +1,25 @@
 # Rust code generation against rustc
 
-Measured compiler: urustc at `67b440b29`. Reference: rustc 1.101.0 (4fe83d837 2026-12-22). CPU: AMD EPYC 9V45 96-Core Processor. Jobs: 1.
+Measured compiler: urustc at `ec5ef690e`. Reference: rustc 1.101.0 (4fe83d837 2026-12-22). CPU: AMD EPYC 7763 64-Core Processor. Jobs: 1.
 
 Both compilers use `LLD 23.1.8 (/checkout/src/llvm-project/llvm 92e03afdfa564c44fe05fac9cc43180df9a9859d) (compatible with GNU linkers)` (rust-lld SHA-256 `7fa817a10335ee7ab49d5fef9805794fb4734eb89c72062dbab970c3bfc1b5d8`).
 
 | Speed against rustc ↑ | CPU time |
 | --- | ---: |
-| Compiling at `-O0` | 1.23× |
-| Generated code at `-O0` | 0.67× |
-| Compiling at `-O3` | 1.39× |
-| Generated code at `-O3` | 1.00× |
+| Compiling at `-O0` | 1.13× |
+| Generated code at `-O0` | 0.70× |
+| Compiling at `-O3` | 1.30× |
+| Generated code at `-O3` | 0.97× |
 
 Speed is rustc’s CPU time divided by urustc’s; higher is better.
 
 ## Change since the last published result
 
-Against `1329681d9` on AMD EPYC 9V45 96-Core Processor. Advisory: hosted CPU times vary by several percent between runs.
+Against `67b440b29` on AMD EPYC 9V45 96-Core Processor. Advisory: hosted CPU times vary by several percent between runs.
 
-| Figure | Then | Now | Change |
-| --- | ---: | ---: | ---: |
-| Compiling at `-O0` | 1.257× | 1.226× | -2.5% |
-| Generated code at `-O0` | 0.671× | 0.670× | -0.2% |
-| Compiling at `-O3` | 1.421× | 1.388× | -2.3% |
-| Generated code at `-O3` | 1.141× | 0.998× | -12.5% |
-| Standard library, CPU s | 34.2 | 29.9 | -12.4% |
-| `-O0` run lowering-vectors, M instr | 269.4 | 254.7 | -5.5% |
-| `-O3` text bench, bytes | 206,082.0 | 201,838.0 | -2.1% |
-| `-O3` run scan, M instr | 31.1 | 548.7 | +1664.4% |
-| `-O3` run lowering-vectors, M instr | 52.7 | 48.9 | -7.2% |
-| `-O3` run lowering-library, M instr | 22.8 | 22.3 | -2.1% |
+Speed deltas omitted (different processor).
 
-49 other figures changed little: counts and sizes by less than 2%, CPU times by less than 10%.
+54 other figures changed little: counts and sizes by less than 2%, CPU times by less than 10%.
 
 Each compiler builds the programs of [benchmarks/rust-codegen](https://github.com/urustc/urustc/tree/main/validation/suite/benchmarks/rust-codegen), which must print the same. Times are medians of alternating runs, and speeds are their geometric means. Compilation includes all seven builds and their links. Only the runtime mean omits `minimal` and `table`, which end within milliseconds. Cachegrind counted the instructions.
 
@@ -38,77 +27,77 @@ Each compiler builds the programs of [benchmarks/rust-codegen](https://github.co
 
 | Case | urustc (CPU ms) | rustc (CPU ms) | Ratio ↓ | urustc (M instr) | rustc (M instr) | Ratio ↓ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| minimal | 0.7 | 0.6 | 1.23 | 0.3 | 0.3 | 0.96 |
-| control | 375.6 | 331.9 | 1.13 | 5,500.3 | 4,100.3 | 1.34 |
-| scan | 363.2 | 101.8 | 3.57 | 3,090.7 | 2,099.5 | 1.47 |
-| empty | 682.4 | 222.8 | 3.06 | 7,010.2 | 3,629.2 | 1.93 |
-| rows | 120.2 | 39.2 | 3.07 | 1,393.5 | 859.6 | 1.62 |
-| tree | 235.4 | 79.5 | 2.96 | 2,406.9 | 1,328.8 | 1.81 |
-| lookup | 392.2 | 222.7 | 1.76 | 5,453.0 | 3,332.4 | 1.64 |
-| active | 322.6 | 213.4 | 1.51 | 4,655.8 | 3,369.8 | 1.38 |
-| snapshot | 40.3 | 25.8 | 1.56 | 2,429.7 | 2,324.5 | 1.05 |
-| hash | 39.4 | 97.1 | 0.41 | 832.5 | 1,559.7 | 0.53 |
-| undo | 25.7 | 15.2 | 1.69 | 1,122.0 | 256.2 | 4.38 |
-| journal | 21.4 | 16.1 | 1.33 | 1,326.4 | 286.0 | 4.64 |
-| journal-call | 21.4 | 16.0 | 1.34 | 1,327.2 | 286.8 | 4.63 |
-| table | 0.8 | 0.7 | 1.14 | 0.6 | 0.5 | 1.33 |
-| lowering-lookup | 87.7 | 120.4 | 0.73 | 820.6 | 969.2 | 0.85 |
-| lowering-insert | 23.9 | 63.3 | 0.38 | 320.7 | 667.2 | 0.48 |
-| lowering-contains | 34.5 | 28.6 | 1.20 | 301.2 | 474.8 | 0.63 |
-| lowering-words | 24.6 | 9.7 | 2.54 | 268.4 | 169.2 | 1.59 |
-| lowering-tree | 11.1 | 7.2 | 1.55 | 123.5 | 86.9 | 1.42 |
-| lowering-vectors | 27.0 | 21.7 | 1.24 | 254.7 | 241.5 | 1.05 |
-| lowering-library | 11.4 | 5.3 | 2.16 | 102.2 | 66.1 | 1.55 |
+| minimal | 0.8 | 0.8 | 0.96 | 0.3 | 0.3 | 0.96 |
+| control | 655.1 | 562.8 | 1.16 | 5,500.3 | 4,100.3 | 1.34 |
+| scan | 606.5 | 201.5 | 3.01 | 3,090.7 | 2,099.5 | 1.47 |
+| empty | 1,131.1 | 418.4 | 2.70 | 7,010.2 | 3,629.2 | 1.93 |
+| rows | 196.1 | 75.9 | 2.58 | 1,393.5 | 859.6 | 1.62 |
+| tree | 397.3 | 140.5 | 2.83 | 2,406.9 | 1,328.8 | 1.81 |
+| lookup | 637.0 | 358.7 | 1.78 | 5,453.0 | 3,332.4 | 1.64 |
+| active | 509.8 | 354.0 | 1.44 | 4,655.8 | 3,369.8 | 1.38 |
+| snapshot | 85.6 | 63.9 | 1.34 | 2,429.7 | 2,324.5 | 1.05 |
+| hash | 69.4 | 172.2 | 0.40 | 832.5 | 1,559.7 | 0.53 |
+| undo | 49.2 | 26.4 | 1.86 | 1,122.0 | 256.2 | 4.38 |
+| journal | 44.3 | 28.1 | 1.57 | 1,326.4 | 286.0 | 4.64 |
+| journal-call | 44.4 | 28.3 | 1.57 | 1,327.2 | 286.8 | 4.63 |
+| table | 0.9 | 0.8 | 1.09 | 0.6 | 0.5 | 1.34 |
+| lowering-lookup | 127.2 | 186.4 | 0.68 | 820.6 | 969.2 | 0.85 |
+| lowering-insert | 43.3 | 105.8 | 0.41 | 320.7 | 667.2 | 0.48 |
+| lowering-contains | 52.5 | 53.8 | 0.98 | 301.2 | 474.8 | 0.63 |
+| lowering-words | 40.4 | 17.4 | 2.32 | 268.4 | 169.2 | 1.59 |
+| lowering-tree | 20.5 | 11.7 | 1.74 | 123.5 | 86.9 | 1.42 |
+| lowering-vectors | 39.7 | 40.4 | 0.98 | 254.7 | 241.5 | 1.05 |
+| lowering-library | 19.0 | 9.2 | 2.06 | 102.2 | 66.1 | 1.55 |
 
 ## Compilation at `-O0`
 
 | Source | urustc (CPU ms) | rustc (CPU ms) | Ratio ↓ | urustc (KB of text) | rustc (KB of text) | Ratio ↓ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| models | 24.0 | 23.5 | 1.02 | - | - | - |
-| minimal | 43.2 | 48.4 | 0.89 | 163.7 | 321.9 | 0.51 |
-| bench | 78.1 | 108.5 | 0.72 | 292.1 | 406.9 | 0.72 |
-| journal | 58.0 | 67.2 | 0.86 | 197.2 | 338.8 | 0.58 |
-| journal-call | 59.6 | 69.9 | 0.85 | 197.3 | 338.8 | 0.58 |
-| table | 62.6 | 83.9 | 0.75 | 176.8 | 333.3 | 0.53 |
-| lowering | 107.1 | 160.5 | 0.67 | 369.4 | 469.3 | 0.79 |
+| models | 37.8 | 30.1 | 1.25 | - | - | - |
+| minimal | 62.5 | 62.8 | 1.00 | 162.9 | 321.9 | 0.51 |
+| bench | 121.7 | 159.2 | 0.76 | 291.1 | 406.9 | 0.72 |
+| journal | 81.7 | 87.7 | 0.93 | 196.4 | 338.8 | 0.58 |
+| journal-call | 79.6 | 87.9 | 0.91 | 196.5 | 338.8 | 0.58 |
+| table | 83.2 | 110.8 | 0.75 | 176.1 | 333.3 | 0.53 |
+| lowering | 155.4 | 223.4 | 0.70 | 368.6 | 469.3 | 0.79 |
 
 ## Programs at `-O3`
 
 | Case | urustc (CPU ms) | rustc (CPU ms) | Ratio ↓ | urustc (M instr) | rustc (M instr) | Ratio ↓ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| minimal | 0.6 | 0.7 | 0.96 | 0.3 | 0.3 | 0.96 |
-| control | 93.1 | 92.1 | 1.01 | 375.3 | 350.3 | 1.07 |
-| scan | 21.0 | 9.6 | 2.18 | 548.7 | 196.3 | 2.80 |
-| empty | 12.4 | 11.8 | 1.05 | 334.9 | 324.5 | 1.03 |
-| rows | 15.5 | 16.7 | 0.93 | 444.0 | 444.0 | 1.00 |
-| tree | 29.5 | 32.1 | 0.92 | 745.2 | 744.2 | 1.00 |
-| lookup | 18.4 | 21.6 | 0.85 | 438.6 | 429.2 | 1.02 |
-| active | 16.4 | 20.4 | 0.80 | 426.2 | 465.4 | 0.92 |
-| snapshot | 20.3 | 20.3 | 1.00 | 2,246.2 | 2,244.5 | 1.00 |
-| hash | 15.1 | 12.6 | 1.20 | 428.4 | 316.6 | 1.35 |
-| undo | 10.6 | 9.7 | 1.09 | 158.0 | 160.6 | 0.98 |
-| journal | 10.6 | 9.5 | 1.12 | 158.6 | 160.4 | 0.99 |
-| journal-call | 10.8 | 9.8 | 1.10 | 159.2 | 161.2 | 0.99 |
-| table | 0.6 | 0.6 | 1.01 | 0.3 | 0.3 | 0.95 |
-| lowering-lookup | 27.7 | 26.5 | 1.05 | 133.7 | 120.1 | 1.11 |
-| lowering-insert | 11.0 | 10.3 | 1.07 | 99.9 | 87.9 | 1.14 |
-| lowering-contains | 3.8 | 5.2 | 0.74 | 96.5 | 102.0 | 0.95 |
-| lowering-words | 1.7 | 2.3 | 0.75 | 36.6 | 46.8 | 0.78 |
-| lowering-tree | 3.2 | 4.4 | 0.73 | 31.8 | 37.8 | 0.84 |
-| lowering-vectors | 4.9 | 4.7 | 1.04 | 48.9 | 45.7 | 1.07 |
-| lowering-library | 2.5 | 2.5 | 0.99 | 22.3 | 21.9 | 1.02 |
+| minimal | 0.7 | 0.8 | 0.97 | 0.3 | 0.3 | 0.96 |
+| control | 125.7 | 125.7 | 1.00 | 375.3 | 350.3 | 1.07 |
+| scan | 36.6 | 16.1 | 2.28 | 548.7 | 196.3 | 2.80 |
+| empty | 24.3 | 24.3 | 1.00 | 334.9 | 324.5 | 1.03 |
+| rows | 31.7 | 32.4 | 0.98 | 444.0 | 444.0 | 1.00 |
+| tree | 59.1 | 61.7 | 0.96 | 745.2 | 744.2 | 1.00 |
+| lookup | 31.9 | 34.0 | 0.94 | 438.6 | 429.2 | 1.02 |
+| active | 27.0 | 31.1 | 0.87 | 426.2 | 465.4 | 0.92 |
+| snapshot | 52.5 | 52.6 | 1.00 | 2,246.2 | 2,244.5 | 1.00 |
+| hash | 30.8 | 22.9 | 1.34 | 428.4 | 316.6 | 1.35 |
+| undo | 18.7 | 17.7 | 1.06 | 158.0 | 160.6 | 0.98 |
+| journal | 17.0 | 14.5 | 1.17 | 158.6 | 160.4 | 0.99 |
+| journal-call | 17.4 | 14.9 | 1.17 | 159.2 | 161.2 | 0.99 |
+| table | 0.9 | 0.9 | 1.00 | 0.3 | 0.3 | 0.96 |
+| lowering-lookup | 38.8 | 38.5 | 1.01 | 133.7 | 120.1 | 1.11 |
+| lowering-insert | 17.1 | 15.7 | 1.09 | 99.9 | 87.9 | 1.14 |
+| lowering-contains | 7.1 | 8.6 | 0.82 | 96.5 | 102.0 | 0.95 |
+| lowering-words | 3.1 | 3.7 | 0.83 | 36.6 | 46.8 | 0.78 |
+| lowering-tree | 4.1 | 6.2 | 0.67 | 31.8 | 37.8 | 0.84 |
+| lowering-vectors | 7.4 | 6.7 | 1.11 | 48.9 | 45.7 | 1.07 |
+| lowering-library | 3.8 | 3.9 | 0.98 | 22.3 | 21.9 | 1.02 |
 
 ## Compilation at `-O3`
 
 | Source | urustc (CPU ms) | rustc (CPU ms) | Ratio ↓ | urustc (KB of text) | rustc (KB of text) | Ratio ↓ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| models | 26.4 | 23.3 | 1.13 | - | - | - |
-| minimal | 47.9 | 54.3 | 0.88 | 163.0 | 321.5 | 0.51 |
-| bench | 191.2 | 381.1 | 0.50 | 201.8 | 351.2 | 0.57 |
-| journal | 79.3 | 105.9 | 0.75 | 173.3 | 328.2 | 0.53 |
-| journal-call | 79.1 | 108.2 | 0.73 | 173.3 | 328.3 | 0.53 |
-| table | 66.6 | 93.9 | 0.71 | 173.8 | 332.4 | 0.52 |
-| lowering | 332.9 | 645.0 | 0.52 | 232.4 | 372.4 | 0.62 |
+| models | 38.5 | 29.9 | 1.29 | - | - | - |
+| minimal | 65.5 | 66.3 | 0.99 | 162.2 | 321.5 | 0.50 |
+| bench | 272.8 | 536.8 | 0.51 | 200.7 | 351.2 | 0.57 |
+| journal | 106.2 | 138.5 | 0.77 | 172.5 | 328.2 | 0.53 |
+| journal-call | 108.6 | 139.2 | 0.78 | 172.6 | 328.3 | 0.53 |
+| table | 87.0 | 118.5 | 0.73 | 173.0 | 332.4 | 0.52 |
+| lowering | 471.5 | 858.8 | 0.55 | 231.4 | 372.4 | 0.62 |
 
 
-[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52654266994) · [Results](results.json)
+[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52742335248) · [Results](results.json)
