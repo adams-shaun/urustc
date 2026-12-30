@@ -540,3 +540,115 @@ fn parallel_sibling_loading_matches_single_thread_and_preserves_error_order() {
         );
     }
 }
+
+#[test]
+fn lazy_glob_binding_handles_shadowing_and_conflicts() {
+    use super::{
+        Ambiguous, Binding, Crate, Def, DefKind, NONE, Ns, Origin, PUBLIC, Scope, ScopeKind,
+    };
+
+    let mut k = Crate::empty();
+    let root = k.names.intern("crate");
+    let foo = k.names.intern("foo");
+    let bar = k.names.intern("bar");
+    // Modules 0 (root), 1 (src_a), 2 (src_b), 3 (dst)
+    for (m, parent) in [(0, NONE), (1, 0), (2, 0), (3, 0)] {
+        k.modules.push(super::Module {
+            name: root,
+            file: NONE,
+            unit: NONE,
+            parent,
+            scope: m,
+            body: super::load::Body::FileRoot,
+            def: m,
+            krate: 0,
+            no_implicit_prelude: false,
+        });
+        k.scopes.push(Scope {
+            module: m,
+            parent,
+            owner: NONE,
+            kind: ScopeKind::Module,
+            barrier: false,
+            pending: false,
+            ns_mask: 0,
+        });
+        k.defs.push(Def {
+            ns: Ns::Type,
+            kind: DefKind::Module,
+            flags: 0,
+            name: root,
+            scope: if parent == NONE { 0 } else { parent },
+            access: PUBLIC,
+            file: NONE,
+            node: NONE,
+            members: m,
+        });
+    }
+    let add_const = |k: &mut Crate, scope: u32, name: super::intern::NameId| {
+        let def = k.defs.len() as u32;
+        k.defs.push(Def {
+            ns: Ns::Value,
+            kind: DefKind::Const,
+            flags: 0,
+            name,
+            scope,
+            access: PUBLIC,
+            file: NONE,
+            node: NONE,
+            members: NONE,
+        });
+        k.bind(Binding {
+            scope,
+            name,
+            def,
+            access: PUBLIC,
+            import: NONE,
+            ns: Ns::Value,
+            origin: Origin::Direct,
+            ambiguous: Ambiguous::No,
+            member: false,
+        });
+        def
+    };
+    let foo_a = add_const(&mut k, 1, foo);
+    let bar_a = add_const(&mut k, 1, bar);
+    let foo_b = add_const(&mut k, 2, foo);
+
+    // Single lazy glob from scope 1 into scope 3 (private to module 3).
+    k.add_lazy_glob(3, 10, 1, 3);
+    assert!(k.has_lazy_globs(3));
+    let b_foo = k.binding(3, Ns::Value, foo).expect("foo from lazy glob");
+    assert_eq!(
+        (b_foo.def, b_foo.origin, b_foo.import, b_foo.ambiguous),
+        (foo_a, Origin::Glob, 10, Ambiguous::No)
+    );
+    let b_bar = k.binding(3, Ns::Value, bar).expect("bar from lazy glob");
+    assert_eq!(b_bar.def, bar_a);
+    assert_eq!(k.bindings_of(3).len(), 2);
+
+    // Second lazy glob from scope 2 conflicts on `foo` (different def) while keeping `bar`.
+    k.add_lazy_glob(3, 11, 2, 3);
+    let clash = k.binding(3, Ns::Value, foo).expect("ambiguous foo");
+    assert_eq!(clash.ambiguous, Ambiguous::Yes);
+    assert_eq!(k.binding(3, Ns::Value, bar).expect("bar").def, bar_a);
+    assert_ne!(foo_a, foo_b);
+
+    // Direct binding in scope 3 shadows the lazy glob conflict cleanly.
+    let local_foo = add_const(&mut k, 3, foo);
+    let shadowed = k.binding(3, Ns::Value, foo).expect("local foo");
+    assert_eq!(
+        (shadowed.def, shadowed.origin, shadowed.ambiguous),
+        (local_foo, Origin::Direct, Ambiguous::No)
+    );
+    assert_eq!(k.bindings_of(3).len(), 2);
+
+    // Taking lazy globs clears the flag and removes non-materialized bindings.
+    assert_eq!(k.take_lazy_globs(3).len(), 2);
+    assert!(!k.has_lazy_globs(3));
+    assert!(k.binding(3, Ns::Value, bar).is_none());
+    assert_eq!(
+        k.binding(3, Ns::Value, foo).expect("local foo remains").def,
+        local_foo
+    );
+}

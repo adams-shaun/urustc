@@ -143,21 +143,23 @@ pub fn write_records_filtered(
         buf.push('\n');
         flush(&mut buf, out)?;
     }
-    let mut scopes: Vec<(u32, u32)> = (k.scope_bindings.iter().enumerate())
-        .filter(|(_, bindings)| bindings.0 != NONE)
-        .map(|(scope, &(first, _))| (view.scope(scope as u32), first))
+    let mut scopes: Vec<(u32, u32)> = (0..k.scopes.len() as u32)
+        .filter(|&scope| {
+            k.scope_bindings
+                .get(scope as usize)
+                .is_some_and(|b| b.0 != NONE)
+                || k.has_lazy_globs(scope)
+        })
+        .map(|scope| (view.scope(scope), scope))
         .collect();
     scopes.sort_unstable();
-    let mut bindings: Vec<&Binding> = Vec::new();
-    for (_, first) in scopes {
+    let mut bindings: Vec<Binding> = Vec::new();
+    for (_, scope) in scopes {
         bindings.clear();
-        let mut at = first;
-        while at != NONE {
-            let b = &k.bindings[at as usize];
+        for b in k.bindings_of(scope) {
             if keep(&k.defs[b.def as usize]) {
                 bindings.push(b);
             }
-            at = k.binding_next[at as usize];
         }
         if view.order.is_some() {
             // Items bind as they are defined, then imports as resolution

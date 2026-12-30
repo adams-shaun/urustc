@@ -590,24 +590,22 @@ pub fn build_crate_with(
     (builder.out, builder.lints)
 }
 
-/// The index of each node's first fact: facts are sorted by node key.
-fn fact_starts(typed: &Typed) -> Vec<Vec<u32>> {
+/// The index of each node's first fact in `file`: facts are sorted by node key.
+fn file_fact_starts(typed: &Typed, file: usize) -> Vec<u32> {
     let facts = &typed.facts;
-    let mut at = 0usize;
-    let mut starts = Vec::with_capacity(typed.node_types.len());
-    for (file, types) in typed.node_types.iter().enumerate() {
-        let mut file_starts = Vec::with_capacity(types.len() + 1);
-        for node in 0..types.len() as u32 {
-            file_starts.push(at as u32);
-            let key = crate::names::node_key(file as u32, node);
-            while at < facts.len() && facts[at].0 == key {
-                at += 1;
-            }
-        }
+    let len = typed.node_types[file].len();
+    let first_key = crate::names::node_key(file as u32, 0);
+    let mut at = facts.partition_point(|&(k, _)| k < first_key);
+    let mut file_starts = Vec::with_capacity(len + 1);
+    for node in 0..len as u32 {
         file_starts.push(at as u32);
-        starts.push(file_starts);
+        let key = crate::names::node_key(file as u32, node);
+        while at < facts.len() && facts[at].0 == key {
+            at += 1;
+        }
     }
-    starts
+    file_starts.push(at as u32);
+    file_starts
 }
 
 impl<'a> Builder<'a> {
@@ -616,7 +614,7 @@ impl<'a> Builder<'a> {
         Builder {
             k,
             typed,
-            starts: fact_starts(typed),
+            starts: vec![Vec::new(); typed.node_types.len()],
             out: Bodies::default(),
             file: 0,
             ast: &root.ast,
@@ -701,6 +699,9 @@ impl<'a> Builder<'a> {
         self.file = file;
         self.ast = &source.ast;
         self.configured = &source.configured;
+        if self.starts[file as usize].is_empty() {
+            self.starts[file as usize] = file_fact_starts(self.typed, file as usize);
+        }
         let out = &mut self.out;
         out.bodies.push(BodyRecord {
             kind,

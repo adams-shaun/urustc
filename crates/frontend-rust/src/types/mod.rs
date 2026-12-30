@@ -974,6 +974,9 @@ pub struct Typed {
     /// The body templates of the source-core functions the crate calls,
     /// which instance discovery instantiates.
     pub imported_templates: Vec<Arc<crate::bodies::Template>>,
+    /// Pre-decoded imported body templates held aside for on-demand activation
+    /// in an isolated constant evaluation ([`bymachine`]).
+    pub(crate) deferred_templates: Option<Arc<DeferredTemplates>>,
     /// The crate's `#[rustc_promotable]` `const fn`s; an imported one's
     /// flag is its metadata's ([`Typed::is_promotable`]).
     pub promotable: FxMap<u32, ()>,
@@ -1328,7 +1331,7 @@ pub struct Typed {
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
 census!(Typed {
     carried: hidden_needs functions initializers const_uses regions node_types facts use_needs use_sigs openings;
-    dropped: object_refs decoding origin hosts inhabited_memo region_heads;
+    dropped: object_refs decoding origin hosts inhabited_memo region_heads deferred_templates;
     views: def_types self_rows destructor_rows proofs semantic assoc constants;
     nested: unsafety item_bounds param_names callers suspension library_types types closures objects inherent value_regions adts records layouts patterns traits
         opaques;
@@ -1350,6 +1353,16 @@ census!(Typed {
         fresh_base fresh_family bound_owner fresh_quiet open_candidates unassumed closure_outputs
         concrete_outputs param_caps wanted wanted_traits opened_headers;
 });
+
+/// Pre-decoded imported body templates held aside for on-demand activation
+/// in an isolated constant evaluation ([`bymachine`]), so only the templates
+/// reached by that constant are appended and drop-planned.
+#[derive(Default)]
+pub(crate) struct DeferredTemplates {
+    pub templates: Vec<Arc<crate::bodies::Template>>,
+    pub template_of: FxMap<u32, u32>,
+    pub closure_templates: Vec<Arc<crate::bodies::Template>>,
+}
 
 /// The functions that track their callers and the type of the locations
 /// they take.
@@ -1881,6 +1894,8 @@ pub(crate) struct Cx<'a> {
     pub laid_out: FxMap<TyId, ()>,
     /// The source traits visible from each scope, once asked.
     pub scope_traits: solve::ScopeTraits,
+    /// Per imported glob source scope, its public user traits `(name, def)`.
+    pub lazy_glob_traits: FxMap<u32, Vec<(crate::names::intern::NameId, u32)>>,
     /// Each impl's whole-graph crate, once asked ([`NONE`] before):
     /// which bodies see it ([`body::Body::goal_candidates`]).
     pub impl_crates: Vec<u32>,
@@ -2046,7 +2061,7 @@ census!(Cx<'_> {
         transmute_uses deprecated;
     dropped: ahead k transmute_name expansion fact_hint def_at features policies comptime
         auto_frontiers tail_memo env_direct pin_memo privacy storage_projected scope_traits
-        impl_crates underscore_traits trait_value_names;
+        lazy_glob_traits impl_crates underscore_traits trait_value_names;
     views: application_sweep valued_storage annotation_regions assoc_wheres projected_fields
         projected_literals laid_out body_regions eval_proofs use_aliases contract_memo probe_envs;
     nested: assoc_lookups out spec leaks closure_owed aliases unsafety drops anon consts ready env_cache proofs
@@ -2217,6 +2232,7 @@ impl Typed {
             anon_marks: FxMap::default(),
             imported_mut_statics: Vec::new(),
             imported_templates: Vec::new(),
+            deferred_templates: None,
             promotable: FxMap::default(),
             const_drops: FxMap::default(),
             try_protocol: None,
@@ -2451,6 +2467,7 @@ impl<'a> Cx<'a> {
             fields_projected: FxMap::default(),
             laid_out: FxMap::default(),
             scope_traits: FxMap::default(),
+            lazy_glob_traits: FxMap::default(),
             impl_crates: Vec::new(),
             underscore_traits: None,
             impl_frames: FxMap::default(),
@@ -2637,6 +2654,7 @@ impl<'a> Cx<'a> {
         let privacy = std::mem::take(&mut self.privacy);
         let storage_projected = std::mem::take(&mut self.storage_projected);
         let scope_traits = std::mem::take(&mut self.scope_traits);
+        let lazy_glob_traits = std::mem::take(&mut self.lazy_glob_traits);
         let env_direct = std::mem::take(&mut self.env_direct);
         let pin_memo = std::mem::take(&mut self.pin_memo);
         let env_cache = std::mem::take(&mut self.env_cache);
@@ -2669,6 +2687,7 @@ impl<'a> Cx<'a> {
         self.privacy = privacy;
         self.storage_projected = storage_projected;
         self.scope_traits = scope_traits;
+        self.lazy_glob_traits = lazy_glob_traits;
         self.env_direct = env_direct;
         self.pin_memo = pin_memo;
         self.env_cache = env_cache;
@@ -3434,8 +3453,8 @@ fn check_items(
     let bodies: Vec<u32> = (k.own_defs())
         .filter(|&def| sourced(def) && matches!(kind(def), DefKind::Function | DefKind::Enum))
         .collect();
-    let threads = cx.body_threads(bodies.len(), threads);
-    if threads == Threads::ONE {
+    let body_threads = cx.body_threads(bodies.len(), threads);
+    if body_threads == Threads::ONE {
         for def in bodies {
             let typed = (cx.out.functions.len(), cx.out.closures.recs.len());
             let checked = cx.check_item(&mut scratch, def);
@@ -3449,7 +3468,8 @@ fn check_items(
                 cx.walk_body_storage(def, typed, walk);
             }
         }
-    } else if let Err((def, error)) = cx.check_ahead(&mut scratch, &bodies, (threads, report)) {
+    } else if let Err((def, error)) = cx.check_ahead(&mut scratch, &bodies, (body_threads, report))
+    {
         cx.check_initializers(&mut scratch, def, report)?;
         return Err(error);
     }

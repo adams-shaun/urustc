@@ -56,6 +56,15 @@ impl Typed {
         if self.template_of.contains_key(&def) || !self.decoding.late {
             return false;
         }
+        if let Some(deferred) = &self.deferred_templates
+            && let Some(&src) = deferred.template_of.get(&def)
+        {
+            let at = self.imported_templates.len() as u32;
+            self.template_of.insert(def, at);
+            self.imported_templates
+                .push(std::sync::Arc::clone(&deferred.templates[src as usize]));
+            return true;
+        }
         let from = self.imported_templates.len();
         let stated = self.with_host(|host| {
             host.reset_proofs();

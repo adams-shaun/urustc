@@ -79,8 +79,15 @@ impl Refs {
     }
 
     /// Lets the copies from here on share what there is.
-    fn share(&mut self) {
+    pub(super) fn share(&mut self) {
         self.shared = Some(Arc::new(self.take()));
+    }
+
+    /// Shares `since` once it grows large enough to make repeated clones costly.
+    pub(super) fn share_if_large(&mut self) {
+        if self.since.len() >= 1024 {
+            self.share();
+        }
     }
 
     /// Ends the sharing.
@@ -1323,5 +1330,38 @@ pub const fn size@() -> usize { @ + 1 }
                 err_one
             );
         }
+    }
+
+    #[test]
+    fn initializers_use_parallel_threads_without_functions() {
+        use std::fmt::Write;
+        let mut src = String::from(
+            "pub struct Item { pub a: usize, pub b: u32 }\n\
+             pub const BASE: Item = Item { a: 7, b: 11 };\n",
+        );
+        for i in 0..600usize {
+            let _ = writeln!(
+                src,
+                "pub const C{i}: usize = {i} * 3 + 1;\n\
+                 pub static S{i}: Item = Item {{ a: C{i}, b: {i}u32, ..BASE }};"
+            );
+        }
+        let sizes = |threads| {
+            let typed = typed(&src, threads).expect("initializer-only crate types");
+            let mut sizes = Vec::new();
+            typed.sizes(&mut sizes);
+            let types = &typed.types;
+            let kinds: Vec<_> = (0..types.len() as TyId).map(|ty| types.kind(ty)).collect();
+            (sizes, kinds)
+        };
+        let one = sizes(Threads::ONE);
+        TAKEN.set(0);
+        // Non-exact `up_to(4)` previously got shadowed to `Threads::ONE` when
+        // the crate had fewer than `BODIES` functions.
+        let par = sizes(Threads::up_to(4));
+        let taken = TAKEN.get();
+        assert!(taken > 400, "expected parallel initializers, took {taken}");
+        assert_eq!(one.0, par.0);
+        assert!(one.1 == par.1);
     }
 }

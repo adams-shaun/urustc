@@ -298,7 +298,7 @@ impl Session<'_> {
                             NONE => library,
                             target => self.c.krate.modules[target as usize].scope,
                         };
-                        let mut b = self.c.krate.binding(from, Ns::Type, name).copied();
+                        let mut b = self.c.krate.binding(from, Ns::Type, name);
                         if b.is_none() && rooted && i == 1 {
                             b = self.c.krate.root_fallback(module, file, name);
                             direct = false;

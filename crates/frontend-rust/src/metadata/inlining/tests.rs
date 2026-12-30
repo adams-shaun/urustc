@@ -76,6 +76,7 @@ fn only_a_body_that_can_be_expanded_is_worth_another_encoding() {
         coherence: &Default::default(),
         inherits: vec![false; count],
         checks: false,
+        staged: false,
     };
     let expected = |_: &crate::types::Typed, at: usize| {
         let at = at as u32;
@@ -95,4 +96,92 @@ fn only_a_body_that_can_be_expanded_is_worth_another_encoding() {
     assert!(expansion.catch_up(&mut typed));
     assert!(into.get(function("two")).is_some());
     assert!(!expansion.catch_up(&mut typed));
+}
+
+#[test]
+fn body_trusts_flags_unsafe_ops_and_skipped_assoc_const() {
+    let src = "
+pub trait HasConst { const VAL: usize; }
+pub union Bits { pub a: u32, pub b: [u8; 4] }
+pub const unsafe fn dangerous(p: *const u8) -> u8 { *p }
+pub const fn safe_add(a: usize, b: usize) -> usize { a + b }
+pub const fn ptr_deref(p: *const u8) -> u8 { unsafe { *p } }
+pub const fn union_read(u: Bits) -> u32 { unsafe { u.a } }
+pub const fn calls_unsafe(p: *const u8) -> u8 { unsafe { dangerous(p) } }
+pub const fn skipped_assoc<T: HasConst>(take: bool) -> usize { if take { T::VAL } else { 0 } }
+pub const fn entry_assoc<T: HasConst>(take: bool) -> usize { let x = T::VAL; if take { x } else { 1 } }
+";
+    let root = RootSource {
+        text: src.into(),
+        path: "<stdin>".into(),
+        identity: None,
+    };
+    let (name, config) = ("<anon>".into(), Config::course(&[]));
+    let files = &mut Memory::default();
+    let expanded = expand_crate(root, name, files, &config, None, Default::default(), &[]);
+    let expanded: &'static _ = Box::leak(Box::new(expanded.unwrap_or_else(|_| panic!("a crate"))));
+    let k = &expanded.krate;
+    let checked = crate::types::check_crate(
+        expanded,
+        (false, true),
+        (false, false, false, false),
+        |_, _, _, _, _| Ok(None),
+        &mut |_, _| Ok(()),
+        (None, (false, false)),
+        Threads::ONE,
+    );
+    let (mut typed, _) = checked.unwrap_or_else(|_| panic!("a typed crate"));
+    let views = (
+        false,
+        crate::bodies::Outline::None,
+        crate::bodies::Edges::None,
+    );
+    let without = (None, &Default::default());
+    let (bodies, _) = crate::bodies::build_crate_with(
+        (&expanded.krate, &expanded.state),
+        &typed,
+        None,
+        without,
+        views,
+    );
+    let count = bodies.bodies.len();
+    let function = |wanted: &str| {
+        bodies
+            .bodies
+            .iter()
+            .position(|body| {
+                matches!(body.kind, BodyKind::Function { .. })
+                    && k.name(k.defs[body.def as usize].name) == wanted
+            })
+            .expect(wanted) as u32
+    };
+    let into = Expanded::default();
+    let request = Request {
+        count,
+        linkage: &Default::default(),
+        coherence: &Default::default(),
+        inherits: vec![false; count],
+        checks: false,
+        staged: false,
+    };
+    let _expansion = Expansion::new((k, &mut typed), (&bodies, &into), request, |_, _| true);
+    assert!(!into.get(function("safe_add")).expect("safe_add").trusts);
+    assert!(into.get(function("ptr_deref")).expect("ptr_deref").trusts);
+    assert!(into.get(function("union_read")).expect("union_read").trusts);
+    assert!(
+        into.get(function("calls_unsafe"))
+            .expect("calls_unsafe")
+            .trusts
+    );
+    assert!(
+        into.get(function("skipped_assoc"))
+            .expect("skipped_assoc")
+            .trusts
+    );
+    assert!(
+        !into
+            .get(function("entry_assoc"))
+            .expect("entry_assoc")
+            .trusts
+    );
 }

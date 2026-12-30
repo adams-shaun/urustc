@@ -461,3 +461,96 @@ fn a_private_item_is_no_part_of_the_interface() {
         assert!(error.contains(message), "{text}: {error}");
     }
 }
+
+/// Private glob imports from imported crates are resolved lazily without
+/// changing shadowing, trait method visibility, or ambiguity diagnostics.
+#[test]
+fn lazy_private_imported_glob_matches_eager_semantics() {
+    let core = hosted(
+        "impl Clone for u8 { fn clone(&self) -> u8 { *self } }\n\
+         impl Copy for u8 {}\n\
+         impl Clone for usize { fn clone(&self) -> usize { *self } }\n\
+         impl Copy for usize {}\n",
+        0,
+    );
+    let start = "#![feature(no_core)]\n#![no_core]\nuse core::{Copy, Sized};\n";
+    let dep_a = library(
+        (
+            "dep_a",
+            format!(
+                "{start}\
+                 pub const VAL: usize = 3;\n\
+                 pub const SHARED: usize = 10;\n\
+                 pub struct Item(pub usize);\n\
+                 pub trait Measure {{ fn measure(&self) -> usize; }}\n\
+                 impl Measure for Item {{ fn measure(&self) -> usize {{ let _ = VAL; self.0 }} }}\n"
+            ),
+        ),
+        of_core(),
+        Graph::of(&[("core", &core)]),
+        3,
+    )
+    .0;
+    let dep_b = library(
+        (
+            "dep_b",
+            format!(
+                "{start}\
+                 pub const SHARED: usize = 20;\n\
+                 pub const OTHER: usize = 5;\n"
+            ),
+        ),
+        of_core(),
+        Graph::of(&[("core", &core)]),
+        3,
+    )
+    .0;
+    let graph = Graph::of(&[("core", &core), ("dep_a", &dep_a), ("dep_b", &dep_b)]);
+
+    // Private glob brings values, types, and traits into scope; a local item
+    // shadows the glob; a child `use super::*;` materializes the parent's lazy glob.
+    let ok_src = format!(
+        "{start}\
+         mod one {{\n\
+             use dep_a::*;\n\
+             pub fn check(x: &Item) -> (usize, usize) {{ (x.measure(), VAL) }}\n\
+             pub mod child {{\n\
+                 use super::*;\n\
+                 pub fn from_parent() -> usize {{ VAL }}\n\
+             }}\n\
+         }}\n\
+         mod shadowed {{\n\
+             use dep_a::*;\n\
+             const VAL: usize = 99;\n\
+             pub fn check() -> usize {{ VAL }}\n\
+         }}\n\
+         mod both {{\n\
+             use dep_a::*;\n\
+             use dep_b::*;\n\
+             pub fn check() -> (usize, usize) {{ (VAL, OTHER) }}\n\
+         }}\n\
+         pub fn run() -> (usize, usize, usize, usize) {{\n\
+             let (a, _) = one::check(&dep_a::Item(1));\n\
+             let (b, _) = both::check();\n\
+             (a, one::child::from_parent(), shadowed::check(), b)\n\
+         }}\n"
+    );
+    assert_eq!(
+        try_library(("top", ok_src), of_core(), graph, 3).map(|_| ()),
+        Ok(())
+    );
+
+    // Using an ambiguous name from two lazy private imported globs is still rejected.
+    let graph2 = Graph::of(&[("core", &core), ("dep_a", &dep_a), ("dep_b", &dep_b)]);
+    let ambig_src = format!(
+        "{start}\
+         mod clash {{\n\
+             use dep_a::*;\n\
+             use dep_b::*;\n\
+             pub fn check() -> usize {{ SHARED }}\n\
+         }}\n"
+    );
+    let err = try_library(("top", ambig_src), of_core(), graph2, 3)
+        .expect_err("ambiguous lazy globs must fail");
+    assert!(err.contains("ambiguous"), "{err}");
+}

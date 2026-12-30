@@ -579,6 +579,7 @@ impl Cx<'_> {
         if rest.is_empty() {
             return Ok(());
         }
+        self.refs.share_if_large();
         let base = std::sync::Arc::new(self.clone_for_ahead());
         const CHUNK: usize = 32;
         urc_common::in_order::in_order(
