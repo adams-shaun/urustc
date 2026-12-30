@@ -127,6 +127,7 @@
       "pa40/enum-drop-unwind",
       "pa40/inherited-overflow-checks",
       "pa40/library-checks",
+      "pa40/library-relayed-checks",
       "pa40/many-conditional-moves",
       "pa40/many-moved-fields",
       "pa40/panic-in-a-short-loop",

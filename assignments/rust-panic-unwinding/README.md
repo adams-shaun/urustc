@@ -57,6 +57,12 @@ the start of the expression, including any parentheses around it. An
 operation that a macro builds from its arguments, such as `$sum / $count`,
 is at the macro's call.
 
+A library also checks what it [passes on unchanged](../../validation/suite/rust-panic-unwinding/tests/spec/hosted-library-relayed-checks/checking.rs):
+`let _ = &self[a];` panics out of bounds although nothing uses the element.
+Before a client calls the function behind such a wrapper directly, make sure
+that the wrapper does nothing else. A check is something else. `slice::swap`
+checks its two indexes this way before its unsafe exchange.
+
 In [the slice copy example](../../validation/suite/rust-panic-unwinding/tests/spec/hosted-copy-cleanup/main.rs),
 a length mismatch panics before the copy and a callback can panic after
 it. The memory routine itself cannot unwind. Preserve cleanup for the

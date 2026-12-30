@@ -155,8 +155,16 @@ impl Walk<'_> {
                     StmtKind::Live(_)
                     | StmtKind::Dead(_)
                     | StmtKind::EndStorage { .. }
-                    | StmtKind::Project(_)
                     | StmtKind::Drop { .. } => continue,
+                    // An index checks its bound, also where nothing uses
+                    // the element.
+                    StmtKind::Project(p) => {
+                        let p = self.b.projections[(record.projections + p) as usize];
+                        match p.kind.operands().next() {
+                            Some(_) => return None,
+                            None => continue,
+                        }
+                    }
                     StmtKind::Value(v) => v,
                     _ => return None,
                 };

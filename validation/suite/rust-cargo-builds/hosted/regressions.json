@@ -1108,6 +1108,7 @@
     "pa40/tests/hosted-enum-drop-unwind.json",
     "pa40/tests/hosted-inherited-overflow-checks.json",
     "pa40/tests/hosted-library-checks.json",
+    "pa40/tests/hosted-library-relayed-checks.json",
     "pa40/tests/hosted-many-conditional-moves.json",
     "pa40/tests/hosted-many-moved-fields.json",
     "pa40/tests/hosted-partial-record.json",

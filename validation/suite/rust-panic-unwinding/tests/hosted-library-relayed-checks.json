@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "unwind",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-library-relayed-checks/main.rs": "b044c7e6e71e5f17ab313110bc62c03cb0f6a04858d87d79ff732f25fa35c0f7",
+    "spec/hosted-library-relayed-checks/checking.rs": "796d556cae4a5b2bc3ab791935e0d7d60271f59265a009a64ba16d4a885f1da8"
+  },
+  "guests": [
+    {
+      "name": "checking",
+      "edition": "2024",
+      "source": "spec/hosted-library-relayed-checks/checking.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-library-relayed-checks/main.rs"
+    }
+  ],
+  "stdout": "swap: done [3, 2, 1, 4, 5]\nindex out of bounds: the len is 3 but the index is 4\nswap: panic [1, 2, 3, 4, 5]\nindex out of bounds: the len is 3 but the index is 4\nswap: panic [1, 2, 3, 4, 5]\nexchange: done [3, 2, 1, 4, 5]\nindex out of bounds: the len is 3 but the index is 4\nexchange: panic [1, 2, 3, 4, 5]\nindex out of bounds: the len is 3 but the index is 4\nexchange: panic [1, 2, 3, 4, 5]\nfirst_of: done [2, 2, 3, 4, 5]\nrange start index 4 out of range for slice of length 3\nfirst_of: panic [1, 2, 3, 4, 5]\ncell: done [4, 2, 3, 4, 5]\nindex out of bounds: the len is 2 but the index is 2\ncell: panic [1, 2, 3, 4, 5]\nindex out of bounds: the len is 2 but the index is 2\ncell: panic [1, 2, 3, 4, 5]\npassed_on: done [3, 2, 3, 4, 5]\nindex out of bounds: the len is 2 but the index is 2\npassed_on: panic [1, 2, 3, 4, 5]\n"
+}
