@@ -257,7 +257,8 @@ impl Lower<'_> {
             let sized = |t: &TyId| self.typed.layouts.get(*t).size != 0;
             let mut fields = match self.typed.types.kind(t) {
                 TyKind::Prim(_) if size == 2 => return Some(Single::Float),
-                TyKind::Prim(_) if size == 16 => return Some(Single::Vector),
+                // An `f128` is no vector's kind: it goes through memory.
+                TyKind::Prim(_) if size == 16 => return None,
                 TyKind::Adt { .. } => {
                     let a = &adts.adts[adts.of_ty(&self.typed.types, t)? as usize];
                     if a.repr.simd {
