@@ -195,7 +195,7 @@ reads somewhere else and crashes. After the link, look for entries of kind 3 and
 a program that starts beyond 4 GB has no address of 32 bits. If the header has a checksum, correct it.
 
 Wine doesn't move a program. So the tests [move it](../../validation/suite/rust-course/windows/run.py) before
-Wine starts it.
+Wine starts it. They also start a program again if Wine lost its server before the program began.
 
 ## Required implementation
 
