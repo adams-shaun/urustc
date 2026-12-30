@@ -6,6 +6,7 @@
   "requires_rust_src": true,
   "left_out": {
     "instructions, registers and features of x86": [
+      "pa30/win64-convention",
       "pa27/asm-labels",
       "pa30/assembly-section-names",
       "pa42/assembly-address-scales",

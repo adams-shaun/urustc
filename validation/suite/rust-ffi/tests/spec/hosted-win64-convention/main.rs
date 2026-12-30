@@ -1,6 +1,7 @@
 //! Calls by the C convention of 64-bit Windows, seen from the registers.
 
 #![allow(improper_ctypes_definitions)]
+#![feature(f128)]
 
 use std::arch::naked_asm;
 use std::hint::black_box;
@@ -32,6 +33,30 @@ extern "win64" fn fifth(_a: u64, _b: u64, _c: u64, _d: u64, _e: u64, _f: u64) ->
 #[unsafe(naked)]
 unsafe extern "win64" fn second_bits(_first: u32, _: ...) -> u64 {
     naked_asm!("mov rax, rdx", "ret")
+}
+
+/// An `f128` returns in memory, whose address is in front of the arguments.
+#[unsafe(naked)]
+extern "win64" fn from_halves(_low: u64, _high: u64) -> f128 {
+    naked_asm!("mov [rcx], rdx", "mov [rcx + 8], r8", "mov rax, rcx", "ret")
+}
+
+extern "win64" fn negated(number: &f128) -> f128 {
+    -*number
+}
+
+/// Calls `f(number)` and returns the upper half of what it put in memory.
+#[unsafe(naked)]
+extern "win64" fn upper_half(_f: extern "win64" fn(&f128) -> f128, _number: &f128) -> u64 {
+    naked_asm!(
+        "sub rsp, 56",
+        "mov rax, rcx",
+        "lea rcx, [rsp + 32]",
+        "call rax",
+        "mov rax, [rax + 8]",
+        "add rsp, 56",
+        "ret",
+    )
 }
 
 /// Calls `f(a, b)` with a pattern in every register that a function of this
@@ -173,8 +198,14 @@ fn main() {
         println!("{:x} {:.3}", changed(f, 2.0, 3.0), f(2.0, 3.0));
     }
     let big = Big([1, 2, 3, 4, 5]);
-    println!("{:?} {:?} {big:?}", grow(big, Nothing {}, 10, 3 << 100), apply(&grow, big));
+    println!(
+        "{:?} {:?} {big:?}",
+        grow(big, Nothing {}, 10, 3 << 100),
+        apply(&grow, big)
+    );
     println!("{:x}", widen(black_box(5), black_box(0xab)));
+    let number = from_halves(black_box(7), black_box(0x3fff << 48));
+    println!("{:x} {:x}", number.to_bits(), upper_half(negated, &number));
     let caught = catch_unwind(AssertUnwindSafe(|| fail(big)));
     println!("{} {}", caught.is_err(), fail(Big([7; 5])));
 }

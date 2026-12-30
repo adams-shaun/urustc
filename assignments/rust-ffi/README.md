@@ -247,7 +247,8 @@ exchanges scalars and objects with C code that is compiled for this convention
   address for any other result as the first argument, which moves the rest by one place.
 - A float among variadic arguments is in both registers of its place, since the callee
   doesn't know which one to read.
-- A 128-bit integer is passed by address and returned in `xmm0`.
+- A 128-bit integer is passed by address and returned in `xmm0`. An `f128` is passed by
+  address too, but it returns in memory.
 - rustc passes a zero-sized argument by address if it is a `repr(C)` type and drops any
   other. It counts as an argument in the first case only.
 

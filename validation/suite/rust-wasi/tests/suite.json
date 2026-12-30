@@ -8,6 +8,7 @@
     "instructions, registers and features of x86": [
       "pa27/asm-labels",
       "pa30/assembly-section-names",
+      "pa30/win64-convention",
       "pa42/assembly-address-scales",
       "pa42/assembly-inputs-in-a-cycle",
       "pa42/assembly-labels",
