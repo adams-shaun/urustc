@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+count(/copyobj 672/) == 1 in @branch_tuple_copy
+count(/store i64 41/) == 1 in @overlapping_subrange_keeps_copy
+count(/copyobj 528/) == 1 in @readonly_survives_call
+none(/obj<528x8>/) in @readonly_survives_call
+count(/copyobj 528/) == 2 in @mutable_source_keeps_snapshot

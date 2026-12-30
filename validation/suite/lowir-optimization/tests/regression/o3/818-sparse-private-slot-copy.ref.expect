@@ -1,0 +1,8 @@
+# explicit-outcomes
+
+none(copyobj) in @sparse_after_eh_strip
+none(/obj<5288x8>/) in @sparse_after_eh_strip
+none(copyobj) in @sparse_nonzero_offset
+none(/obj<5264x8>/) in @sparse_nonzero_offset
+count(/copyobj 5264/) == 1 in @cross_block_write_keeps_copy
+count(/copyobj 5264/) == 1 in @misaligned_copy_keeps_copy

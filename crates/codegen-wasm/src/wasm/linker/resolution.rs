@@ -586,6 +586,7 @@ impl<'a> Linker<'a> {
         self.prepare_address_globals()?;
         self.prepare_data_exports()?;
         self.prepare_globals()?;
+        self.prepare_table_slots()?;
         for (object_index, object) in self.objects.iter().enumerate() {
             let mut indices = Vec::new();
             if !self.active.get(object_index) {

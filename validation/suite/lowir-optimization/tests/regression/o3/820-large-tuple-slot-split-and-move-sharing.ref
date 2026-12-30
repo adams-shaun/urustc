@@ -1,0 +1,47 @@
+global @initial_buf : obj<672x8> = {
+  i64 13
+  zero 664
+}
+
+function @fill_chars(%out : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=672], %v : i64) -> void [binding=internal, no_inline=yes] {
+  block ^entry:
+    zeroinit 672x8 %out
+    store i64 %v, %out
+    return void
+}
+function @consume_chars(%__param0 : i64, %tag : i8) -> i64 [binding=internal, no_inline=yes] {
+  block ^entry:
+    %t = convert zext i64 i8 %tag
+    %s = binary add i64 %__param0, %t
+    return i64 %s
+}
+function @two_source_tuple_merge(%cond : i1, %v : i64, %t1 : i8, %t2 : i8, %src : ptr) -> i64 [no_inline=yes] {
+  slot $aggregate__1 : obj<672x8>
+
+  block ^entry:
+    %ap = addr $aggregate__1
+    branch %cond, ^left, ^right
+
+  block ^left:
+    copyobj 672x8 %src, $aggregate__1
+    jump ^join
+
+  block ^right:
+    call void @fill_chars(%ap, %v)
+    jump ^join
+
+  block ^join:
+    %t4 = phi i8 [^left: %t1, ^right: %t2]
+    %t5 = load i64 %ap
+    %res = call i64 @consume_chars(%t5, %t4)
+    return i64 %res
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %sp = addr @initial_buf
+    %a = call i64 @two_source_tuple_merge(1, 29, 3, 7, %sp)
+    %b = call i64 @two_source_tuple_merge(0, 29, 3, 7, %sp)
+    %sum = binary add i64 %a, %b
+    %out = convert trunc i32 i64 %sum
+    return i32 %out
+}

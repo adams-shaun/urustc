@@ -207,3 +207,243 @@ function @checked_move(%dst : ptr, %src : ptr, %limit : ptr, %i : i64) -> i64 {
         }
     }
 }
+
+#[test]
+fn sparse_private_slot_copy_forwards_stores_and_strips_dead_slot() {
+    let source = r#"
+declare function @use_cx(%p : ptr) -> i64
+declare function @drop_big(%p : ptr) -> void
+declare function @resume_ex(%e : ptr) -> void [return=noreturn]
+
+function @noop_init(%p : ptr) -> void [binding=internal] {
+  block ^entry:
+    store i64 0, %p
+    return void
+}
+
+function @sparse_option_none(%x : i64) -> i64 [binding=strong, object=sparse_option_none, no_inline=yes] {
+  slot $cx : obj<5320x8>
+  slot $none : obj<5288x8>
+  slot $vec : obj<8x8>
+  slot $ex : ptr
+  block ^entry:
+    store i64 -9223372036854775808, $none
+    eh_cleanup ^land
+    %vp = addr $vec
+    call void @noop_init(%vp)
+    eh_end
+    %cxp = addr $cx
+    %xp = index inbounds u8 %cxp, 5312
+    store i64 %x, %xp
+    %ep = index inbounds u8 %cxp, 24
+    copyobj 5288x8 $none, %ep
+    %r = call i64 @use_cx(%cxp)
+    return i64 %r
+  block ^land:
+    %e = exception ptr
+    eh_end
+    store ptr %e, $ex
+    %np = addr $none
+    call void @drop_big(%np)
+    %re = load ptr $ex
+    call void @resume_ex(%re)
+    unreachable
+}
+
+function @sparse_nonzero_offset(%dst : ptr) -> void [binding=strong, object=sparse_nonzero_offset, no_inline=yes] {
+  slot $none : obj<5264x8>
+  block ^entry:
+    %np = addr $none
+    %tag = index inbounds u8 %np, 5184
+    store i32 2, %tag
+    copyobj 5264x8 $none, %dst
+    return void
+}
+
+function @cross_block_write_keeps_copy(%dst : ptr, %cond : i1) -> void [binding=strong, object=cross_block_write_keeps_copy, no_inline=yes] {
+  slot $s : obj<5264x8>
+  block ^entry:
+    %p = addr $s
+    %f = index inbounds u8 %p, 8
+    store i64 7, %f
+    branch %cond, ^copy, ^done
+  block ^copy:
+    store i64 1, $s
+    copyobj 5264x8 $s, %dst
+    jump ^done
+  block ^done:
+    return void
+}
+
+function @misaligned_copy_keeps_copy(%dst : ptr) -> void [binding=strong, object=misaligned_copy_keeps_copy, no_inline=yes] {
+  slot $s : obj<5264x8>
+  block ^entry:
+    store i64 9, $s
+    copyobj 5264x1 $s, %dst
+    return void
+}
+"#;
+    let output = optimize(source);
+    let none = body_of(&output, "sparse_option_none");
+    assert_eq!(none.matches("copyobj").count(), 0, "{none}");
+    assert_eq!(none.matches("obj<5288x8>").count(), 0, "{none}");
+    assert!(none.contains("store i64 -9223372036854775808"), "{none}");
+
+    let nonzero = body_of(&output, "sparse_nonzero_offset");
+    assert_eq!(nonzero.matches("copyobj").count(), 0, "{nonzero}");
+    assert_eq!(nonzero.matches("obj<5264x8>").count(), 0, "{nonzero}");
+    assert!(nonzero.contains("store i32 2,"), "{nonzero}");
+
+    for name in ["cross_block_write_keeps_copy", "misaligned_copy_keeps_copy"] {
+        let body = body_of(&output, name);
+        assert_eq!(body.matches("copyobj 5264").count(), 1, "{name}:\n{body}");
+    }
+}
+
+#[test]
+fn subrange_read_originals_and_readonly_param_forwarding() {
+    let source = r#"
+declare function @sink_pair(%p : ptr, %tag : i8) -> i64
+declare function @clone_side(%out : ptr, %src : ptr) -> void
+
+function @branch_tuple_copy(%cond : i1, %t1 : i8, %t2 : i8, %src : ptr [alias=readonly, object_bytes=672]) -> i64 [binding=strong, object=branch_tuple_copy, no_inline=yes] {
+  slot $snap : obj<672x8>
+  slot $tuple : obj<680x8>
+  slot $dst : obj<672x8>
+  block ^entry:
+    copyobj 672x8 %src, $snap
+    branch %cond, ^left, ^right
+  block ^left:
+    %tp0 = addr $tuple
+    copyobj 672x8 $snap, %tp0
+    %f0 = index inbounds u8 %tp0, 672
+    store i8 %t1, %f0
+    jump ^join
+  block ^right:
+    %tp1 = addr $tuple
+    copyobj 672x8 $snap, %tp1
+    %f1 = index inbounds u8 %tp1, 672
+    store i8 %t2, %f1
+    jump ^join
+  block ^join:
+    %tp2 = addr $tuple
+    copyobj 672x8 %tp2, $dst
+    %f2 = index inbounds u8 %tp2, 672
+    %tag = load i8 %f2
+    %dp = addr $dst
+    %res = call i64 @sink_pair(%dp, %tag)
+    return i64 %res
+}
+
+function @overlapping_subrange_keeps_copy(%cond : i1, %src : ptr [alias=readonly, object_bytes=672]) -> i64 [binding=strong, object=overlapping_subrange_keeps_copy, no_inline=yes] {
+  slot $tuple : obj<680x8>
+  slot $dst : obj<672x8>
+  block ^entry:
+    %tp = addr $tuple
+    copyobj 672x8 %src, %tp
+    %mid = index inbounds u8 %tp, 16
+    store i64 99, %mid
+    copyobj 672x8 %tp, $dst
+    %dp = addr $dst
+    %res = call i64 @sink_pair(%dp, 0)
+    return i64 %res
+}
+
+function @readonly_survives_call(%out : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=552], %src : ptr [alias=readonly, object_bytes=552]) -> void [binding=strong, object=readonly_survives_call, no_inline=yes] {
+  slot $base : obj<528x8>
+  slot $extra : obj<24x8>
+  block ^entry:
+    %sb = index inbounds u8 %src, 24
+    %bp = addr $base
+    copyobj 528x8 %sb, %bp
+    %ep = addr $extra
+    call void @clone_side(%ep, %src)
+    %ob = index inbounds u8 %out, 24
+    copyobj 528x8 $base, %ob
+    copyobj 24x8 $extra, %out
+    return void
+}
+
+function @mutable_source_keeps_snapshot(%out : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=552], %src : ptr) -> void [binding=strong, object=mutable_source_keeps_snapshot, no_inline=yes] {
+  slot $base : obj<528x8>
+  slot $extra : obj<24x8>
+  block ^entry:
+    %sb = index inbounds u8 %src, 24
+    %bp = addr $base
+    copyobj 528x8 %sb, %bp
+    %ep = addr $extra
+    call void @clone_side(%ep, %src)
+    %ob = index inbounds u8 %out, 24
+    copyobj 528x8 $base, %ob
+    copyobj 24x8 $extra, %out
+    return void
+}
+"#;
+    let output = optimize(source);
+    let tuple = body_of(&output, "branch_tuple_copy");
+    assert_eq!(tuple.matches("copyobj 672").count(), 1, "{tuple}");
+
+    let overlap = body_of(&output, "overlapping_subrange_keeps_copy");
+    assert_eq!(overlap.matches("copyobj 672").count(), 2, "{overlap}");
+
+    let ro = body_of(&output, "readonly_survives_call");
+    assert_eq!(ro.matches("copyobj 528").count(), 1, "{ro}");
+    assert_eq!(ro.matches("obj<528x8>").count(), 0, "{ro}");
+
+    let mut_src = body_of(&output, "mutable_source_keeps_snapshot");
+    assert_eq!(mut_src.matches("copyobj 528").count(), 2, "{mut_src}");
+}
+
+#[test]
+fn large_tuple_slot_splits_so_move_sharing_coalesces_distinct_arm_copies() {
+    let source = r#"
+function @fill_chars(%out : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=672], %v : i64) -> void [binding=internal, no_inline=yes] {
+  block ^entry:
+    zeroinit 672x8 %out
+    store i64 %v, %out
+    return void
+}
+
+function @consume_chars(%p : ptr, %tag : i8) -> i64 [binding=internal, no_inline=yes] {
+  block ^entry:
+    %a = load i64 %p
+    %t = convert zext i64 i8 %tag
+    %s = binary add i64 %a, %t
+    return i64 %s
+}
+
+function @two_source_tuple_merge(%cond : i1, %v : i64, %t1 : i8, %t2 : i8, %src : ptr) -> i64 [binding=strong, object=two_source_tuple_merge, no_inline=yes] {
+  slot $alt : obj<672x8>
+  slot $tuple : obj<680x8>
+  slot $chars : obj<672x8>
+  block ^entry:
+    branch %cond, ^left, ^right
+  block ^left:
+    %tp0 = addr $tuple
+    copyobj 672x8 %src, %tp0
+    %f0 = index inbounds u8 %tp0, 672
+    store i8 %t1, %f0
+    jump ^join
+  block ^right:
+    %ap = addr $alt
+    call void @fill_chars(%ap, %v)
+    %tp1 = addr $tuple
+    copyobj 672x8 %ap, %tp1
+    %f1 = index inbounds u8 %tp1, 672
+    store i8 %t2, %f1
+    jump ^join
+  block ^join:
+    %tp2 = addr $tuple
+    copyobj 672x8 %tp2, $chars
+    %f2 = index inbounds u8 %tp2, 672
+    %tag = load i8 %f2
+    %cp = addr $chars
+    %res = call i64 @consume_chars(%cp, %tag)
+    return i64 %res
+}
+"#;
+    let output = optimize(source);
+    let body = body_of(&output, "two_source_tuple_merge");
+    assert_eq!(body.matches("obj<680x8>").count(), 0, "{body}");
+    assert_eq!(body.matches("copyobj 672").count(), 1, "{body}");
+}

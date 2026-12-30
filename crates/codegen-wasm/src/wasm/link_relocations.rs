@@ -91,7 +91,16 @@ impl Linker<'_> {
             }
         }
         if source.kind == 0 {
-            return Ok(self.function_index(reference)?.wrapping_add(1));
+            let index = self.function_index(reference)?;
+            let slot = self.table_slots.get(index as usize).copied().unwrap_or(0);
+            if slot == 0 {
+                return Err(WasmError::new(&ByteString::concat(
+                    b"missing Wasm table slot for function: ",
+                    source.name.as_bytes(),
+                )?)?
+                .into());
+            }
+            return Ok(slot);
         }
         let found = self.data.find(&(reference.0, source.index));
         if source.kind != 1 || found.is_none() {
@@ -144,6 +153,113 @@ impl Linker<'_> {
                 reference.0,
                 &self.objects[reference.0 as usize].data[reference.1 as usize].contents,
             )?;
+        }
+        Ok(())
+    }
+
+    /// Assigns compact 1-based indirect function table slots only to functions
+    /// whose table address is referenced, and records functions referenced by
+    /// `ref.func` so they remain declared in the element section.
+    pub(super) fn prepare_table_slots(&mut self) -> Result<(), Error> {
+        let total_functions =
+            self.ordered_functions.len() + usize::from(self.ctor_index != kAbsent);
+        vector::assign(&mut self.table_slots, total_functions, 0u32)?;
+        self.table_functions.clear();
+        self.declared_functions.clear();
+        self.growable_table = false;
+        let mut declared = Vec::new();
+        vector::assign(&mut declared, total_functions, 0u8)?;
+
+        let scan = |this: &mut Self,
+                    declared: &mut [u8],
+                    object: u32,
+                    chunk: &ObjectChunk,
+                    has_code: bool|
+         -> Result<(), Error> {
+            let bytes = &chunk.bytes.data;
+            for relocation in &chunk.relocations {
+                if relocation.kind == RelocationKind::TypeIndex {
+                    continue;
+                }
+                if relocation.kind == RelocationKind::TableNumber {
+                    if has_code {
+                        let off = relocation.offset as usize;
+                        if off >= 2 && bytes[off - 2] == 0xfc && bytes[off - 1] == 0x0f {
+                            this.growable_table = true;
+                        }
+                    }
+                    continue;
+                }
+                let reference = this.selected((object, relocation.index));
+                let source = this.symbol(reference);
+                if source.kind != 0 {
+                    continue;
+                }
+                if source.undefined()
+                    && !this.host_import(reference)
+                    && !(source.name.as_bytes() == b"__wasm_call_ctors"
+                        && this.ctor_index != kAbsent)
+                    && source.weak()
+                {
+                    continue;
+                }
+                let index = this.function_index(reference)?;
+                if matches!(
+                    relocation.kind,
+                    RelocationKind::FunctionIndex | RelocationKind::FunctionIndexI32
+                ) {
+                    if has_code
+                        && relocation.kind == RelocationKind::FunctionIndex
+                        && relocation.offset > 0
+                        && bytes[relocation.offset as usize - 1] == 0xd2
+                        && declared[index as usize] == 0
+                    {
+                        declared[index as usize] = 1;
+                        vector::push(&mut this.declared_functions, index)?;
+                    }
+                    continue;
+                }
+                if this.table_slots[index as usize] == 0 {
+                    vector::push(&mut this.table_functions, index)?;
+                    this.table_slots[index as usize] = this.table_functions.len() as u32;
+                }
+            }
+            Ok(())
+        };
+
+        for index in 0..self.ordered_functions.len() {
+            let reference = self.ordered_functions[index];
+            scan(
+                self,
+                &mut declared,
+                reference.0,
+                &self.objects[reference.0 as usize].functions[reference.1 as usize].code,
+                true,
+            )?;
+        }
+        for index in 0..self.ordered_data.len() {
+            let reference = self.ordered_data[index];
+            scan(
+                self,
+                &mut declared,
+                reference.0,
+                &self.objects[reference.0 as usize].data[reference.1 as usize].contents,
+                false,
+            )?;
+        }
+        for index in 0..self.ordered_globals.len() {
+            let reference = self.ordered_globals[index];
+            let object = &self.objects[reference.0 as usize];
+            if (reference.1 as usize) >= object.global_imports.len() {
+                scan(
+                    self,
+                    &mut declared,
+                    reference.0,
+                    &object.global_definitions[reference.1 as usize - object.global_imports.len()]
+                        .initializer,
+                    true,
+                )?;
+            }
         }
         Ok(())
     }
