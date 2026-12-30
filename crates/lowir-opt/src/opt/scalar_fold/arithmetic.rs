@@ -619,10 +619,15 @@ pub fn fold_convert(
             if width == 0 || width > 64 || !to.is_float() || !raw_integer(a, &mut x) {
                 return Ok(false);
             }
-            let v = if op == ConvertOp::SIToFP {
-                LongDouble::from_signed(extend(x, width, true) as u64 as i64)
-            } else {
-                LongDouble::from_unsigned((x & mask_of(width)) as u64)
+            let signed = extend(x, width, true) as u64 as i64;
+            let unsigned = (x & mask_of(width)) as u64;
+            // By way of a `long double` of 53 bits, as on an Arm Mac, an f32
+            // would be rounded twice.
+            let v = match (op == ConvertOp::SIToFP, to.kind() == TypeKind::F32) {
+                (true, true) => LongDouble::from_float(signed as f32),
+                (false, true) => LongDouble::from_float(unsigned as f32),
+                (true, false) => LongDouble::from_signed(signed),
+                (false, false) => LongDouble::from_unsigned(unsigned),
             };
             let v = crate::compat::cpp_try!(round_to(to.kind(), v));
             *out = crate::compat::cpp_try!(float_constant(to.kind(), v));

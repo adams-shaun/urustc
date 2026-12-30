@@ -379,7 +379,8 @@ too, in a constant and in a value that only the optimizer knows. `2^63 + 2^39 + 
 lies just above the middle of two `f32` and goes up. By way of an `f64` it would
 lose the last bit first, and then go to the even neighbor below. A `long double`
 of x86 has room for every `u64`, but not on every thread: Windows starts one with
-the x87 unit rounding to 53 bits.
+the x87 unit rounding to 53 bits. On an Arm Mac it is an `f64`. Convert to the type
+asked for right away.
 
 `const_allocate` is such an intrinsic: its body returns null, for the running
 program, and the evaluator returns
