@@ -147,6 +147,7 @@ fn writes_flags(op: Op) -> bool {
     matches!(
         op,
         Op::Adds
+            | Op::AddsW
             | Op::Subs
             | Op::SubsW
             | Op::AddsIW
@@ -157,6 +158,8 @@ fn writes_flags(op: Op) -> bool {
             | Op::AndsImmW
             | Op::Ands
             | Op::AndsW
+            | Op::Bics
+            | Op::BicsW
             | Op::Ccmp
             | Op::CcmpW
             | Op::CcmpI
@@ -596,6 +599,9 @@ impl Cleanup<'_> {
                 self.numbers[reg as usize] = None;
                 self.widths.forget(reg);
             }
+        }
+        if self.flags.set_by == Some(from) {
+            self.flags.set_by = None;
         }
     }
 

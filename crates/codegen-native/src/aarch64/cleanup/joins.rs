@@ -114,11 +114,11 @@ fn reads_low(ins: &Instruction, reg: u32, bits: u32) -> bool {
     }
 }
 
-/// The bits that `and` with this immediate keeps.
+/// The bits that `and` or `ands` with this immediate keeps.
 pub(super) fn mask_of(ins: &Instruction) -> Option<u64> {
     let wide = match ins.op {
-        Op::AndImm | Op::AndI => true,
-        Op::AndImmW => false,
+        Op::AndImm | Op::AndI | Op::AndsImm => true,
+        Op::AndImmW | Op::AndsImmW => false,
         _ => return None,
     };
     let word = ins.op.0 | ins.field;
@@ -629,8 +629,103 @@ impl Cleanup<'_> {
         self.holds_without(set.rn, from) && (one || self.holds_without(set.rm, from))
     }
 
+    /// Whether no instruction between `from` and `pc` reads, writes, or
+    /// branches to live flags.
+    fn flags_clear_between(&self, from: u32, pc: usize) -> bool {
+        for at in (from as usize + 1)..pc {
+            if self.gone[at] {
+                continue;
+            }
+            let touch = self.touches[at];
+            if touch.reads.flags || touch.writes.flags || touch.kind == Kind::Opaque {
+                return false;
+            }
+            if touch.kind == Kind::Branch
+                && self
+                    .target(&self.f.code[at])
+                    .is_none_or(|to| self.before[to].flags)
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// A branch on flags from a dead `tst` or `cmp #0`, turned into `tbz`/`cbz`.
+    fn join_flag_branch(&mut self, pc: usize, ins: &Instruction) -> bool {
+        if self.after(pc).flags {
+            return false;
+        }
+        let Some(from) = self.flags.set_by else {
+            return false;
+        };
+        let set = self.f.code[from as usize];
+        if set.fixup != Fixup::None
+            || set.rd != 31
+            || set.rn >= 31
+            || !self.holds(set.rn, from)
+            || !self.flags_clear_between(from, pc)
+        {
+            return false;
+        }
+        let mut branch = *ins;
+        if matches!(set.op, Op::AndsImm | Op::AndsImmW)
+            && matches!(ins.rd, 0 | 1)
+            && let Some(mask) = mask_of(&set)
+            && mask.is_power_of_two()
+            && self
+                .target(ins)
+                .is_some_and(|to| to.abs_diff(pc) < TEST_REACH as usize)
+        {
+            let bit = mask.trailing_zeros();
+            branch.op = if ins.rd == 0 { Op::Tbz } else { Op::Tbnz };
+            branch.rd = set.rn;
+            branch.field = (bit & 32) << 26 | (bit & 31) << 19;
+            self.remove(from);
+            self.replace(pc, branch);
+            return true;
+        }
+        let zero_cmp = (matches!(set.op, Op::SubsIX | Op::SubsIW) && set.field == 0)
+            || (matches!(set.op, Op::Subs | Op::SubsW) && set.rm == 31 && set.field == 0);
+        if !zero_cmp {
+            return false;
+        }
+        let wide = matches!(set.op, Op::SubsIX | Op::Subs);
+        if matches!(ins.rd, 0 | 1) {
+            branch.op = match (wide, ins.rd == 0) {
+                (true, true) => Op::Cbz,
+                (true, false) => Op::Cbnz,
+                (false, true) => Op::CbzW,
+                (false, false) => Op::CbnzW,
+            };
+            branch.rd = set.rn;
+            branch.field = 0;
+            self.remove(from);
+            self.replace(pc, branch);
+            return true;
+        }
+        if matches!(ins.rd, 4 | 5 | 10 | 11)
+            && self
+                .target(ins)
+                .is_some_and(|to| to.abs_diff(pc) < TEST_REACH as usize)
+        {
+            let bit = if wide { 63 } else { 31 };
+            let on_zero = matches!(ins.rd, 5 | 10);
+            branch.op = if on_zero { Op::Tbz } else { Op::Tbnz };
+            branch.rd = set.rn;
+            branch.field = (bit & 32) << 26 | (bit & 31) << 19;
+            self.remove(from);
+            self.replace(pc, branch);
+            return true;
+        }
+        false
+    }
+
     /// A branch on a register, by what the register was made from.
     fn join_branch(&mut self, pc: usize, ins: &Instruction) -> bool {
+        if ins.op == Op::BCond {
+            return self.join_flag_branch(pc, ins);
+        }
         let (on_zero, bit) = match ins.op {
             Op::Cbz | Op::CbzW => (true, None),
             Op::Cbnz | Op::CbnzW => (false, None),
@@ -666,38 +761,63 @@ impl Cleanup<'_> {
             self.replace(pc, branch);
             return true;
         }
-        if set.fixup != Fixup::None || !self.holds(set.rn, from) || set.rn == 31 {
+        if set.fixup != Fixup::None {
             return false;
         }
         let narrow = matches!(ins.op, Op::CbzW | Op::CbnzW);
-        let tested = if let Some(mask) = mask_of(&set) {
-            match bit {
-                None if mask.is_power_of_two() && !(narrow && mask >> 32 != 0) => {
-                    mask.trailing_zeros()
+        if self.holds(set.rn, from) && set.rn != 31 {
+            let tested = if let Some(mask) = mask_of(&set) {
+                match bit {
+                    None if mask.is_power_of_two() && !(narrow && mask >> 32 != 0) => {
+                        Some(mask.trailing_zeros())
+                    }
+                    Some(bit) if mask >> bit & 1 != 0 => Some(bit),
+                    _ => None,
                 }
-                Some(bit) if mask >> bit & 1 != 0 => bit,
-                _ => return false,
+            } else if let Some((low, width)) = field_taken(&set) {
+                match bit {
+                    None if width == 1 => Some(low),
+                    Some(bit) if bit < width => Some(low + bit),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            if let Some(tested) = tested
+                && self
+                    .target(ins)
+                    .is_some_and(|to| to.abs_diff(pc) < TEST_REACH as usize)
+            {
+                branch.op = if on_zero { Op::Tbz } else { Op::Tbnz };
+                branch.rd = set.rn;
+                branch.field = (tested & 32) << 26 | (tested & 31) << 19;
+                self.replace(pc, branch);
+                return true;
             }
-        } else if let Some((low, width)) = field_taken(&set) {
-            match bit {
-                None if width == 1 => low,
-                Some(bit) if bit < width => low + bit,
-                _ => return false,
-            }
-        } else {
-            return false;
-        };
-        let near = self
-            .target(ins)
-            .is_some_and(|to| to.abs_diff(pc) < TEST_REACH as usize);
-        if !near {
-            return false;
         }
-        branch.op = if on_zero { Op::Tbz } else { Op::Tbnz };
-        branch.rd = set.rn;
-        branch.field = (tested & 32) << 26 | (tested & 31) << 19;
-        self.replace(pc, branch);
-        true
+        if bit.is_none()
+            && from as usize + 1 == pc
+            && !self.after(pc).flags
+            && !matches!(set.op, Op::Bic | Op::BicW)
+            && (!matches!(
+                set.op,
+                Op::Add | Op::AddW | Op::Sub | Op::SubW | Op::And | Op::AndW
+            ) || set.field == 0)
+            && let Some((flagged, _)) = flag_setting(&set)
+        {
+            let set_wide = set.op.0 >> 31 != 0;
+            if set_wide == !narrow || !set_wide {
+                self.replace(from as usize, flagged);
+                self.flags.set_by = Some(from);
+                self.flags.set_until = from + 1;
+                branch.op = Op::BCond;
+                branch.rd = u32::from(!on_zero);
+                branch.field = 0;
+                self.replace(pc, branch);
+                return true;
+            }
+        }
+        false
     }
 
     /// The flags of a comparison with zero, from what sets them before it.
@@ -705,32 +825,61 @@ impl Cleanup<'_> {
         if self.join_outcome(pc, ins) {
             return true;
         }
-        let Some((from, set)) = self.computed_for(ins.rn, pc) else {
+        let wide = ins.op.0 >> 31 != 0;
+        if let Some((from, set)) = self.computed_for(ins.rn, pc) {
+            let op = match set.op {
+                Op::AndImm | Op::AndI => Some(Op::AndsImm),
+                Op::AndImmW => Some(Op::AndsImmW),
+                Op::And => Some(Op::Ands),
+                Op::AndW => Some(Op::AndsW),
+                Op::Bic => Some(Op::Bics),
+                Op::BicW => Some(Op::BicsW),
+                _ => None,
+            };
+            if let Some(op) = op {
+                let same = wide == (set.op.0 >> 31 != 0);
+                if (same || mask_of(&set).is_some_and(|mask| mask >> 31 == 0))
+                    && self.sources_hold(&set, from)
+                    && self.carry_unread(pc)
+                {
+                    let field = if set.op == Op::AndI {
+                        set.field | 1 << 22
+                    } else {
+                        set.field
+                    };
+                    self.remove(from);
+                    self.replace(pc, plain(op, 31, set.rn, set.rm, field));
+                    return true;
+                }
+            }
+        }
+        let Some((from, set)) = self.setter(ins.rn) else {
             return false;
         };
-        let wide = ins.op.0 >> 31 != 0;
-        let op = match set.op {
-            Op::AndImm | Op::AndI => Op::AndsImm,
-            Op::AndImmW => Op::AndsImmW,
-            Op::And => Op::Ands,
-            Op::AndW => Op::AndsW,
-            _ => return false,
+        let Some((flagged, logical)) = flag_setting(&set) else {
+            return false;
         };
-        // Of another width, the comparison looks at another sign or fewer bits.
-        let same = wide == (set.op.0 >> 31 != 0);
-        if !same && !mask_of(&set).is_some_and(|mask| mask >> 31 == 0)
-            || !self.sources_hold(&set, from)
-            || !self.carry_unread(pc)
-        {
+        if set.fixup != Fixup::None || !self.flags_clear_between(from, pc) {
             return false;
         }
-        let field = if set.op == Op::AndI {
-            set.field | 1 << 22
+        let set_wide = set.op.0 >> 31 != 0;
+        let same = wide == set_wide;
+        let allowed = if logical && (same || mask_of(&set).is_some_and(|mask| mask >> 31 == 0)) {
+            0x3cf3
+        } else if same {
+            0x0033
+        } else if !set_wide {
+            0x0003
         } else {
-            set.field
+            return false;
         };
-        self.remove(from);
-        self.replace(pc, plain(op, 31, set.rn, set.rm, field));
+        if !self.conditions_in(pc, allowed) {
+            return false;
+        }
+        self.replace(from as usize, flagged);
+        self.flags.set_by = Some(from);
+        self.flags.set_until = from + 1;
+        self.gone[pc] = true;
         true
     }
 
@@ -740,6 +889,33 @@ impl Cleanup<'_> {
     fn carry_unread(&self, pc: usize) -> bool {
         self.conditions_in(pc, 0x3cf3)
     }
+}
+
+/// The flag-setting twin of `ins`, and whether it is a bitwise operation
+/// (which clears C and V so signed inequalities agree with `cmp #0`).
+fn flag_setting(ins: &Instruction) -> Option<(Instruction, bool)> {
+    if ins.rd >= 31 {
+        return None;
+    }
+    let (op, logical, field) = match ins.op {
+        Op::AndImm => (Op::AndsImm, true, ins.field),
+        Op::AndI => (Op::AndsImm, true, ins.field | (1 << 22)),
+        Op::AndImmW => (Op::AndsImmW, true, ins.field),
+        Op::And => (Op::Ands, true, ins.field),
+        Op::AndW => (Op::AndsW, true, ins.field),
+        Op::Bic => (Op::Bics, true, ins.field),
+        Op::BicW => (Op::BicsW, true, ins.field),
+        Op::Add => (Op::Adds, false, ins.field),
+        Op::AddW => (Op::AddsW, false, ins.field),
+        Op::AddI => (Op::AddsIX, false, ins.field),
+        Op::AddIW => (Op::AddsIW, false, ins.field),
+        Op::Sub => (Op::Subs, false, ins.field),
+        Op::SubW => (Op::SubsW, false, ins.field),
+        Op::SubI => (Op::SubsIX, false, ins.field),
+        Op::SubIW => (Op::SubsIW, false, ins.field),
+        _ => return None,
+    };
+    Some((plain(op, ins.rd, ins.rn, ins.rm, field), logical))
 }
 
 /// Whether the register that `ins` sets is the one in its first field. A

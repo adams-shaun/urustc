@@ -1,0 +1,44 @@
+{
+  "source": true,
+  "units": [
+    "700-flag-alu-and-post-index.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [2, 3],
+    "functions": {
+      "live_and_eq": {
+        "instructions": 5
+      },
+      "live_bic_eq": {
+        "instructions": 6
+      },
+      "live_sub_eq": {
+        "instructions": 6
+      },
+      "live_add_eq": {
+        "instructions": 6
+      },
+      "sign_branch_i32": {
+        "instructions": 15
+      },
+      "sign_branch_i64": {
+        "instructions": 11
+      }
+    },
+    "own_functions": {
+      "sign_branch_i32": {
+        "instructions": 12
+      },
+      "sign_branch_i64": {
+        "instructions": 10
+      }
+    }
+  }
+}

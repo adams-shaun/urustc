@@ -1413,24 +1413,19 @@ impl Selector<'_> {
         let narrow = integer_bits(ty.kind());
         let pred = ComparePredicate(inst.sub);
         if !flags_ready
-            && (narrow == 8 || narrow == 16)
+            && matches!(narrow, 8 | 16 | 32 | 64)
             && (pred == ComparePredicate::Lt || pred == ComparePredicate::Ge)
             && inst.ops[1].is(ValueKind::Integer)
             && self.body_.literals[inst.ops[1].index as usize].low == 0
         {
             let source = self.operand_register(inst.ops[0], ty, 10)?;
-            self.conditional_bit_edges(
-                block,
-                next,
-                if pred == ComparePredicate::Lt {
-                    Op::CbzW
-                } else {
-                    Op::CbnzW
-                },
-                source,
-                narrow - 1,
-                narrow,
-            )?;
+            let test = match (narrow == 64, pred == ComparePredicate::Lt) {
+                (true, true) => Op::Cbz,
+                (true, false) => Op::Cbnz,
+                (false, true) => Op::CbzW,
+                (false, false) => Op::CbnzW,
+            };
+            self.conditional_bit_edges(block, next, test, source, narrow - 1, narrow)?;
             return Ok(true);
         }
         let eq = inst.sub == ComparePredicate::Eq.0;

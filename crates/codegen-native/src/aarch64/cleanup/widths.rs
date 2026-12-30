@@ -153,7 +153,10 @@ impl Widths {
             Op::Orr | Op::OrrW | Op::Eor | Op::EorW if ins.field == 0 => either(),
             Op::OrrImm | Op::OrrImmW | Op::EorImm | Op::EorImmW => immediate_of(ins)
                 .map_or(most, |bits| self.of(ins.rn).max(64 - bits.leading_zeros())),
-            Op::And | Op::AndW if ins.field == 0 => self.of(ins.rn).min(self.of(ins.rm)),
+            Op::And | Op::AndW | Op::Ands | Op::AndsW if ins.field == 0 => {
+                self.of(ins.rn).min(self.of(ins.rm))
+            }
+            Op::Bic | Op::BicW | Op::Bics | Op::BicsW => self.of(ins.rn),
             Op::Ubfm | Op::UbfmW => match field_taken(ins) {
                 Some((low, width)) => self.of(ins.rn).saturating_sub(low).min(width),
                 None => most,

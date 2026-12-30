@@ -91,10 +91,13 @@ fn integer_effects(ins: &Instruction, e: &mut Effects) -> bool {
         | Op::Extr
         | Op::ExtrW
         | Op::Adds
+        | Op::AddsW
         | Op::Subs
         | Op::SubsW
         | Op::Ands
-        | Op::AndsW => {
+        | Op::AndsW
+        | Op::Bics
+        | Op::BicsW => {
             e.gp_def = gp(ins.rd, false);
             e.gp_use = gp(ins.rn, extended) | gp(ins.rm, false);
             true
@@ -1263,44 +1266,56 @@ fn join(x: &Access, y: &Access, between: &Effects) -> Option<(Instruction, bool)
     Some((pair, at_second))
 }
 
-// The unscaled writeback form of an access at offset zero.
-fn indexed_form(ins: &Instruction) -> Op {
-    const FORMS: &[[Op; 2]] = &[
-        [Op::LdrB, Op::LdurB],
-        [Op::LdrH, Op::LdurH],
-        [Op::LdrW, Op::LdurW],
-        [Op::LdrX, Op::LdurX],
-        [Op::LdrSBW, Op::LdurSBW],
-        [Op::LdrSHW, Op::LdurSHW],
-        [Op::LdrSBX, Op::LdurSBX],
-        [Op::LdrSHX, Op::LdurSHX],
-        [Op::LdrSW, Op::LdurSW],
-        [Op::StrB, Op::SturB],
-        [Op::StrH, Op::SturH],
-        [Op::StrW, Op::SturW],
-        [Op::StrX, Op::SturX],
-        [Op::LdrS, Op::LdurS],
-        [Op::LdrD, Op::LdurD],
-        [Op::LdrQ, Op::LdurQ],
-        [Op::StrS, Op::SturS],
-        [Op::StrD, Op::SturD],
-        [Op::StrQ, Op::SturQ],
+// The unscaled writeback form and byte offset of a plain register-base access.
+fn indexed_access_offset(ins: &Instruction) -> Option<(Op, i32)> {
+    const FORMS: &[(Op, Op, i32)] = &[
+        (Op::LdrB, Op::LdurB, 1),
+        (Op::LdrH, Op::LdurH, 2),
+        (Op::LdrW, Op::LdurW, 4),
+        (Op::LdrX, Op::LdurX, 8),
+        (Op::LdrSBW, Op::LdurSBW, 1),
+        (Op::LdrSHW, Op::LdurSHW, 2),
+        (Op::LdrSBX, Op::LdurSBX, 1),
+        (Op::LdrSHX, Op::LdurSHX, 2),
+        (Op::LdrSW, Op::LdurSW, 4),
+        (Op::StrB, Op::SturB, 1),
+        (Op::StrH, Op::SturH, 2),
+        (Op::StrW, Op::SturW, 4),
+        (Op::StrX, Op::SturX, 8),
+        (Op::LdrS, Op::LdurS, 4),
+        (Op::LdrD, Op::LdurD, 8),
+        (Op::LdrQ, Op::LdurQ, 16),
+        (Op::StrS, Op::SturS, 4),
+        (Op::StrD, Op::SturD, 8),
+        (Op::StrQ, Op::SturQ, 16),
     ];
-    if ins.fixup != Fixup::None || ins.field != 0 || ins.rn >= 31 {
-        return Op::B;
+    if ins.fixup != Fixup::None || ins.rn >= 31 {
+        return None;
     }
-    for form in FORMS {
-        if form[0] == ins.op || form[1] == ins.op {
-            let mut e = Effects::default();
-            memory_effects(ins, &mut e);
-            return if (e.fp_def | e.fp_use) != 0 || ins.rd != ins.rn {
-                form[1]
-            } else {
-                Op::B
-            };
-        }
+    for &(scaled, unscaled, bytes) in FORMS {
+        let offset = if ins.op == scaled {
+            if ins.field & !(4095 << 10) != 0 {
+                return None;
+            }
+            let imm12 = ((ins.field >> 10) & 4095) as i32;
+            let off = imm12.saturating_mul(bytes);
+            if off > 255 {
+                return None;
+            }
+            off
+        } else if ins.op == unscaled {
+            if ins.field & !(511 << 12) != 0 {
+                return None;
+            }
+            (((ins.field >> 12) & 511) as i32) << 23 >> 23
+        } else {
+            continue;
+        };
+        let mut e = Effects::default();
+        memory_effects(ins, &mut e);
+        return ((e.fp_def | e.fp_use) != 0 || ins.rd != ins.rn).then_some((unscaled, offset));
     }
-    Op::B
+    None
 }
 
 fn advance(ins: &Instruction, base: u32, amount: &mut i32) -> bool {
@@ -1333,10 +1348,10 @@ fn index_accesses<'pc>(
             continue;
         }
         let head = &code[a];
-        let single = indexed_form(head);
+        let single = indexed_access_offset(head);
         let mut amount = 0;
-        let step = single == Op::B && head.rd < 31 && advance(head, head.rd, &mut amount);
-        if single == Op::B && !step {
+        let step = single.is_none() && head.rd < 31 && advance(head, head.rd, &mut amount);
+        if single.is_none() && !step {
             continue;
         }
         let base = if step { head.rd } else { head.rn };
@@ -1347,21 +1362,40 @@ fn index_accesses<'pc>(
             if gone[b] != 0 {
                 continue;
             }
-            let (matched, later) = {
+            let matched = if bnd1[b] != 0 {
+                None
+            } else {
                 let ins = &code[b];
-                let later = if step { indexed_form(ins) } else { Op::B };
-                let ok = bnd1[b] == 0
-                    && if step {
-                        later != Op::B && ins.rn == base
+                if step {
+                    indexed_access_offset(ins).and_then(|(later, offset)| {
+                        if ins.rn != base {
+                            None
+                        } else if offset == 0 {
+                            Some((later, 3u32))
+                        } else if offset == -amount {
+                            Some((later, 1u32))
+                        } else {
+                            None
+                        }
+                    })
+                } else if let Some((first_op, offset)) = single
+                    && advance(ins, base, &mut amount)
+                {
+                    if offset == 0 {
+                        Some((first_op, 1u32))
+                    } else if offset == amount {
+                        Some((first_op, 3u32))
                     } else {
-                        advance(ins, base, &mut amount)
-                    };
-                (ok, later)
+                        None
+                    }
+                } else {
+                    None
+                }
             };
-            if matched {
+            if let Some((op, mode)) = matched {
                 let access = &mut code[if step { b } else { a }];
-                access.op = if step { later } else { single };
-                access.field = ((amount as u32 & 511) << 12) | ((if step { 3 } else { 1 }) << 10);
+                access.op = op;
+                access.field = ((amount as u32 & 511) << 12) | (mode << 10);
                 let dropped = if step { a } else { b };
                 gone[dropped] = 1;
                 vector::push(removed, dropped.raw())?;

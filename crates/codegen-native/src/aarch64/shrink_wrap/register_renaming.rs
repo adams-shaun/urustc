@@ -103,7 +103,9 @@ fn arithmetic_operands(ins: &Instruction, out: &mut Operands) -> bool {
         | Op::Extr
         | Op::ExtrW
         | Op::Ands
-        | Op::AndsW => {
+        | Op::AndsW
+        | Op::Bics
+        | Op::BicsW => {
             out.add(Field::Rd, false, true, false);
             out.add(Field::Rn, true, false, false);
             out.add(Field::Rm, true, false, false);
@@ -115,7 +117,7 @@ fn arithmetic_operands(ins: &Instruction, out: &mut Operands) -> bool {
             out.add(Field::Rm, true, false, false);
             true
         }
-        Op::Adds | Op::Subs | Op::SubsW => {
+        Op::Adds | Op::AddsW | Op::Subs | Op::SubsW => {
             out.add(Field::Rd, false, true, false);
             out.add(Field::Rn, true, false, extended);
             out.add(Field::Rm, true, false, false);

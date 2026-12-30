@@ -360,6 +360,11 @@ sequence and register assignments to meet those budgets.
   (`700-shift-add-and-neg-joins`). For other sizes `UMADDL` takes an index of 32
   bits without extending it first. A negated operand makes a `SUB` of an `ADD` and
   an `MSUB` of a `MADD`.
+- The instruction that computes a value can also set the flags for the test after
+  it, even if the value is read later (`700-flag-alu-and-post-index`). After `ADDS`
+  and `SUBS` ask only whether the result is zero: the sign of a result that
+  overflowed is not the one of the exact sum. A test of the sign alone is a `TBZ` of
+  the top bit. A pointer that moves right before or after an access can move in it.
 - Look at a chain of tests as a whole (`700-one-test-after-another`). `CCMP` leaves
   the flags of the known answer if an earlier test decided it, so the outcomes of
   `&` and `|` need no registers. Move reads of memory above the first comparison.
