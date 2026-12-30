@@ -94,6 +94,9 @@ struct Worklist {
     waiting: FxMap<u32, Vec<u32>>,
     /// Glob edges by source scope: `(importer scope, glob import)`.
     edges: FxMap<u32, Vec<(u32, u32)>>,
+    /// Whether anything has waited for a change of a scope or globs from it.
+    /// Few of the scopes that get names have either.
+    watched: Vec<bool>,
     /// Glob imports into each scope, ascending.
     into: FxMap<u32, Vec<u32>>,
     pending_names: FxMap<u64, u32>,
@@ -138,6 +141,14 @@ struct Worklist {
 }
 
 impl Worklist {
+    fn watch(&mut self, scope: u32) {
+        let at = scope as usize;
+        if self.watched.len() <= at {
+            self.watched.resize(at + 1, false);
+        }
+        self.watched[at] = true;
+    }
+
     fn is_settled(&self, scope: u32) -> bool {
         self.settled.get(scope as usize).copied().unwrap_or(false)
     }
@@ -213,6 +224,7 @@ pub fn resolve_imports_in(
         queued: vec![true; count],
         waiting: FxMap::default(),
         edges: FxMap::default(),
+        watched: Vec::new(),
         into: FxMap::default(),
         pending_names: FxMap::default(),
         pending_globs: FxMap::default(),
@@ -309,6 +321,7 @@ pub fn resolve_imports_in(
             Attempt::Done => finish(k, &mut w, id, State::Done),
             Attempt::Blocked(scope) => {
                 adjust(k, &mut w, id, true);
+                w.watch(scope);
                 w.waiting.entry(scope).or_default().push(id);
             }
             Attempt::Failed(error) => {
@@ -866,6 +879,7 @@ fn import_from(
             if k.imported.contains(container.def) {
                 k.imported_globs.push((id, container.def));
             }
+            w.watch(source);
             w.edges.entry(source).or_default().push((import.scope, id));
             // A private glob of an immutable imported scope needs no eager
             // copy into every importing module's binding table when nothing
@@ -1636,7 +1650,7 @@ fn update(k: &mut Crate, w: &mut Worklist, existing: Option<Binding>, binding: B
         w.work += 1;
     }
     k.bind(binding);
-    if w.waiting.contains_key(&binding.scope) || w.edges.contains_key(&binding.scope) {
+    if w.watched.get(binding.scope as usize) == Some(&true) {
         w.changes
             .push(binding_key(binding.scope, binding.ns, binding.name));
     }

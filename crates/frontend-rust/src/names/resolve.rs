@@ -294,7 +294,8 @@ impl Resolver<'_> {
         }
         // Few names are bound apart, and the search for the expansion of each
         // one would take long.
-        if self.k.def_site_names.contains(&name)
+        if (self.k.def_site_names.get(name.0 as usize / 64))
+            .is_some_and(|word| word >> (name.0 % 64) & 1 != 0)
             && let Some(state) = self.pa8
             && let Some(context) = state.opaque_expansion(ctx.file, offset)
             && let Some(binding) = self.named_apart(ctx.scope, context, ns, name)
