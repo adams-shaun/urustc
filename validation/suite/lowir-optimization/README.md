@@ -926,6 +926,12 @@ object: it must not promise to stay inside. Leave a sum alone that something
 else reads, as in `within`, and an access that only some rounds reach, as in
 `some`.
 
+In `822-behind-the-next-position` (`tests/regression/o2`), a loop moves on to the
+next element before the last read of the current one. Then both addresses are live,
+in two registers, and each round copies one into the other. The late read can count
+from the next element: 8 bytes into one of 16 is 8 before the next. If something
+else needs the current address (`last_big`), nothing is gained.
+
 In `806-one-bit-or-none` (`tests/regression/o2`), a value is one bit or zero. A
 load that is [`below`](../lowir/lowir.md#instruction-facts) 2 is its own truth:
 `tested` branches on it, and `flip` turns it over with one `xor`. After a mask

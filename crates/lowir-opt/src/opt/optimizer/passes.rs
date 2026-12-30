@@ -2133,6 +2133,9 @@ fn finish_optimization_passes(
         changed = true;
     }
     changed = join_vector_halves(context)? || changed;
+    if had_loops && options.level >= 2 {
+        changed = count_from_next(context)? || changed;
+    }
     if !changed {
         return Ok(());
     }
@@ -3182,7 +3185,9 @@ pub fn describe_stats(s: &OptimizerStats) -> Result<ByteString, StringError> {
 
 #[path = "late_passes.rs"]
 mod late_passes;
-use late_passes::{end_counters, fold_loaded_constants, join_vector_halves, split_pairs};
+use late_passes::{
+    count_from_next, end_counters, fold_loaded_constants, join_vector_halves, split_pairs,
+};
 #[path = "settled.rs"]
 mod settled;
 use settled::{settle, settle_after_change};

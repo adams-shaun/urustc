@@ -126,6 +126,8 @@ pub mod options_copy;
 pub mod packed_loads_cpp;
 #[path = "opt/packed_loads.rs"]
 pub mod packed_loads_h;
+#[path = "opt/passed_positions.rs"]
+mod passed_positions;
 #[path = "opt/passes.rs"]
 pub mod passes_h;
 #[path = "opt/phi_equivalence/analysis.rs"]

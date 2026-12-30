@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+# Neither way out of the loop needs the old position.
+none(/index [^\n]*%at, 8/) in @scaled_sum
+count(/index [^\n]*%next, -8/) == 2 in @scaled_sum
+none(/, -8/) in @last_big
+count(/%place = index i8 %at, 8/) == 1 in @last_big

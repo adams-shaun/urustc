@@ -1,5 +1,6 @@
 //! Passes that run once near the end, each with what it needs after it.
 use super::super::loop_passes_cpp::END_COUNTERS;
+use super::super::passed_positions::COUNT_FROM_NEXT_POSITION;
 use super::super::target_model_h::{is_wasm, is_x86_64};
 use super::super::vector_halves_cpp::JOIN_VECTOR_HALVES;
 use super::*;
@@ -65,6 +66,19 @@ pub(super) fn end_counters(context: &mut FunctionContext) -> Result<bool, String
         run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
     }
     Ok(ended)
+}
+
+/// Lets the reads after a loop's step count from the next position.
+pub(super) fn count_from_next(context: &mut FunctionContext) -> Result<bool, StringError> {
+    let counted = run_pass(
+        context,
+        &COUNT_FROM_NEXT_POSITION,
+        c"count_from_next_position",
+    )?;
+    if counted {
+        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+    }
+    Ok(counted)
 }
 
 /// Vectors of 32 bytes, in the functions that may use AVX2. No pass after
