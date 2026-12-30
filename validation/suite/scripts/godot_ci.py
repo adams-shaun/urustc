@@ -475,9 +475,11 @@ def main():
     runner.add_argument('--scons', default=shutil.which('scons'))
     runner.add_argument('--jobs', type=int, default=len(os.sched_getaffinity(0)))
     runner.add_argument('--runtime-cpu', default=str(min(os.sched_getaffinity(0))))
-    runner.add_argument('--blocks', type=int, default=3)
-    runner.add_argument('--aa-blocks', type=int, default=1)
-    runner.add_argument('--seconds', type=float, default=3)
+    # Each start has its own random addresses, and some slow a program down by 10 % or more. Many short starts take
+    # as long as a few long ones and vary less than half as much.
+    runner.add_argument('--blocks', type=int, default=20)
+    runner.add_argument('--aa-blocks', type=int, default=3)
+    runner.add_argument('--seconds', type=float, default=.4)
     runner.add_argument('--build-timeout', type=int, default=7200)
     runner.add_argument('--runtime-timeout', type=int, default=120)
     publisher = commands.add_parser('publish')

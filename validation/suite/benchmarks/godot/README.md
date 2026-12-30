@@ -30,9 +30,13 @@ of the Godot process, in microseconds. It includes start-up and exit. The
 runtime badge uses work wall time. Results that do not name a `badge_metric`
 used process CPU time from `/usr/bin/time`, at 10 ms resolution.
 
-A GCC pilot chooses identical repeats for at least 3 s of work (`--seconds`).
-Three paired ABBA/BAAB blocks follow, with A/A calibration before and after each
-comparison. Ratios are **reference time / cppgm time: higher is better**.
+A GCC pilot chooses identical repeats for at least 0.4 s of work (`--seconds`).
+Twenty paired ABBA/BAAB blocks follow (`--blocks`), with three blocks of A/A
+calibration before and after each comparison. The many short starts are for the
+random address-space layout: branches whose addresses collide in the processor's
+branch predictor slow some starts of every binary down, by 10 % or more. With
+three blocks of 3 s, which take as long, the ratio of two unchanged binaries
+could move by 10 % from one run to the next. Ratios are **reference time / cppgm time: higher is better**.
 Reports flag A/A variation above 2% and retain every observation; performance
 has no pass cutoff. Reports list each observation whose work wall time exceeds
 its process CPU time. Such a process waited off the CPU during its work.
