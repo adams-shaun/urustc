@@ -124,7 +124,8 @@ A thread-local static has a *descriptor* of three words in `__DATA,__thread_vars
 `__tlv_bootstrap`, a word for `dyld`, and the first value in `__thread_data` or
 `__thread_bss`. Its address in this thread is what the descriptor's first word returns for the
 address of the descriptor. The function keeps all registers but the result, `x0` or `rax`
-(and `rdi` is its argument).
+(and `rdi` is its argument). The storage comes from `malloc`, so a static in it can count on a multiple
+of 16 and no more, whatever its section says.
 
 ## Assembly
 

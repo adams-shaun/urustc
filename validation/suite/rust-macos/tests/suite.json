@@ -33,6 +33,9 @@
       "pa30/startup-tables",
       "pa45/kept-statics"
     ],
+    "thread-local storage, which begins at a multiple of 16": [
+      "pa30/aligned-statics"
+    ],
     "names that no library of macOS has, which its linker refuses": [
       "pa30/weak-callback",
       "pa30/weak-definitions",
