@@ -290,7 +290,12 @@ impl Folder<'_> {
 
     fn set_constant(&mut self, back: usize, value: u64) {
         let first = self.function.instructions[self.kept - back].operands.first as usize;
-        self.function.operands[first] = value;
+        // An `i32.const` holds its number with the sign.
+        self.function.operands[first] = if self.op(back) == Op::I32Const {
+            value as i32 as i64 as u64
+        } else {
+            value
+        };
     }
 
     fn set_op(&mut self, back: usize, op: Op) {

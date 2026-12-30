@@ -1,0 +1,1 @@
+{"calls":[{"export":"half","args":["-1"],"result":"-2147443678"},{"export":"half","args":["2147483647"],"result":"39970"},{"export":"half","args":["4294967296"],"result":"0"},{"export":"word","args":["-1"],"result":"-2147443678"},{"export":"word","args":["2147483647"],"result":"39970"}]}
