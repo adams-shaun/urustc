@@ -4,55 +4,55 @@ All original oracles passed for all three compilers. Seconds are child CPU, one 
 
 | Test | Kind | Compile cppgm | GCC | Clang | Test cppgm | GCC | Clang |
 |---|---|---:|---:|---:|---:|---:|---:|
-| count.test | RUN | 0.583388 | 1.641716 | 1.689000 | 0.003200 | 0.003161 | 0.002611 |
-| covariance.test | RUN | 1.154978 | 4.302539 | 4.519621 | 0.003298 | 0.003245 | 0.003259 |
-| droppable.test | RUN | 0.707531 | 2.238681 | 2.261489 | 0.003253 | 0.003243 | 0.002901 |
-| error_of.test | RUN | 0.782282 | 2.186950 | 2.434573 | 0.002945 | 0.002957 | 0.002550 |
-| extended_p_square.test | RUN | 0.831861 | 2.738436 | 2.633047 | 0.004404 | 0.004418 | 0.004312 |
-| extended_p_square_quantile.test | RUN | 1.078916 | 4.361968 | 3.739045 | 0.006917 | 0.007622 | 0.006475 |
-| external_accumulator.test | RUN | 0.714077 | 2.087558 | 2.249988 | 0.003233 | 0.003327 | 0.002718 |
-| external_weights.test | RUN | 0.617158 | 1.663029 | 1.777608 | 0.003132 | 0.003069 | 0.002842 |
-| kurtosis.test | RUN | 0.933345 | 2.706426 | 2.993111 | 0.004003 | 0.004593 | 0.003873 |
-| max.test | RUN | 0.577299 | 1.545984 | 1.699590 | 0.002906 | 0.003068 | 0.003138 |
-| mean.test | RUN | 0.774019 | 2.324277 | 2.486916 | 0.003428 | 0.003326 | 0.003072 |
-| median.test | RUN | 1.062820 | 4.474507 | 3.815679 | 0.095644 | 0.104604 | 0.089090 |
-| min.test | RUN | 0.591419 | 1.595567 | 1.684394 | 0.003151 | 0.003295 | 0.003006 |
-| moment.test | RUN | 0.656442 | 1.823870 | 1.983063 | 0.003354 | 0.003045 | 0.003010 |
-| p_square_cumul_dist.test | RUN | 0.856410 | 3.111689 | 2.897464 | 0.714592 | 0.772461 | 0.656468 |
-| p_square_quantile.test | RUN | 0.778062 | 2.716774 | 2.357778 | 0.021045 | 0.022863 | 0.020433 |
-| reference.test | RUN | 0.648800 | 1.795295 | 1.972814 | 0.003020 | 0.003028 | 0.003206 |
-| rolling_count.test | RUN | 0.690306 | 2.006087 | 2.075554 | 0.003221 | 0.002941 | 0.003102 |
-| rolling_sum.test | RUN | 0.679878 | 2.017808 | 1.953748 | 0.003713 | 0.003057 | 0.003103 |
-| rolling_mean.test | RUN | 0.942273 | 3.601589 | 3.380389 | 0.003244 | 0.003287 | 0.003192 |
-| rolling_variance.test | RUN | 1.032599 | 4.271292 | 3.861710 | 0.003531 | 0.003341 | 0.003214 |
-| rolling_moment.test | RUN | 0.838449 | 2.435738 | 2.543098 | 0.003494 | 0.002688 | 0.003338 |
-| skewness.test | RUN | 0.893269 | 2.510365 | 2.836821 | 0.004021 | 0.004751 | 0.003936 |
-| sum.test | RUN | 0.616960 | 1.739477 | 1.858158 | 0.003359 | 0.003136 | 0.003058 |
-| sum_kahan.test | RUN | 0.664414 | 1.893789 | 1.918474 | 0.012705 | 0.021089 | 0.011226 |
-| tail.test | RUN | 0.727612 | 2.516441 | 2.241480 | 0.003032 | 0.003234 | 0.003047 |
-| tail_mean.test | RUN | 1.001392 | 2.933257 | 3.339954 | 0.019182 | 0.023322 | 0.017538 |
-| tail_quantile.test | RUN | 0.823540 | 2.478358 | 2.569204 | 0.020804 | 0.024371 | 0.018853 |
-| variance.test | RUN | 0.773481 | 2.240352 | 2.465150 | 0.003083 | 0.003091 | 0.003034 |
-| vector.test | RUN | 0.848616 | 2.811512 | 2.990836 | 0.003075 | 0.003153 | 0.002948 |
-| weighted_covariance.test | RUN | 1.132128 | 4.346559 | 4.521923 | 0.002686 | 0.003026 | 0.002712 |
-| weighted_extended_p_square.test | RUN | 0.774829 | 2.507419 | 2.275177 | 0.017080 | 0.020574 | 0.016495 |
-| weighted_kurtosis.test | RUN | 0.906185 | 2.510837 | 2.831540 | 0.003745 | 0.005160 | 0.003790 |
-| weighted_mean.test | RUN | 0.775248 | 2.240792 | 2.516817 | 0.002802 | 0.003018 | 0.002763 |
-| weighted_median.test | RUN | 0.975578 | 2.982042 | 3.163114 | 0.916115 | 0.957928 | 0.902773 |
-| weighted_moment.test | RUN | 0.616115 | 1.622088 | 1.823423 | 0.003046 | 0.003022 | 0.002996 |
-| weighted_p_square_cumul_dist.test | RUN | 0.755239 | 2.524883 | 2.251775 | 0.096812 | 0.104729 | 0.089108 |
-| weighted_p_square_quantile.test | RUN | 0.706542 | 2.451051 | 2.052902 | 0.020682 | 0.027322 | 0.020878 |
-| weighted_skewness.test | RUN | 0.837021 | 2.417575 | 2.572414 | 0.003504 | 0.004953 | 0.003745 |
-| weighted_sum.test | RUN | 0.517712 | 1.445964 | 1.499997 | 0.002913 | 0.002824 | 0.002832 |
-| weighted_sum_kahan.test | RUN | 0.514238 | 1.540001 | 1.607559 | 0.007669 | 0.012271 | 0.006981 |
-| weighted_variance.test | RUN | 0.933622 | 2.720867 | 3.092571 | 0.003132 | 0.003352 | 0.002948 |
-| valarray.test | RUN | 0.874075 | 2.652507 | 2.902883 | 0.002914 | 0.002968 | 0.002704 |
-| tail_variate_means.test | RUN | 1.127440 | 4.183898 | 3.949730 | 0.003074 | 0.003009 | 0.002834 |
-| pot_quantile.test | RUN | 1.372446 | 4.558592 | 4.764319 | 0.011469 | 0.010436 | 0.009014 |
-| weighted_pot_quantile.test | RUN | 1.398723 | 4.460799 | 4.720320 | 0.021916 | 0.025295 | 0.021227 |
-| weighted_tail_mean.test | RUN | 1.222988 | 3.515056 | 4.017083 | 0.018429 | 0.021690 | 0.016203 |
-| weighted_tail_quantile.test | RUN | 1.195353 | 3.105415 | 3.627429 | 0.016081 | 0.018481 | 0.015992 |
-| weighted_tail_variate_means.test | RUN | 1.372662 | 3.787797 | 4.082104 | 0.002419 | 0.002125 | 0.002156 |
+| count.test | RUN | 0.577247 | 1.616916 | 1.752898 | 0.003186 | 0.003242 | 0.003056 |
+| covariance.test | RUN | 1.150954 | 4.040740 | 4.632591 | 0.006653 | 0.003188 | 0.003193 |
+| droppable.test | RUN | 0.706698 | 2.177788 | 2.477859 | 0.003241 | 0.003238 | 0.002730 |
+| error_of.test | RUN | 0.778296 | 2.014840 | 2.710074 | 0.002851 | 0.003060 | 0.002358 |
+| extended_p_square.test | RUN | 0.818823 | 2.705305 | 2.702056 | 0.004615 | 0.004625 | 0.004091 |
+| extended_p_square_quantile.test | RUN | 1.077795 | 4.182395 | 3.783841 | 0.006934 | 0.007876 | 0.006705 |
+| external_accumulator.test | RUN | 0.734732 | 2.115966 | 2.272564 | 0.003267 | 0.003024 | 0.002812 |
+| external_weights.test | RUN | 0.595962 | 1.619228 | 1.799674 | 0.003234 | 0.002941 | 0.002789 |
+| kurtosis.test | RUN | 0.898958 | 2.611922 | 3.161412 | 0.003920 | 0.004553 | 0.003941 |
+| max.test | RUN | 0.544798 | 1.654028 | 1.634114 | 0.003278 | 0.002895 | 0.003120 |
+| mean.test | RUN | 0.742126 | 2.181020 | 2.515641 | 0.003273 | 0.003288 | 0.003095 |
+| median.test | RUN | 1.000760 | 4.406716 | 3.840915 | 0.099480 | 0.119029 | 0.088674 |
+| min.test | RUN | 0.556112 | 1.586629 | 1.751931 | 0.002722 | 0.003145 | 0.002786 |
+| moment.test | RUN | 0.623689 | 1.821294 | 1.958059 | 0.003092 | 0.003083 | 0.002837 |
+| p_square_cumul_dist.test | RUN | 0.839619 | 3.080058 | 2.828530 | 0.707746 | 0.796304 | 0.651817 |
+| p_square_quantile.test | RUN | 0.785536 | 2.700128 | 2.385930 | 0.021042 | 0.022137 | 0.020415 |
+| reference.test | RUN | 0.666682 | 1.783081 | 1.909887 | 0.003216 | 0.003185 | 0.003449 |
+| rolling_count.test | RUN | 0.704351 | 1.930258 | 2.109031 | 0.002899 | 0.003149 | 0.003366 |
+| rolling_sum.test | RUN | 0.684503 | 1.971854 | 2.109954 | 0.002870 | 0.003374 | 0.003052 |
+| rolling_mean.test | RUN | 0.921548 | 3.567503 | 3.512776 | 0.003119 | 0.003358 | 0.004240 |
+| rolling_variance.test | RUN | 1.033431 | 4.170198 | 3.982674 | 0.003009 | 0.002867 | 0.003043 |
+| rolling_moment.test | RUN | 0.807114 | 2.420248 | 2.562754 | 0.003433 | 0.003116 | 0.003143 |
+| skewness.test | RUN | 0.875086 | 2.426026 | 2.792115 | 0.003922 | 0.004314 | 0.003448 |
+| sum.test | RUN | 0.606656 | 1.698275 | 1.858841 | 0.003243 | 0.003237 | 0.002981 |
+| sum_kahan.test | RUN | 0.662092 | 1.837972 | 1.918938 | 0.012580 | 0.021463 | 0.010825 |
+| tail.test | RUN | 0.708053 | 2.464986 | 2.173709 | 0.003148 | 0.003155 | 0.002957 |
+| tail_mean.test | RUN | 0.960357 | 2.870030 | 3.190632 | 0.018394 | 0.022702 | 0.018049 |
+| tail_quantile.test | RUN | 0.811870 | 2.334124 | 2.401864 | 0.020509 | 0.026289 | 0.020090 |
+| variance.test | RUN | 0.758896 | 2.086999 | 2.374659 | 0.003137 | 0.003162 | 0.003012 |
+| vector.test | RUN | 0.823921 | 2.579259 | 2.928137 | 0.002959 | 0.002983 | 0.002829 |
+| weighted_covariance.test | RUN | 1.132641 | 4.009025 | 4.416482 | 0.002956 | 0.003147 | 0.002547 |
+| weighted_extended_p_square.test | RUN | 0.749056 | 2.352419 | 2.208038 | 0.016764 | 0.020420 | 0.015657 |
+| weighted_kurtosis.test | RUN | 0.864285 | 2.379969 | 2.723004 | 0.003874 | 0.005045 | 0.003702 |
+| weighted_mean.test | RUN | 0.761560 | 2.109339 | 2.384273 | 0.003068 | 0.002961 | 0.002442 |
+| weighted_median.test | RUN | 0.976619 | 2.842365 | 3.098700 | 0.898673 | 0.949460 | 0.898367 |
+| weighted_moment.test | RUN | 0.621312 | 1.562337 | 1.760388 | 0.002953 | 0.002986 | 0.002870 |
+| weighted_p_square_cumul_dist.test | RUN | 0.743401 | 2.371722 | 2.187752 | 0.099858 | 0.103789 | 0.088241 |
+| weighted_p_square_quantile.test | RUN | 0.701213 | 2.279032 | 2.001667 | 0.020318 | 0.025477 | 0.020216 |
+| weighted_skewness.test | RUN | 0.823776 | 2.215335 | 2.502068 | 0.003793 | 0.004752 | 0.003245 |
+| weighted_sum.test | RUN | 0.509917 | 1.346830 | 1.480415 | 0.002908 | 0.002919 | 0.002765 |
+| weighted_sum_kahan.test | RUN | 0.514807 | 1.442020 | 1.544981 | 0.007554 | 0.011988 | 0.006679 |
+| weighted_variance.test | RUN | 0.881173 | 2.541754 | 2.996716 | 0.002932 | 0.003207 | 0.002994 |
+| valarray.test | RUN | 0.834063 | 2.455626 | 2.804867 | 0.002819 | 0.003027 | 0.002822 |
+| tail_variate_means.test | RUN | 1.088728 | 3.939226 | 3.893069 | 0.002939 | 0.002726 | 0.002846 |
+| pot_quantile.test | RUN | 1.311030 | 4.340116 | 4.562071 | 0.011580 | 0.010575 | 0.008520 |
+| weighted_pot_quantile.test | RUN | 1.312268 | 4.122572 | 4.634851 | 0.021450 | 0.018831 | 0.020361 |
+| weighted_tail_mean.test | RUN | 1.170964 | 3.409833 | 3.948367 | 0.020787 | 0.022576 | 0.017817 |
+| weighted_tail_quantile.test | RUN | 1.167901 | 3.024299 | 3.543784 | 0.015430 | 0.018751 | 0.015085 |
+| weighted_tail_variate_means.test | RUN | 1.242879 | 3.690081 | 3.966233 | 0.002165 | 0.002141 | 0.001966 |
 
 ## Native runtime replay
 
@@ -60,63 +60,63 @@ Child CPU of successful native tests, with process startup included; GDB and exp
 
 | Reference | CPU speedup ↑ | Paired blocks | A/A speedup |
 |---|---:|---|---:|
-| gcc | 1.114× | 1.116×, 1.113× | 1.012× |
-| clang | 0.959× | 0.949×, 0.969× | 0.976× |
+| gcc | 1.087× | 1.103×, 1.070× | 1.002× |
+| clang | 0.934×† | 0.910×, 0.958× | 1.034× |
 
-† A/A drift or paired-block spread exceeds 5%; small differences are unresolved. 1375 native tests in the full cohort; 1364 have byte-identical output throughout. [Raw replay evidence in CI artifacts](https://github.com/urustc/urustc/actions/runs/52744780904).
+† A/A drift or paired-block spread exceeds 5%; small differences are unresolved. 1375 native tests in the full cohort; 1364 have byte-identical output throughout. [Raw replay evidence in CI artifacts](https://github.com/urustc/urustc/actions/runs/52746381823).
 
 | Test | Repeats | CPU cppgm | GCC | Clang | Output check |
 |---|---:|---:|---:|---:|---|
-| count.test | 1 | 0.002412s | 0.002461s | 0.002450s | byte equality observed |
-| covariance.test | 1 | 0.002458s | 0.002427s | 0.002440s | byte equality observed |
-| droppable.test | 1 | 0.002495s | 0.002489s | 0.002529s | byte equality observed |
-| error_of.test | 1 | 0.002405s | 0.002357s | 0.002334s | byte equality observed |
-| extended_p_square.test | 5 | 0.003122s | 0.003159s | 0.003083s | byte equality observed |
-| extended_p_square_quantile.test | 4 | 0.005729s | 0.006246s | 0.005337s | byte equality observed |
-| external_accumulator.test | 6 | 0.002015s | 0.002001s | 0.001947s | byte equality observed |
-| external_weights.test | 4 | 0.001868s | 0.001845s | 0.001811s | byte equality observed |
-| kurtosis.test | 5 | 0.002641s | 0.003412s | 0.002544s | byte equality observed |
-| max.test | 8 | 0.001956s | 0.001871s | 0.001923s | byte equality observed |
-| mean.test | 5 | 0.001997s | 0.001924s | 0.001989s | byte equality observed |
-| median.test | 1 | 0.094872s | 0.100605s | 0.089572s | byte equality observed |
-| min.test | 7 | 0.001960s | 0.001941s | 0.001918s | byte equality observed |
-| moment.test | 5 | 0.001968s | 0.001927s | 0.001946s | byte equality observed |
-| p_square_cumul_dist.test | 1 | 0.669425s | 0.762981s | 0.619950s | byte equality observed |
-| p_square_quantile.test | 1 | 0.021253s | 0.021784s | 0.020011s | byte equality observed |
-| pot_quantile.test | 2 | 0.008109s | 0.009850s | 0.008136s | byte equality observed |
-| reference.test | 8 | 0.002008s | 0.001965s | 0.002011s | byte equality observed |
-| rolling_count.test | 9 | 0.001966s | 0.001923s | 0.001969s | byte equality observed |
-| rolling_mean.test | 6 | 0.002052s | 0.002017s | 0.002051s | byte equality observed |
-| rolling_moment.test | 9 | 0.002077s | 0.002022s | 0.002033s | byte equality observed |
-| rolling_sum.test | 8 | 0.001985s | 0.001916s | 0.001939s | byte equality observed |
-| rolling_variance.test | 6 | 0.002043s | 0.001987s | 0.002031s | byte equality observed |
-| skewness.test | 5 | 0.002660s | 0.003426s | 0.002720s | byte equality observed |
-| sum.test | 8 | 0.001949s | 0.001913s | 0.001933s | byte equality observed |
-| sum_kahan.test | 1 | 0.011468s | 0.020151s | 0.010243s | byte equality observed |
-| tail.test | 5 | 0.001965s | 0.001906s | 0.001951s | byte equality observed |
-| tail_mean.test | 2 | 0.017544s | 0.019537s | 0.017890s | byte equality observed |
-| tail_quantile.test | 1 | 0.020255s | 0.023439s | 0.019439s | byte equality observed |
-| tail_variate_means.test | 7 | 0.001913s | 0.001827s | 0.001879s | byte equality observed |
-| valarray.test | 9 | 0.001883s | 0.001828s | 0.001843s | byte equality observed |
-| variance.test | 9 | 0.001975s | 0.001925s | 0.001911s | byte equality observed |
-| vector.test | 7 | 0.001871s | 0.001832s | 0.001829s | byte equality observed |
-| weighted_covariance.test | 8 | 0.001880s | 0.001826s | 0.001822s | byte equality observed |
-| weighted_extended_p_square.test | 1 | 0.016042s | 0.020263s | 0.015305s | byte equality observed |
-| weighted_kurtosis.test | 5 | 0.002656s | 0.003834s | 0.002586s | byte equality observed |
-| weighted_mean.test | 8 | 0.001860s | 0.001819s | 0.001800s | byte equality observed |
-| weighted_median.test | 1 | 0.847923s | 0.904748s | 0.842220s | byte equality observed |
-| weighted_moment.test | 8 | 0.001855s | 0.001798s | 0.001788s | byte equality observed |
-| weighted_p_square_cumul_dist.test | 1 | 0.100774s | 0.119484s | 0.094315s | byte equality observed |
-| weighted_p_square_quantile.test | 1 | 0.020701s | 0.025890s | 0.020852s | byte equality observed |
-| weighted_pot_quantile.test | 1 | 0.021191s | 0.022812s | 0.020844s | byte equality observed |
-| weighted_skewness.test | 5 | 0.002920s | 0.004024s | 0.002889s | byte equality observed |
-| weighted_sum.test | 10 | 0.001910s | 0.001849s | 0.001844s | byte equality observed |
-| weighted_sum_kahan.test | 2 | 0.006654s | 0.011170s | 0.005937s | byte equality observed |
-| weighted_tail_mean.test | 2 | 0.017887s | 0.020417s | 0.018646s | byte equality observed |
-| weighted_tail_quantile.test | 1 | 0.019089s | 0.022502s | 0.018722s | byte equality observed |
-| weighted_tail_variate_means.test | 5 | 0.001965s | 0.001964s | 0.001889s | byte equality observed |
-| weighted_variance.test | 7 | 0.001998s | 0.002108s | 0.001970s | byte equality observed |
+| count.test | 1 | 0.002443s | 0.002419s | 0.002369s | byte equality observed |
+| covariance.test | 1 | 0.002469s | 0.002347s | 0.002216s | byte equality observed |
+| droppable.test | 5 | 0.002114s | 0.002056s | 0.002037s | byte equality observed |
+| error_of.test | 1 | 0.002368s | 0.002136s | 0.001937s | byte equality observed |
+| extended_p_square.test | 6 | 0.003133s | 0.003255s | 0.002916s | byte equality observed |
+| extended_p_square_quantile.test | 3 | 0.005875s | 0.006471s | 0.005215s | byte equality observed |
+| external_accumulator.test | 5 | 0.002008s | 0.001970s | 0.001877s | byte equality observed |
+| external_weights.test | 5 | 0.001861s | 0.001882s | 0.001749s | byte equality observed |
+| kurtosis.test | 5 | 0.002669s | 0.003467s | 0.002617s | byte equality observed |
+| max.test | 6 | 0.001952s | 0.001921s | 0.001868s | byte equality observed |
+| mean.test | 7 | 0.002005s | 0.001913s | 0.001874s | byte equality observed |
+| median.test | 1 | 0.098987s | 0.098375s | 0.086448s | byte equality observed |
+| min.test | 6 | 0.002001s | 0.001925s | 0.001893s | byte equality observed |
+| moment.test | 5 | 0.001997s | 0.001940s | 0.001889s | byte equality observed |
+| p_square_cumul_dist.test | 1 | 0.672408s | 0.724329s | 0.608681s | byte equality observed |
+| p_square_quantile.test | 1 | 0.021125s | 0.022013s | 0.019501s | byte equality observed |
+| pot_quantile.test | 2 | 0.008332s | 0.010232s | 0.007928s | byte equality observed |
+| reference.test | 5 | 0.002103s | 0.002145s | 0.001922s | byte equality observed |
+| rolling_count.test | 6 | 0.002030s | 0.002053s | 0.001894s | byte equality observed |
+| rolling_mean.test | 9 | 0.002130s | 0.002089s | 0.001980s | byte equality observed |
+| rolling_moment.test | 6 | 0.002106s | 0.002092s | 0.001959s | byte equality observed |
+| rolling_sum.test | 7 | 0.001985s | 0.001950s | 0.001874s | byte equality observed |
+| rolling_variance.test | 5 | 0.002072s | 0.002071s | 0.001913s | byte equality observed |
+| skewness.test | 5 | 0.002651s | 0.003573s | 0.002649s | byte equality observed |
+| sum.test | 8 | 0.001983s | 0.001986s | 0.001857s | byte equality observed |
+| sum_kahan.test | 1 | 0.011519s | 0.020650s | 0.009906s | byte equality observed |
+| tail.test | 6 | 0.001936s | 0.001953s | 0.001841s | byte equality observed |
+| tail_mean.test | 1 | 0.017835s | 0.020348s | 0.017494s | byte equality observed |
+| tail_quantile.test | 1 | 0.020238s | 0.022389s | 0.019243s | byte equality observed |
+| tail_variate_means.test | 7 | 0.001937s | 0.001864s | 0.001801s | byte equality observed |
+| valarray.test | 8 | 0.001933s | 0.001819s | 0.001816s | byte equality observed |
+| variance.test | 6 | 0.001994s | 0.001939s | 0.001955s | byte equality observed |
+| vector.test | 6 | 0.001925s | 0.001840s | 0.001801s | byte equality observed |
+| weighted_covariance.test | 4 | 0.001920s | 0.001840s | 0.001811s | byte equality observed |
+| weighted_extended_p_square.test | 1 | 0.015741s | 0.018691s | 0.014841s | byte equality observed |
+| weighted_kurtosis.test | 5 | 0.002701s | 0.003904s | 0.002569s | byte equality observed |
+| weighted_mean.test | 6 | 0.001891s | 0.001828s | 0.001763s | byte equality observed |
+| weighted_median.test | 1 | 0.854355s | 0.888773s | 0.830680s | byte equality observed |
+| weighted_moment.test | 7 | 0.001888s | 0.001809s | 0.001768s | byte equality observed |
+| weighted_p_square_cumul_dist.test | 1 | 0.100247s | 0.133604s | 0.090898s | byte equality observed |
+| weighted_p_square_quantile.test | 1 | 0.020831s | 0.025898s | 0.020244s | byte equality observed |
+| weighted_pot_quantile.test | 1 | 0.021234s | 0.023019s | 0.020811s | byte equality observed |
+| weighted_skewness.test | 5 | 0.002950s | 0.004015s | 0.002783s | byte equality observed |
+| weighted_sum.test | 10 | 0.001948s | 0.001828s | 0.001805s | byte equality observed |
+| weighted_sum_kahan.test | 2 | 0.006780s | 0.011403s | 0.005888s | byte equality observed |
+| weighted_tail_mean.test | 2 | 0.018266s | 0.019919s | 0.018430s | byte equality observed |
+| weighted_tail_quantile.test | 1 | 0.018934s | 0.021691s | 0.019299s | byte equality observed |
+| weighted_tail_variate_means.test | 5 | 0.002084s | 0.001930s | 0.001908s | byte equality observed |
+| weighted_variance.test | 8 | 0.002028s | 0.002188s | 0.001900s | byte equality observed |
 
-[Raw outcomes, commands and timing observations in CI artifacts](https://github.com/urustc/urustc/actions/runs/52744780904).
+[Raw outcomes, commands and timing observations in CI artifacts](https://github.com/urustc/urustc/actions/runs/52746381823).
 
 [Comparison records](../results.json) · [Host and toolchains](../metadata.json)
