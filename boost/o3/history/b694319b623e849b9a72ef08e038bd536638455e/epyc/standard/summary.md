@@ -43,6 +43,6 @@ Architecture: x86_64; host profile `boost-8763d4a3acaf770e`.
 
 | Workload / configuration / test | Opt | Phase / metric | vs GCC | vs Clang | Validation | Case set | Revision |
 |---|---|---|---:|---:|---|---|---|
-| [boost/o3/all-suites](boost.md) | O3 | compile / cpu_seconds | 4.277× | 3.931× | clang: 1817/1817 cppgm, 1817/1817 reference; gcc: 1817/1817 cppgm, 1817/1817 reference | 1817 test declarations; set 56256889 | `b694319b6` |
-| [boost/o3/all-suites](boost.md) | O3 | runtime / cpu_seconds | 1.033× | 1.010× | clang: 1375/1375 cppgm, 1375/1375 reference; gcc: 1375/1375 cppgm, 1375/1375 reference | 1375 native test programs; set f805acfd | `b694319b6` |
-| [boost/o3/all-suites](boost.md) | mixed | test-execution / cpu_seconds | 0.986× | 0.962× | clang: 1378/1378 cppgm, 1378/1378 reference; gcc: 1378/1378 cppgm, 1378/1378 reference | 1378 native test actions; set 41c66211 | `b694319b6` |
+| [boost/o3/all-suites](boost.md) | O3 | compile / cpu_seconds | 4.435× | 4.367× | clang: 1817/1817 cppgm, 1817/1817 reference; gcc: 1817/1817 cppgm, 1817/1817 reference | 1817 test declarations; set 56256889 | `b694319b6` |
+| [boost/o3/all-suites](boost.md) | O3 | runtime / cpu_seconds | 1.038× | 1.011× | clang: 1375/1375 cppgm, 1375/1375 reference; gcc: 1375/1375 cppgm, 1375/1375 reference | 1375 native test programs; set f805acfd | `b694319b6` |
+| [boost/o3/all-suites](boost.md) | mixed | test-execution / cpu_seconds | 0.974× | 0.992× | clang: 1378/1378 cppgm, 1378/1378 reference; gcc: 1378/1378 cppgm, 1378/1378 reference | 1378 native test actions; set 41c66211 | `b694319b6` |
