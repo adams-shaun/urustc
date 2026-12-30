@@ -1814,9 +1814,10 @@ impl Body<'_, '_> {
         self.list_read_storage(input);
         let v = self.cx.out.records.variants[variant as usize];
         let mut selected = Vec::new();
+        let named = self.cx.span(self.file, path).lo;
         for (child, at) in self.positions(node, children, (v.count, FIELD_COUNT))? {
             let field = v.first + at;
-            if !self.field_accessible(field) {
+            if !self.field_accessible_at(field, named) {
                 return Err(self.error(child, super::aggr::PRIVATE_FIELD));
             }
             let ty = self.field_type(field, &targs);
@@ -2295,7 +2296,7 @@ impl Body<'_, '_> {
                 return Err(self.error(field_node, DUPLICATE_FIELD));
             }
             written += 1;
-            if !self.field_accessible(field) {
+            if !self.field_accessible_at(field, name.lo) {
                 return Err(self.error(field_node, super::aggr::PRIVATE_FIELD));
             }
             let ty = self.field_type(field, &targs);

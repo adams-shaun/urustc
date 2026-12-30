@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-private-names/main.rs",
+  "source_sha256": "eb36fcad1b25ac68754376703b5f179a91fb893b43f7ac8dbf8a6cf3d976d7a9",
+  "opponents": [
+    {
+      "cfg": "NAMED_FIELD",
+      "oracle": "aggregate field is private"
+    },
+    {
+      "cfg": "NAMED_MACRO",
+      "oracle": "unresolved macro is not in textual scope or path scope"
+    },
+    {
+      "cfg": "OWN_FIELD",
+      "oracle": "aggregate field is private"
+    },
+    {
+      "cfg": "FILLED_FIELDS",
+      "oracle": "aggregate field is private"
+    },
+    {
+      "cfg": "CONSTRUCTOR",
+      "oracle": "semantic type or associated item is private"
+    },
+    {
+      "cfg": "METHOD",
+      "oracle": "no applicable inherent method for this receiver"
+    },
+    {
+      "cfg": "FUNCTION",
+      "oracle": "inherent method is private"
+    },
+    {
+      "cfg": "CONSTANT",
+      "oracle": "inherent method is private"
+    }
+  ],
+  "stdout": "[3, 5, 3]\n[\"wide a\", \"hidden b\", \"other c\", \"wide d\"]\n(true, 4)\n"
+}

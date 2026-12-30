@@ -117,7 +117,7 @@ impl Body<'_, '_> {
                     let Some(field) = self.variant_field(a.first + variant, &text) else {
                         return Err(self.error(node, UNKNOWN));
                     };
-                    if !self.field_accessible(field) {
+                    if !self.field_accessible_at(field, self.ast.node(name).span.lo) {
                         return Err(self.error(node, super::aggr::PRIVATE_FIELD));
                     }
                     let template = self.cx.out.records.fields[field as usize].ty;

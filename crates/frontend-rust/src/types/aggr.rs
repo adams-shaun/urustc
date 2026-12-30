@@ -13,7 +13,7 @@ use super::storagefields::{FieldValue, LiteralListing};
 use super::ty::{self, List, Region, TyKind};
 use super::{INCOMPATIBLE, TResult};
 use crate::literal::IntTy;
-use crate::names::{DefKind, NONE, Ns, walk};
+use crate::names::{DefKind, NONE, Ns, PUBLIC, walk};
 use crate::syntax::{Kind, ListId, NodeId};
 
 /// The head of an aggregate expression ([`Body::head_mismatch`]): a
@@ -934,6 +934,17 @@ impl Body<'_, '_> {
         let t = self.expr(node, Expect::Has(target))?;
         if open(self)
             && matches!(self.view(t), View::Reference(..))
+    /// [`Body::field_accessible`] for a field that the body's unit names at
+    /// `at`, which is from the definition of the opaque `macro` whose body
+    /// did.
+    pub(super) fn field_accessible_at(&self, field: u32, at: u32) -> bool {
+        let access = self.cx.out.records.fields[field as usize].access;
+        access == PUBLIC || {
+            let site = self.cx.expansion.def_site_module(self.file, at);
+            self.cx.k.accessible(access, site.unwrap_or(self.module))
+        }
+    }
+
             && let Some(actual) = self.inf.resolve(t, &mut self.cx.out.types)
             && let Some(expected) = self.fresh_shape(node, actual)
         {
@@ -1112,10 +1123,7 @@ impl Body<'_, '_> {
             false => self.struct_wf(node, adt_ty),
         }
         for (&init, &field) in inits.iter().zip(&selected) {
-            if !self.field_accessible(field) {
-                return Err(self.error(init, PRIVATE_FIELD));
-            }
-            let Kind::FieldInit { value, .. } = self.ast.node(init).kind else {
+            let Kind::FieldInit { value, name } = self.ast.node(init).kind else {
                 unreachable!("checked above");
             };
             if listing == LiteralListing::Listed {
@@ -1132,6 +1140,9 @@ impl Body<'_, '_> {
                 .instantiate(&mut self.cx.out.types, template, &targs);
             self.inf.lazy_aggregates = false;
             // A projection field's type is normalized before its
+            if !self.field_accessible_at(field, name.lo) {
+                return Err(self.error(init, PRIVATE_FIELD));
+            }
             // initializer meets it, as a call argument's is (rustc's
             // `check_expr_struct_fields` normalizes the field type): `v:
             // &x` for `T::Out = &'a u8` is a reborrow coercion.
@@ -1220,7 +1231,8 @@ impl Body<'_, '_> {
                 // The base supplies every field not written explicitly.
                 let inherited =
                     (v.first..v.first + v.count).filter(|&f| written[(f - v.first) as usize] == 0);
-                if inherited.clone().any(|f| !self.field_accessible(f)) {
+                let at = self.cx.span(self.file, base).lo;
+                if (inherited.clone()).any(|f| !self.field_accessible_at(f, at)) {
                     return Err(self.error(node, PRIVATE_FIELD));
                 }
                 self.expr_coerce(base, adt_ty)?;
@@ -1509,14 +1521,14 @@ impl Body<'_, '_> {
         let text = self.field_text(name).to_owned();
         let facts = self.facts.len();
         let mut t = self.autoderef(node, t)?;
-        t = self.box_field_steps(node, t, facts, &text)?;
+        t = self.box_field_steps(node, t, facts, (&text, name.lo))?;
         let mut derefed = self.facts[facts..]
             .iter()
             .any(|&(n, ref fact)| n == node.index() && matches!(fact, PFact::AutoDeref(_)));
         // A base without the field takes a source core's overloaded
         // step ([`super::derefsource`]).
-        if self.field_steps(t, &text)? {
-            t = self.field_deref(node, t, facts, &text)?;
+        if self.field_steps(t, (&text, name.lo))? {
+            t = self.field_deref(node, t, facts, (&text, name.lo))?;
             derefed = true;
         }
         self.places.field_step = (false, derefed);
@@ -1552,7 +1564,7 @@ impl Body<'_, '_> {
                 let Some(field) = self.variant_field_at(a.first, &text, name.lo) else {
                     return Err(self.error(node, UNKNOWN_FIELD));
                 };
-                if !self.field_accessible(field) {
+                if !self.field_accessible_at(field, name.lo) {
                     return Err(self.error(node, PRIVATE_FIELD));
                 }
                 self.places.field_step.0 = a.is_union;

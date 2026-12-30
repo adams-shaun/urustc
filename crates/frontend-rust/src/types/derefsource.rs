@@ -90,12 +90,12 @@ impl Body<'_, '_> {
             && !matches!(self.view(t), View::Var(_))
     }
 
-    /// Whether field `text` of a value of type `t` takes an overloaded
+    /// Whether field `name` of a value of type `t` takes an overloaded
     /// step: `t` lacks it, and `Deref` may hold for `t` (rustc's
     /// autoderef stops at a type without an implementation, whose missing
     /// field is the error: `r.1` for `r: Rule`).
-    pub(super) fn field_steps(&mut self, t: T, text: &str) -> TResult<bool> {
-        if !self.derefs_overloaded(t) || self.has_field(t, text)? {
+    pub(super) fn field_steps(&mut self, t: T, name: (&str, u32)) -> TResult<bool> {
+        if !self.derefs_overloaded(t) || self.has_field(t, name)? {
             return Ok(false);
         }
         self.implements_deref(t)
@@ -188,9 +188,9 @@ impl Body<'_, '_> {
 }
 
 impl Body<'_, '_> {
-    /// Whether a value of type `t` has field `text` itself, accessible or
-    /// where no further step applies.
-    pub(super) fn has_field(&mut self, t: T, text: &str) -> TResult<bool> {
+    /// Whether a value of type `t` has field `text` itself, accessible from
+    /// the place `at` that names it, or where no further step applies.
+    pub(super) fn has_field(&mut self, t: T, (text, at): (&str, u32)) -> TResult<bool> {
         Ok(match self.view(t) {
             View::Tuple(children) => {
                 let n = self.inf.child_count(children, &self.cx.out.types) as u32;
@@ -200,7 +200,7 @@ impl Body<'_, '_> {
                 self.cx.ready_fields(def)?;
                 let a = self.cx.out.records.adts[self.cx.out.records.of_def[&def] as usize];
                 match self.variant_field(a.first, text).filter(|_| !a.is_enum) {
-                    Some(f) if self.field_accessible(f) => true,
+                    Some(f) if self.field_accessible_at(f, at) => true,
                     // An inaccessible field stops the steps only where no
                     // `Deref` continues them (rustc's autoderef skips it:
                     // alloc's `&self.0` of `Box<ByteStr>` reads
@@ -216,7 +216,7 @@ impl Body<'_, '_> {
     /// Field expression `node`'s overloaded steps from `t` (its base below
     /// the references its `AutoDeref` fact, recorded from fact position
     /// `facts`, counts): each step's call, then the references below its
-    /// referent, until a type with field `text` or without `Deref`; the type the field is selected from. The last
+    /// referent, until a type with field `name` or without `Deref`; the type the field is selected from. The last
     /// step is the node's call ([`Body::source_deref`]); earlier ones
     /// become its [`PFact::DerefStep`]s (`w.inner` for `w: W<W<In>>`,
     /// rustc's autoderef taking two overloaded steps), in
@@ -226,7 +226,7 @@ impl Body<'_, '_> {
         node: NodeId,
         t: T,
         facts: usize,
-        text: &str,
+        name: (&str, u32),
     ) -> TResult<T> {
         let mut derefs = self.take_autoderef(node, facts);
         let (mut base, mut steps) = (t, Vec::new());
@@ -240,7 +240,7 @@ impl Body<'_, '_> {
             }
             let facts = self.facts.len();
             let inner = self.autoderef(node, referent)?;
-            if steps.len() + 1 >= STEP_COERCE as usize || !self.field_steps(inner, text)? {
+            if steps.len() + 1 >= STEP_COERCE as usize || !self.field_steps(inner, name)? {
                 if !steps.is_empty() {
                     self.index_steps.insert(node.index(), steps);
                 }
@@ -331,7 +331,7 @@ impl Body<'_, '_> {
     /// Field expression `node`'s builtin steps through alloc's `Box`
     /// (rustc's `builtin_deref` in autoderef) from `t`, its base below
     /// the references its `AutoDeref` fact (recorded from fact position
-    /// `facts`) counts: a box without field `text` (its own `0` and `1`
+    /// `facts`) counts: a box without field `name` (its own `0` and `1`
     /// in `boxed.rs`) derefs to its pointee and on through references,
     /// one count of steps the place follows by type.
     pub(super) fn box_field_steps(
@@ -339,7 +339,7 @@ impl Body<'_, '_> {
         node: NodeId,
         mut t: T,
         facts: usize,
-        text: &str,
+        name: (&str, u32),
     ) -> TResult<T> {
         let boxed = self.cx.k.owned_box_def();
         if boxed == crate::names::NONE {
@@ -348,7 +348,7 @@ impl Body<'_, '_> {
         while let View::Adt(def, targs) = self.view(t) {
             if def != boxed
                 || self.inf.child_count(targs, &self.cx.out.types) == 0
-                || self.has_field(t, text)?
+                || self.has_field(t, name)?
             {
                 break;
             }

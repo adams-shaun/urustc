@@ -56,7 +56,10 @@ outer invocation cannot supply a missing binding.
 A `macro` item is stricter than `macro_rules!`: an
 [item that it writes](../../validation/suite/rust-macro-expansion/tests/spec/hosted-statics-of-opaque-macros/main.rs)
 under a name of its own is visible only inside that expansion. Two uses in one block make
-two statics.
+two statics. In return, [what its body names](../../validation/suite/rust-macro-expansion/tests/spec/hosted-private-names/main.rs)
+is seen from the module that defines the macro. So a `pub macro` can read a private field and
+use a path through a private module, wherever it is called. A name that the caller wrote is
+seen from the caller's module.
 
 A module can expose a local `macro_rules!` definition within the crate
 using `pub(crate) use`. A private alias stays private. A public re-export
