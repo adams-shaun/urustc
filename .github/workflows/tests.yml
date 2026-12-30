@@ -124,12 +124,8 @@ jobs:
           make -C validation/suite/rust-frontend-acceptance test RUST_COMPILER="$PWD/target/release/urustc"
           BIN_DIR="$PWD/target/release" JOBS="$(nproc)"
 
-  macos-compiler:
-    uses: ./.github/workflows/macos-compiler.yml
-
   macos:
     name: Rust on macOS / ${{ matrix.target }}
-    needs: macos-compiler
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -148,14 +144,8 @@ jobs:
         with:
           python-version: '3.13'
       - uses: ./.github/actions/rust
-      - uses: actions/download-artifact@v7
-        with:
-          name: macos-compiler
-          path: ${{ runner.temp }}/macos
       - id: urustc
         uses: ./.github/actions/urustc
-        with:
-          compiler: ${{ runner.temp }}/macos/${{ matrix.target }}/urustc
       - name: Build the compiler with itself and run the lesson about macOS with the result
         run: |
           cargo build --release --locked --workspace --bins
@@ -165,12 +155,8 @@ jobs:
       - if: ${{ !cancelled() && steps.urustc.outcome == 'success' }}
         run: cargo test --workspace --locked --no-fail-fast --lib --bins --tests
 
-  windows-compiler:
-    uses: ./.github/workflows/windows-compiler.yml
-
   windows:
     name: Rust on Windows
-    needs: windows-compiler
     runs-on: windows-2025
     timeout-minutes: 90
     defaults:
@@ -196,14 +182,8 @@ jobs:
         with:
           python-version: '3.13'
       - uses: ./.github/actions/rust
-      - uses: actions/download-artifact@v7
-        with:
-          name: windows-compiler
-          path: ${{ runner.temp }}/windows
       - id: urustc
         uses: ./.github/actions/urustc
-        with:
-          compiler: ${{ runner.temp }}/windows/urustc.exe
       - name: Build the compiler with itself, twice
         run: |
           x86_64-w64-mingw32-gcc --version

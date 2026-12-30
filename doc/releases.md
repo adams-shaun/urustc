@@ -208,19 +208,9 @@ builds its libraries and prints its path:
 export RUSTC=$(python3 tools/released_compiler.py target/released)
 ```
 
-The releases up to v0.18.3 do not compile Rust for macOS. So
-[macos.sh](../tools/macos.sh) compiles the checkout on Linux, first with the release and then
-with the result, for both kinds of Mac. A Mac takes that compiler to build its download:
-
-```sh
-sh tools/macos.sh FOLDER                          # on Linux, with RUSTC as above
-export RUSTC=$(python3 tools/released_compiler.py --compiler FOLDER/aarch64-apple-darwin/urustc \
-    target/released)                              # on the Mac
-```
-
-Neither do they compile it for Windows. [windows.sh](../tools/windows.sh) does the same there,
-with MinGW-w64 on Linux. It writes `FOLDER/urustc.exe`, which `released_compiler.py --compiler`
-takes on Windows.
+That works on every host with a download: Linux and macOS on x86-64 and Arm64, and 64-bit
+Windows. On another host, or to build with a compiler of your own, name it with
+`released_compiler.py --compiler FILE`.
 
 A checkout on Windows has to leave out a lesson for C, for two of its files have a
 backslash in their names. Some other lessons contain symbolic links, which need
@@ -235,7 +225,7 @@ git checkout
 
 rustc remains in two places. Clippy and rustdoc read only rustc's metadata. The Rust
 benchmarks and the generated programs compare `urustc` with it. After a release, name it in `released_compiler.json` with the
-digests of its two Linux archives, so that the next one is built by the latest.
+digests of its archives for the five hosts, so that the next one is built by the latest.
 
 With `source-with-tests`, try the following on Linux with Python 3.12, Make
 and Perl installed. The [validation guide](validation.md) covers extra

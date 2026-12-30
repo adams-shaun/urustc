@@ -4,13 +4,10 @@ on:
   pull_request:
     paths:
       - '.github/workflows/release.yml'
-      - '.github/workflows/macos-compiler.yml'
-      - '.github/workflows/windows-compiler.yml'
-      - 'tools/*release*.py'
+      - '.github/actions/urustc/**'
+      - 'tools/*release*'
       - 'tools/check_wasm_rust.py'
       - 'tools/wasm.sh'
-      - 'tools/macos.sh'
-      - 'tools/windows.sh'
       - 'Makefile'
       - 'doc/release-licenses/**'
       - 'crates/host/**'
@@ -57,16 +54,8 @@ jobs:
           path: ${{ runner.temp }}/upload/
           if-no-files-found: error
 
-  macos-compiler:
-    needs: source
-    uses: ./.github/workflows/macos-compiler.yml
-
-  windows-compiler:
-    needs: source
-    uses: ./.github/workflows/windows-compiler.yml
-
   native:
-    needs: [source, macos-compiler]
+    needs: source
     name: ${{ matrix.platform }} tools and library
     strategy:
       fail-fast: false
@@ -78,10 +67,8 @@ jobs:
             runner: ubuntu-24.04-arm
           - platform: macos-x86_64
             runner: macos-26-intel
-            target: x86_64-apple-darwin
           - platform: macos-arm64
             runner: macos-15
-            target: aarch64-apple-darwin
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
@@ -96,15 +83,7 @@ jobs:
         with:
           python-version: '3.13'
       - uses: ./.github/actions/rust
-      - uses: actions/download-artifact@v7
-        if: matrix.target
-        with:
-          name: macos-compiler
-          path: ${{ runner.temp }}/macos
-      # No release before 0.18.4 compiles Rust for macOS, so a Mac starts from what Linux compiled.
       - uses: ./.github/actions/urustc
-        with:
-          compiler: ${{ matrix.target && format('{0}/macos/{1}/urustc', runner.temp, matrix.target) || '' }}
       - uses: actions/download-artifact@v7
         with:
           name: release-sources
@@ -140,7 +119,7 @@ jobs:
           if-no-files-found: error
 
   windows:
-    needs: [source, windows-compiler]
+    needs: source
     name: windows-x86_64 Rust compiler
     runs-on: windows-2025
     timeout-minutes: 90
@@ -168,14 +147,7 @@ jobs:
         with:
           python-version: '3.13'
       - uses: ./.github/actions/rust
-      - uses: actions/download-artifact@v7
-        with:
-          name: windows-compiler
-          path: ${{ runner.temp }}/windows
-      # No release before 0.18.4 compiles Rust for Windows, so it starts from what Linux compiled.
       - uses: ./.github/actions/urustc
-        with:
-          compiler: ${{ runner.temp }}/windows/urustc.exe
       - uses: actions/download-artifact@v7
         with:
           name: release-sources

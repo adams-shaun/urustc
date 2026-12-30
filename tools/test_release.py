@@ -38,10 +38,10 @@ class Release(TestCase):
             with self.assertRaises(FileNotFoundError):
                 release.verify(assets, 'revision')
 
-    def test_the_released_compiler_is_pinned_for_both_linux_hosts(self):
+    def test_the_released_compiler_is_pinned_for_every_host(self):
         pinned = released_compiler.PINNED
         self.assertRegex(pinned['tag'], r'^v\d+\.\d+\.\d+$')
-        self.assertEqual(set(pinned['archives']), {n for n in release.TARGETS if n.startswith('linux')})
+        self.assertEqual(set(pinned['archives']), set(release.TARGETS))
         for sha256 in pinned['archives'].values():
             self.assertRegex(sha256, r'^[0-9a-f]{64}$')
         with TemporaryDirectory() as directory, mock.patch.object(
