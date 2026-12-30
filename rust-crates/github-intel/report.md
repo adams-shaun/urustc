@@ -1,21 +1,51 @@
 # Compiling well-known crates
 
-Measured compiler: urustc at `ec5ef690e`. Reference: rustc 1.101.0 (4fe83d837 2026-12-22). CPU: Intel(R) Xeon(R) 6973P-C. Jobs: 4.
+Measured compiler: urustc at `b694319b6`. Reference: rustc 1.101.0 (4fe83d837 2026-12-22). CPU: Intel(R) Xeon(R) 6975P-C. Jobs: 4.
 
 Both compilers use `LLD 23.1.8 (/checkout/src/llvm-project/llvm 92e03afdfa564c44fe05fac9cc43180df9a9859d) (compatible with GNU linkers)` (rust-lld SHA-256 `7fa817a10335ee7ab49d5fef9805794fb4734eb89c72062dbab970c3bfc1b5d8`).
 
-| Speed against rustc ↑ | CPU time |
+| Against rustc | Speed ↑ |
 | --- | ---: |
-| Compiling at `-O0` | 2.51× |
+| Compiling at `-O0` | 2.45× |
 | Compiling at `-O3` | 2.47× |
+| CPU time of parallel builds at `-O0` | 2.45× |
+| Elapsed time of parallel builds at `-O0` | 1.48× |
+| CPU time of parallel builds at `-O3` | 2.83× |
+| Elapsed time of parallel builds at `-O3` | 1.56× |
 
-Speed is rustc’s CPU time divided by urustc’s; higher is better.
+Speed is rustc’s time divided by urustc’s; higher is better. It is CPU time, except where the row says elapsed time.
 
 ## Change since the last published result
 
-Against `ec5ef690e` on AMD EPYC 9V74 80-Core Processor. Advisory: hosted CPU times vary by several percent between runs.
+Against `67b440b29` on Intel(R) Xeon(R) 6975P-C. Advisory: hosted CPU times vary by several percent between runs.
 
-Speed deltas omitted (different processor).
+| Figure | Then | Now | Change |
+| --- | ---: | ---: | ---: |
+| Compiling at `-O0` | 2.451× | 2.447× | -0.2% |
+| Compiling at `-O3` | 2.425× | 2.467× | +1.7% |
+| Standard library, CPU s | 31.2 | 31.0 | -0.6% |
+
+40 other figures changed little: counts and sizes by less than 2%, CPU times by less than 10%.
+
+## Parallel builds
+
+Clean builds with 4 jobs, which give both the CPU time and the elapsed time. urustc compiles each crate as one unit with several threads. rustc has the 16 codegen units of Cargo’s default release profile, with ThinLTO between them at `-O3`, and in a second setting also a thread of its frontend for each job (`--jobs-frontend`, which is unstable). The speeds above are against the setting that ends first, here in bold.
+
+At `-O0`, 20 crates. The speeds are geometric means, in which each crate counts once:
+
+| Compiler | CPU s | urustc’s CPU speed ↑ | Elapsed s | urustc’s elapsed speed ↑ |
+| --- | ---: | ---: | ---: | ---: |
+| urustc | 120.1 | 1.00× | 57.1 | 1.00× |
+| rustc, 16 units | 231.6 | 1.95× | 96.0 | 1.71× |
+| **rustc, 16 units and the parallel frontend** | **277.1** | **2.45×** | **86.9** | **1.48×** |
+
+At `-O3`, 20 crates. The speeds are geometric means, in which each crate counts once:
+
+| Compiler | CPU s | urustc’s CPU speed ↑ | Elapsed s | urustc’s elapsed speed ↑ |
+| --- | ---: | ---: | ---: | ---: |
+| urustc | 232.8 | 1.00× | 113.1 | 1.00× |
+| rustc, 16 units | 565.2 | 2.43× | 186.6 | 1.76× |
+| **rustc, 16 units and the parallel frontend** | **612.3** | **2.83×** | **177.6** | **1.56×** |
 
 The sources are those of [rustc-perf](https://github.com/rust-lang/rustc-perf/tree/f6508abb73c2cde84fc1aa5c27e8e6356a2cd823/collector) at `f6508abb7`, the benchmarks that the Rust project measures its compiler with. Both compilers build each crate cold, in Cargo’s release profile with one codegen unit and no debug information. Then they take turns at compiling the crate alone, one process at a time. A speed is the geometric mean over the crates that both build.
 
@@ -23,26 +53,26 @@ The sources are those of [rustc-perf](https://github.com/rust-lang/rustc-perf/tr
 
 | Crate | urustc (CPU s) | rustc (CPU s) | Ratio ↓ | urustc (MB) | rustc (MB) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| helloworld | 0.04 | 0.05 | 0.90 | 98 | 169 |
-| libc-0.2.172 | 0.10 | 0.26 | 0.39 | 69 | 231 |
-| unicode-normalization-0.1.24 | 0.10 | 0.20 | 0.49 | 69 | 240 |
-| typenum-1.18.0 | 0.12 | 0.34 | 0.35 | 65 | 217 |
-| bitmaps-3.2.1 | 0.09 | 0.24 | 0.39 | 60 | 241 |
-| serde-1.0.219 | 0.48 | 1.30 | 0.37 | 109 | 333 |
-| serde_derive-1.0.219 | 0.65 | 1.43 | 0.46 | 123 | 326 |
-| syn-2.0.101 | 0.37 | 1.12 | 0.33 | 93 | 314 |
-| clap_derive-4.5.32 | 0.38 | 0.82 | 0.46 | 123 | 270 |
-| html5ever-0.31.0 | 0.21 | 0.42 | 0.50 | 73 | 250 |
-| hyper-1.6.0 | 0.30 | 0.80 | 0.38 | 88 | 297 |
-| tokio-1.53.1 | 1.03 | 3.22 | 0.32 | 160 | 498 |
-| stm32f4-0.15.1 | 0.64 | 2.30 | 0.28 | 129 | 476 |
-| nalgebra-0.33.0 | 1.41 | 3.16 | 0.45 | 131 | 487 |
-| diesel-2.2.10 | 1.47 | 5.11 | 0.29 | 186 | 681 |
-| regex-automata-0.4.8 | 0.70 | 2.19 | 0.32 | 127 | 398 |
-| ripgrep-14.1.1 | 0.62 | 1.43 | 0.44 | 177 | 352 |
-| image-0.25.6 | 1.15 | 3.35 | 0.34 | 205 | 518 |
-| cranelift-codegen-0.119.0 | 2.76 | 7.43 | 0.37 | 370 | 835 |
-| eza-0.21.2 | 0.84 | 1.80 | 0.46 | 188 | 450 |
+| helloworld | 0.04 | 0.04 | 0.94 | 98 | 169 |
+| libc-0.2.172 | 0.10 | 0.22 | 0.44 | 72 | 231 |
+| unicode-normalization-0.1.24 | 0.10 | 0.18 | 0.54 | 69 | 240 |
+| typenum-1.18.0 | 0.10 | 0.28 | 0.36 | 65 | 217 |
+| bitmaps-3.2.1 | 0.09 | 0.21 | 0.41 | 60 | 241 |
+| serde-1.0.219 | 0.44 | 1.09 | 0.40 | 108 | 336 |
+| serde_derive-1.0.219 | 0.54 | 1.29 | 0.42 | 123 | 325 |
+| syn-2.0.101 | 0.34 | 1.05 | 0.32 | 93 | 314 |
+| clap_derive-4.5.32 | 0.33 | 0.73 | 0.45 | 124 | 271 |
+| html5ever-0.31.0 | 0.20 | 0.36 | 0.54 | 74 | 249 |
+| hyper-1.6.0 | 0.27 | 0.72 | 0.38 | 88 | 296 |
+| tokio-1.53.1 | 0.89 | 2.89 | 0.31 | 161 | 498 |
+| stm32f4-0.15.1 | 0.56 | 1.96 | 0.29 | 128 | 476 |
+| nalgebra-0.33.0 | 1.25 | 2.72 | 0.46 | 131 | 488 |
+| diesel-2.2.10 | 1.29 | 4.28 | 0.30 | 185 | 681 |
+| regex-automata-0.4.8 | 0.61 | 1.91 | 0.32 | 126 | 398 |
+| ripgrep-14.1.1 | 0.56 | 1.31 | 0.43 | 179 | 351 |
+| image-0.25.6 | 1.04 | 2.84 | 0.36 | 205 | 518 |
+| cranelift-codegen-0.119.0 | 2.40 | 6.50 | 0.37 | 371 | 833 |
+| eza-0.21.2 | 0.76 | 1.66 | 0.46 | 188 | 450 |
 
 ## Their dependencies at `-O0`
 
@@ -50,46 +80,46 @@ The units that both compilers built, one measurement of each in the parallel col
 
 | Crate | Units | urustc (CPU s) | rustc (CPU s) | Ratio ↓ | urustc (elapsed s) | rustc (elapsed s) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| unicode-normalization-0.1.24 | 2 | 0.20 | 0.41 | 0.49 | 0.5 | 0.8 |
-| serde_derive-1.0.219 | 5 | 0.62 | 1.92 | 0.32 | 1.5 | 3.2 |
-| syn-2.0.101 | 4 | 0.25 | 0.47 | 0.53 | 0.9 | 1.8 |
-| clap_derive-4.5.32 | 6 | 0.87 | 2.82 | 0.31 | 1.5 | 3.1 |
-| html5ever-0.31.0 | 39 | 3.90 | 8.43 | 0.46 | 2.8 | 4.3 |
-| hyper-1.6.0 | 31 | 3.57 | 8.01 | 0.45 | 2.5 | 4.6 |
-| tokio-1.53.1 | 24 | 2.40 | 6.07 | 0.40 | 3.0 | 6.4 |
-| stm32f4-0.15.1 | 23 | 1.86 | 4.53 | 0.41 | 2.6 | 5.5 |
-| nalgebra-0.33.0 | 26 | 3.85 | 10.03 | 0.38 | 3.6 | 7.3 |
-| diesel-2.2.10 | 16 | 3.21 | 8.23 | 0.39 | 4.8 | 10.8 |
-| regex-automata-0.4.8 | 3 | 0.84 | 2.44 | 0.34 | 1.3 | 3.4 |
-| ripgrep-14.1.1 | 37 | 6.32 | 14.38 | 0.44 | 3.6 | 6.5 |
-| image-0.25.6 | 82 | 13.30 | 31.62 | 0.42 | 7.6 | 13.5 |
-| cranelift-codegen-0.119.0 | 26 | 4.90 | 11.73 | 0.42 | 6.9 | 12.4 |
-| eza-0.21.2 | 139 | 22.17 | 47.79 | 0.46 | 18.3 | 25.2 |
+| unicode-normalization-0.1.24 | 2 | 0.18 | 0.38 | 0.48 | 0.5 | 0.8 |
+| serde_derive-1.0.219 | 5 | 0.55 | 1.63 | 0.34 | 1.3 | 2.7 |
+| syn-2.0.101 | 4 | 0.24 | 0.44 | 0.53 | 0.9 | 1.7 |
+| clap_derive-4.5.32 | 6 | 0.77 | 2.44 | 0.32 | 1.4 | 2.7 |
+| html5ever-0.31.0 | 39 | 3.43 | 7.50 | 0.46 | 2.6 | 3.7 |
+| hyper-1.6.0 | 31 | 2.99 | 6.84 | 0.44 | 2.1 | 4.0 |
+| tokio-1.53.1 | 24 | 2.08 | 5.13 | 0.40 | 2.6 | 5.4 |
+| stm32f4-0.15.1 | 23 | 1.67 | 3.96 | 0.42 | 2.3 | 4.8 |
+| nalgebra-0.33.0 | 26 | 3.37 | 8.52 | 0.39 | 3.4 | 6.3 |
+| diesel-2.2.10 | 16 | 2.78 | 7.15 | 0.39 | 4.2 | 9.2 |
+| regex-automata-0.4.8 | 3 | 0.76 | 2.10 | 0.36 | 1.2 | 2.9 |
+| ripgrep-14.1.1 | 37 | 5.55 | 13.12 | 0.42 | 3.3 | 6.0 |
+| image-0.25.6 | 82 | 11.48 | 26.51 | 0.43 | 6.6 | 11.5 |
+| cranelift-codegen-0.119.0 | 26 | 4.13 | 10.40 | 0.40 | 6.3 | 11.1 |
+| eza-0.21.2 | 139 | 18.61 | 43.95 | 0.42 | 16.5 | 23.5 |
 
 ## Crates at `-O3`
 
 | Crate | urustc (CPU s) | rustc (CPU s) | Ratio ↓ | urustc (MB) | rustc (MB) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| helloworld | 0.05 | 0.05 | 0.89 | 98 | 170 |
-| libc-0.2.172 | 0.11 | 0.29 | 0.39 | 73 | 230 |
-| unicode-normalization-0.1.24 | 0.13 | 0.26 | 0.51 | 74 | 239 |
-| typenum-1.18.0 | 0.13 | 0.38 | 0.35 | 66 | 219 |
-| bitmaps-3.2.1 | 0.12 | 0.32 | 0.38 | 64 | 241 |
-| serde-1.0.219 | 0.62 | 1.43 | 0.43 | 113 | 343 |
-| serde_derive-1.0.219 | 2.11 | 5.52 | 0.38 | 130 | 345 |
-| syn-2.0.101 | 1.55 | 4.30 | 0.36 | 100 | 324 |
-| clap_derive-4.5.32 | 1.37 | 3.49 | 0.39 | 123 | 285 |
-| html5ever-0.31.0 | 0.32 | 0.66 | 0.48 | 80 | 260 |
-| hyper-1.6.0 | 0.87 | 2.20 | 0.39 | 97 | 323 |
-| tokio-1.53.1 | 2.38 | 6.32 | 0.38 | 172 | 513 |
-| stm32f4-0.15.1 | 0.76 | 2.49 | 0.31 | 140 | 483 |
-| nalgebra-0.33.0 | 1.52 | 4.19 | 0.36 | 143 | 536 |
-| diesel-2.2.10 | 1.72 | 5.82 | 0.30 | 194 | 701 |
-| regex-automata-0.4.8 | 3.44 | 8.15 | 0.42 | 146 | 437 |
-| ripgrep-14.1.1 | 3.29 | 10.51 | 0.31 | 147 | 392 |
-| image-0.25.6 | 11.15 | 33.98 | 0.33 | 297 | 684 |
-| cranelift-codegen-0.119.0 | 16.13 | 32.55 | 0.50 | 377 | 918 |
-| eza-0.21.2 | 3.70 | 7.41 | 0.50 | 172 | 480 |
+| helloworld | 0.04 | 0.05 | 0.86 | 98 | 170 |
+| libc-0.2.172 | 0.10 | 0.24 | 0.39 | 74 | 230 |
+| unicode-normalization-0.1.24 | 0.12 | 0.24 | 0.48 | 74 | 239 |
+| typenum-1.18.0 | 0.11 | 0.30 | 0.35 | 67 | 219 |
+| bitmaps-3.2.1 | 0.11 | 0.30 | 0.37 | 64 | 241 |
+| serde-1.0.219 | 0.56 | 1.30 | 0.43 | 113 | 343 |
+| serde_derive-1.0.219 | 2.00 | 5.10 | 0.39 | 130 | 345 |
+| syn-2.0.101 | 1.43 | 4.03 | 0.36 | 98 | 324 |
+| clap_derive-4.5.32 | 1.26 | 3.29 | 0.38 | 122 | 286 |
+| html5ever-0.31.0 | 0.29 | 0.61 | 0.48 | 80 | 259 |
+| hyper-1.6.0 | 0.84 | 2.07 | 0.41 | 97 | 323 |
+| tokio-1.53.1 | 2.20 | 5.84 | 0.38 | 172 | 513 |
+| stm32f4-0.15.1 | 0.60 | 2.14 | 0.28 | 140 | 483 |
+| nalgebra-0.33.0 | 1.43 | 3.78 | 0.38 | 143 | 536 |
+| diesel-2.2.10 | 1.54 | 4.90 | 0.31 | 194 | 701 |
+| regex-automata-0.4.8 | 3.20 | 7.14 | 0.45 | 145 | 437 |
+| ripgrep-14.1.1 | 3.12 | 9.66 | 0.32 | 148 | 392 |
+| image-0.25.6 | 10.53 | 31.25 | 0.34 | 297 | 685 |
+| cranelift-codegen-0.119.0 | 14.95 | 29.55 | 0.51 | 376 | 917 |
+| eza-0.21.2 | 3.50 | 7.05 | 0.50 | 171 | 480 |
 
 ## Their dependencies at `-O3`
 
@@ -97,21 +127,21 @@ The units that both compilers built, one measurement of each in the parallel col
 
 | Crate | Units | urustc (CPU s) | rustc (CPU s) | Ratio ↓ | urustc (elapsed s) | rustc (elapsed s) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| unicode-normalization-0.1.24 | 2 | 0.23 | 0.51 | 0.45 | 0.6 | 1.0 |
-| serde_derive-1.0.219 | 5 | 0.62 | 1.79 | 0.34 | 3.0 | 7.0 |
-| syn-2.0.101 | 4 | 0.78 | 1.56 | 0.50 | 2.1 | 5.0 |
-| clap_derive-4.5.32 | 6 | 0.89 | 2.59 | 0.34 | 2.5 | 5.5 |
-| html5ever-0.31.0 | 39 | 4.36 | 9.86 | 0.44 | 3.1 | 4.7 |
-| hyper-1.6.0 | 31 | 5.76 | 12.90 | 0.45 | 3.6 | 6.9 |
-| tokio-1.53.1 | 24 | 3.10 | 7.29 | 0.43 | 4.5 | 9.6 |
-| stm32f4-0.15.1 | 23 | 2.02 | 4.54 | 0.44 | 2.8 | 5.8 |
-| nalgebra-0.33.0 | 26 | 4.92 | 13.10 | 0.38 | 4.1 | 9.5 |
-| diesel-2.2.10 | 16 | 3.29 | 8.28 | 0.40 | 5.0 | 11.6 |
-| regex-automata-0.4.8 | 3 | 2.80 | 8.90 | 0.31 | 4.4 | 9.6 |
-| ripgrep-14.1.1 | 37 | 18.08 | 40.88 | 0.44 | 9.6 | 23.0 |
-| image-0.25.6 | 82 | 25.07 | 65.02 | 0.39 | 19.8 | 48.5 |
-| cranelift-codegen-0.119.0 | 26 | 5.89 | 14.79 | 0.40 | 20.5 | 37.5 |
-| eza-0.21.2 | 139 | 38.04 | 77.62 | 0.49 | 34.5 | 49.4 |
+| unicode-normalization-0.1.24 | 2 | 0.22 | 0.47 | 0.47 | 0.5 | 0.9 |
+| serde_derive-1.0.219 | 5 | 0.56 | 1.65 | 0.34 | 2.8 | 6.6 |
+| syn-2.0.101 | 4 | 0.78 | 1.49 | 0.53 | 2.0 | 4.7 |
+| clap_derive-4.5.32 | 6 | 0.76 | 2.35 | 0.32 | 2.3 | 5.1 |
+| html5ever-0.31.0 | 39 | 3.90 | 8.53 | 0.46 | 2.8 | 4.2 |
+| hyper-1.6.0 | 31 | 5.16 | 11.69 | 0.44 | 3.1 | 6.3 |
+| tokio-1.53.1 | 24 | 2.62 | 6.77 | 0.39 | 4.2 | 8.8 |
+| stm32f4-0.15.1 | 23 | 1.70 | 3.97 | 0.43 | 2.4 | 4.8 |
+| nalgebra-0.33.0 | 26 | 4.48 | 12.13 | 0.37 | 3.7 | 8.6 |
+| diesel-2.2.10 | 16 | 2.88 | 7.40 | 0.39 | 4.5 | 10.1 |
+| regex-automata-0.4.8 | 3 | 2.69 | 6.93 | 0.39 | 4.1 | 8.9 |
+| ripgrep-14.1.1 | 37 | 17.05 | 37.29 | 0.46 | 9.0 | 21.0 |
+| image-0.25.6 | 82 | 21.92 | 58.05 | 0.38 | 17.5 | 44.4 |
+| cranelift-codegen-0.119.0 | 26 | 5.43 | 13.72 | 0.40 | 19.4 | 35.0 |
+| eza-0.21.2 | 139 | 35.04 | 69.76 | 0.50 | 32.8 | 45.4 |
 
 
-[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52746381823) · [Results](results.json)
+[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52804612523) · [Results](results.json)
