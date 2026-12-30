@@ -324,11 +324,21 @@ impl<'a> Selector<'a> {
     }
 
     pub(super) fn restore_stack(&mut self) -> Result<(), Error> {
-        if self.saved_stack_ != kNoId && !self.keeps_stack_ {
-            self.out_.emit(Op::LocalGet, &[self.saved_stack_.into()])?;
-            self.out_.emit(Op::GlobalSet, &[0])?;
-            self.out_
-                .relocate(RelocationKind::GlobalIndex, self.module_.stack_symbol, 0, 0)?;
+        if !self.keeps_stack_ {
+            if self.saved_stack_ != kNoId {
+                self.out_.emit(Op::LocalGet, &[self.saved_stack_.into()])?;
+                self.out_.emit(Op::GlobalSet, &[0])?;
+                self.out_
+                    .relocate(RelocationKind::GlobalIndex, self.module_.stack_symbol, 0, 0)?;
+            } else if self.frame_ != kNoId && self.out_.frame_bytes != 0 {
+                self.out_.emit(Op::LocalGet, &[self.frame_.into()])?;
+                self.out_
+                    .emit(Op::I32Const, &[self.out_.frame_bytes.into()])?;
+                self.out_.emit(Op::I32Add, &[])?;
+                self.out_.emit(Op::GlobalSet, &[0])?;
+                self.out_
+                    .relocate(RelocationKind::GlobalIndex, self.module_.stack_symbol, 0, 0)?;
+            }
         }
         Ok(())
     }

@@ -326,6 +326,8 @@ fn lifetimes(
                 .wrapping_add(graph.predecessors.len()) as u64,
         )
         .wrapping_add(1024);
+    let end = (function.instructions.len() - 1) as u32;
+    let mut exact = true;
     for local in 0..function.locals.len() as u32 {
         vector::push(&mut leaving.first, leaving.blocks.len() as u32)?;
         let mut life = Life::new(local);
@@ -346,13 +348,22 @@ fn lifetimes(
                 definition[block as usize] = position;
             }
         }
+        if !work.is_empty() && !exact {
+            work.clear();
+            life.first = 0;
+            life.last = end;
+        }
         while let Some(block) = work.pop() {
             let b = block as usize;
             life.first = life.first.min(graph.first[b]);
             for p in graph.predecessor_first[b]..graph.predecessor_first[b + 1] {
                 steps = steps.wrapping_add(1);
                 if steps > budget {
-                    return Ok(false);
+                    exact = false;
+                    work.clear();
+                    life.first = 0;
+                    life.last = end;
+                    break;
                 }
                 let pred = graph.predecessors[p as usize] as usize;
                 if left[pred] != local {
@@ -376,7 +387,7 @@ fn lifetimes(
         vector::push(lives, life)?;
     }
     vector::push(&mut leaving.first, leaving.blocks.len() as u32)?;
-    Ok(true)
+    Ok(exact)
 }
 
 fn place(function: &mut Function, lives: &mut [Life]) -> Result<(), BadAlloc> {
@@ -440,10 +451,10 @@ pub fn reuse_locals(function: &mut Function, module: &Module) -> Result<(), BadA
     }
     let accesses = Accesses::new(function)?;
     let (mut lives, mut leaving) = (Vec::new(), Leaving::default());
-    if !lifetimes(function, &graph, &accesses, &mut lives, &mut leaving)? {
-        return Ok(());
+    let exact = lifetimes(function, &graph, &accesses, &mut lives, &mut leaving)?;
+    if exact {
+        join_copies(function, module, (&graph, &accesses, &leaving), &mut lives)?;
     }
-    join_copies(function, module, (&graph, &accesses, &leaving), &mut lives)?;
     place(function, &mut lives)?;
     function.instructions.retain(|inst| inst.op != Op::Nop);
     Ok(())

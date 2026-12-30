@@ -122,6 +122,7 @@ fn small_object(slot: &Slot) -> bool {
 struct Pending {
     copy: InstId,
     slot: u32,
+    offset: i64,
     written: bool,
 }
 const kPendingCopies: usize = 8;
@@ -226,6 +227,12 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
         }
         false
     }
+    fn slot_apart_from_param(&self, a: Value, b: Value) -> bool {
+        let params = self.body().parameter_count;
+        (a.is(ValueKind::Slot) && b.is(ValueKind::Temp) && b.index < params)
+            || (b.is(ValueKind::Slot) && a.is(ValueKind::Temp) && a.index < params)
+    }
+
     // Inline as in the source binary (its in-class definition has no
     // out-of-line copy), so callers' Rooted locals need not live in memory.
     #[inline(always)]
@@ -460,15 +467,16 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
             }
             let mut waiting = self.pending.len();
             let mut from_slot = kNoId;
+            let mut from_offset = 0i64;
             let mut reads_slot = inst.op == Opcode::Return && inst.ops[0].is(ValueKind::Slot);
             if inst.op == Opcode::CopyObject
                 && !self.pending.is_empty()
                 && let Some(from) = rooted(b, inst.ops[0])
                 && from.root.is(ValueKind::Slot)
-                && from.offset == 0
             {
                 reads_slot = true;
                 from_slot = from.root.index;
+                from_offset = from.offset;
             }
             if reads_slot {
                 let slot = if inst.op == Opcode::Return {
@@ -477,7 +485,7 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                     from_slot
                 };
                 for (k, store) in self.pending.iter().enumerate() {
-                    if store.slot == slot {
+                    if store.slot == slot && store.offset == from_offset {
                         waiting = k;
                     }
                 }
@@ -485,9 +493,10 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
             if inst.op == Opcode::CopyObject
                 && waiting != self.pending.len()
                 && inst.flags & IF_VOLATILE.0 == 0
-                && self.slot_uses[self.pending[waiting].slot as usize] == 2
             {
                 let copy_id = self.pending[waiting].copy;
+                let pending_slot = self.pending[waiting].slot;
+                let only_two = self.slot_uses[pending_slot as usize] == 2;
                 let head = &b.instructions[copy_id as usize];
                 let source = head.ops[0];
                 let value =
@@ -506,16 +515,26 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                     && source.is(ValueKind::Temp)
                     && source.index < b.parameter_count
                     && head.immediate == inst.immediate
-                    && self.c.program().target == super::target_model_h::Target::Linux
+                    && (self.c.program().target == super::target_model_h::Target::Linux
+                        || super::target_model_h::is_wasm(self.c.program().target))
                     && to_rooted.is_some_and(|to| to.offset == 0 && to.root.is(ValueKind::Slot));
-                if value
-                    || (!self.pending[waiting].written
-                        && (private_to
-                            || incoming
-                            || to_rooted.is_some_and(|to| {
-                                rooted(b, source)
-                                    .is_some_and(|origin| self.disjoint_rooted(&origin, &to, bytes))
-                            })))
+                // Forwarding across a multi-use staging slot (e.g. a Try::branch
+                // ControlFlow slot used in both Ok and Err arms) is sound when
+                // the pending copy covers all bytes read here and neither source
+                // nor staging slot was modified in between.
+                let can_forward =
+                    only_two || (self.c.level >= 3 && !value && head.immediate >= inst.immediate);
+                if can_forward
+                    && ((value && only_two)
+                        || (!self.pending[waiting].written
+                            && (private_to
+                                || incoming
+                                || to_rooted.is_some_and(|to| {
+                                    rooted(b, source).is_some_and(|origin| {
+                                        self.disjoint_rooted(&origin, &to, bytes)
+                                            || self.slot_apart_from_param(origin.root, to.root)
+                                    })
+                                }))))
                 {
                     // head is an earlier copy, never this instruction.
                     let sub = inst.sub.min(head.sub);
@@ -523,11 +542,13 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                     edited.ops[0] = source;
                     edited.immediate = bytes as i64;
                     edited.sub = sub;
-                    self.dead[copy_id as usize] = 1;
-                    self.pending.remove(waiting);
+                    if only_two {
+                        self.dead[copy_id as usize] = 1;
+                        self.pending.remove(waiting);
+                        removed = true;
+                    }
                     stores_removed(self.c.stats);
                     changed = true;
-                    removed = true;
                     waiting = self.pending.len();
                 }
             }
@@ -602,7 +623,8 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                     Opcode::Store => storage_bytes(inst.r#type),
                     _ => inst.immediate as u64,
                 };
-                !self.disjoint_rooted(&origin, &to, bytes.max(written))
+                !(self.disjoint_rooted(&origin, &to, bytes.max(written))
+                    || self.slot_apart_from_param(origin.root, to.root))
             }
             (Some(known), None) | (None, Some(known)) => !private(&known),
             (None, None) => true,
@@ -617,10 +639,23 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                 || inst.op == Opcode::ZeroInit
                 || may_write_memory(self.c.program(), inst))
         {
-            for k in 0..self.pending.len() {
+            let mut k = 0;
+            while k < self.pending.len() {
+                let b = &*self.c.body;
+                let copy = &b.instructions[self.pending[k].copy as usize];
+                let slot_target = Rooted {
+                    root: Value::slot(self.pending[k].slot),
+                    offset: self.pending[k].offset,
+                };
+                if self.writes_original(
+                    &b.instructions[i as usize],
+                    Some(slot_target),
+                    copy.immediate as u64,
+                ) {
+                    self.pending.remove(k);
+                    continue;
+                }
                 if !self.pending[k].written {
-                    let b = &*self.c.body;
-                    let copy = &b.instructions[self.pending[k].copy as usize];
                     let hit = self.writes_original(
                         &b.instructions[i as usize],
                         rooted(b, copy.ops[0]),
@@ -628,6 +663,7 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                     );
                     self.pending[k].written = hit;
                 }
+                k += 1;
             }
         }
         let b = &*self.c.body;
@@ -636,8 +672,11 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
             && inst.flags & IF_VOLATILE.0 == 0
             && let Some(to) = rooted(b, inst.ops[1])
             && to.root.is(ValueKind::Slot)
-            && to.offset == 0
-            && inst.immediate as u64 <= storage_bytes(b.slots[to.root.index as usize].r#type)
+            && to.offset >= 0
+            && (to.offset == 0 || self.c.level >= 3)
+            && (to.offset as u64)
+                .checked_add(inst.immediate as u64)
+                .is_some_and(|end| end <= storage_bytes(b.slots[to.root.index as usize].r#type))
         {
             let mut k = 0;
             while k < self.pending.len() {
@@ -655,6 +694,7 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                 Pending {
                     copy: i,
                     slot: to.root.index,
+                    offset: to.offset,
                     written: false
                 }
             ));
@@ -1523,6 +1563,9 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                 let changed = self.forward_copies(block);
                 forwarded = crate::compat::cpp_try!(changed) || forwarded;
             }
+            if self.c.level >= 3 && forwarded && !self.c.body.slots.is_empty() {
+                forwarded = crate::compat::cpp_try!(self.remove_write_only_slots()) || forwarded;
+            }
         }
         self.changed = forwarded || self.changed;
         if self.c.level >= 2 {
@@ -1535,6 +1578,98 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
         }
         Ok(self.changed)
     }
+    /// Deletes non-volatile writes into non-escaped slots that have no remaining
+    /// read uses anywhere in the function (for instance staging slots whose
+    /// `CopyObject` reads were all forwarded directly to the original source).
+    fn remove_write_only_slots(&mut self) -> Result<bool, BadAlloc> {
+        let slots = self.c.body.slots.len();
+        if slots == 0 {
+            return Ok(false);
+        }
+        let mut read = Vec::new();
+        vector::assign(&mut read, slots, 0u8)?;
+        let mut has_write = Vec::new();
+        vector::assign(&mut has_write, slots, 0u8)?;
+        let b = &*self.c.body;
+        for &block in &b.layout {
+            let mut i = b.blocks[block as usize].first;
+            while i != kNoId {
+                let inst = &b.instructions[i as usize];
+                if !matches!(inst.op, Opcode::Addr | Opcode::Index)
+                    && !(inst.op == Opcode::Copy && inst.r#type.is_pointer())
+                {
+                    let mut at = 0u32;
+                    let Ok(()) = for_each_operand_const(b, inst, |v| -> Result<(), Infallible> {
+                        let k = at;
+                        at = at.wrapping_add(1);
+                        if let Some(r) = rooted(b, *v)
+                            && r.root.is(ValueKind::Slot)
+                        {
+                            let s = r.root.index as usize;
+                            let write_dest = (inst.flags & IF_VOLATILE.0 == 0)
+                                && ((inst.op == Opcode::Store && k == 1)
+                                    || (inst.op == Opcode::CopyObject && k == 1)
+                                    || (inst.op == Opcode::ZeroInit && k == 0));
+                            if write_dest {
+                                has_write[s] = 1;
+                            } else {
+                                read[s] = 1;
+                            }
+                        }
+                        Ok(())
+                    });
+                }
+                i = inst.next;
+            }
+        }
+        let mut any_dead = false;
+        for s in 0..slots {
+            if self.escaped[s] == 0 && read[s] == 0 && has_write[s] != 0 {
+                any_dead = true;
+                break;
+            }
+        }
+        if !any_dead {
+            return Ok(false);
+        }
+        let mut changed = false;
+        for bi in 0..self.c.body.layout.len() {
+            let block = self.c.body.layout[bi];
+            let mut prev = kNoId;
+            let mut i = self.c.body.blocks[block as usize].first;
+            while i != kNoId {
+                let next = self.c.body.instructions[i as usize].next;
+                let dead = {
+                    let b = &*self.c.body;
+                    let inst = &b.instructions[i as usize];
+                    if inst.flags & IF_VOLATILE.0 == 0 {
+                        let dst = match inst.op {
+                            Opcode::Store | Opcode::CopyObject => Some(inst.ops[1]),
+                            Opcode::ZeroInit => Some(inst.ops[0]),
+                            _ => None,
+                        };
+                        dst.and_then(|v| rooted(b, v)).is_some_and(|r| {
+                            r.root.is(ValueKind::Slot)
+                                && self.escaped[r.root.index as usize] == 0
+                                && read[r.root.index as usize] == 0
+                        })
+                    } else {
+                        false
+                    }
+                };
+                if dead {
+                    unlink_after(&mut self.c.body, block, prev, i);
+                    stores_removed(self.c.stats);
+                    changed = true;
+                } else {
+                    prev = i;
+                }
+                i = next;
+            }
+        }
+        Ok(changed)
+    }
+
     fn count_slot_uses(&mut self) {
         let b = &*self.c.body;
         let uses_vec = &self.uses;
@@ -1665,9 +1800,108 @@ struct ReturnedCopies {
     slot: SlotId,
     copies: Vec<InstId>,
     copy_blocks: Vec<BlockId>,
+    sub_copy_blocks: Vec<BlockId>,
     return_blocks: u32,
     copy_aligned: bool,
     deferred: bool,
+}
+
+/// Checks whether a return block contains a same-offset sub-copy from `slot` to
+/// `result` (e.g. an `Err` arm copying only the error payload at the same offset)
+/// whose preceding `result` stores are non-volatile and byte-disjoint from the
+/// copied range, with no `slot` accesses between the first `result` store and
+/// the sub-copy.
+fn return_sub_copy(
+    b: &FunctionBody,
+    block: BlockId,
+    slot: SlotId,
+    slot_bytes: u64,
+    result: Value,
+) -> Option<InstId> {
+    let last = b.blocks[block as usize].last;
+    if last == kNoId || b.instructions[last as usize].op != Opcode::Return {
+        return None;
+    }
+    let mut sub_copy = kNoId;
+    let mut sub_range = (0u64, 0u64);
+    let mut i = b.blocks[block as usize].first;
+    while i != kNoId {
+        let inst = &b.instructions[i as usize];
+        if inst.op == Opcode::CopyObject
+            && inst.flags & IF_VOLATILE.0 == 0
+            && inst.immediate > 0
+            && let Some(from) = rooted(b, inst.ops[0])
+            && let Some(to) = rooted(b, inst.ops[1])
+            && from.root.is(ValueKind::Slot)
+            && from.root.index == slot
+            && to.root == result
+            && from.offset == to.offset
+            && from.offset >= 0
+            && (from.offset as u64)
+                .checked_add(inst.immediate as u64)
+                .is_some_and(|end| end <= slot_bytes)
+        {
+            if sub_copy != kNoId {
+                return None;
+            }
+            sub_copy = i;
+            sub_range = (
+                from.offset as u64,
+                from.offset as u64 + inst.immediate as u64,
+            );
+        }
+        i = inst.next;
+    }
+    if sub_copy == kNoId {
+        return None;
+    }
+    let mut saw_result = false;
+    let mut i = b.blocks[block as usize].first;
+    while i != sub_copy {
+        let inst = &b.instructions[i as usize];
+        if !matches!(inst.op, Opcode::Addr | Opcode::Index)
+            && !(inst.op == Opcode::Copy && inst.r#type.is_pointer())
+        {
+            let mut touches_slot = false;
+            let mut touches_result = false;
+            let Ok(()) = for_each_operand_const(b, inst, |v| -> Result<(), Infallible> {
+                if let Some(r) = rooted(b, *v) {
+                    if r.root.is(ValueKind::Slot) && r.root.index == slot {
+                        touches_slot = true;
+                    } else if r.root == result {
+                        touches_result = true;
+                    }
+                }
+                Ok(())
+            });
+            if saw_result && touches_slot {
+                return None;
+            }
+            if touches_result {
+                saw_result = true;
+                let write = match inst.op {
+                    Opcode::Store if inst.flags & IF_VOLATILE.0 == 0 => {
+                        rooted(b, inst.ops[1]).map(|r| (r.offset, storage_bytes(inst.r#type)))
+                    }
+                    Opcode::ZeroInit if inst.flags & IF_VOLATILE.0 == 0 => {
+                        rooted(b, inst.ops[0]).map(|r| (r.offset, inst.immediate as u64))
+                    }
+                    _ => None,
+                };
+                let (off, len) = write?;
+                if off < 0 {
+                    return None;
+                }
+                let start = off as u64;
+                let end = start.checked_add(len)?;
+                if start < sub_range.1 && sub_range.0 < end {
+                    return None;
+                }
+            }
+        }
+        i = inst.next;
+    }
+    Some(sub_copy)
 }
 
 fn returned_slot_copies(
@@ -1678,6 +1912,7 @@ fn returned_slot_copies(
     let mut slot = kNoId;
     let mut copies = Vec::new();
     let mut copy_blocks = Vec::new();
+    let mut sub_copy_blocks = Vec::new();
     let mut return_blocks = 0u32;
     let mut copy_aligned = true;
     for &block in &b.layout {
@@ -1709,17 +1944,41 @@ fn returned_slot_copies(
         crate::compat::cpp_try!(vector::push(&mut copy_blocks, block));
     }
     if slot != kNoId || !allow_deferred {
+        if slot != kNoId && allow_deferred && (copies.len() as u32) < return_blocks {
+            let slot_bytes = storage_bytes(b.slots[slot as usize].r#type);
+            for &block in &b.layout {
+                if !copy_blocks.contains(&block)
+                    && let Some(sub) = return_sub_copy(b, block, slot, slot_bytes, result)
+                {
+                    crate::compat::cpp_try!(vector::push(&mut copies, sub));
+                    crate::compat::cpp_try!(vector::push(&mut copy_blocks, block));
+                    crate::compat::cpp_try!(vector::push(&mut sub_copy_blocks, block));
+                }
+            }
+            if !sub_copy_blocks.is_empty() {
+                return Ok(ReturnedCopies {
+                    slot,
+                    copies,
+                    copy_blocks,
+                    sub_copy_blocks,
+                    return_blocks,
+                    copy_aligned,
+                    deferred: true,
+                });
+            }
+        }
         return Ok(ReturnedCopies {
             slot,
             copies,
             copy_blocks,
+            sub_copy_blocks,
             return_blocks,
             copy_aligned,
             deferred: false,
         });
     }
     // At -O3, a move into the exclusive return slot may be followed by
-    // destructor cleanups of unrelated locals before the actual return.
+    // destructor cleanups of unrelated locals or field updates before return.
     for &block in &b.layout {
         let mut i = b.blocks[block as usize].first;
         while i != kNoId {
@@ -1734,6 +1993,7 @@ fn returned_slot_copies(
                         slot: kNoId,
                         copies,
                         copy_blocks,
+                        sub_copy_blocks,
                         return_blocks,
                         copy_aligned: false,
                         deferred: true,
@@ -1749,10 +2009,23 @@ fn returned_slot_copies(
             i = inst.next;
         }
     }
+    if slot != kNoId {
+        let slot_bytes = storage_bytes(b.slots[slot as usize].r#type);
+        for &block in &b.layout {
+            if !copy_blocks.contains(&block)
+                && let Some(sub) = return_sub_copy(b, block, slot, slot_bytes, result)
+            {
+                crate::compat::cpp_try!(vector::push(&mut copies, sub));
+                crate::compat::cpp_try!(vector::push(&mut copy_blocks, block));
+                crate::compat::cpp_try!(vector::push(&mut sub_copy_blocks, block));
+            }
+        }
+    }
     Ok(ReturnedCopies {
         slot,
         copies,
         copy_blocks,
+        sub_copy_blocks,
         return_blocks,
         copy_aligned,
         deferred: true,
@@ -1763,10 +2036,12 @@ fn deferred_copies_valid(
     context: &mut FunctionContext,
     slot: SlotId,
     of_slot: &[u8],
-    copies: &[InstId],
-    copy_blocks: &[BlockId],
+    copy_info: (&[InstId], &[BlockId]),
     slot_used: &[u8],
+    bounds: (&[u32], &[u32]),
 ) -> Result<bool, BadAlloc> {
+    let (copies, copy_blocks) = copy_info;
+    let (first_result, last_slot) = bounds;
     use super::eh_regions_cpp::{collect_eh_stacks, step_eh_stack};
     context.ensure_cfg_light()?;
     let program = context.program();
@@ -1795,7 +2070,17 @@ fn deferred_copies_valid(
             }
             let inst = &b.instructions[i as usize];
             if inst.op == Opcode::Return {
-                return Ok(false);
+                // A return block that writes the exclusive result directly after
+                // its last read of `slot` (e.g. an Err return arm) is valid once
+                // `slot` is unified with `result`.
+                let direct_return = first_result[blk as usize] != u32::MAX
+                    && (slot_used[blk as usize] == 0
+                        || last_slot[blk as usize] <= first_result[blk as usize]);
+                if !direct_return {
+                    return Ok(false);
+                }
+                covered = true;
+                break;
             }
             if has_eh && stack != kNoId {
                 stack = step_eh_stack(&eh.nodes, stack, inst);
@@ -1961,6 +2246,37 @@ pub fn name_returned_slot_o3(context: &mut FunctionContext) -> Result<bool, BadA
     name_returned_slot_with(context, true)
 }
 
+fn returned_slot_blocks_valid(
+    b: &FunctionBody,
+    copy_blocks: &[BlockId],
+    first_result: &[u32],
+    last_slot: &[u32],
+    slot_used: &[u8],
+    deferred: bool,
+    call_non_sret_slot: bool,
+) -> bool {
+    for &block in &b.layout {
+        if first_result[block as usize] == u32::MAX {
+            continue;
+        }
+        if deferred && copy_blocks.contains(&block) && !call_non_sret_slot {
+            continue;
+        }
+        if call_non_sret_slot {
+            return false;
+        }
+        let last = b.blocks[block as usize].last;
+        if last == kNoId
+            || b.instructions[last as usize].op != Opcode::Return
+            || (slot_used[block as usize] != 0
+                && last_slot[block as usize] > first_result[block as usize])
+        {
+            return false;
+        }
+    }
+    true
+}
+
 fn name_returned_slot_with(context: &mut FunctionContext, o3: bool) -> Result<bool, BadAlloc> {
     let program = context.program();
     let b = &*context.body;
@@ -1986,6 +2302,7 @@ fn name_returned_slot_with(context: &mut FunctionContext, o3: bool) -> Result<bo
         slot,
         copies,
         copy_blocks,
+        sub_copy_blocks,
         return_blocks,
         copy_aligned,
         deferred,
@@ -2056,7 +2373,10 @@ fn name_returned_slot_with(context: &mut FunctionContext, o3: bool) -> Result<bo
             // The final copy overwrites any earlier result stores. Naming
             // the slot as the result would make those stores visible and
             // let earlier reads see bytes still private to the slot.
-            if copy && first_result[block as usize] != u32::MAX {
+            // A validated same-offset sub-copy block only has disjoint result
+            // writes before the sub-copy.
+            if copy && first_result[block as usize] != u32::MAX && !sub_copy_blocks.contains(&block)
+            {
                 return Ok(false);
             }
             let (mut ok, mut uses_slot, mut uses_result) = (true, false, false);
@@ -2155,25 +2475,26 @@ fn name_returned_slot_with(context: &mut FunctionContext, o3: bool) -> Result<bo
     if escaped_slot_call {
         return Ok(false);
     }
-    for bi in 0..b.layout.len() {
-        let block = b.layout[bi];
-        if first_result[block as usize] == u32::MAX {
-            continue;
-        }
-        if call_non_sret_slot || deferred {
-            return Ok(false);
-        }
-        let last = b.blocks[block as usize].last;
-        if last == kNoId
-            || b.instructions[last as usize].op != Opcode::Return
-            || (slot_used[block as usize] != 0
-                && last_slot[block as usize] > first_result[block as usize])
-        {
-            return Ok(false);
-        }
+    if !returned_slot_blocks_valid(
+        b,
+        &copy_blocks,
+        &first_result,
+        &last_slot,
+        &slot_used,
+        deferred,
+        call_non_sret_slot,
+    ) {
+        return Ok(false);
     }
     if deferred
-        && !deferred_copies_valid(context, slot, &of_slot, &copies, &copy_blocks, &slot_used)?
+        && !deferred_copies_valid(
+            context,
+            slot,
+            &of_slot,
+            (&copies, &copy_blocks),
+            &slot_used,
+            (&first_result, &last_slot),
+        )?
     {
         return Ok(false);
     }

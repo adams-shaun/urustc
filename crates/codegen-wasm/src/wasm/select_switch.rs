@@ -148,6 +148,16 @@ impl Selector<'_> {
         self.out_.emit(Op::LocalSet, &[selector.into()])?;
         let mut fallback = inst.ops[1].index;
         let every_value = bare_unreachable(self.body_, fallback);
+        if self.try_switch_bitmask(
+            &cases,
+            &clusters,
+            &targets,
+            selector,
+            ty,
+            (fallback, every_value),
+        )? {
+            return Ok(true);
+        }
         if dense_switch(&cases, 4096, 4, 4) {
             self.switch_table(&cases, &targets, selector, ty, (fallback, every_value))?;
         } else {
@@ -157,6 +167,106 @@ impl Selector<'_> {
             }
             self.switch_tree(&clusters, 0, clusters.len(), selector, ty, fallback)?;
         }
+        Ok(true)
+    }
+
+    fn try_switch_bitmask(
+        &mut self,
+        cases: &[(i64, u32)],
+        clusters: &[CaseCluster],
+        targets: &[u32],
+        selector: u32,
+        ty: Type,
+        (fallback, every_value): (BlockId, bool),
+    ) -> Result<bool, Error> {
+        if cases.is_empty() || clusters.len() < 2 {
+            return Ok(false);
+        }
+        let (hit, miss, checked) = if targets.len() == 1 && !every_value {
+            (targets[0], fallback, true)
+        } else if targets.len() == 2 && !every_value && targets.contains(&fallback) {
+            let hit = if targets[0] == fallback {
+                targets[1]
+            } else {
+                targets[0]
+            };
+            (hit, fallback, true)
+        } else if targets.len() == 2 && every_value {
+            (targets[0], targets[1], false)
+        } else {
+            return Ok(false);
+        };
+        let mut low_val = None;
+        let mut high_val = 0i64;
+        for &(literal, target) in cases {
+            if !checked || target == hit {
+                if low_val.is_none() {
+                    low_val = Some(literal);
+                }
+                high_val = literal;
+            }
+        }
+        let Some(low_signed) = low_val else {
+            return Ok(false);
+        };
+        let low = low_signed as u64;
+        let span = (high_val as u64).wrapping_sub(low);
+        if span >= 64 {
+            return Ok(false);
+        }
+        let mut mask = 0u64;
+        for &(literal, target) in cases.iter().rev() {
+            let delta = (literal as u64).wrapping_sub(low);
+            if delta >= 64 {
+                continue;
+            }
+            let bit = 1u64 << delta;
+            if target == hit {
+                mask |= bit;
+            } else {
+                mask &= !bit;
+            }
+        }
+        let ops = switch_ops(ty)?;
+        let narrow = value_type(ty)? == ValueType::I32;
+        if low != 0 {
+            self.out_.emit(Op::LocalGet, &[selector.into()])?;
+            self.out_.emit(ops.constant, &[switch_literal(ty, low)?])?;
+            self.out_.emit(ops.subtract, &[])?;
+            self.out_.emit(Op::LocalSet, &[selector.into()])?;
+        }
+        if checked {
+            self.out_.emit(Op::LocalGet, &[selector.into()])?;
+            self.out_.emit(ops.constant, &[switch_literal(ty, span)?])?;
+            self.out_.emit(ops.within, &[])?;
+        }
+        if narrow && span < 32 {
+            self.out_.emit(Op::I32Const, &[mask as i32 as i64 as u64])?;
+            self.out_.emit(Op::LocalGet, &[selector.into()])?;
+            self.out_.emit(Op::I32ShrU, &[])?;
+        } else {
+            self.out_.emit(Op::I64Const, &[mask])?;
+            self.out_.emit(Op::LocalGet, &[selector.into()])?;
+            if narrow {
+                self.out_.emit(Op::I64ExtendI32U, &[])?;
+            }
+            self.out_.emit(Op::I64ShrU, &[])?;
+            self.out_.emit(Op::I32WrapI64, &[])?;
+        }
+        if checked {
+            // `ops.within` produces 0 or 1, so `i32.and` simultaneously gates
+            // out-of-range shift wraparound and masks bit 0 of the shifted mask.
+            self.out_.emit(Op::I32And, &[])?;
+        } else {
+            self.out_.emit(Op::I32Const, &[1])?;
+            self.out_.emit(Op::I32And, &[])?;
+        }
+        self.out_.emit(Op::If, &[block_type(ValueType::Void)])?;
+        self.nesting_ += 1;
+        self.edge(self.current_block_, hit)?;
+        self.nesting_ -= 1;
+        self.out_.emit(Op::End, &[])?;
+        self.edge(self.current_block_, miss)?;
         Ok(true)
     }
 

@@ -1,0 +1,50 @@
+{
+  "calls": [
+    {"export": "single_target", "args": ["0"], "result": "1"},
+    {"export": "single_target", "args": ["3"], "result": "0"},
+    {"export": "single_target", "args": ["6"], "result": "0"},
+    {"export": "single_target", "args": ["10"], "result": "1"},
+    {"export": "single_target", "args": ["11"], "result": "0"},
+    {"export": "single_target", "args": ["255"], "result": "0"},
+    {"export": "explicit_fallback", "args": ["0"], "result": "1"},
+    {"export": "explicit_fallback", "args": ["5"], "result": "1"},
+    {"export": "explicit_fallback", "args": ["6"], "result": "0"},
+    {"export": "explicit_fallback", "args": ["7"], "result": "1"},
+    {"export": "explicit_fallback", "args": ["10"], "result": "1"},
+    {"export": "explicit_fallback", "args": ["11"], "result": "0"},
+    {"export": "explicit_fallback", "args": ["38"], "result": "0"},
+    {"export": "signed_negative", "args": ["-6"], "result": "0"},
+    {"export": "signed_negative", "args": ["-5"], "result": "1"},
+    {"export": "signed_negative", "args": ["-4"], "result": "0"},
+    {"export": "signed_negative", "args": ["-3"], "result": "1"},
+    {"export": "signed_negative", "args": ["-1"], "result": "1"},
+    {"export": "signed_negative", "args": ["0"], "result": "0"},
+    {"export": "wide_span", "args": ["1"], "result": "3"},
+    {"export": "wide_span", "args": ["2"], "result": "7"},
+    {"export": "wide_span", "args": ["34"], "result": "3"},
+    {"export": "wide_span", "args": ["35"], "result": "7"},
+    {"export": "wide_span", "args": ["60"], "result": "7"},
+    {"export": "wide_span", "args": ["61"], "result": "3"},
+    {"export": "wide_span", "args": ["66"], "result": "3"},
+    {"export": "every_two", "args": ["0"], "result": "11"},
+    {"export": "every_two", "args": ["1"], "result": "22"},
+    {"export": "every_two", "args": ["5"], "result": "11"},
+    {"export": "every_two", "args": ["6"], "result": "22"},
+    {"export": "every_two", "args": ["7"], "result": "11"},
+    {"export": "swap16", "args": ["4660"], "result": "13330"},
+    {"export": "swap16", "args": ["65281"], "result": "511"},
+    {"export": "swap32", "args": ["305419896"], "result": "2018915346"},
+    {"export": "swap32", "args": ["-16777216"], "result": "255"},
+    {"export": "swap64", "args": ["72623859790382856"], "result": "578437695752307201"}
+  ],
+  "quality": {
+    "levels": [1, 2, 3],
+    "functions": {
+      "explicit_fallback": {"instructions": 22, "control_depth": 2},
+      "wide_span": {"instructions": 26, "control_depth": 2},
+      "every_two": {"instructions": 18, "control_depth": 2},
+      "swap32": {"instructions": 16},
+      "swap64": {"instructions": 32}
+    }
+  }
+}

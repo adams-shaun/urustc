@@ -1,0 +1,23 @@
+target wasm32 1
+
+function @produce(%out : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=80], %x : u32) -> void [no_inline=yes] {
+  block ^entry:
+    store u32 %x, %out
+    return void
+}
+function @forward_env(%out : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=80], %x : u32, %cost : u32) -> void [no_inline=yes] {
+  block ^entry:
+    call void @produce(%out, %x)
+    %tag = load u32 %out
+    %ok = cmp ne u32 %tag, 2
+    branch %ok, ^ok, ^err
+
+  block ^err:
+    store u32 2, %out
+    return void
+
+  block ^ok:
+    %out_cost = index inbounds u8 %out, 60
+    store u32 %cost, %out_cost
+    return void
+}
