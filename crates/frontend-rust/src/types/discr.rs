@@ -285,6 +285,23 @@ struct Visit {
     /// Whether its expression runs on the constant machine
     /// ([`Cx::needs_machine`]).
     machine: bool,
+    /// How often a dynamic dependency stopped its evaluation.
+    stops: u32,
+}
+
+/// How often an evaluation starts again before the statics that it names are
+/// evaluated ahead of it ([`Cx::solve_statics`]).
+const MANY_STOPS: u32 = 8;
+
+/// The definitions whose evaluations stopped too often. A table of `n`
+/// statics that follow it would be evaluated `n` times.
+#[derive(Clone, Default)]
+struct Crowded {
+    /// Whether a solve may stop at one, as those of [`Cx::demand_root`] do.
+    stops: bool,
+    /// The one at which the last solve stopped.
+    found: Option<u32>,
+    known: FxMap<u32, ()>,
 }
 
 /// What a `const fn`'s body needs before it runs, whether or not the paths
@@ -331,11 +348,13 @@ pub struct Solved {
     /// while a solve stopped at an unchecked body resumes
     /// ([`Cx::resume_root`]).
     mark: usize,
+    crowded: Crowded,
     pub arena: Shared<Arena>,
 }
 
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
 census!(Solved {
+    dropped: crowded;
     guarded: states path mark arena;
 });
 
@@ -456,6 +475,56 @@ impl Cx<'_> {
     /// [`Cx::solve_root`] of a crate whose bodies are typed: a stop at an
     /// imported body no one decoded resumes once it is.
     pub(super) fn demand_root(&mut self, solved: &mut Solved, root: Dep) -> TResult<Value> {
+        loop {
+            solved.crowded.stops = true;
+            let result = self.demand_bodies(solved, root);
+            solved.crowded.stops = false;
+            match solved.crowded.found.take() {
+                Some(def) if result.is_err() => {
+                    solved.reopen();
+                    self.solve_statics(solved, def);
+                }
+                _ => return result,
+            }
+        }
+    }
+
+    /// Evaluates the statics that the initializer of `def` names. The
+    /// failure of one is for the evaluation that reads it.
+    fn solve_statics(&mut self, solved: &mut Solved, def: u32) {
+        if self.k.imported.contains(def) {
+            // A constant of another crate, whose initializer is not here.
+            return;
+        }
+        let (file, _, item) = self.item_of(def);
+        let ast = &self.k.files[file as usize].ast;
+        let mut named = Vec::new();
+        let mut stack = Vec::from_iter(initializer(&item.kind));
+        let mut children = Vec::new();
+        while let Some(node) = stack.pop() {
+            match ast.node(node).kind {
+                Kind::Item(_) | Kind::Closure { .. } => continue,
+                Kind::Name | Kind::Path { .. } | Kind::Qualified { .. } => {
+                    named.extend(self.reference(file, node, Ns::Value).filter(|&def| {
+                        self.k.defs[def as usize].kind == DefKind::Static
+                            && !self.k.imported.contains(def)
+                    }));
+                }
+                _ => {}
+            }
+            children.clear();
+            walk::children(ast, node, &mut children);
+            stack.extend(children.iter().rev());
+        }
+        for def in named {
+            if self.demand_root(solved, Dep::Def(def)).is_err() {
+                solved.reopen();
+            }
+        }
+    }
+
+    /// [`Cx::demand_root`], unless an evaluation stops too often.
+    fn demand_bodies(&mut self, solved: &mut Solved, root: Dep) -> TResult<Value> {
         self.anon.missing_import.set(None);
         let mut result = self.solve_root(solved, root);
         while result.is_err()
@@ -473,10 +542,11 @@ impl Cx<'_> {
             states,
             path,
             mark,
+            crowded,
             arena,
         } = solved;
         *mark = path.1.len();
-        self.solve(states, path, arena, root)?;
+        self.solve(states, path, (arena, crowded), root)?;
         match states.get(&root) {
             Some(State::Done(value)) => Ok(*value),
             _ => unreachable!("a solved constant"),
@@ -493,9 +563,11 @@ impl Cx<'_> {
             states,
             path,
             mark,
+            crowded,
             arena,
         } = solved;
-        self.solve_path(states, &mut path.0, &mut path.1, arena, *mark)?;
+        let (path, open) = path;
+        self.solve_path(states, path, open, (arena, crowded), *mark)?;
         match states.get(&root) {
             Some(State::Done(value)) => Ok(*value),
             _ => unreachable!("a solved constant"),
@@ -694,7 +766,7 @@ impl Cx<'_> {
         &self,
         states: &mut FxMap<Dep, State>,
         (path, open): &mut (Vec<Visit>, Vec<Dep>),
-        arena: &Shared<Arena>,
+        (arena, crowded): (&Shared<Arena>, &mut Crowded),
         root: Dep,
     ) -> TResult<()> {
         if states.contains_key(&root) {
@@ -710,7 +782,7 @@ impl Cx<'_> {
         states.insert(root, State::Open);
         open.push(root);
         path.push(self.visit(root)?);
-        self.solve_path(states, path, open, arena, mark)
+        self.solve_path(states, path, open, (arena, crowded), mark)
     }
 
     /// Runs the solve stack `path` to completion; `mark` is the open-list
@@ -721,7 +793,7 @@ impl Cx<'_> {
         states: &mut FxMap<Dep, State>,
         path: &mut Vec<Visit>,
         open: &mut Vec<Dep>,
-        arena: &Shared<Arena>,
+        (arena, crowded): (&Shared<Arena>, &mut Crowded),
         mark: usize,
     ) -> TResult<()> {
         while let Some(top) = path.last_mut() {
@@ -741,6 +813,15 @@ impl Cx<'_> {
                     // solved, from the memoized subexpressions.
                     Err(Stop::Need(need)) => {
                         top.memo.get_or_insert_with(Default::default);
+                        top.stops += 1;
+                        if crowded.stops
+                            && top.stops > MANY_STOPS
+                            && let Dep::Def(def) = dep
+                            && crowded.known.insert(def, ()).is_none()
+                        {
+                            crowded.found = Some(def);
+                            return Err(self.dep_error(dep, NOT_CONSTANT));
+                        }
                         need
                     }
                     Err(Stop::Fail(error)) => return Err(error),
@@ -890,6 +971,7 @@ impl Cx<'_> {
             next: 0,
             memo: None,
             machine,
+            stops: 0,
         })
     }
 

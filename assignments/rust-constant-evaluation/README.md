@@ -278,6 +278,16 @@ pointer. This holds for the fields of a struct as for bytes that are copied.
 needs no storage: the address of a promoted one is its alignment, in a function
 as in another constant's data. A static has storage whatever its size.
 
+An initializer can name [statics that come after it](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-tables-of-later-statics/main.rs),
+a table of them thousands. If the evaluation starts again for each one that has no
+value yet, it takes the square of the time, and of the memory if every run leaves
+its allocations behind. Evaluate the named statics first. Two that name each other are
+no cycle as long as neither reads the other's value.
+
+The metadata of a crate has the value of most constants. One whose type has a destructor is
+[evaluated again](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-imported-constant-of-many/main.rs)
+in the crate that uses it, and its initializer is not among that crate's sources.
+
 A reference to [a cell in read-only memory](../../validation/suite/rust-constant-evaluation/tests/spec/hosted-cells-in-read-only-memory/main.rs)
 is an error, since a write through it is allowed. Only the value tells where
 cells are: an `Option<Cell<u8>>` that is `None` has none, and neither has a

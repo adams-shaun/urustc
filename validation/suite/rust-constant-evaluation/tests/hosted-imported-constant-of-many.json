@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-imported-constant-of-many/main.rs": "788c861e319e452ac4ffd446262645d6f3b3cc3668a7e4fb30652e1e22302c21",
+    "spec/hosted-imported-constant-of-many/parts.rs": "c532eda4d8c667c8fdf60fa52ca6a99f490ee0f371af5cb283eb4d5cde77c92d"
+  },
+  "guests": [
+    {
+      "name": "parts",
+      "edition": "2024",
+      "source": "spec/hosted-imported-constant-of-many/parts.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-imported-constant-of-many/main.rs"
+    }
+  ],
+  "stdout": "608 233 true\n608 608 608\n0 true\n"
+}
