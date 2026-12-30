@@ -229,7 +229,7 @@ def programs(lesson):
     paths = sorted(lesson.group.glob('tests/hosted-*.json'))
     driver = install(lesson.compiler) if paths else None
     for path in paths:
-        yield str(path.relative_to(lesson.group)), lambda work, path=path: hosted(driver, path, work)
+        yield path.relative_to(lesson.group).as_posix(), lambda work, path=path: hosted(driver, path, work)
 
 
 def regressions(lesson):
@@ -239,7 +239,7 @@ def regressions(lesson):
     for name in listed:
         origin, _, rest = name.partition('/')
         path = lesson_folder(lesson.group, origin) / rest
-        yield (str(path.relative_to(lesson.group.parent)),
+        yield (path.relative_to(lesson.group.parent).as_posix(),
                lambda work, path=path: hosted(driver, path, work))
 
 

@@ -69,7 +69,7 @@ In compiler build rows, runtime measures the generated compiler rebuilding itsel
 
 ## Build and run
 
-Use Rust 1.101.0 (selected by [rust-toolchain.toml](rust-toolchain.toml)) and a host C++ compiler (`g++` on Linux, `clang++` on macOS).
+Use Rust 1.101.0 (selected by [rust-toolchain.toml](rust-toolchain.toml)) and a host C++ compiler (`g++` on Linux, `clang++` on macOS). On Windows, [the Rust compiler alone](doc/releases.md#compile-rust-on-windows) can be used.
 
 ```sh
 cargo build --locked --workspace --release

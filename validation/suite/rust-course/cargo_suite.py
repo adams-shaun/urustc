@@ -52,7 +52,7 @@ class Pinned:
 
     def __init__(self):
         self.rustc = Path(pinned_rustc())
-        self.cargo = self.rustc.with_name('cargo')
+        self.cargo = self.rustc.with_name(f'cargo{self.rustc.suffix}')
         versions = [subprocess.run([tool, '-vV'], capture_output=True).stdout
                     for tool in (self.rustc, self.cargo)]
         if not versions[0].startswith(f'rustc {RUST} '.encode()):

@@ -2,7 +2,7 @@
 
 Choose a host package to run the compiler, or either source archive to build it.
 The [release workflow](https://github.com/urustc/urustc/actions/workflows/release.yml)
-uses the same platform names as cppgm. The seven files are named
+uses the same platform names as cppgm. The eight files are named
 `urustc-<tag>-<variant>.tar.gz`. This layout starts with
 [v0.14.3](https://github.com/urustc/urustc/releases/tag/v0.14.3).
 
@@ -12,6 +12,7 @@ uses the same platform names as cppgm. The seven files are named
 | `linux-aarch64` | Native tools and libraries for 64-bit Arm Linux, built on Ubuntu 24.04 |
 | `macos-x86_64` | Native tools and libraries for Intel Macs |
 | `macos-arm64` | Native tools and libraries for Apple Silicon |
+| `windows-x86_64` | The Rust compiler and `cargo urc` for 64-bit Windows, without C and C++ |
 | `wasm32-wasip1` | Ten WASI Preview 1 commands |
 | `source` | Rust workspace, lockfile, toolchain selection, runtime, public headers and build instructions |
 | `source-with-tests` | The same compiler with Rust integration tests and examples, active compliance suite, benchmarks, assignment exports and review tools |
@@ -19,7 +20,8 @@ uses the same platform names as cppgm. The seven files are named
 Each download has a matching `-provenance.json` with the source commit and
 archive digest. Download `SHA256SUMS` with your chosen files. From that directory
 run `sha256sum -c --ignore-missing SHA256SUMS` on Linux. On macOS, compare
-`shasum -a 256 <archive>` with the matching line.
+`shasum -a 256 <archive>` with the matching line, and on Windows
+`Get-FileHash <archive>`.
 
 ## Run a native download
 
@@ -91,6 +93,33 @@ wasmtime hello.wasm
 For Cargo, add `bin` to `PATH` and run `cargo urc build`. This also
 [skips the crates that an edit leaves as they were](incremental-builds.md). Or
 set `RUSTC` to the absolute path of `bin/urustc` and run Cargo as usual.
+
+### Compile Rust on Windows
+
+The Windows package compiles for `x86_64-pc-windows-gnu`. It needs MinGW-w64 for
+the linker: `x86_64-w64-mingw32-gcc` has to be in `PATH`. Build the libraries
+once. In PowerShell, in the unpacked directory:
+
+```powershell
+rustup toolchain install 1.101.0 --profile minimal --component rust-src
+$sources = "$(rustc +1.101.0 --print sysroot)\lib\rustlib\src\rust"
+New-Item -ItemType Junction -Force -Path lib\rustlib\src\rust -Target $sources
+bin\urustc --urustc-build-sysroot
+bin\urustc --edition=2024 hello.rs
+```
+
+With `bin` in `PATH`, `cargo urc build` builds a package. Cargo itself can be
+that of any host, for it asks the compiler what it compiles for. A Linux
+computer with MinGW-w64 compiles for Windows too, with `--target
+x86_64-pc-windows-gnu` for the libraries and for each program. Some versions of
+GNU's linker, such as the 2.41.90 of Ubuntu 24.04, write a wrong table of base
+relocations, with which a program that uses thread-local storage crashes. urustc
+repairs it in the programs and DLLs that it links. If you link one of its static
+libraries into a C program with such a linker, add `-Wl,--disable-reloc-section`.
+To remove the unpacked directory, first remove the junction `lib\rustlib\src\rust`: some
+programs would follow it and delete the toolchain's sources.
+
+### Run the WASI download
 
 The WASI package has `bin/urc.wasm`, `bin/urustc.wasm` and the same eight stage
 tools as separate modules. Try `wasmtime --dir . bin/urc.wasm --emit-lowir hello.cpp -o hello.lowir`.
@@ -189,6 +218,21 @@ export RUSTC=$(python3 tools/released_compiler.py --compiler FOLDER/aarch64-appl
     target/released)                              # on the Mac
 ```
 
+Neither do they compile it for Windows. [windows.sh](../tools/windows.sh) does the same there,
+with MinGW-w64 on Linux. It writes `FOLDER/urustc.exe`, which `released_compiler.py --compiler`
+takes on Windows.
+
+A checkout on Windows has to leave out a lesson for C, for two of its files have a
+backslash in their names. Some other lessons contain symbolic links, which need
+Windows' developer mode:
+
+```sh
+git clone --no-checkout -c core.autocrlf=false -c core.symlinks=true -c core.protectNTFS=false https://github.com/urustc/urustc
+cd urustc
+git sparse-checkout set --no-cone '/*' '!/validation/suite/c-frontend/'
+git checkout
+```
+
 rustc remains in two places. Clippy and rustdoc read only rustc's metadata. The Rust
 benchmarks and the generated programs compare `urustc` with it. After a release, name it in `released_compiler.json` with the
 digests of its two Linux archives, so that the next one is built by the latest.
@@ -215,8 +259,9 @@ native runner builds the source-only archive, tests the extracted commands,
 links and runs a generated program, and exercises the static and shared
 libraries. The extracted `urustc` also builds its libraries and programs that
 use them. Linux x86-64 also runs a subset of the
-packaged suite and exports a lesson outside Git. The WASI job checks every module's format and runs the
-compilers and the tokenizer in Wasmtime. Assembly checks all seven provenance
+packaged suite and exports a lesson outside Git. On Windows, the extracted compiler builds its
+libraries, a program and a Cargo package. The WASI job checks every module's format and runs the
+compilers and the tokenizer in Wasmtime. Assembly checks all eight provenance
 records against one commit and writes the checksums. It then runs
 `tools/check_wasm_rust.py` on the x86-64 Linux and WASI downloads, whose Rust
 compilers must write the same files.

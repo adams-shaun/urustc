@@ -18,11 +18,12 @@ import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
+WINDOWS = platform.system() == 'Windows'
 # What programs are compiled for: the target's name, the compiler's options that choose its
 # linker, the command that runs a program of it here, the status of one that aborts, and whether
 # this computer's processor runs the program itself.
 class Target(namedtuple('Target', 'name linking runner abort direct',
-                        defaults=(-signal.SIGABRT, False))):
+                        defaults=(0xc0000409 if WINDOWS else -signal.SIGABRT, False))):
     __slots__ = ()
 
     @property
@@ -31,8 +32,11 @@ class Target(namedtuple('Target', 'name linking runner abort direct',
         return '.exe' if '-windows-' in self.name else ''
 
 
-SYSTEM = 'apple-darwin' if platform.system() == 'Darwin' else 'unknown-linux-gnu'
-HOST = Target(f"{platform.machine().replace('arm64', 'aarch64')}-{SYSTEM}", (), (), direct=True)
+SYSTEM = {'Darwin': 'apple-darwin', 'Windows': 'pc-windows-gnu'}.get(platform.system(), 'unknown-linux-gnu')
+MACHINE = {'arm64': 'aarch64', 'AMD64': 'x86_64'}.get(platform.machine(), platform.machine())
+HOST = Target(f'{MACHINE}-{SYSTEM}', (), (), direct=True)
+# Without the first one, a program on Windows has no sockets.
+SYSTEM_VARIABLES = ('SYSTEMROOT', 'SYSTEMDRIVE', 'TEMP', 'TMP', 'USERPROFILE', 'PATHEXT') if WINDOWS else ()
 # The target that the programs of most lessons declare.
 TARGET = 'x86_64-unknown-linux-gnu'
 RUST = '1.101.0'
@@ -83,7 +87,8 @@ def rust_library():
 
 def clean_environment(**extra):
     """The variables a compiler or program may depend on, and no others."""
-    kept = ('PATH', 'HOME', 'RUSTUP_HOME', 'CARGO_HOME', 'RUSTUP_TOOLCHAIN', 'TMPDIR', 'WASI_SDK_PATH')
+    kept = ('PATH', 'HOME', 'RUSTUP_HOME', 'CARGO_HOME', 'RUSTUP_TOOLCHAIN', 'TMPDIR', 'WASI_SDK_PATH',
+            *SYSTEM_VARIABLES)
     env = {name: os.environ[name] for name in kept if name in os.environ}
     return env | {'LC_ALL': 'C.UTF-8'} | extra
 
@@ -95,10 +100,22 @@ def execute(command, cwd, env, data=b'', timeout=120):
     try:
         out, err = child.communicate(data, timeout=timeout)
     except subprocess.TimeoutExpired:
-        os.killpg(child.pid, signal.SIGKILL)
+        if WINDOWS:
+            subprocess.run(['taskkill', '/F', '/T', '/PID', str(child.pid)], capture_output=True)
+        else:
+            os.killpg(child.pid, signal.SIGKILL)
         child.communicate()
         raise Failure(f'{Path(command[0]).name} ran longer than {timeout} s') from None
     return subprocess.CompletedProcess(command, child.returncode, out, err)
+
+
+def link_folder(link, folder):
+    """Gives a folder a second name. Windows has a kind that needs no right of its own."""
+    if WINDOWS:
+        import _winapi
+        _winapi.CreateJunction(str(folder), str(link))
+    else:
+        link.symlink_to(folder, target_is_directory=True)
 
 
 def shown(data):
@@ -122,7 +139,7 @@ def install(compiler, last=None, folder=None):
     """The path of `compiler` in a sysroot that it built, up to the library `last`."""
     library, folder = rust_library(), folder or work_folder() / 'toolchains'
     root = folder / digest(compiler.read_bytes(), (last or '').encode(), bytes(library))[:20]
-    driver = root / 'bin/urustc'
+    driver = root / f'bin/urustc{HOST.suffix}'
     if not (root / 'used').exists():
         folder.mkdir(parents=True, exist_ok=True)
         prune(folder)
@@ -131,12 +148,16 @@ def install(compiler, last=None, folder=None):
             (built / 'bin').mkdir(parents=True)
             # Another thread's new process would inherit a file that this one writes, and nobody
             # can run the compiler until that is closed.
-            subprocess.run(['cp', '-p', compiler, built / 'bin/urustc'], check=True)
+            command = built / 'bin' / driver.name
+            if WINDOWS:
+                shutil.copy2(compiler, command)
+            else:
+                subprocess.run(['cp', '-p', compiler, command], check=True)
             sources = built / 'lib/rustlib/src/rust'
             sources.mkdir(parents=True)
-            (sources / 'library').symlink_to(library, target_is_directory=True)
+            link_folder(sources / 'library', library)
             build = ['--urustc-build-sysroot', *([f'--urustc-last-library={last}'] if last else [])]
-            result = execute([built / 'bin/urustc', *build], built, clean_environment(), timeout=900)
+            result = execute([command, *build], built, clean_environment(), timeout=900)
             if result.returncode:
                 raise Failure(f'the sysroot build exited {result.returncode}: '
                               f'{shown(result.stderr)}')
@@ -155,7 +176,7 @@ def install_for(compiler, target, folder=None):
         with tempfile.TemporaryDirectory(dir=driver.parents[2]) as temp:
             built = Path(temp) / 'lib/rustlib'
             built.mkdir(parents=True)
-            (built / 'src').symlink_to(libraries.with_name('src'), target_is_directory=True)
+            link_folder(built / 'src', libraries.with_name('src'))
             result = execute([driver, '--sysroot', temp, '--target', target.name,
                               '--urustc-build-sysroot'], temp, clean_environment(), timeout=900)
             if result.returncode:
@@ -194,7 +215,7 @@ def compile_program(command, cwd, env=None, status=0, message=None):
 def run_program(program, spec, stdout, repeats=1, target=HOST):
     """Runs a program in an empty folder and compares what it does."""
     expected = target.abort if spec.get('status') == 'abort' else spec.get('status', 0)
-    env = spec.get('env', {})
+    env = {name: os.environ[name] for name in SYSTEM_VARIABLES[:1]} | spec.get('env', {})
     for _ in range(repeats):
         with tempfile.TemporaryDirectory(prefix='run-', dir=program.parent) as folder:
             result = execute([*target.runner, program, *spec.get('args', [])], folder, env,

@@ -21,11 +21,14 @@ TARGETS = {
     'linux-aarch64': ('Linux', 'aarch64'),
     'macos-x86_64': ('Darwin', 'x86_64'),
     'macos-arm64': ('Darwin', 'arm64'),
+    'windows-x86_64': ('Windows', 'AMD64'),
 }
 WASI = 'wasm32-wasip1'
 SOURCES = ('source', 'source-with-tests')
 STAGES = ('pptoken', 'posttoken', 'ppexpr', 'preproc', 'abimangle', 'lowir', 'lowiropt', 'lowir2native')
 COMMANDS = ('urc', 'urustc', *STAGES)
+# Windows has the Rust compiler alone.
+RUST_COMMANDS = ('urustc', 'cargo-urc')
 HEADERS = ('lowir_interface', 'lowir_c_vocabulary', 'lowir_records', 'lowir_model',
            'lowir_local_model', 'ir_symbol_model')
 ABI5 = Path('validation/suite/dev/src')
@@ -40,8 +43,8 @@ def builder():
     """The compiler that built the tools: rustc, or the urustc that RUSTC names."""
     compiler = os.environ.get('RUSTC', 'rustc')
     version = output(compiler, '--version')
-    if Path(compiler).name == 'urustc':
-        # A Mac starts from the urustc of the same sources, which comes alone.
+    if Path(compiler).stem == 'urustc':
+        # A Mac or Windows starts from the urustc of the same sources, which comes alone.
         beside = Path(compiler).with_name('urc')
         own = output(beside, '--version').split()[1] if beside.exists() else TAG[1:]
         return f'urustc {own} for {version}'
@@ -136,6 +139,18 @@ def rust_usage(name):
             'For modules, set WASI_SDK_PATH to a WASI SDK and pass --target wasm32-wasip1 to both.']
 
 
+def windows_rust_usage():
+    return ['The urustc command takes the options of rustc 1.101.0 and compiles for x86_64-pc-windows-gnu.',
+            'Programs are linked by x86_64-w64-mingw32-gcc of MinGW-w64, which has to be in PATH. Build the',
+            'Rust libraries once, from the rust-src component of that toolchain. In PowerShell, in the',
+            'folder with this file:',
+            '  $sources = "$(rustc +1.101.0 --print sysroot)\\lib\\rustlib\\src\\rust"',
+            '  New-Item -ItemType Junction -Force -Path lib\\rustlib\\src\\rust -Target $sources',
+            '  bin\\urustc --urustc-build-sysroot',
+            'Then run bin\\urustc --edition=2024 example.rs. With the folder bin in PATH, cargo urc build',
+            'takes the place of cargo build.']
+
+
 def wasm_rust_usage():
     return ['The urustc command takes the options of rustc 1.101.0. It links programs for WASI, and',
             'writes libraries for x86-64 Linux. A WASI command cannot start another linker or a',
@@ -153,7 +168,7 @@ def wasm_rust_usage():
 
 
 def binary(destination, revision, name, build, cxx):
-    wasm = name == WASI
+    wasm, windows = name == WASI, name.startswith('windows')
     if not wasm and (platform.system(), platform.machine()) != TARGETS[name]:
         raise ValueError(f'{name} must be packaged on its native runner')
     with TemporaryDirectory() as temp:
@@ -173,6 +188,11 @@ def binary(destination, revision, name, build, cxx):
                       'Run wasmtime --dir . bin/urc.wasm --emit-lowir example.cpp -o example.lowir',
                       'Supply project headers and any target sysroot under an accessible directory.',
                       *wasm_rust_usage()]
+        elif windows:
+            for command in RUST_COMMANDS:
+                file = command + '.exe'
+                shutil.copyfile(build / file, root / 'bin' / file)
+            lines += windows_rust_usage()
         else:
             for command in (*COMMANDS, 'cppgm', 'cargo-urc', 'install-wasm-headers'):
                 shutil.copyfile(build / command, root / 'bin' / command)

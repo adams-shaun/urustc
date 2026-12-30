@@ -9,7 +9,8 @@ component of the toolchain. Cargo then compiles with the path that is printed:
 
 Each further argument is a target whose libraries are built too. The one of
 WASI needs WASI_SDK_PATH. With `--compiler FILE` the folder gets that urustc in
-place of a release: tools/macos.sh compiles one for a Mac.
+place of a release: tools/macos.sh compiles one for a Mac, tools/windows.sh one
+for Windows.
 """
 import argparse
 import json
@@ -21,7 +22,7 @@ import sys
 import tarfile
 import urllib.request
 
-from check_release import rust_sources
+from check_release import link_folder, rust_sources
 from release import TARGETS, digest
 
 PINNED = json.loads(Path(__file__).with_name('released_compiler.json').read_text())
@@ -59,19 +60,16 @@ def release(folder):
     return root
 
 
-def install(folder, targets, compiler=None):
-    if compiler:
-        root = folder
-        (root / 'bin').mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(compiler, root / 'bin/urustc')
-        (root / 'bin/urustc').chmod(0o755)
-    else:
-        root = release(folder)
-    compiler = root / 'bin/urustc'
+def install(folder, targets, given=None):
+    root = folder if given else release(folder)
+    compiler = root / ('bin/urustc.exe' if platform.system() == 'Windows' else 'bin/urustc')
+    if given:
+        compiler.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(given, compiler)
+        compiler.chmod(0o755)
     sources = root / 'lib/rustlib/src/rust'
     if not sources.exists():
-        sources.parent.mkdir(parents=True, exist_ok=True)
-        sources.symlink_to(rust_sources(), target_is_directory=True)
+        link_folder(sources, rust_sources())
     for target in (None, *targets):
         chosen = ['--target', target] if target else []
         subprocess.run([compiler, *chosen, '--urustc-build-sysroot'], check=True, stdout=sys.stderr)

@@ -119,7 +119,7 @@ unit's results are not used again, so the next build is right. Both versions are
 the unit's folder, in `differs`. Please report the fault with that folder.
 
 One such fault is known: a macro that reads by a system call of its own, without the C
-library's functions, is not noticed. On macOS the compiler does not see what a macro reads
+library's functions, is not noticed. On macOS and Windows the compiler does not see what a macro reads
 at all, so there it compiles a unit that uses procedural macros every time.
 
 ## Trust in a result

@@ -87,14 +87,14 @@ Keep renames separate from changes in behavior so that a regression can be bisec
 
 ## Known limits
 
-* `-C debuginfo` is accepted and writes no debug information for Rust code. Turn it off for both compilers when comparing a build with rustc.
+* `-C debuginfo` is accepted and writes no debug information for Rust code. Turn it off for both compilers when comparing a build with rustc. The standard library is built without its feature `backtrace`, so a panic prints none.
 * `-C codegen-units` and `-C lto` are accepted without effect. [`-C incremental`](incremental-builds.md) reuses whole units, not parts of one. `-C save-temps` keeps the unit's object and what the linker is given; there is no bitcode to keep. `--emit=asm`, coverage and profile-guided optimization are refused: the backend writes objects directly and has no assembly text.
 * A constant that a type depends on, such as an array length, cannot write through raw pointers. Other constants can.
 * The lint `unused_unsafe` is not reported.
 * A module for WASI may contain `v128` instructions whether or not the program enables `simd128`, so the host needs them. `cfg(target_feature = "simd128")` still follows the options, as in rustc. A panic always aborts, and `asm!` takes empty templates only. `-C link-arg` takes `-z stack-size=N` and `--export NAME`.
 * The WASI package's `urustc.wasm` links programs for WASI. For Linux it writes libraries, metadata and LowIR only: a WASI command cannot start other programs, so it refuses to link a program, a `cdylib` or a `proc-macro` crate there, and to expand a procedural macro. It can address 4 GB: initialized data beyond that is refused too. See [Compile Rust](wasm.md#compile-rust).
 * The C library of macOS has no mathematical functions of `f128`. Those of urustc have the precision of `f64`. A compiler that runs on macOS cannot reach the job server of Cargo, so it uses one thread in a Cargo build. It also cannot tell what a procedural macro reads, so it [does not reuse](incremental-builds.md) a unit that uses one.
-* For Windows there is only the target with MinGW, and only for Rust: C and C++ are not compiled for it. Module assembly does not take `.seh_*` directives. `f16` is there, but `cfg(target_has_reliable_f16)` is not set, as in rustc. Functions of MinGW's C library such as `round` and `fma` are less exact than those of Linux. A DLL is linked again even if nothing changed, for its link has two outputs.
+* For Windows there is only the target with MinGW, and only for Rust: C and C++ are not compiled for it, and a compiler that runs there is [built without them](releases.md#compile-rust-on-windows). Like the one on macOS, it uses one thread in a Cargo build and does not reuse a unit that uses a procedural macro. Module assembly does not take `.seh_*` directives. `f16` is there, but `cfg(target_has_reliable_f16)` is not set, as in rustc. Functions of MinGW's C library such as `round` and `fma` are less exact than those of Linux. A DLL is linked again even if nothing changed, for its link has two outputs.
 
 Report a missing capability instead of weakening an expectation.
 
