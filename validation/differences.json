@@ -2296,6 +2296,13 @@
     "reason": "Since Rust 1.100 a packed type may contain one with `align(N)`, whose alignment the packing bounds. The program is accepted."
   },
   {
+    "test": "rust-generics/tests/spec/call-argument-context/borrowed-unsized-result.rs",
+    "path": "rust-generics/tests/spec/call-argument-context/borrowed-unsized-result.rs.ref",
+    "before": "520dc88adec8fe3e5af9c95070002227487a9f4e",
+    "after": "1dab20f35fff168d084bfc0d7fd1b12f2131548b",
+    "reason": "The pattern \"ab\" compares its two bytes by `memcmp`, as `==` does. RustGM compared them in a loop with an index of its own."
+  },
+  {
     "test": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs",
     "path": "rust-unsized-types/tests/spec/integration/packed-aligned-direct-prefix.rs.ref.exit_status",
     "before": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d",

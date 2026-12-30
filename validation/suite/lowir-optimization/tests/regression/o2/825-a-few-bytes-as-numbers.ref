@@ -1,0 +1,93 @@
+declare function @memcmp(%a : ptr, %b : ptr, %n : i64) -> i32 [linkage=c]
+
+global @text : obj<16x1> = {
+  i64 7306080436612131181
+  i64 8387227943140615968
+}
+global @other : obj<16x1> = {
+  i64 7306080436612131181
+  i64 8387227943140616224
+}
+global @text_of_nine : obj<16x1> [storage=readonly] = {
+  i64 7306080436612131181
+  i64 8387227943140615968
+}
+global @table : obj<16x8> [storage=readonly] = {
+  ptr addr @text_of_nine
+  i64 9
+}
+
+function @nine(%a : ptr, %b : ptr) -> i1 [no_inline=yes] {
+  block ^entry:
+    %t1 = load i64 %a
+    %t2 = load i64 %b
+    %t3 = binary xor i64 %t1, %t2
+    %t4 = index i8 %a, 8
+    %t5 = load u8 %t4
+    %t6 = index i8 %b, 8
+    %t7 = load u8 %t6
+    %t8 = binary xor u8 %t5, %t7
+    %t9 = convert zext i64 u8 %t8
+    %t10 = binary or i64 %t3, %t9
+    %same = cmp eq i64 %t10, 0
+    return i1 %same
+}
+function @eleven(%a : ptr, %b : ptr) -> i1 [no_inline=yes] {
+  block ^entry:
+    %t1 = load i64 %a
+    %t2 = load i64 %b
+    %t3 = binary xor i64 %t1, %t2
+    %t4 = index i8 %a, 7
+    %t5 = load u32 %t4
+    %t6 = index i8 %b, 7
+    %t7 = load u32 %t6
+    %t8 = binary xor u32 %t5, %t7
+    %t9 = convert zext i64 u32 %t8
+    %t10 = binary or i64 %t3, %t9
+    %same = cmp eq i64 %t10, 0
+    return i1 %same
+}
+function @five(%a : ptr, %b : ptr) -> i1 [no_inline=yes] {
+  block ^entry:
+    %t1 = load u32 %a
+    %t2 = load u32 %b
+    %t3 = binary xor u32 %t1, %t2
+    %t4 = index i8 %a, 4
+    %t5 = load u8 %t4
+    %t6 = index i8 %b, 4
+    %t7 = load u8 %t6
+    %t8 = binary xor u8 %t5, %t7
+    %t9 = convert zext u32 u8 %t8
+    %t10 = binary or u32 %t3, %t9
+    %t11 = cmp ne u32 %t10, 0
+    return i1 %t11
+}
+function @is_the_name(%a : ptr) -> i1 [no_inline=yes] {
+  block ^entry:
+    %t1 = load i64 %a
+    %t2 = binary xor i64 %t1, 7306080436612131181
+    %t3 = index i8 %a, 8
+    %t4 = load u8 %t3
+    %t5 = binary xor u8 %t4, 32
+    %t6 = convert zext i64 u8 %t5
+    %t7 = binary or i64 %t2, %t6
+    %same = cmp eq i64 %t7, 0
+    return i1 %same
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %a = addr @text
+    %b = addr @other
+    %nine = call i1 @nine(%a, %b)
+    %eleven = call i1 @eleven(%a, %b)
+    %five = call i1 @five(%a, %b)
+    %name = call i1 @is_the_name(%a)
+    %next = index i8 %a, 1
+    %no_name = call i1 @is_the_name(%next)
+    %one = select i32 %nine, 0, 1
+    %two = select i32 %eleven, 2, %one
+    %three = select i32 %five, 3, %two
+    %four = select i32 %name, %three, 4
+    %five_ = select i32 %no_name, 5, %four
+    return i32 %five_
+}

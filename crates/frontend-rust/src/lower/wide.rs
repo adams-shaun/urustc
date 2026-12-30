@@ -22,7 +22,7 @@ use super::aggr::{Addr, At, align_at};
 use super::func::Frame;
 use super::{LResult, Lower, UNSUPPORTED};
 use crate::bodies::{Place, ProjKind};
-use crate::lowered::{BinOp, ConvOp, Inst, Operand, Pred, Term, Ty};
+use crate::lowered::{BinOp, ConvOp, Inst, MEMCMP, Operand, Pred, Term, Ty};
 use crate::names::NONE;
 use crate::syntax::{LitId, LitValue};
 use crate::types::ty::{TyId, TyKind};
@@ -472,9 +472,10 @@ impl Lower<'_> {
 
     /// Whether the `str` place `place` holds exactly pattern checking's
     /// text value `text` (`pattern-native/text-bytes`): an empty text
-    /// compares the length; another compares it, then each byte against
-    /// the text's data global in a loop of fresh blocks over an index
-    /// and a result slot, continuing in the block that loads the result.
+    /// compares the length; another compares it, then the bytes against
+    /// the text's data global by `memcmp`, as `==` does, continuing in the
+    /// block that loads the result from its slot. In a unit whose own
+    /// definition has that name, a loop of fresh blocks compares each byte.
     pub(super) fn text_eq(
         &mut self,
         frame: Frame,
@@ -500,30 +501,47 @@ impl Lower<'_> {
             dst: expected,
             data: global,
         });
-        let (index, result) = (self.slot(self.word), self.slot(Ty::I1));
-        let zero = self.p.int(0);
-        self.emit(Inst::Store {
-            ty: self.word,
-            value: zero,
-            slot: index,
-        });
+        let expected = Operand::Temp(expected);
+        let result = self.slot(Ty::I1);
         let no = self.p.int(0);
-        self.emit(Inst::Store {
-            ty: Ty::I1,
-            value: no,
-            slot: result,
-        });
-        let (bytes_block, next, yes, done) =
-            (self.label(), self.label(), self.label(), self.label());
+        self.store(Ty::I1, no, result);
+        let (bytes_block, done) = (self.label(), self.label());
         self.terminate(Term::Branch {
             cond: same_len,
             then: bytes_block,
             els: done,
         });
         self.start(bytes_block);
+        match self.memory_kernel_call(MEMCMP, [data, expected, count]) {
+            Some(order) => {
+                let same = self.cmp(Pred::Eq, Ty::I32, order, Operand::Int(0));
+                let same = self.convert(ConvOp::Trunc, Ty::I1, Ty::I64, same);
+                self.store(Ty::I1, same, result);
+                self.terminate(Term::Jump(done));
+            }
+            None => self.each_byte_eq((data, expected), count, result, done),
+        }
+        self.start(done);
+        Ok(self.load(Ty::I1, result))
+    }
+
+    /// Stores true to `result` if the `count` bytes at `left` and `right`,
+    /// at least one, are equal, and goes on to `done`.
+    fn each_byte_eq(
+        &mut self,
+        (left, right): (Operand, Operand),
+        count: Operand,
+        result: u32,
+        done: u32,
+    ) {
+        let index = self.slot(self.word);
+        self.store(self.word, Operand::Int(0), index);
+        let (head, next, yes) = (self.label(), self.label(), self.label());
+        self.terminate(Term::Jump(head));
+        self.start(head);
         let k = self.load(self.word, index);
-        let left = self.byte_at(data, k);
-        let right = self.byte_at(Operand::Temp(expected), k);
+        let left = self.byte_at(left, k);
+        let right = self.byte_at(right, k);
         let x = self.load_byte(left);
         let y = self.load_byte(right);
         let equal = self.cmp(Pred::Eq, Ty::U8, x, y);
@@ -533,29 +551,17 @@ impl Lower<'_> {
             els: done,
         });
         self.start(next);
-        let one = self.p.int(1);
-        let k1 = self.bin(BinOp::Add, self.word, k, one);
-        self.emit(Inst::Store {
-            ty: self.word,
-            value: k1,
-            slot: index,
-        });
+        let k1 = self.bin(BinOp::Add, self.word, k, Operand::Int(1));
+        self.store(self.word, k1, index);
         let last = self.cmp(Pred::Eq, self.word, k1, count);
         self.terminate(Term::Branch {
             cond: last,
             then: yes,
-            els: bytes_block,
+            els: head,
         });
         self.start(yes);
-        let yes_value = self.p.int(1);
-        self.emit(Inst::Store {
-            ty: Ty::I1,
-            value: yes_value,
-            slot: result,
-        });
+        self.store(Ty::I1, Operand::Int(1), result);
         self.terminate(Term::Jump(done));
-        self.start(done);
-        Ok(self.load(Ty::I1, result))
     }
 
     /// The address of byte `k` from `base`.

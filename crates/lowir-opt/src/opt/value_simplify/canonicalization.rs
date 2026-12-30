@@ -2172,24 +2172,19 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             return Ok(false);
         }
         let bytes = n.bits.low;
-        let chunk = if bytes >= 8 {
-            8
-        } else if bytes >= 4 {
-            4
-        } else if bytes >= 2 {
-            2
-        } else {
-            1
+        // A word, and the smallest piece that ends where the bytes end. That
+        // may overlap the word.
+        let chunk = [8, 4, 2, 1].into_iter().find(|&c| c <= bytes).unwrap_or(1);
+        let rest = (bytes - chunk).next_power_of_two();
+        let piece = |size: u64| {
+            Type::scalar(match size {
+                8 => TypeKind::I64,
+                4 => TypeKind::U32,
+                2 => TypeKind::U16,
+                _ => TypeKind::U8,
+            })
         };
-        let r#type = Type::scalar(if chunk == 8 {
-            TypeKind::I64
-        } else if chunk == 4 {
-            TypeKind::U32
-        } else if chunk == 2 {
-            TypeKind::U16
-        } else {
-            TypeKind::U8
-        });
+        let r#type = piece(chunk);
         let location = call.location;
         let emit = {
             #[inline(always)]
@@ -2216,7 +2211,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             #[inline(always)]
             |body: &mut FunctionBody,
              mut base: Value,
-             offset: u64,
+             (offset, r#type): (u64, Type),
              prev: &mut InstId|
              -> Result<Value, BadAlloc> {
                 let mut p = base;
@@ -2244,16 +2239,23 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         let differs = {
             let body = &mut *self.c.body;
             let mut diff = Value::none();
-            let offsets = [0, bytes - chunk];
-            for offset_entry in offsets[..if offsets[1] != 0 { 2 } else { 1 }].iter() {
-                let mut x = make_instruction(Opcode::Binary, r#type);
+            let pieces = [(0, r#type), (bytes - rest.min(bytes), piece(rest))];
+            for &at in &pieces[..if bytes == chunk { 1 } else { 2 }] {
+                let mut x = make_instruction(Opcode::Binary, at.1);
                 x.sub = BinaryOp::Xor.0;
-                x.ops[0] = crate::compat::cpp_try!(load_at(body, a, *offset_entry, prev));
-                x.ops[1] = crate::compat::cpp_try!(load_at(body, b, *offset_entry, prev));
-                let d = crate::compat::cpp_try!(emit(body, x, r#type, prev));
+                x.ops[0] = crate::compat::cpp_try!(load_at(body, a, at, prev));
+                x.ops[1] = crate::compat::cpp_try!(load_at(body, b, at, prev));
+                let mut d = crate::compat::cpp_try!(emit(body, x, at.1, prev));
                 if diff.is(ValueKind::None) {
                     diff = d;
                 } else {
+                    if at.1 != r#type {
+                        let mut wide = make_instruction(Opcode::Convert, r#type);
+                        wide.sub = ConvertOp::ZExt.0;
+                        set_convert_source_type(&mut wide, at.1);
+                        wide.ops[0] = d;
+                        d = crate::compat::cpp_try!(emit(body, wide, r#type, prev));
+                    }
                     let mut o = make_instruction(Opcode::Binary, r#type);
                     o.sub = BinaryOp::Or.0;
                     o.ops[0] = diff;

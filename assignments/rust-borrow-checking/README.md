@@ -190,8 +190,9 @@ Match decisions protect tested places and read-only guard bindings, retry
 written alternatives in order, and delay owning captures until success. Slice
 patterns test length before element selection. Their typed minimum lengths and
 excluded prefix/suffix counts justify disjoint captures, including nested rest
-slices. String patterns compare exact bytes after a length check. These checks
-must remain valid through guard retries and imaginary proof paths.
+slices. String patterns compare exact bytes after a length check. Call `memcmp` for
+them, as `==` on two texts does. These checks must remain valid through guard
+retries and imaginary proof paths.
 
 Compare an element counted from the start with one counted from the end under the
 longer of the two patterns' minimum lengths. After `[_, second, _, ..]`, the

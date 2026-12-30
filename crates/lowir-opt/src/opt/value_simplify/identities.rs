@@ -1131,6 +1131,19 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         }
         base.is(ValueKind::Symbol)
     }
+    /// The load of a pointer whose result `v` is as an integer, as if it had
+    /// the type of the pointer. A pair of an address and a length that moves
+    /// as one integer leaves such halves.
+    pub(super) fn loaded_as_word(&self, v: Value) -> Option<Instruction> {
+        let body = self.body();
+        let r#type = body.temps.get(v.index as usize)?.r#type;
+        if !r#type.is_integer() || storage_bytes(r#type) != u64::from(body.pointer_bytes) {
+            return None;
+        }
+        let mut load = *self.producer_view(v).filter(|def| def.op == Opcode::Load)?;
+        load.r#type = body.pointer_type();
+        Some(load)
+    }
     /// `inst` is the instruction at `id` as the caller has just read it.
     pub(super) fn readonly_table_address(
         &mut self,

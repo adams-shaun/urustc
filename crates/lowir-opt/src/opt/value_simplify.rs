@@ -1343,6 +1343,14 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                 inst = Self::inst_in(&self.c.body, id);
                 rewritten
             }
+            Opcode::Copy if inst.r#type.is_pointer() && inst.ops[0].is(ValueKind::Temp) => {
+                let rewritten = match self.loaded_as_word(inst.ops[0]) {
+                    Some(load) => self.readonly_table_address(id, load)?,
+                    None => false,
+                };
+                inst = Self::inst_in(&self.c.body, id);
+                rewritten
+            }
             _ => false,
         };
         if rewritten {

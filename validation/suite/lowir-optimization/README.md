@@ -1458,6 +1458,12 @@ is constant, and compare eight bytes in place. Run these passes at the level tha
 was asked for, like the ones before. At O2, the comparison keeps the `xor` of the
 two words.
 
+In `825-a-few-bytes-as-numbers` (`tests/regression/o2`), only the equality of a few
+bytes is asked for. Load a word of each side, and for what is left the smallest
+piece that ends where the bytes end. The address of a text is known where it was
+loaded from a constant table, even as a number that is then copied to a pointer:
+the bytes of `is_the_name` are part of the comparison.
+
 In `756-an-object-reached-one-way`, a parameter has the fact `alias=exclusive`
 (`../pa8/lowir.md`). A store through a pointer from memory then leaves the
 object alone, so its fields can stay in registers. Work out for each pointer of
