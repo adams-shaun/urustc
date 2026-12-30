@@ -16,12 +16,12 @@ global_asm!(
     module = sym MODULE,
 );
 
-unsafe extern "C" {
+unsafe extern "sysv64" {
     safe fn set_module(value: u64);
 }
 
 #[unsafe(naked)]
-extern "C" fn set_naked(value: u64) {
+extern "sysv64" fn set_naked(value: u64) {
     naked_asm!("mov qword ptr [rip + {naked}], rdi", "ret", naked = sym NAKED)
 }
 

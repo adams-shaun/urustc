@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-pc-windows-gnu",
+  "panic_strategy": "unwind",
+  "also_test_installed_o3": true,
+  "edition": "2024",
+  "source": "spec/unwinding/main.rs",
+  "source_sha256": "a3d5f58e6640faf9c0246e78431a1c6996888c700f34dce4006b2e5213fddba0",
+  "stdout": "Err(1) Ok(0)\n[\"large\", \"foreign\", \"inner\", \"caught inner\", \"first\", \"second\", \"frame\", \"large\", \"foreign\", \"inner\", \"caught inner\", \"first\", \"frame\"]\n(3769, 32.0)\n(3768, 32.0)\n[\"large\", \"large\"]\nOk(1)\n166333\n"
+}

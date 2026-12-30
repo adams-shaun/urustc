@@ -19,6 +19,18 @@ pub enum When {
     Shared = 2,
 }
 
+/// What a crate imports from a library of Windows without a file that
+/// describes the library (`raw-dylib`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Import {
+    /// The linker's name.
+    pub name: String,
+    /// Its number in the library, which then has no name for it.
+    pub ordinal: Option<u16>,
+    /// Whether it is a function, and not a static.
+    pub is_function: bool,
+}
+
 /// A native library, as `#[link]` or `-l` names it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct NativeLibrary {
@@ -26,6 +38,9 @@ pub struct NativeLibrary {
     pub is_static: bool,
     /// A framework of macOS.
     pub is_framework: bool,
+    /// A library of Windows that a link needs no file of: `imports` says all.
+    pub is_raw: bool,
+    pub imports: Vec<Import>,
     /// Not a library: its name is an argument for the linker (`link-arg`).
     pub is_argument: bool,
     /// Its name is a file's.
@@ -45,7 +60,7 @@ pub struct NativeLibrary {
 impl NativeLibrary {
     /// Whether another byte of a crate's metadata tells more of it.
     fn is_rare(&self) -> bool {
-        self.is_framework || self.when != When::Always
+        self.is_framework || self.is_raw || self.when != When::Always
     }
 
     /// Whether it is for a program that has the C library in it, if
@@ -170,7 +185,19 @@ impl Link {
                 | u8::from(library.is_argument) << 6
                 | u8::from(library.is_rare()) << 7);
             if library.is_rare() {
-                w.u8(library.when as u8 | u8::from(library.is_framework) << 4);
+                w.u8(library.when as u8
+                    | u8::from(library.is_framework) << 4
+                    | u8::from(library.is_raw) << 5);
+            }
+            if library.is_raw {
+                w.u32(library.imports.len() as u32);
+                for import in &library.imports {
+                    w.str(&import.name);
+                    w.u8(u8::from(import.is_function) | u8::from(import.ordinal.is_some()) << 1);
+                    if let Some(ordinal) = import.ordinal {
+                        w.u16(ordinal);
+                    }
+                }
             }
         }
         w.u32(self.exports.len() as u32);
@@ -203,10 +230,22 @@ impl Link {
                 2 => When::Shared,
                 _ => return Err(Malformed("invalid metadata native library")),
             };
+            let is_raw = more & 32 != 0;
+            let count = if is_raw { r.count(5)? } else { 0 };
+            let imports = r.list(count, |r| {
+                let (name, bits) = (r.str()?.to_owned(), r.u8()?);
+                Ok(Import {
+                    name,
+                    ordinal: (bits & 2 != 0).then(|| r.u16()).transpose()?,
+                    is_function: bits & 1 != 0,
+                })
+            })?;
             libraries.push(NativeLibrary {
                 name,
                 is_static: bits & 1 != 0,
                 is_framework: more & 16 != 0,
+                is_raw,
+                imports,
                 verbatim: bits & 2 != 0,
                 whole_archive: bits & 4 != 0,
                 as_needed: bits & 8 != 0,
@@ -240,7 +279,7 @@ impl Link {
 #[cfg(test)]
 mod tests {
     use super::super::wire::{Reader, Writer};
-    use super::{DepLink, Link, NativeLibrary, When, read_dylib_deps, write_dylib_deps};
+    use super::{DepLink, Import, Link, NativeLibrary, When, read_dylib_deps, write_dylib_deps};
 
     #[test]
     fn a_contract_reads_back() {
@@ -257,10 +296,22 @@ mod tests {
             ..NativeLibrary::default()
         };
         assert!(shared.is_for(false) && !shared.is_for(true) && library.is_for(true));
+        let import = |name: &str, ordinal| Import {
+            name: name.into(),
+            ordinal,
+            is_function: ordinal.is_none(),
+        };
+        let raw = NativeLibrary {
+            name: "w.dll".into(),
+            verbatim: true,
+            is_raw: true,
+            imports: vec![import("f", None), import("g", Some(7))],
+            ..NativeLibrary::default()
+        };
         let link = Link {
             unwind: true,
             checks: true,
-            libraries: vec![library, shared],
+            libraries: vec![library, shared, raw],
             exports: vec!["a".into(), "__rust_alloc".into()],
             uses: vec![0, 2],
             kept: vec!["b".into()],

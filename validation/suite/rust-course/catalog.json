@@ -1223,6 +1223,25 @@
       "handout": "README.md"
     },
     {
+      "feature": "rust-windows",
+      "origin": "rust-windows",
+      "title": "Rust for Windows",
+      "test_files": 1,
+      "cases": 0,
+      "suite": "cross",
+      "inputs": {
+        "tests": null
+      },
+      "mode": "--emit-lowir",
+      "scope": "A system with another object format, another calling convention and tables instead of code that describes how to unwind: COFF objects, DLLs and their imports, and the C library of MinGW",
+      "test_families": [
+        "what the target refuses",
+        "Cargo builds for another target",
+        "programs of the earlier lessons"
+      ],
+      "handout": "README.md"
+    },
+    {
       "feature": "rust-frontend-acceptance",
       "origin": "pa46",
       "title": "Frontend acceptance and self-hosting",
@@ -1958,6 +1977,18 @@
       "scope": "What depends on ELF, on GNU's assembler and linker and on Linux's C library, over a backend that writes Mach-O objects.",
       "requirements": [],
       "exit": "The programs of the earlier lessons do on macOS what they do on Linux, except for those written for ELF, and those of this lesson what the pinned rustc makes of them.",
+      "manifest": "tests/suite.json"
+    },
+    {
+      "id": "windows-target",
+      "owner": "rust-windows",
+      "title": "Rust for Windows",
+      "depends_on": [
+        "second-target"
+      ],
+      "scope": "What depends on ELF, on the C convention and the unwind tables of Linux and on its C library, over a backend that writes COFF objects.",
+      "requirements": [],
+      "exit": "The programs of the earlier lessons do on Windows what they do on Linux, except for those written for ELF or Unix, and those of this lesson what the pinned rustc makes of them.",
       "manifest": "tests/suite.json"
     },
     {

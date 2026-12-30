@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-naked-bodies-by-configuration/main.rs",
-  "source_sha256": "fa3a83288505b67ef91894e79bd9dd1be5182363475032985db94e37689af8c2",
+  "source_sha256": "e64e50ab2164627f76c358c81b388c92821bb784d71332d87c219c99dbb9ac42",
   "opponents": [
     {
       "cfg": "NEITHER",

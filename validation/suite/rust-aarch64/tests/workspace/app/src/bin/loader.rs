@@ -1,20 +1,59 @@
 //! Loads the plugin while other threads run, and calls it from several.
+//! Only how a library is opened differs between the systems.
 
 use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
-use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::ffi::{CString, c_void};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-unsafe extern "C" {
-    fn dlopen(name: *const c_char, flags: c_int) -> *mut c_void;
-    fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
-    fn dlerror() -> *const c_char;
+#[cfg(unix)]
+mod system {
+    use std::ffi::{CStr, c_char, c_int, c_void};
+
+    unsafe extern "C" {
+        fn dlopen(name: *const c_char, flags: c_int) -> *mut c_void;
+        fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
+        fn dlerror() -> *const c_char;
+    }
+
+    const NOW: c_int = 2;
+
+    pub fn open(name: &CStr) -> *mut c_void {
+        let library = unsafe { dlopen(name.as_ptr(), NOW) };
+        assert!(!library.is_null(), "{:?}", unsafe {
+            CStr::from_ptr(dlerror())
+        });
+        library
+    }
+
+    pub fn find(library: *mut c_void, name: &CStr) -> *mut c_void {
+        unsafe { dlsym(library, name.as_ptr()) }
+    }
 }
 
-const NOW: c_int = 2;
+#[cfg(windows)]
+mod system {
+    use std::ffi::{CStr, c_char, c_void};
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn LoadLibraryA(name: *const c_char) -> *mut c_void;
+        fn GetProcAddress(library: *mut c_void, name: *const c_char) -> *mut c_void;
+    }
+
+    pub fn open(name: &CStr) -> *mut c_void {
+        let library = unsafe { LoadLibraryA(name.as_ptr()) };
+        assert!(!library.is_null(), "{}", std::io::Error::last_os_error());
+        library
+    }
+
+    pub fn find(library: *mut c_void, name: &CStr) -> *mut c_void {
+        unsafe { GetProcAddress(library, name.as_ptr()) }
+    }
+}
 
 macro_rules! symbol {
     ($library:expr, $name:literal: $type:ty) => {{
-        let address = unsafe { dlsym($library, $name.as_ptr()) };
+        let address = system::find($library, $name);
         assert!(!address.is_null(), "{:?}", $name);
         unsafe { std::mem::transmute::<*mut c_void, $type>(address) }
     }};
@@ -26,10 +65,7 @@ fn main() {
 
     // Cargo's variable for the loader has the folder of the library.
     let name = CString::new(format!("{DLL_PREFIX}plugin{DLL_SUFFIX}")).unwrap();
-    let library = unsafe { dlopen(name.as_ptr(), NOW) };
-    assert!(!library.is_null(), "{:?}", unsafe {
-        CStr::from_ptr(dlerror())
-    });
+    let library = system::open(&name);
     let add = symbol!(library, c"plugin_add": extern "C" fn(u64) -> u64);
     let mix = symbol!(library, c"plugin_mix":
         extern "C" fn(u64, u64, u64, u64, u64, u64, u64, f64) -> f64);

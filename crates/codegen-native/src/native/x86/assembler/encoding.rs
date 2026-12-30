@@ -931,6 +931,27 @@ impl<S: CodeSink> AssemblerCore<S> {
         }
         Ok(())
     }
+    /// `dst` becomes the address of a thread-local variable and a distance, on
+    /// Windows: the thread's list of storages, at a fixed place, has the
+    /// image's at `index`, and that is laid out as the image's section.
+    /// `scratch` is another register.
+    pub fn tls_section(
+        &mut self,
+        dst: Reg,
+        (symbol, disp): (u32, i32),
+        (index, scratch): (u32, Reg),
+    ) -> Result<(), Error> {
+        self.mov_load(scratch, &RM::rip(index, 0), 4, false)?;
+        let list = RM::m(kNoReg, 0x58, kNoReg, 1);
+        self.op(0x65, true, (0x8b, 1), dst as u32, &list, (false, 0))?;
+        self.mov_load(dst, &RM::m(dst, 0, scratch, 8), 8, false)?;
+        let mut variable = RM::m(dst, disp, kNoReg, 1);
+        variable.symbol = symbol;
+        variable.absolute_symbol = true;
+        self.lea(dst, &variable)?;
+        self.fixups_.last_mut().unwrap().kind = FixupKind::SecRel;
+        Ok(())
+    }
     pub fn mov_tlv(&mut self, dst: Reg, symbol: u32) -> Result<(), Error> {
         crate::compat::cpp_try!(self.op(
             0,

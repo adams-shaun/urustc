@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-pc-windows-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "edition": "2024",
+  "source": "spec/sections/main.rs",
+  "source_sha256": "9d5eab3a4ca1e3c60df66be0929af83da5a166da8ba24c8067e0575d6946752c",
+  "stdout": "31 11\nOk(\"abc\")\n[0, 0, 15, 0]\n"
+}

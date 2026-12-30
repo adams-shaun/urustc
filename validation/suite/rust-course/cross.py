@@ -3,6 +3,7 @@
 Cargo's variables `CARGO_TARGET_<TARGET>_LINKER` and `CARGO_TARGET_<TARGET>_RUNNER` name the
 tools. Without them the usual ones are looked for. A computer of the target needs neither.
 """
+import itertools
 import json
 import os
 from pathlib import Path
@@ -23,15 +24,18 @@ LINKERS = {
     # LLVM's linker for macOS, with a folder that names the functions of its C library.
     **{f'{name}-apple-darwin': (
         ['clang', f'--target={name}-apple-darwin', '-mlinker-version=907', '-fuse-ld=lld',
-         '-isysroot', str(HERE / 'macos')],) for name in ('aarch64', 'x86_64')}}
+         '-isysroot', str(HERE / 'macos')],) for name in ('aarch64', 'x86_64')},
+    'x86_64-pc-windows-gnu': (['x86_64-w64-mingw32-gcc'],)}
 RUNNERS = {'aarch64-unknown-linux-gnu': (['qemu-aarch64', '-L', '/usr/aarch64-linux-gnu'],),
            'x86_64-unknown-linux-gnu': (['qemu-x86_64', '-L', '/usr/x86_64-linux-gnu'],),
            # The folder that a program starts in is the only one it may open.
-           'wasm32-wasip1': (['wasmtime', 'run', '--dir=.'],)}
+           'wasm32-wasip1': (['wasmtime', 'run', '--dir=.'],),
+           'x86_64-pc-windows-gnu': (['wine'],)}
 # How a C program is compiled and linked for a target whose linker is no C compiler.
 COMPILERS = {'wasm32-wasip1': (['$WASI_SDK_PATH/bin/clang', '--target=wasm32-wasip1'],)}
-# Wasmtime's status for a module that a trap ended.
-ABORTS = {'wasm32-wasip1': 134}
+# Wasmtime's status for a module that a trap ended, and what Wine keeps of Windows' for a process
+# that ends itself at once, 0xc0000409.
+ABORTS = {'wasm32-wasip1': 134, 'x86_64-pc-windows-gnu': 9}
 
 
 def tool(target, kind, usual):
@@ -58,7 +62,16 @@ def tools(name):
         runner = mac_runner(name)
     else:
         runner = tuple(tool(name, 'RUNNER', RUNNERS[name]))
-    direct = name.endswith('-apple-darwin') and name.split('-')[0] == HOST.name.split('-')[0]
+        if runner[0].endswith('/wine'):
+            # Programs run without any variable, but Wine needs a folder of its own. It says nothing.
+            # Each program is moved first, as Windows does.
+            prefix = work_folder() / 'windows'
+            prefix.mkdir(parents=True, exist_ok=True)
+            runner = (sys.executable, str(HERE / 'windows/run.py'),
+                      '/usr/bin/env', f'WINEPREFIX={prefix}', 'WINEDEBUG=-all',
+                      'WINEDLLOVERRIDES=winedbg.exe,winemenubuilder.exe,mscoree,mshtml=d', *runner)
+    direct = (name.endswith(('-apple-darwin', '-windows-gnu')) and
+              name.split('-')[0] == HOST.name.split('-')[0])
     return Target(name, linking, runner, ABORTS.get(name, HOST.abort), direct)
 
 
@@ -103,20 +116,33 @@ def c_compiler(target):
     if target.name in COMPILERS:
         return tool(target.name, 'CC', [[os.path.expandvars(word) for word in command]
                                         for command in COMPILERS[target.name]])
-    oldest = ['-mmacosx-version-min=11.0'] if target.name.endswith('-apple-darwin') else []
-    return [*tool(target.name, 'LINKER', LINKERS[target.name]), *oldest]
+    options = []
+    if target.name.endswith('-apple-darwin'):
+        options = ['-mmacosx-version-min=11.0']
+    if '-windows-' in target.name:
+        # Without a table of base relocations, which some GNU linkers write wrong. The compiler repairs
+        # only what it links itself.
+        options = ['-Wl,--disable-reloc-section']
+    return [*tool(target.name, 'LINKER', LINKERS[target.name]), *options]
 
 
-def static_library(driver, target, source, folder):
-    """A C program uses a static library, and is linked with what the compiler says that it needs."""
-    for level in '03':
-        compile_program([driver, f'--target={target.name}', '--edition=2024', '--crate-type=staticlib',
-                         f'-Copt-level={level}', '--print=native-static-libs=needs', source / 'lib.rs'], folder)
-        compile_program([*c_compiler(target), source / 'main.c', 'liblib.a', '@needs', '-o', 'program'], folder)
-        result = execute([*target.runner, folder / 'program', 'sea', 'river'], folder, clean_environment())
+def from_c(driver, target, source, folder):
+    """A C program uses a static library, and is linked with what the compiler says that it needs. On Windows it
+    uses a shared one too, by the file that the compiler has the linker write beside it."""
+    kinds = [('staticlib', ['--print=native-static-libs=needs'], ['liblib.a', '@needs'])]
+    if target.suffix:
+        kinds.append(('cdylib', target.linking, ['liblib.dll.a']))
+    for level, (kind, options, libraries) in itertools.product('03', kinds):
+        compile_program([driver, f'--target={target.name}', '--edition=2024', f'--crate-type={kind}',
+                         f'-Copt-level={level}', *options, source / 'lib.rs'], folder)
+        compile_program([*c_compiler(target), source / 'main.c', *libraries, '-o', f'program{target.suffix}'], folder)
+        result = execute([*target.runner, folder / f'program{target.suffix}', 'sea', 'river'], folder,
+                         clean_environment())
         if result.returncode:
             raise Failure(f'the C program exited {result.returncode}: {shown(result.stderr)}')
-        same(f'the C program at -O{level}', (source / 'expected.txt').read_text(), result.stdout.decode())
+        # Windows' C library ends a line with two bytes.
+        same(f'the C program with a {kind} at -O{level}', (source / 'expected.txt').read_text(),
+             result.stdout.decode().replace('\r\n', '\n'))
 
 
 def own_startup(driver, target, folder):
@@ -184,6 +210,51 @@ def macos_link(driver, target, folder):
     for option in ('-Lframework=parts', '-lframework=Cocoa', '--print=deployment-target'):
         compile_program([driver, '--target=x86_64-unknown-linux-gnu', option, 'main.rs'], folder, status=1,
                         message='Apple targets')
+
+
+WINDOWS_RECORDER = """#!{python}
+import sys
+told = ' '.join(sys.argv[1:])
+lists = [open(arg).read() for arg in sys.argv[1:] if arg.endswith('.def')]
+open('arguments', 'w').write('\\n'.join([told, *lists]))
+output = sys.argv[sys.argv.index('-o') + 1]
+open(output, 'w').close()
+"""
+SHARED = """
+#[link(name = "z")]
+unsafe extern "C" {
+    fn crc32(start: u32, bytes: *const u8, count: u32) -> u32;
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sum() -> u32 {
+    unsafe { crc32(0, std::ptr::null(), 0) }
+}
+#[unsafe(no_mangle)]
+pub static LEVEL: u32 = 5;
+fn main() {
+    sum();
+}
+"""
+
+
+def windows_link(driver, target, folder):
+    """What the linker is asked for: a program that can be anywhere, the C library in an order that works, and
+    for a DLL the list of what it shows and the file that others are linked with."""
+    linker = folder / 'cc'
+    linker.write_text(WINDOWS_RECORDER.format(python=sys.executable))
+    linker.chmod(0o755)
+    (folder / 'main.rs').write_text(SHARED)
+    library = ('-shared', '-Wl,--out-implib=libmain.dll.a', '-o main.dll', 'EXPORTS\n', '"sum"\n', '"LEVEL" DATA\n')
+    for kind, more in (('bin', ('-o main.exe',)), ('cdylib', library)):
+        compile_program([driver, f'--target={target.name}', f'-Clinker={linker}', f'--crate-type={kind}',
+                         '-Clink-arg=-Wl,-x', 'main.rs'], folder)
+        told = (folder / 'arguments').read_text()
+        for part in ('-m64', '-Wl,--dynamicbase', '-Wl,--high-entropy-va', '-Wl,--nxcompat',
+                     '-Wl,--no-insert-timestamp', '-nodefaultlibs', '-lmingwex', '-lkernel32', '-lz', '-Wl,-x', *more):
+            if part not in told:
+                raise Failure(f'the linker is not told {part!r}: {told}')
+    compile_program([driver, f'--target={target.name}', '-lframework=Cocoa', 'main.rs'], folder, status=1,
+                    message='Apple targets')
 
 
 ENDING = """
@@ -264,12 +335,14 @@ def one_target(lesson, suite, target):
     for path in sorted(tests.glob('hosted-*.json')):
         yield str(path.relative_to(lesson.group)), lambda work, path=path: hosted(driver, path, work, target)
     yield 'another target', lambda work: other_target(driver, target, work)
-    yield 'tests/spec/from-c', lambda work: static_library(driver, target, tests / 'spec/from-c', work)
+    yield 'tests/spec/from-c', lambda work: from_c(driver, target, tests / 'spec/from-c', work)
     if target.name == 'wasm32-wasip1':
         yield 'startup code of its own', lambda work: own_startup(driver, target, work)
     if target.name.endswith('-apple-darwin'):
         yield 'arguments of the linker', lambda work: macos_link(driver, target, work)
         yield 'macros that end', lambda work: ending_macros(driver, target, work)
+    if '-windows-' in target.name:
+        yield 'arguments of the linker', lambda work: windows_link(driver, target, work)
     # Targets may share a workspace.
     crates = (tests / suite.get('workspace', 'workspace')).resolve()
     yield 'tests/workspace', lambda work: workspace(driver, target, crates, work)

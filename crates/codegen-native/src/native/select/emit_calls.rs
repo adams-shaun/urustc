@@ -3,8 +3,10 @@ use super::analysis_cpp::{resolve_temp, visit_resolved_operands};
 use super::call_abi_cpp::{Error, classify_call, classify_i386_call, classify_win64_call};
 use super::call_abi_h::{CallLayout, CallLayoutCache, call_argument_types};
 use super::function_selector_h::Selecting;
+use super::host_builtins_h::kHostBuiltins;
 use super::lowir_program_h::{FunctionBody, Parameter, Program, Signature, SymbolKind};
 use super::lowir_types_h::TypeKind;
+use super::target_model_h::is_windows;
 use crate::compat::indexed::{DenseSlice, DenseSliceMut, IndexSpace};
 use crate::compat::node::Must as _;
 use crate::compat::vector;
@@ -79,6 +81,20 @@ fn argument_facts(
     0
 }
 
+/// Whether `inst` calls one of C's library functions that LowIR has names of
+/// its own for. Their convention is always C's.
+fn calls_c_library(program: &Program, body: &FunctionBody, inst: u32) -> bool {
+    let callee = body.instructions[inst as usize].ops[0];
+    if callee.kind != ValueKind::Symbol {
+        return false;
+    }
+    let object = program.symbols[callee.index as usize].metadata.object;
+    object != 0 && {
+        let name = program.spelling_cstr(object);
+        kHostBuiltins.iter().any(|&[own, _]| own == name)
+    }
+}
+
 struct ArgumentTables<'a> {
     types: &'a [Type],
     classes: &'a mut Vec<u8>,
@@ -121,13 +137,15 @@ fn classify_arguments(
             },
             layout,
         )
-    } else if let Some(sig) = sig.filter(|sig| sig.boundary.convention == CCV_WIN64) {
+    } else if sig.is_some_and(|sig| sig.boundary.convention == CCV_WIN64)
+        || is_windows(program.target) && calls_c_library(program, body, inst)
+    {
         classify_win64_call(
             tables.types,
             tables.classes,
-            sig.parameter_count,
+            sig.map_or(0, |sig| sig.parameter_count),
             result,
-            result_classes(Some(sig)),
+            result_classes(sig),
             layout,
         )
     } else {
@@ -228,6 +246,27 @@ fn defined_elsewhere(program: &Program, callee: Value) -> bool {
         }
 }
 
+/// Whether `callee` is the unwinder's function that resumes an exception. That
+/// of Windows goes on to the frame and the pad that the search phase found. If
+/// they are the caller's own, it would run the same pad again, and never reach
+/// the one of the call itself.
+fn resumes_exception(program: &Program, callee: Value) -> bool {
+    callee.kind == ValueKind::Symbol && {
+        let symbol = &program.symbols[callee.index as usize];
+        let name = match symbol.metadata.object {
+            0 => symbol.name,
+            object => object,
+        };
+        program.spelling_cstr(name) == c"_Unwind_Resume"
+    }
+}
+
+/// The mark of a call that goes on with an exception below its own frame.
+fn resume_flag(program: &Program, callee: Value, eh_site: u32) -> u16 {
+    let marked = eh_site != 0 && is_windows(program.target) && resumes_exception(program, callee);
+    if marked { MF_RESUMES_HERE.0 } else { 0 }
+}
+
 impl<'q> Selecting<'q> {
     pub fn argument_facts(&self, inst: u32, argument: u32, sig: Option<&Signature>) -> u8 {
         argument_facts(self.program(), self.body(), inst, argument, sig)
@@ -280,7 +319,7 @@ impl<'q> Selecting<'q> {
 }
 
 use super::allocation_cpp::Error as EmitError;
-use super::call_abi_cpp::{value_align, value_bytes};
+use super::call_abi_cpp::{kWin64Gprs, value_align, value_bytes};
 use super::call_abi_h::{ArgClass, ArgPart, part_type};
 use super::internal_error_h::InternalError;
 use super::ir_symbol_model_h::*;
@@ -1041,6 +1080,7 @@ impl<'q> Selecting<'q> {
         let not_noreturn = call.flags & MF_NORETURN.0 == 0;
         if host_eh {
             call.eh = eh_site;
+            call.flags |= resume_flag(program, callee, eh_site);
         }
         if self.state_.level_ >= 1
             && self.state_.eh_model_ == EhModel::Course
@@ -1725,13 +1765,15 @@ impl<'q> Selecting<'q> {
             let list = crate::compat::cpp_try!(
                 self.address_operand(inst.ops[0], self.state_.select_scratch_)
             );
-            if self.state_.i386_ {
+            let windows = is_windows(self.program().target);
+            if self.state_.i386_ || windows {
                 let cursor = Operand::make_reg(self.state_.emit_scratch_);
+                let first = 2 * self.stack_word() + self.state_.named_stack_;
                 crate::compat::cpp_try!(self.emit2(
                     Op::Lea,
                     TypeKind::Ptr,
                     cursor,
-                    Operand::make_frame(8u32.wrapping_add(self.state_.named_stack_) as i32),
+                    Operand::make_frame(first as i32),
                 ));
                 crate::compat::cpp_try!(self.emit2(Op::Store, TypeKind::Ptr, list, cursor));
                 return Ok(());

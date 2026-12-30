@@ -1232,6 +1232,7 @@ impl Lower<'_> {
             abi: u32::MAX,
             weak: false,
         });
+        self.state_c_style();
     }
 
     fn declare_abort(&mut self) {
@@ -1252,6 +1253,13 @@ impl Lower<'_> {
             abi: u32::MAX,
             weak: false,
         });
+        self.state_c_style();
+    }
+
+    /// States that the last function, whose parameters are scalars, is called
+    /// as C's are.
+    pub(super) fn state_c_style(&mut self) {
+        self.record_fn_abi(self.p.abi_objs.len() as u32, None, self.c_style());
     }
 
     /// The native entry: calls the Rust main, then returns zero (or
@@ -1287,6 +1295,7 @@ impl Lower<'_> {
         });
         let at = self.p.types.len() as u32;
         self.finish(SYM_MAIN, at, 0, status, false, true);
+        self.state_c_style();
     }
 
     /// The C entry of a program with std's start function: `main(argc,
@@ -1335,6 +1344,7 @@ impl Lower<'_> {
         let at = self.p.types.len() as u32;
         self.p.types.extend(params);
         self.finish(SYM_MAIN, at, params.len() as u32, Ty::I32, false, true);
+        self.state_c_style();
         Ok(())
     }
 

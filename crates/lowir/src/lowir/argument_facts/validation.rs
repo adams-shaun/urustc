@@ -14,7 +14,9 @@ pub fn valid_object_classes(r#type: Type, classes: u8, target: target_model::Tar
     if bytes != 0 {
         return matches!(
             target,
-            target_model::Target::Linux | target_model::Target::MacOS
+            target_model::Target::Linux
+                | target_model::Target::MacOS
+                | target_model::Target::Windows
         ) && r#type.is_object()
             && r#type.bytes() == u64::from(bytes)
             && r#type.align_log2() == if bytes == 32 { 5 } else { 6 };

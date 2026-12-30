@@ -91,5 +91,6 @@ impl Lower<'_> {
             abi: u32::MAX,
             weak: false,
         });
+        self.state_c_style();
     }
 }

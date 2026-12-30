@@ -381,13 +381,11 @@ impl Options {
     /// way, or as asked.
     pub fn static_c(&self) -> bool {
         let asked = |word: &String| word == "+crt-static";
-        match self.platform.is_macos() {
+        match self.platform {
+            Platform::Wasm32Wasi => true,
             // The system's libraries are shared alone.
-            true => false,
-            false => {
-                self.platform == Platform::Wasm32Wasi
-                    || self.codegen.feature_changes.iter().any(asked)
-            }
+            platform if platform.is_macos() || platform.is_windows() => false,
+            _ => self.codegen.feature_changes.iter().any(asked),
         }
     }
 

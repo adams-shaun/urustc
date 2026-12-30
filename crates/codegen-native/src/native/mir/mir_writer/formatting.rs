@@ -348,7 +348,13 @@ impl MirWriter<'_> {
                 (inst.aux2.wrapping_add(15) & !15u32) as i64,
             ));
         }
-        for fact in [MF_VARIADIC, MF_UNWIND_NO, MF_NORETURN, MF_STRLEN_PREFIX] {
+        for fact in [
+            MF_VARIADIC,
+            MF_UNWIND_NO,
+            MF_NORETURN,
+            MF_STRLEN_PREFIX,
+            MF_RESUMES_HERE,
+        ] {
             if inst.flags & fact.0 != 0 {
                 crate::compat::cpp_try!(self.text_.append(b", "));
                 crate::compat::cpp_try!(

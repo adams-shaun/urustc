@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-asm-labels/main.rs",
-  "source_sha256": "be6ef18f21089b64931ba1460f477e717c6126ec31db93ab963d09416af4643d",
+  "source_sha256": "af88b209f3567b506c2bfd00dbd592091d0358e0363d72cca08ce0b9c5c5a7c6",
   "required_cpu_features": [
     "sse2"
   ],

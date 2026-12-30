@@ -273,6 +273,17 @@ pub const MEMORY_KERNELS: [(&str, [Ty; 2], Ty); 4] = [
     ("memcmp", [Ty::Ptr, Ty::Ptr], Ty::I32),
 ];
 
+/// Whether `sym` is a function of the C library or the compiler's runtime,
+/// which calls and is called by C's convention.
+pub fn is_c_runtime(sym: Sym) -> bool {
+    let helper = |sym: Sym| FLOAT_KERNELS[(sym - SYM_FLOAT) as usize].1 == "powi";
+    sym == SYM_ABORT
+        || sym == SYM_UNWIND_RESUME
+        || is_memory(sym)
+        || is_soft(sym)
+        || is_float(sym) && !helper(sym)
+}
+
 /// The parameters and the result of memory kernel `sym` on platform `on`,
 /// whose lengths are words.
 pub fn memory_signature(sym: Sym, on: Platform) -> ([Ty; 3], Ty) {

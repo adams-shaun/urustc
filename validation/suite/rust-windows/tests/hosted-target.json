@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-pc-windows-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "edition": "2024",
+  "source": "spec/target/main.rs",
+  "source_sha256": "ba3ca44289e5b0db1ad2c5a18a30d789f3a5ca74ce23c4555d6bd6a2f866a974",
+  "stdout": "x86_64 windows windows true\n?.dll program.exe \\\n-128 127\n32 32 64\ntrue\n\"C\\u{d800}Ω\" [67, 55296, 937]\nSome(Prefix(PrefixComponent { raw: \"C:\", parsed: Disk(67) })) Some(\"txt\")\nErr(NotFound)\n"
+}

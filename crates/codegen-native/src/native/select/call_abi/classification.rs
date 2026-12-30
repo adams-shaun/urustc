@@ -433,7 +433,7 @@ pub fn classify_call(
 /// The bytes above the return address where a function of Windows' may keep
 /// the arguments that it got in registers.
 pub const kWin64HomeBytes: u32 = 32;
-const kWin64Gprs: [Reg; 4] = [RCX, RDX, R8, R9];
+pub(crate) const kWin64Gprs: [Reg; 4] = [RCX, RDX, R8, R9];
 
 /// A call by C's convention on 64-bit Windows, where an argument's place is
 /// its position: each of the first four has the general or the vector

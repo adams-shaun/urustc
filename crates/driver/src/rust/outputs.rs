@@ -122,8 +122,14 @@ impl<'o> Outputs<'o> {
 
     /// Where the crate is linked as `kind`.
     pub fn linked(&self, kind: CrateType) -> PathBuf {
-        self.given(Emit::Link)
-            .unwrap_or_else(|| self.folder.join(self.link_name(kind)))
+        let Some(given) = self.given(Emit::Link) else {
+            return self.folder.join(self.link_name(kind));
+        };
+        // MinGW's linker gives a program without an extension its own.
+        match kind == CrateType::Bin && self.platform().is_windows() {
+            true if given.extension().is_none() => given.with_extension("exe"),
+            _ => given,
+        }
     }
 
     /// The file name rustc gives the crate linked as `kind`.
@@ -136,13 +142,16 @@ impl<'o> Outputs<'o> {
                 _ => {}
             }
         }
+        let windows = self.options.platform.is_windows();
         match kind {
+            CrateType::Bin if windows => format!("{}.exe", self.stem),
             CrateType::Bin => self.stem.clone(),
             CrateType::Rlib => format!("lib{library}.rlib"),
             CrateType::Staticlib => format!("lib{library}.a"),
             CrateType::Dylib | CrateType::Cdylib | CrateType::ProcMacro => {
                 let end = self.options.platform.library_extension();
-                format!("lib{library}.{end}")
+                let start = if windows { "" } else { "lib" };
+                format!("{start}{library}.{end}")
             }
         }
     }

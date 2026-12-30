@@ -223,6 +223,7 @@ impl Lower<'_> {
             abi: u32::MAX,
             weak: false,
         });
+        self.state_c_style();
     }
 
     /// `rg.powi.F(x, n)`: `x` squared per bit of `|n|`, the product of the

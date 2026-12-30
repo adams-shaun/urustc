@@ -1,6 +1,7 @@
 use crate::assembler_h::{RM, fits_i8, fits_i32, kNoLabel};
 use crate::backend_error_h::BackendError;
 use crate::bulk_policy_h::{always_direct_zero, direct_copy, loop_copy};
+use crate::call_abi_cpp::kWin64HomeBytes;
 use crate::eh_record_h::*;
 use crate::emitter_cpp::{Error, kWin64PreservedVectors};
 use crate::emitter_h::Emitting;
@@ -617,6 +618,21 @@ impl<'q> Emitting<'q> {
                 crate::compat::cpp_try!(self.asm_.mov_store(&to.displaced(8), R11, 8));
                 return Ok(());
             }
+            WideOp::Div | WideOp::UDiv | WideOp::Mod | WideOp::UMod if self.windows_ => {
+                // The operands are passed by address, and `xmm0` returns.
+                let area = |at: u32| RM::m(RSP, (kWin64HomeBytes + at) as i32, kNoReg, 1);
+                for (at, half) in [(a, 0), (a, 1), (b, 0), (b, 1)].into_iter().enumerate() {
+                    self.wide_half(R11, half.0, half.1)?;
+                    self.asm_.mov_store(&area(8 * at as u32), R11, 8)?;
+                }
+                self.asm_.lea(RCX, &area(0))?;
+                self.asm_.lea(RDX, &area(16))?;
+                self.loop_barrier()?;
+                let symbol = self.runtime().wide_division[(op.0 - WideOp::Div.0) as usize];
+                self.asm_.call_symbol(symbol)?;
+                self.note_call();
+                return self.asm_.sse(0, 0x11, XMM0, &to, false);
+            }
             WideOp::Div | WideOp::UDiv | WideOp::Mod | WideOp::UMod => {
                 crate::compat::cpp_try!(self.wide_half(RDI, a, 0));
                 crate::compat::cpp_try!(self.wide_half(RSI, a, 1));
@@ -1001,6 +1017,53 @@ impl<'q> Emitting<'q> {
         crate::compat::cpp_try!(self.asm_.movzx_rr8(d, d));
         Ok(())
     }
+    /// The list is the address of the next argument's eight bytes. They have
+    /// the address of one that is not 1, 2, 4 or 8 bytes long.
+    fn win64_variadic_argument(&mut self, inst: &Inst) -> Result<(), Error> {
+        let list = self.rm(&inst.ops[1])?;
+        let cursor = if list.uses(self.select_scratch()) {
+            self.emit_scratch()
+        } else {
+            self.select_scratch()
+        };
+        if list.uses(cursor) {
+            return Err(BackendError::from_cstr(c"unsupported variadic argument storage")?.into());
+        }
+        let bytes = match inst.r#type {
+            TypeKind::Obj => inst.aux,
+            kind => self.operand_bytes(kind),
+        };
+        let place = RM::m(cursor, 0, kNoReg, 1);
+        self.asm_.mov_load(cursor, &list, 8, false)?;
+        self.asm_.alu_ri(0, &list, 8, 8)?;
+        if !matches!(bytes, 1 | 2 | 4 | 8) {
+            self.asm_.mov_load(cursor, &place, 8, false)?;
+        }
+        let to = &inst.ops[0];
+        if to.kind != OperandKind::Reg {
+            let mut copy = Inst {
+                op: Op::CopyBytes,
+                nops: 2,
+                aux: bytes,
+                aux2: 1,
+                ..Inst::default()
+            };
+            copy.ops[0] = *to;
+            copy.ops[1] = Operand::make_reg(cursor);
+            return self.copy_bytes(&copy);
+        }
+        let prefix = match inst.r#type {
+            TypeKind::F32 => 0xf3,
+            TypeKind::F64 => 0xf2,
+            TypeKind::I128 => 0,
+            kind => {
+                return self
+                    .asm_
+                    .mov_load(to.reg, &place, bytes, signed_integer(kind));
+            }
+        };
+        self.asm_.sse(prefix, 0x10, to.reg, &place, false)
+    }
     pub(crate) fn variadic_argument(&mut self, inst: &Inst) -> Result<(), Error> {
         if self.i386() {
             let list = crate::compat::cpp_try!(self.rm(&inst.ops[1]));
@@ -1043,6 +1106,9 @@ impl<'q> Emitting<'q> {
                 ));
             }
             return Ok(());
+        }
+        if self.windows_ {
+            return self.win64_variadic_argument(inst);
         }
         if inst.r#type == TypeKind::Obj {
             crate::compat::cpp_try!(self.va_arg_object(inst));

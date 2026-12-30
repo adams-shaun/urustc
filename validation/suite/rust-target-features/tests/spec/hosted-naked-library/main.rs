@@ -7,7 +7,7 @@ struct Square;
 impl Shape for Square {
     const SIDES: u32 = 4;
 
-    extern "C" fn area(side: u32) -> u32 {
+    extern "sysv64" fn area(side: u32) -> u32 {
         side * side
     }
 }
@@ -17,7 +17,7 @@ struct Line;
 impl Shape for Line {
     const SIDES: u32 = 1;
 
-    extern "C" fn area(_: u32) -> u32 {
+    extern "sysv64" fn area(_: u32) -> u32 {
         0
     }
 }
@@ -30,6 +30,6 @@ fn main() {
     let functions = [offset, prism::<Square>, prism::<Line>];
     println!(
         "{:?}",
-        functions.map(|function: extern "C" fn(u32) -> u32| function(10))
+        functions.map(|function: extern "sysv64" fn(u32) -> u32| function(10))
     );
 }

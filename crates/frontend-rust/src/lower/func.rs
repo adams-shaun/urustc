@@ -1588,6 +1588,7 @@ impl Lower<'_> {
         sig: u32,
         noreturn: bool,
     ) -> u32 {
+        let asked = callee;
         let (callee, sig) = match callee {
             Operand::Sym(sym) if let Some(params) = self.clashing_runtime(sym) => {
                 let sig = self.p.types.len() as u32;
@@ -1604,7 +1605,34 @@ impl Lower<'_> {
             sig,
             noreturn,
         });
+        if let Operand::Sym(sym) = asked
+            && crate::lowered::is_c_runtime(sym)
+        {
+            self.state_c_call(call, count);
+        }
         call
+    }
+
+    /// States that `call` passes its `count` scalars as C's calls do.
+    pub(super) fn state_c_call(&mut self, call: u32, count: u32) {
+        let style = self.c_style();
+        if style == Style::default() {
+            return;
+        }
+        let tails = self.p.tails.len() as u32;
+        let abi = crate::lowered::CallAbi {
+            ret: None,
+            objs: self.p.abi_objs.len() as u32,
+            style,
+            fixed: count,
+            tails: (tails, tails),
+        };
+        self.p.call_abis.push((call, abi));
+    }
+
+    /// How the platform's C functions take their arguments.
+    pub(super) fn c_style(&self) -> Style {
+        Abi::of(ty::Conv::C, self.platform).style(false)
     }
 
     /// A call: direct for a function item callee (demanded here), else

@@ -15,6 +15,8 @@ pub enum FixupKind {
     TlsDesc,
     TlsDescCall,
     Tlv,
+    /// The distance from the start of the target's section.
+    SecRel,
     I386Got,
     I386GotPc,
     DtpOff,
@@ -51,6 +53,7 @@ impl CodeFixup {
             (FixupKind::TlsLd, _) => object::R_X86_64_TLSLD,
             (FixupKind::GotOff, 8) => object::R_X86_64_GOTOFF64,
             (FixupKind::GotEntry, 8) => object::R_X86_64_GOT64,
+            (FixupKind::SecRel, _) => object::R_COFF_SECREL,
             _ => return None,
         })
     }

@@ -8,12 +8,12 @@ mod labels {
     // Assembled once, so a name is right.
     global_asm!("add_one:", "lea eax, [rdi + 1]", "ret");
 
-    unsafe extern "C" {
+    unsafe extern "sysv64" {
         fn add_one(value: u32) -> u32;
     }
 
     #[unsafe(naked)]
-    extern "C" fn halve(value: u32) -> u32 {
+    extern "sysv64" fn halve(value: u32) -> u32 {
         naked_asm!(
             "test edi, edi",
             "je zero_is_zero",
@@ -27,7 +27,7 @@ mod labels {
     #[cfg(of_a_generic)]
     #[allow(dead_code)]
     #[unsafe(naked)]
-    pub extern "C" fn generic<T>() {
+    pub extern "sysv64" fn generic<T>() {
         naked_asm!("in_each_instance:", "ret")
     }
 

@@ -93,6 +93,11 @@ pub const R_I386_GOTPC: RelocationType = 0x10002;
 // A Darwin thread-local descriptor, resolved by __tlv_bootstrap.
 pub const R_MACHO_TLV: RelocationType = 0x10000;
 
+// Distances in an image for Windows: from its start, and from the start of the
+// target's section.
+pub const R_COFF_ADDR32NB: RelocationType = 0x10003;
+pub const R_COFF_SECREL: RelocationType = 0x10004;
+
 /// Whether the relocation is part of an access to a thread's variable.
 pub fn x86_thread_relocation(r#type: RelocationType) -> bool {
     matches!(r#type, R_X86_64_DTPOFF64..=R_X86_64_TPOFF32)
@@ -128,6 +133,8 @@ pub struct Section {
     pub merge_size: u32,
     pub merge_strings: bool,
     pub elf_note: bool,
+    /// Whether the source gives the section's name.
+    pub named: bool,
     /// Whether linkers keep the section although nothing refers to it.
     pub retain: bool,
     /// ELF link-order target in the object section table. Zero means none.
@@ -146,6 +153,7 @@ impl Default for Section {
             merge_size: 0,
             merge_strings: false,
             elf_note: false,
+            named: false,
             retain: false,
             link_order: 0,
         }

@@ -12,6 +12,7 @@ use super::lowir_types_h::{
 use super::lowir_types_h::{IF_NO_WRAP, IF_VOLATILE};
 use super::mir_h::*;
 use super::selector_facts_h::*;
+use super::target_model_h::is_windows;
 use super::type_kinds_h::{
     canonical_bits, log2_of, narrow_integer, register_bytes, signed_integer, signed_of,
     unsigned_narrow, unsigned_of,
@@ -2830,12 +2831,14 @@ impl<'q> Selecting<'q> {
             Opcode::Call => crate::compat::cpp_try!(self.emit_call(id)),
             Opcode::FrameAddress => {
                 let d = crate::compat::cpp_try!(self.result_reg(inst, kNoReg, kNoReg, 0));
-                crate::compat::cpp_try!(self.emit2(
-                    Op::Mov,
-                    TypeKind::Ptr,
-                    Operand::make_reg(d),
-                    Operand::make_reg(RBP)
-                ));
+                let to = Operand::make_reg(d);
+                if is_windows(self.program().target) {
+                    // No register has it: it is below the return address.
+                    self.emit2(Op::Lea, TypeKind::Ptr, to, Operand::make_frame(8))?;
+                    self.emit2(Op::Sub, TypeKind::Ptr, to, Operand::make_imm(8, 0))?;
+                } else {
+                    self.emit2(Op::Mov, TypeKind::Ptr, to, Operand::make_reg(RBP))?;
+                }
                 crate::compat::cpp_try!(self.finish_result(inst, d));
             }
             Opcode::CopyObject | Opcode::ZeroInit => {

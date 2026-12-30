@@ -2,7 +2,8 @@
 //! archive with the crate's object and those of all that it needs. These are
 //! the objects of its crates and of the standard library, without their
 //! metadata, and of the static native libraries that it does not leave out
-//! (`-bundle`). A linker takes the ones that a program calls for.
+//! (`-bundle`). A linker takes the ones that a program calls for. For Windows
+//! it has the import library of the `raw-dylib` libraries too.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +11,8 @@ use super::archive;
 use super::bundle::{self, Source, entry, failed, is_bundled};
 use super::link::Inputs;
 use super::options::{NativeLibrary, Options, Print};
-use super::{queries, report};
+use super::{imports, queries, report};
+use urc_frontend_rust::metadata::pack::hash;
 
 /// Writes the library of `inputs`, and gives the files that it read.
 pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, String> {
@@ -29,6 +31,10 @@ pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, Strin
             let name = format!("{}.{name}", stem(source.path()));
             entries.push(entry(options.platform, name, member).map_err(explained)?);
         }
+    }
+    if options.platform.is_windows() {
+        let unique = hash(&[inputs.object]);
+        entries.extend(imports::members(inputs.native, unique));
     }
     let library = archive::write(options.platform, &entries)?;
     super::reuse::store::replace(inputs.output, |path| std::fs::write(path, &library))
@@ -56,11 +62,11 @@ pub fn tell(
     let Some(file) = queries::told(options, Print::NativeStaticLibs) else {
         return Ok(());
     };
-    let gnu = options.platform.is_linux();
+    let gnu = options.platform.is_linux() || options.platform.is_windows();
     let others = crates
         .iter()
         .chain(own)
-        .filter(|one| !is_bundled(one) && !one.is_argument);
+        .filter(|one| !is_bundled(one) && !one.is_argument && !one.is_raw);
     let mut args: Vec<_> = others
         .map(|library| match gnu && library.verbatim {
             _ if library.is_framework => format!("-framework {}", library.name),

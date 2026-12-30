@@ -9,5 +9,5 @@ plugin = { path = "../plugin" }
 shout = { path = "../shout" }
 
 # Cargo asks the compiler for the configuration of the target.
-[target.'cfg(any(target_feature = "neon", all(target_vendor = "apple", target_feature = "sse4.1")))'.dependencies]
+[target.'cfg(any(target_feature = "neon", all(target_vendor = "apple", target_feature = "sse4.1"), windows))'.dependencies]
 table = { path = "../table" }

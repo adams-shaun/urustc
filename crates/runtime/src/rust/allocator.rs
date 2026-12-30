@@ -13,7 +13,7 @@ pub const SOURCE: &str = r#"//! The allocator of a program without a `#[global_a
 use core::mem::Alignment;
 use core::ptr::NonNull;
 
-unsafe extern "Rust" {
+unsafe extern "C" {
     #[rustc_std_internal_symbol]
     fn __rdl_alloc(size: usize, align: usize) -> *mut u8;
     #[rustc_std_internal_symbol]
@@ -22,6 +22,9 @@ unsafe extern "Rust" {
     fn __rdl_realloc(ptr: *mut u8, old: usize, align: usize, size: usize) -> *mut u8;
     #[rustc_std_internal_symbol]
     fn __rdl_alloc_zeroed(size: usize, align: usize) -> *mut u8;
+}
+
+unsafe extern "Rust" {
     #[rustc_std_internal_symbol]
     fn __rg_oom(size: usize, align: usize) -> !;
 }

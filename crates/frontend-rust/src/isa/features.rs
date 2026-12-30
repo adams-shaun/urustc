@@ -387,6 +387,18 @@ impl Table {
                 "x87",
             ],
         );
+        const WINDOWS: Features = Features::named(
+            X86,
+            &[
+                "cmpxchg16b",
+                "fxsr",
+                "lahfsahf",
+                "sse",
+                "sse2",
+                "sse3",
+                "x87",
+            ],
+        );
         const APPLE_M1: Features = Features::named(
             AARCH64,
             &[
@@ -413,6 +425,7 @@ impl Table {
             Platform::Wasm32Wasi => MODULE,
             Platform::X86_64MacOS => PENRYN,
             Platform::AArch64MacOS => APPLE_M1,
+            Platform::X86_64Windows => WINDOWS,
         }
     }
 

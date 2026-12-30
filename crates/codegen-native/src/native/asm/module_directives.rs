@@ -20,7 +20,7 @@ use super::{
         Visibility,
     },
     target_h::Target,
-    target_model_h::{is_aarch64, is_darwin},
+    target_model_h::{is_aarch64, is_darwin, is_windows},
 };
 use crate::compat::{byte_string::ByteString, ordered_map::OrderedMap, vector};
 use std::{
@@ -466,7 +466,7 @@ impl ModuleAssembler<'_> {
     }
 
     /// Appends `bytes` to the current section.
-    fn write(&mut self, bytes: &[u8]) -> Result<(), EnvironmentError> {
+    pub(super) fn write(&mut self, bytes: &[u8]) -> Result<(), EnvironmentError> {
         let section = &mut self.out_.sections[self.section_ as usize];
         if section.kind.zeroed() {
             return Err(Error::from(BackendError::from_cstr(
@@ -1054,6 +1054,9 @@ impl ModuleAssembler<'_> {
         cursor: &mut ModuleCursor<'_>,
     ) -> Result<bool, EnvironmentError> {
         if is_darwin(self.target_) && self.mach_o_directive(name, cursor)? {
+            return Ok(true);
+        }
+        if is_windows(self.target_) && self.coff_directive(name, cursor)? {
             return Ok(true);
         }
         match name {

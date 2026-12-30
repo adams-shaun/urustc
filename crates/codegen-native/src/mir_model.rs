@@ -278,6 +278,8 @@ pub const MF_STRLEN_PREFIX: InstFlag = InstFlag(32);
 pub const MF_FRAMELESS: InstFlag = InstFlag(64);
 pub const MF_COLD: InstFlag = InstFlag(128);
 pub const MF_SIGNALING_COMPARE: InstFlag = InstFlag(256);
+/// A call that resumes an exception at a landing pad of its own function.
+pub const MF_RESUMES_HERE: InstFlag = InstFlag(512);
 
 pub fn call_fact_spelling(flag: InstFlag) -> Option<&'static CStr> {
     match flag {
@@ -285,6 +287,7 @@ pub fn call_fact_spelling(flag: InstFlag) -> Option<&'static CStr> {
         MF_UNWIND_NO => Some(c"unwind=no"),
         MF_NORETURN => Some(c"returns=noreturn"),
         MF_STRLEN_PREFIX => Some(c"strlen_prefix=16"),
+        MF_RESUMES_HERE => Some(c"resumes=here"),
         _ => None,
     }
 }

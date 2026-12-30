@@ -34,7 +34,7 @@ use super::{
     native_asm_module_unwind_h::ModuleUnwind,
     object_file_h::{self as object, ObjectFile, Relocation, SectionKind},
     target_h::Target,
-    target_model_h::{Architecture, describe, is_aarch64, is_darwin, is_i386},
+    target_model_h::{Architecture, describe, is_aarch64, is_darwin, is_i386, is_windows},
 };
 use crate::compat::{
     algorithm, byte_string::ByteString, decimal, ordered_map::OrderedMap, shared::InplaceShared,
@@ -645,6 +645,7 @@ impl<'a> ModuleAssembler<'a> {
             literal_pools_: OrderedMap::new(),
             section_: 0,
             previous_: 0,
+            described_: 0,
             section_stack_: Vec::new(),
             subsections_: OrderedMap::new(),
             subsection_parents_: OrderedMap::new(),
@@ -1160,7 +1161,8 @@ impl<'a> ModuleAssembler<'a> {
                 | b".hidden"
                 | b".private_extern"
                 | b".type"
-        ) {
+        ) || is_windows(self.target_) && matches!(name.as_bytes(), b".def" | b".scl" | b".endef")
+        {
             self.directive(name.as_bytes(), &mut cursor)?;
             cursor.finish()?;
         }

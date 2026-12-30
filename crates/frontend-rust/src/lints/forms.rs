@@ -238,8 +238,10 @@ impl<'a> Reader<'_, 'a> {
                 _ => return self.malformed(at, name),
             },
             ("link_ordinal", _, Some(_)) => {
-                super::nativelibs::ordinal_form(forest, self.src, item.input)
-                    .or_else(|message| self.error(at, message))?;
+                if let Err(message) = super::nativelibs::ordinal_form(forest, self.src, item.input)
+                {
+                    self.error(at, message)?;
+                }
             }
             ("debugger_visualizer", _, Some(group)) => match self.named(name, group)?[..] {
                 [("natvis_file" | "gdb_script_file", _)] => {}

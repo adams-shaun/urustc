@@ -11,6 +11,7 @@ use super::lowir_program_h::{own_name_slot, own_name_temp};
 use super::lowir_types_h::{Opcode, Type, TypeKind, ValueKind};
 use super::mir_h::*;
 use super::selector_facts_h::*;
+use super::target_model_h::is_windows;
 use crate::compat::byte_string::ByteString;
 use crate::compat::indexed::{DenseSlice, IndexSpace, ValidIdx};
 use crate::compat::node::Must as _;
@@ -46,7 +47,9 @@ const kAreaFrameAccessCap: u32 = 64;
 /// How many results in a row are asked for the registers they cannot have.
 const kTakenOver: u32 = 4;
 
-pub fn fixed_stack(f: &Function) -> bool {
+/// Whether the stack pointer of `f` moves only for the arguments of calls, and
+/// addresses from it serve. On `windows` it does not even do that.
+pub fn fixed_stack(f: &Function, windows: bool) -> bool {
     let mut areas = false;
     let mut accesses = 0u32;
     for inst in &f.insts {
@@ -54,9 +57,9 @@ pub fn fixed_stack(f: &Function) -> bool {
         if opcode == Op::StackAlloc
             || opcode == Op::StackSave
             || opcode == Op::StackRestore
-            || opcode == Op::VaStart
-            || opcode == Op::VaArg
+            || ((opcode == Op::VaStart || opcode == Op::VaArg) && !windows)
             || (opcode == Op::Convert
+                && !windows
                 && (inst.r#type == TypeKind::I128 || inst.type2 == TypeKind::I128))
         {
             return false;
@@ -79,7 +82,7 @@ pub fn fixed_stack(f: &Function) -> bool {
         }
         accesses = accesses.wrapping_add(u32::from(frame));
     }
-    !areas || accesses <= kAreaFrameAccessCap || f.preserve_mask & (1 << RBP) != 0
+    windows || !areas || accesses <= kAreaFrameAccessCap || f.preserve_mask & (1 << RBP) != 0
 }
 pub fn slot_bytes(ty: Type) -> Result<u64, Error> {
     let bytes = (value_bytes(ty)? as u64).wrapping_add(7) & !7u64;
@@ -958,14 +961,28 @@ impl<'q> Selecting<'q> {
                 self.out().vex = true;
                 self.out().wide_vectors = self.out().insts.iter().any(wide);
             }
+            let windows = is_windows(self.program().target);
+            let fixed = fixed_stack(self.output(), windows);
+            // The unwinder of Windows finds a frame by the stack pointer.
+            if windows
+                && (self.state_.eh_model_ != EhModel::Host
+                    || self.out().eh_records_pushed
+                    || !fixed)
+            {
+                return Err(BackendError::from_cstr(
+                    c"unsupported on 64-bit Windows: a frame whose size varies",
+                )?
+                .into());
+            }
             self.out().omit_frame_pointer = !self.state_.i386_
-                && (self.state_.level_ >= 1 || self.out().assembly.is_null())
+                && (windows || self.state_.level_ >= 1 || self.out().assembly.is_null())
                 && self.state_.eh_model_ == EhModel::Host
-                && !self.out().variadic
                 && !self.out().eh_records_pushed
-                && !self.state_.frame_addressed_
-                && self.out().aligned_base == 0
-                && fixed_stack(self.output());
+                && (windows
+                    || !self.out().variadic
+                        && !self.state_.frame_addressed_
+                        && self.out().aligned_base == 0)
+                && fixed;
             if self.state_.used_callee_saved_ & (1 << RBP) != 0 && !self.output().omit_frame_pointer
             {
                 let program = self.program();

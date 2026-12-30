@@ -113,6 +113,10 @@ impl Lower<'_> {
             let passed = args.len() as u32;
             self.p.args.extend(args);
             let call = self.call_site(Operand::Sym(callee), passed, u32::MAX, false);
+            // Those of std are C's, the error handlers Rust's.
+            if result != ty::NEVER {
+                self.state_c_call(call, passed);
+            }
             let dst = if ret == Ty::Void { 0 } else { self.temp() };
             self.emit(Inst::Call { dst, ret, call });
             value = (ret != Ty::Void).then_some(Operand::Temp(dst));

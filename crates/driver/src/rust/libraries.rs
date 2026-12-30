@@ -16,10 +16,10 @@ use urc_frontend_rust::names::{FxMap, FxSet};
 /// The disambiguator of the sysroot's crates but `core`.
 pub const HOSTED: &str = "hosted";
 
-/// The extensions of shared libraries, Linux's and macOS's. A macro crate's
-/// host has that of its library for rustc, whichever platform its client is
-/// for.
-const SHARED: [&str; 2] = ["so", "dylib"];
+/// The extensions of shared libraries, Linux's, macOS's and Windows'. A macro
+/// crate's host has that of its library for rustc, whichever platform its
+/// client is for.
+const SHARED: [&str; 3] = ["so", "dylib", "dll"];
 
 /// The linkable files that `--extern NAME=PATH` names for one crate. A link
 /// takes no others for it.
@@ -106,7 +106,11 @@ impl Search<'_> {
             files.dedup();
             files
         });
-        let prefix = format!("lib{name}");
+        // A shared library for Windows has its crate's name alone.
+        let prefix = match extension {
+            "dll" => name.to_owned(),
+            _ => format!("lib{name}"),
+        };
         let named = files.iter().filter(|path| {
             let stem = path.file_stem().and_then(|stem| stem.to_str());
             stem.is_some_and(|stem| stem.starts_with(&prefix))
@@ -304,7 +308,8 @@ pub struct Linked {
 impl Linked {
     /// Whether it is the sysroot's library `name`.
     pub fn is_library(&self, name: &str) -> bool {
-        self.id.name == name && self.id.disambiguator == HOSTED
+        let own = if name == "core" { CORE } else { HOSTED };
+        self.id.name == name && self.id.disambiguator == own
     }
 }
 
@@ -538,7 +543,13 @@ fn resolve_candidates(
             }
         }
         if cand.rlib.is_none() || prefer_dynamic {
-            let beside_so = krate.path.with_extension(set.platform.library_extension());
+            let mut beside_so = krate.path.with_extension(set.platform.library_extension());
+            if set.platform.is_windows()
+                && let Some(name) = beside_so.file_name().and_then(|name| name.to_str())
+                && let Some(name) = name.strip_prefix("lib")
+            {
+                beside_so = beside_so.with_file_name(name);
+            }
             if cand.dylib.is_none()
                 && let Some(p) =
                     probe_match(&beside_so).filter(|p| p.container == Container::Object)

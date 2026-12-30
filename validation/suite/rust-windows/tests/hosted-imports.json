@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-pc-windows-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "edition": "2024",
+  "source": "spec/imports/main.rs",
+  "source_sha256": "b9115d75ff81ea93a24fbfaf1ce19b06912db683ca9a889d996e805fe5964ff6",
+  "opponents": [
+    {
+      "cfg": "large_number",
+      "oracle": "ordinal value in `link_ordinal` is too large: `65536`"
+    },
+    {
+      "cfg": "two_names",
+      "oracle": "cannot use `#[link_name]` with `#[link_ordinal]`"
+    },
+    {
+      "cfg": "known_library",
+      "oracle": "`#[link_ordinal]` is only supported if link kind is `raw-dylib`"
+    }
+  ],
+  "stdout": "true\n12\n0x3412 0x78563412\n-123\n11 \"of -3 0.500\"\ntrue\ntrue\n"
+}

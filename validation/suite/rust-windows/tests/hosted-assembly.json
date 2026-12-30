@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "target": "x86_64-pc-windows-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "edition": "2024",
+  "source": "spec/assembly/main.rs",
+  "source_sha256": "3303f4587152b0e73ef929c0ee296997d73522e7ffc443eae6e45b8c00f42ca4",
+  "rustc_bootstrap": true,
+  "opponents": [
+    {
+      "cfg": "odd_flag",
+      "oracle": "unknown flag of a section for Windows"
+    },
+    {
+      "cfg": "elf_section",
+      "oracle": "a section of several has a rule such as `discard`, and a symbol"
+    },
+    {
+      "cfg": "elf_type",
+      "oracle": "directive of ELF alone: .type"
+    },
+    {
+      "cfg": "elf_visibility",
+      "oracle": "directive of ELF alone: .hidden"
+    },
+    {
+      "cfg": "no_symbol",
+      "oracle": "a symbol is described from .def to .endef"
+    }
+  ],
+  "stdout": "61 1000\n1125\n42 77\ntrue 5 0\n25 11 22\ntrue\n"
+}

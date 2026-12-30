@@ -22,7 +22,7 @@ use urc_frontend_rust::metadata::wire::{Malformed, Reader, WResult, Writer};
 use super::super::bundle::Packed;
 use super::super::darwin;
 use super::super::link::{self, Inputs};
-use super::super::options::Options;
+use super::super::options::{CrateType, Options};
 use super::record::{read_stat, read_wide, stat, wide};
 use super::store::Store;
 
@@ -31,13 +31,14 @@ const MAGIC: &[u8; 8] = b"urclink\x03";
 
 /// Folders where a linker looks by itself. A new file in one can hide the
 /// library that it took before.
-const SYSTEM: [&str; 9] = [
+const SYSTEM: [&str; 10] = [
     "/usr/local/lib/aarch64-linux-gnu",
     "/usr/local/lib/x86_64-linux-gnu",
     "/usr/local/lib",
     "/usr/aarch64-linux-gnu/lib",
     "/usr/lib/aarch64-linux-gnu",
     "/usr/lib/x86_64-linux-gnu",
+    "/usr/x86_64-w64-mingw32/lib",
     "/usr/lib64",
     "/usr/lib",
     "/lib64",
@@ -93,6 +94,11 @@ pub fn parts(
     inputs: &Inputs<'_>,
     own: [u128; 2],
 ) -> Option<Parts> {
+    let windows = options.platform.is_windows();
+    if windows && matches!(inputs.kind, CrateType::Cdylib | CrateType::Dylib) {
+        // The library that programs are linked with is a second output.
+        return None;
+    }
     let command = link::arguments(options, inputs, Path::new("unit.o"));
     let args = inputs.native.iter().filter(|library| library.is_argument);
     let args = args.map(|library| &library.name);
@@ -115,6 +121,13 @@ pub fn parts(
         true => link::programs(options),
         false => Vec::new(),
     };
+    // MinGW's linker finds its libraries from where it is itself.
+    let around = programs.iter().filter(|_| windows).flat_map(|path| {
+        let root = path.parent().and_then(Path::parent);
+        let folders = ["lib", "x86_64-w64-mingw32/lib"];
+        folders.map(|folder| state(&root.unwrap_or(path).join(folder)))
+    });
+    let around: Vec<_> = around.collect();
     let programs: Vec<_> = programs.iter().map(|path| (path, state(path))).collect();
     let system = SYSTEM.map(|folder| state(Path::new(folder)));
     let provided = state(inputs.provided);
@@ -126,7 +139,7 @@ pub fn parts(
         ("the linker's command is another".into(), text(command)),
         (
             "the linker is another".into(),
-            text(format!("{programs:?} {system:?} {provided:?}")),
+            text(format!("{programs:?} {around:?} {system:?} {provided:?}")),
         ),
         (
             "the native libraries are others".into(),
@@ -188,10 +201,12 @@ fn libraries(folder: &Path, native: &[NativeLibrary]) -> Vec<PathBuf> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let names = entries.map(|entry| PathBuf::from(entry.file_name()));
     let library = |name: &PathBuf| {
-        name.extension()
-            .is_some_and(|end| end == "a" || end == "so" || end == "dylib" || end == "tbd")
-            || (native.iter())
-                .any(|library| library.verbatim && name.as_os_str() == library.name.as_str())
+        name.extension().is_some_and(|end| {
+            ["a", "so", "dylib", "tbd", "dll", "lib"]
+                .iter()
+                .any(|one| end == *one)
+        }) || (native.iter())
+            .any(|library| library.verbatim && name.as_os_str() == library.name.as_str())
     };
     let mut names: Vec<_> = names.filter(library).collect();
     names.sort();
@@ -339,7 +354,7 @@ mod tests {
     use super::super::record::{Record, tests::sample};
     use super::super::{Report, Reuse};
     use super::*;
-    use crate::rust::options::{CrateType, parse};
+    use crate::rust::options::parse;
 
     /// The object of a unit whose linker is a shell: it counts its runs, and
     /// says that it read `native`.

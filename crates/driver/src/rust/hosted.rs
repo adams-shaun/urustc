@@ -12,7 +12,7 @@ use super::files::Root;
 
 /// The crate of the default allocator.
 pub const ALLOCATOR: &str = "urustc_allocator";
-/// The crate of the functions that macOS lacks.
+/// The crate of the functions of `f128` that some C libraries lack.
 pub const MATHEMATICS: &str = "urustc_mathematics";
 
 /// The disambiguator of `core`.
@@ -61,10 +61,12 @@ enum Part {
     /// The unwinding set, or the only one of a platform where programs abort.
     /// (Tests are programs that unwind where they can.)
     Whole,
-    /// Every set of Linux, of WASI, or of macOS.
+    /// Every set of Linux, of WASI, or of Windows.
     Linux,
     Wasi,
-    MacOS,
+    Windows,
+    /// Every set of a platform with the crate [`MATHEMATICS`].
+    Mathematics,
     /// Every set but Linux's.
     Others,
 }
@@ -94,7 +96,7 @@ const LIBC: Library = Library {
 };
 
 /// Every library, `core` first.
-static LIBRARIES: [Library; 25] = {
+static LIBRARIES: [Library; 26] = {
     use Edition::{E2015, E2018, E2021, E2024};
     [
         library("core", E2024, "core/src/lib.rs"),
@@ -185,6 +187,10 @@ static LIBRARIES: [Library; 25] = {
         },
         library("std_detect", E2024, "std_detect/src/lib.rs"),
         Library {
+            part: Part::Windows,
+            ..library("windows_link", E2024, "windows_link/src/lib.rs")
+        },
+        Library {
             options: &["backtrace_in_libstd"],
             arch: Some("STD_ENV_ARCH"),
             ..library("std", E2024, "std/src/lib.rs")
@@ -217,7 +223,7 @@ static LIBRARIES: [Library; 25] = {
         },
         own(ALLOCATOR, || urc_runtime::rust_allocator::SOURCE.to_owned()),
         Library {
-            part: Part::MacOS,
+            part: Part::Mathematics,
             ..own(MATHEMATICS, || urc_runtime::RUST_MATHEMATICS.to_owned())
         },
     ]
@@ -228,6 +234,12 @@ fn server() -> String {
     let server = urc_runtime::RUST_MACRO_SERVER;
     let reads = urc_runtime::RUST_MACRO_READS;
     format!("{server}\nmod wire {{\n{WIRE}\n}}\nmod reads {{\n{reads}\n}}\n")
+}
+
+/// Whether the C library of `platform` lacks the functions of `f128`, which
+/// the libraries name in code that each program has.
+pub fn lacks_mathematics(platform: Platform) -> bool {
+    platform.is_macos() || platform.is_windows()
 }
 
 /// Whether each of `platform`'s sets unwinds.
@@ -247,7 +259,8 @@ pub fn set(platform: Platform, unwind: bool) -> impl Iterator<Item = &'static Li
         Part::Linux => platform.is_linux(),
         Part::Others => !platform.is_linux(),
         Part::Wasi => platform == Platform::Wasm32Wasi,
-        Part::MacOS => platform.is_macos(),
+        Part::Windows => platform.is_windows(),
+        Part::Mathematics => lacks_mathematics(platform),
     })
 }
 

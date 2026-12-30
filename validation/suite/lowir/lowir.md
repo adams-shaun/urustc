@@ -70,6 +70,7 @@ target wasm32 1
 ```
 
 Version 1 names `linux` (x86-64 Linux), `macos` (x86-64 Darwin),
+`windows` (x86-64 Windows with MinGW's C library),
 `aarch64` (little-endian Armv8-A Linux), `arm64_macos` (Apple Silicon macOS 11), `wasm32`
 (freestanding wasm32), `wasi` (wasm32 WASI Preview 1), or `emscripten`
 (the wasm32 Emscripten SDK ABI). The Emscripten profile aligns binary128
@@ -644,7 +645,7 @@ expression. Native x86 boundaries do not support this convention.
 
 `convention=win64` states the C calling convention of 64-bit Windows in place
 of the target's own; omission has no explicit spelling. It requires an x86-64
-target of any system. An argument's position, a hidden result address included,
+target of any system, and is that of the target `windows` anyway. An argument's position, a hidden result address included,
 selects its register: `rcx`, `rdx`, `r8` or `r9`, or `xmm0` to `xmm3` for `f32`
 and `f64`. A variadic `f64` is in both registers of its position. Later arguments
 are on the stack, above 32 bytes that the caller leaves for the callee's use. A
@@ -1949,7 +1950,9 @@ allocate an object or report the current dynamic stack position. Inlining
 uses the containing activation's frame. The first pointer-sized word is the
 saved caller frame pointer. PA30 lowers `__builtin_frame_address` through this
 operation and ordinary pointer loads for a constant nonzero ancestor level;
-such walks require the caller chain to retain valid frame pointers.
+such walks require the caller chain to retain valid frame pointers. On `windows`
+no function needs a frame pointer. The result is the address just below the
+return address, and nothing is promised about what is there.
 
 ### Variadic Argument Access
 
