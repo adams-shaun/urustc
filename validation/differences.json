@@ -346,8 +346,22 @@
     "test": "lowir-optimization/tests/o3/694-thread-tag-tests-past-chained-joins.t",
     "path": "lowir-optimization/tests/regression/o3/500-vectorize-lane-cells.ref",
     "before": "24471edc7e7c45c430c82f7c2c1186a604a376b1",
-    "after": "939896fb1b9d1c448caffd75aca1aaae2e564438",
-    "reason": "At O3 jump threading runs again after the loop passes. The wide-loop entry test is reached only on the true edge of the rotated loop guard, so the guard is no longer anded into it and the entry branches on the width compare alone."
+    "after": "87ae67da8a3d8ec9416b2fafcab45f9f91c6ada7",
+    "reason": "At O3 jump threading runs again after the loop passes. The wide-loop entry test is reached only on the true edge of the rotated loop guard, so the guard is no longer anded into it and the entry branches on the width compare alone. The remainders by eight and by two are masks."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o2/824-a-remainder-that-is-a-mask.t",
+    "path": "lowir-optimization/tests/regression/o1/400-power-of-two-remainder-keeps-its-mask.ref",
+    "before": "93408c8373bb4993451080f3d410406b01e6634a",
+    "after": "736024c2e95bfab0d2306ac9e72781387dadc8ec",
+    "reason": "An unsigned remainder by a power of two is written as the mask that it is. The remainder by ten is as before."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o2/824-a-remainder-that-is-a-mask.t",
+    "path": "lowir-optimization/tests/regression/driver/o3/500-source-lane-cells.ref",
+    "before": "122a3e5c7e88e75d176f7b6b037df86b0869eb40",
+    "after": "a4c15532192aec4459aad8c23cc43fb18d3a2f79",
+    "reason": "The remainders by powers of two that pick the lane are masks. The loops, their loads and their stores are the same."
   },
   {
     "test": "lowir-optimization/tests/o3/694-thread-tag-tests-past-chained-joins.t",

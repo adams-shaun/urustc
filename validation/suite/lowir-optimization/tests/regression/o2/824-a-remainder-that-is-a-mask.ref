@@ -1,0 +1,20 @@
+function @place(%hash : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %odd = binary and i64 %hash, 21
+    return i64 %odd
+}
+function @digit(%n : i32) -> i32 [no_inline=yes] {
+  block ^entry:
+    %d = binary umod i32 %n, 10
+    return i32 %d
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %a = call i64 @place(-1)
+    %b = call i32 @digit(-1)
+    %t3 = cmp eq i64 %a, 21
+    %x = select i32 %t3, 0, 1
+    %t5 = cmp eq i32 %b, 5
+    %y = select i32 %t5, %x, 2
+    return i32 %y
+}

@@ -65,7 +65,7 @@ function @digest(%data : ptr, %n : i64, %init : ptr, %out : ptr) -> void [no_inl
 
   block ^body:
     %i = phi i64 [^loop_preheader_4: %t42, ^body: %next]
-    %r = binary umod i64 %i, 8
+    %r = binary and i64 %i, 7
     %k = convert trunc u32 i64 %r
     %e = index u32 %h, %k
     %old = load typed u32 %e
@@ -259,7 +259,7 @@ function @offset(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] {
 
   block ^body:
     %i = phi i64 [^loop_preheader_5: %t30, ^body: %next]
-    %r = binary umod i64 %i, 8
+    %r = binary and i64 %i, 7
     %e = index u32 %h, %r
     %old = load typed u32 %e
     %p = index u8 %data, %i
@@ -287,7 +287,7 @@ function @escaped(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] {
 
   block ^unrolled_1:
     %t3 = phi i64 [^unrolled_1: %t19, ^entry: 0]
-    %t4 = binary umod i64 %t3, 8
+    %t4 = binary and i64 %t3, 7
     %t5 = index u32 %h, %t4
     %t6 = load typed u32 %t5
     %t7 = index u8 %data, %t3
@@ -296,7 +296,7 @@ function @escaped(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] {
     %t10 = binary add u32 %t6, %t9
     store typed u32 %t10, %t5
     %t11 = binary add i64 %t3, 1
-    %t12 = binary umod i64 %t11, 8
+    %t12 = binary and i64 %t11, 7
     %t13 = index u32 %h, %t12
     %t14 = load typed u32 %t13
     %t15 = index u8 %t7, 1
@@ -318,7 +318,7 @@ function @escaped(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] {
 
   block ^body:
     %i = phi i64 [^wide_tail_3: %t22, ^body: %next]
-    %r = binary umod i64 %i, 8
+    %r = binary and i64 %i, 7
     %e = index u32 %h, %r
     %old = load typed u32 %e
     %p = index u8 %data, %i
@@ -345,7 +345,7 @@ function @also_read(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] {
 
   block ^unrolled_1:
     %t3 = phi i64 [^unrolled_1: %t23, ^entry: 0]
-    %t4 = binary umod i64 %t3, 8
+    %t4 = binary and i64 %t3, 7
     %t5 = index u32 %h, %t4
     %t6 = load typed u32 %t5
     %t7 = load typed u32 %h
@@ -356,7 +356,7 @@ function @also_read(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] {
     %t12 = binary xor u32 %t7, %t11
     store typed u32 %t12, %t5
     %t13 = binary add i64 %t3, 1
-    %t14 = binary umod i64 %t13, 8
+    %t14 = binary and i64 %t13, 7
     %t15 = index u32 %h, %t14
     %t16 = load typed u32 %t15
     %t17 = load typed u32 %h
@@ -380,7 +380,7 @@ function @also_read(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] {
 
   block ^body:
     %i = phi i64 [^wide_tail_3: %t26, ^body: %next]
-    %r = binary umod i64 %i, 8
+    %r = binary and i64 %i, 7
     %e = index u32 %h, %r
     %old = load typed u32 %e
     %first = load typed u32 %h
@@ -418,7 +418,7 @@ function @misaligned(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] 
 
   block ^unrolled_3:
     %t6 = phi i64 [^loop_preheader_2: 1, ^unrolled_3: %t22]
-    %t7 = binary umod i64 %t6, 8
+    %t7 = binary and i64 %t6, 7
     %t8 = index u32 %h, %t7
     %t9 = load typed u32 %t8
     %t10 = index u8 %data, %t6
@@ -427,7 +427,7 @@ function @misaligned(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] 
     %t13 = binary add u32 %t9, %t12
     store typed u32 %t13, %t8
     %t14 = binary add i64 %t6, 1
-    %t15 = binary umod i64 %t14, 8
+    %t15 = binary and i64 %t14, 7
     %t16 = index u32 %h, %t15
     %t17 = load typed u32 %t16
     %t18 = index u8 %t10, 1
@@ -449,7 +449,7 @@ function @misaligned(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] 
 
   block ^body:
     %i = phi i64 [^wide_tail_5: %t25, ^body: %next]
-    %r = binary umod i64 %i, 8
+    %r = binary and i64 %i, 7
     %e = index u32 %h, %r
     %old = load typed u32 %e
     %p = index u8 %data, %i
@@ -476,7 +476,7 @@ function @pair(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] {
 
   block ^unrolled_1:
     %t3 = phi i64 [^unrolled_1: %t19, ^entry: 0]
-    %t4 = binary umod i64 %t3, 2
+    %t4 = binary and i64 %t3, 1
     %t5 = index u32 %h, %t4
     %t6 = load typed u32 %t5
     %t7 = index u8 %data, %t3
@@ -485,7 +485,7 @@ function @pair(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] {
     %t10 = binary add u32 %t6, %t9
     store typed u32 %t10, %t5
     %t11 = binary add i64 %t3, 1
-    %t12 = binary umod i64 %t11, 2
+    %t12 = binary and i64 %t11, 1
     %t13 = index u32 %h, %t12
     %t14 = load typed u32 %t13
     %t15 = index u8 %t7, 1
@@ -507,7 +507,7 @@ function @pair(%data : ptr, %n : i64, %out : ptr) -> void [no_inline=yes] {
 
   block ^body:
     %i = phi i64 [^wide_tail_3: %t22, ^body: %next]
-    %r = binary umod i64 %i, 2
+    %r = binary and i64 %i, 1
     %e = index u32 %h, %r
     %old = load typed u32 %e
     %p = index u8 %data, %i

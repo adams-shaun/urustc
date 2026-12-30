@@ -308,7 +308,8 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             bits: Literal { low: 0, high: 0 },
         };
         let mut bits = c.bits;
-        if (op != BinaryOp::Div && op != BinaryOp::Mod)
+        let unsigned = op == BinaryOp::UMod;
+        if (!unsigned && op != BinaryOp::Div && op != BinaryOp::Mod)
             || !self.constant(inst.ops[1], inst.r#type, &mut c)
             || !integer_bits(inst.r#type, &c, &mut bits)
             || bits.high != 0
@@ -318,11 +319,12 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             return Ok(false);
         }
         let sign = 1u64 << (8 * storage_bytes(inst.r#type) - 1);
-        if bits.low >= sign
-            || (self.possible_bits(inst.ops[0], inst.r#type, 0) & sign != 0 && {
-                let value = self.resolve(inst.ops[0]);
-                !tested_not_negative(self.c, self.current_block, value)
-            })
+        if !unsigned
+            && (bits.low >= sign
+                || self.possible_bits(inst.ops[0], inst.r#type, 0) & sign != 0 && {
+                    let value = self.resolve(inst.ops[0]);
+                    !tested_not_negative(self.c, self.current_block, value)
+                })
         {
             return Ok(false);
         }

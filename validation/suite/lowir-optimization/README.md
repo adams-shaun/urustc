@@ -1590,6 +1590,9 @@ is accessed only through disjoint sub-ranges alongside a `CopyObject` sub-range.
 Split the slot into its disjoint components so scalar fields promote to
 registers and exact-size sub-object slots coalesce through move sharing.
 
+An unsigned remainder by a power of two is a mask. Write it as one, for the other
+rules know masks (`824-a-remainder-that-is-a-mask`, `tests/regression/o2`).
+
 In `763-counters-end-with-their-loop` (`tests/regression/o3`), a loop moves on a
 position that the code around it uses too. An engine for WebAssembly gives the
 values that phis join one place, which can be in memory in a large function.

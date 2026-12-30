@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+none(binary umod) in @place
+count(binary and) == 1 in @place
+count(binary umod) == 1 in @digit

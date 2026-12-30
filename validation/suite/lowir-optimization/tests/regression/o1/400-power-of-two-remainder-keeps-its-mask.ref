@@ -2,7 +2,7 @@ function @word_and_bit(%i : u32, %word : ptr) -> u32 [binding=strong, no_inline=
   block ^entry:
     %q = binary udiv u32 %i, 64
     store u32 %q, %word
-    %r = binary umod u32 %i, 64
+    %r = binary and u32 %i, 63
     return u32 %r
 }
 function @by_ten(%i : u32, %tens : ptr) -> u32 [binding=strong, no_inline=yes] {

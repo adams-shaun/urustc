@@ -91,7 +91,7 @@ function @digest(%n : i64) -> u32 [binding=internal, object=_ZL6digestm, no_inli
 
   block ^for_body_6:
     %t42 = phi i64 [^for_body_6: %t56, ^loop_preheader_5: %t41]
-    %t43 = binary umod i64 %t42, 8
+    %t43 = binary and i64 %t42, 7
     %t44 = index inbounds u32 [projection=array_element] %t1, %t43
     %t45 = load typed u32 %t44
     %t46 = binary shl u32 %t45, 5

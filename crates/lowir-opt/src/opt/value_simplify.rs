@@ -1253,7 +1253,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                                     crate::compat::cpp_try!(self.unsigned_division(id))
                                         || crate::compat::cpp_try!(self.even_product_halved(id))
                                 }
-                                BinaryOp::Mod => {
+                                BinaryOp::Mod | BinaryOp::UMod => {
                                     crate::compat::cpp_try!(self.unsigned_division(id))
                                 }
                                 _ => false,
