@@ -6,21 +6,21 @@ urustc links modules itself. rustc uses `LLD 23.1.8 (/checkout/src/llvm-project/
 
 | Against rustc | Speed ↑ |
 | --- | ---: |
-| Compiling at `-O3` | 2.13× |
+| Compiling at `-O3` | 2.12× |
 | Generated code at `-O3` | 1.06× |
 
 Speed is rustc’s time divided by urustc’s; higher is better. It is CPU time, except where the row says elapsed time.
 
 ## Change since the last published result
 
-Against `766be12ee` on AMD EPYC 9V45 96-Core Processor. Advisory: hosted CPU times vary by several percent between runs.
+Against `b694319b6` on AMD EPYC 9V45 96-Core Processor. Advisory: hosted CPU times vary by several percent between runs.
 
 | Figure | Then | Now | Change |
 | --- | ---: | ---: | ---: |
-| Compiling at `-O3` | 2.127× | 2.126× | -0.0% |
-| Generated code at `-O3` | 1.047× | 1.061× | +1.3% |
-| Standard library, CPU s | 30.8 | 30.4 | -1.5% |
-| Build at `-O3`, CPU s | 177.6 | 173.0 | -2.6% |
+| Compiling at `-O3` | 2.126× | 2.124× | -0.1% |
+| Generated code at `-O3` | 1.061× | 1.064× | +0.3% |
+| Standard library, CPU s | 30.4 | 30.9 | +1.7% |
+| Build at `-O3`, CPU s | 173.0 | 172.4 | -0.3% |
 
 The workload is the clean build of `urustc.wasm`, the compiler as a module for WASI (`tools/wasm.sh urustc`): no dependencies from outside the workspace, one codegen unit, no LTO. `-O0` is not measured: there rustc needs more memory for one crate than the hosts have.
 
@@ -28,11 +28,11 @@ The workload is the clean build of `urustc.wasm`, the compiler as a module for W
 
 | Build | rustc (CPU s) | urustc (CPU s) | CPU speed ↑ | rustc (elapsed s) | urustc (elapsed s) | Elapsed speed ↑ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `-O3` | 367.8 | 173.0 | 2.13× | 228.1 | 51.8 | 4.40× |
+| `-O3` | 366.2 | 172.4 | 2.12× | 229.3 | 51.0 | 4.50× |
 
 CPU seconds are those of Cargo and every process that it starts, the linker included. The compilers alternate in ABBA/BAAB blocks, and repeated builds by urustc must be identical.
 
-urustc also builds its standard library for each target once per installation, here for this computer: 30.4 CPU s, 9.4 s elapsed. The table does not include that. rustc’s arrives compiled.
+urustc also builds its standard library for each target once per installation, here for this computer: 30.9 CPU s, 9.4 s elapsed. The table does not include that. rustc’s arrives compiled.
 
 ## The generated compiler
 
@@ -40,12 +40,12 @@ Both modules of the builds at `-O3`, that of rustc and that of urustc, build `ur
 
 | Block | rustc-built urustc (s) | Self-built urustc (s) | Self-built speed ↑ |
 | ---: | ---: | ---: | ---: |
-| 1 | 197.358 | 187.004 | 1.06× |
-| 2 | 203.104 | 190.460 | 1.07× |
+| 1 | 196.398 | 184.918 | 1.06× |
+| 2 | 198.611 | 186.358 | 1.07× |
 
 Each block averages its two observations per compiler. The badge uses the median block ratio; calibration and every observation are retained in the raw results.
 
-rustc-built A/A CPU ratio: 0.995. A/A variation limits conclusions about small differences.
+rustc-built A/A CPU ratio: 1.027. A/A variation limits conclusions about small differences.
 
 
-[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52801906385) · [Results](results.json)
+[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52804612523) · [Results](results.json)
