@@ -1098,13 +1098,6 @@ impl<'p, 'a, 'u> UnitLowering<'p, 'a, 'u> {
                 out,
             )));
         }
-        // The binary64 host cannot provide an x87 value at its own precision.
-        #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
-        if IsFloating(target)
-            && crate::compat::cpp_try!(self.storage_type(target)).kind() == TypeKind::F80
-        {
-            return Ok(false);
-        }
         if value.kind == StaticValueKind::Soft {
             return Ok(from.is_some_and(|from| {
                 SoftFloatOf(from) != SoftFloat::None
@@ -1340,11 +1333,6 @@ impl<'p, 'a, 'u> UnitLowering<'p, 'a, 'u> {
             if let Some(checked) = checked {
                 return self.static_c_value(&checked.to_draft(), out, expression.location);
             }
-        }
-        #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
-        if IsFloating(ty) && crate::compat::cpp_try!(self.storage_type(ty)).kind() == TypeKind::F80
-        {
-            return Ok(false);
         }
         if (ty.kind == SemanticKind::Array || ty.kind == SemanticKind::Function)
             && facts.category() != super::super::expression_facts_h::ValueCategory::PRValue

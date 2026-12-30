@@ -27,7 +27,6 @@ pub fn scan_long_double(text: &CStr) -> (LongDouble, usize) {
 
 pub fn format_extended(buffer: &mut [u8; 64], value: LongDouble, format: ExtendedFormat) -> usize {
     let format = match format {
-        ExtendedFormat::Hex => c"%La",
         ExtendedFormat::Decimal20 => c"%.20Lg",
         ExtendedFormat::Decimal21 => c"%.21Lg",
     };

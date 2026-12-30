@@ -6,8 +6,7 @@
 use std::ffi::{CStr, c_char, c_int};
 
 // SAFETY: These are the host libc strtof/strtod declarations, with their exact
-// C ABI, alongside ldexp for two copied scalars. strtold is a symbol-only
-// declaration used by assembly, never called
+// C ABI. strtold is a symbol-only declaration used by assembly, never called
 // through a Rust signature (which cannot represent its x87 return type).
 #[cfg(not(target_os = "wasi"))]
 unsafe extern "C" {
@@ -16,9 +15,6 @@ unsafe extern "C" {
     fn strtof(text: *const c_char, end: *mut *mut c_char) -> f32;
     #[cfg_attr(windows, link_name = "__mingw_strtod")]
     fn strtod(text: *const c_char, end: *mut *mut c_char) -> f64;
-    #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
-    fn frexp(value: f64, exponent: *mut c_int) -> f64;
-    fn ldexp(value: f64, exponent: c_int) -> f64;
     #[cfg(all(target_arch = "x86_64", not(windows)))]
     #[link_name = "strtold"]
     fn strtold_symbol();
@@ -67,9 +63,9 @@ pub fn scan_long_double(text: &CStr) -> [u8; 10] {
     value
 }
 
-// The binary64 host representation uses the same libc scalar ABI but also
-// consumes the stopping position. Keep the source's null end initialization,
-// synchronous pointer update, and byte distance exactly.
+// These use the same libc scalar ABI but also consume the stopping position.
+// Keep the source's null end initialization, synchronous pointer update, and
+// byte distance exactly.
 #[cfg(not(target_os = "wasi"))]
 #[inline]
 pub fn scan_float_with_end(text: &CStr) -> (f32, usize) {
@@ -90,53 +86,11 @@ pub fn scan_double_with_end(text: &CStr) -> (f64, usize) {
     (value, end.addr() - text.as_ptr().addr())
 }
 
-#[cfg(not(target_os = "wasi"))]
-#[inline]
-pub fn scale_double(value: f64, exponent: c_int) -> f64 {
-    // SAFETY: these copied scalars and the result have libc's double/int ABI.
-    unsafe { ldexp(value, exponent) }
-}
-
-#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
-pub fn split_double(value: f64, exponent: &mut i32) -> f64 {
-    // SAFETY: frexp writes a single C int to the exclusive output and keeps no pointer.
-    unsafe { frexp(value, exponent) }
-}
-
-#[cfg(not(target_os = "wasi"))]
+/// The most digits of a decimal `long double`: `%.20Lg` or `%.21Lg`.
 #[derive(Clone, Copy)]
-pub enum DoubleFormat {
-    Hex,
+pub enum ExtendedFormat {
     Decimal20,
     Decimal21,
-}
-
-#[cfg(not(target_os = "wasi"))]
-#[inline]
-pub fn format_double(buffer: &mut [u8; 64], value: f64, format: DoubleFormat) -> usize {
-    let length = match format {
-        DoubleFormat::Hex => crate::stdio::hexfloat(buffer, value),
-        DoubleFormat::Decimal20 | DoubleFormat::Decimal21 => {
-            let format = if matches!(format, DoubleFormat::Decimal20) {
-                c"%.20g"
-            } else {
-                c"%.21g"
-            };
-            // SAFETY: the static format takes a double and the supplied
-            // bound covers the disjoint writable array. Neither pointer
-            // is retained by the call.
-            unsafe {
-                crate::stdio::snprintf(
-                    buffer.as_mut_ptr().cast(),
-                    buffer.len(),
-                    format.as_ptr(),
-                    value,
-                )
-            }
-        }
-    };
-    assert!(length >= 0 && (length as usize) < buffer.len());
-    length as usize
 }
 
 #[cfg(not(target_os = "wasi"))]
@@ -412,12 +366,7 @@ pub mod wasi {
         }
     }
 
-    #[derive(Clone, Copy)]
-    pub enum ExtendedFormat {
-        Hex,
-        Decimal20,
-        Decimal21,
-    }
+    pub use super::ExtendedFormat;
 
     #[inline]
     pub fn scan_float_value(text: &CStr) -> (f32, usize) {
@@ -454,7 +403,6 @@ pub mod wasi {
         format: ExtendedFormat,
     ) -> usize {
         let format = match format {
-            ExtendedFormat::Hex => c"%La",
             ExtendedFormat::Decimal20 => c"%.20Lg",
             ExtendedFormat::Decimal21 => c"%.21Lg",
         };
@@ -465,22 +413,6 @@ pub mod wasi {
                 buffer.as_mut_ptr(),
                 buffer.len(),
                 format.as_ptr(),
-                std::ptr::from_ref(&value).cast(),
-            )
-        };
-        assert!(length >= 0 && (length as usize) < buffer.len());
-        length as usize
-    }
-
-    #[inline]
-    pub fn format_double_hex(buffer: &mut [u8; 64], value: f64) -> usize {
-        // SAFETY: The argument area contains one naturally aligned IEEE double.
-        // The static format reads just that value. Output is bounded and disjoint.
-        let length = unsafe {
-            snprintf_words(
-                buffer.as_mut_ptr(),
-                buffer.len(),
-                c"%a".as_ptr(),
                 std::ptr::from_ref(&value).cast(),
             )
         };

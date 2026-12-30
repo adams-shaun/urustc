@@ -220,16 +220,7 @@ pub fn scan_double_value(text: &CStr) -> (f64, usize) {
     crate::host_float::scan_double_with_end(text)
 }
 
-#[derive(Clone, Copy)]
-pub enum ExtendedFormat {
-    Hex,
-    Decimal20,
-    Decimal21,
-}
-
-pub fn format_double_hex(buffer: &mut [u8; 64], value: f64) -> usize {
-    crate::host_float::format_double(buffer, value, crate::host_float::DoubleFormat::Hex)
-}
+pub use crate::host_float::ExtendedFormat;
 
 pub fn format_payload(buffer: &mut [u8; 24], value: u64) -> usize {
     crate::host_float::format_payload(buffer, value)

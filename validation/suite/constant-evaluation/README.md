@@ -248,6 +248,12 @@ surface inherited from PA15, including:
 
 Floating constant evaluation uses the target precision of each operation:
 binary32 for `float`, binary64 for `double`, and x87 extended for `long double`.
+A constant does not depend on the floating types of the computer that compiles it. An integer
+[is rounded once](tests/general/200-integer-to-float-rounds-once.t), and a `long double`
+[has 64 bits](tests/general/200-long-double-constants-have-64-bits.t) and the range of x87 even
+if the compiler's own is a double. Such a host computes with these bits in software.
+[The smallest values](tests/general/200-smallest-floating-constants.t) have fewer bits, and
+LowIR spells them alike on every host: `0x0.0000000000001p-1022`.
 Static initialization and runtime arithmetic use the same precision, as defined
 for their LowIR types in [the LowIR contract](../lowir/lowir.md).
 

@@ -774,14 +774,8 @@ fn float_input_accepts_text_as_specified() {
             .extract_long_double()
             .map(|value| value.words())
     };
-    // The largest number: `long double` is no more than `double` on Arm Macs.
-    let (digits, exponent) = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        (u64::MAX << 11, 0x43fe)
-    } else {
-        (u64::MAX, 0x7ffe)
-    };
-    assert_eq!(long(b"1e5000"), Some((digits, exponent)));
-    assert_eq!(long(b"-1e5000"), Some((digits, exponent | 0x8000)));
+    assert_eq!(long(b"1e5000"), Some((u64::MAX, 0x7ffe)));
+    assert_eq!(long(b"-1e5000"), Some((u64::MAX, 0xfffe)));
     assert_eq!(long(b"2.5"), Some((0xa000_0000_0000_0000, 0x4000)));
     assert_eq!(long(b"-1"), Some((1 << 63, 0xbfff)));
     assert_eq!(long(b"1e"), Some((0, 0)));
@@ -902,6 +896,15 @@ fn float_input_matches_the_c_library_on_generated_text() {
 #[test]
 #[cfg_attr(miri, ignore)]
 fn float_input_requests() {
+    // An Arm Mac reads a long double in software, which also requests memory
+    // for its large numbers. Those have the alignment of their digits.
+    let copies = |events: Vec<Event>| -> Vec<Event> {
+        let software = cfg!(all(target_vendor = "apple", target_arch = "aarch64"));
+        let copy = |event: &Event| matches!(event, Request(_, 1) | Release(_, 1) | Refused(_, 1));
+        (events.into_iter())
+            .filter(|event| !software || copy(event))
+            .collect()
+    };
     let (input, events) = watch(&[], || FloatInput::new(b"123456789012345").unwrap());
     assert_eq!(events, []);
     let mut input = input;
@@ -912,13 +915,13 @@ fn float_input_requests() {
     // Long double makes one terminated copy of the accepted text.
     let (value, events) = watch(&[], || input.extract_long_double());
     assert!(value.is_some());
-    assert_eq!(events, []);
+    assert_eq!(copies(events), []);
 
     let (input, events) = watch(&[], || FloatInput::new(b"1234567890123456").unwrap());
     assert_eq!(events, [Request(17, 1)]);
     let mut input = input;
     let (_, events) = watch(&[], || input.extract_long_double());
-    assert_eq!(events, [Request(17, 1), Release(17, 1)]);
+    assert_eq!(copies(events), [Request(17, 1), Release(17, 1)]);
     let (value, events) = watch(&[0], || input.extract_long_double());
     assert!(value.is_none());
     assert_eq!(events, [Refused(17, 1)]);
@@ -946,7 +949,7 @@ fn float_input_requests() {
         value.map(|value| value.words()),
         Some((0xc800_0000_0000_0000, 0x4003))
     );
-    assert_eq!(events, [Request(83, 1), Release(83, 1)]);
+    assert_eq!(copies(events), [Request(83, 1), Release(83, 1)]);
 }
 
 // ---------------------------------------------------------------- FileOutput

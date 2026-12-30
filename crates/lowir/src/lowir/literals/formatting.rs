@@ -1,6 +1,6 @@
 #[cfg(any(target_os = "wasi", all(target_arch = "aarch64", target_os = "linux")))]
 use super::extended_float_h::{IntegerExtended80, RoundExtended80};
-use super::interchange_float_h::{RoundInterchangeValue, ScanInterchangeValue, kExtended80};
+use super::interchange_float_h::{ScanInterchangeValue, kExtended80};
 use super::lowir_instruction_h::Literal;
 use super::lowir_literals_h::SpecialFloat;
 use super::lowir_types_h::{TypeKind, float_rank, integer_bits};
@@ -399,19 +399,6 @@ pub fn integer_as_float(
     if negative {
         negate(&mut magnitude);
     }
-    if LongDouble::PRECISION == 53 && kind == TypeKind::F80 {
-        let mut result = Literal { low: 0, high: 0 };
-        crate::compat::cpp_try!(RoundInterchangeValue(
-            negative || (negative_zero && magnitude.low == 0 && magnitude.high == 0),
-            magnitude.low,
-            magnitude.high,
-            0,
-            &kExtended80,
-            &mut result.low,
-            &mut result.high,
-        ));
-        return Ok(result);
-    }
     #[cfg(any(target_os = "wasi", all(target_arch = "aarch64", target_os = "linux")))]
     let mut value = LongDouble::from_bits(crate::compat::cpp_try!(IntegerExtended80(
         magnitude.low,
@@ -419,22 +406,41 @@ pub fn integer_as_float(
         false
     )));
     #[cfg(not(any(target_os = "wasi", all(target_arch = "aarch64", target_os = "linux"))))]
-    let mut value = if LongDouble::PRECISION == 53 {
-        let integer = (u128::from(magnitude.high) << 64) | u128::from(magnitude.low);
-        if kind == TypeKind::F32 {
-            LongDouble::from_float(integer as f32)
-        } else {
-            LongDouble::from_double(integer as f64)
-        }
-    } else {
-        LongDouble::from_unsigned(magnitude.high)
-            .mul_extended(LongDouble::TWO_TO_64)
-            .add_extended(LongDouble::from_unsigned(magnitude.low))
-    };
+    let mut value = LongDouble::from_unsigned(magnitude.high)
+        .mul_extended(LongDouble::TWO_TO_64)
+        .add_extended(LongDouble::from_unsigned(magnitude.low));
     if negative || (negative_zero && value.compare(LongDouble::ZERO) == Some(Ordering::Equal)) {
         value = value.negated();
     }
     float_literal(kind, value)
+}
+
+/// A subnormal value as the C library of Linux writes it with `%a` or `%La`.
+/// Others choose another first digit, and LowIR must not depend on the host.
+fn write_subnormal(buffer: &mut [u8; 64], kind: TypeKind, bits: &Literal, negative: bool) -> usize {
+    use std::io::Write;
+
+    // The first digit, the others in the high bits, and the exponent of two.
+    let (first, others, exponent) = match kind {
+        TypeKind::F80 => (bits.low >> 60, bits.low << 4, -16385),
+        TypeKind::F64 => (0, bits.low << 12, -1022),
+        // A float is promoted to double, and that is normal.
+        _ => {
+            let double = f64::from(f32::from_bits(bits.low as u32)).abs().to_bits();
+            (1, double << 12, (double >> 52) as i32 - 1023)
+        }
+    };
+    let mut text = &mut buffer[..];
+    let sign = if negative { "-" } else { "" };
+    write!(text, "{sign}0x{first}.{others:016x}").unwrap();
+    let mut length = 64 - text.len();
+    while buffer[length - 1] == b'0' {
+        length -= 1;
+    }
+    length -= usize::from(buffer[length - 1] == b'.');
+    let mut text = &mut buffer[length..];
+    write!(text, "p{exponent:+}").unwrap();
+    64 - text.len()
 }
 
 pub fn append_integer_literal(
@@ -541,28 +547,6 @@ pub fn append_float_literal(
         return Ok(());
     }
     let mut buffer = [0u8; 64];
-    if LongDouble::PRECISION == 53 && kind == TypeKind::F80 {
-        use std::io::Write;
-
-        let biased = (bits.high & 0x7fff) as i32;
-        let exponent = if bits.low == 0 {
-            0
-        } else {
-            (if biased != 0 { biased } else { 1 }) - 16383 - 3
-        };
-        let mut output = &mut buffer[..];
-        write!(
-            output,
-            "{}0x{:x}.{:015x}p{}L",
-            if negative { "-" } else { "" },
-            bits.low >> 60,
-            bits.low & ((1u64 << 60) - 1),
-            exponent,
-        )
-        .unwrap();
-        let length = 64 - output.len();
-        return out.append(&buffer[..length]);
-    }
     let value = crate::compat::cpp_try!(float_value(kind, bits));
     let mut length;
     if value.compare(LongDouble::ZERO) != Some(Ordering::Equal)
@@ -574,38 +558,10 @@ pub fn append_float_literal(
             LongDouble::MIN_POSITIVE
         }) == Some(Ordering::Less)
     {
-        #[cfg(any(target_os = "wasi", all(target_arch = "aarch64", target_os = "linux")))]
-        if kind == TypeKind::F80 {
-            use std::io::Write;
-
-            let mut digits = [0; 16];
-            write!(&mut digits[..], "{:016x}", bits.low).unwrap();
-            let mut count = 16;
-            while count > 1 && digits[count - 1] == b'0' {
-                count -= 1;
-            }
-            let mut output = &mut buffer[..];
-            write!(
-                output,
-                "{}0x{}{}{}p-16385L",
-                if negative { "-" } else { "" },
-                char::from(digits[0]),
-                if count > 1 { "." } else { "" },
-                std::str::from_utf8(&digits[1..count]).unwrap(),
-            )
-            .unwrap();
-            length = 64 - output.len();
-            return out.append(&buffer[..length]);
-        }
-        length = if kind == TypeKind::F80 {
-            long_double::format_extended(&mut buffer, value, ExtendedFormat::Hex)
-        } else {
-            long_double::format_double_hex(&mut buffer, value.to_double())
-        };
+        length = write_subnormal(&mut buffer, kind, bits, negative);
     } else {
         length = long_double::format_extended(&mut buffer, value, ExtendedFormat::Decimal20);
-        if LongDouble::PRECISION != 53
-            && kind == TypeKind::F80
+        if kind == TypeKind::F80
             && !crate::compat::cpp_try!(reads_back(
                 kind,
                 CStr::from_bytes_until_nul(&buffer).unwrap(),
