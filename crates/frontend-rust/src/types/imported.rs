@@ -203,6 +203,20 @@ impl Cx<'_> {
                 })
                 .map(|b| b.def),
         );
+        // Deferred private imported globs bind the same traits from their
+        // distinct imported source scopes.
+        for &source in &k.lazy_glob_sources {
+            demanded.extend(
+                k.each_binding(source)
+                    .filter(|b| {
+                        b.access == crate::names::PUBLIC
+                            && b.ns == crate::names::Ns::Type
+                            && k.imported.contains(b.def)
+                            && transported(b.def)
+                    })
+                    .map(|b| b.def),
+            );
+        }
         // So is one an underscore import or a glob of its unnamed public
         // re-export gives (`use narrow::prelude::*;`), if the crate
         // writes a member of its name.
@@ -2190,6 +2204,16 @@ impl Cx<'_> {
     /// [`super::Typed::imported_templates`]; whether it has one.
     pub(super) fn import_body(&mut self, def: u32) -> TResult<bool> {
         if self.out.template_of.contains_key(&def) {
+            return Ok(true);
+        }
+        if let Some(deferred) = &self.out.deferred_templates
+            && let Some(&src) = deferred.template_of.get(&def)
+        {
+            let at = self.out.imported_templates.len() as u32;
+            self.out.template_of.insert(def, at);
+            self.out
+                .imported_templates
+                .push(std::sync::Arc::clone(&deferred.templates[src as usize]));
             return Ok(true);
         }
         let Some((_, crate::metadata::BodyRef::Template, _)) = self.body_of_import(def) else {

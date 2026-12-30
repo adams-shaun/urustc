@@ -199,6 +199,46 @@ impl Cx<'_> {
                 at = k.binding_next[at as usize];
             }
         }
+        if k.has_lazy_globs(s)
+            && let Some(globs) = k.lazy_globs.get(&s)
+        {
+            let has_direct_type = (k.scopes[s as usize].ns_mask & (1u8 << (Ns::Type as u8))) != 0;
+            let multi = globs.len() > 1;
+            for g in globs {
+                let source = g.source;
+                if !self.lazy_glob_traits.contains_key(&source) {
+                    let mut list = Vec::new();
+                    for b in k.each_binding(source) {
+                        if b.ns == Ns::Type
+                            && b.access == crate::names::PUBLIC
+                            && !k.defs[b.def as usize].kind.is_local()
+                            && self.is_user_trait(b.def)
+                        {
+                            list.push((b.name, b.def));
+                        }
+                    }
+                    self.lazy_glob_traits.insert(source, list);
+                }
+                let traits = &self.lazy_glob_traits[&source];
+                for &(name, def) in traits {
+                    if has_direct_type
+                        && k.binding_index
+                            .get(&k.bindings, crate::names::binding_key(s, Ns::Type, name))
+                            .is_some()
+                    {
+                        continue;
+                    }
+                    if multi
+                        && !k
+                            .lazy_glob_binding(s, Ns::Type, name)
+                            .is_some_and(|b| b.def == def)
+                    {
+                        continue;
+                    }
+                    out.add(def);
+                }
+            }
+        }
         // A procedural macro's def-site traits and trait imports are in
         // scope for every method call, as rustc's `traits_in_module`
         // takes a module's traits without hygiene.

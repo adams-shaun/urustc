@@ -73,6 +73,7 @@ impl KeptBodies {
             coherence: &linter.coherence,
             inherits: (0..self.own).map(inherits).collect(),
             checks: !request.wrapping,
+            staged: linter.expanded.state.staged,
         };
         let hints = &linter.linkage.hints;
         let expected = |typed: &Typed, at: usize| {

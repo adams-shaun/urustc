@@ -327,8 +327,18 @@ pub fn resolve_imports_in(
     }
     k.disputed_uses.append(&mut w.disputed);
     for &(id, key) in &w.taken {
-        let at = k.binding_index.get(&k.bindings, key);
-        let ambiguous = at.is_some_and(|at| k.bindings[at as usize].ambiguous == Ambiguous::Yes);
+        let scope = (key >> 32) as u32;
+        let name = NameId(((key >> 3) & ((1 << 29) - 1)) as u32);
+        let ns = match key & 7 {
+            0 => Ns::Type,
+            1 => Ns::Value,
+            2 => Ns::Macro,
+            3 => Ns::Lifetime,
+            _ => Ns::Label,
+        };
+        let ambiguous = k
+            .binding(scope, ns, name)
+            .is_some_and(|b| b.ambiguous == Ambiguous::Yes);
         if ambiguous && w.errors[id as usize].is_none() {
             let import = k.imports[id as usize];
             w.errors[id as usize] = Some(NameError::new(import.file, import.offset, AMBIGUOUS));
@@ -840,6 +850,7 @@ fn import_from(
             // The `#[prelude_import]` binds nothing in the root: its
             // module becomes the source prelude.
             if id == k.prelude_import_of(import.module) {
+                materialize_lazy_globs(k, w, source);
                 match k.modules[import.module as usize].krate {
                     0 => k.source_prelude = source,
                     g => k.guests[g as usize - 1].source_prelude = source,
@@ -849,12 +860,31 @@ fn import_from(
             if import.site != NONE {
                 return def_site_glob(k, w, id, source);
             }
+            materialize_lazy_globs(k, w, source);
             w.glob_source[id as usize] = source;
             k.import_sources[id as usize] = (source, NameId(0));
             if k.imported.contains(container.def) {
                 k.imported_globs.push((id, container.def));
             }
             w.edges.entry(source).or_default().push((import.scope, id));
+            // A private glob of an immutable imported scope needs no eager
+            // copy into every importing module's binding table when nothing
+            // globs out of `import.scope`, no eager glob targets it, and it
+            // is not a crate's `#[prelude_import]` scope.
+            let is_source_prelude = k.source_prelude == import.scope
+                || k.guests.iter().any(|g| g.source_prelude == import.scope);
+            let can_defer = import.access != PUBLIC
+                && !is_source_prelude
+                && k.imported.contains(container.def)
+                && !w.into.contains_key(&source)
+                && !w.edges.contains_key(&import.scope)
+                && !w.into.contains_key(&import.scope);
+            if can_defer {
+                k.add_lazy_glob(import.scope, id, source, import.access);
+                wake(w, import.scope);
+                return Attempt::Done;
+            }
+            materialize_lazy_globs(k, w, import.scope);
             let into = w.into.entry(import.scope).or_default();
             let at = into.partition_point(|&glob| glob < id);
             into.insert(at, id);
@@ -955,7 +985,6 @@ fn lexical_for_import(
         let sc = k.scopes[scope as usize];
         let binding = k
             .binding(scope, ns, name)
-            .copied()
             .filter(|b| !b.member && !k.defs[b.def as usize].kind.is_local());
         match binding {
             Some(binding) => {
@@ -1044,7 +1073,7 @@ fn prelude_for_import(
         }
         let source_prelude = k.source_prelude_of(import.module);
         if source_prelude != NONE {
-            if let Some(binding) = k.binding(source_prelude, ns, name).copied() {
+            if let Some(binding) = k.binding(source_prelude, ns, name) {
                 return LexImport::Found(binding);
             }
             if let Some(blocker) = may_bind(w, source_prelude, name) {
@@ -1453,16 +1482,28 @@ fn bind_single(
     Attempt::Done
 }
 
+/// Materializes any deferred lazy globs of `scope` into `k.bindings` and
+/// `w.into` so eager glob merging or outgoing glob edges see all its bindings.
+fn materialize_lazy_globs(k: &mut Crate, w: &mut Worklist, scope: u32) {
+    if !k.has_lazy_globs(scope) {
+        return;
+    }
+    let globs = k.take_lazy_globs(scope);
+    for g in globs {
+        let into = w.into.entry(scope).or_default();
+        let at = into.partition_point(|&glob| glob < g.glob);
+        into.insert(at, g.glob);
+        let keys: Vec<(Ns, NameId)> = k.each_binding(g.source).map(|b| (b.ns, b.name)).collect();
+        for (ns, name) in keys {
+            merge(k, w, scope, ns, name, g.glob);
+        }
+    }
+}
+
 /// Whether two bindings' definitions are one item: `extern crate` items
 /// and imported re-exports of one crate all name its root module.
 fn same_item(k: &Crate, a: u32, b: u32) -> bool {
-    a == b || {
-        let crate_root = |def: u32| match k.defs.get(def as usize) {
-            Some(d) if matches!(d.kind, DefKind::ExternCrate | DefKind::Module) => Some(d.members),
-            _ => None,
-        };
-        crate_root(a).is_some_and(|scope| scope != NONE && Some(scope) == crate_root(b))
-    }
+    k.same_item(a, b)
 }
 
 /// Merges one glob's provision of `(ns, name)` into the glob binding of
@@ -1472,7 +1513,7 @@ fn same_item(k: &Crate, a: u32, b: u32) -> bool {
 /// when providers differ. A provider whose own binding changed, or one
 /// with a different definition, needs the full recompute.
 fn merge(k: &mut Crate, w: &mut Worklist, scope: u32, ns: Ns, name: NameId, glob: u32) {
-    let existing = k.binding(scope, ns, name).copied();
+    let existing = k.binding(scope, ns, name);
     if let Some(e) = existing {
         if e.origin != Origin::Glob {
             return;
@@ -1484,7 +1525,7 @@ fn merge(k: &mut Crate, w: &mut Worklist, scope: u32, ns: Ns, name: NameId, glob
         }
     }
     let source = w.glob_source[glob as usize];
-    let Some(b) = k.binding(source, ns, name).copied() else {
+    let Some(b) = k.binding(source, ns, name) else {
         return;
     };
     let module = k.scopes[scope as usize].module;
@@ -1529,7 +1570,7 @@ fn merge(k: &mut Crate, w: &mut Worklist, scope: u32, ns: Ns, name: NameId, glob
 /// Recomputes the glob binding of `(scope, ns, name)` from every glob
 /// edge into the scope.
 fn recompute(k: &mut Crate, w: &mut Worklist, scope: u32, ns: Ns, name: NameId) {
-    let existing = k.binding(scope, ns, name).copied();
+    let existing = k.binding(scope, ns, name);
     if existing.is_some_and(|e| e.origin != Origin::Glob) {
         return;
     }
@@ -1539,7 +1580,7 @@ fn recompute(k: &mut Crate, w: &mut Worklist, scope: u32, ns: Ns, name: NameId) 
     if let Some(globs) = w.into.get(&scope) {
         for &glob in globs {
             let source = w.glob_source[glob as usize];
-            let Some(b) = k.binding(source, ns, name).copied() else {
+            let Some(b) = k.binding(source, ns, name) else {
                 continue;
             };
             if !k.accessible(b.access, module) || k.defs[b.def as usize].kind.is_local() {
@@ -1595,8 +1636,10 @@ fn update(k: &mut Crate, w: &mut Worklist, existing: Option<Binding>, binding: B
         w.work += 1;
     }
     k.bind(binding);
-    w.changes
-        .push(binding_key(binding.scope, binding.ns, binding.name));
+    if w.waiting.contains_key(&binding.scope) || w.edges.contains_key(&binding.scope) {
+        w.changes
+            .push(binding_key(binding.scope, binding.ns, binding.name));
+    }
 }
 
 /// Propagates changed bindings to glob importers and wakes waiters.
@@ -1634,9 +1677,28 @@ fn drain_changes(k: &mut Crate, w: &mut Worklist) -> bool {
 }
 
 impl Crate {
-    /// The bindings of a scope in insertion order.
+    /// The bindings of a scope in insertion order, including any deferred
+    /// private imported glob bindings.
     pub fn bindings_of(&self, scope: u32) -> Vec<Binding> {
-        self.each_binding(scope).copied().collect()
+        let mut out: Vec<Binding> = self.each_binding(scope).copied().collect();
+        if !self.has_lazy_globs(scope) {
+            return out;
+        }
+        let Some(globs) = self.lazy_globs.get(&scope) else {
+            return out;
+        };
+        let mut seen: FxMap<(Ns, NameId), ()> = out.iter().map(|b| ((b.ns, b.name), ())).collect();
+        for g in globs {
+            for b in self.each_binding(g.source) {
+                if seen.insert((b.ns, b.name), ()).is_some() {
+                    continue;
+                }
+                if let Some(resolved) = self.lazy_glob_binding(scope, b.ns, b.name) {
+                    out.push(resolved);
+                }
+            }
+        }
+        out
     }
 
     /// [`Self::bindings_of`], where they are.

@@ -97,7 +97,7 @@ fn shadowed(k: &Crate) -> Vec<(Binding, u32)> {
             continue;
         }
         for ns in [Ns::Type, Ns::Value, Ns::Macro] {
-            let Some(&shadow) = k.binding(import.scope, ns, import.name) else {
+            let Some(shadow) = k.binding(import.scope, ns, import.name) else {
                 continue;
             };
             if shadow.origin != Origin::Import
@@ -118,7 +118,7 @@ fn shadowed(k: &Crate) -> Vec<(Binding, u32)> {
             if !gives(source, b.ns, b.name) {
                 continue;
             }
-            let Some(&shadow) = k.binding(scope, b.ns, b.name) else {
+            let Some(shadow) = k.binding(scope, b.ns, b.name) else {
                 continue;
             };
             if shadow.origin == Origin::Direct
@@ -152,7 +152,7 @@ pub(super) fn exported_imports(k: &Crate) -> Vec<bool> {
         seen[root as usize] = true;
     }
     while let Some(module) = queue.pop() {
-        for b in k.bindings_of(k.modules[module as usize].scope) {
+        for &b in k.each_binding(k.modules[module as usize].scope) {
             if b.access != PUBLIC || b.ambiguous != Ambiguous::No || b.member {
                 continue;
             }
@@ -203,7 +203,7 @@ fn follow(k: &Crate, mut link: Binding, exported: &mut [bool], followed: &mut Fx
             .then(|| k.binding(scope, link.ns, name))
             .flatten()
         {
-            Some(&next) if next.access == PUBLIC && next.ambiguous == Ambiguous::No => link = next,
+            Some(next) if next.access == PUBLIC && next.ambiguous == Ambiguous::No => link = next,
             _ => break,
         }
     }
@@ -232,7 +232,7 @@ fn unnamed_exports(
         let gives = match k.imports[id as usize].underscore {
             true => {
                 if source != NONE
-                    && let Some(&next) = k.binding(source, Ns::Type, name)
+                    && let Some(next) = k.binding(source, Ns::Type, name)
                     && next.access == PUBLIC
                 {
                     follow(k, next, exported, followed);

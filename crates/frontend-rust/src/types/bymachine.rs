@@ -313,7 +313,10 @@ impl Cx<'_> {
             Ok(None) => return Answer::None,
             Err(error) => return Answer::Stopped(error),
         };
-        let Some(mut typed) = self.clone().completed((file, expr), ty, &reach) else {
+        let Some(mut typed) =
+            self.clone_for_alone((file, expr), &reach)
+                .completed((file, expr), ty, &reach)
+        else {
             return Answer::None;
         };
         let root = self.k.root_def;
@@ -621,6 +624,150 @@ impl Cx<'_> {
             types.parts(ty, &mut stack);
         }
         true
+    }
+
+    /// Clones this context for one constant's isolated evaluation, leaving out
+    /// the rest of the crate's bodies, facts, write-only caches and unreached
+    /// imported templates (which are attached via [`super::DeferredTemplates`]
+    /// for on-demand activation).
+    fn clone_for_alone(&mut self, expr: (u32, NodeId), reach: &Reach) -> Self {
+        self.refs.share_if_large();
+        let deferred = match &self.anon.deferred_cache {
+            Some((count, cached)) if *count == self.out.imported_templates.len() => {
+                std::sync::Arc::clone(cached)
+            }
+            _ => {
+                let closure_templates = self
+                    .out
+                    .imported_templates
+                    .iter()
+                    .filter(|t| t.closure != NONE)
+                    .cloned()
+                    .collect();
+                let built = std::sync::Arc::new(super::DeferredTemplates {
+                    templates: self.out.imported_templates.clone(),
+                    template_of: self.out.template_of.clone(),
+                    closure_templates,
+                });
+                self.anon.deferred_cache = Some((
+                    self.out.imported_templates.len(),
+                    std::sync::Arc::clone(&built),
+                ));
+                built
+            }
+        };
+        let mut reach_files: FxMap<u32, ()> = FxMap::default();
+        reach_files.insert(expr.0, ());
+        for &key in reach.nodes.keys() {
+            reach_files.insert((key >> 32) as u32, ());
+        }
+        for &def in reach.bodies.keys() {
+            let file = self.k.defs[def as usize].file;
+            if file != NONE {
+                reach_files.insert(file, ());
+            }
+        }
+        let facts = if self.anon.facts_sorted {
+            let mut out = Vec::new();
+            let mut files: Vec<u32> = reach_files.keys().copied().collect();
+            files.sort_unstable();
+            for f in files {
+                let lo = self.out.facts.partition_point(|&(k, _)| k < node_key(f, 0));
+                let hi = match f.checked_add(1) {
+                    Some(next) => self
+                        .out
+                        .facts
+                        .partition_point(|&(k, _)| k < node_key(next, 0)),
+                    None => self.out.facts.len(),
+                };
+                out.extend_from_slice(&self.out.facts[lo..hi]);
+            }
+            out
+        } else {
+            self.out
+                .facts
+                .iter()
+                .copied()
+                .filter(|&(k, _)| reach_files.contains_key(&((k >> 32) as u32)))
+                .collect()
+        };
+        let reach_functions: Vec<_> = self
+            .out
+            .functions
+            .iter()
+            .copied()
+            .filter(|f| reach.bodies.contains_key(&f.def))
+            .collect();
+        let reach_initializers: Vec<_> = self
+            .out
+            .initializers
+            .iter()
+            .copied()
+            .filter(|init| reach.bodies.contains_key(&init.def))
+            .collect();
+
+        let imported_templates = std::mem::take(&mut self.out.imported_templates);
+        let template_of = std::mem::take(&mut self.out.template_of);
+        let all_facts = std::mem::take(&mut self.out.facts);
+        let functions = std::mem::take(&mut self.out.functions);
+        let initializers = std::mem::take(&mut self.out.initializers);
+        let anon_typed = std::mem::take(&mut self.out.anon_typed);
+        let early = self.anon.early.take();
+        let deferred_cache = self.anon.deferred_cache.take();
+        let unsafe_entries = std::mem::take(&mut self.unsafety.report.entries);
+        let unsafe_seen = std::mem::take(&mut self.unsafety.seen);
+        let dep_saved = self
+            .deprecated
+            .as_mut()
+            .map(|d| (std::mem::take(&mut d.found), std::mem::take(&mut d.seen)));
+        let object_refs = std::mem::take(&mut self.out.object_refs);
+        let inhabited_memo = std::mem::take(&mut self.out.inhabited_memo);
+        let region_heads = std::mem::take(&mut self.out.region_heads);
+        let auto_frontiers = std::mem::take(&mut self.auto_frontiers);
+        let tail_memo = std::mem::take(&mut self.tail_memo);
+        let privacy = std::mem::take(&mut self.privacy);
+        let storage_projected = std::mem::take(&mut self.storage_projected);
+        let scope_traits = std::mem::take(&mut self.scope_traits);
+        let lazy_glob_traits = std::mem::take(&mut self.lazy_glob_traits);
+        let env_direct = std::mem::take(&mut self.env_direct);
+        let pin_memo = std::mem::take(&mut self.pin_memo);
+        let env_cache = std::mem::take(&mut self.env_cache);
+
+        let mut copy = self.clone();
+
+        self.out.imported_templates = imported_templates;
+        self.out.template_of = template_of;
+        self.out.facts = all_facts;
+        self.out.functions = functions;
+        self.out.initializers = initializers;
+        self.out.anon_typed = anon_typed;
+        self.anon.early = early;
+        self.anon.deferred_cache = deferred_cache;
+        self.unsafety.report.entries = unsafe_entries;
+        self.unsafety.seen = unsafe_seen;
+        if let (Some(d), Some((found, seen))) = (self.deprecated.as_mut(), dep_saved) {
+            d.found = found;
+            d.seen = seen;
+        }
+        self.out.object_refs = object_refs;
+        self.out.inhabited_memo = inhabited_memo;
+        self.out.region_heads = region_heads;
+        self.auto_frontiers = auto_frontiers;
+        self.tail_memo = tail_memo;
+        self.privacy = privacy;
+        self.storage_projected = storage_projected;
+        self.scope_traits = scope_traits;
+        self.lazy_glob_traits = lazy_glob_traits;
+        self.env_direct = env_direct;
+        self.pin_memo = pin_memo;
+        self.env_cache = env_cache;
+
+        copy.out.imported_templates = deferred.closure_templates.clone();
+        copy.out.deferred_templates = Some(deferred);
+        copy.out.facts = facts;
+        copy.out.functions = reach_functions;
+        copy.out.initializers = reach_initializers;
+        copy
     }
 
     /// The typed crate of a copy that has the bodies of one constant alone:

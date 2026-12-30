@@ -269,8 +269,8 @@ fn group_candidates(
         }
     }
     members.retain(|m| m.function != kNoId);
-    let threads = threads.for_load(members.len(), THREAD_LOAD);
-    let keys = map_each(threads, members.len(), |at| {
+    let hash_threads = threads.for_load(members.len(), THREAD_LOAD);
+    let keys = map_each(hash_threads, members.len(), |at| {
         hashed(program, graph, members[at].function)
     })?;
     for (member, key) in members.iter_mut().zip(keys) {
@@ -282,8 +282,8 @@ fn group_candidates(
     let buckets: Vec<_> = (members.chunk_by(same_key))
         .filter(|bucket| bucket.len() > 1)
         .collect();
-    let threads = threads.for_load(buckets.len(), BUCKET_LOAD);
-    let equal = map_each(threads, buckets.len(), |at| {
+    let bucket_threads = threads.for_load(buckets.len(), BUCKET_LOAD);
+    let equal = map_each(bucket_threads, buckets.len(), |at| {
         exact_classes(program, graph, buckets[at])
     })?;
     for (function, class) in equal.into_iter().flatten() {

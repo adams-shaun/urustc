@@ -70,7 +70,7 @@ pub fn check(linter: &mut Linter<'_>) -> LResult<()> {
         let Some(source) = k.binding(scope, Ns::Type, name) else {
             continue;
         };
-        if k.widens_private_crate(import, source) {
+        if k.widens_private_crate(import, &source) {
             let levels = linter.chain_levels(import.lint);
             let message = format!(
                 "extern crate `{}` is private and cannot be re-exported",

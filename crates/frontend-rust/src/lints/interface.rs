@@ -288,7 +288,7 @@ pub(super) fn exported(k: &Crate, level: &mut [u8]) {
     let mut queue = vec![0u32];
     seen[0] = true;
     while let Some(module) = queue.pop() {
-        for b in k.bindings_of(k.modules[module as usize].scope) {
+        for &b in k.each_binding(k.modules[module as usize].scope) {
             if b.access != PUBLIC || b.member || b.ambiguous != Ambiguous::No {
                 continue;
             }
@@ -658,7 +658,7 @@ fn effective_visibilities(k: &Crate) -> Vec<Option<u32>> {
     }
     while let Some(m) = queue.pop() {
         let m_vis = mod_eff[m as usize];
-        for b in k.bindings_of(k.modules[m as usize].scope) {
+        for &b in k.each_binding(k.modules[m as usize].scope) {
             if b.member || b.ambiguous != Ambiguous::No {
                 continue;
             }

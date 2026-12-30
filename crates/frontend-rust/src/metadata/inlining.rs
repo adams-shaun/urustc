@@ -48,8 +48,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use crate::bodies::{
-    Block, Bodies, BodyKind, IMPORTED_FILE, Local, Projection, Rvalue, Stmt, StmtKind, Term, Value,
-    ViewBind,
+    Block, Bodies, BodyKind, IMPORTED_FILE, Local, Place, ProjKind, Projection, Rvalue, Stmt,
+    StmtKind, Term, Value, ViewBind,
 };
 use crate::lints::linkage::{
     HINT_ALWAYS, HINT_COLD, HINT_INLINE, HINT_NEVER, HINT_NO_UNWIND, Linkage,
@@ -96,6 +96,11 @@ pub struct Body {
     /// Whether it may not be spliced: it guards or suspends, or runs
     /// assembly.
     whole: bool,
+    /// Whether it contains operations that [`crate::types::bymachine`]
+    /// confirms on the constant machine when found in a non-library
+    /// template (raw pointer dereferences, union field projections, unsafe
+    /// calls, or associated constants beyond the entry chain).
+    trusts: bool,
     reports: Reports,
 }
 
@@ -159,6 +164,8 @@ pub struct Request<'a> {
     pub inherits: Vec<bool>,
     /// Whether the crate checks overflow.
     pub checks: bool,
+    /// Whether the crate is a staged standard library crate (`#![feature(staged_api)]`).
+    pub staged: bool,
 }
 
 /// The body that calls are expanded in.
@@ -523,8 +530,82 @@ impl Pass<'_> {
 
     fn finish(&self, draft: Draft, overflow: Overflow) -> Body {
         let mut body = draft.finish(&|def| free(self.k, self.typed, def));
+        body.trusts = self.trusts(&body);
         body.reports = self.reports(&body, overflow);
         body
+    }
+
+    /// Whether `body` contains operations that [`crate::types::bymachine`]
+    /// confirms on the constant machine in a non-library template.
+    fn trusts(&self, body: &Body) -> bool {
+        let types = &self.typed.types;
+        let adts = &self.typed.adts;
+        for p in &body.projections {
+            let base = match p.base {
+                Place::Local(at) => body.locals[at as usize].ty,
+                Place::Temporary(at) => body.values[at as usize].ty,
+                Place::Projection(at) => body.projections[at as usize].ty,
+                Place::Static(def) => self.typed.def_ty[def as usize],
+            };
+            if base == NONE {
+                continue;
+            }
+            match (p.kind, types.kind(base)) {
+                (ProjKind::Deref { .. }, TyKind::Pointer { .. }) => return true,
+                (ProjKind::Field(_), TyKind::Adt { def, .. })
+                    if adts
+                        .of_def
+                        .get(&def)
+                        .is_some_and(|&at| adts.adts[at as usize].is_union) =>
+                {
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        let mut assoc = 0usize;
+        for value in &body.values {
+            match value.rvalue {
+                Rvalue::Call { signature, .. } => {
+                    if let TyKind::Function {
+                        is_unsafe: true, ..
+                    } = types.kind(signature)
+                    {
+                        return true;
+                    }
+                }
+                Rvalue::Assoc { .. } => assoc += 1,
+                _ => {}
+            }
+        }
+        if assoc > 0 {
+            let (mut run, mut at) = (0, 0);
+            let mut seen = vec![false; body.blocks.len()];
+            while !std::mem::replace(&mut seen[at as usize], true) {
+                let block = body.blocks[at as usize];
+                let stmts = &body.stmts[block.first as usize..block.end as usize];
+                run += (stmts.iter())
+                    .filter(|stmt| {
+                        matches!(
+                            stmt.kind,
+                            StmtKind::Value(v)
+                                if matches!(body.values[v as usize].rvalue, Rvalue::Assoc { .. })
+                        )
+                    })
+                    .count();
+                at = match block.term {
+                    Term::Jump(next)
+                    | Term::FalseEdge { real: next, .. }
+                    | Term::Unwind { next, .. }
+                    | Term::Cleanup { next, .. } => next,
+                    _ => break,
+                };
+            }
+            if run < assoc {
+                return true;
+            }
+        }
+        false
     }
 
     fn overflow(&self, inherits: bool, checks: bool) -> Overflow {
@@ -610,6 +691,23 @@ impl Pass<'_> {
         }
         let limit = self.limit(def)?;
         let body = self.body(def, caller.time)?;
+        // Do not splice a trusted standard library body that contains unsafe
+        // operations or skipped associated constants into a non-library
+        // `const fn`'s shared template: downstream constant evaluation trusts
+        // staged callees by origin, whereas inlining them into a user template
+        // would mark that template doubtful and force a full constant-machine
+        // confirmation on every call. `Time::Program` still expands them.
+        let staged_callee = self
+            .k
+            .imported
+            .origin(def)
+            .is_some_and(|(c, _)| self.k.imported.is_staged(c));
+        if staged_callee && body.trusts && !self.request.staged && caller.time != Time::Program {
+            if caller.time == Time::Any {
+                self.known.timed = true;
+            }
+            return None;
+        }
         let count = draft.args[args as usize];
         if body.whole
             || body.cost > limit

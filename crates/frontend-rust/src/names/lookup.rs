@@ -160,7 +160,7 @@ impl Crate {
         }
         let prelude = self.extern_prelude_of(module);
         if prelude != NONE
-            && let Some(&binding) = self.binding(prelude, Ns::Type, name)
+            && let Some(binding) = self.binding(prelude, Ns::Type, name)
         {
             self.imported.name_root(binding.def);
             self.used_externs.insert(name);
@@ -211,7 +211,7 @@ impl Crate {
         if ns == Ns::Type {
             self.ensure_library_member(scope, name);
         }
-        let binding = *self.binding(scope, ns, name)?;
+        let binding = self.binding(scope, ns, name)?;
         if self.defs[binding.def as usize].kind.is_local() {
             return None;
         }
@@ -326,7 +326,7 @@ impl Crate {
             self.demand_library(scope, name);
         }
         if let Some(&root) = self.procedural_crates.get(krate as usize)
-            && let Some(&binding) = self.binding(self.defs[root as usize].members, ns, name)
+            && let Some(binding) = self.binding(self.defs[root as usize].members, ns, name)
         {
             return Some(binding);
         }
@@ -557,7 +557,7 @@ impl Crate {
                 return if hidden {
                     Chain::Hidden
                 } else {
-                    Chain::Found(*binding)
+                    Chain::Found(binding)
                 };
             }
             match sc.kind {
@@ -583,7 +583,7 @@ impl Crate {
                 && !binding.member
                 && !self.defs[binding.def as usize].kind.is_local()
             {
-                return Some(*binding);
+                return Some(binding);
             }
             let sc = self.scopes[scope as usize];
             if matches!(sc.kind, ScopeKind::Module | ScopeKind::Library) || sc.parent == NONE {
@@ -605,7 +605,7 @@ impl Crate {
             {
                 return Some(binding);
             }
-            if let Some(&binding) = self.binding(source_prelude, ns, name) {
+            if let Some(binding) = self.binding(source_prelude, ns, name) {
                 return Some(binding);
             }
             return if ns == Ns::Type {

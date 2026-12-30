@@ -150,6 +150,10 @@ pub struct AnonState {
     /// crate or its source core declares, found at the first one
     /// ([`super::patterntype`]).
     pub range_family: Option<[bool; 3]>,
+    /// Cached snapshot of decoded imported templates for isolated constant
+    /// machine evaluations ([`super::bymachine`]), keyed by
+    /// `Typed::imported_templates.len()`.
+    pub(super) deferred_cache: Option<(usize, std::sync::Arc<super::DeferredTemplates>)>,
     /// Per file, its modules' syntax spans (`lo`, `hi`, module): an
     /// inline `mod` item's, or the whole file for its root module; built
     /// at the first argument outside a block and a repeat count
@@ -159,6 +163,7 @@ pub struct AnonState {
 
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
 census!(AnonState {
+    dropped: deferred_cache;
     nested: solved;
     guarded: values open nesting too_deep failed checked const_typed checking declared forced
         headers_done early facts_sorted missing missing_import const_checked body_needs

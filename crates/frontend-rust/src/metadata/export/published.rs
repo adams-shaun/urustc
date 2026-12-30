@@ -139,7 +139,7 @@ impl Published {
         let unnamed = super::super::unnamed::public(k);
         while let Some(module) = queue.pop() {
             modules.push(module);
-            for b in k.bindings_of(k.modules[module as usize].scope) {
+            for &b in k.each_binding(k.modules[module as usize].scope) {
                 if b.access != PUBLIC || b.member {
                     continue;
                 }

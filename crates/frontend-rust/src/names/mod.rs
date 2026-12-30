@@ -294,6 +294,20 @@ pub enum ScopeKind {
     Library,
 }
 
+/// Bit 7 of [`Scope::ns_mask`]: the scope has deferred private imported glob
+/// imports in [`Crate::lazy_globs`]. (`Ns` occupies bits 0..5.)
+pub(crate) const LAZY_GLOB_BIT: u8 = 1 << 7;
+
+/// A private glob import from an immutable imported crate scope, resolved on
+/// demand against `source` instead of eagerly copying all bindings into
+/// [`Crate::bindings`].
+#[derive(Clone, Copy, Debug)]
+pub struct LazyGlob {
+    pub glob: u32,
+    pub source: u32,
+    pub access: u32,
+}
+
 /// One scope: 16 bytes (with namespace binding bitmask in the trailing byte).
 #[derive(Clone, Copy, Debug)]
 pub struct Scope {
@@ -491,6 +505,11 @@ pub struct Crate {
     pub binding_next: Vec<u32>,
     /// The first and last binding of each scope that has bindings.
     pub scope_bindings: Vec<(u32, u32)>,
+    /// Deferred private glob imports from immutable imported scopes, by
+    /// importing scope, in ascending import ID order.
+    pub lazy_globs: FxMap<u32, Vec<LazyGlob>>,
+    /// Distinct imported source scopes referenced by [`Crate::lazy_globs`].
+    pub lazy_glob_sources: Vec<u32>,
     pub refs: Vec<Ref>,
     pub expansions: Vec<Expansion>,
     /// `(unit, node)` to the scope a syntax node opens.
@@ -711,6 +730,8 @@ impl Crate {
             rebound: 0,
             binding_next: Vec::new(),
             scope_bindings: Vec::new(),
+            lazy_globs: FxMap::default(),
+            lazy_glob_sources: Vec::new(),
             refs: Vec::new(),
             expansions: Vec::new(),
             scope_of: FxMap::default(),
@@ -868,14 +889,131 @@ impl Crate {
     }
 
     #[inline]
-    pub fn binding(&self, scope: u32, ns: Ns, name: NameId) -> Option<&Binding> {
+    pub fn binding(&self, scope: u32, ns: Ns, name: NameId) -> Option<Binding> {
         let sc = self.scopes.get(scope as usize)?;
-        if (sc.ns_mask & (1u8 << (ns as u8))) == 0 {
-            return None;
+        if (sc.ns_mask & (1u8 << (ns as u8))) != 0
+            && let Some(at) = self
+                .binding_index
+                .get(&self.bindings, binding_key(scope, ns, name))
+        {
+            return Some(self.bindings[at as usize]);
         }
-        self.binding_index
-            .get(&self.bindings, binding_key(scope, ns, name))
-            .map(|at| &self.bindings[at as usize])
+        if (sc.ns_mask & LAZY_GLOB_BIT) != 0 {
+            return self.lazy_glob_binding(scope, ns, name);
+        }
+        None
+    }
+
+    /// Whether `scope` has deferred private imported glob imports.
+    #[inline]
+    pub fn has_lazy_globs(&self, scope: u32) -> bool {
+        self.scopes
+            .get(scope as usize)
+            .is_some_and(|sc| (sc.ns_mask & LAZY_GLOB_BIT) != 0)
+    }
+
+    /// Records a deferred private glob import from immutable imported `source`
+    /// into `scope`.
+    pub(crate) fn add_lazy_glob(&mut self, scope: u32, glob: u32, source: u32, access: u32) {
+        self.scopes[scope as usize].ns_mask |= LAZY_GLOB_BIT;
+        let list = self.lazy_globs.entry(scope).or_default();
+        let at = list.partition_point(|g| g.glob < glob);
+        list.insert(
+            at,
+            LazyGlob {
+                glob,
+                source,
+                access,
+            },
+        );
+        if !self.lazy_glob_sources.contains(&source) {
+            self.lazy_glob_sources.push(source);
+        }
+        self.rebound += 1;
+    }
+
+    /// Removes and returns all deferred lazy globs of `scope`.
+    pub(crate) fn take_lazy_globs(&mut self, scope: u32) -> Vec<LazyGlob> {
+        if let Some(sc) = self.scopes.get_mut(scope as usize) {
+            sc.ns_mask &= !LAZY_GLOB_BIT;
+        }
+        self.lazy_globs.remove(&scope).unwrap_or_default()
+    }
+
+    /// Whether two bindings' definitions are one item: `extern crate` items
+    /// and imported re-exports of one crate all name its root module.
+    pub(crate) fn same_item(&self, a: u32, b: u32) -> bool {
+        a == b || {
+            let crate_root = |def: u32| match self.defs.get(def as usize) {
+                Some(d) if matches!(d.kind, DefKind::ExternCrate | DefKind::Module) => {
+                    Some(d.members)
+                }
+                _ => None,
+            };
+            crate_root(a).is_some_and(|scope| scope != NONE && Some(scope) == crate_root(b))
+        }
+    }
+
+    /// Looks up `(ns, name)` through `scope`'s deferred private imported globs,
+    /// matching [`imports::recompute`] semantics.
+    pub(crate) fn lazy_glob_binding(&self, scope: u32, ns: Ns, name: NameId) -> Option<Binding> {
+        let globs = self.lazy_globs.get(&scope)?;
+        let module = self.scopes[scope as usize].module;
+        if globs.len() == 1 {
+            let g = globs[0];
+            let b = self.binding(g.source, ns, name)?;
+            if !self.accessible(b.access, module) || self.defs[b.def as usize].kind.is_local() {
+                return None;
+            }
+            return Some(Binding {
+                scope,
+                name,
+                def: b.def,
+                access: self.narrower(g.access, b.access),
+                import: g.glob,
+                ns,
+                origin: Origin::Glob,
+                ambiguous: b.ambiguous,
+                member: false,
+            });
+        }
+        let mut chosen: Option<Binding> = None;
+        let mut ambiguous = Ambiguous::No;
+        for g in globs {
+            let Some(b) = self.binding(g.source, ns, name) else {
+                continue;
+            };
+            if !self.accessible(b.access, module) || self.defs[b.def as usize].kind.is_local() {
+                continue;
+            }
+            let access = self.narrower(g.access, b.access);
+            ambiguous = ambiguous.max(b.ambiguous);
+            match &mut chosen {
+                None => {
+                    chosen = Some(Binding {
+                        scope,
+                        name,
+                        def: b.def,
+                        access,
+                        import: g.glob,
+                        ns,
+                        origin: Origin::Glob,
+                        ambiguous: Ambiguous::No,
+                        member: false,
+                    });
+                }
+                Some(first) if !self.same_item(first.def, b.def) => ambiguous = Ambiguous::Yes,
+                Some(first) => {
+                    if self.strictly_wider(access, first.access) {
+                        first.access = access;
+                        first.import = g.glob;
+                    }
+                }
+            }
+        }
+        let mut chosen = chosen?;
+        chosen.ambiguous = ambiguous;
+        Some(chosen)
     }
 
     /// Adds or replaces a binding, keeping its first insertion position.

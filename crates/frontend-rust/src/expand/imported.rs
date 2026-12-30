@@ -202,7 +202,7 @@ impl State {
     pub(crate) fn macro_use_crate(&mut self, k: &Crate, scope: u32, named: Option<&[NameId]>) {
         let bindings = match named {
             Some(names) => (names.iter())
-                .filter_map(|&name| k.binding(scope, Ns::Macro, name).copied())
+                .filter_map(|&name| k.binding(scope, Ns::Macro, name))
                 .collect(),
             None => k.bindings_of(scope),
         };
