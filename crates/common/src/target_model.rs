@@ -338,6 +338,11 @@ pub const fn has_gnu_sincos(target: Target) -> bool {
 pub const fn splits_integer_reductions(target: Target) -> bool {
     matches!(describe(target).architecture, Architecture::X86_64)
 }
+/// Linux on x86-64 or Arm64, where the optimizations that were measured on
+/// both processors run.
+pub const fn is_linux64(target: Target) -> bool {
+    matches!(target, Target::Linux | Target::AArch64Linux)
+}
 pub const fn cxx_abi(target: Target) -> CxxAbi {
     CxxAbi {
         word_bytes: data_layout(target).pointer_bytes,

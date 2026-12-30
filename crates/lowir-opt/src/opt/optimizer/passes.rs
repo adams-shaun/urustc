@@ -23,7 +23,7 @@ use super::passes_h::DetachedContext;
 use super::return_tables_cpp::{
     FORM_BYTE_RESULT_TABLES, FORM_PHI_RESULT_TABLES, FORM_RETURN_TABLES, GUARD_SPARSE_SWITCHES,
 };
-use super::target_model_h::Target;
+use super::target_model_h::{Target, is_linux64};
 use super::test_merging_cpp::{
     JOIN_BRANCH_TESTS, JOIN_BRANCH_TESTS_O3, MERGE_VALUE_TESTS, MERGE_VALUE_TESTS_O3,
 };
@@ -805,14 +805,12 @@ fn narrow_fields(context: &mut FunctionContext, branches: bool) -> Result<bool, 
         run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
         changed = true;
     }
-    let loads = if branches
-        && !context.body.slots.is_empty()
-        && context.program().target == Target::Linux
-    {
-        &super::field_access_cpp::NARROW_BRANCH_LOADS
-    } else {
-        &NARROW_FIELD_LOADS
-    };
+    let loads =
+        if branches && !context.body.slots.is_empty() && is_linux64(context.program().target) {
+            &super::field_access_cpp::NARROW_BRANCH_LOADS
+        } else {
+            &NARROW_FIELD_LOADS
+        };
     if run_pass(context, loads, c"narrow_field_loads")? {
         changed = true;
     }
@@ -1695,7 +1693,7 @@ fn finish_function(
             if known
                 && options.level >= 3
                 && !context.body.slots.is_empty()
-                && context.program().target == Target::Linux
+                && is_linux64(context.program().target)
             {
                 changed = run_pass(
                     context,
@@ -1932,7 +1930,7 @@ fn finish_optimization_passes(
     // i128 values as halves once the inliner has sized its callees whole
     // (a variable shift is a dozen i64 instructions): the halves' slots
     // promoted and a round over what that exposes.
-    let expand = if options.level >= 3 && context.program().target == Target::Linux {
+    let expand = if options.level >= 3 && is_linux64(context.program().target) {
         &EXPAND_WIDE_INTEGERS_O3
     } else {
         &EXPAND_WIDE_INTEGERS
@@ -2024,7 +2022,7 @@ fn finish_optimization_passes(
     }
     if options.level >= 3
         && !context.body.slots.is_empty()
-        && context.program().target == Target::Linux
+        && is_linux64(context.program().target)
         && run_pass(
             context,
             &super::copy_coalescing_cpp::FORWARD_ENTRY_COPY,
@@ -2156,7 +2154,7 @@ fn add_code_for_speed(
     if options.level < 3
         || options.minimize_size
         || !copies_code(context)
-        || context.program().target != Target::Linux
+        || !is_linux64(context.program().target)
     {
         return Ok(false);
     }
@@ -2536,7 +2534,7 @@ fn inline_program(
         },
     )?;
     prune_unreachable(program, stats, false, true, threads)?;
-    if level >= 3 && !options.minimize_size && program.target == Target::Linux {
+    if level >= 3 && !options.minimize_size && is_linux64(program.target) {
         super::interprocedural_h::share_query_misses(
             program,
             |p, s, body| compact_body(p.debug.get_mut(), s, body),
@@ -2692,7 +2690,7 @@ pub fn optimize_program(
                 super::interprocedural_cpp::forward_calls(program, stats)?;
             }
             prune_unreachable(program, stats, false, true, threads)?;
-            if level >= 3 && !options.minimize_size && program.target == Target::Linux {
+            if level >= 3 && !options.minimize_size && is_linux64(program.target) {
                 super::interprocedural_h::scalarize_private_snapshots(
                     program,
                     threads,

@@ -918,11 +918,11 @@ pub fn rotate_loops(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
     pass.run()
 }
 pub fn rotate_loops_o3(context: &mut FunctionContext) -> Result<bool, BadAlloc> {
-    // Splitting a conditional back edge adds moves at Wasm loop exits and
-    // can stop AArch64 loop phis sharing the incoming parameter registers.
-    // AArch64 keeps its dedicated two-block rotation in conditional_latch.
+    // Splitting a conditional back edge adds moves at Wasm loop exits. Apple
+    // silicon keeps its own two-block rotation in conditional_latch.
     let target = context.program().target;
-    let conditional = !is_wasm(target) && !is_aarch64(target);
+    let conditional =
+        super::target_model_h::is_linux64(target) || !(is_wasm(target) || is_aarch64(target));
     let mut pass = LoopRotation::new(context, conditional);
     pass.run()
 }

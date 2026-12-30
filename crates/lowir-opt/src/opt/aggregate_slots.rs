@@ -2659,7 +2659,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                 .analyze(self.function.context(), self.function.body())?;
         }
         if self.function.context().level >= 3
-            && self.function.context().program().target == super::target_model_h::Target::Linux
+            && super::target_model_h::is_linux64(self.function.context().program().target)
         {
             // A whole argument staged for a slot that cannot be split
             // (often indexed dynamically) should reach copy coalescing
@@ -2701,7 +2701,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
         // Settling only edits scratch facts. Walk the paired original slot
         // and decision columns while the source slot table is loaned.
         let wide_copies = self.function.context().level >= 3
-            && self.function.context().program().target == super::target_model_h::Target::Linux;
+            && super::target_model_h::is_linux64(self.function.context().program().target);
         let slot_table = &self.function.body().slots[..slots as usize];
         for (si, (slot, decision)) in slot_table.iter().zip(&mut settled).enumerate() {
             let r#type = slot.r#type;

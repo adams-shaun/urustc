@@ -542,7 +542,7 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                     && source.is(ValueKind::Temp)
                     && source.index < b.parameter_count
                     && head.immediate == inst.immediate
-                    && self.c.program().target == super::target_model_h::Target::Linux
+                    && super::target_model_h::is_linux64(self.c.program().target)
                     && to_rooted.is_some_and(|to| to.offset == 0 && to.root.is(ValueKind::Slot));
                 if value
                     || (!self.pending[waiting].written

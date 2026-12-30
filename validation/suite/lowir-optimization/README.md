@@ -467,6 +467,11 @@ Remove the branch, the XOR and the temporary records. Preserve the
 order of the words in each call and the wrapping subtraction. At O0
 keep the original calls.
 
+A target with more argument registers gains as much from this
+(`826-arm-two-words-behind-a-pointer`, `tests/regression/o3`). Leave a pass out for
+a target only if you measured that it costs there: most of these were first written
+for x86-64, and Arm64 needs nearly all of them.
+
 In `625-tagged-payload`, `decode` tests the high bit, strips it and
 adds one. The remaining 31 bits cannot overflow a 32-bit word when
 incremented. At O3 use integer operations without branches or selects

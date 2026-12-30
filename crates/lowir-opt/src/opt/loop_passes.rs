@@ -508,7 +508,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
                             let equality = (pred == ComparePredicate::Ne && !leave_on_true)
                                 || (pred == ComparePredicate::Eq && leave_on_true);
                             let relative =
-                                c.level >= 3 && c.program().target == target_model_h::Target::Linux;
+                                c.level >= 3 && target_model_h::is_linux64(c.program().target);
                             let from = locate_offset(body, iv.init, relative);
                             let to = locate_offset(body, other, relative);
                             if !equality

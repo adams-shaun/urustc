@@ -13,7 +13,7 @@ struct Snapshot {
 
 fn hosted_move(c: &FunctionContext) -> Option<SymbolId> {
     let p = c.program();
-    if p.target != crate::target_model_h::Target::Linux
+    if !crate::target_model_h::is_linux64(p.target)
         || c.body.pointer_bytes != 8
         || p.symbols[c.symbol as usize].metadata.facts.no_builtin
         || !p.debug.is_null()

@@ -1634,7 +1634,7 @@ impl<'a, 'ctx> LoopPass<'a, 'ctx> {
             let l = &self.forest.loops[lp as usize];
             let exact_header = header_counted
                 && self.c.level >= 3
-                && self.c.program().target == target_model_h::Target::Linux
+                && target_model_h::is_linux64(self.c.program().target)
                 && r!(self.c.body, temps, iv_temp).r#type.is_pointer();
             let cloned =
                 clone_counted_loop(self.c, l, trips, &member, &owned, &guard, exact_header);
