@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the released urustc that builds this workspace in place of rustc.
 
-released_compiler.json names the release and the digest of each Linux archive. The
+released_compiler.json names the release and the digest of the archive for each host. The
 folder gets the release and its Rust libraries, built from the `rust-src`
 component of the toolchain. Cargo then compiles with the path that is printed:
 
@@ -9,8 +9,7 @@ component of the toolchain. Cargo then compiles with the path that is printed:
 
 Each further argument is a target whose libraries are built too. The one of
 WASI needs WASI_SDK_PATH. With `--compiler FILE` the folder gets that urustc in
-place of a release: tools/macos.sh compiles one for a Mac, tools/windows.sh one
-for Windows.
+place of the release.
 """
 import argparse
 import json

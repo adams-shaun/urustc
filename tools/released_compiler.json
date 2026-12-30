@@ -1,7 +1,10 @@
 {
-  "tag": "v0.18.1",
+  "tag": "v0.18.4",
   "archives": {
-    "linux-x86_64": "9d27498420804ebaab104caa71ba8e729a047e13ce5bafd39f79b72bd793c42e",
-    "linux-aarch64": "cfabb02d995c12763026da98ea92af496da5bc85386ae63e687d0014b761c029"
+    "linux-x86_64": "a6c95d87a7ec68cae455c666d299e5f5415678ad36a7a9df4f8b701222e15c0a",
+    "linux-aarch64": "e4f53099c83200fdb14b2752e99a344485688345bfc55e83665b2a67fb5cea78",
+    "macos-x86_64": "bf7a3b1f392a8dec8f512c85951cdb5cb93d4667d5f170fd1989f34abfcb8e5f",
+    "macos-arm64": "aa3f65645e06bed8b6ef5bc18a2626695984b5f40bf9ec9102d1f2d4a11a79d3",
+    "windows-x86_64": "8a9b7b604de07f9e1bbfa0386040aca4269307d24476b7cc1c697fb7295153d2"
   }
 }
