@@ -234,7 +234,7 @@ pub fn write(path: &Path, bytes: &[u8], emit: Emit) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::Outputs;
+    use super::{Outputs, Path};
     use crate::rust::options::{CrateType, Options, parse};
     use urc_frontend_rust::expand::reads::Reads;
 
@@ -251,16 +251,16 @@ mod tests {
             "--out-dir=o",
         ]);
         let out = Outputs::new(&given, "l", &[CrateType::Rlib]);
-        assert_eq!(out.linked(CrateType::Rlib).to_str(), Some("o/libl-1.rlib"));
-        assert_eq!(out.metadata().to_str(), Some("o/libl-1.rmeta"));
-        assert_eq!(out.dep_info().to_str(), Some("o/l-1.d"));
+        assert_eq!(out.linked(CrateType::Rlib), Path::new("o/libl-1.rlib"));
+        assert_eq!(out.metadata(), Path::new("o/libl-1.rmeta"));
+        assert_eq!(out.dep_info(), Path::new("o/l-1.d"));
         let given = options(&["-o", "d/q.x"]);
         let out = Outputs::new(&given, "p", &[CrateType::Bin]);
-        assert_eq!(out.linked(CrateType::Bin).to_str(), Some("d/q.x"));
+        assert_eq!(out.linked(CrateType::Bin), Path::new("d/q.x"));
         let given = options(&["-o", "d/q", "--emit=link,dep-info"]);
         let out = Outputs::new(&given, "p", &[CrateType::Bin]);
-        assert_eq!(out.linked(CrateType::Bin).to_str(), Some("d/q"));
-        assert_eq!(out.dep_info().to_str(), Some("d/q.d"));
+        assert_eq!(out.linked(CrateType::Bin), Path::new("d/q"));
+        assert_eq!(out.dep_info(), Path::new("d/q.d"));
     }
 
     #[test]

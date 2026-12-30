@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Pinned x86-64 glibc services for steady_clock, getrusage and classic num_put.
-#[cfg(not(target_os = "wasi"))]
+#[cfg(not(any(target_os = "wasi", windows)))]
 use super::process_abi::{Rusage, getrusage};
 use super::process_abi::{Timespec, clock_time};
 use super::stdio::snprintf;
@@ -10,18 +10,19 @@ const _: () = assert!(std::mem::size_of::<Timespec>() == 16);
 pub fn steady_now() -> i64 {
     let mut time = Timespec { sec: 0, nsec: 0 };
     clock_time(1, &mut time);
-    #[cfg(target_os = "wasi")]
+    #[cfg(any(target_os = "wasi", windows))]
     let nanos = i64::from(time.nsec);
-    #[cfg(not(target_os = "wasi"))]
+    #[cfg(not(any(target_os = "wasi", windows)))]
     let nanos = time.nsec;
     time.sec.wrapping_mul(1_000_000_000).wrapping_add(nanos)
 }
-#[cfg(target_os = "wasi")]
+/// WASI has no such number, and on Windows the C library has none.
+#[cfg(any(target_os = "wasi", windows))]
 pub fn peak_rss() -> i64 {
     0
 }
 
-#[cfg(not(target_os = "wasi"))]
+#[cfg(not(any(target_os = "wasi", windows)))]
 pub fn peak_rss() -> i64 {
     let mut usage = Rusage {
         user: [0; 2],

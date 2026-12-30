@@ -232,7 +232,8 @@ impl InputStreamBuffer for FileInput {
     }
 }
 
-#[cfg(test)]
+// The C library of Windows has other texts.
+#[cfg(all(test, not(windows)))]
 mod tests {
     //! read_failure for the codes no host read in a test can produce, with the
     //! requests and releases observed by a recording, fault-injecting

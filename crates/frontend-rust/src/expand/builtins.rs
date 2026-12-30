@@ -756,7 +756,7 @@ impl Session<'_> {
             src_len: text.len() as u32,
             template: Some(grammar.name()),
             rest,
-            path: resolved.to_string_lossy().into_owned(),
+            path: super::location::file_name(resolved),
             ..super::FileInfo::default()
         });
         k.files.push(crate::names::SourceFile {

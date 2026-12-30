@@ -121,6 +121,7 @@ impl FileOutput {
 
     /// The file's descriptor, borrowed, while it is held (for tests that
     /// adjust the open file, such as a pipe's capacity or blocking mode).
+    #[cfg(not(windows))]
     #[inline]
     pub fn descriptor(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
         self.descriptor.as_fd()

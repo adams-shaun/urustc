@@ -7,6 +7,8 @@ use std::ptr;
 // SAFETY: pinned libc ABI. Callers supply a writable buffer of the stated size,
 // a terminated format, and variadic arguments of the format's promoted types.
 unsafe extern "C" {
+    // Windows' own function has another form of exponents, and no wide floats.
+    #[cfg_attr(windows, link_name = "__mingw_snprintf")]
     pub fn snprintf(out: *mut c_char, size: usize, format: *const c_char, ...) -> c_int;
 }
 
@@ -348,28 +350,38 @@ unsafe extern "C" {
     pub fn fileno(file: *mut c_void) -> c_int;
     #[cfg(any(target_os = "wasi", all(target_arch = "x86_64", target_os = "linux")))]
     pub fn fstat(fd: c_int, status: *mut Stat) -> c_int;
-    #[cfg(any(target_os = "macos", all(target_arch = "aarch64", target_os = "linux")))]
+    #[cfg(any(
+        windows,
+        target_os = "macos",
+        all(target_arch = "aarch64", target_os = "linux")
+    ))]
+    #[cfg_attr(windows, link_name = "_fstat64")]
     #[cfg_attr(
         all(target_os = "macos", target_arch = "x86_64"),
         link_name = "fstat$INODE64"
     )]
-    #[cfg_attr(target_arch = "aarch64", link_name = "fstat")]
+    #[cfg_attr(all(not(windows), target_arch = "aarch64"), link_name = "fstat")]
     fn native_fstat(fd: c_int, status: *mut [u64; 18]) -> c_int;
 }
 
 /// # Safety
 /// The caller provides an exclusive, aligned output Stat and a live descriptor.
 /// Only mode, size, device number and preferred block size are used by stdio.
-#[cfg(any(target_os = "macos", all(target_arch = "aarch64", target_os = "linux")))]
+#[cfg(any(
+    windows,
+    target_os = "macos",
+    all(target_arch = "aarch64", target_os = "linux")
+))]
 pub(crate) unsafe fn fstat(fd: c_int, status: *mut Stat) -> c_int {
     let mut raw = [0u64; 18];
-    // SAFETY: Darwin stat64 (144 bytes) and Linux arm64 stat (128 bytes)
-    // both fit the aligned zeroed storage. fstat retains no pointers.
+    // SAFETY: Darwin stat64 (144 bytes), Linux arm64 stat (128 bytes) and
+    // Windows' _stat64 (56 bytes) fit the aligned zeroed storage. fstat
+    // retains no pointers.
     let result = unsafe { native_fstat(fd, &mut raw) };
     if result != 0 {
         return result;
     }
-    // Both supported ABIs are little endian. Normalize only the fields read
+    // These ABIs are little endian. Normalize only the fields read
     // by descriptor_status and the regular file size hint.
     #[cfg(target_os = "macos")]
     let record = Stat {
@@ -387,6 +399,13 @@ pub(crate) unsafe fn fstat(fd: c_int, status: *mut Stat) -> c_int {
         block_size: raw[7] as i32 as i64,
         ..Stat::default()
     };
+    #[cfg(windows)]
+    let record = Stat {
+        mode: u32::from((raw[0] >> 48) as u16),
+        rdev: u64::from(raw[2] as u32),
+        size: raw[3] as i64,
+        ..Stat::default()
+    };
     // SAFETY: the caller lends a writable Stat. No previous bytes are read.
     unsafe { status.write(record) };
     0
@@ -397,6 +416,7 @@ pub(crate) unsafe fn fstat(fd: c_int, status: *mut Stat) -> c_int {
 unsafe extern "C" {
     pub fn remove(path: *const std::ffi::c_char) -> c_int;
     #[cfg_attr(target_os = "linux", link_name = "__isoc23_fscanf")]
+    #[cfg_attr(windows, link_name = "__mingw_fscanf")]
     fn fscanf(file: *mut c_void, format: *const c_char, ...) -> c_int;
 }
 
@@ -476,7 +496,8 @@ mod tests {
         assert_eq!(file.regular_file_size(), Some(6));
         assert_eq!(file.close(), 0);
 
-        let mut device = Stream::open(c"/dev/null", c"rb").unwrap();
+        let device = if cfg!(windows) { c"NUL" } else { c"/dev/null" };
+        let mut device = Stream::open(device, c"rb").unwrap();
         assert_eq!(device.regular_file_size(), None);
         assert_eq!(device.close(), 0);
     }

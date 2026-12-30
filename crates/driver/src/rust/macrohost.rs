@@ -1,14 +1,12 @@
-//! A macro crate's host process. It connects to a Unix-domain socket the
-//! compilation names, greets it and runs one entry per request, asking
-//! back for what needs the compilation's sources, lexer, printer or spans.
+//! A macro crate's host process. It connects to the place the compilation
+//! names, greets it and runs one entry per request, asking back for what
+//! needs the compilation's sources, lexer, printer or spans.
 //! Its standard output goes to the compilation's standard error, so that
 //! it never mixes with a view.
 
 use std::io::{self, Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use urc_frontend_rust::expand::procedural::host::{Failure, MacroHost, Outcome, Server};
@@ -16,30 +14,139 @@ use urc_frontend_rust::expand::procedural::wire::{
     Access, Message, Question, Reader, Remark, VERSION, Writer,
 };
 
+use connection::{Listener, Stream};
+
 /// Takes what macros read without telling, each once.
 pub type Reads = Box<dyn FnMut(Access, String)>;
 
 /// One running host.
 struct Host {
     child: Child,
-    connection: UnixStream,
-    dir: PathBuf,
+    connection: Stream,
     reads: Option<Reads>,
 }
 
-static SOCKETS: AtomicU32 = AtomicU32::new(0);
+/// A Unix-domain socket in a private folder.
+#[cfg(unix)]
+mod connection {
+    use std::ffi::OsString;
+    use std::io;
+    use std::os::unix::net::UnixListener;
+    pub use std::os::unix::net::UnixStream as Stream;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
 
-/// A fresh private directory for one host's socket.
-fn socket_dir() -> io::Result<PathBuf> {
-    let base = std::env::temp_dir();
-    loop {
-        let n = SOCKETS.fetch_add(1, Ordering::Relaxed);
-        let dir = base.join(format!("urustc-host-{}-{n}", std::process::id()));
-        match std::fs::create_dir(&dir) {
-            Ok(()) => return Ok(dir),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
+    static SOCKETS: AtomicU32 = AtomicU32::new(0);
+
+    /// Waits for one host. Its folder goes with it.
+    pub struct Listener {
+        socket: UnixListener,
+        folder: Folder,
+    }
+
+    struct Folder(PathBuf);
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    impl Folder {
+        fn new() -> io::Result<Folder> {
+            let base = std::env::temp_dir();
+            loop {
+                let n = SOCKETS.fetch_add(1, Ordering::Relaxed);
+                let folder = base.join(format!("urustc-host-{}-{n}", std::process::id()));
+                match std::fs::create_dir(&folder) {
+                    Ok(()) => return Ok(Folder(folder)),
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+    }
+
+    impl Listener {
+        pub fn new() -> io::Result<Listener> {
+            let folder = Folder::new()?;
+            let socket = UnixListener::bind(folder.0.join("socket"))?;
+            socket.set_nonblocking(true)?;
+            Ok(Listener { socket, folder })
+        }
+
+        /// What tells the host where to connect.
+        pub fn place(&self) -> OsString {
+            self.folder.0.join("socket").into()
+        }
+
+        /// The host's connection, or that it is not there yet.
+        pub fn accept(&self) -> io::Result<Stream> {
+            let (connection, _) = self.socket.accept()?;
+            connection.set_nonblocking(false)?;
+            Ok(connection)
+        }
+    }
+
+    #[cfg(test)]
+    pub fn pair() -> io::Result<(Stream, Stream)> {
+        Stream::pair()
+    }
+}
+
+/// Windows' sockets with file names are not everywhere, and `std` has none.
+/// Any process may connect to an address of this computer, so the host says
+/// a word that only the compilation has told it.
+#[cfg(windows)]
+mod connection {
+    use std::ffi::OsString;
+    use std::hash::{BuildHasher, RandomState};
+    use std::io::{self, Read};
+    pub use std::net::TcpStream as Stream;
+    use std::net::{Ipv4Addr, TcpListener};
+    use std::time::Duration;
+
+    pub struct Listener {
+        socket: TcpListener,
+        word: String,
+    }
+
+    impl Listener {
+        pub fn new() -> io::Result<Listener> {
+            let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+            socket.set_nonblocking(true)?;
+            // The keys of a hash are the system's random numbers.
+            let keys = RandomState::new();
+            let word = format!("{:016x}{:016x}", keys.hash_one(0), keys.hash_one(1));
+            Ok(Listener { socket, word })
+        }
+
+        /// What tells the host where to connect, and how to be let in.
+        pub fn place(&self) -> OsString {
+            let address = self.socket.local_addr().map(|address| address.to_string());
+            format!("{}/{}", address.unwrap_or_default(), self.word).into()
+        }
+
+        /// The host's connection, or that it is not there yet.
+        pub fn accept(&self) -> io::Result<Stream> {
+            let (mut connection, _) = self.socket.accept()?;
+            connection.set_nonblocking(false)?;
+            connection.set_nodelay(true)?;
+            // The host writes it at once. Another process is not waited for.
+            connection.set_read_timeout(Some(Duration::from_secs(1)))?;
+            let mut word = vec![0; self.word.len()];
+            match connection.read_exact(&mut word) {
+                Ok(()) if word == self.word.as_bytes() => Ok(connection),
+                _ => Err(io::ErrorKind::WouldBlock.into()),
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub fn pair() -> io::Result<(Stream, Stream)> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let one = Stream::connect(listener.local_addr()?)?;
+        Ok((one, listener.accept()?.0))
     }
 }
 
@@ -66,34 +173,18 @@ impl Host {
         timeout: Duration,
         reads: Option<Reads>,
     ) -> Result<Host, Failure> {
-        let dir = socket_dir().map_err(start_error)?;
-        let path = dir.join("socket");
-        let listener = match UnixListener::bind(&path) {
-            Ok(listener) => listener,
-            Err(error) => {
-                let _ = std::fs::remove_dir_all(&dir);
-                return Err(start_error(error));
-            }
-        };
-        let spawned = listener.set_nonblocking(true).and_then(|()| {
-            Command::new(executable)
-                .arg(&path)
-                .args(reads.is_some().then_some("reads"))
-                .stdin(Stdio::null())
-                .stdout(Stdio::from(io::stderr()))
-                .spawn()
-        });
-        let mut child = match spawned {
-            Ok(child) => child,
-            Err(error) => {
-                let _ = std::fs::remove_dir_all(&dir);
-                return Err(start_error(error));
-            }
-        };
+        let listener = Listener::new().map_err(start_error)?;
+        let spawned = Command::new(executable)
+            .arg(listener.place())
+            .args(reads.is_some().then_some("reads"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(io::stderr()))
+            .spawn();
+        let mut child = spawned.map_err(start_error)?;
         let deadline = Instant::now() + timeout;
         let accepted = loop {
             match listener.accept() {
-                Ok((connection, _)) => break Ok(connection),
+                Ok(connection) => break Ok(connection),
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
                 Err(error) => break Err(start_error(error)),
             }
@@ -108,22 +199,17 @@ impl Host {
                 Err(error) => break Err(start_error(error)),
             }
         };
-        let connection = match accepted.and_then(|c| {
-            c.set_nonblocking(false).map_err(start_error)?;
-            Ok(c)
-        }) {
+        let connection = match accepted {
             Ok(connection) => connection,
             Err(failure) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                let _ = std::fs::remove_dir_all(&dir);
                 return Err(failure);
             }
         };
         let mut host = Host {
             child,
             connection,
-            dir,
             reads,
         };
         let (frame, mut hello) = host.receive(deadline)?;
@@ -163,6 +249,7 @@ impl Host {
             io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => Failure::TimedOut,
             io::ErrorKind::UnexpectedEof
             | io::ErrorKind::ConnectionReset
+            | io::ErrorKind::ConnectionAborted
             | io::ErrorKind::BrokenPipe => self.exited(),
             _ => Failure::Protocol(error.to_string()),
         }
@@ -273,7 +360,7 @@ impl MacroHost for Host {
 /// only for the time left, so a host that trickles bytes or stops reading
 /// still times out.
 struct Timed<'a> {
-    connection: &'a UnixStream,
+    connection: &'a Stream,
     deadline: Instant,
 }
 
@@ -324,7 +411,6 @@ impl Drop for Host {
             let _ = self.child.kill();
         }
         let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -332,9 +418,16 @@ impl Drop for Host {
 mod tests {
     use super::*;
 
+    /// A process that ends at once.
+    fn ended() -> Child {
+        let mut command = Command::new(if cfg!(windows) { "cmd" } else { "true" });
+        command.args(["/c", "exit"].iter().filter(|_| cfg!(windows)));
+        command.spawn().expect("a process")
+    }
+
     /// Runs one entry of a host that `answer` plays: what the compilation
     /// makes of it.
-    fn run(answer: impl FnOnce(UnixStream) + Send + 'static) -> Result<Outcome, Failure> {
+    fn run(answer: impl FnOnce(Stream) + Send + 'static) -> Result<Outcome, Failure> {
         struct NoAnswers;
         impl Server for NoAnswers {
             fn answer(&mut self, _: Question, _: &mut Reader, _: &mut Writer) -> io::Result<()> {
@@ -344,7 +437,7 @@ mod tests {
                 Ok(())
             }
         }
-        let (connection, other) = UnixStream::pair().expect("a connection");
+        let (connection, other) = connection::pair().expect("a connection");
         let playing = std::thread::spawn(move || {
             let mut input = other.try_clone().expect("the connection");
             let (message, _) = Reader::receive(&mut input).expect("a request");
@@ -352,9 +445,8 @@ mod tests {
             answer(other);
         });
         let mut host = Host {
-            child: Command::new("true").spawn().expect("a process"),
+            child: ended(),
             connection,
-            dir: socket_dir().expect("a folder"),
             reads: None,
         };
         let time = Duration::from_millis(500);
@@ -404,8 +496,39 @@ mod tests {
     }
 
     #[test]
+    fn a_program_that_is_missing_did_not_start() {
+        let place = std::env::temp_dir().join("urustc-no-such-host");
+        let missing = Host::start(&place, "identity", Duration::from_secs(1), None);
+        assert!(matches!(missing.err(), Some(Failure::Start(_))));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_stranger_is_not_the_host() {
+        let listener = Listener::new().expect("an address");
+        let place = listener.place().into_string().expect("a text");
+        let (address, word) = place.split_once('/').expect("a word");
+        assert_eq!(word.len(), 32);
+        let waits = |listener: &Listener| {
+            let refused = |error: io::Error| error.kind() == io::ErrorKind::WouldBlock;
+            listener.accept().is_err_and(refused)
+        };
+        assert!(waits(&listener));
+        let mut stranger = Stream::connect(address).expect("a connection");
+        stranger.write_all(&[b'0'; 32]).expect("bytes");
+        assert!(waits(&listener));
+        let mut host = Stream::connect(address).expect("a connection");
+        host.write_all(word.as_bytes()).expect("bytes");
+        let found = std::iter::repeat_with(|| listener.accept()).take(100);
+        let mut found = found.inspect(|_| std::thread::sleep(Duration::from_millis(1)));
+        assert!(found.any(|accepted| accepted.is_ok()));
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn a_host_that_does_not_greet_did_not_start() {
-        let dir = socket_dir().expect("a folder");
+        let dir = std::env::temp_dir().join(format!("urustc-hosts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
         let start = |script: &str, limit| {
             let path = dir.join("host");
             // Another process writes it: were it open here, a program that
@@ -431,8 +554,6 @@ mod tests {
             start("#!/bin/sh\nexec sleep 5\n", Duration::from_millis(200)),
             Some(Failure::TimedOut)
         ));
-        let missing = Host::start(&dir.join("none"), "identity", Duration::from_secs(1), None);
-        assert!(matches!(missing.err(), Some(Failure::Start(_))));
         std::fs::remove_dir_all(dir).expect("the folder");
     }
 }

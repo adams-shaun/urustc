@@ -23,7 +23,7 @@ mod json;
 mod libraries;
 mod link;
 mod macho;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod macrohost;
 mod module;
 mod object;

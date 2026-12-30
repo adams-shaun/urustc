@@ -2,7 +2,9 @@
 //! Pending bytes for the Rust-owned, process-lifetime stdout buffer.
 //! Stream selection, C stdio policy and exit ordering stay with the caller.
 
-use super::process_abi::{host_malloc, write};
+use super::process_abi::host_malloc;
+#[cfg(not(windows))]
+use super::process_abi::write;
 use std::cell::Cell;
 
 /// No allocator request until the stream chooses this buffer. The installed
@@ -103,9 +105,20 @@ impl Default for OutputBuffer {
     }
 }
 
+/// Writes all of `bytes` to the standard output and returns how many it
+/// wrote. The C library would change the ends of lines.
+#[cfg(windows)]
+pub fn write_standard_output(bytes: &[u8]) -> usize {
+    use std::io::Write;
+    let mut output = std::io::stdout().lock();
+    let written = output.write_all(bytes).and_then(|()| output.flush());
+    written.map_or(0, |()| bytes.len())
+}
+
 /// Writes all of `bytes` to descriptor 1, continuing after short writes and
 /// stopping at the first error, as glibc does (without retrying EINTR).
 /// Returns the number of bytes written.
+#[cfg(not(windows))]
 #[inline]
 pub fn write_standard_output(bytes: &[u8]) -> usize {
     let mut written = 0;

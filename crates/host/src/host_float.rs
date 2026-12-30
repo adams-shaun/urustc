@@ -11,12 +11,15 @@ use std::ffi::{CStr, c_char, c_int};
 // through a Rust signature (which cannot represent its x87 return type).
 #[cfg(not(target_os = "wasi"))]
 unsafe extern "C" {
+    // Windows' own functions round some values wrongly.
+    #[cfg_attr(windows, link_name = "__mingw_strtof")]
     fn strtof(text: *const c_char, end: *mut *mut c_char) -> f32;
+    #[cfg_attr(windows, link_name = "__mingw_strtod")]
     fn strtod(text: *const c_char, end: *mut *mut c_char) -> f64;
     #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
     fn frexp(value: f64, exponent: *mut c_int) -> f64;
     fn ldexp(value: f64, exponent: c_int) -> f64;
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(windows)))]
     #[link_name = "strtold"]
     fn strtold_symbol();
 }
@@ -35,7 +38,12 @@ pub fn scan_double(text: &CStr) -> f64 {
     unsafe { strtod(text.as_ptr(), std::ptr::null_mut()) }
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", windows))]
+pub fn scan_long_double(text: &CStr) -> [u8; 10] {
+    crate::x87::scan_long_double(text).0.0
+}
+
+#[cfg(all(target_arch = "x86_64", not(windows)))]
 pub fn scan_long_double(text: &CStr) -> [u8; 10] {
     let mut value = [0u8; 10];
     // SAFETY: SysV x86-64 passes text/end in rdi/rsi and returns long double
