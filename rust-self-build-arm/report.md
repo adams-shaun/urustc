@@ -4,4 +4,4 @@ Each host retains its last measurement. Compare the CPU model and measured commi
 
 | Host | CPU | Measured compiler | Report |
 |---|---|---|---|
-| Arm64 | Arm Neoverse V3 (implementer 0x41, part 0xd84, r0p1) | `ec5ef690e` | [Results](github-arm/report.md) |
+| Arm64 | Arm Neoverse N2 (implementer 0x41, part 0xd49, r0p0) | `ec5ef690e` | [Results](github-arm/report.md) |
