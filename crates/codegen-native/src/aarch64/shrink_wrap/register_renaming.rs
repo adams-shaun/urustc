@@ -272,8 +272,8 @@ pub fn operands(ins: &Instruction, out: &mut Operands) -> bool {
     arithmetic_operands(ins, out) || memory_operands(ins, out)
 }
 
-// Code before the prologue cannot name SP, the frame or platform register,
-// or the link register outside a return.
+// Code before the prologue cannot name SP, the platform register, or the link
+// register outside a return. A function with a frame pointer is not wrapped.
 fn frameless(ins: &Instruction) -> bool {
     let mut ops = Operands::default();
     if ins.fixup == Fixup::Call
@@ -704,7 +704,7 @@ impl<'a> Wrapper<'a> {
             };
             let mut plain = true;
             for &reg in &store.data[..store.count as usize] {
-                plain = plain && reg != 18 && reg != 29 && reg != 30;
+                plain = plain && reg != 18 && reg != 30;
             }
             if !plain {
                 continue;
@@ -776,7 +776,7 @@ impl<'a> Wrapper<'a> {
             *name = r as u32;
         }
         self.copies_.clear();
-        for c in 19..=28 {
+        for c in 19..=29 {
             if names & (1 << c) == 0 {
                 continue;
             }

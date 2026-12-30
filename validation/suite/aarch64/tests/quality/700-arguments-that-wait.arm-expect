@@ -1,0 +1,22 @@
+{
+  "source": true,
+  "target": "aarch64-linux-gnu",
+  "units": [
+    "700-arguments-that-wait.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [3],
+    "own_functions": {
+      "eight": {
+        "memory_ops": 25
+      }
+    }
+  }
+}

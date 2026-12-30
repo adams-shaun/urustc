@@ -356,6 +356,17 @@ sequence and register assignments to meet those budgets.
 - The high half of a product of two words is one `UMULH`. A program that has no
   128-bit integers puts it together from four products
   (`700-products-of-two-words`). A constant factor below 2³² leaves two of them.
+- `x29` can hold a value like `x19` to `x28` where the function needs no frame
+  pointer and assembly doesn't name it (`700-eleven-values`). On Apple's
+  systems it always leads to the caller's frame.
+- A value that is live across a call need not have a register that calls keep.
+  Compare what it costs to store and load it around each call, by how often the
+  call runs, with a home in the frame. In a large function, look at all of the
+  calls (`700-rare-calls-of-a-large-function`).
+- `STP` and `LDP` move two neighbours of the frame. Give two values that go to
+  the stack together, or come back together, neighbouring slots. Arguments
+  arrive in registers next to each other: store them from there
+  (`700-arguments-that-wait`).
 - For adjacent array accesses, see whether a value from one iteration can
   serve the next. Check the zero-trip path and an update through an aliased
   pointer before relying on a loop-carried value.

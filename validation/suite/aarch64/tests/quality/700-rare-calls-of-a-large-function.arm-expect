@@ -1,0 +1,22 @@
+{
+  "source": true,
+  "target": "aarch64-linux-gnu",
+  "units": [
+    "700-rare-calls-of-a-large-function.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [2, 3],
+    "own_functions": {
+      "large": {
+        "memory_ops": 26
+      }
+    }
+  }
+}

@@ -893,6 +893,7 @@ struct RangeAllocator<'tmp, 'rng, 'a, 'seg> {
     cfg: &'a Cfg,
     segments: &'a Segments,
     calls: &'a [u32],
+    costs: CallCosts<'a>,
     facts: &'a RangeFacts,
     webs: &'a mut PhiWebs,
     incoming: &'a [u32],
@@ -902,7 +903,6 @@ struct RangeAllocator<'tmp, 'rng, 'a, 'seg> {
     cold_calls: bool,
     cold_budget: u64,
     call_layouts: &'a mut [CallLayout],
-    block_weights: &'a [u64],
     frame: &'a mut u32,
     remat_slots: &'a mut Vec<u32>,
     result_slot: u32,
@@ -1134,27 +1134,16 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
             && self.cold_calls
             && !live_into(range, self.segments, &self.facts.landings)
         {
-            let crossed = cold_crossings(
-                self.call_layouts,
-                self.block_weights,
-                range,
-                self.segments,
-                self.calls,
-                self.cold_budget,
-            );
-            if crossed != 0 {
+            if self.costs.rare(range, self.segments, self.cold_budget) {
                 reg = self
                     .simd
                     .assign(range, self.high_caller_simd, preferred, alternate, 0)?;
             }
             if reg != kNoId {
-                protect_simd_at_calls(
-                    self.simd_call_spills,
-                    self.call_layouts,
-                    self.frame,
-                    reg,
-                    crossed,
-                )?;
+                protect_simd_at_calls(self.simd_call_spills, self.frame, reg)?;
+                (self.costs).each(range, self.segments, self.call_layouts, |layout| {
+                    layout.saved_simd |= 1u32 << reg;
+                });
             }
         }
         if reg != kNoId {
@@ -1205,21 +1194,10 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
                 | (if !at_call && self.free_x8 { 1 << 8 } else { 0 })
                 | (if self.free_x18 { 1 << 18 } else { 0 })
         };
-        let mut crossed = if across_call
+        let mut crossed = across_call
             && self.cold_calls
             && !live_into(range, self.segments, &self.facts.landings)
-        {
-            cold_crossings(
-                self.call_layouts,
-                self.block_weights,
-                range,
-                self.segments,
-                self.calls,
-                self.cold_budget,
-            )
-        } else {
-            0
-        };
+            && self.costs.rare(range, self.segments, self.cold_budget);
         let mut crossing = 7 << 12;
         if across_call && let Some(outgoing_d) = self.outgoing {
             let allowed = u32::from(outgoing_d[id].allowed);
@@ -1232,7 +1210,7 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
                 crossing |= allowed & 0xff;
             }
         }
-        if crossed != 0 {
+        if crossed {
             caller |= crossing;
         }
         caller &= self.general_available;
@@ -1287,14 +1265,11 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
                                     self.calls,
                                     |range| {
                                         !live_into(range, self.segments, &self.facts.landings)
-                                            && cold_crossings(
-                                                self.call_layouts,
-                                                self.block_weights,
+                                            && self.costs.rare(
                                                 range,
                                                 self.segments,
-                                                self.calls,
                                                 self.cold_budget,
-                                            ) != 0
+                                            )
                                     },
                                 )?
                             {
@@ -1319,20 +1294,13 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
         };
         if reg == kNoId
             && across_call
-            && crossed == 0
+            && !crossed
             && self.cold_calls
             && let Some(weight_d) = self.weight
             && !live_into(range, self.segments, &self.facts.landings)
         {
-            crossed = cold_crossings(
-                self.call_layouts,
-                self.block_weights,
-                range,
-                self.segments,
-                self.calls,
-                weight_d[id] / 2,
-            );
-            if crossed != 0 {
+            crossed = self.costs.rare(range, self.segments, weight_d[id] / 2);
+            if crossed {
                 reg = match self.active.as_mut() {
                     Some(active) => active.choose(
                         tmps,
@@ -1347,9 +1315,6 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
                         .assign(range, crossing, preferred, alternate, 0)?,
                 };
             }
-            if reg == kNoId {
-                crossed = 0;
-            }
         }
         self.registers[id] = reg;
         if across_call && reg < 15 && kept & (1u32 << reg) == 0 {
@@ -1361,11 +1326,10 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
             {
                 *slot = reserve_frame(self.frame, 8, 8)?;
             }
-            while crossed != 0 {
-                if let Some(layout) = self.call_layouts.get_mut(crossed.trailing_zeros() as usize) {
+            if crossed {
+                (self.costs).each(range, self.segments, self.call_layouts, |layout| {
                     layout.saved_args |= 1u16 << reg;
-                }
-                crossed &= crossed - 1;
+                });
             }
         }
         if reg != kNoId && reg >= 19 {
@@ -1438,8 +1402,7 @@ impl Selector<'_> {
             let general_available = !(self.assembly_unavailable_ as u32);
             let simd_available = !((self.assembly_unavailable_ >> 32) as u32);
             let preserved_simd = kPreservedSimd & simd_available;
-            let preserved_general =
-                ((if self.dynamic_stack_ { 0x1ff } else { 0x3ff }) << 19) & general_available;
+            let preserved_general = self.callee_saved() & general_available;
             let incoming = incoming_registers(
                 self.program_,
                 self.signature_,
@@ -1511,8 +1474,14 @@ impl Selector<'_> {
                     0
                 };
             let free_x18 = self.free_x18_;
+            let costs = CallCosts::new(
+                if cold_calls { &calls } else { &[] },
+                &self.calls_,
+                &self.block_weights_,
+            )?;
             let result_slot = self.result_slot_;
             let mut deferred_buf = Vec::new();
+            let saves_base = self.frame_;
             {
                 let uses = tmps.slice(&self.uses_);
                 let order_d = (!order.is_empty()).then(|| rngs.slice(&order));
@@ -1530,6 +1499,7 @@ impl Selector<'_> {
                     cfg: &cfg,
                     segments: &segments,
                     calls: &calls,
+                    costs,
                     facts: &facts,
                     webs: &mut webs,
                     incoming: &incoming,
@@ -1539,7 +1509,6 @@ impl Selector<'_> {
                     cold_calls,
                     cold_budget,
                     call_layouts: &mut self.calls_,
-                    block_weights: &self.block_weights_,
                     frame: &mut self.frame_,
                     remat_slots: &mut self.remat_slots_,
                     result_slot,
@@ -1584,7 +1553,7 @@ impl Selector<'_> {
                     0xff | (7 << 12)
                         | (if free_x8 { 1 << 8 } else { 0 })
                         | (if self.free_x18_ { 1 << 18 } else { 0 }),
-                    saved & ((if self.dynamic_stack_ { 0x1ff } else { 0x3ff }) << 19),
+                    saved & self.callee_saved(),
                     &mut self.held_constants_,
                     &mut self.held_divisions_,
                 )?;
@@ -1592,16 +1561,7 @@ impl Selector<'_> {
             for entry in &mut self.entry_regs_ {
                 *entry = general.live_at(*entry);
             }
-            while saved != 0 {
-                let offset = self.reserve(8, 8)?;
-                vector::push(&mut self.preserved_, (saved.trailing_zeros(), offset))?;
-                saved &= saved - 1;
-            }
-            while saved_fp != 0 {
-                let offset = self.reserve(8, 8)?;
-                vector::push(&mut self.preserved_fp_, (saved_fp.trailing_zeros(), offset))?;
-                saved_fp &= saved_fp - 1;
-            }
+            self.place_saved_registers(saves_base, saved, saved_fp)?;
             let slot_base = self.frame_;
             self.plan_slots()?;
             self.parameter_homes(&mut cfg)?;
@@ -1611,9 +1571,47 @@ impl Selector<'_> {
                     reused_slot_tail(self.body_, &self.slots_, &self.object_words_, slot_base);
             }
             self.call_result_homes()?;
-            self.spill_homes(&ranges)?;
+            self.spill_homes(&ranges, slot_base)?;
             Ok(())
         })
+    }
+
+    /// Puts the saved registers at `offset`, right after the return address.
+    /// What calls make the function store goes after them.
+    fn place_saved_registers(
+        &mut self,
+        mut offset: u32,
+        mut saved: u32,
+        mut saved_fp: u32,
+    ) -> Result<(), Error> {
+        let bytes = (saved.count_ones() + saved_fp.count_ones()) * 8;
+        reserve_frame(&mut self.frame_, u64::from(bytes), 8)?;
+        for slot in (self.argument_spills_.iter_mut())
+            .chain(&mut self.simd_call_spills_)
+            .filter(|slot| **slot != kNoId)
+        {
+            *slot += bytes;
+            mark_spill_home(&mut self.spill_homes_, *slot)?;
+        }
+        while saved != 0 {
+            vector::push(&mut self.preserved_, (saved.trailing_zeros(), offset))?;
+            offset += 8;
+            saved &= saved - 1;
+        }
+        while saved_fp != 0 {
+            vector::push(&mut self.preserved_fp_, (saved_fp.trailing_zeros(), offset))?;
+            offset += 8;
+            saved_fp &= saved_fp - 1;
+        }
+        Ok(())
+    }
+
+    /// The general registers that calls keep: x19–x28, and x29 where it is no
+    /// frame pointer. A frame of dynamic size has its base in x28.
+    pub(super) fn callee_saved(&self) -> u32 {
+        let pointer = self.named_.darwin || self.frame_pointer_ != kNoId;
+        ((if self.dynamic_stack_ { 0x1ff } else { 0x3ff }) << 19)
+            | (if pointer { 0 } else { 1 << 29 })
     }
 
     fn cold_call_budget(&mut self, calls: &[u32], cfg: &mut Cfg) -> Result<(bool, u64), Error> {
@@ -1621,7 +1619,6 @@ impl Selector<'_> {
             && !self.named_.darwin
             && !self.dynamic_stack_
             && self.body_.code_labels.is_empty()
-            && calls.len() <= 64
             && self.assembly_unavailable_ == 0;
         if split_calls
             && calls.len() > 1
@@ -1654,7 +1651,12 @@ impl Selector<'_> {
         Ok((cold_calls, cold_budget))
     }
 
-    fn spill_homes(&mut self, ranges: &[LiveRange]) -> Result<(), Error> {
+    /// Gives a place in the frame to each value without a register. Scalars
+    /// come first, before the objects from `slot_base` on: they are read and
+    /// written most, and only near the stack pointer two at a time.
+    fn spill_homes(&mut self, ranges: &[LiveRange], slot_base: u32) -> Result<(), Error> {
+        const SCALAR: u32 = 1 << 31;
+        let mut scalar_bytes = 0;
         let mut scalar_spills = IntervalSlots::default();
         let mut vector_spills = IntervalSlots::default();
         let body = self.body_;
@@ -1712,10 +1714,10 @@ impl Selector<'_> {
                         continue;
                     }
                     homes[id] = if !memory_value(ty) {
-                        let offset = scalar_spills.assign(range.first, range.last, || {
-                            reserve_frame(&mut self.frame_, 8, 8)
-                        })?;
-                        mark_spill_home(&mut self.spill_homes_, offset)?
+                        SCALAR
+                            | scalar_spills.assign(range.first, range.last, || {
+                                reserve_frame(&mut scalar_bytes, 8, 8)
+                            })?
                     } else if ty.kind() == TypeKind::V128 && !range.vector_address {
                         vector_spills.assign(range.first, range.last, || {
                             reserve_frame(
@@ -1731,6 +1733,21 @@ impl Selector<'_> {
                             8.max(data_alignment(ty)),
                         )?
                     };
+                }
+            }
+            if scalar_bytes != 0 {
+                let moved = (scalar_bytes + 15) & !15;
+                reserve_frame(&mut self.frame_, u64::from(moved), 8)?;
+                for home in self.homes_.iter_mut().filter(|home| **home != kNoId) {
+                    if *home & SCALAR != 0 {
+                        *home = slot_base + (*home & !SCALAR);
+                        mark_spill_home(&mut self.spill_homes_, *home)?;
+                    } else if *home >= slot_base {
+                        *home += moved;
+                    }
+                }
+                for slot in self.slots_.iter_mut().filter(|slot| **slot != kNoId) {
+                    *slot += moved;
                 }
             }
             if !self.aliases_.is_empty() {
@@ -1764,6 +1781,6 @@ impl Selector<'_> {
 #[path = "allocation/live_ranges.rs"]
 mod live_ranges;
 use live_ranges::{
-    allocation_order, cold_crossings, hold_division_constants, mark_spill_home,
-    protect_simd_at_calls, rematerialize_frame_address, reserve_frame,
+    CallCosts, allocation_order, hold_division_constants, mark_spill_home, protect_simd_at_calls,
+    rematerialize_frame_address, reserve_frame,
 };

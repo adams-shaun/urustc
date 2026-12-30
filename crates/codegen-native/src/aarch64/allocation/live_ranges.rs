@@ -1147,12 +1147,11 @@ pub(super) fn reserve_frame(
     *frame = start.wrapping_add(size) as u32;
     Ok(start as u32)
 }
+/// Gives a vector register that calls overwrite a place in the frame.
 pub(super) fn protect_simd_at_calls(
     simd_call_spills: &mut Vec<u32>,
-    call_layouts: &mut [CallLayout],
     frame: &mut u32,
     reg: u32,
-    mut calls: u64,
 ) -> Result<(), Error> {
     if simd_call_spills.is_empty() {
         vector::resize(simd_call_spills, 32, kNoId)?;
@@ -1162,40 +1161,67 @@ pub(super) fn protect_simd_at_calls(
     {
         *slot = reserve_frame(frame, 8, 8)?;
     }
-    while calls != 0 {
-        if let Some(layout) = call_layouts.get_mut(calls.trailing_zeros() as usize) {
-            layout.saved_simd |= 1u32 << reg;
-        }
-        calls &= calls - 1;
-    }
     Ok(())
 }
-pub(super) fn cold_crossings(
-    call_layouts: &[CallLayout],
-    block_weights: &[u64],
-    range: &LiveRange,
-    segments: &Segments,
-    calls: &[u32],
-    budget: u64,
-) -> u64 {
-    let (mut crossed, mut cost) = (0u64, 0u64);
-    for_each_interval(range, segments, |a, b| {
-        let mut k = calls.partition_point(|&call| call < a);
-        if let (Some(call_tail), Some(layout_tail)) = (calls.get(k..), call_layouts.get(k..)) {
-            for (&call, layout) in call_tail.iter().zip(layout_tail) {
-                if call >= b {
-                    break;
-                }
-                crossed |= 1u64 << k;
-                if let Some(&w) = block_weights.get(layout.block as usize) {
-                    cost = cost.wrapping_add(w);
-                }
-                k += 1;
-            }
-        }
-    });
-    if cost <= budget { crossed } else { 0 }
+/// The calls of a function in order, with how often all before each one run.
+pub(super) struct CallCosts<'a> {
+    calls: &'a [u32],
+    before: Vec<u64>,
 }
+
+impl<'a> CallCosts<'a> {
+    pub(super) fn new(
+        calls: &'a [u32],
+        layouts: &[CallLayout],
+        weights: &[u64],
+    ) -> Result<Self, BadAlloc> {
+        let mut before = Vec::new();
+        vector::reserve(&mut before, calls.len() + 1)?;
+        let mut sum = 0u64;
+        before.push(sum);
+        for layout in layouts.iter().take(calls.len()) {
+            sum = sum.saturating_add(weights.get(layout.block as usize).copied().unwrap_or(0));
+            before.push(sum);
+        }
+        Ok(Self { calls, before })
+    }
+
+    fn crossed(&self, first: u32, last: u32) -> std::ops::Range<usize> {
+        let from = self.calls.partition_point(|&call| call < first);
+        from..from + self.calls[from..].partition_point(|&call| call < last)
+    }
+
+    /// Whether `range` crosses calls that together run at most `budget` times.
+    pub(super) fn rare(&self, range: &LiveRange, segments: &Segments, budget: u64) -> bool {
+        let (mut any, mut cost) = (false, 0u64);
+        for_each_interval(range, segments, |first, last| {
+            let crossed = self.crossed(first, last);
+            any |= !crossed.is_empty();
+            if let (Some(from), Some(to)) =
+                (self.before.get(crossed.start), self.before.get(crossed.end))
+            {
+                cost = cost.saturating_add(to - from);
+            }
+        });
+        any && cost <= budget
+    }
+
+    /// Hands the layout of each call that `range` crosses to `f`.
+    pub(super) fn each(
+        &self,
+        range: &LiveRange,
+        segments: &Segments,
+        layouts: &mut [CallLayout],
+        mut f: impl FnMut(&mut CallLayout),
+    ) {
+        for_each_interval(range, segments, |first, last| {
+            if let Some(layouts) = layouts.get_mut(self.crossed(first, last)) {
+                layouts.iter_mut().for_each(&mut f);
+            }
+        });
+    }
+}
+
 pub(super) fn mark_spill_home(spill_homes: &mut Vec<u8>, offset: u32) -> Result<u32, BadAlloc> {
     let word = (offset / 8) as usize;
     if spill_homes.len() <= word {

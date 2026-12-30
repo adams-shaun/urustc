@@ -385,7 +385,7 @@ impl<'a> Selector<'a> {
             for &(reg, _) in &self.preserved_ {
                 used |= 1u32 << reg;
             }
-            let available = (0x3ff << 19) & !used;
+            let available = self.callee_saved() & !used;
             if available != 0 {
                 self.result_reg_ = available.trailing_zeros();
                 vector::reserve_one(&mut self.preserved_)?;

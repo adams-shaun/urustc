@@ -1,0 +1,23 @@
+{
+  "source": true,
+  "target": "aarch64-linux-gnu",
+  "units": [
+    "700-eleven-values.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [2, 3],
+    "own_functions": {
+      "many": {
+        "instructions": 27,
+        "memory_ops": 18
+      }
+    }
+  }
+}

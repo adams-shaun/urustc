@@ -1,0 +1,24 @@
+extern "C" {
+typedef unsigned long word;
+word eight(word, word, word, word, word, word, word, word, const word*);
+
+word ask(word n) {
+    __asm__ volatile("" : "+r"(n) : :
+                     "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11",
+                     "x12", "x13", "x14", "x15", "x16", "x17", "memory");
+    return n * 5 + 1;
+}
+}
+
+int main() {
+    word p[8];
+    for (int i = 0; i < 8; ++i)
+        p[i] = 1000003ul * i + 7;
+    word r = ask(11), s = ask(r);
+    for (int x = 0; x < 3; ++x)
+        for (int i = 0; i < 16; i += 4) {
+            s += ask(s ^ p[i % 8]) * p[i % 8 + 1];
+            s ^= ask(s + p[i % 8 + 2]) * p[i % 8 + 3];
+        }
+    return eight(11, 3, 13, 14, 15, 16, 17, 18, p) == ((r * 13 + 14) ^ (s * 15 + 16)) * 17 + 18 ? 37 : 1;
+}
