@@ -4,5 +4,5 @@ Each host retains its last measurement. Compare the CPU model and measured commi
 
 | Host | CPU | Measured compiler | Report |
 |---|---|---|---|
-| EPYC | AMD EPYC 7763 64-Core Processor | `1329681d9` | [Results](epyc/self-build.md) |
+| EPYC | AMD EPYC 7763 64-Core Processor | `67b440b29` | [Results](epyc/self-build.md) |
 | Intel | INTEL(R) XEON(R) PLATINUM 8573C | `d0c3ed3a7` | [Results](github-intel/self-build.md) |
