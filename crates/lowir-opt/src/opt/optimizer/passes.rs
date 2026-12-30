@@ -985,6 +985,9 @@ fn simplify_function(
             &STRIP_DEAD_REGIONS,
             c"strip_dead_regions",
         ));
+        if again {
+            crate::compat::cpp_try!(run_pass(context, &CLEANUP_CFG, c"cleanup_cfg"));
+        }
         again = crate::compat::cpp_try!(run_pass(context, &COALESCE_COPIES, c"coalesce_copies",))
             || again;
         if again {

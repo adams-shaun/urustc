@@ -1552,6 +1552,27 @@ an element in 64 bits, where an address has 32. Addresses wrap there, so only th
 lower half counts. Leave the extension out and multiply in 32 bits, or let the
 size of the element say the factor. Keep a product that is not an index.
 
+In `818-sparse-private-slot-copy` (`tests/regression/o3`), a large private slot
+is written only by a single discriminant store (once a dead unwind handler is
+stripped and cleaned up) before a whole-object copy. Forward the sparse stores
+directly to the copy's destination instead of copying thousands of uninitialized
+bytes, while keeping copies whose writes span other blocks or whose destination
+is less aligned than the stored scalar.
+
+In `819-subrange-read-originals-and-readonly-copy` (`tests/regression/o3`), a
+private slot receives identical large copies into a sub-range across branches
+alongside disjoint scalar stores to a sibling field, and a copy from a
+`readonly` parameter survives an intervening call. Forward the sub-range copies
+from the original without being blocked by the disjoint field stores, while
+keeping copies when a write overlaps the copied range or the source is not
+`readonly`.
+
+In `820-large-tuple-slot-split-and-move-sharing` (`tests/regression/o3`), a
+non-escaped object slot larger than 512 bytes (such as a `(Large, u8)` tuple)
+is accessed only through disjoint sub-ranges alongside a `CopyObject` sub-range.
+Split the slot into its disjoint components so scalar fields promote to
+registers and exact-size sub-object slots coalesce through move sharing.
+
 In `763-counters-end-with-their-loop` (`tests/regression/o3`), a loop moves on a
 position that the code around it uses too. An engine for WebAssembly gives the
 values that phis join one place, which can be in memory in a large function.

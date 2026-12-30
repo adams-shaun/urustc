@@ -65,6 +65,27 @@ fn rooted(body: &FunctionBody, mut v: Value) -> Option<Rooted> {
     }
     None
 }
+/// Strips constant and dynamic address projections to reach an allocation base.
+fn pointer_base(body: &FunctionBody, mut v: Value) -> Value {
+    let instructions = InstructionWindow::new(body);
+    for _step in 0..8 {
+        if !v.is(ValueKind::Temp) || v.index < body.parameter_count {
+            return v;
+        }
+        let Some(def) = instructions.link(body.temps[v.index as usize].def) else {
+            return v;
+        };
+        if def.op == Opcode::Addr
+            || def.op == Opcode::Index
+            || (def.op == Opcode::Copy && def.r#type.is_pointer())
+        {
+            v = def.ops[0];
+        } else {
+            return v;
+        }
+    }
+    v
+}
 /// The symbol whose storage an object copy reads from its start.
 fn copied_symbol(body: &FunctionBody, copy: &Instruction) -> Option<Value> {
     let from = rooted(body, copy.ops[0])?;
@@ -122,6 +143,7 @@ fn small_object(slot: &Slot) -> bool {
 struct Pending {
     copy: InstId,
     slot: u32,
+    offset: i64,
     written: bool,
 }
 const kPendingCopies: usize = 8;
@@ -208,6 +230,9 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                 && (b.index as usize) < self.escaped.len()
                 && self.escaped[b.index as usize] == 0)
         {
+            return true;
+        }
+        if allocation_apart(self.c.program(), self.body(), a, b) {
             return true;
         }
         if a.is(ValueKind::Temp) && b.is(ValueKind::Temp) {
@@ -460,15 +485,16 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
             }
             let mut waiting = self.pending.len();
             let mut from_slot = kNoId;
+            let mut from_offset = 0i64;
             let mut reads_slot = inst.op == Opcode::Return && inst.ops[0].is(ValueKind::Slot);
             if inst.op == Opcode::CopyObject
                 && !self.pending.is_empty()
                 && let Some(from) = rooted(b, inst.ops[0])
                 && from.root.is(ValueKind::Slot)
-                && from.offset == 0
             {
                 reads_slot = true;
                 from_slot = from.root.index;
+                from_offset = from.offset;
             }
             if reads_slot {
                 let slot = if inst.op == Opcode::Return {
@@ -477,7 +503,7 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                     from_slot
                 };
                 for (k, store) in self.pending.iter().enumerate() {
-                    if store.slot == slot {
+                    if store.slot == slot && store.offset == from_offset {
                         waiting = k;
                     }
                 }
@@ -512,6 +538,12 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                     || (!self.pending[waiting].written
                         && (private_to
                             || incoming
+                            || allocation_apart(
+                                self.c.program(),
+                                b,
+                                pointer_base(b, source),
+                                pointer_base(b, inst.ops[1]),
+                            )
                             || to_rooted.is_some_and(|to| {
                                 rooted(b, source)
                                     .is_some_and(|origin| self.disjoint_rooted(&origin, &to, bytes))
@@ -590,6 +622,19 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
             _ if !may_write_memory(self.c.program(), inst) => return false,
             _ => None,
         };
+        if let Some(origin) = origin
+            && origin.root.is(ValueKind::Temp)
+            && to.is_none_or(|to| to.root != origin.root)
+            && unchanged_argument(
+                self.c.program(),
+                self.c.symbol,
+                origin.root.index,
+                origin.offset,
+                bytes,
+            )
+        {
+            return false;
+        }
         // A write that is not traced still misses a private slot.
         let private = |object: &Rooted| {
             object.root.is(ValueKind::Slot)
@@ -636,8 +681,10 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
             && inst.flags & IF_VOLATILE.0 == 0
             && let Some(to) = rooted(b, inst.ops[1])
             && to.root.is(ValueKind::Slot)
-            && to.offset == 0
-            && inst.immediate as u64 <= storage_bytes(b.slots[to.root.index as usize].r#type)
+            && to.offset >= 0
+            && (to.offset as u64)
+                .checked_add(inst.immediate as u64)
+                .is_some_and(|end| end <= storage_bytes(b.slots[to.root.index as usize].r#type))
         {
             let mut k = 0;
             while k < self.pending.len() {
@@ -655,6 +702,7 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
                 Pending {
                     copy: i,
                     slot: to.root.index,
+                    offset: to.offset,
                     written: false
                 }
             ));
@@ -1532,6 +1580,18 @@ impl<'a, 'ctx> CopyCoalescing<'a, 'ctx> {
             self.changed = crate::compat::cpp_try!(self.zero_fill_slots()) || self.changed;
             self.changed = crate::compat::cpp_try!(self.constant_slots()) || self.changed;
             self.changed = crate::compat::cpp_try!(self.uniform_slots()) || self.changed;
+            if copies {
+                if self.changed {
+                    crate::compat::cpp_try!(count_uses(&self.c.body, &mut self.uses));
+                }
+                self.changed =
+                    crate::compat::cpp_try!(self.forward_sparse_copies()) || self.changed;
+                if self.changed {
+                    crate::compat::cpp_try!(count_uses(&self.c.body, &mut self.uses));
+                }
+                self.changed =
+                    crate::compat::cpp_try!(self.split_disjoint_large_slots()) || self.changed;
+            }
         }
         Ok(self.changed)
     }
@@ -2196,3 +2256,9 @@ pub(super) use entry_copy::FORWARD_ENTRY_COPY;
 #[path = "copy_coalescing/originals.rs"]
 mod originals;
 pub(super) use originals::READ_ORIGINALS;
+
+#[path = "copy_coalescing/sparse.rs"]
+mod sparse;
+
+#[path = "copy_coalescing/large_split.rs"]
+mod large_split;

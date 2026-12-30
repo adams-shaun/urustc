@@ -57,6 +57,35 @@ impl Linker<'_> {
         output.section(13, &tags)
     }
 
+    fn table_exported(&self) -> bool {
+        if self.options.wasm_link.export_table {
+            return true;
+        }
+        for name in &self.options.exports {
+            if let Some(&reference) = self.definitions.get(name.as_bytes())
+                && self.symbol(reference).kind == 5
+            {
+                return true;
+            }
+        }
+        for (index, object) in self.objects.iter().enumerate() {
+            if !self.active.get(index) {
+                continue;
+            }
+            if object.exports.iter().any(|entry| entry.kind == 1) {
+                return true;
+            }
+            if object
+                .symbols
+                .iter()
+                .any(|symbol| symbol.kind == 5 && (symbol.flags & 0x20) != 0)
+            {
+                return true;
+            }
+        }
+        false
+    }
+
     pub(super) fn emit(&mut self, output: &mut Bytes) -> Result<(), Error> {
         let mut init_type = 0;
         if self.ctor_index != kAbsent {
@@ -99,13 +128,18 @@ impl Linker<'_> {
             functions.unsigned_leb(u64::from(init_type))?;
         }
         output.section(3, &functions)?;
+        let table_size = (self.table_functions.len() + 1) as u64;
         let mut table = Bytes::default();
         table.unsigned_leb(1)?;
         table.byte(0x70)?;
-        table.byte(0)?;
-        table.unsigned_leb(
-            (self.ordered_functions.len() + 1 + usize::from(self.ctor_index != kAbsent)) as u64,
-        )?;
+        if self.table_exported() || self.growable_table {
+            table.byte(0)?;
+            table.unsigned_leb(table_size)?;
+        } else {
+            table.byte(1)?;
+            table.unsigned_leb(table_size)?;
+            table.unsigned_leb(table_size)?;
+        }
         output.section(4, &table)?;
         let mut memory = Bytes::default();
         memory.unsigned_leb(1)?;
@@ -275,21 +309,34 @@ impl Linker<'_> {
     }
 
     fn emit_elements_code_and_data(&mut self, output: &mut Bytes) -> Result<(), Error> {
-        if !self.ordered_functions.is_empty() || self.ctor_index != kAbsent {
-            let mut elements = Bytes::default();
-            elements.unsigned_leb(1)?;
-            elements.byte(0)?;
-            elements.byte(0x41)?;
-            elements.signed_leb(1)?;
-            elements.byte(0x0b)?;
-            elements.unsigned_leb(
-                (self.ordered_functions.len() + usize::from(self.ctor_index != kAbsent)) as u64,
-            )?;
-            for i in 0..self.ordered_functions.len() as u32 {
-                elements.unsigned_leb(u64::from(i))?;
+        let mut extra_declared = Vec::new();
+        for &index in &self.declared_functions {
+            if self.table_slots.get(index as usize).copied().unwrap_or(0) == 0 {
+                vector::push(&mut extra_declared, index)?;
             }
-            if self.ctor_index != kAbsent {
-                elements.unsigned_leb(u64::from(self.ctor_index))?;
+        }
+        let segments =
+            u64::from(!self.table_functions.is_empty()) + u64::from(!extra_declared.is_empty());
+        if segments != 0 {
+            let mut elements = Bytes::default();
+            elements.unsigned_leb(segments)?;
+            if !self.table_functions.is_empty() {
+                elements.byte(0)?;
+                elements.byte(0x41)?;
+                elements.signed_leb(1)?;
+                elements.byte(0x0b)?;
+                elements.unsigned_leb(self.table_functions.len() as u64)?;
+                for &index in &self.table_functions {
+                    elements.unsigned_leb(u64::from(index))?;
+                }
+            }
+            if !extra_declared.is_empty() {
+                elements.byte(3)?;
+                elements.byte(0x00)?;
+                elements.unsigned_leb(extra_declared.len() as u64)?;
+                for &index in &extra_declared {
+                    elements.unsigned_leb(u64::from(index))?;
+                }
             }
             output.section(9, &elements)?;
         }

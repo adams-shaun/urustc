@@ -1,0 +1,4 @@
+# explicit-outcomes
+
+none(/obj<680x8>/) in @two_source_tuple_merge
+count(/copyobj 672/) == 1 in @two_source_tuple_merge
