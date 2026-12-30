@@ -90,7 +90,7 @@ impl Part {
 impl Parser<'_, '_, '_> {
     pub(super) fn intel_operand(&mut self) -> Result<Operand, ModuleError> {
         let bits = self.intel_width()?;
-        self.space();
+        self.intel_dollars();
         let segment = self.segment_override();
         if segment == 0
             && let Some(register) = self.intel_register()?
@@ -122,6 +122,16 @@ impl Parser<'_, '_, '_> {
             return self.fail(b"assembly address displacement exceeds 32 bits");
         }
         Ok(result)
+    }
+
+    /// Skips the mark of AT&T's immediates, which LLVM lets any part of an
+    /// expression have here too.
+    fn intel_dollars(&mut self) {
+        self.space();
+        while self.current() == b'$' {
+            self.step();
+            self.space();
+        }
     }
 
     /// The word at the cursor in lower case. The name of an operand's symbol
@@ -384,7 +394,7 @@ impl Parser<'_, '_, '_> {
     }
 
     fn intel_term(&mut self, inside: bool) -> Result<Part, ModuleError> {
-        self.space();
+        self.intel_dollars();
         let word = self.intel_word()?;
         let sign = match (self.current(), word.as_bytes()) {
             (b'(', _) => {

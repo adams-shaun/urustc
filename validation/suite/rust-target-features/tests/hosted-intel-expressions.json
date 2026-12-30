@@ -5,7 +5,7 @@
   "panic_strategy": "abort",
   "also_test_installed_o3": true,
   "source": "spec/hosted-intel-expressions/main.rs",
-  "source_sha256": "e83bceb9f6e7776c849f5897e6b9d45d3493679e099f3a710c6f4b60c4a8fac7",
+  "source_sha256": "c4d72022d561cc22ebd3e69862c2de94de62cd2e02f03eea9263f6137b17c811",
   "opponents": [
     {
       "cfg": "SEGMENT",
@@ -24,5 +24,5 @@
       "oracle": "cannot compile the program's object: assembly line 1: unexpected token after assembly instruction"
     }
   ],
-  "stdout": "[24, 4, -4, 10, 8, 9, 255, 20]\n[20, 40, 30, 20, 7]\n(12, 30)\n0 7\n(3, 7)\n"
+  "stdout": "[24, 4, -4, 10, 8, 9, 255, 20]\n[5, 5, -3, -3, 7, 12, 5, 13]\n[20, 40, 30, 20, 7]\n(12, 30)\n0 7\n(3, 7)\n"
 }

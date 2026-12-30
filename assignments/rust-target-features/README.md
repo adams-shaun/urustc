@@ -93,7 +93,8 @@ may stand before its brackets, as in `-8[rdi]` or `{table}[rip]`. A `const` or
 symbol without brackets is the memory at its address, not the address.
 A shift binds [less closely than a sum](../../validation/suite/rust-target-features/tests/spec/hosted-intel-expressions/main.rs)
 there, so `1 + 2 << 3` is 24. The width comes before a segment, and `.` is no
-address. A number added to a label or a branch target counts from it in bytes.
+address. A number added to a label or a branch target counts from it in bytes. The `$` that marks
+an immediate in the other syntax may stand before any term here, and means nothing.
 
 Operands may [select an encoding](../../validation/suite/rust-target-features/tests/spec/hosted-assembly-operand-forms/main.rs):
 `movabs` of the accumulator takes a 64-bit address, and `nop` takes one operand of

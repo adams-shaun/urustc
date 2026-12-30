@@ -1,5 +1,6 @@
 //! Sums in Intel operands: how closely their operators bind, what may stand
-//! beside the brackets, and addresses at a distance from a label or symbol.
+//! beside the brackets, addresses at a distance from a label or symbol, and
+//! the `$` of the other syntax before a number.
 use std::arch::{asm, global_asm};
 
 static WORDS: [u64; 4] = [10, 20, 30, 40];
@@ -22,6 +23,22 @@ fn numbers() -> [i64; 8] {
         value!("0x10 - 4 * 2 xor 1"),
         value!("0ffh"),
         value!("((1 | 2) + 1) * (2 + 3)"),
+    ]
+}
+
+/// The mark of an immediate operand in AT&T syntax means nothing here.
+fn marked() -> [i64; 8] {
+    let shifted: i64;
+    unsafe { asm!("mov {0}, $3", "shl {0}, $$2", "add {0}, $1", out(reg) shifted) };
+    [
+        value!("$5"),
+        value!("$$5"),
+        value!("$-3"),
+        value!("-$3"),
+        value!("$3 + 4"),
+        value!("3 * $4"),
+        value!("$(2 + 3)"),
+        shifted,
     ]
 }
 
@@ -79,7 +96,7 @@ global_asm!(
     "jmp entered + 2",
 );
 
-unsafe extern "C" {
+unsafe extern "sysv64" {
     fn entered() -> u32;
     fn behind(value: u32) -> u32;
 }
@@ -106,6 +123,7 @@ fn rejected() -> i64 {
 
 fn main() {
     println!("{:?}", numbers());
+    println!("{:?}", marked());
     println!("{:?}", elements(&WORDS, 1));
     println!("{:?}", distances());
     println!("{} {}", branches(0), branches(2));
