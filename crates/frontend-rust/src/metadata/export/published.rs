@@ -289,8 +289,7 @@ impl Published {
                     .is_some()
                     || self.ordinal.known(&def).is_some()
             };
-            let bindings = k
-                .each_binding(k.modules[module as usize].scope)
+            let bindings = (k.bindings_of(k.modules[module as usize].scope).into_iter())
                 .filter(|b| !b.member && b.ns != Ns::Macro)
                 .filter(|b| b.access == PUBLIC || b.ambiguous == Ambiguous::No)
                 .filter(|b| {
@@ -342,7 +341,7 @@ impl Published {
                 0 => ROOT,
                 m => self.ordinal[&k.modules[m as usize].def],
             };
-            for b in k.each_binding(k.modules[module as usize].scope) {
+            for b in k.bindings_of(k.modules[module as usize].scope) {
                 let kind = match b.ns {
                     Ns::Type => super::super::private::Kind::Type,
                     Ns::Value => super::super::private::Kind::Value,

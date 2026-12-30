@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-names-from-a-private-glob/main.rs": "9f7fd073ad38467086255f92e64e7bf3bc5f40de36bffbb13bc075b2f35aeba3",
+    "spec/hosted-names-from-a-private-glob/middle.rs": "d38a7c6da31e715f42a8d8cb78f32490d445e071b09e1b1aca0d4614b30cb29b",
+    "spec/hosted-names-from-a-private-glob/shapes.rs": "59dd9279ce0b0abda589e55a02738869dc11f63f77504ac186900ff45bcbb1e0"
+  },
+  "guests": [
+    {
+      "name": "shapes",
+      "edition": "2024",
+      "source": "spec/hosted-names-from-a-private-glob/shapes.rs"
+    },
+    {
+      "name": "middle",
+      "edition": "2024",
+      "source": "spec/hosted-names-from-a-private-glob/middle.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-names-from-a-private-glob/main.rs"
+    }
+  ],
+  "opponents": [
+    {
+      "cfg": "value",
+      "oracle": "private value name `SIDES`"
+    },
+    {
+      "cfg": "function",
+      "oracle": "private value name `area`"
+    },
+    {
+      "cfg": "import",
+      "oracle": "private import or widened visibility"
+    }
+  ],
+  "stdout": "12 50\n"
+}

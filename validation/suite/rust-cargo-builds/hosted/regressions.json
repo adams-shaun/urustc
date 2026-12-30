@@ -1177,6 +1177,7 @@
     "pa6/tests/hosted-undeclared-std-in-no-std-reject.json",
     "pa6/tests/hosted-module-files.json",
     "pa6/tests/hosted-names-ambiguous-abroad.json",
+    "pa6/tests/hosted-names-from-a-private-glob.json",
     "pa6/tests/hosted-raw-crate-names.json",
     "pa6/tests/hosted-reexported-crate-declarations.json",
     "pa8/tests/hosted-first-recursion-limit.json",

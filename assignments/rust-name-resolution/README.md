@@ -113,6 +113,9 @@ directly, through an import or through a glob, takes that definition, with the l
 identifier pattern never means such a name: it is a new binding. An item of the
 crate itself hides the name, as it hides any from a glob.
 
+What a library takes with a [glob for itself](../../validation/suite/rust-name-resolution/tests/spec/hosted-names-from-a-private-glob/main.rs)
+is private. If a client names it, say so; the name is not unknown.
+
 Imports follow namespace and privacy rules,
 retaining each available namespace at its own effective visibility. A public
 type re-export keeps an available restricted constructor or same-named function
