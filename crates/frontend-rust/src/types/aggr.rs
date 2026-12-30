@@ -398,10 +398,11 @@ impl Body<'_, '_> {
         // The elements so far: their own types and their coercions' facts.
         let mut earlier: Vec<(NodeId, T, std::ops::Range<usize>)> = Vec::new();
         // Each element's hint is rustc's coercion target, the expected or
-        // first element's type, which a least upper bound does not
-        // change: `[|| 1u8, || 2u8, || 3u16]` checks the last closure on
-        // its own and fails at the array.
-        let hint = elem;
+        // first element's type, which a least upper bound of functions does
+        // not change: `[|| 1u8, || 2u8, || 3u16]` checks the last closure on
+        // its own and fails at the array. For rustc it is no more than a
+        // hint, so after a slice it is the slice (`[&[0, 0], s, &[7]]`).
+        let mut hint = elem;
         for (at, &item) in items.iter().enumerate() {
             let t = self.expr(item, Expect::Has(hint))?;
             // A literal of the element type meets it as it is: most
@@ -443,6 +444,9 @@ impl Body<'_, '_> {
                     self.coerce(before, own, t)?;
                 }
                 elem = t;
+                if matches!(self.view(t), View::Reference(..)) {
+                    hint = t;
+                }
                 // The element that says the type is not coerced to it: a
                 // mutable reference moves into the array.
                 if !self.cx.semantics && matches!(self.view(t), View::Reference(true, ..)) {
@@ -548,6 +552,7 @@ impl Body<'_, '_> {
                 match self.inferred_array_slice(elem, t) {
                     Some(_) => (m1 || !m2) && matches!(self.view(y), View::Slice(_)),
                     None if self.referents_unify(x, y) => m1 && !m2,
+                    None if self.open_to_object(x, y) => m1 || !m2,
                     None => {
                         self.deref_target_branch((m1, x), (m2, y))?
                             == Some(super::derefsource::Branch::Later)
@@ -561,6 +566,15 @@ impl Body<'_, '_> {
             (View::Adt(..), View::Adt(..)) => self.struct_join((elem, t), Expect::None)? == Some(t),
             _ => false,
         })
+    }
+
+    /// Whether a referent `x` with a number that nothing has decided unsizes
+    /// to the object `y` (`&1` and `&[1]` where `&dyn Debug` is another
+    /// branch or element). [`Self::unsizes`] is for decided types.
+    pub(super) fn open_to_object(&mut self, x: T, y: T) -> bool {
+        let object = (y.as_canon())
+            .is_some_and(|y| matches!(self.cx.out.types.kind(y), TyKind::Dynamic { .. }));
+        object && self.resolve(x).is_none() && !self.is_general(x) && !self.unsized_tail(x)
     }
 
     /// Whether a reference or raw pointer `from` coerces to reference or
@@ -920,6 +934,17 @@ impl Body<'_, '_> {
         self.cx.k.accessible(access, self.module)
     }
 
+    /// [`Body::field_accessible`] for a field that the body's unit names at
+    /// `at`, which is from the definition of the opaque `macro` whose body
+    /// did.
+    pub(super) fn field_accessible_at(&self, field: u32, at: u32) -> bool {
+        let access = self.cx.out.records.fields[field as usize].access;
+        access == PUBLIC || {
+            let site = self.cx.expansion.def_site_module(self.file, at);
+            self.cx.k.accessible(access, site.unwrap_or(self.module))
+        }
+    }
+
     /// A struct literal's field initializer `node` coerced to field type
     /// `target`. LowIR's reference generalizes a known reference met by a
     /// still unresolved field type, as a `let` does
@@ -934,17 +959,6 @@ impl Body<'_, '_> {
         let t = self.expr(node, Expect::Has(target))?;
         if open(self)
             && matches!(self.view(t), View::Reference(..))
-    /// [`Body::field_accessible`] for a field that the body's unit names at
-    /// `at`, which is from the definition of the opaque `macro` whose body
-    /// did.
-    pub(super) fn field_accessible_at(&self, field: u32, at: u32) -> bool {
-        let access = self.cx.out.records.fields[field as usize].access;
-        access == PUBLIC || {
-            let site = self.cx.expansion.def_site_module(self.file, at);
-            self.cx.k.accessible(access, site.unwrap_or(self.module))
-        }
-    }
-
             && let Some(actual) = self.inf.resolve(t, &mut self.cx.out.types)
             && let Some(expected) = self.fresh_shape(node, actual)
         {
@@ -1126,6 +1140,9 @@ impl Body<'_, '_> {
             let Kind::FieldInit { value, name } = self.ast.node(init).kind else {
                 unreachable!("checked above");
             };
+            if !self.field_accessible_at(field, name.lo) {
+                return Err(self.error(init, PRIVATE_FIELD));
+            }
             if listing == LiteralListing::Listed {
                 self.cx.sweep_applications();
             }
@@ -1140,9 +1157,6 @@ impl Body<'_, '_> {
                 .instantiate(&mut self.cx.out.types, template, &targs);
             self.inf.lazy_aggregates = false;
             // A projection field's type is normalized before its
-            if !self.field_accessible_at(field, name.lo) {
-                return Err(self.error(init, PRIVATE_FIELD));
-            }
             // initializer meets it, as a call argument's is (rustc's
             // `check_expr_struct_fields` normalizes the field type): `v:
             // &x` for `T::Out = &'a u8` is a reborrow coercion.

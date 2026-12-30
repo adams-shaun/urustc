@@ -123,7 +123,9 @@ Without an expected type, branches and array elements meet
 A later value is coerced to the type so far or, if it cannot be, the earlier ones
 are coerced to its type. Record an adjustment only for those that are coerced.
 In `match c { 1 => pair, _ => slice }`, the coercion reborrows `pair: &mut [u8; 2]`
-and the slice is moved. What an outer `match` does to the value of an inner one is
+and the slice is moved. After [a slice or an object](../../validation/suite/rust-type-inference/tests/spec/hosted-later-elements-decide/main.rs)
+the values may have other lengths and types again: `[&[0, 0], bytes, &[7]]` is an array of `&[u8]`,
+and in `[&1, object, &"x"]` the `1` is an `i32` behind a `&dyn Debug`. What an outer `match` does to the value of an inner one is
 an adjustment of the inner `match`, not of its arms.
 
 The tail of a [borrowed block](../../validation/suite/rust-type-inference/tests/spec/hosted-borrowed-block-tails/main.rs) is no coercion site for the
