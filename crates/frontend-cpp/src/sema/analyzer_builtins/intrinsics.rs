@@ -1106,7 +1106,7 @@ impl<'a> Analyzer<'a> {
         {
             return Ok(None);
         }
-        let operation = BitOperationOf(builtin, variant);
+        let operation = BitOperationOf(builtin, variant, self.types_.layout().long_bytes);
         let ty = self.types_.fundamental_ref(operation.argument).must();
         crate::compat::cpp_try!(self.convert_node(BuiltinArgument(expr, 0), ty, false, false,));
         let same_type =

@@ -925,10 +925,10 @@ impl<'a> Analyzer<'a> {
             && let Some(slot) = arguments.as_mut_slice().get_mut(size.index.get() as usize)
         {
             let count = if p.variadic {
-                a.bound
-                    .wrapping_mul(u64::from(super::fundamental_type_cpp::FundamentalTypeSize(
-                        req(a.element_type()).fundamental,
-                    )))
+                a.bound.wrapping_mul(u64::from(
+                    self.types_
+                        .fundamental_size(req(a.element_type()).fundamental),
+                ))
             } else {
                 a.bound
             };

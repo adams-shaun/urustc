@@ -2,7 +2,7 @@ use super::debug_info_h::{DebugFailure, DebugInfo};
 use super::entity_records_h::{ClassEntity, EnumeratorEntity, FactState, VariableEntity};
 use super::function_records_h::FunctionEntity;
 use super::fundamental_type_h::{
-    FundamentalType, FundamentalTypeName, FundamentalTypeSize, IsFloatingFundamental,
+    FundamentalType, FundamentalTypeName, FundamentalTypeSizeForTarget, IsFloatingFundamental,
 };
 use super::integral_arithmetic_h::{IntegralKind, IntegralKindOf};
 use super::lowir_debug_info_h::*;
@@ -230,7 +230,10 @@ impl DebugInfo {
                             FundamentalTypeName(fundamental).to_bytes(),
                         )),
                     ));
-                    record.bytes = FundamentalTypeSize(fundamental) as u64;
+                    record.bytes = u64::from(FundamentalTypeSizeForTarget(
+                        fundamental,
+                        source.layout_flags.target(),
+                    ));
                     record.encoding = if IsFloatingFundamental(fundamental) {
                         DebugEncoding::Floating
                     } else if fundamental == FundamentalType::Bool {
@@ -323,7 +326,10 @@ impl DebugInfo {
                     record.r#type =
                         crate::compat::cpp_try!(self.type_of(lowering, entity.underlying.get()));
                     record.bytes = entity.underlying.get().map_or(0, |underlying| {
-                        FundamentalTypeSize(underlying.fundamental) as u64
+                        u64::from(FundamentalTypeSizeForTarget(
+                            underlying.fundamental,
+                            underlying.layout_flags.target(),
+                        ))
                     });
                     let mut binding = entity.scope.get().and_then(|scope| scope.bindings.get());
                     while let Some(current) = binding {

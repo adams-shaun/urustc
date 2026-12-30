@@ -527,17 +527,25 @@ struct BitOperation {
     argument: FundamentalType,
 }
 
-fn BitOperationOf(builtin: GnuBuiltin, variant: u8) -> BitOperation {
-    const REVERSED: [FundamentalType; 4] = [
+fn BitOperationOf(builtin: GnuBuiltin, variant: u8, long_bytes: u8) -> BitOperation {
+    const UNSIGNED: [FundamentalType; 4] = [
         FundamentalType::UnsignedChar,
         FundamentalType::UnsignedShortInt,
         FundamentalType::UnsignedInt,
         FundamentalType::UnsignedLongInt,
     ];
+    // The names of these builtins say how many bits they take.
+    let unsigned = |log_bytes: u8| {
+        if log_bytes == 3 && long_bytes != 8 {
+            FundamentalType::UnsignedLongLongInt
+        } else {
+            UNSIGNED[usize::from(log_bytes)]
+        }
+    };
     if builtin == GnuBuiltin::BitReverse {
         return BitOperation {
             kind: Intrinsic::BitReverse,
-            argument: REVERSED[variant as usize],
+            argument: unsigned(variant),
         };
     }
     const KINDS: [Intrinsic; 5] = [
@@ -546,11 +554,6 @@ fn BitOperationOf(builtin: GnuBuiltin, variant: u8) -> BitOperation {
         Intrinsic::CountTrailingZeros,
         Intrinsic::PopCount,
         Intrinsic::FindFirstSet,
-    ];
-    const SWAPPED: [FundamentalType; 3] = [
-        FundamentalType::UnsignedShortInt,
-        FundamentalType::UnsignedInt,
-        FundamentalType::UnsignedLongInt,
     ];
     const COUNTED: [FundamentalType; 3] = [
         FundamentalType::UnsignedInt,
@@ -564,7 +567,7 @@ fn BitOperationOf(builtin: GnuBuiltin, variant: u8) -> BitOperation {
     ];
     let kind = KINDS[(variant / 3) as usize];
     let argument = if kind == Intrinsic::ByteSwap {
-        SWAPPED[(variant % 3) as usize]
+        unsigned(variant % 3 + 1)
     } else if kind == Intrinsic::FindFirstSet {
         FIRST_SET[(variant % 3) as usize]
     } else {

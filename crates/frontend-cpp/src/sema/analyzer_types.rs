@@ -21,7 +21,6 @@ use super::entity_records_h::{
     NamespaceAliasEntity, NamespaceEntity,
 };
 use super::expression_facts_h::{kBitField, kImplicit, kValueDependentUse};
-use super::fundamental_type_cpp::FundamentalTypeSize;
 use super::fundamental_type_h::FundamentalType;
 use super::gnu_builtins_h::{GnuTrait, IsTypeofOperand};
 use super::gnu_mode_types_cpp::{
@@ -445,7 +444,7 @@ impl<'a> Analyzer<'a> {
             ));
             return Ok(None);
         }
-        let lane_size = FundamentalTypeSize(lane.fundamental) as u64;
+        let lane_size = u64::from(self.types_.fundamental_size(lane.fundamental));
         let lanes = if bytes { size / lane_size } else { size };
         if lanes == 0
             || lanes > 1024

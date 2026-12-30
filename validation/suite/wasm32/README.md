@@ -120,6 +120,9 @@ Implement the following at `-O0`, `-O1`, `-O2` and `-O3`:
   zero. Advertise these builtins only for Wasm targets.
 - `__builtin_flt_rounds()` returns 1, the code for round-to-nearest.
   The query works in modules built with `-nostdlib`.
+- `long` has four bytes. `__builtin_bswap64` and `__builtin_bitreverse64` still
+  take and return 64 bits, and a comparison of vectors with eight-byte lanes
+  gives lanes of `long long`.
 - Scalar arithmetic and conversions, narrow integer behavior, pointers,
   aggregates, globals, volatile memory, alignment and address-taken locals.
   Preserve wide integer and floating types through valid legalization/helper

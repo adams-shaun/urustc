@@ -1573,7 +1573,6 @@ impl<'a> Analyzer<'a> {
 use super::ast_expressions_h::BinaryExpr;
 use super::conversions_h::{IsArithmetic, IsArithmeticPointer, IsObjectPointer};
 use super::expression_facts_h::kDependentUse;
-use super::fundamental_type_cpp::FundamentalTypeSize;
 use super::integral_arithmetic_h::{IsIntegralType, IsScopedEnumeration};
 use super::semantic_types_h::Constant;
 

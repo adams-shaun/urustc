@@ -1546,7 +1546,8 @@ impl<'a> Analyzer<'a> {
             return Ok(!(sk.is_signed != lk.is_signed && bits > lk.bits));
         }
         if lane_integral {
-            return Ok(FundamentalTypeSize(lane.fundamental) == FundamentalTypeSize(ty.fundamental));
+            return Ok(self.types_.fundamental_size(lane.fundamental)
+                == self.types_.fundamental_size(ty.fundamental));
         }
         let lane_rank = FloatingRank(lane.fundamental, &mut lane_precision);
         if scalar_integral {
@@ -1695,7 +1696,7 @@ impl<'a> Analyzer<'a> {
                 },
             ));
             let lane = lane_unqualified.fundamental;
-            let size = FundamentalTypeSize(lane);
+            let size = self.types_.fundamental_size(lane);
             let truth = if lane == FundamentalType::Bool {
                 FundamentalType::Bool
             } else {
@@ -1703,7 +1704,8 @@ impl<'a> Analyzer<'a> {
                     1 => FundamentalType::SignedChar,
                     2 => FundamentalType::ShortInt,
                     4 => FundamentalType::Int,
-                    8 => FundamentalType::LongInt,
+                    8 if self.types_.layout().long_bytes == 8 => FundamentalType::LongInt,
+                    8 => FundamentalType::LongLongInt,
                     _ => FundamentalType::Int128,
                 }
             };
