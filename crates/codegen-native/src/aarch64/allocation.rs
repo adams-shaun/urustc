@@ -1535,7 +1535,7 @@ impl Selector<'_> {
     /// Without optimization every value has a home in the frame.
     fn allocate_homes(&mut self) -> Result<(), Error> {
         self.unused_ = unused_instructions(self.body_)?;
-        self.plan_slots()?;
+        self.plan_slots(None)?;
         if self.dynamic_stack_ {
             let offset = self.reserve(8, 8)?;
             vector::push(&mut self.preserved_, (28, offset))?;
@@ -1775,14 +1775,14 @@ impl Selector<'_> {
             }
             self.place_saved_registers(saves_base, saved, saved_fp)?;
             let slot_base = self.frame_;
-            self.plan_slots()?;
+            self.call_result_homes()?;
+            self.plan_slots(Some(&cfg))?;
             self.parameter_homes(&mut cfg)?;
             self.register_objects()?;
             if !self.object_words_.is_empty() {
                 self.frame_ =
                     reused_slot_tail(self.body_, &self.slots_, &self.object_words_, slot_base);
             }
-            self.call_result_homes()?;
             self.spill_homes(&ranges, slot_base, &better_built)?;
             Ok(())
         })

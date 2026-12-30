@@ -6,7 +6,8 @@ use super::aarch64_mir_h::{Fixup, FrameRule, Function, Op};
 use super::aarch64_selector_h::Selector;
 use super::aarch64_words::Words;
 use super::allocation_cpp::Error;
-use super::function_ir_h::escaped_slots;
+use super::frame_sharing::{FrameSharingBlock, FrameSharingView, share_frame_slots_view};
+use super::function_ir_h::{Cfg, escaped_slots, for_each_operand_const};
 use super::ir_symbol_model_h::{CAM_VARIADIC, GSM_THREAD_LOCAL, SBM_WEAK};
 use super::lowir_instruction_h::{SymbolId, TempId, Value, kNoId, kTailCall};
 use super::lowir_literals_h::integer_as_float;
@@ -157,27 +158,163 @@ impl<'a> Selector<'a> {
         Ok(start as u32)
     }
 
-    pub(super) fn plan_slots(&mut self) -> Result<(), Error> {
-        let owners = if self.level_ != 0 {
+    fn share_slots_from_cfg(
+        &self,
+        cfg: &Cfg,
+        owner: &mut Vec<u32>,
+        shared_bytes: &mut Vec<u64>,
+        shared_align: &mut Vec<u32>,
+    ) -> Result<(), Error> {
+        let body = self.body_;
+        let slot_count = body.slots.len();
+        if slot_count < 2
+            || body.layout.is_empty()
+            || !self.out_.exceptions.is_null()
+            || cfg.succ.offsets().is_empty()
+        {
+            return Ok(());
+        }
+        let mut block_pos = Vec::new();
+        vector::assign(&mut block_pos, body.blocks.len(), kNoId)?;
+        let mut blocks = Vec::new();
+        vector::reserve(&mut blocks, body.layout.len())?;
+        for (pos, &id) in body.layout.iter().enumerate() {
+            if (id as usize) < block_pos.len() {
+                block_pos[id as usize] = pos as u32;
+            }
+            vector::push(
+                &mut blocks,
+                FrameSharingBlock {
+                    id,
+                    reachable: true,
+                },
+            )?;
+        }
+        let mut succ_first = Vec::new();
+        let mut succs = Vec::new();
+        vector::reserve(&mut succ_first, blocks.len() + 1)?;
+        IndexSpace::with(body.blocks.len(), |blks| -> Result<(), BadAlloc> {
+            let succ = cfg.succ.bind(blks, blks);
+            for &id in &body.layout {
+                vector::push(&mut succ_first, succs.len() as u32)?;
+                if let Some(blk) = blks.get(id) {
+                    for &to in succ.row(blk) {
+                        if let Some(&pos) = block_pos.get(to.usize())
+                            && pos != kNoId
+                        {
+                            vector::push(&mut succs, pos)?;
+                        }
+                    }
+                }
+            }
+            Ok(())
+        })?;
+        vector::push(&mut succ_first, succs.len() as u32)?;
+        let mut slot_normal = Vec::new();
+        vector::assign(&mut slot_normal, slot_count, 1u8)?;
+        if (self.result_slot_ as usize) < slot_count {
+            slot_normal[self.result_slot_ as usize] = 0;
+        }
+        for &slot in &self.call_result_slots_ {
+            if (slot as usize) < slot_count {
+                slot_normal[slot as usize] = 0;
+            }
+        }
+        let mut slot_blocks = Vec::new();
+        for (pos, &id) in body.layout.iter().enumerate() {
+            let mut i = body.blocks[id as usize].first;
+            while i != kNoId {
+                let inst = &body.instructions[i as usize];
+                for_each_operand_const::<BadAlloc>(body, inst, |v| {
+                    if v.is(ValueKind::Slot) && (v.index as usize) < slot_count {
+                        vector::push(&mut slot_blocks, (v.index, pos as u32))?;
+                    }
+                    Ok(())
+                })?;
+                i = inst.next;
+            }
+        }
+        let view = FrameSharingView {
+            blocks: &blocks,
+            slot_normal: &slot_normal,
+            slot_blocks: &slot_blocks,
+            succs: &succs,
+            succ_first: &succ_first,
+            eh_landing_index: &[],
+            eh_sites: &[],
+            landing_sites: &[],
+        };
+        share_frame_slots_view(
+            self.program_,
+            &view,
+            body,
+            false,
+            owner,
+            shared_bytes,
+            shared_align,
+        )
+    }
+
+    pub(super) fn plan_slots(&mut self, cfg: Option<&Cfg>) -> Result<(), Error> {
+        let mut owner = Vec::new();
+        let mut shared_bytes = Vec::new();
+        let mut shared_align = Vec::new();
+        if self.level_ != 0
+            && let Some(cfg) = cfg
+        {
+            self.share_slots_from_cfg(cfg, &mut owner, &mut shared_bytes, &mut shared_align)?;
+        }
+        let copies = if self.level_ != 0 {
             sequential_copy_slots(self.program_, self.body_)?
         } else {
             Vec::new()
         };
+        if !copies.is_empty() {
+            if owner.is_empty() {
+                vector::resize(&mut owner, self.body_.slots.len(), 0)?;
+                for (s, entry) in owner.iter_mut().enumerate() {
+                    *entry = s as u32;
+                }
+            }
+            let mut members = Vec::new();
+            vector::assign(&mut members, self.body_.slots.len(), 0u32)?;
+            for &lead in &owner {
+                if (lead as usize) < members.len() {
+                    members[lead as usize] = members[lead as usize].wrapping_add(1);
+                }
+            }
+            for (s, &copy_owner) in copies.iter().enumerate() {
+                if copy_owner != kNoId
+                    && copy_owner != s as u32
+                    && (copy_owner as usize) < s
+                    && s as u32 != self.result_slot_
+                    && copy_owner != self.result_slot_
+                    && members[s] == 1
+                    && members[copy_owner as usize] == 1
+                    && owner[s] == s as u32
+                    && owner[copy_owner as usize] == copy_owner
+                {
+                    owner[s] = copy_owner;
+                    members[s] = 0;
+                    members[copy_owner as usize] = 2;
+                }
+            }
+        }
         for (i, body_slot) in self.body_.slots.iter().enumerate() {
             let r#type = body_slot.r#type;
             let slot = if i as u32 == self.result_slot_ {
                 kNoId
-            } else if let Some(&owner) = owners.get(i)
-                && (owner as usize) < i
-                && owner != self.result_slot_
-                && let Some(&reused) = self.slots_.get(owner as usize)
+            } else if let Some(&lead) = owner.get(i)
+                && (lead as usize) < i
+                && lead != self.result_slot_
+                && let Some(&reused) = self.slots_.get(lead as usize)
             {
                 reused
             } else {
-                self.reserve(
-                    storage_bytes(r#type).wrapping_add(7) & !7,
-                    data_alignment(r#type),
-                )?
+                let bytes = (storage_bytes(r#type).wrapping_add(7) & !7)
+                    .max(shared_bytes.get(i).copied().unwrap_or(0));
+                let align = data_alignment(r#type).max(shared_align.get(i).copied().unwrap_or(0));
+                self.reserve(bytes, align)?
             };
             vector::push(&mut self.slots_, slot)?;
         }

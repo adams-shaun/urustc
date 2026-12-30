@@ -396,8 +396,8 @@ impl Selector<'_> {
 use super::aarch64_abi_h::{Argument, Arguments, Bank};
 use super::aarch64_mir_h::{
     Fixup, FrameRule, conditional_compares, copy_short_tests, drop_repeated_compares,
-    fold_bit_tests, orient_branches, pack_tables, relax_branches, return_directly,
-    share_edge_moves, simplify_branches,
+    fold_bit_tests, merge_tail_suffixes, orient_branches, pack_tables, relax_branches,
+    return_directly, share_edge_moves, simplify_branches,
 };
 use super::aarch64_pairs_cpp::{SpillHomes, orders_memory, pair_accesses};
 use super::aarch64_reloads_cpp::forward_reloads;
@@ -834,6 +834,11 @@ impl Selector<'_> {
                 self.named_.darwin,
             )?;
         }
+        self.finish_passes(slow_entry)
+    }
+
+    fn finish_passes(&mut self, slow_entry: u32) -> Result<(), Error> {
+        let body = self.body_;
         if self.level_ != 0
             && !self.named_.darwin
             && body.code_labels.is_empty()
@@ -878,6 +883,9 @@ impl Selector<'_> {
                 self.frame_code_.prologue_end,
                 self.frame_code_.returned,
             )?;
+            if !self.dynamic_stack_ {
+                merge_tail_suffixes(self.out_, self.frame_code_.prologue_end)?;
+            }
         }
         if self.level_ != 0
             && !self.minimize_size_
@@ -906,6 +914,7 @@ impl Selector<'_> {
             conditional_compares(self.out_, &self.block_frequency_)?;
             return_directly(self.out_)?;
             drop_repeated_compares(self.out_)?;
+            merge_tail_suffixes(self.out_, 0)?;
         }
         relax_branches(self.out_)?;
         pack_tables(self.out_)?;

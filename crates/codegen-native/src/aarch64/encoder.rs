@@ -789,6 +789,405 @@ pub fn simplify_branches(f: &mut Function) -> Result<(), BadAlloc> {
     Ok(())
 }
 
+fn same_instruction(a: &Instruction, b: &Instruction) -> bool {
+    a.op == b.op
+        && a.rd == b.rd
+        && a.rn == b.rn
+        && a.rm == b.rm
+        && a.field == b.field
+        && a.fixup == b.fixup
+        && a.preserve_fenv == b.preserve_fenv
+        && a.target == b.target
+        && a.addend == b.addend
+}
+
+fn hash_instruction(h: &mut u64, ins: &Instruction) {
+    for word in [
+        ins.op.0,
+        ins.rd | (ins.rn << 6) | (ins.rm << 12) | ((ins.fixup as u32) << 18),
+        ins.field,
+        ins.target,
+        ins.addend as u32,
+        u32::from(ins.preserve_fenv),
+    ] {
+        *h ^= u64::from(word);
+        *h = h.wrapping_mul(1099511628211);
+    }
+}
+
+fn mergeable_body_inst(ins: &Instruction) -> bool {
+    matches!(
+        ins.fixup,
+        Fixup::None
+            | Fixup::Call
+            | Fixup::Jump
+            | Fixup::Page
+            | Fixup::PageOffset
+            | Fixup::GotPage
+            | Fixup::GotLoad
+            | Fixup::ByteOffset
+            | Fixup::HalfOffset
+            | Fixup::WordOffset
+            | Fixup::DoubleOffset
+            | Fixup::QuadOffset
+    ) && ins.op != Op::Adr
+        && !matches!(
+            ins.op,
+            Op::B
+                | Op::BCond
+                | Op::Cbz
+                | Op::CbzW
+                | Op::Cbnz
+                | Op::CbnzW
+                | Op::Tbz
+                | Op::Tbnz
+                | Op::Ret
+                | Op::Br
+                | Op::Brk
+        )
+}
+
+fn is_unconditional_terminator(ins: &Instruction) -> bool {
+    ins.fixup != Fixup::Assembly && matches!(ins.op, Op::B | Op::Ret | Op::Br | Op::Brk)
+}
+
+fn prune_dead_jumps(f: &mut Function) -> Result<(), BadAlloc> {
+    let n = f.code.len();
+    if n < 2 {
+        return Ok(());
+    }
+    let mut referenced = Vec::new();
+    vector::assign(&mut referenced, n, 0u8)?;
+    referenced[0] = 1;
+    for ins in &f.code {
+        if ins.fixup == Fixup::Block
+            && let Some(&pc) = f.labels.get(ins.target as usize)
+            && (pc as usize) < n
+        {
+            referenced[pc as usize] = 1;
+        }
+    }
+    for &pad in &f.pads {
+        if pad != kNoId && ((pad / 4) as usize) < n {
+            referenced[(pad / 4) as usize] = 1;
+        }
+    }
+    for event in &f.frame_events {
+        let pc = (event.pc / 4) as usize;
+        if pc < n {
+            referenced[pc] = 1;
+        }
+        if pc > 0 && pc - 1 < n {
+            referenced[pc - 1] = 1;
+        }
+    }
+    for site in &f.sites {
+        let begin = ((site.begin / 4) as usize).min(n);
+        let end = ((site.end / 4) as usize).min(n);
+        for slot in &mut referenced[begin..end] {
+            *slot = 1;
+        }
+        if end < n {
+            referenced[end] = 1;
+        }
+    }
+    let mut table = Vec::new();
+    mark_tables(f, &mut table)?;
+    for (pc, &in_table) in table.iter().enumerate() {
+        if in_table != 0 && pc < n {
+            referenced[pc] = 1;
+        }
+    }
+    let mut removed = Vec::new();
+    for pc in 1..n {
+        if referenced[pc] == 0
+            && f.code[pc].op == Op::B
+            && f.code[pc].fixup == Fixup::Block
+            && is_unconditional_terminator(&f.code[pc - 1])
+        {
+            vector::push(&mut removed, pc as u32)?;
+        }
+    }
+    if !removed.is_empty() {
+        remove_instructions(f, &removed);
+    }
+    Ok(())
+}
+
+struct TailMergeBounds {
+    anchored: Vec<u8>,
+    blocked: Vec<u8>,
+    indirect_target: Vec<u8>,
+    tb_min: Vec<u32>,
+    tb_max: Vec<u32>,
+}
+
+fn mark_tail_merge_bounds(f: &Function, prologue_end: u32) -> Result<TailMergeBounds, BadAlloc> {
+    let n = f.code.len();
+    let mut anchored = Vec::new();
+    let mut blocked = Vec::new();
+    let mut indirect_target = Vec::new();
+    let mut tb_min = Vec::new();
+    let mut tb_max = Vec::new();
+    vector::assign(&mut anchored, n + 1, 0u8)?;
+    vector::assign(&mut blocked, n, 0u8)?;
+    vector::assign(&mut indirect_target, n, 0u8)?;
+    vector::assign(&mut tb_min, n, u32::MAX)?;
+    vector::assign(&mut tb_max, n, 0u32)?;
+    anchored[0] = 1;
+    blocked[0] = 1;
+    let protected = (prologue_end as usize).min(n);
+    blocked[..protected].fill(1);
+    if protected < n {
+        anchored[protected] = 1;
+    }
+    for &pc in &f.labels {
+        if (pc as usize) < n {
+            anchored[pc as usize] = 1;
+        }
+    }
+    for &pad in &f.pads {
+        if pad != kNoId && ((pad / 4) as usize) < n {
+            let p = (pad / 4) as usize;
+            anchored[p] = 1;
+            indirect_target[p] = 1;
+        }
+    }
+    let mut remember_pc: Option<usize> = None;
+    for event in &f.frame_events {
+        let pc = (event.pc / 4) as usize;
+        if pc < n {
+            anchored[pc] = 1;
+            if event.rule != FrameRule::RestoreState {
+                blocked[pc] = 1;
+            }
+        }
+        if event.rule != FrameRule::RememberState && pc > 0 && pc - 1 < n {
+            blocked[pc - 1] = 1;
+        }
+        match event.rule {
+            FrameRule::RememberState => remember_pc = Some(pc.min(n)),
+            FrameRule::RestoreState => {
+                if let Some(start) = remember_pc.take() {
+                    let end = pc.min(n);
+                    blocked[start..end].fill(1);
+                }
+            }
+            _ => {}
+        }
+    }
+    for site in &f.sites {
+        let begin = ((site.begin / 4) as usize).min(n);
+        let end = ((site.end / 4) as usize).min(n);
+        if begin < n {
+            anchored[begin] = 1;
+        }
+        if end < n {
+            anchored[end] = 1;
+        }
+        blocked[begin..end].fill(1);
+    }
+    let mut table = Vec::new();
+    mark_tables(f, &mut table)?;
+    for (pc, &in_table) in table.iter().enumerate() {
+        if in_table != 0 && pc < n {
+            blocked[pc] = 1;
+        }
+    }
+    for (pc, ins) in f.code.iter().enumerate() {
+        if ins.fixup != Fixup::Block {
+            continue;
+        }
+        let Some(&dst_raw) = f.labels.get(ins.target as usize) else {
+            continue;
+        };
+        let dst = dst_raw as usize;
+        if dst >= n {
+            continue;
+        }
+        if ins.op == Op::Adr || table.get(pc).copied().unwrap_or(0) != 0 {
+            indirect_target[dst] = 1;
+        } else if matches!(ins.op, Op::Tbz | Op::Tbnz) {
+            let p = pc as u32;
+            tb_min[dst] = tb_min[dst].min(p);
+            tb_max[dst] = tb_max[dst].max(p);
+        }
+    }
+    Ok(TailMergeBounds {
+        anchored,
+        blocked,
+        indirect_target,
+        tb_min,
+        tb_max,
+    })
+}
+
+/// How many of the endings that look alike one of them is compared with.
+const kSameEnds: usize = 32;
+
+// Share identical cold or branch-only tail sequences by replacing duplicate
+// suffixes with a branch to a single surviving copy. Non-trap suffixes only
+// merge when every incoming edge is a direct in-range branch so threading
+// removes the jump and adds zero dynamic branches.
+pub fn merge_tail_suffixes(f: &mut Function, prologue_end: u32) -> Result<(), BadAlloc> {
+    let mut any = false;
+    for _round in 0..4 {
+        let n = f.code.len();
+        if !(8..(1 << 18)).contains(&n) {
+            break;
+        }
+        let mut bounds = mark_tail_merge_bounds(f, prologue_end)?;
+        let TailMergeBounds {
+            ref mut anchored,
+            ref blocked,
+            ref indirect_target,
+            ref tb_min,
+            ref tb_max,
+        } = bounds;
+        let mut keyed: Vec<((u8, u32, u64), u32)> = Vec::new();
+        for end in 1..n {
+            if blocked[end] != 0 || blocked[end - 1] != 0 || anchored[end] != 0 {
+                continue;
+            }
+            let last = &f.code[end];
+            let prev = &f.code[end - 1];
+            if !mergeable_body_inst(prev) {
+                continue;
+            }
+            let (tag, target) = match last.op {
+                Op::Brk if last.fixup == Fixup::None => (0u8, 0u32),
+                Op::B if matches!(last.fixup, Fixup::Call | Fixup::Jump) => (1u8, last.target),
+                Op::Ret if last.fixup == Fixup::None => (2u8, 0u32),
+                Op::B if last.fixup == Fixup::Block => (3u8, last.target),
+                _ => continue,
+            };
+            let mut h = 14695981039346656037u64;
+            hash_instruction(&mut h, last);
+            hash_instruction(&mut h, prev);
+            vector::push(&mut keyed, ((tag, target, h), end as u32))?;
+        }
+        if keyed.len() < 2 {
+            break;
+        }
+        sort(&mut keyed, |a, b| a < b);
+        let mut used = Vec::new();
+        vector::assign(&mut used, n, 0u8)?;
+        let mut removed = Vec::new();
+        let mut g = 0;
+        while g < keyed.len() {
+            let key = keyed[g].0;
+            let mut g_end = g + 1;
+            while g_end < keyed.len() && keyed[g_end].0 == key {
+                g_end += 1;
+            }
+            if g_end - g >= 2 {
+                for i in g..g_end {
+                    let a_end = keyed[i].1 as usize;
+                    if used[a_end] != 0 {
+                        continue;
+                    }
+                    // (Every case of a large `match` can end alike without a gain.)
+                    for &(_, b_end_raw) in &keyed[(i + 1)..g_end.min(i + 1 + kSameEnds)] {
+                        let b_end = b_end_raw as usize;
+                        if used[b_end] != 0 || !same_instruction(&f.code[a_end], &f.code[b_end]) {
+                            continue;
+                        }
+                        let mut len = 1usize;
+                        while len < 32
+                            && a_end >= len
+                            && b_end >= len
+                            && a_end - len != b_end
+                            && b_end - len != a_end
+                        {
+                            let pa = a_end - len;
+                            let pb = b_end - len;
+                            if used[pa] != 0
+                                || used[pb] != 0
+                                || blocked[pa] != 0
+                                || blocked[pb] != 0
+                                || !mergeable_body_inst(&f.code[pa])
+                                || !same_instruction(&f.code[pa], &f.code[pb])
+                            {
+                                break;
+                            }
+                            len += 1;
+                        }
+                        let (mut keep_end, mut drop_end) = (a_end, b_end);
+                        let a_falls =
+                            a_end + 1 > len && !is_unconditional_terminator(&f.code[a_end - len]);
+                        let b_falls =
+                            b_end + 1 > len && !is_unconditional_terminator(&f.code[b_end - len]);
+                        if b_falls && !a_falls {
+                            core::mem::swap(&mut keep_end, &mut drop_end);
+                        }
+                        let mut max_drop_len = 1usize;
+                        while max_drop_len < len && anchored[drop_end + 1 - max_drop_len] == 0 {
+                            max_drop_len += 1;
+                        }
+                        len = max_drop_len;
+                        if len < 2 {
+                            continue;
+                        }
+                        let drop_start = drop_end + 1 - len;
+                        let keep_start = keep_end + 1 - len;
+                        if keep_start <= drop_end && drop_start <= keep_end {
+                            continue;
+                        }
+                        let drop_falls = drop_start == 0
+                            || !is_unconditional_terminator(&f.code[drop_start - 1]);
+                        if key.0 != 0 {
+                            if drop_falls || indirect_target[drop_start] != 0 {
+                                continue;
+                            }
+                            if tb_min[drop_start] != u32::MAX {
+                                let lo =
+                                    i64::from(keep_start as u32) - i64::from(tb_max[drop_start]);
+                                let hi =
+                                    i64::from(keep_start as u32) - i64::from(tb_min[drop_start]);
+                                if !(-8192..8192).contains(&lo) || !(-8192..8192).contains(&hi) {
+                                    continue;
+                                }
+                            }
+                        }
+                        let label = f.labels.len() as u32;
+                        vector::push(&mut f.labels, keep_start as u32)?;
+                        anchored[keep_start] = 1;
+                        f.code[drop_start] = Instruction {
+                            op: Op::B,
+                            rd: 0,
+                            rn: 0,
+                            rm: 0,
+                            field: 0,
+                            fixup: Fixup::Block,
+                            preserve_fenv: false,
+                            target: label,
+                            addend: 0,
+                        };
+                        for pc in (drop_start + 1)..=drop_end {
+                            vector::push(&mut removed, pc as u32)?;
+                        }
+                        used[keep_start..=keep_end].fill(1);
+                        used[drop_start..=drop_end].fill(1);
+                        break;
+                    }
+                }
+            }
+            g = g_end;
+        }
+        if removed.is_empty() {
+            break;
+        }
+        sort(&mut removed, |a, b| a < b);
+        remove_instructions(f, &removed);
+        any = true;
+    }
+    if any {
+        simplify_branches(f)?;
+        prune_dead_jumps(f)?;
+    }
+    Ok(())
+}
+
 pub fn return_directly(f: &mut Function) -> Result<(), BadAlloc> {
     let mut table = Vec::new();
     mark_tables(f, &mut table)?;

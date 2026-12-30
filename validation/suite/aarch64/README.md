@@ -412,6 +412,9 @@ sequence and register assignments to meet those budgets.
   a pair only if it orders the accesses (`700-pairs-beside-atomics`).
 - `LDP` and `STP` of two vector registers move 32 bytes. Copies up to 256 bytes need no
   loop, and a loop should move more than one pair each round (`700-larger-copies`).
+- Two objects of the frame that are never needed at the same time can have the same
+  place (`700-frame-sharing-and-tail-merging`). Find out first where the address of
+  each one goes: a call writes its result into one while the other is still read.
 - For adjacent array accesses, see whether a value from one iteration can
   serve the next. Check the zero-trip path and an update through an aliased
   pointer before relying on a loop-carried value.

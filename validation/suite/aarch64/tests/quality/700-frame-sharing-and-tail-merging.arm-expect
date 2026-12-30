@@ -1,0 +1,38 @@
+{
+  "source": true,
+  "units": [
+    "700-frame-sharing-and-tail-merging.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 41,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [2, 3],
+    "functions": {
+      "live_and_call_result": {
+        "instructions": 20
+      },
+      "merged_error_tails": {
+        "instructions": 16
+      },
+      "merged_branch_returns": {
+        "instructions": 16
+      }
+    },
+    "own_functions": {
+      "live_and_call_result": {
+        "instructions": 16
+      },
+      "merged_error_tails": {
+        "instructions": 14
+      },
+      "merged_branch_returns": {
+        "instructions": 15
+      }
+    }
+  }
+}

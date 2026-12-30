@@ -1,0 +1,80 @@
+struct Big4 {
+    long a, b, c, d;
+};
+
+static unsigned long seen_addrs[3];
+static int seen_idx = 0;
+
+extern "C" {
+void fill_and_mix(long* buf, int seed) {
+    if (seen_idx >= 0 && seen_idx < 3) {
+        seen_addrs[seen_idx++] = (unsigned long)buf;
+    }
+    for (int i = 0; i < 8; ++i) {
+        buf[i] = (long)(seed * 13 + i * 7);
+    }
+}
+
+long reduce_buf(const long* buf) {
+    long sum = 0;
+    for (int i = 0; i < 8; ++i) {
+        sum += buf[i];
+    }
+    return sum;
+}
+
+[[noreturn]] void report_err(int code, int kind) {
+    (void)code;
+    (void)kind;
+    for (;;) {}
+}
+
+Big4 make_big(long seed) {
+    Big4 r;
+    r.a = seed + 1;
+    r.b = seed + 2;
+    r.c = seed + 3;
+    r.d = seed + 4;
+    return r;
+}
+
+long use_big_and_buf(const Big4* big, const long* buf) {
+    return big->a + big->b + big->c + big->d + reduce_buf(buf);
+}
+
+long disjoint_branch_slots(int mode, int seed);
+long live_and_call_result(long seed);
+int merged_error_tails(int a, int b, int c, int d);
+long merged_branch_returns(int x, long a, long b);
+}
+
+int main() {
+    seen_idx = 0;
+    long r0 = disjoint_branch_slots(0, 5);
+    long r1 = disjoint_branch_slots(1, 5);
+    long r2 = disjoint_branch_slots(2, 5);
+    long exp0 = 8 * (5 * 13) + 7 * 28;
+    long exp1 = 8 * (6 * 13) + 7 * 28;
+    long exp2 = 8 * (7 * 13) + 7 * 28;
+    if (r0 != exp0 || r1 != exp1 || r2 != exp2) return 1;
+#ifdef __OPTIMIZE__
+    // Disjoint 256-byte branch arrays must share frame space at -O2/-O3.
+    long d01 = (long)(seen_addrs[0] - seen_addrs[1]);
+    long d02 = (long)(seen_addrs[0] - seen_addrs[2]);
+    if (d01 < -64 || d01 > 64 || d02 < -64 || d02 > 64) return 2;
+#endif
+
+    seen_idx = -1;
+    long big_res = live_and_call_result(4);
+    long exp_big = (15 + 16 + 17 + 18) + (8 * (4 * 13) + 7 * 28);
+    if (big_res != exp_big) return 3;
+
+    if (merged_error_tails(1, 2, 3, 4) != 10) return 4;
+    long exp_t = (100L ^ 0x55L) + 7L * 3L;
+    long exp_m = (exp_t ^ (exp_t >> 5)) + 19L;
+    if (merged_branch_returns(1, 100, 7) != exp_m) return 5;
+    if (merged_branch_returns(2, 100, 7) != exp_m) return 6;
+    if (merged_branch_returns(3, 100, 7) != exp_m) return 7;
+    if (merged_branch_returns(4, 100, 7) != 93) return 8;
+    return 41;
+}

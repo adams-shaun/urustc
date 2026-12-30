@@ -11,8 +11,8 @@ use crate::compat::{
 pub use super::aarch64_assembly_cpp::{emit_file_assembly, prepare_global_assembly};
 pub use super::aarch64_encoder_cpp::{
     conditional_compares, copy_short_tests, drop_repeated_compares, encode, fold_bit_tests,
-    insert_instructions, orient_branches, pack_tables, place_short_loops, relax_branches,
-    remove_instructions, return_directly, share_edge_moves, simplify_branches,
+    insert_instructions, merge_tail_suffixes, orient_branches, pack_tables, place_short_loops,
+    relax_branches, remove_instructions, return_directly, share_edge_moves, simplify_branches,
 };
 pub use super::aarch64_mir_writer_cpp::dump_function;
 pub use super::aarch64_pairs_cpp::{SpillHomes, orders_memory, pair_accesses};

@@ -100,15 +100,32 @@ struct FrameSlotRoots {
     escaped: Vec<u8>,
 }
 
+#[derive(Clone, Copy)]
+pub struct FrameSharingBlock {
+    pub id: u32,
+    pub reachable: bool,
+}
+
+pub struct FrameSharingView<'a> {
+    pub blocks: &'a [FrameSharingBlock],
+    pub slot_normal: &'a [u8],
+    pub slot_blocks: &'a [(u32, u32)],
+    pub succs: &'a [u32],
+    pub succ_first: &'a [u32],
+    pub eh_landing_index: &'a [u32],
+    pub eh_sites: &'a [u32],
+    pub landing_sites: &'a [(u32, u32)],
+}
+
 /// The instructions whose result may be the address of a slot, or `None` if
 /// the frame may be reached in another way.
 fn deriving(
     program: &Program,
-    state: &SelectorState,
+    view: &FrameSharingView<'_>,
     body: &FunctionBody,
 ) -> Result<Option<Vec<u32>>, Error> {
     let mut found = Vec::new();
-    for block in state.blocks_.iter().filter(|block| block.reachable) {
+    for block in view.blocks.iter().filter(|block| block.reachable) {
         let mut i = body.blocks[block.id as usize].first;
         while i != kNoId {
             let inst = &body.instructions[i as usize];
@@ -170,7 +187,7 @@ fn derived_address(
 
 fn trace_nonescaping_slots(
     program: &Program,
-    state: &SelectorState,
+    view: &FrameSharingView<'_>,
     body: &FunctionBody,
 ) -> Result<FrameSlotRoots, Error> {
     let slot_count = body.slots.len();
@@ -181,7 +198,7 @@ fn trace_nonescaping_slots(
     vector::assign(&mut off, body.temps.len(), -1i64)?;
     vector::assign(&mut escaped, slot_count, 0u8)?;
     for s in 0..slot_count {
-        if state.slot_state_[s] != SS_NORMAL
+        if view.slot_normal[s] == 0
             || value_bytes(body.slots[s].r#type)? == 0
             || slot_bytes(body.slots[s].r#type)? < kMinSequentialSlotBytes
         {
@@ -192,7 +209,7 @@ fn trace_nonescaping_slots(
     if !escaped.contains(&0) {
         return Ok(FrameSlotRoots { root, off, escaped });
     }
-    let Some(deriving) = deriving(program, state, body)? else {
+    let Some(deriving) = deriving(program, view, body)? else {
         escaped.fill(1);
         return Ok(FrameSlotRoots { root, off, escaped });
     };
@@ -214,7 +231,7 @@ fn trace_nonescaping_slots(
         }
     }
     let mut kept = escaped.iter().filter(|&&escaped| escaped == 0).count();
-    for block in &state.blocks_ {
+    for block in view.blocks {
         if !block.reachable {
             continue;
         }
@@ -287,9 +304,9 @@ fn frame_bit_has(bits: &[u64], idx: usize) -> bool {
 }
 
 /// The block of each landing pad.
-fn landing_blocks(state: &SelectorState) -> Result<Vec<u32>, BadAlloc> {
+fn landing_blocks(view: &FrameSharingView<'_>) -> Result<Vec<u32>, BadAlloc> {
     let mut landing_block = Vec::new();
-    for (b, &index) in state.eh_.eh_landing_index_.iter().enumerate() {
+    for (b, &index) in view.eh_landing_index.iter().enumerate() {
         if index == kNoId {
             continue;
         }
@@ -315,13 +332,13 @@ fn landing_of(op: Opcode, site: u32, landing_block: &[u32]) -> u32 {
 
 /// The edges from calls to landing pads, in the order of the blocks.
 fn landing_edges(
-    state: &SelectorState,
+    view: &FrameSharingView<'_>,
     body: &FunctionBody,
     landing_block: &[u32],
 ) -> Result<Vec<(u32, u32)>, BadAlloc> {
     let mut edges = Vec::new();
-    for &(block, i) in &state.landing_sites_ {
-        let site = state.eh_.eh_sites_[i as usize];
+    for &(block, i) in view.landing_sites {
+        let site = view.eh_sites[i as usize];
         let to = landing_of(body.instructions[i as usize].op, site, landing_block);
         if to != kNoId && edges.last() != Some(&(block, to)) {
             vector::push(&mut edges, (block, to))?;
@@ -333,7 +350,7 @@ fn landing_edges(
 /// The slots that may share, one bit each, and what is known of them.
 struct Sharing<'a> {
     program: &'a Program,
-    state: &'a SelectorState,
+    view: &'a FrameSharingView<'a>,
     body: &'a FunctionBody,
     roots: FrameSlotRoots,
     /// The slots by their size, largest first, and each slot's place there.
@@ -419,15 +436,15 @@ impl<'a> Sharing<'a> {
     /// The slots worth a look, or `None` if there are not two.
     fn new(
         program: &'a Program,
-        state: &'a SelectorState,
+        view: &'a FrameSharingView<'a>,
         body: &'a FunctionBody,
         landings: bool,
     ) -> Result<Option<Self>, Error> {
-        let blocks = state.blocks_.len();
-        let roots = trace_nonescaping_slots(program, state, body)?;
+        let blocks = view.blocks.len();
+        let roots = trace_nonescaping_slots(program, view, body)?;
         let mut in_entry = Vec::new();
         vector::assign(&mut in_entry, body.slots.len(), 0u8)?;
-        for &named in &state.slot_blocks_ {
+        for &named in view.slot_blocks {
             if named.1 == 0 {
                 in_entry[named.0 as usize] = 1;
             }
@@ -436,7 +453,7 @@ impl<'a> Sharing<'a> {
         let mut order = Vec::new();
         let mut has_nonescaping = false;
         for (s, slot) in body.slots.iter().enumerate() {
-            if state.slot_state_[s] != SS_NORMAL || value_align(slot.r#type)? > 16 {
+            if view.slot_normal[s] == 0 || value_align(slot.r#type)? > 16 {
                 continue;
             }
             let kept = roots.escaped[s] == 0;
@@ -454,7 +471,7 @@ impl<'a> Sharing<'a> {
         let words = order.len().div_ceil(64);
         let mut sharing = Self {
             program,
-            state,
+            view,
             body,
             candidates: Vec::new(),
             position: Vec::new(),
@@ -475,8 +492,8 @@ impl<'a> Sharing<'a> {
             }
         }
         if landings {
-            sharing.landing_block = landing_blocks(state)?;
-            sharing.entered = landing_edges(state, body, &sharing.landing_block)?;
+            sharing.landing_block = landing_blocks(view)?;
+            sharing.entered = landing_edges(view, body, &sharing.landing_block)?;
         }
         Ok(Some(sharing))
     }
@@ -489,7 +506,7 @@ impl<'a> Sharing<'a> {
     /// The escaping slots that each block names.
     fn named(&self) -> Result<Vec<u64>, BadAlloc> {
         let mut named = rows(self.blocks * self.words)?;
-        for &(slot, block) in &self.state.slot_blocks_ {
+        for &(slot, block) in self.view.slot_blocks {
             let c = self.position[slot as usize];
             if c != kNoId && frame_bit_has(&self.escaped, c as usize) {
                 frame_bit_set(&mut named[self.row(block as usize)], c as usize);
@@ -503,7 +520,7 @@ impl<'a> Sharing<'a> {
     fn events(&self, reached: &mut [u64]) -> Result<Events, Error> {
         let mut events = Events::default();
         vector::reserve(&mut events.blocks, self.blocks)?;
-        for (b, block) in self.state.blocks_.iter().enumerate() {
+        for (b, block) in self.view.blocks.iter().enumerate() {
             let start = events.spans.len() as u32;
             let mut i = if block.reachable {
                 self.body.blocks[block.id as usize].first
@@ -588,7 +605,7 @@ impl<'a> Sharing<'a> {
         {
             return kNoId;
         }
-        let Some(&site) = self.state.eh_.eh_sites_.get(i as usize) else {
+        let Some(&site) = self.view.eh_sites.get(i as usize) else {
             return kNoId;
         };
         let to = landing_of(op, site, &self.landing_block);
@@ -612,13 +629,13 @@ impl<'a> Sharing<'a> {
             let mut edges = self.entered.iter().peekable();
             for b in 0..self.blocks {
                 while edges.next_if(|edge| (edge.0 as usize) < b).is_some() {}
-                if !std::mem::replace(&mut pending[b], false) || !self.state.blocks_[b].reachable {
+                if !std::mem::replace(&mut pending[b], false) || !self.view.blocks[b].reachable {
                     continue;
                 }
                 changed |= add_bits(&mut after[self.row(b)], &before[self.row(b)]);
                 let out = &after[self.row(b)];
-                let ends = self.state.succ_first_[b]..self.state.succ_first_[b + 1];
-                let next = ends.map(|k| self.state.succs_[k as usize]);
+                let ends = self.view.succ_first[b]..self.view.succ_first[b + 1];
+                let next = ends.map(|k| self.view.succs[k as usize]);
                 let pads = std::iter::from_fn(|| edges.next_if(|edge| edge.0 as usize == b));
                 for to in next.chain(pads.map(|edge| edge.1)) {
                     if add_bits(&mut before[self.row(to as usize)], out) {
@@ -652,8 +669,8 @@ impl<'a> Sharing<'a> {
                 if !std::mem::replace(&mut pending[b], false) {
                     continue;
                 }
-                let next = self.state.succ_first_[b]..self.state.succ_first_[b + 1];
-                let next = next.map(|k| self.state.succs_[k as usize]);
+                let next = self.view.succ_first[b]..self.view.succ_first[b + 1];
+                let next = next.map(|k| self.view.succs[k as usize]);
                 let pads = std::iter::from_fn(|| edges.next_if(|edge| edge.0 as usize == b));
                 for to in next.chain(pads.map(|edge| edge.1)) {
                     let mut grew = false;
@@ -700,12 +717,12 @@ impl<'a> Sharing<'a> {
         for _ in 0..kMaxSlotFlowSweeps {
             let mut changed = false;
             for b in (0..self.blocks).rev() {
-                if !self.state.blocks_[b].reachable {
+                if !self.view.blocks[b].reachable {
                     continue;
                 }
-                let ends = self.state.succ_first_[b]..self.state.succ_first_[b + 1];
+                let ends = self.view.succ_first[b]..self.view.succ_first[b + 1];
                 for k in ends {
-                    let to = self.state.succs_[k as usize] as usize;
+                    let to = self.view.succs[k as usize] as usize;
                     changed |= add_bits(&mut after[self.row(b)], &before[self.row(to)]);
                 }
                 live.copy_from_slice(&after[self.row(b)]);
@@ -740,7 +757,7 @@ impl<'a> Sharing<'a> {
         let mut held = rows(self.words)?;
         let mut live = rows(self.words)?;
         let mut starts = Vec::new();
-        for b in (0..self.blocks).filter(|&b| self.state.blocks_[b].reachable) {
+        for b in (0..self.blocks).filter(|&b| self.view.blocks[b].reachable) {
             let base = b * self.words;
             for (w, held) in held.iter_mut().enumerate() {
                 let live = live_in[base + w] | live_out[base + w];
@@ -852,19 +869,19 @@ impl<'a> Sharing<'a> {
 /// Finds slots that can share memory. `owner` gets the slot whose place each
 /// one has, `bytes` and `align` what the owner needs for all of them; they stay
 /// as they are if no two slots can share.
-pub fn share_frame_slots(
+pub fn share_frame_slots_view(
     program: &Program,
-    state: &SelectorState,
+    view: &FrameSharingView<'_>,
     body: &FunctionBody,
     landings: bool,
     owner: &mut Vec<u32>,
     bytes: &mut Vec<u64>,
     align: &mut Vec<u32>,
 ) -> Result<(), Error> {
-    if state.blocks_.is_empty() || body.slots.len() < 2 {
+    if view.blocks.is_empty() || body.slots.len() < 2 {
         return Ok(());
     }
-    let Some(sharing) = Sharing::new(program, state, body, landings)? else {
+    let Some(sharing) = Sharing::new(program, view, body, landings)? else {
         return Ok(());
     };
     let named = sharing.named()?;
@@ -907,4 +924,46 @@ pub fn share_frame_slots(
         align[lead] = align[lead].max(slot_align(ty)?);
     }
     Ok(())
+}
+
+/// Finds slots that can share memory using x86 selector state.
+pub fn share_frame_slots(
+    program: &Program,
+    state: &SelectorState,
+    body: &FunctionBody,
+    landings: bool,
+    owner: &mut Vec<u32>,
+    bytes: &mut Vec<u64>,
+    align: &mut Vec<u32>,
+) -> Result<(), Error> {
+    if state.blocks_.is_empty() || body.slots.len() < 2 {
+        return Ok(());
+    }
+    let mut blocks = Vec::new();
+    vector::reserve(&mut blocks, state.blocks_.len())?;
+    for block in &state.blocks_ {
+        vector::push(
+            &mut blocks,
+            FrameSharingBlock {
+                id: block.id,
+                reachable: block.reachable,
+            },
+        )?;
+    }
+    let mut slot_normal = Vec::new();
+    vector::reserve(&mut slot_normal, state.slot_state_.len())?;
+    for &st in &state.slot_state_ {
+        vector::push(&mut slot_normal, u8::from(st == SS_NORMAL))?;
+    }
+    let view = FrameSharingView {
+        blocks: &blocks,
+        slot_normal: &slot_normal,
+        slot_blocks: &state.slot_blocks_,
+        succs: &state.succs_,
+        succ_first: &state.succ_first_,
+        eh_landing_index: &state.eh_.eh_landing_index_,
+        eh_sites: &state.eh_.eh_sites_,
+        landing_sites: &state.landing_sites_,
+    };
+    share_frame_slots_view(program, &view, body, landings, owner, bytes, align)
 }
