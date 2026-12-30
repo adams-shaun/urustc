@@ -6,6 +6,7 @@ from unittest.mock import patch
 import json
 import os
 import subprocess
+import sys
 
 import rust_course as course
 
@@ -88,3 +89,27 @@ class RustCourse(TestCase):
                                         env=os.environ | {'RUST_SRC': tmp, 'RUST_WORK': tmp})
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(error.encode(), result.stderr)
+
+    def test_a_windows_program_starts_again_only_if_wine_lost_its_server(self):
+        run = course.COURSE / 'windows/run.py'
+        lost = 'wine client error:0: recvmsg: Connection reset by peer'
+        # What happens at the first start and at the others, then the status, output and starts.
+        cases = [
+            (f'echo "{lost}" >&2; exit 1', 'cat; echo own >&2; exit 7', 7, b'input', b'own\n', 2),
+            (f'echo "{lost}" >&2; exit 1', None, 1, b'', f'{lost}\n'.encode(), 5),
+            ('echo "wine client error:24: write" >&2; exit 1', 'exit 0', 1, b'', b'wine client error:24: write\n', 1),
+            ('kill -9 $$', 'exit 0', -9, b'', b'', 1),
+            ('kill -15 $$', 'exit 0', -15, b'', b'', 1),
+        ]
+        for first, later, status, out, err, starts in cases:
+            with self.subTest(first=first, later=later), TemporaryDirectory() as folder:
+                wine, program, count = (Path(folder) / name for name in ('wine', 'program.exe', 'count'))
+                wine.write_text(f'#!/bin/sh\necho >> {count}\n'
+                                f'if [ $(wc -l < {count}) = 1 ]; then {first}; fi\n{later or first}\n')
+                wine.chmod(0o755)
+                # The header of a program that cannot be moved.
+                program.write_bytes(bytes(0x3c) + b'\x40' + bytes(0x200))
+                result = subprocess.run([sys.executable, run, wine, program], input=b'input',
+                                        capture_output=True, timeout=30)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (status, out, err))
+                self.assertEqual(count.read_text().count('\n'), starts)

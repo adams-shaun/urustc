@@ -5,15 +5,23 @@
 Windows moves a program at each start, and changes every place that the program's table of base
 relocations lists. Wine leaves it where it is, so a wrong table would go unnoticed. The program is
 rewritten once, as Windows would load it.
+
+Programs share a server of Wine, which ends soon after the last of them. One that starts at that
+moment may still reach it, and loses it at once. It is started again.
 """
 import os
 from pathlib import Path
+import signal
 import struct
+import subprocess
 import sys
 
 START = 0x7ff6_1234_0000
 # The kinds of an entry: padding, and an address of 32 or 64 bits.
 FORMATS = {3: '<I', 10: '<Q'}
+# What Wine says if it loses its server. A program that has not started yet has the thread 0.
+NOT_STARTED = b'wine client error:0:'
+STARTS = 5
 
 
 def moved(image):
@@ -63,7 +71,19 @@ def main():
         written.write_bytes(image)
         written.chmod(0o755)
         written.replace(program)
-    os.execv(command[0], command)
+    for _ in range(STARTS):
+        result = subprocess.run(command, stderr=subprocess.PIPE)
+        if not result.stderr.startswith(NOT_STARTED):
+            break
+    sys.stderr.buffer.write(result.stderr)
+    sys.stderr.flush()
+    if result.returncode < 0:
+        # Whoever waits for this process sees the signal that ended the program.
+        ended = -result.returncode
+        if ended != signal.SIGKILL:
+            signal.signal(ended, signal.SIG_DFL)
+        os.kill(os.getpid(), ended)
+    sys.exit(result.returncode)
 
 
 if __name__ == '__main__':
