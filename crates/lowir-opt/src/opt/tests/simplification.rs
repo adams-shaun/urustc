@@ -1,4 +1,4 @@
-use super::parse_program;
+use super::{optimize, parse_program};
 use crate::optimizer_h::OptimizerStats;
 use crate::passes_h::with_function_context;
 use crate::value_simplify_cpp::SIMPLIFY_VALUES;
@@ -68,4 +68,24 @@ function @choice(%x : i32) -> i64 {
     return i64 %some
 }",
     );
+}
+
+/// Both numbers lie just above the middle of two `f32`, and lose that with a
+/// step through an `f64`, which is all that an Arm Mac has for `long double`.
+#[test]
+fn a_known_integer_is_rounded_once() {
+    for (op, integer, rounded) in [
+        ("uitofp", "9223372586610589697", "9223373136366403584"),
+        ("sitofp", "4611686293305294849", "4611686568183201792"),
+    ] {
+        let text = optimize(&format!(
+            "
+function @known() -> f32 {{
+  block ^entry:
+    %r = convert {op} f32 i64 {integer}
+    return f32 %r
+}}"
+        ));
+        assert!(text.contains(rounded), "{op} {integer} gives {text}");
+    }
 }
