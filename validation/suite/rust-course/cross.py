@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 from cargo_suite import Pinned, plain, same
-from installed import (HERE, HOST, Failure, Target, clean_environment, compile_program, digest,
+from installed import (HERE, HOST, WINDOWS, Failure, Target, clean_environment, compile_program, digest,
                        execute, hosted, install_for, shown, work_folder)
 
 # Modules for WASI are linked by the compiler itself.
@@ -111,7 +111,7 @@ def other_target(driver, target, folder):
 
 
 def c_compiler(target):
-    if target == HOST:
+    if target == HOST and not WINDOWS:
         return ['cc']
     if target.name in COMPILERS:
         return tool(target.name, 'CC', [[os.path.expandvars(word) for word in command]
@@ -212,8 +212,7 @@ def macos_link(driver, target, folder):
                         message='Apple targets')
 
 
-WINDOWS_RECORDER = """#!{python}
-import sys
+WINDOWS_RECORDER = """import sys
 told = ' '.join(sys.argv[1:])
 lists = [open(arg).read() for arg in sys.argv[1:] if arg.endswith('.def')]
 open('arguments', 'w').write('\\n'.join([told, *lists]))
@@ -240,8 +239,11 @@ fn main() {
 def windows_link(driver, target, folder):
     """What the linker is asked for: a program that can be anywhere, the C library in an order that works, and
     for a DLL the list of what it shows and the file that others are linked with."""
-    linker = folder / 'cc'
-    linker.write_text(WINDOWS_RECORDER.format(python=sys.executable))
+    linker = folder / ('cc.bat' if WINDOWS else 'cc')
+    script = folder / 'record.py'
+    script.write_text(WINDOWS_RECORDER)
+    linker.write_text(f'@"{sys.executable}" "{script}" %*\n' if WINDOWS else
+                      f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n')
     linker.chmod(0o755)
     (folder / 'main.rs').write_text(SHARED)
     library = ('-shared', '-Wl,--out-implib=libmain.dll.a', '-o main.dll', 'EXPORTS\n', '"sum"\n', '"LEVEL" DATA\n')
@@ -333,7 +335,7 @@ def one_target(lesson, suite, target):
     driver = install_for(lesson.compiler, target)
     tests = lesson.group / 'tests'
     for path in sorted(tests.glob('hosted-*.json')):
-        yield str(path.relative_to(lesson.group)), lambda work, path=path: hosted(driver, path, work, target)
+        yield path.relative_to(lesson.group).as_posix(), lambda work, path=path: hosted(driver, path, work, target)
     yield 'another target', lambda work: other_target(driver, target, work)
     yield 'tests/spec/from-c', lambda work: from_c(driver, target, tests / 'spec/from-c', work)
     if target.name == 'wasm32-wasip1':
@@ -362,7 +364,7 @@ def one_target(lesson, suite, target):
             if name in left_out:
                 left_out.remove(name)
                 continue
-            yield (str(path.relative_to(lesson.group.parent)),
+            yield (path.relative_to(lesson.group.parent).as_posix(),
                    lambda work, path=path, name=name:
                    hosted(driver, path, work, target, outputs.get(name)))
     if left_out:

@@ -28,7 +28,7 @@ class Release(TestCase):
                 path.write_bytes(kind.encode())
                 release.provenance(path, 'revision')
             release.verify(assets, 'revision')
-            self.assertEqual(len((assets / 'SHA256SUMS').read_text().splitlines()), 14)
+            self.assertEqual(len((assets / 'SHA256SUMS').read_text().splitlines()), 16)
             with self.assertRaises(ValueError):
                 release.verify(assets, 'other')
             path.write_bytes(b'changed')

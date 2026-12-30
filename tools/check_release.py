@@ -7,14 +7,17 @@ import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
 
-from release import COMMANDS, TAG, TARGETS, VERSION, WASI
+from release import COMMANDS, RUST_COMMANDS, TAG, TARGETS, VERSION, WASI
 
+WINDOWS = 'windows-x86_64'
+# How a file begins, and where it says for which processor it is.
 MACHINES = {
     'linux-x86_64': (b'\x7fELF\x02\x01', 18, b'\x3e\0'),
     'linux-aarch64': (b'\x7fELF\x02\x01', 18, b'\xb7\0'),
     'macos-x86_64': (b'\xcf\xfa\xed\xfe', 4, b'\x07\0\0\x01'),
     'macos-arm64': (b'\xcf\xfa\xed\xfe', 4, b'\x0c\0\0\x01'),
     WASI: (b'\0asm', 4, b'\x01\0\0\0'),
+    WINDOWS: (b'MZ', 128, b'PE\0\0\x64\x86'),
 }
 
 SAMPLE = """constexpr long double x = 2.5L;
@@ -46,6 +49,12 @@ fn main() {
     println!("{counts:?}");
 }
 """
+PACKAGE = """[package]
+name = "words"
+version = "0.1.0"
+edition = "2024"
+[workspace]
+"""
 
 
 def require(condition, reason):
@@ -55,7 +64,7 @@ def require(condition, reason):
 
 def check_machine(file, name):
     with file.open('rb') as binary:
-        data = binary.read(24)
+        data = binary.read(256)
     magic, offset, cpu = MACHINES[name]
     require(data.startswith(magic) and data[offset:].startswith(cpu), f'Wrong {name} file {file}')
 
@@ -105,7 +114,18 @@ int main(void) {
 
 
 def plain_environment():
-    return {name: os.environ[name] for name in ('PATH', 'HOME') if name in os.environ}
+    kept = ('PATH', 'HOME', 'SYSTEMROOT', 'TEMP', 'USERPROFILE')
+    return {name: os.environ[name] for name in kept if name in os.environ}
+
+
+def link_folder(link, folder):
+    """Gives a folder a second name. Windows has a kind that needs no right of its own."""
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == 'nt':
+        import _winapi
+        _winapi.CreateJunction(str(folder), str(link))
+    else:
+        link.symlink_to(folder, target_is_directory=True)
 
 
 def rust_sources():
@@ -121,21 +141,40 @@ def rust_sources():
     return folder
 
 
-def check_rust(root):
+def check_rust(root, commands=('bin/urustc', 'bin/urc')):
     """Build the Rust libraries as the download's README says, then programs that use them."""
-    def run(*args):
-        return subprocess.run(args, check=True, cwd=root, env=plain_environment(),
+    def run(command, *args):
+        return subprocess.run([root / command, *args], check=True, cwd=root, env=plain_environment(),
                               stdout=subprocess.PIPE, text=True).stdout
 
-    (root / 'lib/rustlib/src').mkdir(parents=True)
-    (root / 'lib/rustlib/src/rust').symlink_to(rust_sources(), target_is_directory=True)
+    link_folder(root / 'lib/rustlib/src/rust', rust_sources())
     run('bin/urustc', '--urustc-build-sysroot')
     (root / 'words.rs').write_text(RUST)
-    for command in ('bin/urustc', 'bin/urc'):
+    # Any system runs a program with such a name.
+    program = 'words.exe'
+    for command in commands:
         for panic in ('abort', 'unwind'):
             run(command, '--edition=2024', '-Copt-level=3', f'-Cpanic={panic}', 'words.rs',
-                '-o', 'words')
-            require(run('./words') == '{"one": 2, "two": 1}\n', f'Wrong {command} program')
+                '-o', program)
+            require(run(program) == '{"one": 2, "two": 1}\n', f'Wrong {command} program')
+
+
+def check_windows(root):
+    """The Rust compiler, and a package that Cargo builds with it."""
+    def run(command, *args, **more):
+        return subprocess.run([root / 'bin' / f'{command}.exe', *args], check=True, stdout=subprocess.PIPE,
+                              text=True, **more).stdout
+
+    for command in RUST_COMMANDS:
+        check_machine(root / 'bin' / f'{command}.exe', WINDOWS)
+    require(run('urustc', '--version').startswith('rustc 1.101.0 ('), 'Wrong urustc version')
+    require('--explain-reuse' in run('cargo-urc', 'urc', '--help'), 'Wrong cargo-urc help')
+    check_rust(root, ['bin/urustc'])
+    (root / 'words/src').mkdir(parents=True)
+    (root / 'words/src/main.rs').write_text(RUST)
+    (root / 'words/Cargo.toml').write_text(PACKAGE)
+    require(run('cargo-urc', 'urc', 'run', '--quiet', cwd=root / 'words') == '{"one": 2, "two": 1}\n',
+            'Wrong program of cargo urc')
 
 
 def check(root, name, cc, cxx):
@@ -143,6 +182,9 @@ def check(root, name, cc, cxx):
         return subprocess.run(args, check=True, cwd=root, stdout=subprocess.PIPE,
                               text=True, **kwargs).stdout
 
+    if name == WINDOWS:
+        check_windows(root)
+        return
     (root / 'test.cpp').write_text(SAMPLE)
     (root / 'sample.t').write_text('type int\n')
     mangle = (['wasmtime', '--dir', '.', 'bin/abimangle.wasm'] if name == WASI

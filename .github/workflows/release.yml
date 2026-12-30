@@ -5,10 +5,12 @@ on:
     paths:
       - '.github/workflows/release.yml'
       - '.github/workflows/macos-compiler.yml'
+      - '.github/workflows/windows-compiler.yml'
       - 'tools/*release*.py'
       - 'tools/check_wasm_rust.py'
       - 'tools/wasm.sh'
       - 'tools/macos.sh'
+      - 'tools/windows.sh'
       - 'Makefile'
       - 'doc/release-licenses/**'
       - 'crates/host/**'
@@ -58,6 +60,10 @@ jobs:
   macos-compiler:
     needs: source
     uses: ./.github/workflows/macos-compiler.yml
+
+  windows-compiler:
+    needs: source
+    uses: ./.github/workflows/windows-compiler.yml
 
   native:
     needs: [source, macos-compiler]
@@ -133,6 +139,66 @@ jobs:
           path: ${{ runner.temp }}/upload/
           if-no-files-found: error
 
+  windows:
+    needs: [source, windows-compiler]
+    name: windows-x86_64 Rust compiler
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: 1
+      TAG: ${{ needs.source.outputs.tag }}
+    steps:
+      # The packaged licenses are compared byte for byte.
+      - run: |
+          git config --global core.autocrlf false
+          git config --global core.symlinks true
+          git config --global core.protectNTFS false
+      # Windows cannot have two of the C lesson's files: a backslash is in their names.
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/validation/suite/c-frontend/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: ./.github/actions/rust
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-compiler
+          path: ${{ runner.temp }}/windows
+      # No release before 0.18.4 compiles Rust for Windows, so it starts from what Linux compiled.
+      - uses: ./.github/actions/urustc
+        with:
+          compiler: ${{ runner.temp }}/windows/urustc.exe
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-sources
+          path: ${{ runner.temp }}/input
+      - name: Build the source-only archive
+        run: |
+          rustup component add rust-docs rust-src
+          cd "$RUNNER_TEMP"
+          tar -xzf "input/urustc-$TAG-source.tar.gz"
+          cd "urustc-$TAG"
+          cargo build --release --locked --offline -p urc-c-api --no-default-features --features rust \
+            --bin urustc --bin cargo-urc
+      - name: Package and test the download
+        run: |
+          python tools/release.py windows-x86_64 --tag "$TAG" --cxx x86_64-w64-mingw32-gcc \
+            --build "$RUNNER_TEMP/urustc-$TAG/target/release" --output "$RUNNER_TEMP/upload"
+          python tools/check_release.py windows-x86_64 --output "$RUNNER_TEMP/upload"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-windows-x86_64
+          path: ${{ runner.temp }}/upload/
+          if-no-files-found: error
+
   wasi:
     needs: source
     runs-on: ubuntu-24.04
@@ -166,8 +232,8 @@ jobs:
           if-no-files-found: error
 
   assemble:
-    name: Verify all seven downloads
-    needs: [source, native, wasi]
+    name: Verify all eight downloads
+    needs: [source, native, windows, wasi]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -214,11 +280,11 @@ jobs:
         run: |
           sha256sum -c SHA256SUMS
           cat > notes.md <<'NOTES'
-          This development release compiles C, C++ and Rust 1.101.0. It compiles Rust for Linux and macOS on x86-64 and Arm64 and for WASI Preview 1, with the standard library built from its original sources. urustc compiled every download itself, those for macOS included.
+          This development release compiles C, C++ and Rust 1.101.0. It compiles Rust for Linux and macOS on x86-64 and Arm64, for 64-bit Windows with MinGW-w64 and for WASI Preview 1, with the standard library built from its original sources. urustc compiled every download itself, those for macOS and Windows included.
 
-          Native downloads include urc, its cppgm alias, the urustc command for the Rust frontend, the eight stage tools, the runtime header installer, and static and shared LowIR libraries. Choose Linux x86-64 or AArch64, or macOS on Intel or Apple Silicon. The WASI download includes ten Preview 1 commands, among them the Rust compiler, which links WebAssembly modules but starts no procedural macros and no linker for Linux.
+          Native downloads include urc, its cppgm alias, the urustc command for the Rust frontend, the eight stage tools, the runtime header installer, and static and shared LowIR libraries. Choose Linux x86-64 or AArch64, or macOS on Intel or Apple Silicon. The WASI download includes ten Preview 1 commands, among them the Rust compiler, which links WebAssembly modules but starts no procedural macros and no linker for Linux. The Windows download has the Rust compiler and its Cargo command, `cargo urc`, and no C or C++ compiler.
 
-          Choose the source archive for a standalone build or source-with-tests for the active compliance suite, benchmarks and lesson exports. SHA256SUMS covers all seven archives and their provenance files.
+          Choose the source archive for a standalone build or source-with-tests for the active compliance suite, benchmarks and lesson exports. SHA256SUMS covers all eight archives and their provenance files.
           NOTES
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
             --title "urustc $GITHUB_REF_NAME" --notes-file notes.md ./*.tar.gz ./*-provenance.json SHA256SUMS

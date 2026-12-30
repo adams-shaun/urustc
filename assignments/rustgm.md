@@ -10,7 +10,7 @@ python3 tools/export_assignment.py --course rustgm --preview
 python3 tools/export_assignment.py --course rustgm target/rust-course
 ~~~
 
-The export uses `01-rust-tokens` through `50-rust-frontend-acceptance`. It includes the handouts, exercises, expected results, shared runner, offline Rust Reference and license notices. Links resolve inside the export. The student supplies a compiler implementing the documented command line. The export uses the original lesson order independently of the order in which v1opus developed its features.
+The export uses `01-rust-tokens` through `51-rust-frontend-acceptance`. It includes the handouts, exercises, expected results, shared runner, offline Rust Reference and license notices. Links resolve inside the export. The student supplies a compiler implementing the documented command line. The export uses the original lesson order independently of the order in which v1opus developed its features.
 
 The [starter track](tracks/rust.toml) is a separate option for students implementing isolated components. It supplies working adapters for the UTF-8 decoder and Rust lexer. Its two exercises remain independent. Add a standalone starter as each component boundary is reviewed.
 
