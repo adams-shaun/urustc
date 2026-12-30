@@ -416,8 +416,10 @@ impl Selector<'_> {
         }
         if src.is(ValueKind::Integer) {
             let bits = self.body_.literals[index];
-            self.constant(16, bits.low)?;
-            self.out_.emit(Op::FmovDX, scratch, 16, 0, 0)?;
+            if !self.vector_immediate(scratch, bits.low)? {
+                self.constant(16, bits.low)?;
+                self.out_.emit(Op::FmovDX, scratch, 16, 0, 0)?;
+            }
             if bits.high != 0 {
                 self.constant(16, bits.high)?;
                 self.out_.emit(Op::VInsHi, scratch, 16, 0, 0)?;

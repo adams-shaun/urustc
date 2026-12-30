@@ -337,6 +337,25 @@ sequence and register assignments to meet those budgets.
 - A shift of a 128-bit integer by a constant needs no test of the count.
   `EXTR` moves the bits that cross from one word to the other. From 64 on,
   one word of the operand decides both words of the result.
+- One instruction can often do the work of two. Go over the finished code, where
+  the registers are known, and look at neighbours
+  (`700-one-pass-over-the-code`): a test after an `AND` is an `ANDS`, a sum with
+  a register that was cut to 32 bits can cut it itself, and `CMP` and `CSET`
+  after one another leave values that a later one repeats. Find out first
+  which registers and flags are still read afterwards. The width of a value is
+  needed, too: what is known to be below 256 needs no `UXTB`, and a byte minus
+  a constant may stay uncut if the test after it comes out the same.
+  Ask each reader how much it takes: a `CLZ` of 64 bits reads the upper half that
+  a comparison of 32 bits ignores (`700-the-other-half-of-a-register`).
+  An instruction that one reader took in stays if another one reads its result
+  (`700-a-shift-with-two-readers`).
+- A constant for a vector register need not pass through a general one. `MOVI`
+  makes one whose bytes are all equal, or are each 0 or 255, and a product
+  with `0x0101010101010101` is a `DUP` if the other factor is a byte
+  (`700-bytes-in-every-lane`).
+- The high half of a product of two words is one `UMULH`. A program that has no
+  128-bit integers puts it together from four products
+  (`700-products-of-two-words`). A constant factor below 2³² leaves two of them.
 - For adjacent array accesses, see whether a value from one iteration can
   serve the next. Check the zero-trip path and an update through an aliased
   pointer before relying on a loop-carried value.

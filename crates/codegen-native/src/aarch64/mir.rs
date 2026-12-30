@@ -15,7 +15,7 @@ pub use super::aarch64_encoder_cpp::{
     remove_instructions, return_directly, share_edge_moves, simplify_branches,
 };
 pub use super::aarch64_mir_writer_cpp::dump_function;
-pub use super::aarch64_pairs_cpp::{orders_memory, pair_accesses};
+pub use super::aarch64_pairs_cpp::{SpillHomes, orders_memory, pair_accesses};
 pub use super::aarch64_reloads_cpp::forward_reloads;
 pub use super::aarch64_unwind_cpp::{FrameTable, add_section_symbol, emit_unwind, external_symbol};
 
@@ -63,6 +63,11 @@ pub struct Instruction {
     pub target: u32,
     pub addend: i32,
 }
+
+/// In the field of a call: the registers with its arguments are known. Bits 0
+/// to 8 name the general ones and bits 16 to 23 the vector registers. The
+/// encoder leaves them out.
+pub const kArgumentsKnown: u32 = 1 << 31;
 
 #[repr(u32)]
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -38,6 +38,8 @@ pub mod aarch64_backend_h;
 pub mod aarch64_bitfields_cpp;
 #[path = "aarch64/block_placement.rs"]
 pub mod aarch64_block_placement_cpp;
+#[path = "aarch64/cleanup.rs"]
+pub mod aarch64_cleanup_cpp;
 #[path = "aarch64/combines.rs"]
 pub mod aarch64_combines_cpp;
 #[path = "aarch64/edges.rs"]
@@ -90,6 +92,8 @@ pub mod aarch64_selector_h;
 pub mod aarch64_shrink_wrap_cpp;
 #[path = "aarch64/shrink_wrap.rs"]
 pub mod aarch64_shrink_wrap_h;
+#[path = "aarch64/spill_pairs.rs"]
+pub mod aarch64_spill_pairs_cpp;
 #[path = "aarch64/unused.rs"]
 mod aarch64_unused;
 #[path = "aarch64/unwind.rs"]

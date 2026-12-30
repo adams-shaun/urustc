@@ -1,0 +1,32 @@
+extern "C" {
+typedef unsigned char byte;
+typedef unsigned long word;
+
+double every_place(byte);
+double from_a_hash(word);
+double not_a_byte(word);
+double all_ones();
+double top_bits();
+double some_places();
+}
+
+static bool is(double d, word n) {
+    union {
+        double number;
+        word bits;
+    } u;
+    u.number = d;
+    return u.bits == n;
+}
+
+int main() {
+    if (!is(every_place(0), 0) || !is(every_place(0xa7), 0xa7a7a7a7a7a7a7a7ul))
+        return 1;
+    if (!is(from_a_hash(~0ul), 0x7f7f7f7f7f7f7f7ful) || !is(from_a_hash(1ul << 57), 0x0101010101010101ul))
+        return 2;
+    if (!is(not_a_byte(0x102), 0x0303030303030302ul))
+        return 3;
+    if (!is(all_ones(), ~0ul) || !is(top_bits(), 0x8080808080808080ul) || !is(some_places(), 0xff00ff0000ffff00ul))
+        return 4;
+    return 37;
+}

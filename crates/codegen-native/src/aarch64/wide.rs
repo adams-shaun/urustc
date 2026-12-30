@@ -230,30 +230,35 @@ impl Selector<'_> {
                 && inst.sub == op.0
                 && integer_bits(inst.r#type.kind()) == bits
         };
-        let same_pair = |inst: &Instruction, a, b| {
-            (inst.ops[0] == a && inst.ops[1] == b) || (inst.ops[1] == a && inst.ops[0] == b)
+        let number = |value: Value| {
+            (value.is(ValueKind::Integer)).then(|| &body.literals[value.index as usize])
         };
-        let second = following(first);
+        let same = |a: Value, b: Value| match (number(a), number(b)) {
+            (Some(a), Some(b)) => a.low == b.low,
+            _ => a == b,
+        };
+        let same_pair = |inst: &Instruction, a, b| {
+            (same(inst.ops[0], a) && same(inst.ops[1], b))
+                || (same(inst.ops[1], a) && same(inst.ops[0], b))
+        };
         if !widened(first) {
             return Ok(kNoId);
         }
-        let Some(second) = second.filter(|inst| widened(inst)) else {
-            return Ok(kNoId);
-        };
-        let Some(product) = following(second).filter(|inst| operation(inst, BinaryOp::Mul, 128))
+        // The other factor is widened as well, or a constant that fits.
+        let second = following(first).filter(|inst| widened(inst));
+        let Some(product) =
+            following(second.unwrap_or(first)).filter(|inst| operation(inst, BinaryOp::Mul, 128))
         else {
             return Ok(kNoId);
         };
+        let factor = second.map_or(product.ops[1], |inst| Value::temp(inst.result));
         if self.uses_[product.result as usize] != 1
-            || !same_pair(
-                product,
-                Value::temp(first.result),
-                Value::temp(second.result),
-            )
+            || second.is_none() && number(factor).is_none_or(|bits| bits.high != 0)
+            || !same_pair(product, Value::temp(first.result), factor)
         {
             return Ok(kNoId);
         }
-        let (left, right) = (first.ops[0], second.ops[0]);
+        let (left, right) = (first.ops[0], second.map_or(factor, |inst| inst.ops[0]));
         let mut shift = following(product);
         let low =
             shift.filter(|inst| operation(inst, BinaryOp::Mul, 64) && same_pair(inst, left, right));
@@ -283,7 +288,7 @@ impl Selector<'_> {
             return Ok(kNoId);
         }
         let a = self.operand_register(left, convert_source_type(first), 10)?;
-        let b = self.operand_register(right, convert_source_type(second), 11)?;
+        let b = self.operand_register(right, convert_source_type(first), 11)?;
         self.out_.emit(Op::Umulh, 15, a, b, 0)?;
         if let Some(low) = low {
             let dest = self.registers_[low.result as usize];

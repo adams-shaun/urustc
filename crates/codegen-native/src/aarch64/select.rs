@@ -1,7 +1,9 @@
 use super::aarch64_abi_h::memory_value;
+use super::aarch64_cleanup_cpp::clean_up;
 use super::aarch64_error_h::AArch64Error;
 use super::aarch64_mir_h::Op;
 use super::aarch64_selector_h::Selector;
+use super::aarch64_spill_pairs_cpp::pair_spills;
 use super::allocation_cpp::Error;
 use super::lowir_instruction_h::{BlockId, Instruction, Value, convert_source_type, kNoId};
 use super::lowir_program_h::FunctionBody;
@@ -389,7 +391,7 @@ use super::aarch64_mir_h::{
     fold_bit_tests, orient_branches, pack_tables, relax_branches, return_directly,
     share_edge_moves, simplify_branches,
 };
-use super::aarch64_pairs_cpp::{orders_memory, pair_accesses};
+use super::aarch64_pairs_cpp::{SpillHomes, orders_memory, pair_accesses};
 use super::aarch64_reloads_cpp::forward_reloads;
 use super::aarch64_selector_h::EntryGuard;
 use super::aarch64_shrink_wrap_h::shrink_wrap;
@@ -829,11 +831,23 @@ impl Selector<'_> {
             && body.code_labels.is_empty()
             && self.assembly_unavailable_ == 0
         {
+            let homes = SpillHomes {
+                base: self.frame_base(),
+                slots: &self.spill_homes_,
+            };
+            pair_spills(
+                self.out_,
+                self.frame_code_.prologue_end,
+                homes.base,
+                homes.slots,
+                &self.block_frequency_,
+            )?;
             pair_accesses(
                 self.out_,
                 self.frame_code_.prologue_end,
                 &mut self.bit_tests_,
                 orders_memory(body),
+                &homes,
             )?;
         }
         if self.level_ != 0
@@ -845,6 +859,17 @@ impl Selector<'_> {
         }
         if !self.bit_tests_.is_empty() {
             fold_bit_tests(self.out_, &self.bit_tests_)?;
+        }
+        if self.level_ >= 2
+            && self.tls_vectors_ == kNoId
+            && body.code_labels.is_empty()
+            && self.assembly_unavailable_ == 0
+        {
+            clean_up(
+                self.out_,
+                self.frame_code_.prologue_end,
+                self.frame_code_.returned,
+            )?;
         }
         if self.level_ != 0
             && !self.minimize_size_

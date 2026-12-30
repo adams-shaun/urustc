@@ -1,0 +1,5 @@
+// Both sums read the shifted number. Taking the shift into the second sum does
+// not make it superfluous: the first one still reads its result.
+extern "C" unsigned long two_sums(unsigned long, unsigned long);
+
+int main() { return two_sums(2, 9) == 59582 && two_sums(3, 0) == 89373 ? 37 : 1; }

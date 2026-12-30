@@ -1,0 +1,30 @@
+{
+  "source": true,
+  "units": [
+    "700-products-of-two-words.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [2, 3],
+    "own_functions": {
+      "fold": {
+        "memory_ops": 0,
+        "instructions": 7
+      },
+      "fold_constant": {
+        "memory_ops": 0,
+        "instructions": 10
+      },
+      "high_constant": {
+        "memory_ops": 0,
+        "instructions": 8
+      }
+    }
+  }
+}

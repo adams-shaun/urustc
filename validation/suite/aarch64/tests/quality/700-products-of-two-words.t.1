@@ -1,0 +1,29 @@
+extern "C" {
+typedef unsigned long word;
+
+word fold(word, word);
+word fold_constant(word);
+word high_constant(word);
+}
+
+// The high half of a product, from four products of 32-bit numbers.
+static word high(word a, word b) {
+    word a0 = a & 0xffffffff, a1 = a >> 32, b0 = b & 0xffffffff, b1 = b >> 32;
+    word low = a0 * b0, mid = a1 * b0 + (low >> 32), other = a0 * b1 + (mid & 0xffffffff);
+    return a1 * b1 + (mid >> 32) + (other >> 32);
+}
+
+int main() {
+    const word factor = 0xc2b2ae3d27d4eb4ful;
+    static const word numbers[] = { 0, 1, 0xffffffff, 0x100000001, 0x8000000000000000, ~0ul, 0x123456789abcdef1 };
+    for (word a : numbers) {
+        for (word b : numbers)
+            if (fold(a, b) != (a * b ^ high(a, b)))
+                return 1;
+        if (fold_constant(a) != (a * factor ^ high(a, factor)))
+            return 2;
+        if (high_constant(a) != high(a, factor))
+            return 3;
+    }
+    return 37;
+}

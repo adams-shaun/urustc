@@ -1,6 +1,6 @@
 use super::aarch64_abi_h::{Argument, Arguments, Bank, classify, memory_value};
 use super::aarch64_error_h::AArch64Error;
-use super::aarch64_mir_h::{BitTest, Fixup, FrameRule, Op};
+use super::aarch64_mir_h::{BitTest, Fixup, FrameRule, Op, kArgumentsKnown};
 use super::aarch64_selector_h::{CallLayout, Selector, Source};
 use super::aarch64_shrink_wrap_h::Epilogue;
 use super::allocation_cpp::Error;
@@ -23,6 +23,20 @@ use super::machine_parallel_register_moves_h::{
     ScalarTransfer, kSmallTransfers, kTransferLiteral, kTransferSaved, parallel_scalar_transfers,
 };
 use crate::compat::{BadAlloc, byte_string::ByteString, vector};
+
+/// The registers that a call reads, as its instruction states them.
+fn argument_registers(layout: &CallLayout, indirect: bool) -> u32 {
+    let mut read = kArgumentsKnown | u32::from(indirect) << 8;
+    for argument in &layout.args {
+        let all = ((1 << argument.pieces) - 1) << argument.first;
+        match argument.bank {
+            Bank::General => read |= all,
+            Bank::Simd => read |= all << 16,
+            _ => {}
+        }
+    }
+    read
+}
 
 impl Selector<'_> {
     pub(super) fn darwin_tls_address(&mut self, reg: u32, symbol: SymbolId) -> Result<(), Error> {
@@ -355,7 +369,7 @@ impl Selector<'_> {
                 self.vector_move(self.vectors_[index], arg.first)?;
                 return Ok(());
             }
-            if self.level_ != 0 && arg.bank == Bank::General && self.registers_[index] != kNoId {
+            if self.level_ != 0 && arg.bank == Bank::General {
                 return self.save(arg.first, id, false);
             }
             let dest = if self.registers_[index] == kNoId {
@@ -1024,6 +1038,9 @@ impl Selector<'_> {
             if inst.ops[0].kind == ValueKind::Symbol {
                 self.out_
                     .reference(Op::Bl, Fixup::Call, inst.ops[0].index, 0, 0)?;
+                if let Some(call) = self.out_.code.last_mut() {
+                    call.field = argument_registers(layout, ret.indirect);
+                }
             } else {
                 let reg = self.operand_register(inst.ops[0], self.program_.pointer_type(), 10)?;
                 self.out_.emit(Op::Blr, 0, reg, 0, 0)?;

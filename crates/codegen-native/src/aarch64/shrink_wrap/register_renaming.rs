@@ -12,7 +12,7 @@ const kMinimalCopyBudgets: [u32; 3] = [16, 8, 4];
 
 #[repr(u8)]
 #[derive(Clone, Copy, Default)]
-enum Field {
+pub enum Field {
     #[default]
     Rd,
     Rn,
@@ -21,20 +21,24 @@ enum Field {
 }
 
 #[derive(Clone, Copy, Default)]
-struct Operand {
-    field: Field,
-    use_: bool,
-    def: bool,
-    sp: bool,
+pub struct Operand {
+    pub field: Field,
+    pub use_: bool,
+    pub def: bool,
+    pub sp: bool,
 }
 
 #[derive(Default)]
-struct Operands {
+pub struct Operands {
     count: usize,
     list: [Operand; 4],
 }
 
 impl Operands {
+    pub fn all(&self) -> &[Operand] {
+        &self.list[..self.count]
+    }
+
     fn add(&mut self, field: Field, use_: bool, def: bool, sp: bool) {
         self.list[self.count] = Operand {
             field,
@@ -46,7 +50,7 @@ impl Operands {
     }
 }
 
-fn reg_of(ins: &Instruction, field: Field) -> u32 {
+pub fn reg_of(ins: &Instruction, field: Field) -> u32 {
     match field {
         Field::Rd => ins.rd,
         Field::Rn => ins.rn,
@@ -55,7 +59,7 @@ fn reg_of(ins: &Instruction, field: Field) -> u32 {
     }
 }
 
-fn set_reg(ins: &mut Instruction, field: Field, reg: u32) {
+pub fn set_reg(ins: &mut Instruction, field: Field, reg: u32) {
     match field {
         Field::Rd => ins.rd = reg,
         Field::Rn => ins.rn = reg,
@@ -94,8 +98,12 @@ fn arithmetic_operands(ins: &Instruction, out: &mut Operands) -> bool {
         | Op::CselW
         | Op::Csinc
         | Op::CsincW
+        | Op::Csinv
+        | Op::CsinvW
         | Op::Extr
-        | Op::ExtrW => {
+        | Op::ExtrW
+        | Op::Ands
+        | Op::AndsW => {
             out.add(Field::Rd, false, true, false);
             out.add(Field::Rn, true, false, false);
             out.add(Field::Rm, true, false, false);
@@ -122,7 +130,9 @@ fn arithmetic_operands(ins: &Instruction, out: &mut Operands) -> bool {
         | Op::Madd
         | Op::MaddW
         | Op::Msub
-        | Op::MsubW => {
+        | Op::MsubW
+        | Op::Smaddl
+        | Op::Umaddl => {
             out.add(Field::Rd, false, true, false);
             out.add(Field::Rn, true, false, false);
             out.add(Field::Rm, true, false, false);
@@ -146,7 +156,9 @@ fn arithmetic_operands(ins: &Instruction, out: &mut Operands) -> bool {
         | Op::Sbfm
         | Op::Ubfm
         | Op::UbfmW
-        | Op::SbfmW => {
+        | Op::SbfmW
+        | Op::AndsImm
+        | Op::AndsImmW => {
             out.add(Field::Rd, false, true, false);
             out.add(Field::Rn, true, false, false);
             true
@@ -255,7 +267,7 @@ fn memory_operands(ins: &Instruction, out: &mut Operands) -> bool {
     }
 }
 
-fn operands(ins: &Instruction, out: &mut Operands) -> bool {
+pub fn operands(ins: &Instruction, out: &mut Operands) -> bool {
     out.count = 0;
     arithmetic_operands(ins, out) || memory_operands(ins, out)
 }
@@ -276,7 +288,7 @@ fn frameless(ins: &Instruction) -> bool {
         if if reg == 31 {
             op.sp
         } else {
-            reg == 18 || reg == 29 || (reg == 30 && ins.op != Op::Ret)
+            reg == 18 || (reg == 30 && ins.op != Op::Ret)
         } {
             return false;
         }

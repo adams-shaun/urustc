@@ -1,0 +1,36 @@
+{
+  "source": true,
+  "units": [
+    "700-one-pass-over-the-code.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [2, 3],
+    "functions": {
+      "masked": {
+        "instructions": 3
+      },
+      "below_eight": {
+        "instructions": 2
+      },
+      "below_sixteen": {
+        "instructions": 3
+      },
+      "order": {
+        "instructions": 4
+      },
+      "small_letter": {
+        "instructions": 5
+      },
+      "top_half_full": {
+        "instructions": 4
+      }
+    }
+  }
+}

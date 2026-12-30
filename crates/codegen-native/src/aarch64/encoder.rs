@@ -1614,6 +1614,9 @@ pub fn encode(
                         .into());
                     }
                     let kind = ins.fixup as u32;
+                    if ins.fixup == Fixup::Call {
+                        word = ins.op.0; // The field names the arguments.
+                    }
                     vector::push(
                         &mut text.relocations,
                         Relocation {

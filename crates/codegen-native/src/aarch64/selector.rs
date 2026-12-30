@@ -55,6 +55,8 @@ pub struct Selector<'a> {
     pub(super) outgoing_: u32,
     pub(super) fallthrough_: u32,
     pub(super) stack_pair_: bool,
+    /// The first saved register is alone, and the store of it makes the frame.
+    pub(super) stack_single_: bool,
     pub(super) dynamic_stack_: bool,
     pub(super) leaf_registers_: &'a [u32],
     pub(super) assembly_identity_: u32,

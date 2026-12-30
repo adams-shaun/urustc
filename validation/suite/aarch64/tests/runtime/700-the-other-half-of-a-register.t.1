@@ -1,0 +1,19 @@
+extern "C" {
+typedef unsigned long word;
+int zeros_before(word);
+int zeros_after(word);
+int beside_a_pair(word, const unsigned*);
+word cut_beside_a_pair(word, const unsigned*);
+}
+
+int main() {
+    const unsigned pair[2] = {3, 3};
+    const word high = 0xfffc000000000000;
+    if (zeros_before(high | 1) != 163 || zeros_before(high >> 1 | 0x80000000) != 32 || zeros_before(high) != 164)
+        return 1;
+    if (zeros_after(high | 0x10) != 104 || zeros_after(high) != 164)
+        return 2;
+    if (beside_a_pair(high, pair) != 13 || beside_a_pair(high | 4, pair) != 12)
+        return 3;
+    return cut_beside_a_pair(high | 5, pair) == 5 ? 37 : 4;
+}

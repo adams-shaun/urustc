@@ -14,13 +14,13 @@ const kSp: u32 = 1 << 31;
 // Registers and memory touched by one instruction. General register 31
 // contributes only when it names SP.
 #[derive(Default)]
-struct Effects {
-    gp_use: u32,
-    gp_def: u32,
-    fp_use: u32,
-    fp_def: u32,
-    reads: bool,
-    writes: bool,
+pub struct Effects {
+    pub gp_use: u32,
+    pub gp_def: u32,
+    pub fp_use: u32,
+    pub fp_def: u32,
+    pub reads: bool,
+    pub writes: bool,
 }
 
 impl Effects {
@@ -83,11 +83,15 @@ fn integer_effects(ins: &Instruction, e: &mut Effects) -> bool {
         | Op::CselW
         | Op::Csinc
         | Op::CsincW
+        | Op::Csinv
+        | Op::CsinvW
         | Op::Extr
         | Op::ExtrW
         | Op::Adds
         | Op::Subs
-        | Op::SubsW => {
+        | Op::SubsW
+        | Op::Ands
+        | Op::AndsW => {
             e.gp_def = gp(ins.rd, false);
             e.gp_use = gp(ins.rn, extended) | gp(ins.rm, false);
             true
@@ -106,7 +110,9 @@ fn integer_effects(ins: &Instruction, e: &mut Effects) -> bool {
         | Op::Madd
         | Op::MaddW
         | Op::Msub
-        | Op::MsubW => {
+        | Op::MsubW
+        | Op::Smaddl
+        | Op::Umaddl => {
             e.gp_def = gp(ins.rd, false);
             e.gp_use = gp(ins.rn, false) | gp(ins.rm, false) | gp(ra_of(ins), false);
             true
@@ -127,7 +133,9 @@ fn integer_effects(ins: &Instruction, e: &mut Effects) -> bool {
         | Op::Sbfm
         | Op::Ubfm
         | Op::UbfmW
-        | Op::SbfmW => {
+        | Op::SbfmW
+        | Op::AndsImm
+        | Op::AndsImmW => {
             e.gp_def = gp(ins.rd, false);
             e.gp_use = gp(ins.rn, false);
             true
@@ -207,7 +215,7 @@ fn floating_effects(ins: &Instruction, e: &mut Effects) -> bool {
             e.fp_use = fp(ins.rn);
             true
         }
-        Op::FmovI => {
+        Op::FmovI | Op::MoviD | Op::MoviB => {
             e.fp_def = fp(ins.rd);
             true
         }
@@ -224,7 +232,7 @@ fn floating_effects(ins: &Instruction, e: &mut Effects) -> bool {
             e.fp_use = fp(ins.rn);
             true
         }
-        Op::FmovSW | Op::FmovDX | Op::Scvtf | Op::Ucvtf | Op::ScvtfW | Op::UcvtfW => {
+        Op::FmovSW | Op::FmovDX | Op::VDupXB | Op::Scvtf | Op::Ucvtf | Op::ScvtfW | Op::UcvtfW => {
             e.fp_def = fp(ins.rd);
             e.gp_use = gp(ins.rn, false);
             true
@@ -879,7 +887,7 @@ fn memory_effects(ins: &Instruction, e: &mut Effects) -> bool {
     false
 }
 
-fn effects(ins: &Instruction, e: &mut Effects) -> bool {
+pub fn effects(ins: &Instruction, e: &mut Effects) -> bool {
     *e = Effects::default();
     integer_effects(ins, e) || floating_effects(ins, e) || memory_effects(ins, e)
 }
@@ -1820,11 +1828,44 @@ pub fn orders_memory(body: &FunctionBody) -> bool {
     false
 }
 
+/// The slots of the frame that hold spilled values. Only accesses at this base
+/// reach them.
+pub struct SpillHomes<'a> {
+    pub base: u32,
+    pub slots: &'a [u8],
+}
+
+impl SpillHomes<'_> {
+    fn holds(&self, access: &Access) -> bool {
+        access.rn == self.base
+            && access.offset >= 0
+            && access.bytes <= 8
+            && (self.slots.get((access.offset / 8) as usize)).is_some_and(|&home| home != 0)
+    }
+}
+
+/// Whether an access that will be joined with a neighbour of `x` must not pass
+/// `ins`, which touches memory as `e` tells.
+fn blocks(x: &Access, private: bool, ins: &Instruction, e: &Effects) -> bool {
+    if !e.writes && (x.load || !e.reads) {
+        return false;
+    }
+    let (from, bytes) = match (single_access(ins), pair_halves(ins)) {
+        (Some(other), _) if other.rn == x.rn => (other.offset, other.bytes),
+        (_, Some((low, _))) if low.rn == x.rn => (low.offset, 2 * low.bytes),
+        (None, None) if e.gp_use & gp(x.rn, true) != 0 => return true,
+        _ => return !private,
+    };
+    let reach = i64::from(x.bytes);
+    from < x.offset + 2 * reach && x.offset - reach < from + i64::from(bytes)
+}
+
 pub fn pair_accesses(
     f: &mut Function,
     first: u32,
     tests: &mut [BitTest],
     ordered: bool,
+    homes: &SpillHomes<'_>,
 ) -> Result<(), BadAlloc> {
     let mut flights = Flights::new();
     if !ordered {
@@ -1882,6 +1923,7 @@ pub fn pair_accesses(
                     if x.load && !x.simd && x.rt == x.rn {
                         continue;
                     }
+                    let private = homes.holds(&x);
                     let mut between = Effects::default();
                     for b in iter.take(kWindow as usize) {
                         if bnd0[b] != 0 {
@@ -1914,8 +1956,7 @@ pub fn pair_accesses(
                         }
                         between.add(&e);
                         if between.gp_def & gp(x.rn, true) != 0
-                            || between.writes
-                            || (!x.load && between.reads)
+                            || blocks(&x, private, &code_d[b], &e)
                         {
                             break;
                         }

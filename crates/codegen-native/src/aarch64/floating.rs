@@ -48,8 +48,7 @@ impl Selector<'_> {
         }
         if operand.is(ValueKind::Float) {
             let bits = self.body_.literals[index].low;
-            if bits == 0 {
-                self.fp_move(true, scratch, 31, r#type)?;
+            if self.vector_immediate(scratch, bits)? {
                 return Ok(scratch);
             }
             let single = r#type.kind() == TypeKind::F32;
@@ -77,6 +76,23 @@ impl Selector<'_> {
         let reg = self.operand_register(operand, r#type, 9)?;
         self.fp_move(true, scratch, reg, r#type)?;
         Ok(scratch)
+    }
+
+    /// Sets a vector register to 64 bits that one instruction can hold: bytes
+    /// with no or all bits set, or the same byte eight times.
+    pub(super) fn vector_immediate(&mut self, reg: u32, bits: u64) -> Result<bool, BadAlloc> {
+        let bytes = bits.to_le_bytes();
+        let (op, held) = if bytes.iter().all(|&byte| byte == 0 || byte == 255) {
+            let each = (bytes.iter().enumerate()).map(|(i, &byte)| u32::from(byte & 1) << i);
+            (Op::MoviD, each.sum())
+        } else if bytes == [bytes[0]; 8] {
+            (Op::MoviB, u32::from(bytes[0]))
+        } else {
+            return Ok(false);
+        };
+        self.out_
+            .emit(op, reg, 0, 0, held >> 5 << 16 | (held & 31) << 5)?;
+        Ok(true)
     }
 
     pub(super) fn fp_home(&mut self, store: bool, reg: u32, temp: TempId) -> Result<(), BadAlloc> {

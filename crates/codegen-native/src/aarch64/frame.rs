@@ -82,6 +82,7 @@ impl<'a> Selector<'a> {
             exception_slot_: kNoId,
             dynamic_stack_: false,
             stack_pair_: false,
+            stack_single_: false,
             outgoing_: 0,
             fallthrough_: kNoId,
             slots_: Vec::new(),
@@ -408,6 +409,10 @@ impl<'a> Selector<'a> {
         self.stack_pair_ = self.level_ != 0
             && self.frame_ <= 504
             && matches!(self.preserved_.as_slice(), [(_, 0), (_, 8), ..]);
+        self.stack_single_ = self.level_ != 0
+            && !self.stack_pair_
+            && self.frame_ < 256
+            && matches!(self.preserved_.as_slice(), [(_, 0), ..]);
         Ok(())
     }
 
@@ -563,7 +568,15 @@ impl<'a> Selector<'a> {
     }
 
     pub(super) fn saved_registers(&mut self, store: bool) -> Result<(), Error> {
-        self.save_bank(store, false, if self.stack_pair_ { 2 } else { 0 })?;
+        self.save_bank(
+            store,
+            false,
+            if self.stack_pair_ {
+                2
+            } else {
+                usize::from(self.stack_single_)
+            },
+        )?;
         self.save_bank(store, true, 0)
     }
 
@@ -598,6 +611,29 @@ impl<'a> Selector<'a> {
             self.out_
                 .frame_rule(rule, second, self.frame_.wrapping_sub(8))?;
             return Ok(());
+        }
+        if self.stack_single_
+            && let &[(only, _), ..] = self.preserved_.as_slice()
+        {
+            // The store moves the stack pointer first, the load moves it last.
+            let (op, moved, when) = if subtract {
+                (Op::SturX, self.frame_.wrapping_neg(), 3)
+            } else {
+                (Op::LdurX, self.frame_, 1)
+            };
+            self.out_
+                .emit(op, only, 31, 0, (moved & 511) << 12 | when << 10)?;
+            self.out_.frame_rule(
+                FrameRule::Offset,
+                31,
+                if subtract { self.frame_ } else { 0 },
+            )?;
+            let rule = if subtract {
+                FrameRule::Save
+            } else {
+                FrameRule::Restore
+            };
+            return self.out_.frame_rule(rule, only, self.frame_);
         }
         let op = if subtract { Op::SubI } else { Op::AddI };
         let mut amount = self.frame_;

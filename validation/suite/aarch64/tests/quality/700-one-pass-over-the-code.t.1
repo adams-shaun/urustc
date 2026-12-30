@@ -1,0 +1,32 @@
+extern "C" {
+typedef unsigned char byte;
+typedef unsigned int half;
+typedef unsigned long word;
+
+word masked(word, word, word);
+word below_eight(word);
+half below_sixteen(half);
+int order(word, word);
+bool small_letter(const byte*, word);
+bool top_half_full(word);
+}
+
+int main() {
+    const word high = 1ul << 63;
+    if (masked(high, high, 5) != 5 || masked(high, high - 1, 5) != 0 || masked(6, 4, 9) != 9)
+        return 1;
+    if (below_eight(high + 13) != 5 || below_eight(8) != 0)
+        return 2;
+    if (below_sixteen(0xffffffff) != 16 || below_sixteen(32) != 1)
+        return 3;
+    if (order(1, high) != -1 || order(high, 1) != 1 || order(7, 7) != 0)
+        return 4;
+    for (int c = 0; c < 256; ++c) {
+        const byte text[] = { 'm', (byte)c, 'm' };
+        if (small_letter(text, 1) != (c > 96 && c < 123))
+            return 5;
+    }
+    if (!top_half_full(~0ul) || top_half_full(0xffffffff) || top_half_full(0xfffffffe00000000))
+        return 6;
+    return 37;
+}

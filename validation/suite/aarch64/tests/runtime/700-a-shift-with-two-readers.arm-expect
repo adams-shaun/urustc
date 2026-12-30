@@ -1,0 +1,14 @@
+{
+  "lowir": true,
+  "hosted": true,
+  "target": "aarch64-linux-gnu",
+  "units": [
+    "700-a-shift-with-two-readers.t.1"
+  ],
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ]
+}

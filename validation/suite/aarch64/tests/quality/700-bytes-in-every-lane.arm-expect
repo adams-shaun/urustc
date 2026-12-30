@@ -1,0 +1,35 @@
+{
+  "source": true,
+  "units": [
+    "700-bytes-in-every-lane.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [2, 3],
+    "functions": {
+      "all_ones": {
+        "instructions": 2
+      },
+      "some_places": {
+        "instructions": 2
+      }
+    },
+    "own_functions": {
+      "every_place": {
+        "instructions": 3
+      },
+      "from_a_hash": {
+        "instructions": 3
+      },
+      "top_bits": {
+        "instructions": 2
+      }
+    }
+  }
+}

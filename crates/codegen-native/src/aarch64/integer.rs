@@ -354,6 +354,42 @@ impl Selector<'_> {
         Ok(true)
     }
 
+    /// The remainder of a signed division by a power of two. It has the sign
+    /// of `lhs`: what a quotient rounded towards zero leaves over.
+    fn signed_power_remainder(
+        &mut self,
+        raw: u64,
+        bits: u32,
+        lhs: u32,
+        dst: u32,
+    ) -> Result<bool, Error> {
+        let magnitude = match bits {
+            32 => u64::from((raw as i32).unsigned_abs()),
+            64 => (raw as i64).unsigned_abs(),
+            _ => return Ok(false),
+        };
+        let mut multiple = 0;
+        if magnitude < 2
+            || !magnitude.is_power_of_two()
+            || !logical_immediate(magnitude.wrapping_neg(), bits, &mut multiple)
+        {
+            return Ok(false);
+        }
+        let shift = magnitude.trailing_zeros();
+        let [sign, add, and, sub] = if bits == 32 {
+            [Op::SbfmW, Op::AddW, Op::AndImmW, Op::SubW]
+        } else {
+            [Op::Sbfm, Op::Add, Op::AndImm, Op::Sub]
+        };
+        let top = bits - 1;
+        self.out_.emit(sign, 9, lhs, 0, top << 16 | top << 10)?;
+        self.out_
+            .emit(add, 9, lhs, 9, 1 << 22 | (bits - shift) << 10)?;
+        self.out_.emit(and, 9, 9, 0, multiple)?;
+        self.out_.emit(sub, dst, lhs, 9, 0)?;
+        Ok(true)
+    }
+
     fn constant_division(
         &mut self,
         inst: &Instruction,
@@ -552,7 +588,11 @@ impl Selector<'_> {
                 value as i64
             };
             let magnitude = signed_value.unsigned_abs();
-            let shift = if magnitude & 4095 == 0 { 12 } else { 0 };
+            let shift = if magnitude & 4095 == 0 && magnitude != 0 {
+                12
+            } else {
+                0
+            };
             if (magnitude >> shift) <= 4095 {
                 let sub = (op == BinaryOp::Sub) != (signed_value < 0);
                 let encoding = if sub {
@@ -579,6 +619,13 @@ impl Selector<'_> {
             if matches!(op, BinaryOp::Div | BinaryOp::UDiv)
                 && self.constant_quotient(inst, raw, bits, left, dest)?
             {
+                return Ok(true);
+            }
+            if self.level_ != 0
+                && op == BinaryOp::Mod
+                && self.signed_power_remainder(raw, bits, left, dest)?
+            {
+                self.save(dest, inst.result, normalized)?;
                 return Ok(true);
             }
             if self.level_ >= 3
@@ -739,7 +786,11 @@ impl Selector<'_> {
                 }
                 let value = if w { i64::from(raw as i32) } else { raw as i64 };
                 let magnitude = value.unsigned_abs();
-                let shift = if magnitude & 4095 == 0 { 12 } else { 0 };
+                let shift = if magnitude & 4095 == 0 && magnitude != 0 {
+                    12
+                } else {
+                    0
+                };
                 if (magnitude >> shift) <= 4095 {
                     let op = if value < 0 {
                         if w { Op::AddsIW } else { Op::AddsIX }
@@ -1474,7 +1525,11 @@ impl Selector<'_> {
         } else {
             amount
         };
-        let shift = if magnitude & 4095 == 0 { 12 } else { 0 };
+        let shift = if magnitude & 4095 == 0 && magnitude != 0 {
+            12
+        } else {
+            0
+        };
         if (magnitude >> shift) <= 4095 {
             let op = if negative {
                 if narrow { Op::AddsIW } else { Op::AddsIX }
