@@ -1,4 +1,11 @@
 use super::*;
+
+/// How far after a condition its copies in other types are looked for.
+const kConditionCopies: usize = 8;
+/// Where more ways than these meet, nothing is handed on: each of them would
+/// look for itself among all of them.
+const kJoinedWays: u32 = 16;
+
 impl<'a, 'ctx> Simplifier<'a, 'ctx> {
     pub(super) fn select_equal_arm(&mut self, id: InstId) {
         // Only Copy producer records are retained, and the final field write
@@ -535,12 +542,8 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                         continue;
                     }
                     let mut r = self.resolve(operand);
-                    if has_equal
-                        && r.is(ValueKind::Temp)
-                        && let Some(&equal) = self.equal.get(r.index as usize)
-                        && !equal.is(ValueKind::None)
-                    {
-                        r = equal;
+                    if has_equal {
+                        r = self.known_equal(r);
                     }
                     self.edited = self.edited || operand != r;
                     *slot = r;
@@ -2182,6 +2185,148 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         self.uses[cmp_temp as usize] = 1;
         Ok(true)
     }
+    /// Reads `v` as `known` until the walk leaves the current block.
+    fn learn_equal(&mut self, v: Value, known: Value) -> Result<(), BadAlloc> {
+        let v = self.known_equal(v);
+        if v.is(ValueKind::Temp)
+            && v != known
+            && let Some(slot) = self.equal.get_mut(v.index as usize)
+        {
+            *slot = known;
+            self.equal_count = self.equal_count.wrapping_add(1);
+            vector::push(&mut self.equal_undo, v.index)?;
+        }
+        Ok(())
+    }
+    /// What `v` is read as in the current block.
+    fn known_equal(&self, mut v: Value) -> Value {
+        while v.is(ValueKind::Temp)
+            && let Some(&known) = self.equal.get(v.index as usize)
+            && !known.is(ValueKind::None)
+        {
+            v = known;
+        }
+        v
+    }
+    /// One of two integers that `block` found to be equal is enough from here
+    /// on. One that `block` made goes first, and then a loaded one: if only its
+    /// comparison reads it, it needs no register. (A loop that ends at its
+    /// bound leaves its counter in a register, where what follows finds it.)
+    fn learn_same(&mut self, block: BlockId, x: Value, y: Value) -> Result<(), BadAlloc> {
+        let (x, y) = (self.known_equal(x), self.known_equal(y));
+        let end = self.c.body.blocks[block as usize].last;
+        let repeats = (self.c.body.instructions[end as usize].ops[1..])
+            .iter()
+            .any(|to| to.index == block);
+        if !x.is(ValueKind::Temp) || !y.is(ValueKind::Temp) || x == y || repeats {
+            return Ok(());
+        }
+        let temps = &self.c.body.temps;
+        let r#type = temps[x.index as usize].r#type;
+        if !r#type.is_integer()
+            || storage_bytes(r#type) > 8
+            || temps[y.index as usize].r#type != r#type
+        {
+            return Ok(());
+        }
+        let loaded = |v| (self.producer_view(v)).is_some_and(|d| d.op == Opcode::Load);
+        let here = |v: Value| {
+            let def = self.c.body.temps[v.index as usize].def;
+            self.c.block_of.get(def as usize) == Some(&block)
+        };
+        if (here(x), loaded(x)) > (here(y), loaded(y)) {
+            self.learn_equal(x, y)
+        } else {
+            self.learn_equal(y, x)
+        }
+    }
+    /// What the end of `block` tests is known on both of its ways, and so are
+    /// the copies of it in other types that `block` has made.
+    fn learn_condition(
+        &mut self,
+        block: BlockId,
+        condition: Value,
+        taken: bool,
+    ) -> Result<(), BadAlloc> {
+        // (Nobody asks again for what only this branch reads.)
+        let index = condition.index as usize;
+        if !condition.is(ValueKind::Temp)
+            || self.uses.get(index).is_some_and(|&readers| readers < 2)
+            || self.c.body.temps[index].r#type.is_float()
+        {
+            return Ok(());
+        }
+        let truth = self.c.level >= 2 && self.boolean(condition, 0);
+        if taken && !truth {
+            return Ok(());
+        }
+        let known = Literal {
+            low: u64::from(taken),
+            high: 0,
+        };
+        let known = integer_value(&mut self.c.body, known)?;
+        self.learn_equal(condition, known)?;
+        if !truth {
+            return Ok(());
+        }
+        let def = self.c.body.temps[index].def;
+        let mut next = self.c.body.blocks[block as usize].first;
+        if self.c.block_of.get(def as usize) == Some(&block) {
+            next = def;
+        }
+        for _ in 0..kConditionCopies {
+            let Some(&inst) = self.c.body.instructions.get(next as usize) else {
+                break;
+            };
+            next = inst.next;
+            if inst.op == Opcode::Convert
+                && inst.ops[0] == condition
+                && inst.r#type.is_integer()
+                && matches!(ConvertOp(inst.sub), ConvertOp::Trunc | ConvertOp::ZExt)
+            {
+                self.learn_equal(Value::temp(inst.result), known)?;
+            }
+        }
+        Ok(())
+    }
+    /// What `block` hands to the joins behind it is known there as well. If it
+    /// calls something, a value that is known needs no register meanwhile.
+    pub(super) fn hand_on_known(&mut self, block: BlockId) {
+        if self.equal_count == 0 || self.c.level < 2 {
+            return;
+        }
+        let mut calls = None;
+        let edges = self.c.cfg.succ.offsets();
+        for edge in edges[block as usize]..edges[block as usize + 1] {
+            let to = self.c.cfg.succ.targets()[edge as usize];
+            let mut next = self.c.body.blocks[to as usize].first;
+            while let Some(&phi) = self.c.body.instructions.get(next as usize)
+                && phi.op == Opcode::Phi
+            {
+                if phi.extra_count > 2 * kJoinedWays {
+                    break;
+                }
+                next = phi.next;
+                let first = phi.extra_first as usize;
+                for at in (first..first + phi.extra_count as usize).step_by(2) {
+                    if self.c.body.operands[at].index != block {
+                        continue;
+                    }
+                    let value = self.c.body.operands[at + 1];
+                    let known = self.known_equal(value);
+                    if value == known || !known.is_literal() {
+                        continue;
+                    }
+                    if *calls.get_or_insert_with(|| calls_something(&self.c.body, block)) {
+                        self.c.body.operands[at + 1] = known;
+                        let uses = &mut self.uses[value.index as usize];
+                        *uses = uses.saturating_sub(1);
+                        self.changed = true;
+                    }
+                }
+            }
+        }
+    }
     pub(super) fn edge_facts(&mut self, block: BlockId) -> Result<(), BadAlloc> {
         let (p, ops) = {
             let cfg = &self.c.cfg;
@@ -2246,36 +2391,18 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         };
         if taken {
             crate::compat::cpp_try!(mark(self, ops[0]));
-        } else if ops[0].is(ValueKind::Temp)
-            && self
-                .equal
-                .get(ops[0].index as usize)
-                .is_some_and(|v| v.is(ValueKind::None))
-            && !self
-                .c
-                .body
-                .temps
-                .get(ops[0].index as usize)
-                .must()
-                .r#type
-                .is_float()
-        {
-            let zero = integer_value(&mut self.c.body, Literal { low: 0, high: 0 })?;
-            self.equal[ops[0].index as usize] = zero;
-            self.equal_count = self.equal_count.wrapping_add(1);
-            vector::push(&mut self.equal_undo, ops[0].index)?;
         }
+        self.learn_condition(p, ops[0], taken)?;
         let mut x = Value::none();
         let mut y = Value::none();
         if crate::compat::cpp_try!(self.edge_equality(p, block, &mut x, &mut y))
             && x.is(ValueKind::Temp)
-            && y.is_literal()
-            && let Some(slot) = self.equal.get_mut(x.index as usize)
-            && slot.is(ValueKind::None)
         {
-            *slot = y;
-            self.equal_count = self.equal_count.wrapping_add(1);
-            crate::compat::cpp_try!(vector::push(&mut self.equal_undo, x.index));
+            if y.is_literal() {
+                self.learn_equal(x, y)?;
+            } else if self.c.level >= 2 {
+                self.learn_same(p, x, y)?;
+            }
         }
         self.bounds_of_both(ops[0], taken)?;
         let Some(def) = self
@@ -2391,4 +2518,15 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         *y = crate::compat::cpp_try!(self.literal(constant));
         Ok(true)
     }
+}
+
+fn calls_something(body: &FunctionBody, block: BlockId) -> bool {
+    let mut next = body.blocks[block as usize].first;
+    while let Some(inst) = body.instructions.get(next as usize) {
+        if inst.op == Opcode::Call {
+            return true;
+        }
+        next = inst.next;
+    }
+    false
 }

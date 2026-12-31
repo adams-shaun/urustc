@@ -1006,7 +1006,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                 && let Some(&eq) = equal.get(idx)
                 && !eq.is(ValueKind::None)
             {
-                return eq;
+                return Self::known_beyond(equal, eq);
             }
             return op;
         } else if !next.is(ValueKind::Temp) {
@@ -1019,9 +1019,20 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             && let Some(&eq) = equal.get(r.index as usize)
             && !eq.is(ValueKind::None)
         {
-            return eq;
+            return Self::known_beyond(equal, eq);
         }
         r
+    }
+    /// The value that is left for `v`, if that is known to equal another one.
+    #[inline(always)]
+    fn known_beyond(equal: &[Value], mut v: Value) -> Value {
+        while v.is(ValueKind::Temp)
+            && let Some(&known) = equal.get(v.index as usize)
+            && !known.is(ValueKind::None)
+        {
+            v = known;
+        }
+        v
     }
     /// Whether substitute_temp_operand would change `op`: a temporary with
     /// a replacement, or with an equality while the table is lent. For any
@@ -1153,7 +1164,15 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         if inst.op == Opcode::Call && inst.ops[0].is(ValueKind::Temp) {
             return self.substitute_call_candidate(id);
         }
-        let equal = Self::equal_view(&self.equal, self.equal_count, self.repl.len());
+        let mut equal = Self::equal_view(&self.equal, self.equal_count, self.repl.len());
+        if inst.op == Opcode::Store
+            && equal.is_some()
+            && !Self::substitute_temp_operand(&mut self.repl, equal, inst.ops[0]).is_literal()
+        {
+            // What was loaded and is stored is part of a copy. That is easier
+            // to see, and to widen, as long as the store names it.
+            equal = None;
+        }
         Self::substitute_operands(
             inst,
             &mut body.operands,

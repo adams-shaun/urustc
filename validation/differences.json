@@ -227,8 +227,8 @@
     "test": "lowir-optimization/tests/o3/656-slot-cost.t",
     "path": "lowir-optimization/tests/regression/driver/o3/700-reference-forwarding-chain.ref",
     "before": "3c57843fae490a16b95b4326f9d87d25f7f3af9c",
-    "after": "ec653d9a5475f0af6f2574e421855bb1b12503c7",
-    "reason": "At O3 both 13-step loops inline the helper and keep the address-taken accumulator in a phi. The 25-step loops still call their combined helper. All four sums agree with the scalar calculation. Batch 106: jump threading after the loop passes drops the rotated guard from the wide-loop entry tests and folds the empty preheaders into those branches. An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. The sum over the transformed elements gains a wide phi and one addition after its loop."
+    "after": "e5a2eda1f4566e5d519cf15da501ae06c31db777",
+    "reason": "At O3 both 13-step loops inline the helper and keep the address-taken accumulator in a phi. The 25-step loops still call their combined helper. All four sums agree with the scalar calculation. Batch 106: jump threading after the loop passes drops the rotated guard from the wide-loop entry tests and folds the empty preheaders into those branches. An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. The sum over the transformed elements gains a wide phi and one addition after its loop. The value that the guard compares is known on both ways, and no later pass has to clean up the block in front of the unrolled loop. It holds only a jump to the next block, and the machine code is the same without it."
   },
   {
     "test": "lowir-optimization/tests/o3/688-rotate-cond-latch-and-exit-step-sink.t",
@@ -255,8 +255,8 @@
     "test": "lowir-optimization/tests/o3/688-rotate-cond-latch-and-exit-step-sink.t",
     "path": "lowir-optimization/tests/regression/o3/500-unswitch-loops.ref",
     "before": "58a0619562932b076ab64065b274246cefb5999c",
-    "after": "1c46ad47df7e85b0f946c20e79f391fd79098fe3",
-    "reason": "At O3 conditional-latch loop rotation rotates the guarded latch in @keep_exit_test, exposing the loop-invariant flag for unswitching and vectorization while preserving the early exit and return value. Batch 106: jump threading after the loop passes drops the rotated guard from the three wide-loop entry tests, which branch on the width compare alone. An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. The sums in two copies of the unswitched loops gain a wide phi and one addition after them."
+    "after": "93e2fd6945b28ee06d65d43f642dfd5d3cefebb3",
+    "reason": "At O3 conditional-latch loop rotation rotates the guarded latch in @keep_exit_test, exposing the loop-invariant flag for unswitching and vectorization while preserving the early exit and return value. Batch 106: jump threading after the loop passes drops the rotated guard from the three wide-loop entry tests, which branch on the width compare alone. An x86-64 target keeps a second running sum when two copies of the lanes add to one integer sum, so one addition does not wait for the other. The sums in two copies of the unswitched loops gain a wide phi and one addition after them. The loop ends when its counter equals the limit, so the test behind it reads the limit instead of the counter."
   },
   {
     "test": "lowir-optimization/tests/o3/688-rotate-cond-latch-and-exit-step-sink.t",
@@ -297,8 +297,8 @@
     "test": "lowir-optimization/tests/o3/694-thread-tag-tests-past-chained-joins.t",
     "path": "lowir-optimization/tests/regression/o3/500-narrow-outside.ref",
     "before": "442f1ef530cb25cad6a670a1bbbbb537669b4f5a",
-    "after": "45e6a090e22bc71ee838ec7c7eeb4e20eb2993bd",
-    "reason": "At O3 jump threading runs again after the loop passes. The wide-loop entry test is reached only on the true edge of the rotated loop guard, so the guard is no longer anded into it and the entry branches on the width compare alone. The empty preheader in front of each unrolled copy is folded into that branch."
+    "after": "b854de1c561b518021682c36047c0962dc0f1c60",
+    "reason": "At O3 jump threading runs again after the loop passes. The wide-loop entry test is reached only on the true edge of the rotated loop guard, so the guard is no longer anded into it and the entry branches on the width compare alone. The empty preheader in front of each unrolled copy is folded into that branch. The block in front of the unrolled loop holds only a jump to the next block, because no later pass has anything to clean up. The computations are the same."
   },
   {
     "test": "lowir-optimization/tests/o3/694-thread-tag-tests-past-chained-joins.t",
@@ -2630,5 +2630,40 @@
     "before": "0580b875f63919fb7e318efba03c2d2cdbd1e851",
     "after": "f561c3326cd0f299070b938d1a200045e8067927",
     "reason": "The new case win64-convention/round-trip.rs exchanges values with C code in the convention of 64-bit Windows."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o2/829-one-truth-value-or-another.t",
+    "path": "lowir-optimization/tests/driver/o2/600-counter-inbounds-steps.ref",
+    "before": "bb84bebb1f598d20f93d990d0eb15861a5b862aa",
+    "after": "49ee35b3e7f7da9aa466e8755ecc1e80f1bf92d6",
+    "reason": "Of two tests that both have to hold, the second one was decided by the way there, so one block and its branch are gone."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o2/830-the-same-on-one-way.t",
+    "path": "lowir-optimization/tests/driver/o2/600-source-returned-object-copy.ref",
+    "before": "3d5408e4323f87407a1411abfea500490fa5f946",
+    "after": "d17e7320e0e845f693445f572b50f223cdd61f15",
+    "reason": "Two values that a comparison found equal have one name behind it, and the comparisons that follow read the earlier one."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o2/830-the-same-on-one-way.t",
+    "path": "lowir-optimization/tests/regression/driver/o3/700-guarded-short-loop-groups.ref",
+    "before": "1c0407195044b8bc92fc608daa9524ee27938002",
+    "after": "3ab34f564a624888490fc35321279b27627487cd",
+    "reason": "The loop ends when its counter equals the limit, so the test behind it reads the limit instead of the counter."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o2/830-the-same-on-one-way.t",
+    "path": "lowir-optimization/tests/regression/o2/600-partial-copy-growth-path.ref",
+    "before": "cda2c5828af6bd1534fa57ad1204faa0389d59fb",
+    "after": "1b53d11de2499fd157d44e2833f449c97bb83d75",
+    "reason": "Behind the test that finds the size equal to the capacity, the calls read the size, which came first."
+  },
+  {
+    "test": "lowir-optimization/tests/regression/o2/830-the-same-on-one-way.t",
+    "path": "lowir-optimization/tests/regression/o3/500-vectorize-refused.ref",
+    "before": "da75e86d45e11ee3ee54c4ad90104b0ed066ad8c",
+    "after": "914659c75fb2e1f105ce54e05eafacd4e2737857",
+    "reason": "The loop ends when its counter equals the limit, so the test behind it reads the limit instead of the counter."
   }
 ]

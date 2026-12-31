@@ -203,7 +203,7 @@ function @place(%shape : ptr, %board : ptr, %extent : i32, %at : i32) -> void [b
     branch %t41, ^unrolled_3, ^loop_exit_20
 
   block ^loop_exit_20:
-    %t42 = cmp le i32 %t40, %extent
+    %t42 = cmp le i32 %t2, %extent
     branch %t42, ^wide_tail_21, ^for_end_25
 
   block ^wide_tail_21:

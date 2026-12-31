@@ -1138,6 +1138,19 @@ result can wrap, its range is not known (`may_wrap`). Take in what the branches
 on the way here say (`past_a_test`), but not for the operands of a phi. They are
 from the round before (`a_round_ago`).
 
+In `830-the-same-on-one-way` (`tests/regression/o2`), two numbers were compared, and
+behind the test they are equal. One name for both finds the product in
+`same_product`. The outcome of the test is known on each way, and so is every copy
+of it (`asked_again`). Leave the operand of a store as it is: `copy_if` stores what
+it loaded, and then one move does for both words. The bound and the counter at the
+end of a loop gain nothing either.
+
+In `833-known-behind-a-call` (`tests/regression/o2`), what is known on a way is
+known in the values that this way hands to a join, too. Hand over the constant if
+the way calls something, because a register that lives across a call has to be saved
+(`hands_it_on`). In `not_on_both`, one of the ways can also be reached without the
+test. Where very many ways meet, do not search all of them from each one.
+
 In `785-ranges-where-paths-join` (`tests/regression/o3`), a number is bounded on
 every path to a phi: it is a constant, or a branch on that way tested it. The
 phi is then in the range that covers all of them. That is worth a look where a

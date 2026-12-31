@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+count(binary mul) == 2 in @same_product
+none(convert) in @asked_again
+count(store) == 1 in @copy_if

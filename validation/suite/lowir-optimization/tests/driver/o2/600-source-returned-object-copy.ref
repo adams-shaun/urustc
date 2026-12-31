@@ -137,13 +137,13 @@ function @main() -> i32 [role=entry, binding=strong, keep_alias=yes] {
 
   block ^if_end_7:
     %t31 = convert trunc u32 i64 %t19
-    %t32 = cmp ne u32 %t23, %t31
+    %t32 = cmp ne u32 %t21, %t31
     branch %t32, ^if_then_9, ^lor_rhs_8
 
   block ^lor_rhs_8:
     %t33 = binary ushr i64 %t19, 32
     %t34 = convert trunc u32 i64 %t33
-    %t35 = cmp ne u32 %t23, %t34
+    %t35 = cmp ne u32 %t21, %t34
     branch %t35, ^if_then_9, ^if_end_10
 
   block ^if_then_9:
@@ -151,13 +151,13 @@ function @main() -> i32 [role=entry, binding=strong, keep_alias=yes] {
 
   block ^if_end_10:
     %t36 = convert trunc u32 i64 %t20
-    %t37 = cmp ne u32 %t29, %t36
+    %t37 = cmp ne u32 %t26, %t36
     branch %t37, ^if_then_12, ^lor_rhs_11
 
   block ^lor_rhs_11:
     %t38 = binary ushr i64 %t20, 32
     %t39 = convert trunc u32 i64 %t38
-    %t40 = cmp ne u32 %t23, %t39
+    %t40 = cmp ne u32 %t21, %t39
     branch %t40, ^if_then_12, ^for_cond_3
 
   block ^if_then_12:

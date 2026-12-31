@@ -671,7 +671,7 @@ function @two_blocks(%d : ptr, %n : i64) -> void [no_inline=yes] {
     branch %t41, ^unrolled_1, ^loop_exit_19
 
   block ^loop_exit_19:
-    %t42 = cmp lt i64 %t40, %n
+    %t42 = cmp lt i64 %t1, %n
     branch %t42, ^wide_tail_20, ^done
 
   block ^wide_tail_20:

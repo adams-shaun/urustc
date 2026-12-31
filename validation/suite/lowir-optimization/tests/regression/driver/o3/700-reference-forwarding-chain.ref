@@ -382,11 +382,14 @@ function @sum__2(%first : ptr, %count : i32) -> u32 [binding=weak, object=_Z3sum
   block ^entry:
     %t1 = binary sub nowrap i32 %count, 12
     %t2 = cmp gt i32 %t1, 0
-    branch %t2, ^for_body_1, ^split_2
+    branch %t2, ^loop_preheader_1, ^split_3
 
-  block ^for_body_1:
-    %t3 = phi u32 [^for_body_1: %t82, ^entry: 0]
-    %t4 = phi i64 [^for_body_1: %t83, ^entry: 0]
+  block ^loop_preheader_1:
+    jump ^for_body_2
+
+  block ^for_body_2:
+    %t3 = phi u32 [^for_body_2: %t82, ^loop_preheader_1: 0]
+    %t4 = phi i64 [^for_body_2: %t83, ^loop_preheader_1: 0]
     %t5 = index inbounds u32 [projection=array_element] %first, %t4
     %t6 = load typed u32 %t5
     %t7 = binary add u32 %t6, 12345
@@ -468,20 +471,20 @@ function @sum__2(%first : ptr, %count : i32) -> u32 [binding=weak, object=_Z3sum
     %t83 = binary add nowrap i64 %t4, 13
     %t84 = convert trunc exact i32 i64 %t83
     %t85 = cmp lt i32 %t84, %t1
-    branch %t85, ^for_body_1, ^split_2
+    branch %t85, ^for_body_2, ^split_3
 
-  block ^split_2:
-    %t86 = phi u32 [^entry: 0, ^for_body_1: %t82]
-    %t87 = phi i32 [^entry: 0, ^for_body_1: %t84]
+  block ^split_3:
+    %t86 = phi u32 [^entry: 0, ^for_body_2: %t82]
+    %t87 = phi i32 [^entry: 0, ^for_body_2: %t84]
     %t88 = cmp lt i32 %t87, %count
-    branch %t88, ^loop_preheader_3, ^for_end_9
-
-  block ^loop_preheader_3:
-    %t89 = binary sub i32 %count, %t87
-    %t90 = cmp uge i32 %t89, 8
-    branch %t90, ^loop_preheader_4, ^loop_preheader_7
+    branch %t88, ^loop_preheader_4, ^for_end_10
 
   block ^loop_preheader_4:
+    %t89 = binary sub i32 %count, %t87
+    %t90 = cmp uge i32 %t89, 8
+    branch %t90, ^loop_preheader_5, ^loop_preheader_8
+
+  block ^loop_preheader_5:
     %t91 = binary add i32 %count, -8
     %t92 = copy i32 %t86
     %t93 = vector fromi32 %t92
@@ -494,12 +497,12 @@ function @sum__2(%first : ptr, %count : i32) -> u32 [binding=weak, object=_Z3sum
     %t100 = load v128 %t99
     %t101 = vector psrlqi %t98, 32
     %t102 = convert sext i64 i32 %t87
-    jump ^wide_loop_5
+    jump ^wide_loop_6
 
-  block ^wide_loop_5:
-    %t103 = phi v128 [^loop_preheader_4: %t93, ^wide_loop_5: %t116]
-    %t104 = phi i64 [^loop_preheader_4: %t102, ^wide_loop_5: %t128]
-    %t105 = phi v128 [^loop_preheader_4: %t94, ^wide_loop_5: %t127]
+  block ^wide_loop_6:
+    %t103 = phi v128 [^loop_preheader_5: %t93, ^wide_loop_6: %t116]
+    %t104 = phi i64 [^loop_preheader_5: %t102, ^wide_loop_6: %t128]
+    %t105 = phi v128 [^loop_preheader_5: %t94, ^wide_loop_6: %t127]
     %t106 = index inbounds u32 [projection=array_element] %first, %t104
     %t107 = load v128 %t106
     %t108 = vector paddd %t107, %t96
@@ -525,9 +528,9 @@ function @sum__2(%first : ptr, %count : i32) -> u32 [binding=weak, object=_Z3sum
     %t128 = binary add nowrap i64 %t104, 8
     %t129 = convert trunc exact i32 i64 %t128
     %t130 = cmp le i32 %t129, %t91
-    branch %t130, ^wide_loop_5, ^loop_exit_6
+    branch %t130, ^wide_loop_6, ^loop_exit_7
 
-  block ^loop_exit_6:
+  block ^loop_exit_7:
     %t131 = vector paddd %t116, %t127
     %t132 = vector pshufd %t131, 78
     %t133 = vector paddd %t131, %t132
@@ -536,17 +539,17 @@ function @sum__2(%first : ptr, %count : i32) -> u32 [binding=weak, object=_Z3sum
     %t136 = vector toi32 %t135
     %t137 = copy u32 %t136
     %t138 = cmp lt i32 %t129, %count
-    branch %t138, ^loop_preheader_7, ^for_end_9
+    branch %t138, ^loop_preheader_8, ^for_end_10
 
-  block ^loop_preheader_7:
-    %t139 = phi u32 [^loop_preheader_3: %t86, ^loop_exit_6: %t137]
-    %t140 = phi i32 [^loop_preheader_3: %t87, ^loop_exit_6: %t129]
+  block ^loop_preheader_8:
+    %t139 = phi u32 [^loop_preheader_4: %t86, ^loop_exit_7: %t137]
+    %t140 = phi i32 [^loop_preheader_4: %t87, ^loop_exit_7: %t129]
     %t141 = convert sext i64 i32 %t140
-    jump ^for_body_8
+    jump ^for_body_9
 
-  block ^for_body_8:
-    %t142 = phi u32 [^for_body_8: %t149, ^loop_preheader_7: %t139]
-    %t143 = phi i64 [^for_body_8: %t150, ^loop_preheader_7: %t141]
+  block ^for_body_9:
+    %t142 = phi u32 [^for_body_9: %t149, ^loop_preheader_8: %t139]
+    %t143 = phi i64 [^for_body_9: %t150, ^loop_preheader_8: %t141]
     %t144 = index inbounds u32 [projection=array_element] %first, %t143
     %t145 = load typed u32 %t144
     %t146 = binary add u32 %t145, 12345
@@ -556,21 +559,24 @@ function @sum__2(%first : ptr, %count : i32) -> u32 [binding=weak, object=_Z3sum
     %t150 = binary add nowrap i64 %t143, 1
     %t151 = convert trunc exact i32 i64 %t150
     %t152 = cmp lt i32 %t151, %count
-    branch %t152, ^for_body_8, ^for_end_9
+    branch %t152, ^for_body_9, ^for_end_10
 
-  block ^for_end_9:
-    %t153 = phi u32 [^split_2: %t86, ^for_body_8: %t149, ^loop_exit_6: %t137]
+  block ^for_end_10:
+    %t153 = phi u32 [^split_3: %t86, ^for_body_9: %t149, ^loop_exit_7: %t137]
     return u32 %t153
 }
 function @sum_while__2(%first : ptr, %count : i32) -> u32 [binding=weak, object=_Z9sum_whileILi13EEjPKji, no_inline=yes] {
   block ^entry:
     %t1 = binary sub nowrap i32 %count, 12
     %t2 = cmp gt i32 %t1, 0
-    branch %t2, ^while_body_1, ^split_2
+    branch %t2, ^loop_preheader_1, ^split_3
 
-  block ^while_body_1:
-    %t3 = phi u32 [^while_body_1: %t82, ^entry: 0]
-    %t4 = phi i64 [^while_body_1: %t83, ^entry: 0]
+  block ^loop_preheader_1:
+    jump ^while_body_2
+
+  block ^while_body_2:
+    %t3 = phi u32 [^while_body_2: %t82, ^loop_preheader_1: 0]
+    %t4 = phi i64 [^while_body_2: %t83, ^loop_preheader_1: 0]
     %t5 = index inbounds u32 [projection=array_element] %first, %t4
     %t6 = load typed u32 %t5
     %t7 = binary add u32 %t6, 12345
@@ -652,20 +658,20 @@ function @sum_while__2(%first : ptr, %count : i32) -> u32 [binding=weak, object=
     %t83 = binary add nowrap i64 %t4, 13
     %t84 = convert trunc exact i32 i64 %t83
     %t85 = cmp lt i32 %t84, %t1
-    branch %t85, ^while_body_1, ^split_2
+    branch %t85, ^while_body_2, ^split_3
 
-  block ^split_2:
-    %t86 = phi u32 [^entry: 0, ^while_body_1: %t82]
-    %t87 = phi i32 [^entry: 0, ^while_body_1: %t84]
+  block ^split_3:
+    %t86 = phi u32 [^entry: 0, ^while_body_2: %t82]
+    %t87 = phi i32 [^entry: 0, ^while_body_2: %t84]
     %t88 = cmp lt i32 %t87, %count
-    branch %t88, ^loop_preheader_3, ^while_end_9
-
-  block ^loop_preheader_3:
-    %t89 = binary sub i32 %count, %t87
-    %t90 = cmp uge i32 %t89, 8
-    branch %t90, ^loop_preheader_4, ^loop_preheader_7
+    branch %t88, ^loop_preheader_4, ^while_end_10
 
   block ^loop_preheader_4:
+    %t89 = binary sub i32 %count, %t87
+    %t90 = cmp uge i32 %t89, 8
+    branch %t90, ^loop_preheader_5, ^loop_preheader_8
+
+  block ^loop_preheader_5:
     %t91 = binary add i32 %count, -8
     %t92 = copy i32 %t86
     %t93 = vector fromi32 %t92
@@ -678,12 +684,12 @@ function @sum_while__2(%first : ptr, %count : i32) -> u32 [binding=weak, object=
     %t100 = load v128 %t99
     %t101 = vector psrlqi %t98, 32
     %t102 = convert sext i64 i32 %t87
-    jump ^wide_loop_5
+    jump ^wide_loop_6
 
-  block ^wide_loop_5:
-    %t103 = phi v128 [^loop_preheader_4: %t93, ^wide_loop_5: %t116]
-    %t104 = phi i64 [^loop_preheader_4: %t102, ^wide_loop_5: %t128]
-    %t105 = phi v128 [^loop_preheader_4: %t94, ^wide_loop_5: %t127]
+  block ^wide_loop_6:
+    %t103 = phi v128 [^loop_preheader_5: %t93, ^wide_loop_6: %t116]
+    %t104 = phi i64 [^loop_preheader_5: %t102, ^wide_loop_6: %t128]
+    %t105 = phi v128 [^loop_preheader_5: %t94, ^wide_loop_6: %t127]
     %t106 = index inbounds u32 [projection=array_element] %first, %t104
     %t107 = load v128 %t106
     %t108 = vector paddd %t107, %t96
@@ -709,9 +715,9 @@ function @sum_while__2(%first : ptr, %count : i32) -> u32 [binding=weak, object=
     %t128 = binary add nowrap i64 %t104, 8
     %t129 = convert trunc exact i32 i64 %t128
     %t130 = cmp le i32 %t129, %t91
-    branch %t130, ^wide_loop_5, ^loop_exit_6
+    branch %t130, ^wide_loop_6, ^loop_exit_7
 
-  block ^loop_exit_6:
+  block ^loop_exit_7:
     %t131 = vector paddd %t116, %t127
     %t132 = vector pshufd %t131, 78
     %t133 = vector paddd %t131, %t132
@@ -720,17 +726,17 @@ function @sum_while__2(%first : ptr, %count : i32) -> u32 [binding=weak, object=
     %t136 = vector toi32 %t135
     %t137 = copy u32 %t136
     %t138 = cmp lt i32 %t129, %count
-    branch %t138, ^loop_preheader_7, ^while_end_9
+    branch %t138, ^loop_preheader_8, ^while_end_10
 
-  block ^loop_preheader_7:
-    %t139 = phi u32 [^loop_preheader_3: %t86, ^loop_exit_6: %t137]
-    %t140 = phi i32 [^loop_preheader_3: %t87, ^loop_exit_6: %t129]
+  block ^loop_preheader_8:
+    %t139 = phi u32 [^loop_preheader_4: %t86, ^loop_exit_7: %t137]
+    %t140 = phi i32 [^loop_preheader_4: %t87, ^loop_exit_7: %t129]
     %t141 = convert sext i64 i32 %t140
-    jump ^while_body_8
+    jump ^while_body_9
 
-  block ^while_body_8:
-    %t142 = phi u32 [^while_body_8: %t149, ^loop_preheader_7: %t139]
-    %t143 = phi i64 [^while_body_8: %t150, ^loop_preheader_7: %t141]
+  block ^while_body_9:
+    %t142 = phi u32 [^while_body_9: %t149, ^loop_preheader_8: %t139]
+    %t143 = phi i64 [^while_body_9: %t150, ^loop_preheader_8: %t141]
     %t144 = index inbounds u32 [projection=array_element] %first, %t143
     %t145 = load typed u32 %t144
     %t146 = binary add u32 %t145, 12345
@@ -740,10 +746,10 @@ function @sum_while__2(%first : ptr, %count : i32) -> u32 [binding=weak, object=
     %t150 = binary add nowrap i64 %t143, 1
     %t151 = convert trunc exact i32 i64 %t150
     %t152 = cmp lt i32 %t151, %count
-    branch %t152, ^while_body_8, ^while_end_9
+    branch %t152, ^while_body_9, ^while_end_10
 
-  block ^while_end_9:
-    %t153 = phi u32 [^split_2: %t86, ^while_body_8: %t149, ^loop_exit_6: %t137]
+  block ^while_end_10:
+    %t153 = phi u32 [^split_3: %t86, ^while_body_9: %t149, ^loop_exit_7: %t137]
     return u32 %t153
 }
 function @chain_25___add(%result : ptr [pass=by_address, object_bytes=4], %first : ptr, %n : i32) -> void [binding=weak, object=_ZN5chainILi25EE3addERjPKji, inline_hint=yes] {

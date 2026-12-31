@@ -1823,6 +1823,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                 self.enter(child)?;
                 self.edge_facts(child)?;
                 self.process_block(child, before_fatal_exit)?;
+                self.hand_on_known(child);
                 continue;
             }
             let equal_mark = top.equal_mark;

@@ -396,7 +396,7 @@ function @keep_variant_test(%p : ptr, %n : i64) -> void [no_inline=yes] {
     branch %t41, ^unrolled_2, ^loop_exit_19
 
   block ^loop_exit_19:
-    %t42 = cmp lt i64 %t40, %n
+    %t42 = cmp lt i64 %t2, %n
     branch %t42, ^wide_tail_20, ^exit
 
   block ^wide_tail_20:

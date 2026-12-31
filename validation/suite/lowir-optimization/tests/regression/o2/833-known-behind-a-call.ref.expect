@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+count(/phi i32 \[.*: 1, .*: 0\]/) == 1 in @hands_it_on
+none(convert) in @hands_it_on
+count(convert) == 1 in @not_on_both

@@ -1,0 +1,58 @@
+function @same_product(%a : i64, %b : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %x = binary mul i64 %a, 37
+    %z = binary mul i64 %b, 37
+    %q = binary xor i64 %x, %z
+    %t4 = cmp eq i64 %a, %b
+    %t5 = select i64 %t4, 0, %q
+    return i64 %t5
+}
+function @asked_again(%a : i64, %b : i64, %n : i32) -> i32 [no_inline=yes] {
+  block ^entry:
+    %m = binary add i32 %n, 1
+    %t2 = cmp lt i64 %a, %b
+    %t3 = select i32 %t2, %m, %n
+    return i32 %t3
+}
+function @copy_if(%from : ptr, %to : ptr, %key : u32) -> i32 [no_inline=yes] {
+  block ^entry:
+    %t1 = load i64 %from
+    %a = convert trunc u32 i64 %t1
+    %same = cmp eq u32 %key, %a
+    branch %same, ^copy, ^done
+
+  block ^copy:
+    store i64 %t1, %to
+    return i32 1
+
+  block ^done:
+    return i32 0
+}
+function @main() -> i32 [role=entry] {
+  slot $from : obj<8x4>
+  slot $to : obj<8x4>
+
+  block ^entry:
+    %p0 = call i64 @same_product(5, 5)
+    %p1 = call i64 @same_product(5, 6)
+    %q0 = call i32 @asked_again(1, 2, 10)
+    %q1 = call i32 @asked_again(2, 2, 10)
+    %from = addr $from
+    %to = addr $to
+    store u32 7, %from
+    %second = index i8 %from, 4
+    store u32 9, %second
+    %c = call i32 @copy_if(%from, %to, 7)
+    %whole = load i64 %to
+    %a = cmp eq i64 %p0, 0
+    %b = cmp eq i64 %p1, 103
+    %d = cmp eq i32 %q0, 11
+    %e = cmp eq i32 %q1, 10
+    %f = cmp eq i64 %whole, 38654705671
+    %ab = binary and i1 %a, %b
+    %de = binary and i1 %d, %e
+    %abde = binary and i1 %ab, %de
+    %all = binary and i1 %f, %abde
+    %rc = select i32 %all, 0, 1
+    return i32 %rc
+}
