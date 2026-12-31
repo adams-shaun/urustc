@@ -192,6 +192,9 @@ LowIR instances.
   [names a unit variant or a constant](../../validation/suite/rust-closures/tests/spec/hosted-single-name-patterns/main.rs),
   the pattern tests the value and binds nothing. Do not capture the value by
   move then, or the closure can be called only once.
+  From the base of `S { n: 1, ..base }` take only
+  [the fields that are not written](../../validation/suite/rust-closures/tests/spec/hosted-updates-in-closures/main.rs),
+  each by its own type: a `Copy` field is borrowed even if `S` is not `Copy`.
   A closure may be stored in the struct
   [whose other field it captures](../../validation/suite/rust-closures/tests/spec/hosted-closures-in-what-they-capture/main.rs).
   One that captures a value whose type names the closure itself, directly or

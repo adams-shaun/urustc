@@ -1523,6 +1523,7 @@
     "pa24/tests/hosted-parenthesized-patterns.json",
     "pa24/tests/hosted-single-name-patterns.json",
     "pa24/tests/hosted-types-that-implement-fn.json",
+    "pa24/tests/hosted-updates-in-closures.json",
     "pa25/tests/hosted-addresses-without-data.json",
     "pa25/tests/hosted-allocations-of-constants.json",
     "pa25/tests/hosted-async-in-constants.json",

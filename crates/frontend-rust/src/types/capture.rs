@@ -1555,6 +1555,36 @@ impl Walk<'_, '_> {
         self.walk(node);
     }
 
+    /// The base of a struct expression that writes the fields `written`
+    /// itself: only the others are used, each by its own type. `S { n:
+    /// None, ..*r }` copies out of `r` what is `Copy`, whatever `S` is.
+    fn update(&mut self, base: NodeId, written: &[u32]) {
+        let place = self.place(base).and_then(|p| {
+            let adts = &self.cx.out.records;
+            let a = adts.template_of_ty(&self.cx.out.types, p.ty)?;
+            let v = &adts.variants[adts.adts[a as usize].first as usize];
+            Some((p, v.first, v.count))
+        });
+        let Some((p, first, count)) = place else {
+            self.consume(base);
+            return;
+        };
+        self.index_operands(base);
+        for i in (0..count).filter(|i| !written.contains(&(first + i))) {
+            let Some(ty) = self.cx.field_type(p.ty, i) else {
+                continue;
+            };
+            let mut field = p.clone();
+            field.path.push((Step::Field(i), p.ty));
+            field.ty = ty;
+            let mode = match self.is_copy(ty) {
+                true => CaptureMode::Shared,
+                false => CaptureMode::ByValue,
+            };
+            self.record(field, mode, base);
+        }
+    }
+
     fn list(&mut self, items: crate::syntax::ListId) {
         let ast = self.ast;
         for &raw in ast.list(items) {
@@ -1750,11 +1780,17 @@ impl Walk<'_, '_> {
             Kind::Field { value, .. } => self.consume(value),
             Kind::Struct { fields, base, .. } => {
                 let configured = &self.cx.k.files[self.file as usize].configured;
-                for (_, value) in crate::names::walk::field_inits(ast, configured, fields) {
+                let mut written = Vec::new();
+                for (init, value) in crate::names::walk::field_inits(ast, configured, fields) {
+                    let field = |&(_, f): &(u64, Fact)| match f {
+                        Fact::Field(i) => Some(i),
+                        _ => None,
+                    };
+                    written.extend(self.facts(init).iter().find_map(field));
                     self.consume(value);
                 }
                 if let Some(b) = base {
-                    self.consume(b);
+                    self.update(b, &written);
                 }
             }
             Kind::Block { flavor, .. } if flavor.is_coroutine() => self.nested(node),
