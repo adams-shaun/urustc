@@ -681,6 +681,7 @@ impl<'q> Selecting<'q> {
                     self.stats().shared_frame_objects.add_value(shared as u64);
                 }
                 let (out, state) = self.out_state();
+                out.shared_frame = shared != 0;
                 let ordered =
                     crate::compat::cpp_try!(order_frame(out, &state.frame_objects_, shared != 0,));
                 #[cfg(not(feature = "telemetry-off"))]

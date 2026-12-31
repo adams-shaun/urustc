@@ -159,6 +159,8 @@ pub struct Function {
     pub cold: bool,
     pub omit_frame_pointer: bool,
     pub shrink_wrapped: bool,
+    /// Values and objects that are not needed at the same time share bytes.
+    pub shared_frame: bool,
     /// Vector instructions have their VEX forms.
     pub vex: bool,
     /// Some of them work on 32 bytes.
@@ -209,6 +211,7 @@ impl Default for Function {
             cold: false,
             omit_frame_pointer: false,
             shrink_wrapped: false,
+            shared_frame: false,
             vex: false,
             wide_vectors: false,
             aligned_base: 0,

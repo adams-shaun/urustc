@@ -2288,6 +2288,7 @@ mod carry_tests {
     #[test]
     fn a_home_in_the_bytes_of_an_object_is_not_listed() {
         let mut f = Function::default();
+        f.shared_frame = true;
         let word = Type::scalar(TypeKind::I64);
         let object = Type::object(16, 3);
         for (kind, offset, r#type) in [

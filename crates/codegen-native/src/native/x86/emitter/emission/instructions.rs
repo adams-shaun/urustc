@@ -23,7 +23,7 @@ pub(super) fn list_temp_homes(function: &Function, homes: &mut Vec<i32>) -> Resu
             && binding.r#type.kind() != TypeKind::I128
         {
             crate::compat::cpp_try!(vector::push(homes, binding.offset));
-        } else {
+        } else if function.shared_frame {
             let end = i64::from(binding.offset) + storage_bytes(binding.r#type) as i64;
             crate::compat::cpp_try!(vector::push(&mut objects, (binding.offset, end)));
         }
