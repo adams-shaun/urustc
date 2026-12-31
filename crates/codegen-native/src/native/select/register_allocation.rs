@@ -952,6 +952,13 @@ impl<'q> Selecting<'q> {
                 state.ra_candidates_.truncate(c);
                 break;
             }
+            // A parameter arrives in the entry block, also when only blocks read
+            // it that nothing but a stored label leads to. Its register must not
+            // hold another parameter there.
+            if param && !walk.live_in(0) {
+                walk.mark_entry(0);
+                crate::compat::cpp_try!(segments.read(0, state.ra_base_[0]));
+            }
             let columns = super::analysis_cpp::AllocationBlockColumns::new(
                 &state.ra_base_,
                 &state.blocks_,
