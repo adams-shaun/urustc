@@ -204,6 +204,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 cresult,
                 shared,
                 x,
+                x_more,
                 qbits,
                 query,
                 pair_rhs,
@@ -247,13 +248,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             if self.literal_only {
                 // A loop header's first test belongs to rotation, which
                 // keeps the shape the loop passes read.
-                let cfg = &self.c.cfg;
-                if cfg
-                    .pred
-                    .row_slice(s)
-                    .iter()
-                    .any(|&p| p == s || (cfg.reachable(p) && cfg.dominates(s, p)))
-                {
+                if self.heads_a_loop(s) {
                     continue;
                 }
             }
@@ -295,12 +290,12 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                     } else {
                         phi_incoming(body, &body.instructions[pair_phi as usize], p)
                     };
-                    let outcome = self.pair_path_outcome(
-                        p,
-                        s,
-                        (v, vy, pair_ty, pair_pred),
+                    let outcome = crate::compat::cpp_try!(self.pair_outcome(
+                        (p, s),
+                        (v, x_more, vy),
+                        (pair_ty, pair_pred),
                         (on_true, on_false),
-                    );
+                    ));
                     if outcome != kNoId {
                         crate::compat::cpp_try!(vector::push(&mut redirects, (p, outcome),));
                     }
@@ -527,7 +522,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         Some((br.ops[0], br.ops[1].index == to))
     }
 
-    fn edge_comparison(
+    pub(super) fn edge_comparison(
         body: &FunctionBody,
         condition: Value,
         taken: bool,
@@ -596,7 +591,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         })
     }
 
-    fn pair_path_outcome(
+    pub(super) fn pair_path_outcome(
         &self,
         p: BlockId,
         into: BlockId,
@@ -1183,6 +1178,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         if !switching && self.c.level >= 3 && copied != 0 {
             x = self.tested_copy(x, block.first, tail);
         }
+        let x_more = self.ask_the_phi((block.first, copied), &mut x, &mut pair_rhs, &mut pair_pred);
         // The pass over constant inputs looks at the word that holds the tag.
         let (mut narrowed, mut field) = (kNoId, None);
         if self.literal_only
@@ -1210,6 +1206,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             cresult,
             shared,
             x,
+            x_more,
             qbits,
             query,
             pair_rhs,

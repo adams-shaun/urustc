@@ -572,6 +572,8 @@ struct CompareCandidate {
     /// Other branches test the result too.
     shared: bool,
     x: Value,
+    /// What the block adds to `x` before it compares it with `pair_rhs`.
+    x_more: u64,
     qbits: u32,
     query: ValueSet,
     pair_rhs: Value,
@@ -2861,6 +2863,8 @@ mod branch_facts;
 use branch_facts::{
     add_nonzero_phi, entered_nonzero_dense, input_holds_nonzero, tested_dense, truncated_mask,
 };
+#[path = "jump_threading/known_sides.rs"]
+mod known_sides;
 #[path = "jump_threading/merge_edges.rs"]
 mod merge_edges;
 #[path = "jump_threading/word_fields.rs"]

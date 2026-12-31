@@ -1196,6 +1196,18 @@ for that, in every place that has such a set. In `change` the whole object goes 
 other memory. Every word has to get there, so leave a large object like that in one
 piece: one copy is cheaper than a load and a store for each word.
 
+In `842-the-end-is-at-most-4` (`tests/regression/o3`), `read` takes 4 bytes at once if
+there is room, then 2, then 1. Its end is the smaller one of 4 and the room, made by a
+phi. On the way that read 4 bytes, the next two tests compare 5 and 4 with the end.
+With a constant on one side, a test of two values asks about one value: look at what
+the branches on the way say of it, and at what it can be by the way it is made. In
+`control` the end can be 6, so the second test has to stay.
+
+Two Booleans are compared the same way. Keep them as 0 and 1 in your sets: a set of
+one-bit numbers that masks `true` to 0 takes `true` for `false`. In
+`844-booleans-with-a-constant-side`, `made` has `true` on the left on one way, and on
+the right one of two constants. The test has to stay there.
+
 In `787-fields-read-before-the-branch` (`tests/regression/o2`), two records are
 compared by their second number only if the first ones are equal (`less`). A
 parameter with `alias=readonly` and `object_bytes` says that its bytes are
@@ -2004,7 +2016,6 @@ Before moving on, run `make test-report-through-pa33` from the repository root.
 - `tests/host/o1`
 - `tests/host/o2`
 - `tests/object-roundtrip`
-
 
 These directories are organized by tool mode and validation mode, not by N3485
 source-language clauses.

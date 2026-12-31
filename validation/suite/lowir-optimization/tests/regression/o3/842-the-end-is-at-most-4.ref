@@ -1,0 +1,108 @@
+global @bytes : obj<8x1> [binding=internal] = {
+  u8 1
+  u8 2
+  u8 3
+  u8 4
+  u8 5
+  u8 6
+  u8 7
+  u8 8
+}
+
+function @read(%p : ptr, %room : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    switch %room, ^read4, 2:^read2, 3:^read2, 0:^then1, 1:^then1
+
+  block ^read4:
+    %w = load u32 %p
+    %ww = convert zext i64 u32 %w
+    jump ^done
+
+  block ^read2:
+    %h = load u16 %p
+    %hh = convert zext i64 u16 %h
+    jump ^then1
+
+  block ^then1:
+    %t5 = phi i64 [^read2: 2, ^entry: 0]
+    %t6 = phi i64 [^read2: %hh, ^entry: 0]
+    %one = cmp ult i64 %t5, %room
+    branch %one, ^read1, ^done
+
+  block ^read1:
+    %bp = index inbounds u8 %p, %t5
+    %b = load u8 %bp
+    %bb = convert zext i64 u8 %b
+    %bs = binary mul i64 %t5, 8
+    %bv = binary shl i64 %bb, %bs
+    %out4 = binary or i64 %bv, %t6
+    jump ^done
+
+  block ^done:
+    %r = phi i64 [^then1: %t6, ^read1: %out4, ^read4: %ww]
+    return i64 %r
+}
+function @control(%p : ptr, %room : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %over = cmp ugt i64 %room, 6
+    %t2 = select i64 %over, 6, %room
+    %four = cmp ugt i64 %t2, 3
+    branch %four, ^read4, ^then2
+
+  block ^read4:
+    %w = load u32 %p
+    %ww = convert zext i64 u32 %w
+    jump ^then2
+
+  block ^then2:
+    %out = phi i64 [^entry: 0, ^read4: %ww]
+    %at = phi i64 [^entry: 0, ^read4: 4]
+    %at1 = binary add i64 %at, 1
+    %two = cmp ult i64 %at1, %t2
+    branch %two, ^read2, ^done
+
+  block ^read2:
+    %hp = index inbounds u8 %p, %at
+    %h = load u16 %hp
+    %hh = convert zext i64 u16 %h
+    %hs = binary mul i64 %at, 8
+    %hv = binary shl i64 %hh, %hs
+    %out2 = binary or i64 %out, %hv
+    jump ^done
+
+  block ^done:
+    %r = phi i64 [^then2: %out, ^read2: %out2]
+    return i64 %r
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %p = addr @bytes
+    %a0 = call i64 @read(%p, 0)
+    %a1 = call i64 @read(%p, 1)
+    %a2 = call i64 @read(%p, 2)
+    %a3 = call i64 @read(%p, 3)
+    %a4 = call i64 @read(%p, 4)
+    %a9 = call i64 @read(%p, 9)
+    %b3 = call i64 @control(%p, 3)
+    %b5 = call i64 @control(%p, 5)
+    %b9 = call i64 @control(%p, 9)
+    %s1 = binary mul i64 %a1, 3
+    %s2 = binary mul i64 %a2, 5
+    %s3 = binary mul i64 %a3, 7
+    %s4 = binary mul i64 %a4, 11
+    %s9 = binary mul i64 %a9, 13
+    %t1 = binary add i64 %a0, %s1
+    %t2 = binary add i64 %s2, %t1
+    %t3 = binary add i64 %s3, %t2
+    %t4 = binary add i64 %s4, %t3
+    %t9 = binary add i64 %s9, %t4
+    %u3 = binary mul i64 %b3, 17
+    %u5 = binary mul i64 %b5, 19
+    %u9 = binary mul i64 %b9, 23
+    %v3 = binary add i64 %t9, %u3
+    %v5 = binary add i64 %u5, %v3
+    %v9 = binary add i64 %u9, %v5
+    %ok = cmp eq i64 %v9, 152230969458274
+    %rc = select i32 %ok, 0, 1
+    return i32 %rc
+}

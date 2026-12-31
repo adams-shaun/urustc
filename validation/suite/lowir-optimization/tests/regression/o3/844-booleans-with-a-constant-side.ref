@@ -1,0 +1,152 @@
+global @log : i64 [binding=internal] = 0
+
+function @note(%k : i64) -> void [no_inline=yes] {
+  block ^entry:
+    %at = addr @log
+    %old = load i64 %at
+    %more = binary mul i64 %old, 31
+    %new = binary add i64 %k, %more
+    store i64 %new, %at
+    return void
+}
+function @made(%n : i64, %m : i64, %other : i1) -> i64 [no_inline=yes] {
+  block ^entry:
+    switch %m, ^other, 0:^zero, 1:^one
+
+  block ^zero:
+    call void @note(5)
+    jump ^joined
+
+  block ^one:
+    call void @note(6)
+    jump ^joined
+
+  block ^other:
+    call void @note(7)
+    jump ^joined
+
+  block ^joined:
+    %t1 = phi i1 [^other: 1, ^zero: 1, ^one: 0]
+    %over = cmp ugt i64 %n, 3
+    branch %over, ^large, ^small
+
+  block ^large:
+    call void @note(1)
+    branch %t1, ^yes, ^no
+
+  block ^small:
+    call void @note(2)
+    %t3 = cmp eq i1 %other, %t1
+    branch %t3, ^yes, ^no
+
+  block ^yes:
+    call void @note(3)
+    %a = binary add i64 %n, 100
+    return i64 %a
+
+  block ^no:
+    call void @note(4)
+    %b = binary mul i64 %n, 7
+    return i64 %b
+}
+function @asked(%n : i64, %right : i1, %other : i1) -> i64 [no_inline=yes] {
+  block ^entry:
+    branch %right, ^set, ^clear
+
+  block ^set:
+    call void @note(8)
+    %over1 = cmp ugt i64 %n, 3
+    branch %over1, ^large1, ^small1
+
+  block ^large1:
+    call void @note(1)
+    branch %right, ^no, ^yes
+
+  block ^small1:
+    call void @note(2)
+    %t2 = cmp ne i1 %right, %other
+    branch %t2, ^yes, ^no
+
+  block ^clear:
+    call void @note(9)
+    %over2 = cmp ugt i64 %n, 3
+    branch %over2, ^large1, ^small1
+
+  block ^yes:
+    call void @note(3)
+    %a = binary add i64 %n, 200
+    return i64 %a
+
+  block ^no:
+    call void @note(4)
+    %b = binary mul i64 %n, 9
+    return i64 %b
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %r1 = call i64 @made(3, 0, 0)
+    %r2 = call i64 @made(3, 1, 0)
+    %t2 = binary mul i64 %r1, 3
+    %s2 = binary add i64 %r2, %t2
+    %r3 = call i64 @made(3, 2, 0)
+    %t3 = binary mul i64 %s2, 3
+    %s3 = binary add i64 %r3, %t3
+    %r4 = call i64 @asked(3, 0, 0)
+    %t4 = binary mul i64 %s3, 3
+    %s4 = binary add i64 %r4, %t4
+    %r5 = call i64 @asked(3, 1, 0)
+    %t5 = binary mul i64 %s4, 3
+    %s5 = binary add i64 %r5, %t5
+    %r6 = call i64 @made(3, 0, 1)
+    %t6 = binary mul i64 %s5, 3
+    %s6 = binary add i64 %r6, %t6
+    %r7 = call i64 @made(3, 1, 1)
+    %t7 = binary mul i64 %s6, 3
+    %s7 = binary add i64 %r7, %t7
+    %r8 = call i64 @made(3, 2, 1)
+    %t8 = binary mul i64 %s7, 3
+    %s8 = binary add i64 %r8, %t8
+    %r9 = call i64 @asked(3, 0, 1)
+    %t9 = binary mul i64 %s8, 3
+    %s9 = binary add i64 %r9, %t9
+    %r10 = call i64 @asked(3, 1, 1)
+    %t10 = binary mul i64 %s9, 3
+    %s10 = binary add i64 %r10, %t10
+    %r11 = call i64 @made(4, 0, 0)
+    %t11 = binary mul i64 %s10, 3
+    %s11 = binary add i64 %r11, %t11
+    %r12 = call i64 @made(4, 1, 0)
+    %t12 = binary mul i64 %s11, 3
+    %s12 = binary add i64 %r12, %t12
+    %r13 = call i64 @made(4, 2, 0)
+    %t13 = binary mul i64 %s12, 3
+    %s13 = binary add i64 %r13, %t13
+    %r14 = call i64 @asked(4, 0, 0)
+    %t14 = binary mul i64 %s13, 3
+    %s14 = binary add i64 %r14, %t14
+    %r15 = call i64 @asked(4, 1, 0)
+    %t15 = binary mul i64 %s14, 3
+    %s15 = binary add i64 %r15, %t15
+    %r16 = call i64 @made(4, 0, 1)
+    %t16 = binary mul i64 %s15, 3
+    %s16 = binary add i64 %r16, %t16
+    %r17 = call i64 @made(4, 1, 1)
+    %t17 = binary mul i64 %s16, 3
+    %s17 = binary add i64 %r17, %t17
+    %r18 = call i64 @made(4, 2, 1)
+    %t18 = binary mul i64 %s17, 3
+    %s18 = binary add i64 %r18, %t18
+    %r19 = call i64 @asked(4, 0, 1)
+    %t19 = binary mul i64 %s18, 3
+    %s19 = binary add i64 %r19, %t19
+    %r20 = call i64 @asked(4, 1, 1)
+    %t20 = binary mul i64 %s19, 3
+    %s20 = binary add i64 %r20, %t20
+    %at = addr @log
+    %log = load i64 %at
+    %second = cmp ne i64 %log, 5236132846258039039
+    %late = select i32 %second, 2, 0
+    %t82 = cmp ne i64 %s20, 71719880778
+    %rc = select i32 %t82, 1, %late
+    return i32 %rc
+}

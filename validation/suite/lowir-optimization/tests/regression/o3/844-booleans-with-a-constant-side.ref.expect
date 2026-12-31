@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+# Three ways to make the right one, the size of %n, and the test on both ways.
+count(/\bbranch\b/) == 3 in @made
+count(/\bcmp eq i1\b/) == 1 in @made

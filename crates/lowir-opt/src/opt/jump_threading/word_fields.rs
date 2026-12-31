@@ -21,7 +21,7 @@ fn width(t: Type) -> u32 {
     }
 }
 
-fn producer(body: &FunctionBody, v: Value) -> Option<&Instruction> {
+pub(super) fn producer(body: &FunctionBody, v: Value) -> Option<&Instruction> {
     let made = v.is(ValueKind::Temp) && v.index >= body.parameter_count;
     let def = body.temps.get(v.index as usize)?.def;
     made.then(|| body.instructions.get(def as usize)).flatten()

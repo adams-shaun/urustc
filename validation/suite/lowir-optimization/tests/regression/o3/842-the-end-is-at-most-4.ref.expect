@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+# Is there room for 4, for 2, for 1 more: no other question, and no minimum.
+count(/\b(?:cmp|select)\b/) <= 3 in @read
+count(/\bload\b/) == 3 in @read
+# The second test stays: 2 more may fit after 4.
+count(/\bload\b/) == 2 in @control
