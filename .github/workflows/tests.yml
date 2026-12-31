@@ -191,14 +191,19 @@ jobs:
             cargo build --release --locked -p urc-c-api --no-default-features --features rust \
               --bin urustc --bin cargo-urc --target-dir "$1"
           }
+          # The release may write other code than this version does, so the first
+          # build is not compared.
           build target
-          RUSTC=$(python tools/released_compiler.py --compiler target/release/urustc.exe "$RUNNER_TEMP/second")
-          export RUSTC
-          build target/second
-          cmp target/release/urustc.exe target/second/release/urustc.exe
+          for folders in "target target/second" "target/second target/third"; do
+            read -r from to <<< "$folders"
+            RUSTC=$(python tools/released_compiler.py --compiler "$from/release/urustc.exe" "$RUNNER_TEMP/$(basename "$to")")
+            export RUSTC
+            build "$to"
+          done
+          cmp target/second/release/urustc.exe target/third/release/urustc.exe
       - name: Run the lesson about Windows with the result
         run: |
-          compiler=$PWD/target/release/urustc.exe
+          compiler=$PWD/target/second/release/urustc.exe
           cd validation/suite/rust-windows
           python ../rust-course/grade.py "$compiler" --jobs "$NUMBER_OF_PROCESSORS"
       - name: Run the unit tests of the Rust compiler's crates
