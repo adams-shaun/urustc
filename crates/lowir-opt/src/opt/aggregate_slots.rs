@@ -18,8 +18,8 @@ use std::cell::Cell;
 use std::convert::Infallible;
 use std::mem;
 
-// Field lists grow on demand. The per-eightbyte masks below cover 512 bytes.
-const kMaxFields: u32 = 64;
+// Field lists grow on demand. The per-eightbyte masks below cover 1024 bytes.
+const kMaxFields: u32 = 128;
 // Above this an object with an indexed part gives up its carried fields alone.
 const kPartialBytes: u64 = 512;
 // Keep the old expansion limit for copies with no scalar field accesses.
@@ -74,10 +74,10 @@ struct SlotFacts {
     recurrent: Vec<u64>,
     fields: Vec<Field>,
     direct: Vec<Field>,
-    packed: u64,
-    whole: u64,
-    loose: u64,
-    forced: u64,
+    packed: u128,
+    whole: u128,
+    loose: u128,
+    forced: u128,
 }
 impl SlotFacts {
     /// Whether only the fields that a loop carries are taken out of an object
@@ -173,7 +173,7 @@ fn scalar_zero(inst: &Instruction) -> bool {
 fn split_word(f: Field, size: u64) -> bool {
     if f.r#type.kind() != TypeKind::I64
         || !matches!(f.offset % 8, 1 | 2 | 4)
-        || f.offset / 8 >= 63
+        || f.offset / 8 >= kMaxFields as u64 - 1
         || f.offset.checked_add(8).is_none_or(|end| end > size)
     {
         return false;
@@ -189,7 +189,7 @@ fn split_word(f: Field, size: u64) -> bool {
 fn split_wide(f: Field, size: u64) -> bool {
     f.r#type.kind() == TypeKind::I128
         && f.offset.is_multiple_of(8)
-        && f.offset / 8 < 63
+        && f.offset / 8 < kMaxFields as u64 - 1
         && f.offset + 16 <= size
 }
 
@@ -265,7 +265,7 @@ fn pack_short_tail(facts: &mut SlotFacts, size: u64) -> Result<(), BadAlloc> {
 
 fn widen_integer_fields(facts: &mut SlotFacts, size: u64) -> Result<bool, BadAlloc> {
     pack_short_tail(facts, size)?;
-    let mut needed = 0u64;
+    let mut needed = 0u128;
     for i in 0..facts.fields.len() {
         let f = facts.fields[i];
         let end = f.offset.wrapping_add(storage_bytes(f.r#type));
@@ -274,7 +274,7 @@ fn widen_integer_fields(facts: &mut SlotFacts, size: u64) -> Result<bool, BadAll
             && facts.indexed.is_empty()
             && (!facts.spans.is_empty() || facts.forced != 0)
         {
-            needed |= 3u64 << (f.offset / 8);
+            needed |= 3u128 << (f.offset / 8);
         }
         let mut j = i + 1;
         while j < facts.fields.len() && facts.fields[j].offset < end {
@@ -285,18 +285,18 @@ fn widen_integer_fields(facts: &mut SlotFacts, size: u64) -> Result<bool, BadAll
                         || float_twins(f.r#type, g.r#type)
                         || integer_twins(f.r#type, g.r#type)))
             {
-                if f.offset / 8 >= 64 || g.offset / 8 >= 64 {
+                if f.offset / 8 >= kMaxFields as u64 || g.offset / 8 >= kMaxFields as u64 {
                     return Ok(false);
                 }
                 needed |= if split_word(f, size) || split_wide(f, size) {
-                    3u64 << (f.offset / 8)
+                    3u128 << (f.offset / 8)
                 } else {
-                    1u64 << (f.offset / 8)
+                    1u128 << (f.offset / 8)
                 };
                 needed |= if split_word(g, size) || split_wide(g, size) {
-                    3u64 << (g.offset / 8)
+                    3u128 << (g.offset / 8)
                 } else {
-                    1u64 << (g.offset / 8)
+                    1u128 << (g.offset / 8)
                 };
             }
             j += 1;
@@ -305,7 +305,7 @@ fn widen_integer_fields(facts: &mut SlotFacts, size: u64) -> Result<bool, BadAll
     if needed == 0 {
         return Ok(true);
     }
-    for chunk in 0..64 {
+    for chunk in 0..kMaxFields {
         if (needed >> chunk) & 1 == 0 {
             continue;
         }
@@ -338,11 +338,11 @@ fn widen_integer_fields(facts: &mut SlotFacts, size: u64) -> Result<bool, BadAll
     }
     let mut fields = Vec::new();
     for f in &facts.fields {
-        if f.offset / 8 >= 64 || (needed >> (f.offset / 8)) & 1 == 0 {
+        if f.offset / 8 >= kMaxFields as u64 || (needed >> (f.offset / 8)) & 1 == 0 {
             crate::compat::cpp_try!(vector::push(&mut fields, *f));
         }
     }
-    for chunk in 0..64 {
+    for chunk in 0..kMaxFields {
         if (needed >> chunk) & 1 != 0 {
             let start = chunk as u64 * 8;
             crate::compat::cpp_try!(vector::push(
@@ -1373,14 +1373,16 @@ impl SlotAnalysis {
                             && (f.r#type.kind() == TypeKind::I64
                                 || f.r#type.kind() == TypeKind::F64)));
             }
-            if !shared || w.0 / 8 >= 64 || w.0.wrapping_add(8) > size {
+            if !shared || w.0 / 8 >= kMaxFields as u64 || w.0.wrapping_add(8) > size {
                 continue;
             }
-            self.facts[s].forced |= 1u64 << (w.0 / 8);
+            self.facts[s].forced |= 1u128 << (w.0 / 8);
         }
         if self.facts[s].forced != 0 {
             let forced_bits = self.facts[s].forced;
-            let forced = |offset: u64| offset / 8 < 64 && ((forced_bits >> (offset / 8)) & 1) != 0;
+            let forced = |offset: u64| {
+                offset / 8 < kMaxFields as u64 && ((forced_bits >> (offset / 8)) & 1) != 0
+            };
             let mut kept = Vec::new();
             for f in &self.facts[s].fields {
                 if !(f.r#type.kind() == TypeKind::I64 && f.offset % 8 == 0 && forced(f.offset)) {
@@ -1583,10 +1585,10 @@ impl SlotAnalysis {
 }
 
 impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
-    fn packable(facts: &mut SlotFacts, size: u64) -> u64 {
-        let mut mask = 0;
+    fn packable(facts: &mut SlotFacts, size: u64) -> u128 {
+        let mut mask = 0u128;
         let mut start = 0u64;
-        while start < size && start / 8 < 64 {
+        while start < size && start / 8 < kMaxFields as u64 {
             let end = start.wrapping_add(8).min(size);
             let width = end.wrapping_sub(start);
             let forced_chunk = ((facts.forced >> (start / 8)) & 1) != 0;
@@ -1635,12 +1637,12 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                     whole || (f.offset == start && f.r#type.kind() == filler_type(width).kind());
             }
             if inside == 1 && whole {
-                mask |= 1u64 << (start / 8);
-                facts.whole |= 1u64 << (start / 8);
+                mask |= 1u128 << (start / 8);
+                facts.whole |= 1u128 << (start / 8);
             } else if ok && (inside >= 2 || (forced && inside >= 1)) {
-                mask |= 1u64 << (start / 8);
+                mask |= 1u128 << (start / 8);
             } else if loose {
-                facts.loose |= 1u64 << (start / 8);
+                facts.loose |= 1u128 << (start / 8);
             }
             start = start.wrapping_add(8);
         }
@@ -1648,8 +1650,8 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
     }
     fn agree_packing(&mut self, settled: &[u8]) {
         let bit = |offset: u64| {
-            if offset / 8 < 64 {
-                1u64 << (offset / 8)
+            if offset / 8 < kMaxFields as u64 {
+                1u128 << (offset / 8)
             } else {
                 0
             }
@@ -1719,7 +1721,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
         let mut fields: Vec<Field> = Vec::new();
         for f in &facts.fields {
             let start = f.offset / 8 * 8;
-            if start / 8 >= 64 || facts.packed & (1u64 << (start / 8)) == 0 {
+            if start / 8 >= kMaxFields as u64 || facts.packed & (1u128 << (start / 8)) == 0 {
                 crate::compat::cpp_try!(vector::push(&mut fields, *f));
                 continue;
             }
@@ -2333,15 +2335,15 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
             return Ok(false);
         }
         let mut words = Vec::new();
-        crate::compat::cpp_try!(vector::assign(&mut words, self.analysis.facts.len(), 0u64));
+        crate::compat::cpp_try!(vector::assign(&mut words, self.analysis.facts.len(), 0u128));
         let mut any = false;
         for (s, word_entry) in words[..self.analysis.facts.len()].iter_mut().enumerate() {
             if !self.analysis.facts[s].candidate.get() {
                 continue;
             }
             for w in &self.analysis.facts[s].wholes {
-                if w.0 / 8 < 64 {
-                    *word_entry |= 1u64 << (w.0 / 8);
+                if w.0 / 8 < kMaxFields as u64 {
+                    *word_entry |= 1u128 << (w.0 / 8);
                     any = true;
                 }
             }
@@ -2371,10 +2373,10 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
             let first = a.offset as u64;
             let end = first.wrapping_add(bytes);
             (!first.is_multiple_of(8)
-                && first / 8 < 64
+                && first / 8 < kMaxFields as u64
                 && (words[a.slot as usize] >> (first / 8)) & 1 != 0)
                 || (!end.is_multiple_of(8)
-                    && end / 8 < 64
+                    && end / 8 < kMaxFields as u64
                     && (words[a.slot as usize] >> (end / 8)) & 1 != 0)
         };
         let mut changed = false;
@@ -3055,4 +3057,36 @@ fn wide_copy_fills_keep_vector_pieces_but_never_widen_the_tail() {
         assert_eq!(widths, expected);
         assert_eq!(fields[0].r#type.is_vector(), wide);
     }
+}
+
+#[test]
+fn settles_large_pointer_aggregate_up_to_1024_bytes() {
+    let mut analysis = SlotAnalysis::new();
+    let fields: Vec<Field> = (0..90u64)
+        .map(|i| Field {
+            offset: i * 8,
+            r#type: Type::scalar(TypeKind::I64),
+            packed: false,
+        })
+        .collect();
+    analysis.facts.push(SlotFacts {
+        fields,
+        ..Default::default()
+    });
+    assert!(analysis.settle(720, 0, false).unwrap());
+    assert_eq!(analysis.facts[0].fields.len(), 90);
+
+    let mut oversized = SlotAnalysis::new();
+    let too_many: Vec<Field> = (0..129u64)
+        .map(|i| Field {
+            offset: i * 8,
+            r#type: Type::scalar(TypeKind::I64),
+            packed: false,
+        })
+        .collect();
+    oversized.facts.push(SlotFacts {
+        fields: too_many,
+        ..Default::default()
+    });
+    assert!(!oversized.settle(129 * 8, 0, false).unwrap());
 }

@@ -1183,6 +1183,13 @@ the way can pass the first test by. Do this only when a way really gets past, an
 only if nothing but branches reads the result. A `match` on many names is compiled
 to such tests: the same length is asked for again after each name that differs.
 
+In `841-fields-beyond-the-64th-word` (`tests/regression/o3`), an object of 125 words
+is copied, and only words near its end are used. Split objects of up to 128 words into
+their fields. If you keep a set of words as the bits of a number, 64 bits are too few
+for that, in every place that has such a set. In `change` the whole object goes on to
+other memory. Every word has to get there, so leave a large object like that in one
+piece: one copy is cheaper than a load and a store for each word.
+
 In `787-fields-read-before-the-branch` (`tests/regression/o2`), two records are
 compared by their second number only if the first ones are equal (`less`). A
 parameter with `alias=readonly` and `object_bytes` says that its bytes are

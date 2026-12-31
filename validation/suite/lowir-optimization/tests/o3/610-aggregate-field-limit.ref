@@ -8,12 +8,12 @@ function @within(%input : ptr, %flag : i1) -> i64 [no_inline=yes] {
     return i64 %sum
 }
 function @beyond(%input : ptr, %flag : i1) -> i64 [no_inline=yes] {
-  slot $s : obj<520x8>
+  slot $s : obj<1032x8>
 
   block ^entry:
     %base = addr $s
-    copyobj 520x8 %input, %base
-    %last = index i8 %base, 512
+    copyobj 1032x8 %input, %base
+    %last = index i8 %base, 1024
     branch %flag, ^replace, ^split_2
 
   block ^replace:
@@ -31,11 +31,11 @@ function @beyond(%input : ptr, %flag : i1) -> i64 [no_inline=yes] {
     return i64 %sum
 }
 function @main() -> i32 [role=entry] {
-  slot $src : obj<520x8>
+  slot $src : obj<1032x8>
 
   block ^entry:
     %p = addr $src
-    zeroinit 520x8 %p
+    zeroinit 1032x8 %p
     store i64 1, %p
     %a = call i64 @within(%p, 1)
     %b = call i64 @beyond(%p, 0)

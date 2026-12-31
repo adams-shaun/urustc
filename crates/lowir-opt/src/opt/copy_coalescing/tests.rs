@@ -397,9 +397,9 @@ function @mutable_source_keeps_snapshot(%out : ptr [pass=indirect_result, alias=
 #[test]
 fn large_tuple_slot_splits_so_move_sharing_coalesces_distinct_arm_copies() {
     let source = r#"
-function @fill_chars(%out : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=672], %v : i64) -> void [binding=internal, no_inline=yes] {
+function @fill_chars(%out : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=1088], %v : i64) -> void [binding=internal, no_inline=yes] {
   block ^entry:
-    zeroinit 672x8 %out
+    zeroinit 1088x8 %out
     store i64 %v, %out
     return void
 }
@@ -413,29 +413,29 @@ function @consume_chars(%p : ptr, %tag : i8) -> i64 [binding=internal, no_inline
 }
 
 function @two_source_tuple_merge(%cond : i1, %v : i64, %t1 : i8, %t2 : i8, %src : ptr) -> i64 [binding=strong, object=two_source_tuple_merge, no_inline=yes] {
-  slot $alt : obj<672x8>
-  slot $tuple : obj<680x8>
-  slot $chars : obj<672x8>
+  slot $alt : obj<1088x8>
+  slot $tuple : obj<1096x8>
+  slot $chars : obj<1088x8>
   block ^entry:
     branch %cond, ^left, ^right
   block ^left:
     %tp0 = addr $tuple
-    copyobj 672x8 %src, %tp0
-    %f0 = index inbounds u8 %tp0, 672
+    copyobj 1088x8 %src, %tp0
+    %f0 = index inbounds u8 %tp0, 1088
     store i8 %t1, %f0
     jump ^join
   block ^right:
     %ap = addr $alt
     call void @fill_chars(%ap, %v)
     %tp1 = addr $tuple
-    copyobj 672x8 %ap, %tp1
-    %f1 = index inbounds u8 %tp1, 672
+    copyobj 1088x8 %ap, %tp1
+    %f1 = index inbounds u8 %tp1, 1088
     store i8 %t2, %f1
     jump ^join
   block ^join:
     %tp2 = addr $tuple
-    copyobj 672x8 %tp2, $chars
-    %f2 = index inbounds u8 %tp2, 672
+    copyobj 1088x8 %tp2, $chars
+    %f2 = index inbounds u8 %tp2, 1088
     %tag = load i8 %f2
     %cp = addr $chars
     %res = call i64 @consume_chars(%cp, %tag)
@@ -444,6 +444,6 @@ function @two_source_tuple_merge(%cond : i1, %v : i64, %t1 : i8, %t2 : i8, %src 
 "#;
     let output = optimize(source);
     let body = body_of(&output, "two_source_tuple_merge");
-    assert_eq!(body.matches("obj<680x8>").count(), 0, "{body}");
-    assert_eq!(body.matches("copyobj 672").count(), 1, "{body}");
+    assert_eq!(body.matches("obj<1096x8>").count(), 0, "{body}");
+    assert_eq!(body.matches("copyobj 1088").count(), 1, "{body}");
 }

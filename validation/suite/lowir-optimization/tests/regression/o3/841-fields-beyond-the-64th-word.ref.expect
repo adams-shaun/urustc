@@ -1,0 +1,11 @@
+# explicit-outcomes
+
+none(/\bslot\b/) in @run
+none(copyobj) in @run
+none(store) in @run
+# The last word of the input, once.
+count(load) == 1 in @run
+
+# Most of the words go on as they came.
+count(copyobj) >= 1 in @change
+instructions <= 24 in @change
