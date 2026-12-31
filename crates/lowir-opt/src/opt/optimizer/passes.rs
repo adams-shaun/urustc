@@ -705,6 +705,12 @@ fn simplify_snapshot_caller(
         verify(context, c"snapshot arguments")?;
         run_pass(context, &SIMPLIFY_VALUES, c"simplify_values")?;
         run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+        if options.level >= 3
+            && !options.minimize_size
+            && super::library_copies_cpp::has_snapshot_slot(&context.body)
+        {
+            run_pass(context, &READ_ORIGINALS, c"read_originals")?;
+        }
         run_pass(context, &SPLIT_AGGREGATE_SLOTS, c"split_aggregate_slots")?;
         run_pass(context, &PROMOTE_SLOTS, c"promote_slots")?;
         run_pass(context, &FORWARD_MEMORY, c"forward_memory")?;
@@ -1547,9 +1553,14 @@ fn finish_function(
             // What a call's newly proved memory footprint no longer hides, and the
             // loads of globals the late static initialization gave data (and the
             // addresses of the stores it removed).
-            let known = calls_known_memory(context)?;
-            let mut changed = known
-                && crate::compat::cpp_try!(run_pass(context, &FORWARD_MEMORY, c"forward_memory",));
+            let originals = options.level >= 3
+                && !options.minimize_size
+                && super::library_copies_cpp::has_snapshot_slot(&context.body)
+                && run_pass(context, &READ_ORIGINALS, c"read_originals")?;
+            let known = originals || calls_known_memory(context)?;
+            let mut changed = (known
+                && crate::compat::cpp_try!(run_pass(context, &FORWARD_MEMORY, c"forward_memory",)))
+                || originals;
             if known
                 && options.level >= 3
                 && !context.body.slots.is_empty()

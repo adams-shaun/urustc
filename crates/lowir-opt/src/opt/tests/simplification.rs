@@ -1,4 +1,4 @@
-use super::{optimize, parse_program};
+use super::{body_of, optimize, parse_program};
 use crate::optimizer_h::OptimizerStats;
 use crate::passes_h::with_function_context;
 use crate::value_simplify_cpp::SIMPLIFY_VALUES;
@@ -87,5 +87,101 @@ function @known() -> f32 {{
 }}"
         ));
         assert!(text.contains(rounded), "{op} {integer} gives {text}");
+    }
+}
+
+#[test]
+fn two_phi_cheap_alu_diamond_forms_selects_on_x86_64_only_when_safe() {
+    let source = r#"
+function @two_phi_two_alu_steps(%cond : i1, %a : i64, %b : i64, %m : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    branch %cond, ^then, ^else
+  block ^then:
+    %a1 = binary ushr i64 %a, 1
+    %b1 = binary add i64 %b, %m
+    jump ^join
+  block ^else:
+    %a2 = binary and i64 %a, %m
+    %b2 = binary sub i64 %b, 3
+    jump ^join
+  block ^join:
+    %ra = phi i64 [^then: %a1, ^else: %a2]
+    %rb = phi i64 [^then: %b1, ^else: %b2]
+    %out = binary xor i64 %ra, %rb
+    return i64 %out
+}
+
+function @two_phi_with_load(%cond : i1, %p : ptr [alias=readonly, object_bytes=8], %q : ptr [alias=readonly, object_bytes=8], %b : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    branch %cond, ^then, ^else
+  block ^then:
+    %a1 = load i64 %p
+    %b1 = binary add i64 %b, 1
+    jump ^join
+  block ^else:
+    %a2 = load i64 %q
+    %b2 = binary sub i64 %b, 1
+    jump ^join
+  block ^join:
+    %ra = phi i64 [^then: %a1, ^else: %a2]
+    %rb = phi i64 [^then: %b1, ^else: %b2]
+    %out = binary xor i64 %ra, %rb
+    return i64 %out
+}
+
+function @two_phi_with_mul(%cond : i1, %a : i64, %b : i64, %m : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    branch %cond, ^then, ^else
+  block ^then:
+    %a1 = binary mul i64 %a, %m
+    %b1 = binary add i64 %b, 1
+    jump ^join
+  block ^else:
+    %a2 = binary and i64 %a, %m
+    %b2 = binary sub i64 %b, 1
+    jump ^join
+  block ^join:
+    %ra = phi i64 [^then: %a1, ^else: %a2]
+    %rb = phi i64 [^then: %b1, ^else: %b2]
+    %out = binary xor i64 %ra, %rb
+    return i64 %out
+}
+
+function @two_phi_predicted_branch(%cond : i1, %a : i64, %b : i64, %m : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    branch likely %cond, ^then, ^else
+  block ^then:
+    %a1 = binary add i64 %a, 1
+    %b1 = binary xor i64 %b, %m
+    jump ^join
+  block ^else:
+    %a2 = binary sub i64 %a, 1
+    %b2 = binary or i64 %b, %m
+    jump ^join
+  block ^join:
+    %ra = phi i64 [^then: %a1, ^else: %a2]
+    %rb = phi i64 [^then: %b1, ^else: %b2]
+    %out = binary add i64 %ra, %rb
+    return i64 %out
+}
+"#;
+    let output = optimize(source);
+
+    let alu = body_of(&output, "two_phi_two_alu_steps");
+    assert!(
+        !alu.contains("branch ") && alu.matches("select i64").count() == 2,
+        "expected 2-phi cheap ALU diamond to collapse into 2 cmov selects:\n{alu}"
+    );
+
+    for kept_branch in [
+        "two_phi_with_load",
+        "two_phi_with_mul",
+        "two_phi_predicted_branch",
+    ] {
+        let body = body_of(&output, kept_branch);
+        assert!(
+            body.contains("branch ") && !body.contains("select i64"),
+            "expected @{kept_branch} to retain its branch instead of speculating:\n{body}"
+        );
     }
 }

@@ -82,7 +82,11 @@ fn phi_input_in(
 }
 
 const kThreadWork: u32 = 8;
-const kThreadCases: u32 = 32;
+const kThreadCases: u32 = 64;
+const kSwitchThreadPhis: u32 = 16;
+const kSwitchThreadPreds: u32 = 64;
+const kSwitchLoopBlocks: u32 = 128;
+const kSwitchMergeEdges: usize = 16;
 const kRangeFacts: u32 = 4;
 const kCopyWork: u32 = 2;
 const kCloneBudget: u32 = 8;
@@ -1051,6 +1055,33 @@ impl<'b, 'i, 't> DomState<'b, 'i, 't, '_> {
             return Ok(());
         };
         let br = self.instructions[t_idx];
+        if br.op == Opcode::Switch && br.ops[0].is(ValueKind::Temp) {
+            if b.raw() != br.ops[1].index
+                && let Some((_, admits, _)) = fact
+                && !admits.lost
+                && admits.n == 1
+                && admits.ranges[0].lo == admits.ranges[0].hi
+                && let Some(c_idx) = self.tmps.get(br.ops[0].index)
+            {
+                let ty = self.temps[c_idx].r#type;
+                if ty.is_integer() && ty.kind() != TypeKind::I128 {
+                    let lit = crate::compat::cpp_try!(integer_value_in(
+                        self.literals,
+                        normalize_integer(
+                            ty,
+                            Literal {
+                                low: admits.ranges[0].lo,
+                                high: 0,
+                            },
+                        ),
+                    ));
+                    crate::compat::cpp_try!(
+                        set_known(c_idx, lit, &mut self.known, &mut self.undo,)
+                    );
+                }
+            }
+            return Ok(());
+        }
         if br.op != Opcode::Branch
             || br.ops[1].index == br.ops[2].index
             || !br.ops[0].is(ValueKind::Temp)
@@ -1683,6 +1714,7 @@ struct JumpThreading<'a, 'ctx> {
     heads_loop: bool,
     loop_epoch: u32,
     loop_entries: u32,
+    loop_size: u32,
     epoch: u32,
     demoted: u32,
     touched: bool,
@@ -2108,6 +2140,19 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                     .is_some_and(|i| matches!(i.op, Opcode::Branch | Opcode::Switch))
         })
     }
+    fn has_phi_switch(&self) -> bool {
+        let body = self.body();
+        body.layout.iter().any(|&b| {
+            let block = &body.blocks[b as usize];
+            body.instructions
+                .get(block.first as usize)
+                .is_some_and(|i| i.op == Opcode::Phi)
+                && body
+                    .instructions
+                    .get(block.last as usize)
+                    .is_some_and(|i| i.op == Opcode::Switch)
+        })
+    }
     fn run(&mut self) -> Result<bool, BadAlloc> {
         // Each analysis/graph method ends its temporary references before the
         // next.
@@ -2133,7 +2178,15 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         }
         self.touched = changed;
         self.moved = crate::compat::cpp_try!(self.constant_phis(counted));
-        if self.c.level >= 3 && !self.moved && !self.c.large_scalar_graph() {
+        if self.c.level >= 3
+            && (!self.moved || self.has_phi_switch())
+            && !self.c.large_scalar_graph()
+        {
+            if self.moved {
+                self.c.invalidate_cfg();
+                crate::compat::cpp_try!(self.c.ensure_cfg());
+            }
+            self.touched = self.touched || self.moved;
             // The pass above moves a constant input only while the values
             // its block defines stay private to one arm. Whatever it left
             // threads the general way: the block's definitions are demoted,

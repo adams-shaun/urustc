@@ -1120,6 +1120,86 @@ impl<'a, 'ctx> SelectFormation<'a, 'ctx> {
         false
     }
 
+    fn cheap_alu_arm(&self, arm: BlockId) -> bool {
+        let body = self.body();
+        let last = body.blocks[arm as usize].last;
+        let mut steps = 0u32;
+        let mut i = body.blocks[arm as usize].first;
+        while i != last {
+            let inst = body.instructions[i as usize];
+            steps += 1;
+            if steps > kArmCap
+                || inst.result == kNoId
+                || !selectable(body.temps[inst.result as usize].r#type)
+            {
+                return false;
+            }
+            let cheap = match inst.op {
+                Opcode::Copy | Opcode::Index | Opcode::Addr => true,
+                Opcode::Compare => selectable(inst.r#type),
+                Opcode::Unary => {
+                    selectable(inst.r#type)
+                        && matches!(
+                            UnaryOp(inst.sub),
+                            UnaryOp::Neg | UnaryOp::Not | UnaryOp::BitNot | UnaryOp::ByteSwap
+                        )
+                }
+                Opcode::Binary => {
+                    selectable(inst.r#type)
+                        && matches!(
+                            BinaryOp(inst.sub),
+                            BinaryOp::Add
+                                | BinaryOp::Sub
+                                | BinaryOp::And
+                                | BinaryOp::Or
+                                | BinaryOp::Xor
+                                | BinaryOp::Shl
+                                | BinaryOp::Shr
+                                | BinaryOp::UShr
+                        )
+                }
+                Opcode::Convert => {
+                    matches!(
+                        ConvertOp(inst.sub),
+                        ConvertOp::SExt | ConvertOp::ZExt | ConvertOp::Trunc
+                    ) && selectable(convert_source_type(&inst))
+                }
+                _ => false,
+            };
+            if !cheap {
+                return false;
+            }
+            i = inst.next;
+        }
+        steps != 0
+    }
+
+    fn cheap_pair_diamond(
+        &self,
+        e: BlockId,
+        join: BlockId,
+        br: &Instruction,
+        t: BlockId,
+        f: BlockId,
+    ) -> bool {
+        let body = self.body();
+        if self.arm {
+            let inexpensive = |arm| {
+                let step = body.instructions[body.blocks[arm as usize].first as usize];
+                step.next == body.blocks[arm as usize].last
+                    && (step.op == Opcode::Index
+                        || (step.op == Opcode::Binary
+                            && matches!(BinaryOp(step.sub), BinaryOp::UShr | BinaryOp::Add)))
+            };
+            return self.c.cfg.dominates(join, e) && inexpensive(t) && inexpensive(f);
+        }
+        super::target_model_h::is_x86_64(self.c.program().target)
+            && !self.early
+            && br.sub == BranchPrediction::None.0
+            && self.cheap_alu_arm(t)
+            && self.cheap_alu_arm(f)
+    }
+
     fn form(&mut self, e: BlockId, term: InstId, br: Instruction) -> Result<bool, BadAlloc> {
         // Instruction and Value snapshots are Copy; the body is borrowed again
         // after each call that edits it. Failed allocations publish only the
@@ -1223,17 +1303,9 @@ impl<'a, 'ctx> SelectFormation<'a, 'ctx> {
             && from_f == f
             && body.blocks[t as usize].first != body.blocks[t as usize].last
             && body.blocks[f as usize].first != body.blocks[f as usize].last
+            && !self.cheap_pair_diamond(e, join, &br, t, f)
         {
-            let inexpensive = |arm| {
-                let step = body.instructions[body.blocks[arm as usize].first as usize];
-                step.next == body.blocks[arm as usize].last
-                    && (step.op == Opcode::Index
-                        || (step.op == Opcode::Binary
-                            && matches!(BinaryOp(step.sub), BinaryOp::UShr | BinaryOp::Add)))
-            };
-            if !self.arm || !self.c.cfg.dominates(join, e) || !inexpensive(t) || !inexpensive(f) {
-                return Ok(false);
-            }
+            return Ok(false);
         }
         let mut at = previous_in_block(body, e, term);
         if from_t == t {

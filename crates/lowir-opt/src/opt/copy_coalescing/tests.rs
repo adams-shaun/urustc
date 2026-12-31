@@ -447,3 +447,129 @@ function @two_source_tuple_merge(%cond : i1, %v : i64, %t1 : i8, %t2 : i8, %src 
     assert_eq!(body.matches("obj<1096x8>").count(), 0, "{body}");
     assert_eq!(body.matches("copyobj 1088").count(), 1, "{body}");
 }
+
+#[test]
+fn post_inline_read_originals_and_wide_checked_moves() {
+    let source = r#"
+declare function @memmove(%dst : ptr, %src : ptr, %n : i64) -> ptr [unwind=no, linkage=c]
+declare function @init_state(%p : ptr) -> void
+
+function @inspect_only(%p : ptr) -> i64 [binding=internal, no_inline=yes] {
+  block ^entry:
+    %a = load i64 %p
+    %q = index inbounds u8 %p, 1024
+    %b = load i64 %q
+    %sum = binary add i64 %a, %b
+    return i64 %sum
+}
+
+function @mutate_field(%p : ptr) -> i64 [binding=internal, no_inline=yes] {
+  block ^entry:
+    %a = load i64 %p
+    store i64 99, %p
+    return i64 %a
+}
+
+function @snapshot_across_inferred_readonly_call(%dst : ptr [alias=noalias, object_bytes=2048], %cond : i1) -> i64 [binding=strong, object=snapshot_across_inferred_readonly_call, no_inline=yes] {
+  slot $state : obj<2048x8>
+  slot $snap : obj<2048x8>
+  block ^entry:
+    %sp = addr $state
+    call void @init_state(%sp)
+    copyobj 2048x8 $state, $snap
+    %tag = call i64 @inspect_only(%sp)
+    branch %cond, ^commit, ^skip
+  block ^commit:
+    copyobj 2048x8 $snap, %dst
+    return i64 %tag
+  block ^skip:
+    return i64 0
+}
+
+function @snapshot_across_mutating_call(%dst : ptr [alias=noalias, object_bytes=2048], %cond : i1) -> i64 [binding=strong, object=snapshot_across_mutating_call, no_inline=yes] {
+  slot $state : obj<2048x8>
+  slot $snap : obj<2048x8>
+  block ^entry:
+    %sp = addr $state
+    call void @init_state(%sp)
+    copyobj 2048x8 $state, $snap
+    %tag = call i64 @mutate_field(%sp)
+    branch %cond, ^commit, ^skip
+  block ^commit:
+    copyobj 2048x8 $snap, %dst
+    return i64 %tag
+  block ^skip:
+    return i64 0
+}
+
+function @wide_checked_move_over_switch_and_select(%dst : ptr, %src : ptr, %limit : ptr, %mode : u32, %i : i64) -> i64 [no_inline=yes] {
+  slot $tmp : obj<4096x16>
+  block ^start:
+    copyobj 4096x16 %src, $tmp
+    switch %mode, ^skip, 1:^guard, 2:^other
+  block ^guard:
+    %len = load i64 %limit
+    %neg = unary neg i64 %i
+    %pos = cmp ge i64 %i, 0
+    %idx = select i64 %pos, %i, %neg
+    %ok = cmp ult i64 %idx, %len
+    branch %ok, ^store, ^skip
+  block ^store:
+    %offset = binary mul i64 %idx, 4096
+    %to = index u8 %dst, %offset
+    copyobj 4096x16 $tmp, %to
+    return i64 1
+  block ^other:
+    return i64 2
+  block ^skip:
+    return i64 0
+}
+"#;
+    let output = optimize(source);
+
+    let inferred = body_of(&output, "snapshot_across_inferred_readonly_call");
+    assert_eq!(
+        inferred.matches("obj<2048x8>").count(),
+        1,
+        "expected post-inlining READ_ORIGINALS to eliminate $snap after @inspect_only is inferred readonly+unkept:\n{inferred}"
+    );
+    assert_eq!(
+        inferred.matches("copyobj 2048").count(),
+        1,
+        "expected only the conditional copyobj from $state to %out to remain:\n{inferred}"
+    );
+
+    let mutated = body_of(&output, "snapshot_across_mutating_call");
+    assert_eq!(
+        mutated.matches("obj<2048x8>").count(),
+        2,
+        "mutating call must retain private $snap:\n{mutated}"
+    );
+    assert_eq!(
+        mutated.matches("copyobj 2048").count(),
+        2,
+        "mutating call must retain both copyobjs:\n{mutated}"
+    );
+
+    let wide = body_of(&output, "wide_checked_move_over_switch_and_select");
+    assert!(
+        wide.contains("call ptr @memmove(") && !wide.contains("copyobj"),
+        "expected 4096-byte checked snapshot across switch+select+branch to join into @memmove:\n{wide}"
+    );
+    assert_eq!(
+        wide.matches("obj<4096x16>").count(),
+        0,
+        "expected dead 4096-byte snapshot slot to be removed:\n{wide}"
+    );
+
+    let dirty_control = source.replace(
+        "    %len = load i64 %limit",
+        "    store i64 7, %limit\n    %len = load i64 %limit",
+    );
+    let dirty_out = optimize(&dirty_control);
+    let dirty_wide = body_of(&dirty_out, "wide_checked_move_over_switch_and_select");
+    assert!(
+        !dirty_wide.contains("call ptr @memmove(") && dirty_wide.contains("copyobj 4096x16"),
+        "store on intermediate guard block must block JOIN_CHECKED_MOVES:\n{dirty_wide}"
+    );
+}

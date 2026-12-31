@@ -440,6 +440,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             heads_loop: false,
             loop_epoch: 0,
             loop_entries: 0,
+            loop_size: 0,
             epoch: 0,
             demoted: 0,
             touched: false,
@@ -460,6 +461,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         self.loop_header = s;
         self.heads_loop = false;
         self.loop_entries = 0;
+        self.loop_size = 0;
         let cfg = &self.c.cfg;
         let n = cfg.block_count as usize;
         if self.loop_mark.len() < n {
@@ -480,6 +482,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             let s_in = dom_in[s_idx];
             let s_out = dom_out[s_idx];
             loop_mark[s_idx] = epoch;
+            self.loop_size = 1;
             for &u in pred.row(s_idx) {
                 if flags[u] & BF_REACHABLE == 0 || u == s_idx {
                     continue;
@@ -489,6 +492,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 } else if loop_mark[u] != epoch {
                     self.heads_loop = true;
                     loop_mark[u] = epoch;
+                    self.loop_size = self.loop_size.wrapping_add(1);
                     crate::compat::cpp_try!(loop_work.push(u));
                 }
             }
@@ -500,6 +504,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                         && dom_out[y] <= s_out
                     {
                         loop_mark[y] = epoch;
+                        self.loop_size = self.loop_size.wrapping_add(1);
                         crate::compat::cpp_try!(loop_work.push(y));
                     }
                 }
@@ -551,6 +556,82 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                     && self.loop_entries == 1
                     && self.rotates_to(if to_inside { to } else { also }))))
     }
+    fn reaches_in_loop_without(
+        &self,
+        header: BlockId,
+        start: BlockId,
+        goal: BlockId,
+        added: &[(BlockId, BlockId)],
+    ) -> Result<bool, BadAlloc> {
+        if start == goal {
+            return Ok(true);
+        }
+        let cfg = &self.c.cfg;
+        let mut seen = Vec::new();
+        let mut stack = Vec::new();
+        crate::compat::cpp_try!(vector::push(&mut seen, start));
+        crate::compat::cpp_try!(vector::push(&mut stack, start));
+        while let Some(x) = stack.pop() {
+            for &y in cfg.succ.row_slice(x) {
+                if y == header || !self.in_found_loop(y) {
+                    continue;
+                }
+                if y == goal {
+                    return Ok(true);
+                }
+                if !seen.contains(&y) {
+                    crate::compat::cpp_try!(vector::push(&mut seen, y));
+                    crate::compat::cpp_try!(vector::push(&mut stack, y));
+                }
+            }
+            for &(from, to) in added {
+                if from == x && to != header && self.in_found_loop(to) {
+                    if to == goal {
+                        return Ok(true);
+                    }
+                    if !seen.contains(&to) {
+                        crate::compat::cpp_try!(vector::push(&mut seen, to));
+                        crate::compat::cpp_try!(vector::push(&mut stack, to));
+                    }
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    fn keeps_switch_loop_edge(
+        &mut self,
+        s: BlockId,
+        from: BlockId,
+        to: BlockId,
+        switch_loop: bool,
+        can_apply: bool,
+        added: &mut Vec<(BlockId, BlockId)>,
+    ) -> Result<bool, BadAlloc> {
+        if crate::compat::cpp_try!(self.keeps_loop_entry(s, from, to, kNoId, false)) {
+            if switch_loop
+                && can_apply
+                && to != s
+                && self.in_found_loop(from)
+                && self.in_found_loop(to)
+            {
+                crate::compat::cpp_try!(vector::push(added, (from, to)));
+            }
+            return Ok(true);
+        }
+        if !switch_loop
+            || !can_apply
+            || to == s
+            || !self.in_found_loop(from)
+            || !self.in_found_loop(to)
+            || crate::compat::cpp_try!(self.reaches_in_loop_without(s, to, from, added))
+        {
+            return Ok(false);
+        }
+        crate::compat::cpp_try!(vector::push(added, (from, to)));
+        Ok(true)
+    }
+
     pub(super) fn keep_loop_entries<F>(
         &mut self,
         s: BlockId,
@@ -618,11 +699,28 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         }
         rotates =
             rotates && entering == self.loop_entries && (into == kNoId || self.rotates_to(into));
+        let switch_loop = !rotates
+            && self.loop_size <= kSwitchLoopBlocks
+            && self
+                .body()
+                .blocks
+                .get(s as usize)
+                .and_then(|blk| self.body().instructions.get(blk.last as usize))
+                .is_some_and(|inst| inst.op == Opcode::Switch);
+        let mut added = Vec::new();
         let mut kept = 0;
         for k in 0..redirects.len() {
             let r = redirects[k];
+            let can_apply = !switch_loop || crate::compat::cpp_try!(applies(self, r.0, r.1));
             if (rotates && !self.in_found_loop(r.0))
-                || crate::compat::cpp_try!(self.keeps_loop_entry(s, r.0, r.1, kNoId, false))
+                || crate::compat::cpp_try!(self.keeps_switch_loop_edge(
+                    s,
+                    r.0,
+                    r.1,
+                    switch_loop,
+                    can_apply,
+                    &mut added,
+                ))
             {
                 redirects[kept] = r;
                 kept += 1;
@@ -632,10 +730,17 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         if let Some((pairs, targets)) = merges {
             let mut kept = 0;
             for m in 0..pairs.len() {
+                let can_apply =
+                    !switch_loop || crate::compat::cpp_try!(applies(self, kNoId, targets[m]));
                 if rotates
-                    || crate::compat::cpp_try!(
-                        self.keeps_loop_entry(s, pairs[m].1, targets[m], kNoId, false)
-                    )
+                    || crate::compat::cpp_try!(self.keeps_switch_loop_edge(
+                        s,
+                        pairs[m].1,
+                        targets[m],
+                        switch_loop,
+                        can_apply,
+                        &mut added,
+                    ))
                 {
                     pairs[kept] = pairs[m];
                     targets[kept] = targets[m];

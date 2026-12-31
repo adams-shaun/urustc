@@ -4,6 +4,9 @@
 use super::*;
 use crate::passes_h::{FunctionContext, PassFunction};
 
+const kMinSnapshotBytes: u64 = 512;
+const kMaxSnapshotBytes: u64 = 1 << 30;
+
 #[derive(Clone, Copy, Default)]
 struct Snapshot {
     first: Option<(BlockId, InstId)>,
@@ -100,7 +103,7 @@ fn census(body: &FunctionBody) -> Result<Vec<Snapshot>, BadAlloc> {
                     Ok::<_, BadAlloc>(())
                 })?;
             }
-            if long_copy(body, inst, 512, 3072) {
+            if long_copy(body, inst, kMinSnapshotBytes, kMaxSnapshotBytes) {
                 match (slot_of(body, inst.ops[0]), slot_of(body, inst.ops[1])) {
                     (None, Some(to)) => slots[to as usize].first = Some((block, at)),
                     (Some(from), None) => slots[from as usize].last = Some((block, at)),
@@ -122,16 +125,22 @@ fn clean_path(body: &FunctionBody, mut at: InstId, end: InstId) -> bool {
         if inst.flags & IF_VOLATILE.0 != 0
             || !matches!(
                 inst.op,
-                Opcode::Load
+                Opcode::Const
+                    | Opcode::Copy
+                    | Opcode::Phi
+                    | Opcode::Load
+                    | Opcode::Unary
                     | Opcode::Convert
                     | Opcode::Compare
                     | Opcode::Binary
+                    | Opcode::Select
                     | Opcode::Index
                     | Opcode::Addr
                     | Opcode::EhCleanup
                     | Opcode::EhEnd
                     | Opcode::Branch
                     | Opcode::Jump
+                    | Opcode::Switch
             )
         {
             return false;
@@ -142,19 +151,46 @@ fn clean_path(body: &FunctionBody, mut at: InstId, end: InstId) -> bool {
 }
 
 pub fn has_snapshot_slot(body: &FunctionBody) -> bool {
-    body.slots
-        .iter()
-        .any(|slot| slot.r#type.is_object() && (512..3072).contains(&storage_bytes(slot.r#type)))
+    body.slots.iter().any(|slot| {
+        slot.r#type.is_object()
+            && (kMinSnapshotBytes..kMaxSnapshotBytes).contains(&storage_bytes(slot.r#type))
+    })
 }
 
-/// Whether block `b` is reached from `a` alone.
-fn checked_edge(c: &mut FunctionContext, a: BlockId, b: BlockId) -> Result<bool, BadAlloc> {
+/// Whether block `b` is reached from `a` alone along a clean single-entry path.
+fn checked_path(
+    c: &mut FunctionContext,
+    a: BlockId,
+    after_save: InstId,
+    b: BlockId,
+    emit: InstId,
+) -> Result<bool, BadAlloc> {
+    if a == b {
+        return Ok(clean_path(&c.body, after_save, emit));
+    }
     c.ensure_cfg()?;
-    Ok(b != c.body.layout[0]
-        && c.cfg.pred.row_slice(b) == [a]
-        && c.cfg.reachable(a)
-        && c.cfg.flags[b as usize] & (BF_HANDLER | BF_ADDRESS) == 0
-        && c.cfg.dominates(a, b))
+    if !c.cfg.reachable(a) || !clean_path(&c.body, after_save, kNoId) {
+        return Ok(false);
+    }
+    let entry = c.body.layout[0];
+    let mut cur = b;
+    for step in 0..4 {
+        if cur == entry || c.cfg.flags[cur as usize] & (BF_HANDLER | BF_ADDRESS) != 0 {
+            return Ok(false);
+        }
+        let &[pred] = c.cfg.pred.row_slice(cur) else {
+            return Ok(false);
+        };
+        let end = if step == 0 { emit } else { kNoId };
+        if !clean_path(&c.body, c.body.blocks[cur as usize].first, end) {
+            return Ok(false);
+        }
+        if pred == a {
+            return Ok(c.cfg.dominates(a, b));
+        }
+        cur = pred;
+    }
+    Ok(false)
 }
 
 fn run(c: &mut FunctionContext) -> Result<bool, BadAlloc> {
@@ -176,16 +212,7 @@ fn run(c: &mut FunctionContext) -> Result<bool, BadAlloc> {
         {
             continue;
         }
-        let forwarded = match a == b {
-            true => clean_path(&c.body, first.next, emit),
-            false => {
-                checked_edge(c, a, b)? && {
-                    clean_path(&c.body, first.next, kNoId)
-                        && clean_path(&c.body, c.body.blocks[b as usize].first, emit)
-                }
-            }
-        };
-        if !forwarded {
+        if !checked_path(c, a, first.next, b, emit)? {
             continue;
         }
         let body = &mut *c.body;

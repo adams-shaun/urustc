@@ -245,7 +245,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 }
             };
 
-            if self.literal_only {
+            if self.literal_only && !switching {
                 // A loop header's first test belongs to rotation, which
                 // keeps the shape the loop passes read.
                 if self.heads_a_loop(s) {
@@ -255,6 +255,8 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             let mut redirects = Vec::new();
             let mut merges = Vec::new();
             let mut merge_targets = Vec::new();
+            let mut direct_literals = Vec::new();
+            let mut merge_cloned = 0u32;
             let mut cases = false;
             for pi in preds_begin..preds_end {
                 let body = self.body();
@@ -307,6 +309,18 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                     crate::compat::cpp_try!(vector::push(&mut redirects, (p, outcome),));
                     continue;
                 }
+                if switching
+                    && x_phi != kNoId
+                    && let Some(c) = Self::constant_input(self.body(), narrowed, v)
+                {
+                    let mut one = ValueSet::default();
+                    one.add(c & ones(qbits), c & ones(qbits));
+                    let o = decide(one);
+                    if o != kNoId && o != s {
+                        crate::compat::cpp_try!(vector::push(&mut direct_literals, (p, o)));
+                    }
+                    continue;
+                }
                 if !switching
                     && !shared
                     && phis == 0
@@ -326,37 +340,22 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 if x_phi == kNoId {
                     continue;
                 }
-                if !crate::compat::cpp_try!(self.mergeable(p, s, v, &mut local_defs)) {
-                    continue;
+                crate::compat::cpp_try!(self.collect_merge_edges(
+                    (p, s, v),
+                    (switching, qbits, &mut merge_cloned),
+                    &decide,
+                    &mut local_defs,
+                    &mut merges,
+                    &mut merge_targets,
+                ));
+            }
+            if !merges.is_empty() && !direct_literals.is_empty() {
+                for &edge in &direct_literals {
+                    crate::compat::cpp_try!(vector::push(&mut redirects, edge));
                 }
-                let body = self.body();
-                let cfg = &self.c.cfg;
-                let vphi = body.instructions[body.temps[v.index as usize].def as usize];
-                let q_begin = cfg.pred.offsets()[p as usize];
-                let q_end = cfg.pred.offsets()[(p + 1) as usize];
-                for qi in q_begin..q_end {
-                    let q = self.c.cfg.pred.targets()[qi as usize];
-                    if q == p || q == s || self.c.cfg.flags[q as usize] & BF_HANDLER != 0 {
-                        continue;
-                    }
-                    let qv = phi_incoming(self.body(), &vphi, q);
-                    let mut qc = EMPTY;
-                    let mut o = crate::compat::cpp_try!(
-                        self.compare_path_outcome(q, p, qv, qbits, &decide)
-                    );
-                    if o == kNoId
-                        && literal_constant(self.body(), qv, &mut qc)
-                        && qc.kind == ValueKind::Integer
-                    {
-                        let mut one = ValueSet::default();
-                        one.add(qc.bits.low & ones(qbits), qc.bits.low & ones(qbits));
-                        o = decide(one);
-                    }
-                    if o != kNoId {
-                        crate::compat::cpp_try!(vector::push(&mut merges, (p, q)));
-                        crate::compat::cpp_try!(vector::push(&mut merge_targets, o));
-                    }
-                }
+            }
+            if switching && copied != 0 && (redirects.len() as u32) * copied > kCloneBudget {
+                redirects.truncate((kCloneBudget / copied) as usize);
             }
             crate::compat::cpp_try!(self.keep_loop_entries(
                 s,
@@ -978,6 +977,223 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             .then_some((tag, inst.ops[0]))
     }
 
+    #[allow(clippy::type_complexity)]
+    fn switch_selector_candidate(
+        &mut self,
+        s: BlockId,
+        block_first: InstId,
+        first: InstId,
+        last: InstId,
+        phis: u32,
+    ) -> Result<
+        Option<(
+            Value,
+            u32,
+            Vec<(BlockId, ValueSet)>,
+            u32,
+            InstId,
+            Option<Field>,
+        )>,
+        BadAlloc,
+    > {
+        let body = &*self.c.body;
+        let cfg = &self.c.cfg;
+        let instructions = body.instructions.as_slice();
+        let temps = body.temps.as_slice();
+        let term = &instructions[last as usize];
+        if self.c.level < 2
+            || term.extra_count / 2 > kThreadCases
+            || phis > kSwitchThreadPhis
+            || cfg.pred_count(s) > kSwitchThreadPreds
+            || !term.ops[0].is(ValueKind::Temp)
+        {
+            return Ok(None);
+        }
+        let sel_bits = temps
+            .get(term.ops[0].index as usize)
+            .map_or(0, |t| value_bits(t.r#type));
+        if sel_bits == 0 {
+            return Ok(None);
+        }
+        let mut chain = [kNoId; 3];
+        let mut steps = 0usize;
+        let mut selector_only = true;
+        let mut copyable = true;
+        let mut i = first;
+        while i != last {
+            let Some(inst) = instructions.get(i as usize) else {
+                return Ok(None);
+            };
+            if steps == 3 {
+                return Ok(None);
+            }
+            chain[steps] = i;
+            let single_use =
+                inst.result != kNoId && self.c.uses.get(inst.result as usize).copied() == Some(1);
+            let selector_op = match inst.op {
+                Opcode::Copy => value_bits(inst.r#type) != 0 && inst.ops[0].is(ValueKind::Temp),
+                Opcode::Convert => {
+                    matches!(
+                        ConvertOp(inst.sub),
+                        ConvertOp::ZExt | ConvertOp::SExt | ConvertOp::Trunc
+                    ) && value_bits(convert_source_type(inst)) != 0
+                        && value_bits(inst.r#type) != 0
+                        && inst.ops[0].is(ValueKind::Temp)
+                }
+                Opcode::Binary => {
+                    matches!(
+                        BinaryOp(inst.sub),
+                        BinaryOp::Add | BinaryOp::Sub | BinaryOp::UShr
+                    ) && inst.r#type.is_integer()
+                        && value_bits(inst.r#type) != 0
+                        && inst.ops[0].is(ValueKind::Temp)
+                        && inst.ops[1].is(ValueKind::Integer)
+                }
+                _ => false,
+            };
+            selector_only = selector_only && single_use && selector_op;
+            copyable = copyable
+                && steps < kCopyWork as usize
+                && inst.op != Opcode::Call
+                && inst.op != Opcode::Phi
+                && !is_eh_instruction(inst.op)
+                && !is_stack_instruction(inst.op)
+                && inst.op != Opcode::VaStart
+                && inst.op != Opcode::VaArg
+                && inst.op != Opcode::AtomicLoad
+                && inst.op != Opcode::AtomicStore
+                && inst.op != Opcode::AtomicAddFetch
+                && inst.op != Opcode::AtomicExchange
+                && inst.op != Opcode::AtomicCompareExchange
+                && inst.flags & IF_VOLATILE.0 == 0;
+            steps += 1;
+            i = inst.next;
+        }
+        if steps > 0 && selector_only {
+            for k in 0..steps {
+                let expected = if k + 1 < steps {
+                    instructions[chain[k + 1] as usize].ops[0]
+                } else {
+                    term.ops[0]
+                };
+                if expected != Value::temp(instructions[chain[k] as usize].result) {
+                    selector_only = false;
+                    break;
+                }
+            }
+        }
+        let mut copied = 0u32;
+        if steps > 0 && !selector_only {
+            let is_loop = cfg
+                .pred
+                .row_slice(s)
+                .iter()
+                .any(|&p| p == s || (cfg.reachable(p) && cfg.dominates(s, p)));
+            let defined_in_s = chain[..steps]
+                .iter()
+                .any(|&id| Value::temp(instructions[id as usize].result) == term.ops[0]);
+            if !copyable || is_loop || defined_in_s {
+                return Ok(None);
+            }
+            copied = steps as u32;
+        }
+        let mut targets = Vec::new();
+        crate::compat::cpp_try!(for_each_successor_const(body, term, |b| {
+            vector::push(&mut targets, b)
+        }));
+        crate::compat::sort::sort(&mut targets, |a, b| a < b);
+        targets.dedup();
+        let mut arms = Vec::new();
+        {
+            let values = crate::compat::cpp_try!(switch_values_in(
+                &self.switch_values,
+                self.counted,
+                self.edits,
+                term,
+                last,
+                sel_bits,
+                &body.operands,
+                &body.literals,
+            ));
+            for target in targets {
+                crate::compat::cpp_try!(vector::push(&mut arms, (target, values.to(target))));
+            }
+        }
+        let mut x = term.ops[0];
+        let mut qbits = sel_bits;
+        let mut narrowed = kNoId;
+        let mut field = None;
+        if copied == 0 && steps > 0 {
+            let mut rem = steps;
+            while rem > 0 {
+                let inst = &instructions[chain[rem - 1] as usize];
+                match inst.op {
+                    Opcode::Copy => {
+                        let Some(src) = temps.get(inst.ops[0].index as usize) else {
+                            return Ok(None);
+                        };
+                        if value_bits(src.r#type) != qbits
+                            || (self.c.level < 3 && src.r#type != inst.r#type)
+                        {
+                            break;
+                        }
+                        x = inst.ops[0];
+                        rem -= 1;
+                    }
+                    Opcode::Binary
+                        if matches!(BinaryOp(inst.sub), BinaryOp::Add | BinaryOp::Sub) =>
+                    {
+                        let Some(lit) = body.literals.get(inst.ops[1].index as usize) else {
+                            return Ok(None);
+                        };
+                        let delta = (if BinaryOp(inst.sub) == BinaryOp::Add {
+                            lit.low
+                        } else {
+                            0u64.wrapping_sub(lit.low)
+                        }) & ones(qbits);
+                        for (_, set) in &mut arms {
+                            *set = shifted(*set, 0u64.wrapping_sub(delta), qbits);
+                        }
+                        x = inst.ops[0];
+                        rem -= 1;
+                    }
+                    Opcode::Convert
+                        if matches!(ConvertOp(inst.sub), ConvertOp::ZExt | ConvertOp::SExt) =>
+                    {
+                        let src_ty = convert_source_type(inst);
+                        let from = value_bits(src_ty);
+                        if !src_ty.is_integer()
+                            || !inst.r#type.is_integer()
+                            || from == 0
+                            || from >= qbits
+                        {
+                            return Ok(None);
+                        }
+                        let sign = ConvertOp(inst.sub) == ConvertOp::SExt;
+                        for (_, set) in &mut arms {
+                            *set = unextended(*set, from, qbits, sign);
+                        }
+                        qbits = from;
+                        x = inst.ops[0];
+                        rem -= 1;
+                    }
+                    _ => break,
+                }
+            }
+            if rem > 0 {
+                if !self.literal_only || rem > 2 {
+                    return Ok(None);
+                }
+                let Some(tag) = word_fields::tested_word(body, block_first, (x, qbits), rem as u32)
+                else {
+                    return Ok(None);
+                };
+                (x, narrowed, field) = tag;
+            }
+        }
+        Ok(Some((x, qbits, arms, copied, narrowed, field)))
+    }
+
     fn compare_candidate(&mut self, s: BlockId) -> Result<Option<CompareCandidate>, BadAlloc> {
         let body = &*self.c.body;
         let cfg = &self.c.cfg;
@@ -998,6 +1214,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         ) else {
             return Ok(None);
         };
+        let block_first = block.first;
         let mut phis = 0;
         while first != last
             && let Some(inst) = instructions.get(first as usize)
@@ -1008,13 +1225,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             first = inst.next;
             phis += 1;
         }
-        let switching = term.op == Opcode::Switch
-            && first == last
-            && self.c.level >= 2
-            && term.ops[0].is(ValueKind::Temp)
-            && temps
-                .get(term.ops[0].index as usize)
-                .is_some_and(|t| value_bits(t.r#type) != 0);
+        let switching = term.op == Opcode::Switch;
         let mut arms = Vec::new();
         let mut tail = last;
         let mut copied = 0;
@@ -1026,32 +1237,20 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         let mut pair_rhs = Value::none();
         let mut pair_ty = Type::scalar(TypeKind::Void);
         let mut pair_pred = ComparePredicate::Eq;
+        let (mut narrowed, mut field) = (kNoId, None);
         if switching {
-            x = term.ops[0];
-            qbits = temps
-                .get(x.index as usize)
-                .map_or(0, |t| value_bits(t.r#type));
+            let Some(sw) = crate::compat::cpp_try!(self.switch_selector_candidate(
+                s,
+                block_first,
+                first,
+                last,
+                phis
+            )) else {
+                return Ok(None);
+            };
+            (x, qbits, arms, copied, narrowed, field) = sw;
             cresult = kNoId;
             query = ValueSet::default();
-            let mut targets = Vec::new();
-            crate::compat::cpp_try!(for_each_successor_const(body, term, |b| {
-                vector::push(&mut targets, b)
-            }));
-            crate::compat::sort::sort(&mut targets, |a, b| a < b);
-            targets.dedup();
-            let values = crate::compat::cpp_try!(switch_values_in(
-                &self.switch_values,
-                self.counted,
-                self.edits,
-                term,
-                last,
-                qbits,
-                &body.operands,
-                &body.literals,
-            ));
-            for target in targets {
-                crate::compat::cpp_try!(vector::push(&mut arms, (target, values.to(target)),));
-            }
         } else {
             if term.op != Opcode::Branch
                 || term.ops[1].index == term.ops[2].index
@@ -1175,22 +1374,25 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 query = admitted(pred, kc.bits.low, qbits);
             }
         }
+        let body = &*self.c.body;
+        let cfg = &self.c.cfg;
+        let instructions = body.instructions.as_slice();
+        let term = &instructions[last as usize];
         if !switching && self.c.level >= 3 && copied != 0 {
-            x = self.tested_copy(x, block.first, tail);
+            x = self.tested_copy(x, block_first, tail);
         }
-        let x_more = self.ask_the_phi((block.first, copied), &mut x, &mut pair_rhs, &mut pair_pred);
+        let x_more = self.ask_the_phi((block_first, copied), &mut x, &mut pair_rhs, &mut pair_pred);
         // The pass over constant inputs looks at the word that holds the tag.
-        let (mut narrowed, mut field) = (kNoId, None);
         if self.literal_only
             && !switching
             && pair_rhs.is(ValueKind::None)
-            && let Some(tag) = word_fields::tested_word(body, block.first, (x, qbits), copied)
+            && let Some(tag) = word_fields::tested_word(body, block_first, (x, qbits), copied)
         {
             (x, narrowed, field) = tag;
         }
         let on_true = if switching { kNoId } else { term.ops[1].index };
         let on_false = if switching { kNoId } else { term.ops[2].index };
-        let Some((x_phi, pair_phi)) = Self::compared_phis(instructions, block.first, x, pair_rhs)
+        let Some((x_phi, pair_phi)) = Self::compared_phis(instructions, block_first, x, pair_rhs)
         else {
             return Ok(None);
         };
@@ -1335,18 +1537,68 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             )
         })
     }
+    fn collect_merge_edges(
+        &mut self,
+        (p, s, v): (BlockId, BlockId, Value),
+        (switching, qbits, merge_cloned): (bool, u32, &mut u32),
+        decide: &impl Fn(ValueSet) -> BlockId,
+        local_defs: &mut Vec<u8>,
+        merges: &mut Vec<(BlockId, BlockId)>,
+        merge_targets: &mut Vec<BlockId>,
+    ) -> Result<(), BadAlloc> {
+        let Some(plain) = crate::compat::cpp_try!(self.mergeable(p, s, v, local_defs)) else {
+            return Ok(());
+        };
+        if switching && plain > kCopyWork {
+            return Ok(());
+        }
+        let body = self.body();
+        let cfg = &self.c.cfg;
+        let vphi = body.instructions[body.temps[v.index as usize].def as usize];
+        let q_begin = cfg.pred.offsets()[p as usize];
+        let q_end = cfg.pred.offsets()[(p + 1) as usize];
+        for qi in q_begin..q_end {
+            if switching
+                && (merges.len() >= kSwitchMergeEdges || *merge_cloned + plain > kCloneBudget)
+            {
+                break;
+            }
+            let q = self.c.cfg.pred.targets()[qi as usize];
+            if q == p || q == s || self.c.cfg.flags[q as usize] & BF_HANDLER != 0 {
+                continue;
+            }
+            let qv = phi_incoming(self.body(), &vphi, q);
+            let mut qc = EMPTY;
+            let mut o = crate::compat::cpp_try!(self.compare_path_outcome(q, p, qv, qbits, decide));
+            if o == kNoId
+                && literal_constant(self.body(), qv, &mut qc)
+                && qc.kind == ValueKind::Integer
+            {
+                let mut one = ValueSet::default();
+                one.add(qc.bits.low & ones(qbits), qc.bits.low & ones(qbits));
+                o = decide(one);
+            }
+            if o != kNoId && (!switching || o != s) {
+                crate::compat::cpp_try!(vector::push(merges, (p, q)));
+                crate::compat::cpp_try!(vector::push(merge_targets, o));
+                *merge_cloned = merge_cloned.wrapping_add(plain);
+            }
+        }
+        Ok(())
+    }
+
     fn mergeable(
         &self,
         p: BlockId,
         s: BlockId,
         v: Value,
         local_defs: &mut Vec<u8>,
-    ) -> Result<bool, BadAlloc> {
+    ) -> Result<Option<u32>, BadAlloc> {
         let body = self.body();
         let cfg = &self.c.cfg;
         let params = body.parameter_count;
         if !v.is(ValueKind::Temp) || v.index < params || p == s {
-            return Ok(false);
+            return Ok(None);
         }
         IndexSpace::with3(
             cfg.block_count as usize,
@@ -1356,7 +1608,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 let (Some(p_idx), Some(s_idx), Some(vt)) =
                     (blks.get(p), blks.get(s), tmps.get(v.index))
                 else {
-                    return Ok(false);
+                    return Ok(None);
                 };
                 let flags = blks.slice(&cfg.flags);
                 let preds = cfg.pred.bind(blks, blks);
@@ -1364,30 +1616,30 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                     || preds.row_len(p_idx) < 2
                     || preds.row_len(s_idx) < 2
                 {
-                    return Ok(false);
+                    return Ok(None);
                 }
                 let blocks = blks.slice(&body.blocks);
                 let instructions = insts.slice(&body.instructions);
                 let temps = tmps.slice(&body.temps);
                 let Some(vd) = insts.next_link(temps[vt].def) else {
-                    return Ok(false);
+                    return Ok(None);
                 };
                 if instructions[vd].op != Opcode::Phi {
-                    return Ok(false);
+                    return Ok(None);
                 }
                 let Some(last_idx) = insts.next_link(blocks[p_idx].last) else {
-                    return Ok(false);
+                    return Ok(None);
                 };
                 let last_inst = &instructions[last_idx];
                 if last_inst.op != Opcode::Jump || last_inst.ops[0].index != s {
-                    return Ok(false);
+                    return Ok(None);
                 }
                 let last = last_idx.raw();
                 // A split can invalidate the instruction-to-block map. Only p's
                 // results matter here, so mark them while checking the copy.
                 vector::assign(local_defs, body.temps.len(), 0)?;
                 let mut defines_phi = false;
-                let mut plain = 0;
+                let mut plain = 0u32;
                 let mut i = blocks[p_idx].first;
                 while i != last
                     && let Some(idx) = insts.next_link(i)
@@ -1415,12 +1667,12 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                         || inst.op == Opcode::AtomicCompareExchange
                         || inst.flags & IF_VOLATILE.0 != 0
                     {
-                        return Ok(false);
+                        return Ok(None);
                     }
                     i = inst.next;
                 }
                 if !defines_phi {
-                    return Ok(false);
+                    return Ok(None);
                 }
                 let defined_here = |u: Value| {
                     u.is(ValueKind::Temp) && local_defs.get(u.index as usize) == Some(&1)
@@ -1437,7 +1689,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                     while let Some(idx) = insts.next_link(i) {
                         let inst = &instructions[idx];
                         if inst.ops.iter().copied().any(defined_here) {
-                            return Ok(false);
+                            return Ok(None);
                         }
                         if inst.extra_count != 0 {
                             let start = inst.extra_first as usize;
@@ -1454,14 +1706,14 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                                     extra.iter().copied().any(defined_here)
                                 };
                                 if external {
-                                    return Ok(false);
-                                }
+                                    return Ok(None);
+                                };
                             }
                         }
                         i = inst.next;
                     }
                 }
-                Ok(true)
+                Ok(Some(plain))
             },
         )
     }
@@ -1665,7 +1917,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             i = body.blocks[s as usize].first;
             while i != kNoId {
                 let mut inst = body.instructions[i as usize];
-                if inst.op == Opcode::Branch || inst.op == Opcode::Jump {
+                if matches!(inst.op, Opcode::Branch | Opcode::Jump | Opcode::Switch) {
                     break;
                 }
                 if i == skip {
@@ -2039,7 +2291,10 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             phi_count += 1;
             pi = body.instructions[pi as usize].next;
         }
-        let mut computing = cfg.pred_count(s) == 2 && phi_count <= 2;
+        let mut computing = body.instructions[body.blocks[s as usize].last as usize].op
+            != Opcode::Switch
+            && cfg.pred_count(s) == 2
+            && phi_count <= 2;
         let head = cfg.idom[s as usize];
         if computing {
             for &p in cfg.pred.row_slice(s) {
@@ -2093,6 +2348,8 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             }
             i = body.instructions[i as usize].next;
         }
+        let allow_self_phis = !private_arm
+            && body.instructions[body.blocks[s as usize].last as usize].op == Opcode::Switch;
         let mut uses = Vec::new();
         let scan_ok = crate::compat::cpp_try!(Self::scan_phi_uses(
             body,
@@ -2100,7 +2357,8 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             s,
             &phis,
             &mut uses,
-            join_inputs
+            join_inputs,
+            allow_self_phis,
         ));
         if !scan_ok {
             return Ok(false);
@@ -2108,6 +2366,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         self.demoted += 1;
         let (edge, split) =
             crate::compat::cpp_try!(Self::split_incoming_edges(body, cfg, s, redirects));
+        let mut slots = Vec::new();
         for &i in &phis {
             let phi = body.instructions[i as usize];
             let slot = body.slots.len() as SlotId;
@@ -2121,6 +2380,12 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                     r#type: phi.r#type,
                 },
             ));
+            crate::compat::cpp_try!(vector::push(&mut slots, slot));
+        }
+        let mut deferred_stores = Vec::new();
+        for (phi_idx, &i) in phis.iter().enumerate() {
+            let phi = body.instructions[i as usize];
+            let slot = slots[phi_idx];
             let mut k = 0;
             while k + 1 < phi.extra_count {
                 let from = body.operands[(phi.extra_first + k) as usize].index;
@@ -2130,15 +2395,42 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                         at = e.1;
                     }
                 }
-                let mut store = make_instruction(Opcode::Store, phi.r#type);
-                store.ops[0] = body.operands[(phi.extra_first + k + 1) as usize];
-                store.ops[1] = Value::slot(slot);
-                store.location = phi.location;
-                let id = crate::compat::cpp_try!(append_instruction(&mut *body, store));
-                let before = previous_in_block(body, at, body.blocks[at as usize].last);
-                insert_after(body, at, before, id);
+                let mut val = body.operands[(phi.extra_first + k + 1) as usize];
+                if allow_self_phis
+                    && val.is(ValueKind::Temp)
+                    && let Some(src_idx) = phis
+                        .iter()
+                        .position(|&pid| body.instructions[pid as usize].result == val.index)
+                {
+                    let mut load = make_instruction(Opcode::Load, phi.r#type);
+                    load.ops[0] = Value::slot(slots[src_idx]);
+                    load.location = phi.location;
+                    let lid = crate::compat::cpp_try!(append_instruction(&mut *body, load));
+                    let res = crate::compat::cpp_try!(append_temp(body, phi.r#type, lid));
+                    body.instructions[lid as usize].result = res;
+                    let before = previous_in_block(body, at, body.blocks[at as usize].last);
+                    insert_after(body, at, before, lid);
+                    val = Value::temp(res);
+                }
+                crate::compat::cpp_try!(vector::push(
+                    &mut deferred_stores,
+                    (at, slot, phi.r#type, val, phi.location),
+                ));
                 k += 2;
             }
+        }
+        for (at, slot, ty, val, location) in deferred_stores {
+            let mut store = make_instruction(Opcode::Store, ty);
+            store.ops[0] = val;
+            store.ops[1] = Value::slot(slot);
+            store.location = location;
+            let id = crate::compat::cpp_try!(append_instruction(&mut *body, store));
+            let before = previous_in_block(body, at, body.blocks[at as usize].last);
+            insert_after(body, at, before, id);
+        }
+        for (phi_idx, &i) in phis.iter().enumerate() {
+            let phi = body.instructions[i as usize];
+            let slot = slots[phi_idx];
             for u in &uses {
                 let user = body.instructions[u.inst as usize];
                 let operand = if u.position < 3 {
@@ -2191,6 +2483,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         phis: &[InstId],
         uses: &mut Vec<PhiUse>,
         join_inputs: bool,
+        allow_self_phis: bool,
     ) -> Result<bool, BadAlloc> {
         let scan_ok = crate::compat::cpp_try!(IndexSpace::with3(
             cfg.block_count as usize,
@@ -2212,15 +2505,17 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                     let def = temps[vt].def;
                     def != kNoId && phis.contains(&def)
                 };
-                for &phi_id in phis {
-                    if let Some(idx) = insts.next_link(phi_id) {
-                        let phi = &instructions[idx];
-                        let start = phi.extra_first as usize;
-                        let end = start + (phi.extra_count & !1) as usize;
-                        if let Some(extra) = operands.get(start..end) {
-                            for pair in extra.as_chunks::<2>().0 {
-                                if of_s(pair[1]) {
-                                    return Ok(false);
+                if !allow_self_phis {
+                    for &phi_id in phis {
+                        if let Some(idx) = insts.next_link(phi_id) {
+                            let phi = &instructions[idx];
+                            let start = phi.extra_first as usize;
+                            let end = start + (phi.extra_count & !1) as usize;
+                            if let Some(extra) = operands.get(start..end) {
+                                for pair in extra.as_chunks::<2>().0 {
+                                    if of_s(pair[1]) {
+                                        return Ok(false);
+                                    }
                                 }
                             }
                         }
@@ -2262,14 +2557,21 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                                         {
                                             if of_s(pair[1]) {
                                                 let from = pair[0].index;
+                                                let from_handler = blks
+                                                    .get(from)
+                                                    .is_some_and(|fi| flags[fi] & BF_HANDLER != 0);
+                                                if b_raw == s && allow_self_phis {
+                                                    if from_handler {
+                                                        ok = false;
+                                                    }
+                                                    continue;
+                                                }
                                                 // When bypassing to a phi-free arm, this
                                                 // edge still leaves the original join;
                                                 // otherwise the bypass reloads the slot.
                                                 if (from == s && !join_inputs)
                                                     || b_raw == s
-                                                    || blks.get(from).is_some_and(|fi| {
-                                                        flags[fi] & BF_HANDLER != 0
-                                                    })
+                                                    || from_handler
                                                 {
                                                     ok = false;
                                                 }

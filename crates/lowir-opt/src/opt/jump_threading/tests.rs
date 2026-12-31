@@ -574,3 +574,241 @@ function @first(%n : i64, %i : i64) -> i64 {
         assert!(result.contains("call void @invalid"), "{case}\n{result}");
     }
 }
+
+#[test]
+fn thread_state_machine_switch_backedges_and_preserve_reducibility() {
+    use super::body_of;
+    use crate::loops_cpp::find_loops;
+    use crate::loops_h::LoopForest;
+
+    let source = r#"
+function @run_step(%ops : ptr, %n : i64, %init : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    jump ^header
+  block ^header:
+    %state = phi u8 [^entry: 0, ^arm0: 1, ^latch: %next_state]
+    %pc = phi i64 [^entry: 0, ^arm0: %pc0, ^latch: %next_pc]
+    %acc = phi i64 [^entry: %init, ^arm0: %acc0, ^latch: %next_acc]
+    %ext = convert zext u32 u8 %state
+    switch %ext, ^done, 0:^arm0, 1:^arm1, 2:^arm2, 3:^done
+  block ^arm0:
+    %acc0 = binary add i64 %acc, 11
+    %pc0 = binary add i64 %pc, 1
+    jump ^header
+  block ^arm1:
+    %acc1 = binary mul i64 %acc, 3
+    %more1 = cmp ult i64 %pc, %n
+    branch %more1, ^arm1_step, ^arm1_dyn
+  block ^arm1_step:
+    %s1 = binary add u8 %state, 1
+    jump ^latch
+  block ^arm1_dyn:
+    %op_ptr = index u8 %ops, %pc
+    %dyn = load u8 %op_ptr
+    %pc1 = binary add i64 %pc, 1
+    jump ^latch
+  block ^arm2:
+    %acc2 = binary xor i64 %acc, 7
+    %pc2 = binary add i64 %pc, 1
+    %keep2 = cmp ult i64 %pc2, %n
+    branch %keep2, ^arm2_stay, ^arm2_exit
+  block ^arm2_stay:
+    %acc_stay = binary add i64 %acc2, 1
+    jump ^latch
+  block ^arm2_exit:
+    jump ^latch
+  block ^latch:
+    %next_state = phi u8 [^arm1_step: %s1, ^arm1_dyn: %dyn, ^arm2_stay: 2, ^arm2_exit: 3]
+    %next_pc = phi i64 [^arm1_step: %pc, ^arm1_dyn: %pc1, ^arm2_stay: %pc2, ^arm2_exit: %pc2]
+    %next_acc = phi i64 [^arm1_step: %acc1, ^arm1_dyn: %acc1, ^arm2_stay: %acc_stay, ^arm2_exit: %acc2]
+    jump ^header
+  block ^done:
+    return i64 %acc
+}
+
+function @ping_pong_with_dyn(%ops : ptr, %cond : i1, %init : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    jump ^header
+  block ^header:
+    %state = phi u8 [^entry: 0, ^arm0: 1, ^arm1_back: 0, ^arm1_dyn: %dyn]
+    %acc = phi i64 [^entry: %init, ^arm0: %a0, ^arm1_back: %a1, ^arm1_dyn: %a1]
+    switch %state, ^done, 0:^arm0, 1:^arm1, 2:^done
+  block ^arm0:
+    %a0 = binary add i64 %acc, 5
+    jump ^header
+  block ^arm1:
+    %a1 = binary mul i64 %acc, 3
+    branch %cond, ^arm1_back, ^arm1_dyn
+  block ^arm1_back:
+    jump ^header
+  block ^arm1_dyn:
+    %dyn = load u8 %ops
+    jump ^header
+  block ^done:
+    return i64 %acc
+}
+
+function @swap_phis_across_switch(%ops : ptr, %cond : i1, %x : i64, %y : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    branch %cond, ^header, ^seed_dyn
+  block ^seed_dyn:
+    %d0 = load u8 %ops
+    jump ^header
+  block ^header:
+    %state = phi u8 [^entry: 0, ^seed_dyn: %d0, ^arm0: 1]
+    %a = phi i64 [^entry: %x, ^seed_dyn: %x, ^arm0: %b]
+    %b = phi i64 [^entry: %y, ^seed_dyn: %y, ^arm0: %a]
+    switch %state, ^done, 0:^arm0, 1:^arm1
+  block ^arm0:
+    jump ^header
+  block ^arm1:
+    %scaled = binary mul i64 %a, 10
+    %res = binary add i64 %scaled, %b
+    return i64 %res
+  block ^done:
+    return i64 0
+}
+"#;
+    let output = optimize(source);
+    let swapped = body_of(&output, "swap_phis_across_switch");
+    // On the %cond == true path (^entry -> ^arm0 -> ^arm1), %a and %b swap to (%y, %x),
+    // computing %y * 10 + %x (never %y * 10 + %y).
+    assert!(
+        swapped.contains("%y, 10")
+            || swapped.contains("[^arm0: %y")
+            || swapped.contains(": %y]") && swapped.contains(": %x]"),
+        "expected parallel phi swap across switch backedge to preserve (%y, %x):\n{swapped}"
+    );
+    assert!(
+        !swapped.contains("mul i64 %y, 11"),
+        "parallel phi swap must not clobber %a before reading it for %b:\n{swapped}"
+    );
+    let step = body_of(&output, "run_step");
+    // Only the entry and the truly dynamic opcode load still dispatch via ^header's switch;
+    // arm0 -> arm1, arm1_step (%state + 1 == 2) -> arm2, arm2_stay -> arm2, arm2_exit -> done
+    // all thread directly without duplicating the switch.
+    assert_eq!(step.matches("switch ").count(), 1, "{step}");
+    assert!(
+        !step.contains("binary add u8"),
+        "expected dominating switch case fact %state == 1 to fold %state + 1:\n{step}"
+    );
+    let state_phi = step
+        .lines()
+        .find(|line| line.contains("phi u8"))
+        .expect("expected remaining dynamic state phi at header");
+    assert_eq!(
+        state_phi.matches(':').count(),
+        2,
+        "expected only ^entry and ^arm1_dyn left on header state phi:\n{step}"
+    );
+    assert!(
+        step.contains("jump ^arm1"),
+        "expected ^arm0 to jump directly to ^arm1:\n{step}"
+    );
+
+    // Verify both functions remain 100% reducible (zero dropped loops in LoopForest).
+    let mut optimized = parse_program(&output);
+    let mut stats = OptimizerStats::default();
+    for sym in [0u32, 1u32] {
+        with_function_context(&mut optimized, sym, &mut stats, 3, |ctx| {
+            ctx.ensure_cfg().unwrap();
+            let mut forest = LoopForest::default();
+            find_loops(&ctx.body, &ctx.cfg, &mut forest).unwrap();
+            assert!(!forest.partial, "{output}");
+            assert!(
+                forest.innermost.dropped.iter().all(|&d| d == 0),
+                "unexpected irreducible loop in sym {sym}:\n{output}"
+            );
+        });
+    }
+}
+
+#[test]
+fn thread_packed_tag_and_diamond_into_switch() {
+    use super::body_of;
+
+    let source = r#"
+declare function @side(%v : i64) -> i64
+
+function @diamond_into_switch(%cond : i1, %x : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    branch %cond, ^left, ^right
+  block ^left:
+    %lx = binary add i64 %x, 10
+    jump ^join
+  block ^right:
+    %rx = binary sub i64 %x, 10
+    jump ^join
+  block ^join:
+    %tag = phi u32 [^left: 1, ^right: 2]
+    %val = phi i64 [^left: %lx, ^right: %rx]
+    switch %tag, ^def, 0:^a0, 1:^a1, 2:^a2
+  block ^a0:
+    %r0 = call i64 @side(0)
+    return i64 %r0
+  block ^a1:
+    %r1 = call i64 @side(%val)
+    %s1 = binary add i64 %r1, 1
+    return i64 %s1
+  block ^a2:
+    %r2 = call i64 @side(%val)
+    %s2 = binary add i64 %r2, 2
+    return i64 %s2
+  block ^def:
+    return i64 -1
+}
+
+function @packed_word_into_zext_switch(%cond : i1, %x : u32) -> i64 [no_inline=yes] {
+  block ^entry:
+    branch %cond, ^p1, ^p2
+  block ^p1:
+    %z1 = convert zext i64 u32 %x
+    %hi1 = binary shl i64 %z1, 8
+    %w1 = binary or i64 %hi1, 1
+    jump ^sw
+  block ^p2:
+    %z2 = convert zext i64 u32 %x
+    %hi2 = binary shl i64 %z2, 8
+    %w2 = binary or i64 %hi2, 2
+    jump ^sw
+  block ^sw:
+    %word = phi i64 [^p1: %w1, ^p2: %w2]
+    %tag8 = convert trunc u8 i64 %word
+    %tag32 = convert zext u32 u8 %tag8
+    switch %tag32, ^def, 0:^a0, 1:^a1, 2:^a2
+  block ^a0:
+    return i64 0
+  block ^a1:
+    %pay1 = binary ushr i64 %word, 8
+    %r1 = call i64 @side(%pay1)
+    return i64 %r1
+  block ^a2:
+    %pay2 = binary ushr i64 %word, 8
+    %r2 = call i64 @side(%pay2)
+    %s2 = binary add i64 %r2, 9
+    return i64 %s2
+  block ^def:
+    return i64 -1
+}
+"#;
+    let output = optimize(source);
+    let diamond = body_of(&output, "diamond_into_switch");
+    assert!(
+        !diamond.contains("switch "),
+        "expected 2-phi diamond with constant tags to thread past switch:\n{diamond}"
+    );
+    let packed = body_of(&output, "packed_word_into_zext_switch");
+    assert!(
+        !packed.contains("switch "),
+        "expected packed low-byte tag through trunc+zext to thread past switch:\n{packed}"
+    );
+
+    // Control: when low bits are not uniquely fixed by `or`, the switch must remain.
+    let undetermined = source.replace("binary or i64 %hi1, 1", "binary or i64 %z1, 1");
+    let control_out = optimize(&undetermined);
+    let control_packed = body_of(&control_out, "packed_word_into_zext_switch");
+    assert!(
+        control_packed.contains("switch ") || control_packed.matches("branch ").count() >= 2,
+        "undetermined low bits must still be tested:\n{control_packed}"
+    );
+}
