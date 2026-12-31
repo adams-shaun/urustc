@@ -2,6 +2,7 @@
 // edges copy the new parent index into the parent's register: the copy runs
 // once before the branch, neither edge needs a block of its own, and the
 // loop's first test, which repeats that compare, takes its flags.
+// The way without a second child may end in a copy of the test it leads to.
 extern "C" __attribute__((noinline)) void sift(long* heap, unsigned parent, unsigned last) {
     const long moving = heap[parent];
     unsigned at = parent, child = parent * 2;

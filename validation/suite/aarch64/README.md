@@ -370,7 +370,14 @@ sequence and register assignments to meet those budgets.
   `&` and `|` need no registers. Move reads of memory above the first comparison.
   An outcome that something else reads has to become a number (`read_twice`).
   A jump to a test that the way there has decided can go on to where the test leads
-  (`700-internal-entry-and-threading`).
+  (`700-internal-entry-and-threading`, `take` in `700-one-way-back`).
+- A jump to a short test costs one instruction more than the test itself. Repeat the
+  test where the way is taken often, with its branch towards the usual side
+  (`700-loop-exit-moves-before-branch`). Ways back to the head of a loop that hand on
+  the same values can meet first and move them in one place (`700-one-way-back`).
+  Where code runs rarely, do the opposite: ways that end alike, such as calls of
+  the same function that doesn't return, need their last instructions only once
+  (`700-frame-sharing-and-tail-merging`).
 - A register that holds a constant still holds it when the next instruction asks for
   the same one (`700-numbers-that-are-there`). Forget it where a jump leads in.
 - A constant for a vector register need not pass through a general one. `MOVI`

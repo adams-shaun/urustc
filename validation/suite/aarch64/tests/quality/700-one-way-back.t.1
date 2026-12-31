@@ -1,0 +1,19 @@
+extern "C" {
+typedef unsigned long word;
+word words_in(const unsigned char*, word);
+word take(word*, word);
+word seen[8];
+}
+int main() {
+    static const unsigned char text[] = "one two\tthree\n\x01 four";
+    if (words_in(text, sizeof text - 1) != 4 * 1000 + 14 * 10 + 6) return 1;
+    if (words_in(text, 0) != 0) return 2;
+    word sum = 0;
+    for (int i = 0; i < 8; ++i)
+        sum += seen[i];
+    if (sum != 1 + 2 + 3 + 5 + 6 + 7 + 9 + 10 + 11 + 12 + 13 + 3 + 4 + 5 + 6) return 3;
+    word lock = 0;
+    if (take(&lock, 7) != 0 || lock != 7 || seen[0] != 7) return 4;
+    if (take(&lock, 9) != 7 || lock != 7 || seen[0] != 7) return 5;
+    return 37;
+}

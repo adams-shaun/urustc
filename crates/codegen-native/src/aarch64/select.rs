@@ -908,7 +908,12 @@ impl Selector<'_> {
             shrink_wrap(self.out_, &self.frame_code_)?;
         }
         if self.level_ >= 2 && !self.dynamic_stack_ && body.code_labels.is_empty() {
-            copy_short_tests(self.out_)?;
+            let often: &[u64] = if self.minimize_size_ {
+                &[]
+            } else {
+                &self.block_frequency_
+            };
+            copy_short_tests(self.out_, often, &self.branch_estimates_)?;
             simplify_branches(self.out_)?;
             orient_branches(self.out_, &self.branch_estimates_)?;
             conditional_compares(self.out_, &self.block_frequency_)?;

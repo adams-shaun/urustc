@@ -17,7 +17,7 @@
     ],
     "functions": {
       "sift": {
-        "instructions": 30,
+        "instructions": 31,
         "back_jumps": 0
       }
     }

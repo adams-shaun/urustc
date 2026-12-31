@@ -1,0 +1,28 @@
+{
+  "source": true,
+  "units": [
+    "700-one-way-back.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [
+      2,
+      3
+    ],
+    "own_functions": {
+      "words_in": {
+        "instructions": 50,
+        "jumps": 3
+      },
+      "take": {
+        "instructions": 26
+      }
+    }
+  }
+}

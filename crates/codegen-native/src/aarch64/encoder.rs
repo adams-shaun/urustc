@@ -443,12 +443,99 @@ fn repeatable(ins: &Instruction) -> bool {
     )
 }
 
+/// What replaces a jump: the short test it leads to.
 #[derive(Clone, Copy)]
 struct TestCopy {
     at: u32,
     test: u32,
     length: u32,
     fall: u32,
+    /// Whether it takes the opposite branch, and jumps to where the first one led.
+    turned: bool,
+}
+
+/// How often the code at a place runs, and where the branches of its block lead.
+struct Runs<'a> {
+    frequency: &'a [u64],
+    estimates: &'a [BranchEstimate],
+    block_at: Vec<u32>,
+}
+
+impl<'a> Runs<'a> {
+    fn new(
+        f: &Function,
+        frequency: &'a [u64],
+        estimates: &'a [BranchEstimate],
+    ) -> Result<Self, BadAlloc> {
+        let mut block_at = Vec::new();
+        if !frequency.is_empty() {
+            block_at = blocks_at(f, estimates)?;
+        }
+        Ok(Self {
+            frequency,
+            estimates,
+            block_at,
+        })
+    }
+
+    fn block(&self, pc: u32) -> u32 {
+        self.block_at.get(pc as usize).copied().unwrap_or(kNoId)
+    }
+
+    fn estimate(&self, block: u32) -> BranchEstimate {
+        let estimate = self.estimates.get(block as usize);
+        estimate.copied().unwrap_or_default()
+    }
+
+    /// Of a thousand runs of the test at `at`, how many take its branch to `taken`.
+    /// The others go on at `fall`.
+    fn share(&self, labels: &[u32], at: u32, taken: u32, fall: u32) -> u64 {
+        let e = self.estimate(self.block(at));
+        let place = |block: u32| labels.get(block as usize).copied().unwrap_or(kNoId);
+        let (yes, no) = (place(e.yes), place(e.no));
+        let all = (e.to_yes + e.to_no).max(1);
+        if yes == no {
+            500
+        } else if yes == taken || no == fall {
+            e.to_yes * 1000 / all
+        } else if no == taken || yes == fall {
+            e.to_no * 1000 / all
+        } else {
+            500
+        }
+    }
+}
+
+/// The block that starts at each place. A block that only leads on can share the
+/// label of the block with the branch.
+fn blocks_at(f: &Function, estimates: &[BranchEstimate]) -> Result<Vec<u32>, BadAlloc> {
+    let mut block_at = Vec::new();
+    vector::resize(&mut block_at, f.code.len() + 1, kNoId)?;
+    for (block, (&label, est)) in f.labels.iter().zip(estimates).enumerate() {
+        if (label as usize) < f.code.len()
+            && let Some(slot) = block_at.get_mut(label as usize)
+            && (*slot == kNoId || est.yes != kNoId)
+        {
+            *slot = block as u32;
+        }
+    }
+    Ok(block_at)
+}
+
+/// The branch with the opposite condition, if there is one.
+fn turned(ins: &Instruction) -> Option<Instruction> {
+    let mut to = *ins;
+    match ins.op {
+        Op::BCond if ins.rd < 14 => to.rd ^= 1,
+        Op::Cbz => to.op = Op::Cbnz,
+        Op::Cbnz => to.op = Op::Cbz,
+        Op::CbzW => to.op = Op::CbnzW,
+        Op::CbnzW => to.op = Op::CbzW,
+        Op::Tbz => to.op = Op::Tbnz,
+        Op::Tbnz => to.op = Op::Tbz,
+        _ => return None,
+    }
+    Some(to)
 }
 
 fn find_test_copy<'pc>(
@@ -456,6 +543,7 @@ fn find_test_copy<'pc>(
     labels: &[u32],
     blocked: DenseSlice<'pc, '_, u8>,
     pc: ValidIdx<'pc>,
+    (runs, frequency): (&Runs, u64),
 ) -> Option<TestCopy> {
     let n = code.len() as u32;
     let test = *labels.get(code[pc].target as usize)?;
@@ -487,19 +575,32 @@ fn find_test_copy<'pc>(
     } else {
         branch + 1
     };
-    if *labels.get(branch_ins.target as usize)? != pc.raw() + 1 && fall != pc.raw() + 1 {
-        return None;
+    let mut turn = false;
+    let taken = *labels.get(branch_ins.target as usize)?;
+    if taken != pc.raw() + 1 && fall != pc.raw() + 1 {
+        // Neither way goes on behind the jump, so the branch takes the frequent one,
+        // which saves the jump. Every instruction has to save one in each call.
+        let taken = runs.share(labels, test, taken, fall);
+        let saved = frequency * taken.max(1000 - taken) / 1000;
+        let entered = runs.frequency.first().copied().unwrap_or(u64::MAX);
+        if saved < entered.saturating_mul(length as u64 + 1) {
+            return None;
+        }
+        turn = taken < 500;
+        if turn {
+            turned(&branch_ins)?;
+        }
     }
     Some(TestCopy {
         at: pc.raw(),
         test,
         length: length as u32,
         fall: if jumps { after.target } else { kNoLabel },
+        turned: turn,
     })
 }
 
-// A short branch keeps its original encodable displacement. Table entries
-// remain one instruction wide even when their destination is adjacent.
+// The states of the four flags in which `cond` holds, one bit for each.
 fn condition_states(cond: u32) -> u16 {
     let mut mask = 0u16;
     for state in 0..16u32 {
@@ -603,6 +704,8 @@ fn decided_by_constant(prev: Instruction, test: Instruction) -> Option<bool> {
     }
 }
 
+// A short branch keeps its original encodable displacement. Table entries
+// remain one instruction wide even when their destination is adjacent.
 pub fn simplify_branches(f: &mut Function) -> Result<(), BadAlloc> {
     let n_usize = f.code.len();
     if !(2..(1 << 18)).contains(&n_usize) {
@@ -1501,7 +1604,6 @@ fn conditional_form(compare: &Instruction, condition: u32, flags: u32) -> Option
 // destination falls through.
 pub fn orient_branches(f: &mut Function, estimates: &[BranchEstimate]) -> Result<(), BadAlloc> {
     let n_usize = f.code.len();
-    let n = n_usize as u32;
     let blocks = estimates.len().min(f.labels.len());
     if !(2..(1 << 18)).contains(&n_usize) || blocks == 0 {
         return Ok(());
@@ -1515,8 +1617,7 @@ pub fn orient_branches(f: &mut Function, estimates: &[BranchEstimate]) -> Result
     let mut anchored = Vec::new();
     vector::resize(&mut anchored, n_usize + 1, 0u8)?;
     let mut table = Vec::new();
-    let mut block_at = Vec::new();
-    vector::resize(&mut block_at, n_usize + 1, kNoId)?;
+    let block_at = blocks_at(f, estimates)?;
     for &pc in &f.labels {
         if let Some(slot) = anchored.get_mut(pc as usize) {
             *slot = 1;
@@ -1535,15 +1636,6 @@ pub fn orient_branches(f: &mut Function, estimates: &[BranchEstimate]) -> Result
         }
     }
     mark_tables(f, &mut table)?;
-    // A forwarding block can share the label of the block with the branch.
-    for (block, (&label, est)) in f.labels.iter().zip(estimates).enumerate() {
-        if label < n
-            && let Some(slot) = block_at.get_mut(label as usize)
-            && (*slot == kNoId || est.yes != kNoId)
-        {
-            *slot = block as u32;
-        }
-    }
     IndexSpace::with2(n_usize - 1, blocks, |win, blks| {
         let block_at0 = win.slice(&block_at);
         let anchored1 = win.slice(anchored.get(1..).unwrap_or(&[]));
@@ -1720,7 +1812,13 @@ pub fn conditional_compares(f: &mut Function, block_frequency: &[u64]) -> Result
     Ok(())
 }
 
-pub fn copy_short_tests(f: &mut Function) -> Result<(), BadAlloc> {
+// A jump to a short test becomes that test: always if one way goes on right
+// behind the jump, otherwise where it runs often enough.
+pub fn copy_short_tests(
+    f: &mut Function,
+    frequency: &[u64],
+    estimates: &[BranchEstimate],
+) -> Result<(), BadAlloc> {
     let n_usize = f.code.len();
     let n = n_usize as u32;
     if !(3..(1 << 17)).contains(&n_usize) {
@@ -1745,6 +1843,8 @@ pub fn copy_short_tests(f: &mut Function) -> Result<(), BadAlloc> {
     let mut copies = Vec::new();
     let mut growth = 0;
     let mut bit_tests = false;
+    let runs = Runs::new(f, frequency, estimates)?;
+    let mut now = 0;
     IndexSpace::with(n_usize, |pcs| -> Result<(), BadAlloc> {
         let code_d = pcs.slice(&f.code);
         let blocked_d = pcs.slice(&blocked);
@@ -1753,10 +1853,13 @@ pub fn copy_short_tests(f: &mut Function) -> Result<(), BadAlloc> {
         for pc in pcs.iter() {
             let ins = &code_d[pc];
             bit_tests |= matches!(ins.op, Op::Tbz | Op::Tbnz);
+            if let Some(&often) = frequency.get(runs.block(pc.raw()) as usize) {
+                now = often;
+            }
             if ins.op != Op::B || ins.fixup != Fixup::Block || table_d.is_some_and(|t| t[pc] != 0) {
                 continue;
             }
-            let Some(copy) = find_test_copy(code_d, labels, blocked_d, pc) else {
+            let Some(copy) = find_test_copy(code_d, labels, blocked_d, pc, (&runs, now)) else {
                 continue;
             };
             vector::push(&mut copies, copy)?;
@@ -1792,6 +1895,14 @@ pub fn copy_short_tests(f: &mut Function) -> Result<(), BadAlloc> {
         if fall == kNoLabel {
             fall = f.labels.len() as u32;
             vector::push(&mut f.labels, end)?;
+        }
+        if copy.turned
+            && let Some(branch) = code.last_mut()
+            && let Some(other) = turned(branch)
+        {
+            let taken = branch.target;
+            *branch = other;
+            branch.target = std::mem::replace(&mut fall, taken);
         }
         vector::push(
             &mut code,

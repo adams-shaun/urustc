@@ -2665,5 +2665,19 @@
     "before": "da75e86d45e11ee3ee54c4ad90104b0ed066ad8c",
     "after": "914659c75fb2e1f105ce54e05eafacd4e2737857",
     "reason": "The loop ends when its counter equals the limit, so the test behind it reads the limit instead of the counter."
+  },
+  {
+    "test": "aarch64/tests/quality/700-loop-exit-moves-before-branch.t",
+    "path": "aarch64/tests/quality/700-loop-exit-moves-before-branch.arm-expect",
+    "before": "a6583da419091081ff54414f561124ec0d632a25",
+    "after": "23c1b2d111c696d78273b8170204315d4f1ecc6c",
+    "reason": "The way without a second child ends in a copy of the short test it leads to, which takes one instruction more and saves a jump in most rounds."
+  },
+  {
+    "test": "aarch64/tests/quality/700-loop-exit-moves-before-branch.t",
+    "path": "aarch64/tests/quality/700-loop-exit-moves-before-branch.t",
+    "before": "c661c068d5a17f417991196c708c4ccdb8c49ef4",
+    "after": "8261ce0b70cdc444138d14803275ec4717cf554a",
+    "reason": "The comment names the way that ends in a copy of the test."
   }
 ]
