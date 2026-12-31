@@ -420,7 +420,8 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
         }
         if !f.declare {
             use crate::lints::linkage::{
-                HINT_ALWAYS, HINT_AVX2, HINT_COLD, HINT_INLINE, HINT_NEVER,
+                HINT_ALWAYS, HINT_AVX2, HINT_AVX512F, HINT_BMI1, HINT_BMI2, HINT_COLD, HINT_INLINE,
+                HINT_NEVER,
             };
             let hints = p.hints_of(f.sym);
             for (hint, flag) in [
@@ -429,11 +430,14 @@ impl<'e, 'p, 'o> Encoder<'e, 'p, 'o> {
                 (HINT_NEVER, ir::SF_NO_INLINE),
                 (HINT_COLD, ir::SF_COLD),
             ] {
-                if hints & hint != 0 {
+                if hints & u16::from(hint) != 0 {
                     facts.flags |= flag.0;
                 }
             }
             facts.avx2 = hints & HINT_AVX2 != 0;
+            facts.bmi1 = hints & HINT_BMI1 != 0;
+            facts.bmi2 = hints & HINT_BMI2 != 0;
+            facts.avx512f = hints & HINT_AVX512F != 0;
             if let Some(section) = p.section_of(f.sym) {
                 let name = self.program.intern_name(section.as_bytes());
                 self.metadata(symbol).section = name.map_err(memory)?;

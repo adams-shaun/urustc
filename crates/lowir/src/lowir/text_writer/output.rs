@@ -485,6 +485,9 @@ impl<'a> Writer<'a> {
             for (stated, key) in [
                 (s.facts.no_builtin, MetadataKey::NoBuiltin),
                 (s.facts.avx2, MetadataKey::Avx2),
+                (s.facts.bmi1, MetadataKey::Bmi1),
+                (s.facts.bmi2, MetadataKey::Bmi2),
+                (s.facts.avx512f, MetadataKey::Avx512f),
             ] {
                 if stated {
                     Self::item(self.out_, &mut open, key, metadata_yes_spelling())?;

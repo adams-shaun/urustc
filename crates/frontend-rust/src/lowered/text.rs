@@ -816,9 +816,12 @@ impl<W: Write> Writer<'_, '_, W> {
         section: Option<&str>,
         (weak, linkage): (bool, Option<Definition>),
         internal: bool,
-        hints: u8,
+        hints: u16,
     ) {
-        use crate::lints::linkage::{HINT_ALWAYS, HINT_AVX2, HINT_COLD, HINT_INLINE, HINT_NEVER};
+        use crate::lints::linkage::{
+            HINT_ALWAYS, HINT_AVX2, HINT_AVX512F, HINT_BMI1, HINT_BMI2, HINT_COLD, HINT_INLINE,
+            HINT_NEVER,
+        };
         let mut before = " [";
         if let Some(section) = section {
             self.push(before);
@@ -831,10 +834,13 @@ impl<W: Write> Writer<'_, '_, W> {
             (linkage == Some(Definition::Merged), "object_root=yes"),
             (internal, "binding=internal"),
             (hints & HINT_AVX2 != 0, "avx2=yes"),
-            (hints & HINT_ALWAYS != 0, "force_inline=yes"),
-            (hints & HINT_INLINE != 0, "inline_hint=yes"),
-            (hints & HINT_NEVER != 0, "no_inline=yes"),
-            (hints & HINT_COLD != 0, "cold=yes"),
+            (hints & HINT_BMI1 != 0, "bmi1=yes"),
+            (hints & HINT_BMI2 != 0, "bmi2=yes"),
+            (hints & HINT_AVX512F != 0, "avx512f=yes"),
+            (hints & u16::from(HINT_ALWAYS) != 0, "force_inline=yes"),
+            (hints & u16::from(HINT_INLINE) != 0, "inline_hint=yes"),
+            (hints & u16::from(HINT_NEVER) != 0, "no_inline=yes"),
+            (hints & u16::from(HINT_COLD) != 0, "cold=yes"),
         ] {
             if stated {
                 self.push(before);

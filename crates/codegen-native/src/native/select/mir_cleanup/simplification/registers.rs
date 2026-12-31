@@ -88,7 +88,19 @@ fn gpr_live_before(
         Op::FRet => inst_gprs_from(inst, 0),
         Op::Trap => 0,
         Op::Exit => inst_gprs_from(inst, 0) | gpr_bit(RDI),
-        Op::Mov | Op::Load | Op::Lea | Op::Movzx | Op::Popcnt | Op::Bsf | Op::Bsr => {
+        Op::Mov
+        | Op::Load
+        | Op::Lea
+        | Op::Movzx
+        | Op::Popcnt
+        | Op::Bsf
+        | Op::Bsr
+        | Op::Blsr
+        | Op::Blsi
+        | Op::Andn
+        | Op::Shlx
+        | Op::Shrx
+        | Op::Sarx => {
             if inst.nops >= 2 && plain_gpr(&a) {
                 (live & !gpr_bit(a.reg)) | inst_gprs_from(inst, 1)
             } else {
@@ -236,7 +248,19 @@ fn inst_gpr_transfer(inst: &Inst) -> Option<(u16, u16)> {
         Op::FRet => (0, inst_gprs_from(inst, 0)),
         Op::Trap => (0, 0),
         Op::Exit => (0, inst_gprs_from(inst, 0) | gpr_bit(RDI)),
-        Op::Mov | Op::Load | Op::Lea | Op::Movzx | Op::Popcnt | Op::Bsf | Op::Bsr => {
+        Op::Mov
+        | Op::Load
+        | Op::Lea
+        | Op::Movzx
+        | Op::Popcnt
+        | Op::Bsf
+        | Op::Bsr
+        | Op::Blsr
+        | Op::Blsi
+        | Op::Andn
+        | Op::Shlx
+        | Op::Shrx
+        | Op::Sarx => {
             if inst.nops >= 2 && plain_gpr(&a) {
                 (kAllGprs & !gpr_bit(a.reg), inst_gprs_from(inst, 1))
             } else {
@@ -485,7 +509,19 @@ fn can_retarget_dead_copy_producer(prev: &Inst, src: Reg) -> bool {
         return false;
     }
     match opcode(prev) {
-        Op::Bsf | Op::Bsr | Op::Popcnt | Op::Load | Op::Lea | Op::Mov | Op::Movzx => true,
+        Op::Bsf
+        | Op::Bsr
+        | Op::Popcnt
+        | Op::Blsr
+        | Op::Blsi
+        | Op::Andn
+        | Op::Shlx
+        | Op::Shrx
+        | Op::Sarx
+        | Op::Load
+        | Op::Lea
+        | Op::Mov
+        | Op::Movzx => true,
         Op::Sext => prev.nops == 2,
         Op::Zext => prev.nops == 2 && prev.r#type != TypeKind::I1,
         Op::Imul => prev.nops == 3,
@@ -894,8 +930,13 @@ fn sweep_dead_gpr_block(
                                 matches!(inst.ops[k].kind, OperandKind::Reg | OperandKind::Imm)
                             })
                     }
-                    Op::Bsf | Op::Bsr | Op::Popcnt if !flags_live => {
-                        inst.nops >= 2 && plain_gpr(&inst.ops[1])
+                    Op::Bsf | Op::Bsr | Op::Popcnt | Op::Blsr | Op::Blsi | Op::Andn
+                        if !flags_live =>
+                    {
+                        inst.nops >= 2 && (1..inst.nops as usize).all(|k| plain_gpr(&inst.ops[k]))
+                    }
+                    Op::Shlx | Op::Shrx | Op::Sarx => {
+                        inst.nops == 3 && plain_gpr(&inst.ops[1]) && plain_gpr(&inst.ops[2])
                     }
                     _ => false,
                 }
@@ -1535,6 +1576,12 @@ pub fn fuse_adds_and_extensions(function: &mut Function, returns: bool, o2_plus:
                 | Op::Bsf
                 | Op::Bsr
                 | Op::Popcnt
+                | Op::Blsr
+                | Op::Blsi
+                | Op::Andn
+                | Op::Shlx
+                | Op::Shrx
+                | Op::Sarx
                 | Op::Bswap
                 | Op::Vector => {
                     if plain_gpr(&inst.ops[0]) {
@@ -1800,6 +1847,12 @@ fn eliminate_redundant_cross_block_moves(function: &mut Function) -> u32 {
                 | Op::Bsf
                 | Op::Bsr
                 | Op::Popcnt
+                | Op::Blsr
+                | Op::Blsi
+                | Op::Andn
+                | Op::Shlx
+                | Op::Shrx
+                | Op::Sarx
                 | Op::Bswap
                 | Op::Vector => {
                     if inst.nops > 0 && inst.ops[0].kind == OperandKind::Reg {

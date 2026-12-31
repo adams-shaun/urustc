@@ -483,7 +483,16 @@ impl MirWriter<'_> {
                         && inst.r#type != TypeKind::I64
                         && inst.r#type != TypeKind::Ptr
                         && inst.r#type != TypeKind::Void)
-                    || ((op == Op::Bswap || op == Op::Bsf || op == Op::Bsr || op == Op::Popcnt)
+                    || ((op == Op::Bswap
+                        || op == Op::Bsf
+                        || op == Op::Bsr
+                        || op == Op::Popcnt
+                        || op == Op::Blsr
+                        || op == Op::Blsi
+                        || op == Op::Andn
+                        || op == Op::Shlx
+                        || op == Op::Shrx
+                        || op == Op::Sarx)
                         && inst.r#type != TypeKind::I64)
                 {
                     crate::compat::cpp_try!(self.text_.push_back(b'.'));

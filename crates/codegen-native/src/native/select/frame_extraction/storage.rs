@@ -139,6 +139,12 @@ pub fn removable_frame_storage(function: &Function, dead_stores: bool) -> bool {
             | Op::Neg
             | Op::Not
             | Op::Bswap
+            | Op::Blsr
+            | Op::Blsi
+            | Op::Andn
+            | Op::Shlx
+            | Op::Shrx
+            | Op::Sarx
             | Op::Shl
             | Op::Shr
             | Op::Sar

@@ -163,7 +163,9 @@ pub struct Function {
     pub shared_frame: bool,
     /// Vector instructions have their VEX forms.
     pub vex: bool,
-    /// Some of them work on 32 bytes.
+    /// Bulk transfers may use 64-byte AVX-512F registers.
+    pub avx512f: bool,
+    /// Some of them work on 32 or 64 bytes.
     pub wide_vectors: bool,
     pub aligned_base: u32,
     pub aligned_disp: i32,
@@ -213,6 +215,7 @@ impl Default for Function {
             shrink_wrapped: false,
             shared_frame: false,
             vex: false,
+            avx512f: false,
             wide_vectors: false,
             aligned_base: 0,
             aligned_disp: 0,
@@ -255,6 +258,7 @@ impl Function {
         self.omit_frame_pointer = false;
         self.shrink_wrapped = false;
         self.vex = false;
+        self.avx512f = false;
         self.wide_vectors = false;
         self.aligned_bytes = 0;
         self.aligned_base = self.aligned_bytes;

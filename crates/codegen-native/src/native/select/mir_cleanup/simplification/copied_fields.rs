@@ -222,6 +222,7 @@ struct Forwarding<'a> {
     index: FrameObjectIndex<'a>,
     tracked: Vec<u8>,
     wide_bulk: bool,
+    avx512f: bool,
     copies: Copies,
     rewritten: u32,
 }
@@ -302,14 +303,19 @@ impl Forwarding<'_> {
 
     /// The registers that bulk operation `inst` writes.
     fn bulk_clobbers(&self, inst: &Inst) -> u32 {
-        use super::super::super::bulk_policy_h::{always_direct_zero, direct_copy};
+        use super::super::super::bulk_policy_h::{always_direct_zero_for, direct_copy_for};
         if opcode(inst) == Op::CopyBytes {
-            match direct_copy(inst.aux as u64, inst.aux2 as u64, self.wide_bulk) {
+            match direct_copy_for(
+                inst.aux as u64,
+                inst.aux2 as u64,
+                self.wide_bulk,
+                self.avx512f,
+            ) {
                 true => DIRECT_CLOBBERS,
                 false => BULK_CLOBBERS,
             }
         } else {
-            match always_direct_zero(inst.aux as u64, self.wide_bulk) {
+            match always_direct_zero_for(inst.aux as u64, self.wide_bulk, self.avx512f) {
                 true => 0,
                 false => BULK_CLOBBERS,
             }
@@ -424,6 +430,7 @@ pub fn forward_frame_copies(f: &mut Function, objects: &Vec<FrameObject>) -> Res
         index,
         tracked,
         wide_bulk: f.wide_bulk,
+        avx512f: f.avx512f,
         copies: Copies::default(),
         rewritten: 0,
     };

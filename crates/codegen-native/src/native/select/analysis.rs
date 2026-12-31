@@ -1,5 +1,5 @@
 use super::allocation_cpp::Error as SelectionError;
-use super::bulk_policy_h::{always_direct_zero, direct_copy};
+use super::bulk_policy_h::{always_direct_zero_for, direct_copy_for};
 use super::call_abi_cpp::{Error, value_align, value_bytes};
 use super::call_abi_h::ArgClass;
 use super::function_selector_h::{FunctionSelector, Selecting};
@@ -1942,7 +1942,8 @@ impl<'q> Selecting<'q> {
                         early = (1 << RAX) | (1 << RDX);
                         clobber = early;
                     }
-                } else if (op == BinaryOp::Shl || op == BinaryOp::Shr || op == BinaryOp::UShr)
+                } else if !self.state_.bmi2_
+                    && (op == BinaryOp::Shl || op == BinaryOp::Shr || op == BinaryOp::UShr)
                     && resolve_dense(temps, alias_d, inst.ops[1]).kind != ValueKind::Integer
                 {
                     early = 1 << RCX;
@@ -1972,10 +1973,11 @@ impl<'q> Selecting<'q> {
                 }
             }
             Opcode::CopyObject => {
-                if !direct_copy(
+                if !direct_copy_for(
                     inst.immediate as u64,
                     (1u32 << inst.sub) as u64,
                     !self.state_.i386_ && self.state_.level_ >= 1,
+                    self.state_.avx512f_,
                 ) {
                     early = (1 << RDI) | (1 << RSI) | (1 << RCX);
                     clobber = early;
@@ -1985,10 +1987,11 @@ impl<'q> Selecting<'q> {
                 if inst.r#type.is_object()
                     && !(inst.op == Opcode::Copy
                         && temps_d[temps.expect(inst.result)].flags & TF_ALIAS != 0)
-                    && !direct_copy(
+                    && !direct_copy_for(
                         crate::compat::cpp_try!(value_bytes(inst.r#type)) as u64,
                         crate::compat::cpp_try!(value_align(inst.r#type)) as u64,
                         !self.state_.i386_ && self.state_.level_ >= 1,
+                        self.state_.avx512f_,
                     )
                 {
                     early = (1 << RDI) | (1 << RSI) | (1 << RCX);
@@ -1996,9 +1999,10 @@ impl<'q> Selecting<'q> {
                 }
             }
             Opcode::ZeroInit => {
-                if !always_direct_zero(
+                if !always_direct_zero_for(
                     inst.immediate as u64,
                     !self.state_.i386_ && self.state_.level_ >= 1,
+                    self.state_.avx512f_,
                 ) {
                     early = (1 << RDI) | (1 << RCX) | (1 << RAX);
                     clobber = early;

@@ -117,10 +117,17 @@ impl ObjectCompiler<'_> {
             crate::compat::cpp_try!(self.check_i386_function(program, symbol));
         }
         if self.library_copies_ {
+            let least = if program.symbols[symbol as usize].metadata.facts.avx512f
+                && self.selection_.code_options.sse2
+            {
+                kAvx512LibraryCopyBytes
+            } else {
+                kLibraryCopyBytes
+            };
             crate::compat::cpp_try!(call_library_for_long_copies(
                 program,
                 symbol,
-                kLibraryCopyBytes,
+                least,
                 u64::MAX,
             ));
         }

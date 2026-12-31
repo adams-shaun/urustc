@@ -388,6 +388,25 @@ impl HalfStep<'_> {
                     wanted | named_regs(inst)
                 }
             }
+            Op::Blsr | Op::Blsi | Op::Andn | Op::Shlx | Op::Shrx | Op::Sarx => {
+                if !to_gpr {
+                    return kEvery;
+                }
+                let c = &inst.ops[2];
+                let mut needed = (wanted & !d) | address_regs(b);
+                if inst.nops >= 3 {
+                    needed |= address_regs(c);
+                }
+                if register_bytes(inst.r#type) == 8 {
+                    if b.kind == OperandKind::Reg && b.reg < 16 {
+                        needed |= bit(b.reg);
+                    }
+                    if inst.nops >= 3 && c.kind == OperandKind::Reg && c.reg < 16 {
+                        needed |= bit(c.reg);
+                    }
+                }
+                needed
+            }
             Op::FMov
             | Op::FAdd
             | Op::FSub

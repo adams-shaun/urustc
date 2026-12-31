@@ -506,25 +506,12 @@ fn reads_or_writes(inst: &Inst, r: Reg) -> bool {
         return (inst.aux | inst.aux2) & (1u32 << r) != 0;
     }
     match opcode(inst) {
-        Op::Mov
-        | Op::Load
-        | Op::Store
-        | Op::Lea
-        | Op::Add
-        | Op::Sub
-        | Op::And
-        | Op::Or
-        | Op::Xor
-        | Op::Imul
-        | Op::Neg
-        | Op::Not
-        | Op::Cmp
-        | Op::Test
-        | Op::Bt
-        | Op::Movzx
-        | Op::Sext
-        | Op::Zext
-        | Op::Nop => {}
+        op if op <= Op::Xor
+            || (Op::Imul..=Op::Not).contains(&op)
+            || (Op::Bsf..=Op::Popcnt).contains(&op)
+            || (Op::Cmp..=Op::Bt).contains(&op)
+            || (Op::Movzx..=Op::Zext).contains(&op)
+            || (Op::Nop..=Op::Sarx).contains(&op) => {}
         Op::Shl | Op::Shr | Op::Sar | Op::Rol | Op::Ror => {
             if inst.ops[1].kind != OperandKind::Imm && r == RCX {
                 return true;
@@ -571,6 +558,7 @@ fn zeroes_upper(inst: &Inst, known: u32) -> bool {
         Op::Movzx => true,
         Op::Zext => register_bytes(inst.r#type) <= 4,
         Op::Bsf | Op::Bsr | Op::Popcnt => true,
+        Op::Blsr | Op::Blsi | Op::Andn | Op::Shlx | Op::Shrx | Op::Sarx => narrow_kind(inst.r#type),
         Op::Bswap => register_bytes(inst.r#type) == 4,
         Op::Vector => {
             super::lowir_types_h::shape_of(super::lowir_types_h::VectorOp(inst.sub))

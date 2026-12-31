@@ -61,6 +61,12 @@ fn tail_mergeable_op(op: Op, wide_tails: bool) -> bool {
         | Op::Bsf
         | Op::Bsr
         | Op::Popcnt
+        | Op::Blsr
+        | Op::Blsi
+        | Op::Andn
+        | Op::Shlx
+        | Op::Shrx
+        | Op::Sarx
         | Op::Rol
         | Op::Ror
         | Op::Cmov => true,

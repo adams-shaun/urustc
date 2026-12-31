@@ -703,7 +703,11 @@ pub fn lower_crate(
     lower.name_shared(unit);
     let roots = lower.unit_roots(unit)?;
     lower.reserve_exact_names(unit);
-    lower.p.hints.clone_from(&unit.linkage.hints);
+    lower.p.hints.clear();
+    lower.p.hints.reserve(unit.linkage.hints.len());
+    for (&def, &hints) in &unit.linkage.hints {
+        lower.p.hints.insert(def, u16::from(hints));
+    }
     lower.p.sections.clone_from(&unit.linkage.sections);
     lower.p.linkages.clone_from(&unit.linkage.definitions);
     lower.p.alignments.clone_from(&unit.linkage.alignments);

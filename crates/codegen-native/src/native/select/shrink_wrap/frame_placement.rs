@@ -65,6 +65,12 @@ fn scratch_safe_in_frameless(f: &Function, region: &[u8], copied: &[u8], sunk: &
                     | Op::Bsf
                     | Op::Bsr
                     | Op::Popcnt
+                    | Op::Blsr
+                    | Op::Blsi
+                    | Op::Andn
+                    | Op::Shlx
+                    | Op::Shrx
+                    | Op::Sarx
                     | Op::Bswap
                     | Op::Jcc
                     | Op::Jmp
@@ -131,6 +137,12 @@ fn frameless_inst(inst: &Inst) -> bool {
         | Op::Bsf
         | Op::Bsr
         | Op::Popcnt
+        | Op::Blsr
+        | Op::Blsi
+        | Op::Andn
+        | Op::Shlx
+        | Op::Shrx
+        | Op::Sarx
         | Op::Bswap
         | Op::JumpTable => {}
         Op::CopyBytes => {

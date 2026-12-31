@@ -286,6 +286,9 @@ impl MetadataKey {
     pub const Avx2: Self = Self(35);
     pub const Below: Self = Self(36);
     pub const Convention: Self = Self(37);
+    pub const Bmi1: Self = Self(38);
+    pub const Bmi2: Self = Self(39);
+    pub const Avx512f: Self = Self(40);
 }
 
 pub const kSymbolRoleCount: u32 = SR_XSTATE_QUERY.0 as u32 + 1;
@@ -314,7 +317,7 @@ pub const kIndexProjectionKindCount: u32 = IPK_FIELD.0 as u32 + 1;
 
 pub const kEightbyteClassCount: u32 = EB_SSEUP.0 as u32 + 1;
 
-pub const kMetadataKeyCount: u32 = MetadataKey::Convention.0 as u32 + 1;
+pub const kMetadataKeyCount: u32 = MetadataKey::Avx512f.0 as u32 + 1;
 
 pub fn spelling_SymbolRole(value: SymbolRole) -> &'static CStr {
     static kRoles: [&CStr; kSymbolRoleCount as usize] = [
@@ -470,6 +473,9 @@ pub fn spelling_MetadataKey(value: MetadataKey) -> &'static CStr {
         c"avx2",
         c"below",
         c"convention",
+        c"bmi1",
+        c"bmi2",
+        c"avx512f",
     ];
     kKeys[value.0 as usize]
 }
@@ -638,9 +644,8 @@ pub fn is_boundary_key(key: MetadataKey) -> bool {
 }
 pub fn is_symbol_key(key: MetadataKey) -> bool {
     (key >= MetadataKey::Storage && key <= MetadataKey::Cold)
-        || key == MetadataKey::Visibility
-        || key == MetadataKey::NoBuiltin
-        || key == MetadataKey::Avx2
+        || (key >= MetadataKey::Visibility && key <= MetadataKey::Avx2)
+        || (key >= MetadataKey::Bmi1 && key <= MetadataKey::Avx512f)
 }
 pub fn is_parameter_key(key: MetadataKey) -> bool {
     (key >= MetadataKey::Pass && key <= MetadataKey::Shape) || key == MetadataKey::Below
@@ -810,6 +815,12 @@ pub struct SymbolFacts {
     pub no_builtin: bool,
     /// The function runs only on processors that have AVX2.
     pub avx2: bool,
+    /// The function runs only on processors that have BMI1.
+    pub bmi1: bool,
+    /// The function runs only on processors that have BMI2.
+    pub bmi2: bool,
+    /// The function runs only on processors that have AVX-512F.
+    pub avx512f: bool,
 }
 impl Default for SymbolFacts {
     fn default() -> Self {
@@ -822,6 +833,9 @@ impl Default for SymbolFacts {
             flags: 0,
             no_builtin: false,
             avx2: false,
+            bmi1: false,
+            bmi2: false,
+            avx512f: false,
         }
     }
 }

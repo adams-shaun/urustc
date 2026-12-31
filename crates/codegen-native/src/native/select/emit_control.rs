@@ -456,9 +456,19 @@ impl<'q> Selecting<'q> {
         self.state_.used_callee_saved_ |= extra_preserved_gprs;
         self.out().word_bytes = self.stack_word() as u8;
         self.out().wide_bulk = !self.state_.i386_ && self.state_.level_ >= 1;
-        self.out().cold = self.program().symbols[symbol as usize].metadata.facts.flags
-            & super::lowir_types_h::SF_COLD.0
-            != 0;
+        let facts = self.program().symbols[symbol as usize].metadata.facts;
+        let x86_64 = !self.state_.i386_ && !self.state_.code16gcc_;
+        self.state_.bmi1_ = x86_64 && facts.bmi1;
+        self.state_.bmi2_ = x86_64 && facts.bmi2;
+        self.state_.avx512f_ = x86_64
+            && self.state_.sse2_
+            && facts.avx512f
+            && !self
+                .body()
+                .instructions
+                .iter()
+                .any(|inst| inst.op == Opcode::Asm);
+        self.out().cold = facts.flags & super::lowir_types_h::SF_COLD.0 != 0;
         self.out().align_loops =
             self.state_.level_ >= 2 && !self.output().cold && !self.state_.code16gcc_;
         self.out().o3_layout =

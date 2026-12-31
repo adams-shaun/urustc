@@ -1,6 +1,8 @@
 use crate::assembler_h::{RM, fits_i8, fits_i32, kNoLabel};
 use crate::backend_error_h::BackendError;
-use crate::bulk_policy_h::{always_direct_zero, direct_copy, loop_copy};
+use crate::bulk_policy_h::{
+    always_direct_zero_for, direct_copy_for, direct_zero_limit, loop_copy_for,
+};
 use crate::call_abi_cpp::kWin64HomeBytes;
 use crate::eh_record_h::*;
 use crate::emitter_cpp::{Error, kWin64PreservedVectors};
@@ -113,6 +115,11 @@ impl<'q> Emitting<'q> {
             && self.function().assembly.is_null()
     }
 
+    #[inline(always)]
+    fn zmm_bulk(&self) -> bool {
+        self.ymm_bulk() && self.function().avx512f
+    }
+
     /// What the instructions just before a copy of `bytes` bytes wrote into
     /// its source. The processor hands a store's bytes to a load that reads
     /// no more than the store wrote; a wider one waits until the store has
@@ -172,8 +179,12 @@ impl<'q> Emitting<'q> {
             };
             let extent = if bulk { prior.aux as i32 } else { width as i32 };
             if at.disp < disp + bytes as i32 && disp < at.disp + extent {
-                let step = if bulk && direct_copy(u64::from(prior.aux), 1, true) {
-                    if self.ymm_bulk() && prior.aux >= 32 {
+                let step = if bulk
+                    && direct_copy_for(u64::from(prior.aux), 1, true, self.function().avx512f)
+                {
+                    if self.zmm_bulk() && prior.aux >= 64 {
+                        64
+                    } else if self.ymm_bulk() && prior.aux >= 32 {
                         32
                     } else if prior.aux >= 16 {
                         16
@@ -249,14 +260,22 @@ impl<'q> Emitting<'q> {
                 this.rm(op)
             }
         };
-        if direct_copy(bytes as u64, align as u64, self.function().wide_bulk) {
+        if direct_copy_for(
+            bytes as u64,
+            align as u64,
+            self.function().wide_bulk,
+            self.function().avx512f,
+        ) {
             let mut to = crate::compat::cpp_try!(location(self, dst));
             let mut from = crate::compat::cpp_try!(location(self, src));
+            let zmm = self.zmm_bulk();
             let ymm = self.ymm_bulk();
             let limit = if self.i386() {
                 4
             } else if !self.code_options_.sse2 {
                 8
+            } else if zmm {
+                64
             } else if ymm {
                 32
             } else {
@@ -284,7 +303,13 @@ impl<'q> Emitting<'q> {
                 let mut step = width;
                 if allow_overlap && offset > 0 {
                     let tail_w = if x != kNoReg {
-                        if rem > 16 && limit >= 32 { 32 } else { 16 }
+                        if rem > 32 && limit >= 64 {
+                            64
+                        } else if rem > 16 && limit >= 32 {
+                            32
+                        } else {
+                            16
+                        }
                     } else {
                         prev_width
                     };
@@ -304,7 +329,10 @@ impl<'q> Emitting<'q> {
                     }
                     let from = from.displaced(at as i32);
                     let to = to.displaced(at as i32);
-                    if width == 32 {
+                    if width == 64 {
+                        crate::compat::cpp_try!(self.asm_.evex_load_zmm(x, &from));
+                        crate::compat::cpp_try!(self.asm_.evex_store_zmm(&to, x));
+                    } else if width == 32 {
                         crate::compat::cpp_try!(
                             self.asm_.with_wide(|asm| asm.sse(0, 0x10, x, &from, false))
                         );
@@ -361,7 +389,12 @@ impl<'q> Emitting<'q> {
             crate::compat::cpp_try!(self.asm_.mov_rr(RDI, RCX));
         }
         if self.code_options_.sse2
-            && loop_copy(bytes as u64, align as u64, self.function().wide_bulk)
+            && loop_copy_for(
+                bytes as u64,
+                align as u64,
+                self.function().wide_bulk,
+                self.function().avx512f,
+            )
         {
             return self.copy_loop(bytes);
         }
@@ -378,13 +411,17 @@ impl<'q> Emitting<'q> {
     // flags go too, as they do in the string form of a zero fill.
     fn copy_loop(&mut self, bytes: u32) -> Result<(), Error> {
         let x = self.bulk_register();
+        let zmm = self.zmm_bulk();
         let ymm = self.ymm_bulk();
         let from = RM::m(RSI, 0, kNoReg, 1);
         let to = RM::m(RDI, 0, kNoReg, 1);
         crate::compat::cpp_try!(self.asm_.mov_ri(RCX, i64::from(bytes / 64)));
         let top = crate::compat::cpp_try!(self.asm_.new_label());
         self.asm_.bind(top);
-        if ymm {
+        if zmm {
+            crate::compat::cpp_try!(self.asm_.evex_load_zmm(x, &from));
+            crate::compat::cpp_try!(self.asm_.evex_store_zmm(&to, x));
+        } else if ymm {
             for step in 0..2 {
                 let d = 32 * step;
                 crate::compat::cpp_try!(self.asm_.with_wide(|asm| asm.sse(
@@ -445,10 +482,11 @@ impl<'q> Emitting<'q> {
         // Stop at the previous zero as well, so these walks never overlap.
         let start = self.block_first_;
         let o3 = self.function().o3_layout;
+        let max_zero = direct_zero_limit(self.function().wide_bulk, self.zmm_bulk());
         for index in (start..self.inst_index_).rev() {
             let prior = &self.function().insts[index as usize];
             match prior.opcode() {
-                Op::ZeroBytes => return (16..=256).contains(&prior.aux),
+                Op::ZeroBytes => return (16..=max_zero).contains(&prior.aux),
                 Op::Store | Op::Nop => {}
                 Op::Mov
                 | Op::Load
@@ -477,6 +515,12 @@ impl<'q> Emitting<'q> {
                 | Op::Bsf
                 | Op::Bsr
                 | Op::Popcnt
+                | Op::Blsr
+                | Op::Blsi
+                | Op::Andn
+                | Op::Shlx
+                | Op::Shrx
+                | Op::Sarx
                 | Op::Bswap
                     if o3
                         && !prior.ops[..prior.nops as usize].iter().any(|op| {
@@ -498,17 +542,29 @@ impl<'q> Emitting<'q> {
             crate::compat::cpp_try!(self.rm(dst))
         };
         let allow_overlap = self.function().wide_bulk && inst.flags & MF_VOLATILE.0 == 0;
+        let max_zero = direct_zero_limit(self.function().wide_bulk, self.zmm_bulk());
         if !self.i386()
-            && (bytes == 16 || (self.function().wide_bulk && bytes > 16 && bytes <= 256))
+            && (bytes == 16 || (self.function().wide_bulk && bytes > 16 && bytes <= max_zero))
             && self.code_options_.sse2
         {
             let x = self.bulk_register();
-            if !self.function().wide_bulk || !self.bulk_already_zero() {
-                crate::compat::cpp_try!(self.asm_.sse(0, 0x57, x, &RM::r(x), false));
-            }
+            let zmm = self.zmm_bulk() && bytes >= 64;
             let ymm = self.ymm_bulk() && bytes >= 32;
+            if !self.function().wide_bulk || !self.bulk_already_zero() {
+                if zmm {
+                    crate::compat::cpp_try!(self.asm_.evex_zero_zmm(x));
+                } else {
+                    crate::compat::cpp_try!(self.asm_.sse(0, 0x57, x, &RM::r(x), false));
+                }
+            }
             let mut offset = 0;
-            if ymm {
+            if zmm {
+                while bytes - offset >= 64 {
+                    let at = to.displaced(offset as i32);
+                    crate::compat::cpp_try!(self.asm_.evex_store_zmm(&at, x));
+                    offset += 64;
+                }
+            } else if ymm {
                 while bytes - offset >= 32 {
                     let at = to.displaced(offset as i32);
                     crate::compat::cpp_try!(
@@ -529,7 +585,10 @@ impl<'q> Emitting<'q> {
             }
             let rem = bytes - offset;
             if rem != 0 && allow_overlap {
-                if ymm && rem > 16 {
+                if zmm && rem > 32 {
+                    let at = to.displaced((bytes - 64) as i32);
+                    crate::compat::cpp_try!(self.asm_.evex_store_zmm(&at, x));
+                } else if ymm && rem > 16 {
                     let at = to.displaced((bytes - 32) as i32);
                     crate::compat::cpp_try!(
                         self.asm_.with_wide(|asm| asm.sse_store(0, 0x11, &at, x))
@@ -543,6 +602,20 @@ impl<'q> Emitting<'q> {
                     ));
                 }
                 return Ok(());
+            }
+            if zmm && rem >= 32 {
+                let at = to.displaced(offset as i32);
+                crate::compat::cpp_try!(self.asm_.with_wide(|asm| asm.sse_store(0, 0x11, &at, x)));
+                offset += 32;
+            }
+            while bytes - offset >= 16 {
+                crate::compat::cpp_try!(self.asm_.sse_store(
+                    0,
+                    0x11,
+                    &to.displaced(offset as i32),
+                    x,
+                ));
+                offset += 16;
             }
             let widths = [8, 4, 2, 1];
             for width_entry in widths.iter() {
@@ -599,7 +672,9 @@ impl<'q> Emitting<'q> {
                 }
             }
         }
-        if always_direct_zero(bytes as u64, self.function().wide_bulk) || direct <= setup {
+        if always_direct_zero_for(bytes as u64, self.function().wide_bulk, self.zmm_bulk())
+            || direct <= setup
+        {
             let mut offset = 0;
             let widths = [8, 4, 2, 1];
             for width_entry in widths.iter() {

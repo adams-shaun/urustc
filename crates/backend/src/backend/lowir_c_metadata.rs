@@ -273,30 +273,45 @@ impl CppgmLowir {
                         ir::SymbolVisibility(value as u8);
                     return true;
                 }
-                MetadataKey::NoBuiltin | MetadataKey::Avx2 => {
-                    let builtin = key == MetadataKey::NoBuiltin;
+                MetadataKey::NoBuiltin
+                | MetadataKey::Avx2
+                | MetadataKey::Bmi1
+                | MetadataKey::Bmi2
+                | MetadataKey::Avx512f => {
                     if on_global {
                         return Self::fail(
                             error,
-                            match builtin {
-                                true => b"no_builtin metadata requires a function",
-                                false => b"avx2 metadata requires a function",
+                            match key {
+                                MetadataKey::NoBuiltin => {
+                                    b"no_builtin metadata requires a function"
+                                }
+                                MetadataKey::Avx2 => b"avx2 metadata requires a function",
+                                MetadataKey::Bmi1 => b"bmi1 metadata requires a function",
+                                MetadataKey::Bmi2 => b"bmi2 metadata requires a function",
+                                _ => b"avx512f metadata requires a function",
                             },
                         );
                     }
                     if value > 1 {
                         return Self::fail(
                             error,
-                            match builtin {
-                                true => b"no_builtin metadata is 1 or 0",
-                                false => b"avx2 metadata is 1 or 0",
+                            match key {
+                                MetadataKey::NoBuiltin => b"no_builtin metadata is 1 or 0",
+                                MetadataKey::Avx2 => b"avx2 metadata is 1 or 0",
+                                MetadataKey::Bmi1 => b"bmi1 metadata is 1 or 0",
+                                MetadataKey::Bmi2 => b"bmi2 metadata is 1 or 0",
+                                _ => b"avx512f metadata is 1 or 0",
                             },
                         );
                     }
                     let facts = &mut self.program.symbols[id as usize].metadata.facts;
-                    match builtin {
-                        true => facts.no_builtin = value != 0,
-                        false => facts.avx2 = value != 0,
+                    let enabled = value != 0;
+                    match key {
+                        MetadataKey::NoBuiltin => facts.no_builtin = enabled,
+                        MetadataKey::Avx2 => facts.avx2 = enabled,
+                        MetadataKey::Bmi1 => facts.bmi1 = enabled,
+                        MetadataKey::Bmi2 => facts.bmi2 = enabled,
+                        _ => facts.avx512f = enabled,
                     }
                     return true;
                 }

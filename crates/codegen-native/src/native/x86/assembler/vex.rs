@@ -210,4 +210,119 @@ impl<S: CodeSink> AssemblerCore<S> {
         }
         Ok(())
     }
+
+    /// A BMI1 or BMI2 `VEX.LZ.0F38` integer instruction (`blsr`, `blsi`,
+    /// `andn`, `shlx`, `shrx`, `sarx`).
+    pub(crate) fn bmi(
+        &mut self,
+        prefix: u8,
+        wide: bool,
+        opcode: u8,
+        reg: u32,
+        vvvv: Reg,
+        rm: &RM,
+    ) -> Result<(), Error> {
+        let extended = |r: Reg| r != kNoReg && r & 8 != 0;
+        let (index, base) = match rm.is_reg {
+            true => (false, extended(rm.reg)),
+            false => (extended(rm.index), extended(rm.base)),
+        };
+        let field = |set: bool, bit: u8| if set { 0 } else { bit };
+        let pp = match prefix {
+            0x66 => 1,
+            0xf3 => 2,
+            0xf2 => 3,
+            _ => 0,
+        };
+        self.byte(0xc4)?;
+        self.byte(field(reg & 8 != 0, 0x80) | field(index, 0x40) | field(base, 0x20) | 2)?;
+        self.byte((u8::from(wide) << 7) | ((!vvvv & 15) << 3) | pp)?;
+        self.byte(opcode)?;
+        self.register_or_memory(reg, rm, 0)
+    }
+
+    /// `vmovdqu64 zmm, [rm]` (`EVEX.512.F3.0F.W1 6F /r`).
+    pub(crate) fn evex_load_zmm(&mut self, dst: Reg, src: &RM) -> Result<(), Error> {
+        self.evex_zmm(0xf3, true, 0x6f, dst & 15, 0, src)
+    }
+
+    /// `vmovdqu64 [rm], zmm` (`EVEX.512.F3.0F.W1 7F /r`).
+    pub(crate) fn evex_store_zmm(&mut self, dst: &RM, src: Reg) -> Result<(), Error> {
+        self.evex_zmm(0xf3, true, 0x7f, src & 15, 0, dst)
+    }
+
+    /// `vpxord zmm, zmm, zmm` (`EVEX.512.66.0F.W0 EF /r`).
+    pub(crate) fn evex_zero_zmm(&mut self, reg: Reg) -> Result<(), Error> {
+        let z = reg & 15;
+        self.evex_zmm(0x66, false, 0xef, z, z, &RM::r(z))
+    }
+
+    fn evex_zmm(
+        &mut self,
+        prefix: u8,
+        wide: bool,
+        opcode: u8,
+        reg: Reg,
+        vvvv: Reg,
+        rm: &RM,
+    ) -> Result<(), Error> {
+        use crate::assembler_h::{fits_i8, kNoLabel};
+        let extended = |r: Reg| r != kNoReg && r & 8 != 0;
+        let (index, base) = match rm.is_reg {
+            true => (false, extended(rm.reg)),
+            false => (extended(rm.index), extended(rm.base)),
+        };
+        let field = |set: bool, bit: u8| if set { 0 } else { bit };
+        let pp = match prefix {
+            0x66 => 1,
+            0xf3 => 2,
+            0xf2 => 3,
+            _ => 0,
+        };
+        self.byte(0x62)?;
+        self.byte(field(reg & 8 != 0, 0x80) | field(index, 0x40) | field(base, 0x20) | 0x11)?;
+        self.byte((u8::from(wide) << 7) | ((!vvvv & 15) << 3) | 4 | pp)?;
+        self.byte(0x48)?;
+        self.byte(opcode)?;
+        if rm.is_reg
+            || rm.ip_relative
+            || rm.label != kNoLabel
+            || rm.absolute_symbol
+            || rm.base == kNoReg
+        {
+            let mut low = *rm;
+            if low.is_reg {
+                low.reg &= 7;
+            }
+            return self.register_or_memory(u32::from(reg & 7), &low, 0);
+        }
+        let r = u32::from(reg & 7) << 3;
+        let b = u32::from(rm.base & 7);
+        let mode = if rm.disp == 0 && b != 5 {
+            0
+        } else if rm.disp % 64 == 0 && fits_i8(rm.disp / 64) {
+            1
+        } else {
+            2
+        };
+        if rm.index != kNoReg || b == 4 {
+            let idx = u32::from(if rm.index == kNoReg { 4 } else { rm.index & 7 });
+            let s = match rm.scale {
+                8 => 3,
+                4 => 2,
+                2 => 1,
+                _ => 0,
+            };
+            self.byte(((mode << 6) | r | 4) as u8)?;
+            self.byte(((s << 6) | (idx << 3) | b) as u8)?;
+        } else {
+            self.byte(((mode << 6) | r | b) as u8)?;
+        }
+        if mode == 1 {
+            self.imm(rm.disp / 64, 1)?;
+        } else if mode == 2 {
+            self.imm(rm.disp, 4)?;
+        }
+        Ok(())
+    }
 }

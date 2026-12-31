@@ -484,15 +484,15 @@ function @copy_496_avx2(%dst : ptr, %src : ptr) -> void [avx2=yes, no_inline=yes
 /// `copyobj Nx1 %rsi, %rdi` (`rdi` = dst, `rsi` = src) and verifies exact
 /// byte-for-byte copying with guard bytes on both distinct and self-aliased buffers.
 fn simulate_copy_code(full_code: &[u8], n: usize) {
-    const GUARD: usize = 32;
-    let mut src = [0u8; 256];
+    const GUARD: usize = 64;
+    let mut src = [0u8; 640];
     for (i, b) in src.iter_mut().enumerate() {
         *b = (i as u8).wrapping_mul(37).wrapping_add(11);
     }
-    let mut dst = [0xa5u8; 256];
+    let mut dst = [0xa5u8; 640];
     let mut self_buf = src;
-    let mut reg_distinct = [0u8; 32];
-    let mut reg_self = [0u8; 32];
+    let mut reg_distinct = [0u8; 64];
+    let mut reg_self = [0u8; 64];
 
     let mut code = full_code;
     while !code.is_empty() {
@@ -540,8 +540,8 @@ fn simulate_copy_code(full_code: &[u8], n: usize) {
 }
 
 fn simulate_zero_code(full_code: &[u8], n: usize) {
-    const GUARD: usize = 32;
-    let mut dst = [0xa5u8; 256];
+    const GUARD: usize = 64;
+    let mut dst = [0xa5u8; 640];
     let mut vec_zeroed = false;
 
     let mut code = full_code;
@@ -597,7 +597,7 @@ enum StepKind {
     StoreZeroImm,
 }
 
-fn decode_disp(code: &[u8], modrm_at: usize) -> (i32, usize) {
+fn decode_disp_scaled(code: &[u8], modrm_at: usize, disp8_scale: i32) -> (i32, usize) {
     let modrm = code[modrm_at];
     let mode = modrm >> 6;
     let rm = modrm & 7;
@@ -605,7 +605,7 @@ fn decode_disp(code: &[u8], modrm_at: usize) -> (i32, usize) {
     let at = modrm_at + 1 + sib;
     match mode {
         0 | 3 => (0, at),
-        1 => (i32::from(code[at] as i8), at + 1),
+        1 => (i32::from(code[at] as i8) * disp8_scale, at + 1),
         2 => (
             i32::from_le_bytes([code[at], code[at + 1], code[at + 2], code[at + 3]]),
             at + 4,
@@ -614,7 +614,39 @@ fn decode_disp(code: &[u8], modrm_at: usize) -> (i32, usize) {
     }
 }
 
+fn decode_disp(code: &[u8], modrm_at: usize) -> (i32, usize) {
+    decode_disp_scaled(code, modrm_at, 1)
+}
+
 fn decode_mem_step(code: &[u8]) -> (StepKind, usize, i32, usize) {
+    if code[0] == 0x62 {
+        assert_eq!(code[1] & 7, 1, "expected EVEX 0F map in {code:02x?}");
+        let ll = (code[3] >> 5) & 3;
+        let width = match ll {
+            2 => 64,
+            1 => 32,
+            0 => 16,
+            _ => panic!("invalid EVEX L'L in {code:02x?}"),
+        };
+        let op = code[4];
+        let (disp, end) = decode_disp_scaled(code, 5, width as i32);
+        let kind = match op {
+            0x6f => {
+                assert_eq!(code[2] & 0x83, 0x82, "expected F3.W1 on vmovdqu64 load");
+                StepKind::Load
+            }
+            0x7f => {
+                assert_eq!(code[2] & 0x83, 0x82, "expected F3.W1 on vmovdqu64 store");
+                StepKind::StoreReg
+            }
+            0xef => {
+                assert_eq!(code[2] & 0x83, 0x01, "expected 66.W0 on vpxord");
+                StepKind::ZeroReg
+            }
+            other => panic!("unexpected EVEX op {other:#x} in {code:02x?}"),
+        };
+        return (kind, width, disp, end);
+    }
     if code[0] == 0xc5 {
         let wide = (code[1] & 4) != 0;
         let width = if wide { 32 } else { 16 };
@@ -676,4 +708,318 @@ fn decode_mem_step(code: &[u8]) -> (StepKind, usize, i32, usize) {
         }
         other => panic!("unexpected x86 opcode {other:#x} in {code:02x?}"),
     }
+}
+
+#[test]
+fn bmi1_selects_blsr_blsi_and_andn_only_when_enabled() {
+    let source = r#"
+function @blsr32(%x : u32) -> u32 [bmi1=yes, no_inline=yes] {
+  block ^entry:
+    %m = binary sub u32 %x, 1
+    %r = binary and u32 %x, %m
+    return u32 %r
+}
+function @blsr64(%x : i64) -> i64 [bmi1=yes, no_inline=yes] {
+  block ^entry:
+    %m = binary sub i64 %x, 1
+    %r = binary and i64 %m, %x
+    return i64 %r
+}
+function @blsr64_no_bmi(%x : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %m = binary sub i64 %x, 1
+    %r = binary and i64 %x, %m
+    return i64 %r
+}
+function @blsi32(%x : u32) -> u32 [bmi1=yes, no_inline=yes] {
+  block ^entry:
+    %m = unary neg u32 %x
+    %r = binary and u32 %x, %m
+    return u32 %r
+}
+function @blsi64(%x : i64) -> i64 [bmi1=yes, no_inline=yes] {
+  block ^entry:
+    %m = binary sub i64 0, %x
+    %r = binary and i64 %x, %m
+    return i64 %r
+}
+function @andn32(%x : u32, %y : u32) -> u32 [bmi1=yes, no_inline=yes] {
+  block ^entry:
+    %nx = unary bitnot u32 %x
+    %r = binary and u32 %nx, %y
+    return u32 %r
+}
+function @andn64_comm(%x : i64, %y : i64) -> i64 [bmi1=yes, no_inline=yes] {
+  block ^entry:
+    %ny = unary bitnot i64 %y
+    %r = binary and i64 %x, %ny
+    return i64 %r
+}
+function @andn64_mem(%x : i64, %p : ptr) -> i64 [bmi1=yes, no_inline=yes] {
+  block ^entry:
+    %y = load i64 %p
+    %nx = unary bitnot i64 %x
+    %r = binary and i64 %nx, %y
+    return i64 %r
+}
+function @andn64_no_bmi(%x : i64, %y : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %nx = unary bitnot i64 %x
+    %r = binary and i64 %nx, %y
+    return i64 %r
+}
+"#;
+    for run_opt in [false, true] {
+        let out = compile_lowir_o3(source, run_opt);
+
+        // `blsrl %edi, %eax; ret` -> C4 E2 78 F3 CF C3
+        assert_eq!(
+            sym_bytes(&out, b"blsr32"),
+            &[0xc4, 0xe2, 0x78, 0xf3, 0xcf, 0xc3],
+            "opt={run_opt}"
+        );
+        // `blsrq %rdi, %rax; ret` -> C4 E2 F8 F3 CF C3
+        assert_eq!(
+            sym_bytes(&out, b"blsr64"),
+            &[0xc4, 0xe2, 0xf8, 0xf3, 0xcf, 0xc3],
+            "opt={run_opt}"
+        );
+        assert!(!has_subslice(
+            sym_bytes(&out, b"blsr64_no_bmi"),
+            &[0xc4, 0xe2]
+        ));
+
+        // `blsil %edi, %eax; ret` -> C4 E2 78 F3 DF C3
+        assert_eq!(
+            sym_bytes(&out, b"blsi32"),
+            &[0xc4, 0xe2, 0x78, 0xf3, 0xdf, 0xc3],
+            "opt={run_opt}"
+        );
+        // `blsiq %rdi, %rax; ret` -> C4 E2 F8 F3 DF C3
+        assert_eq!(
+            sym_bytes(&out, b"blsi64"),
+            &[0xc4, 0xe2, 0xf8, 0xf3, 0xdf, 0xc3],
+            "opt={run_opt}"
+        );
+
+        // `andnl %esi, %edi, %eax; ret` -> C4 E2 40 F2 C6 C3 (`!%edi & %esi`)
+        assert_eq!(
+            sym_bytes(&out, b"andn32"),
+            &[0xc4, 0xe2, 0x40, 0xf2, 0xc6, 0xc3],
+            "opt={run_opt}"
+        );
+        // `andnq %rdi, %rsi, %rax; ret` -> C4 E2 C8 F2 C7 C3 (`%rdi & !%rsi`)
+        assert_eq!(
+            sym_bytes(&out, b"andn64_comm"),
+            &[0xc4, 0xe2, 0xc8, 0xf2, 0xc7, 0xc3],
+            "opt={run_opt}"
+        );
+        // `andnq (%rsi), %rdi, %rax; ret` -> C4 E2 C0 F2 06 C3
+        assert_eq!(
+            sym_bytes(&out, b"andn64_mem"),
+            &[0xc4, 0xe2, 0xc0, 0xf2, 0x06, 0xc3],
+            "opt={run_opt}"
+        );
+        assert!(!has_subslice(
+            sym_bytes(&out, b"andn64_no_bmi"),
+            &[0xc4, 0xe2]
+        ));
+    }
+}
+
+#[test]
+fn bmi2_selects_copy_free_shlx_shrx_sarx_without_rcx_clobber() {
+    let source = r#"
+function @shlx64(%x : i64, %s : i64) -> i64 [bmi2=yes, no_inline=yes] {
+  block ^entry:
+    %m = binary and i64 %s, 63
+    %r = binary shl i64 %x, %m
+    return i64 %r
+}
+function @shrx64(%x : i64, %s : i64) -> i64 [bmi2=yes, no_inline=yes] {
+  block ^entry:
+    %m = binary and i64 %s, 63
+    %r = binary ushr i64 %x, %m
+    return i64 %r
+}
+function @sarx64(%x : i64, %s : i64) -> i64 [bmi2=yes, no_inline=yes] {
+  block ^entry:
+    %m = binary and i64 %s, 63
+    %r = binary shr i64 %x, %m
+    return i64 %r
+}
+function @shlx32(%x : u32, %s : u32) -> u32 [bmi2=yes, no_inline=yes] {
+  block ^entry:
+    %m = binary and u32 %s, 31
+    %r = binary shl u32 %x, %m
+    return u32 %r
+}
+function @shrx32(%x : u32, %s : u32) -> u32 [bmi2=yes, no_inline=yes] {
+  block ^entry:
+    %m = binary and u32 %s, 31
+    %r = binary ushr u32 %x, %m
+    return u32 %r
+}
+function @sarx64_mem(%p : ptr, %s : i64) -> i64 [bmi2=yes, no_inline=yes] {
+  block ^entry:
+    %x = load i64 %p
+    %r = binary shr i64 %x, %s
+    return i64 %r
+}
+function @keeps_rcx(%x : i64, %s1 : i64, %s2 : i64, %in_rcx : i64) -> i64 [bmi2=yes, no_inline=yes] {
+  block ^entry:
+    %a = binary shl i64 %x, %s1
+    %b = binary ushr i64 %x, %s2
+    %s = binary add i64 %a, %b
+    %t = binary add i64 %s, %in_rcx
+    return i64 %t
+}
+function @shl64_no_bmi2(%x : i64, %s : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %r = binary shl i64 %x, %s
+    return i64 %r
+}
+"#;
+    for run_opt in [false, true] {
+        let out = compile_lowir_o3(source, run_opt);
+
+        // `shlxq %rsi, %rdi, %rax; ret` -> C4 E2 C9 F7 C7 C3
+        assert_eq!(
+            sym_bytes(&out, b"shlx64"),
+            &[0xc4, 0xe2, 0xc9, 0xf7, 0xc7, 0xc3],
+            "opt={run_opt}"
+        );
+        // `shrxq %rsi, %rdi, %rax; ret` -> C4 E2 CB F7 C7 C3
+        assert_eq!(
+            sym_bytes(&out, b"shrx64"),
+            &[0xc4, 0xe2, 0xcb, 0xf7, 0xc7, 0xc3],
+            "opt={run_opt}"
+        );
+        // `sarxq %rsi, %rdi, %rax; ret` -> C4 E2 CA F7 C7 C3
+        assert_eq!(
+            sym_bytes(&out, b"sarx64"),
+            &[0xc4, 0xe2, 0xca, 0xf7, 0xc7, 0xc3],
+            "opt={run_opt}"
+        );
+        // `shlxl %esi, %edi, %eax; ret` -> C4 E2 49 F7 C7 C3
+        assert_eq!(
+            sym_bytes(&out, b"shlx32"),
+            &[0xc4, 0xe2, 0x49, 0xf7, 0xc7, 0xc3],
+            "opt={run_opt}"
+        );
+        // `shrxl %esi, %edi, %eax; ret` -> C4 E2 4B F7 C7 C3
+        assert_eq!(
+            sym_bytes(&out, b"shrx32"),
+            &[0xc4, 0xe2, 0x4b, 0xf7, 0xc7, 0xc3],
+            "opt={run_opt}"
+        );
+        // `sarxq %rsi, (%rdi), %rax; ret` -> C4 E2 CA F7 07 C3
+        assert_eq!(
+            sym_bytes(&out, b"sarx64_mem"),
+            &[0xc4, 0xe2, 0xca, 0xf7, 0x07, 0xc3],
+            "opt={run_opt}"
+        );
+
+        // `keeps_rcx` keeps 4th arg `%rcx` live across two variable shifts with
+        // zero `mov`s: 2x 5-byte VEX shifts + 2x 3-byte `add`/`lea` + `ret` (<= 18B).
+        let rcx_fn = sym_bytes(&out, b"keeps_rcx");
+        assert!(
+            rcx_fn.len() <= 18,
+            "opt={run_opt} len={}: {rcx_fn:02x?}",
+            rcx_fn.len()
+        );
+        assert!(!has_subslice(rcx_fn, &[0x48, 0xd3]), "{rcx_fn:02x?}");
+
+        // Baseline without bmi2 emits legacy `%cl` shift (`48 D3 E0`).
+        let base_shl = sym_bytes(&out, b"shl64_no_bmi2");
+        assert!(has_subslice(base_shl, &[0x48, 0xd3]), "{base_shl:02x?}");
+        assert!(!has_subslice(base_shl, &[0xc4, 0xe2]), "{base_shl:02x?}");
+    }
+}
+
+#[test]
+fn avx512f_zmm_bulk_copies_and_zeroes_verify_evex_bytes_and_execution() {
+    let sizes = [24usize, 32, 53, 64, 65, 80, 95, 96, 113, 128, 255, 256, 512];
+    let mut ir = String::from(
+        r#"
+function @copy_624_avx512(%dst : ptr, %src : ptr) -> void [avx512f=yes, no_inline=yes] {
+  block ^entry:
+    copyobj 624x8 %src, %dst
+    return void
+}
+"#,
+    );
+    for &n in &sizes {
+        ir.push_str(&format!(
+            "function @cp512_{n}(%d : ptr, %s : ptr) -> void [avx512f=yes, no_inline=yes] {{\n  block ^e:\n    copyobj {n}x8 %s, %d\n    return void\n}}\n"
+        ));
+        ir.push_str(&format!(
+            "function @zr512_{n}(%d : ptr) -> void [avx512f=yes, no_inline=yes] {{\n  block ^e:\n    zeroinit {n}x8 %d\n    return void\n}}\n"
+        ));
+    }
+    let obj = compile_lowir_o3(&ir, false);
+    let vzeroupper = [0xc5, 0xf8, 0x77];
+    let count_3 = |code: &[u8], pat: [u8; 3]| code.windows(3).filter(|w| *w == pat).count();
+    let count_evex_op = |code: &[u8], op: u8| {
+        code.windows(5)
+            .filter(|w| w[0] == 0x62 && (w[1] & 7) == 1 && ((w[3] >> 5) & 3) == 2 && w[4] == op)
+            .count()
+    };
+
+    // Byte-for-byte execution simulation across every requested size (including
+    // 64B, 96B, 128B, 255B, 256B, 512B) for both distinct and self-aliased buffers.
+    for &n in &sizes {
+        let cp = sym_bytes(&obj, format!("cp512_{n}").as_bytes());
+        simulate_copy_code(cp, n);
+        let zr = sym_bytes(&obj, format!("zr512_{n}").as_bytes());
+        simulate_zero_code(zr, n);
+    }
+
+    // < 32B (24B): VEX.128 XMM only, NO EVEX, NO vzeroupper.
+    let c24 = sym_bytes(&obj, b"cp512_24");
+    assert_eq!(count_evex_op(c24, 0x6f), 0, "{c24:02x?}");
+    assert_eq!(count_3(c24, vzeroupper), 0, "{c24:02x?}");
+
+    // 32B (< 64B): 1x 32B VEX.256 YMM move + vzeroupper, NO 64B EVEX.
+    let c32 = sym_bytes(&obj, b"cp512_32");
+    assert_eq!(count_evex_op(c32, 0x6f), 0, "{c32:02x?}");
+    assert_eq!(count_3(c32, [0xc5, 0xfc, 0x10]), 1, "{c32:02x?}");
+    assert_eq!(count_3(c32, vzeroupper), 1, "{c32:02x?}");
+
+    // 64B, 128B, 255B, 256B, 512B: exact 64B EVEX `vmovdqu64` load/store & `vpxord` counts + vzeroupper.
+    for (n, want_zmm) in [(64, 1), (128, 2), (255, 4), (256, 4), (512, 8)] {
+        let cp = sym_bytes(&obj, format!("cp512_{n}").as_bytes());
+        assert_eq!(count_evex_op(cp, 0x6f), want_zmm, "cp {n}: {cp:02x?}");
+        assert_eq!(count_evex_op(cp, 0x7f), want_zmm, "cp {n}: {cp:02x?}");
+        assert_eq!(count_3(cp, vzeroupper), 1, "cp {n}: {cp:02x?}");
+
+        let zr = sym_bytes(&obj, format!("zr512_{n}").as_bytes());
+        assert_eq!(count_evex_op(zr, 0xef), 1, "zr {n}: {zr:02x?}");
+        assert_eq!(count_evex_op(zr, 0x7f), want_zmm, "zr {n}: {zr:02x?}");
+        assert_eq!(count_3(zr, vzeroupper), 1, "zr {n}: {zr:02x?}");
+    }
+
+    // 96B (64 + 32): 1x 64B EVEX ZMM move + 1x 32B VEX.256 YMM tail + vzeroupper.
+    let c96 = sym_bytes(&obj, b"cp512_96");
+    assert_eq!(count_evex_op(c96, 0x6f), 1, "{c96:02x?}");
+    assert_eq!(count_evex_op(c96, 0x7f), 1, "{c96:02x?}");
+    assert_eq!(count_3(c96, [0xc5, 0xfc, 0x10]), 1, "{c96:02x?}");
+    assert_eq!(count_3(c96, [0xc5, 0xfc, 0x11]), 1, "{c96:02x?}");
+    assert_eq!(count_3(c96, vzeroupper), 1, "{c96:02x?}");
+    let z96 = sym_bytes(&obj, b"zr512_96");
+    assert_eq!(count_evex_op(z96, 0xef), 1, "{z96:02x?}");
+    assert_eq!(count_evex_op(z96, 0x7f), 1, "{z96:02x?}");
+    assert_eq!(count_3(z96, [0xc5, 0xfc, 0x11]), 1, "{z96:02x?}");
+    assert_eq!(count_3(z96, vzeroupper), 1, "{z96:02x?}");
+
+    // 624B (9 * 64 + 48) copy_loop: 1x 64B EVEX ZMM load/store inside the loop,
+    // plus 1x 32B YMM + 1x 16B XMM in the 48B tail, plus vzeroupper.
+    let c624 = sym_bytes(&obj, b"copy_624_avx512");
+    assert_eq!(count_evex_op(c624, 0x6f), 1, "{c624:02x?}");
+    assert_eq!(count_evex_op(c624, 0x7f), 1, "{c624:02x?}");
+    assert_eq!(count_3(c624, [0xc5, 0xfc, 0x10]), 1, "{c624:02x?}");
+    assert_eq!(count_3(c624, [0xc5, 0xfc, 0x11]), 1, "{c624:02x?}");
+    assert_eq!(count_3(c624, [0xc5, 0xf8, 0x10]), 1, "{c624:02x?}");
+    assert_eq!(count_3(c624, [0xc5, 0xf8, 0x11]), 1, "{c624:02x?}");
+    assert_eq!(count_3(c624, vzeroupper), 1, "{c624:02x?}");
 }

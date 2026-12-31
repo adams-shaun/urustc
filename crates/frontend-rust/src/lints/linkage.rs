@@ -135,7 +135,13 @@ pub const HINT_NO_UNWIND: u8 = 16;
 /// memory, or null.
 pub const HINT_ALLOCATES: u8 = 32;
 /// `#[target_feature]` enables AVX2: the function may use 32-byte registers.
-pub const HINT_AVX2: u8 = 64;
+pub const HINT_AVX2: u16 = 64;
+/// `#[target_feature]` enables BMI1 (`blsr`, `blsi`, `andn`).
+pub const HINT_BMI1: u16 = 128;
+/// `#[target_feature]` enables BMI2 (`shlx`, `shrx`, `sarx`).
+pub const HINT_BMI2: u16 = 256;
+/// `#[target_feature]` enables AVX-512F: the function may use 64-byte registers.
+pub const HINT_AVX512F: u16 = 512;
 
 impl Linkage {
     /// Whether function `def` is compiled where it is used: `#[inline]` or

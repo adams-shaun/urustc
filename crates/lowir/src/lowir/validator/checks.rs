@@ -1041,6 +1041,15 @@ impl<'a> Validator<'a> {
             if metadata.facts.avx2 && !is_function_kind(symbol.kind) {
                 return self.fail(c"avx2 metadata requires a function", symbol.name);
             }
+            if metadata.facts.bmi1 && !is_function_kind(symbol.kind) {
+                return self.fail(c"bmi1 metadata requires a function", symbol.name);
+            }
+            if metadata.facts.bmi2 && !is_function_kind(symbol.kind) {
+                return self.fail(c"bmi2 metadata requires a function", symbol.name);
+            }
+            if metadata.facts.avx512f && !is_function_kind(symbol.kind) {
+                return self.fail(c"avx512f metadata requires a function", symbol.name);
+            }
             if is_function_kind(symbol.kind) {
                 let signature = self.program_.functions[symbol.detail as usize].signature;
                 if signature as usize >= self.program_.signatures.len()

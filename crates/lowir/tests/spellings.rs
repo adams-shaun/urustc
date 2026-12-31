@@ -56,3 +56,35 @@ fn unary_op_table_round_trips() {
         assert_eq!(value, expected);
     }
 }
+
+#[test]
+fn metadata_key_table_and_isa_facts_round_trip() {
+    use urc_common::compat::byte_string::ByteString;
+    use urc_lowir::ir_symbol_model_h::*;
+    use urc_lowir::lowir_program_h::Program;
+    use urc_lowir::lowir_text_reader_cpp::read_program_text;
+    use urc_lowir::lowir_text_writer_h::write_program;
+
+    for index in 0..kMetadataKeyCount {
+        let expected = MetadataKey(index as u8);
+        let word = spelling_MetadataKey(expected).to_bytes();
+        let mut value = MetadataKey(u8::MAX);
+        assert!(from_spelling_MetadataKey(word, word.len(), &mut value));
+        assert_eq!(value, expected);
+    }
+
+    let ir = "function @f() -> void [avx2=yes, bmi1=yes, bmi2=yes, avx512f=yes] {\n  block ^entry:\n    return void\n}\n";
+    let mut program = Program::new().unwrap();
+    let mut error = ByteString::new();
+    let text = ByteString::from_bytes(ir.as_bytes()).unwrap();
+    let name = ByteString::from_bytes(b"isa.lowir").unwrap();
+    assert!(matches!(
+        read_program_text(&mut program, &text, &name, &mut error),
+        Ok(true)
+    ));
+    let facts = program.symbols[0].metadata.facts;
+    assert!(facts.avx2 && facts.bmi1 && facts.bmi2 && facts.avx512f);
+    let mut out = ByteString::new();
+    assert!(write_program(&program, &mut out).is_ok());
+    assert_eq!(std::str::from_utf8(out.as_bytes()).unwrap(), ir);
+}

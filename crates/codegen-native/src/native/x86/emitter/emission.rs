@@ -1151,7 +1151,16 @@ impl Emitting<'_> {
 /// Whether `inst` reads the flags, or `None` where it leaves them alone.
 fn flags_decided(inst: &Inst) -> Option<bool> {
     match inst.opcode() {
-        Op::Mov | Op::Load | Op::Store | Op::Lea | Op::Movzx | Op::Sext | Op::Nop => None,
+        Op::Mov
+        | Op::Load
+        | Op::Store
+        | Op::Lea
+        | Op::Movzx
+        | Op::Sext
+        | Op::Shlx
+        | Op::Shrx
+        | Op::Sarx
+        | Op::Nop => None,
         Op::Zext => (inst.r#type == TypeKind::I1).then_some(false),
         Op::Asm if inst.sub & 1 != 0 => Some(true),
         Op::Asm => (inst.sub & 2 != 0).then_some(false),
@@ -1179,6 +1188,12 @@ pub(crate) fn plain_inst(inst: &Inst) -> bool {
         | Op::Sar
         | Op::Rol
         | Op::Ror
+        | Op::Blsr
+        | Op::Blsi
+        | Op::Andn
+        | Op::Shlx
+        | Op::Shrx
+        | Op::Sarx
         | Op::Setcc
         | Op::Movzx
         | Op::Sext
@@ -1337,6 +1352,12 @@ fn general_instruction(inst: &Inst) -> bool {
             | Op::Sar
             | Op::Rol
             | Op::Ror
+            | Op::Blsr
+            | Op::Blsi
+            | Op::Andn
+            | Op::Shlx
+            | Op::Shrx
+            | Op::Sarx
             | Op::Setcc
             | Op::Cmov
             | Op::Movzx

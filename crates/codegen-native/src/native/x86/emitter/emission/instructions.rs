@@ -479,6 +479,12 @@ impl<'q> Emitting<'q> {
                     | Op::Bsf
                     | Op::Bsr
                     | Op::Popcnt
+                    | Op::Blsr
+                    | Op::Blsi
+                    | Op::Andn
+                    | Op::Shlx
+                    | Op::Shrx
+                    | Op::Sarx
                     | Op::Bswap
                     | Op::Nop => true,
                     Op::Mov => inst.ops[1].kind != OperandKind::Symbol,
@@ -1301,6 +1307,32 @@ impl<'q> Emitting<'q> {
         }
         Ok(())
     }
+    fn emit_bmi(&mut self, inst: &Inst) -> Result<(), Error> {
+        let a = &inst.ops[0];
+        let b = &inst.ops[1];
+        let wide = self.operand_bytes(inst.r#type) == 8;
+        match inst.opcode() {
+            Op::Blsr | Op::Blsi => {
+                let loc = self.rm(b)?;
+                let digit = if inst.opcode() == Op::Blsr { 1 } else { 3 };
+                self.asm_.bmi(0, wide, 0xf3, digit, a.reg, &loc)
+            }
+            Op::Andn => {
+                let loc = self.rm(&inst.ops[2])?;
+                self.asm_.bmi(0, wide, 0xf2, u32::from(a.reg), b.reg, &loc)
+            }
+            op => {
+                let loc = self.rm(b)?;
+                let prefix = match op {
+                    Op::Shlx => 0x66,
+                    Op::Sarx => 0xf3,
+                    _ => 0xf2,
+                };
+                self.asm_
+                    .bmi(prefix, wide, 0xf7, u32::from(a.reg), inst.ops[2].reg, &loc)
+            }
+        }
+    }
     pub(crate) fn instruction(
         &mut self,
         function: &Function,
@@ -1445,6 +1477,9 @@ impl<'q> Emitting<'q> {
                 }
                 Op::Shl | Op::Shr | Op::Sar | Op::Rol | Op::Ror => {
                     crate::compat::cpp_try!(self.shift(inst))
+                }
+                Op::Blsr | Op::Blsi | Op::Andn | Op::Shlx | Op::Shrx | Op::Sarx => {
+                    crate::compat::cpp_try!(self.emit_bmi(inst))
                 }
                 Op::Setcc => {
                     crate::compat::cpp_try!(self.asm_.setcc(Cond(inst.sub), a.reg))

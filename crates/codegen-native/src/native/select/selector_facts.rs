@@ -45,6 +45,12 @@ pub const TF_RMW: TempFlag = 1 << 13;
 pub const TF_ROTATED: TempFlag = 1 << 14;
 pub const TF_MAGNITUDE: TempFlag = 1 << 15;
 
+pub const kFoldBlsr: u8 = 248;
+pub const kFoldBlsi: u8 = 249;
+pub const kFoldAndn0: u8 = 250;
+pub const kFoldAndn1: u8 = 251;
+pub const kFoldShiftMod32: u8 = 252;
+
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddrKind(pub u8);

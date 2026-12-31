@@ -98,9 +98,15 @@ impl Op {
     pub const Prologue: Self = Self(88);
     pub const IndirectJump: Self = Self(89);
     pub const Nop: Self = Self(90);
+    pub const Blsr: Self = Self(91);
+    pub const Blsi: Self = Self(92);
+    pub const Andn: Self = Self(93);
+    pub const Shlx: Self = Self(94);
+    pub const Shrx: Self = Self(95);
+    pub const Sarx: Self = Self(96);
 }
 
-pub const kOpCount: u32 = Op::Nop.0 as u32 + 1;
+pub const kOpCount: u32 = Op::Sarx.0 as u32 + 1;
 
 pub fn spelling_Op(op: Op) -> &'static CStr {
     static kOps: [&CStr; kOpCount as usize] = [
@@ -195,6 +201,12 @@ pub fn spelling_Op(op: Op) -> &'static CStr {
         c"prologue",
         c"indirect_jump",
         c"",
+        c"blsr",
+        c"blsi",
+        c"andn",
+        c"shlx",
+        c"shrx",
+        c"sarx",
     ];
     kOps[op.0 as usize]
 }

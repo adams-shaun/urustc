@@ -783,3 +783,61 @@ fn target_feature_functions_exceeding_crate_features_are_marked_no_inline() {
         );
     }
 }
+
+#[test]
+fn bmi1_bmi2_and_avx512f_propagate_to_lowir_function_facts() {
+    use crate::isa::features::{Features, Table};
+    let table = Table::of(Default::default());
+    let src = format!(
+        r#"{CORE}
+#[unsafe(no_mangle)] pub extern "C" fn plain(x: u64) -> u64 {{ x }}
+#[target_feature(enable = "bmi1")]
+#[unsafe(no_mangle)] pub unsafe extern "C" fn only_bmi1(x: u64) -> u64 {{ x }}
+#[target_feature(enable = "bmi2")]
+#[unsafe(no_mangle)] pub unsafe extern "C" fn only_bmi2(x: u64) -> u64 {{ x }}
+#[target_feature(enable = "avx512f")]
+#[unsafe(no_mangle)] pub unsafe extern "C" fn only_avx512(x: u64) -> u64 {{ x }}
+"#
+    );
+    let lower_with = |names: &[&str]| {
+        let role = SourceRole::Core {
+            profile: Some(HOSTED_CORE_PROFILE.into()),
+        };
+        let set = if names.is_empty() {
+            Features::default()
+        } else {
+            table.usual().union(table.set(names.iter().copied()))
+        };
+        mapped_library_with(("core", src.clone()), role, Graph::default(), 0, Some(set))
+            .expect("isa facts lower")
+            .1
+    };
+    let header = |ir: &str, name: &str| -> String {
+        let needle = format!("function @{name}(");
+        ir.lines()
+            .find(|l| l.starts_with(&needle))
+            .unwrap_or_else(|| panic!("missing {needle} in:\n{ir}"))
+            .to_owned()
+    };
+
+    let base = lower_with(&[]);
+    let plain_base = header(&base, "plain");
+    assert!(!plain_base.contains("bmi1=yes") && !plain_base.contains("bmi2=yes"));
+    assert!(!plain_base.contains("avx512f=yes") && !plain_base.contains("avx2=yes"));
+    assert!(header(&base, "only_bmi1").contains("bmi1=yes"));
+    assert!(header(&base, "only_bmi2").contains("bmi2=yes"));
+    let h512 = header(&base, "only_avx512");
+    assert!(
+        h512.contains("avx2=yes") && h512.contains("avx512f=yes"),
+        "{h512}"
+    );
+
+    let zen5_like = lower_with(&["bmi1", "bmi2", "avx512f"]);
+    let plain_zen5 = header(&zen5_like, "plain");
+    for expected in ["avx2=yes", "bmi1=yes", "bmi2=yes", "avx512f=yes"] {
+        assert!(
+            plain_zen5.contains(expected),
+            "missing {expected} in {plain_zen5}"
+        );
+    }
+}

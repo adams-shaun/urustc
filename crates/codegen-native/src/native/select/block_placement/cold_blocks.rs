@@ -814,6 +814,12 @@ impl<'a> Placement<'a> {
                 | Op::Sar
                 | Op::Rol
                 | Op::Ror
+                | Op::Blsr
+                | Op::Blsi
+                | Op::Andn
+                | Op::Shlx
+                | Op::Shrx
+                | Op::Sarx
                 | Op::Cmp
                 | Op::Test
                 | Op::Bt

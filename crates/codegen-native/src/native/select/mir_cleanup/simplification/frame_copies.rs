@@ -158,6 +158,12 @@ impl<'a> HomeForwarding<'a> {
             | Op::Bsf
             | Op::Bsr
             | Op::Popcnt
+            | Op::Blsr
+            | Op::Blsi
+            | Op::Andn
+            | Op::Shlx
+            | Op::Shrx
+            | Op::Sarx
             | Op::Bswap => {
                 if inst.r#type == TypeKind::F80 {
                     return false;
@@ -257,14 +263,17 @@ impl<'a> HomeForwarding<'a> {
                 Self::drop_slots(&self.homes_, holds);
                 continue;
             }
+            let max_zero =
+                super::super::bulk_policy_h::direct_zero_limit(self.f_.wide_bulk, self.f_.avx512f);
             let xmm_zero = op == Op::ZeroBytes
-                && (inst.aux == 16 || (self.f_.wide_bulk && inst.aux > 16 && inst.aux <= 256));
+                && (inst.aux == 16 || (self.f_.wide_bulk && inst.aux > 16 && inst.aux <= max_zero));
             if xmm_zero || (op == Op::CopyBytes && inst.flags & MF_COPY_DYNAMIC.0 == 0) {
                 if op == Op::CopyBytes {
-                    if super::super::bulk_policy_h::direct_copy(
+                    if super::super::bulk_policy_h::direct_copy_for(
                         inst.aux as u64,
                         inst.aux2 as u64,
                         self.f_.wide_bulk,
+                        self.f_.avx512f,
                     ) {
                         holds[R10 as usize] = kHoldsNothing;
                         holds[R11 as usize] = kHoldsNothing;
@@ -424,10 +433,19 @@ impl<'a> HomeForwarding<'a> {
                         Self::drop_slots(homes, holds);
                         continue;
                     }
+                    let max_zero =
+                        super::super::bulk_policy_h::direct_zero_limit(wide_bulk, self.f_.avx512f);
                     let xmm_zero = op == Op::ZeroBytes
-                        && (inst.aux == 16 || (wide_bulk && inst.aux > 16 && inst.aux <= 256));
+                        && (inst.aux == 16 || (wide_bulk && inst.aux > 16 && inst.aux <= max_zero));
                     if xmm_zero || (op == Op::CopyBytes && inst.flags & MF_COPY_DYNAMIC.0 == 0) {
-                        Self::invalidate_bulk_homes(inst, op, wide_bulk, homes, holds);
+                        Self::invalidate_bulk_homes(
+                            inst,
+                            op,
+                            wide_bulk,
+                            self.f_.avx512f,
+                            homes,
+                            holds,
+                        );
                         continue;
                     }
                     if !simple_inst(inst) {
@@ -601,14 +619,16 @@ impl<'a> HomeForwarding<'a> {
         inst: &Inst,
         op: Op,
         wide_bulk: bool,
+        avx512f: bool,
         homes: &[i32],
         holds: &mut [i64; 16],
     ) {
         if op == Op::CopyBytes {
-            if super::super::bulk_policy_h::direct_copy(
+            if super::super::bulk_policy_h::direct_copy_for(
                 inst.aux as u64,
                 inst.aux2 as u64,
                 wide_bulk,
+                avx512f,
             ) {
                 holds[R10 as usize] = kHoldsNothing;
                 holds[R11 as usize] = kHoldsNothing;

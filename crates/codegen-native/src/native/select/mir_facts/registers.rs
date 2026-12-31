@@ -44,6 +44,9 @@ fn flags_dead<'a>(insts: impl Iterator<Item = &'a Inst>, allow_fmov: bool) -> bo
             | Op::Bsf
             | Op::Bsr
             | Op::Popcnt
+            | Op::Blsr
+            | Op::Blsi
+            | Op::Andn
             | Op::Idiv
             | Op::Div
             | Op::MulWide
@@ -66,7 +69,7 @@ fn flags_dead<'a>(insts: impl Iterator<Item = &'a Inst>, allow_fmov: bool) -> bo
                     return false;
                 }
             }
-            Op::Rol | Op::Ror => {}
+            Op::Rol | Op::Ror | Op::Shlx | Op::Shrx | Op::Sarx => {}
             _ => return false,
         }
     }
@@ -109,6 +112,12 @@ pub fn simple_inst(inst: &Inst) -> bool {
         | Op::Sar
         | Op::Rol
         | Op::Ror
+        | Op::Blsr
+        | Op::Blsi
+        | Op::Andn
+        | Op::Shlx
+        | Op::Shrx
+        | Op::Sarx
         | Op::Setcc
         | Op::Cmov
         | Op::Movzx

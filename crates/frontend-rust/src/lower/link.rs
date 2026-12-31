@@ -136,17 +136,19 @@ impl Lower<'_> {
                     false => own.closure_hints(self.k, closure.file, closure.node),
                 };
                 if hints != 0 {
-                    self.p.hints.insert(body, hints);
+                    self.p.hints.insert(body, u16::from(hints));
                 }
                 continue;
             }
             let hints = match self.p.hints.get(&closure.def) {
                 Some(&hints) => hints,
-                None => self.k.imported.hints(closure.def),
+                None => u16::from(self.k.imported.hints(closure.def)),
             };
             if hints != 0 {
                 self.p.hints.insert(body, hints);
-                self.p.hints.insert(closure.def, hints & HINT_COLD);
+                self.p
+                    .hints
+                    .insert(closure.def, hints & u16::from(HINT_COLD));
             }
         }
     }

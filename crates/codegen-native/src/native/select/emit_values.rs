@@ -1285,7 +1285,7 @@ impl<'q> Selecting<'q> {
     }
 }
 
-fn fits_unnormalized_bits(fits: u32, kind: TypeKind) -> bool {
+pub(crate) fn fits_unnormalized_bits(fits: u32, kind: TypeKind) -> bool {
     fits <= canonical_bits(kind) - if unsigned_narrow(kind) { 1 } else { 0 }
 }
 fn mem_regs(op: &Operand) -> u32 {
@@ -2537,6 +2537,10 @@ impl<'q> Selecting<'q> {
 
     pub fn emit_shift(&mut self, inst: &Instruction) -> Result<(), Error> {
         {
+            let cv = self.resolve(inst.ops[1]);
+            if self.state_.bmi2_ && cv.kind != ValueKind::Integer {
+                return self.emit_bmi2_shift(inst);
+            }
             let kind = inst.r#type.kind();
             let op = BinaryOp(inst.sub);
             let a = crate::compat::cpp_try!(self.rm_operand(
@@ -2544,7 +2548,6 @@ impl<'q> Selecting<'q> {
                 inst.r#type,
                 self.state_.select_scratch_,
             ));
-            let cv = self.resolve(inst.ops[1]);
             let mut count;
             if cv.kind == ValueKind::Integer {
                 count = Operand::make_imm((self.literal(cv).low & 63) as i64, 0);

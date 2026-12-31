@@ -1575,6 +1575,9 @@ impl Parse<'_> {
             | MetadataKey::Cold
             | MetadataKey::NoBuiltin
             | MetadataKey::Avx2
+            | MetadataKey::Bmi1
+            | MetadataKey::Bmi2
+            | MetadataKey::Avx512f
                 if on_global =>
             {
                 let mut text = crate::compat::cpp_try!(ByteString::from_bytes(
@@ -1713,6 +1716,9 @@ impl Parse<'_> {
                 match key {
                     MetadataKey::NoBuiltin => symbol.facts.no_builtin = true,
                     MetadataKey::Avx2 => symbol.facts.avx2 = true,
+                    MetadataKey::Bmi1 => symbol.facts.bmi1 = true,
+                    MetadataKey::Bmi2 => symbol.facts.bmi2 = true,
+                    MetadataKey::Avx512f => symbol.facts.avx512f = true,
                     _ => symbol.facts.flags |= symbol_flag_of(key),
                 }
             }

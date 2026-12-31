@@ -16,8 +16,8 @@ use super::func::Frame;
 use super::simdintrinsic::Lanes;
 use super::simdkernel::{Lowered, MATH};
 use super::{LResult, Lower, UNSUPPORTED};
-use crate::isa::features::{FnFeatures, Table};
-use crate::lints::linkage::{HINT_AVX2, HINT_NEVER};
+use crate::isa::features::{Features, FnFeatures, Table};
+use crate::lints::linkage::{HINT_AVX2, HINT_AVX512F, HINT_BMI1, HINT_BMI2, HINT_NEVER};
 use crate::literal::FloatTy;
 use crate::lowered::{BinOp, Operand, Ty};
 use crate::names::NONE;
@@ -240,32 +240,47 @@ impl Lower<'_> {
         Ok(self.load_ptr(Ty::U16, ptr))
     }
 
-    /// Notes that function `def` may use the 32-byte registers of AVX2, when
-    /// its `features` say so, and keeps it out of callers without its target
-    /// features when it enables any beyond the crate's.
-    fn widen(&mut self, def: u32, features: Option<FnFeatures>) {
-        let Some(f) = features else {
-            return;
-        };
+    /// The x86-64 codegen hints that `set` enables.
+    fn isa_hints(&self, set: Features) -> u16 {
+        if set == Features::EMPTY
+            || self.platform.processor() != crate::configuration::Processor::X86_64
+        {
+            return 0;
+        }
         let table = Table::of(self.platform);
-        let mut hints = 0;
-        if table.has(f.set, "avx2") {
-            hints |= HINT_AVX2;
+        let mut bits = 0;
+        for (name, bit) in [
+            ("avx2", HINT_AVX2),
+            ("bmi1", HINT_BMI1),
+            ("bmi2", HINT_BMI2),
+            ("avx512f", HINT_AVX512F),
+        ] {
+            if table.has(set, name) {
+                bits |= bit;
+            }
         }
-        if !self.features.holds(f.set) {
-            hints |= HINT_NEVER;
-        }
-        if hints != 0 {
-            *self.p.hints.entry(def).or_default() |= hints;
+        bits
+    }
+
+    /// Notes the x86-64 target features that function `def` enables, and keeps
+    /// it out of callers without its target features when it enables any
+    /// beyond the crate's.
+    fn widen(&mut self, def: u32, features: Option<FnFeatures>) {
+        if let Some(f) = features {
+            let mut bits = self.isa_hints(f.set);
+            if !self.features.holds(f.set) {
+                bits |= u16::from(HINT_NEVER);
+            }
+            if bits != 0 {
+                *self.p.hints.entry(def).or_default() |= bits;
+            }
         }
     }
 
-    /// The same for the functions of this unit, and for all of its code if
-    /// the crate is compiled for a processor with AVX2.
+    /// The same for the functions of this unit, and for all of its code when
+    /// the crate is compiled for a processor with those features.
     pub(super) fn widen_own(&mut self) {
-        if Table::of(self.platform).has(self.features, "avx2") {
-            self.p.common_hints |= HINT_AVX2;
-        }
+        self.p.common_hints |= self.isa_hints(self.features);
         let typed = self.typed;
         for (&def, &features) in &typed.fn_features {
             self.widen(def, Some(features));
@@ -275,7 +290,7 @@ impl Lower<'_> {
     /// Takes the hints and target features of `def` from its provider.
     pub(super) fn take_hints(&mut self, def: u32, hints: u8, features: Option<FnFeatures>) {
         if hints != 0 {
-            self.p.hints.insert(def, hints);
+            self.p.hints.insert(def, u16::from(hints));
         }
         self.widen(def, features);
     }

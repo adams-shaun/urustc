@@ -48,6 +48,7 @@ struct FoldCtx<'i, 't, 'a> {
     fits: DenseSlice<'t, 'a, u8>,
     extra_literals: &'a [Literal],
     level: i32,
+    bmi2: bool,
 }
 impl<'i, 't, 'a> FoldCtx<'i, 't, 'a> {
     #[inline(always)]
@@ -782,7 +783,12 @@ impl<'i, 't, 'a> FoldCtx<'i, 't, 'a> {
                 || op == BinaryOp::Or
                 || op == BinaryOp::Xor
                 || op == BinaryOp::Mul;
-            ok = wide && (commutative || (op == BinaryOp::Sub && right));
+            let bmi2_shift = self.bmi2
+                && left
+                && matches!(op, BinaryOp::Shl | BinaryOp::Shr | BinaryOp::UShr)
+                && matches!(k, TypeKind::I64 | TypeKind::Ptr)
+                && self.resolve(user.ops[1]).kind != ValueKind::Integer;
+            ok = wide && (commutative || (op == BinaryOp::Sub && right)) || bmi2_shift;
         }
         if !ok {
             return Ok(());
@@ -823,6 +829,7 @@ impl<'q> Selecting<'q> {
                     fits: temps.slice(&s.fits_),
                     extra_literals: &s.extra_literals_,
                     level: s.level_,
+                    bmi2: s.bmi2_,
                 };
                 let blocks = &s.blocks_;
                 let mut temp_info = temps.slice_mut(&mut s.temps_);
@@ -1115,6 +1122,11 @@ impl<'q> Selecting<'q> {
                 taken,
                 single
             ));
+            if self.state_.bmi1_ || self.state_.bmi2_ {
+                crate::compat::cpp_try!(
+                    self.find_bmi_ops(body, insts, &body_insts, taken, single,)
+                );
+            }
             let folded = taken | TF_FOLDED;
             let shift = |this: &Self,
                          v: Value,
@@ -1412,6 +1424,198 @@ impl<'q> Selecting<'q> {
                             }
                         }
                     }
+                    return Ok(());
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn find_bmi_ops<'i>(
+        &mut self,
+        body: &FunctionBody,
+        insts: IndexSpace<'i>,
+        body_insts: &DenseSlice<'i, '_, Instruction>,
+        taken: u16,
+        single: impl Fn(&Self, Value, u32, u16) -> u32,
+    ) -> Result<(), Error> {
+        let extend_local = |this: &mut Self, v: Value, b: u32, pos: i32| {
+            if v.kind == ValueKind::Temp {
+                let temp = &mut this.state_.temps_[v.index as usize];
+                if temp.block == b && temp.flags & TF_GLOBAL == 0 && temp.last < pos {
+                    temp.last = pos;
+                }
+            }
+        };
+        let is_lit = |this: &Self, v: Value, want: u64| {
+            v.kind == ValueKind::Integer && this.literal(v).high == 0 && this.literal(v).low == want
+        };
+        let is_all_ones = |this: &Self, v: Value, kind: TypeKind| {
+            if v.kind != ValueKind::Integer {
+                return false;
+            }
+            let mask = match kind {
+                TypeKind::U8 => 0xff,
+                TypeKind::U16 => 0xffff,
+                TypeKind::U32 => 0xffff_ffff,
+                _ => u64::MAX,
+            };
+            (this.literal(v).low & mask) == mask
+        };
+        let not_folded = |this: &Self, v: Value| {
+            v.kind != ValueKind::Temp || this.state_.temps_[v.index as usize].flags & TF_FOLDED == 0
+        };
+        self.for_each_inst_idx(insts, |this, id, b| {
+            let inst = &body_insts[id];
+            if this.state_.marks_[id.usize()] & IM_DEAD != 0
+                || inst.op != Opcode::Binary
+                || inst.result == kNoId
+                || this.state_.rotate_[inst.result as usize] != 0
+                || this.state_.temps_[inst.result as usize].flags & (taken | TF_FOLDED) != 0
+            {
+                return Ok::<_, Error>(());
+            }
+            let kind = inst.r#type.kind();
+            let op = BinaryOp(inst.sub);
+            let pos = this.state_.pos_[id.usize()];
+
+            if this.state_.bmi2_
+                && matches!(op, BinaryOp::Shl | BinaryOp::Shr | BinaryOp::UShr)
+                && matches!(kind, TypeKind::U32 | TypeKind::I32)
+            {
+                let cv = this.resolve(inst.ops[1]);
+                if this.resolve(inst.ops[0]) != cv {
+                    let ci = single(this, cv, b, TF_FOLDED);
+                    if ci != kNoId {
+                        let cinst = &body.instructions[ci as usize];
+                        let bop = BinaryOp(cinst.sub);
+                        let raw = if cinst.op == Opcode::Binary && bop == BinaryOp::And {
+                            let (a0, a1) = (this.resolve(cinst.ops[0]), this.resolve(cinst.ops[1]));
+                            if is_lit(this, a1, 31) {
+                                Some(a0)
+                            } else if is_lit(this, a0, 31) {
+                                Some(a1)
+                            } else {
+                                None
+                            }
+                        } else if cinst.op == Opcode::Binary
+                            && bop == BinaryOp::UMod
+                            && is_lit(this, this.resolve(cinst.ops[1]), 32)
+                        {
+                            Some(this.resolve(cinst.ops[0]))
+                        } else {
+                            None
+                        };
+                        if let Some(mut live_c) = raw
+                            && live_c.kind != ValueKind::Integer
+                            && not_folded(this, live_c)
+                        {
+                            let mut conv_elide = None;
+                            let cvi = single(this, live_c, b, TF_FOLDED);
+                            if cvi != kNoId {
+                                let cv_inst = &body.instructions[cvi as usize];
+                                let src_ty = convert_source_type(cv_inst);
+                                if cv_inst.op == Opcode::Convert
+                                    && matches!(
+                                        ConvertOp(cv_inst.sub),
+                                        ConvertOp::ZExt | ConvertOp::SExt | ConvertOp::Trunc
+                                    )
+                                    && src_ty.is_integer()
+                                    && !matches!(src_ty.kind(), TypeKind::I1 | TypeKind::I128)
+                                {
+                                    let s0 = this.resolve(cv_inst.ops[0]);
+                                    if s0.kind != ValueKind::Integer && not_folded(this, s0) {
+                                        conv_elide = Some(live_c);
+                                        live_c = s0;
+                                    }
+                                }
+                            }
+                            this.state_.temps_[cv.index as usize].flags |= TF_ROTATED;
+                            if let Some(ce) = conv_elide {
+                                this.state_.temps_[ce.index as usize].flags |= TF_ROTATED;
+                            }
+                            this.state_.rotate_[inst.result as usize] = kFoldShiftMod32;
+                            extend_local(this, live_c, b, pos);
+                        }
+                    }
+                }
+                return Ok(());
+            }
+
+            if !this.state_.bmi1_
+                || op != BinaryOp::And
+                || !matches!(
+                    kind,
+                    TypeKind::U8 | TypeKind::U16 | TypeKind::U32 | TypeKind::I32 | TypeKind::I64
+                )
+            {
+                return Ok(());
+            }
+            for k in 0..2 {
+                let arm = this.resolve(inst.ops[k]);
+                let other = this.resolve(inst.ops[1 - k]);
+                if arm == other || other.kind == ValueKind::Integer {
+                    continue;
+                }
+                let ai = single(this, arm, b, TF_FOLDED);
+                if ai == kNoId || this.state_.temps_[arm.index as usize].user != id.raw() {
+                    continue;
+                }
+                let d = &body.instructions[ai as usize];
+                if d.r#type != inst.r#type {
+                    continue;
+                }
+                let is_blsr = d.op == Opcode::Binary
+                    && ((BinaryOp(d.sub) == BinaryOp::Sub
+                        && this.resolve(d.ops[0]) == other
+                        && is_lit(this, this.resolve(d.ops[1]), 1))
+                        || (BinaryOp(d.sub) == BinaryOp::Add
+                            && ((this.resolve(d.ops[0]) == other
+                                && is_all_ones(this, this.resolve(d.ops[1]), kind))
+                                || (this.resolve(d.ops[1]) == other
+                                    && is_all_ones(this, this.resolve(d.ops[0]), kind)))));
+                if is_blsr {
+                    this.state_.temps_[arm.index as usize].flags |= TF_ROTATED;
+                    this.state_.rotate_[inst.result as usize] = kFoldBlsr;
+                    extend_local(this, other, b, pos);
+                    return Ok(());
+                }
+                let is_blsi = (d.op == Opcode::Unary
+                    && UnaryOp(d.sub) == UnaryOp::Neg
+                    && this.resolve(d.ops[0]) == other)
+                    || (d.op == Opcode::Binary
+                        && BinaryOp(d.sub) == BinaryOp::Sub
+                        && is_lit(this, this.resolve(d.ops[0]), 0)
+                        && this.resolve(d.ops[1]) == other);
+                if is_blsi {
+                    this.state_.temps_[arm.index as usize].flags |= TF_ROTATED;
+                    this.state_.rotate_[inst.result as usize] = kFoldBlsi;
+                    extend_local(this, other, b, pos);
+                    return Ok(());
+                }
+                let inv_src = if d.op == Opcode::Unary && UnaryOp(d.sub) == UnaryOp::BitNot {
+                    Some(this.resolve(d.ops[0]))
+                } else if d.op == Opcode::Binary && BinaryOp(d.sub) == BinaryOp::Xor {
+                    let (x0, x1) = (this.resolve(d.ops[0]), this.resolve(d.ops[1]));
+                    if is_all_ones(this, x1, kind) {
+                        Some(x0)
+                    } else if is_all_ones(this, x0, kind) {
+                        Some(x1)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                if let Some(inv_x) = inv_src
+                    && inv_x.kind != ValueKind::Integer
+                    && not_folded(this, inv_x)
+                {
+                    this.state_.temps_[arm.index as usize].flags |= TF_ROTATED;
+                    this.state_.rotate_[inst.result as usize] =
+                        if k == 0 { kFoldAndn0 } else { kFoldAndn1 };
+                    extend_local(this, inv_x, b, pos);
+                    extend_local(this, other, b, pos);
                     return Ok(());
                 }
             }

@@ -41,7 +41,10 @@ fn frame_step_applies(inst: &Inst) -> bool {
 fn plain_frame_access(inst: &Inst, k: usize) -> Option<(bool, bool)> {
     match inst.opcode() {
         Op::Cmp | Op::Test => Some((true, false)),
-        Op::Load | Op::Cmov | Op::Imul => (k == 1).then_some((true, false)),
+        Op::Load | Op::Cmov | Op::Imul | Op::Blsr | Op::Blsi | Op::Shlx | Op::Shrx | Op::Sarx => {
+            (k == 1).then_some((true, false))
+        }
+        Op::Andn => (k == 2).then_some((true, false)),
         Op::FAdd | Op::FSub | Op::FMul | Op::FDiv | Op::FCmp
             if matches!(inst.r#type, TypeKind::F32 | TypeKind::F64) =>
         {

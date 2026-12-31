@@ -956,9 +956,10 @@ impl<'q> Selecting<'q> {
             self.out().stack_size = self.state_.frame_size_.wrapping_add(15) & !15u32;
             self.out().duplicate_epilogues = self.state_.level_ >= 1 && !self.state_.code16gcc_;
             let symbol = &self.program().symbols[self.out().symbol as usize];
-            if symbol.metadata.facts.avx2 && !self.state_.i386_ {
+            if (symbol.metadata.facts.avx2 || symbol.metadata.facts.avx512f) && !self.state_.i386_ {
                 let sse2 = self.state_.sse2_;
                 self.out().vex = true;
+                self.out().avx512f = self.state_.avx512f_ && self.out().assembly.is_null();
                 self.out().wide_vectors = uses_wide_vectors(self.output(), sse2);
             }
             let windows = is_windows(self.program().target);
@@ -1004,18 +1005,28 @@ impl<'q> Selecting<'q> {
 }
 
 pub(crate) fn uses_wide_vectors(function: &Function, sse2: bool) -> bool {
-    use super::bulk_policy_h::{direct_copy, loop_copy};
+    use super::bulk_policy_h::{direct_copy_for, direct_zero_limit, loop_copy_for};
+    let max_zero = direct_zero_limit(function.wide_bulk, function.avx512f);
     function.insts.iter().any(|inst| {
         inst.r#type == TypeKind::V256
             || (sse2
                 && function.assembly.is_null()
                 && match inst.opcode() {
-                    Op::ZeroBytes => function.wide_bulk && (32..=256).contains(&inst.aux),
+                    Op::ZeroBytes => function.wide_bulk && (32..=max_zero).contains(&inst.aux),
                     Op::CopyBytes => {
                         inst.flags & MF_COPY_DYNAMIC.0 == 0
                             && inst.aux >= 32
-                            && (direct_copy(inst.aux as u64, inst.aux2 as u64, function.wide_bulk)
-                                || loop_copy(inst.aux as u64, inst.aux2 as u64, function.wide_bulk))
+                            && (direct_copy_for(
+                                inst.aux as u64,
+                                inst.aux2 as u64,
+                                function.wide_bulk,
+                                function.avx512f,
+                            ) || loop_copy_for(
+                                inst.aux as u64,
+                                inst.aux2 as u64,
+                                function.wide_bulk,
+                                function.avx512f,
+                            ))
                     }
                     _ => false,
                 })
