@@ -95,6 +95,7 @@ impl Reuse {
         if unit.root.text.is_some()
             || unit.names_only
             || outputs.wants(Emit::Ir)
+            || options.codegen.lto != super::options::Lto::No
             // A link that is left out tells nothing and leaves nothing.
             || queries::told(options, Print::NativeStaticLibs).is_some()
             || queries::told(options, Print::LinkArgs).is_some()

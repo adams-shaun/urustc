@@ -299,8 +299,8 @@ pub struct Linked {
     pub path: PathBuf,
     pub link: metadata::link::Link,
     /// Its place in the graph, and those of the crates it needs.
-    at: u32,
-    needs: Vec<u32>,
+    pub(super) at: u32,
+    pub(super) needs: Vec<u32>,
     /// Its files that `--extern` names, if any.
     supplied: Option<Supplied>,
 }

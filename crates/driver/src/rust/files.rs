@@ -7,11 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use super::object::{self, Code};
+use urc_common::compat::byte_string::ByteString;
 use urc_frontend_rust::compile;
-use urc_frontend_rust::compile::Generator;
+use urc_frontend_rust::compile::{Generator, Object};
 use urc_frontend_rust::configuration::Platform;
 use urc_frontend_rust::expand::ExpandProvider;
 use urc_frontend_rust::expand::procedural::host::{Failure, MacroHost};
@@ -20,6 +22,8 @@ use urc_frontend_rust::expand::reads::Reads;
 use urc_frontend_rust::lints::externs::UnusedExterns;
 use urc_frontend_rust::metadata::pack::hash;
 use urc_frontend_rust::names::{Provided, SourceProvider};
+use urc_lowir::lowir_program_h::Program;
+use urc_lowir::lowir_text_writer_h::write_program;
 
 use super::hosted::{self, Library};
 use super::platform;
@@ -262,6 +266,9 @@ impl Sources {
 /// Takes a crate's metadata as soon as it is known.
 pub type Publish<'a> = Box<dyn FnMut(&[u8]) -> Result<(), String> + 'a>;
 
+/// A pre-optimization [`Program`] parked in memory for a leaf LTO link.
+pub type ParkedProgram = Box<(Program, Code)>;
+
 /// What one compilation asks of its process.
 #[derive(Default)]
 pub struct Files<'a> {
@@ -272,6 +279,14 @@ pub struct Files<'a> {
     pub metadata: Option<Vec<u8>>,
     /// How to compile the crate's program, if it is wanted.
     pub code: Option<Code>,
+    /// Whether pre-optimization LowIR text is captured for `.rlib` LTO.
+    pub serialize_lowir: bool,
+    /// Whether the pre-optimization [`Program`] is parked for a leaf LTO link.
+    pub park_program: bool,
+    /// Captured pre-optimization LowIR text bytes.
+    pub lowir: Arc<Mutex<Option<Vec<u8>>>>,
+    /// Parked pre-optimization [`Program`] and its [`Code`] options.
+    pub parked: Arc<Mutex<Option<ParkedProgram>>>,
     /// Whether the crate's names resolved, after which its reads are
     /// known.
     pub resolved: bool,
@@ -434,7 +449,32 @@ impl compile::Host for Files<'_> {
 
     fn generator(&self) -> Generator {
         let code = self.code.expect("a program is wanted to compile it");
-        Box::new(move |program| object::compile(program, code))
+        let serialize = self.serialize_lowir;
+        let park = self.park_program;
+        if !serialize && !park {
+            return Box::new(move |program| object::compile(program, code));
+        }
+        let lowir_slot = Arc::clone(&self.lowir);
+        let parked_slot = Arc::clone(&self.parked);
+        Box::new(move |program| {
+            if serialize {
+                let mut out = ByteString::new();
+                write_program(&program, &mut out)
+                    .map_err(|_| String::from("cannot serialize the program's LowIR"))?;
+                *lowir_slot
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    Some(out.as_bytes().to_vec());
+            }
+            if park {
+                *parked_slot
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    Some(Box::new((program, code)));
+                return Ok(Object::default());
+            }
+            object::compile(program, code)
+        })
     }
 
     fn resolved(&mut self) {

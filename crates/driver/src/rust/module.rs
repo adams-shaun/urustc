@@ -109,7 +109,7 @@ pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, Strin
             .packed
             .iter()
             .filter(|packed| packed.archive == *path);
-        let mut apart = vec![MEMBER];
+        let mut apart = vec![MEMBER, super::archive::LOWIR_MEMBER];
         apart.extend(packed.map(|packed| packed.member.as_str()));
         module.archive(&name, &bytes, &apart, false)?;
     }
@@ -124,7 +124,12 @@ pub fn run(options: &Options, inputs: &Inputs<'_>) -> Result<Vec<PathBuf>, Strin
     for path in asked.files {
         let (name, bytes) = read(path)?;
         if bytes.starts_with(ARCHIVE) {
-            module.archive(&name, &bytes, &[MEMBER], false)?;
+            module.archive(
+                &name,
+                &bytes,
+                &[MEMBER, super::archive::LOWIR_MEMBER],
+                false,
+            )?;
         } else {
             module.object(&name, bytes)?;
         }

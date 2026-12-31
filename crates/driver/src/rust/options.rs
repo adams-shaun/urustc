@@ -60,6 +60,14 @@ impl CrateType {
         matches!(self, CrateType::Bin | CrateType::Dylib | CrateType::Cdylib)
     }
 
+    /// Whether `-C lto` merges its dependencies' lowered programs into its own.
+    pub fn runs_lto(self) -> bool {
+        matches!(
+            self,
+            CrateType::Bin | CrateType::Cdylib | CrateType::Staticlib
+        )
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             CrateType::Bin => "bin",
@@ -173,6 +181,15 @@ pub enum Strip {
     Symbols,
 }
 
+/// Cross-crate link-time optimization (`-C lto`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lto {
+    #[default]
+    No,
+    Thin,
+    Fat,
+}
+
 /// The `-C` settings with an effect on the unit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Codegen {
@@ -182,6 +199,12 @@ pub struct Codegen {
     overflow_checks: Option<bool>,
     /// `-C panic`: whether a panic aborts.
     pub abort: Option<bool>,
+    /// `-C lto`: cross-crate link-time optimization mode.
+    pub lto: Lto,
+    /// `-C embed-bitcode`: whether library archives carry LowIR for LTO.
+    pub embed_bitcode: Option<bool>,
+    /// `-C linker-plugin-lto`: Cargo's flag for LTO-only dependency units.
+    pub linker_plugin_lto: bool,
     /// `-C metadata`'s words, which distinguish crates of one name.
     pub metadata: Vec<String>,
     pub extra_filename: String,
@@ -212,6 +235,12 @@ impl Codegen {
     pub fn overflow_checks(&self) -> bool {
         self.overflow_checks
             .unwrap_or_else(|| self.debug_assertions())
+    }
+
+    /// Whether a library archive embeds its pre-optimization LowIR (`lib.lowir`).
+    pub fn embeds_lowir(&self) -> bool {
+        self.embed_bitcode
+            .unwrap_or(self.linker_plugin_lto || self.lto != Lto::No)
     }
 }
 
@@ -763,8 +792,9 @@ impl Parser {
                 codegen.feature_changes.extend(words.map(str::to_owned));
             }
             "save-temps" => codegen.save_temps = boolean()?,
+            "embed-bitcode" => codegen.embed_bitcode = Some(boolean()?),
             // A library file always has its whole metadata.
-            "rpath" | "embed-bitcode" | "embed-metadata" => drop(boolean()?),
+            "rpath" | "embed-metadata" => drop(boolean()?),
             "debuginfo" => one_of(
                 &[
                     "0",
@@ -782,8 +812,17 @@ impl Parser {
                 &["off", "packed", "unpacked"],
                 "one of supported split-debuginfo modes (`off`, `packed`, or `unpacked`)",
             )?,
-            "lto" if !matches!(given, Some("thin" | "fat")) => drop(boolean()?),
-            // `lto=thin|fat`, and `linker-plugin-lto`'s switch or path.
+            "lto" => {
+                codegen.lto = match given {
+                    Some("thin") => Lto::Thin,
+                    Some("fat") => Lto::Fat,
+                    _ if boolean()? => Lto::Fat,
+                    _ => Lto::No,
+                };
+            }
+            "linker-plugin-lto" => {
+                codegen.linker_plugin_lto = !matches!(given, Some("n" | "no" | "off" | "false"));
+            }
             _ => {}
         }
         Ok(())
@@ -981,4 +1020,57 @@ fn native(value: &str) -> Result<Passed, Refusal> {
         has_kind: kind.is_some(),
         renamed,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+
+    use super::{Lto, parse};
+
+    fn codegen_of(flags: &[&str]) -> super::Codegen {
+        let args: Vec<OsString> = flags.iter().map(OsString::from).collect();
+        parse(&args).expect("valid options").codegen
+    }
+
+    #[test]
+    fn lto_and_bitcode_flags_follow_rustcs_spellings() {
+        for flag in [
+            "-Clto",
+            "-Clto=yes",
+            "-Clto=true",
+            "-Clto=on",
+            "-Clto=y",
+            "-Clto=fat",
+        ] {
+            let cg = codegen_of(&[flag]);
+            assert_eq!(cg.lto, Lto::Fat, "{flag}");
+            assert!(cg.embeds_lowir(), "{flag}");
+        }
+        let thin = codegen_of(&["-Clto=thin"]);
+        assert_eq!(thin.lto, Lto::Thin);
+        assert!(thin.embeds_lowir());
+
+        for flag in ["-Clto=no", "-Clto=false", "-Clto=off", "-Clto=n"] {
+            let cg = codegen_of(&[flag]);
+            assert_eq!(cg.lto, Lto::No, "{flag}");
+            assert!(!cg.embeds_lowir(), "{flag}");
+        }
+
+        let default_cg = codegen_of(&[]);
+        assert_eq!(default_cg.lto, Lto::No);
+        assert_eq!(default_cg.embed_bitcode, None);
+        assert!(!default_cg.linker_plugin_lto);
+        assert!(!default_cg.embeds_lowir());
+
+        let lplto = codegen_of(&["-Clinker-plugin-lto"]);
+        assert!(lplto.linker_plugin_lto);
+        assert!(lplto.embeds_lowir());
+        assert!(!codegen_of(&["-Clinker-plugin-lto=no"]).linker_plugin_lto);
+        assert!(codegen_of(&["-Clinker-plugin-lto=/tmp/plugin.so"]).linker_plugin_lto);
+
+        assert_eq!(codegen_of(&["-Cembed-bitcode"]).embed_bitcode, Some(true));
+        assert!(codegen_of(&["-Cembed-bitcode=yes"]).embeds_lowir());
+        assert!(!codegen_of(&["-Clto=fat", "-Cembed-bitcode=no"]).embeds_lowir());
+    }
 }

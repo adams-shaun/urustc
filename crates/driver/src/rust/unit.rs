@@ -7,6 +7,7 @@
 //! bodies when it asks for them, makes its own instances and calls their
 //! compiled functions.
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -28,7 +29,7 @@ use urc_frontend_rust::names::RootSource;
 use urc_frontend_rust::session::{Entrance, Renames, Session};
 use urc_frontend_rust::source::{self, Input};
 
-use super::files::{Files, Root, Sources, Trace};
+use super::files::{Files, ParkedProgram, Root, Sources, Trace};
 use super::libraries::{self, Linked, Set};
 use super::object::{self, Code};
 use super::options::{CrateFolder, Emit, Extern, Passed};
@@ -44,6 +45,10 @@ pub struct Wants {
     pub placement: Placement,
     /// Its lowered program's text.
     pub text: bool,
+    /// Its pre-optimization LowIR text, embedded in `.rlib` for LTO.
+    pub lowir: bool,
+    /// Park the pre-optimization [`Program`] in memory for leaf LTO.
+    pub park_program: bool,
     /// Its checked metadata: it is a library.
     pub library: bool,
     /// Whether its object is linked, not only kept in an archive.
@@ -102,6 +107,8 @@ pub struct Outcome {
     pub reads: Reads,
     pub code: Vec<u8>,
     pub text: Vec<u8>,
+    pub lowir: Vec<u8>,
+    pub program: RefCell<Option<ParkedProgram>>,
     pub metadata: Vec<u8>,
     /// What a link with its object needs.
     pub link: Link,
@@ -251,6 +258,8 @@ fn attempt(unit: &Unit, set: &Set, asked: &[String]) -> (Outcome, Vec<String>) {
         None => Ok(()),
     };
     let mut files = Files::unit(sources.clone(), Box::new(publish));
+    files.serialize_lowir = unit.wants.lowir;
+    files.park_program = unit.wants.park_program;
     let mut text = Vec::new();
     let code = Code {
         level: unit.opt_level,
@@ -290,6 +299,19 @@ fn attempt(unit: &Unit, set: &Set, asked: &[String]) -> (Outcome, Vec<String>) {
         outcome.link = products.link;
         outcome.asked = products.asked;
         outcome.code = object.bytes;
+        outcome.lowir = files
+            .lowir
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+            .unwrap_or_default();
+        outcome.program = RefCell::new(
+            files
+                .parked
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take(),
+        );
     }
     (outcome, Vec::new())
 }
@@ -326,9 +348,11 @@ pub fn build(
         return Some((products, Object::default()));
     };
     let mut object = object.map_err(diagnostics::error).ok()?;
-    inspect::write_object(&object.bytes)
-        .map_err(diagnostics::error)
-        .ok()?;
-    object::bind_personality(&mut object.bytes);
+    if !object.bytes.is_empty() {
+        inspect::write_object(&object.bytes)
+            .map_err(diagnostics::error)
+            .ok()?;
+        object::bind_personality(&mut object.bytes);
+    }
     Some((products, object))
 }

@@ -173,7 +173,7 @@ impl Source {
         let mut objects = Vec::new();
         for (name, member) in archive::members(&self.archive.bytes)? {
             match object::content(member) {
-                _ if name == MEMBER => {}
+                _ if name == MEMBER || name == archive::LOWIR_MEMBER => {}
                 Some(whole) => objects.extend(archive::members(whole)?),
                 None => objects.push((name, member)),
             }

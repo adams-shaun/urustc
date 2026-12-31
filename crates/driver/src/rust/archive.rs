@@ -11,7 +11,10 @@ use urc_frontend_rust::configuration::Platform;
 use urc_frontend_rust::metadata::extent::{ARCHIVE, HEADER, MEMBER};
 
 /// The object's member name.
-const OBJECT: &str = "unit.o";
+pub const OBJECT: &str = "unit.o";
+
+/// The pre-optimization LowIR member name embedded for LTO.
+pub const LOWIR_MEMBER: &str = "lib.lowir";
 
 /// A member of an archive to write.
 pub struct Entry<'e> {
@@ -28,24 +31,26 @@ impl Entry<'_> {
     }
 }
 
-/// The archive of a library's `metadata` and `code`, with the members of its
-/// native libraries `beside` them ([`super::bundle`]).
-pub fn library(
+/// The archive of a library's `metadata`, optional `lowir` and `code`, with the
+/// members of its native libraries `beside` them ([`super::bundle`]).
+pub fn library<'e>(
     platform: Platform,
-    metadata: &[u8],
-    code: &[u8],
-    beside: Vec<Entry<'_>>,
+    metadata: &'e [u8],
+    lowir: Option<&'e [u8]>,
+    code: &'e [u8],
+    beside: Vec<Entry<'e>>,
 ) -> Result<Vec<u8>, String> {
-    with_members(platform, metadata, (code, &[]), beside)
+    with_members(platform, metadata, lowir, (code, &[]), beside)
 }
 
 /// The archive of a library whose object is in several members: `code`, and
 /// `members`.
-pub fn with_members(
+pub fn with_members<'e>(
     platform: Platform,
-    metadata: &[u8],
-    (code, members): (&[u8], &[Vec<u8>]),
-    beside: Vec<Entry<'_>>,
+    metadata: &'e [u8],
+    lowir: Option<&'e [u8]>,
+    (code, members): (&'e [u8], &'e [Vec<u8>]),
+    beside: Vec<Entry<'e>>,
 ) -> Result<Vec<u8>, String> {
     // An object of its own, as linkers read every member as one.
     let (before, after) = object::around(platform, metadata, false);
@@ -54,6 +59,14 @@ pub fn with_members(
         parts: vec![before.into(), metadata.into(), after.into()],
         defines: Vec::new(),
     }];
+    if let Some(lowir) = lowir {
+        let (before, after) = object::around(platform, lowir, false);
+        entries.push(Entry {
+            name: LOWIR_MEMBER.to_owned(),
+            parts: vec![before.into(), lowir.into(), after.into()],
+            defines: Vec::new(),
+        });
+    }
     let object = |name: String, bytes| Entry {
         name,
         parts: vec![Cow::Borrowed(bytes)],
@@ -341,7 +354,7 @@ mod tests {
 
     #[test]
     fn members_are_even() {
-        let bytes = library(Platform::X86_64Linux, b"xyz", b"", Vec::new()).unwrap();
+        let bytes = library(Platform::X86_64Linux, b"xyz", None, b"", Vec::new()).unwrap();
         // The index has no symbol: its count alone.
         assert_eq!(&bytes[8..10], b"/ ");
         assert_eq!(&bytes[72..82], b"lib.rmeta/");
@@ -387,5 +400,45 @@ mod tests {
         assert_eq!(place(2), place(3));
         assert_eq!(&bytes[84..98], b"one\0two\0three\0");
         assert!(members(b"!<arch>\nshort").is_err());
+    }
+
+    #[test]
+    fn lowir_member_wraps_and_extracts_across_platforms() {
+        use super::{LOWIR_MEMBER, object};
+        use crate::rust::bundle::Source;
+        use urc_frontend_rust::metadata::extent::Extent;
+
+        for platform in Platform::ALL {
+            let lowir = b"function @f() -> i32 {\n  block ^entry:\n    return i32 7\n}\n";
+            let archive = library(
+                platform,
+                b"rmeta-bytes",
+                Some(lowir),
+                b"obj-bytes",
+                Vec::new(),
+            )
+            .unwrap();
+            let path = std::env::temp_dir().join(format!(
+                "urustc-lowir-arch-{}-{}",
+                platform.name(),
+                std::process::id()
+            ));
+            std::fs::write(&path, &archive).unwrap();
+            let meta = Extent::open(&path).and_then(|ext| ext.whole()).unwrap();
+            assert_eq!(meta, b"rmeta-bytes", "{}", platform.name());
+
+            let found = members(&archive).unwrap();
+            let (_, wrapped) = found
+                .iter()
+                .find(|(name, _)| name == LOWIR_MEMBER)
+                .expect("lib.lowir member");
+            assert_eq!(object::content(wrapped), Some(&lowir[..]));
+
+            let source = Source::open(&path).unwrap();
+            let unpacked = source.members().unwrap();
+            assert_eq!(unpacked.len(), 1);
+            assert_eq!(unpacked[0].0, "unit.o");
+            std::fs::remove_file(&path).unwrap();
+        }
     }
 }

@@ -22,6 +22,7 @@ mod install;
 mod json;
 mod libraries;
 mod link;
+mod lto;
 mod macho;
 #[cfg(any(unix, windows))]
 mod macrohost;
@@ -219,6 +220,22 @@ fn build(
         .iter()
         .any(|kind| matches!(kind, CrateType::Rlib | CrateType::Dylib));
     let hosts = types.contains(&CrateType::ProcMacro);
+    let wants_rlib = outputs.wants(Emit::Link) && types.contains(&CrateType::Rlib);
+    let embed_lowir = wants_rlib && options.codegen.embeds_lowir();
+    let lto_targets = if options.codegen.lto != options::Lto::No && outputs.wants(Emit::Link) {
+        types.iter().filter(|kind| kind.runs_lto()).count()
+    } else {
+        0
+    };
+    let needs_unit_object = wants_rlib
+        || outputs.wants(Emit::Object)
+        || options.codegen.save_temps
+        || (outputs.wants(Emit::Link)
+            && types
+                .iter()
+                .any(|&kind| kind != CrateType::Rlib && (lto_targets == 0 || !kind.runs_lto())));
+    let park_program = lto_targets == 1 && !needs_unit_object;
+    let serialize_lowir = embed_lowir || (lto_targets > 0 && !park_program);
     let mut unit = Unit {
         root,
         name: name.to_owned(),
@@ -260,6 +277,8 @@ fn build(
                 ..Placement::default()
             },
             text: outputs.wants(Emit::Ir),
+            lowir: serialize_lowir,
+            park_program,
             library,
             links: outputs.wants(Emit::Link) && *types != [CrateType::Rlib],
             trace: false,
@@ -349,7 +368,11 @@ fn write(
         if let Some(trace) = &mut outcome.trace {
             bundle::record(trace, (options, provided), &sources);
         }
-        let archive = archive::library(platform, &outcome.metadata, &outcome.code, beside)?;
+        let lowir = options
+            .codegen
+            .embeds_lowir()
+            .then_some(outcome.lowir.as_slice());
+        let archive = archive::library(platform, &outcome.metadata, lowir, &outcome.code, beside)?;
         outputs::write(&outputs.linked(CrateType::Rlib), &archive, Emit::Link)?;
     }
     Ok(())
@@ -474,13 +497,29 @@ fn link(
         CrateType::ProcMacro => Some(outcome.metadata.as_slice()),
         _ => None,
     };
+    let prepared_lto = if options.codegen.lto != options::Lto::No && kind.runs_lto() {
+        Some(lto::prepare(
+            options,
+            (path, kind),
+            set,
+            outcome,
+            &plan,
+            &kept,
+        )?)
+    } else {
+        None
+    };
+    let (link_object, link_archives) = match &prepared_lto {
+        Some(lto) => (lto.object.as_slice(), lto.archives.as_slice()),
+        None => (outcome.code.as_slice(), plan.inputs.as_slice()),
+    };
     let inputs = link::Inputs {
         output: path,
         kind,
         exports: (kind == CrateType::Cdylib).then_some(exports.as_slice()),
-        object: &outcome.code,
+        object: link_object,
         interface,
-        archives: &plan.inputs,
+        archives: link_archives,
         kept: &kept,
         native: &native,
         packed: &packed,

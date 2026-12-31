@@ -195,6 +195,7 @@ fn compile(
     let bytes = archive::with_members(
         set.platform,
         &metadata,
+        None,
         (&object.bytes, &object.members),
         Vec::new(),
     );
