@@ -113,7 +113,7 @@ fn mark_data_references(
 
 /// The functions whose bodies keep one thread busy much longer than it takes
 /// to start it.
-const THREAD_LOAD: usize = 1024;
+const THREAD_LOAD: usize = 256;
 
 /// How many bodies a thread reads before it hands over what they name.
 const RUN: usize = 64;

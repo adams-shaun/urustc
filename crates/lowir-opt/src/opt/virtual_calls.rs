@@ -6,7 +6,9 @@ use super::lowir_local_kinds_h::BlockKind;
 use super::lowir_program_h::*;
 use super::lowir_types_h::*;
 use super::optimizer_h::OptimizerStats;
+use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, sort, vector};
+use crate::in_order::map_each;
 
 const K_SPECULATED_TARGET_CAP: u32 = 64;
 const K_SPECULATED_CALLS: u32 = 8;
@@ -31,14 +33,14 @@ struct Speculation {
 }
 
 struct VirtualCalls<'a> {
-    program: &'a mut Program,
+    program: &'a Program,
     detail: usize,
     cfg: Cfg,
     stores: Vec<TableStore>,
 }
 
 impl<'a> VirtualCalls<'a> {
-    fn new(program: &'a mut Program, detail: usize) -> Self {
+    fn new(program: &'a Program, detail: usize) -> Self {
         Self {
             program,
             detail,
@@ -282,12 +284,10 @@ impl<'a> VirtualCalls<'a> {
         Ok(())
     }
 
-    fn run(&mut self) -> Result<u32, BadAlloc> {
+    fn analyze(&mut self) -> Result<Vec<Speculation>, BadAlloc> {
         let mut found = Vec::new();
         let mut calls = false;
         let mut order = 0u32;
-        // The read walks mutate only separate scratch; split requests hold
-        // ids, not borrowed instructions.
         let body = self.program.functions[self.detail]
             .body
             .get()
@@ -327,7 +327,7 @@ impl<'a> VirtualCalls<'a> {
             }
         }
         if self.stores.is_empty() || !calls {
-            return Ok(0);
+            return Ok(found);
         }
         crate::compat::cpp_try!(build_cfg(self.program, body, &mut self.cfg));
         order = 0;
@@ -363,17 +363,7 @@ impl<'a> VirtualCalls<'a> {
                 a.order > b.order
             }
         });
-        if !found.is_empty() {
-            let body = self.program.functions[self.detail]
-                .body
-                .get_mut()
-                .expect("virtual call body");
-            for s in &found {
-                let before = previous_in_block(body, s.block, s.call);
-                crate::compat::cpp_try!(Self::speculate(body, s.block, before, s.call, s.target));
-            }
-        }
-        Ok(found.len() as u32)
+        Ok(found)
     }
 }
 
@@ -389,17 +379,43 @@ pub fn speculate_virtual_calls(
     program: &mut Program,
     stats: &mut OptimizerStats,
 ) -> Result<bool, BadAlloc> {
+    speculate_virtual_calls_on_threads(program, stats, Threads::ONE)
+}
+
+pub fn speculate_virtual_calls_on_threads(
+    program: &mut Program,
+    stats: &mut OptimizerStats,
+    threads: Threads,
+) -> Result<bool, BadAlloc> {
+    let details: Vec<usize> = program
+        .symbols
+        .iter()
+        .filter_map(|symbol| {
+            (symbol.kind == SymbolKind::FunctionDefinition
+                && !program.functions[symbol.detail as usize].body.is_null())
+            .then_some(symbol.detail as usize)
+        })
+        .collect();
+    let per_fn = map_each(threads.for_load(details.len(), 256), details.len(), |idx| {
+        let mut pass = VirtualCalls::new(program, details[idx]);
+        pass.analyze()
+    })?;
     let mut total = 0u32;
-    for s in 0..program.symbols.len() {
-        let symbol = &program.symbols[s];
-        if symbol.kind != SymbolKind::FunctionDefinition
-            || program.functions[symbol.detail as usize].body.is_null()
-        {
+    for (detail, found) in details.into_iter().zip(per_fn) {
+        if found.is_empty() {
             continue;
         }
-        let detail = symbol.detail as usize;
-        let mut pass = VirtualCalls::new(program, detail);
-        total = total.wrapping_add(crate::compat::cpp_try!(pass.run()));
+        let body = program.functions[detail]
+            .body
+            .get_mut()
+            .expect("virtual call body");
+        for s in &found {
+            let before = previous_in_block(body, s.block, s.call);
+            crate::compat::cpp_try!(VirtualCalls::speculate(
+                body, s.block, before, s.call, s.target
+            ));
+        }
+        total = total.wrapping_add(found.len() as u32);
     }
     #[cfg(not(feature = "telemetry-off"))]
     {

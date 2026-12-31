@@ -90,7 +90,7 @@ pub fn write_patterns(t: &Typed, out: &mut impl Write) -> io::Result<()> {
     let order = t.types.listing_order(0..t.types.len() as u32);
     let names = ParamNames {
         ids: printed_ids(t, &order),
-        ..t.param_names.clone()
+        ..(*t.param_names).clone()
     };
     let mut printed = 0u32;
     for ty in order {

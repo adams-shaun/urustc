@@ -849,7 +849,7 @@ impl Cx<'_> {
     /// Leaves only the discriminants in `reach` to be evaluated: the
     /// others' expressions may not be typed.
     fn forget_discriminants(&mut self, reach: &Reach) {
-        let records = &mut self.out.records;
+        let records = &mut *self.out.records;
         for (&def, &at) in &records.of_def {
             if !reach.bodies.contains_key(&def) {
                 let a = records.adts[at as usize];

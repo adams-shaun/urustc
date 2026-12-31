@@ -895,11 +895,12 @@ impl Cx<'_> {
                 .type_variances
                 .insert(def, (first, self.out.variances.len() as u32));
         }
+        let first_variant = self.out.records.variants.len() as u32;
         self.out.records.adts.push(Adt {
             ty,
             is_enum: true,
             is_union: false,
-            first: self.out.records.variants.len() as u32,
+            first: first_variant,
             count: variants.len() as u32,
             repr,
             derives,

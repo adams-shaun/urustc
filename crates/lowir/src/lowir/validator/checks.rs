@@ -17,7 +17,7 @@ use std::ffi::CStr;
 use urc_common::in_order::check_each;
 
 /// How many instructions are worth a thread.
-const INSTRUCTIONS: usize = 30_000;
+const INSTRUCTIONS: usize = 8_000;
 
 const kPlacedBlock: u32 = 1;
 const kHandlerBlock: u32 = 2;

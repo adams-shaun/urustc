@@ -16,10 +16,14 @@ use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, vector};
 use crate::in_order::map_each;
 use std::mem;
+use std::sync::{Mutex, PoisonError};
 
 /// The functions that keep one thread busy much longer than it takes to
-/// start it.
-const THREAD_LOAD: usize = 1024;
+/// wake a worker in the persistent pool.
+const THREAD_LOAD: usize = 256;
+
+/// Functions per DAG level bucket needed to dispatch a level in parallel.
+const LEVEL_LOAD: usize = 64;
 
 // Initialized stand-ins for C++ indeterminate scratch; seen/value.is_literal()
 // guard every observable read of these fields, just as in the source.
@@ -391,8 +395,120 @@ pub fn specialize_arguments(
             ));
         }
     }
-    for g in 0..n {
-        crate::compat::cpp_try!(sp.record(g));
+    let record_threads = threads.for_load(n as usize, THREAD_LOAD);
+    if record_threads == Threads::ONE {
+        for g in 0..n {
+            crate::compat::cpp_try!(sp.record(g));
+        }
+    } else {
+        struct RecordedSite {
+            callee: u32,
+            inst: InstId,
+            bad: bool,
+            args: Vec<Option<(bool, Value, Constant)>>,
+        }
+        let p: &Program = sp.program;
+        let ok_ref = &sp.ok;
+        let per_caller = map_each(record_threads, n as usize, |g_idx| {
+            let body = p.functions[p.symbols[graph.functions[g_idx] as usize].detail as usize]
+                .body
+                .get()
+                .expect("a call graph function has a body");
+            let instructions = InstructionWindow::new(body);
+            let mut recorded = Vec::new();
+            for &b in &body.layout {
+                let mut i = body.blocks[b as usize].first;
+                while let Some(inst) = instructions.link(i) {
+                    let next = inst.next;
+                    if inst.op != Opcode::Call || !inst.ops[0].is(ValueKind::Symbol) {
+                        i = next;
+                        continue;
+                    }
+                    let f = graph.function_of(inst.ops[0].index);
+                    if f == kNoId || ok_ref[f as usize] == 0 {
+                        i = next;
+                        continue;
+                    }
+                    let sig = p.signatures[p.functions
+                        [p.symbols[graph.functions[f as usize] as usize].detail as usize]
+                        .signature as usize];
+                    let bad = (inst.flags & IF_SIGNATURE.0) != 0
+                        || inst.extra_count != sig.parameter_count;
+                    let mut args = Vec::new();
+                    if !bad {
+                        args.reserve(sig.parameter_count as usize);
+                        for param_idx in 0..sig.parameter_count {
+                            let v =
+                                body.operands[inst.extra_first.wrapping_add(param_idx) as usize];
+                            let r#type = p.parameters
+                                [sig.first_parameter as usize + param_idx as usize]
+                                .r#type;
+                            let mut c = EMPTY;
+                            let literal = literal_constant(body, v, &mut c) && !r#type.is_object();
+                            if literal || v.is(ValueKind::Symbol) {
+                                args.push(Some((literal, v, c)));
+                            } else {
+                                args.push(None);
+                            }
+                        }
+                    }
+                    recorded.push(RecordedSite {
+                        callee: f,
+                        inst: i,
+                        bad,
+                        args,
+                    });
+                    i = next;
+                }
+            }
+            Ok::<_, BadAlloc>(recorded)
+        })?;
+        for (g_idx, calls) in per_caller.into_iter().enumerate() {
+            let g = g_idx as u32;
+            for call in calls {
+                let f = call.callee;
+                if sp.ok[f as usize] == 0 {
+                    continue;
+                }
+                crate::compat::cpp_try!(vector::push(
+                    &mut sp.sites[f as usize],
+                    Site {
+                        caller: g,
+                        inst: call.inst,
+                    },
+                ));
+                if call.bad {
+                    sp.ok[f as usize] = 0;
+                    continue;
+                }
+                let sig = sp.program.signatures[sp.program.functions
+                    [sp.program.symbols[graph.functions[f as usize] as usize].detail as usize]
+                    .signature as usize];
+                for (p_idx, arg) in call.args.into_iter().enumerate() {
+                    let a = &mut sp.agree[f as usize][p_idx];
+                    if a.varies {
+                        continue;
+                    }
+                    let Some((literal, v, c)) = arg else {
+                        a.varies = true;
+                        continue;
+                    };
+                    if !a.seen {
+                        a.seen = true;
+                        a.value = v;
+                        a.constant = c;
+                        continue;
+                    }
+                    let r#type = sp.program.parameters[sig.first_parameter as usize + p_idx].r#type;
+                    let same = if literal {
+                        a.value.is_literal() && same_constant(r#type, &a.constant, &c)
+                    } else {
+                        a.value == v
+                    };
+                    a.varies = a.varies || !same;
+                }
+            }
+        }
     }
     let mut changed_callers = Vec::new();
     crate::compat::cpp_try!(vector::assign(&mut changed_callers, n as usize, None));
@@ -929,6 +1045,47 @@ pub fn infer_function_memory_with(
         FunctionWrites::default(),
     )?;
     vector::assign(&mut program.unkept_parameters, program.symbols.len(), 0)?;
+    // Partition `graph.bottom_up` into order-preserving DAG levels:
+    // - for every forward edge `f -> g` (`place[g] < place[f]`), `level[f] > level[g]`
+    //   so `f` observes `g`'s updated facts;
+    // - for every back-edge `f -> g` (`place[g] > place[f]`), `level[g] > level[f]`
+    //   so `f` observes `g`'s initial facts before `g` runs.
+    // Every level bucket is therefore free of internal dependencies and running
+    // level by level produces bit-for-bit identical results to serial `bottom_up`.
+    let levels: Vec<Vec<u32>> = if threads != Threads::ONE && n > 0 {
+        let mut place = vec![0u32; n as usize];
+        for (p, &f) in graph.bottom_up.iter().enumerate() {
+            place[f as usize] = p as u32;
+        }
+        let mut level = vec![0u32; n as usize];
+        let mut max_level = 0u32;
+        for (p, &f) in graph.bottom_up.iter().enumerate() {
+            let mut lv = level[f as usize];
+            for k in graph.callee_first[f as usize]..graph.callee_first[f.wrapping_add(1) as usize]
+            {
+                let g = graph.callees[k as usize];
+                if place[g as usize] < p as u32 {
+                    lv = lv.max(level[g as usize] + 1);
+                }
+            }
+            level[f as usize] = lv;
+            max_level = max_level.max(lv);
+            for k in graph.callee_first[f as usize]..graph.callee_first[f.wrapping_add(1) as usize]
+            {
+                let g = graph.callees[k as usize];
+                if place[g as usize] > p as u32 {
+                    level[g as usize] = level[g as usize].max(lv + 1);
+                }
+            }
+        }
+        let mut buckets = vec![Vec::new(); max_level as usize + 1];
+        for &f in &graph.bottom_up {
+            buckets[level[f as usize] as usize].push(f);
+        }
+        buckets
+    } else {
+        Vec::new()
+    };
     if extended {
         for s in 0..program.symbols.len() as u32 {
             let mask = builtin_unkept_mask(program, s);
@@ -954,23 +1111,42 @@ pub fn infer_function_memory_with(
         let mut visits = Vec::new();
         vector::assign(&mut visits, n as usize, 0u8)?;
         work.clear();
-        for &f in &graph.bottom_up {
-            let s = graph.functions[f as usize];
-            let symbol = &program.symbols[s as usize];
-            if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
-                continue;
+        if !levels.is_empty() {
+            let mut changed = vec![false; n as usize];
+            for bucket in &levels {
+                let bucket_threads = threads.for_load(bucket.len(), LEVEL_LOAD);
+                let results = map_each(bucket_threads, bucket.len(), |idx| {
+                    let f = bucket[idx];
+                    let s = graph.functions[f as usize];
+                    let symbol = &program.symbols[s as usize];
+                    if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
+                        return Ok::<_, BadAlloc>(None);
+                    }
+                    let old = program.unkept_parameters[s as usize];
+                    if old == 0 {
+                        return Ok(None);
+                    }
+                    let body = program.functions[symbol.detail as usize]
+                        .body
+                        .get()
+                        .expect("a call graph function has a body");
+                    let updated = unkept_parameters(program, body, true)? & old;
+                    Ok((updated != old).then_some(updated))
+                })?;
+                for (&f, updated) in bucket.iter().zip(results) {
+                    if let Some(updated) = updated {
+                        let s = graph.functions[f as usize];
+                        program.unkept_parameters[s as usize] = updated;
+                        changed[f as usize] = true;
+                    }
+                }
             }
-            let old = program.unkept_parameters[s as usize];
-            if old == 0 {
-                continue;
-            }
-            let body = program.functions[symbol.detail as usize]
-                .body
-                .get()
-                .expect("a call graph function has a body");
-            let updated = unkept_parameters(program, body, true)? & old;
-            if updated != old {
-                program.unkept_parameters[s as usize] = updated;
+            // Queue callers in exact `bottom_up` order so the fixed-point loop
+            // visits the same sequence as a single thread.
+            for &f in &graph.bottom_up {
+                if !changed[f as usize] {
+                    continue;
+                }
                 for k in caller_first[f as usize]..caller_first[f.wrapping_add(1) as usize] {
                     let caller = callers[k as usize];
                     let cs = graph.functions[caller as usize];
@@ -980,6 +1156,38 @@ pub fn infer_function_memory_with(
                     {
                         queued[caller as usize] = 1;
                         vector::push(&mut work, caller)?;
+                    }
+                }
+            }
+        } else {
+            for &f in &graph.bottom_up {
+                let s = graph.functions[f as usize];
+                let symbol = &program.symbols[s as usize];
+                if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
+                    continue;
+                }
+                let old = program.unkept_parameters[s as usize];
+                if old == 0 {
+                    continue;
+                }
+                let body = program.functions[symbol.detail as usize]
+                    .body
+                    .get()
+                    .expect("a call graph function has a body");
+                let updated = unkept_parameters(program, body, true)? & old;
+                if updated != old {
+                    program.unkept_parameters[s as usize] = updated;
+                    for k in caller_first[f as usize]..caller_first[f.wrapping_add(1) as usize] {
+                        let caller = callers[k as usize];
+                        let cs = graph.functions[caller as usize];
+                        if queued[caller as usize] == 0
+                            && program.unkept_parameters[cs as usize] != 0
+                            && program.symbols[cs as usize].metadata.facts.flags & SF_REPLACEABLE.0
+                                == 0
+                        {
+                            queued[caller as usize] = 1;
+                            vector::push(&mut work, caller)?;
+                        }
                     }
                 }
             }
@@ -1017,36 +1225,87 @@ pub fn infer_function_memory_with(
             }
         }
     }
-    for &f in &graph.bottom_up {
-        let s = graph.functions[f as usize];
-        let symbol = &program.symbols[s as usize];
-        if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
-            continue;
+    if !levels.is_empty() {
+        for bucket in &levels {
+            let bucket_threads = threads.for_load(bucket.len(), LEVEL_LOAD);
+            let results = map_each(bucket_threads, bucket.len(), |idx| {
+                let f = bucket[idx];
+                let s = graph.functions[f as usize];
+                let symbol = &program.symbols[s as usize];
+                if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
+                    return Ok::<_, BadAlloc>((None, None));
+                }
+                let body = program.functions[symbol.detail as usize]
+                    .body
+                    .get()
+                    .expect("a call graph function has a body");
+                let unkept = if !extended {
+                    unkept_parameters(program, body, false)?
+                } else {
+                    program.unkept_parameters[s as usize]
+                };
+                let fw = if writes[f as usize] == 0 || graph.recursive[f as usize] != 0 {
+                    None
+                } else {
+                    let mut fw = bounded_writes(program, body)?;
+                    if fw.parameter == 0
+                        && symbol.metadata.facts.binding == SBM_INTERNAL
+                        && fw.bytes == exclusive_result_bytes(program, s)
+                        && unkept & 1 != 0
+                    {
+                        fw.initializes_result =
+                            super::copy_coalescing_cpp::initializes_result(body, fw.bytes);
+                    }
+                    Some(fw)
+                };
+                Ok((Some(unkept), fw))
+            })?;
+            for (&f, (unkept, fw)) in bucket.iter().zip(results) {
+                let s = graph.functions[f as usize];
+                if let Some(unkept) = unkept {
+                    if !extended {
+                        program.unkept_parameters[s as usize] = unkept;
+                    }
+                    any = any || unkept != 0;
+                }
+                if let Some(fw) = fw {
+                    any = any || fw.bytes != 0;
+                    program.function_writes[s as usize] = fw;
+                }
+            }
         }
-        // The body borrows the program's function table, beside the fact
-        // vectors stored below.
-        let body = program.functions[symbol.detail as usize]
-            .body
-            .get()
-            .expect("a call graph function has a body");
-        if !extended {
-            program.unkept_parameters[s as usize] = unkept_parameters(program, body, false)?;
+    } else {
+        for &f in &graph.bottom_up {
+            let s = graph.functions[f as usize];
+            let symbol = &program.symbols[s as usize];
+            if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
+                continue;
+            }
+            // The body borrows the program's function table, beside the fact
+            // vectors stored below.
+            let body = program.functions[symbol.detail as usize]
+                .body
+                .get()
+                .expect("a call graph function has a body");
+            if !extended {
+                program.unkept_parameters[s as usize] = unkept_parameters(program, body, false)?;
+            }
+            any = any || program.unkept_parameters[s as usize] != 0;
+            if writes[f as usize] == 0 || graph.recursive[f as usize] != 0 {
+                continue;
+            }
+            let mut writes = bounded_writes(program, body)?;
+            if writes.parameter == 0
+                && symbol.metadata.facts.binding == SBM_INTERNAL
+                && writes.bytes == exclusive_result_bytes(program, s)
+                && program.unkept_parameters[s as usize] & 1 != 0
+            {
+                writes.initializes_result =
+                    super::copy_coalescing_cpp::initializes_result(body, writes.bytes);
+            }
+            program.function_writes[s as usize] = writes;
+            any = any || program.function_writes[s as usize].bytes != 0;
         }
-        any = any || program.unkept_parameters[s as usize] != 0;
-        if writes[f as usize] == 0 || graph.recursive[f as usize] != 0 {
-            continue;
-        }
-        let mut writes = bounded_writes(program, body)?;
-        if writes.parameter == 0
-            && symbol.metadata.facts.binding == SBM_INTERNAL
-            && writes.bytes == exclusive_result_bytes(program, s)
-            && program.unkept_parameters[s as usize] & 1 != 0
-        {
-            writes.initializes_result =
-                super::copy_coalescing_cpp::initializes_result(body, writes.bytes);
-        }
-        program.function_writes[s as usize] = writes;
-        any = any || program.function_writes[s as usize].bytes != 0;
     }
     Ok(any)
 }
@@ -1721,9 +1980,13 @@ impl<'a> CallForwarding<'a> {
         }
         Ok(())
     }
-    fn rewrite(&mut self, b: &mut FunctionBody, id: InstId) -> Result<bool, BadAlloc> {
-        // IDs and trivial snapshots replace C++ references across literal
-        // append's whole-body reborrow. Instructions never grow here.
+    fn rewrite_in(
+        program: &Program,
+        forwards: &[ForwardCall],
+        actual: &mut Vec<Value>,
+        b: &mut FunctionBody,
+        id: InstId,
+    ) -> Result<bool, BadAlloc> {
         let call = b.instructions[id as usize];
         if call.op != Opcode::Call
             || !call.ops[0].is(ValueKind::Symbol)
@@ -1732,21 +1995,23 @@ impl<'a> CallForwarding<'a> {
             return Ok(false);
         }
         let callee = call.ops[0].index;
-        let forward = &self.forwards[callee as usize];
+        let forward = &forwards[callee as usize];
         if forward.state != ForwardState::Resolved || forward.target == callee {
             return Ok(false);
         }
-        let sig = *self.signature(callee);
+        let sig = program.signatures[program.functions
+            [program.symbols[callee as usize].detail as usize]
+            .signature as usize];
         if call.extra_count != sig.parameter_count || call.r#type != sig.result {
             return Ok(false);
         }
-        self.actual.clear();
-        for a in &self.forwards[callee as usize].arguments {
+        actual.clear();
+        for a in &forward.arguments {
             let mut value = a.value;
             if value.is(ValueKind::Temp) {
                 // resolve restricted this temp to the wrapper's parameters.
                 let parameter =
-                    self.program.parameters[sig.first_parameter as usize + value.index as usize];
+                    program.parameters[sig.first_parameter as usize + value.index as usize];
                 value = b.operands[call.extra_first.wrapping_add(value.index) as usize];
                 if value.is(ValueKind::Temp) {
                     if b.temps[value.index as usize].r#type != parameter.r#type {
@@ -1765,23 +2030,61 @@ impl<'a> CallForwarding<'a> {
                     return Ok(false);
                 }
             }
-            vector::push(&mut self.actual, value)?;
+            vector::push(actual, value)?;
         }
-        for p in 0..self.actual.len() {
-            let a = self.forwards[callee as usize].arguments[p];
+        for p in 0..actual.len() {
+            let a = forward.arguments[p];
             if a.value.is_literal() {
-                self.actual[p] = literal_value(b, a.value.kind, a.value.float_kind, a.literal)?;
+                actual[p] = literal_value(b, a.value.kind, a.value.float_kind, a.literal)?;
             }
-            b.operands[call.extra_first as usize + p] = self.actual[p];
+            b.operands[call.extra_first as usize + p] = actual[p];
         }
-        b.instructions[id as usize].ops[0] = Value::symbol(self.forwards[callee as usize].target);
-        b.instructions[id as usize].extra_count = self.actual.len() as u32;
-        if self.actual.is_empty() {
+        b.instructions[id as usize].ops[0] = Value::symbol(forward.target);
+        b.instructions[id as usize].extra_count = actual.len() as u32;
+        if actual.is_empty() {
             b.instructions[id as usize].extra_first = 0;
         }
         Ok(true)
     }
-    fn run(&mut self, stats: &mut OptimizerStats) -> Result<bool, BadAlloc> {
+
+    fn rewrite_body(
+        program: &Program,
+        forwards: &[ForwardCall],
+        actual: &mut Vec<Value>,
+        b: &mut FunctionBody,
+    ) -> Result<u64, BadAlloc> {
+        let mut forwarded = 0u64;
+        for at in 0..b.layout.len() {
+            let block = b.layout[at];
+            let mut i = b.blocks[block as usize].first;
+            while i != kNoId {
+                let Some(next) = ({
+                    let instructions = InstructionWindow::new(b);
+                    let mut found = None;
+                    while let Some(inst) = instructions.link(i) {
+                        if inst.op == Opcode::Call
+                            && inst.ops[0].is(ValueKind::Symbol)
+                            && inst.flags & (IF_SIGNATURE.0 | IF_COPY_ELISION.0) == 0
+                        {
+                            found = Some(inst.next);
+                            break;
+                        }
+                        i = inst.next;
+                    }
+                    found
+                }) else {
+                    break;
+                };
+                if Self::rewrite_in(program, forwards, actual, b, i)? {
+                    forwarded = forwarded.wrapping_add(1);
+                }
+                i = next;
+            }
+        }
+        Ok(forwarded)
+    }
+
+    fn run(&mut self, stats: &mut OptimizerStats, threads: Threads) -> Result<bool, BadAlloc> {
         let mut any = false;
         let count = self.program.symbols.len();
         for s in 0..count as u32 {
@@ -1791,10 +2094,18 @@ impl<'a> CallForwarding<'a> {
             return Ok(false);
         }
         self.resolve_chains()?;
-        let mut changed = false;
-        for s in 0..self.program.symbols.len() as u32 {
-            if self.program.symbols[s as usize].kind == SymbolKind::FunctionDefinition {
-                let detail = self.program.symbols[s as usize].detail as usize;
+        let details: Vec<usize> = self
+            .program
+            .symbols
+            .iter()
+            .filter_map(|sym| {
+                (sym.kind == SymbolKind::FunctionDefinition).then_some(sym.detail as usize)
+            })
+            .collect();
+        let par_threads = threads.for_load(details.len(), THREAD_LOAD);
+        let mut total_forwarded = 0u64;
+        if par_threads == Threads::ONE {
+            for &detail in &details {
                 let owner = mem::take(&mut self.program.functions[detail].body);
                 let mut guard = RestoreForwardBody {
                     forwarding: self,
@@ -1805,46 +2116,56 @@ impl<'a> CallForwarding<'a> {
                     .owner
                     .get_mut()
                     .expect("a function definition has a body");
-                for at in 0..b.layout.len() {
-                    let block = b.layout[at];
-                    let mut i = b.blocks[block as usize].first;
-                    while i != kNoId {
-                        let Some(next) = ({
-                            let instructions = InstructionWindow::new(b);
-                            let mut found = None;
-                            while let Some(inst) = instructions.link(i) {
-                                if inst.op == Opcode::Call
-                                    && inst.ops[0].is(ValueKind::Symbol)
-                                    && inst.flags & (IF_SIGNATURE.0 | IF_COPY_ELISION.0) == 0
-                                {
-                                    found = Some(inst.next);
-                                    break;
-                                }
-                                i = inst.next;
-                            }
-                            found
-                        }) else {
-                            break;
-                        };
-                        if guard.forwarding.rewrite(b, i)? {
-                            #[cfg(not(feature = "telemetry-off"))]
-                            {
-                                stats.calls_forwarded = stats.calls_forwarded.wrapping_add(1);
-                            }
-                            #[cfg(feature = "telemetry-off")]
-                            stats.calls_forwarded.pre_increment();
-                            changed = true;
-                        }
-                        i = next;
-                    }
-                }
+                let CallForwarding {
+                    program,
+                    forwards,
+                    actual,
+                } = &mut *guard.forwarding;
+                total_forwarded =
+                    total_forwarded.wrapping_add(Self::rewrite_body(program, forwards, actual, b)?);
+            }
+        } else {
+            let bodies: Vec<Mutex<NullableOwned<FunctionBody>>> = details
+                .iter()
+                .map(|&detail| Mutex::new(mem::take(&mut self.program.functions[detail].body)))
+                .collect();
+            let program: &Program = self.program;
+            let forwards: &[ForwardCall] = &self.forwards;
+            let counts = map_each(par_threads, details.len(), |idx| {
+                let mut guard = bodies[idx].lock().unwrap_or_else(PoisonError::into_inner);
+                let b = guard.get_mut().expect("a function definition has a body");
+                let mut actual = Vec::new();
+                Self::rewrite_body(program, forwards, &mut actual, b)
+            });
+            for (&detail, slot) in details.iter().zip(bodies) {
+                self.program.functions[detail].body =
+                    slot.into_inner().unwrap_or_else(PoisonError::into_inner);
+            }
+            for c in counts? {
+                total_forwarded = total_forwarded.wrapping_add(c);
             }
         }
-        Ok(changed)
+        if total_forwarded != 0 {
+            #[cfg(not(feature = "telemetry-off"))]
+            {
+                stats.calls_forwarded = stats.calls_forwarded.wrapping_add(total_forwarded);
+            }
+            #[cfg(feature = "telemetry-off")]
+            stats.calls_forwarded.add_value(total_forwarded);
+        }
+        Ok(total_forwarded != 0)
     }
 }
 
 pub fn forward_calls(program: &mut Program, stats: &mut OptimizerStats) -> Result<bool, BadAlloc> {
+    forward_calls_on_threads(program, stats, Threads::ONE)
+}
+
+pub fn forward_calls_on_threads(
+    program: &mut Program,
+    stats: &mut OptimizerStats,
+    threads: Threads,
+) -> Result<bool, BadAlloc> {
     let mut forwarding = CallForwarding::new(program)?;
-    forwarding.run(stats)
+    forwarding.run(stats, threads)
 }

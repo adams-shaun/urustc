@@ -6,7 +6,11 @@ use super::lowir_local_kinds_h::SlotKind;
 use super::lowir_program_h::*;
 use super::lowir_types_h::*;
 use super::target_model_h::{Target, aggregate_integer_carriers, is_aarch64};
+use crate::compat::nullable_owned::NullableOwned;
+use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, vector};
+use crate::in_order::map_each;
+use std::sync::{Mutex, PoisonError};
 
 fn word_object(t: Type) -> bool {
     t.is_object() && (storage_bytes(t) >= 1 && storage_bytes(t) <= 16) && t.align_log2() <= 3
@@ -42,6 +46,13 @@ fn word_type(t: Type) -> Type {
     })
 }
 pub fn scalarize_aggregate_boundaries(program: &mut Program) -> Result<(), BadAlloc> {
+    scalarize_aggregate_boundaries_on_threads(program, Threads::ONE)
+}
+
+pub fn scalarize_aggregate_boundaries_on_threads(
+    program: &mut Program,
+    threads: Threads,
+) -> Result<(), BadAlloc> {
     if !aggregate_integer_carriers(program.target) && !is_aarch64(program.target) {
         return Ok(());
     }
@@ -96,172 +107,232 @@ pub fn scalarize_aggregate_boundaries(program: &mut Program) -> Result<(), BadAl
     if !changed {
         return Ok(());
     }
-    // Only owners' raw identities survive body/vector mutations: all
-    // instructions and signature metadata crossing emits are Copy snapshots or
-    // borrows of the program, whose tables are fixed after the loop above.
-    for si in 0..program.order.len() {
-        let symbol = program.order[si];
-        let sym = program.symbols[symbol as usize];
-        if sym.kind != SymbolKind::FunctionDefinition {
-            continue;
+    let entries: Vec<(SymbolId, usize, SignatureId)> = program
+        .order
+        .iter()
+        .filter_map(|&symbol| {
+            let sym = program.symbols[symbol as usize];
+            if sym.kind != SymbolKind::FunctionDefinition {
+                return None;
+            }
+            let detail = sym.detail as usize;
+            if program.functions[detail].body.is_null() {
+                return None;
+            }
+            Some((symbol, detail, program.functions[detail].signature))
+        })
+        .collect();
+    let par_threads = threads.for_load(entries.len(), 256);
+    if par_threads == Threads::ONE {
+        // Only owners' raw identities survive body/vector mutations: all
+        // instructions and signature metadata crossing emits are Copy snapshots or
+        // borrows of the program, whose tables are fixed after the loop above.
+        for &(symbol, detail, _) in &entries {
+            let mut wide = false;
+            let ran = crate::compat::cpp_try!(program.with_body_and_call_boundaries(
+                detail as u32,
+                |signature, body, view| -> Result<(), BadAlloc> {
+                    scalarize_function_body(
+                        signature,
+                        body,
+                        view.signatures(),
+                        view.parameters(),
+                        &old_signatures,
+                        &old_parameters,
+                        |inst| view.call_signature(inst),
+                        |inst| view.indexed_call_signature(inst),
+                        &mut wide,
+                    )
+                },
+            ));
+            if !ran {
+                continue;
+            }
+            if wide {
+                crate::compat::cpp_try!(super::optimizer_cpp::expand_aggregate_wide_result(
+                    program, symbol
+                ));
+            }
         }
+        return Ok(());
+    }
+    let bodies: Vec<Mutex<NullableOwned<FunctionBody>>> = entries
+        .iter()
+        .map(|&(_, detail, _)| Mutex::new(std::mem::take(&mut program.functions[detail].body)))
+        .collect();
+    let p: &Program = program;
+    let wide_flags = map_each(par_threads, entries.len(), |idx| {
+        let (_, _, signature) = entries[idx];
+        let mut guard = bodies[idx].lock().unwrap_or_else(PoisonError::into_inner);
+        let body = guard.get_mut().expect("live function body");
         let mut wide = false;
-        let ran = crate::compat::cpp_try!(program.with_body_and_call_boundaries(
-            sym.detail,
-            |signature, body, view| -> Result<(), BadAlloc> {
-                let sig = old_signatures[signature as usize];
-                let temps = body.temps.len() as u32;
-                let mut homes = Vec::new();
-                crate::compat::cpp_try!(vector::assign(&mut homes, temps as usize, kNoId));
-                for p in 0..body.parameter_count {
-                    let at = sig.first_parameter.wrapping_add(p) as usize;
-                    if old_parameters[at].r#type != view.parameters()[at].r#type {
-                        crate::compat::cpp_try!(home_aggregate(body, &mut homes, &mut wide, p));
-                    }
-                }
-                for bi in 0..body.layout.len() {
-                    let block = body.layout[bi];
-                    let mut i = body.blocks[block as usize].first;
-                    while let Some(&inst) = InstructionWindow::new(body).link(i) {
-                        if inst.op == Opcode::Call
-                            && word_object(inst.r#type)
-                            && let Some(target) = view.call_signature(&inst)
-                            && (target.result.kind() == TypeKind::I64
-                                || target.result.kind() == TypeKind::I128)
-                        {
-                            body.instructions[i as usize].r#type = target.result;
-                            if inst.result != kNoId {
-                                crate::compat::cpp_try!(home_aggregate(
-                                    body,
-                                    &mut homes,
-                                    &mut wide,
-                                    inst.result
-                                ));
-                            }
-                        }
-                        // Retyping only updates the instruction's type; the home
-                        // demand edits slots and temps, so the copied link is current.
-                        i = inst.next;
-                    }
-                }
-                for bi in 0..body.layout.len() {
-                    let block = body.layout[bi];
-                    let mut prev = kNoId;
-                    let mut i = body.blocks[block as usize].first;
-                    while i != kNoId {
-                        let mut inst = body.instructions[i as usize];
-                        // Keep the working copy one stored record, as the source's
-                        // block copy is: split per field, every instruction pays
-                        // some fifty scalar moves in and out of the stack.
-                        std::hint::black_box(&mut inst);
-                        let next = inst.next;
-                        let visit = |v: &mut Value| {
-                            if v.is(ValueKind::Temp)
-                                && let Some(&home) = homes.get(v.index as usize)
-                                && home != kNoId
-                            {
-                                *v = Value::slot(home);
-                            }
-                            Ok::<(), BadAlloc>(())
-                        };
-                        let walked = for_each_operand_mut(&mut body.operands, &mut inst, visit);
-                        crate::compat::cpp_try!(walked);
-                        if inst.op == Opcode::Call {
-                            if let Some((index, target)) = view.indexed_call_signature(&inst) {
-                                let old = old_signatures[index];
-                                let mut p = 0;
-                                while p < inst.extra_count && p < old.parameter_count {
-                                    if old_parameters[old.first_parameter.wrapping_add(p) as usize]
-                                        .r#type
-                                        != view.parameters()
-                                            [target.first_parameter.wrapping_add(p) as usize]
-                                            .r#type
-                                    {
-                                        let at = inst.extra_first.wrapping_add(p) as usize;
-                                        let arg = body.operands[at];
-                                        let loaded = crate::compat::cpp_try!(load_aggregate(
-                                            body,
-                                            &mut wide,
-                                            block,
-                                            &mut prev,
-                                            arg,
-                                            old_parameters
-                                                [old.first_parameter.wrapping_add(p) as usize]
-                                                .r#type,
-                                            inst.location
-                                        ));
-                                        body.operands[at] = loaded;
-                                    }
-                                    p += 1;
-                                }
-                            }
-                        } else if inst.op == Opcode::Return
-                            && sig.result != view.signatures()[signature as usize].result
-                        {
-                            inst.r#type = word_type(sig.result);
-                            wide = wide || inst.r#type.kind() == TypeKind::I128;
-                            inst.ops[0] = crate::compat::cpp_try!(load_aggregate(
-                                body,
-                                &mut wide,
-                                block,
-                                &mut prev,
-                                inst.ops[0],
-                                sig.result,
-                                inst.location
-                            ));
-                        } else if inst.op == Opcode::Store
-                            && word_object(inst.r#type)
-                            && inst.ops[0].is(ValueKind::Slot)
-                        {
-                            inst.op = Opcode::CopyObject;
-                            inst.immediate = storage_bytes(inst.r#type) as i64;
-                            inst.sub = inst.r#type.align_log2() as u8;
-                            inst.r#type = Type::scalar(TypeKind::Void);
-                        } else if inst.op == Opcode::Copy
-                            && word_object(inst.r#type)
-                            && inst.ops[0].is(ValueKind::Slot)
-                        {
-                            inst.op = Opcode::Load;
-                        }
-                        body.instructions[i as usize] = inst;
-                        prev = i;
-                        if homes
-                            .get(inst.result as usize)
-                            .is_some_and(|&home| home != kNoId)
-                        {
-                            crate::compat::cpp_try!(save_aggregate(
-                                body,
-                                &homes,
-                                block,
-                                &mut prev,
-                                inst.result,
-                                inst.location
-                            ));
-                        }
-                        i = next;
-                    }
-                }
-                if !body.layout.is_empty() {
-                    let mut prev = kNoId;
-                    for p in 0..body.parameter_count {
-                        if homes[p as usize] != kNoId {
-                            let entry = body.layout[0];
-                            crate::compat::cpp_try!(save_aggregate(
-                                body, &homes, entry, &mut prev, p, 0
-                            ));
-                        }
-                    }
-                }
-                Ok(())
-            },
-        ));
-        if !ran {
-            continue;
-        }
+        scalarize_function_body(
+            signature,
+            body,
+            p.signatures.as_vec(),
+            p.parameters.as_vec(),
+            &old_signatures,
+            &old_parameters,
+            |inst| p.call_signature(inst),
+            |inst| p.indexed_call_signature(inst),
+            &mut wide,
+        )?;
+        Ok::<_, BadAlloc>(wide)
+    });
+    for (&(_, detail, _), slot) in entries.iter().zip(bodies) {
+        program.functions[detail].body = slot.into_inner().unwrap_or_else(PoisonError::into_inner);
+    }
+    let wide_flags = crate::compat::cpp_try!(wide_flags);
+    for (&(symbol, _, _), wide) in entries.iter().zip(wide_flags) {
         if wide {
             crate::compat::cpp_try!(super::optimizer_cpp::expand_aggregate_wide_result(
                 program, symbol
             ));
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn scalarize_function_body<'a>(
+    signature: SignatureId,
+    body: &mut FunctionBody,
+    signatures: &[Signature],
+    parameters: &[Parameter],
+    old_signatures: &[Signature],
+    old_parameters: &[Parameter],
+    call_signature: impl Fn(&Instruction) -> Option<&'a Signature>,
+    indexed_call_signature: impl Fn(&Instruction) -> Option<(usize, &'a Signature)>,
+    wide: &mut bool,
+) -> Result<(), BadAlloc> {
+    let sig = old_signatures[signature as usize];
+    let temps = body.temps.len() as u32;
+    let mut homes = Vec::new();
+    crate::compat::cpp_try!(vector::assign(&mut homes, temps as usize, kNoId));
+    for p in 0..body.parameter_count {
+        let at = sig.first_parameter.wrapping_add(p) as usize;
+        if old_parameters[at].r#type != parameters[at].r#type {
+            crate::compat::cpp_try!(home_aggregate(body, &mut homes, wide, p));
+        }
+    }
+    for bi in 0..body.layout.len() {
+        let block = body.layout[bi];
+        let mut i = body.blocks[block as usize].first;
+        while let Some(&inst) = InstructionWindow::new(body).link(i) {
+            if inst.op == Opcode::Call
+                && word_object(inst.r#type)
+                && let Some(target) = call_signature(&inst)
+                && (target.result.kind() == TypeKind::I64 || target.result.kind() == TypeKind::I128)
+            {
+                body.instructions[i as usize].r#type = target.result;
+                if inst.result != kNoId {
+                    crate::compat::cpp_try!(home_aggregate(body, &mut homes, wide, inst.result));
+                }
+            }
+            // Retyping only updates the instruction's type; the home
+            // demand edits slots and temps, so the copied link is current.
+            i = inst.next;
+        }
+    }
+    for bi in 0..body.layout.len() {
+        let block = body.layout[bi];
+        let mut prev = kNoId;
+        let mut i = body.blocks[block as usize].first;
+        while i != kNoId {
+            let mut inst = body.instructions[i as usize];
+            // Keep the working copy one stored record, as the source's
+            // block copy is: split per field, every instruction pays
+            // some fifty scalar moves in and out of the stack.
+            std::hint::black_box(&mut inst);
+            let next = inst.next;
+            let visit = |v: &mut Value| {
+                if v.is(ValueKind::Temp)
+                    && let Some(&home) = homes.get(v.index as usize)
+                    && home != kNoId
+                {
+                    *v = Value::slot(home);
+                }
+                Ok::<(), BadAlloc>(())
+            };
+            let walked = for_each_operand_mut(&mut body.operands, &mut inst, visit);
+            crate::compat::cpp_try!(walked);
+            if inst.op == Opcode::Call {
+                if let Some((index, target)) = indexed_call_signature(&inst) {
+                    let old = old_signatures[index];
+                    let mut p = 0;
+                    while p < inst.extra_count && p < old.parameter_count {
+                        if old_parameters[old.first_parameter.wrapping_add(p) as usize].r#type
+                            != parameters[target.first_parameter.wrapping_add(p) as usize].r#type
+                        {
+                            let at = inst.extra_first.wrapping_add(p) as usize;
+                            let arg = body.operands[at];
+                            let loaded = crate::compat::cpp_try!(load_aggregate(
+                                body,
+                                wide,
+                                block,
+                                &mut prev,
+                                arg,
+                                old_parameters[old.first_parameter.wrapping_add(p) as usize].r#type,
+                                inst.location
+                            ));
+                            body.operands[at] = loaded;
+                        }
+                        p += 1;
+                    }
+                }
+            } else if inst.op == Opcode::Return
+                && sig.result != signatures[signature as usize].result
+            {
+                inst.r#type = word_type(sig.result);
+                *wide = *wide || inst.r#type.kind() == TypeKind::I128;
+                inst.ops[0] = crate::compat::cpp_try!(load_aggregate(
+                    body,
+                    wide,
+                    block,
+                    &mut prev,
+                    inst.ops[0],
+                    sig.result,
+                    inst.location
+                ));
+            } else if inst.op == Opcode::Store
+                && word_object(inst.r#type)
+                && inst.ops[0].is(ValueKind::Slot)
+            {
+                inst.op = Opcode::CopyObject;
+                inst.immediate = storage_bytes(inst.r#type) as i64;
+                inst.sub = inst.r#type.align_log2() as u8;
+                inst.r#type = Type::scalar(TypeKind::Void);
+            } else if inst.op == Opcode::Copy
+                && word_object(inst.r#type)
+                && inst.ops[0].is(ValueKind::Slot)
+            {
+                inst.op = Opcode::Load;
+            }
+            body.instructions[i as usize] = inst;
+            prev = i;
+            if homes
+                .get(inst.result as usize)
+                .is_some_and(|&home| home != kNoId)
+            {
+                crate::compat::cpp_try!(save_aggregate(
+                    body,
+                    &homes,
+                    block,
+                    &mut prev,
+                    inst.result,
+                    inst.location
+                ));
+            }
+            i = next;
+        }
+    }
+    if !body.layout.is_empty() {
+        let mut prev = kNoId;
+        for p in 0..body.parameter_count {
+            if homes[p as usize] != kNoId {
+                let entry = body.layout[0];
+                crate::compat::cpp_try!(save_aggregate(body, &homes, entry, &mut prev, p, 0));
+            }
         }
     }
     Ok(())

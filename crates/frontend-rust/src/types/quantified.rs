@@ -666,18 +666,15 @@ impl Cx<'_> {
                 .traits
                 .quantified
                 .insert(crate::names::node_key(file, node), count);
-            if let Some(p) = self
+            if let Some(tref) = self
                 .out
                 .traits
                 .preds
                 .last()
                 .filter(|p| p.file == file && p.node == node)
+                .map(|p| p.tref)
             {
-                self.out
-                    .traits
-                    .quantified_refs
-                    .entry(p.tref)
-                    .or_insert(count);
+                self.out.traits.quantified_refs.entry(tref).or_insert(count);
             }
         }
     }

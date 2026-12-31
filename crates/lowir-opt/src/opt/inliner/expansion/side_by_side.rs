@@ -26,7 +26,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 /// The instructions that keep one thread busy much longer than it takes to
 /// give it its copy of the program.
-const THREAD_LOAD: usize = 4096;
+const THREAD_LOAD: usize = 1024;
 
 /// The tasks tried ahead of the turn, for each thread. Until its turn a
 /// function is kept as it was and as it is, so without a bound a long task

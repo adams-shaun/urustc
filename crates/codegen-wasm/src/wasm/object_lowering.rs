@@ -418,7 +418,7 @@ impl FunctionEmitter<'_> {
 }
 
 /// How many instructions are worth another thread.
-const THREAD_LOAD: usize = 8192;
+const THREAD_LOAD: usize = 2048;
 
 fn emit_object_functions(
     program: &Program,

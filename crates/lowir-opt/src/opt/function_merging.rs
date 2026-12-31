@@ -15,10 +15,10 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// The functions whose hashes keep one thread busy much longer than it takes
 /// to start it.
-const THREAD_LOAD: usize = 1024;
+const THREAD_LOAD: usize = 256;
 
 /// The buckets of functions with one hash that keep a thread busy as long.
-const BUCKET_LOAD: usize = 256;
+const BUCKET_LOAD: usize = 64;
 
 fn body_of(program: &Program, symbol: SymbolId) -> &FunctionBody {
     program.functions[program.symbols[symbol as usize].detail as usize]

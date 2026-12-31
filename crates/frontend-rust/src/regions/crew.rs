@@ -18,7 +18,7 @@ use urc_common::in_order::in_order;
 
 /// How many bodies a thread should have to be worth its start and its copy
 /// of the table.
-const BODIES: usize = 300;
+const BODIES: usize = 96;
 
 /// How many bodies a thread checks before it asks for more.
 const RUN: usize = 8;

@@ -39,7 +39,11 @@ use urc_common::compat::threads::Threads;
 use urc_common::in_order::in_order;
 
 /// How many bodies a thread should have to be worth its copy.
-const BODIES: usize = 512;
+const BODIES: usize = 128;
+
+/// How many constant/static initializers a thread should have to be worth its
+/// copy (most initializers are small expressions like integer literals).
+const INIT_BODIES: usize = 512;
 
 /// One in how many bodies are typed before the threads copy the context.
 /// The first ones number most of what all of them name.
@@ -856,6 +860,7 @@ impl<'a> Ahead<'a> {
     /// Has the threads go on with the context `cx`, in which the bodies
     /// before `next` are typed.
     fn publish(&self, cx: &mut Cx<'a>, next: u32) {
+        cx.refs.share_if_large();
         let mut cx = cx.clone_for_ahead();
         cx.leaks.next = next;
         *self.latest.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(cx);
@@ -917,6 +922,54 @@ impl<'a> Cx<'a> {
             true => Threads::ONE,
             false => threads.for_load(bodies, BODIES),
         }
+    }
+
+    /// Whether constant/static initializer `def` is a single trivial literal or
+    /// path expression that takes microseconds to type-check and is not worth
+    /// cloning the context across worker threads.
+    fn is_trivial_initializer(&self, def: u32) -> bool {
+        if self.k.foreign.contains_key(&def) {
+            return true;
+        }
+        let (file, _, item) = self.item_of(def);
+        let value = match item.kind {
+            crate::syntax::ItemKind::Const { value, .. }
+            | crate::syntax::ItemKind::Static { value, .. } => value,
+            _ => return false,
+        };
+        let Some(value) = value else {
+            return true;
+        };
+        let ast = &self.k.files[file as usize].ast;
+        match ast.node(value).kind {
+            crate::syntax::Kind::Literal(_)
+            | crate::syntax::Kind::Name
+            | crate::syntax::Kind::Path { .. } => true,
+            crate::syntax::Kind::Unary { operand, .. } => {
+                matches!(ast.node(operand).kind, crate::syntax::Kind::Literal(_))
+            }
+            crate::syntax::Kind::Group(inner) => {
+                matches!(ast.node(inner).kind, crate::syntax::Kind::Literal(_))
+            }
+            _ => false,
+        }
+    }
+
+    /// The threads to type `defs` constant and static initializers with.
+    pub(super) fn init_threads(&self, defs: &[u32], threads: Threads) -> Threads {
+        let view = self.semantics
+            || self.types_view
+            || self.constants_view
+            || self.patterns_view
+            || self.generic_semantics;
+        if view {
+            return Threads::ONE;
+        }
+        let non_trivial = defs
+            .iter()
+            .filter(|&&def| !self.is_trivial_initializer(def))
+            .count();
+        threads.for_load(non_trivial, INIT_BODIES)
     }
 
     /// Types the bodies of `defs`, all that are left, on several threads.

@@ -817,7 +817,7 @@ impl Loader<'_> {
                 configured,
             })
         };
-        let par_threads = self.threads.for_load(raw.len(), 8);
+        let par_threads = self.threads.for_load(raw.len(), 2);
         if par_threads == Threads::ONE {
             for item in raw {
                 let parsed = parse_one(item.bytes);

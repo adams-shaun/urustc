@@ -87,7 +87,7 @@ const UNION_PARENT: &str = "cannot assign a union field of an uninitialized or w
 const IMMUTABLE_STATIC: &str = "cannot assign to immutable static storage";
 
 /// The statements whose check is worth a thread.
-const STATEMENTS: usize = 20_000;
+const STATEMENTS: usize = 4_000;
 
 /// The bindings of the checked bodies that a `mut` lets change, and those that
 /// something changes after they may have been written: `unused_mut`'s.

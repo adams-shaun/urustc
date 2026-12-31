@@ -101,7 +101,7 @@ impl Cx<'_> {
         let mut facts = AssocFacts {
             entries: Vec::new(),
             uses: self.consts.typed_uses().collect(),
-            shapes: self.consts.shapes.clone(),
+            shapes: (*self.consts.shapes).clone(),
             trials: FxMap::default(),
         };
         let mut index = UseIndex {
