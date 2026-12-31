@@ -9,6 +9,42 @@ fn leaves_function(inst: &Inst) -> bool {
     }
 }
 
+/// The places in the frame that hold one spilled value of up to 8 bytes and
+/// nothing else, sorted. One that shares its bytes with an object is not
+/// listed: that is also written in parts and through pointers.
+pub(super) fn list_temp_homes(function: &Function, homes: &mut Vec<i32>) -> Result<(), BadAlloc> {
+    homes.clear();
+    // Where each object starts, and the last end of it and those before it.
+    let mut objects: Vec<(i32, i64)> = Vec::new();
+    for binding in &function.bindings {
+        if binding.kind != BindingKind::Slot
+            && !binding.r#type.is_object()
+            && binding.r#type.kind() != TypeKind::F80
+            && binding.r#type.kind() != TypeKind::I128
+        {
+            crate::compat::cpp_try!(vector::push(homes, binding.offset));
+        } else {
+            let end = i64::from(binding.offset) + storage_bytes(binding.r#type) as i64;
+            crate::compat::cpp_try!(vector::push(&mut objects, (binding.offset, end)));
+        }
+    }
+    sort::sort(homes, |a, b| a < b);
+    if homes.is_empty() || objects.is_empty() {
+        return Ok(());
+    }
+    sort::sort(&mut objects, |a, b| a < b);
+    let mut last = i64::MIN;
+    for object in &mut objects {
+        last = last.max(object.1);
+        object.1 = last;
+    }
+    homes.retain(|&home| {
+        let before = objects.partition_point(|object| i64::from(object.0) < i64::from(home) + 8);
+        before == 0 || objects[before - 1].1 <= i64::from(home)
+    });
+    Ok(())
+}
+
 impl<'q> Emitting<'q> {
     fn prepare_fragment(&mut self, function: &Function, cold_pass: bool) -> Result<(), Error> {
         self.epilogue_ = crate::compat::cpp_try!(self.asm_.new_label());
@@ -89,20 +125,7 @@ impl<'q> Emitting<'q> {
         if !cold_pass && !function.shrink_wrapped {
             crate::compat::cpp_try!(self.prologue(function));
         }
-        self.temp_homes_.clear();
-        for binding in &function.bindings {
-            if binding.kind != BindingKind::Slot
-                && !binding.r#type.is_object()
-                && binding.r#type.kind() != TypeKind::F80
-                && binding.r#type.kind() != TypeKind::I128
-            {
-                crate::compat::cpp_try!(vector::push(
-                    &mut self.emitter_.temp_homes_,
-                    binding.offset,
-                ));
-            }
-        }
-        sort::sort(&mut self.temp_homes_, |a, b| a < b);
+        list_temp_homes(function, &mut self.temp_homes_)?;
 
         Ok(())
     }

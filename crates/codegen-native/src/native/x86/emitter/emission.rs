@@ -21,7 +21,7 @@ use crate::emitter_h::{
 use crate::image_h::{Image, Section};
 use crate::internal_error_h::InternalError;
 use crate::lowir_instruction_h::kNoId;
-use crate::lowir_model_h::{EB_SSE, OC_MEMORY, eightbyte_class};
+use crate::lowir_model_h::{EB_SSE, OC_MEMORY, eightbyte_class, storage_bytes};
 use crate::lowir_types_h::TypeKind;
 use crate::mir_h::{
     BindingKind, EhModel, Function, Inst, MF_FRAMELESS, MF_RESUMES_HERE, MF_STRLEN_PREFIX,
@@ -1378,6 +1378,11 @@ pub(crate) fn frame_slot(op: &Operand, offset: &mut i32) -> bool {
     *offset = op.disp;
     true
 }
+/// Whether `inst`, a plain one, changes a place in the frame, as a store or as
+/// arithmetic in memory does.
+fn frame_write(inst: &Inst, offset: &mut i32) -> bool {
+    !matches!(inst.opcode(), Op::Cmp | Op::Nop) && frame_slot(&inst.ops[0], offset)
+}
 pub(crate) fn reload_of(inst: &Inst, offset: i32) -> bool {
     let mut at = 0;
     (inst.opcode() == Op::Load)
@@ -1512,7 +1517,7 @@ impl<'q> Emitting<'q> {
         if !home_store {
             if !self.emitter_.carries_.is_empty() {
                 let mut stored = 0;
-                let store = inst.opcode() == Op::Store && frame_slot(&inst.ops[0], &mut stored);
+                let store = frame_write(inst, &mut stored);
                 self.drop_carries(written_gpr(inst), if store { stored } else { i32::MIN });
             }
             return Ok(());
@@ -1543,11 +1548,7 @@ impl<'q> Emitting<'q> {
                 return Ok(());
             }
             let mut stored = 0;
-            if !plain_inst(next)
-                || (next.opcode() == Op::Store
-                    && frame_slot(&next.ops[0], &mut stored)
-                    && stored == offset)
-            {
+            if !plain_inst(next) || (frame_write(next, &mut stored) && stored == offset) {
                 return Ok(());
             }
             if written_gpr(next) == source {
@@ -2282,6 +2283,32 @@ mod carry_tests {
         let mut emitter = BackendFunctionEmitter::new(&mut image, &runtime, &mut stats);
         emitter.emit(&f).unwrap();
         image.text().windows(3).any(|w| w == [0x4d, 0x8b, 0xda])
+    }
+
+    #[test]
+    fn a_home_in_the_bytes_of_an_object_is_not_listed() {
+        let mut f = Function::default();
+        let word = Type::scalar(TypeKind::I64);
+        let object = Type::object(16, 3);
+        for (kind, offset, r#type) in [
+            (BindingKind::Temp, -8, word),
+            (BindingKind::Temp, -16, word),
+            (BindingKind::Temp, -20, Type::scalar(TypeKind::U32)),
+            (BindingKind::Temp, -32, word),
+            (BindingKind::Slot, -24, object),
+            (BindingKind::Slot, -48, object),
+        ] {
+            f.bindings.push(FrameBinding {
+                kind,
+                name: 0,
+                label: None,
+                offset,
+                r#type,
+            });
+        }
+        let mut homes = Vec::new();
+        super::instructions::list_temp_homes(&f, &mut homes).unwrap();
+        assert_eq!(homes, [-32, -8]);
     }
 
     #[test]
