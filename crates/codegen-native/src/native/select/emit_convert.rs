@@ -67,12 +67,14 @@ impl<'q> Selecting<'q> {
                 inst.r#type,
                 self.state_.select_scratch_,
             ));
-            let c = crate::compat::cpp_try!(self.rm_operand(
-                cv,
-                self.type_of(cv),
-                self.state_.emit_scratch_,
-            ));
-            crate::compat::cpp_try!(self.load_into(RCX, c, TypeKind::I64));
+            let ct = self.type_of(cv);
+            let load_ty = if ct.kind() == TypeKind::I128 {
+                TypeKind::I64
+            } else {
+                ct.kind()
+            };
+            let c = crate::compat::cpp_try!(self.rm_operand(cv, ct, self.state_.emit_scratch_,));
+            crate::compat::cpp_try!(self.load_into(RCX, c, load_ty));
             let d = crate::compat::cpp_try!(self.result_reg(
                 inst,
                 self.dying_reg(x),

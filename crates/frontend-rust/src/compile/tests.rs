@@ -698,3 +698,88 @@ fn popcnt_bmi1_and_lzcnt_select_hardware_ops_or_portable_fallbacks() {
     assert!(fn_body(&with_lzcnt, "lz_nz64").contains("unary lzcnt i64"));
     assert!(fn_body(&with_lzcnt, "tz_u64").contains("unary ctz i64"));
 }
+
+#[test]
+fn target_feature_functions_exceeding_crate_features_are_marked_no_inline() {
+    use crate::isa::features::Table;
+    let table = Table::of(Default::default());
+    let src = format!(
+        r#"{CORE}
+#[rustc_intrinsic] pub const fn ctpop<T>(x: T) -> u32;
+#[rustc_intrinsic] pub const fn cttz<T>(x: T) -> u32;
+#[rustc_intrinsic] pub const fn ctlz<T>(x: T) -> u32;
+#[inline]
+#[target_feature(enable = "popcnt")]
+#[unsafe(no_mangle)] pub unsafe extern "C" fn tf_pop(x: u64) -> u32 {{ ctpop(x) }}
+#[inline]
+#[target_feature(enable = "bmi1")]
+#[unsafe(no_mangle)] pub unsafe extern "C" fn tf_bmi1(x: u64) -> u32 {{ cttz(x) }}
+#[inline]
+#[target_feature(enable = "lzcnt")]
+#[unsafe(no_mangle)] pub unsafe extern "C" fn tf_lzcnt(x: u64) -> u32 {{ ctlz(x) }}
+#[inline]
+#[target_feature(enable = "sse2")]
+#[unsafe(no_mangle)] pub unsafe extern "C" fn tf_sse2(x: u32) -> u32 {{ x }}
+#[unsafe(no_mangle)] pub extern "C" fn baseline_caller(cond: bool, x: u64) -> u32 {{
+    if cond {{ unsafe {{ tf_pop(x) }} }} else {{ 0 }}
+}}
+"#
+    )
+    .replacen("no_core,", "no_core, intrinsics, rustc_attrs,", 1);
+    let lower_with = |names: &[&str]| {
+        let role = SourceRole::Core {
+            profile: Some(HOSTED_CORE_PROFILE.into()),
+        };
+        let set = table.usual().union(table.set(names.iter().copied()));
+        mapped_library_with(("core", src.clone()), role, Graph::default(), 3, Some(set))
+            .expect("target_feature core lowers")
+            .1
+    };
+    let fn_header = |ir: &str, name: &str| -> String {
+        let needle = format!("function @{name}(");
+        ir.lines()
+            .find(|l| l.starts_with(&needle))
+            .unwrap_or_else(|| panic!("missing {needle} in:\n{ir}"))
+            .to_owned()
+    };
+    let fn_body = |ir: &str, name: &str| -> String {
+        let needle = format!("function @{name}(");
+        let start = ir.lines().position(|l| l.starts_with(&needle)).unwrap();
+        ir.lines()
+            .skip(start)
+            .take_while(|l| *l != "}")
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+
+    // Baseline x86-64: `sse2` is already enabled at crate level so `tf_sse2` stays
+    // inlineable, whereas `popcnt`, `bmi1` and `lzcnt` exceed crate features and must
+    // carry `no_inline=yes` so the LowIR optimizer cannot inline/speculate them into
+    // `baseline_caller`.
+    let base = lower_with(&[]);
+    for name in ["tf_pop", "tf_bmi1", "tf_lzcnt"] {
+        let hdr = fn_header(&base, name);
+        assert!(hdr.contains("no_inline=yes"), "missing no_inline on {hdr}");
+    }
+    assert!(
+        !fn_header(&base, "tf_sse2").contains("no_inline=yes"),
+        "crate-enabled sse2 should stay inlineable: {}",
+        fn_header(&base, "tf_sse2")
+    );
+    let caller = fn_body(&base, "baseline_caller");
+    assert!(
+        caller.contains("call u32 @tf_pop(") && !caller.contains("unary popcount"),
+        "baseline_caller must keep call and never inline popcount:\n{caller}"
+    );
+
+    // When the crate itself enables `popcnt`, `bmi1` and `lzcnt`, none of them
+    // exceeds `self.features`, so `no_inline=yes` is not added.
+    let all_enabled = lower_with(&["popcnt", "bmi1", "lzcnt"]);
+    for name in ["tf_pop", "tf_bmi1", "tf_lzcnt", "tf_sse2"] {
+        let hdr = fn_header(&all_enabled, name);
+        assert!(
+            !hdr.contains("no_inline=yes"),
+            "crate-enabled feature must not force no_inline: {hdr}"
+        );
+    }
+}

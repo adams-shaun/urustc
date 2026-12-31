@@ -234,6 +234,18 @@ function @rotl64_neg(%x : i64, %s : i64) -> i64 [no_inline=yes] {
     %o = binary or i64 %l, %r
     return i64 %o
 }
+function @rotr64_mem_u8(%x : i64, %sp : ptr) -> i64 [no_inline=yes] {
+  block ^entry:
+    %s = load u8 %sp
+    %sz = convert zext i64 u8 %s
+    %sm = binary and i64 %sz, 63
+    %sub = binary sub i64 64, %sm
+    %rm = binary and i64 %sub, 63
+    %r = binary ushr i64 %x, %sm
+    %l = binary shl i64 %x, %rm
+    %o = binary or i64 %r, %l
+    return i64 %o
+}
 "#;
     for run_opt in [false, true] {
         let out = compile_lowir_o3(source, run_opt);
@@ -274,6 +286,22 @@ function @rotl64_neg(%x : i64, %s : i64) -> i64 [no_inline=yes] {
             "opt={run_opt}: {r64n:02x?}"
         );
         assert!(r64n.len() <= 12, "opt={run_opt}: {r64n:02x?}");
+
+        // Folded narrow `u8` memory shift count must emit a 1-byte `movzbl (%rsi), %ecx`
+        // (0F B6 0E), never an 8-byte OOB `movq (%rsi), %rcx` (48 8B 0E).
+        let r64m = sym_bytes(&out, b"rotr64_mem_u8");
+        assert!(
+            has_subslice(r64m, &[0x0f, 0xb6, 0x0e]),
+            "opt={run_opt}: {r64m:02x?}"
+        );
+        assert!(
+            !has_subslice(r64m, &[0x48, 0x8b, 0x0e]),
+            "opt={run_opt}: {r64m:02x?}"
+        );
+        assert!(
+            has_subslice(r64m, &[0x48, 0xd3, 0xc8]),
+            "opt={run_opt}: {r64m:02x?}"
+        );
     }
 }
 
