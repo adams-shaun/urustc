@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-fields-that-name-parameters/main.rs",
+  "source_sha256": "7fba03291fc9412ca0b80daff645c862f418978a14a52c5cad903aef184dc3e5",
+  "opponents": [
+    {
+      "cfg": "used",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "kept",
+      "oracle": "access conflicts with a live reference loan"
+    },
+    {
+      "cfg": "destroyed",
+      "oracle": "access conflicts with a live reference loan"
+    }
+  ],
+  "stdout": "true [[5, 5], [5, 4]]\nSome(1) Some((0, 1)) Some(7) [[8, 7], [3, 9]]\n[3, 4]\nread 1\n2\n"
+}

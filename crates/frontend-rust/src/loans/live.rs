@@ -819,24 +819,29 @@ impl super::flow::Body<'_> {
                 Some(l) => (self.b.locals[body.locals as usize + l].ty, self.t.locals[l]),
             };
             named.clear();
-            (plan.dropck).required(rt, (self.typed, clauses), types, &mut |required| {
-                let mut name = |n: u32| {
-                    if n > 1 && !named.contains(&n) {
-                        named.push(n);
-                    }
-                };
-                match required {
-                    Required::Region(r) => {
-                        if let Some(rg) = r.as_var() {
-                            name(self.facts.number(rg));
+            (plan.dropck).required(
+                rt,
+                (self.typed, body.def, clauses),
+                types,
+                &mut |required| {
+                    let mut name = |n: u32| {
+                        if n > 1 && !named.contains(&n) {
+                            named.push(n);
+                        }
+                    };
+                    match required {
+                        Required::Region(r) => {
+                            if let Some(rg) = r.as_var() {
+                                name(self.facts.number(rg));
+                            }
+                        }
+                        Required::Signature(id) => {
+                            let regions = self.facts.closure_sig(id);
+                            regions.into_iter().flatten().for_each(|&n| name(n));
                         }
                     }
-                    Required::Signature(id) => {
-                        let regions = self.facts.closure_sig(id);
-                        regions.into_iter().flatten().for_each(|&n| name(n));
-                    }
-                }
-            });
+                },
+            );
             for &r in &named {
                 row(r, runs);
             }

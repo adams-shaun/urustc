@@ -94,6 +94,13 @@ Where the associated type is known, ask that type. A `Cow<'a, Name<'a>>` may own
 [the value may outlive what it borrows](../../validation/suite/rust-drop/tests/spec/hosted-owned-forms-in-owned-forms/main.rs).
 Follow the owned forms through every level before you answer.
 
+A value in a generic function can
+[name a parameter and still hold known types](../../validation/suite/rust-drop/tests/spec/hosted-fields-that-name-parameters/main.rs).
+`FlatMap<Iter<'a, T>, &'a [T; 2], F>` holds an `Option<<&'a [T; 2] as
+IntoIterator>::IntoIter>`. The impl for `&'a [T; 2]` says that this is an
+`Option<Iter<'a, T>>`, which needs no `'a`, whatever `F` is. What the function
+assumes, as `I: Iterator<Item = usize>`, can decide such a type too.
+
 Assignment evaluates its incoming value, destroys the initialized old destination
 and then stores the replacement. Preserve projection evaluation and one-time
 side effects. Reinitialization, conditional initialization and partial moves
