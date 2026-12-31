@@ -28,7 +28,7 @@ urustc is a fast, self-hosting compiler for Rust, C, and C++ written in Rust.
 
 ## Quick start
 
-Download a prebuilt archive from the [v0.18.7 release](https://github.com/urustc/urustc/releases/tag/v0.18.7) (Linux, macOS, Windows, or WASI) or build from source with Rust 1.101.0 ([rust-toolchain.toml](rust-toolchain.toml)) and a host C++ compiler:
+Download a prebuilt archive from the [v0.18.8 release](https://github.com/urustc/urustc/releases/tag/v0.18.8) (Linux, macOS, Windows, or WASI) or build from source with Rust 1.101.0 ([rust-toolchain.toml](rust-toolchain.toml)) and a host C++ compiler:
 
 ```sh
 cargo build --locked --workspace --release
