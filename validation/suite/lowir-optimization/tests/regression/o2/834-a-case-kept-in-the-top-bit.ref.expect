@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+none(/cmp eq i64 /) in @no_list
+count(/cmp lt i64 /) == 1 in @no_list
+count(/cmp eq i64 /) == 1 in @any_number

@@ -154,6 +154,8 @@ pub mod scalar_fold_cpp;
 pub mod scalar_fold_h;
 #[path = "opt/select_formation.rs"]
 pub mod select_formation_cpp;
+#[path = "opt/sign_tests.rs"]
+mod sign_tests;
 #[path = "opt/slot_promotion.rs"]
 pub mod slot_promotion_cpp;
 #[path = "opt/static_init.rs"]

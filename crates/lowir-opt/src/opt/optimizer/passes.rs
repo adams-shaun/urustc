@@ -2125,6 +2125,9 @@ fn finish_optimization_passes(
     if had_loops && options.level >= 2 {
         changed = count_from_next(context)? || changed;
     }
+    if options.level >= 2 {
+        changed = test_signs(context)? || changed;
+    }
     if !changed {
         return Ok(());
     }
@@ -3176,7 +3179,7 @@ pub fn describe_stats(s: &OptimizerStats) -> Result<ByteString, StringError> {
 mod late_passes;
 use late_passes::{
     count_from_next, end_counters, fold_loaded_constants, join_vector_halves, pack_lanes,
-    split_pairs,
+    split_pairs, test_signs,
 };
 #[path = "settled.rs"]
 mod settled;

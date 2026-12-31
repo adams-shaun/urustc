@@ -1658,6 +1658,12 @@ is accessed only through disjoint sub-ranges alongside a `CopyObject` sub-range.
 Split the slot into its disjoint components so scalar fields promote to
 registers and exact-size sub-object slots coalesce through move sharing.
 
+In `834-a-case-kept-in-the-top-bit` (`tests/regression/o2`), 2^63 stands for a list
+that is not there, since no list has that many elements. If a number is at most 2^63,
+only 2^63 itself has the top bit, and a comparison with zero finds it without the
+constant. That needs a bound for the number (`any_number` has none). The equality
+says more to the other passes, so do this after them.
+
 An unsigned remainder by a power of two is a mask. Write it as one, for the other
 rules know masks (`824-a-remainder-that-is-a-mask`, `tests/regression/o2`).
 

@@ -1,6 +1,7 @@
 //! Passes that run once near the end, each with what it needs after it.
 use super::super::loop_passes_cpp::END_COUNTERS;
 use super::super::passed_positions::COUNT_FROM_NEXT_POSITION;
+use super::super::sign_tests::TEST_SIGNS;
 use super::super::target_model_h::{is_wasm, is_x86_64};
 use super::super::vector_halves_cpp::JOIN_VECTOR_HALVES;
 use super::*;
@@ -115,4 +116,13 @@ pub(super) fn join_vector_halves(context: &mut FunctionContext) -> Result<bool, 
         run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
     }
     Ok(joined)
+}
+
+/// Comparisons with constants that need no register if one looks at the sign.
+pub(super) fn test_signs(context: &mut FunctionContext) -> Result<bool, StringError> {
+    let tested = run_pass(context, &TEST_SIGNS, c"test_signs")?;
+    if tested {
+        run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
+    }
+    Ok(tested)
 }

@@ -477,7 +477,7 @@ struct ReturnedPower {
     bits: u64,
 }
 /// The parameters of function `symbol`.
-fn own_parameters(program: &Program, symbol: SymbolId) -> &[Parameter] {
+pub(crate) fn own_parameters(program: &Program, symbol: SymbolId) -> &[Parameter] {
     let function = &program.functions[program.symbols[symbol as usize].detail as usize];
     program.parameter_list(&program.signatures[function.signature as usize])
 }
