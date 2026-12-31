@@ -33,7 +33,7 @@ const GLOBAL: u32 = 1 << 30;
 const SHIM: Sym = SYM_VIRTUAL + (1 << 28);
 
 /// How many statements are worth a thread and its copy of the state.
-const STATEMENTS: usize = 20_000;
+const STATEMENTS: usize = 4_000;
 
 /// How many bodies a thread lowers before it asks for more.
 const RUN: usize = 8;

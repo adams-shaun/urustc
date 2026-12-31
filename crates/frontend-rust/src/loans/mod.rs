@@ -39,7 +39,7 @@ use urc_common::compat::threads::Threads;
 use urc_common::in_order::check_each;
 
 /// The statements whose check is worth a thread.
-const STATEMENTS: usize = 20_000;
+const STATEMENTS: usize = 4_000;
 
 /// The rendered loan records and their totals.
 #[derive(Default)]
@@ -107,28 +107,40 @@ pub fn check_crate(
     } else {
         check_each(threads, count, table, |rt, i| check(rt, i).map(drop))?;
     }
-    check_each(threads, count, table, |rt, i| -> TResult<()> {
-        let facts = facts_of(i);
-        let Some(&at) = by_source.get(&facts.source()) else {
-            return Ok(());
-        };
-        let mut closures = (at + 1..bodies.bodies.len())
-            .take_while(|&c| bodies.bodies[c].closure != crate::names::NONE)
-            .filter(|&c| !typed.owns_closure(bodies.bodies[c].closure))
-            .peekable();
-        if closures.peek().is_none() {
-            return Ok(());
-        }
-        // Each closure's regions are valued over the owner's graph from
-        // its loans' regions (linear in what they reach, not the
-        // owner's graph per closure).
-        let reach = live::Reach::new(facts);
-        for c in closures {
-            cx.check_body(facts, Some(&reach), rt, c, false)?;
-            crate::lower::reified_tracked(k, typed, bodies, c)?;
-        }
-        Ok(())
-    })?;
+    let closure_owners: Vec<(usize, usize)> = (0..count)
+        .filter_map(|i| {
+            let facts = facts_of(i);
+            let &at = by_source.get(&facts.source())?;
+            let has_non_owned = (at + 1..bodies.bodies.len())
+                .take_while(|&c| bodies.bodies[c].closure != crate::names::NONE)
+                .any(|c| !typed.owns_closure(bodies.bodies[c].closure));
+            has_non_owned.then_some((i, at))
+        })
+        .collect();
+    if !closure_owners.is_empty() {
+        let closure_threads = threads.for_load(closure_owners.len(), 16);
+        check_each(
+            closure_threads,
+            closure_owners.len(),
+            table,
+            |rt, idx| -> TResult<()> {
+                let (i, at) = closure_owners[idx];
+                let facts = facts_of(i);
+                let closures = (at + 1..bodies.bodies.len())
+                    .take_while(|&c| bodies.bodies[c].closure != crate::names::NONE)
+                    .filter(|&c| !typed.owns_closure(bodies.bodies[c].closure));
+                // Each closure's regions are valued over the owner's graph from
+                // its loans' regions (linear in what they reach, not the
+                // owner's graph per closure).
+                let reach = live::Reach::new(facts);
+                for c in closures {
+                    cx.check_body(facts, Some(&reach), rt, c, false)?;
+                    crate::lower::reified_tracked(k, typed, bodies, c)?;
+                }
+                Ok(())
+            },
+        )?;
+    }
     Ok(out)
 }
 

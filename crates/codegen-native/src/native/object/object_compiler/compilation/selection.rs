@@ -76,7 +76,7 @@ impl WorkerState {
 
 /// The instructions that keep one thread busy much longer than it takes to
 /// start, some ten milliseconds.
-const THREAD_LOAD: usize = 4096;
+const THREAD_LOAD: usize = 1024;
 
 /// A function to compile.
 struct Pending {

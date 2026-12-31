@@ -2544,7 +2544,7 @@ impl Body<'_, '_> {
                 in_const,
             });
         }
-        let out = &mut self.cx.out.patterns;
+        let out = &mut *self.cx.out.patterns;
         for &(node, input, pat, otherwise) in &self.pp.conds {
             out.conditions.push(super::select::CondRec {
                 file: self.file,

@@ -356,7 +356,7 @@ impl Encoder<'_, '_, '_> {
         } = bodies;
         let mut functions = functions.into_iter().peekable();
         let p = self.p;
-        let par_threads = threads.for_load(p.functions.len(), 2048);
+        let par_threads = threads.for_load(p.functions.len(), 256);
         if par_threads == Threads::ONE {
             for (at, function) in p.functions.iter().enumerate() {
                 let body = functions.next_if(|body| body.index == at);

@@ -943,7 +943,7 @@ pub struct Typed {
     /// Trait objects awaiting their dyn compatibility check.
     pub(crate) objects: object::Objects,
     /// The inherent impls whose members value paths name.
-    pub inherent: inherent::InherentImpls,
+    pub inherent: extent::SharedBox<inherent::InherentImpls>,
     /// Each type or const parameter definition's term.
     pub param_terms: FxMap<u32, TyId>,
     /// Each imported function's decoded body template, by definition:
@@ -1060,24 +1060,24 @@ pub struct Typed {
     /// the definition, for the body phases that follow.
     pub refs: FxMap<u64, u32>,
     /// The struct and enum declarations.
-    pub adts: Box<adt::Adts>,
+    pub adts: extent::SharedBox<adt::Adts>,
     /// The struct and enum declarations under construction: typing's
     /// own, which [`Typed::adts`] receives once typing ends
     /// ([`witness::release`]; [`Cx::with_records`] lends them before).
-    pub records: Box<adt::Adts>,
+    pub records: extent::SharedBox<adt::Adts>,
     /// Every canonical type's layout.
     pub layouts: layout::Layouts,
     /// The selected patterns, matches and their coverage.
-    pub patterns: Box<select::Patterns>,
+    pub patterns: extent::SharedBox<select::Patterns>,
     /// The lifetime generics of each function, aggregate and alias with
     /// lifetime parameters or predicates, by definition.
-    pub generics: FxMap<u32, Generics>,
+    pub generics: extent::SharedBox<FxMap<u32, Generics>>,
     /// The functions whose own early lifetimes are not declared in index
     /// order, with the indices in declaration order
     /// ([`Typed::own_early`]).
     pub early_order: FxMap<u32, Vec<u32>>,
     pub lifetimes: Vec<LifetimeParam>,
-    pub predicates: Vec<Predicate>,
+    pub predicates: extent::SharedBox<Vec<Predicate>>,
     pub variances: Vec<variance::Variance>,
     /// Per aggregate with type or const parameters, their variances in
     /// argument order (a const parameter's bivariant): a range of
@@ -1085,14 +1085,14 @@ pub struct Typed {
     pub type_variances: FxMap<u32, (u32, u32)>,
     /// The type and const parameters of every item, by item in
     /// definition order.
-    pub params: Vec<generics::ParamDecl>,
+    pub params: extent::SharedBox<Vec<generics::ParamDecl>>,
     /// Per parameter, its elaborated default template or [`NONE`].
     pub param_defaults: extent::Tracked<Vec<TyId>>,
     /// The parameter owners and generic aggregate identities the type
     /// records print.
-    pub param_names: ty::ParamNames,
+    pub param_names: extent::SharedBox<ty::ParamNames>,
     /// The source traits and trait impls.
-    pub traits: traits::Traits,
+    pub traits: extent::SharedBox<traits::Traits>,
     /// Each impl's callable bounds by its `Self` definition: its
     /// selection binds the output parameters they fix.
     pub impl_callables: FxMap<u32, Vec<callable::Callable>>,
@@ -1767,7 +1767,7 @@ pub(crate) struct Cx<'a> {
     /// Whether each ADT a receiver step met is a receiver struct (`pin`,
     /// alloc's `Box`, `Rc`, `Arc`; [`Body::pinned_referents`]).
     pub pin_memo: FxMap<u32, bool>,
-    pub aliases: elab::Aliases,
+    pub aliases: extent::SharedBox<elab::Aliases>,
     /// `node_key(file, item)` to the attributed node wrapping an aggregate
     /// item, for its representation and derive hints.
     pub wrappers: Arc<FxMap<u64, NodeId>>,
@@ -1807,7 +1807,7 @@ pub(crate) struct Cx<'a> {
     /// reaches it, each node once ([`Cx::deprecated_use`]).
     pub(crate) deprecated: Option<SiteLints>,
     /// The language `Drop` impls.
-    pub drops: drops::DropImpls,
+    pub drops: extent::SharedBox<drops::DropImpls>,
     /// The evaluated const argument expressions.
     pub anon: anon::AnonState,
     /// The associated constants' resolved uses and instances.
@@ -1818,12 +1818,13 @@ pub(crate) struct Cx<'a> {
     /// `ready.indexed` seals [`traits::Traits`].
     early_const_impls: Shared<consttype::EarlyConstImpls>,
     /// Each trait's member-use goals ([`Cx::member_trait_preds`]).
-    pub(super) member_preds: FxMap<u32, Option<std::sync::Arc<[traits::TraitRef]>>>,
+    pub(super) member_preds:
+        extent::SharedBox<FxMap<u32, Option<std::sync::Arc<[traits::TraitRef]>>>>,
     /// Per-owner cached assumptions and supertrait-closure scratch ([`paramenv::EnvCache`]).
     env_cache: paramenv::EnvCache,
     /// Each trait's where-clauses on its associated types, for the
     /// semantic view's elaboration.
-    pub(super) assoc_wheres: implied::AssocWheres,
+    pub(super) assoc_wheres: extent::SharedBox<implied::AssocWheres>,
     /// Aggregate uses `(file, node, aggregate, arguments)` in field
     /// types, checked against the aggregates' bounds once derives are
     /// known.
@@ -1903,7 +1904,7 @@ pub(crate) struct Cx<'a> {
     /// The `_` imports of each scope, once asked.
     pub underscore_traits: Option<FxMap<u32, Vec<u32>>>,
     /// Each trait's and impl's member frame, by `Self` definition.
-    pub impl_frames: FxMap<u32, drops::ImplFrame>,
+    pub impl_frames: extent::SharedBox<FxMap<u32, drops::ImplFrame>>,
     /// The semantic view's next region of each typed body, by its root's
     /// key (a constant use's evaluation continues its numbering).
     pub body_regions: FxMap<u64, u32>,
@@ -2221,7 +2222,7 @@ impl Typed {
             hosts: Hosts::default(),
             lent: false,
             objects: object::Objects::default(),
-            inherent: inherent::InherentImpls::default(),
+            inherent: extent::SharedBox::default(),
             param_terms: FxMap::default(),
             template_of: FxMap::default(),
             settled_signatures: FxMap::default(),
@@ -2263,20 +2264,20 @@ impl Typed {
             node_types,
             facts: Vec::new(),
             refs: FxMap::default(),
-            adts: Box::new(adt::Adts::new(k)),
-            records: Box::new(adt::Adts::new(k)),
+            adts: extent::SharedBox::new(adt::Adts::new(k)),
+            records: extent::SharedBox::new(adt::Adts::new(k)),
             layouts: layout::Layouts::new(),
-            patterns: Default::default(),
-            generics: FxMap::default(),
+            patterns: extent::SharedBox::default(),
+            generics: extent::SharedBox::default(),
             early_order: FxMap::default(),
             lifetimes: Vec::new(),
-            predicates: Vec::new(),
+            predicates: extent::SharedBox::default(),
             variances: Vec::new(),
             type_variances: FxMap::default(),
-            params: Vec::new(),
+            params: extent::SharedBox::default(),
             param_defaults: Vec::new().into(),
-            param_names: ty::ParamNames::default(),
-            traits: traits::Traits::default(),
+            param_names: extent::SharedBox::default(),
+            traits: extent::SharedBox::default(),
             impl_callables: FxMap::default(),
             fn_callables: FxMap::default(),
             callable_members: FxMap::default(),
@@ -2419,7 +2420,7 @@ impl<'a> Cx<'a> {
             assoc_lookups: Default::default(),
             env_direct: FxMap::default(),
             pin_memo: FxMap::default(),
-            aliases: elab::Aliases::new(),
+            aliases: extent::SharedBox::new(elab::Aliases::new()),
             wrappers: Arc::new(FxMap::default()),
             pattern_ranges: Vec::new(),
             pattern_consts: Vec::new(),
@@ -2433,19 +2434,19 @@ impl<'a> Cx<'a> {
             c_abi: FxMap::default(),
             unsafety: foreign::Unsafety::new(),
             deprecated: None,
-            drops: drops::DropImpls {
+            drops: extent::SharedBox::new(drops::DropImpls {
                 associated: Arc::new(associated),
                 source_trait: NONE,
                 ..drops::DropImpls::default()
-            },
+            }),
             privacy: FxMap::default(),
             anon: anon::AnonState::default(),
             consts: assocconst::ConstEnv::default(),
             ready: readiness::Readiness::default(),
             early_const_impls: Shared::default(),
-            member_preds: FxMap::default(),
+            member_preds: extent::SharedBox::default(),
             env_cache: paramenv::EnvCache::default(),
-            assoc_wheres: implied::AssocWheres::default(),
+            assoc_wheres: extent::SharedBox::default(),
             field_uses: Vec::new(),
             field_sizes: Vec::new(),
             signature_sizes: Vec::new(),
@@ -2471,7 +2472,7 @@ impl<'a> Cx<'a> {
             lazy_glob_traits: FxMap::default(),
             impl_crates: Vec::new(),
             underscore_traits: None,
-            impl_frames: FxMap::default(),
+            impl_frames: extent::SharedBox::default(),
             body_regions: FxMap::default(),
             eval_proofs: evalproof::EvalProofs::default(),
             use_aliases: FxMap::default(),
@@ -3477,7 +3478,7 @@ fn check_items(
     let init_defs: Vec<u32> = (k.own_defs())
         .filter(|&def| sourced(def) && cx.awaits_initializer(def))
         .collect();
-    let init_threads = cx.body_threads(init_defs.len(), threads);
+    let init_threads = cx.init_threads(&init_defs, threads);
     if init_threads == Threads::ONE || cx.deferred_callable.is_some() {
         cx.check_initializers(&mut scratch, NONE, report)?;
     } else {
@@ -3754,7 +3755,7 @@ fn finish_crate(cx: &mut Cx<'_>, semantics: bool) -> TResult<Typed> {
         }
     }
     out.inherent = inherent;
-    out.param_names = generics::param_names(k, &out);
+    out.param_names = extent::SharedBox::new(generics::param_names(k, &out));
     callview::name_fn_params(out.semantic.fn_records, &mut out.param_names);
     out.layouts = layouts;
     out.const_drops = const_drops;

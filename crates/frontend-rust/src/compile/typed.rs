@@ -28,7 +28,7 @@ use urc_common::compat::threads::{Threads, beside};
 
 /// The functions of a program whose library's metadata takes much longer to
 /// encode than a thread takes to start.
-const METADATA_LOAD: usize = 500;
+const METADATA_LOAD: usize = 128;
 
 /// Types the crate, checks it as far as the request goes and writes its
 /// records or lowers it.

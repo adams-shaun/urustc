@@ -5,6 +5,7 @@ use super::lowir_literals_cpp::integer_as_float;
 use super::lowir_program_h::*;
 use super::lowir_types_h::*;
 use super::scalar_fold_h::*;
+use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, stable_sort, vector};
 
 #[repr(u8)]
@@ -434,6 +435,7 @@ impl<'a> StaticInit<'a> {
         &mut self,
         unwritten: &mut Vec<u8>,
         mut moved: Option<&mut Vec<u8>>,
+        threads: Threads,
     ) -> Result<bool, BadAlloc> {
         // Instruction queries are scalar snapshots, so borrowing self for
         // store or fold retains no element reference. No IR storage grows
@@ -476,11 +478,12 @@ impl<'a> StaticInit<'a> {
                 skip[st.inst as usize] = 1;
             }
         }
-        crate::compat::cpp_try!(find_unwritten_globals(
+        crate::compat::cpp_try!(find_unwritten_globals_on_threads(
             self.program,
             unwritten,
             self.function,
             Some(&skip),
+            threads,
         ));
         for st in &self.stores {
             if st.inst != kNoId && st.value.kind == KnownKind::Address {
@@ -561,7 +564,16 @@ impl Drop for StaticInit<'_> {
 pub fn initialize_statically(
     program: &mut Program,
     unwritten: &mut Vec<u8>,
+    moved: Option<&mut Vec<u8>>,
+) -> Result<bool, BadAlloc> {
+    initialize_statically_on_threads(program, unwritten, moved, Threads::ONE)
+}
+
+pub fn initialize_statically_on_threads(
+    program: &mut Program,
+    unwritten: &mut Vec<u8>,
     mut moved: Option<&mut Vec<u8>>,
+    threads: Threads,
 ) -> Result<bool, BadAlloc> {
     if let Some(moved) = moved.as_deref_mut() {
         crate::compat::cpp_try!(vector::assign(moved, program.symbols.len(), 0u8));
@@ -576,13 +588,15 @@ pub fn initialize_statically(
         {
             let detail = symbol.detail as usize;
             let mut pass = StaticInit::new(program, s, detail);
-            changed = crate::compat::cpp_try!(pass.run(unwritten, moved));
+            changed = crate::compat::cpp_try!(pass.run(unwritten, moved, threads));
             break;
         }
         s = s.wrapping_add(1);
     }
     if unwritten.len() != program.symbols.len() {
-        crate::compat::cpp_try!(find_unwritten_globals(program, unwritten, kNoId, None));
+        crate::compat::cpp_try!(find_unwritten_globals_on_threads(
+            program, unwritten, kNoId, None, threads
+        ));
     }
     Ok(changed)
 }

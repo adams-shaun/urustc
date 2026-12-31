@@ -21,6 +21,80 @@ pub(super) trait Extent {
     }
 }
 
+/// A copy-on-write heap value shared across ahead-of-turn snapshots and worker
+/// threads. Reading is zero-copy; mutating clones only when shared.
+#[derive(Debug)]
+pub struct SharedBox<T>(Arc<T>);
+
+impl<T> SharedBox<T> {
+    pub fn new(value: T) -> Self {
+        SharedBox(Arc::new(value))
+    }
+}
+
+impl<T: Default> Default for SharedBox<T> {
+    fn default() -> Self {
+        SharedBox(Arc::new(T::default()))
+    }
+}
+
+impl<T> Clone for SharedBox<T> {
+    #[inline(always)]
+    fn clone(&self) -> Self {
+        SharedBox(Arc::clone(&self.0))
+    }
+}
+
+impl<T> std::ops::Deref for SharedBox<T> {
+    type Target = T;
+
+    #[inline(always)]
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: Clone> std::ops::DerefMut for SharedBox<T> {
+    #[inline(always)]
+    fn deref_mut(&mut self) -> &mut T {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl<'t, T> IntoIterator for &'t SharedBox<T>
+where
+    &'t T: IntoIterator,
+{
+    type Item = <&'t T as IntoIterator>::Item;
+    type IntoIter = <&'t T as IntoIterator>::IntoIter;
+
+    fn into_iter(self) -> Self::IntoIter {
+        (**self).into_iter()
+    }
+}
+
+impl<T: Extent> Extent for SharedBox<T> {
+    fn extent(&self) -> u64 {
+        (**self).extent()
+    }
+
+    #[cfg(test)]
+    fn size(&self) -> u64 {
+        (**self).size()
+    }
+}
+
+impl<C: Counted> Counted for SharedBox<C> {
+    fn count(&self, census: &mut Census) {
+        C::count(self, census);
+    }
+
+    #[cfg(test)]
+    fn sizes(&self, to: &mut Vec<(&'static str, u64)>) {
+        C::sizes(self, to);
+    }
+}
+
 /// A table whose rows change in place. Any access that may change it counts
 /// as an addition.
 #[derive(Clone, Debug, Default)]

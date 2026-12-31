@@ -2302,25 +2302,24 @@ impl Cx<'_> {
             lowered_fields.push((Field { ty, access }, name, site));
             self.set_node_type(file, field_node, ty);
         }
-        let first = self.out.records.fields.len() as u32;
+        let records = &mut *self.out.records;
+        let first = records.fields.len() as u32;
         for (field, name, site) in lowered_fields {
+            let field_idx = records.fields.len() as u32;
             if name != NONE {
                 let key = u64::from(variant) << 32 | u64::from(name);
-                self.out
-                    .records
-                    .by_name
-                    .insert(key, self.out.records.fields.len() as u32);
+                records.by_name.insert(key, field_idx);
             }
             if site != NONE {
-                (self.out.records.def_site_fields)
-                    .insert(self.out.records.fields.len() as u32, site);
+                records.def_site_fields.insert(field_idx, site);
             }
-            self.out.records.fields.push(field);
-            self.out.records.field_names.push(name);
+            records.fields.push(field);
+            records.field_names.push(name);
         }
-        let v = &mut self.out.records.variants[variant as usize];
+        let count = records.fields.len() as u32 - first;
+        let v = &mut records.variants[variant as usize];
         v.first = first;
-        v.count = self.out.records.fields.len() as u32 - first;
+        v.count = count;
         Ok(())
     }
 

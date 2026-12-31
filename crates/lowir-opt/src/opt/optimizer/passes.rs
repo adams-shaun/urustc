@@ -469,7 +469,7 @@ use super::word_offsets;
 
 /// The functions that keep one thread busy much longer than it takes to start
 /// it, if it only counts instructions.
-const THREAD_LOAD: usize = 4096;
+const THREAD_LOAD: usize = 512;
 
 fn count_program(program: &Program, instructions: &mut u64, blocks: &mut u64) {
     *blocks = 0;
@@ -483,31 +483,55 @@ fn count_program(program: &Program, instructions: &mut u64, blocks: &mut u64) {
     }
 }
 
-fn materialize_storage_arguments_program(program: &mut Program) -> Result<(), BadAlloc> {
-    for k in 0..program.functions.len() {
-        if program.functions[k].body.is_null() {
-            continue;
-        }
-        struct RestoreBody<'p> {
-            program: &'p mut Program,
-            detail: usize,
-            owner: NullableOwned<FunctionBody>,
-        }
-        impl Drop for RestoreBody<'_> {
-            fn drop(&mut self) {
-                self.program.functions[self.detail].body = std::mem::take(&mut self.owner);
+fn materialize_storage_arguments_program(
+    program: &mut Program,
+    threads: Threads,
+) -> Result<(), BadAlloc> {
+    let live: Vec<usize> = (0..program.functions.len())
+        .filter(|&k| !program.functions[k].body.is_null())
+        .collect();
+    let par_threads = threads.for_load(live.len(), 256);
+    if par_threads == Threads::ONE {
+        for &k in &live {
+            struct RestoreBody<'p> {
+                program: &'p mut Program,
+                detail: usize,
+                owner: NullableOwned<FunctionBody>,
             }
+            impl Drop for RestoreBody<'_> {
+                fn drop(&mut self) {
+                    self.program.functions[self.detail].body = std::mem::take(&mut self.owner);
+                }
+            }
+            let owner = std::mem::take(&mut program.functions[k].body);
+            let mut guard = RestoreBody {
+                program,
+                detail: k,
+                owner,
+            };
+            let body = guard.owner.get_mut().expect("live function body");
+            crate::compat::cpp_try!(materialize_storage_arguments(guard.program, body));
         }
-        let owner = std::mem::take(&mut program.functions[k].body);
-        let mut guard = RestoreBody {
-            program,
-            detail: k,
-            owner,
-        };
-        let body = guard.owner.get_mut().expect("live function body");
-        crate::compat::cpp_try!(materialize_storage_arguments(guard.program, body));
+        return Ok(());
     }
-    Ok(())
+    let bodies: Vec<std::sync::Mutex<NullableOwned<FunctionBody>>> = live
+        .iter()
+        .map(|&k| std::sync::Mutex::new(std::mem::take(&mut program.functions[k].body)))
+        .collect();
+    let p: &Program = program;
+    let res = map_each(par_threads, live.len(), |idx| {
+        let mut guard = bodies[idx]
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let body = guard.get_mut().expect("live function body");
+        materialize_storage_arguments(p, body)
+    });
+    for (&k, slot) in live.iter().zip(bodies) {
+        program.functions[k].body = slot
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+    }
+    res.map(|_| ())
 }
 
 fn record_switch_types(body: &mut FunctionBody) {
@@ -2502,9 +2526,9 @@ fn inline_program(
     )?;
     prune_unreachable(program, stats, false, true, threads)?;
     if level >= 2 && !options.minimize_size {
-        crate::compat::cpp_try!(super::virtual_calls_cpp::speculate_virtual_calls(
-            program, stats
-        ));
+        crate::compat::cpp_try!(
+            super::virtual_calls_cpp::speculate_virtual_calls_on_threads(program, stats, threads)
+        );
     }
     if level >= 2
         && !options.minimize_size
@@ -2618,14 +2642,16 @@ pub fn optimize_program(
         let mut sealed = Vec::new();
         // (The block keeps the source's destruction order of the locals below.)
         {
-            crate::compat::cpp_try!(super::static_init_cpp::initialize_statically(
+            crate::compat::cpp_try!(super::static_init_cpp::initialize_statically_on_threads(
                 program,
                 &mut unwritten,
-                None
+                None,
+                threads,
             ));
-            crate::compat::cpp_try!(super::function_ir_cpp::find_sealed_globals(
+            crate::compat::cpp_try!(super::function_ir_cpp::find_sealed_globals_on_threads(
                 program,
-                &mut sealed
+                &mut sealed,
+                threads,
             ));
             let mut return_table_names = 0u32;
             let mut unrolled = Vec::<u32>::new();
@@ -2682,7 +2708,7 @@ pub fn optimize_program(
                 }
             }
             if level >= 2 {
-                super::interprocedural_cpp::forward_calls(program, stats)?;
+                super::interprocedural_cpp::forward_calls_on_threads(program, stats, threads)?;
             }
             prune_unreachable(program, stats, false, true, threads)?;
             if level >= 3 && !options.minimize_size && is_linux64(program.target) {
@@ -2757,15 +2783,19 @@ pub fn optimize_program(
                 ));
             }
             let moved_late = level >= 2
-                && crate::compat::cpp_try!(super::static_init_cpp::initialize_statically(
-                    program,
-                    &mut unwritten,
-                    Some(&mut moved),
-                ));
+                && crate::compat::cpp_try!(
+                    super::static_init_cpp::initialize_statically_on_threads(
+                        program,
+                        &mut unwritten,
+                        Some(&mut moved),
+                        threads,
+                    )
+                );
             if level >= 2 {
-                crate::compat::cpp_try!(super::function_ir_cpp::find_sealed_globals(
+                crate::compat::cpp_try!(super::function_ir_cpp::find_sealed_globals_on_threads(
                     program,
-                    &mut sealed
+                    &mut sealed,
+                    threads,
                 ));
             }
             if level >= 2 {
@@ -2915,10 +2945,36 @@ fn prepare_program_optimization(
     threads: Threads,
 ) -> Result<(Vec<u32>, u64), StringError> {
     super::object_aliases_cpp::canonicalize_object_aliases(program)?;
-    for function in program.functions.iter_mut() {
-        if let Some(body) = function.body.get_mut() {
-            word_offsets::sign_offsets(body)?;
-            word_offsets::shorten_offsets(body)?;
+    {
+        let live: Vec<usize> = (0..program.functions.len())
+            .filter(|&k| !program.functions[k].body.is_null())
+            .collect();
+        let offset_threads = threads.for_load(live.len(), 256);
+        if offset_threads == Threads::ONE {
+            for &k in &live {
+                let body = program.functions[k].body.get_mut().expect("live body");
+                word_offsets::sign_offsets(body)?;
+                word_offsets::shorten_offsets(body)?;
+            }
+        } else {
+            let bodies: Vec<std::sync::Mutex<NullableOwned<FunctionBody>>> = live
+                .iter()
+                .map(|&k| std::sync::Mutex::new(std::mem::take(&mut program.functions[k].body)))
+                .collect();
+            let res = map_each(offset_threads, live.len(), |idx| {
+                let mut guard = bodies[idx]
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let body = guard.get_mut().expect("live body");
+                word_offsets::sign_offsets(body)?;
+                word_offsets::shorten_offsets(body)
+            });
+            for (&k, slot) in live.iter().zip(bodies) {
+                program.functions[k].body = slot
+                    .into_inner()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+            }
+            res?;
         }
     }
     if options.merge_functions {
@@ -2962,9 +3018,11 @@ fn prepare_program_optimization(
         }
     }
     crate::compat::cpp_try!(
-        super::aggregate_boundaries_cpp::scalarize_aggregate_boundaries(program)
+        super::aggregate_boundaries_cpp::scalarize_aggregate_boundaries_on_threads(
+            program, threads
+        )
     );
-    crate::compat::cpp_try!(materialize_storage_arguments_program(program));
+    crate::compat::cpp_try!(materialize_storage_arguments_program(program, threads));
 
     Ok((original, input_size))
 }

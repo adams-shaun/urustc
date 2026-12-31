@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 /// The functions whose shapes keep one thread busy much longer than it takes
 /// to start it.
-const SHAPES: usize = 1024;
+const SHAPES: usize = 256;
 
 // Ordinary wave: the per-caller growth budget and the trivial leaf every
 // budget admits (a callee's own charge is priced in admit).

@@ -75,7 +75,7 @@ pub struct ConstEnv {
     /// Per use key, the region-erased goal its first selection searched
     /// (the reference's search shape key, an argument list the constants
     /// view numbers: [`crate::constants::argids`]).
-    pub(super) shapes: FxMap<u64, List>,
+    pub(super) shapes: super::extent::SharedBox<FxMap<u64, List>>,
 }
 
 // Where a body typed on its own thread leaves its results ([`super::extent`]).

@@ -14,7 +14,9 @@ use crate::compat::indexed::{
     AlignedQuad, AlignedQuadRow, BoundCsr, CountingCsrWriter, DenseSlice, DenseSliceMut,
     IndexSpace, OptIdx, OwnedCsr, OwnedIdxVec, ValidIdx, VerifiedCsr, build_counted_csr,
 };
+use crate::compat::threads::Threads;
 use crate::compat::{BadAlloc, sequence, vector};
+use crate::in_order::map_each;
 
 pub(super) struct CfgBuildKey(());
 
@@ -1612,22 +1614,89 @@ impl<'body> CompactInstructions<'body> {
 #[path = "dominance/compact_instruction_tests.rs"]
 mod compact_instruction_tests;
 
+/// Returns whether `body` references any symbol whose mark in `candidates` is
+/// non-zero. Functions that return false cannot observe or clear any candidate
+/// in `find_unwritten_globals` or `find_sealed_globals`.
+fn body_references_any_candidate(body: &FunctionBody, candidates: &[u8]) -> bool {
+    for &b in &body.layout {
+        let mut i = body.blocks[b as usize].first;
+        while i != kNoId {
+            let inst = &body.instructions[i as usize];
+            let hit = for_each_operand_const(
+                body,
+                inst,
+                #[inline(always)]
+                |v| {
+                    if v.is(ValueKind::Symbol)
+                        && candidates.get(v.index as usize).is_some_and(|&c| c != 0)
+                    {
+                        return Err(());
+                    }
+                    Ok(())
+                },
+            )
+            .is_err();
+            if hit {
+                return true;
+            }
+            i = inst.next;
+        }
+    }
+    false
+}
+
 pub fn find_unwritten_globals(
     program: &Program,
     unwritten: &mut Vec<u8>,
     skip_function: SymbolId,
     skip: Option<&[u8]>,
 ) -> Result<(), BadAlloc> {
+    find_unwritten_globals_on_threads(program, unwritten, skip_function, skip, Threads::ONE)
+}
+
+pub fn find_unwritten_globals_on_threads(
+    program: &Program,
+    unwritten: &mut Vec<u8>,
+    skip_function: SymbolId,
+    skip: Option<&[u8]>,
+    threads: Threads,
+) -> Result<(), BadAlloc> {
     mark_unwritten_candidates(program, unwritten)?;
+    if !unwritten.iter().any(|&v| v != 0) {
+        return Ok(());
+    }
+    let fn_indices: Vec<usize> = program
+        .symbols
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| {
+            (s.kind == SymbolKind::FunctionDefinition
+                && program.functions[s.detail as usize].body.get().is_some())
+            .then_some(i)
+        })
+        .collect();
+    let relevant = map_each(
+        threads.for_load(fn_indices.len(), 128),
+        fn_indices.len(),
+        |idx| {
+            let f_idx = fn_indices[idx];
+            let body = program.functions[program.symbols[f_idx].detail as usize]
+                .body
+                .get()
+                .expect("filtered function has body");
+            Ok::<_, BadAlloc>(body_references_any_candidate(body, unwritten))
+        },
+    )?;
     // Separate locals retain C++'s reverse declaration destruction order.
     let mut carried = Vec::new();
     let mut held = Vec::new();
     let mut taken = Vec::new();
-    for (f_idx, symbol) in program.symbols.iter().enumerate() {
-        let f = f_idx as SymbolId;
-        if symbol.kind != SymbolKind::FunctionDefinition {
+    for (&f_idx, &has_candidate) in fn_indices.iter().zip(&relevant) {
+        if !has_candidate {
             continue;
         }
+        let symbol = &program.symbols[f_idx];
+        let f = f_idx as SymbolId;
         let Some(body) = program.functions[symbol.detail as usize].body.get() else {
             continue;
         };
@@ -1968,6 +2037,14 @@ fn hold<'s, 'sl>(
 const kConflict: u32 = kNoId - 1;
 
 pub fn find_sealed_globals(program: &Program, sealed: &mut Vec<u8>) -> Result<(), BadAlloc> {
+    find_sealed_globals_on_threads(program, sealed, Threads::ONE)
+}
+
+pub fn find_sealed_globals_on_threads(
+    program: &Program,
+    sealed: &mut Vec<u8>,
+    threads: Threads,
+) -> Result<(), BadAlloc> {
     let symbols = program.symbols.len() as SymbolId;
     crate::compat::cpp_try!(vector::assign(sealed, symbols as usize, 0));
     let mut any = false;
@@ -2012,11 +2089,38 @@ pub fn find_sealed_globals(program: &Program, sealed: &mut Vec<u8>) -> Result<()
             }
         }
     }
+    if !sealed.iter().any(|&v| v != 0) {
+        sealed.clear();
+        return Ok(());
+    }
+    let fn_indices: Vec<usize> = program
+        .symbols
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| {
+            (s.kind == SymbolKind::FunctionDefinition
+                && program.functions[s.detail as usize].body.get().is_some())
+            .then_some(i)
+        })
+        .collect();
+    let relevant = map_each(
+        threads.for_load(fn_indices.len(), 128),
+        fn_indices.len(),
+        |idx| {
+            let f_idx = fn_indices[idx];
+            let body = program.functions[program.symbols[f_idx].detail as usize]
+                .body
+                .get()
+                .expect("filtered function has body");
+            Ok::<_, BadAlloc>(body_references_any_candidate(body, sealed))
+        },
+    )?;
     let mut carried = Vec::new();
-    for symbol in &program.symbols {
-        if symbol.kind != SymbolKind::FunctionDefinition {
+    for (&f_idx, &has_candidate) in fn_indices.iter().zip(&relevant) {
+        if !has_candidate {
             continue;
         }
+        let symbol = &program.symbols[f_idx];
         let Some(body) = program.functions[symbol.detail as usize].body.get() else {
             continue;
         };

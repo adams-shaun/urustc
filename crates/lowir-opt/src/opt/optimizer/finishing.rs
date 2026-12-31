@@ -12,10 +12,10 @@ use crate::in_turn::{Job, Needs, Outcome, in_turn_weighted};
 
 /// The instructions that keep one thread busy much longer than it takes to
 /// give it its copy of the program.
-const THREAD_LOAD: usize = 4096;
+const THREAD_LOAD: usize = 1024;
 
 /// The functions tried ahead of the turn, for each thread.
-const AHEAD: usize = 32;
+const AHEAD: usize = 256;
 
 /// How often the threads may start. A function that changes what they share
 /// stops them, and each start costs a copy of the program's tables.

@@ -92,7 +92,7 @@ pub struct AnonState {
     pub solved: Solved,
     /// The fact index, from the first argument evaluation until the
     /// final sort.
-    pub early: Option<EarlyFacts>,
+    pub early: Option<super::extent::SharedBox<EarlyFacts>>,
     /// Whether a constant scan without its typed range reads method
     /// callees from the facts in their final sorted order: the demands
     /// after typing (constant uses, pattern ranges and constants) do; the
@@ -158,7 +158,7 @@ pub struct AnonState {
     /// inline `mod` item's, or the whole file for its root module; built
     /// at the first argument outside a block and a repeat count
     /// ([`Cx::module_at`]).
-    module_spans: Option<FxMap<u32, Vec<ModuleSpan>>>,
+    module_spans: Option<super::extent::SharedBox<FxMap<u32, Vec<ModuleSpan>>>>,
 }
 
 // Where a body typed on its own thread leaves its results ([`super::extent`]).
@@ -798,7 +798,15 @@ impl Cx<'_> {
 
     /// Indexes the facts recorded since the last evaluation.
     fn index_facts(&mut self) {
-        let early = self.anon.early.get_or_insert_with(EarlyFacts::default);
+        if let Some(early) = &self.anon.early
+            && early.indexed == self.out.facts.len()
+        {
+            return;
+        }
+        let early = &mut **self
+            .anon
+            .early
+            .get_or_insert_with(super::extent::SharedBox::default);
         let facts = &mut self.out.facts;
         let from = early.indexed;
         facts[from..].sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.rank().cmp(&b.1.rank())));
@@ -836,7 +844,7 @@ impl Cx<'_> {
                 };
                 spans.entry(m.file).or_default().push((lo, hi, at as u32));
             }
-            spans
+            super::extent::SharedBox::new(spans)
         });
         let at = k.files[file as usize].ast.node(node).span;
         let containing = spans
