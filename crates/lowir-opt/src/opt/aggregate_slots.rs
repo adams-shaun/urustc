@@ -60,6 +60,7 @@ struct SlotFacts {
     /// Copied whole to memory that is not split: every word has to get there.
     handed_on: bool,
     parameter_copy: bool,
+    from_top: bool,
     zeroed: bool,
     fills: u32,
     read_apart: bool,
@@ -99,6 +100,7 @@ impl Default for SlotFacts {
             copied_out: false,
             handed_on: false,
             parameter_copy: false,
+            from_top: false,
             zeroed: false,
             fills: 0,
             read_apart: false,
@@ -127,6 +129,7 @@ impl SlotFacts {
         self.copied_out = false;
         self.handed_on = false;
         self.parameter_copy = false;
+        self.from_top = false;
         self.zeroed = false;
         self.fills = 0;
         self.read_apart = false;
@@ -865,6 +868,13 @@ impl SlotAnalysis {
                                     {
                                         facts_d[sid].parameter_copy = true;
                                     }
+                                    if from_addr.is_none() && inst.immediate >= 8 {
+                                        let source = super::loops_cpp::locate_steps(b, inst.ops[0]);
+                                        // A pop copies the record just below the current end.
+                                        facts_d[sid].from_top |= source.offset == -inst.immediate
+                                            && source.root.is(ValueKind::Temp)
+                                            && source.root.index >= b.parameter_count;
+                                    }
                                     let ext = extent_of(&self.extent, inst.ops[1]);
                                     crate::compat::cpp_try!(record_span(
                                         &mut facts_d[sid],
@@ -1597,6 +1607,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                 continue;
             }
             let mut inside = 0u32;
+            let mut halves = 0;
             let mut ok = true;
             let mut integers = true;
             for f in &facts.fields {
@@ -1614,6 +1625,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                         || k == TypeKind::F64);
                 integers = integers && k != TypeKind::F32 && k != TypeKind::F64;
                 inside = inside.wrapping_add(1);
+                halves += u32::from(storage_bytes(f.r#type) == 4);
             }
             let mut loose = ok && integers && inside >= 1;
             let mut stored = false;
@@ -1630,6 +1642,12 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                 let apart = w.1 <= start || w.0 >= end || (w.0 <= start && w.1 >= end);
                 ok = ok && apart;
                 loose = loose && apart;
+            }
+            // Keep adjacent halves of a popped record separate. A push can
+            // have written each field with its own store on the last trip.
+            if facts.from_top && !forced && inside == 2 && halves == 2 {
+                ok = false;
+                loose = false;
             }
             let mut whole = false;
             for f in &facts.fields {
