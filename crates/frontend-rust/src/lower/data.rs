@@ -905,12 +905,15 @@ impl Lower<'_> {
     /// the library's metadata.
     pub(super) fn constant_images(&mut self) {
         let defs = self.k.defs.len();
+        let inlines = self.b.inlines.len();
         for (&key, value) in &self.data.values {
             // A closed associated constant's instance is the constant's
             // own value (`nested-constant-owners`: `impl Carrier { pub
-            // const ASSOCIATED: [u8; 2] = .. }`).
+            // const ASSOCIATED: [u8; 2] = .. }`). An inline constant's
+            // value is not its holder's (`const { 20 } + 3`).
             let def = match (key as usize).checked_sub(defs) {
                 None => key,
+                Some(i) if i < inlines => continue,
                 Some(i) if self.mono.const_args[i] == crate::types::ty::List::EMPTY => {
                     self.mono.const_inits[i].0
                 }

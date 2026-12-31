@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "sources": {
+    "spec/hosted-constants-around-inline-blocks/main.rs": "f8b4c07f9e126c60ae83a30300ab2512288662c38af49741dfc133e9e94dead3",
+    "spec/hosted-constants-around-inline-blocks/records.rs": "0a6598d56676809756637468439c20209c6cb25d90a316f9fc594f25421989fa"
+  },
+  "guests": [
+    {
+      "name": "records",
+      "edition": "2024",
+      "source": "spec/hosted-constants-around-inline-blocks/records.rs"
+    },
+    {
+      "name": "main",
+      "edition": "2024",
+      "source": "spec/hosted-constants-around-inline-blocks/main.rs"
+    }
+  ],
+  "stdout": "offsets: 14 10 true\nsums: 23 48 15\nin a length: 23\na static: 8 9\nin a generic function: Some(14)\n"
+}

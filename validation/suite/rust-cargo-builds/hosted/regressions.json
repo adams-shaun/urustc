@@ -1009,6 +1009,7 @@
     "pa28/tests/hosted-uninhabited-constant-reject.json",
     "pa29/tests/hosted-const-defaults.json",
     "pa29/tests/hosted-constant-storage.json",
+    "pa29/tests/hosted-constants-around-inline-blocks.json",
     "pa29/tests/hosted-constructor-objects.json",
     "pa29/tests/hosted-imported-object-outputs.json",
     "pa29/tests/hosted-library-cold-functions.json",
