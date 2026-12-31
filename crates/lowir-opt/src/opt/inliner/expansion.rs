@@ -1611,6 +1611,28 @@ impl<'a> InlineWaveRunner<'a> {
                 added = added.min(limit);
             }
             let judged = (*charge).saturating_sub(added).max(*charge / 8);
+            if unpriced == 0
+                && self.options_.level >= 3
+                && hint
+                && !(self.wave_ == InlineWave::Late && self.options_.limits.hint_late_cap != 0)
+                && shape.blocks == 1
+                && !shape.call
+                && !shape.r#loop
+                && !shape.eh
+                && shape.size <= slot_cost::MAX_SRET_CONSTRUCTOR_SIZE
+                && call.extra_count != 0
+                && !is_wasm(self.program_.target)
+                && !caller_body.slots.is_empty()
+                && matches!(
+                    exclusive_result_bytes(self.program_, callee),
+                    1..=slot_cost::MAX_SRET_CONSTRUCTOR_BYTES
+                )
+                && let Some(body) = self.program_.body_of(callee)
+                && slot_cost::is_sret_constructor(caller_body, call, &body)
+            {
+                *charge = kTrivialLeaf;
+                return Ok(true);
+            }
             if unpriced == 0 && (u64::from(*charge) <= self.budget_ || past_budget) {
                 if judged <= limit {
                     return Ok(true);

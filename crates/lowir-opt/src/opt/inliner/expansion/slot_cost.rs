@@ -7,6 +7,8 @@ pub(super) const MAX_CREDIT: u32 = 32;
 const WORD_CREDIT: u32 = 4;
 pub(super) const MAX_ARGUMENTS: usize = 8;
 const MAX_BYTES: u64 = 128;
+pub(super) const MAX_SRET_CONSTRUCTOR_BYTES: u64 = 1024;
+pub(super) const MAX_SRET_CONSTRUCTOR_SIZE: u32 = 512;
 
 #[derive(Clone, Copy, Default)]
 struct Access {
@@ -14,31 +16,42 @@ struct Access {
     words: u32,
 }
 
-fn local_bytes(caller: &FunctionBody, args: &[Value], index: usize) -> u32 {
-    let arg = args[index];
-    if !arg.is(ValueKind::Temp) || arg.index < caller.parameter_count {
-        return 0;
-    }
-    let Some(def) = caller
-        .instructions
-        .get(caller.temps[arg.index as usize].def as usize)
-    else {
-        return 0;
-    };
-    if def.op != Opcode::Addr || !def.ops[0].is(ValueKind::Slot) {
-        return 0;
-    }
-    let slot = def.ops[0];
-    let bytes = storage_bytes(caller.slots[slot.index as usize].r#type);
-    if bytes > MAX_BYTES {
-        return 0;
-    }
-    for (i, &other) in args.iter().enumerate() {
-        if i != index && (other == slot || addressed_slot(caller, other) == slot.index) {
+fn local_bytes_up_to(caller: &FunctionBody, args: &[Value], index: usize, max_bytes: u64) -> u32 {
+    let mut arg = args[index];
+    for _ in 0..4 {
+        if !arg.is(ValueKind::Temp) || arg.index < caller.parameter_count {
             return 0;
         }
+        let Some(def) = caller
+            .instructions
+            .get(caller.temps[arg.index as usize].def as usize)
+        else {
+            return 0;
+        };
+        if def.op == Opcode::Copy {
+            arg = def.ops[0];
+            continue;
+        }
+        if def.op != Opcode::Addr || !def.ops[0].is(ValueKind::Slot) {
+            return 0;
+        }
+        let slot = def.ops[0];
+        let bytes = storage_bytes(caller.slots[slot.index as usize].r#type);
+        if bytes > max_bytes {
+            return 0;
+        }
+        for (i, &other) in args.iter().enumerate() {
+            if i != index && (other == slot || addressed_slot(caller, other) == slot.index) {
+                return 0;
+            }
+        }
+        return bytes as u32;
     }
-    bytes as u32
+    0
+}
+
+fn local_bytes(caller: &FunctionBody, args: &[Value], index: usize) -> u32 {
+    local_bytes_up_to(caller, args, index, MAX_BYTES)
 }
 
 // Only follow a direct parameter or a constant offset from it. Any
@@ -236,4 +249,115 @@ pub(super) fn covers_unpacking(
         }
     }
     false
+}
+
+// Whether `v` is parameter 0 (the indirect result pointer) or a constant-index
+// address derived from it within a few steps.
+fn sret_offset(body: &FunctionBody, mut v: Value) -> Option<u64> {
+    let mut offset = 0u64;
+    for _ in 0..4 {
+        if !v.is(ValueKind::Temp) {
+            return None;
+        }
+        if v.index == 0 {
+            return Some(offset);
+        }
+        if v.index < body.parameter_count {
+            return None;
+        }
+        let def = body
+            .instructions
+            .get(body.temps[v.index as usize].def as usize)?;
+        if def.op == Opcode::Copy {
+            v = def.ops[0];
+            continue;
+        }
+        if def.op != Opcode::Index || !def.ops[1].is(ValueKind::Integer) {
+            return None;
+        }
+        let step = body.literals[def.ops[1].index as usize]
+            .low
+            .checked_mul(storage_bytes(def.r#type))?;
+        offset = offset.checked_add(step)?;
+        v = def.ops[0];
+    }
+    None
+}
+
+// A single-block, call-free wrapper that only populates a caller's local sret
+// slot with addresses/constants (for example a view struct of field slices).
+// After inlining, SROA and DCE dissolve unused fields down to the ones read.
+#[inline(never)]
+pub(super) fn is_sret_constructor(
+    caller: &FunctionBody,
+    call: &Instruction,
+    body: &FunctionBody,
+) -> bool {
+    if call.extra_count == 0 || body.parameter_count == 0 || body.layout.len() != 1 {
+        return false;
+    }
+    let args = &caller.operands[call.extra_first as usize..][..call.extra_count as usize];
+    let slot_bytes = u64::from(local_bytes_up_to(
+        caller,
+        args,
+        0,
+        MAX_SRET_CONSTRUCTOR_BYTES,
+    ));
+    if slot_bytes == 0 {
+        return false;
+    }
+    let instructions = walk_extent(body);
+    let block = body.layout[0];
+    let mut writes = 0u32;
+    let mut i = body.blocks[block as usize].first;
+    while let Some(inst) = linked(instructions, i) {
+        match inst.op {
+            Opcode::Index => {
+                if !inst.ops[1].is(ValueKind::Integer) {
+                    return false;
+                }
+            }
+            Opcode::Addr | Opcode::Convert | Opcode::Copy | Opcode::Binary | Opcode::Unary => {}
+            Opcode::Store => {
+                if inst.flags & IF_VOLATILE.0 != 0 || inst.ops[0] == inst.ops[1] {
+                    return false;
+                }
+                let Some(off) = sret_offset(body, inst.ops[1]) else {
+                    return false;
+                };
+                if off.saturating_add(storage_bytes(inst.r#type)) > slot_bytes {
+                    return false;
+                }
+                writes += 1;
+            }
+            Opcode::CopyObject => {
+                if inst.flags & IF_VOLATILE.0 != 0 || inst.ops[0] == inst.ops[1] {
+                    return false;
+                }
+                let Some(off) = sret_offset(body, inst.ops[1]) else {
+                    return false;
+                };
+                if off.saturating_add(inst.immediate as u64) > slot_bytes {
+                    return false;
+                }
+                writes += 1;
+            }
+            Opcode::ZeroInit => {
+                if inst.flags & IF_VOLATILE.0 != 0 {
+                    return false;
+                }
+                let Some(off) = sret_offset(body, inst.ops[0]) else {
+                    return false;
+                };
+                if off.saturating_add(inst.immediate as u64) > slot_bytes {
+                    return false;
+                }
+                writes += 1;
+            }
+            Opcode::Return => {}
+            _ => return false,
+        }
+        i = inst.next;
+    }
+    writes > 0
 }
