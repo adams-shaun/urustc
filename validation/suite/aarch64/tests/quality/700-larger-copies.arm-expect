@@ -1,0 +1,36 @@
+{
+  "source": true,
+  "units": [
+    "700-larger-copies.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [
+      2,
+      3
+    ],
+    "functions": {
+      "middle": {
+        "instructions": 15,
+        "conditional_branches": 0
+      },
+      "shared": {
+        "instructions": 2
+      }
+    },
+    "own_functions": {
+      "large": {
+        "instructions": 10
+      },
+      "odd": {
+        "instructions": 16
+      }
+    }
+  }
+}

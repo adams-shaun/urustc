@@ -1,0 +1,78 @@
+extern "C" {
+typedef unsigned char byte;
+struct Middle {
+    byte at[208];
+};
+struct Large {
+    byte at[1024];
+};
+struct Odd {
+    byte at[379];
+};
+void middle(Middle*, const Middle*);
+void large(Large*, const Large*);
+void odd(Odd*, const Odd*);
+void shared(byte*, const byte*);
+void cleared(Odd*);
+
+// What a compiler may call for a copy.
+void* memmove(void* to, const void* from, unsigned long count) {
+    volatile byte* const t = (volatile byte*)to;
+    const volatile byte* const f = (const volatile byte*)from;
+    if (t < f)
+        for (unsigned long i = 0; i < count; ++i) t[i] = f[i];
+    else
+        for (unsigned long i = count; i > 0; --i) t[i - 1] = f[i - 1];
+    return to;
+}
+void* memcpy(void* to, const void* from, unsigned long count) {
+    return memmove(to, from, count);
+}
+void* memset(void* to, int value, unsigned long count) {
+    for (unsigned long i = 0; i < count; ++i) ((volatile byte*)to)[i] = value;
+    return to;
+}
+}
+
+byte from[1200], to[1200];
+
+void fill() {
+    for (int i = 0; i < 1200; ++i) {
+        from[i] = i * 7 + (i >> 8);
+        to[i] = 99;
+    }
+}
+// The first `count` bytes behind the eighth are copied and their neighbours are not.
+bool copied(int count) {
+    for (int i = 0; i < 1200; ++i) {
+        const byte wanted = i >= 8 && i < 8 + count ? from[i - 4] : 99;
+        if (to[i] != wanted) return false;
+    }
+    return true;
+}
+
+int main() {
+    fill();
+    middle((Middle*)(to + 8), (const Middle*)(from + 4));
+    if (!copied(208)) return 1;
+    fill();
+    large((Large*)(to + 8), (const Large*)(from + 4));
+    if (!copied(1024)) return 2;
+    fill();
+    odd((Odd*)(to + 8), (const Odd*)(from + 4));
+    if (!copied(379)) return 3;
+    const int steps[] = {-300, -40, -9, -1, 0, 1, 5, 17, 33, 64, 200, 378};
+    for (int step : steps) {
+        fill();
+        shared(from + 400 + step, from + 400);
+        for (int i = 0; i < 1200; ++i) {
+            const int was = i >= 400 + step && i < 779 + step ? i - step : i;
+            if (from[i] != (byte)(was * 7 + (was >> 8))) return 4;
+        }
+    }
+    fill();
+    cleared((Odd*)(to + 8));
+    for (int i = 0; i < 1200; ++i)
+        if (to[i] != (i >= 8 && i < 387 ? 0 : 99)) return 5;
+    return 37;
+}

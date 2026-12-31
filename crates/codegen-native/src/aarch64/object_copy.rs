@@ -131,8 +131,12 @@ impl Selector<'_> {
         if self.general_regs_only_ {
             return self.copy_integer_run(dst, src, bytes, backward);
         }
+        // Fast code takes eight pairs of vectors before it counts, and then
+        // two of them each round.
+        let fast = self.level_ >= 2 && !self.minimize_size_;
+        let round = if fast { 64 } else { 32 };
         let tail = (bytes % 32) as u32;
-        if bytes <= 128 {
+        if bytes <= if fast { 256 } else { 128 } {
             let count = (bytes / 32) as u32;
             if backward {
                 self.copy_piece(dst, src, 32 * count, tail)?;
@@ -155,35 +159,42 @@ impl Selector<'_> {
                 self.r#move(17, src)?;
             }
         }
-        self.constant(9, bytes / 32)?;
+        self.constant(9, bytes / round)?;
         let r#loop = self.out_.labels.len() as u32;
         vector::push(&mut self.out_.labels, kNoId)?;
         self.out_.bind(r#loop);
         let step = (if backward { 126 } else { 2 }) << 15;
-        if src != 31 {
+        for _ in 0..round / 32 {
+            if src != 31 {
+                self.out_.emit(
+                    if backward { Op::LdpQPre } else { Op::LdpQPost },
+                    16,
+                    17,
+                    0,
+                    step | (17 << 10),
+                )?;
+            }
             self.out_.emit(
-                if backward { Op::LdpQPre } else { Op::LdpQPost },
+                if backward { Op::StpQPre } else { Op::StpQPost },
                 16,
-                17,
+                16,
                 0,
-                step | (17 << 10),
+                step | (if src == 31 { 16 } else { 17 } << 10),
             )?;
         }
-        self.out_.emit(
-            if backward { Op::StpQPre } else { Op::StpQPost },
-            16,
-            16,
-            0,
-            step | (if src == 31 { 16 } else { 17 } << 10),
-        )?;
         self.out_.emit(Op::SubI, 9, 9, 0, 1 << 10)?;
         self.out_.reference(Op::Cbnz, Fixup::Block, r#loop, 9, 0)?;
-        self.copy_piece(
+        let (to, from) = (
             if backward { dst } else { 16 },
             if backward || src == 31 { src } else { 17 },
-            0,
-            tail,
-        )
+        );
+        let pair = (bytes % round) as u32 - tail;
+        if backward {
+            self.copy_piece(to, from, tail, pair)?;
+            return self.copy_piece(to, from, 0, tail);
+        }
+        self.copy_piece(to, from, 0, pair)?;
+        self.copy_piece(to, from, pair, tail)
     }
 
     fn copy_staged(&mut self, dst: u32, src: u32, bytes: u32) -> Result<(), Error> {
