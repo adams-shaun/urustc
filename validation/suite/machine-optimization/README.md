@@ -220,6 +220,12 @@ result has to be computed elsewhere, after a copy. When you choose the register
 of the number, follow it to its only reader and that one's result, and avoid the
 registers that the result cannot have.
 
+In `539-a-copy-that-every-way-has-made` at O3, a copy is not needed if each way
+into its block still has the value in that register. Count all the ways: each
+entry of a jump table is one, and so are falling through and a handler. If you
+miss one, you drop a copy that it needs (`after`). What you know of a way that
+comes from further down, as in a loop, is nothing yet.
+
 In `523-register-assembly` at O3, all operands of the assembly blocks are in
 registers. Put each input into the register that its constraint names, as one
 parallel move, and store each result from its register straight to its place.

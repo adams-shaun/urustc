@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+# No way into these blocks changes the register of the first argument.
+count(/^\s*mov rdi,/) == 0 in @run
+# One for @thrice, and one behind the table.
+count(/^\s*mov rdi,/) == 2 in @after

@@ -1,0 +1,213 @@
+machine_ir x86_64 linux
+
+startup
+    call @main [args=()]
+    mov rdi, rax
+    exit
+
+function @twice
+  abi
+    param %x -> rdi : i64
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    lea rax, [rdi+rdi]
+    ret rax
+
+function @thrice
+  abi
+    param %x -> rdi : i64
+    return i64 -> rax
+  frame
+    stack_size 0
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+
+  block ^entry
+    lea rax, [rdi+rdi*2]
+    ret rax
+
+function @run
+  abi
+    param %x -> rdi : i64
+    param %known -> rsi : i64
+    param %op -> rdx : i64
+    return i64 -> rax
+  frame
+    stack_size 16
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx
+
+  block ^entry
+    mov rbx, rdi
+    cmp.i64 rsi, 0
+    jne ^same
+
+  block ^ask
+    cmp.i64 rdx, 0
+    je ^a0
+    cmp.i64 rdx, 1
+    je ^a1
+    cmp.i64 rdx, 3
+    jbe ^same
+    cmp.i64 rdx, 4
+    je ^a4
+    cmp.i64 rdx, 7
+    jbe ^same
+
+  block ^other
+    lea rax, [rbx*8]
+    ret rax
+
+  block ^same
+    call @twice [args=(rdi)]
+    xor rax, rbx
+    ret rax
+
+  block ^a4
+    mov rax, rbx
+    xor rax, 5
+    ret rax
+
+  block ^a1
+    call @thrice [args=(rdi)]
+    sub rax, rbx
+    ret rax
+
+  block ^a0
+    call @twice [args=(rdi)]
+    add rax, rbx
+    ret rax
+
+function @after
+  abi
+    param %x -> rdi : i64
+    param %known -> rsi : i64
+    param %op -> rdx : i64
+    return i64 -> rax
+  frame
+    stack_size 16
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx
+
+  block ^entry
+    mov rbx, rdi
+    cmp.i64 rsi, 0
+    jne ^same
+
+  block ^ask
+    mov rdi, rdx
+    call @thrice [args=(rdi)]
+    cmp.i64 rax, 6
+    jl ^switch.4
+    je ^a2
+    cmp.i64 rax, 9
+    je ^same
+    cmp.i64 rax, 12
+    jne ^other
+
+  block ^a4
+    mov rax, rbx
+    xor rax, 5
+    ret rax
+
+  block ^a2
+    lea rax, [rbx-9]
+    ret rax
+
+  block ^switch.4
+    cmp.i64 rax, 0
+    je ^a0
+    cmp.i64 rax, 3
+    je ^same
+
+  block ^other
+    lea rax, [rbx*8]
+    ret rax
+
+  block ^same
+    mov rdi, rbx
+    call @twice [args=(rdi)]
+    xor rax, rbx
+    ret rax
+
+  block ^a0
+    lea rax, [rbx+1]
+    ret rax
+
+function @main
+  abi
+    return i32 -> rax
+  frame
+    stack_size 48
+    scratch_bytes 0
+    frame_pointer keep
+    epilogues duplicated
+    preserve rbx r12 r13 r14 r15
+
+  block ^entry
+    mov rdi, 100
+    mov rsi, 0
+    mov rdx, 3
+    call @run [args=(rdx,rsi,rdi)]
+    mov rbx, rax
+    mov rdi, 100
+    mov rsi, 1
+    mov rdx, 0
+    call @run [args=(rdx,rsi,rdi)]
+    mov r14, rax
+    mov rdi, 100
+    mov rsi, 0
+    mov rdx, 0
+    call @run [args=(rdx,rsi,rdi)]
+    mov r15, rax
+    mov rdi, 100
+    mov rsi, 0
+    mov rdx, 1
+    call @run [args=(rdx,rsi,rdi)]
+    mov r13, rax
+    mov rdi, 100
+    mov rsi, 0
+    mov rdx, 3
+    call @after [args=(rdx,rsi,rdi)]
+    mov r12, rax
+    mov rdi, 100
+    mov rsi, 1
+    mov rdx, 0
+    call @after [args=(rdx,rsi,rdi)]
+    cmp.i64 rbx, 172
+    sete rbx
+    movzx rbx, rbx
+    cmp.i64 r14, 172
+    sete r14
+    movzx r14, r14
+    cmp.i64 r15, 300
+    sete r15
+    movzx r15, r15
+    cmp.i64 r13, 200
+    sete r13
+    movzx r13, r13
+    cmp.i64 r12, 172
+    sete r12
+    movzx r12, r12
+    cmp.i64 rax, 172
+    sete rax
+    movzx rax, rax
+    and.i32 rbx, r14
+    and.i32 r15, r13
+    and.i32 r12, rax
+    zext.i32 rax, rbx
+    and.i32 rax, r15
+    and.i32 rax, r12
+    xor.i32 rax, 1
+    ret rax

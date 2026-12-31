@@ -1691,7 +1691,10 @@ fn narrow_high_word_loads(function: &mut Function) -> u32 {
 fn eliminate_redundant_cross_block_moves(function: &mut Function) -> u32 {
     const NO_EQ: u8 = 0xff;
     let count = function.blocks.len();
-    let pred_count = entry_counts(function);
+    // The ways into a block that have not been seen. What holds on all of them
+    // holds at its start, once there are none left.
+    let mut unseen = entry_counts(function);
+    let mut entered = vec![false; count];
     let mut in_eq = Vec::new();
     if vector::resize(&mut in_eq, count, [NO_EQ; 16]).is_err() {
         return 0;
@@ -1704,11 +1707,27 @@ fn eliminate_redundant_cross_block_moves(function: &mut Function) -> u32 {
             }
         }
     };
+    let mut enter = |unseen: &mut [u32], in_eq: &mut [[u8; 16]], t: usize, eq: &[u8; 16]| {
+        if t >= count {
+            return;
+        }
+        unseen[t] -= 1;
+        if entered[t] {
+            for (held, now) in in_eq[t].iter_mut().zip(eq) {
+                if held != now {
+                    *held = NO_EQ;
+                }
+            }
+        } else {
+            entered[t] = true;
+            in_eq[t] = *eq;
+        }
+    };
     let mut removed = 0u32;
     for b in 0..count {
         let block = function.blocks[b];
         let end = block.first.wrapping_add(block.count);
-        let mut eq = if pred_count[b] == 1 {
+        let mut eq = if unseen[b] == 0 {
             in_eq[b]
         } else {
             [NO_EQ; 16]
@@ -1718,12 +1737,22 @@ fn eliminate_redundant_cross_block_moves(function: &mut Function) -> u32 {
             match opcode(&inst) {
                 Op::Nop | Op::Cmp | Op::Test | Op::Bt | Op::Store => {}
                 Op::Jcc | Op::Jmp => {
-                    if inst.ops[0].kind == OperandKind::Label {
-                        let t = inst.ops[0].symbol as usize;
-                        if t > b && t < count && pred_count[t] == 1 {
-                            in_eq[t] = eq;
+                    if inst.nops >= 1 && inst.ops[0].kind == OperandKind::Label {
+                        enter(&mut unseen, &mut in_eq, inst.ops[0].symbol as usize, &eq);
+                    }
+                }
+                Op::JumpTable => {
+                    // The jump may compute its address in this register. The
+                    // scratch registers it uses never take part.
+                    if plain_gpr(&inst.ops[0]) {
+                        invalidate(&mut eq, inst.ops[0].reg);
+                    }
+                    for k in inst.aux..inst.aux.wrapping_add(inst.aux2) {
+                        if let Some(&t) = function.jump_targets.get(k as usize) {
+                            enter(&mut unseen, &mut in_eq, t as usize, &eq);
                         }
                     }
+                    eq = [NO_EQ; 16];
                 }
                 Op::Mov
                     if inst.nops == 2
@@ -1787,8 +1816,8 @@ fn eliminate_redundant_cross_block_moves(function: &mut Function) -> u32 {
                 }
             }
         }
-        if block_falls_through(&function.insts, &block) && b + 1 < count && pred_count[b + 1] == 1 {
-            in_eq[b + 1] = eq;
+        if block_falls_through(&function.insts, &block) {
+            enter(&mut unseen, &mut in_eq, b + 1, &eq);
         }
     }
     removed
