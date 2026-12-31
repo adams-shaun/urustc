@@ -6,28 +6,32 @@ Both compilers use `LLD 23.1.8 (/checkout/src/llvm-project/llvm 92e03afdfa564c44
 
 | Against rustc | Speed ↑ |
 | --- | ---: |
-| Compiling at `-O0` | 2.65× |
-| Compiling at `-O3` | 2.21× |
-| CPU time of parallel builds at `-O0` | 3.71× |
-| Elapsed time of parallel builds at `-O0` | 3.47× |
-| CPU time of parallel builds at `-O3` | 2.87× |
-| Elapsed time of parallel builds at `-O3` | 2.90× |
-| Generated code at `-O3` | 1.00× |
+| Compiling at `-O0` | 2.90× |
+| Compiling at `-O3` | 2.28× |
+| CPU time of parallel builds at `-O0` | 3.87× |
+| Elapsed time of parallel builds at `-O0` | 3.65× |
+| CPU time of parallel builds at `-O3` | 3.09× |
+| Elapsed time of parallel builds at `-O3` | 2.99× |
+| Generated code at `-O3` | 1.01× |
 
 Speed is rustc’s time divided by urustc’s; higher is better. It is CPU time, except where the row says elapsed time.
 
 ## Change since the last published result
 
-Against `ec5ef690e` on AMD EPYC 7763 64-Core Processor. Advisory: hosted CPU times vary by several percent between runs.
+Against `b694319b6` on AMD EPYC 7763 64-Core Processor. Advisory: hosted CPU times vary by several percent between runs.
 
 | Figure | Then | Now | Change |
 | --- | ---: | ---: | ---: |
-| Compiling at `-O0` | 2.668× | 2.652× | -0.6% |
-| Compiling at `-O3` | 2.170× | 2.210× | +1.8% |
-| Generated code at `-O3` | 1.023× | 1.003× | -1.9% |
-| Standard library, CPU s | 45.8 | 45.0 | -1.7% |
-| Build at `-O0`, CPU s | 91.6 | 90.2 | -1.5% |
-| Build at `-O3`, CPU s | 332.4 | 331.7 | -0.2% |
+| Compiling at `-O0` | 2.652× | 2.901× | +9.4% |
+| Compiling at `-O3` | 2.210× | 2.283× | +3.3% |
+| CPU time of parallel builds at `-O0` | 3.710× | 3.870× | +4.3% |
+| Elapsed time of parallel builds at `-O0` | 3.473× | 3.647× | +5.0% |
+| CPU time of parallel builds at `-O3` | 2.866× | 3.091× | +7.8% |
+| Elapsed time of parallel builds at `-O3` | 2.897× | 2.991× | +3.2% |
+| Generated code at `-O3` | 1.003× | 1.014× | +1.0% |
+| Standard library, CPU s | 45.0 | 47.4 | +5.3% |
+| Build at `-O0`, CPU s | 90.2 | 97.7 | +8.4% |
+| Build at `-O3`, CPU s | 331.7 | 339.4 | +2.3% |
 
 ## Parallel builds
 
@@ -37,17 +41,17 @@ At `-O0`:
 
 | Compiler | CPU s | urustc’s CPU speed ↑ | Elapsed s | urustc’s elapsed speed ↑ |
 | --- | ---: | ---: | ---: | ---: |
-| urustc | 90.2 | 1.00× | 27.4 | 1.00× |
-| rustc, 16 units | 287.0 | 3.18× | 99.6 | 3.63× |
-| **rustc, 16 units and the parallel frontend** | **334.6** | **3.71×** | **95.3** | **3.47×** |
+| urustc | 97.7 | 1.00× | 30.1 | 1.00× |
+| rustc, 16 units | 333.0 | 3.41× | 114.2 | 3.79× |
+| **rustc, 16 units and the parallel frontend** | **378.2** | **3.87×** | **109.9** | **3.65×** |
 
 At `-O3`:
 
 | Compiler | CPU s | urustc’s CPU speed ↑ | Elapsed s | urustc’s elapsed speed ↑ |
 | --- | ---: | ---: | ---: | ---: |
-| urustc | 331.7 | 1.00× | 90.3 | 1.00× |
-| **rustc, 16 units** | **950.5** | **2.87×** | **261.5** | **2.90×** |
-| rustc, 16 units and the parallel frontend | 863.4 | 2.60× | 292.9 | 3.24× |
+| urustc | 339.4 | 1.00× | 93.2 | 1.00× |
+| rustc, 16 units | 1048.4 | 3.09× | 285.6 | 3.06× |
+| **rustc, 16 units and the parallel frontend** | **1049.0** | **3.09×** | **278.8** | **2.99×** |
 
 The workload is the clean release build of this repository’s compiler and stage tools (`cargo build --release -p urc-c-api --bins`): no dependencies from outside the workspace, one codegen unit, no LTO. `-O0` changes the optimization level alone.
 
@@ -55,12 +59,12 @@ The workload is the clean release build of this repository’s compiler and stag
 
 | Build | rustc (CPU s) | urustc (CPU s) | CPU speed ↑ | rustc (elapsed s) | urustc (elapsed s) | Elapsed speed ↑ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `-O0` | 239.1 | 90.2 | 2.65× | 133.8 | 27.4 | 4.88× |
-| `-O3` | 732.9 | 331.7 | 2.21× | 366.9 | 90.3 | 4.06× |
+| `-O0` | 283.6 | 97.7 | 2.90× | 163.1 | 30.1 | 5.41× |
+| `-O3` | 774.8 | 339.4 | 2.28× | 388.3 | 93.2 | 4.17× |
 
 CPU seconds are those of Cargo and every process that it starts, the linker included. The compilers alternate in ABBA/BAAB blocks, and repeated builds by urustc must be identical.
 
-urustc also builds its standard library once per installation: 45.0 CPU s, 14.4 s elapsed. The table does not include that. rustc’s arrives compiled.
+urustc also builds its standard library once per installation: 47.4 CPU s, 14.9 s elapsed. The table does not include that. rustc’s arrives compiled.
 
 ## The generated compiler
 
@@ -68,12 +72,12 @@ urustc built by rustc and urustc built by urustc, both at `-O3`, each rebuild th
 
 | Block | rustc-built urustc (s) | Self-built urustc (s) | Self-built speed ↑ |
 | ---: | ---: | ---: | ---: |
-| 1 | 328.746 | 330.540 | 0.99× |
-| 2 | 319.930 | 316.076 | 1.01× |
+| 1 | 348.214 | 336.769 | 1.03× |
+| 2 | 333.011 | 335.005 | 0.99× |
 
 Each block averages its two observations per compiler. The badge uses the median block ratio; calibration and every observation are retained in the raw results.
 
-rustc-built A/A CPU ratio: 1.006. A/A variation limits conclusions about small differences.
+rustc-built A/A CPU ratio: 0.969. A/A variation limits conclusions about small differences.
 
 ## Units at `-O0`
 
@@ -81,32 +85,32 @@ One more build, in which each compiler process is measured with the linker that 
 
 | Unit | urustc (CPU s) | rustc (CPU s) | urustc / rustc ↓ | urustc (MB) | rustc (MB) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| urc_frontend_rust 0.18.5 lib | 22.47 | 62.30 | 0.36 | 1,315 | 3,494 |
-| urc_frontend_cpp 0.18.5 lib | 14.94 | 112.20 | 0.13 | 836 | 6,659 |
-| urc_codegen_native 0.18.5 lib | 5.72 | 14.92 | 0.38 | 377 | 1,099 |
-| urc_lowir_opt 0.18.5 lib | 5.48 | 15.47 | 0.35 | 384 | 1,101 |
-| urc_driver 0.18.5 lib | 3.21 | 7.18 | 0.45 | 234 | 669 |
-| urc_codegen_wasm 0.18.5 lib | 1.51 | 4.12 | 0.37 | 126 | 419 |
-| urc 0.18.5 bin | 1.45 | 1.70 | 0.86 | 735 | 1,011 |
-| cppgm 0.18.5 bin | 1.43 | 1.67 | 0.86 | 732 | 1,017 |
-| urustc 0.18.5 bin | 1.30 | 1.51 | 0.87 | 811 | 696 |
-| lowir2native 0.18.5 bin | 1.30 | 1.20 | 1.09 | 662 | 544 |
-| lowiropt 0.18.5 bin | 1.23 | 1.15 | 1.07 | 630 | 508 |
-| pptoken 0.18.5 bin | 1.20 | 1.08 | 1.10 | 616 | 501 |
-| all 28 shared units | 71.46 | 238.94 | 0.30 | 1,315 | 6,659 |
+| urc_frontend_rust 0.18.5 lib | 24.41 | 75.17 | 0.32 | 1,315 | 3,493 |
+| urc_frontend_cpp 0.18.5 lib | 17.71 | 144.36 | 0.12 | 836 | 6,665 |
+| urc_codegen_native 0.18.5 lib | 7.73 | 22.30 | 0.35 | 377 | 1,094 |
+| urc_lowir_opt 0.18.5 lib | 6.24 | 18.74 | 0.33 | 384 | 1,104 |
+| urc_driver 0.18.5 lib | 2.79 | 10.06 | 0.28 | 234 | 665 |
+| urc_codegen_wasm 0.18.5 lib | 1.62 | 4.82 | 0.34 | 127 | 419 |
+| urc 0.18.5 bin | 1.59 | 1.86 | 0.85 | 739 | 1,012 |
+| cppgm 0.18.5 bin | 1.59 | 1.92 | 0.82 | 735 | 1,015 |
+| urustc 0.18.5 bin | 1.51 | 1.77 | 0.85 | 817 | 698 |
+| lowir2native 0.18.5 bin | 1.43 | 1.44 | 1.00 | 660 | 541 |
+| lowir 0.18.5 bin | 1.36 | 1.26 | 1.08 | 615 | 489 |
+| lowiropt 0.18.5 bin | 1.36 | 1.26 | 1.08 | 630 | 513 |
+| all 28 shared units | 80.67 | 301.61 | 0.27 | 1,315 | 6,665 |
 
 Furthest from rustc:
 
 | Unit | urustc (CPU s) | rustc (CPU s) | urustc / rustc ↓ | urustc (MB) | rustc (MB) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| pptoken 0.18.5 bin | 1.20 | 1.08 | 1.10 | 616 | 501 |
-| preproc 0.18.5 bin | 1.18 | 1.08 | 1.09 | 630 | 512 |
-| posttoken 0.18.5 bin | 1.19 | 1.09 | 1.09 | 626 | 507 |
-| lowir2native 0.18.5 bin | 1.30 | 1.20 | 1.09 | 662 | 544 |
-| lowiropt 0.18.5 bin | 1.23 | 1.15 | 1.07 | 630 | 508 |
-| ppexpr 0.18.5 bin | 1.17 | 1.12 | 1.05 | 619 | 497 |
-| cargo_urc 0.18.5 bin | 1.18 | 1.14 | 1.03 | 629 | 492 |
-| abimangle 0.18.5 bin | 1.17 | 1.13 | 1.03 | 621 | 499 |
+| ppexpr 0.18.5 bin | 1.32 | 1.22 | 1.09 | 619 | 497 |
+| lowir 0.18.5 bin | 1.36 | 1.26 | 1.08 | 615 | 489 |
+| lowiropt 0.18.5 bin | 1.36 | 1.26 | 1.08 | 630 | 513 |
+| pptoken 0.18.5 bin | 1.34 | 1.28 | 1.05 | 617 | 499 |
+| posttoken 0.18.5 bin | 1.29 | 1.25 | 1.03 | 626 | 498 |
+| cargo_urc 0.18.5 bin | 1.32 | 1.28 | 1.03 | 629 | 491 |
+| abimangle 0.18.5 bin | 1.27 | 1.25 | 1.01 | 626 | 490 |
+| preproc 0.18.5 bin | 1.30 | 1.31 | 1.00 | 630 | 513 |
 
 ## Units at `-O3`
 
@@ -114,32 +118,32 @@ One more build, in which each compiler process is measured with the linker that 
 
 | Unit | urustc (CPU s) | rustc (CPU s) | urustc / rustc ↓ | urustc (MB) | rustc (MB) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| urc_frontend_rust 0.18.5 lib | 124.02 | 348.92 | 0.36 | 1,371 | 4,116 |
-| urc_frontend_cpp 0.18.5 lib | 52.23 | 126.50 | 0.41 | 916 | 2,585 |
-| urc_lowir_opt 0.18.5 lib | 33.26 | 94.05 | 0.35 | 399 | 1,256 |
-| urc_codegen_native 0.18.5 lib | 32.70 | 78.37 | 0.42 | 407 | 1,199 |
-| urc_driver 0.18.5 lib | 21.03 | 39.08 | 0.54 | 279 | 761 |
-| urc_codegen_wasm 0.18.5 lib | 7.32 | 16.54 | 0.44 | 135 | 445 |
-| urc_lowir 0.18.5 lib | 2.75 | 9.17 | 0.30 | 115 | 382 |
-| urc_asm 0.18.5 lib | 1.52 | 3.20 | 0.47 | 83 | 286 |
-| urc_machine 0.18.5 lib | 1.32 | 3.02 | 0.44 | 79 | 275 |
-| urc_memory 0.18.5 lib | 0.99 | 2.80 | 0.35 | 110 | 409 |
-| urc_backend 0.18.5 lib | 0.67 | 1.30 | 0.52 | 73 | 250 |
-| urc_common 0.18.5 lib | 0.58 | 1.24 | 0.47 | 77 | 268 |
-| all 28 shared units | 283.17 | 728.40 | 0.39 | 1,371 | 4,116 |
+| urc_frontend_rust 0.18.5 lib | 134.45 | 382.96 | 0.35 | 1,370 | 4,112 |
+| urc_frontend_cpp 0.18.5 lib | 50.31 | 140.98 | 0.36 | 917 | 2,589 |
+| urc_lowir_opt 0.18.5 lib | 34.16 | 102.72 | 0.33 | 400 | 1,256 |
+| urc_codegen_native 0.18.5 lib | 33.77 | 85.70 | 0.39 | 407 | 1,200 |
+| urc_driver 0.18.5 lib | 21.82 | 33.44 | 0.65 | 279 | 761 |
+| urc_codegen_wasm 0.18.5 lib | 7.40 | 17.93 | 0.41 | 135 | 445 |
+| urc_lowir 0.18.5 lib | 3.62 | 9.96 | 0.36 | 115 | 382 |
+| urc_asm 0.18.5 lib | 1.55 | 3.46 | 0.45 | 83 | 286 |
+| urc_machine 0.18.5 lib | 1.41 | 3.29 | 0.43 | 80 | 275 |
+| urc_memory 0.18.5 lib | 1.07 | 3.23 | 0.33 | 110 | 410 |
+| urc_backend 0.18.5 lib | 0.67 | 1.48 | 0.45 | 73 | 250 |
+| urustc 0.18.5 bin | 0.61 | 0.51 | 1.18 | 324 | 271 |
+| all 28 shared units | 296.14 | 791.35 | 0.37 | 1,370 | 4,112 |
 
 Furthest from rustc:
 
 | Unit | urustc (CPU s) | rustc (CPU s) | urustc / rustc ↓ | urustc (MB) | rustc (MB) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| ppexpr 0.18.5 bin | 0.29 | 0.16 | 1.81 | 255 | 247 |
-| posttoken 0.18.5 bin | 0.30 | 0.19 | 1.56 | 257 | 248 |
-| preproc 0.18.5 bin | 0.30 | 0.19 | 1.54 | 257 | 240 |
-| abimangle 0.18.5 bin | 0.29 | 0.20 | 1.46 | 257 | 243 |
-| lowir 0.18.5 bin | 0.28 | 0.20 | 1.45 | 256 | 247 |
-| pptoken 0.18.5 bin | 0.29 | 0.20 | 1.41 | 255 | 247 |
-| lowir2native 0.18.5 bin | 0.34 | 0.24 | 1.40 | 274 | 247 |
-| lowiropt 0.18.5 bin | 0.31 | 0.22 | 1.38 | 262 | 247 |
+| lowir 0.18.5 bin | 0.34 | 0.22 | 1.57 | 256 | 248 |
+| preproc 0.18.5 bin | 0.34 | 0.22 | 1.50 | 258 | 247 |
+| pptoken 0.18.5 bin | 0.32 | 0.21 | 1.50 | 255 | 247 |
+| posttoken 0.18.5 bin | 0.33 | 0.22 | 1.48 | 257 | 247 |
+| lowiropt 0.18.5 bin | 0.34 | 0.25 | 1.37 | 261 | 247 |
+| lowir2native 0.18.5 bin | 0.38 | 0.28 | 1.36 | 274 | 247 |
+| cppgm 0.18.5 bin | 0.45 | 0.33 | 1.35 | 290 | 247 |
+| ppexpr 0.18.5 bin | 0.32 | 0.24 | 1.34 | 255 | 247 |
 
 
-[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52801906385) · [Results](results.json)
+[CI run and complete artifacts](https://github.com/urustc/urustc/actions/runs/52806522475) · [Results](results.json)
