@@ -848,7 +848,7 @@ impl Cx<'_> {
                 let AttrKind::Normal(item) = e.attr.kind else {
                     continue;
                 };
-                let traits = &mut self.out.traits;
+                let traits = &mut *self.out.traits;
                 if item
                     .path
                     .is_word(forest, &source.text, "rustc_do_not_const_check")
@@ -1210,7 +1210,7 @@ impl Cx<'_> {
             if d.kind == DefKind::Alias && d.file != NONE {
                 match by_scope.get(&d.scope) {
                     Some(&(at, true)) => {
-                        let traits = &mut self.out.traits;
+                        let traits = &mut *self.out.traits;
                         traits.assoc_of.insert(def as u32, at);
                         traits.decls[at as usize].assoc.push(def as u32);
                         let trait_def = traits.decls[at as usize].def;
@@ -1230,7 +1230,7 @@ impl Cx<'_> {
                 continue;
             }
             if d.kind == DefKind::Const && d.file != NONE {
-                let traits = &mut self.out.traits;
+                let traits = &mut *self.out.traits;
                 match by_scope.get(&d.scope) {
                     Some(&(at, true)) => {
                         traits.member_of.insert(def as u32, at);
@@ -1259,7 +1259,7 @@ impl Cx<'_> {
             }
             match by_scope.get(&d.scope) {
                 Some(&(at, true)) => {
-                    let traits = &mut self.out.traits;
+                    let traits = &mut *self.out.traits;
                     traits.member_of.insert(def as u32, at);
                     traits.decls[at as usize].members.push(def as u32);
                     let trait_def = traits.decls[at as usize].def;
@@ -2562,7 +2562,7 @@ impl Cx<'_> {
     /// contiguous range, moved after the blocks other recorders pushed
     /// meanwhile when they interleave.
     pub(super) fn close_preds(&mut self) -> (u32, u32) {
-        let t = &mut self.out.traits;
+        let t = &mut *self.out.traits;
         let own = t.frames.pop().expect("an open predicate frame");
         if !t.frames.is_empty() {
             t.nested_closes += 1;

@@ -78,7 +78,7 @@ impl Cx<'_> {
         let members: Vec<u32> = (0..cmp_methods(bit).len() as u32)
             .map(|i| t.method + i)
             .collect();
-        let traits = &mut self.out.traits;
+        let traits = &mut *self.out.traits;
         let at = traits.decls.len() as u32;
         traits.of_def.insert(t.def, at);
         traits.of_self.insert(t.self_def, at);

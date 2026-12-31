@@ -54,10 +54,24 @@ impl<T> std::ops::Deref for SharedBox<T> {
     }
 }
 
+impl<T: Clone> SharedBox<T> {
+    /// Leaves the value to the other copies.
+    #[cold]
+    #[inline(never)]
+    fn unshare(&mut self) {
+        self.0 = Arc::new(T::clone(&self.0));
+    }
+}
+
 impl<T: Clone> std::ops::DerefMut for SharedBox<T> {
+    /// (`Arc::make_mut` does the same in twice the instructions, and the
+    /// declarations of a small crate's imports come here 20 000 times.)
     #[inline(always)]
     fn deref_mut(&mut self) -> &mut T {
-        Arc::make_mut(&mut self.0)
+        if Arc::strong_count(&self.0) != 1 {
+            self.unshare();
+        }
+        Arc::get_mut(&mut self.0).expect("nothing else has the value")
     }
 }
 

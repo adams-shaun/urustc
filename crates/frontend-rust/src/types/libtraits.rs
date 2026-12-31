@@ -64,7 +64,7 @@ impl Cx<'_> {
     /// its method and `Output` (called in definition order).
     pub(super) fn find_library_trait(&mut self, t: LibTrait) {
         self.out.library_traits.insert(t.def, t);
-        let traits = &mut self.out.traits;
+        let traits = &mut *self.out.traits;
         let at = traits.decls.len() as u32;
         traits.of_def.insert(t.def, at);
         traits.of_self.insert(t.self_def, at);

@@ -113,7 +113,7 @@ impl Cx<'_> {
             .iter()
             .find(|l| l.0 == def)
             .map(|l| l.1);
-        let traits = &mut self.out.traits;
+        let traits = &mut *self.out.traits;
         if let Some(l) = lang {
             traits.state_lang(l, def);
         }
@@ -153,14 +153,14 @@ impl Cx<'_> {
         self.import_defaults(c, def, &params)?;
         for &m in &members {
             let name = self.k.defs[m as usize].name.0;
-            let traits = &mut self.out.traits;
+            let traits = &mut *self.out.traits;
             traits.member_of.insert(m, at);
             traits.member_named.entry((def, name)).or_insert(m);
             traits.members_by_name.entry(name).or_default().push(m);
         }
         for &m in &consts {
             let name = self.k.defs[m as usize].name.0;
-            let traits = &mut self.out.traits;
+            let traits = &mut *self.out.traits;
             traits.member_of.insert(m, at);
             traits.const_named.entry((def, name)).or_insert(m);
             traits.consts_by_name.entry(name).or_default().push(m);
@@ -208,7 +208,7 @@ impl Cx<'_> {
                 }
             }
             let name = self.k.defs[a as usize].name.0;
-            let traits = &mut self.out.traits;
+            let traits = &mut *self.out.traits;
             traits.assoc_of.insert(a, at);
             traits.assoc_named.entry((def, name)).or_insert(a);
             if !outlives.is_empty() {
@@ -485,11 +485,13 @@ impl Cx<'_> {
         let targs = self.import_types(c, &tref.targs)?;
         let self_ty = self.out.types.list(targs)[0];
         let at = self.out.traits.impls.len() as u32;
-        self.out.traits.impls.push(ImplDecl {
+        let args = self.out.types.intern_list(&tref.args);
+        let traits = &mut *self.out.traits;
+        traits.impls.push(ImplDecl {
             self_def,
             tref: TraitRef {
                 def: trait_def,
-                args: self.out.types.intern_list(&tref.args),
+                args,
                 targs,
             },
             members,
@@ -501,7 +503,7 @@ impl Cx<'_> {
             consts: Vec::new(),
             lifetimes,
         });
-        self.out.traits.impl_of.insert(self_def, at);
+        traits.impl_of.insert(self_def, at);
         // Its associated constants' definitions (version 24), `u32::MAX`
         // its trait's default; one its provider could not transport stops
         // the client only when read ([`crate::monomorphization`]).
@@ -515,7 +517,7 @@ impl Cx<'_> {
                     imported.def_of(c, own)
                 },
             );
-            let traits = &mut self.out.traits;
+            let traits = &mut *self.out.traits;
             traits.impls[at as usize].consts.push((decl, own));
             if own != NONE {
                 traits.impl_member.insert(own, at);
@@ -525,16 +527,17 @@ impl Cx<'_> {
                 }
             }
         }
+        let traits = &mut *self.out.traits;
         if negative {
-            self.out.traits.negative.insert(at, ());
+            traits.negative.insert(at, ());
         }
         if reserved {
-            self.out.traits.reserved.insert(at, ());
+            traits.reserved.insert(at, ());
         }
         if is_const {
-            self.out.traits.const_items.insert(self_def, ());
+            traits.const_items.insert(self_def, ());
         }
-        self.out.traits.selfs.insert(
+        traits.selfs.insert(
             self_def,
             super::drops::SelfInfo {
                 template: self_ty,
@@ -560,16 +563,21 @@ impl Cx<'_> {
             }
             let ty = self.import_type(c, ty)?;
             self.out.def_ty[own as usize] = ty;
-            let traits = &mut self.out.traits;
+            let traits = &mut *self.out.traits;
             traits.assoc_ty.insert(own, ty);
             traits.impl_assoc.insert(own, at);
             traits.impls[at as usize].assoc_defined.push(own);
             traits.impls[at as usize].assoc.push((decl, own));
         }
+        let traits = &mut *self.out.traits;
+        for &(_, i) in &traits.impls[at as usize].members {
+            if i != NONE {
+                traits.impl_member.insert(i, at);
+            }
+        }
         for member in 0..self.out.traits.impls[at as usize].members.len() {
             let (declared, i) = self.out.traits.impls[at as usize].members[member];
             if i != NONE {
-                self.out.traits.impl_member.insert(i, at);
                 // A use of the trait's opaque result asks the impl for its
                 // own before any instance does (version 41).
                 let refines = self.out.defines_opaque(declared);
@@ -659,18 +667,22 @@ impl Cx<'_> {
     pub(super) fn import_preds(&mut self, c: u32, preds: &[PredRecord]) -> TResult<(u32, u32)> {
         let trefs = self.import_trefs(c, preds)?;
         let first = self.out.traits.preds.len() as u32;
+        if trefs.is_empty() {
+            return Ok((first, first));
+        }
+        let traits = &mut *self.out.traits;
         for (tref, constness) in trefs {
-            let at = self.out.traits.push_pred(TraitPred {
+            let at = traits.push_pred(TraitPred {
                 tref,
                 file: NONE,
                 node: NONE,
             });
             // Its bound's constness (`[const]`, `const`).
             if constness != crate::syntax::BOUND_PLAIN {
-                self.out.traits.imported_constness.insert(at, constness);
+                traits.imported_constness.insert(at, constness);
             }
         }
-        Ok((first, self.out.traits.preds.len() as u32))
+        Ok((first, traits.preds.len() as u32))
     }
 
     /// The trait applications and equalities that records `preds` of crate

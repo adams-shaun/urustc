@@ -1021,7 +1021,7 @@ impl Cx<'_> {
     /// ([`super::traits::Traits::equated`]; each counted once as pushed).
     fn withdraw_opaques(&mut self, from: u32) {
         let opaques = &mut self.out.opaques;
-        let traits = &mut self.out.traits;
+        let traits = &mut *self.out.traits;
         for decl in opaques.decls.drain(from as usize..) {
             for r in &decl.refs {
                 if traits.assoc_of.contains_key(&r.def)

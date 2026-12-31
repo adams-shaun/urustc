@@ -380,7 +380,7 @@ impl Cx<'_> {
         }
         self.slice_generics(method, &decls);
         let start = self.out.traits.preds.len() as u32;
-        let traits = &mut self.out.traits;
+        let traits = &mut *self.out.traits;
         traits.pred_range.insert(self_def, (start, start));
         traits.selfs.insert(
             self_def,

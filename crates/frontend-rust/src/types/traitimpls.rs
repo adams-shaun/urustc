@@ -634,26 +634,18 @@ impl Cx<'_> {
     /// Indexes trait impl `at` by trait and `Self` head; a negative impl
     /// is no impl of its trait.
     pub(super) fn index_impl(&mut self, at: u32, trait_def: u32) {
-        if self.out.traits.reserved.contains_key(&at) {
-            self.out
-                .traits
-                .reserved_of
-                .entry(trait_def)
-                .or_default()
-                .push(at);
+        let traits = &mut *self.out.traits;
+        if traits.reserved.contains_key(&at) {
+            traits.reserved_of.entry(trait_def).or_default().push(at);
             return;
         }
-        if !self.out.traits.negative.contains_key(&at) {
-            let impls = self.out.traits.by_trait.entry(trait_def).or_default();
+        if !traits.negative.contains_key(&at) {
+            let impls = traits.by_trait.entry(trait_def).or_default();
             super::traits::insert_sorted(impls, at);
         }
-        let self_ty = self
-            .out
-            .types
-            .list(self.out.traits.impls[at as usize].tref.targs)[0];
-        self.out
-            .traits
-            .index_head(&self.out.types, trait_def, at, self_ty);
+        let types = &self.out.types;
+        let self_ty = types.list(traits.impls[at as usize].tref.targs)[0];
+        traits.index_head(types, trait_def, at, self_ty);
     }
 
     /// Whether impl `item` writes a bound (on a parameter or in its

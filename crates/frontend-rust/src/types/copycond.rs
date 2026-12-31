@@ -198,7 +198,7 @@ impl Cx<'_> {
         // A condition may hold at some lifetimes only (`impl Pick for &'static
         // u8`), of the type's or of its own (`for<'a> &'a T: Pick`).
         let lifetimes = conditional || self.impl_at_lifetimes(self_def, tref_targs);
-        let records = &mut self.out.records;
+        let records = &mut *self.out.records;
         let known = (
             records.conditional_copies.len(),
             records.lifetime_copies.len(),

@@ -33,7 +33,7 @@ impl Cx<'_> {
             ITER_INTO => vec![t.output, t.output + 1],
             _ => vec![t.output],
         };
-        let traits = &mut self.out.traits;
+        let traits = &mut *self.out.traits;
         let at = traits.decls.len() as u32;
         traits.of_def.insert(t.def, at);
         traits.of_self.insert(t.self_def, at);
@@ -293,7 +293,7 @@ impl Cx<'_> {
             });
             self.out.def_ty[item_def as usize] = it;
             let start = self.out.traits.preds.len() as u32;
-            let traits = &mut self.out.traits;
+            let traits = &mut *self.out.traits;
             traits.pred_range.insert(self_def, (start, start));
             traits.assoc_ty.insert(item_def, it);
             traits.selfs.insert(
@@ -312,7 +312,7 @@ impl Cx<'_> {
             });
             self.out.generics.entry(method).or_default().lifetimes = (lifetime, lifetime + 1);
             let at = self.out.traits.impls.len() as u32;
-            let traits = &mut self.out.traits;
+            let traits = &mut *self.out.traits;
             traits.impl_of.insert(self_def, at);
             traits.library_impls.insert(at, ());
             traits.impl_member.insert(method, at);
@@ -488,7 +488,7 @@ impl Cx<'_> {
             }
             self.out.iter_methods[usize::from(which == ITER_ITERATOR)] = method;
             let at = self.out.traits.impls.len() as u32;
-            let traits = &mut self.out.traits;
+            let traits = &mut *self.out.traits;
             traits.impl_of.insert(self_def, at);
             traits.library_impls.insert(at, ());
             traits.impl_member.insert(method, at);

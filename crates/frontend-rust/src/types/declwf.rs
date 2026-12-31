@@ -259,7 +259,7 @@ impl Cx<'_> {
     /// [`Cx::check_trait_impls`] does later, when none is yet; whether
     /// any was indexed.
     fn index_impls_early(&mut self, impls: usize) -> bool {
-        let traits = &mut self.out.traits;
+        let traits = &mut *self.out.traits;
         if !traits.by_trait.is_empty() {
             return false;
         }
