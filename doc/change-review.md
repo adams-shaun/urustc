@@ -52,6 +52,7 @@ python3 tools/compile_gate.py ../base/target/release target/release \
 `compile_gate.py` calibrates with two base runs, executes alternating `ABBA` and `BAAB` blocks, verifies identical outputs/diagnostics, and checks `samples.jsonl`:
 
 - **Pass threshold:** The median candidate/base instruction ratio must be **≤ 1.005** on every workload and optimization level (gains on one workload cannot offset a regression on another).
+- **Overruns:** Reduce excess work before landing. An overrun that cannot be avoided needs a maintainer's explicit acceptance of the measured cost and its reason.
 - **Noise check:** Runs with missing counters or a within-side spread (`max/min − 1`) above **0.5%** are inconclusive and must be repeated on a quiet host.
 - **Byte diffs first:** Investigate any changed output bytes before interpreting instruction counts; never alter frozen workloads to hide a regression.
 

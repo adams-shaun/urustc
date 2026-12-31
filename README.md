@@ -13,7 +13,7 @@
   <a href="https://github.com/urustc/urustc/blob/benchmark-badges/internal-tests/report.md"><img width="100" height="20" alt="Strict compiler tests" src="https://raw.githubusercontent.com/urustc/urustc/benchmark-badges/internal-tests/tests.svg"></a>
 </p>
 
-urustc is a fast, self-hosting compiler for Rust, C, and C++ written in safe Rust.
+urustc is a fast, self-hosting compiler for Rust, C, and C++ written in Rust.
 
 - **Rust 1.101.0.** Compiles Rust for Linux and macOS (x86-64, Arm64), 64-bit Windows (MinGW), and WebAssembly (WASI), builds its own standard library from `rust-src`, and acts as a drop-in compiler for Cargo (`cargo urc`).
 - **C and C++.** Compiles C and C++ (`urc`) for x86-64, AArch64, and WebAssembly (WASI) through the same typed LowIR backend.
