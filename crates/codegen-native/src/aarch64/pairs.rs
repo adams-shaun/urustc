@@ -9,6 +9,9 @@ use crate::compat::{BadAlloc, algorithm::lower_bound, sort::sort, vector};
 
 const kWindow: u32 = 12;
 const kPageWindow: u32 = 64;
+/// How many instructions a round of a loop has at most, so that a store may
+/// still be on its way to memory when the next round loads from there.
+const kFlight: usize = 128;
 const kSp: u32 = 1 << 31;
 
 // Registers and memory touched by one instruction. General register 31
@@ -1626,7 +1629,8 @@ impl Flights {
         Self::feeder(pcs, block, stores, next_pc).is_some_and(|from| from == pc)
     }
 
-    // Overlapping spans of backward branches make one loop.
+    /// Marks the loops that are short enough to matter. Overlapping spans of
+    /// backward branches make one loop.
     fn find_loops(&mut self, code: &[Instruction], labels: &[u32]) -> Result<(), BadAlloc> {
         self.stage_ = Stage::Loops;
         self.loop_.clear();
@@ -1643,10 +1647,11 @@ impl Flights {
             let Some(&target) = labels.get(ins.target as usize) else {
                 continue;
             };
-            if (target as usize) > at {
+            let target = target as usize;
+            if target > at || at - target >= kFlight {
                 continue;
             }
-            break (at, target as usize);
+            break (at, target);
         };
         let mut depth = Vec::<i32>::new();
         vector::resize(&mut depth, n + 2, 0)?;
@@ -1661,7 +1666,7 @@ impl Flights {
                     continue;
                 };
                 let target = target as usize;
-                if target > at {
+                if target > at || at - target >= kFlight {
                     continue;
                 }
                 d[target] += 1;
@@ -1814,25 +1819,15 @@ fn split_pairs(
     Ok(())
 }
 
+/// Whether accesses of `body` may have to keep an order that no instruction
+/// shows: assembly, volatile accesses, and a fence for signal handlers alone.
+/// Atomic operations with an order have instructions of their own, which stop
+/// each search. The others may move, and a pair reads each word as a whole.
 pub fn orders_memory(body: &FunctionBody) -> bool {
-    for inst in &body.instructions {
-        match inst.op {
-            Opcode::Asm
-            | Opcode::AtomicLoad
-            | Opcode::AtomicStore
-            | Opcode::AtomicAddFetch
-            | Opcode::AtomicExchange
-            | Opcode::AtomicCompareExchange
-            | Opcode::AtomicThreadFence
-            | Opcode::AtomicSignalFence => return true,
-            _ => {
-                if inst.flags & IF_VOLATILE.0 != 0 {
-                    return true;
-                }
-            }
-        }
-    }
-    false
+    body.instructions.iter().any(|inst| {
+        matches!(inst.op, Opcode::Asm | Opcode::AtomicSignalFence)
+            || inst.flags & IF_VOLATILE.0 != 0
+    })
 }
 
 /// The slots of the frame that hold spilled values. Only accesses at this base

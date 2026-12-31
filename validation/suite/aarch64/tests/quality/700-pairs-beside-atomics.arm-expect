@@ -1,0 +1,24 @@
+{
+  "source": true,
+  "units": [
+    "700-pairs-beside-atomics.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [
+      2,
+      3
+    ],
+    "functions": {
+      "counted": {
+        "memory_ops": 3
+      }
+    }
+  }
+}

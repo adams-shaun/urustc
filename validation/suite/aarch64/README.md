@@ -389,7 +389,8 @@ sequence and register assignments to meet those budgets.
 - `STP` and `LDP` move two neighbours of the frame. Give two values that go to
   the stack together, or come back together, neighbouring slots. Arguments
   arrive in registers next to each other: store them from there
-  (`700-arguments-that-wait`).
+  (`700-arguments-that-wait`). An atomic operation elsewhere in the function forbids
+  a pair only if it orders the accesses (`700-pairs-beside-atomics`).
 - For adjacent array accesses, see whether a value from one iteration can
   serve the next. Check the zero-trip path and an update through an aliased
   pointer before relying on a loop-carried value.
