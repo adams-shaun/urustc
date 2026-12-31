@@ -38,6 +38,15 @@ fn zero_extended_from_narrower(body: &FunctionBody, value: Value, ty: Type) -> b
         && integer_bits(convert_source_type(def).kind()) < integer_bits(ty.kind())
 }
 
+/// Whether a load says that the rest of its register is zero beyond `bits`.
+fn loaded_below(body: &FunctionBody, value: Value, bits: u32) -> bool {
+    value.is(ValueKind::Temp)
+        && (body.temps.get(value.index as usize))
+            .and_then(|temp| body.instructions.get(temp.def as usize))
+            .and_then(Instruction::limit)
+            .is_some_and(|limit| bits < 64 && limit <= 1 << bits)
+}
+
 impl Selector<'_> {
     fn binary(&mut self, inst: &Instruction) -> Result<(), Error> {
         let op = BinaryOp(inst.sub);
@@ -274,10 +283,9 @@ impl Selector<'_> {
                             && zero_extended_from_narrower(self.body_, inst.ops[0], from));
                     if (zero_extend
                         || (op == ConvertOp::Trunc
-                            && self
-                                .loose_
-                                .get(inst.result as usize)
-                                .is_some_and(|&v| v != 0)))
+                            && (loaded_below(self.body_, inst.ops[0], bits)
+                                || (self.loose_.get(inst.result as usize))
+                                    .is_some_and(|&v| v != 0))))
                         && inst.ops[0].is(ValueKind::Temp)
                         && !memory_value(from)
                     {

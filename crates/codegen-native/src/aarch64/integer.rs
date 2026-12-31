@@ -1014,19 +1014,65 @@ impl Selector<'_> {
     }
 }
 
+/// How an instruction joins the outcome of a comparison with the one before it.
+struct Joined {
+    /// The comparison that follows.
+    second: InstId,
+    join: InstId,
+    /// Whether one of them is enough.
+    either: bool,
+    /// Which of the two counts as its opposite: the one before, the second.
+    flipped: [bool; 2],
+}
+
+/// Reads `join` as `and` or `or` of the truth values `before` and `second`.
+fn joins(
+    body: &FunctionBody,
+    join: &Instruction,
+    before: Value,
+    second: Value,
+) -> Option<(bool, [bool; 2])> {
+    let [a, b, c] = join.ops;
+    if join.op == Opcode::Binary && (join.sub == BinaryOp::Or.0 || join.sub == BinaryOp::And.0) {
+        let both = (a == before && b == second) || (a == second && b == before);
+        return both.then_some((join.sub == BinaryOp::Or.0, [false; 2]));
+    }
+    if join.op != Opcode::Select || join.r#type.kind() != TypeKind::I1 {
+        return None;
+    }
+    let known = |v: Value| {
+        let bits = (v.is(ValueKind::Integer)).then(|| body.literals[v.index as usize])?;
+        (bits.low <= 1 && bits.high == 0).then_some(bits.low == 1)
+    };
+    // `a ? b : 0` is `a & b`, and `a ? b : 1` is `!a | b`.
+    let (other, either, flip) = match (known(b), known(c)) {
+        (None, Some(outcome)) => (b, outcome, outcome),
+        (Some(outcome), None) => (c, outcome, !outcome),
+        _ => return None,
+    };
+    if a == before && other == second {
+        Some((either, [flip, false]))
+    } else if a == second && other == before {
+        Some((either, [false, flip]))
+    } else {
+        None
+    }
+}
+
+/// What joins the two, behind their conversions to another type.
 fn predicate_join(
     body: &FunctionBody,
     uses: &[u32],
-    first: &Instruction,
-    second: &Instruction,
-) -> InstId {
-    let (mut a, mut b) = (Value::temp(first.result), Value::temp(second.result));
+    before: TempId,
+    second_id: InstId,
+) -> Option<Joined> {
+    let second = &body.instructions[second_id as usize];
+    let (mut a, mut b) = (Value::temp(before), Value::temp(second.result));
     let mut id = second.next;
     for _ in 0..2 {
-        if id == kNoId {
+        let Some(cast) = body.instructions.get(id as usize) else {
             break;
-        }
-        let cast = &body.instructions[id as usize];
+        };
         if cast.op != Opcode::Convert
             || cast.sub != ConvertOp::Trunc.0
             || !cast.r#type.is_integer()
@@ -1039,21 +1085,17 @@ fn predicate_join(
         } else if cast.ops[0] == b {
             b = Value::temp(cast.result);
         } else {
-            return kNoId;
+            return None;
         }
         id = cast.next;
     }
-    if id == kNoId {
-        return kNoId;
-    }
-    let join = &body.instructions[id as usize];
-    if join.op != Opcode::Binary
-        || (join.sub != BinaryOp::Or.0 && join.sub != BinaryOp::And.0)
-        || !((join.ops[0] == a && join.ops[1] == b) || (join.ops[1] == a && join.ops[0] == b))
-    {
-        return kNoId;
-    }
-    id
+    let (either, flipped) = joins(body, body.instructions.get(id as usize)?, a, b)?;
+    Some(Joined {
+        second: second_id,
+        join: id,
+        either,
+        flipped,
+    })
 }
 
 fn direct_select(select: &Instruction, test: TempId) -> bool {
@@ -1065,77 +1107,113 @@ fn direct_select(select: &Instruction, test: TempId) -> bool {
 }
 
 impl Selector<'_> {
+    /// Compares under the condition of the comparison before it, for each
+    /// comparison that follows and is joined with it by `and` or `or`.
     pub(super) fn compare_pair(
         &mut self,
         first: &Instruction,
         block: BlockId,
     ) -> Result<InstId, Error> {
-        if first.next == kNoId
-            || self.uses_[first.result as usize] != 1
-            || !(first.r#type.is_integer() || first.r#type.is_pointer())
+        if !(first.r#type.is_integer() || first.r#type.is_pointer())
             || integer_bits(first.r#type.kind()) > 64
             || first.ops[0].is(ValueKind::Symbol)
             || first.ops[1].is(ValueKind::Symbol)
         {
             return Ok(kNoId);
         }
-        let second = &self.body_.instructions[first.next as usize];
+        let (mut before, mut last) = (first.result, kNoId);
+        let mut condition = conditions[first.sub as usize];
+        let mut next = first.next;
+        while let Some(joined) = self.joined_test(before, next) {
+            let second = &self.body_.instructions[joined.second as usize];
+            if last == kNoId {
+                self.compare_flags(first)?;
+            }
+            let Joined {
+                join,
+                either,
+                flipped: [not_before, not_second],
+                ..
+            } = joined;
+            let width = integer_bits(second.r#type.kind());
+            let w = width != 0 && width <= 32;
+            let lhs = self.operand_register(second.ops[0], second.r#type, 10)?;
+            let rhs;
+            let mut selected = if w { Op::CcmpW } else { Op::Ccmp };
+            if second.ops[1].is(ValueKind::Integer) {
+                let mut raw = self.body_.literals[second.ops[1].index as usize].low;
+                if width != 0 && width < 64 {
+                    raw &= (1u64 << width) - 1;
+                }
+                if raw < 32 {
+                    selected = if w { Op::CcmpIW } else { Op::CcmpI };
+                    rhs = raw as u32;
+                } else {
+                    self.constant(11, raw)?;
+                    rhs = 11;
+                }
+            } else {
+                rhs = self.operand_register(second.ops[1], second.r#type, 11)?;
+            }
+            let outcome = conditions[second.sub as usize] ^ u32::from(not_second);
+            self.out_.emit(
+                selected,
+                nzcv_satisfying(outcome ^ u32::from(!either)),
+                lhs,
+                rhs,
+                (condition ^ u32::from(either != not_before)) << 12,
+            )?;
+            condition = outcome;
+            last = join;
+            let joined = &self.body_.instructions[join as usize];
+            (before, next) = (joined.result, joined.next);
+        }
+        if last == kNoId {
+            return Ok(kNoId);
+        }
+        self.finish_condition(last, condition, block)
+    }
+
+    /// The comparison at `next` and what joins it with the truth value
+    /// `before`, if `ccmp` can do both and only the join reads the two.
+    fn joined_test(&self, mut before: TempId, mut next: InstId) -> Option<Joined> {
+        let body = self.body_;
+        let only_read_once = |t: TempId| self.uses_[t as usize] == 1;
+        let mut second = body.instructions.get(next as usize)?;
+        if second.op == Opcode::Convert
+            && second.sub == ConvertOp::Trunc.0
+            && second.r#type.is_integer()
+            && second.ops[0] == Value::temp(before)
+            && only_read_once(before)
+        {
+            before = second.result;
+            next = second.next;
+            second = body.instructions.get(next as usize)?;
+        }
         if second.op != Opcode::Compare
             || second.next == kNoId
-            || self.uses_[second.result as usize] != 1
+            || !only_read_once(before)
+            || !only_read_once(second.result)
             || !second.ops[0].is(ValueKind::Temp)
             || !(second.ops[1].is(ValueKind::Temp) || second.ops[1].is(ValueKind::Integer))
         {
-            return Ok(kNoId);
+            return None;
         }
         let width = integer_bits(second.r#type.kind());
         if (width == 0 && !second.r#type.is_pointer()) || width > 64 {
-            return Ok(kNoId);
+            return None;
         }
         let pred = ComparePredicate(second.sub);
-        let narrow = width != 0 && width < 32;
-        if narrow
+        let as_compared = |v: Value| body.temps[v.index as usize].r#type == second.r#type;
+        if width != 0
+            && width < 32
             && ((pred >= ComparePredicate::Lt && pred <= ComparePredicate::Ge)
-                || self.body_.temps[second.ops[0].index as usize].r#type != second.r#type
-                || (second.ops[1].is(ValueKind::Temp)
-                    && self.body_.temps[second.ops[1].index as usize].r#type != second.r#type))
+                || !as_compared(second.ops[0])
+                || (second.ops[1].is(ValueKind::Temp) && !as_compared(second.ops[1])))
         {
-            return Ok(kNoId);
+            return None;
         }
-        let join_id = predicate_join(self.body_, &self.uses_, first, second);
-        if join_id == kNoId {
-            return Ok(kNoId);
-        }
-        let either = self.body_.instructions[join_id as usize].sub == BinaryOp::Or.0;
-        self.compare_flags(first)?;
-        let w = width != 0 && width <= 32;
-        let lhs = self.operand_register(second.ops[0], second.r#type, 10)?;
-        let rhs;
-        let mut selected = if w { Op::CcmpW } else { Op::Ccmp };
-        if second.ops[1].is(ValueKind::Integer) {
-            let mut raw = self.body_.literals[second.ops[1].index as usize].low;
-            if width != 0 && width < 64 {
-                raw &= (1u64 << width) - 1;
-            }
-            if raw < 32 {
-                selected = if w { Op::CcmpIW } else { Op::CcmpI };
-                rhs = raw as u32;
-            } else {
-                self.constant(11, raw)?;
-                rhs = 11;
-            }
-        } else {
-            rhs = self.operand_register(second.ops[1], second.r#type, 11)?;
-        }
-        let cond = conditions[second.sub as usize];
-        self.out_.emit(
-            selected,
-            nzcv_satisfying(cond ^ u32::from(!either)),
-            lhs,
-            rhs,
-            (conditions[first.sub as usize] ^ u32::from(either)) << 12,
-        )?;
-        self.finish_condition(join_id, cond, block)
+        predicate_join(body, &self.uses_, before, next)
     }
 
     fn finish_condition(

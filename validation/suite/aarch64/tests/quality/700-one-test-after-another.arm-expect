@@ -1,0 +1,33 @@
+{
+  "source": true,
+  "units": [
+    "700-one-test-after-another.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [
+      2,
+      3
+    ],
+    "functions": {
+      "inside": {
+        "instructions": 7
+      },
+      "either": {
+        "instructions": 5
+      },
+      "except": {
+        "instructions": 4
+      },
+      "read_twice": {
+        "instructions": 8
+      }
+    }
+  }
+}

@@ -1,4 +1,5 @@
 //! Passes that run once near the end, each with what it needs after it.
+use super::super::joined_compares::JOIN_COMPARES;
 use super::super::loop_passes_cpp::END_COUNTERS;
 use super::super::passed_positions::COUNT_FROM_NEXT_POSITION;
 use super::super::shared_literals::SHARE_LITERALS;
@@ -134,5 +135,6 @@ pub(super) fn fit_arm_registers(context: &mut FunctionContext) -> Result<bool, S
     if !is_aarch64(context.program().target) {
         return Ok(false);
     }
-    run_pass(context, &SHARE_LITERALS, c"share_literals")
+    let literals = run_pass(context, &SHARE_LITERALS, c"share_literals")?;
+    Ok(run_pass(context, &JOIN_COMPARES, c"join_compares")? || literals)
 }

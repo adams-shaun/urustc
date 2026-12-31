@@ -73,6 +73,8 @@ pub mod integer_patterns_h;
 pub mod interprocedural_cpp;
 #[path = "opt/interprocedural.rs"]
 pub mod interprocedural_h;
+#[path = "opt/joined_compares.rs"]
+mod joined_compares;
 #[path = "opt/jump_threading.rs"]
 pub mod jump_threading_cpp;
 #[path = "opt/known_integer/reasoning.rs"]
