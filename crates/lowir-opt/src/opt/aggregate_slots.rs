@@ -20,6 +20,8 @@ use std::mem;
 
 // Field lists grow on demand. The per-eightbyte masks below cover 512 bytes.
 const kMaxFields: u32 = 64;
+// Above this an object with an indexed part gives up its carried fields alone.
+const kPartialBytes: u64 = 512;
 // Keep the old expansion limit for copies with no scalar field accesses.
 // Splitting those into filler words can prevent whole-copy forwarding.
 const kMaxCopyFields: u32 = 16;
@@ -55,6 +57,8 @@ struct SlotFacts {
     partial: bool,
     call_written: bool,
     copied_out: bool,
+    /// Copied whole to memory that is not split: every word has to get there.
+    handed_on: bool,
     parameter_copy: bool,
     zeroed: bool,
     fills: u32,
@@ -75,6 +79,17 @@ struct SlotFacts {
     loose: u64,
     forced: u64,
 }
+impl SlotFacts {
+    /// Whether only the fields that a loop carries are taken out of an object
+    /// of `size` bytes that is copied whole: it is too large for all of them,
+    /// or it is large and an index reaches into it, or it is large and goes on
+    /// to other memory, where one copy is less than a load and a store a word.
+    fn gives_carried_fields(&self, size: u64) -> bool {
+        !self.spans.is_empty()
+            && (size > 8 * u64::from(kMaxFields)
+                || size > kPartialBytes && (self.handed_on || !self.indexed.is_empty()))
+    }
+}
 impl Default for SlotFacts {
     fn default() -> Self {
         Self {
@@ -82,6 +97,7 @@ impl Default for SlotFacts {
             partial: false,
             call_written: false,
             copied_out: false,
+            handed_on: false,
             parameter_copy: false,
             zeroed: false,
             fills: 0,
@@ -109,6 +125,7 @@ impl SlotFacts {
         self.partial = false;
         self.call_written = false;
         self.copied_out = false;
+        self.handed_on = false;
         self.parameter_copy = false;
         self.zeroed = false;
         self.fills = 0;
@@ -858,7 +875,10 @@ impl SlotAnalysis {
                                     ));
                                 }
                                 if let Some(whole) = from_addr {
-                                    facts_d[slots.expect(whole.slot)].copied_out = true;
+                                    let facts = &mut facts_d[slots.expect(whole.slot)];
+                                    facts.copied_out = true;
+                                    facts.handed_on |= to_addr.is_none()
+                                        && inst.immediate as u64 > 8 * u64::from(kMaxCopyFields);
                                 }
                                 let copy = SlotCopy {
                                     from: from_addr.unwrap_or(SlotAddress {
@@ -1100,13 +1120,36 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
         }
         facts.fills != 0
     }
+    /// A large object that is copied to a slot which stays in memory, or goes
+    /// on from there, is handed on as well.
+    fn follow_large_copies(&mut self) {
+        let slots = &self.function.body().slots;
+        let analysis = &mut self.analysis;
+        loop {
+            let mut changed = false;
+            // A copy usually comes after the one that it takes further.
+            for copy in analysis.copies.iter().rev() {
+                let (from, to) = (copy.from.slot as usize, copy.to.slot as usize);
+                if copy.bytes > 8 * u64::from(kMaxCopyFields)
+                    && !analysis.facts[from].handed_on
+                    && storage_bytes(slots[from].r#type) > kPartialBytes
+                    && (analysis.facts[to].handed_on || !analysis.facts[to].candidate.get())
+                {
+                    analysis.facts[from].handed_on = true;
+                    changed = true;
+                }
+            }
+            if !changed {
+                return;
+            }
+        }
+    }
     fn mark_recurrent_fields(&mut self) -> Result<(), BadAlloc> {
         let mut any = false;
         for s in 0..self.analysis.facts.len() {
-            any = any
-                || (self.analysis.facts[s].candidate.get()
-                    && !self.analysis.facts[s].spans.is_empty()
-                    && storage_bytes(self.function.body().slots[s].r#type) > 8 * kMaxFields as u64);
+            let size = storage_bytes(self.function.body().slots[s].r#type);
+            let facts = &self.analysis.facts[s];
+            any = any || facts.candidate.get() && facts.gives_carried_fields(size);
         }
         if !any {
             return Ok(());
@@ -1150,12 +1193,10 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                         };
                         if found {
                             let facts = &mut self.analysis.facts[at.slot as usize];
+                            let slot = &self.function.body().slots[at.slot as usize];
                             if facts.candidate.get()
-                                && !facts.spans.is_empty()
                                 && at.offset >= 0
-                                && storage_bytes(
-                                    self.function.body().slots[at.slot as usize].r#type,
-                                ) > 8 * kMaxFields as u64
+                                && facts.gives_carried_fields(storage_bytes(slot.r#type))
                             {
                                 let offset = at.offset as u64;
                                 if !facts.recurrent.contains(&offset) {
@@ -1226,7 +1267,7 @@ impl SlotAnalysis {
             return Ok(false);
         }
         distinct(&mut self.facts[s].fields);
-        self.facts[s].partial = !self.facts[s].spans.is_empty() && size > 8 * kMaxFields as u64;
+        self.facts[s].partial = self.facts[s].gives_carried_fields(size);
         if self.facts[s].partial && self.facts[s].recurrent.is_empty() {
             return Ok(false);
         }
@@ -2688,6 +2729,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                 }
             }
         }
+        self.follow_large_copies();
         crate::compat::cpp_try!(self.mark_recurrent_fields());
         crate::compat::cpp_try!(vector::assign(
             &mut self.first_field,

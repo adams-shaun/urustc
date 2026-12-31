@@ -5,18 +5,18 @@ use super::*;
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Words {
     /// Moved whole somewhere, and read or written by its halves elsewhere.
-    parted: u64,
+    parted: u128,
     /// Used in a way that two halves cannot serve.
-    refused: u64,
+    refused: u128,
     /// Worth more as two values than as one.
-    better: u64,
+    better: u128,
 }
 
 impl Words {
     /// What is known of the words in `covered`, as of words that start at
     /// `to` instead of `from`.
-    fn moved(self, covered: u64, from: u64, to: u64) -> Self {
-        let shift = |mask: u64| {
+    fn moved(self, covered: u128, from: u64, to: u64) -> Self {
+        let shift = |mask: u128| {
             let mask = mask & covered;
             if to >= from {
                 mask.checked_shl((to - from) as u32).unwrap_or(0)
@@ -50,10 +50,10 @@ struct HalfStore {
 }
 
 /// The eightbytes from `first` to `end`, as far as a mask goes.
-fn words_between(first: u64, end: u64) -> u64 {
+fn words_between(first: u64, end: u64) -> u128 {
     let below = |word: u64| {
-        if word >= 64 {
-            u64::MAX
+        if word >= u64::from(kMaxFields) {
+            u128::MAX
         } else {
             (1 << word) - 1
         }
@@ -72,9 +72,12 @@ fn is_word(f: &Field) -> bool {
     f.r#type.kind() == TypeKind::I64 && f.offset.is_multiple_of(8)
 }
 
-fn words_parted(facts: &SlotFacts) -> u64 {
-    let whole = facts.wholes.iter().filter(|whole| whole.0 / 8 < 64);
-    let whole = whole.fold(0, |words, whole| words | 1u64 << (whole.0 / 8));
+fn words_parted(facts: &SlotFacts) -> u128 {
+    let whole = facts
+        .wholes
+        .iter()
+        .filter(|whole| whole.0 / 8 < u64::from(kMaxFields));
+    let whole = whole.fold(0, |words, whole| words | 1u128 << (whole.0 / 8));
     if whole == 0 || !facts.candidate.get() {
         return 0;
     }
@@ -87,7 +90,7 @@ fn words_parted(facts: &SlotFacts) -> u64 {
 /// The words that are moved whole somewhere, while a copy out of the slot
 /// begins or ends in the middle of them. (A copy into it alone is no reason:
 /// a slot that is then handed on whole is best built where it goes.)
-fn words_cut(facts: &SlotFacts) -> u64 {
+fn words_cut(facts: &SlotFacts) -> u128 {
     if !facts.candidate.get() {
         return 0;
     }
@@ -101,13 +104,20 @@ fn words_cut(facts: &SlotFacts) -> u64 {
     })
 }
 
+/// How far into a slot loose words are looked for.
+const LOOSE_BYTES: i64 = 512;
+
 /// The offsets, by fours, of the values of eight bytes that cover a half.
 fn words_over_halves(facts: &SlotFacts) -> u128 {
     if !facts.candidate.get() || !facts.indexed.is_empty() {
         return 0;
     }
     let (mut wholes, mut halves) = (0u128, 0u128);
-    for f in facts.fields.iter().filter(|f| f.offset < 512) {
+    for f in facts
+        .fields
+        .iter()
+        .filter(|f| f.offset < LOOSE_BYTES as u64)
+    {
         let at = 1 << (f.offset / 4);
         if is_half(f) {
             halves |= at;
@@ -130,9 +140,9 @@ fn pair_cut(facts: &SlotFacts, size: u64) -> bool {
         && (facts.fields.iter()).any(|f| split_wide(*f, size) && cuts(f))
 }
 
-fn words_refused(facts: &SlotFacts, size: u64) -> u64 {
+fn words_refused(facts: &SlotFacts, size: u64) -> u128 {
     if !facts.indexed.is_empty() || size > 8 * u64::from(kMaxFields) {
-        return u64::MAX;
+        return u128::MAX;
     }
     let mut refused = 0;
     for f in &facts.fields {
@@ -175,7 +185,7 @@ fn agree_on_copy(copy: &SlotCopy, words: &mut [Words]) -> impl Iterator<Item = S
         // A half that is moved without the other half can be a field of its
         // own on both sides.
         let halves = at_x % 4 == 0 && at_y % 4 == 0;
-        let inside = |at: u64, words: u64| match halves {
+        let inside = |at: u64, words: u128| match halves {
             true => words_between(at.next_multiple_of(8), (at + copy.bytes) / 8 * 8),
             false => words,
         };
@@ -292,6 +302,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                 if inst.r#type.kind() == TypeKind::I64
                     && let Some(place) = self.place_in_slot(address)
                     && place.offset % 8 == 0
+                    && place.offset < LOOSE_BYTES
                 {
                     parted[place.slot as usize] &= !(1 << (place.offset / 4));
                 }
@@ -301,7 +312,9 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
             return Ok(false);
         }
         self.move_parts(TypeKind::I64, |place| {
-            place.offset % 4 == 0 && parted[place.slot as usize] >> (place.offset / 4) & 1 != 0
+            place.offset % 4 == 0
+                && place.offset < LOOSE_BYTES
+                && parted[place.slot as usize] >> (place.offset / 4) & 1 != 0
         })
     }
 
@@ -313,7 +326,7 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
         };
         let known = self.analysis.address_of(address, &mut place)
             && self.analysis.address_extent(address) == 0
-            && (0..512).contains(&place.offset);
+            && (0..8 * i64::from(kMaxFields)).contains(&place.offset);
         known.then_some(place)
     }
 
