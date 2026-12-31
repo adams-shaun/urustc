@@ -1,0 +1,7 @@
+# explicit-outcomes
+
+none(load i64) in @number_or
+none(binary ushr) in @number_or
+count(/load .*%/) == 2 in @number_or
+count(/load .*%/) == 1 in @both
+count(/load .*%/) == 1 in @only_later

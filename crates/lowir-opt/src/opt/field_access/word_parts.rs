@@ -9,6 +9,8 @@ use super::*;
 // store only next to another one, where the elements can make a vector.
 const kStoredParts: usize = 4;
 const kPartTrees: usize = 8;
+/// How many parts may be read behind a branch, if the way there reads one too.
+const kLaterParts: u32 = 2;
 
 /// A part of a word that is read: the instruction that yields it, which is a
 /// truncation or the shift that leaves the upper bits, and its first bit.
@@ -17,6 +19,8 @@ struct Cut {
     word: Value,
     id: InstId,
     first: u64,
+    /// Whether another block than that of the load reads it.
+    later: bool,
 }
 
 impl FieldAccess<'_, '_> {
@@ -35,7 +39,7 @@ impl FieldAccess<'_, '_> {
         (shifts && matches!(width, 8 | 16 | 32)).then_some((inst.ops[0], first, width))
     }
 
-    /// Finds the parts of loaded words that are read in the block of the load.
+    /// Finds the parts of loaded words that are read.
     fn word_cuts(&mut self) -> Result<Vec<Cut>, BadAlloc> {
         let mut cuts: Vec<Cut> = Vec::new();
         // The place in the list of a shift, until a truncation reads it.
@@ -58,15 +62,15 @@ impl FieldAccess<'_, '_> {
                 } else {
                     continue;
                 }
-                if self.word_load(word, bits).is_none()
-                    || self.block_of[self.body().temps[word.index as usize].def as usize] != block
-                {
+                if self.word_load(word, bits).is_none() {
                     continue;
                 }
+                let loaded = self.body().temps[word.index as usize].def;
                 let cut = Cut {
                     word,
                     id: at,
                     first,
+                    later: self.block_of[loaded as usize] != block,
                 };
                 if shift {
                     if upper.is_empty() {
@@ -87,29 +91,36 @@ impl FieldAccess<'_, '_> {
     }
 
     /// Replaces the loads of words that are read only in parts. Two halves of
-    /// 64 bits cost one shift, which is no more than the second load.
+    /// 64 bits cost one shift, which is no more than the second load. A part
+    /// that only a later block reads is loaded with the others. That replaces
+    /// the cut of a part here, as the tag of an enum.
     fn split_loads(&mut self) -> Result<bool, BadAlloc> {
         let cuts = self.word_cuts()?;
         if cuts.len() < 2 {
             return Ok(false);
         }
         let mut known = Vec::new();
-        vector::assign(&mut known, self.uses.len(), (0u32, false))?;
+        vector::assign(&mut known, self.uses.len(), (0u32, 0u32, false))?;
         for cut in &cuts {
             let inst = &self.body().instructions[cut.id as usize];
             let width = match self.upper_part(inst) {
                 Some((_, _, width)) => width,
                 None => Self::word_bits(inst.r#type),
             };
-            let (parts, narrow) = &mut known[cut.word.index as usize];
+            let (parts, later, narrow) = &mut known[cut.word.index as usize];
             *parts += 1;
+            *later += u32::from(cut.later);
             *narrow |= width < 32;
         }
         let mut changed = false;
         for cut in cuts {
             let word = cut.word.index as usize;
-            let (parts, narrow) = known[word];
-            if parts != self.uses[word] || parts < if narrow { 2 } else { 3 } {
+            let (parts, later, narrow) = known[word];
+            if parts != self.uses[word]
+                || parts < if narrow { 2 } else { 3 }
+                || later == parts
+                || later > kLaterParts
+            {
                 continue;
             }
             let inst = self.body().instructions[cut.id as usize];

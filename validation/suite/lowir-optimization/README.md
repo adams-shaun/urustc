@@ -1542,6 +1542,11 @@ In `757-parts-of-a-word`, four elements are loaded as one word, and shifts and
 truncations take it apart again. Load each element from its own place. Keep the
 word when something needs all of it (`whole`).
 
+In `836-a-tag-beside-its-number` (`tests/regression/o3`), the test takes the tag out
+of such a word, and one way behind it takes the number. Load both in front of the
+test: the second load replaces the shift (`number_or`). If no part is needed before
+the branch, it would only be one more load on the other way (`only_later`).
+
 In `758-eight-lanes`, straight-line code does the same to eight neighbours of 16
 bits. Start at the stores and follow the operands back, eight at a time. Results
 that are in a vector already need no load (`in_turn`). Before you move a load,
