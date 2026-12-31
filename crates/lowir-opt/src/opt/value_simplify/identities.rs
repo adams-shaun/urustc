@@ -750,6 +750,36 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             && temps[value.index as usize].r#type == temps[inst.result as usize].r#type)
             .then_some(value)
     }
+    /// The opposite of a choice between two known truth values chooses between
+    /// their opposites.
+    fn negated_choice(&mut self, id: InstId, inst: &Instruction) -> Result<bool, BadAlloc> {
+        if self.c.level < 2
+            || UnaryOp(inst.sub) != UnaryOp::Not
+            || inst.r#type.kind() != TypeKind::I1
+        {
+            return Ok(false);
+        }
+        let Some(choice) = (self.producer(inst.ops[0]))
+            .filter(|i| i.op == Opcode::Select && i.r#type.kind() == TypeKind::I1)
+        else {
+            return Ok(false);
+        };
+        let mut arms = [Value::none(); 2];
+        for (arm, &known) in arms.iter_mut().zip(&choice.ops[1..]) {
+            if !known.is(ValueKind::Integer) {
+                return Ok(false);
+            }
+            let low = self.body().literals[known.index as usize].low & 1 ^ 1;
+            *arm = integer_value(self.body_mut(), Literal { low, high: 0 })?;
+        }
+        let not = self.inst_mut(id);
+        not.op = Opcode::Select;
+        not.sub = choice.sub;
+        not.ops = [choice.ops[0], arms[0], arms[1]];
+        self.count_reader(inst.ops[0], choice.ops[0]);
+        self.changed = true;
+        Ok(true)
+    }
     fn unary_identity(
         &mut self,
         id: InstId,
@@ -759,6 +789,9 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         if let Some(value) = self.twice_negated(inst) {
             *out = value;
             return Ok(true);
+        }
+        if self.negated_choice(id, inst)? {
+            return Ok(false);
         }
         if self.c.level >= 2
             && UnaryOp(inst.sub) == UnaryOp::CountTrailingZeros

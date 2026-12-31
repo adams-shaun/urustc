@@ -950,6 +950,11 @@ if it is true. With both values at hand, this is their `or`, and `a && b` is the
 back to the comparison (`both`, `neither`). A choice from which 2 can come stays
 (`more`).
 
+In `835-the-opposite-of-a-choice` (`tests/regression/o2`), the result of a choice
+between true and false is turned around. Turn both values around instead, and the
+comparison can ask for the opposite (`unlike`). Where one value is computed, this
+saves nothing (`perhaps`).
+
 In `807-fields-put-together-again` (`tests/regression/o2`), `address` cuts a word
 into its fields and puts them together where they were. Follow each side of the
 sum down to the value it is made of, through masks, shifts and conversions, and
