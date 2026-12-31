@@ -80,6 +80,8 @@ pub mod aarch64_opcodes_h;
 pub mod aarch64_pairs_cpp;
 #[path = "aarch64/products.rs"]
 pub mod aarch64_products_cpp;
+#[path = "aarch64/rebuilding.rs"]
+mod aarch64_rebuilding;
 #[path = "aarch64/reloads.rs"]
 pub mod aarch64_reloads_cpp;
 #[path = "aarch64/runtime.rs"]

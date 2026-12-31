@@ -106,7 +106,7 @@ impl<'a> Selector<'a> {
             bit_tests_: Vec::new(),
             argument_spills_: Vec::new(),
             simd_call_spills_: Vec::new(),
-            remat_slots_: Vec::new(),
+            rebuilt_: Vec::new(),
             entry_moves_: Vec::new(),
             exit_moves_: Vec::new(),
             exit_done_: kNoId,
@@ -962,10 +962,14 @@ impl<'a> Selector<'a> {
                     if !r#type.is_pointer() {
                         self.access(false, reg, reg, 0, storage_bytes(r#type) as u32)?;
                     }
-                } else if let Some(&slot) = self.remat_slots_.get(index)
-                    && slot != kNoId
+                } else if let Some(&def) = self.rebuilt_.get(index)
+                    && let Some(def) = self.body_.instructions.get(def as usize)
                 {
-                    self.address(reg, Value::slot(slot))?;
+                    if def.op == Opcode::Addr {
+                        self.address(reg, def.ops[0])?;
+                    } else {
+                        self.value(reg, def.ops[0], def.r#type)?;
+                    }
                 } else if let Some(&vec_reg) = self.vectors_.get(index)
                     && vec_reg != kNoId
                 {

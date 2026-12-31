@@ -904,7 +904,7 @@ struct RangeAllocator<'tmp, 'rng, 'a, 'seg> {
     cold_budget: u64,
     call_layouts: &'a mut [CallLayout],
     frame: &'a mut u32,
-    remat_slots: &'a mut Vec<u32>,
+    rebuilt: &'a mut Vec<u32>,
     result_slot: u32,
     simd_call_spills: &'a mut Vec<u32>,
     argument_spills: &'a mut Vec<u32>,
@@ -1017,6 +1017,13 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
             let Some(id) = tmps.get(range.id) else {
                 continue;
             };
+            if self
+                .rebuilt
+                .get(id.usize())
+                .is_some_and(|&def| def != kNoId)
+            {
+                continue;
+            }
             let ty = temps[id].r#type;
             if across_call
                 && ty.is_pointer()
@@ -1025,7 +1032,7 @@ impl<'tmp, 'rng> RangeAllocator<'tmp, 'rng, '_, '_> {
                     tmps,
                     uses,
                     self.result_slot,
-                    self.remat_slots,
+                    self.rebuilt,
                     temps,
                     id,
                 )?
@@ -1458,18 +1465,20 @@ impl Selector<'_> {
                 self.call_registers(tmps, aliases_raw)?
             };
             let mut weight = Vec::new();
+            let mut better_built = Vec::new();
             let preserved_count = preserved_general.count_ones();
             let assignable = preserved_count + 11 + u32::from(free_x8) + u32::from(self.free_x18_);
             let order = {
                 let aliases_raw = (!self.aliases_.is_empty()).then(|| tmps.slice(&self.aliases_));
                 allocation_order(
-                    (self.program_, self.body_, &mut cfg),
+                    (self.program_, self.body_, self.result_slot_, &mut cfg),
                     (&self.aliases_, aliases_raw, &self.words_),
                     &mut self.block_weights_,
                     (tmps, rngs),
                     (temps, ranges_d, &segments),
                     (barriers, &mut webs, slots),
                     (self.level_ as u32, preserved_count, assignable, &mut weight),
+                    (&mut self.rebuilt_, &mut better_built),
                 )?
             };
             let (cold_calls, cold_budget) = self.cold_call_budget(&calls, &mut cfg)?;
@@ -1547,7 +1556,7 @@ impl Selector<'_> {
                     cold_budget,
                     call_layouts: &mut self.calls_,
                     frame: &mut self.frame_,
-                    remat_slots: &mut self.remat_slots_,
+                    rebuilt: &mut self.rebuilt_,
                     result_slot,
                     simd_call_spills: &mut self.simd_call_spills_,
                     argument_spills: &mut self.argument_spills_,
@@ -1609,7 +1618,7 @@ impl Selector<'_> {
                     reused_slot_tail(self.body_, &self.slots_, &self.object_words_, slot_base);
             }
             self.call_result_homes()?;
-            self.spill_homes(&ranges, slot_base)?;
+            self.spill_homes(&ranges, slot_base, &better_built)?;
             Ok(())
         })
     }
@@ -1692,7 +1701,12 @@ impl Selector<'_> {
     /// Gives a place in the frame to each value without a register. Scalars
     /// come first, before the objects from `slot_base` on: they are read and
     /// written most, and only near the stack pointer two at a time.
-    fn spill_homes(&mut self, ranges: &[LiveRange], slot_base: u32) -> Result<(), Error> {
+    fn spill_homes(
+        &mut self,
+        ranges: &[LiveRange],
+        slot_base: u32,
+        better_built: &[InstId],
+    ) -> Result<(), Error> {
         const SCALAR: u32 = 1 << 31;
         let mut scalar_bytes = 0;
         let mut scalar_spills = IntervalSlots::default();
@@ -1707,7 +1721,11 @@ impl Selector<'_> {
                 let registers = tmps.slice(&self.registers_);
                 let vectors = tmps.slice(&self.vectors_);
                 let uses = tmps.slice(&self.uses_);
-                let remat = (!self.remat_slots_.is_empty()).then(|| tmps.slice(&self.remat_slots_));
+                if !better_built.is_empty() {
+                    vector::resize(&mut self.rebuilt_, tmps.len(), kNoId)?;
+                }
+                let mut rebuilt =
+                    (!self.rebuilt_.is_empty()).then(|| tmps.slice_mut(&mut self.rebuilt_));
                 let call_res = (!self.call_result_slots_.is_empty())
                     .then(|| tmps.slice(&self.call_result_slots_));
                 let mut homes = tmps.slice_mut(&mut self.homes_);
@@ -1735,12 +1753,19 @@ impl Selector<'_> {
                     let Some(id) = tmps.get(range.id) else {
                         continue;
                     };
-                    if remat.is_some_and(|r| r[id] != kNoId)
+                    if rebuilt.as_ref().is_some_and(|r| r[id] != kNoId)
                         || registers[id] != kNoId
                         || vectors[id] != kNoId
                         || homes[id] != kNoId
                         || call_res.is_some_and(|c| c[id] != kNoId)
                     {
+                        continue;
+                    }
+                    if let Some(rebuilt) = rebuilt.as_mut()
+                        && let Some(&def) = better_built.get(id.usize())
+                        && def != kNoId
+                    {
+                        rebuilt[id] = def;
                         continue;
                     }
                     let temp = &temps[id];
@@ -1794,7 +1819,7 @@ impl Selector<'_> {
                 let mut homes = tmps.slice_mut(&mut self.homes_);
                 let mut vectors = tmps.slice_mut(&mut self.vectors_);
                 let mut remat =
-                    (!self.remat_slots_.is_empty()).then(|| tmps.slice_mut(&mut self.remat_slots_));
+                    (!self.rebuilt_.is_empty()).then(|| tmps.slice_mut(&mut self.rebuilt_));
                 for id in tmps.iter() {
                     let alias_raw = aliases[id];
                     if alias_raw != id.raw()

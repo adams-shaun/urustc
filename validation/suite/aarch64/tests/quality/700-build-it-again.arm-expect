@@ -1,0 +1,30 @@
+{
+  "source": true,
+  "units": [
+    "700-build-it-again.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [
+      2,
+      3
+    ],
+    "functions": {
+      "crowded": {
+        "stack_ops": 24
+      }
+    },
+    "own_functions": {
+      "in_frame": {
+        "stack_ops": 28,
+        "instructions": 106
+      }
+    }
+  }
+}

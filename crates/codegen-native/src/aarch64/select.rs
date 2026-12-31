@@ -92,7 +92,7 @@ impl Selector<'_> {
         let ty = inst.r#type;
         if inst.result != kNoId
             && (self
-                .remat_slots_
+                .rebuilt_
                 .get(inst.result as usize)
                 .is_some_and(|&s| s != kNoId)
                 || self

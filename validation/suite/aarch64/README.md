@@ -380,6 +380,9 @@ sequence and register assignments to meet those budgets.
   Compare what it costs to store and load it around each call, by how often the
   call runs, with a home in the frame. In a large function, look at all of the
   calls (`700-rare-calls-of-a-large-function`).
+- An address in the frame or of a variable, or a small number, needs no home at all
+  when the registers run out. Build it again where it is read
+  (`700-build-it-again`).
 - An assembly statement gets its operands and its clobbers from the registers
   that calls change. Only what is live at the statement has to stay out of them
   (`700-values-around-assembly`). A loop that ends before it can use them all.

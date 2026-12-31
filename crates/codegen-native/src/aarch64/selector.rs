@@ -82,7 +82,7 @@ pub struct Selector<'a> {
     pub(super) selectors_: Vec<u32>,
     pub(super) symbol_: u32,
     pub(super) program_: &'a Program,
-    pub(super) remat_slots_: Vec<u32>,
+    pub(super) rebuilt_: Vec<u32>,
     pub(super) simd_call_spills_: Vec<u32>,
     pub(super) argument_spills_: Vec<u32>,
     pub(super) held_divisions_: Vec<(u32, u32)>,
@@ -195,7 +195,7 @@ impl Selector<'_> {
     }
 
     pub(super) fn rematerialized(&self, id: u32) -> bool {
-        !self.remat_slots_.is_empty() && self.remat_slots_[id as usize] != u32::MAX
+        !self.rebuilt_.is_empty() && self.rebuilt_[id as usize] != u32::MAX
     }
 
     pub(super) fn chosen_increment(&self, v: Value) -> bool {
@@ -223,11 +223,11 @@ pub(super) struct EdgeQueries<'a> {
     pub(super) entry_regs_: &'a [u32],
     pub(super) entry_moves_: &'a [u32],
     pub(super) exit_moves_: &'a [u8],
-    pub(super) remat_slots_: &'a [u32],
+    pub(super) rebuilt_: &'a [u32],
 }
 
 impl EdgeQueries<'_> {
     pub(super) fn rematerialized(&self, id: u32) -> bool {
-        !self.remat_slots_.is_empty() && self.remat_slots_[id as usize] != u32::MAX
+        !self.rebuilt_.is_empty() && self.rebuilt_[id as usize] != u32::MAX
     }
 }

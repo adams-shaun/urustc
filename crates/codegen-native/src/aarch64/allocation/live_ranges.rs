@@ -1,6 +1,7 @@
+use super::super::aarch64_rebuilding::weigh_rebuilding;
 use super::*;
 pub(super) fn allocation_order<'rng, 'tmp>(
-    (program, body, cfg): (&Program, &FunctionBody, &mut Cfg),
+    (program, body, result_slot, cfg): (&Program, &FunctionBody, u32, &mut Cfg),
     (aliases, aliases_raw, words): (&[u32], Option<DenseSlice<'tmp, '_, u32>>, &Words),
     block_weights: &mut Vec<u64>,
     (tmps, rngs): (IndexSpace<'tmp>, IndexSpace<'rng>),
@@ -11,6 +12,7 @@ pub(super) fn allocation_order<'rng, 'tmp>(
     ),
     (calls, webs, slots): (&[u32], &mut PhiWebs, u32),
     (level, general_registers, assignable, weight): (u32, u32, u32, &mut Vec<u64>),
+    (rebuilt, better_built): (&mut Vec<InstId>, &mut Vec<InstId>),
 ) -> Result<Vec<ValidIdx<'rng>>, BadAlloc> {
     let mut order = Vec::<ValidIdx<'rng>>::new();
     let mut priority = Vec::new();
@@ -28,6 +30,16 @@ pub(super) fn allocation_order<'rng, 'tmp>(
     )?;
     if simd_pressure != RegisterPressure::Fits || general_pressure != RegisterPressure::Fits {
         *weight = spill_weights(program, body, cfg, (aliases, words), block_weights)?;
+        if level >= 2 {
+            *better_built = weigh_rebuilding(
+                program,
+                (body, result_slot),
+                aliases,
+                block_weights,
+                weight,
+                rebuilt,
+            )?;
+        }
         let weight_d = tmps.slice(weight.as_slice());
         if let Some(zero) = rngs.get(0) {
             vector::assign(&mut order, rngs.len(), zero)?;
@@ -1237,7 +1249,7 @@ pub(super) fn rematerialize_frame_address<'tmp>(
     tmps: IndexSpace<'tmp>,
     uses: DenseSlice<'tmp, '_, u32>,
     result_slot: u32,
-    remat_slots: &mut Vec<u32>,
+    rebuilt: &mut Vec<InstId>,
     temps: DenseSlice<'tmp, '_, Temp>,
     id: ValidIdx<'tmp>,
 ) -> Result<bool, BadAlloc> {
@@ -1259,10 +1271,8 @@ pub(super) fn rematerialize_frame_address<'tmp>(
     {
         return Ok(false);
     }
-    if remat_slots.len() != tmps.len() {
-        vector::resize(remat_slots, tmps.len(), kNoId)?;
-    }
-    tmps.slice_mut(remat_slots)[id] = slot;
+    vector::resize(rebuilt, tmps.len(), kNoId)?;
+    tmps.slice_mut(rebuilt)[id] = temps[id].def;
     Ok(true)
 }
 impl Selector<'_> {

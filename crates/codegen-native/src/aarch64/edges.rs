@@ -207,7 +207,7 @@ impl Selector<'_> {
             entry_regs_: &self.entry_regs_,
             entry_moves_: &self.entry_moves_,
             exit_moves_: &self.exit_moves_,
-            remat_slots_: &self.remat_slots_,
+            rebuilt_: &self.rebuilt_,
         }
     }
 

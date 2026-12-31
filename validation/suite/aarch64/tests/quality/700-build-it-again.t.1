@@ -1,0 +1,50 @@
+extern "C" {
+typedef unsigned long word;
+word next(word v) {
+    return v * 0x9e3779b97f4a7c15ul ^ v >> 7;
+}
+static word reports, sums;
+void report(const word* one, const word* other, word number) {
+    ++reports;
+    sums += number + *one + *other;
+}
+word filled(word* own, word v) {
+    for (int k = 0; k < 4; ++k) own[k] = v + k;
+    return own[1] ^ own[3];
+}
+word crowded(const word*, word, word, word, word, word, word, word);
+word in_frame(const word*, word, word, word, word, word, word, word);
+}
+
+// The same without registers that run out.
+word plain(const word* p, word a, word b, word c, word d, word e, word f, word g, bool frame) {
+    volatile word h = next(a), i = next(b), j = next(c), k = next(d);
+    word own[4];
+    for (volatile int n = 0; n < 40; n = n + 1) {
+        volatile word v = frame ? filled(own, p[n]) : next(p[n]);
+        a += v ^ b;
+        b += v + c;
+        c ^= v + d;
+        d += v ^ e;
+        e += v ^ f;
+        f ^= v + g;
+        g += h ^ v;
+        h = h + (i + v);
+        i = i ^ (j + v);
+        j = j + (k ^ v);
+        k = k + (a ^ (frame ? filled(own, v) : v));
+        if (frame && v > 1000) k = k + filled(own, a);
+        if (frame && v > 900) k = k + filled(own, b);
+    }
+    return a ^ b ^ c ^ d ^ e ^ f ^ g ^ h ^ i ^ j ^ k;
+}
+
+int main() {
+    word p[40];
+    for (int n = 0; n < 40; ++n) p[n] = n * n;
+    if (crowded(p, 1, 2, 3, 4, 5, 6, 7) != plain(p, 1, 2, 3, 4, 5, 6, 7, false)) return 1;
+    // next(0) is 0. All others are large.
+    if (reports != 78 || sums != 39 * (77 + 78)) return 2;
+    if (in_frame(p, 7, 6, 5, 4, 3, 2, 1) != plain(p, 7, 6, 5, 4, 3, 2, 1, true)) return 3;
+    return 37;
+}
