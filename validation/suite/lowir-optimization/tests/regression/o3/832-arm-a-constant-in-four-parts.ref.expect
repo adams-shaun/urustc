@@ -1,0 +1,5 @@
+# explicit-outcomes
+
+count(/-1065810590584100411/) == 1 in @hash_two
+count(/-1065810590584100411/) == 2 in @hash_one
+count(/-1065810590584100411/) == 2 in @around_a_call

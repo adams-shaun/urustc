@@ -1658,6 +1658,11 @@ is accessed only through disjoint sub-ranges alongside a `CopyObject` sub-range.
 Split the slot into its disjoint components so scalar fields promote to
 registers and exact-size sub-object slots coalesce through move sharing.
 
+In `832-arm-a-constant-in-four-parts` (`tests/regression/o3`), a hash takes four
+instructions for its factor each time. If one use of a constant lies on every way to
+another one, keep it in a register from there. In `hash_one` neither use does. Do not
+keep it across a call.
+
 In `834-a-case-kept-in-the-top-bit` (`tests/regression/o2`), 2^63 stands for a list
 that is not there, since no list has that many elements. If a number is at most 2^63,
 only 2^63 itself has the top bit, and a comparison with zero finds it without the

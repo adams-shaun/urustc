@@ -1,8 +1,9 @@
 //! Passes that run once near the end, each with what it needs after it.
 use super::super::loop_passes_cpp::END_COUNTERS;
 use super::super::passed_positions::COUNT_FROM_NEXT_POSITION;
+use super::super::shared_literals::SHARE_LITERALS;
 use super::super::sign_tests::TEST_SIGNS;
-use super::super::target_model_h::{is_wasm, is_x86_64};
+use super::super::target_model_h::{is_aarch64, is_wasm, is_x86_64};
 use super::super::vector_halves_cpp::JOIN_VECTOR_HALVES;
 use super::*;
 
@@ -125,4 +126,13 @@ pub(super) fn test_signs(context: &mut FunctionContext) -> Result<bool, StringEr
         run_pass(context, &REMOVE_DEAD_CODE, c"remove_dead_code")?;
     }
     Ok(tested)
+}
+
+/// What Arm keeps in a register or in the flags. No pass after this one moves
+/// an instruction between two that belong together.
+pub(super) fn fit_arm_registers(context: &mut FunctionContext) -> Result<bool, StringError> {
+    if !is_aarch64(context.program().target) {
+        return Ok(false);
+    }
+    run_pass(context, &SHARE_LITERALS, c"share_literals")
 }
