@@ -17,6 +17,7 @@ use super::phi_equivalence_h::*;
 use super::reader_counts_h::ReaderCounts;
 use super::scalar_fold_h::integer_bits;
 use super::scalar_fold_h::*;
+use super::truth_choices_cpp::{boolean, truth_choice};
 use super::vector_lanes_h::{lane_bytes_for_read, lane_read};
 use super::word_offsets;
 use crate::compat::indexed::{DenseSlice, IndexSpace};
@@ -1605,7 +1606,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         let retry = if op == Opcode::Binary && BinaryOp(sub) == BinaryOp::Mul {
             self.affine_constant(block, prev, id)?
         } else if op == Opcode::Select {
-            simplify_floor_correction(&mut *self.c, block, prev, id)?
+            self.select_truth(id) || simplify_floor_correction(&mut *self.c, block, prev, id)?
         } else if op == Opcode::Binary
             && BinaryOp(sub) == BinaryOp::And
             && self.inst(id).ops[1].is(ValueKind::Integer)

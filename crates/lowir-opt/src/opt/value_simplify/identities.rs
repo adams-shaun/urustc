@@ -63,6 +63,20 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         }
         self.changed = true;
     }
+    /// A choice between truth values that is an OR or an AND of them.
+    pub(super) fn select_truth(&mut self, id: InstId) -> bool {
+        let inst = *self.inst(id);
+        let Some(joined) = truth_choice(self.body(), &inst) else {
+            return false;
+        };
+        if let Some(readers) = self.uses.get_mut(inst.ops[0].index as usize)
+            && *readers != kManyReaders
+        {
+            *readers = readers.saturating_sub(1);
+        }
+        *self.inst_mut(id) = joined;
+        true
+    }
     pub(super) fn readonly_global_address(&mut self, id: InstId, target: SymbolId) -> bool {
         // Read-only metadata and Copy instruction fields end before the
         // replacement write. No growth occurs.

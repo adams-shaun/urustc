@@ -176,6 +176,8 @@ pub mod target_cost_cpp;
 pub mod target_cost_h;
 #[path = "opt/test_merging.rs"]
 pub mod test_merging_cpp;
+#[path = "opt/truth_choices.rs"]
+pub mod truth_choices_cpp;
 #[path = "opt/unsigned_ranges.rs"]
 pub mod unsigned_ranges_cpp;
 #[path = "opt/value_reads.rs"]

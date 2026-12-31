@@ -11,6 +11,7 @@ use super::lowir_types_h::*;
 use super::passes_h::HeldBody;
 use super::passes_h::{FunctionContext, PassFunction, remove_dead_code};
 use super::scalar_fold_h::*;
+use super::truth_choices_cpp::truth_choice;
 use crate::compat::indexed::{BoundCsr, DenseSlice, IndexSpace};
 use crate::compat::{BadAlloc, sequence, vector};
 
@@ -222,6 +223,10 @@ impl<'a, 'ctx> SelectFormation<'a, 'ctx> {
             self.needs_cleanup = true;
             return Ok(no);
         }
+        let joined = truth_choice(self.body(), select);
+        // Perhaps nothing else reads the condition.
+        self.needs_cleanup |= joined.is_some();
+        let select = joined.as_ref().unwrap_or(select);
         let body = self.body_mut();
         let id = append_instruction(&mut *body, *select)?;
         let result = append_temp(body, select.r#type, id)?;

@@ -913,63 +913,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         key
     }
     pub(super) fn boolean(&self, v: Value, depth: u32) -> bool {
-        let mut c = Constant {
-            kind: ValueKind::None,
-            float_kind: TypeKind::Void,
-            bits: Literal { low: 0, high: 0 },
-        };
-        if literal_constant(self.body(), v, &mut c) {
-            return c.kind == ValueKind::Integer && c.bits.low <= 1 && c.bits.high == 0;
-        }
-        let Some(def) = self.producer_view(v) else {
-            return false;
-        };
-        if depth > 3 {
-            return false;
-        }
-        match def.op {
-            Opcode::Compare => true,
-            Opcode::Load => def.limit().is_some_and(|limit| limit <= 2),
-            Opcode::Unary => UnaryOp(def.sub) == UnaryOp::Not,
-            Opcode::Copy => def.r#type.is_integer() && self.boolean(def.ops[0], depth + 1),
-            Opcode::Binary => {
-                if def.r#type.is_integer() && BinaryOp(def.sub) == BinaryOp::And {
-                    for &op in &def.ops[..2] {
-                        if literal_constant(self.body(), op, &mut c)
-                            && c.kind == ValueKind::Integer
-                            && c.bits.low <= 1
-                            && c.bits.high == 0
-                        {
-                            return true;
-                        }
-                    }
-                }
-                false
-            }
-            Opcode::Convert => {
-                matches!(ConvertOp(def.sub), ConvertOp::ZExt | ConvertOp::Trunc)
-                    && self.boolean(def.ops[0], depth.wrapping_add(1))
-            }
-            Opcode::Phi => {
-                let mut k = 1u32;
-                while k < def.extra_count {
-                    let input = self.body().operands[def.extra_first.wrapping_add(k) as usize];
-                    if !(input.is(ValueKind::Temp) && input.index == def.result)
-                        && !self.boolean(input, depth.wrapping_add(1))
-                    {
-                        return false;
-                    }
-                    k = k.wrapping_add(2);
-                }
-                true
-            }
-            Opcode::Select => {
-                def.r#type.is_integer()
-                    && self.boolean(def.ops[1], depth + 1)
-                    && self.boolean(def.ops[2], depth + 1)
-            }
-            _ => false,
-        }
+        boolean(self.body(), v, depth)
     }
     /// A value whose only bit is `c` equals `c` if it is not zero.
     pub(super) fn only_bit_compare(&mut self, id: InstId) -> Result<bool, BadAlloc> {

@@ -944,6 +944,12 @@ with one bit, a comparison with that bit asks whether the value is not zero,
 which a branch tests without a constant (`has`, `lacks`). With two bits in the
 mask, neither holds.
 
+In `829-one-truth-value-or-another` (`tests/regression/o2`), `a || b` chooses `a`
+if it is true. With both values at hand, this is their `or`, and `a && b` is their
+`and`. The question may be turned around or have another width: follow both sides
+back to the comparison (`both`, `neither`). A choice from which 2 can come stays
+(`more`).
+
 In `807-fields-put-together-again` (`tests/regression/o2`), `address` cuts a word
 into its fields and puts them together where they were. Follow each side of the
 sum down to the value it is made of, through masks, shifts and conversions, and

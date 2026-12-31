@@ -1,0 +1,10 @@
+# explicit-outcomes
+
+none(select) in @either
+count(binary or) == 1 in @either
+none(select) in @both
+count(binary and) == 1 in @both
+none(select) in @neither
+none(branch) in @neither
+count(binary or) == 1 in @neither
+count(select) == 1 in @more
