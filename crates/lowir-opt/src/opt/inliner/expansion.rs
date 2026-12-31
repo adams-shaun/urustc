@@ -1468,6 +1468,34 @@ impl<'a> InlineWaveRunner<'a> {
                     || self.options_.minimize_size
                     || is_wasm(self.program_.target)))
     }
+    /// Whether `callee` does nothing but write its result, and the caller
+    /// keeps that in a slot of its own. In place, the fields that the caller
+    /// does not read are not made at all.
+    fn makes_local_result(
+        &self,
+        caller_body: &FunctionBody,
+        call: &Instruction,
+        callee: SymbolId,
+        shape: &Shape,
+    ) -> bool {
+        self.options_.level >= 3
+            && !(self.wave_ == InlineWave::Late && self.options_.limits.hint_late_cap != 0)
+            && shape.blocks == 1
+            && !shape.call
+            && !shape.r#loop
+            && !shape.eh
+            && shape.size <= slot_cost::MAX_SRET_CONSTRUCTOR_SIZE
+            && call.extra_count != 0
+            && !is_wasm(self.program_.target)
+            && !caller_body.slots.is_empty()
+            && matches!(
+                exclusive_result_bytes(self.program_, callee),
+                1..=slot_cost::MAX_SRET_CONSTRUCTOR_BYTES
+            )
+            && (self.program_.body_of(callee))
+                .is_some_and(|body| slot_cost::is_sret_constructor(caller_body, call, &body))
+    }
+
     fn admit(
         &self,
         caller_body: &FunctionBody,
@@ -1611,6 +1639,10 @@ impl<'a> InlineWaveRunner<'a> {
                 added = added.min(limit);
             }
             let judged = (*charge).saturating_sub(added).max(*charge / 8);
+            if unpriced == 0 && hint && self.makes_local_result(caller_body, call, callee, shape) {
+                *charge = kTrivialLeaf;
+                return Ok(true);
+            }
             if unpriced == 0 && (u64::from(*charge) <= self.budget_ || past_budget) {
                 if judged <= limit {
                     return Ok(true);

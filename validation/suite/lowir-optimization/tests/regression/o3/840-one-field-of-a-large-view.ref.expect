@@ -1,0 +1,11 @@
+# explicit-outcomes
+
+none(/\bcall\b/) in @one_field
+none(/\bslot\b/) in @one_field
+none(store) in @one_field
+count(load) == 1 in @one_field
+none(/\bcall\b/) in @length
+none(/\bslot\b/) in @length
+none(load) in @length
+# All of the view is needed here: one maker is enough.
+count(/call void @make_view/) == 1 in @hand_on

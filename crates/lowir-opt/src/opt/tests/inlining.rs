@@ -57,6 +57,68 @@ function @second(%p : ptr) -> i64 [no_inline=yes] {
 }
 
 #[test]
+fn hinted_sret_constructor_inlines_into_local_slot_only() {
+    use std::fmt::Write;
+
+    // A 60-field (480-byte) pure sret constructor is past the ordinary hinted
+    // allowance, but when called with a local slot in the caller, inlining lets
+    // SROA + DCE drop the 59 unused fields. Calls forwarding a non-local
+    // pointer keep the call out of line.
+    let mut source = String::from(
+        "function @build_view(%out : ptr [pass=indirect_result, alias=exclusive_result, object_bytes=480], %base : ptr) -> void [inline_hint=yes] {\n  block ^entry:\n",
+    );
+    for i in 0..60 {
+        let off = i * 8;
+        let _ = writeln!(source, "    %p{i} = index inbounds u8 %base, {off}");
+        let _ = writeln!(source, "    %d{i} = index inbounds u8 %out, {off}");
+        let _ = writeln!(source, "    store ptr %p{i}, %d{i}");
+    }
+    source.push_str(
+        r#"    return void
+}
+
+function @read_one(%base : ptr) -> ptr [no_inline=yes] {
+  slot $view : obj<480x8>
+  block ^entry:
+    %vp = addr $view
+    call void @build_view(%vp, %base)
+    %f = index inbounds u8 %vp, 160
+    %res = load ptr %f
+    return ptr %res
+}
+
+function @forward_out_a(%out : ptr, %base : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    call void @build_view(%out, %base)
+    return void
+}
+
+function @forward_out_b(%out : ptr, %base : ptr) -> void [no_inline=yes] {
+  block ^entry:
+    call void @build_view(%out, %base)
+    return void
+}
+"#,
+    );
+
+    let output = optimize(&source);
+    let read_one = super::body_of(&output, "read_one");
+    assert!(
+        !read_one.contains("call void @build_view"),
+        "expected @build_view to inline into local slot:\n{read_one}"
+    );
+    assert!(
+        !read_one.contains("obj<480x8>"),
+        "expected SROA to dissolve the 480-byte view slot:\n{read_one}"
+    );
+    let forward_a = super::body_of(&output, "forward_out_a");
+    assert!(
+        forward_a.contains("call void @build_view"),
+        "expected non-local sret call to stay out of line:\n{forward_a}"
+    );
+}
+
+#[test]
 fn closing_wave_leaves_a_caller_that_would_pass_its_cap() {
     use std::fmt::Write;
 

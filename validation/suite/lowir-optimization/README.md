@@ -1183,6 +1183,12 @@ the way can pass the first test by. Do this only when a way really gets past, an
 only if nothing but branches reads the result. A `match` on many names is compiled
 to such tests: the same length is asked for again after each name that differs.
 
+In `840-one-field-of-a-large-view` (`tests/regression/o3`), a small function fills a
+view of 45 slices, and `one_field` reads one of them. The function is too long to be
+copied for its own sake. But all it does is write its result, and where that is a slot
+of the caller, whatever the caller does not read disappears with the copy. Where the
+result goes on to somebody else (`hand_on`), all of it is needed, so keep the call.
+
 In `841-fields-beyond-the-64th-word` (`tests/regression/o3`), an object of 125 words
 is copied, and only words near its end are used. Split objects of up to 128 words into
 their fields. If you keep a set of words as the bits of a number, 64 bits are too few
