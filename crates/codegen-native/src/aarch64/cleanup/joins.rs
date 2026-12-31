@@ -132,6 +132,8 @@ impl Cleanup<'_> {
             return true;
         }
         match ins.op {
+            Op::MovZ | Op::MovN | Op::MovNW => self.join_number(pc, &ins),
+            Op::OrrImm | Op::OrrImmW if ins.rn == 31 => self.join_number(pc, &ins),
             Op::Orr if is_copy(&ins) => self.join_copy(pc, &ins),
             Op::OrrW if ins.rn == 31 && ins.field == 0 => {
                 self.width(ins.rm) <= 32 && self.copy_instead(pc, ins.rd, ins.rm)
@@ -286,6 +288,7 @@ impl Cleanup<'_> {
             set_until: from + 1,
         };
         self.general[copied as usize].set_by = None;
+        self.numbers[to as usize] = self.numbers[copied as usize].take();
         self.widths.rename(copied, to);
         self.gone[pc] = true;
         true
@@ -494,6 +497,20 @@ impl Cleanup<'_> {
             return false;
         };
         let mut branch = *ins;
+        if let Some(number) = self.held_number(ins.rd) {
+            let part = match bit {
+                Some(bit) => 1 << bit,
+                None if matches!(ins.op, Op::CbzW | Op::CbnzW) => numbers::LOW_WORD,
+                None => u64::MAX,
+            };
+            if (number & part == 0) != on_zero {
+                self.gone[pc] = true;
+                return true;
+            }
+            (branch.op, branch.rd, branch.field) = (Op::B, 0, 0);
+            self.replace(pc, branch);
+            return true;
+        }
         if let Some(condition) = condition_set(&set) {
             if bit.is_some_and(|bit| bit != 0) || self.flags.set_until > from {
                 return false;
@@ -538,8 +555,11 @@ impl Cleanup<'_> {
         true
     }
 
-    /// The flags of a comparison with zero, from the `and` before it.
+    /// The flags of a comparison with zero, from what sets them before it.
     fn join_test(&mut self, pc: usize, ins: &Instruction) -> bool {
+        if self.join_outcome(pc, ins) {
+            return true;
+        }
         let Some((from, set)) = self.computed_for(ins.rn, pc) else {
             return false;
         };

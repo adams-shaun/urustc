@@ -1,4 +1,4 @@
-//! Constants added to an address, which a load or store can add itself.
+//! What is added to an address, which a load or store can add itself.
 use super::*;
 
 /// An access at a constant distance from a register.
@@ -83,15 +83,20 @@ impl Cleanup<'_> {
         let Some((from, set)) = self.setter(ins.rn) else {
             return false;
         };
-        let Some(added) = self.added(from, &set) else {
-            return false;
-        };
         // A store may also write the sum.
         let mut data = *ins;
         data.rn = 31;
         if touch(&data).reads.general >> ins.rn & 1 != 0 {
             return false;
         }
+        let reached =
+            (self.added(from, &set)).is_some_and(|by| self.reach_by(pc, at, from, &set, by));
+        reached || self.reach_from_two(pc, at, (from, &set))
+    }
+
+    /// Adds the constant `added` of the instruction `set`, at `from`.
+    fn reach_by(&mut self, pc: usize, at: Reach, from: u32, set: &Instruction, added: i64) -> bool {
+        let ins = &self.f.code[pc].clone();
         // What replaces its own register can go only with the sum.
         let alone = self.feeder(ins.rn, pc) == Some(from);
         let kept = match set.rn {
@@ -107,6 +112,36 @@ impl Cleanup<'_> {
         if alone {
             self.remove(from);
         }
+        self.replace(pc, moved);
+        true
+    }
+
+    /// Adds two registers, the second one times the size of what is loaded or
+    /// stored if the sum does that.
+    fn reach_from_two(&mut self, pc: usize, at: Reach, (from, set): (u32, &Instruction)) -> bool {
+        let ins = self.f.code[pc];
+        let scaled = at.bytes.trailing_zeros() << 10;
+        if at.pair
+            || at.offset != 0
+            || set.op != Op::Add
+            || set.fixup != Fixup::None
+            || !(set.field == 0 || set.field == scaled)
+            || set.rn == 31
+            || set.rm == 31
+            || self.feeder(ins.rn, pc) != Some(from)
+            || !self.holds_without(set.rn, from)
+            || !self.holds_without(set.rm, from)
+        {
+            return false;
+        }
+        let mut moved = ins;
+        moved.op = Op(ins.op.0 & !(1 << 24) | 0x20_0800);
+        (moved.rn, moved.rm) = (set.rn, set.rm);
+        moved.field = 3 << 13 | u32::from(set.field != 0) << 12;
+        if touch(&moved).kind != Kind::Memory {
+            return false;
+        }
+        self.remove(from);
         self.replace(pc, moved);
         true
     }

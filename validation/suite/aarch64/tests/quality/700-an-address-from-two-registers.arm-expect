@@ -1,0 +1,33 @@
+{
+  "source": true,
+  "units": [
+    "700-an-address-from-two-registers.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [
+      2,
+      3
+    ],
+    "functions": {
+      "read_or_write": {
+        "instructions": 11
+      },
+      "far_flag": {
+        "instructions": 3
+      },
+      "two_reads": {
+        "instructions": 4
+      },
+      "kind": {
+        "instructions": 15
+      }
+    }
+  }
+}

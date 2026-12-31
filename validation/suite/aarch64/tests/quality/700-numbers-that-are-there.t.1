@@ -1,0 +1,24 @@
+extern "C" {
+typedef unsigned long word;
+struct Row {
+    long left, middle, right, rest[4];
+};
+long rows(const Row*, word, word, word);
+word mixed(word, word);
+int found(const word*, unsigned char, unsigned);
+int next(int n) {
+    return n + 100;
+}
+}
+
+int main() {
+    static const Row row[] = {{1, 2, 3}, {40, 50, 60}, {700, 800, 900}};
+    if (rows(row, 0, 1, 2) != 1 + 50 * 900 || rows(row, 2, 0, 1) != 700 + 2 * 60) return 1;
+    if (mixed(3, 0) != 3 * 0xf1357aea2e62a9c5ul * 0xf1357aea2e62a9c5ul) return 2;
+    const word group = 0x1122334455667788ul;
+    static const int wanted[] = {101, 1, 185, 40, 0x58, 106, 0x1000000, 0, 0};
+    for (unsigned kind = 0; kind < 9; ++kind)
+        if (found(&group, 0x55, kind) != wanted[kind]) return 3 + kind;
+    if (found(&group, 0x56, 1) != 0) return 20;
+    return 37;
+}

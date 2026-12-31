@@ -1,0 +1,32 @@
+{
+  "source": true,
+  "units": [
+    "700-numbers-that-are-there.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [
+      2,
+      3
+    ],
+    "functions": {
+      "rows": {
+        "instructions": 9
+      },
+      "mixed": {
+        "instructions": 9
+      }
+    },
+    "own_functions": {
+      "found": {
+        "instructions": 47
+      }
+    }
+  }
+}

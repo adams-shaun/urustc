@@ -24,7 +24,7 @@ mod numbers;
 #[path = "cleanup/widths.rs"]
 mod widths;
 
-use widths::Widths;
+use widths::{Arrivals, Widths};
 
 /// The temporaries that no caller or landing pad expects to be kept.
 const TEMPORARIES: u32 = 0x3fe00; // x9–x17
@@ -32,6 +32,8 @@ const TEMPORARIES: u32 = 0x3fe00; // x9–x17
 const CLOBBERED: u32 = 0x38f03;
 /// The registers with results or arguments: x0–x8.
 const PASSED: u32 = 0x1ff;
+/// The register with the place in a table of jumps.
+const TABLE: u32 = 16;
 /// Bit 31 of a set of general registers stands for the stack pointer.
 const SP: usize = 31;
 /// How often an instruction may take in others.
@@ -318,10 +320,8 @@ struct Cleanup<'a> {
     touches: Vec<Touch>,
     /// What is read later of what each instruction finds.
     before: Vec<Set>,
-    /// Where a block starts.
+    /// Where a jump leads or a landing pad starts.
     starts: Vec<bool>,
-    /// The start of the first block, unless a jump can lead back to it.
-    entry: Option<usize>,
     gone: Vec<bool>,
     /// The registers that this block has touched. The history of any other is
     /// from an earlier block.
@@ -330,11 +330,14 @@ struct Cleanup<'a> {
     general: [History; 32],
     vectors: [History; 32],
     flags: History,
+    /// The numbers that this block has put into registers and that are still there.
+    numbers: [Option<u64>; 32],
     /// What other blocks read of what they get from this one, as far as it has
     /// not been set again, and the last jump there, plus one.
     offered: Set,
     left_until: u32,
     widths: Widths,
+    arrivals: Arrivals,
 }
 
 impl Cleanup<'_> {
@@ -343,13 +346,29 @@ impl Cleanup<'_> {
         (ins.fixup == Fixup::Block && to < self.f.code.len()).then_some(to)
     }
 
+    /// The jumps of the table behind the `br` at `pc`, if it takes one of them.
+    fn table(&self, pc: usize) -> Option<&[Set]> {
+        let start = pc + 1;
+        let adr = self.f.code.get(pc.checked_sub(3)?)?;
+        let at = self.f.labels.get(adr.target as usize).copied();
+        let ends = start + usize::try_from(adr.addend).ok()?;
+        let is_table = self.f.code[pc].rn == TABLE
+            && adr.op == Op::Adr
+            && adr.fixup == Fixup::Block
+            && at == Some(start as u32)
+            && (self.f.code.get(start..ends)?.iter()).all(|jump| jump.op == Op::B);
+        (is_table && ends > start).then(|| &self.before[start..ends])
+    }
+
     /// What is read after the instruction at `pc`, on any path.
     fn after(&self, pc: usize) -> Set {
         let ins = &self.f.code[pc];
         let next = || self.before.get(pc + 1).copied().unwrap_or(Set::ALL);
         match ins.op {
             Op::Ret | Op::Brk => Set::default(),
-            Op::Br => Set::ALL,
+            Op::Br => (self.table(pc)).map_or(Set::ALL, |jumps| {
+                (jumps.iter()).fold(Set::default(), |all, &one| all.with(one))
+            }),
             Op::B if ins.fixup != Fixup::Block => Set::default(),
             Op::B => self.target(ins).map_or(Set::ALL, |to| self.before[to]),
             op if is_conditional(op) => {
@@ -369,11 +388,34 @@ impl Cleanup<'_> {
             }
         }
         vector::resize(&mut self.before, count, Set::default())?;
+        for pc in 0..count {
+            if self.f.code[pc].op == Op::Br && self.table(pc).is_some() {
+                self.touches[pc].reads = Set {
+                    general: 1 << TABLE,
+                    ..Set::default()
+                };
+                self.touches[pc].writes = Set::default();
+            }
+        }
         vector::resize(&mut self.starts, count + 1, false)?;
         vector::resize(&mut self.gone, count, false)?;
-        for &label in &self.f.labels {
-            if let Some(start) = self.starts.get_mut(label as usize) {
-                *start = true;
+        // Where a jump leads back to. What is read there is not known yet
+        // when a walk from the end comes to the jump.
+        let mut again = Vec::new();
+        vector::resize(&mut again, count, false)?;
+        for at in 0..count {
+            if let Some(to) = self.target(&self.f.code[at]) {
+                self.starts[to] = true;
+                again[to] |= to <= at;
+            }
+        }
+        if (self.f.code.iter()).any(|ins| ins.fixup == Fixup::Assembly) {
+            // It may jump to any of them.
+            for &label in &self.f.labels {
+                if let Some(again) = again.get_mut(label as usize) {
+                    *again = true;
+                    self.starts[label as usize] = true;
+                }
             }
         }
         let pads: Vec<usize> = (self.f.pads.iter())
@@ -383,12 +425,6 @@ impl Cleanup<'_> {
             .collect();
         for &pad in &pads {
             self.starts[pad] = true;
-        }
-        // Where a jump leads back to. What is read there is not known yet
-        // when a walk from the end comes to the jump.
-        let mut again = Vec::new();
-        vector::resize(&mut again, count, false)?;
-        for &pad in &pads {
             again[pad] = true;
         }
         loop {
@@ -396,12 +432,6 @@ impl Cleanup<'_> {
             let caught = (pads.iter()).fold(Set::default(), |all, &pad| all.with(self.before[pad]));
             for pc in (0..count).rev() {
                 let touch = self.touches[pc];
-                if touch.kind == Kind::Branch
-                    && let Some(to) = self.target(&self.f.code[pc])
-                    && to <= pc
-                {
-                    again[to] = true;
-                }
                 let mut set = self.after(pc).without(touch.writes).with(touch.reads);
                 if touch.kind == Kind::Opaque {
                     set = set.with(caught);
@@ -412,18 +442,32 @@ impl Cleanup<'_> {
                 }
             }
             if !changed {
-                let start = (self.first..count).find(|&pc| self.starts[pc]);
-                let table = self.f.code.iter().any(|ins| ins.op == Op::Br);
-                self.entry = start.filter(|&pc| !again[pc] && !table);
-                return Ok(());
+                return self.arrivals.expect(&self.starts, &again);
             }
         }
+    }
+
+    /// Goes past the instruction at `pc` with what is known about the widths.
+    fn pass(&mut self, pc: usize) {
+        let ins = &self.f.code[pc];
+        self.widths.pass(ins, self.touches[pc]);
+        if let Some(to) = self.target(ins) {
+            self.arrivals.arrive(to, self.widths, ins.op);
+        }
+    }
+
+    /// Finds out what is known about the widths where a block starts.
+    fn arrive(&mut self, pc: usize) {
+        let before = pc.checked_sub(1).map(|at| self.f.code[at].op);
+        let falls = !matches!(before, Some(Op::B | Op::Br | Op::Ret | Op::Brk));
+        self.widths = self.arrivals.at(pc, falls.then_some(self.widths));
     }
 
     fn forget(&mut self) {
         self.touched_general = 0;
         self.touched_vector = 0;
         self.flags = UNTOUCHED;
+        self.numbers = [None; 32];
         self.offered = Set::default();
     }
 
@@ -457,6 +501,7 @@ impl Cleanup<'_> {
         let touch = self.touches[pc];
         let reads = touch.reads;
         let at = pc as u32;
+        self.keep_number(pc);
         self.offered = self.offered.without(touch.writes);
         if touch.kind == Kind::Branch
             && let Some(to) = self.target(&self.f.code[pc])
@@ -548,6 +593,7 @@ impl Cleanup<'_> {
             rest &= rest - 1;
             if history.set_by == Some(from) {
                 history.set_by = None;
+                self.numbers[reg as usize] = None;
                 self.widths.forget(reg);
             }
         }
@@ -564,16 +610,14 @@ impl Cleanup<'_> {
         // The code before narrows the arguments.
         for pc in 0..self.first {
             if self.starts[pc] {
-                self.widths = Widths::UNKNOWN;
+                self.arrive(pc);
             }
-            self.widths.pass(&self.f.code[pc], self.touches[pc]);
+            self.pass(pc);
         }
         for pc in self.first..self.f.code.len() {
             if self.starts[pc] {
                 self.forget();
-                if self.entry != Some(pc) {
-                    self.widths = Widths::UNKNOWN;
-                }
+                self.arrive(pc);
             }
             for _ in 0..STEPS {
                 if self.gone[pc] || self.touches[pc].kind == Kind::Opaque || !self.join(pc) {
@@ -583,7 +627,7 @@ impl Cleanup<'_> {
             if self.gone[pc] {
                 continue;
             }
-            self.widths.pass(&self.f.code[pc], self.touches[pc]);
+            self.pass(pc);
             if self.touches[pc].kind == Kind::Opaque || self.f.code[pc].op == Op::B {
                 self.forget();
             } else {
@@ -646,16 +690,17 @@ pub fn clean_up(f: &mut Function, first: u32, returned: u32) -> Result<(), BadAl
         touches: Vec::new(),
         before: Vec::new(),
         starts: Vec::new(),
-        entry: None,
         gone: Vec::new(),
         touched_general: 0,
         touched_vector: 0,
         general: [UNTOUCHED; 32],
         vectors: [UNTOUCHED; 32],
         flags: UNTOUCHED,
+        numbers: [None; 32],
         offered: Set::default(),
         left_until: 0,
         widths: Widths::UNKNOWN,
+        arrivals: Arrivals::default(),
     }
     .run()
 }

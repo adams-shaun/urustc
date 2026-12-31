@@ -352,10 +352,15 @@ sequence and register assignments to meet those budgets.
   may be the same register (`700-a-value-at-its-own-index`).
   An instruction that one reader took in stays if another one reads its result
   (`700-a-shift-with-two-readers`).
+  What is known about a width holds at the target of a jump as well, if every way
+  there agrees. And an access adds an index by itself, however far above the sum
+  was computed (`700-an-address-from-two-registers`).
 - Look at a chain of tests as a whole (`700-one-test-after-another`). `CCMP` leaves
   the flags of the known answer if an earlier test decided it, so the outcomes of
   `&` and `|` need no registers. Move reads of memory above the first comparison.
   An outcome that something else reads has to become a number (`read_twice`).
+- A register that holds a constant still holds it when the next instruction asks for
+  the same one (`700-numbers-that-are-there`). Forget it where a jump leads in.
 - A constant for a vector register need not pass through a general one. `MOVI`
   makes one whose bytes are all equal, or are each 0 or 255, and a product
   with `0x0101010101010101` is a `DUP` if the other factor is a byte

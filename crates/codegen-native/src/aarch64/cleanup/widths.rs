@@ -8,8 +8,72 @@ use super::*;
 #[derive(Clone, Copy)]
 pub(super) struct Widths([u8; 31], [u8; 31]);
 
+/// What is known where each block starts, from the jumps to it.
+#[derive(Default)]
+pub(super) struct Arrivals {
+    /// The number of a block by its first instruction: 0 for none, 1 if
+    /// something comes from behind or from a call that unwinds.
+    numbers: Vec<u32>,
+    known: Vec<Widths>,
+}
+
+impl Arrivals {
+    pub(super) fn expect(&mut self, starts: &[bool], again: &[bool]) -> Result<(), BadAlloc> {
+        vector::resize(&mut self.numbers, again.len(), 0)?;
+        let mut count = 1;
+        for (at, number) in self.numbers.iter_mut().enumerate() {
+            if starts[at] {
+                count += u32::from(!again[at]);
+                *number = if again[at] { 1 } else { count };
+            }
+        }
+        // (No jump yet.)
+        vector::resize(
+            &mut self.known,
+            count as usize - 1,
+            Widths([0; 31], [0; 31]),
+        )
+    }
+
+    /// A jump with `op` goes to `to`.
+    pub(super) fn arrive(&mut self, to: usize, mut widths: Widths, op: Op) {
+        if let Some(known) =
+            (self.numbers[to].checked_sub(2)).and_then(|number| self.known.get_mut(number as usize))
+        {
+            if op == Op::Adr {
+                // The code between this and the jump writes them.
+                widths.forget(16);
+                widths.forget(17);
+            }
+            known.widen(&widths);
+        }
+    }
+
+    /// What is known at `pc`, where also what precedes can lead.
+    pub(super) fn at(&self, pc: usize, falling: Option<Widths>) -> Widths {
+        let Some(mut widths) = (self.numbers[pc].checked_sub(2))
+            .and_then(|number| self.known.get(number as usize).copied())
+        else {
+            return Widths::UNKNOWN;
+        };
+        if let Some(falling) = falling {
+            widths.widen(&falling);
+        }
+        widths
+    }
+}
+
 impl Widths {
     pub(super) const UNKNOWN: Self = Self([64; 31], [64; 31]);
+
+    /// Keeps what holds for both.
+    fn widen(&mut self, other: &Self) {
+        for (mine, others) in [(&mut self.0, &other.0), (&mut self.1, &other.1)] {
+            for (width, other) in mine.iter_mut().zip(others) {
+                *width = (*width).max(*other);
+            }
+        }
+    }
 
     pub(super) fn of(&self, reg: u32) -> u32 {
         self.0.get(reg as usize).map_or(0, |&width| width.into())

@@ -1,0 +1,31 @@
+extern "C" {
+typedef unsigned long word;
+typedef unsigned char byte;
+struct Far {
+    int near;
+    char gap[9000];
+    byte flag, other;
+};
+long read_or_write(long*, word, long*);
+int far_flag(const Far*);
+long two_reads(const long*, word, long*);
+int kind(const byte*);
+}
+
+Far far;
+
+int main() {
+    long cells[4] = {10, 11, 12, 13}, seen = 0;
+    if (read_or_write(cells, 2, &seen) != 12 || seen != 3) return 1;
+    if (read_or_write(cells, 1, &seen) != 1 || cells[1] != 5 || cells[2] != 12) return 2;
+    far.flag = 200;
+    far.other = 7;
+    if (far_flag(&far) != 200) return 3;
+    long at;
+    if (two_reads(cells, 3, &at) != 13 || at != (long)(cells + 3)) return 4;
+    for (int c = 0; c < 256; ++c) {
+        const byte text = c;
+        if (kind(&text) != (c == 95 ? 7 : c >= 48 && c < 58 ? 3 : c >= 97 && c < 123 ? 5 : 1)) return 5;
+    }
+    return 37;
+}
