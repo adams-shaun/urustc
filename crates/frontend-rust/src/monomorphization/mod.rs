@@ -87,7 +87,9 @@ pub const MAX_WORK: u64 = 1_000_000;
 /// graph's size for a larger one (a whole-source graph: the compiler's
 /// own demands 188k instances and 6.7M work from 58k bodies and 1.5M
 /// values, 3.2 and 4.6 per unit), so a bound still stops a runaway
-/// demand, never a large input's proportionate one.
+/// demand, never a large input's proportionate one. A crate of tests over
+/// an engine generic in its log and store demands 2.2M instances and 100M
+/// work, two per value of an instance.
 #[derive(Clone, Copy)]
 pub(crate) struct Bounds {
     pub instances: usize,
@@ -101,9 +103,14 @@ impl Bounds {
     /// The bounds for `b`: wider for a crate Cargo builds, which may use
     /// many instances of a library's few bodies.
     fn of(k: &Crate, b: &Bodies) -> Bounds {
+        // The most instances such a crate may have, at about 40 each.
+        let work = match k.hosted {
+            true => 4 * k.room(MAX_WORK),
+            false => MAX_WORK,
+        };
         Bounds {
             instances: (k.room(MAX_INSTANCES as u64) as usize).max(8 * b.bodies.len()),
-            work: k.room(MAX_WORK).max(16 * b.values.len() as u64),
+            work: work.max(16 * b.values.len() as u64),
             bodies: b.bodies.len(),
             values: b.values.len() as u64,
         }

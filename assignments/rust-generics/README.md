@@ -350,7 +350,7 @@ The type substitution, layout, promotion, ownership and cleanup
 budgets also apply. Report a resource limit if the work cannot be
 completed within the applicable bound. A crate that [Cargo builds](../rust-cargo-builds/README.md)
 may use more than 100,000 instances of small library functions. Allow it 64 times
-as many bodies and as much instantiation work.
+as many bodies and 256 times as much instantiation work.
 
 A struct can [hold itself with larger arguments](../../validation/suite/rust-generics/tests/spec/hosted-polymorphic-recursion-reject/main.rs),
 without an end. Find that by how deep structs hold each other or nest in type
