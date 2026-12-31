@@ -318,6 +318,16 @@ impl<'q> Selecting<'q> {
             a = Operand::make_reg(self.state_.select_scratch_);
         } else if a.kind != OperandKind::Reg {
             self.load_into(self.state_.select_scratch_, a, TypeKind::I64)?;
+            if need_pre_norm {
+                self.normalize(
+                    self.state_.select_scratch_,
+                    if op == BinaryOp::UShr {
+                        unsigned_of(kind)
+                    } else {
+                        signed_of(kind)
+                    },
+                )?;
+            }
             a = Operand::make_reg(self.state_.select_scratch_);
         } else if need_pre_norm {
             self.load_into(self.state_.select_scratch_, a, TypeKind::I64)?;

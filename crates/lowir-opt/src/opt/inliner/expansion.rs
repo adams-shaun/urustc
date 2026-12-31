@@ -1156,14 +1156,15 @@ impl<'a> InlineWaveRunner<'a> {
     /// each in the end, and halves in a caller that runs without AVX2. What
     /// has no loop is mostly one operation, which can go anywhere.
     fn needs_own_registers(&self, callee: SymbolId, r#loop: bool) -> bool {
-        let wide = |symbol: SymbolId| {
-            let f = self.program_.symbols[symbol as usize].metadata.facts;
-            f.avx2 || f.avx512f
-        };
+        let cf = self.program_.symbols[callee as usize].metadata.facts;
         let into = self.graph_.functions[self.caller_ as usize];
-        wide(callee)
-            && (r#loop && !wide(into)
-                || super::vector_halves_cpp::holds_wide_vectors(self.program_, callee))
+        let into_f = self.program_.symbols[into as usize].metadata.facts;
+        (cf.bmi1 && !into_f.bmi1)
+            || (cf.bmi2 && !into_f.bmi2)
+            || (cf.avx512f && !into_f.avx512f)
+            || (cf.avx2
+                && (r#loop && !into_f.avx2
+                    || super::vector_halves_cpp::holds_wide_vectors(self.program_, callee)))
     }
     fn compatible(&self, caller: &FunctionBody, call: &Instruction, callee: SymbolId) -> bool {
         let function =
