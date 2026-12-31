@@ -1208,6 +1208,12 @@ one-bit numbers that masks `true` to 0 takes `true` for `false`. In
 `844-booleans-with-a-constant-side`, `made` has `true` on the left on one way, and on
 the right one of two constants. The test has to stay there.
 
+A chain of exclusive ors is a set of terms: their order does not matter, and one that
+is there twice is gone. In `843-terms-that-cancel` (`tests/regression/o3`) look through
+the steps that nothing else reads. Rebuild the chain only if a pair was left out, so
+that the rule comes to an end. If no term is left, the result is 0, as in `nothing`: do
+not take the two zeros of `0 ^ 0` for another pair.
+
 In `787-fields-read-before-the-branch` (`tests/regression/o2`), two records are
 compared by their second number only if the first ones are equal (`less`). A
 parameter with `alias=readonly` and `object_bytes` says that its bytes are
@@ -2016,6 +2022,7 @@ Before moving on, run `make test-report-through-pa33` from the repository root.
 - `tests/host/o1`
 - `tests/host/o2`
 - `tests/object-roundtrip`
+
 
 These directories are organized by tool mode and validation mode, not by N3485
 source-language clauses.

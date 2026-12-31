@@ -1588,6 +1588,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                 self.simplify_masked_sum(block, prev, id)?
                     || self.join_fields(block, prev, id)?
                     || self.set_parts_at_once(block, prev, id)?
+                    || self.cancel_xor_terms(block, prev, id)?
             }
             _ => false,
         };
@@ -2001,3 +2002,5 @@ mod rounding;
 pub(crate) use rounding::rounded_quotient;
 #[path = "value_simplify/walks.rs"]
 mod walks;
+#[path = "value_simplify/xor_chains.rs"]
+mod xor_chains;

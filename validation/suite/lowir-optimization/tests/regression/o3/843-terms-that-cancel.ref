@@ -1,0 +1,31 @@
+function @finish(%p : i64, %q : i64, %r : i64, %s : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %all = binary xor i64 %r, %s
+    return i64 %all
+}
+function @nothing(%p : i64, %q : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    return i64 0
+}
+function @control(%p : i64, %q : i64, %r : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %a = binary mul i64 %p, %q
+    %b = binary xor i64 %r, %a
+    %all = binary xor i64 %p, %b
+    return i64 %all
+}
+function @main() -> i32 [role=entry] {
+  block ^entry:
+    %f = call i64 @finish(21, 5, 1000, 77)
+    %n = call i64 @nothing(21, 5)
+    %c = call i64 @control(21, 5, 1000)
+    %t4 = cmp eq i64 %f, 933
+    %fn = select i32 %t4, 0, 1
+    %t6 = cmp eq i64 %n, 0
+    %nn = select i32 %t6, 0, 2
+    %t8 = cmp eq i64 %c, 916
+    %cn = select i32 %t8, 0, 4
+    %s1 = binary add i32 %fn, %nn
+    %s2 = binary add i32 %cn, %s1
+    return i32 %s2
+}

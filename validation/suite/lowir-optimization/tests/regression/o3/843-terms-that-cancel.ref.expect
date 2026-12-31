@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+# One xor of the two terms that are left; nothing makes the others any more.
+count(/\bbinary\b/) == 1 in @finish
+count(/\bbinary\b/) == 0 in @nothing
+count(/\bbinary\b/) == 3 in @control
