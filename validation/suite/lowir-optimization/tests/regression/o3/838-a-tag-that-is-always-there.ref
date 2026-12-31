@@ -1,0 +1,104 @@
+function @spaces(%p : ptr, %n : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    %none = cmp eq i64 %n, 0
+    branch %none, ^end, ^loop_preheader_1
+
+  block ^loop_preheader_1:
+    %t2 = cmp uge i64 %n, 16
+    branch %t2, ^loop_preheader_2, ^loop_preheader_5
+
+  block ^loop_preheader_2:
+    %t3 = binary add i64 %n, -16
+    %t4 = vector pzero
+    %t5 = vector fromi32 8224
+    %t6 = vector pshuflw %t5, 0
+    %t7 = vector pshufd %t6, 0
+    %t8 = vector fromi32 257
+    %t9 = vector pshuflw %t8, 0
+    %t10 = vector pshufd %t9, 0
+    jump ^wide_loop_3
+
+  block ^wide_loop_3:
+    %t11 = phi v128 [^loop_preheader_2: %t4, ^wide_loop_3: %t18]
+    %t12 = phi i64 [^loop_preheader_2: 0, ^wide_loop_3: %t19]
+    %t13 = index inbounds u8 %p, %t12
+    %t14 = load v128 %t13
+    %t15 = vector pcmpeqb %t14, %t7
+    %t16 = vector pand %t15, %t10
+    %t17 = vector psadbw %t16, %t4
+    %t18 = vector paddq %t11, %t17
+    %t19 = binary add nowrap i64 %t12, 16
+    %t20 = cmp ule i64 %t19, %t3
+    branch %t20, ^wide_loop_3, ^loop_exit_4
+
+  block ^loop_exit_4:
+    %t21 = vector pshufd %t18, 78
+    %t22 = vector paddq %t18, %t21
+    %t23 = vector toi64 %t22
+    %t24 = cmp ult i64 %t19, %n
+    branch %t24, ^loop_preheader_5, ^end
+
+  block ^loop_preheader_5:
+    %t25 = phi i64 [^loop_preheader_1: 0, ^loop_exit_4: %t23]
+    %t26 = phi i64 [^loop_preheader_1: 0, ^loop_exit_4: %t19]
+    jump ^next
+
+  block ^next:
+    %i = phi i64 [^loop_preheader_5: %t26, ^next: %i1]
+    %count = phi i64 [^loop_preheader_5: %t25, ^next: %count1]
+    %at = index inbounds u8 %p, %i
+    %byte = load u8 %at
+    %space = cmp eq u8 %byte, 32
+    %count1 = binary add i64 %count, %space
+    %i1 = binary add i64 %i, 1
+    %done = cmp uge i64 %i1, %n
+    branch %done, ^end, ^next
+
+  block ^end:
+    %r = phi i64 [^entry: 0, ^next: %count1, ^loop_exit_4: %t23]
+    return i64 %r
+}
+function @below_zero(%x : i64) -> i32 [no_inline=yes] {
+  block ^entry:
+    return i32 -2
+}
+function @mixed(%x : i64) -> i32 [no_inline=yes] {
+  block ^entry:
+    %up = binary shl i64 %x, 10
+    %word = binary or i64 %up, 256
+    %down = binary ushr i64 %word, 8
+    %part = convert trunc u8 i64 %down
+    %r = convert zext i32 u8 %part
+    return i32 %r
+}
+function @main() -> i32 [role=entry] {
+  slot $text : obj<40x8>
+
+  block ^entry:
+    %p = addr $text
+    %p1 = index i8 %p, 8
+    %p2 = index i8 %p, 16
+    %p3 = index i8 %p, 24
+    %p4 = index i8 %p, 32
+    store i64 8245845062548746100, %p
+    store i64 2337214414369812000, %p1
+    store i64 8386098829105849698, %p2
+    store i64 2334386829831399712, %p3
+    store i64 7957695015460107633, %p4
+    %a = call i64 @spaces(%p, 37)
+    %b = call i64 @spaces(%p, 6)
+    %c = call i64 @spaces(%p, 0)
+    %d = call i32 @below_zero(77)
+    %e = call i32 @mixed(5)
+    %a1 = cmp eq i64 %a, 9
+    %b1 = cmp eq i64 %b, 2
+    %c1 = cmp eq i64 %c, 0
+    %d1 = cmp eq i32 %d, -2
+    %e1 = cmp eq i32 %e, 21
+    %bc = binary and i1 %b1, %c1
+    %de = binary and i1 %d1, %e1
+    %bcde = binary and i1 %bc, %de
+    %all = binary and i1 %a1, %bcde
+    %rc = select i32 %all, 0, 1
+    return i32 %rc
+}

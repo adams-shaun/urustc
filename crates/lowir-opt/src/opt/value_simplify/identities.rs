@@ -1143,7 +1143,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                 Ok(false)
             }
             Opcode::Compare => self.compare_identity(id, out),
-            Opcode::Convert => Ok(self.convert_identity(id, out)),
+            Opcode::Convert => self.convert_identity(id, out),
             Opcode::Vector => self.vector_identity(id, out),
             Opcode::Phi => {
                 if fold_identical_phi(&self.c.body, inst, out) {

@@ -1547,6 +1547,13 @@ of such a word, and one way behind it takes the number. Load both in front of th
 test: the second load replaces the shift (`number_or`). If no part is needed before
 the branch, it would only be one more load on the other way (`only_later`).
 
+A part of such a word can be known although the word is not. In
+`838-a-tag-that-is-always-there` (`tests/regression/o3`), the byte that the test cuts
+out was put there as a constant, and the number beside it does not reach into it.
+Follow the part back to the constant, and take its sign from the type of the part
+(`below_zero`). Without the test, the loop in `spaces` has one way out and becomes a
+vector loop. If a variable bit reaches into the part, compute it (`mixed`).
+
 In `758-eight-lanes`, straight-line code does the same to eight neighbours of 16
 bits. Start at the stores and follow the operands back, eight at a time. Results
 that are in a vector already need no load (`in_turn`). Before you move a load,

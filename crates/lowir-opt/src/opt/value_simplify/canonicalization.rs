@@ -872,8 +872,9 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
     }
 
     // Truncating a shifted word observes only a slice of the bits. Trace
-    // that slice through the packing operations to the original scalar.
-    fn packed_scalar(&self, shift: &Instruction, target: Type) -> Option<(Value, Type)> {
+    // that slice through the packing operations to the original scalar, or to
+    // a constant. The last number is where the slice starts in it.
+    fn packed_scalar(&self, shift: &Instruction, target: Type) -> Option<(Value, Type, u64)> {
         use super::super::lowir_types_h::integer_bits as width_of;
         let mut ty = shift.r#type;
         if !matches!(BinaryOp(shift.sub), BinaryOp::UShr | BinaryOp::Shr)
@@ -893,6 +894,9 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         // A byte-packed word has up to one OR per additional byte.
         // Also allow a shift and extensions through an intermediate word.
         for _ in 0..(width / 8 + 2) {
+            if v.is(ValueKind::Integer) {
+                return Some((v, ty, start));
+            }
             if !v.is(ValueKind::Temp) {
                 return None;
             }
@@ -903,7 +907,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                 && self.body().temps[v.index as usize].r#type == ty
                 && (ty == target || width_of(ty.kind()) > bits)
             {
-                return Some((v, ty));
+                return Some((v, ty, start));
             }
             let d = self.producer_view(v)?;
             if d.r#type != ty {
@@ -976,7 +980,11 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
         (at != v && at.is(ValueKind::Temp) && fits).then_some(at)
     }
 
-    pub(super) fn convert_identity(&mut self, id: InstId, out: &mut Value) -> bool {
+    pub(super) fn convert_identity(
+        &mut self,
+        id: InstId,
+        out: &mut Value,
+    ) -> Result<bool, BadAlloc> {
         let inst = *self.inst(id);
         let op = ConvertOp(inst.sub);
         let from = convert_source_type(&inst);
@@ -992,7 +1000,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             && self.c.body.temps[inst.ops[0].index as usize].r#type == inst.r#type
         {
             *out = inst.ops[0];
-            return true;
+            return Ok(true);
         }
         if op == ConvertOp::SExt || op == ConvertOp::ZExt {
             let cut = self.producer(inst.ops[0]);
@@ -1012,7 +1020,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                         || self.possible_bits(cut.ops[0], inst.r#type, 0) >> kept_bits == 0)
                 {
                     *out = cut.ops[0];
-                    return true;
+                    return Ok(true);
                 }
                 if self.c.level >= 3
                     && orig.is_integer()
@@ -1039,7 +1047,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                         set_convert_source_type(slot, orig);
                     }
                     self.changed = true;
-                    return false;
+                    return Ok(false);
                 }
             }
         }
@@ -1081,22 +1089,27 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             self.count_reader(inst.ops[0], whole.ops[0]);
             *self.inst_mut(id) = whole;
             self.changed = true;
-            return false;
+            return Ok(false);
         }
         if let Some(def) = def
             && def.op == Opcode::Binary
             && self.c.level >= 3
-            && let Some((value, ty)) = self.packed_scalar(&def, inst.r#type)
+            && let Some((value, ty, start)) = self.packed_scalar(&def, inst.r#type)
         {
+            if value.is(ValueKind::Integer) {
+                let low = self.body().literals[value.index as usize].low >> start;
+                *out = self.literal(integer_constant(inst.r#type, Literal { low, high: 0 }))?;
+                return Ok(true);
+            }
             if ty == inst.r#type {
                 *out = value;
-                return true;
+                return Ok(true);
             }
             let slot = self.inst_mut(id);
             slot.ops[0] = value;
             set_convert_source_type(slot, ty);
             self.changed = true;
-            return false;
+            return Ok(false);
         }
         // The low half of a wider shift of a zero-extended value.
         if let Some(def) = def
@@ -1122,7 +1135,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                 slot.ops[0] = wide.ops[0];
                 slot.ops[1] = def.ops[1];
                 self.changed = true;
-                return false;
+                return Ok(false);
             }
         }
         if let Some(def) = def
@@ -1137,11 +1150,11 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             if !original.is_integer()
                 || self.c.body.temps[def.ops[0].index as usize].r#type != original
             {
-                return false;
+                return Ok(false);
             }
             if original == inst.r#type {
                 *out = def.ops[0];
-                return true;
+                return Ok(true);
             }
             let source_bits = super::super::lowir_types_h::integer_bits(original.kind());
             let target_bits = super::super::lowir_types_h::integer_bits(inst.r#type.kind());
@@ -1162,7 +1175,7 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
             }
             self.changed = true;
         }
-        false
+        Ok(false)
     }
     pub(super) fn possible_bits(&self, v: Value, r#type: Type, depth: u32) -> u64 {
         Self::possible_bits_from(

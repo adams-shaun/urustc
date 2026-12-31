@@ -1,0 +1,6 @@
+# explicit-outcomes
+
+none(binary ushr) in @spaces
+count(/load v128/) == 1 in @spaces
+none(binary shl) in @below_zero
+count(/binary ushr/) == 1 in @mixed
