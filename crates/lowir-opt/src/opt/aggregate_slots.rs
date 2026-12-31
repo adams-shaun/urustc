@@ -62,6 +62,8 @@ struct SlotFacts {
     parameter_copy: bool,
     from_top: bool,
     zeroed: bool,
+    // A wider store or a derived address rules out direct i1 promotion.
+    needs_byte_storage: bool,
     fills: u32,
     read_apart: bool,
     // Rust drops fields in declaration order, so list the owning fields
@@ -102,6 +104,7 @@ impl Default for SlotFacts {
             parameter_copy: false,
             from_top: false,
             zeroed: false,
+            needs_byte_storage: false,
             fills: 0,
             read_apart: false,
             direct: Vec::new(),
@@ -131,6 +134,7 @@ impl SlotFacts {
         self.parameter_copy = false;
         self.from_top = false;
         self.zeroed = false;
+        self.needs_byte_storage = false;
         self.fills = 0;
         self.read_apart = false;
         self.direct.clear();
@@ -580,6 +584,7 @@ fn record_access(
         crate::compat::cpp_try!(vector::push(&mut facts.wholes, (offset as u64, !store),));
     }
     if store {
+        facts.needs_byte_storage |= r#type.kind() != TypeKind::I1;
         let span = (
             offset as u64,
             (offset as u64).wrapping_add(storage_bytes(r#type)),
@@ -696,10 +701,10 @@ impl SlotAnalysis {
                         match inst.op {
                             Opcode::Addr => {
                                 if inst.ops[0].is(ValueKind::Slot) {
-                                    address_d[tmps.expect(inst.result)] = SlotAddress {
-                                        slot: inst.ops[0].index,
-                                        offset: 0,
-                                    };
+                                    let slot = inst.ops[0].index;
+                                    facts_d[slots.expect(slot)].needs_byte_storage = true;
+                                    address_d[tmps.expect(inst.result)] =
+                                        SlotAddress { slot, offset: 0 };
                                 }
                                 next_instruction!();
                             }
@@ -708,6 +713,7 @@ impl SlotAnalysis {
                                     && let Some(a) =
                                         address_of(tmps, address_d.as_ref(), inst.ops[0])
                                 {
+                                    facts_d[slots.expect(a.slot)].needs_byte_storage = true;
                                     let res = tmps.expect(inst.result);
                                     address_d[res] = a;
                                     if !self.extent.is_empty() {
@@ -724,6 +730,7 @@ impl SlotAnalysis {
                                     let element = storage_bytes(inst.r#type);
                                     let mut extent = extent_of(&self.extent, inst.ops[0]);
                                     let sid = slots.expect(a.slot);
+                                    facts_d[sid].needs_byte_storage = true;
                                     let valid = if inst.ops[1].is(ValueKind::Integer) {
                                         let bits = lits_d[lits.expect(inst.ops[1].index)];
                                         let offset = a.offset as i128
@@ -2771,6 +2778,18 @@ impl<'a, 'ctx> AggregateSlots<'a, 'ctx> {
                 continue;
             }
             let facts = &mut self.analysis.facts[si];
+            // Slot promotion already zero-extends byte reads of an i1 slot.
+            // Keep its joins one bit wide when only direct i1 stores write it.
+            if r#type.kind() == TypeKind::I1
+                && !facts.needs_byte_storage
+                && facts.spans.is_empty()
+                && facts
+                    .fields
+                    .iter()
+                    .any(|f| matches!(f.r#type.kind(), TypeKind::I8 | TypeKind::U8))
+            {
+                continue;
+            }
             let filled = facts.fills != 0
                 && facts.spans.len() == facts.fills as usize
                 && facts.stores.is_empty()
