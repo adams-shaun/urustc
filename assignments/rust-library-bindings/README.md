@@ -167,6 +167,9 @@ actual source signatures and selected bodies.
   object field whose alignment depends on its vtable.
   For [nested records](../../validation/suite/rust-library-bindings/tests/spec/source-offset-of/hosted/nested-slice-field.rs),
   follow the last field to determine whether the alignment is known.
+  A container, or a field that the next name goes into, may be
+  [an associated type](../../validation/suite/rust-library-bindings/tests/spec/hosted-offsets-of-named-types/main.rs).
+  Find the record that it names first.
 
 - Pass a [pair of machine words](../../validation/suite/rust-library-bindings/tests/spec/hosted-compact-receivers/main.rs)
   through a trait object, a capturing closure and a function pointer.

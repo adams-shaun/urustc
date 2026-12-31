@@ -80,6 +80,11 @@ impl Body<'_, '_> {
         let mut steps = Vec::new();
         let mut at = 0;
         while at < names.len() {
+            // An associated type is the type it names (`<D as Layout>::S`),
+            // written as the container or as a field's type.
+            if self.inf.has_projection_work() && self.pending_projection(container) {
+                self.normalize_projections()?;
+            }
             let container_t = self.inf.shallow(container);
             let text = self.field_text(self.ast.node(names[at]).span).to_owned();
             let (variant, field, next) = match self.view(container_t) {

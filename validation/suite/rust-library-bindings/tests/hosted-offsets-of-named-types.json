@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "also_test_installed_o3": true,
+  "source": "spec/hosted-offsets-of-named-types/main.rs",
+  "source_sha256": "a0df814cda72ed15a6d8249ccb1a58a9e37647ab0a46ea10e71a1abd373d8620",
+  "stdout": "kind: 0\nsmall: 2\nlarge: 32\nconstant: 34\nin a field: 6\nin a wider field: 40\nthrough a bound: 2\n"
+}
