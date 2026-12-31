@@ -1654,17 +1654,11 @@ pub fn find_unwritten_globals(
     find_unwritten_globals_on_threads(program, unwritten, skip_function, skip, Threads::ONE)
 }
 
-pub fn find_unwritten_globals_on_threads(
+fn filter_candidate_functions(
     program: &Program,
-    unwritten: &mut Vec<u8>,
-    skip_function: SymbolId,
-    skip: Option<&[u8]>,
+    unwritten: &[u8],
     threads: Threads,
-) -> Result<(), BadAlloc> {
-    mark_unwritten_candidates(program, unwritten)?;
-    if !unwritten.iter().any(|&v| v != 0) {
-        return Ok(());
-    }
+) -> Result<Vec<usize>, BadAlloc> {
     let fn_indices: Vec<usize> = program
         .symbols
         .iter()
@@ -1687,14 +1681,30 @@ pub fn find_unwritten_globals_on_threads(
             Ok::<_, BadAlloc>(body_references_any_candidate(body, unwritten))
         },
     )?;
+    Ok(fn_indices
+        .into_iter()
+        .zip(relevant)
+        .filter_map(|(f_idx, has_candidate)| has_candidate.then_some(f_idx))
+        .collect())
+}
+
+pub fn find_unwritten_globals_on_threads(
+    program: &Program,
+    unwritten: &mut Vec<u8>,
+    skip_function: SymbolId,
+    skip: Option<&[u8]>,
+    threads: Threads,
+) -> Result<(), BadAlloc> {
+    mark_unwritten_candidates(program, unwritten)?;
+    if !unwritten.iter().any(|&v| v != 0) {
+        return Ok(());
+    }
+    let relevant = filter_candidate_functions(program, unwritten, threads)?;
     // Separate locals retain C++'s reverse declaration destruction order.
     let mut carried = Vec::new();
     let mut held = Vec::new();
     let mut taken = Vec::new();
-    for (&f_idx, &has_candidate) in fn_indices.iter().zip(&relevant) {
-        if !has_candidate {
-            continue;
-        }
+    for f_idx in relevant {
         let symbol = &program.symbols[f_idx];
         let f = f_idx as SymbolId;
         let Some(body) = program.functions[symbol.detail as usize].body.get() else {

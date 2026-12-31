@@ -971,6 +971,301 @@ pub fn infer_function_memory(program: &mut Program) -> Result<bool, BadAlloc> {
     infer_function_memory_with(program, false, Threads::ONE)
 }
 
+/// Partition `graph.bottom_up` into order-preserving DAG levels:
+/// - for every forward edge `f -> g` (`place[g] < place[f]`), `level[f] > level[g]`
+///   so `f` observes `g`'s updated facts;
+/// - for every back-edge `f -> g` (`place[g] > place[f]`), `level[g] > level[f]`
+///   so `f` observes `g`'s initial facts before `g` runs.
+///
+/// Every level bucket is free of internal dependencies and running level by level
+/// produces bit-for-bit identical results to serial `bottom_up`.
+fn partition_bottom_up_levels(graph: &CallGraph, threads: Threads) -> Vec<Vec<u32>> {
+    let n = graph.functions.len();
+    if threads == Threads::ONE || n == 0 {
+        return Vec::new();
+    }
+    let mut place = vec![0u32; n];
+    for (p, &f) in graph.bottom_up.iter().enumerate() {
+        place[f as usize] = p as u32;
+    }
+    let mut level = vec![0u32; n];
+    let mut max_level = 0u32;
+    for (p, &f) in graph.bottom_up.iter().enumerate() {
+        let mut lv = level[f as usize];
+        for k in graph.callee_first[f as usize]..graph.callee_first[f.wrapping_add(1) as usize] {
+            let g = graph.callees[k as usize];
+            if place[g as usize] < p as u32 {
+                lv = lv.max(level[g as usize] + 1);
+            }
+        }
+        level[f as usize] = lv;
+        max_level = max_level.max(lv);
+        for k in graph.callee_first[f as usize]..graph.callee_first[f.wrapping_add(1) as usize] {
+            let g = graph.callees[k as usize];
+            if place[g as usize] > p as u32 {
+                level[g as usize] = level[g as usize].max(lv + 1);
+            }
+        }
+    }
+    let mut buckets = vec![Vec::new(); max_level as usize + 1];
+    for &f in &graph.bottom_up {
+        buckets[level[f as usize] as usize].push(f);
+    }
+    buckets
+}
+
+fn enqueue_unkept_callers(
+    program: &Program,
+    graph: &CallGraph,
+    caller_first: &[u32],
+    callers: &[u32],
+    f: u32,
+    queued: &mut [u8],
+    work: &mut Vec<u32>,
+) -> Result<(), BadAlloc> {
+    for k in caller_first[f as usize]..caller_first[f.wrapping_add(1) as usize] {
+        let caller = callers[k as usize];
+        let cs = graph.functions[caller as usize];
+        if queued[caller as usize] == 0
+            && program.unkept_parameters[cs as usize] != 0
+            && program.symbols[cs as usize].metadata.facts.flags & SF_REPLACEABLE.0 == 0
+        {
+            queued[caller as usize] = 1;
+            vector::push(work, caller)?;
+        }
+    }
+    Ok(())
+}
+
+fn infer_extended_unkept_parameters(
+    program: &mut Program,
+    graph: &CallGraph,
+    caller_first: &[u32],
+    callers: &[u32],
+    levels: &[Vec<u32>],
+    work: &mut Vec<u32>,
+    threads: Threads,
+) -> Result<bool, BadAlloc> {
+    let n = graph.functions.len() as u32;
+    let mut any = false;
+    for s in 0..program.symbols.len() as u32 {
+        let mask = builtin_unkept_mask(program, s);
+        if mask != 0 {
+            program.unkept_parameters[s as usize] = mask;
+            any = true;
+        }
+    }
+    for f in 0..n {
+        let s = graph.functions[f as usize];
+        let symbol = &program.symbols[s as usize];
+        if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
+            continue;
+        }
+        let body = program.functions[symbol.detail as usize]
+            .body
+            .get()
+            .expect("a call graph function has a body");
+        program.unkept_parameters[s as usize] = pointer_parameter_mask(body);
+    }
+    let mut queued = Vec::new();
+    vector::assign(&mut queued, n as usize, 0u8)?;
+    let mut visits = Vec::new();
+    vector::assign(&mut visits, n as usize, 0u8)?;
+    work.clear();
+    if !levels.is_empty() {
+        let mut changed = vec![false; n as usize];
+        for bucket in levels {
+            let bucket_threads = threads.for_load(bucket.len(), LEVEL_LOAD);
+            let results = map_each(bucket_threads, bucket.len(), |idx| {
+                let f = bucket[idx];
+                let s = graph.functions[f as usize];
+                let symbol = &program.symbols[s as usize];
+                if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
+                    return Ok::<_, BadAlloc>(None);
+                }
+                let old = program.unkept_parameters[s as usize];
+                if old == 0 {
+                    return Ok(None);
+                }
+                let body = program.functions[symbol.detail as usize]
+                    .body
+                    .get()
+                    .expect("a call graph function has a body");
+                let updated = unkept_parameters(program, body, true)? & old;
+                Ok((updated != old).then_some(updated))
+            })?;
+            for (&f, updated) in bucket.iter().zip(results) {
+                if let Some(updated) = updated {
+                    let s = graph.functions[f as usize];
+                    program.unkept_parameters[s as usize] = updated;
+                    changed[f as usize] = true;
+                }
+            }
+        }
+        // Queue callers in exact `bottom_up` order so the fixed-point loop
+        // visits the same sequence as a single thread.
+        for &f in &graph.bottom_up {
+            if changed[f as usize] {
+                enqueue_unkept_callers(
+                    program,
+                    graph,
+                    caller_first,
+                    callers,
+                    f,
+                    &mut queued,
+                    work,
+                )?;
+            }
+        }
+    } else {
+        for &f in &graph.bottom_up {
+            let s = graph.functions[f as usize];
+            let symbol = &program.symbols[s as usize];
+            if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
+                continue;
+            }
+            let old = program.unkept_parameters[s as usize];
+            if old == 0 {
+                continue;
+            }
+            let body = program.functions[symbol.detail as usize]
+                .body
+                .get()
+                .expect("a call graph function has a body");
+            let updated = unkept_parameters(program, body, true)? & old;
+            if updated != old {
+                program.unkept_parameters[s as usize] = updated;
+                enqueue_unkept_callers(
+                    program,
+                    graph,
+                    caller_first,
+                    callers,
+                    f,
+                    &mut queued,
+                    work,
+                )?;
+            }
+        }
+    }
+    while let Some(f) = work.pop() {
+        queued[f as usize] = 0;
+        let s = graph.functions[f as usize];
+        let old = program.unkept_parameters[s as usize];
+        if old == 0 {
+            continue;
+        }
+        let symbol = &program.symbols[s as usize];
+        let body = program.functions[symbol.detail as usize]
+            .body
+            .get()
+            .expect("a call graph function has a body");
+        let mut updated = unkept_parameters(program, body, true)? & old;
+        if updated != old {
+            visits[f as usize] = visits[f as usize].saturating_add(1);
+            if visits[f as usize] >= 6 {
+                updated = 0;
+            }
+            program.unkept_parameters[s as usize] = updated;
+            enqueue_unkept_callers(program, graph, caller_first, callers, f, &mut queued, work)?;
+        }
+    }
+    Ok(any)
+}
+
+fn infer_bounded_writes_and_unkept(
+    program: &mut Program,
+    graph: &CallGraph,
+    writes: &[u8],
+    levels: &[Vec<u32>],
+    extended: bool,
+    threads: Threads,
+) -> Result<bool, BadAlloc> {
+    let mut any = false;
+    if !levels.is_empty() {
+        for bucket in levels {
+            let bucket_threads = threads.for_load(bucket.len(), LEVEL_LOAD);
+            let results = map_each(bucket_threads, bucket.len(), |idx| {
+                let f = bucket[idx];
+                let s = graph.functions[f as usize];
+                let symbol = &program.symbols[s as usize];
+                if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
+                    return Ok::<_, BadAlloc>((None, None));
+                }
+                let body = program.functions[symbol.detail as usize]
+                    .body
+                    .get()
+                    .expect("a call graph function has a body");
+                let unkept = if !extended {
+                    unkept_parameters(program, body, false)?
+                } else {
+                    program.unkept_parameters[s as usize]
+                };
+                let fw = if writes[f as usize] == 0 || graph.recursive[f as usize] != 0 {
+                    None
+                } else {
+                    let mut fw = bounded_writes(program, body)?;
+                    if fw.parameter == 0
+                        && symbol.metadata.facts.binding == SBM_INTERNAL
+                        && fw.bytes == exclusive_result_bytes(program, s)
+                        && unkept & 1 != 0
+                    {
+                        fw.initializes_result =
+                            super::copy_coalescing_cpp::initializes_result(body, fw.bytes);
+                    }
+                    Some(fw)
+                };
+                Ok((Some(unkept), fw))
+            })?;
+            for (&f, (unkept, fw)) in bucket.iter().zip(results) {
+                let s = graph.functions[f as usize];
+                if let Some(unkept) = unkept {
+                    if !extended {
+                        program.unkept_parameters[s as usize] = unkept;
+                    }
+                    any = any || unkept != 0;
+                }
+                if let Some(fw) = fw {
+                    any = any || fw.bytes != 0;
+                    program.function_writes[s as usize] = fw;
+                }
+            }
+        }
+    } else {
+        for &f in &graph.bottom_up {
+            let s = graph.functions[f as usize];
+            let symbol = &program.symbols[s as usize];
+            if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
+                continue;
+            }
+            // The body borrows the program's function table, beside the fact
+            // vectors stored below.
+            let body = program.functions[symbol.detail as usize]
+                .body
+                .get()
+                .expect("a call graph function has a body");
+            if !extended {
+                program.unkept_parameters[s as usize] = unkept_parameters(program, body, false)?;
+            }
+            any = any || program.unkept_parameters[s as usize] != 0;
+            if writes[f as usize] == 0 || graph.recursive[f as usize] != 0 {
+                continue;
+            }
+            let mut fw = bounded_writes(program, body)?;
+            if fw.parameter == 0
+                && symbol.metadata.facts.binding == SBM_INTERNAL
+                && fw.bytes == exclusive_result_bytes(program, s)
+                && program.unkept_parameters[s as usize] & 1 != 0
+            {
+                fw.initializes_result =
+                    super::copy_coalescing_cpp::initializes_result(body, fw.bytes);
+            }
+            program.function_writes[s as usize] = fw;
+            any = any || program.function_writes[s as usize].bytes != 0;
+        }
+    }
+    Ok(any)
+}
+
 pub fn infer_function_memory_with(
     program: &mut Program,
     extended: bool,
@@ -1045,268 +1340,19 @@ pub fn infer_function_memory_with(
         FunctionWrites::default(),
     )?;
     vector::assign(&mut program.unkept_parameters, program.symbols.len(), 0)?;
-    // Partition `graph.bottom_up` into order-preserving DAG levels:
-    // - for every forward edge `f -> g` (`place[g] < place[f]`), `level[f] > level[g]`
-    //   so `f` observes `g`'s updated facts;
-    // - for every back-edge `f -> g` (`place[g] > place[f]`), `level[g] > level[f]`
-    //   so `f` observes `g`'s initial facts before `g` runs.
-    // Every level bucket is therefore free of internal dependencies and running
-    // level by level produces bit-for-bit identical results to serial `bottom_up`.
-    let levels: Vec<Vec<u32>> = if threads != Threads::ONE && n > 0 {
-        let mut place = vec![0u32; n as usize];
-        for (p, &f) in graph.bottom_up.iter().enumerate() {
-            place[f as usize] = p as u32;
-        }
-        let mut level = vec![0u32; n as usize];
-        let mut max_level = 0u32;
-        for (p, &f) in graph.bottom_up.iter().enumerate() {
-            let mut lv = level[f as usize];
-            for k in graph.callee_first[f as usize]..graph.callee_first[f.wrapping_add(1) as usize]
-            {
-                let g = graph.callees[k as usize];
-                if place[g as usize] < p as u32 {
-                    lv = lv.max(level[g as usize] + 1);
-                }
-            }
-            level[f as usize] = lv;
-            max_level = max_level.max(lv);
-            for k in graph.callee_first[f as usize]..graph.callee_first[f.wrapping_add(1) as usize]
-            {
-                let g = graph.callees[k as usize];
-                if place[g as usize] > p as u32 {
-                    level[g as usize] = level[g as usize].max(lv + 1);
-                }
-            }
-        }
-        let mut buckets = vec![Vec::new(); max_level as usize + 1];
-        for &f in &graph.bottom_up {
-            buckets[level[f as usize] as usize].push(f);
-        }
-        buckets
-    } else {
-        Vec::new()
-    };
+    let levels = partition_bottom_up_levels(&graph, threads);
     if extended {
-        for s in 0..program.symbols.len() as u32 {
-            let mask = builtin_unkept_mask(program, s);
-            if mask != 0 {
-                program.unkept_parameters[s as usize] = mask;
-                any = true;
-            }
-        }
-        for f in 0..n {
-            let s = graph.functions[f as usize];
-            let symbol = &program.symbols[s as usize];
-            if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
-                continue;
-            }
-            let body = program.functions[symbol.detail as usize]
-                .body
-                .get()
-                .expect("a call graph function has a body");
-            program.unkept_parameters[s as usize] = pointer_parameter_mask(body);
-        }
-        let mut queued = Vec::new();
-        vector::assign(&mut queued, n as usize, 0u8)?;
-        let mut visits = Vec::new();
-        vector::assign(&mut visits, n as usize, 0u8)?;
-        work.clear();
-        if !levels.is_empty() {
-            let mut changed = vec![false; n as usize];
-            for bucket in &levels {
-                let bucket_threads = threads.for_load(bucket.len(), LEVEL_LOAD);
-                let results = map_each(bucket_threads, bucket.len(), |idx| {
-                    let f = bucket[idx];
-                    let s = graph.functions[f as usize];
-                    let symbol = &program.symbols[s as usize];
-                    if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
-                        return Ok::<_, BadAlloc>(None);
-                    }
-                    let old = program.unkept_parameters[s as usize];
-                    if old == 0 {
-                        return Ok(None);
-                    }
-                    let body = program.functions[symbol.detail as usize]
-                        .body
-                        .get()
-                        .expect("a call graph function has a body");
-                    let updated = unkept_parameters(program, body, true)? & old;
-                    Ok((updated != old).then_some(updated))
-                })?;
-                for (&f, updated) in bucket.iter().zip(results) {
-                    if let Some(updated) = updated {
-                        let s = graph.functions[f as usize];
-                        program.unkept_parameters[s as usize] = updated;
-                        changed[f as usize] = true;
-                    }
-                }
-            }
-            // Queue callers in exact `bottom_up` order so the fixed-point loop
-            // visits the same sequence as a single thread.
-            for &f in &graph.bottom_up {
-                if !changed[f as usize] {
-                    continue;
-                }
-                for k in caller_first[f as usize]..caller_first[f.wrapping_add(1) as usize] {
-                    let caller = callers[k as usize];
-                    let cs = graph.functions[caller as usize];
-                    if queued[caller as usize] == 0
-                        && program.unkept_parameters[cs as usize] != 0
-                        && program.symbols[cs as usize].metadata.facts.flags & SF_REPLACEABLE.0 == 0
-                    {
-                        queued[caller as usize] = 1;
-                        vector::push(&mut work, caller)?;
-                    }
-                }
-            }
-        } else {
-            for &f in &graph.bottom_up {
-                let s = graph.functions[f as usize];
-                let symbol = &program.symbols[s as usize];
-                if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
-                    continue;
-                }
-                let old = program.unkept_parameters[s as usize];
-                if old == 0 {
-                    continue;
-                }
-                let body = program.functions[symbol.detail as usize]
-                    .body
-                    .get()
-                    .expect("a call graph function has a body");
-                let updated = unkept_parameters(program, body, true)? & old;
-                if updated != old {
-                    program.unkept_parameters[s as usize] = updated;
-                    for k in caller_first[f as usize]..caller_first[f.wrapping_add(1) as usize] {
-                        let caller = callers[k as usize];
-                        let cs = graph.functions[caller as usize];
-                        if queued[caller as usize] == 0
-                            && program.unkept_parameters[cs as usize] != 0
-                            && program.symbols[cs as usize].metadata.facts.flags & SF_REPLACEABLE.0
-                                == 0
-                        {
-                            queued[caller as usize] = 1;
-                            vector::push(&mut work, caller)?;
-                        }
-                    }
-                }
-            }
-        }
-        while let Some(f) = work.pop() {
-            queued[f as usize] = 0;
-            let s = graph.functions[f as usize];
-            let old = program.unkept_parameters[s as usize];
-            if old == 0 {
-                continue;
-            }
-            let symbol = &program.symbols[s as usize];
-            let body = program.functions[symbol.detail as usize]
-                .body
-                .get()
-                .expect("a call graph function has a body");
-            let mut updated = unkept_parameters(program, body, true)? & old;
-            if updated != old {
-                visits[f as usize] = visits[f as usize].saturating_add(1);
-                if visits[f as usize] >= 6 {
-                    updated = 0;
-                }
-                program.unkept_parameters[s as usize] = updated;
-                for k in caller_first[f as usize]..caller_first[f.wrapping_add(1) as usize] {
-                    let caller = callers[k as usize];
-                    let cs = graph.functions[caller as usize];
-                    if queued[caller as usize] == 0
-                        && program.unkept_parameters[cs as usize] != 0
-                        && program.symbols[cs as usize].metadata.facts.flags & SF_REPLACEABLE.0 == 0
-                    {
-                        queued[caller as usize] = 1;
-                        vector::push(&mut work, caller)?;
-                    }
-                }
-            }
-        }
+        any |= infer_extended_unkept_parameters(
+            program,
+            &graph,
+            &caller_first,
+            &callers,
+            &levels,
+            &mut work,
+            threads,
+        )?;
     }
-    if !levels.is_empty() {
-        for bucket in &levels {
-            let bucket_threads = threads.for_load(bucket.len(), LEVEL_LOAD);
-            let results = map_each(bucket_threads, bucket.len(), |idx| {
-                let f = bucket[idx];
-                let s = graph.functions[f as usize];
-                let symbol = &program.symbols[s as usize];
-                if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
-                    return Ok::<_, BadAlloc>((None, None));
-                }
-                let body = program.functions[symbol.detail as usize]
-                    .body
-                    .get()
-                    .expect("a call graph function has a body");
-                let unkept = if !extended {
-                    unkept_parameters(program, body, false)?
-                } else {
-                    program.unkept_parameters[s as usize]
-                };
-                let fw = if writes[f as usize] == 0 || graph.recursive[f as usize] != 0 {
-                    None
-                } else {
-                    let mut fw = bounded_writes(program, body)?;
-                    if fw.parameter == 0
-                        && symbol.metadata.facts.binding == SBM_INTERNAL
-                        && fw.bytes == exclusive_result_bytes(program, s)
-                        && unkept & 1 != 0
-                    {
-                        fw.initializes_result =
-                            super::copy_coalescing_cpp::initializes_result(body, fw.bytes);
-                    }
-                    Some(fw)
-                };
-                Ok((Some(unkept), fw))
-            })?;
-            for (&f, (unkept, fw)) in bucket.iter().zip(results) {
-                let s = graph.functions[f as usize];
-                if let Some(unkept) = unkept {
-                    if !extended {
-                        program.unkept_parameters[s as usize] = unkept;
-                    }
-                    any = any || unkept != 0;
-                }
-                if let Some(fw) = fw {
-                    any = any || fw.bytes != 0;
-                    program.function_writes[s as usize] = fw;
-                }
-            }
-        }
-    } else {
-        for &f in &graph.bottom_up {
-            let s = graph.functions[f as usize];
-            let symbol = &program.symbols[s as usize];
-            if symbol.metadata.facts.flags & SF_REPLACEABLE.0 != 0 {
-                continue;
-            }
-            // The body borrows the program's function table, beside the fact
-            // vectors stored below.
-            let body = program.functions[symbol.detail as usize]
-                .body
-                .get()
-                .expect("a call graph function has a body");
-            if !extended {
-                program.unkept_parameters[s as usize] = unkept_parameters(program, body, false)?;
-            }
-            any = any || program.unkept_parameters[s as usize] != 0;
-            if writes[f as usize] == 0 || graph.recursive[f as usize] != 0 {
-                continue;
-            }
-            let mut writes = bounded_writes(program, body)?;
-            if writes.parameter == 0
-                && symbol.metadata.facts.binding == SBM_INTERNAL
-                && writes.bytes == exclusive_result_bytes(program, s)
-                && program.unkept_parameters[s as usize] & 1 != 0
-            {
-                writes.initializes_result =
-                    super::copy_coalescing_cpp::initializes_result(body, writes.bytes);
-            }
-            program.function_writes[s as usize] = writes;
-            any = any || program.function_writes[s as usize].bytes != 0;
-        }
-    }
+    any |= infer_bounded_writes_and_unkept(program, &graph, &writes, &levels, extended, threads)?;
     Ok(any)
 }
 
