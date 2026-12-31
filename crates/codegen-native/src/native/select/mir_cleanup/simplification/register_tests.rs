@@ -792,3 +792,45 @@ fn drop_redundant_copies_invalidates_scratch_registers_across_non_simple_insts()
     assert_eq!(f.insts[5].opcode(), Op::Mov);
     assert_eq!(f.insts[6].opcode(), Op::Nop);
 }
+
+#[test]
+fn entry_counts_sees_tables_and_wide_comparisons() {
+    // ^0 ends in a table, ^1 in an indirect jump, ^2 in a wide comparison with
+    // two targets, and ^3 falls into ^4.
+    let mut f = Function::default();
+    // Entries of another table come first.
+    f.jump_targets = vec![1, 1, 1, 2, 3, 3, 4];
+    let mut table = mk(Op::JumpTable, TypeKind::Void, &[Operand::make_reg(RAX)]);
+    table.aux = 3;
+    table.aux2 = 3;
+    let mut indirect = mk(Op::IndirectJump, TypeKind::Void, &[Operand::make_reg(RAX)]);
+    indirect.aux = 5;
+    indirect.aux2 = 2;
+    let mut wide = mk(
+        Op::WideCmpBranch,
+        TypeKind::I64,
+        &[
+            Operand::make_reg(RDI),
+            Operand::make_reg(RSI),
+            Operand::make_label(1),
+        ],
+    );
+    wide.aux = 3;
+    f.insts = vec![table, indirect, wide];
+    f.insts.push(mk(Op::Nop, TypeKind::Void, &[]));
+    f.insts.push(mk(Op::Ret, TypeKind::Void, &[]));
+    for first in 0..5 {
+        f.blocks.push(Block {
+            name: kNoId,
+            edge_from: kNoId,
+            edge_to: kNoId,
+            first,
+            count: 1,
+            landing: false,
+            fallen_into: false,
+            r#loop: false,
+            counted: false,
+        });
+    }
+    assert_eq!(entry_counts(&f), [1, 1, 1, 4, 2]);
+}

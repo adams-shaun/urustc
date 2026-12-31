@@ -563,105 +563,67 @@ fn inst_blocks_lea_sink(mid: &Inst, reg: Reg, tmp: Reg) -> bool {
     reads_reg(mid, tmp) || (counted && tmp == RCX) || w == tmp || w == reg
 }
 
+/// How many ways lead into each block: branches, tables, falling through,
+/// exceptions and labels whose address is taken. The start of the function
+/// counts for its first block.
+fn entry_counts(function: &Function) -> Vec<u32> {
+    let n = function.blocks.len();
+    let mut counts = vec![0u32; n];
+    let mut enter = |target: u32| {
+        if let Some(count) = counts.get_mut(target as usize) {
+            *count += 1;
+        }
+    };
+    enter(0);
+    for (b, block) in function.blocks.iter().enumerate() {
+        if block.landing {
+            enter(b as u32);
+        }
+        let end = block.first.wrapping_add(block.count);
+        for inst in &function.insts[block.first as usize..end as usize] {
+            let labels = match opcode(inst) {
+                Op::Jcc | Op::Jmp => &inst.ops[..inst.nops.min(1) as usize],
+                Op::WideCmpBranch => {
+                    enter(inst.aux);
+                    &inst.ops[2..inst.nops.max(2) as usize]
+                }
+                Op::JumpTable | Op::IndirectJump => {
+                    for k in inst.aux..inst.aux.wrapping_add(inst.aux2) {
+                        if let Some(&target) = function.jump_targets.get(k as usize) {
+                            enter(target);
+                        }
+                    }
+                    &[]
+                }
+                Op::EhPush => &inst.ops[..inst.nops as usize],
+                _ => &[],
+            };
+            for op in labels {
+                if op.kind == OperandKind::Label {
+                    enter(op.symbol);
+                }
+            }
+        }
+        if block_falls_through(&function.insts, block) {
+            enter(b as u32 + 1);
+        }
+    }
+    for landing in &function.eh.landings {
+        enter(landing.pad);
+        enter(landing.select);
+    }
+    for label in &function.code_labels {
+        enter(label.block);
+    }
+    counts
+}
+
 fn sink_lea_steps_across_jcc(function: &mut Function, live_in: &[u32], held: u32) -> u32 {
     let n = function.blocks.len();
     if n < 2 || live_in.len() < n {
         return 0;
     }
-    let mut pred_count = vec![0u16; n];
-    pred_count[0] = 1;
-    for (b, block) in function.blocks.iter().enumerate() {
-        if block.landing {
-            pred_count[b] = pred_count[b].saturating_add(1);
-        }
-        let mut falls = true;
-        let end = block.first.wrapping_add(block.count);
-        for i in block.first..end {
-            let inst = &function.insts[i as usize];
-            match opcode(inst) {
-                Op::Nop => continue,
-                Op::Jcc => {
-                    if inst.nops >= 1
-                        && inst.ops[0].kind == OperandKind::Label
-                        && (inst.ops[0].symbol as usize) < n
-                    {
-                        let t = inst.ops[0].symbol as usize;
-                        pred_count[t] = pred_count[t].saturating_add(1);
-                    }
-                }
-                Op::Jmp => {
-                    if inst.nops >= 1
-                        && inst.ops[0].kind == OperandKind::Label
-                        && (inst.ops[0].symbol as usize) < n
-                    {
-                        let t = inst.ops[0].symbol as usize;
-                        pred_count[t] = pred_count[t].saturating_add(1);
-                    }
-                    falls = false;
-                }
-                Op::WideCmpBranch => {
-                    if inst.nops >= 3
-                        && inst.ops[2].kind == OperandKind::Label
-                        && (inst.ops[2].symbol as usize) < n
-                    {
-                        let t = inst.ops[2].symbol as usize;
-                        pred_count[t] = pred_count[t].saturating_add(1);
-                    }
-                    if (inst.aux as usize) < n {
-                        let t = inst.aux as usize;
-                        pred_count[t] = pred_count[t].saturating_add(1);
-                    }
-                    falls = false;
-                }
-                Op::JumpTable | Op::IndirectJump => {
-                    for k in inst.aux..inst.aux.wrapping_add(inst.aux2) {
-                        if let Some(&t) = function.jump_targets.get(k as usize)
-                            && (t as usize) < n
-                        {
-                            pred_count[t as usize] = pred_count[t as usize].saturating_add(1);
-                        }
-                    }
-                    falls = false;
-                }
-                Op::EhPush => {
-                    for op in &inst.ops[..inst.nops as usize] {
-                        if op.kind == OperandKind::Label && (op.symbol as usize) < n {
-                            let t = op.symbol as usize;
-                            pred_count[t] = pred_count[t].saturating_add(1);
-                        }
-                    }
-                }
-                Op::Ret
-                | Op::FRet
-                | Op::TailJump
-                | Op::Trap
-                | Op::Resume
-                | Op::Throw
-                | Op::Exit => {
-                    falls = false;
-                }
-                _ => {}
-            }
-        }
-        if falls && b + 1 < n {
-            pred_count[b + 1] = pred_count[b + 1].saturating_add(1);
-        }
-    }
-    for landing in &function.eh.landings {
-        if (landing.pad as usize) < n {
-            pred_count[landing.pad as usize] = pred_count[landing.pad as usize].saturating_add(1);
-        }
-        if (landing.select as usize) < n {
-            pred_count[landing.select as usize] =
-                pred_count[landing.select as usize].saturating_add(1);
-        }
-    }
-    for label in &function.code_labels {
-        if (label.block as usize) < n {
-            pred_count[label.block as usize] = pred_count[label.block as usize].saturating_add(1);
-        }
-    }
-
+    let pred_count = entry_counts(function);
     let split = function.cold_split_block;
     let mut changed = 0u32;
     let mut live_after_latch: Vec<u32> = Vec::new();
@@ -1729,46 +1691,7 @@ fn narrow_high_word_loads(function: &mut Function) -> u32 {
 fn eliminate_redundant_cross_block_moves(function: &mut Function) -> u32 {
     const NO_EQ: u8 = 0xff;
     let count = function.blocks.len();
-    let mut pred_count = Vec::new();
-    if vector::resize(&mut pred_count, count, 0u16).is_err() {
-        return 0;
-    }
-    pred_count[0] = 1;
-    for landing in &function.eh.landings {
-        for target in [landing.pad, landing.select] {
-            if target != kNoId && (target as usize) < count {
-                pred_count[target as usize] = pred_count[target as usize].saturating_add(2);
-            }
-        }
-    }
-    for b in 0..count {
-        let block = &function.blocks[b];
-        let end = block.first.wrapping_add(block.count);
-        for i in block.first..end {
-            let inst = &function.insts[i as usize];
-            match opcode(inst) {
-                Op::Jcc | Op::Jmp if inst.ops[0].kind == OperandKind::Label => {
-                    let t = inst.ops[0].symbol as usize;
-                    if t < count {
-                        pred_count[t] = pred_count[t].saturating_add(1);
-                    }
-                }
-                Op::JumpTable => {
-                    let first = inst.ops[1].imm as usize;
-                    let n = inst.aux as usize;
-                    for &t in &function.jump_targets[first..first + n] {
-                        if (t as usize) < count {
-                            pred_count[t as usize] = pred_count[t as usize].saturating_add(1);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        if block_falls_through(&function.insts, block) && b + 1 < count {
-            pred_count[b + 1] = pred_count[b + 1].saturating_add(1);
-        }
-    }
+    let pred_count = entry_counts(function);
     let mut in_eq = Vec::new();
     if vector::resize(&mut in_eq, count, [NO_EQ; 16]).is_err() {
         return 0;
