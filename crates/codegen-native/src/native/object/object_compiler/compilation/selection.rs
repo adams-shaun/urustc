@@ -109,6 +109,92 @@ struct Selected {
 }
 
 impl ObjectCompiler<'_> {
+    /// Whether cold-block splitting and `.rodata` jump tables are permitted for `symbol`.
+    pub(super) fn can_split_cold(&self, p: &Program, symbol: u32) -> bool {
+        self.cold_sections_
+            && !target_model_h::is_i386(self.image_.target)
+            && !self.kernel_model_
+            && !self.assembly_text_
+            && !self.comdat_definition(p, symbol)
+            && p.symbols[symbol as usize].metadata.section == 0
+    }
+
+    pub(super) fn place_rodata_tables(&mut self, out: &mut ObjectFile) -> Result<(), Error> {
+        let count = self.image_.rodata_tables().len();
+        if count == 0 {
+            return Ok(());
+        }
+        let mut last_owner = kNoId;
+        let mut current_sec = 0u32;
+        for i in 0..count {
+            let table = self.image_.rodata_tables()[i];
+            if (table.owner as usize) < self.pruned_.len()
+                && self.pruned_[table.owner as usize] != 0
+            {
+                continue;
+            }
+            let sec_idx = if self.function_sections_ {
+                if table.owner != last_owner || current_sec == 0 {
+                    last_owner = table.owner;
+                    current_sec = Self::separate_section(
+                        out,
+                        c".rodata",
+                        SectionKind::Rodata,
+                        &mut self.section_names_[SectionKind::Rodata as usize],
+                    )?;
+                }
+                current_sec
+            } else {
+                self.shared_section(out, c".rodata", SectionKind::Rodata)?
+            };
+            let section = &mut out.sections[sec_idx as usize];
+            section.align = section.align.max(4);
+            let offset = align_up(section.size, 4);
+            let end = offset.wrapping_add(u64::from(table.count) * 4);
+            vector::resize(&mut section.bytes, end as usize, 0)?;
+            section.size = end;
+            let slot = self.slot(table.symbol);
+            self.placement_[slot as usize] = Placement {
+                section: sec_idx,
+                offset,
+                size: 0,
+            };
+        }
+        Ok(())
+    }
+
+    pub(super) fn add_rodata_table_relocations(
+        &mut self,
+        p: &Program,
+        out: &mut ObjectFile,
+    ) -> Result<(), Error> {
+        let table_count = self.image_.rodata_tables().len();
+        for i in 0..table_count {
+            let table = self.image_.rodata_tables()[i];
+            if (table.owner as usize) < self.pruned_.len()
+                && self.pruned_[table.owner as usize] != 0
+            {
+                continue;
+            }
+            let place = self.placement_[self.slot(table.symbol) as usize];
+            for k in 0..table.count {
+                let fixup =
+                    self.image_.rodata_pc32_fixups()[table.first_fixup.wrapping_add(k) as usize];
+                let symbol = self.object_symbol(p, out, fixup.target)?;
+                vector::push(
+                    &mut out.sections[place.section as usize].relocations,
+                    object::Relocation {
+                        offset: place.offset.wrapping_add(fixup.rodata_offset),
+                        r#type: object::R_X86_64_PC32,
+                        symbol,
+                        addend: fixup.addend,
+                    },
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     /// Rewrites a function for its target just before selection. Only this
     /// step of a function's compilation changes the program.
     pub(super) fn legalize(&mut self, program: &mut Program, symbol: u32) -> Result<(), Error> {
@@ -160,11 +246,6 @@ impl ObjectCompiler<'_> {
             crate::compat::cpp_try!(self.legalize(program, symbol));
         }
         let p: &Program = program;
-        let can_split_base = self.cold_sections_
-            && !target_model_h::is_i386(self.image_.target)
-            && !self.kernel_model_
-            && !self.function_sections_
-            && !self.assembly_text_;
         let mut pending = Vec::with_capacity(symbols.len());
         let mut weights = Vec::with_capacity(symbols.len());
         for symbol in symbols {
@@ -174,9 +255,7 @@ impl ObjectCompiler<'_> {
             } else {
                 None
             };
-            let split_cold = can_split_base
-                && !self.comdat_definition(p, symbol)
-                && p.symbols[symbol as usize].metadata.section == 0;
+            let split_cold = self.can_split_cold(p, symbol);
             let detail = p.symbols[symbol as usize].detail as usize;
             let insts = p.functions[detail]
                 .body
@@ -394,5 +473,428 @@ impl ObjectCompiler<'_> {
             let body = p.functions[record.detail as usize].body.get();
             Some((symbol, body.expect("a definition to emit has a body")))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use urc_lowir::lowir_text_reader_cpp::read_program_text;
+
+    fn compile_linux_o3(source: &str, function_sections: bool) -> ObjectFile {
+        let mut program = Program::new().unwrap();
+        let mut error = ByteString::new();
+        let text = ByteString::from_bytes(source.as_bytes()).unwrap();
+        let name = ByteString::from_bytes(b"section_opt_test.lowir").unwrap();
+        assert!(
+            matches!(
+                read_program_text(&mut program, &text, &name, &mut error),
+                Ok(true)
+            ),
+            "{}",
+            String::from_utf8_lossy(error.as_bytes())
+        );
+        program.target = Target::Linux;
+        let mut out = ObjectFile::new().unwrap();
+        let ok = compile_object(
+            &mut program,
+            &mut out,
+            &mut error,
+            None,
+            (EhModel::Host, 3, true),
+            (Target::Linux, true, function_sections),
+            X86CodeOptions::default(),
+        )
+        .unwrap();
+        assert!(ok, "{}", String::from_utf8_lossy(error.as_bytes()));
+        out
+    }
+
+    fn sec_name(out: &ObjectFile, idx: usize) -> &[u8] {
+        CStr::from_bytes_until_nul(&out.strings[out.sections[idx].name as usize..])
+            .unwrap()
+            .to_bytes()
+    }
+
+    fn switch_fn(name: &str, bias: i64, panic_code: i32) -> String {
+        format!(
+            "function @{name}(%op : u32, %x : i64) -> i64 [no_inline=yes] {{
+  block ^entry:
+    %b = call i64 @work(%x)
+    switch %op, ^cold_panic, 0:^c0, 1:^c1, 2:^c2, 3:^c3, 4:^c4, 5:^c5, 6:^c6, 7:^c7
+  block ^c0:
+    %r0 = binary add i64 %b, {}
+    return i64 %r0
+  block ^c1:
+    %r1 = binary sub i64 %b, {}
+    return i64 %r1
+  block ^c2:
+    %r2 = binary mul i64 %b, 3
+    return i64 %r2
+  block ^c3:
+    %r3 = binary xor i64 %b, 29
+    return i64 %r3
+  block ^c4:
+    %r4 = binary shl i64 %b, 2
+    return i64 %r4
+  block ^c5:
+    %r5 = binary ushr i64 %b, 1
+    return i64 %r5
+  block ^c6:
+    %r6 = binary or i64 %b, 7
+    return i64 %r6
+  block ^c7:
+    %r7 = binary and i64 %b, 255
+    return i64 %r7
+  block ^cold_panic:
+    call void @panic_cold({panic_code})
+    unreachable
+}}\n",
+            bias + 11,
+            bias + 13,
+        )
+    }
+
+    #[test]
+    fn function_sections_emit_per_fn_rodata_jump_tables_split_cold_and_preserve_eh_lsda() {
+        let mut source = String::from(
+            "declare function @panic_cold(%code : i32) -> void [return=noreturn]\n\
+             declare function @work(%x : i64) -> i64\n\
+             declare function @may_throw(%x : i64) -> i64\n\
+             declare function @cleanup(%x : i64) -> void [unwind=no]\n",
+        );
+        source.push_str(&switch_fn("dispatch_a", 0, 1));
+        source.push_str(&switch_fn("dispatch_b", 100, 2));
+        source.push_str(
+            r#"
+function @eh_dispatch(%op : u32, %x : i64) -> i64 [no_inline=yes] {
+  block ^entry:
+    eh_cleanup ^clean
+    %b = call i64 @may_throw(%x)
+    eh_end
+    switch %op, ^def, 0:^c0, 1:^c1, 2:^c2, 3:^c3, 4:^c4, 5:^c5, 6:^c6, 7:^c7
+  block ^c0:
+    %r0 = binary add i64 %b, 1
+    return i64 %r0
+  block ^c1:
+    %r1 = binary sub i64 %b, 2
+    return i64 %r1
+  block ^c2:
+    %r2 = binary mul i64 %b, 7
+    return i64 %r2
+  block ^c3:
+    %r3 = binary xor i64 %b, 9
+    return i64 %r3
+  block ^c4:
+    %r4 = binary shl i64 %b, 1
+    return i64 %r4
+  block ^c5:
+    %r5 = binary ushr i64 %b, 4
+    return i64 %r5
+  block ^c6:
+    %r6 = binary or i64 %b, 3
+    return i64 %r6
+  block ^c7:
+    %r7 = binary and i64 %b, 63
+    return i64 %r7
+  block ^def:
+    return i64 %b
+  block ^clean:
+    call void @cleanup(%x)
+    resume
+}
+
+function @pruned_internal(%op : u32, %x : i64) -> i64 [binding=internal, no_inline=yes] {
+  block ^entry:
+    switch %op, ^cold_panic, 0:^c0, 1:^c1, 2:^c2, 3:^c3, 4:^c4, 5:^c5, 6:^c6, 7:^c7
+  block ^c0:
+    return i64 10
+  block ^c1:
+    return i64 20
+  block ^c2:
+    return i64 30
+  block ^c3:
+    return i64 40
+  block ^c4:
+    return i64 50
+  block ^c5:
+    return i64 60
+  block ^c6:
+    return i64 70
+  block ^c7:
+    return i64 80
+  block ^cold_panic:
+    call void @panic_cold(9)
+    unreachable
+}
+"#,
+        );
+        let out = compile_linux_o3(&source, true);
+        let find_fn_sec = |want: &[u8]| -> u32 {
+            out.symbols
+                .iter()
+                .find(|s| {
+                    CStr::from_bytes_until_nul(&out.strings[s.name as usize..])
+                        .unwrap()
+                        .to_bytes()
+                        == want
+                })
+                .expect("function symbol missing")
+                .section
+        };
+        let sec_a = find_fn_sec(b"dispatch_a");
+        let sec_b = find_fn_sec(b"dispatch_b");
+        let sec_eh = find_fn_sec(b"eh_dispatch");
+        assert!(sec_a != sec_b && sec_a != sec_eh && sec_b != sec_eh);
+
+        // 3 live hot .text sections (pruned_internal dropped) and 2 separate .text.unlikely sections.
+        let text_secs: Vec<u32> = (1..out.sections.len())
+            .filter(|&i| sec_name(&out, i) == b".text")
+            .map(|i| i as u32)
+            .collect();
+        let unlikely_secs: Vec<u32> = (1..out.sections.len())
+            .filter(|&i| sec_name(&out, i) == b".text.unlikely")
+            .map(|i| i as u32)
+            .collect();
+        assert_eq!(text_secs.len(), 3, "expected 3 per-function .text sections");
+        assert_eq!(
+            unlikely_secs.len(),
+            2,
+            "expected dispatch_a and dispatch_b to split into separate .text.unlikely sections while eh_dispatch stays unsplit"
+        );
+
+        // Each live switch function owns its own separate .rodata jump-table section (no inline 0xcc padding in .text, GC-isolated).
+        let jt_secs: Vec<u32> = (1..out.sections.len())
+            .filter(|&i| sec_name(&out, i) == b".rodata")
+            .map(|i| i as u32)
+            .collect();
+        assert_eq!(
+            jt_secs.len(),
+            3,
+            "expected 3 separate .rodata jump-table sections (pruned_internal omitted)"
+        );
+        for &jt in &jt_secs {
+            let sec = &out.sections[jt as usize];
+            assert_eq!(sec.size, 32);
+            assert!(sec.align >= 4);
+            assert_eq!(sec.relocations.len(), 8);
+            assert!(
+                sec.relocations
+                    .iter()
+                    .all(|r| r.r#type == object::R_X86_64_PC32)
+            );
+        }
+        // Verify each function's .text references a distinct .rodata jump-table section.
+        let referenced_rodata = |text_idx: u32| -> u32 {
+            out.sections[text_idx as usize]
+                .relocations
+                .iter()
+                .map(|r| out.symbols[r.symbol as usize].section)
+                .find(|s| jt_secs.contains(s))
+                .expect("expected relocation to .rodata jump table")
+        };
+        let jt_a = referenced_rodata(sec_a);
+        let jt_b = referenced_rodata(sec_b);
+        let jt_eh = referenced_rodata(sec_eh);
+        assert!(jt_a != jt_b && jt_a != jt_eh && jt_b != jt_eh);
+        // Verify jt_a only points back into dispatch_a's sections (never dispatch_b or eh_dispatch).
+        for rel in &out.sections[jt_a as usize].relocations {
+            let target_sec = out.symbols[rel.symbol as usize].section;
+            assert!(target_sec == sec_a || unlikely_secs.contains(&target_sec));
+            assert!(target_sec != sec_b && target_sec != sec_eh);
+        }
+
+        // Ordered LSDA for eh_dispatch links to sec_eh via SHF_LINK_ORDER, and all 5 code ranges have FDEs with addend 0.
+        let lsda_idx = (1..out.sections.len())
+            .find(|&i| sec_name(&out, i) == b".gcc_except_table.urc.ordered")
+            .expect("ordered LSDA section missing");
+        assert_eq!(out.sections[lsda_idx].link_order, sec_eh);
+        let eh_frame_idx = (1..out.sections.len())
+            .find(|&i| sec_name(&out, i) == b".eh_frame")
+            .expect(".eh_frame missing");
+        let fde_pcs: Vec<(u32, i64)> = out.sections[eh_frame_idx]
+            .relocations
+            .iter()
+            .filter(|r| {
+                r.r#type == object::R_X86_64_PC32
+                    && out.symbols[r.symbol as usize].r#type == SymbolType::Section
+            })
+            .map(|r| (out.symbols[r.symbol as usize].section, r.addend))
+            .collect();
+        for &code_sec in text_secs.iter().chain(unlikely_secs.iter()) {
+            assert!(
+                fde_pcs.contains(&(code_sec, 0)),
+                "expected FDE with addend 0 for section {code_sec}, got {fde_pcs:?}"
+            );
+        }
+        let mut elf_bytes = Vec::new();
+        crate::elf_object_h::encode_elf_object(&out, &mut elf_bytes).unwrap();
+        assert!(elf_bytes.starts_with(b"\x7fELF"));
+    }
+
+    #[test]
+    fn o3_aligns_hot_uncounted_loops_to_32b_window_in_nonleaf_and_eh_functions() {
+        let source = r#"
+declare function @prepare(%x : i64) -> i64
+declare function @cleanup(%x : i64) -> void [unwind=no]
+declare function @step_hook(%i : i64) -> void
+
+function @nonleaf_hot_scan(%p : ptr, %n : i64, %stop : u8) -> i64 [no_inline=yes] {
+  block ^entry:
+    %bound = call i64 @prepare(%n)
+    %empty = cmp eq i64 %bound, 0
+    branch %empty, ^miss, ^scan
+  block ^scan:
+    %i = phi i64 [^entry: 0, ^latch: %next]
+    %q = index u8 %p, %i
+    %c = load u8 %q
+    %hit = cmp eq u8 %c, %stop
+    branch %hit, ^found, ^latch
+  block ^latch:
+    %next = binary add i64 %i, 1
+    %more = cmp ult i64 %next, %bound
+    branch %more, ^scan, ^miss
+  block ^found:
+    return i64 %i
+  block ^miss:
+    return i64 -1
+}
+
+function @nonleaf_padded_scan(%p : ptr, %n : i64, %stop : u8) -> i64 [no_inline=yes] {
+  block ^entry:
+    %raw = call i64 @prepare(%n)
+    %bound = binary and i64 %raw, 65535
+    %empty = cmp eq i64 %bound, 0
+    branch %empty, ^miss, ^scan
+  block ^scan:
+    %i = phi i64 [^entry: 0, ^latch: %next]
+    %q = index u8 %p, %i
+    %c = load u8 %q
+    %hit = cmp eq u8 %c, %stop
+    branch %hit, ^found, ^latch
+  block ^latch:
+    %next = binary add i64 %i, 1
+    %more = cmp ult i64 %next, %bound
+    branch %more, ^scan, ^miss
+  block ^found:
+    return i64 %i
+  block ^miss:
+    return i64 -1
+}
+
+function @eh_hot_scan(%p : ptr, %n : i64, %stop : u8) -> i64 [no_inline=yes] {
+  block ^entry:
+    eh_cleanup ^clean
+    %bound = call i64 @prepare(%n)
+    eh_end
+    %empty = cmp eq i64 %bound, 0
+    branch %empty, ^miss, ^scan
+  block ^scan:
+    %i = phi i64 [^entry: 0, ^latch: %next]
+    %q = index u8 %p, %i
+    %c = load u8 %q
+    %hit = cmp eq u8 %c, %stop
+    branch %hit, ^found, ^latch
+  block ^latch:
+    %next = binary add i64 %i, 1
+    %more = cmp ult i64 %next, %bound
+    branch %more, ^scan, ^miss
+  block ^found:
+    return i64 %i
+  block ^miss:
+    return i64 -1
+  block ^clean:
+    call void @cleanup(%n)
+    resume
+}
+
+function @call_in_loop_scan(%p : ptr, %n : i64, %stop : u8) -> i64 [no_inline=yes] {
+  block ^entry:
+    %empty = cmp eq i64 %n, 0
+    branch %empty, ^miss, ^scan
+  block ^scan:
+    %i = phi i64 [^entry: 0, ^latch: %next]
+    %q = index u8 %p, %i
+    %c = load u8 %q
+    %hit = cmp eq u8 %c, %stop
+    branch %hit, ^found, ^latch
+  block ^latch:
+    call void @step_hook(%i)
+    %next = binary add i64 %i, 1
+    %more = cmp ult i64 %next, %n
+    branch %more, ^scan, ^miss
+  block ^found:
+    return i64 %i
+  block ^miss:
+    return i64 -1
+}
+"#;
+        let out = compile_linux_o3(source, true);
+        let fn_section = |want: &[u8]| -> &object::Section {
+            let sym = out
+                .symbols
+                .iter()
+                .find(|s| {
+                    CStr::from_bytes_until_nul(&out.strings[s.name as usize..])
+                        .unwrap()
+                        .to_bytes()
+                        == want
+                })
+                .expect("function symbol missing");
+            &out.sections[sym.section as usize]
+        };
+
+        // Both non-leaf and unwindable functions with hot call-free uncounted loops receive 32B fetch-window alignment (not 16, not 64).
+        let nonleaf_sec = fn_section(b"nonleaf_hot_scan");
+        let padded_sec = fn_section(b"nonleaf_padded_scan");
+        let eh_sec = fn_section(b"eh_hot_scan");
+        let call_loop_sec = fn_section(b"call_in_loop_scan");
+        assert_eq!(
+            nonleaf_sec.align, 32,
+            "expected 32B fetch-window alignment for hot uncounted loop in non-leaf function"
+        );
+        assert_eq!(
+            padded_sec.align, 32,
+            "expected 32B fetch-window alignment for boundary-straddling loop in non-leaf function"
+        );
+        assert_eq!(
+            eh_sec.align, 32,
+            "expected 32B fetch-window alignment for hot uncounted loop in unwindable EH function"
+        );
+        assert_eq!(
+            call_loop_sec.align, 16,
+            "loop containing a hot call must not receive 32B fetch-window alignment"
+        );
+
+        // Verify each backward short conditional branch (`jcc rel8` = 0x70..=0x7f <neg_rel8>) and its loop head fit inside one 32B fetch window.
+        for (label, bytes) in [
+            ("nonleaf_hot_scan", &nonleaf_sec.bytes),
+            ("nonleaf_padded_scan", &padded_sec.bytes),
+            ("eh_hot_scan", &eh_sec.bytes),
+        ] {
+            let call_end = bytes
+                .windows(5)
+                .position(|w| w == [0xe8, 0, 0, 0, 0])
+                .expect("call prepare")
+                + 5;
+            let latch = (call_end..bytes.len().saturating_sub(1))
+                .find(|&pos| {
+                    (0x70..=0x7f).contains(&bytes[pos])
+                        && (-30..=-4).contains(&(bytes[pos + 1] as i8))
+                })
+                .unwrap_or_else(|| panic!("missing short jcc back-edge in {label}: {bytes:02x?}"));
+            let disp = i64::from(bytes[latch + 1] as i8);
+            let head = ((latch + 2) as i64 + disp) as usize;
+            let end = latch + 2;
+            assert!(
+                head >= call_end && end - head <= 32,
+                "unexpected back-edge [{head}..{end}) in {label}"
+            );
+            assert_eq!(
+                head / 32,
+                (end - 1) / 32,
+                "{label} loop [{head}..{end}) crosses 32B fetch window boundary"
+            );
+        }
     }
 }

@@ -710,15 +710,24 @@ impl<'q> Emitting<'q> {
                         let block_start = blks.slice(&self.emitter_.block_start_);
                         let mut loop_counted = hds.slice_mut(&mut self.emitter_.loop_counted_);
                         let mut loop_limit = hds.slice_mut(&mut self.emitter_.loop_limit_);
-                        let leaf_uncounted = !function.o3_layout
+                        let hot_end = if function.cold_split_block != kNoId
+                            && (function.cold_split_block as usize) <= blks.len()
+                        {
+                            function.cold_split_block
+                        } else {
+                            blks.len_u32()
+                        };
+                        let hot_leaf = !function.o3_layout
                             || (function.eh.landings.is_empty()
-                                && !function
-                                    .insts
-                                    .iter()
-                                    .any(|i| matches!(i.opcode(), Op::Call | Op::TailJump)));
-                        let allow_uncounted = function.placement_valid
-                            && function.code_labels.is_empty()
-                            && leaf_uncounted;
+                                && !blks.range(0, hot_end).any(|b| {
+                                    let blk = &f_blocks[b];
+                                    let first = blk.first as usize;
+                                    function.insts[first..first.wrapping_add(blk.count as usize)]
+                                        .iter()
+                                        .any(|i| matches!(i.opcode(), Op::Call | Op::TailJump))
+                                }));
+                        let allow_uncounted =
+                            function.placement_valid && function.code_labels.is_empty();
                         let block_limit =
                             if self.emitter_.split_active_ && !self.emitter_.split_cold_pass_ {
                                 self.emitter_.split_block_
@@ -740,9 +749,14 @@ impl<'q> Emitting<'q> {
                                 && loop_heads[h] == start
                             {
                                 loop_counted[h] |= u8::from(block.counted);
-                                if block.counted || allow_uncounted {
-                                    loop_limit[h] = kWindowLoop as u8;
-                                }
+                                let limit = if block.counted || (allow_uncounted && hot_leaf) {
+                                    kWindowLoop as u8
+                                } else if allow_uncounted {
+                                    kWindowBytes as u8
+                                } else {
+                                    0
+                                };
+                                loop_limit[h] = loop_limit[h].max(limit);
                             }
                         }
                     }
@@ -2029,20 +2043,15 @@ impl<'q> Emitting<'q> {
             let owner = function.symbol;
             for t_idx in 0..self.emitter_.rodata_tables_.len() {
                 let pending = self.emitter_.rodata_tables_[t_idx];
-                let table_off = {
-                    let rodata = &mut self.image().rodata_;
-                    while !rodata.len().is_multiple_of(4) {
-                        crate::compat::cpp_try!(vector::push(rodata, 0));
-                    }
-                    let off = rodata.len() as u64;
-                    let new_len = rodata.len() + (pending.count as usize) * 4;
-                    crate::compat::cpp_try!(vector::resize(rodata, new_len, 0));
-                    off
-                };
-                crate::compat::cpp_try!(self.image().define(
-                    pending.label,
-                    Section::Rodata,
-                    table_off,
+                let first_fixup = self.image_ref().rodata_pc32_fixups().len() as u32;
+                crate::compat::cpp_try!(self.image().define(pending.label, Section::JumpTable, 0,));
+                crate::compat::cpp_try!(self.image().add_rodata_jump_table(
+                    crate::image_h::RodataJumpTable {
+                        symbol: pending.label,
+                        owner,
+                        first_fixup,
+                        count: pending.count,
+                    },
                 ));
                 let start = pending.first as usize;
                 let end = start.wrapping_add(pending.count as usize);
@@ -2061,7 +2070,7 @@ impl<'q> Emitting<'q> {
                     };
                     crate::compat::cpp_try!(self.image().add_rodata_pc32_fixup(
                         crate::image_h::RodataPc32Fixup {
-                            rodata_offset: table_off.wrapping_add((k as u64) * 4),
+                            rodata_offset: (k as u64) * 4,
                             target: target_sym,
                             addend: (blk_off as i64).wrapping_add((k as i64) * 4),
                             owner,

@@ -12,6 +12,7 @@ impl Section {
     pub const Rodata: Self = Self(2);
     pub const Data: Self = Self(3);
     pub const Bss: Self = Self(4);
+    pub const JumpTable: Self = Self(5);
 }
 
 #[repr(C)]
@@ -51,14 +52,23 @@ pub struct RodataPc32Fixup {
     pub owner: u32,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct RodataJumpTable {
+    pub symbol: u32,
+    pub owner: u32,
+    pub first_fixup: u32,
+    pub count: u32,
+}
+
 #[derive(Default)]
 pub struct MiniOutput {
     pub symbol: u32,
     pub sym_info: ImageSymbol,
     pub text: Vec<u8>,
-    pub rodata: Vec<u8>,
     pub locals: Vec<ImageSymbol>,
     pub code_fixups: Vec<CodeFixup>,
+    pub rodata_tables: Vec<RodataJumpTable>,
     pub rodata_pc32_fixups: Vec<RodataPc32Fixup>,
     pub const_bytes: Vec<u8>,
     pub local_consts: Vec<(u32, u32, u32)>,
@@ -75,6 +85,7 @@ pub struct Image {
     pub(crate) undefined_: ImageSymbol,
     pub(crate) code_fixups_: Vec<CodeFixup>,
     pub(crate) data_fixups_: Vec<DataFixup>,
+    pub(crate) rodata_tables_: Vec<RodataJumpTable>,
     pub(crate) rodata_pc32_fixups_: Vec<RodataPc32Fixup>,
     pub(crate) constants_: UnorderedMap<PathKey, u32>,
     pub(crate) text_address_: u64,
@@ -133,6 +144,9 @@ impl Image {
     pub fn data_fixups(&self) -> &Vec<DataFixup> {
         &self.data_fixups_
     }
+    pub fn rodata_tables(&self) -> &[RodataJumpTable] {
+        &self.rodata_tables_
+    }
     pub fn rodata_pc32_fixups(&self) -> &[RodataPc32Fixup] {
         &self.rodata_pc32_fixups_
     }
@@ -149,6 +163,7 @@ impl Drop for Image {
         drop(std::mem::take(&mut self.mini_const_bytes_));
         drop(std::mem::replace(&mut self.constants_, UnorderedMap::new()));
         drop(std::mem::take(&mut self.rodata_pc32_fixups_));
+        drop(std::mem::take(&mut self.rodata_tables_));
         drop(std::mem::take(&mut self.data_fixups_));
         drop(std::mem::take(&mut self.code_fixups_));
         drop(std::mem::take(&mut self.locals_));

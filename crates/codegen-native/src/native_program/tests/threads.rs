@@ -178,7 +178,8 @@ fn an_object_is_the_same_whatever_the_number_of_threads() {
 #[test]
 fn large_frame_copies_and_switches_are_deterministic_across_threads() {
     use std::fmt::Write;
-    let mut text = String::new();
+    let mut text =
+        String::from("declare function @cold_abort(%k : i64) -> void [return=noreturn]\n");
     for k in 0..24usize {
         writeln!(
             text,
@@ -206,23 +207,34 @@ fn large_frame_copies_and_switches_are_deterministic_across_threads() {
             )
             .unwrap();
         }
-        writeln!(text, "  block ^def:\n    return i64 {k}\n}}").unwrap();
+        writeln!(
+            text,
+            "  block ^def:\n    call void @cold_abort({k})\n    unreachable\n}}"
+        )
+        .unwrap();
     }
-    for level in [1, 3] {
-        let object = |count| {
-            let program = parse(text.as_bytes());
-            compile_object_on_threads(
-                program,
-                level,
-                true,
-                SectionOptions::default(),
-                Threads::exactly(count),
-            )
-            .unwrap()
-        };
-        let one = object(1);
-        for count in [2, 8] {
-            assert!(object(count) == one, "level {level}, {count} threads");
+    for sections in [
+        SectionOptions::default(),
+        SectionOptions {
+            function_sections: true,
+            data_sections: true,
+        },
+    ] {
+        for level in [1, 3] {
+            let object = |count| {
+                let mut program = parse(text.as_bytes());
+                program.target = target_h::Target::Linux;
+                compile_object_on_threads(program, level, true, sections, Threads::exactly(count))
+                    .unwrap()
+            };
+            let one = object(1);
+            for count in [2, 8] {
+                assert!(
+                    object(count) == one,
+                    "level {level}, fn_sec={}, {count} threads",
+                    sections.function_sections
+                );
+            }
         }
     }
 }

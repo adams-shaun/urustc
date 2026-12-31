@@ -3,7 +3,9 @@ use crate::compat::byte_string::{ByteString, StringError};
 use crate::compat::hash_map::UnorderedMap;
 use crate::compat::{BadAlloc, vector};
 use crate::executable_file_h::{layout_executable, write_executable_file};
-use crate::image_h::{DataFixup, Image, ImageSymbol, MiniOutput, RodataPc32Fixup, Section};
+use crate::image_h::{
+    DataFixup, Image, ImageSymbol, MiniOutput, RodataJumpTable, RodataPc32Fixup, Section,
+};
 use crate::target_h::Target;
 
 fn align_up(value: u64, align: u64) -> u64 {
@@ -35,6 +37,7 @@ impl Image {
             undefined_: ImageSymbol::default(),
             code_fixups_: Vec::new(),
             data_fixups_: Vec::new(),
+            rodata_tables_: Vec::new(),
             rodata_pc32_fixups_: Vec::new(),
             constants_: UnorderedMap::new(),
             text_address_: 0,
@@ -65,6 +68,7 @@ impl Image {
         self.locals_.clear();
         self.code_fixups_.clear();
         self.data_fixups_.clear();
+        self.rodata_tables_.clear();
         self.rodata_pc32_fixups_.clear();
         if !self.mini_const_bytes_.is_empty() {
             self.constants_ = UnorderedMap::new();
@@ -188,9 +192,9 @@ impl Image {
         out.symbol = self.mini_symbol_;
         out.sym_info = self.mini_sym_info_;
         std::mem::swap(&mut self.text_, &mut out.text);
-        std::mem::swap(&mut self.rodata_, &mut out.rodata);
         std::mem::swap(&mut self.locals_, &mut out.locals);
         std::mem::swap(&mut self.code_fixups_, &mut out.code_fixups);
+        std::mem::swap(&mut self.rodata_tables_, &mut out.rodata_tables);
         std::mem::swap(&mut self.rodata_pc32_fixups_, &mut out.rodata_pc32_fixups);
         std::mem::swap(&mut self.mini_const_bytes_, &mut out.const_bytes);
         std::mem::swap(&mut self.mini_local_consts_, &mut out.local_consts);
@@ -253,24 +257,23 @@ impl Image {
             }
             s
         };
-        if !mini.rodata.is_empty() {
-            while !self.rodata_.len().is_multiple_of(4) {
-                crate::compat::cpp_try!(vector::push(&mut self.rodata_, 0));
-            }
-            let rodata_base = self.rodata_.len() as u64;
-            crate::compat::cpp_try!(vector::insert_copy(&mut self.rodata_, &mini.rodata));
+        if !mini.rodata_tables.is_empty() {
             for i in 0..mini.locals.len() {
-                if mini.local_consts[i].1 == 0 && mini.locals[i].section == Section::Rodata {
-                    crate::compat::cpp_try!(self.define(
-                        remap[i],
-                        Section::Rodata,
-                        rodata_base.wrapping_add(mini.locals[i].offset),
-                    ));
+                if mini.local_consts[i].1 == 0 && mini.locals[i].section == Section::JumpTable {
+                    crate::compat::cpp_try!(self.define(remap[i], Section::JumpTable, 0));
                 }
+            }
+            let fixup_base = self.rodata_pc32_fixups_.len() as u32;
+            for table in &mini.rodata_tables {
+                crate::compat::cpp_try!(self.add_rodata_jump_table(RodataJumpTable {
+                    symbol: map_sym(table.symbol),
+                    owner: table.owner,
+                    first_fixup: fixup_base.wrapping_add(table.first_fixup),
+                    count: table.count,
+                }));
             }
             for fixup in &mini.rodata_pc32_fixups {
                 let mut f = *fixup;
-                f.rodata_offset = f.rodata_offset.wrapping_add(rodata_base);
                 f.target = map_sym(f.target);
                 crate::compat::cpp_try!(self.add_rodata_pc32_fixup(f));
             }
@@ -307,6 +310,10 @@ impl Image {
             addend,
         };
         vector::push(&mut self.data_fixups_, fixup)
+    }
+
+    pub fn add_rodata_jump_table(&mut self, table: RodataJumpTable) -> Result<(), BadAlloc> {
+        vector::push(&mut self.rodata_tables_, table)
     }
 
     pub fn add_rodata_pc32_fixup(&mut self, fixup: RodataPc32Fixup) -> Result<(), BadAlloc> {

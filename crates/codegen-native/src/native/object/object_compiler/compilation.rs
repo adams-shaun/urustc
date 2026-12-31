@@ -193,8 +193,6 @@ pub(super) struct ObjectCompiler<'a> {
     relro_name_: u32,
     unlikely_name_: u32,
     named_sections_: NamedSections,
-    rodata_constants_section_: u32,
-    rodata_constants_base_: u64,
 }
 impl<'a> ObjectCompiler<'a> {
     fn slot(&self, image_symbol: u32) -> u32 {
@@ -295,8 +293,6 @@ impl<'a> ObjectCompiler<'a> {
             relro_name_: 0,
             unlikely_name_: 0,
             named_sections_: NamedSections::default(),
-            rodata_constants_section_: 0,
-            rodata_constants_base_: 0,
         };
         crate::compat::cpp_try!(this.configure(
             eh_model,
@@ -326,7 +322,6 @@ impl<'a> ObjectCompiler<'a> {
             && self.cold_sections_
             && !i386
             && !emit_options.kernel_model
-            && !self.function_sections_
             && !emit_options.assembly_text
         {
             emit_options.split_cold_blocks = true;
@@ -739,16 +734,8 @@ impl<'a> ObjectCompiler<'a> {
     }
     /// Encodes the selected function at the end of the image's text.
     fn encode(&mut self, p: &Program, symbol: u32) -> Result<(), Error> {
-        let comdat = self.comdat_definition(p, symbol);
-        self.emitter_.set_split_cold_for_fn(
-            self.cold_sections_
-                && !target_model_h::is_i386(self.image_.target)
-                && !self.kernel_model_
-                && !self.function_sections_
-                && !self.assembly_text_
-                && !comdat
-                && p.symbols[symbol as usize].metadata.section == 0,
-        );
+        self.emitter_
+            .set_split_cold_for_fn(self.can_split_cold(p, symbol));
         let mut view = Emitting::begin(
             &mut self.emitter_,
             &self.mir_,
@@ -1452,32 +1439,29 @@ impl<'a> ObjectCompiler<'a> {
         Ok(())
     }
     fn place_constants(&mut self, out: &mut ObjectFile) -> Result<(), Error> {
-        let image = &self.image_;
-        if image.rodata_.is_empty() {
-            return Ok(());
-        }
-        let rodata =
-            crate::compat::cpp_try!(self.shared_section(out, c".rodata", SectionKind::Rodata,));
-        let section = &mut (&mut out.sections)[rodata as usize];
-        let base = align_up(section.size, 16);
-        self.rodata_constants_section_ = rodata;
-        self.rodata_constants_base_ = base;
-        crate::compat::cpp_try!(vector::resize(&mut section.bytes, base as usize, 0));
-        crate::compat::cpp_try!(vector::insert_copy(&mut section.bytes, &image.rodata_,));
-        section.size = section.bytes.len() as u64;
-        section.align = section.align.max(16);
-        for k in 0..(*image).local_count() {
-            let s = Image::kLocalSymbols.wrapping_add(k);
-            if (*image).symbol(s).section == Section::Rodata {
-                let slot = self.slot(s);
-                (&mut self.placement_)[slot as usize] = Placement {
-                    section: rodata,
-                    offset: base.wrapping_add((*image).symbol(s).offset),
-                    size: 0,
-                };
+        if !self.image_.rodata_.is_empty() {
+            let rodata =
+                crate::compat::cpp_try!(self.shared_section(out, c".rodata", SectionKind::Rodata,));
+            let image = &self.image_;
+            let section = &mut (&mut out.sections)[rodata as usize];
+            let base = align_up(section.size, 16);
+            crate::compat::cpp_try!(vector::resize(&mut section.bytes, base as usize, 0));
+            crate::compat::cpp_try!(vector::insert_copy(&mut section.bytes, &image.rodata_));
+            section.size = section.bytes.len() as u64;
+            section.align = section.align.max(16);
+            for k in 0..(*image).local_count() {
+                let s = Image::kLocalSymbols.wrapping_add(k);
+                if (*image).symbol(s).section == Section::Rodata {
+                    let slot = self.slot(s);
+                    (&mut self.placement_)[slot as usize] = Placement {
+                        section: rodata,
+                        offset: base.wrapping_add((*image).symbol(s).offset),
+                        size: 0,
+                    };
+                }
             }
         }
-        Ok(())
+        self.place_rodata_tables(out)
     }
     fn place_inline_modules(&mut self, p: &Program, out: &mut ObjectFile) -> Result<(), Error> {
         if self.inline_modules_.is_empty() {
@@ -2473,28 +2457,7 @@ impl<'a> ObjectCompiler<'a> {
                 relocation,
             ));
         }
-        let rodata_fixup_count = self.image_.rodata_pc32_fixups().len();
-        for f in 0..rodata_fixup_count {
-            let fixup = self.image_.rodata_pc32_fixups()[f];
-            if (fixup.owner as usize) < self.pruned_.len()
-                && self.pruned_[fixup.owner as usize] != 0
-            {
-                continue;
-            }
-            let relocation = object::Relocation {
-                offset: self
-                    .rodata_constants_base_
-                    .wrapping_add(fixup.rodata_offset),
-                r#type: object::R_X86_64_PC32,
-                symbol: crate::compat::cpp_try!(self.object_symbol(p, out, fixup.target)),
-                addend: fixup.addend,
-            };
-            crate::compat::cpp_try!(vector::push(
-                &mut (&mut out.sections)[self.rodata_constants_section_ as usize].relocations,
-                relocation,
-            ));
-        }
-        Ok(())
+        self.add_rodata_table_relocations(p, out)
     }
     fn add_groups(&mut self, p: &Program, out: &mut ObjectFile) -> Result<(), Error> {
         let section_count = out.sections.len();
