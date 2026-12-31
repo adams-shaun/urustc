@@ -2,6 +2,7 @@
 use super::super::joined_compares::JOIN_COMPARES;
 use super::super::loop_passes_cpp::END_COUNTERS;
 use super::super::passed_positions::COUNT_FROM_NEXT_POSITION;
+use super::super::shared_latches::SHARE_LATCHES;
 use super::super::shared_literals::SHARE_LITERALS;
 use super::super::sign_tests::TEST_SIGNS;
 use super::super::target_model_h::{is_aarch64, is_wasm, is_x86_64};
@@ -135,6 +136,7 @@ pub(super) fn fit_arm_registers(context: &mut FunctionContext) -> Result<bool, S
     if !is_aarch64(context.program().target) {
         return Ok(false);
     }
+    let latches = run_pass(context, &SHARE_LATCHES, c"share_latches")?;
     let literals = run_pass(context, &SHARE_LITERALS, c"share_literals")?;
-    Ok(run_pass(context, &JOIN_COMPARES, c"join_compares")? || literals)
+    Ok(run_pass(context, &JOIN_COMPARES, c"join_compares")? || latches || literals)
 }

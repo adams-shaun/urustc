@@ -156,6 +156,8 @@ pub mod scalar_fold_cpp;
 pub mod scalar_fold_h;
 #[path = "opt/select_formation.rs"]
 pub mod select_formation_cpp;
+#[path = "opt/shared_latches.rs"]
+mod shared_latches;
 #[path = "opt/shared_literals.rs"]
 mod shared_literals;
 #[path = "opt/sign_tests.rs"]

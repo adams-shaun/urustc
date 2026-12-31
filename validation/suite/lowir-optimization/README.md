@@ -1669,6 +1669,11 @@ only 2^63 itself has the top bit, and a comparison with zero finds it without th
 constant. That needs a bound for the number (`any_number` has none). The equality
 says more to the other passes, so do this after them.
 
+In `837-arm-one-way-back-for-all` (`tests/regression/o2`), a loop moves its pointer
+on first, and each `continue` hands the same address to its start. On Arm64 every one
+of these ways has a move and a jump. Lead them to one new block that has the move
+once. Ways with different values stay apart (`steps`).
+
 An unsigned remainder by a power of two is a mask. Write it as one, for the other
 rules know masks (`824-a-remainder-that-is-a-mask`, `tests/regression/o2`).
 

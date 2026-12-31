@@ -1,0 +1,4 @@
+# explicit-outcomes
+
+count(/phi ptr \[\^entry: %from, [^,]*: %next\]/) == 1 in @pick
+count(/phi i32 \[.*: .*, .*: .*, .*: .*\]/) == 1 in @steps
