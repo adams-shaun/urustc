@@ -383,6 +383,8 @@ sequence and register assignments to meet those budgets.
 - An address in the frame or of a variable, or a small number, needs no home at all
   when the registers run out. Build it again where it is read
   (`700-build-it-again`).
+- A call that ends a function is a jump, on each way through it, also where the ways
+  meet in one return (`700-a-call-ends-one-way`).
 - An assembly statement gets its operands and its clobbers from the registers
   that calls change. Only what is live at the statement has to stay out of them
   (`700-values-around-assembly`). A loop that ends before it can use them all.

@@ -1,0 +1,38 @@
+extern "C" {
+static void* released;
+static int last;
+void release(void* p) {
+    released = p;
+}
+int told(int kind) {
+    return last = kind * 10;
+}
+struct Stock {
+    char* from;
+    unsigned long bytes;
+    void** free;
+};
+void give(const Stock*, void*, unsigned long);
+void tell(int, int*);
+int counted(int);
+}
+
+int main() {
+    alignas(16) char place[64];
+    char other[16];
+    void* lists[2] = {nullptr, other};
+    const Stock s = {place, 64, lists};
+    give(&s, place + 16, 1);
+    if (lists[1] != place + 16 || *(void**)(place + 16) != other || released) return 1;
+    give(&s, other, 1);
+    if (released != other || lists[1] != place + 16) return 2;
+    int count = 0;
+    tell(4, &count);
+    if (count != 1 || last != 0) return 3;
+    tell(0, &count);
+    if (count != 1 || last != 0) return 4;
+    tell(2, &count);
+    if (count != 1 || last != 20) return 5;
+    if (counted(5) != 5 || last != 50 || counted(1) != 1 || last != 50) return 6;
+    return 37;
+}

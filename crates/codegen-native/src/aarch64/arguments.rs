@@ -675,12 +675,26 @@ impl Selector<'_> {
         Ok(())
     }
 
+    /// The return that ends the function behind the call `inst`, if nothing
+    /// else does. Several ways may share a return of nothing.
+    fn return_behind(&self, inst: &Instruction) -> Option<&Instruction> {
+        let next = self.body_.instructions.get(inst.next as usize)?;
+        let ret = if next.op == Opcode::Jump {
+            let to = self.body_.blocks.get(next.ops[0].index as usize)?;
+            self.body_.instructions.get(to.first as usize)?
+        } else {
+            next
+        };
+        (ret.op == Opcode::Return).then_some(ret)
+    }
+
     pub(super) fn tail_compatible(&self, inst: &Instruction, layout: &CallLayout) -> bool {
-        if inst.next == kNoId
-            || !inst.ops[0].is(ValueKind::Symbol)
+        // A function that returns nothing may leave any register result behind.
+        let nothing = self.signature_.result.is_void();
+        if !inst.ops[0].is(ValueKind::Symbol)
             || layout.size != 0
             || (memory_value(inst.r#type) && inst.r#type.kind() != TypeKind::I128)
-            || inst.r#type != self.signature_.result
+            || (inst.r#type != self.signature_.result && !nothing)
         {
             return false;
         }
@@ -691,24 +705,25 @@ impl Selector<'_> {
         if callee.boundary.arity == CAM_VARIADIC {
             return false;
         }
-        let ret = &self.body_.instructions[inst.next as usize];
-        if ret.op != Opcode::Return
-            || (!inst.r#type.is_void() && ret.ops[0] != Value::temp(inst.result))
-        {
+        let Some(ret) = self.return_behind(inst) else {
+            return false;
+        };
+        if !nothing && ret.ops[0] != Value::temp(inst.result) {
             return false;
         }
-        !(inst.r#type.is_integer()
-            && integer_bits(inst.r#type.kind()) <= 32
-            && self.program_.symbols[self.symbol_ as usize]
-                .metadata
-                .facts
-                .binding
-                == SBM_INTERNAL
-            && self.program_.symbols[inst.ops[0].index as usize]
-                .metadata
-                .facts
-                .binding
-                != SBM_INTERNAL)
+        nothing
+            || !(inst.r#type.is_integer()
+                && integer_bits(inst.r#type.kind()) <= 32
+                && self.program_.symbols[self.symbol_ as usize]
+                    .metadata
+                    .facts
+                    .binding
+                    == SBM_INTERNAL
+                && self.program_.symbols[inst.ops[0].index as usize]
+                    .metadata
+                    .facts
+                    .binding
+                    != SBM_INTERNAL)
     }
 
     pub(super) fn projected_call(&mut self, inst: &Instruction) -> Result<InstId, Error> {

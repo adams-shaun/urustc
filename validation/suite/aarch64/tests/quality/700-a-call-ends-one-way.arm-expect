@@ -1,0 +1,29 @@
+{
+  "source": true,
+  "units": [
+    "700-a-call-ends-one-way.t.1"
+  ],
+  "llvm_interop": true,
+  "commands": [
+    {
+      "exit": 37,
+      "stdout": ""
+    }
+  ],
+  "quality": {
+    "levels": [
+      2,
+      3
+    ],
+    "functions": {
+      "give": {
+        "instructions": 12,
+        "stack_ops": 0
+      },
+      "tell": {
+        "instructions": 10,
+        "stack_ops": 0
+      }
+    }
+  }
+}
