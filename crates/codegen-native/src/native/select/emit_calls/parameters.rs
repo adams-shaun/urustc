@@ -278,6 +278,8 @@ impl<'q> Selecting<'q> {
                                                 safe = op == UnaryOp::CountTrailingZeros.0
                                                     || op == UnaryOp::CountLeadingZeros.0
                                                     || op == UnaryOp::CountOnes.0
+                                                    || op == UnaryOp::Tzcnt.0
+                                                    || op == UnaryOp::Lzcnt.0
                                                     || op == UnaryOp::Neg.0
                                                     || (op == UnaryOp::BitNot.0
                                                         && low_read_of(inst.result));

@@ -111,6 +111,10 @@ impl UnaryOp {
     pub const Truncate: Self = Self(11);
     /// To the nearest integral value, a half to the even one.
     pub const Nearest: Self = Self(12);
+    /// Zero bits below the lowest set bit, or the operand width for zero.
+    pub const Tzcnt: Self = Self(13);
+    /// Zero bits above the highest set bit, or the operand width for zero.
+    pub const Lzcnt: Self = Self(14);
 }
 impl UnaryOp {
     /// Whether the operation gives the integral value of a float in some direction.
@@ -345,7 +349,7 @@ pub const kTypeKindCount: u32 = TypeKind::V256.0 as u32 + 1;
 
 pub const kOpcodeCount: u32 = Opcode::FusedMultiplyAdd.0 as u32 + 1;
 
-pub const kUnaryOpCount: u32 = UnaryOp::Nearest.0 as u32 + 1;
+pub const kUnaryOpCount: u32 = UnaryOp::Lzcnt.0 as u32 + 1;
 
 pub const kBinaryOpCount: u32 = BinaryOp::UShr.0 as u32 + 1;
 
@@ -445,6 +449,8 @@ pub const fn spelling_UnaryOp(value: UnaryOp) -> &'static CStr {
         c"ceil",
         c"ftrunc",
         c"nearest",
+        c"tzcnt",
+        c"lzcnt",
     ];
     kUnaryOps[value.0 as usize]
 }

@@ -1105,7 +1105,10 @@ impl<'q> Selecting<'q> {
                         }
                         Opcode::Compare => r = 1,
                         Opcode::Unary => {
-                            if UnaryOp(inst.sub) == UnaryOp::CountOnes {
+                            if matches!(
+                                UnaryOp(inst.sub),
+                                UnaryOp::CountOnes | UnaryOp::Tzcnt | UnaryOp::Lzcnt
+                            ) {
                                 r = if width == 64 { 7 } else { 6 };
                             }
                             if UnaryOp(inst.sub) == UnaryOp::CountTrailingZeros

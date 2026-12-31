@@ -280,14 +280,19 @@ impl<'a, 'i, 't> BitsQuery<'a, 'i, 't> {
             let uop = UnaryOp(def.sub);
             if matches!(
                 uop,
-                UnaryOp::CountTrailingZeros | UnaryOp::CountLeadingZeros | UnaryOp::CountOnes
+                UnaryOp::CountTrailingZeros
+                    | UnaryOp::CountLeadingZeros
+                    | UnaryOp::CountOnes
+                    | UnaryOp::Tzcnt
+                    | UnaryOp::Lzcnt
             ) && (width == 32 || width == 64)
             {
-                let mut max_val = if uop == UnaryOp::CountOnes {
-                    u64::from(width)
-                } else {
-                    u64::from(width - 1)
-                };
+                let mut max_val =
+                    if matches!(uop, UnaryOp::CountOnes | UnaryOp::Tzcnt | UnaryOp::Lzcnt) {
+                        u64::from(width)
+                    } else {
+                        u64::from(width - 1)
+                    };
                 if uop != UnaryOp::CountOnes
                     && let Some(src) = self.producer(def.ops[0])
                     && src.op == Opcode::Binary
@@ -302,7 +307,10 @@ impl<'a, 'i, 't> BitsQuery<'a, 'i, 't> {
                         {
                             let k = ob.low & all;
                             if k != 0 {
-                                let bound = if uop == UnaryOp::CountTrailingZeros {
+                                let bound = if matches!(
+                                    uop,
+                                    UnaryOp::CountTrailingZeros | UnaryOp::Tzcnt
+                                ) {
                                     u64::from(k.trailing_zeros())
                                 } else {
                                     u64::from(k.leading_zeros() - (64 - width))

@@ -71,7 +71,7 @@ struct RecentWrite {
     first: i32,
     past: i32,
     width: u32,
-    steps: bool,
+    step: u32,
 }
 
 #[derive(Default)]
@@ -92,7 +92,10 @@ impl RecentWrites {
     fn delays(&self, offset: u32, width: u32) -> bool {
         let (first, past) = (offset as i32, (offset + width) as i32);
         let one_step = |w: &RecentWrite| {
-            w.steps && w.first <= first && past <= w.past && (first - w.first) % 16 == 0
+            w.step >= width
+                && w.first <= first
+                && past <= w.past
+                && (first - w.first) % (w.step as i32) == 0
         };
         self.writes[..self.count]
             .iter()
@@ -101,6 +104,15 @@ impl RecentWrites {
 }
 
 impl<'q> Emitting<'q> {
+    #[inline(always)]
+    fn ymm_bulk(&self) -> bool {
+        !self.i386()
+            && self.code_options_.sse2
+            && self.function().vex
+            && self.function().wide_vectors
+            && self.function().assembly.is_null()
+    }
+
     /// What the instructions just before a copy of `bytes` bytes wrote into
     /// its source. The processor hands a store's bytes to a load that reads
     /// no more than the store wrote; a wider one waits until the store has
@@ -160,11 +172,22 @@ impl<'q> Emitting<'q> {
             };
             let extent = if bulk { prior.aux as i32 } else { width as i32 };
             if at.disp < disp + bytes as i32 && disp < at.disp + extent {
+                let step = if bulk && direct_copy(u64::from(prior.aux), 1, true) {
+                    if self.ymm_bulk() && prior.aux >= 32 {
+                        32
+                    } else if prior.aux >= 16 {
+                        16
+                    } else {
+                        0
+                    }
+                } else {
+                    0
+                };
                 recent.push(RecentWrite {
                     first: at.disp - disp,
                     past: at.disp - disp + extent,
                     width: width.max(4),
-                    steps: bulk && direct_copy(u64::from(prior.aux), 1, true),
+                    step,
                 });
             }
         }
@@ -229,37 +252,70 @@ impl<'q> Emitting<'q> {
         if direct_copy(bytes as u64, align as u64, self.function().wide_bulk) {
             let mut to = crate::compat::cpp_try!(location(self, dst));
             let mut from = crate::compat::cpp_try!(location(self, src));
+            let ymm = self.ymm_bulk();
             let limit = if self.i386() {
                 4
             } else if !self.code_options_.sse2 {
                 8
+            } else if ymm {
+                32
             } else {
                 16
             };
-            let recent = if limit == 16 && self.function().wide_bulk {
+            let recent = if limit >= 16 && self.function().wide_bulk {
                 self.recent_writes(src, bytes)
             } else {
                 RecentWrites::default()
             };
+            let allow_overlap = self.function().wide_bulk && inst.flags & MF_VOLATILE.0 == 0;
             let mut x = kNoReg;
             let mut s = kNoReg;
             let mut saved = false;
+            let mut prev_width = 0u32;
             let mut offset = 0;
             while offset < bytes {
+                let rem = bytes - offset;
                 // Only the pieces that a recent store reaches into are cut.
                 let mut width = limit;
-                while width > bytes - offset || recent.delays(offset, width) {
+                while width > rem || recent.delays(offset, width) {
                     width /= 2;
                 }
-                if width == 16 {
+                let mut at = offset;
+                let mut step = width;
+                if allow_overlap && offset > 0 {
+                    let tail_w = if x != kNoReg {
+                        if rem > 16 && limit >= 32 { 32 } else { 16 }
+                    } else {
+                        prev_width
+                    };
+                    if tail_w != 0
+                        && tail_w <= bytes
+                        && rem <= tail_w
+                        && !recent.delays(bytes - tail_w, tail_w)
+                    {
+                        width = tail_w;
+                        at = bytes - tail_w;
+                        step = rem;
+                    }
+                }
+                if width >= 16 {
                     if x == kNoReg {
                         x = self.bulk_register();
                     }
-                    let from = from.displaced(offset as i32);
-                    crate::compat::cpp_try!(self.asm_.sse(0, 0x10, x, &from, false));
-                    let to = to.displaced(offset as i32);
-                    crate::compat::cpp_try!(self.asm_.sse_store(0, 0x11, &to, x));
-                    offset += width;
+                    let from = from.displaced(at as i32);
+                    let to = to.displaced(at as i32);
+                    if width == 32 {
+                        crate::compat::cpp_try!(
+                            self.asm_.with_wide(|asm| asm.sse(0, 0x10, x, &from, false))
+                        );
+                        crate::compat::cpp_try!(
+                            self.asm_.with_wide(|asm| asm.sse_store(0, 0x11, &to, x))
+                        );
+                    } else {
+                        crate::compat::cpp_try!(self.asm_.sse(0, 0x10, x, &from, false));
+                        crate::compat::cpp_try!(self.asm_.sse_store(0, 0x11, &to, x));
+                    }
+                    offset += step;
                     continue;
                 }
                 if s == kNoReg {
@@ -279,11 +335,12 @@ impl<'q> Emitting<'q> {
                         }
                     }
                 }
-                let from = from.displaced(offset as i32);
+                let from = from.displaced(at as i32);
                 crate::compat::cpp_try!(self.asm_.mov_load(s, &from, width, false));
-                let to = to.displaced(offset as i32);
+                let to = to.displaced(at as i32);
                 crate::compat::cpp_try!(self.asm_.mov_store(&to, s, width));
-                offset += width;
+                prev_width = width;
+                offset += step;
             }
             if saved {
                 crate::compat::cpp_try!(self.asm_.pop(s));
@@ -321,14 +378,40 @@ impl<'q> Emitting<'q> {
     // flags go too, as they do in the string form of a zero fill.
     fn copy_loop(&mut self, bytes: u32) -> Result<(), Error> {
         let x = self.bulk_register();
+        let ymm = self.ymm_bulk();
         let from = RM::m(RSI, 0, kNoReg, 1);
         let to = RM::m(RDI, 0, kNoReg, 1);
         crate::compat::cpp_try!(self.asm_.mov_ri(RCX, i64::from(bytes / 64)));
         let top = crate::compat::cpp_try!(self.asm_.new_label());
         self.asm_.bind(top);
-        for step in 0..4 {
-            crate::compat::cpp_try!(self.asm_.sse(0, 0x10, x, &from.displaced(16 * step), false));
-            crate::compat::cpp_try!(self.asm_.sse_store(0, 0x11, &to.displaced(16 * step), x));
+        if ymm {
+            for step in 0..2 {
+                let d = 32 * step;
+                crate::compat::cpp_try!(self.asm_.with_wide(|asm| asm.sse(
+                    0,
+                    0x10,
+                    x,
+                    &from.displaced(d),
+                    false
+                )));
+                crate::compat::cpp_try!(self.asm_.with_wide(|asm| asm.sse_store(
+                    0,
+                    0x11,
+                    &to.displaced(d),
+                    x
+                )));
+            }
+        } else {
+            for step in 0..4 {
+                crate::compat::cpp_try!(self.asm_.sse(
+                    0,
+                    0x10,
+                    x,
+                    &from.displaced(16 * step),
+                    false,
+                ));
+                crate::compat::cpp_try!(self.asm_.sse_store(0, 0x11, &to.displaced(16 * step), x));
+            }
         }
         crate::compat::cpp_try!(self.asm_.alu_ri(0, &RM::r(RSI), 64, 8));
         crate::compat::cpp_try!(self.asm_.alu_ri(0, &RM::r(RDI), 64, 8));
@@ -336,6 +419,11 @@ impl<'q> Emitting<'q> {
         crate::compat::cpp_try!(self.asm_.jcc_short(CC_NE, top));
         let rest = (bytes % 64) as i32;
         let mut offset = 0;
+        if ymm && rest >= 32 {
+            crate::compat::cpp_try!(self.asm_.with_wide(|asm| asm.sse(0, 0x10, x, &from, false)));
+            crate::compat::cpp_try!(self.asm_.with_wide(|asm| asm.sse_store(0, 0x11, &to, x)));
+            offset = 32;
+        }
         while rest - offset >= 16 {
             crate::compat::cpp_try!(self.asm_.sse(0, 0x10, x, &from.displaced(offset), false));
             crate::compat::cpp_try!(self.asm_.sse_store(0, 0x11, &to.displaced(offset), x));
@@ -409,6 +497,7 @@ impl<'q> Emitting<'q> {
         } else {
             crate::compat::cpp_try!(self.rm(dst))
         };
+        let allow_overlap = self.function().wide_bulk && inst.flags & MF_VOLATILE.0 == 0;
         if !self.i386()
             && (bytes == 16 || (self.function().wide_bulk && bytes > 16 && bytes <= 256))
             && self.code_options_.sse2
@@ -417,15 +506,43 @@ impl<'q> Emitting<'q> {
             if !self.function().wide_bulk || !self.bulk_already_zero() {
                 crate::compat::cpp_try!(self.asm_.sse(0, 0x57, x, &RM::r(x), false));
             }
+            let ymm = self.ymm_bulk() && bytes >= 32;
             let mut offset = 0;
-            while bytes - offset >= 16 {
-                crate::compat::cpp_try!(self.asm_.sse_store(
-                    0,
-                    0x11,
-                    &to.displaced(offset as i32),
-                    x,
-                ));
-                offset += 16;
+            if ymm {
+                while bytes - offset >= 32 {
+                    let at = to.displaced(offset as i32);
+                    crate::compat::cpp_try!(
+                        self.asm_.with_wide(|asm| asm.sse_store(0, 0x11, &at, x))
+                    );
+                    offset += 32;
+                }
+            } else {
+                while bytes - offset >= 16 {
+                    crate::compat::cpp_try!(self.asm_.sse_store(
+                        0,
+                        0x11,
+                        &to.displaced(offset as i32),
+                        x,
+                    ));
+                    offset += 16;
+                }
+            }
+            let rem = bytes - offset;
+            if rem != 0 && allow_overlap {
+                if ymm && rem > 16 {
+                    let at = to.displaced((bytes - 32) as i32);
+                    crate::compat::cpp_try!(
+                        self.asm_.with_wide(|asm| asm.sse_store(0, 0x11, &at, x))
+                    );
+                } else {
+                    crate::compat::cpp_try!(self.asm_.sse_store(
+                        0,
+                        0x11,
+                        &to.displaced((bytes - 16) as i32),
+                        x,
+                    ));
+                }
+                return Ok(());
             }
             let widths = [8, 4, 2, 1];
             for width_entry in widths.iter() {
@@ -439,6 +556,26 @@ impl<'q> Emitting<'q> {
                 }
             }
             return Ok(());
+        }
+        if !self.i386() && allow_overlap && bytes < 16 {
+            let pair_w = if bytes > 8 {
+                8
+            } else if bytes > 4 {
+                4
+            } else if bytes == 3 {
+                2
+            } else {
+                0
+            };
+            if pair_w != 0 {
+                crate::compat::cpp_try!(self.asm_.mov_store_imm(&to, 0, pair_w));
+                crate::compat::cpp_try!(self.asm_.mov_store_imm(
+                    &to.displaced((bytes - pair_w) as i32),
+                    0,
+                    pair_w,
+                ));
+                return Ok(());
+            }
         }
         let setup = (if dst.kind == OperandKind::Reg {
             if dst.reg == RDI { 0 } else { 3 }

@@ -419,6 +419,32 @@ impl Lower<'_> {
         (ty, width): (Ty, u32),
         x: Operand,
     ) -> Operand {
+        let hw = if leading {
+            self.enables("lzcnt")
+        } else {
+            self.enables("bmi1")
+        };
+        if hw {
+            let op = if leading { UnOp::Lzcnt } else { UnOp::Tzcnt };
+            if width == 64 {
+                let count = self.unary_op(op, Ty::I64, x);
+                return self.convert(ConvOp::Trunc, Ty::U32, Ty::I64, count);
+            }
+            let x = self.resize(ty, false, Ty::U32, x);
+            if width == 32 {
+                return self.unary_op(op, Ty::U32, x);
+            }
+            if leading {
+                let count = self.unary_op(UnOp::Lzcnt, Ty::U32, x);
+                return self.bin(BinOp::Sub, Ty::U32, count, Operand::Int(32 - width));
+            }
+            if nonzero {
+                return self.unary_op(UnOp::Tzcnt, Ty::U32, x);
+            }
+            let marker = self.p.int(1u128 << width);
+            let marked = self.bin(BinOp::Or, Ty::U32, x, marker);
+            return self.unary_op(UnOp::Tzcnt, Ty::U32, marked);
+        }
         if width == 64 && nonzero {
             let op = if leading { UnOp::Clz } else { UnOp::Ctz };
             let count = self.unary_op(op, Ty::I64, x);
@@ -549,6 +575,21 @@ impl Lower<'_> {
     /// bytes' own as the top byte of their product with `0x0101..`. Two
     /// halves' bytes are summed together (at most 16 each).
     fn population(&mut self, (ty, width): (Ty, u32), x: Operand) -> Operand {
+        if self.enables("popcnt") {
+            if width == 128 {
+                let [low, high] = self.halves(x).map(|half| {
+                    let count = self.unary_op(UnOp::Popcnt, Ty::I64, half);
+                    self.convert(ConvOp::Trunc, Ty::U32, Ty::I64, count)
+                });
+                return self.bin(BinOp::Add, Ty::U32, low, high);
+            }
+            if width == 64 {
+                let count = self.unary_op(UnOp::Popcnt, Ty::I64, x);
+                return self.convert(ConvOp::Trunc, Ty::U32, Ty::I64, count);
+            }
+            let x = self.resize(ty, false, Ty::U32, x);
+            return self.unary_op(UnOp::Popcnt, Ty::U32, x);
+        }
         if width == 128 {
             let [low, high] = self.halves(x).map(|half| self.byte_counts(Ty::I64, half));
             let bytes = self.bin(BinOp::Add, Ty::I64, low, high);
