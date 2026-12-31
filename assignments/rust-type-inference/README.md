@@ -141,7 +141,10 @@ slice.
 Decide [the type of a scrutinee](../../validation/suite/rust-type-inference/tests/spec/hosted-open-scrutinees/main.rs)
 before its arms, as that of a stored value. `NonNull::from(&data)` belongs to
 one of several implementations until its argument picks one. An arm that
-compares or converts what a pattern binds must see the result.
+compares or converts what a pattern binds must see the result. So must the
+body of a `for` loop: [what it goes over](../../validation/suite/rust-type-inference/tests/spec/hosted-open-loop-sources/main.rs)
+is the argument of `into_iter`, and `[a, b].concat()` belongs to slices of slices
+or of strings until its elements pick one.
 
 Numeric conversions require `as`; boolean/character casts follow Rust's
 restricted conversion set. Explicit function-item-to-function-pointer casts

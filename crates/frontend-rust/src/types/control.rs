@@ -189,8 +189,12 @@ impl Body<'_, '_> {
     ) -> TResult<T> {
         use crate::names::library::{ITER_INTO, ITER_ITERATOR};
         // The source first (the reference's order), then a source core's
-        // protocol, else the library's.
+        // protocol, else the library's. It is `into_iter`'s argument, whose
+        // goals decide what its type leaves open: the body's statements try
+        // no older goal (`for v in [a, b].concat() { show(&v); }`).
+        let goals = self.inf.goal_serial;
         let source = self.expr(iter, Expect::None)?;
+        self.decide_stored(source, goals)?;
         // (`into_iter`'s call.)
         self.reach(iter, Unreached::Call)?;
         let reached = self.restart();

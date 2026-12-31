@@ -11,6 +11,7 @@
     "pa7/tests/hosted-else-after-fragments.json",
     "pa9/tests/hosted-branches-meet-expectation.json",
     "pa9/tests/hosted-open-branch-values.json",
+    "pa9/tests/hosted-open-loop-sources.json",
     "pa9/tests/hosted-open-reference-coercions.json",
     "pa12/tests/hosted-aligned-in-packed.json",
     "pa12/tests/hosted-repeated-hints.json",
