@@ -247,7 +247,7 @@ impl Simplifier<'_, '_> {
         Ok(true)
     }
 
-    /// Sets several parts of a word at once if the `or` `id` sets the last of
+    /// Sets several parts of a word at once if `id`, an `or`, sets the last of
     /// them: `(x & !0xff | 1) & !0xff00 | 0x200` is `x & !0xffff | 0x201`. No bit
     /// of `x` is left when all its parts are set, as of a small array.
     pub(super) fn set_parts_at_once(
@@ -264,8 +264,7 @@ impl Simplifier<'_, '_> {
                 .filter(|def| def.op == Opcode::Binary && BinaryOp(def.sub) == op)
                 .filter(|def| def.ops[1].is(ValueKind::Integer))
         };
-        if BinaryOp(root.sub) != BinaryOp::Or
-            || !by.is(ValueKind::Integer)
+        if !by.is(ValueKind::Integer)
             || self.c.level < 2
             || is_step(last, BinaryOp::And)
                 .and_then(|cleared| is_step(cleared.ops[0], BinaryOp::Or))

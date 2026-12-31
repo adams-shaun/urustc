@@ -270,6 +270,15 @@ fn pack_short_tail(facts: &mut SlotFacts, size: u64) -> Result<(), BadAlloc> {
     Ok(())
 }
 
+/// The numbers of the eightbytes that are set in `mask`, in order.
+fn chunks(mut mask: u128) -> impl Iterator<Item = u32> {
+    std::iter::from_fn(move || {
+        let first = (mask != 0).then(|| mask.trailing_zeros())?;
+        mask &= mask - 1;
+        Some(first)
+    })
+}
+
 fn widen_integer_fields(facts: &mut SlotFacts, size: u64) -> Result<bool, BadAlloc> {
     pack_short_tail(facts, size)?;
     let mut needed = 0u128;
@@ -312,10 +321,7 @@ fn widen_integer_fields(facts: &mut SlotFacts, size: u64) -> Result<bool, BadAll
     if needed == 0 {
         return Ok(true);
     }
-    for chunk in 0..kMaxFields {
-        if (needed >> chunk) & 1 == 0 {
-            continue;
-        }
+    for chunk in chunks(needed) {
         let start = chunk as u64 * 8;
         let end = start.wrapping_add(8).min(size);
         let width = end.wrapping_sub(start);
@@ -349,18 +355,16 @@ fn widen_integer_fields(facts: &mut SlotFacts, size: u64) -> Result<bool, BadAll
             crate::compat::cpp_try!(vector::push(&mut fields, *f));
         }
     }
-    for chunk in 0..kMaxFields {
-        if (needed >> chunk) & 1 != 0 {
-            let start = chunk as u64 * 8;
-            crate::compat::cpp_try!(vector::push(
-                &mut fields,
-                Field {
-                    offset: start,
-                    r#type: filler_type(8.min(size.wrapping_sub(start))),
-                    packed: true
-                }
-            ));
-        }
+    for chunk in chunks(needed) {
+        let start = chunk as u64 * 8;
+        crate::compat::cpp_try!(vector::push(
+            &mut fields,
+            Field {
+                offset: start,
+                r#type: filler_type(8.min(size.wrapping_sub(start))),
+                packed: true
+            }
+        ));
     }
     mem::swap(&mut facts.fields, &mut fields);
     facts.forced |= needed;
@@ -497,11 +501,12 @@ thread_local! {
 
 impl Drop for SlotAnalysis {
     fn drop(&mut self) {
-        let mut facts = std::mem::take(&mut self.facts);
-        facts.append(&mut self.idle);
-        facts.truncate(KEPT_FACTS);
+        // Most functions have few slots, and the thread's room is large.
+        let mut idle = std::mem::take(&mut self.idle);
+        idle.append(&mut self.facts);
+        idle.truncate(KEPT_FACTS);
         // (The thread may be ending.)
-        let _ = KEPT.try_with(|kept| kept.set(facts));
+        let _ = KEPT.try_with(|kept| kept.set(idle));
     }
 }
 

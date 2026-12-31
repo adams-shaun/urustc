@@ -9,8 +9,8 @@ use super::*;
 const TERMS: usize = 8;
 
 impl Simplifier<'_, '_> {
-    /// Leaves out the pairs of equal terms of the chain that ends with `id`,
-    /// and tells whether there were any.
+    /// Leaves out the pairs of equal terms of the chain that ends with `id`, an
+    /// exclusive or, and tells whether there were any.
     pub(super) fn cancel_xor_terms(
         &mut self,
         block: BlockId,
@@ -19,7 +19,7 @@ impl Simplifier<'_, '_> {
     ) -> Result<bool, BadAlloc> {
         let last = *self.inst(id);
         let ty = last.r#type;
-        if BinaryOp(last.sub) != BinaryOp::Xor || self.c.level < 2 || !ty.is_integer() {
+        if self.c.level < 2 || !ty.is_integer() {
             return Ok(false);
         }
         // Only values cancel. Constants are for folding: a chain without any

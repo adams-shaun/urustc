@@ -1589,8 +1589,11 @@ impl<'a, 'ctx> Simplifier<'a, 'ctx> {
                     || self.read_shifted_field(block, prev, id)?
                     || self.fully_written_fields(block, prev, id)?
                     || self.join_fields(block, prev, id)?
-                    || self.set_parts_at_once(block, prev, id)?
-                    || self.cancel_xor_terms(block, prev, id)?
+                    || match BinaryOp(sub) {
+                        BinaryOp::Or => self.set_parts_at_once(block, prev, id)?,
+                        BinaryOp::Xor => self.cancel_xor_terms(block, prev, id)?,
+                        _ => false,
+                    }
             }
             _ => false,
         };
