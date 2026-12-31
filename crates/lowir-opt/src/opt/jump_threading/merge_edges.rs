@@ -183,6 +183,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         let mut changed = false;
         self.edits = self.edits.wrapping_add(1);
         self.counted = true;
+        self.tests.clear();
         let mut local_defs = Vec::new();
         let layout = crate::compat::cpp_try!(sequence::copy(&self.body().layout));
         for &s in &layout {
@@ -201,6 +202,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 copied,
                 phis,
                 cresult,
+                shared,
                 x,
                 qbits,
                 query,
@@ -311,6 +313,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                     continue;
                 }
                 if !switching
+                    && !shared
                     && phis == 0
                     && copied == 0
                     && self.c.level >= 2
@@ -388,6 +391,12 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             }
             if redirects.is_empty() {
                 continue;
+            }
+            if shared {
+                if !crate::compat::cpp_try!(self.unshare_test(s, cresult)) {
+                    continue;
+                }
+                changed = true;
             }
             if copied != 0 {
                 if crate::compat::cpp_try!(self.copy_thread(s, tail, &mut redirects)) {
@@ -827,6 +836,21 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                     counted: self.counted,
                     edits: self.edits,
                 };
+                let flags = blks.slice(&cfg.flags);
+                // A block that lost its last edge in this pass still stands in
+                // the rows of its successors until the graph is cleaned.
+                let only_pred = |b| {
+                    let mut from = None;
+                    for &p in preds.row(b) {
+                        if flags[p] & BF_REACHABLE != 0 {
+                            if from.is_some() {
+                                return None;
+                            }
+                            from = Some(p);
+                        }
+                    }
+                    from
+                };
                 let mut outcome = kNoId;
                 let (mut cur, mut to) = (p_idx, into_idx);
                 let mut depth = 0;
@@ -836,12 +860,11 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                     {
                         outcome = decide(g);
                     }
-                    let cur_preds = preds.row(cur);
-                    if cur_preds.len() != 1 {
+                    let Some(from) = only_pred(cur) else {
                         break;
-                    }
+                    };
                     to = cur;
-                    cur = cur_preds[0];
+                    cur = from;
                     depth += 1;
                 }
                 let mut d_opt = p_idx.opt();
@@ -850,11 +873,9 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                     && outcome == kNoId
                     && let Some(d) = d_opt.get()
                 {
-                    let d_preds = preds.row(d);
-                    if d_preds.len() == 1
-                        && let Some(g) = crate::compat::cpp_try!(edge_related_dense(
-                            &tables, d_preds[0], d, v, qbits,
-                        ))
+                    if let Some(from) = only_pred(d)
+                        && let Some(g) =
+                            crate::compat::cpp_try!(edge_related_dense(&tables, from, d, v, qbits,))
                     {
                         outcome = decide(g);
                     }
@@ -1002,6 +1023,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
         let mut arms = Vec::new();
         let mut tail = last;
         let mut copied = 0;
+        let mut shared = false;
         let cresult;
         let mut x;
         let qbits;
@@ -1077,20 +1099,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 && let Some(inst) = instructions.get(i as usize)
             {
                 copied += 1;
-                copyable = copied <= kThreadCopy
-                    && inst.op != Opcode::Call
-                    && inst.op != Opcode::Phi
-                    && !is_eh_instruction(inst.op)
-                    && !is_stack_instruction(inst.op)
-                    && inst.op != Opcode::VaStart
-                    && inst.op != Opcode::VaArg
-                    && inst.op != Opcode::AtomicLoad
-                    && inst.op != Opcode::AtomicStore
-                    && inst.op != Opcode::AtomicAddFetch
-                    && inst.op != Opcode::AtomicExchange
-                    && inst.op != Opcode::AtomicCompareExchange
-                    && inst.flags & IF_VOLATILE.0 == 0
-                    && i != def;
+                copyable = copied <= kThreadCopy && Self::may_copy(inst) && i != def;
                 i = inst.next;
             }
             if !copyable {
@@ -1100,9 +1109,18 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
                 first = tail;
             }
             let alone = first == last && def != last;
-            let paired = first == def
-                && cmp.next == last
-                && self.c.uses.get(cmp.result as usize).copied() == Some(1);
+            let mut paired = first == def && cmp.next == last;
+            if paired && self.c.uses.get(cmp.result as usize) != Some(&1) {
+                shared = phis == 0
+                    && copied == 0
+                    && crate::compat::cpp_try!(Self::only_tested(
+                        body,
+                        &self.c.uses,
+                        &mut self.tests,
+                        cmp.result
+                    ));
+                paired = shared;
+            }
             let tested_type = cond.r#type;
             let bare = alone
                 && cmp.op != Opcode::Compare
@@ -1190,6 +1208,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             copied,
             phis,
             cresult,
+            shared,
             x,
             qbits,
             query,
@@ -1205,6 +1224,90 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             preds_begin,
             preds_end,
         }))
+    }
+
+    /// Whether an edge that passes a block by may run a copy of `inst`.
+    fn may_copy(inst: &Instruction) -> bool {
+        inst.op != Opcode::Call
+            && inst.op != Opcode::Phi
+            && !is_eh_instruction(inst.op)
+            && !is_stack_instruction(inst.op)
+            && inst.op != Opcode::VaStart
+            && inst.op != Opcode::VaArg
+            && inst.op != Opcode::AtomicLoad
+            && inst.op != Opcode::AtomicStore
+            && inst.op != Opcode::AtomicAddFetch
+            && inst.op != Opcode::AtomicExchange
+            && inst.op != Opcode::AtomicCompareExchange
+            && inst.flags & IF_VOLATILE.0 == 0
+    }
+
+    /// Whether nothing but branches uses `result`, which has several uses.
+    fn only_tested(
+        body: &FunctionBody,
+        uses: &[u32],
+        tests: &mut Vec<u32>,
+        result: TempId,
+    ) -> Result<bool, BadAlloc> {
+        if tests.is_empty() {
+            crate::compat::cpp_try!(vector::assign(tests, body.temps.len(), 0));
+            for &b in &body.layout {
+                let last = body.blocks[b as usize].last;
+                if let Some(term) = body.instructions.get(last as usize)
+                    && term.op == Opcode::Branch
+                    && term.ops[0].is(ValueKind::Temp)
+                    && let Some(count) = tests.get_mut(term.ops[0].index as usize)
+                {
+                    *count += 1;
+                }
+            }
+        }
+        let count = tests.get(result as usize);
+        Ok(count.is_some() && count == uses.get(result as usize))
+    }
+
+    /// Gives every other block that branches on `result`, a comparison of the
+    /// block `s`, a comparison of its own, so that an edge can pass `s` by.
+    /// Changes nothing if there is another use.
+    fn unshare_test(&mut self, s: BlockId, result: TempId) -> Result<bool, BadAlloc> {
+        let body = &mut *self.c.body;
+        let mut others = Vec::new();
+        for &b in &body.layout {
+            let last = body.blocks[b as usize].last;
+            if b != s
+                && let Some(term) = body.instructions.get(last as usize)
+                && term.op == Opcode::Branch
+                && term.ops[0] == Value::temp(result)
+            {
+                crate::compat::cpp_try!(vector::push(&mut others, b));
+            }
+        }
+        if self.c.uses[result as usize] as usize != others.len() + 1 {
+            return Ok(false);
+        }
+        let compare = body.temps[result as usize].def;
+        let ty = body.temps[result as usize].r#type;
+        for b in others {
+            let mut copy = body.instructions[compare as usize];
+            copy.next = kNoId;
+            let at = crate::compat::cpp_try!(append_instruction(body, copy));
+            let own = crate::compat::cpp_try!(append_temp(body, ty, at));
+            body.instructions[at as usize].result = own;
+            for op in &copy.ops[..2] {
+                if op.is(ValueKind::Temp) {
+                    self.c.uses[op.index as usize] += 1;
+                }
+            }
+            let last = body.blocks[b as usize].last;
+            let before = previous_in_block(body, b, last);
+            insert_after(body, b, before, at);
+            body.instructions[last as usize].ops[0] = Value::temp(own);
+            crate::compat::cpp_try!(vector::resize(&mut self.c.uses, own as usize + 1, 0));
+            self.c.uses[own as usize] = 1;
+        }
+        self.c.uses[result as usize] = 1;
+        self.c.invalidate_block_of();
+        Ok(true)
     }
 
     pub(super) fn related(

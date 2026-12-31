@@ -429,6 +429,7 @@ impl<'a, 'ctx> JumpThreading<'a, 'ctx> {
             inputs: buffers.inputs,
             mark: buffers.mark,
             phi_pos: buffers.phi_pos,
+            tests: buffers.tests,
             use_dom: buffers.use_dom,
             read_past: buffers.read_past,
             accessed: buffers.accessed,

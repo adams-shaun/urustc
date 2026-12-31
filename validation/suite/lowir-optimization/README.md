@@ -1176,6 +1176,13 @@ one or two tests. The way may go back to the head of a loop (`swapped`). All
 phis of a block take their values at the same time, so none may see what the
 walk just found for another one.
 
+In `839-a-test-that-another-branch-shares` (`tests/regression/o3`), one way into a
+block already knows the answer of its test (`%n` is 8, so it is not 4), but a later
+block branches on the same result. Give that branch a comparison of its own; then
+the way can pass the first test by. Do this only when a way really gets past, and
+only if nothing but branches reads the result. A `match` on many names is compiled
+to such tests: the same length is asked for again after each name that differs.
+
 In `787-fields-read-before-the-branch` (`tests/regression/o2`), two records are
 compared by their second number only if the first ones are equal (`less`). A
 parameter with `alias=readonly` and `object_bytes` says that its bytes are

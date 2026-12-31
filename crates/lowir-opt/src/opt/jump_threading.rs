@@ -569,6 +569,8 @@ struct CompareCandidate {
     copied: u32,
     phis: u32,
     cresult: TempId,
+    /// Other branches test the result too.
+    shared: bool,
     x: Value,
     qbits: u32,
     query: ValueSet,
@@ -1667,6 +1669,8 @@ struct JumpThreading<'a, 'ctx> {
     inputs: Vec<Value>,
     mark: Vec<u32>,
     phi_pos: Vec<u32>,
+    // How many branches test each value, for one walk of known_compares.
+    tests: Vec<u32>,
     use_dom: Vec<BlockId>,
     read_past: Vec<u8>,
     accessed: Vec<(BlockId, TempId)>,
@@ -1696,6 +1700,8 @@ struct Buffers {
     inputs: Vec<Value>,
     mark: Vec<u32>,
     phi_pos: Vec<u32>,
+    // How many branches test each value, for one walk of known_compares.
+    tests: Vec<u32>,
     use_dom: Vec<BlockId>,
     read_past: Vec<u8>,
     accessed: Vec<(BlockId, TempId)>,
@@ -1719,6 +1725,7 @@ impl Drop for JumpThreading<'_, '_> {
             inputs: emptied(&mut self.inputs),
             mark: emptied(&mut self.mark),
             phi_pos: emptied(&mut self.phi_pos),
+            tests: emptied(&mut self.tests),
             use_dom: emptied(&mut self.use_dom),
             read_past: emptied(&mut self.read_past),
             accessed: emptied(&mut self.accessed),

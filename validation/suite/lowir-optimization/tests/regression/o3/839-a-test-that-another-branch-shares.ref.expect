@@ -1,0 +1,4 @@
+# explicit-outcomes
+
+# Only the way without a known answer goes to the test of ^short.
+count(/\^short\b/) == 1 in @f
